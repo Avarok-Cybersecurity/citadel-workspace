@@ -42,6 +42,7 @@ import {
 import { receiveAndVerify, sendThroughBrowser } from '../lib/native-picker.js';
 import { downloadReceived, openSendDialog, watchSendRefusals, type SendRefusals } from '../lib/transfer-io.js';
 import { judgeFileTransfers, type FileOutcome, type SendAnswer, type TransferVerdict } from '../lib/transfer-verdict.js';
+import { openContext } from '../lib/test-context.js';
 
 const timestamp: number = Date.now();
 const USER1: string = `file_alice_${timestamp}`;
@@ -86,7 +87,7 @@ async function runTest(): Promise<boolean> {
 
   // Separate contexts, so each user has their own storage.
   const { browser, context } = await createBrowser();
-  const context2 = await browser.newContext();
+  const context2 = await openContext(browser);
 
   const setup = { aliceCreated: false, bobCreated: false, registered: false, aliceChat: false, bobChat: false };
   const answers: SendAnswer[] = [];

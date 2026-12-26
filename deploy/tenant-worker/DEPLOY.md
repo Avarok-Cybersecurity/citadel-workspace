@@ -8,8 +8,11 @@ One Worker, `citadel-tenant`, serves everything that is not the visitor's own ag
 | `work.avarok.net/*` (everything else) | the UI, from the Worker's static assets (`ui-dist/`), with the headers and meta tags the nginx image used to send |
 | `<slug>.work.avarok.net` | that tenant's Durable Object: a WebSocket upgrade reaches its workspace server (from a browser, only when its `Origin` is in `ALLOWED_ORIGINS`; `403` otherwise); anything else is `426` with no content |
 
-`wrangler.toml` is the production configuration and `deploy.sh` deploys exactly it. Nothing in
-this directory has been deployed yet; every step below is the operator's.
+`wrangler.toml`'s top level is the production configuration and `deploy.sh --env production`
+deploys exactly it. Staging (`staging.avarok.net`, `[env.staging]`, no billing) is STAGING.md; the
+production Deploy run's last job starts the staging deploy of the same commit once production has
+deployed and verified (`scripts/lib/staging-workflows.test.mjs` holds that job to it).
+Every step below is the operator's.
 
 ## Before the first deploy (once)
 
@@ -231,8 +234,8 @@ reset (RESET-PLAN) replaces such tenants.
 
 ```sh
 cd deploy/tenant-worker
-./deploy.sh --dry-run    # builds, runs the gates, bundles; no token needed, nothing is sent
-CITADEL_CF_TOKEN_FILE=~/cf-token.txt CITADEL_STRIPE_KEY_FILE=~/stripe.citadel.test.rk.txt ./deploy.sh
+./deploy.sh --env production --dry-run    # builds, runs the gates, bundles; no token, nothing is sent
+CITADEL_CF_TOKEN_FILE=~/cf-token.txt CITADEL_STRIPE_KEY_FILE=~/stripe.citadel.test.rk.txt ./deploy.sh --env production
 ```
 
 A real deploy also needs `CITADEL_FIRST_PARTY_SIGNED_DIR`: the apps every workspace is provisioned
@@ -244,22 +247,25 @@ the directory. `--dry-run` builds without it, provisioning no first-party app.
 `deploy.sh`, in order, stopping at the first failure:
 
 1. `npm ci`; `build.sh` (the server wasm); `build-ui.sh` (the UI into `ui-dist/`, which it checks
-   carries the three empty meta tags the Worker fills in).
+   carries the empty meta tags the Worker fills in).
 2. Gates: the vitest suite (including `test/production-config.test.mjs`: no stats, host routing
    only), `cargo test -p tenant-storage-compat` (the auth-record census counts the records this
    tree's SDK stores) and `scripts/check-preview-csp-matches-production.mjs`
    (nginx, vite and the Worker serve one CSP).
 3. The D1 id is not the placeholder.
 4. The Stripe catalogue audit passes (read-only).
-5. `wrangler secret list` shows `TURNSTILE_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.
+5. `wrangler secret list` shows `TURNSTILE_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CITADEL_SUPPORT_MLDSA_PUBLIC_KEY`,
+   `CONTROL_SERVER_KEY_SEED` (deploy-targets.mjs lists them per deployment).
 6. `check-do-bindings.mjs`: no Durable Object class a migration deletes keeps a binding name the
    live Worker binds to it (below), read-only against the API.
 7. `wrangler d1 migrations apply citadel-control --remote`.
 8. `wrangler deploy`: the routes `work.avarok.net/*` and `*.work.avarok.net/*`, the assets, the
    Durable Object migrations not yet applied (`v1`; `v2`, the reset, below; `v3`, which only adds
    `PairingShard`, the UI host's pairing drop box, and touches no tenant).
-9. Smoke: `https://work.avarok.net/create` carries `citadel-control-plane=/api` and a CSP that
-   allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`;
+9. Smoke: waits up to 60s for `https://work.avarok.net/create` to be served by the version just
+   uploaded (it loads the entry chunk `ui-dist/version.json` names, and says
+   `citadel-deployment=production`; smoke.sh), then checks that page carries
+   `citadel-control-plane=/api` and a CSP that allows Turnstile; `https://smoke-probe.work.avarok.net/` answers `426`;
    `https://work.avarok.net/pair/v1/<64 zeros>/offer` answers `404` in JSON (the pairing drop box).
 10. Identity upgrade: waits, at most 20 minutes, until the registry holds no tenant still to be
    upgraded to server identities (below), and fails naming any that remain. With none it passes at
@@ -319,6 +325,7 @@ without a real Turnstile pass, needs (the header of `wrangler.toml` lists them).
 |---|---|---|
 | `npx vitest run` | path routing and diagnostics on, `test/fixture-ui` as assets; the production tests read `wrangler.toml` through wrangler and use its own vars | the control plane, the UI headers and meta tags, no stats in production |
 | `node admission.mjs <dir>` | dev, then the always-fail Turnstile testing secret | the sign-in check enforced: no token refused (350), a passing token admitted, a refused one failed (351), for sign-in and registration; a resume-token sign-in not asked, a recovery-phrase one asked (action `recover`) |
+| `node claim-reissue-e2e.mjs <dir>` | dev | a new claim code for the browser that created the workspace: across a restart the old code claims nothing and the new one makes its bearer the owner; once claimed, no further code (`control/claim-reissue.mjs`) |
 | `node sign-in.mjs <dir>` | dev | post-quantum accounts, the sign-in setting (admin-only, discovery follows it) and the OPRF seed surviving a restart |
 | `./proof-control.sh` | dev (as `proof-lib.mjs` `DEV_OVERRIDES`) | Turnstile, free creation, a real TEST-mode Checkout and signed webhooks |
 | `node serve-tenants.mjs ...` | dev | tenants by path, for the agent and kernel proofs |

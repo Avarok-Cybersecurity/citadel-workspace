@@ -16,6 +16,7 @@ import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@
 import { DIRECT_CALL } from '../call-state';
 import type { LinkVerdict } from '../congestion';
 import type { WireFrame } from '../frame-codec';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -33,6 +34,7 @@ function harness(observed?: (cid: bigint) => Link | undefined): { manager: CallM
     sendSignal: vi.fn().mockResolvedValue(undefined),
   };
   const manager: CallManager = new CallManager({
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport: transport as unknown as CallTransport,
     selfCid: 1n,
     capabilities: CAPS,

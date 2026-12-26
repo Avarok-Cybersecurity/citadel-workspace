@@ -1,6 +1,6 @@
 /**
  * The tenant object's calls that read its parts and keep no state of their own: discovery, the
- * control plane's and the monitor's RPC, the node's storage and billing portal. A mixin over the
+ * control plane's and the monitor's RPC, the node's storage, billing portal and upgrade Checkout. A mixin over the
  * object's base class, so worker.mjs keeps the lifecycle (sockets, alarm, metering) and these stay
  * methods of the same object, reached by the same RPC names.
  */
@@ -10,6 +10,7 @@ import { objectStats } from "./object-stats.mjs";
 import { authVersions } from "./auth-versions.mjs";
 import { newInstance, nodeStorage } from "./tenant-node.mjs";
 import { tenantPortal } from "./billing-portal.mjs";
+import { upgradeCheckout } from "./upgrade-checkout.mjs";
 
 export const TenantObjectCalls = (Base) => class extends Base {
   /** RPC for discovery (dispatch.mjs): whether this workspace requires a check to sign in. */
@@ -33,6 +34,16 @@ export const TenantObjectCalls = (Base) => class extends Base {
     return this.telemetry.supportRead(query, nowMs);
   }
 
+  /** RPC from the control plane (claim-reissue.mjs): whether the workspace is claimed, and its code's hash. */
+  claimState() {
+    return this.claimCode.state();
+  }
+
+  /** RPC from the control plane (claim-reissue.mjs), once it has checked the creator's secret. */
+  replaceClaimCode(request) {
+    return this.claimCode.replace(request);
+  }
+
   /** RPC from the control plane: the D1 name, for an object provisioned without one. */
   async adoptDisplayName(display_name) {
     return this.provisioning.adoptDisplayName(display_name);
@@ -40,6 +51,9 @@ export const TenantObjectCalls = (Base) => class extends Base {
 
   /** This tenant's billing portal, by its provisioned tenant id (control/billing-portal.mjs); the node asks once the kernel admits a member. */
   billingPortal() { return tenantPortal(ioFor(this.env), config(this.env), this.provisioning.tenantId()); }
+
+  /** The Checkout moving this (Free) tenant onto `plan`, by its provisioned tenant id (control/upgrade-checkout.mjs); asked as `billingPortal` is. */
+  upgradeCheckout(plan) { return upgradeCheckout(ioFor(this.env), config(this.env), this.provisioning.tenantId(), plan); }
 
   /** RPC for the monitor: the stored accounts counted by auth-record version (read-only; no HTTP route). */
   authVersions() {

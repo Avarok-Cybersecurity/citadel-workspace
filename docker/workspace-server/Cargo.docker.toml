@@ -8,7 +8,7 @@ members = [
     # NOTE: tests/common is excluded for Docker builds to prevent localhost-testing feature
 ]
 
-exclude = ["./citadel-internal-service"]
+exclude = ["./citadel-internal-service", "./citadel-protocol", "./citadel-docs", "./tools/release-sign"]
 
 resolver = "3"
 
@@ -47,29 +47,24 @@ citadel-workspace-internal-service = { path = "./citadel-workspace-internal-serv
 citadel-workspace-types = { path = "./citadel-workspace-types" }
 
 # The Documents relay's CRDT; MUST match the root Cargo.toml this file replaces.
-cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev = "e6e1cfdf91d30b6564f82e3fd50dcc01528ff4db" }
+cdoc-crdt = { path = "./citadel-docs/crates/cdoc-crdt" }
 
 # Secondary packages
 
 # Secondary package (for dev purposes, use the local path at ./citadel-internal-service)
 
 # Avarok deps
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_sdk = { path = "./citadel-protocol/citadel_sdk" }
 # citadel-workspace-types declares this as a dev-dependency (the credential-mirror
 # guard reads the SDK's real constants). Cargo parses EVERY dependency table when
 # it loads a workspace member's manifest, dev-dependencies included, so a missing
 # entry here fails the manifest outright — `cargo clippy` never starts and the
 # production server image cannot be built at all.
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_user = { path = "./citadel-protocol/citadel_user" }
+citadel_types = { path = "./citadel-protocol/citadel_types" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }
 # The SDK's runtime shim; MUST match the root Cargo.toml this file replaces.
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61", default-features = false }
-
-# Avarok deps (for dev purposes, use the local path at ../Citadel-Protocol)
-#citadel_sdk = { path = "../Citadel-Protocol/citadel_sdk" }
-#citadel_types = { path = "../Citadel-Protocol/citadel_types" }
-#citadel_logging = { path = "../Citadel-Protocol/citadel_logging" }
+citadel_io = { path = "./citadel-protocol/citadel_io", default-features = false }
 
 # Tauri plugins
 #tauri = { version = "2.4.1" }
@@ -104,5 +99,13 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # wtransport 0.7.2 plus the upstream fixes for BiagioFesta/wtransport#331 and #327: the server
 # misread a client SETTINGS frame split around the CONNECT stream and closed with
 # H3_EXCESSIVE_LOAD. Why, and when to drop it: the root Cargo.toml.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+# The fork's b96d48c also makes wtransport's own TLS configs use the provider the process
+# installed (aws-lc-rs, ML-KEM) instead of ring whenever ring was compiled.
+# stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
+# (citadel-protocol/vendor/stun/Cargo.toml says why).
+stun = { path = "./citadel-protocol/vendor/stun" }
+# The messaging layer names these two by version, for its own repository; here they are the folder.
+citadel_io = { path = "./citadel-protocol/citadel_io" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }

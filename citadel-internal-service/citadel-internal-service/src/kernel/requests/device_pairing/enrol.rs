@@ -29,7 +29,8 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
 ) -> Result<(u64, String), String> {
     let account: &AccountBlob = &opened.account;
     let remote = this.remote();
-    let address = crate::kernel::server_address::classify(&account.server_addr)?;
+    let address =
+        crate::kernel::server_address::classify(&account.server_addr, &this.tenant_hosts)?;
     let server_host = crate::kernel::server_host::from_typed(&address)?;
     let accounts = remote.account_manager().get_persistence_handler();
     let cid = accounts.get_cid_by_username(&account.username);

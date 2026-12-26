@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Sourced by scripts/smoke-agent.sh once the agent listens on PORT: a WebSocket handshake
-# over TLS, accepted from the allowed origin and refused from a foreign one.
+# over TLS, accepted from the allowed origin and refused from a foreign one, and refused to a
+# browser without post-quantum key exchange. Spoken through PQ_HANDSHAKE (smoke-agent.sh).
     # Listening is not speaking. agent-v0.1.0 listened, and was the raw-TCP kernel binary:
     # a browser's WebSocket handshake got the connection closed. So: a real handshake, with
     # the allowed Origin, must be answered 101 -- and one with a foreign Origin must be
@@ -18,22 +19,26 @@
     # opening ws:// -- got ERR_SSL_PROTOCOL_ERROR from every visitor. `--insecure`
     # here would pass over an expired or wrong-name certificate and leave the same
     # failure to be discovered by users.
-    handshake() { # <origin> -> first response line
-      curl -s -i --max-time 5 -H "Connection: Upgrade" -H "Upgrade: websocket" \
-        -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-        -H "Origin: $1" "https://local.avarok.net:$PORT/" 2>/dev/null | head -n1 | tr -d '\r' || true
-      # `|| true`: a closed connection makes curl exit non-zero, and under pipefail + set -e
-      # that killed this script before the assertion below could name the failure. The
-      # empty result IS the finding; the case statement reports it.
-    }
-    got="$(handshake http://localhost:5291)"
+    #
+    # Through scripts/lib/agent-handshake.sh, the helper the .deb, AppImage, .dmg app and MSI
+    # smokes use too: the agent admits the browser's post-quantum key exchange alone
+    # (docs/plans/aws-lc-rs.md), and this run, which Validate makes, is what proves that helper
+    # can speak it. Agent 0.15.37's package smokes still dialled with curl; only Deploy saw it.
+    got="$("$LIB/agent-handshake.sh" "$PORT" http://localhost:5291)"
     case "$got" in
-      *" 101 "*) echo "  WebSocket handshake from the allowed origin: $got" ;;
+      101) echo "  WebSocket handshake from the allowed origin: $got" ;;
       *) echo "::error::the agent does not speak WebSocket over TLS: handshake from the allowed origin got '${got:-<connection closed>}'. A hosted HTTPS page can only open wss://, so a browser cannot use this binary." >&2
          tail -20 "$WORK/agent.log" >&2; exit 1 ;;
     esac
-    got="$(handshake http://evil.example)"
+    got="$("$LIB/agent-handshake.sh" "$PORT" http://evil.example)"
     case "$got" in
-      *" 403 "*) echo "  handshake from a foreign origin refused: $got" ;;
+      403) echo "  handshake from a foreign origin refused: $got" ;;
       *) echo "::error::the agent accepted (or did not refuse with 403) a handshake from a foreign origin: '${got:-<connection closed>}'. The Origin allowlist is not in this binary." >&2; exit 1 ;;
+    esac
+    # No classical fallback: a browser without ML-KEM is told to update (the page's connection
+    # dialog), and never reaches the agent over a classical key exchange.
+    got="$("$PQ_HANDSHAKE" status local.avarok.net "$PORT" http://localhost:5291 --classical)"
+    case "$got" in
+      "refused: "*) echo "  a classical-only handshake refused: $got" ;;
+      *) echo "::error::the agent completed a handshake with a client offering no post-quantum key exchange: '$got'. Its loopback must admit X25519MLKEM768 alone." >&2; exit 1 ;;
     esac

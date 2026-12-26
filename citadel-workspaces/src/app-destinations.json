@@ -1,0 +1,12 @@
+{
+  "$comment": "Every in-app place the app may be SENT to from outside the page: a sign-in's return, a secure link's target, a session's last location, a notification. Keys are route names from app-route-paths.json (the paths' one source); they are the routes app-routes.tsx mounts inside WorkspaceLoader, and a test holds the two equal. `shareable`: a secure link may point here (the workspace server reads this file too: kernel secure_links/target.rs). A ':' segment matches one segment of ASCII letters, digits and - _ . %, never '.' or '..'. The rules over it: src/lib/destinations/destinations.ts and target.rs.",
+  "maxBytes": 2048,
+  "destinations": {
+    "workspace": { "shareable": true },
+    "messages": { "shareable": true },
+    "directory": { "shareable": true },
+    "group": { "shareable": true },
+    "settings": { "shareable": false },
+    "settingsSection": { "shareable": false }
+  }
+}

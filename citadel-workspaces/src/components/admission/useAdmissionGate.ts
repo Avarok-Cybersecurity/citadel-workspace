@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserDiscoverAdmission, isAdmissionRefusal, type Admission, type AdmissionChallenge } from '@/lib/admission';
+import { workspaceHostFor } from '@/lib/onboarding/slug';
 import { ADMISSION_COPY } from '@/lib/admission/copy';
 import { hostedWorkspaceSlug } from '@/lib/onboarding/billing-portal';
 
@@ -91,7 +92,7 @@ export function useAdmissionGate(action: string, context: AdmissionContext): Adm
     require, needsWorkspace,
     workspace: {
       value: typedWorkspace,
-      error: typedWorkspace.trim() !== '' && named === undefined ? ADMISSION_COPY.workspaceInvalid : null,
+      error: typedWorkspace.trim() !== '' && named === undefined ? ADMISSION_COPY.workspaceInvalid(workspaceHostFor('acme')) : null,
       set: setTypedWorkspace,
     },
     visible, siteKey, action, cData, resetSignal, message: shown, ready: visible && ready,

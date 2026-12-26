@@ -39,12 +39,26 @@ pub const UNLOCK_IDLE_FLAG: &str = "--identity-unlock-idle-secs";
 pub const DIRECT_PATH_FLAG: &str = "--direct-path";
 pub const DIRECT_PATH: &str = "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000";
 
-/// What this version's launchers pass: the 0.10.6 launcher's arguments, the unlock idle and the
-/// direct-path policy.
+/// The domain hosted workspaces live under, which this version also requires, as the packaged
+/// launchers pass it (Info.plist's `CitadelTenantHostSuffix`).
+pub const TENANT_HOST_SUFFIX_FLAG: &str = "--tenant-host-suffix";
+pub const TENANT_HOST_SUFFIX: &str = ".work.avarok.net";
+
+/// Whether the WebTransport path a server offers is measured, which this version also requires,
+/// as the packaged launchers pass it (Info.plist's `CitadelAgentWebTransport`).
+pub const WEBTRANSPORT_FLAG: &str = "--webtransport";
+
+/// What this version's launchers pass: the 0.10.6 launcher's arguments, the unlock idle, the
+/// direct-path policy, the tenant host suffix and the WebTransport setting.
 pub fn launcher(bind: &str, data_dir: &Path) -> Vec<String> {
     let mut args = launcher_0_10_6(bind, data_dir);
     args.extend([UNLOCK_IDLE_FLAG.to_string(), "900".to_string()]);
     args.extend([DIRECT_PATH_FLAG.to_string(), DIRECT_PATH.to_string()]);
+    args.extend([
+        TENANT_HOST_SUFFIX_FLAG.to_string(),
+        TENANT_HOST_SUFFIX.to_string(),
+    ]);
+    args.extend([WEBTRANSPORT_FLAG.to_string(), "off".to_string()]);
     args
 }
 
@@ -69,11 +83,13 @@ pub fn without_stun(args: Vec<String>) -> Vec<String> {
 }
 
 /// The settings CI exports for its stack; a test that runs the binary decides them itself.
-const AGENT_ENV: [&str; 4] = [
+const AGENT_ENV: [&str; 6] = [
     "INTERNAL_SERVICE_ALLOWED_ORIGINS",
     "INTERNAL_SERVICE_STUN_SERVERS",
     "INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS",
     "INTERNAL_SERVICE_DIRECT_PATH",
+    "INTERNAL_SERVICE_TENANT_HOST_SUFFIX",
+    "INTERNAL_SERVICE_WEBTRANSPORT",
 ];
 
 /// This test process without any of `AGENT_ENV`, for a test whose agent production code

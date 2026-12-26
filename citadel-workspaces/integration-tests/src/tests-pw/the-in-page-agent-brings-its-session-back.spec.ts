@@ -6,10 +6,12 @@
  * final, and every reload landed on /connect with the person still signed in (8 of 8, Chromium and
  * WebKit). After a crash the chat stayed refused until the page was reloaded.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { agentsStarted, crashAgent, signUpBeside, signUpWithInPageAgent, startTlsEdge, type InPageUser, type TlsEdge } from '../lib/in-page-agent.js';
 import { openConversation, sendMessage, verifyMessageReceived, waitForWorkspaceLoaded } from '../lib/index.js';
 import { openChatFromMemberList } from './messaging-trust-helpers.js';
+import { recordRestore, type RestoreRecorder } from '../lib/session-restore-diagnostics.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** Longer than the page's own wait for its session (KEPT_SESSION_RETRY), so a give-up is seen as one. */
 const BACK_WITHIN_MS: number = 40_000;
@@ -37,6 +39,7 @@ test.describe('with no installed agent', () => {
   let edge: TlsEdge;
   let alice: InPageUser;
   let bob: InPageUser;
+  let restore: (RestoreRecorder & { add(label: string, page: Page): void }) | undefined;
 
   test.beforeAll(async () => { edge = await startTlsEdge(); });
   test.afterAll(() => edge?.close());
@@ -44,6 +47,7 @@ test.describe('with no installed agent', () => {
   test.beforeEach(async () => {
     alice = await signUpWithInPageAgent('alice', edge);
     bob = await signUpWithInPageAgent('bob', edge);
+    restore = recordRestore([['alice', alice.page], ['bob', bob.page]]);
     await openChatFromMemberList(alice.page, bob.username);
     expect(await openConversation(bob.page, bob.username, alice.username), 'Bob opens the chat').toBe(true);
     await say(alice, bob, 'before, from Alice');
@@ -51,6 +55,8 @@ test.describe('with no installed agent', () => {
   });
 
   test.afterEach(async () => {
+    // On a failure: every toast on screen and what the agent said about bringing each session back.
+    if (test.info().status !== test.info().expectedStatus) await restore?.print();
     await alice?.browser.close();
     await bob?.browser.close();
   });
@@ -81,6 +87,7 @@ test.describe('with no installed agent', () => {
   // One tab runs the agent for every tab of the browser, so its crash takes their sessions with it.
   test('after a crash in another tab, a tab with its own account carries on too', async () => {
     const carol: InPageUser = await signUpBeside(alice, 'carol');
+    restore?.add('carol', carol.page);
     expect(await agentsStarted(carol.page), 'the second tab uses the first one\'s agent').toBe(0);
     await openChatFromMemberList(carol.page, bob.username);
     expect(await openConversation(bob.page, bob.username, carol.username), 'Bob opens the chat with Carol').toBe(true);

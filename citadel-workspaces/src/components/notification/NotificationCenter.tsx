@@ -16,8 +16,8 @@ import NotificationService, {
   NotificationType 
 } from '@/lib/notification-service';
 import NotificationItem from '@/components/notification/NotificationItem';
-import { notificationBelongsTo } from '@/lib/notification-service/types';
-import { connectionManager } from '@/lib/connection';
+import { bellUnreadCount } from '@/lib/notification-service/unread-counts';
+import { useSessionCid, useSessionNotifications } from './use-session-notifications';
 import { eventEmitter } from '@/lib/event-emitter';
 import { conversationHref } from '@/components/layout/sidebar/active-conversation';
 import { useLinkTargetOpener } from './use-link-target';
@@ -33,9 +33,7 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
   const [open, setOpen] = useState(false);
   const openPanel: () => void = useCallback((): void => setOpen(true), []);
   const closePanel: () => void = useCallback((): void => setOpen(false), []);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | NotificationType>('all');
-  const [sessionCid, setSessionCid] = useState<string | null>(null);
   const navigate: GuardedNavigate = useGuardedNavigate();
   const location: Location = useLocation();
 
@@ -63,77 +61,27 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
   useAppNoticeOpener(closePanel);
 
   const notificationService: NotificationService = NotificationService.getInstance();
-  
+  const sessionCid: string | null = useSessionCid();
+  const notifications: Notification[] = useSessionNotifications(sessionCid);
+
   // Get counts of different notification types
-  const unreadCount: number = notifications.filter(n => !n.read).length;
+  const unreadCount: number = bellUnreadCount(notifications);
   const messageCount: number = notifications.filter(n => n.type === NotificationType.MESSAGE && !n.read).length;
   const requestCount: number = notifications.filter(n => isRequest(n) && !n.read).length;
   const systemCount: number = notifications.filter(n => n.type === NotificationType.SYSTEM && !n.read).length;
-  
-  useEffect(() => {
-    // Polled, matching CallLayer: connection identity settles asynchronously
-    // during login, and a notification list scoped to a CID we do not have yet
-    // would be empty rather than wrong.
-    const read = (): void => setSessionCid(connectionManager.getConnectionInfo()?.cid?.toString() ?? null);
-    read();
-    const timer: number = window.setInterval(read, 2000);
-    return (): void => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
-    // Scoped to THIS session. The panel used to render every notification the
-    // singleton store held, and message notifications carry a 100-character
-    // plaintext preview and the sender's name — so a tab that switched accounts
-    // showed the previous account's messages to the new one, and markAllAsRead
-    // marked them read as the new account.
-    setNotifications(notificationService.getNotificationsForCid(sessionCid));
-    
-    // Register for notification updates
-    const unregister: () => void = notificationService.registerNotificationHandler((notification): void => {
-      // Check if this is a removed notification
-      if (notification.id.startsWith('removed:')) {
-        const actualId: string = notification.id.replace('removed:', '');
-        setNotifications(prev => prev.filter(n => n.id !== actualId));
-        return;
-      }
-      
-      // The same predicate as the initial load. Filtering one and not the other
-      // leaks in exactly the same way as filtering neither.
-      if (!notificationBelongsTo(notification, sessionCid)) return;
-
-      setNotifications(prev => {
-        // Check if we already have this notification
-        const existingIndex: number = prev.findIndex(n => n.id === notification.id);
-        if (existingIndex >= 0) {
-          // Update existing notification
-          const updated: Notification[] = [...prev];
-          updated[existingIndex] = notification;
-          return updated;
-        } else {
-          // Add new notification
-          return [notification, ...prev];
-        }
-      });
-    });
-    
-    // Delay marking as read so the user actually sees the notifications first
-    let readTimeout: ReturnType<typeof setTimeout> | null = null;
-    if (open) {
-      readTimeout = setTimeout(() => {
-        // Scoped to THIS session. The service-wide sweep cleared every other
-        // session's badge in the navbar -- and on the landing page, where
-        // sessionCid is null and the panel shows "No notifications", it cleared
-        // all of them two seconds after opening an empty bell.
-        notificationService.markAllAsReadForCid(sessionCid);
-      }, 2000);
-    }
-    
-    return (): void => {
-      unregister();
-      if (readTimeout) clearTimeout(readTimeout);
-    };
+    if (!open) return;
+    // Delay marking as read so the user actually sees the notifications first. Only the notices
+    // that are their own record: a message's is read when the message is (notice-reads.ts).
+    // Scoped to THIS session. The service-wide sweep cleared every other
+    // session's badge in the navbar -- and on the landing page, where
+    // sessionCid is null and the panel shows "No notifications", it cleared
+    // all of them two seconds after opening an empty bell.
+    const readTimeout: ReturnType<typeof setTimeout> = setTimeout(() => notificationService.markAllAsReadForCid(sessionCid), 2000);
+    return (): void => clearTimeout(readTimeout);
   }, [open, notificationService, sessionCid]);
-  
+
   // Filter notifications based on the active tab
   const filteredNotifications: Notification[] = activeTab === 'all' 
     ? notifications 

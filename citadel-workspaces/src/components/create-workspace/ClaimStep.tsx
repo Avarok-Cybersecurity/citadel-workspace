@@ -1,40 +1,37 @@
-import { useState, type JSX } from 'react';
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, Copy } from 'lucide-react';
+import { useEffect, useState, type JSX } from 'react';
+import { AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AgentSetup } from '@/components/agent-setup/AgentSetup';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { StepHeading } from './StepHeading';
+import { ClaimCodeValue } from './ClaimCodeValue';
+import { ClaimCodeReissue } from './ClaimCodeReissue';
+import { recordIssuedClaim, revealClaimCode } from '@/lib/onboarding/claim-handoff';
+import { untilText } from '@/lib/onboarding/claim-reissue';
+import type { ControlPlane } from '@/lib/onboarding/control-plane-client';
+import { useReissueGrant } from '@/lib/onboarding/use-reissue-grant';
+import { holdOneTimeSecret } from '@/lib/onboarding/one-time-secret-on-screen';
 
 export interface ClaimStepProps {
+  readonly api: Pick<ControlPlane, 'reissueClaimCode'>;
   readonly workspaceHost: string;
   /** The code, on the one occasion it may be shown; `undefined` once it has been. */
   readonly claimCode: string | undefined;
   readonly onOpenWorkspace: () => void;
 }
 
-type CopyState = 'idle' | 'copied' | 'failed';
-
-/**
- * The control plane issues a 64-hex-character code. Shown in groups of eight so it
- * can be read back and checked by eye; the Copy button always copies it raw.
- */
-function groupClaimCode(code: string): string {
-  return /^[0-9a-f]{64}$/.test(code) ? (code.match(/.{8}/g) ?? [code]).join(' ') : code;
+interface ClaimCodePanelProps {
+  readonly workspaceHost: string;
+  readonly claimCode: string;
+  readonly onStored: () => void;
 }
 
-function ClaimCodePanel({ claimCode, onStored }: { readonly claimCode: string; readonly onStored: () => void }): JSX.Element {
-  const [copy, setCopy] = useState<CopyState>('idle');
+function ClaimCodePanel({ workspaceHost, claimCode, onStored }: ClaimCodePanelProps): JSX.Element {
+  const { grant } = useReissueGrant(workspaceHost);
   const [stored, setStored] = useState<boolean>(false);
-
-  const copyCode = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(claimCode);
-      setCopy('copied');
-    } catch {
-      setCopy('failed');
-    }
-  };
+  // On screen and not yet stored: leaving would lose it (one-time-secret-on-screen.ts).
+  useEffect((): (() => void) => holdOneTimeSecret(), []);
 
   return (
     <div className="space-y-5">
@@ -47,25 +44,14 @@ function ClaimCodePanel({ claimCode, onStored }: { readonly claimCode: string; r
           Whoever enters this code becomes the owner of the workspace. Store it in your password manager
           now: Citadel does not keep a copy you can view again, and this page will not show it twice.
         </p>
+        {grant && (
+          <p className="mt-2 text-sm text-foreground" data-testid="claim-reissue-note">
+            If you lose it before anyone has claimed the workspace, this browser, and no other, can get a new one {untilText(grant.until)}.
+          </p>
+        )}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-        <code
-          data-testid="claim-code"
-          aria-label="Claim code"
-          className="min-w-0 flex-1 select-all break-all rounded-lg border border-border bg-background px-4 py-3 font-mono text-lg tracking-wider text-foreground"
-        >
-          {groupClaimCode(claimCode)}
-        </code>
-        <Button type="button" variant="outline" size="lg" onClick={() => { void copyCode(); }} className="h-11 gap-2" data-testid="claim-code-copy">
-          {copy === 'copied' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
-          {copy === 'copied' ? 'Copied' : 'Copy'}
-        </Button>
-      </div>
-      <p role="status" className="min-h-6 text-sm text-muted-foreground">
-        {copy === 'copied' && 'Copied to the clipboard.'}
-        {copy === 'failed' && 'Could not copy automatically. Select the code and copy it by hand.'}
-      </p>
+      <ClaimCodeValue claimCode={claimCode} />
 
       <div className="flex items-start gap-3">
         <Checkbox id="claim-stored" checked={stored} onCheckedChange={(v) => setStored(v === true)} data-testid="claim-stored" />
@@ -93,8 +79,16 @@ function ClaimCodePanel({ claimCode, onStored }: { readonly claimCode: string; r
  * the control plane returns it exactly once. What stays in memory is only what
  * the initialization step needs to pre-fill it for this workspace.
  */
-export function ClaimStep({ workspaceHost, claimCode, onOpenWorkspace }: ClaimStepProps): JSX.Element {
-  const [concealed, setConcealed] = useState<boolean>(claimCode === undefined);
+export function ClaimStep({ api, workspaceHost, claimCode: firstCode, onOpenWorkspace }: ClaimStepProps): JSX.Element {
+  // A code issued again takes the place of the first: it is another secret, shown once in its turn.
+  const [claimCode, setClaimCode] = useState<string | undefined>(firstCode);
+  const [concealed, setConcealed] = useState<boolean>(firstCode === undefined);
+
+  const showNewCode = (code: string): void => {
+    recordIssuedClaim(workspaceHost, code);
+    setClaimCode(revealClaimCode());
+    setConcealed(false);
+  };
 
   return (
     <div data-testid="claim-step">
@@ -104,7 +98,7 @@ export function ClaimStep({ workspaceHost, claimCode, onOpenWorkspace }: ClaimSt
       </StepHeading>
 
       {!concealed && claimCode !== undefined ? (
-        <ClaimCodePanel claimCode={claimCode} onStored={() => setConcealed(true)} />
+        <ClaimCodePanel key={claimCode} workspaceHost={workspaceHost} claimCode={claimCode} onStored={() => setConcealed(true)} />
       ) : (
         <div className="space-y-5" data-testid="claim-next">
           {claimCode === undefined && (
@@ -112,6 +106,7 @@ export function ClaimStep({ workspaceHost, claimCode, onOpenWorkspace }: ClaimSt
               The claim code for this workspace has already been shown. Use the copy you stored.
             </p>
           )}
+          <ClaimCodeReissue api={api} workspaceHost={workspaceHost} onIssued={showNewCode} />
           <div>
             <h2 className="mb-2 text-base font-semibold text-foreground">1. {AGENT_SETUP_COPY.downloadHeading}</h2>
             <AgentSetup layout="full" navigatorRef={navigator} />

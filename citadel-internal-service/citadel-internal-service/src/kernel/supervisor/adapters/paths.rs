@@ -65,6 +65,7 @@ mod tests {
             crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
             crate::kernel::requests::file::os_launcher_fake::recording(),
             citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+            crate::tenant_host::for_tests(),
         );
         let paths = SdkPaths {
             supervisors: this.supervisors.clone(),

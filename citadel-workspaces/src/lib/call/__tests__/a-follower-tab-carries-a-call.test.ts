@@ -47,6 +47,7 @@ function transport(): WebSocketCallTransport {
   return new WebSocketCallTransport({
     selfCid: 11n,
     senderConfig: { getCurrentCid: async () => 11n } as MessageSenderConfig,
+    relayFor: async (): Promise<null> => null,
   });
 }
 
@@ -64,7 +65,7 @@ beforeEach(() => {
 
 describe('a follower tab in a call', () => {
   it('opens its media session through the leader and hears the answer', async () => {
-    const opening: Promise<void> = transport().openSession(22n);
+    const opening: Promise<void> = transport().openSession(22n, { takeOver: true, callId: null });
     await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledTimes(1));
 
     const open: { request_id: string; cid: bigint; peer_cid: bigint } = sentRequest(0).MediaOpen;

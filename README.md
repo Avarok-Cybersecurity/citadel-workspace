@@ -4,7 +4,8 @@ An open-source (AGPL-3.0) team workspace. Direct messages, calls, files and live
 documents are end-to-end encrypted with post-quantum cryptography; workspace
 channels are encrypted in transit to your own server, which you can self-host.
 
-Built on the [Citadel Protocol](https://github.com/Avarok-Cybersecurity/Citadel-Protocol).
+Built on the [Citadel Protocol](citadel-protocol/README.md), which is developed here and
+published from [its own repository](https://github.com/Avarok-Cybersecurity/Citadel-Protocol).
 
 ## What it does
 
@@ -177,10 +178,10 @@ cargo test -p citadel-workspace-types -p citadel-workspace-server-kernel
 # End to end — these share ONE backend, so never run two at once.
 #
 # The suite has TWO runners, and `npx playwright test` is only one of them:
-# verify: count citadel-workspaces/integration-tests/src/tests-pw .spec.ts == 40
-# verify: count citadel-workspaces/integration-tests/src/tests .test.ts == 42
-# its testDir is ./src/tests-pw (40 specs). The rest are driven by npm scripts,
-# which is what CI runs -- 42 at the top level of src/tests, plus more under
+# verify: count citadel-workspaces/integration-tests/src/tests-pw .spec.ts == 43
+# verify: count citadel-workspaces/integration-tests/src/tests .test.ts == 43
+# its testDir is ./src/tests-pw (43 specs). The rest are driven by npm scripts,
+# which is what CI runs -- 43 at the top level of src/tests, plus more under
 # group-chat/ and reconnection/ -- so the playwright command alone covers well
 # under a quarter of the E2E suite.
 (cd citadel-workspaces/integration-tests && npx playwright test)   # the 22 ported specs
@@ -221,7 +222,9 @@ them, while one holds uncommitted changes, unpushed commits or stashes.
 Citadel Workspace is licensed under the GNU Affero General Public License v3.0
 or later (AGPL-3.0-or-later). See [LICENSE](LICENSE).
 
-Two folders that were repositories of their own keep their own licenses: the Citadel agent,
+Folders that were repositories of their own keep their own licenses: the Citadel agent,
 [`citadel-internal-service/`](citadel-internal-service/LICENSE), is MIT, and
 [`intersession-layer-messaging/`](citadel-internal-service/intersession-layer-messaging/LICENSE)
-inside it is Apache-2.0. The Citadel Protocol is a separate repository, licensed separately.
+inside it is Apache-2.0. The Citadel Protocol, [`citadel-protocol/`](citadel-protocol/LICENSE-MIT),
+and the document engine, [`citadel-docs/`](citadel-docs/LICENSE-MIT), are each MIT or Apache-2.0,
+at your choice.

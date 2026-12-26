@@ -1,0 +1,89 @@
+name: Publish to crates.io
+
+# Publishes the versions committed on master. A version is raised in a pull request first (every
+# crate carries the same one, as do the requirements in the root [workspace.dependencies]).
+#
+# Run it with dry_run first. Both modes build every crate from its package, in dependency order,
+# before the first upload, so nothing is published that does not compile. A run that stops halfway
+# leaves the crates it uploaded; run it again and it publishes the rest (ci/publish_plan.py).
+#
+# crates.io allows five new crate NAMES at once and one more every ten minutes. A publish past that
+# is refused with 429 and the run fails; run it again later.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check everything, upload nothing"
+        type: boolean
+        default: true
+
+# Never let two publishes race.
+concurrency:
+  group: crates-io-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the release tag
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      # The toolchain CI uses, so the build matches `validate.yml`.
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-key: none
+          cache-on-failure: "false"
+          targets: ""
+          components: ""
+          tools: ""
+
+      - name: What crates.io does not have yet
+        id: plan
+        run: python3 ci/publish_plan.py
+
+      - name: Build every crate from its package, upload nothing
+        if: ${{ inputs.dry_run && steps.plan.outputs.packages != '' }}
+        env:
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo publish --locked --dry-run "${packages[@]}"
+
+      - name: Build every crate from its package, then publish
+        if: ${{ !inputs.dry_run && steps.plan.outputs.packages != '' }}
+        env:
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          read -ra packages <<< "$PACKAGES"
+          cargo publish --locked "${packages[@]}"
+
+      # What users will do next, with the compilers they have.
+      - name: An empty project builds every crate as published
+        if: ${{ !inputs.dry_run }}
+        run: |
+          python3 ci/consumer_gate.py published --toolchain stable --work "$RUNNER_TEMP/stable"
+          python3 ci/consumer_gate.py published --toolchain minimum --work "$RUNNER_TEMP/minimum"
+
+      - name: Tag the release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          version="$(cargo metadata --locked --no-deps --format-version 1 \
+            | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="citadel_sdk"))')"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already tagged"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              tag -a "v$version" -m "Release v$version"
+            git push origin "v$version"
+          fi

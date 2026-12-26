@@ -1,0 +1,31 @@
+services:
+  server:
+    build:
+      context: ../
+      dockerfile: ./docker/wasm_p2p/Dockerfile.server
+    entrypoint: ["/usr/src/app/exec_server.sh"]
+    environment:
+      RUST_LOG: "citadel=info"
+
+  # The relay the warm-standby test (wasm_p2p_standby) keeps its standby route on, in the
+  # server's network namespace so the page reaches it on 127.0.0.1:3478. Test credentials.
+  turn:
+    image: ghcr.io/avarok-cybersecurity/ci-base/coturn/coturn:4.6.1-debian@sha256:276a800848f9a94d979cc5c6d254d827243c8129d64944c7c2fb72a12e79f253
+    network_mode: "service:server"
+    depends_on:
+      - server
+    command: ["-n", "--log-file=stdout", "--listening-port=3478", "--lt-cred-mech",
+              "--user=citadel:standby-test", "--realm=citadel.test", "--fingerprint", "--no-tls",
+              "--allow-loopback-peers", "--no-cli", "--min-port=49160", "--max-port=49260"]
+
+  wasm_tests:
+    build:
+      context: ../
+      dockerfile: ./docker/wasm_p2p/Dockerfile.wasm
+    network_mode: "service:server"
+    depends_on:
+      - server
+      - turn
+    entrypoint: ["/usr/src/app/exec_wasm_tests.sh"]
+    environment:
+      RUST_LOG: "citadel=info"

@@ -20,6 +20,7 @@ import { assertMayOpenSocket } from '../multi-instance/tab-staleness';
 import { INTERVAL } from '../timeout-constants';
 import type { ReconnectBackoff } from './reconnect-backoff';
 import { leaderReconnectOnThisPage, type LeaderReconnect } from './leader-reconnect';
+import { logLeaderOpenFailure } from './leader-open-failure';
 
 // Global state key for preventing multiple WASM client initializations
 export const GLOBAL_INIT_KEY: "__citadel_wasm_client_init__" = '__citadel_wasm_client_init__';
@@ -55,7 +56,6 @@ export class WebSocketInitialization {
   /** Owned while leader, so demotion can close it; `creating` blocks doubles. */
   private leaderClient: WorkspaceClient | null = null;
   private creating: Promise<WorkspaceClient> | null = null;
-
   private readonly reconnect: LeaderReconnect;
 
   constructor(config: InitializationConfig) {
@@ -215,7 +215,7 @@ export class WebSocketInitialization {
       debugLog('WebSocketInit', 'WASM client initialization completed successfully');
       return client;
     } catch (error) {
-      errorLog('Error initializing WorkspaceClient:', error);
+      logLeaderOpenFailure(error, { error: errorLog, debug: debugLog });
       leaderSocketFailedToOpen(error);
       // Another tab's agent holds the store: follow that tab, with no retry from here (held-store.ts).
       if (followedTheHoldingTab(error, { relinquish: (): void => instanceChannel.relinquishLeadership(), readiness: transportReadiness })) throw error;

@@ -4,10 +4,11 @@
  * BroadcastChannel, and the leader window, the one holding the agent's socket, asks the agent to
  * install when the setting is on and every window is idle. The leader also tells the agent, on each
  * connect and report, so the agent's own install waits too (tell-agent-activity.ts). Each version is asked for once per
- * window; an install that fails shows its error and is not retried by itself.
+ * window; an install that fails shows its error and is not retried by itself. The accounts stay signed in: the
+ * browser hands its mirrored sessions back to the agent that returns.
  */
 import { useEffect } from 'react';
-import { askUpdater } from '@/lib/agent-update/requests';
+import { startUpdate } from '@/lib/update/start-update';
 import { tellAgentActivity, type ActivityRequest } from '@/lib/agent-update/tell-agent-activity';
 import { sendToAgent } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -80,7 +81,10 @@ function consider(activity: WindowActivity): void {
   const version: string | null = installNow(now, verdict);
   if (version === null) return;
   asked.add(version);
-  askUpdater('UpdateApply').catch((e: unknown): void => debugLog('AgentUpdate', `the idle install of ${version} did not start`, e));
+  // The same press as the banner's, without the press (lib/update/start-update.ts): the agent is asked
+  // through the window's one restart, so the page knows its absence is the install (restart-phase.ts),
+  // and a newer page build waiting here is taken with it, in one reload.
+  startUpdate({ version, from: settings.current });
 }
 
 export function useIdleInstall(): void {

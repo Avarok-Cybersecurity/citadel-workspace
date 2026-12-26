@@ -2,5 +2,18 @@
 
 /**
  * One `RTCIceServer` entry. `credential` is a TURN password: redacted from `Debug`.
+ *
+ * `label`, `region` and `country` (ISO 3166-1 alpha-2) name the relay as the app shows it (the
+ * workspace server's `GetIceServers` answer carries them); absent from an older server.
  */
-export type IceServer = { urls: Array<string>, username: string | null, credential: string | null, };
+export type IceServer = { urls: Array<string>, username: string | null, credential: string | null, label?: string | null, region?: string | null, 
+/**
+ * This relay's rank among the entries: lower is preferred (ours 0, Cloudflare's 10), so an
+ * agent picks ours unless measurably slower. Absent ranks below every number.
+ */
+priority?: number | null, 
+/**
+ * Where the relay is, as whoever listed it declares it; `None` for an anycast relay or when
+ * not given. Shown as a flag, never looked up from an address.
+ */
+country?: string | null, };

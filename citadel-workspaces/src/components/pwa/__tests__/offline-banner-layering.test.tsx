@@ -83,8 +83,11 @@ describe('offline banner layering', () => {
 
     // Both panes: the banner spans the full width, so the sidebar is covered too.
     const layout: string = src('components/layout/AppLayout.tsx');
-    const reserving: [] | RegExpMatchArray = layout.match(/pt-\[calc\(3\.5rem\+var\(--offline-banner-height[^\]]*\]/g) ?? [];
-    expect(reserving.length).toBe(2);
+    const sidebar: [] | RegExpMatchArray = layout.match(/pt-\[calc\(3\.5rem\+var\(--offline-banner-height[^\]]*\]/g) ?? [];
+    expect(sidebar.length).toBe(1);
+    // The page pads by --shell-top-room, which counts the banner (and the agent's pill).
+    expect(layout).toContain('pt-[calc(var(--shell-top-room))]');
+    expect(src('index.css')).toMatch(/--page-top-room:\s*calc\(var\(--offline-banner-height, 0px\)/);
   });
 });
 

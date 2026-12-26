@@ -5,7 +5,11 @@
 //! (apps/net/authority.rs); the wait for the answer is `ChallengeWaiters`.
 
 use super::pin::Pin;
-use citadel_identity::{fingerprint, verify_server_challenge, MlDsa65Pk, NONCE_LEN};
+use citadel_identity::{
+    base32_lower_nopad, fingerprint, server_id, verify_server_challenge, MlDsa65Pk,
+    FINGERPRINT_BYTES, NONCE_LEN,
+};
+use citadel_sdk::prelude::ServerId;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use tokio::sync::oneshot;
@@ -83,6 +87,24 @@ pub(crate) fn judge(
     verify_server_challenge(&offered, &pin.domain, cid, nonce, &answer.sig)
         .map_err(|err| mismatch(offered_fp, err.to_string()))?;
     Ok(offered)
+}
+
+/// Reattach v3: the id a session resumes under (`ConnectSuccess::server_id`) must be the whole
+/// fingerprint digest of the key the challenge proved, so its resume proofs are bound to the
+/// pinned server. A server that named none resumes nothing, and has nothing to hold to the pin.
+pub(crate) fn resumes_under_the_pinned_key(
+    pin: &Pin,
+    proved: &MlDsa65Pk,
+    resumes_under: Option<ServerId>,
+) -> Result<(), Mismatch> {
+    match resumes_under {
+        Some(id) if *id.as_bytes() != server_id(proved) => Err(Mismatch {
+            pinned_fp: pin.server_fp.clone(),
+            offered_fp: base32_lower_nopad(&id.as_bytes()[..FINGERPRINT_BYTES]),
+            why: "the server's sessions resume under another key".into(),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// The challenges the agent is waiting on, one per session.

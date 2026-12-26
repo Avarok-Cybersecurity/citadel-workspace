@@ -1,6 +1,8 @@
 //! Helpers for `connection_supervisor.rs`: a supervised agent, a hosted peer, and the two
 //! signed in and registered to each other over a server the first reaches through a `Proxy`.
 
+pub mod call;
+
 use crate::agent_process::hold_store;
 use crate::reconnect::Proxy;
 use crate::support::{expect, open, register, temp_store, username, Stream};
@@ -58,6 +60,7 @@ pub async fn spawn_agent_for<I: BindableInterface>(
         citadel_internal_service_test_common::test_transfers(),
         citadel_internal_service_test_common::test_launcher(),
         citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,
+        citadel_internal_service_test_common::test_tenant_hosts(),
     );
     if let Some(policy) = policy {
         kernel = kernel.with_supervisor(policy);

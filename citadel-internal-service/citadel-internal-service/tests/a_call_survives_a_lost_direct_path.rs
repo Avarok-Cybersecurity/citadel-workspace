@@ -24,37 +24,13 @@ use citadel_internal_service_types::{
 use futures::StreamExt;
 use std::error::Error;
 use std::time::Duration;
+use supervised::call::open_call;
 use supervised::{interest, Window};
 use support::expect;
 use uuid::Uuid;
 
 /// Recovery waits out the supervisor's upgrade backoff and a fresh punch; generous for CI.
 const RECOVERY: Duration = Duration::from_secs(90);
-
-async fn open_call(window: &mut Window, peer_cid: u64) -> Result<(), Box<dyn Error>> {
-    let request_id = Uuid::new_v4();
-    let open = InternalServiceRequest::MediaOpen {
-        request_id,
-        cid: window.cid,
-        peer_cid,
-    };
-    common::send(&mut window.sink, open).await?;
-    let opened = expect(&mut window.stream, |r| match r {
-        InternalServiceResponse::MediaSessionOpened(o) if o.request_id == Some(request_id) => {
-            Some(Ok(o.unreliable))
-        }
-        InternalServiceResponse::MediaSessionFailed(f) if f.request_id == Some(request_id) => {
-            Some(Err(f.message))
-        }
-        _ => None,
-    })
-    .await?;
-    match opened {
-        Ok(true) => Ok(()),
-        Ok(false) => Err("the call opened with no datagram path".into()),
-        Err(why) => Err(format!("the call could not open: {why}").into()),
-    }
-}
 
 /// A resends frames to B until one arrives, for up to `within`. Frames are datagrams. Each
 /// phase's frames carry their own `mark`, so a frame still buffered from an earlier phase

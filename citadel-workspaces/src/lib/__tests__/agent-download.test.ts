@@ -10,6 +10,7 @@ import {
   agentRunCommand,
   AGENT_IDENTITY_UNLOCK_IDLE_SECS,
   AGENT_DIRECT_PATH,
+  AGENT_WEBTRANSPORT,
   type AgentPlatform,
 } from '../agent-download';
 import { filesThePublishJobCollects } from './release-workflow';
@@ -138,6 +139,7 @@ describe('the run command only uses flags the agent has', () => {
       platform: 'linux-x64',
       pageOrigin: 'https://work.example.com',
       loopbackOrigin: undefined,
+      tenantDomain: 'work.example.com',
     });
     expect(command).toContain(`--identity-unlock-idle-secs ${String(value)}`);
   });
@@ -156,8 +158,28 @@ describe('the run command only uses flags the agent has', () => {
       platform: 'linux-x64',
       pageOrigin: 'https://work.example.com',
       loopbackOrigin: undefined,
+      tenantDomain: 'work.example.com',
     });
     expect(command).toContain(`--direct-path ${String(value)}`);
+  });
+
+  it('carries the WebTransport setting the packaged agents start with', () => {
+    const plist: string = readFileSync(
+      join(process.cwd(), '..', 'apps', 'macos-agent', 'Info.plist'),
+      'utf8',
+    );
+    const value: string | undefined = plist.match(
+      /<key>CitadelAgentWebTransport<\/key>\s*<string>([^<]*)<\/string>/,
+    )?.[1];
+    expect(value, 'Info.plist has no CitadelAgentWebTransport').toBe('off');
+    expect(AGENT_WEBTRANSPORT).toBe(value);
+    const command: string = agentRunCommand({
+      platform: 'linux-x64',
+      pageOrigin: 'https://work.example.com',
+      loopbackOrigin: undefined,
+      tenantDomain: 'work.example.com',
+    });
+    expect(command).toContain(`--webtransport ${String(value)}`);
   });
 
   it('every flag in every command it can produce is a real one', () => {
@@ -169,6 +191,7 @@ describe('the run command only uses flags the agent has', () => {
           platform,
           pageOrigin: 'https://work.example.com',
           loopbackOrigin,
+          tenantDomain: 'work.example.com',
         });
         const used: string[] = [...command.matchAll(/--([a-z][a-z0-9-]*)/g)].map((m) => m[1]);
         expect(used.length).toBeGreaterThan(0);
@@ -226,20 +249,28 @@ describe('the run command the hint shows', () => {
     const yaml: string = readFileSync(WORKFLOW, 'utf8');
     const packaged: string | undefined = /\$staging\/(citadel-agent)"/.exec(yaml)?.[1];
     expect(packaged, 'release-agent.yml no longer packages the binary as citadel-agent').toBe('citadel-agent');
-    expect(agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: undefined })).toMatch(/^\.\/citadel-agent /);
-    expect(agentRunCommand({ platform: 'windows-x64', pageOrigin: page, loopbackOrigin: undefined })).toMatch(/^\.\\citadel-agent\.exe /);
+    expect(agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: undefined, tenantDomain: 'work.example.com' })).toMatch(/^\.\/citadel-agent /);
+    expect(agentRunCommand({ platform: 'windows-x64', pageOrigin: page, loopbackOrigin: undefined, tenantDomain: 'work.example.com' })).toMatch(/^\.\\citadel-agent\.exe /);
   });
 
   it('allows exactly the page that shows it, and carries both flags that have no safe default', () => {
-    const cmd: string = agentRunCommand({ platform: 'macos-arm64', pageOrigin: page, loopbackOrigin: undefined });
+    const cmd: string = agentRunCommand({ platform: 'macos-arm64', pageOrigin: page, loopbackOrigin: undefined, tenantDomain: 'work.example.com' });
     expect(cmd).toContain('--bind 127.0.0.1:12345');
     expect(cmd).toContain('--backend filesystem');
     expect(cmd).toContain(`--allowed-origins ${page}`);
     expect(cmd).not.toContain('--loopback');
   });
 
+  it("names the deployment's hosted workspaces, which the agent requires (--tenant-host-suffix)", () => {
+    const at = (tenantDomain: string): string =>
+      agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: undefined, tenantDomain });
+    expect(at('work.avarok.net')).toContain('--tenant-host-suffix .work.avarok.net');
+    expect(at('staging.avarok.net')).toContain('--tenant-host-suffix .staging.avarok.net');
+    expect(at('staging.avarok.net')).not.toContain('.work.avarok.net');
+  });
+
   it('adds the loopback name and the certificate URL when the page published a loopback origin', () => {
-    const cmd: string = agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: loopback });
+    const cmd: string = agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: loopback, tenantDomain: 'work.example.com' });
     // These flags do not exist. The agent's entire CLI is --bind, --backend,
     // --data-dir, --allowed-origins, --tls-cert, --tls-key, --no-tls and
     // --dangerous; it answers either of these with "Found argument
@@ -259,7 +290,7 @@ describe('the run command the hint shows', () => {
   });
 
   it('ignores a loopback origin that is not a URL rather than emitting a broken flag', () => {
-    const cmd: string = agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: 'not a url' });
+    const cmd: string = agentRunCommand({ platform: 'linux-x64', pageOrigin: page, loopbackOrigin: 'not a url', tenantDomain: 'work.example.com' });
     expect(cmd).not.toContain('--loopback');
   });
 });

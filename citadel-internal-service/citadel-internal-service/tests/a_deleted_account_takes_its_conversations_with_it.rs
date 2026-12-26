@@ -7,6 +7,19 @@ use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResp
 use std::path::PathBuf;
 use uuid::Uuid;
 
+/// The agent's own bucket on disk, less its extension: the account record store keeps it in two
+/// slot files beside it (`.ckv0`, `.ckv1`), and compaction moves the live records between them.
+const BUCKET: &str = "accounts/personal/0";
+
+/// Both slot files of a bucket, one after the other: what is on disk, wherever the store keeps it.
+fn read_bucket(stem: &std::path::Path) -> Option<Vec<u8>> {
+    let slots: Vec<Vec<u8>> = ["ckv0", "ckv1"]
+        .iter()
+        .filter_map(|ext| std::fs::read(stem.with_extension(ext)).ok())
+        .collect();
+    (!slots.is_empty()).then(|| slots.concat())
+}
+
 /// Every test agent's account store on disk: each has its own directory.
 fn stores() -> impl Iterator<Item = (PathBuf, Vec<u8>)> {
     let dirs = std::fs::read_dir(std::env::temp_dir()).unwrap().flatten();
@@ -16,8 +29,8 @@ fn stores() -> impl Iterator<Item = (PathBuf, Vec<u8>)> {
             .starts_with("citadel-test-")
     })
     .filter_map(|dir| {
-        let path = dir.path().join("accounts/personal/0.hca");
-        std::fs::read(&path).ok().map(|store| (path, store))
+        let stem = dir.path().join(BUCKET);
+        read_bucket(&stem).map(|store| (stem, store))
     })
 }
 
@@ -62,7 +75,7 @@ async fn a_deleted_account_takes_its_conversations_with_it() {
         matches!(gone, InternalServiceResponse::DeregisterSuccess(_)),
         "{gone:?}"
     );
-    let left = std::fs::read(&store).unwrap();
+    let left = read_bucket(&store).unwrap();
     assert!(
         !holds(&left, &mark),
         "the account's conversations are still kept"

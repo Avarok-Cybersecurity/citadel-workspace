@@ -54,6 +54,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   BanUser: 'Ban members',
   ManageRoles: 'Manage roles',
   SendMessages: 'Send messages',
+  SendWakeNotice: 'Send notifications',
   ReadMessages: 'Read messages',
   UploadFiles: 'Upload files',
   DownloadFiles: 'Download files',
@@ -82,6 +83,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   AppInstallAllowGroupTopics: 'Let an app keep its own topics with members',
   ManageExternalApps: 'Manage outside apps',
   UseExternalApps: 'Sign in to outside apps',
+  ManageNetwork: 'Manage TURN servers',
 };
 
 /** Every permission, in declaration order. Mirrors `Permission::ALL_VARIANTS`. */
@@ -98,7 +100,7 @@ export const PERMISSION_CATEGORIES = {
   },
   messaging: {
     label: 'Messaging',
-    permissions: ['SendMessages', 'ReadMessages'],
+    permissions: ['SendMessages', 'ReadMessages', 'SendWakeNotice'],
   },
   files: {
     label: 'Files',
@@ -127,6 +129,7 @@ export const PERMISSION_CATEGORIES = {
       'EditWorkspaceConfig',
       'ViewTelemetry',
       'Themes',
+      'ManageNetwork',
     ],
   },
   users: {

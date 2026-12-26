@@ -1,0 +1,34 @@
+[package]
+name = "async_ip"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+edition = "2021"
+rust-version.workspace = true
+description = "An asynchronous client used to obtain one's global Ipv6 or Ipv4 address"
+readme = "README.md"
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+default = ["std"]
+std = ["futures/std"]
+
+[dependencies]
+citadel_io = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+futures = { workspace = true, features = ["alloc"] }
+async-trait = { workspace = true }
+auto_impl = { workspace = true }
+reqwest = { workspace = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# build_shared_client refuses, rather than panic, when no process-default provider is installed.
+rustls = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+# The tests' process default (tests/*.rs): their lookups are plain HTTP, so any provider will do.
+rustls = { workspace = true, features = ["std", "aws_lc_rs"] }
+tokio = { workspace = true, features = ["test-util", "macros", "rt", "net", "io-util"] }

@@ -1,0 +1,74 @@
+name: Docker Hub as our account
+description: >
+  Every later docker command in the job reads a Docker config of its own, logged in to Docker Hub
+  with our account. The runner image ships a config with a Docker Hub credential that Docker Hub
+  refuses ("unauthorized: incorrect username or password"); every pull then failed, and the
+  failed logins earned the runner's IP "toomanyrequests: too many failed login attempts" (run
+  49895454093), which took the whole of CI down, master's Publish included. That credential is
+  never read again: the config written here replaces it whatever happens next.
+
+  `as: our-account` logs in with the secrets the caller passes (an action cannot read secrets).
+  It runs no action of its own, only shell steps, so it has no post step: see the login step.
+  Where GitHub withholds them -- a pull request from a fork, or one Dependabot opened -- it pulls
+  anonymously instead; anywhere else, missing secrets fail the step rather than going anonymous
+  unnoticed (a caller that forgot to pass them). `as: a-stranger` is anonymous on purpose: the
+  self-host build proves a clean clone builds with no credentials at all.
+  Linux runners only: no job here pulls from Docker Hub on macOS or Windows, and a matrix job that
+  pulls on its Linux leg alone (the SDK suite's core) runs this on every leg.
+  scripts/check-docker-hub-pulls-log-in.mjs requires this before every Docker Hub pull.
+inputs:
+  as:
+    description: "our-account, or a-stranger"
+    required: true
+  username:
+    description: "secrets.DOCKERHUB_USERNAME, for our-account"
+    required: false
+  token:
+    description: "secrets.DOCKERHUB_TOKEN, for our-account"
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: A Docker config of this job's own
+      id: config
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        AS: ${{ inputs.as }}
+        HAS_CREDENTIALS: ${{ inputs.username != '' && inputs.token != '' }}
+        WITHHELD: ${{ github.event.pull_request.head.repo.fork == true || github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' }}
+      run: |
+        config="$RUNNER_TEMP/docker-hub-config"
+        mkdir -p "$config"
+        echo '{}' > "$config/config.json"
+        echo "DOCKER_CONFIG=$config" >> "$GITHUB_ENV"
+        case "$AS" in
+          a-stranger)
+            echo "login=false" >> "$GITHUB_OUTPUT"
+            echo "Docker Hub: anonymous, on purpose" ;;
+          our-account)
+            if [ "$HAS_CREDENTIALS" = true ]; then
+              echo "login=true" >> "$GITHUB_OUTPUT"
+            elif [ "$WITHHELD" = true ]; then
+              echo "login=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Docker Hub: anonymous -- GitHub withholds secrets from this pull request"
+            else
+              echo "::error::DOCKERHUB_USERNAME / DOCKERHUB_TOKEN reached this job empty. Pass both to the action, and through every workflow_call that leads here."
+              exit 1
+            fi ;;
+          *)
+            echo "::error::as: '$AS' -- expected our-account or a-stranger"
+            exit 1 ;;
+        esac
+    # `docker login` itself, not docker/login-action: that action has a post step (its logout), and
+    # a post step of an action nested here makes the runner read this action.yml again at the end
+    # of the job. In the folded suites the parent's .github/actions is gone by then (the workspace
+    # became the folder), and the job failed after every test had passed (job 153871821560). The
+    # logout it skips is of a config in $RUNNER_TEMP, which the runner deletes with the job.
+    - name: Log in to Docker Hub
+      if: steps.config.outputs.login == 'true'
+      shell: bash
+      env:
+        DOCKERHUB_USERNAME: ${{ inputs.username }}
+        DOCKERHUB_TOKEN: ${{ inputs.token }}
+      run: printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin

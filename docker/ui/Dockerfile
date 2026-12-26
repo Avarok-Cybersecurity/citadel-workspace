@@ -1,5 +1,5 @@
 # UI Development Container with HMR Support
-FROM node:20-alpine AS dev
+FROM ghcr.io/avarok-cybersecurity/ci-base/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS dev
 
 WORKDIR /app
 
@@ -66,7 +66,7 @@ CMD ["npm", "run", "dev:docker"]
 # ==============================================================================
 # Production build stage
 # ==============================================================================
-FROM node:20-alpine AS build
+FROM ghcr.io/avarok-cybersecurity/ci-base/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 AS build
 
 # LEAVE THIS EMPTY. It exists only as an escape hatch, and setting it re-breaks the
 # thing this image was fixed to do.
@@ -171,7 +171,7 @@ RUN npm run build --workspace=citadel-workspaces
 # how the config renders. The smoke test asserts the rendered output, so such a break would fail
 # the build rather than ship - but a deterministic base means it fails when we bump it, not at a
 # random hour because upstream moved a tag. Patch releases still flow in.
-FROM nginx:1.30-alpine AS production
+FROM ghcr.io/avarok-cybersecurity/ci-base/nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS production
 
 # Copy the built static assets from the build stage
 COPY --from=build /app/citadel-workspaces/dist /usr/share/nginx/html
@@ -243,7 +243,7 @@ ENV LISTEN_ADDR=0.0.0.0
 # That makes this an injection guard: whoever can set env vars on the container could
 # otherwise alter the proxy's behaviour, including the headers it forwards. The smoke
 # test asserts the property directly by starting the image with a colliding variable.
-ENV NGINX_ENVSUBST_FILTER=^(AGENT_UPSTREAM|WS_PROXY_ENABLED|LISTEN_ADDR|LOOPBACK_AGENT_ORIGIN|LOOPBACK_BRIDGE_ORIGIN|DEFAULT_WORKSPACE_SERVER)$
+ENV NGINX_ENVSUBST_FILTER=^(AGENT_UPSTREAM|WS_PROXY_ENABLED|LISTEN_ADDR|LOOPBACK_AGENT_ORIGIN|LOOPBACK_BRIDGE_ORIGIN|DEFAULT_WORKSPACE_SERVER|CITADEL_TENANT_DOMAIN|WT_EDGES)$
 
 # The off-origin socket a hosted page opens to the agent on the VISITOR'S own machine:
 # exactly https://127.0.0.1:<port> (WebTransport, pinned by certificate hash).
@@ -260,11 +260,21 @@ ENV LOOPBACK_AGENT_ORIGIN=
 # BRIDGE: the same agent's old address, wss://local.avarok.net:12345, tried second for agents
 # released before WebTransport. Empty means no bridge. Removed with the shared certificate.
 ENV LOOPBACK_BRIDGE_ORIGIN=
+# Our relays' WebTransport edges in connect-src (https://*.wt.avarok.net), or empty for none: off
+# until the edges are rolled out (deploy/turn/README.md).
+ENV WT_EDGES=
 # The workspace server this deployment serves, as host:port, e.g.
 # citadel.example.com:12400. Empty means the join wizard asks, which is correct
 # for a local build. Unlike LOOPBACK_AGENT_ORIGIN this is NOT in the CSP: the
 # browser never connects to it -- the agent does, from the user's own machine.
 ENV DEFAULT_WORKSPACE_SERVER=
+# The domain Avarok's hosted workspaces live under (`<slug>.work.avarok.net`), which the page
+# reaches over wss on 443 rather than at a port of their own: the page's citadel-tenant-domain
+# meta tag and the CSP's wss:// source. A fact about Avarok's hosting, not about the deployment
+# running this image, so the image states it; the hosted Worker fills the same tag from its own
+# CONTROL_HOST (staging: staging.avarok.net). Required and checked by 16-validate-runtime-vars.sh:
+# the page refuses to guess one.
+ENV CITADEL_TENANT_DOMAIN=work.avarok.net
 
 # The entrypoint renders templates into /etc/nginx/conf.d at start-up, and we run as
 # the unprivileged `nginx` user - so that directory must be writable by it. Without

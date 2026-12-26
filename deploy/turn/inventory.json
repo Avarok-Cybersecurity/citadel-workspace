@@ -1,25 +1,38 @@
 {
-  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together.",
+  "$comment": "The relay servers that exist: what deploy/turn renders their configuration from. Which of them members are given is TURN_POOL in deploy/tenant-worker/wrangler.toml. Times are UTC and differ per server, so an update never takes both down together. label, region and country (ISO 3166-1 alpha-2, shown as a flag) are what a member's app shows for a call relayed through that server, beside the host its TURN URLs name; priority ranks it against other relays a member is given (lower is preferred; Cloudflare's is 10 in deploy/tenant-worker/control/turn/cloudflare.mjs), so ours are chosen unless measurably slower. webtransport turns on the WebTransport edge on that server (deploy/wt-edge, README.md \"WebTransport edge\"): it answers at <id>.<wt_domain> on UDP 443, relays sessions to wt_upstream with {org} filled in, and reports its load to wt_status_url every minute.",
   "realm": "turn.avarok.net",
   "usage_url": "https://work.avarok.net/api/turn-usage",
+  "wt_domain": "wt.avarok.net",
+  "wt_upstream": "wss://{org}.work.avarok.net/",
+  "wt_status_url": "https://work.avarok.net/api/wt-edge-status",
   "servers": [
     {
       "id": "turn1",
       "host": "turn1.avarok.net",
+      "label": "Avarok relay 1",
+      "region": "US East",
+      "country": "US",
+      "priority": 0,
       "ipv4": "15.204.112.112",
       "ipv6": "2604:2dc0:202:300::3b2d",
       "ipv6_gateway": "2604:2dc0:202:300::1",
       "upgrade_at": "07:00",
-      "reboot_at": "08:00"
+      "reboot_at": "08:00",
+      "webtransport": true
     },
     {
       "id": "turn2",
       "host": "turn2.avarok.net",
+      "label": "Avarok relay 2",
+      "region": "US East",
+      "country": "US",
+      "priority": 0,
       "ipv4": "15.204.113.74",
       "ipv6": "2604:2dc0:202:300::3b2e",
       "ipv6_gateway": "2604:2dc0:202:300::1",
       "upgrade_at": "09:00",
-      "reboot_at": "10:00"
+      "reboot_at": "10:00",
+      "webtransport": true
     }
   ]
 }

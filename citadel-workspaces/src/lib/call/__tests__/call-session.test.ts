@@ -8,6 +8,8 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import { CallSession } from '../call-session';
 import type { CallMediaKinds } from '@/types/call-signals';
 import type { WireFrame } from '@/lib/call/frame-codec';
+import { CallMediaStats } from '../call-media-stats';
+import { CALL_SILENCE_RULE } from '../silent-audio';
 
 const stopped: Array<{ stop: Mock }> = [];
 const codecInstances: Array<{ close: Mock }> = [];
@@ -71,9 +73,11 @@ function callbacks(): {
   onTrackEnded: Mock;
   onVideoPausedForLink: Mock;
   onSpeakingChanged: Mock;
+  stats: CallMediaStats;
 } {
   return { onFrame: vi.fn(), onStreamsChanged: vi.fn(),
-    onSpeakingChanged: vi.fn(), onCaptureFailed: vi.fn(), onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn(), onVideoPausedForLink: vi.fn() };
+    onSpeakingChanged: vi.fn(), onCaptureFailed: vi.fn(), onNeedKeyframe: vi.fn(), onTrackEnded: vi.fn(), onVideoPausedForLink: vi.fn(),
+    stats: new CallMediaStats(CALL_SILENCE_RULE) };
 }
 
 beforeEach(() => {

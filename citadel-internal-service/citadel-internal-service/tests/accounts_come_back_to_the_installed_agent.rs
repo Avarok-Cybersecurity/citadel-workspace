@@ -19,6 +19,7 @@ use citadel_internal_service_test_common::browser_caller::PageTcp;
 use citadel_internal_service_types::{
     AccountRecords, InternalServiceRequest, InternalServiceResponse, LeaseHolder, LeaseIntent,
 };
+use intersession_layer_messaging::test_seams::hold_recording;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -208,18 +209,32 @@ async fn accounts_come_back_to_an_agent_that_already_runs_them() -> Done {
 
 /// The browser's agent gives its accounts away while it still runs. What reaches it after they
 /// were read is not acknowledged, so whoever sent it sends it again, to the agent that has them.
+/// What Alice was shown before is in them, recorded, even when it was shown just as they went.
+///
+/// Control: let a stopping ILM go without its deliveries recorded (intersession-layer-messaging
+/// lib.rs, the `recording` wait in `spawn_background_tasks`) -> Alice is shown "b4" again.
 #[tokio::test(flavor = "multi_thread")]
 async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
     let mut met = after_the_browser_went_on(Unsent::default()).await?;
     lapsed(&met.browsers, LeaseHolder::InstalledAgent)?;
     let (mut alice, node) = met.alice.on(&met.browsers).await?;
-    both_say(&mut alice, &mut met.bob, 4).await?;
+    opens_chat(&mut alice, met.bob.cid).await?;
+    says(&mut alice, met.bob.cid, "a4").await?;
+    assert_eq!(hears(&mut met.bob, 1).await?, ["a4"]);
+    // Bob's next is shown to Alice and not yet recorded when her agent is told to give her away.
+    let mut recording = hold_recording(alice.cid);
+    says(&mut met.bob, alice.cid, "b4").await?;
+    assert_eq!(hears(&mut alice, 1).await?, ["b4"]);
     let export = InternalServiceRequest::ExportAccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
         with_page_values: true,
     };
     common::send(&mut alice.sink, export).await?;
+    tokio::time::timeout(NOTICED, recording.stopped()).await?;
+    // A stop that drops the delivery does so at once; one that waits for it is let go after a while.
+    let _dropped = tokio::time::timeout(UNNOTICED, recording.cut_short()).await;
+    drop(recording);
     let mut given = expect(&mut alice.stream, |r| match r {
         InternalServiceResponse::AccountRecordsExported(done) => Some(done.records),
         _ => None,

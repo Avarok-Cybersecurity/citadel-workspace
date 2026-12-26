@@ -26,7 +26,7 @@ const AGENT: InPageAgentConfig = {
     store_lock_wait_ms: 1000,
     role: { kind: 'active', lease_ttl_ms: 15_000 },
     webrtc: 'none',
-    direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 },
+    direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 }, tenant_host_suffix: '.work.avarok.net',
 };
 // Test bound (PCND): long enough for a loaded runner, short enough to fail fast.
 const READY_TIMEOUT_MS = 10_000;
@@ -303,6 +303,6 @@ describe('worker agent transport', () => {
         await connecting;
         await until('the reply', () => replies.length > 0);
         assert.deepEqual(made, ['pc']);
-        assert.deepEqual(replies, [{ kind: 'reply', id: 1, error: 'this page cannot create a peer connection: Error: no RTCPeerConnection here', description: null, route: null }]);
+        assert.deepEqual(replies, [{ kind: 'reply', id: 1, error: 'this page cannot create a peer connection: Error: no RTCPeerConnection here', failure: null, description: null, route: null }]);
     });
 });

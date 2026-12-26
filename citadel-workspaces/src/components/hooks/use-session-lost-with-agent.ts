@@ -5,9 +5,11 @@ import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { watchForSessionLostWithAgent } from '@/lib/connection/sessions-lost-with-agent';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { KEPT_SESSION_RETRY } from '@/lib/sessions/expected-session';
+import { keptSessionsComingBack, keptSessionsReturned } from '@/lib/mobile-onboarding/hand-kept-sessions-back';
 import type { StoredSession } from '@/types/session-types';
 import type { ToastOptions } from '@/hooks/use-toast';
 import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
+import routePaths from '@/app-route-paths.json';
 
 /** Long enough for an automatic sign-in with saved credentials to land first. */
 const SESSION_LOST_GRACE_MS: number = 5000;
@@ -26,8 +28,10 @@ export function useSessionLostWithAgent(toast: (options: ToastOptions) => unknow
       return connectionManager.getActiveSessionsResult();
     },
     wait: (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
-    comesBack: () => agentMode.get() === 'worker',
+    comesBack: () => agentMode.get() === 'worker' || keptSessionsComingBack(),
     comeBackRetry: KEPT_SESSION_RETRY,
+    keptSessionsReturned,
+    onFirstScreen: (): boolean => window.location.pathname === routePaths.landing,
     returnWithOwnKey: async (cid: bigint): Promise<void> => {
       const account: StoredSession | undefined = connectionManager.getStoredSessionsArray().find((s: StoredSession) => s.cid === cid);
       if (account?.signsInWithDeviceKey !== true) return;

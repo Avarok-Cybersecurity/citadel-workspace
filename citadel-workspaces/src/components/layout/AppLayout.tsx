@@ -11,6 +11,7 @@ import { TopBar } from "./sidebar/TopBar";
 import { WorkspaceNav } from "./sidebar/WorkspaceNav";
 import { TermsGate } from "@/components/terms/TermsGate";
 import { CalendarInBackground } from "@/components/calendar/background/CalendarInBackground";
+import { NewFeaturesInBackground } from "@/components/new-features/NewFeaturesInBackground";
 import { CloseMobileSidebarOnPageChange } from "./close-mobile-sidebar-on-page-change";
 import { OpenMobileSidebarForSetup } from "./open-mobile-sidebar-for-setup";
 import { PageChangeFocusTarget } from "./page-change-focus-target";
@@ -19,6 +20,7 @@ import { MobileDrawerHeader } from "./MobileDrawerHeader";
 import { NoticeShelf } from './notice-shelf/NoticeShelf';
 import { DrawerWorkspaceName } from './DrawerWorkspaceName';
 import { WorkspaceNoticeContext } from './workspace-notice';
+import { OngoingCallBar } from '@/components/call/OngoingCallBar';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -68,7 +70,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         */}
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2 focus:text-foreground focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-ring"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-alert focus:rounded-lg focus:bg-card focus:px-4 focus:py-2 focus:text-foreground focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-ring"
         >
           Skip to main content
         </a>
@@ -77,7 +79,7 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
 
         {/* The sidebar IS the app's navigation; naming it lets a screen reader
             skip past it or jump straight to it. */}
-        <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
+        <Sidebar className="pt-[calc(3.5rem+var(--offline-banner-height,0px))] bg-input border-r border-border transition-transform duration-300 ease-in-out">
           <MobileDrawerHeader><DrawerWorkspaceName /></MobileDrawerHeader>
           <SidebarContent>
             <WorkspaceNav />
@@ -93,18 +95,21 @@ export const AppLayout = ({ children }: AppLayoutProps): JSX.Element => {
         <main
           id="main-content"
           tabIndex={-1}
-          // The offline banner is `fixed`, so it takes no space and would cover
-          // the first ~36px of this pane — it publishes its measured height and
-          // both panes make room. Measured, not hardcoded: the copy wraps to two
+          // The offline banner and the agent's pill are `fixed`, so they take no
+          // space and would cover the top of this pane — each publishes its
+          // measured height and this pane makes room (--shell-top-room). Measured, not hardcoded: the copy wraps to two
           // lines at 375px. A workspace notice is a row above the page, which takes what is left.
-          className="min-h-0 has-[>[data-notice]]:flex has-[>[data-notice]]:flex-col [&:has(>[data-notice])>:not([data-notice])]:min-h-0 [&:has(>[data-notice])>:not([data-notice])]:flex-1 flex-1 pt-[calc(3.5rem+var(--offline-banner-height,0px)+var(--agent-strip-height,0px))] peer-data-[shown=true]:pt-0 pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
+          className="min-h-0 has-[>[data-notice]]:flex has-[>[data-notice]]:flex-col [&:has(>[data-notice])>:not([data-notice])]:min-h-0 [&:has(>[data-notice])>:not([data-notice])]:flex-1 flex-1 pt-[calc(var(--shell-top-room))] peer-data-[shown=true]:pt-0 pl-0 overflow-x-hidden overflow-y-auto h-full focus:outline-none"
         >
+          {/* A call whose header is not on screen: a row above the page, like a notice. */}
+          <OngoingCallBar placement="shell" />
           {notice}
           {children}
         </main>
         </div>
       </div>
       <TermsGate />
+      <NewFeaturesInBackground />
       <CalendarInBackground />
     </SidebarProvider>
   );

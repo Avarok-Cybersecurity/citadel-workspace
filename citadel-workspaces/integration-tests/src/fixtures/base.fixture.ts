@@ -6,7 +6,7 @@
  * @playwright/test fixtures.
  */
 
-import { test as base, type Page, type BrowserContext, type Browser } from '@playwright/test';
+import { type Page, type BrowserContext, type Browser } from '@playwright/test';
 import { chromium } from 'playwright';
 import {
     clearBrowserStorage,
@@ -19,6 +19,8 @@ import {
 import { config, isCI } from '../lib/config.js';
 import type { DiagnosticsHandle } from '../lib/diagnostics.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test as base } from './answered-test.js';
 
 /* ── Fixture types ── */
 
@@ -83,7 +85,7 @@ async function setupAuthenticatedPage(browser: Browser): Promise<{
     username: string;
     password: string;
 }> {
-    const context = await browser.newContext({ storageState: undefined });
+    const context = await openContext(browser, { storageState: undefined });
     await context.clearCookies();
     const page = await context.newPage();
 
@@ -142,7 +144,7 @@ export const authenticatedTest = base.extend<AuthFixture>({
     },
 
     authContext: async ({ authBrowser }, use) => {
-        const context = await authBrowser.newContext({ storageState: undefined });
+        const context = await openContext(authBrowser, { storageState: undefined });
         await context.clearCookies();
         await use(context);
         await context.close();

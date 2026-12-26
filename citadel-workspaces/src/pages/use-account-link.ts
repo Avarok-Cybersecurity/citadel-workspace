@@ -51,8 +51,11 @@ export function useAccountLink(onLogin: (username: string, server: string | null
     runAsyncSetup(async (): Promise<void> => {
       const { runAccountLink } = await import('./account-link-runner');
       const login = (username: string, server: string | null): void => { setSignInPending(true); latestOnLogin.current(username, server); };
-      const outcome: AccountLinkDecision<OrphanSessionWithWorkspace> | null = await runAccountLink(linkParams, { navigate, toast, confirm, login });
-      if (outcome?.kind !== 'login') clearLink();
+      // A switch clears the link before it starts (clearBeforeSwitch): clearing after it navigated
+      // to the workspace used this page's setSearchParams, which navigates relative to the landing
+      // page, and took the person back there (a-link-that-switched-stays-in-the-workspace.test.tsx).
+      const outcome: AccountLinkDecision<OrphanSessionWithWorkspace> | null = await runAccountLink(linkParams, { navigate, toast, confirm, login, clearBeforeSwitch: clearLink });
+      if (outcome === null) clearLink();
     });
   }, [searchParams, navigate, toast, confirm, clearLink]);
 

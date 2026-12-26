@@ -19,7 +19,9 @@ fn set(permissions: &[Permission]) -> HashSet<Permission> {
 /// apps permissions, which the Owner holds the same way, of which the Member seed is given only
 /// `AppInstall` (installing for themselves) and never anything an app could be granted; and the
 /// pq-oauth pair, which the Owner holds the same way, of which the Member seed is given only
-/// `UseExternalApps` (signing in to outside apps), never `ManageExternalApps`.
+/// `UseExternalApps` (signing in to outside apps), never `ManageExternalApps`; and
+/// `ManageNetwork` (the workspace's own TURN servers), which the Owner holds the same way and
+/// no seed below Admin is given.
 #[test]
 fn the_seeds_are_the_roles_every_workspace_had() {
     use Permission::*;
@@ -76,6 +78,8 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         AppInstallAllowGroupTopics,
         ManageExternalApps,
         UseExternalApps,
+        ManageNetwork,
+        SendWakeNotice,
     ]);
     let expected = [
         (OWNER_ROLE_ID, owner),
@@ -92,6 +96,7 @@ fn the_seeds_are_the_roles_every_workspace_had() {
                 ShareSecureLinks,
                 AppInstall,
                 UseExternalApps,
+                SendWakeNotice,
             ]),
         ),
         (GUEST_ROLE_ID, set(&[ViewContent, ViewMembers])),

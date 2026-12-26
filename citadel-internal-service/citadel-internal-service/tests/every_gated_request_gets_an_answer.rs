@@ -119,6 +119,14 @@ fn every_gated_request_is_named_in_refusal_response() {
         .expect("multipath/live/mod.rs");
     }
 
+    // And the network view's.
+    if body.contains("topology::refusal(") {
+        body += &read_to_string(
+            repo_root().join("citadel-internal-service/src/kernel/requests/topology.rs"),
+        )
+        .expect("requests/topology.rs");
+    }
+
     let missing: Vec<&String> = gated
         .iter()
         .filter(|name| !body.contains(&format!("InternalServiceRequest::{name} ")))

@@ -19,7 +19,7 @@
 // `refused` makes sense.
 // `no-mirror` is a negative control: the page never mirrors, so at 3 the browser holds nothing of
 // alice's and `continues` must fail.
-import { account, DIRECT_PATH, openAgent, openE2ePage, pair, playwrightFrom, step, stunServers } from './drive.mjs';
+import { account, DIRECT_PATH, TENANT_HOST_SUFFIX, openAgent, openE2ePage, pair, playwrightFrom, step, stunServers } from './drive.mjs';
 import { installedAgent, message, sessions, signedInAgain, until } from './handover-steps.mjs';
 
 const [origin, tcpServer, wsServer, engine, profile, agentBin, agentPort, agentDir, outcome, control] = process.argv.slice(2);
@@ -55,7 +55,7 @@ try {
     const store = await page.evaluate((n) => window.e2e.probe(n), `e2e-handover-back-${stamp}`);
     const agent = (backend) => ({ stun_servers: stunServers(), backend,
         server_certificate: 'self_signed_accepted', store_lock_wait_ms: LOCK_WAIT_MS, role: { kind: 'active', lease_ttl_ms: LEASE_TTL_MS },
-        webrtc: 'none', direct_path: DIRECT_PATH });
+        webrtc: 'none', direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX });
     await page.evaluate(([u, a, ms]) => window.e2e.bindInstalled(u, a, ms), [installed.url, agent(store), READY_MS]);
     const alice = { name: 'alice', page };
     const bob = withPeer ? { name: 'bob', ...(await openAgent(context, origin, 'bob', agent({ kind: 'in_memory' }), READY_MS)) } : null;

@@ -36,6 +36,10 @@ trap cleanup EXIT
 # variables, and an `exit` in one ends the smoke.
 LIB="$(dirname "$0")/lib"
 
+# The TLS client the handshake, certificate and Register checks speak through (PQ_HANDSHAKE).
+# shellcheck source=scripts/lib/pq-handshake.sh
+. "$LIB/pq-handshake.sh"
+
 # shellcheck source=scripts/lib/smoke-unpack.sh
 . "$LIB/smoke-unpack.sh"
 
@@ -50,15 +54,37 @@ fi
 . "$LIB/smoke-architecture.sh"
 
 # Pick a free port rather than hardcoding 12345, so this never collides with a
-# real agent already running on the machine doing the release.
-PORT="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
+# real agent already running on the machine doing the release. The agent listens on
+# TCP and UDP (WebTransport) with ONE port number, so the port must be free on both:
+# a TCP-free port can sit in a Windows UDP reserved range, and the agent then exits
+# with 10013 (scripts/lib/smoke-port-diagnostics.sh prints which).
+PORT="$(python3 -c '
+import socket
+for _ in range(50):
+    t = socket.socket(); t.bind(("127.0.0.1", 0)); port = t.getsockname()[1]
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        u.bind(("127.0.0.1", port))
+    except OSError:
+        continue
+    finally:
+        u.close(); t.close()
+    print(port); break
+else:
+    raise SystemExit("no port free on both tcp and udp in 50 tries")
+')"
+
+# shellcheck source=scripts/lib/smoke-port-diagnostics.sh
+. "$LIB/smoke-port-diagnostics.sh"
 
 # The allowlist is REQUIRED by the WebSocket agent (it refuses to start without one); the
 # handshake below presents this origin, and a foreign one, to prove the policy shipped.
 INTERNAL_SERVICE_ALLOWED_ORIGINS="http://localhost:5291" \
 INTERNAL_SERVICE_STUN_SERVERS="stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302" \
+INTERNAL_SERVICE_TENANT_HOST_SUFFIX="$(python3 "$LIB/agent-settings.py" "$LIB/../../apps/macos-agent/Info.plist" get CitadelTenantHostSuffix)" \
 INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900 \
 INTERNAL_SERVICE_DIRECT_PATH="probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000" \
+INTERNAL_SERVICE_WEBTRANSPORT=off \
   "$BIN" --bind "127.0.0.1:$PORT" --backend filesystem --data-dir "$WORK/data" >"$WORK/agent.log" 2>&1 &
 AGENT_PID=$!
 
@@ -66,6 +92,7 @@ for _ in $(seq 1 60); do
   if ! kill -0 "$AGENT_PID" 2>/dev/null; then
     echo "::error::agent exited while starting up:" >&2
     tail -20 "$WORK/agent.log" >&2
+    port_diagnostics "$PORT"
     exit 1
   fi
   if python3 -c "
@@ -92,4 +119,5 @@ done
 
 echo "::error::agent never listened on 127.0.0.1:$PORT within 60s" >&2
 tail -20 "$WORK/agent.log" >&2
+port_diagnostics "$PORT"
 exit 1

@@ -195,3 +195,23 @@ fn a_reminder_of_ones_own_event_shows_its_title_either_way() {
         assert_eq!(title, "Missed: Invitation: Salary review");
     }
 }
+
+#[test]
+fn a_source_named_after_it_was_raised_is_titled_by_that_name() {
+    let unnamed = NoticeSource::Message {
+        peer: BOB,
+        peer_username: None,
+        text: SECRET.into(),
+    };
+    assert_eq!(unnamed.peer_username(), None);
+    assert_eq!(unnamed.peer(), BOB);
+    let named = unnamed.with_peer_username(Some("bob".into()));
+    assert_eq!(named.peer_username(), Some("bob"));
+    assert_eq!(decide(&named, &ctx()).expect("raised").title, "bob");
+}
+
+#[test]
+fn a_blank_name_counts_as_none() {
+    let blank = call().with_peer_username(Some("  ".into()));
+    assert_eq!(blank.peer_username(), None);
+}

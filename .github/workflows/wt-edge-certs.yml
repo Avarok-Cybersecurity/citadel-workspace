@@ -1,0 +1,159 @@
+# Certificates for the WebTransport edge on our relays (<id>.wt.avarok.net), issued here by DNS-01.
+#
+# Each relay makes its own key and never lets it go; `deploy/turn/setup.sh <id> wt` brings back its
+# certificate request, committed at deploy/turn/wt-certs/<id>.csr.pem. This issues a certificate for
+# that request, with the zone's DNS token, which stays in CI: no relay holds a credential to our DNS.
+# The certificate is public, so it is committed beside the request; each relay fetches it daily and
+# installs it only if it is for its own key and name (deploy/turn/server/wt-edge-ops.py cert).
+#
+# Like renew-agent-tls.yml, the result lands through one branch, bot/wt-edge-certs, and one pull
+# request on auto-merge, made with the types-sync App's token (a push with GITHUB_TOKEN starts no
+# Validate, and auto-merge would wait for ever). Which servers are issued is decided by
+# deploy/turn/wt-cert-decision.mjs, counting a certificate waiting in that branch, so a renewal
+# that has not merged yet is not issued again: Let's Encrypt allows 5 a week for one name.
+name: WebTransport edge certificates
+
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+env:
+  # Renew with this many days left; relays fetch daily, so they install it long before expiry.
+  RENEW_BELOW_DAYS: '30'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wt-edge-certs
+  cancel-in-progress: false
+
+jobs:
+  issue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Which servers are due?
+        id: due
+        shell: bash
+        run: |
+          set -euo pipefail
+          pending="$RUNNER_TEMP/pending"
+          mkdir -p "$pending"
+          if [ -n "$(git ls-remote origin refs/heads/bot/wt-edge-certs)" ]; then
+            git fetch --quiet --depth=1 origin bot/wt-edge-certs
+            git archive FETCH_HEAD deploy/turn/wt-certs | tar -x -C "$pending" --strip-components=3
+          fi
+          node deploy/turn/wt-cert-decision.mjs --renew-below-days "$RENEW_BELOW_DAYS" --pending "$pending"
+
+      - name: The types-sync App is configured
+        if: steps.due.outputs.action == 'issue'
+        env:
+          APP_ID: ${{ vars.TYPES_SYNC_APP_ID }}
+          APP_KEY: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_DNS_API_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$APP_ID" ] || missing="$missing variable TYPES_SYNC_APP_ID"
+          [ -n "$APP_KEY" ] || missing="$missing secret TYPES_SYNC_APP_PRIVATE_KEY"
+          [ -n "$CF_TOKEN" ] || missing="$missing secret CLOUDFLARE_DNS_API_TOKEN (Zone:DNS:Edit on avarok.net)"
+          if [ -n "$missing" ]; then
+            echo "::error::not configured:$missing. Checked before issuing, so no certificate is spent on a run that cannot propose it."
+            exit 1
+          fi
+      - uses: actions/create-github-app-token@v1
+        if: steps.due.outputs.action == 'issue'
+        id: app
+        with:
+          app-id: ${{ vars.TYPES_SYNC_APP_ID }}
+          private-key: ${{ secrets.TYPES_SYNC_APP_PRIVATE_KEY }}
+          owner: Avarok-Cybersecurity
+          repositories: citadel-workspace
+
+      - name: Issue (DNS-01), first against Let's Encrypt's staging server
+        if: steps.due.outputs.action == 'issue'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_DNS_API_TOKEN }}
+          ISSUE: ${{ steps.due.outputs.issue }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --upgrade certbot certbot-dns-cloudflare
+          umask 077
+          printf 'dns_cloudflare_api_token = %s\n' "$CF_TOKEN" > "$RUNNER_TEMP/cf.ini"
+          trap 'rm -f "$RUNNER_TEMP/cf.ini"' EXIT
+          mkdir -p "$RUNNER_TEMP/issued"
+          for id in $ISSUE; do
+            ask() {
+              certbot certonly --csr "deploy/turn/wt-certs/$id.csr.pem" \
+                --dns-cloudflare --dns-cloudflare-credentials "$RUNNER_TEMP/cf.ini" \
+                --dns-cloudflare-propagation-seconds 60 \
+                --non-interactive --agree-tos --register-unsafely-without-email \
+                --config-dir "$RUNNER_TEMP/le" --work-dir "$RUNNER_TEMP/le-work" --logs-dir "$RUNNER_TEMP/le-logs" "$@"
+            }
+            # A mistake must not use up the week's real certificates for this name.
+            ask --dry-run
+            ask --cert-path "$RUNNER_TEMP/issued/$id.cert.pem" --chain-path "$RUNNER_TEMP/issued/$id.chain.pem" \
+              --fullchain-path "$RUNNER_TEMP/issued/$id.crt.pem"
+          done
+
+      - name: Verify before committing
+        if: steps.due.outputs.action == 'issue'
+        env:
+          ISSUE: ${{ steps.due.outputs.issue }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for id in $ISSUE; do
+            crt="$RUNNER_TEMP/issued/$id.crt.pem"
+            csr="deploy/turn/wt-certs/$id.csr.pem"
+            host="$(node --input-type=module -e 'import { wtHost } from "./deploy/turn/wt-host.mjs"; import i from "./deploy/turn/inventory.json" with { type: "json" }; console.log(wtHost(i, process.argv[1]))' "$id")"
+            # What a relay will check before installing it (wt-edge-ops.py), checked here first.
+            names="$(openssl x509 -in "$crt" -noout -ext subjectAltName | tail -n +2 | tr -d ' ')"
+            [ "$names" = "DNS:$host" ] || { echo "::error::$id: the certificate names $names, not DNS:$host"; exit 1; }
+            [ "$(openssl x509 -in "$crt" -noout -pubkey)" = "$(openssl req -in "$csr" -noout -pubkey)" ] \
+              || { echo "::error::$id: the certificate is not for the relay's key"; exit 1; }
+            openssl x509 -in "$crt" -noout -checkend 0
+            echo "$id: $(openssl x509 -in "$crt" -noout -enddate)"
+          done
+
+      - name: Commit to bot/wt-edge-certs, and open or update its pull request on auto-merge
+        if: steps.due.outputs.action == 'issue'
+        env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUE: ${{ steps.due.outputs.issue }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest=deploy/turn/wt-certs
+          # Certificates already waiting in the branch stay in it beside the new ones.
+          cp "$RUNNER_TEMP"/pending/*.crt.pem "$dest/" 2>/dev/null || true
+          for id in $ISSUE; do cp "$RUNNER_TEMP/issued/$id.crt.pem" "$dest/$id.crt.pem"; done
+          id=$(gh api "/users/${SLUG}[bot]" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+          git checkout -B bot/wt-edge-certs
+          git add "$dest"/*.crt.pem
+          printf '%s\n' "chore(wt-edge): certificates for $ISSUE" "" \
+            "Issued by DNS-01 in CI for each relay's committed request, and verified before commit:" \
+            "the name is exactly the relay's edge, and the public key is the request's." \
+            "Each relay installs it within a day (wt-edge-ops.py cert)." | git commit -F -
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --force origin bot/wt-edge-certs
+          title="chore(wt-edge): renew the relays' WebTransport certificates"
+          body="Opened by wt-edge-certs.yml for: $ISSUE. Verified: each names only its relay's edge, and is for the relay's own key."
+          if [ -z "$(gh pr list --head bot/wt-edge-certs --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base master --head bot/wt-edge-certs --title "$title" --body "$body"
+          else
+            gh pr edit bot/wt-edge-certs --title "$title" --body "$body"
+          fi
+          gh pr merge bot/wt-edge-certs --squash --auto \
+            || { echo "::error::auto-merge was refused; the PR is open, merge it by hand."; exit 1; }

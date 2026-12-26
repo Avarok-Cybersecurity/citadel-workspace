@@ -52,6 +52,10 @@ fn server() -> IceServer {
         urls: vec!["turns:turn.example:443?transport=tcp".to_string()],
         username: Some("minted-user".to_string()),
         credential: Some("minted-credential".to_string()),
+        label: Some("Avarok relay 1".to_string()),
+        region: Some("US East".to_string()),
+        priority: Some(0),
+        country: Some("US".to_string()),
     }
 }
 
@@ -69,6 +73,14 @@ impl IceServerSource for InMemorySource {
                 expires_at: EXPIRES_AT,
             }),
         }
+    }
+
+    /// Not what this file is about: web_transport_route_is_for_members.rs is.
+    async fn web_transport_route(
+        &self,
+        _member: &IceServerMember,
+    ) -> Option<citadel_workspace_types::web_transport_route::WebTransportRoute> {
+        None
     }
 }
 

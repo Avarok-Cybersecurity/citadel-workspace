@@ -13,6 +13,7 @@ import type { AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import type { RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import type { AgentSeen } from './agent-seen';
 import type { AgentOutdated } from './outdated';
+import type { BrowserKex } from './browser-kex';
 import { NOT_REACHABLE_TITLE } from './agent-pill';
 
 /** What the page knows when the dialog opens. */
@@ -27,6 +28,8 @@ export interface ProblemSignals {
   recovery: RecoveryState;
   /** The raw failure, for Technical details, with when it happened. */
   failure: { readonly message: string; readonly at: string } | null;
+  /** Whether this browser agreed a post-quantum key exchange with Cloudflare (browser-kex.ts). */
+  browserKex: BrowserKex;
 }
 
 export type ConnectionTone = 'neutral' | 'accent' | 'warning';
@@ -84,6 +87,7 @@ const failureDetails = (s: ProblemSignals): string | null =>
   s.failure === null ? null : `${sentenceOf(s.failure.message)} Last tried ${s.failure.at}.`;
 
 const RECOVER: typeof AGENT_SETUP_COPY.recoverAgent = AGENT_SETUP_COPY.recoverAgent;
+const BROWSER: typeof AGENT_SETUP_COPY.browserTooOld = AGENT_SETUP_COPY.browserTooOld;
 
 const outdatedOf = (s: ProblemSignals): Extract<AgentOutdated, { kind: 'agent-behind' }> | null =>
   s.outdated?.kind === 'agent-behind' ? s.outdated : null;
@@ -103,12 +107,23 @@ export const CONNECTION_STATES = [
     details: (): string | null => 'The in-page agent’s worker exited and did not restart.', howToInstall: false, advanced: 'none',
   },
   {
+    // The installed agent's loopback admits post-quantum key exchange alone: a browser without it
+    // never reaches the agent, however often it retries. The in-page agent needs no loopback.
+    kind: 'browser-too-old', applies: (s: ProblemSignals): boolean => s.browserKex === 'classical', icon: 'update', tone: 'warning',
+    title: BROWSER.title, sentence: (): string => BROWSER.sentence, path: null,
+    primary: { kind: 'reload', label: BROWSER.reload },
+    details: (): string | null => BROWSER.details, howToInstall: false, advanced: 'none',
+    collapsed: { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy },
+  },
+  {
     // A known installed agent whose certificate this browser no longer holds (loopback WebTransport):
     // the menu bar opens the site with a fresh link. Running in this tab instead is a choice, not the fix.
     kind: 'menu-bar-recovery', applies: (s: ProblemSignals): boolean => s.recovery === 'needed', icon: 'computer', tone: 'accent',
     title: RECOVER.title, sentence: (): string => RECOVER.sentence, path: null,
     primary: { kind: 'retry', label: RECOVER.tryAgain, busyLabel: RECOVER.trying },
-    details: failureDetails, howToInstall: false, advanced: 'none',
+    // The record that an agent answered here outlives the agent: an uninstalled or broken one still
+    // reads as known, so its installer stays one step away, behind Advanced.
+    details: failureDetails, howToInstall: false, advanced: 'reinstall',
     collapsed: { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy },
   },
   {

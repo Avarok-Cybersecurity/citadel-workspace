@@ -2,7 +2,7 @@ import type { JSX, MouseEvent, ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { legalDocument } from '@/lib/terms/legal-documents';
-import { TENANT_DOMAIN } from '@/lib/onboarding/slug';
+import { LEGAL_DOCUMENTS_ORIGIN } from '@/lib/terms/legal-index';
 
 export interface LegalMarkdownProps {
   /** Markdown, rendered as written. A bundled document's own header is the caller's to strip (`bodyOf`). */
@@ -14,7 +14,7 @@ export interface LegalMarkdownProps {
   readonly onOpenDocument?: (path: string) => void;
 }
 
-const DOCUMENT_URL: RegExp = new RegExp(`^https://${TENANT_DOMAIN.replace(/\./g, '\\.')}/legal/([a-z-]+)/?$`);
+const DOCUMENT_URL: RegExp = new RegExp(`^${LEGAL_DOCUMENTS_ORIGIN.replace(/\./g, '\\.')}/legal/([a-z-]+)/?$`);
 
 /** The in-app path of a link the documents make to one of themselves, else `undefined`. */
 export function ownDocumentPath(href: string): string | undefined {

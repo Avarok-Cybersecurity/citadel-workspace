@@ -9,7 +9,7 @@
 
 use citadel_internal_service_types::FinishedFileTransfer;
 use parking_lot::Mutex;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -20,6 +20,9 @@ pub(crate) const FINISHED_KEPT: usize = 256;
 pub(crate) struct Log {
     moving: HashSet<Uuid>,
     finished: VecDeque<FinishedFileTransfer>,
+    /// Streams moving over each peer's link, requested by a page or not: a call's re-dial ends
+    /// the link, and must not end them with it (requests/media/redial.rs).
+    with_peer: HashMap<u64, usize>,
 }
 
 impl Log {
@@ -66,6 +69,38 @@ impl HeldTransfers {
 
     pub(crate) fn snapshot(&self) -> (Vec<Uuid>, Vec<FinishedFileTransfer>) {
         self.0.lock().snapshot()
+    }
+
+    /// Counts a stream over `peer_cid`'s link until the returned guard is dropped.
+    pub(crate) fn over_link(&self, peer_cid: u64) -> OverLink {
+        *self.0.lock().with_peer.entry(peer_cid).or_default() += 1;
+        OverLink {
+            log: self.clone(),
+            peer_cid,
+        }
+    }
+
+    /// Whether any stream is moving over `peer_cid`'s link.
+    pub(crate) fn moving_with(&self, peer_cid: u64) -> bool {
+        self.0.lock().with_peer.contains_key(&peer_cid)
+    }
+}
+
+/// A stream over one peer's link, counted while it lives.
+pub(crate) struct OverLink {
+    log: HeldTransfers,
+    peer_cid: u64,
+}
+
+impl Drop for OverLink {
+    fn drop(&mut self) {
+        let mut log = self.log.0.lock();
+        if let Some(count) = log.with_peer.get_mut(&self.peer_cid) {
+            *count -= 1;
+            if *count == 0 {
+                log.with_peer.remove(&self.peer_cid);
+            }
+        }
     }
 }
 

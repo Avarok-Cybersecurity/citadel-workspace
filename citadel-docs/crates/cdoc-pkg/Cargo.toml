@@ -1,0 +1,33 @@
+[package]
+name = "cdoc-pkg"
+description = "Shared plumbing for the zip-of-XML formats (.docx, .odt): parts, XML tree, loss log, media ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# Round-trip helpers for the format crates' tests (a media port that recovers ids from bytes,
+# a first-difference finder). Never enabled by production code.
+test-support = []
+
+[dependencies]
+cdoc-model = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+sha2 = { workspace = true }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+cdoc-model = { workspace = true, features = ["test-support"] }
+# The archive reader and writer's test oracle: what they read and write is checked against it.
+zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
+# The XML lexer's test oracle: the parser it replaced, run on the same parts.
+quick-xml = "0.38"
+proptest = { workspace = true }
+
+[lints]
+workspace = true

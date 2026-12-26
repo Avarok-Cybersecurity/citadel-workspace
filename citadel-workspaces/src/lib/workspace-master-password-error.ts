@@ -48,6 +48,14 @@ const WRONG_MASTER_PASSWORD: RegExp = /invalid workspace (?:master (?:access )?)
 
 export const WRONG_MASTER_PASSWORD_TITLE: string = 'Wrong workspace password';
 
+/** The same refusal on a workspace this site hosts, whose owner holds a claim code and has no server to look in. */
+export const WRONG_CLAIM_CODE: { readonly title: string; readonly description: string } = {
+  title: 'Wrong claim code',
+  description:
+    'That is not this workspace\'s claim code. If the code was replaced, only the newest one works. ' +
+    'It is not the password you chose for your account.',
+};
+
 /** Returns `null` when this is not that failure, so the caller keeps its order. */
 export function workspaceMasterPasswordError(errorMessage: string): string | null {
   if (!WRONG_MASTER_PASSWORD.test(errorMessage)) return null;

@@ -10,10 +10,10 @@
  *
  * Explicit rendering (`?render=explicit`), so the widget exists only while the
  * component that asked for it is mounted, and is removed with it.
+ *
+ * The site key is the deployment's, from the page (page-meta.ts readTurnstileSiteKey): staging
+ * and production each name their own widget in their own config.
  */
-
-/** Public by design: it is sent to every visitor. Valid for work.avarok.net, localhost and 127.0.0.1. */
-export const TURNSTILE_SITEKEY: string = '0x4AAAAAAFAR1uNZSc7lTBiy';
 
 /** Must match what the control plane's siteverify expects for this form. */
 export const TURNSTILE_ACTION: string = 'create-workspace';

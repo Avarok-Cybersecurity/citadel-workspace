@@ -16,6 +16,7 @@ import type { WebSocketMessage } from '@/types/ws-message-types';
 import type { WorkspaceProtocolResponse } from 'citadel-workspace-client-ts';
 import type { IceServersPort } from './cache';
 import { parseIceServersAnswer } from './parse';
+import { RelayLookupLost, RelayLookupTimeout } from './relay-lookups';
 import { LEADER_WIRE_EVENT } from '@/lib/websocket/leader-inbound-handler';
 
 export interface WorkspaceIcePortDeps {
@@ -50,11 +51,11 @@ export function workspaceIceServersPort(deps: WorkspaceIcePortDeps): IceServersP
         };
         const onDisconnected = (): void => {
           cleanup();
-          reject(new Error('GetIceServers: the connection to the Citadel agent was lost'));
+          reject(new RelayLookupLost('GetIceServers: the connection to the Citadel agent was lost'));
         };
         const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
           cleanup();
-          reject(new Error(`GetIceServers: no answer within ${deps.timeoutMs}ms`));
+          reject(new RelayLookupTimeout(`GetIceServers: no answer within ${deps.timeoutMs}ms`));
         }, deps.timeoutMs);
 
         // Subscribed before sending: a warm local socket can answer in the same tick.

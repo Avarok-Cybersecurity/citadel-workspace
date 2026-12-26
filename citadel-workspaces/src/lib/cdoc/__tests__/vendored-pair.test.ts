@@ -27,7 +27,6 @@ interface Artefact {
   dts_sha256: string;
 }
 interface Provenance {
-  citadel_docs_commit: string;
   wasm_bindgen_version: string;
   wasm_opt_version: string;
   artefacts: Record<string, Artefact>;
@@ -37,8 +36,7 @@ const provenance: Provenance = JSON.parse(readFileSync(join(GENERATED, 'PROVENAN
 const ARTEFACTS: readonly (readonly [name: string, url: string])[] = [['editor', CDOC_EDITOR_WASM_URL], ['pdf', CDOC_PDF_WASM_URL]];
 
 describe('the vendored cdoc-wasm set', () => {
-  it('names the citadel-docs commit and tool versions it was built with', () => {
-    expect(provenance.citadel_docs_commit).toMatch(/^[0-9a-f]{40}$/);
+  it('names the tool versions it was built with', () => {
     expect(provenance.wasm_bindgen_version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(provenance.wasm_opt_version).toMatch(/^\d+$/);
   });

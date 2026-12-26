@@ -8,6 +8,12 @@ name: Agent suite
 
 on:
   workflow_call:
+    # Docker Hub as our account (.github/actions/docker-hub-login); a caller passes both by name.
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -37,8 +43,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Cold, the macOS build took 22 to 55 minutes and the tests about 10 across runs 48907270061 to
     # 48957314263. 60 cut the slowest off five minutes into its tests with nothing failing; 90
-    # bounds a hang above that spread, and still bounds a run whose cache missed.
-    timeout-minutes: 90
+    # bounds a hang above that spread. It did not bound a cache miss: merge-group run 51565471604
+    # (#556) built for 77.5 minutes cold and was cut off at 90, twelve minutes into its tests with
+    # nothing failing. The repository's caches sit at GitHub's 10 GiB cap, so this key is evicted
+    # within hours of ci-cache-warm.yml saving it, and a cold run is ordinary. 120 holds a cold build
+    # and its tests, about 92 minutes, with headroom.
+    timeout-minutes: 120
     env:
       # Every integration test is its own binary, each linking the agent and the SDK. Line tables
       # keep file:line in backtraces at a fraction of full debug info. Windows needs less still: its
@@ -158,6 +168,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Run integration tests via Docker Compose
         run: |
           cd ci
@@ -221,28 +238,11 @@ jobs:
             "$GITHUB_WORKSPACE/package.json" "$RUNNER_TEMP/e2e-logs" chromium webkit
       # The stores those agents keep their files in: every case the installed agent's store passes,
       # over the Origin Private File System and IndexedDB, in both engines.
-      # Those cases live in the SDK, which nothing here checks out otherwise: the commit is the one
-      # Cargo.lock pins, so they test the stores this agent ships.
-      - name: The SDK commit Cargo.lock pins
-        id: sdk_rev
-        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
-        run: |
-          rev=$(sed -n 's|^source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=[0-9a-f]*#\([0-9a-f]\{40\}\)"$|\1|p' Cargo.lock | sort -u)
-          [ "$(printf '%s\n' "$rev" | grep -c .)" = 1 ] || { echo "::error::Cargo.lock pins no single Citadel-Protocol commit: $rev"; exit 1; }
-          echo "rev=$rev" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        id: sdk_checkout
-        if: ${{ !cancelled() && steps.sdk_rev.outcome == 'success' }}
-        with:
-          repository: Avarok-Cybersecurity/Citadel-Protocol
-          ref: ${{ steps.sdk_rev.outputs.rev }}
-          path: citadel-protocol
-          persist-credentials: false
-      - uses: ./.github/actions/no-nested-repos
-        if: ${{ !cancelled() && steps.sdk_checkout.outcome == 'success' }}
+      # Those cases live in the SDK (citadel-protocol/), the source this agent compiles, so they
+      # test the stores it ships.
       - name: The wasm-bindgen version the SDK's lockfile pins
         id: sdk_wbg
-        if: ${{ !cancelled() && steps.sdk_checkout.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
         working-directory: citadel-protocol
         run: |
           v=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
@@ -253,7 +253,7 @@ jobs:
         if: ${{ !cancelled() && steps.sdk_wbg.outcome == 'success' }}
         with:
           tool: wasm-bindgen@${{ steps.sdk_wbg.outputs.version }}
-      - name: The browser file stores, in Chromium
+      - name: The browser file stores and volunteer forwarder, in Chromium
         if: ${{ !cancelled() && steps.sdk_runner.outcome == 'success' }}
         working-directory: citadel-protocol
         # The SDK pins its own toolchain (its rust-toolchain.toml), which rustup installs here without
@@ -265,7 +265,7 @@ jobs:
         # covered by the E2E above (files-webkit and the handover cases keep files in IndexedDB).
         run: |
           rustup target add wasm32-unknown-unknown
-          ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium
+          FORWARDER_ENGINES=chromium ci/browser-store-test.sh "$GITHUB_WORKSPACE/package.json" chromium
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@v4

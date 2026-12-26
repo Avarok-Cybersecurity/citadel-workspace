@@ -17,7 +17,7 @@ const STORE: Omit<InPageAgentConfig, 'role'> = {
     // Test bound (PCND): no store is shared here.
     store_lock_wait_ms: 1000,
     webrtc: 'none',
-    direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 },
+    direct_path: { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 }, tenant_host_suffix: '.work.avarok.net',
 };
 // Test bound (PCND): long enough for a loaded runner, short enough to fail fast.
 const READY_MS = 10_000;

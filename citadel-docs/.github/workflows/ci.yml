@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The merge queue tests each PR merged onto main before main moves; the required checks
+  # (the two jobs below) must report on that commit or the queue waits for them forever.
+  merge_group:
+  # A branch's artefacts on request (gh workflow run ci.yml --ref <branch>): the UI vendors the
+  # engine from this workflow's cdoc-wasm artifact, and may need a commit before it is merged.
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  check:
+    name: fmt, clippy, tests, docs, file lengths
+    runs-on: ubuntu-latest
+    # A hang otherwise holds the runner for six hours, and the merge queue (which waits on this
+    # check) for its whole timeout. Nine green runs took 6-11 minutes.
+    timeout-minutes: 30
+    env:
+      # Full debug info in every test binary filled the runner's disk ("No space left on
+      # device" after the tests step); line tables keep panic locations and backtraces.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/free-disk
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          # Pinned by rust-toolchain.toml; this only installs the components.
+          toolchain: 1.99.0
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+      - name: clippy (pedantic, -D warnings, every target and feature)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: clippy and tests of cdoc-wasm per artefact feature set, and the core alone
+        run: |
+          set -euo pipefail
+          cargo clippy -p cdoc-wasm --all-targets --no-default-features -- -D warnings
+          cargo test -p cdoc-wasm --no-default-features
+          awk '!/^#/ && NF { print $2 }' crates/cdoc-wasm/artefacts.txt | while read -r feature; do
+            cargo clippy -p cdoc-wasm --all-targets --no-default-features --features "$feature" -- -D warnings
+            cargo test -p cdoc-wasm --no-default-features --features "$feature"
+          done
+      - name: tests
+        run: cargo test --workspace --all-features
+      - name: docs build without warnings
+        run: cargo doc --workspace --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: file lengths
+        run: scripts/check-file-length.sh
+      - name: every font and pattern file is the one its manifest pins (sha256)
+        run: node scripts/check-asset-manifests.mjs
+
+  wasm:
+    name: wasm32 build and dependency gate
+    runs-on: ubuntu-latest
+    # The same bound for the same reason; nine green runs took 4 minutes each.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/free-disk
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: dependency gate (no C, no I/O, no randomness or clock)
+        run: scripts/dep-gate.sh
+      - name: build cdoc-crdt for wasm32-unknown-unknown
+        run: cargo build --locked -p cdoc-crdt --target wasm32-unknown-unknown --release
+      - uses: ./.github/actions/wasm-ship-tools
+        with:
+          directory: .
+      - name: every artefact built, shipped and gated (host imports, export surface, default = full)
+        # Without the workflow's RUSTFLAGS: the shipped build's flags are the builder's own.
+        run: env -u RUSTFLAGS scripts/build-wasm.sh "$RUNNER_TEMP/wasm"
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      - name: the shipped artefacts and their provenance, which the UI vendors (its build-cdoc-engine.mjs)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdoc-wasm
+          path: |
+            ${{ runner.temp }}/wasm/PROVENANCE.json
+            ${{ runner.temp }}/wasm/cdoc_wasm_*
+          if-no-files-found: error
+          retention-days: 90
+      - name: artefact sizes (raw, wasm-opt -Oz, gzip -9, brotli -q 11)
+        run: column -t -N artefact,raw,opt,gzip,brotli "$RUNNER_TEMP/wasm/sizes.txt"
+      - name: the schema snapshot is current
+        run: |
+          cargo run -q -p cdoc-pm --example emit_schema | diff - schema/prosemirror-schema.json

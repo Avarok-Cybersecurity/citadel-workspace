@@ -12,6 +12,7 @@ import { entitlements, FREE_PLAN, planOfItems } from "./plans.mjs";
 import { verifyWebhook } from "./stripe.mjs";
 import { reconcileUsageSubscription } from "./usage-subscription.mjs";
 import { json, readText, refuse } from "./http.mjs";
+import { billingDisabled } from "./deployment.mjs";
 
 /** Stripe's events are well under this; a larger body is not one of them. */
 const WEBHOOK_BODY_LIMIT = 512 * 1024;
@@ -19,6 +20,7 @@ const LIVE = new Set(["active", "trialing", "past_due"]);
 const ENDED = new Set(["canceled", "unpaid", "incomplete_expired"]);
 
 export async function handleWebhook(io, cfg, request) {
+  if (!cfg.deployment.billing) return billingDisabled();
   if (!cfg.webhookSecret) return refuse("billing-not-configured", "billing is not available yet", 503);
   const read = await readText(request, WEBHOOK_BODY_LIMIT);
   if (read.error) return read.error;
@@ -90,7 +92,11 @@ async function subscriptionChanged(io, event, sub) {
     if (event.type !== "customer.subscription.deleted") return { note: "the usage subscription" };
     return { ...change(row, {}), cancelledUsage: sub.id };
   }
-  if (row.stripe_subscription && sub.id && row.stripe_subscription !== sub.id) return { note: "a subscription the tenant no longer holds" };
+  const another = Boolean(row.stripe_subscription && sub.id && row.stripe_subscription !== sub.id);
+  // A Free tenant whose subscription ended holds none (stripe_status null): a new live one naming
+  // it is its upgrade (control/upgrade-checkout.mjs), adopted even before its Checkout's event.
+  const adopted = another && row.stripe_status === null && event.type !== "customer.subscription.deleted" && LIVE.has(sub.status);
+  if (another && !adopted) return { note: "a subscription the tenant no longer holds" };
   const created = Number(event.created ?? 0);
   if (created < row.sub_event_created) return { note: "older than the state already applied" };
 
@@ -104,6 +110,8 @@ async function subscriptionChanged(io, event, sub) {
     // trial that ended with no card among them. A tenant that never became active has nothing to
     // downgrade and simply lapses. Either way the subscription's trial and status go with it.
     if (row.status !== "pending") Object.assign(fields, FREE_PLAN, { status: "active" });
+    // The upgrade Checkout a live subscription came from is spent: a later upgrade starts afresh.
+    if (row.stripe_status !== null) Object.assign(fields, { upgrade_checkout: null, upgrade_plan: null });
     return change(row, { ...fields, trial_end: null, stripe_status: null });
   }
   if (status === "paused") return change(row, { ...fields, status: "suspended" });

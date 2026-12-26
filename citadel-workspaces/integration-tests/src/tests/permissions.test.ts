@@ -375,7 +375,11 @@ async function runTest(): Promise<boolean> {
       const closeBtn = page.locator(selector).first();
       if (await isVisibleWithin(closeBtn, 1000)) {
         console.log(`  Found close button with selector: ${selector}`);
-        await closeBtn.click();
+        // An attempt, not an assertion: a dialog that closes itself detaches its button mid-click.
+        // The slideshow does, answered by the harness as it mounts, and a bare click on it waited
+        // thirty seconds for a button that was gone and failed the spec (PR #555, batch 2).
+        const clicked: boolean = await closeBtn.click({ timeout: 2_000 }).then(() => true, () => false);
+        if (!clicked) console.log('  The dialog closed on its own before the click');
         await sleep(800);
         break;
       }

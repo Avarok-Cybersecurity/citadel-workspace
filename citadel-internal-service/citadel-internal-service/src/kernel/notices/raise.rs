@@ -3,6 +3,8 @@
 //! the decision (decide.rs); and the account rows the menu-bar app lists.
 
 use super::decide::{decide, NoticeContext, NoticeSource};
+use super::names::named;
+use super::wake::with_text;
 use crate::kernel::conversations::engine::{preferences, store};
 use crate::kernel::conversations::kv::KvResult;
 use crate::kernel::conversations::ConversationIo;
@@ -65,7 +67,8 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         let focused = self.notices.focused_on(cid);
         let this = self.clone();
         crate::rt::spawn(async move {
-            let source = this.named(cid, source);
+            let source = named(&this, cid, source).await;
+            let source = with_text(&this, cid, source).await;
             if let Some(ctx) = this.notice_context(cid, focused).await {
                 if let Some(notice) = decide(&source, &ctx) {
                     this.notices.send_notice(&notice);
@@ -143,30 +146,6 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 AccountPreferences::UI_DEFAULTS
             })
             .notification_preview
-    }
-
-    /// Fill in the peer's name where the notification did not carry it.
-    fn named(&self, cid: u64, source: NoticeSource) -> NoticeSource {
-        let name = |peer: u64| self.peer_username(cid, peer);
-        match source {
-            NoticeSource::GroupInvite {
-                peer,
-                peer_username: None,
-            } => NoticeSource::GroupInvite {
-                peer,
-                peer_username: name(peer),
-            },
-            NoticeSource::FileOffer {
-                peer,
-                peer_username: None,
-                file_name,
-            } => NoticeSource::FileOffer {
-                peer,
-                peer_username: name(peer),
-                file_name,
-            },
-            other => other,
-        }
     }
 
     async fn notice_context(&self, cid: u64, focused: Vec<Option<u64>>) -> Option<NoticeContext> {

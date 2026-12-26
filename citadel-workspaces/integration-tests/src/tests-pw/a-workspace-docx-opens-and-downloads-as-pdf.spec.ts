@@ -8,7 +8,7 @@
  * Only what a person sees is asserted: the menu entry, the page count, the announced result
  * and the downloaded file. Nothing is reached through a test hook.
  */
-import { test, expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,8 @@ import {
   waitForWorkspaceLoaded,
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 const HERE: string = dirname(fileURLToPath(import.meta.url));
 /** citadel-docs crates/cdoc-bench/corpus/10p.docx; see assets/docs/LICENSES.md. */
@@ -47,7 +49,7 @@ test.describe.serial('A workspace .docx in Citadel Docs', () => {
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
-    context = await browser.newContext({ acceptDownloads: true });
+    context = await openContext(browser, { acceptDownloads: true });
     page = await context.newPage();
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await clearBrowserStorage(page);

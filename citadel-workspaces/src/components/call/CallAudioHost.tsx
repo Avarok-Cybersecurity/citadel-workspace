@@ -1,5 +1,8 @@
-import { useEffect, useRef , type RefObject } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useCall } from '@/lib/call/call-context';
+import { canChooseOutput, chosenOutput } from '@/lib/call/audio-output';
+import { warnLog } from '@/lib/debug-config';
+import { registerPlayback } from './call-playback-elements';
 
 /**
  * Where remote call audio actually plays.
@@ -16,23 +19,36 @@ import { useCall } from '@/lib/call/call-context';
  */
 export function CallAudioHost(): JSX.Element {
   const { remoteAudioStreams } = useCall();
+  const sinkId: string = useSyncExternalStore(chosenOutput.subscribe, chosenOutput.get);
 
   return (
     <>
       {[...remoteAudioStreams.entries()].map(([cid, stream]) => (
-        <RemoteAudio key={cid.toString()} stream={stream} />
+        <RemoteAudio key={cid.toString()} peer={cid} stream={stream} sinkId={sinkId} />
       ))}
     </>
   );
 }
 
-function RemoteAudio({ stream }: { stream: MediaStream }): JSX.Element {
+function RemoteAudio({ peer, stream, sinkId }: { peer: bigint; stream: MediaStream; sinkId: string }): JSX.Element {
   const ref: RefObject<HTMLAudioElement> = useRef<HTMLAudioElement>(null);
+
+  // The speaker chosen in the call's Output control (lib/call/audio-output). Where the browser
+  // cannot route audio the control is not drawn, so there is nothing to apply.
+  useEffect(() => {
+    const element: HTMLAudioElement | null = ref.current;
+    if (!element || !canChooseOutput(element)) return;
+    element.setSinkId(sinkId).catch((error: unknown): void => {
+      warnLog('Call', 'could not switch the call to the chosen speaker:', error instanceof Error ? error.message : String(error));
+    });
+  }, [sinkId]);
 
   useEffect(() => {
     const element: HTMLAudioElement | null = ref.current;
     if (!element) return;
     element.srcObject = stream;
+    // So the call's health readout, and the peer, can tell sound that plays from sound that waits.
+    const unregister: () => void = registerPlayback(peer, element);
     let stopAsking: (() => void) | null = null;
     let gone: boolean = false;
     element.play().catch(async (error: unknown): Promise<void> => {
@@ -42,9 +58,10 @@ function RemoteAudio({ stream }: { stream: MediaStream }): JSX.Element {
     return (): void => {
       gone = true;
       stopAsking?.();
+      unregister();
       element.srcObject = null;
     };
-  }, [stream]);
+  }, [peer, stream]);
 
   /* The element IS the speaker: decoded remote audio lands in a MediaStream,
      and a stream attached to nothing plays nowhere. It renders nothing. */

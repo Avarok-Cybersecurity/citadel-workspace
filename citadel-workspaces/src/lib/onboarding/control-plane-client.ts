@@ -11,62 +11,23 @@
  * contract promises is an error with a sentence a visitor can read, never an
  * `undefined` that surfaces three screens later.
  */
-import type { BillingInterval, TierId } from './tiers';
+import { TIERS, type Tier, type TierId } from './tiers';
 import { ControlPlaneError } from './control-plane-error';
+import type {
+  ControlPlane, CreateTenantRequest, CreateTenantResult, NewClaimCode, Reissue, SlugAvailability, TenantStatus, UnavailableReason,
+} from './control-plane-types';
 import { answerFromBody, answerFromError, type CouponPreviewAnswer, type CouponPreviewRequest } from './coupon-preview';
 
 export { ControlPlaneError };
+export * from './control-plane-types';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-
-export type UnavailableReason = 'invalid' | 'reserved' | 'taken';
-
-export type SlugAvailability =
-  | { readonly available: true }
-  | { readonly available: false; readonly reason: UnavailableReason | undefined };
-
-export interface CreateTenantRequest {
-  readonly slug: string;
-  readonly display_name: string;
-  readonly tier: TierId;
-  readonly interval?: BillingInterval;
-  readonly seats?: number;
-  readonly storage_blocks?: number;
-  /** 50-link packs for the workspace's shared pool; paid tiers only, like storage_blocks. */
-  readonly link_packs?: number;
-  /** 5000-document packs for the workspace's chat documents; Business only. */
-  readonly chat_document_packs?: number;
-  readonly turnstile_token: string;
-  /** The Customer Terms version the person accepted; the control plane refuses any but the current one. */
-  readonly accepted_customer_terms_version: number;
-  readonly reservation_token?: string;
-  /** A code the visitor applied; paid tiers only. The control plane judges it again at creation. */
-  readonly coupon_code?: string;
-}
-
-export type CreateTenantResult =
-  | { readonly kind: 'created'; readonly claimCode: string; readonly workspaceHost: string }
-  | { readonly kind: 'checkout'; readonly checkoutUrl: string; readonly reservationToken: string | undefined };
-
-export type TenantStatus =
-  | { readonly status: 'pending' }
-  | { readonly status: 'active'; readonly claimCode: string | undefined; readonly workspaceHost: string | undefined };
 
 /** The only place a paid signup may be sent. Anything else in `checkout_url` is refused. */
 export const CHECKOUT_ORIGIN: string = 'https://checkout.stripe.com';
 
 /** The only place "Manage subscription" may send an owner. Anything else in `portal_url` is refused. */
 export const PORTAL_ORIGIN: string = 'https://billing.stripe.com';
-
-export interface ControlPlane {
-  checkSlug(slug: string, signal?: AbortSignal): Promise<SlugAvailability>;
-  createTenant(request: CreateTenantRequest): Promise<CreateTenantResult>;
-  tenantStatus(slug: string, sessionId: string, signal?: AbortSignal): Promise<TenantStatus>;
-  /** A Stripe Billing Portal address for `slug`, for the holder of its claim code. */
-  openPortal(slug: string, claimCode: string): Promise<string>;
-  /** What a code would do to a plan. Refusals are answers, not throws; only an abort throws. */
-  previewCoupon(request: CouponPreviewRequest, signal?: AbortSignal): Promise<CouponPreviewAnswer>;
-}
 
 const NOT_CONFIGURED: string =
   'Creating a workspace is not available yet. Please try again later.';
@@ -80,6 +41,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function optionalString(record: Record<string, unknown>, key: string): string | undefined {
   const value: unknown = record[key];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function optionalNumber(record: Record<string, unknown>, key: string): number | undefined {
+  const value: unknown = record[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function malformed(what: string): ControlPlaneError {
@@ -143,16 +109,35 @@ function parsePortal(body: Record<string, unknown>): string {
   return portalUrl;
 }
 
+function reissueOf(body: Record<string, unknown>): Reissue | undefined {
+  const secret: string | undefined = optionalString(body, 'reissue_secret');
+  return secret === undefined ? undefined : { secret, until: optionalNumber(body, 'reissue_until') };
+}
+
+function parseNewCode(body: Record<string, unknown>): NewClaimCode {
+  const claimCode: string | undefined = optionalString(body, 'claim_code');
+  const reissueUntil: number | undefined = optionalNumber(body, 'reissue_until');
+  if (claimCode === undefined || reissueUntil === undefined) throw malformed('new claim code');
+  return { claimCode, reissueUntil };
+}
+
 function parseCreated(body: Record<string, unknown>): CreateTenantResult {
   const checkoutUrl: string | undefined = optionalString(body, 'checkout_url');
   if (checkoutUrl !== undefined) {
     if (!isCheckoutUrl(checkoutUrl)) throw malformed('checkout address');
-    return { kind: 'checkout', checkoutUrl, reservationToken: optionalString(body, 'reservation_token') };
+    return { kind: 'checkout', checkoutUrl, reservationToken: optionalString(body, 'reservation_token'), reissue: reissueOf(body) };
   }
   const claimCode: string | undefined = optionalString(body, 'claim_code');
   const workspaceHost: string | undefined = optionalString(body, 'workspace_host');
   if (claimCode === undefined || workspaceHost === undefined) throw malformed('new workspace');
-  return { kind: 'created', claimCode, workspaceHost };
+  return { kind: 'created', claimCode, workspaceHost, reissue: reissueOf(body) };
+}
+
+function parseTier(body: Record<string, unknown>): TierId {
+  const tier: unknown = body.tier;
+  const known: Tier | undefined = TIERS.find((t: Tier): boolean => t.id === tier);
+  if (known === undefined) throw malformed('tier');
+  return known.id;
 }
 
 function parseStatus(body: Record<string, unknown>): TenantStatus {
@@ -162,6 +147,7 @@ function parseStatus(body: Record<string, unknown>): TenantStatus {
     status: 'active',
     claimCode: optionalString(body, 'claim_code'),
     workspaceHost: optionalString(body, 'workspace_host'),
+    reissueUntil: optionalNumber(body, 'reissue_until'),
   };
 }
 
@@ -191,6 +177,9 @@ export function createControlPlane(fetchFn: FetchLike, base: string): ControlPla
       );
       return parseStatus(body);
     },
+    async tenantTier(slug: string, signal?: AbortSignal): Promise<TierId> {
+      return parseTier(await send(fetchFn, `${base}/tenants/${encodeURIComponent(slug)}/status`, { method: 'GET', signal }));
+    },
     async openPortal(slug: string, claimCode: string): Promise<string> {
       // The code is the owner's proof: in the body, never the URL, where it
       // would reach logs, history and referrers.
@@ -200,6 +189,14 @@ export function createControlPlane(fetchFn: FetchLike, base: string): ControlPla
         body: JSON.stringify({ claim_code: claimCode }),
       });
       return parsePortal(body);
+    },
+    async reissueClaimCode(slug: string, secret: string): Promise<NewClaimCode> {
+      // In the body, like the claim code: a URL reaches logs and history.
+      return parseNewCode(await send(fetchFn, `${base}/tenants/${encodeURIComponent(slug)}/claim-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reissue_secret: secret }),
+      }));
     },
     async previewCoupon(request: CouponPreviewRequest, signal?: AbortSignal): Promise<CouponPreviewAnswer> {
       try {

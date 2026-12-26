@@ -16,8 +16,9 @@ use citadel_internal_service_types::{
     ConversationEventKind, KeptConversation, KeptMessagesAnswer, KeptMessagesStep,
     KeptMessagesTaken,
 };
-use citadel_io::tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use citadel_io::tokio::sync::mpsc::UnboundedSender;
 use citadel_sdk::prelude::{ObjectTransferStatus, VirtualObjectMetadata};
+use citadel_user::backend::ObjectGroups;
 use futures::future::BoxFuture;
 use std::sync::Arc;
 
@@ -41,7 +42,7 @@ impl Accounts for Browser {
     }
     async fn store(
         &self,
-        _: UnboundedReceiver<Vec<u8>>,
+        _: ObjectGroups,
         _: &VirtualObjectMetadata,
         _: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), String> {

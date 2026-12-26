@@ -12,6 +12,7 @@
  * participant must still render, or "drop everything" would pass the first two.
  */
 import { describe, it, expect, vi, type Mock } from 'vitest';
+import { callIdentity } from '@/lib/call/identity/call-identity';
 import { renderHook } from '@testing-library/react';
 import { useInboundMedia } from '../use-inbound-media';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -68,7 +69,9 @@ function gapFor(cid: bigint, peerCid: bigint): Record<string, unknown> {
   };
 }
 
+/** The answer to an open this tab sent: only such an answer admits a peer (own-open test beside this one). */
 function sessionOpened(cid: bigint, peerCid: bigint): Record<string, unknown> {
+  callIdentity.issued('req-1');
   return {
     MediaSessionOpened: {
       cid,

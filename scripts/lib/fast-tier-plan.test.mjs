@@ -41,6 +41,12 @@ test("the agent's source runs the agents and the integration stack", () => {
   assert.ok(groups.includes('agents') && groups.includes('stack'), groups.join());
 });
 
+test("the SDK's source runs the agents and the stack, which are compiled from it; the docs engine's, the browser gates", () => {
+  const groups = groupsFor('citadel-protocol/citadel_wire/src/lib.rs');
+  assert.ok(groups.includes('agents') && groups.includes('stack'), groups.join());
+  assert.ok(groupsFor('citadel-docs/crates/cdoc-edit/src/lib.rs').includes('browser'));
+});
+
 test('a parent crate runs the agents and the stack', () => {
   const groups = groupsFor('citadel-workspace-server-kernel/src/lib.rs');
   assert.ok(groups.includes('agents') && groups.includes('stack'), groups.join());

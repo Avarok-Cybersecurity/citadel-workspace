@@ -17,6 +17,12 @@
  *
  * Served from a plain static server rather than `vite preview`, because this
  * needs to rewrite a file mid-session and preview owns its own directory.
+ *
+ * Two legs, because the app answers a deploy two ways (src/lib/pwa/silent-update.ts):
+ * - signed in (here: in another tab, lib/pwa-signed-in.mjs): the banner, its Reload, and the new
+ *   build live after the press;
+ * - nobody signed in: no banner at all, and the new build live anyway. A page that shows neither
+ *   is the failure both legs exist to catch -- the update found and then never delivered.
  */
 import { cp, rm, mkdtemp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -28,31 +34,38 @@ import { freePort } from './lib/free-port.mjs';
 import { serveStatic, NO_DELAY } from './lib/static-dist-server.mjs';
 import { assertDistServesItsWasmClient } from './lib/dist-wasm-client.mjs';
 import { DEPLOY_MARKER, deployNewBuild, readDeployMarker } from './lib/pwa-deploy.mjs';
+import { countDeployBanners, signInAnotherTab } from './lib/pwa-signed-in.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = resolve(__dirname, '..');
 const DIST = resolve(APP_ROOT, 'dist');
-const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
-const ORIGIN = `http://localhost:${PORT}`;
+/** Each wait on the browser. */
+const STEP_TIMEOUT_MS = 30_000;
 
 const results = [];
-function record(name, ok, detail = '') {
-  results.push({ name, ok, detail });
+
+/** The new shell is what the page shows: the deploy marker is in it. */
+function newShellLive(page) {
+  return page
+    .waitForFunction(
+      (m) => (document.querySelector('meta[name="x-deploy-marker"]')?.getAttribute('content') ?? '').includes(m),
+      DEPLOY_MARKER,
+      { timeout: STEP_TIMEOUT_MS },
+    )
+    .then(() => true, () => false);
 }
 
-async function main() {
-  if (!existsSync(join(DIST, 'sw.js'))) {
-    console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
-    process.exit(1);
-  }
-  assertDistServesItsWasmClient(APP_ROOT);
-
+async function leg({ signedIn }) {
+  const record = (name, ok, detail = '') => results.push({ name: `[${signedIn ? 'signed in' : 'signed out'}] ${name}`, ok, detail });
+  const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
+  const ORIGIN = `http://localhost:${PORT}`;
   const root = await mkdtemp(join(tmpdir(), 'pwa-update-'));
   await cp(DIST, root, { recursive: true });
   const server = await serveStatic(root, PORT, ORIGIN, NO_DELAY);
   const browser = await chromium.launch();
   const context = await browser.newContext();
   const page = await context.newPage();
+  const bannersShown = await countDeployBanners(page);
 
   // A throw part-way used to lose every result gathered before it: the run died
   // with a Playwright stack trace and printed no table, so a genuine failure
@@ -87,6 +100,7 @@ async function main() {
     record('a returning visit is served by that worker', controlled);
     if (!controlled) throw new Error('no controlling service worker after reload');
 
+    if (signedIn) await signInAnotherTab(page, STEP_TIMEOUT_MS);
     await deployNewBuild(root);
 
     const found = await page.evaluate(async () => {
@@ -106,8 +120,21 @@ async function main() {
         });
         setTimeout(done, 20_000);
       });
+    }).catch((error) => {
+      // Signed out, the update may be taken before this resolves: the page reloads under it.
+      if (!signedIn && /context was destroyed|navigat/i.test(String(error))) return true;
+      throw error;
     });
     record('a new deployment is detected', found);
+
+    if (!signedIn) {
+      // Nobody to ask: the update is taken by itself, and the banner never shows.
+      const live = await newShellLive(page);
+      const why = bannersShown() > 0 ? 'it waited on the banner, as if someone were signed in' : 'neither the banner nor the silent update: the deploy was never delivered';
+      record('the new version goes live without being asked', live, live ? '' : why);
+      record('no banner is shown', bannersShown() === 0, `${bannersShown()} banner(s)`);
+      return;
+    }
 
     // The user-visible half. A detected update nobody is told about is the same
     // as no update at all.
@@ -138,22 +165,13 @@ async function main() {
     // over them passes vacuously - verified, with a no-op Reload handler.
     let activated = false;
     if (actionable) {
-      const stale = await readDeployMarker(page);
-      if (stale.includes(DEPLOY_MARKER)) {
+      // Signed in, nothing may take the update before the press: that would be the silent path
+      // reloading a signed-in page, and it would make the assertion below pass without the press.
+      if ((await readDeployMarker(page)).includes(DEPLOY_MARKER)) {
         throw new Error('the page already showed the new version before the update was taken');
       }
       await reload.first().click();
-      activated = await page
-        .waitForFunction(
-          (m) =>
-            (document
-              .querySelector('meta[name="x-deploy-marker"]')
-              ?.getAttribute('content') ?? '').includes(m),
-          DEPLOY_MARKER,
-          { timeout: 30_000 },
-        )
-        .then(() => true)
-        .catch(() => false);
+      activated = await newShellLive(page);
     }
     record(
       'taking the offer activates the new version',
@@ -171,9 +189,19 @@ async function main() {
   if (crashed) {
     record('the check ran to completion', false, crashed);
   }
+}
+
+async function main() {
+  if (!existsSync(join(DIST, 'sw.js'))) {
+    console.error('\n  dist/sw.js is missing — run `npm run build` first.\n');
+    process.exit(1);
+  }
+  assertDistServesItsWasmClient(APP_ROOT);
+  await leg({ signedIn: true });
+  await leg({ signedIn: false });
 
   const width = Math.max(...results.map((r) => r.name.length));
-  console.log(`\n  PWA update — ${ORIGIN} (production bundle)\n`);
+  console.log('\n  PWA update (production bundle)\n');
   for (const r of results) {
     console.log(`  ${r.name.padEnd(width)}  ${r.ok ? 'ok' : 'FAIL'}  ${r.detail}`);
   }

@@ -16,4 +16,13 @@ for line in 'passwordauthentication no' 'permitrootlogin no'; do
   grep -qix "$line" <<<"$ssh" || { echo "sshd does not say: $line" >&2; exit 1; }
 done
 /usr/local/sbin/turn-watchdog
+if [ -e /etc/systemd/system/wt-edge.service ]; then
+  for unit in wt-edge wt-status.timer wt-cert.timer; do
+    systemctl is-active --quiet "$unit" || { echo "$unit is not running" >&2; exit 1; }
+  done
+  grep -qF 'udp dport 443 accept' <<<"$rules" || { echo "the firewall does not open UDP 443 to the edge" >&2; exit 1; }
+  curl -fsS --max-time 5 "http://$(sed -n 's/^EDGE_STATUS_LISTEN=//p' /etc/wt-edge/edge.env)/healthz" >/dev/null \
+    || { echo "the WebTransport edge does not answer on its status port" >&2; exit 1; }
+  echo "the WebTransport edge answers"
+fi
 echo "kernel $(uname -r): every unit runs, the firewall is loaded, SSH takes keys only, the relay answers"

@@ -37,6 +37,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * the component is actually mounted, so the claim can be checked.
  */
 const RENDERED_INDIRECTLY = new Map([
+  // React Flow custom types: TopologyCanvas.tsx registers them as nodeTypes/edgeTypes `topology`, and React Flow renders one per graph node and edge.
+  ['TopologyNodeCard', 'TopologyCanvas.tsx NODE_TYPES, rendered by React Flow for each node of type topology'],
+  ['NetworkSection', 'settings/page/section-panels.tsx lazy(() => import(...NetworkSection)), rendered as the Network section panel'],
+  ['TopologyEdgeLine', 'TopologyCanvas.tsx EDGE_TYPES, rendered by React Flow for each edge of type topology'],
   // A first-party glue app's tab: src/lib/citadel-apps/first-party/registry.ts GLUE_TABS loads it
   // by import() under its app id, and AppTabPane.tsx's GlueTabHost renders it as `<loaded.Tab`.
   ['CalendarMount', 'first-party/registry.ts GLUE_TABS, rendered by AppTabPane.tsx as <loaded.Tab'],
@@ -46,6 +50,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['PageCalendarBackground', 'calendar/background/CalendarInBackground.tsx imports it, rendered as <Background /> in AppLayout'],
   ['CalendarNotificationsHere', 'settings/NotificationsSettingsTab.tsx loadCalendar imports it, rendered as <Calendar />'],
   ['DevicePushSettings', 'settings/NotificationsSettingsTab.tsx loadDevicePush imports it, rendered as <DevicePush />'],
+  ['WakeDisplaySettings', 'settings/NotificationsSettingsTab.tsx loadWakeDisplay imports it, rendered as <WakeDisplay />'],
   // The workspace's sections of the Settings page load when opened, by import(), and are rendered from the address.
   ['WorkspaceGeneralSettings', 'settings/page/section-panels.tsx lazy-imports it as General, rendered as <General /> by SectionPanel'],
   ['MembersAndRoles', 'settings/page/section-panels.tsx lazy-imports it as Members, rendered as <Members /> by SectionPanel'],
@@ -55,6 +60,11 @@ const RENDERED_INDIRECTLY = new Map([
   ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],
   ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],
   ['SignInAgain', 'LazyTakeoverSignIn.ts lazy-imports it, rendered as <LazyTakeoverSignIn>'],
+  ['RemovedContactsDialog', 'contacts/lazy-removed-contacts.ts lazy-imports it, rendered in WorkspaceApp as <LazyRemovedContactsDialog>'],
+  // Loaded by import() after first paint, so the announcements are on no page's critical path.
+  ['AppNewFeatures', 'new-features/NewFeaturesInBackground.tsx imports it, rendered as <Features /> in AppLayout'],
+  // A feature's Source: new-features/registry.ts lists it, and NewFeaturesHost.tsx's Collect renders it as <first.Source.
+  ['VolunteerInviteSource', 'new-features/registry.ts FEATURE_ANNOUNCEMENTS, rendered by NewFeaturesHost.tsx as <first.Source'],
 ]);
 
 const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);

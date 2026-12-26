@@ -42,13 +42,15 @@ for f in "${WASM_FILES[@]}"; do cp "$WASM_PKG/$f" "$TS_CLIENT/$f"; cp "$WASM_PKG
 (cd "$WS_CLIENT" && npm run build)
 (cd "$UI" && NODE_ENV=production npm run build)
 
-# The page must ship its three meta tags EMPTY: the Worker fills them in (control/ui.mjs), and a
-# tag that is missing, or already set, would silently not say what this deployment is.
-for name in citadel-loopback-agent citadel-loopback-bridge citadel-default-server citadel-control-plane; do
+# The page must ship its meta tags EMPTY: the Worker fills them in (control/ui.mjs pageMeta), and a
+# tag that is missing, or already set, would silently not say what this deployment is -- a tenant
+# domain baked into the bundle would be production's on staging.
+for name in citadel-loopback-agent citadel-loopback-bridge citadel-default-server citadel-control-plane citadel-tenant-domain citadel-turnstile-site-key citadel-deployment citadel-billing citadel-staging-proof-salt; do
   grep -q "name=\"$name\" content=\"\"" "$UI/dist/index.html" || fail "dist/index.html has no empty <meta name=\"$name\">"
 done
-# The pq-oauth consent pop-up asks its own host whether sign-in needs a human check (control-plane tag).
-for name in citadel-control-plane citadel-pairing-origin; do
+# The pq-oauth consent pop-up asks its own host whether sign-in needs a human check (control-plane tag),
+# and its in-page agent takes its tenant suffix from citadel-tenant-domain.
+for name in citadel-control-plane citadel-pairing-origin citadel-tenant-domain; do
   grep -q "name=\"$name\" content=\"\"" "$UI/dist/oauth-consent.html" || fail "dist/oauth-consent.html has no empty <meta name=\"$name\">"
 done
 [ -s "$UI/dist/wasm/citadel_internal_service_wasm_client_bg.wasm" ] || fail "dist/ has no WASM client"

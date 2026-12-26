@@ -11,12 +11,14 @@ import type {
     PageToWorker,
     PeerConnectionLike,
     RtcPageHostDeps,
+    WireCandidate,
     WireChannel,
     WireDescription,
     WireRoute,
     WorkerToPage,
 } from './rtc-page-types.js';
-import { field, gatherCandidates, isArrayBuffer, selectedRoute, toBrowserCandidate } from './rtc-page-util.js';
+import { addCandidates, field, isArrayBuffer, selectedRoute } from './rtc-page-util.js';
+import { candidatesOf, gatherCandidates, GATHER_PATIENCE_MS, NoIceCandidatesError } from './rtc-gather.js';
 
 /** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
 const RELIABLE_LABEL = 'citadel';
@@ -27,11 +29,12 @@ const MAX_UNSENT = 4096;
 
 /** What a request is answered with, apart from its error. */
 type Answer = { description?: WireDescription; route?: WireRoute };
-const NOTHING = { description: null, route: null };
+const NOTHING = { failure: null, description: null, route: null };
 
 interface Peer {
     pc: PeerConnectionLike;
     channels: Map<WireChannel, Promise<DataChannelLike>>;
+    gatherDeadlineMs: number;
 }
 
 export class RtcPageHost {
@@ -106,7 +109,7 @@ export class RtcPageHost {
             dc.bufferedAmountLowThreshold = MAX_UNSENT;
             channels.set('unreliable', Promise.resolve(this.forward(m.peer, 'unreliable', dc)));
         }
-        this.peers.set(m.peer, { pc, channels });
+        this.peers.set(m.peer, { pc, channels, gatherDeadlineMs: m.gather_deadline_ms });
     }
 
     /** Every message, error and close on `dc`, to the worker; the bytes are transferred. */
@@ -132,30 +135,32 @@ export class RtcPageHost {
         try {
             this.post({ kind: 'reply', id, error: null, ...NOTHING, ...(await run()) });
         } catch (err) {
-            this.post({ kind: 'reply', id, error: err instanceof Error ? err.message : String(err), ...NOTHING });
+            const failure = err instanceof NoIceCandidatesError ? { no_ice_candidates: { deadline_ms: err.deadlineMs } } : null;
+            this.post({ kind: 'reply', id, error: err instanceof Error ? err.message : String(err), ...NOTHING, failure });
         }
     }
 
     private async respond(m: Extract<WorkerToPage, { op: 'offer' | 'accept' | 'answer' | 'open' | 'route' }>): Promise<Answer> {
-        const { pc, channels } = this.peer(m.peer);
+        const { pc, channels, gatherDeadlineMs } = this.peer(m.peer);
+        const gather = () => gatherCandidates(pc, GATHER_PATIENCE_MS, gatherDeadlineMs);
         switch (m.op) {
             case 'offer': {
                 const offer = await pc.createOffer();
-                const gathered = gatherCandidates(pc);
+                const gathered = gather();
                 await pc.setLocalDescription({ type: 'offer', sdp: offer.sdp ?? '' });
-                return { description: { sdp: offer.sdp ?? '', ice_candidates: await gathered } };
+                return { description: { sdp: offer.sdp ?? '', ice_candidates: candidatesOf(await gathered) } };
             }
             case 'accept': {
-                const gathered = gatherCandidates(pc);
+                const gathered = gather();
                 await pc.setRemoteDescription({ type: 'offer', sdp: m.offer.sdp });
-                for (const c of m.offer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
+                await addRemote(m.peer, pc, m.offer.ice_candidates);
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription({ type: 'answer', sdp: answer.sdp ?? '' });
-                return { description: { sdp: answer.sdp ?? '', ice_candidates: await gathered } };
+                return { description: { sdp: answer.sdp ?? '', ice_candidates: candidatesOf(await gathered) } };
             }
             case 'answer': {
                 await pc.setRemoteDescription({ type: 'answer', sdp: m.answer.sdp });
-                for (const c of m.answer.ice_candidates) await pc.addIceCandidate(toBrowserCandidate(c));
+                await addRemote(m.peer, pc, m.answer.ice_candidates);
                 return {};
             }
             case 'open': {
@@ -189,6 +194,14 @@ export class RtcPageHost {
         const peer = this.peers.get(id);
         this.peers.delete(id);
         if (peer !== undefined && 'pc' in peer) peer.pc.close();
+    }
+}
+
+/** Adds the peer's candidates to `pc`, saying which the browser refused and skipped (never where). */
+async function addRemote(peer: number, pc: PeerConnectionLike, candidates: WireCandidate[]): Promise<void> {
+    const refused = await addCandidates(pc, candidates);
+    if (refused.length > 0) {
+        console.warn(`[rtc page host] peer connection ${peer}: skipped ${refused.length} of ${candidates.length} remote candidates the browser refused: ${refused.join(', ')}`);
     }
 }
 

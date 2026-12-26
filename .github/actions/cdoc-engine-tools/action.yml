@@ -1,0 +1,15 @@
+name: Document engine tools
+description: >
+  The tools citadel-docs/ pins for the engine scripts/build-cdoc-engine.mjs builds from it: its
+  rust-toolchain.toml's compiler and wasm32 target, and its wasm-ship-tools action's wasm-bindgen
+  (Cargo.lock) and wasm-opt (scripts/wasm-tools.env).
+runs:
+  using: composite
+  steps:
+    - name: citadel-docs' own compiler (rust-toolchain.toml)
+      shell: bash
+      working-directory: citadel-docs
+      run: rustup toolchain install && rustc --version
+    - uses: ./citadel-docs/.github/actions/wasm-ship-tools
+      with:
+        directory: citadel-docs

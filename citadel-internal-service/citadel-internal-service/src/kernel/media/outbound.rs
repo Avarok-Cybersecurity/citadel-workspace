@@ -5,7 +5,7 @@ use super::send_queue::{Frame, Next, Pushed, Room, SendQueue};
 use bytes::BytesMut;
 use citadel_internal_service_types::MediaDelivery;
 use citadel_sdk::citadel_media::{FrameFlags, TrackKind};
-use citadel_sdk::logging::info;
+use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::{NetworkError, OutboundUdpSender};
 use parking_lot::Mutex;
 use std::future::Future;
@@ -57,26 +57,31 @@ pub struct MediaOutbound {
 
 impl MediaOutbound {
     /// Built before any transport half is committed, so a config rejection
-    /// cannot strand the peer's only UDP channel.
-    pub fn new(sink: impl FragmentSink) -> Result<Self, NetworkError> {
+    /// cannot strand the peer's only UDP channel. `epoch`: the session's (`epoch_of`).
+    pub fn new(sink: impl FragmentSink, epoch: u16) -> Result<Self, NetworkError> {
         let outbox = Arc::new(Outbox {
-            queue: Mutex::new(SendQueue::new()?),
+            queue: Mutex::new(SendQueue::new(epoch)?),
             pushed: Notify::new(),
         });
         let sending = crate::rt::spawn(send_all(outbox.clone(), sink));
         Ok(Self { outbox, sending })
     }
 
-    /// Later fragments go out on `sink`. Sequence numbers carry on, so the
-    /// receiver sees one unbroken stream across the change of transport.
+    /// Later fragments go out on `sink`. The epoch and sequence numbers carry on,
+    /// so the receiver sees one unbroken stream across the change of transport.
     pub fn replace_sink(&mut self, sink: impl FragmentSink) {
         self.sending.abort();
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));
     }
 
+    /// Whether frames still leave: false once the sink failed and the sender ended.
+    pub fn is_sending(&self) -> bool {
+        !self.sending.is_finished()
+    }
+
     /// Queues one encoded frame, or says why the link has no place for it.
     pub fn send_frame(&self, frame: Outgoing) -> Result<Pushed, NetworkError> {
-        if self.sending.is_finished() {
+        if !self.is_sending() {
             return Err(NetworkError::msg("the call's channel to this peer ended"));
         }
         let frame = Frame {
@@ -135,7 +140,9 @@ async fn send_all(outbox: Arc<Outbox>, sink: impl FragmentSink) {
             Err(err) => break err,
         }
     };
-    info!(target: "citadel", "[Media] outbound channel ended: {ended}");
+    // Warn: the peer stops hearing this end while it still hears them, and telemetry keeps only
+    // warnings.
+    warn!(target: "citadel", "[Media] outbound channel ended: {ended}");
 }
 
 fn track_kind(kind: u8) -> TrackKind {

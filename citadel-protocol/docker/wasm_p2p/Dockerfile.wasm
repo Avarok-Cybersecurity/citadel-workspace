@@ -1,0 +1,31 @@
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:latest@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f
+WORKDIR /usr/src/app
+
+# System dependencies for building and headless Chrome
+RUN apt-get update --fix-missing && apt-get install --fix-missing -y \
+    openssl libclang-dev build-essential cmake \
+    chromium chromium-driver \
+    netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node.js 22 (required for wasm-bindgen-test runtime)
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# wasm-pack
+RUN curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+# Copy source
+COPY . .
+
+# The toolchain rust-toolchain.toml names, not the base image's, and its WASM target
+RUN rustup toolchain install && rustup target add wasm32-unknown-unknown
+
+# Pre-compile WASM test artifacts to warm the cargo cache
+RUN cargo test --locked --target wasm32-unknown-unknown \
+    -p citadel_sdk --no-default-features \
+    --test wasm_p2p_connect --no-run --release || true
+
+COPY ./docker/wasm_p2p/exec_wasm_tests.sh .
+RUN ["chmod", "u+x", "exec_wasm_tests.sh"]

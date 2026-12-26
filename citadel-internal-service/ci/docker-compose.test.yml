@@ -4,6 +4,9 @@ services:
     build:
       context: ..
       dockerfile: ci/Dockerfile.websocket-server
+      # The agent's manifests name the SDK by path (../citadel-protocol), outside this context.
+      additional_contexts:
+        citadel-protocol: ../../citadel-protocol
     ports:
       - "8081:8081"
     healthcheck:
@@ -16,7 +19,7 @@ services:
       - test-network
 
   typescript-tests:
-    image: node:20-slim
+    image: ghcr.io/avarok-cybersecurity/ci-base/node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0
     working_dir: /app
     volumes:
       - ../typescript-client:/app

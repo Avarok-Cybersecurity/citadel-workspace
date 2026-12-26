@@ -29,6 +29,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_path_policy(citadel_internal_service::path_policy::every_path_policy()?)
         // An example server on this machine: the SDK's limits for a localhost server.
         .with_server_limits(citadel_sdk::test_common::localhost_server_limits())
+        // An example server has no identity key: the test id, as its limits are the test ones.
+        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
         .with_max_security_level(MaxSecurityLevel::new(SecurityLevel::Custom(10))?)
         .with_link_manager(LinkManagerMode::production()?)
         .with_insecure_skip_cert_verification()
@@ -70,6 +72,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         citadel_internal_service::SystemLauncher::shared(),
         // The example's own server is self-signed.
         citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+        citadel_internal_service::TenantHostSuffix::parse(".work.avarok.net")?,
     );
     let revfs_keys = service.revfs_key_source(std::sync::Arc::new(MemoryRevfsVault::default()))?;
     let kex_identity = service

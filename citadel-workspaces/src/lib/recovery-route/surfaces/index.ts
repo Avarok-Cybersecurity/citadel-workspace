@@ -3,16 +3,20 @@
  * and the UX score (scripts/ux-score.mjs) reads this registry.
  */
 import { APPS_SURFACES } from './apps';
+import { BILLING_SURFACES } from './billing';
 import { CALENDAR_SURFACES } from './calendar';
+import { CLAIM_CODE_SURFACES } from './claim-code';
 import { DEVICES_SURFACES } from './devices';
 import { GENERAL_SURFACES } from './general';
 import { GROUP_SURFACES } from './groups';
+import { NETWORK_PATH_SURFACES } from './network-path';
 import { OAUTH_SURFACES } from './oauth';
 import { PHOTO_SURFACES } from './photo';
 import { PUSH_SURFACES } from './push';
 import { SAVED_FILE_SURFACES } from './saved-file';
 import { SESSION_SURFACES } from './session';
 import { TOPIC_SURFACES } from './topic';
+import { TURN_SERVER_SURFACES } from './turn-servers';
 import { WAVE1_SURFACES } from './wave1';
 
 export const SURFACES = {
@@ -28,6 +32,10 @@ export const SURFACES = {
   ...SAVED_FILE_SURFACES,
   ...GROUP_SURFACES,
   ...OAUTH_SURFACES,
+  ...TURN_SERVER_SURFACES,
+  ...NETWORK_PATH_SURFACES,
+  ...BILLING_SURFACES,
+  ...CLAIM_CODE_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

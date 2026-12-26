@@ -30,7 +30,7 @@ struct ReqwestConnector;
 #[async_trait]
 impl Connector for ReqwestConnector {
     async fn open(&self, request: PinnedRequest) -> Result<Upstream, String> {
-        let client = reqwest::Client::builder()
+        let client = crate::https_client::builder()?
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .resolve_to_addrs(&request.host, &request.connect)

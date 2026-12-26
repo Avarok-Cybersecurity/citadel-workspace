@@ -27,5 +27,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "scripts/lib/docs-harness", "scripts/lib/bench-harness", "scripts/lib/app-zone-harness", "scripts/lib/app-page-harness", "scripts/lib/oauth-consent-harness"]
+  "include": ["src", "scripts/lib/docs-harness", "scripts/lib/bench-harness", "scripts/lib/app-zone-harness", "scripts/lib/app-page-harness", "scripts/lib/oauth-consent-harness", "scripts/lib/update-banner-harness", "scripts/lib/call-elsewhere-harness"]
 }

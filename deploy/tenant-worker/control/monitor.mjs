@@ -9,7 +9,8 @@
  *      an outbox row is opened, the event sent under an identifier naming the GB it covers, and
  *      only then is the report recorded (the webhook's rule: record AFTER the write it guards);
  *   4. takes the census of the object's accounts by auth-record version (control/auth-versions.mjs):
- *      counts only, logged and kept in D1, warning while any legacy Argon2 account remains;
+ *      counts only, logged and kept in D1, warning while any legacy Argon2 account remains, and
+ *      appends the day's account count once per UTC day (operator_daily, the operator dashboard);
  *   5. for a comp grant, records each spend-alarm threshold reached (control/coupon-alarm.mjs) once
  *      per period and metric, and logs it. Nothing is cut: an unmetered grant's relay is neither
  *      reported nor billed, and a trial's is recorded but not billed, as a free tenant's is;
@@ -63,8 +64,10 @@ async function monitorTenant(io, cfg, turn, row) {
     const overage = overageGb(relayBytes(period), want.relay_gb_included);
     const sent = await io.usage.record(row.tenant_id, period, want.relay_gb_included, overage, io.now());
     if (sent.pending === null && overage <= sent.reported) continue;
-    if (want.trial_clamped || (!overageSoldWith(row.tier, row.interval) && !(row.usage_subscription && overageBilledOn(row.tier)))) {
-      // Free, a trial, or a yearly plan whose usage-only subscription does not exist yet.
+    const billed = cfg.deployment.billing && !want.trial_clamped;
+    if (!billed || (!overageSoldWith(row.tier, row.interval) && !(row.usage_subscription && overageBilledOn(row.tier)))) {
+      // A deployment that bills nothing, free, a trial, or a yearly plan whose usage-only
+      // subscription does not exist yet.
       console.warn(`[monitor] ${row.slug}: ${overage} GB over the ${row.tier}/${row.interval} relay, which is not billed`);
       continue;
     }
@@ -88,6 +91,8 @@ async function alarms(io, row, want, seen, counts) {
 async function census(io, row, object) {
   const counts = await object.authVersions();
   await io.authVersions.record(row.tenant_id, counts, io.now());
+  // The census keeps only the latest counts; growth needs a day-by-day history (operator dashboard).
+  await io.operator.recordDaily(row.tenant_id, row.tier, AUTH_VERSION_KEYS.reduce((n, k) => n + counts[k], 0), io.nowMs());
   console.log(`[monitor] ${row.slug}: auth records ${AUTH_VERSION_KEYS.map((k) => `${k}=${counts[k]}`).join(" ")}`);
   if (counts.legacy_argon > 0) console.warn(`[monitor] ${row.slug}: ${counts.legacy_argon} legacy Argon2 account(s) remain`);
   if (counts.undecodable > 0) console.warn(`[monitor] ${row.slug}: ${counts.undecodable} account record(s) could not be read for the census`);

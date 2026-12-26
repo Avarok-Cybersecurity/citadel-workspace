@@ -29,7 +29,7 @@ async function freePort() {
 
 const LOOPBACK = { 4: "127.0.0.1", 6: "::1" };
 
-export async function startCoturn({ settings = {} } = {}) {
+export async function startCoturn({ settings = {}, webtransport = false, extra = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "citadel-turn-"));
   const [plain, tls] = [await freePort(), await freePort()];
   const file = (name) => join(dir, name);
@@ -39,11 +39,13 @@ export async function startCoturn({ settings = {} } = {}) {
   const swap = {
     "listening-port": plain, "tls-listening-port": tls, cert: file("cert.pem"), pkey: file("key.pem"), "log-file": file("log"), ...settings,
   };
-  const conf = render(inventory(), server.id)["turnserver.conf"]
+  const relays = inventory();
+  relays.servers[0].webtransport = webtransport;
+  const conf = render(relays, server.id)["turnserver.conf"]
     .replaceAll(`=${server.ipv4}\n`, `=${LOOPBACK[4]}\n`)
     .replaceAll(`=${server.ipv6}\n`, `=${LOOPBACK[6]}\n`);
   const lines = conf.split("\n").map((line) => (line.split("=")[0] in swap ? `${line.split("=")[0]}=${swap[line.split("=")[0]]}` : line));
-  const local = [`static-auth-secret=${SECRET}`, `pidfile=${file("pid")}`, "allow-loopback-peers", `allowed-peer-ip=${LOOPBACK[4]}`, `allowed-peer-ip=${LOOPBACK[6]}`];
+  const local = [`static-auth-secret=${SECRET}`, `pidfile=${file("pid")}`, "allow-loopback-peers", `allowed-peer-ip=${LOOPBACK[4]}`, `allowed-peer-ip=${LOOPBACK[6]}`, ...extra];
   writeFileSync(file("conf"), [...lines, ...local, ""].join("\n"));
   const child = spawn(binary(), ["-c", file("conf")], { stdio: "ignore" });
   const gone = new Promise((ok) => child.once("exit", ok));
@@ -60,6 +62,7 @@ export async function startCoturn({ settings = {} } = {}) {
   const client = async (transport, { family = 4, secret = SECRET, label = "test.member", expiresAt = soon(), timeoutMs = 3000 } = {}) =>
     new TurnClient(await link(transport, { family, timeoutMs }), { credential: await turnCredential(secret, label, expiresAt), md5, timeoutMs });
   return {
+    ports,
     client,
     link,
     stun: (family) => ({ ip: LOOPBACK[family], port: plain }),

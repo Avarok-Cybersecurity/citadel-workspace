@@ -20,7 +20,7 @@ import type { AskRecord } from './ask-record';
 export const REMIND_AFTER_MS: number = 3 * 24 * 60 * 60 * 1000;
 
 export interface AskFacts {
-  /** The workspace is open and no other first-run step (terms, keeping the phone's data) is up. */
+  /** The workspace is open and no other first-run step (terms, keeping the phone's data, new features) is up. */
   readonly ready: boolean;
   readonly permission: OsPermission;
   readonly support: PushSupport['kind'];

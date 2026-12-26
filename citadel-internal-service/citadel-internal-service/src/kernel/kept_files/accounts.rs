@@ -4,11 +4,12 @@
 use crate::kernel::conversations::kv::{ConversationKv, KvResult, Written};
 use crate::kernel::handover::accounts_of_this_device;
 use async_trait::async_trait;
-use citadel_io::tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use citadel_io::tokio::sync::mpsc::UnboundedSender;
 use citadel_sdk::backend_kv_store::DATA_MAP_KEY;
 use citadel_sdk::prelude::{
     ObjectTransferStatus, PersistenceHandler, Ratchet, VirtualObjectMetadata,
 };
+use citadel_user::backend::ObjectGroups;
 use futures::future::BoxFuture;
 
 /// The peer an account's own values are stored under: none.
@@ -23,10 +24,11 @@ pub(crate) trait Accounts: Send + Sync {
     fn ledger(&self, cid: u64) -> Box<dyn ConversationKv>;
 
     /// Stores the object `groups` bring as one that had been sent here: under a free name, and
-    /// whole or not at all. `at` is told where.
+    /// whole or not at all. `at` is told where. `groups` is bounded: its feeder waits while the
+    /// store is behind.
     async fn store(
         &self,
-        groups: UnboundedReceiver<Vec<u8>>,
+        groups: ObjectGroups,
         metadata: &VirtualObjectMetadata,
         at: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), String>;
@@ -48,7 +50,7 @@ impl<R: Ratchet> Accounts for PersistenceHandler<R, R> {
 
     async fn store(
         &self,
-        groups: UnboundedReceiver<Vec<u8>>,
+        groups: ObjectGroups,
         metadata: &VirtualObjectMetadata,
         at: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), String> {

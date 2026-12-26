@@ -1,37 +1,22 @@
 import { Button } from '@/components/ui/button';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogTrigger, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { startUpdate } from '@/lib/update/start-update';
 import type { RestartControl } from './use-restart-to-update';
 
-/** What restarting costs, said before it happens. Sessions live in the agent's memory. */
-export const RESTART_WARNING: string =
-  'Restarting the agent signs out every account on this computer. Each will need to sign in again.';
+/** What installing costs, said beside the button: nothing a person has to redo. */
+export const UPDATE_KEEPS_ACCOUNTS: string =
+  'The agent restarts, which takes about a minute. Every account stays signed in.';
 
 /**
- * "Restart to update": says what it costs, then asks the agent to install. Shared by the banner and the
- * Updates tab, so the warning and the request have one home. Disabled while the agent restarts.
+ * "Update now" on the Updates tab: the same press as the update banner's (lib/update/start-update.ts),
+ * so a newer page build waiting in this window is taken with it and the two land together. No
+ * confirmation: the restart no longer signs anyone out, so there is nothing to agree to. Disabled
+ * while the agent restarts.
  */
 export function RestartToUpdate({ version, from, restart }: { version: string; from: string; restart: RestartControl }): JSX.Element {
   return (
-    <>
-      <AlertDialog>
-        {/* The trigger is what returns focus to the button when the dialog closes (APG modal pattern). */}
-        <AlertDialogTrigger asChild>
-          <Button size="sm" data-testid="agent-update-restart" disabled={restart.phase.kind === 'restarting'}>Restart to update</Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Restart to update to {version}?</AlertDialogTitle>
-            <AlertDialogDescription data-testid="agent-update-warning">{RESTART_WARNING}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction data-testid="agent-update-confirm" onClick={(): void => restart.apply(version, from)}>Restart and sign out</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <Button size="sm" data-testid="agent-update-restart" disabled={restart.phase.kind === 'restarting'}
+      onClick={(): void => { startUpdate({ version, from }); }}>
+      Update now
+    </Button>
   );
 }

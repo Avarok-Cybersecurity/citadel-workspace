@@ -4,8 +4,9 @@ use super::*;
 use crate::kernel::conversations::history_note::NOTE;
 use crate::kernel::conversations::kv::{ConversationKv, MemoryKv};
 use crate::kernel::handover::takeover::VALUES;
-use citadel_io::tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use citadel_io::tokio::sync::mpsc::UnboundedSender;
 use citadel_sdk::prelude::{ObjectTransferStatus, VirtualObjectMetadata};
+use citadel_user::backend::ObjectGroups;
 
 /// Two accounts, each with its values.
 #[derive(Default)]
@@ -21,7 +22,7 @@ impl Accounts for TwoAccounts {
     }
     async fn store(
         &self,
-        _: UnboundedReceiver<Vec<u8>>,
+        _: ObjectGroups,
         _: &VirtualObjectMetadata,
         _: UnboundedSender<ObjectTransferStatus>,
     ) -> Result<(), String> {

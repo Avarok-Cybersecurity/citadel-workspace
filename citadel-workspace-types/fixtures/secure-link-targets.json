@@ -57,6 +57,11 @@
     { "target": "/workspace?nodeId=%zz", "accepted": false, "reason": "a malformed escape" },
     { "target": "/workspace?nodeId=%2", "accepted": false, "reason": "a truncated escape" },
     { "target": "/workspace?nodeId=%+1", "accepted": false, "reason": "an escape whose first digit is a sign" },
-    { "target": "/workspace?nodeId=%ff", "accepted": false, "reason": "an escape that is not UTF-8" }
+    { "target": "/workspace?nodeId=%ff", "accepted": false, "reason": "an escape that is not UTF-8" },
+    { "target": "/%2F%2Fevil.example", "accepted": false, "reason": "a percent-encoded protocol-relative path (wake notices, T4)" },
+    { "target": "/%2f%2fevil.example/workspace", "accepted": false, "reason": "the same, lowercase" },
+    { "target": "%2F%2Fevil.example", "accepted": false, "reason": "encoded slashes with no leading one" },
+    { "target": "/%5Cevil.example", "accepted": false, "reason": "a percent-encoded backslash as the path" },
+    { "target": "/workspace?next=%2F%2Fevil.example", "accepted": true, "reason": "encoded slashes in a value stay a value: the route is /workspace" }
   ]
 }

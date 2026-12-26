@@ -5,7 +5,6 @@
  */
 import "../../../../citadel-workspaces/public/wake-seal/wake-seal.js";
 import wasm from "../../../../citadel-workspaces/public/wake-seal/wake_seal.wasm";
-import { toBase64url } from "../sign-in-code.mjs";
 
 let instance = null;
 const loaded = () => (instance ??= globalThis.CitadelWakeSeal.instantiate(wasm));
@@ -18,13 +17,13 @@ export function wakeSealPort(randomBytes) {
       return (await loaded()).checkPublicKey(publicKey);
     },
     /**
-     * The push's payload: `notice` sealed to the device's `publicKey`, as base64url text. Text
-     * because that is what every delivery path carries intact, browsers' `PushMessageData.text()`
-     * and the DevTools protocol's push delivery alike; the service worker decodes it.
+     * A signed notice (v2: a member's wake or a mailbox catch-up) sealed to the device's
+     * `publicKey`, as bytes: base64url would add a third, and the signature leaves no room for it
+     * (wake-notifications-decisions.md). The only payload any push carries.
      */
-    async wakePayload(publicKey, notice) {
+    async wakeBinary(publicKey, notice) {
       const seal = await loaded();
-      return new TextEncoder().encode(toBase64url(seal.seal(publicKey, notice, randomBytes(seal.SEAL_RANDOM_LEN))));
+      return seal.seal(publicKey, notice, randomBytes(seal.SEAL_RANDOM_LEN));
     },
   });
 }

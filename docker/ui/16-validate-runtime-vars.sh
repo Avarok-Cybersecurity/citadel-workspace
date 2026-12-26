@@ -108,6 +108,13 @@ if [ -n "$bridge" ]; then
     || die "LOOPBACK_BRIDGE_ORIGIN='$bridge' must be a bare wss://host:port, lowercase, no underscores (e.g. wss://local.avarok.net:12345), or empty for no bridge."
 fi
 
+# Our relays' WebTransport edges, in the CSP only: exactly https://*.<domain>, or empty for none.
+edges="${WT_EDGES:-}"
+if [ -n "$edges" ]; then
+  echo "$edges" | grep -Eq '^https://\*\.[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+    || die "WT_EDGES='$edges' must be https://*.<domain> (e.g. https://*.wt.avarok.net), or empty for none."
+fi
+
 # The workspace server this deployment publishes, substituted into a single-quoted
 # `sub_filter` argument in the template. A value containing a quote closes that
 # argument and everything after it becomes real configuration -- the same class as
@@ -128,4 +135,12 @@ if [ -n "$default_server" ]; then
     || die "DEFAULT_WORKSPACE_SERVER='$default_server' must be a host name or IP address, optionally followed by :port (e.g. citadel.example.com), or empty to have the join wizard ask. A scheme, a path, or a quote is rejected because this value is substituted into a sub_filter argument."
 fi
 
-echo "[validate-runtime-vars] ok: upstream=$upstream ws_proxy=$enabled listen=$listen_addr loopback=${loopback:-<none>} default_server=${default_server:-<none>}"
+# CITADEL_TENANT_DOMAIN: required (the Dockerfile states work.avarok.net), a bare DNS name of at
+# least two labels, lowercase -- the shape the page's own reader accepts (citadel-workspaces
+# src/lib/deployment). Substituted into a sub_filter argument and the CSP, so a quote or a
+# space must never pass.
+tenant_domain="${CITADEL_TENANT_DOMAIN:-}"
+echo "$tenant_domain" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' \
+  || die "CITADEL_TENANT_DOMAIN='$tenant_domain' must be the domain hosted workspaces live under, a lowercase DNS name such as work.avarok.net. It is required: the page cannot tell a hosted workspace's address from a server's without it."
+
+echo "[validate-runtime-vars] ok: upstream=$upstream ws_proxy=$enabled listen=$listen_addr loopback=${loopback:-<none>} default_server=${default_server:-<none>} tenant_domain=$tenant_domain"

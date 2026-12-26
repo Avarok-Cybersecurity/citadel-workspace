@@ -199,6 +199,10 @@ mod tests {
                     urls: vec!["stun:stun.cloudflare.com:3478".into()],
                     username: None,
                     credential: None,
+                    label: None,
+                    region: None,
+                    priority: None,
+                    country: None,
                 },
                 IceServer {
                     urls: vec![
@@ -208,6 +212,10 @@ mod tests {
                     ],
                     username: Some(var("CF_TURN_USERNAME")),
                     credential: Some(var("CF_TURN_CREDENTIAL")),
+                    label: None,
+                    region: None,
+                    priority: None,
+                    country: None,
                 },
             ],
             expires_at: unix_now() + 300,

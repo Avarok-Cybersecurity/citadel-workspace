@@ -41,8 +41,7 @@ import {
   navigateToNodeViaUI,
   openNodeMenu,
   revealNode,
-  hierarchyTree,
-  selectRoot,
+  readyToAddAtTopLevel,
   type TreeNode,
   type DiagnosticsHandle,
 } from '../lib/index.js';
@@ -212,7 +211,7 @@ async function createNodeViaUI(
   if (nodeType === 'Office') {
     // "+" adds inside the selected node: the root, for a top-level node. A
     // workspace whose tree is not drawn has add-root-node-button, which adds at the top.
-    if ((await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
+    if (!(await readyToAddAtTopLevel(page, 30_000))) {
       console.log('  WARNING: could not select the workspace root');
       return null;
     }

@@ -29,6 +29,7 @@ vi.mock('@/lib/p2p/message-send-operations', (): { sendP2PCommand: Mock } => ({ 
 import { WebSocketCallTransport } from '../websocket-call-transport';
 import { openSessionFor } from '../media-session-lifecycle';
 import { callFailureDetail } from '../call-failure-detail';
+import { PATH_NEVER_FOUND } from '../open-session-retry';
 import type { CallManagerInternals } from '../call-manager-internals';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 
@@ -41,7 +42,7 @@ async function reasonShown(refusal: string | null, pendingFor: number = 0): Prom
   let now: number = 0;
   const apply: Mock = vi.fn();
   const manager: CallManagerInternals = {
-    transport: new WebSocketCallTransport({ selfCid: 1n, senderConfig: { getCurrentCid: async (): Promise<bigint> => 1n } as MessageSenderConfig }),
+    transport: new WebSocketCallTransport({ selfCid: 1n, senderConfig: { getCurrentCid: async (): Promise<bigint> => 1n } as MessageSenderConfig, relayFor: async (): Promise<null> => null }),
     openSessions: new Set<bigint>(),
     openingSessions: new Map<bigint, Promise<void>>(),
     now: (): number => now,
@@ -73,11 +74,19 @@ describe('a call to a peer whose Citadel is too old', () => {
   });
 
   it('says why once the agent knows, however many times it was asked before', async () => {
-    expect(await reasonShown('PeerAgentOutdated', 30)).toBe('PeerAgentOutdated');
-    expect(refused.times).toBe(31);
+    expect(await reasonShown('PeerAgentOutdated', 5)).toBe('PeerAgentOutdated');
+    expect(refused.times).toBe(6);
   });
 
-  it('does not wait for ever to be told', async () => {
-    expect(await reasonShown(null, Infinity)).toBe('The call could not connect.');
+  it('does not wait for ever to be told, and says what may be in the way', async () => {
+    expect(await reasonShown(null, Infinity)).toBe(PATH_NEVER_FOUND);
+  });
+
+  // Asked every second, a path that never formed (a VPN that blocks every path) was 46 refused
+  // opens per call per side, every one the same answer. The asks back off to one per 5 s.
+  it('asks ever less often while the path stays pending', async () => {
+    await reasonShown(null, Infinity);
+    expect(refused.times).toBeGreaterThanOrEqual(10);
+    expect(refused.times).toBeLessThanOrEqual(12);
   });
 });

@@ -12,7 +12,7 @@
 //    browser, and the agent's disk has nothing of what was said in it.
 //
 // Usage: PLAYWRIGHT_FROM=... node history-handover.mjs <origin> <tcp server> <ws server> <engine> <agent bin> <agent ws port> <agent dir> <profile dir>
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { account, act, expect, openE2ePage, pair, playwrightFrom, step, waitFor } from './drive.mjs';
 import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
@@ -117,7 +117,10 @@ try {
     await says(bob, alice, 'b5', STEP_MS);
     check('said since', line(await alices()), 'b5');
 
-    const onDisk = () => readFileSync(join(agentDir, 'accounts/accounts/personal/0.hca')).includes(`msgs_with_peer_${alice.cid}_with_`);
+    // The agent's own bucket is an account record store: two slot files, either of which may hold it.
+    const bucket = join(agentDir, 'accounts/accounts/personal/0');
+    const slots = () => ['ckv0', 'ckv1'].map((ext) => `${bucket}.${ext}`).filter((path) => existsSync(path));
+    const onDisk = () => slots().some((path) => readFileSync(path).includes(`msgs_with_peer_${alice.cid}_with_`));
     check('on the agent\'s disk', String(onDisk()), 'true');
     await agentStops();
     await act(alice.page, `() => ({ Deregister: { request_id: crypto.randomUUID(), cid: ${alice.cid}n } })`);

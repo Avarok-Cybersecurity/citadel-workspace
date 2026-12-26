@@ -4,7 +4,9 @@ pub mod coturn;
 pub mod group;
 pub mod group_rejoin;
 pub mod group_send;
+pub mod media_open;
 pub mod multi_window;
+pub mod network_view;
 pub mod node_settings;
 mod ports;
 pub mod pq;
@@ -62,6 +64,13 @@ use uuid::Uuid;
 
 /// What a test agent demands of a test server's certificate: test servers are self-signed.
 pub const TEST_SERVER_CERTIFICATE: CertVerification = CertVerification::SelfSignedAccepted;
+
+/// The tenant host suffix every test agent is given: production's, which no test dials (they
+/// reach their servers by address or `ws://` URL). The agent requires one, so the tests pass one.
+pub fn test_tenant_hosts() -> citadel_internal_service::TenantHostSuffix {
+    citadel_internal_service::TenantHostSuffix::parse(".work.avarok.net")
+        .expect("the test suffix is valid")
+}
 
 /// A browser-transfer root of this test's own: a fresh temporary directory, never the
 /// shared `$TMPDIR/citadel-browser-transfers`, whose 256 MiB cap every earlier run's leftovers
@@ -316,6 +325,7 @@ pub async fn services_connected_to_server_at<R: Ratchet, I: BindableInterface>(
             crate::test_transfers(),
             crate::test_launcher(),
             crate::TEST_SERVER_CERTIFICATE,
+            crate::test_tenant_hosts(),
         )
         .with_notice_token(test_notice_token());
         let internal_service = test_stun_servers()
@@ -847,6 +857,7 @@ pub fn server_test_node_on_listener<'a, K: NetKernel<R> + 'a, R: Ratchet>(
         .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_backend(test_backend())
         .with_node_type(NodeType::Server(bind_addr))
+        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
         .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
         .with_server_limits(citadel_sdk::test_common::localhost_server_limits())
         .with_server_misc_settings(crate::pq::pq_server_misc())
@@ -878,6 +889,7 @@ pub fn server_test_node_skip_cert_verification_with_password<
         .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_backend(test_backend())
         .with_node_type(NodeType::Server(bind_addr))
+        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
         .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
         .with_server_limits(citadel_sdk::test_common::localhost_server_limits())
         .with_server_misc_settings(crate::pq::pq_server_misc())
@@ -1226,40 +1238,30 @@ pub async fn open_media_and_measure(
     label: &str,
 ) {
     let started = std::time::Instant::now();
-    tx.send(InternalServiceRequest::MediaOpen {
-        request_id: Uuid::new_v4(),
-        cid,
-        peer_cid,
-    })
-    .unwrap();
-
-    // Bounded: this failure presents as silence, and an unbounded recv
-    // would hang the suite instead of failing it.
-    let response = tokio::time::timeout(Duration::from_secs(30), rx.recv())
-        .await
-        .unwrap_or_else(|_| panic!("{label}: no answer to MediaOpen within 30s"))
-        .expect("channel open");
-
-    match response {
-        InternalServiceResponse::MediaSessionOpened(opened) => {
+    // Bounded: this failure presents as silence, and an unbounded wait would hang the suite
+    // instead of failing it. A path still pending is asked again, as a window does.
+    let asked =
+        media_open::open_media_with(tx, rx, cid, peer_cid, None, Duration::from_secs(30)).await;
+    match asked.result {
+        Ok(opened) => {
             assert_eq!(
                 opened.peer_cid, peer_cid,
                 "{label}: opened against the wrong peer"
             );
             println!(
-                "MEASURED {label}: {:?} (unreliable={})",
+                "MEASURED {label}: {:?} (unreliable={}, {} ask(s))",
                 started.elapsed(),
-                opened.unreliable
+                opened.unreliable,
+                asked.asks
             );
         }
         // The message names WHICH failure: no channel within the budget,
         // or a connection brought up with UDP disabled.
-        InternalServiceResponse::MediaSessionFailed(failed) => panic!(
+        Err(failed) => panic!(
             "{label}: media open failed after {:?}: {}",
             started.elapsed(),
             failed.message
         ),
-        other => panic!("{label}: expected a media session result, got {other:?}"),
     }
 }
 
@@ -1335,6 +1337,7 @@ pub async fn sessions_on_one_configured_service(
             crate::test_transfers(),
             crate::test_launcher(),
             crate::TEST_SERVER_CERTIFICATE,
+            crate::test_tenant_hosts(),
         )
         .await?,
     );

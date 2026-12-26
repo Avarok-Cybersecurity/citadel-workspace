@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "deploy/contract/pointer.schema.json",
+  "title": "What an environment runs: a commit, the digest of the artifact built from it, and the agent it expects",
+  "type": "object",
+  "required": ["environment", "sha", "digest", "agent_version"],
+  "additionalProperties": false,
+  "properties": {
+    "environment": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "agent_version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" }
+  }
+}

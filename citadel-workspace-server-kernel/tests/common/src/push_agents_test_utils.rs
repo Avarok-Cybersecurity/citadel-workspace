@@ -66,6 +66,10 @@ impl PushTargetHost for RecordingPush {
             .remove(&(user.into(), device.into()));
         Ok(())
     }
+    async fn forget_member(&self, user: &str) -> Result<(), PushRefused> {
+        self.targets.lock().unwrap().retain(|(u, _), _| u != user);
+        Ok(())
+    }
 }
 
 impl RecordingPush {
@@ -139,6 +143,7 @@ pub async fn spawn_agent(store: &std::path::Path) -> Result<End, Box<dyn Error>>
         agents::test_transfers(),
         agents::test_launcher(),
         agents::TEST_SERVER_CERTIFICATE,
+        agents::test_tenant_hosts(),
     )
     .await?;
     let kex = KexStores {

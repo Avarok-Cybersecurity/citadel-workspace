@@ -1,4 +1,5 @@
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
+import { STEP_DIALOG_BODY, STEP_DIALOG_CARD, STEP_DIALOG_FORM, STEP_DIALOG_OVERLAY } from "@/components/ui/step-dialog-layout";
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle } from "lucide-react";
@@ -96,9 +97,9 @@ export const Join = ({ onNext, onBack, defaultWorkspace, serverAddress, serverPa
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto" ref={dialogRef} {...dialogProps}>
+    <div className={STEP_DIALOG_OVERLAY} ref={dialogRef} {...dialogProps}>
       <div className="w-full max-w-md">
-        <Card className="bg-background border-border shadow-2xl shadow-black/40">
+        <Card className={`${STEP_DIALOG_CARD} bg-background border-border shadow-2xl shadow-black/40`}>
           <CardHeader className="pb-4">
             <CitadelLogo variant="mark" height={34} className="mb-4" />
             <RegistrationStepIndicator currentStep={3} />
@@ -108,8 +109,8 @@ export const Join = ({ onNext, onBack, defaultWorkspace, serverAddress, serverPa
             </p>
           </CardHeader>
 
-          <form onSubmit={handleSubmit}>
-            <CardContent className="max-h-[calc(100dvh-16rem)] overflow-y-auto">
+          <form onSubmit={handleSubmit} className={STEP_DIALOG_FORM}>
+            <CardContent className={STEP_DIALOG_BODY}>
               <JoinFormFields
                 formData={formData}
                 onChange={handleInputChange}

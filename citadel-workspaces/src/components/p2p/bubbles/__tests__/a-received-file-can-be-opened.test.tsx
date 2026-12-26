@@ -45,7 +45,9 @@ describe('a received file', () => {
 
   it('says what the click does', () => {
     render(<FileTransferBubble message={received()} isOwn={false} onOpen={(): void => undefined} />);
-    expect(screen.getByText(/click to download/i)).toBeInTheDocument();
+    // It is downloaded already: the click saves a copy, and the card does not offer to download it.
+    expect(screen.getByText(/click to save a copy/i)).toBeInTheDocument();
+    expect(screen.queryByText(/click to download/i)).toBeNull();
     expect(screen.queryByText(/click to open file/i)).toBeNull();
   });
 });

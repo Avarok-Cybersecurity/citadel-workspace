@@ -56,3 +56,26 @@ fn a_pq_oauth_consent_request_and_its_refusal_are_read() {
         );
     }
 }
+
+#[test]
+fn whats_new_is_claimed_and_answered_with_a_required_show_update() {
+    for json in [
+        r#"{"Request":"ClaimNewFeatures"}"#,
+        r#"{"Response":{"NewFeatures":{"show_update":true}}}"#,
+        r#"{"Response":{"NewFeatures":{"show_update":false}}}"#,
+    ] {
+        let written = write(&read(json.as_bytes()).unwrap()).unwrap();
+        assert_eq!(String::from_utf8(written).unwrap(), json);
+    }
+    assert!(read(br#"{"Response":{"NewFeatures":{}}}"#).is_err());
+}
+
+/// A server from before `ClaimNewFeatures` cannot read the request and answers with the refusal
+/// its frame decoder writes (kernel documents/frame.rs), which names the variant: still a payload
+/// the page reads, so it can take it for "nothing new" rather than fail the socket.
+#[test]
+fn an_older_servers_refusal_of_the_claim_is_read() {
+    let json = r#"{"Response":{"Error":"Invalid command. Failed serde_json deserialization: unknown variant `ClaimNewFeatures`, expected one of `GetWorkspace` at line 1 column 31"}}"#;
+    let written = write(&read(json.as_bytes()).unwrap()).unwrap();
+    assert_eq!(String::from_utf8(written).unwrap(), json);
+}

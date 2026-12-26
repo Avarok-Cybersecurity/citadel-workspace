@@ -2,7 +2,6 @@ import type { JSX } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  TIERS,
   LINK_PACK_ADDON,
   STORAGE_ADDON,
   addonOfferedOn,
@@ -13,6 +12,8 @@ import {
 } from '@/lib/onboarding/tiers';
 
 export interface PlanCardsProps {
+  /** The plans offered (PlanStep: every tier, or the free one where billing is off; an upgrade: the paid ones). */
+  readonly tiers: readonly Tier[];
   readonly selected: TierId;
   readonly interval: BillingInterval;
   readonly onSelect: (tier: TierId) => void;
@@ -37,19 +38,19 @@ function features(tier: Tier): string[] {
 }
 
 /**
- * The three plans, as a radio group.
+ * The offered plans, as a radio group.
  *
  * Real radio inputs, visually hidden inside each card's label: arrow keys move
  * between plans, the group has one tab stop, and a screen reader announces
  * "Team, radio button, 2 of 3, checked" -- none of which a row of styled divs
  * provides without re-implementing it.
  */
-export function PlanCards({ selected, interval, onSelect }: PlanCardsProps): JSX.Element {
+export function PlanCards({ tiers, selected, interval, onSelect }: PlanCardsProps): JSX.Element {
   return (
     <fieldset>
       <legend className="sr-only">Plan</legend>
-      <div className="grid gap-3 md:grid-cols-3">
-        {TIERS.map((tier) => {
+      <div className={cn('grid gap-3', tiers.length >= 3 ? 'md:grid-cols-3' : 'sm:grid-cols-2')}>
+        {tiers.map((tier) => {
           const checked: boolean = tier.id === selected;
           const price: string = tier.unitAmount ? formatUsd(tier.unitAmount[interval]) : '$0';
           return (

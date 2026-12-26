@@ -1,0 +1,441 @@
+# The budget of every metric of ours, from measured runs on the GitHub ubuntu-latest runner.
+# `stat` is what is limited (median_ns, p95_ns or bytes), `limit` the measured value, and
+# `tolerance_bp` the allowed excess in basis points (2000 = 20 %). `ceiling`, where present, is an
+# owner's hard limit on its own stat that no tolerance stretches. No defaults: a metric without an
+# entry fails the gate with "no budget for <metric>", and an entry without a metric fails it too.
+#
+# Limits are the largest median of five runs (commits 95b0d6e, 7a51428 and 23a3ac5) on the three
+# CPU models the runner pool gave us (AMD EPYC 7763, Intel Xeon Platinum 8573C, AMD EPYC 9V45);
+# the 7763 is the slowest and sets nearly every limit. Regressions are caught on the median: on a
+# shared two-vCPU runner the p95 has a noisy tail (keystroke on 100 pages: median 41 us, p95 from
+# 44 to 65 us on unchanged code). The owner's keystroke rule, p95 under 8 ms on 100 pages, is the
+# ceiling on that metric.
+#
+# Shaped text and Knuth-Plass (#20) re-based the layout_full, layout_keystroke, paint_encode,
+# paint_decode, pdf_export and docx_to_pdf limits on a 7763 run of #20 (run 39099818715);
+# a 9V74 run scaled by 1.35 had projected them within 13 %.
+
+
+# The runner (crate::runner). `reference_ns`: the reference workload's median on the runner, from
+# PR #37's bench run (AMD EPYC 9V74, 2 vCPU, commit 9ba0245: 1 765 822 ns); that run's own
+# timings sat at 0.8-1.1 x the budget limits below, so it is a runner at the budgets' speed.
+# `slow_factor_bp`: a run whose reference is more than 1.25 x that has its budget overruns
+# reported, not gated (competitor comparisons and owner ceilings still gate). `floor_ns`: the least
+# slack of a timed budget, so a few-hundred-nanosecond median cannot fail on tens of nanoseconds
+# of runner noise (it changes nothing for limits above floor_ns / tolerance = 500 ns at 20 %).
+# `calibration_ns`: the calibration workload's median on the runner the limits were measured on;
+# every timed median is judged as `median * calibration_ns / its own calibration median`
+# (crate::runner, "Calibration"). Calibration narrows the spread across runner CPU models (5 models,
+# 56 metrics: raw max/min median 1.74 x, worst 2.46 x; calibrated 1.26 x, worst 1.77 x) but cannot
+# close it, so these absolute limits are a creep ceiling and the regression gate is [regression].
+# 700 000 is 0.76 x the value (919 496) at which the slowest of the five models (Xeon 8370C) met
+# its limits, so every model measured sits inside them with that margin (PR #55's experiment).
+[runner]
+reference_ns = 1765822
+slow_factor_bp = 12500
+floor_ns = 100
+calibration_ns = 700000
+
+# The regression gate: main's harness and this change's, built from the same workflow, run three
+# times each, interleaved, on the same runner (cdoc-bench compare). A timed metric fails when the head's
+# best median AND best p75 are both worse than the base's by more than tolerance_bp, with at least
+# floor_ns of slack. Each run's A/A spread (the same code against itself) is in the job summary.
+[regression]
+tolerance_bp = 1500
+floor_ns = 100
+
+# The largest median of two runner runs (Xeon 8370C, EPYC 9V74).
+[budget."crdt_diff/after_1_keystroke_in_1MB_doc"]
+stat = "median_ns"
+limit = 691
+tolerance_bp = 2000
+
+# Sync sizes are deterministic (fixed seeds, no clock), so their limit is the exact size with
+# no tolerance: any growth of the wire format fails the gate.
+# Raised deliberately (2026-12-06, PR #52): base format-3 CRDT, unmeasured by PR-only bench.
+# feat(crdt) 052f527 ("continuation first at one place, format 3") reached main's history
+# without a bench run, and grew every encoded update and snapshot by one byte; measured at
+# 42e934c and 052f527 on the bench's own workload. This PR's commits add nothing to it.
+# 36 -> 37 here, 22 -> 23 for the keystroke.
+[budget."crdt_diff_bytes/after_1_block_field_change"]
+stat = "bytes"
+limit = 37
+tolerance_bp = 0
+
+[budget."crdt_diff_bytes/after_1_keystroke_in_1MB_doc"]
+stat = "bytes"
+limit = 23
+tolerance_bp = 0
+
+# Raised deliberately (crdt-sync-efficiency): styles, numbering and comments became one register
+# per element, which fixes concurrent additions losing all but one. On the 1-page fixture the
+# CRDT work is dominated by Word's 14 built-in styles, so these three limits are the old limit
+# times the measured local after/before ratio (decode 2.51, from_model 1.54, encode 1.28); the
+# 10-page and larger fixtures stay within their old limits.
+[budget."crdt_from_model/1p"]
+stat = "median_ns"
+limit = 63907
+tolerance_bp = 2000
+
+[budget."crdt_from_model/10p"]
+stat = "median_ns"
+limit = 243995
+tolerance_bp = 2000
+
+[budget."crdt_from_model/100p"]
+stat = "median_ns"
+limit = 2704229
+tolerance_bp = 2000
+
+[budget."crdt_from_model/500p"]
+stat = "median_ns"
+limit = 15456266
+tolerance_bp = 2000
+
+[budget."crdt_keystroke/1p"]
+stat = "median_ns"
+limit = 223
+tolerance_bp = 2000
+
+[budget."crdt_keystroke/10p"]
+stat = "median_ns"
+limit = 281
+tolerance_bp = 2000
+
+[budget."crdt_keystroke/100p"]
+stat = "median_ns"
+limit = 250
+tolerance_bp = 2000
+
+[budget."crdt_keystroke/500p"]
+stat = "median_ns"
+limit = 310
+tolerance_bp = 2000
+
+# Lowered deliberately (cdoc-crdt-snapshot-size, snapshot layout 2): units are located by
+# position instead of absolute ids, clocks are gaps, delete ranges start by position with the
+# client implicit. 1 538 768 -> 915 534 bytes (-40.5 %), and 7 312 -> 5 786 after gc. The floor
+# for this workload without an entropy coder is in docs/benchmarks.md ("Snapshot size").
+# Raised deliberately (2026-12-06, PR #52): base format-3 CRDT, unmeasured by PR-only bench.
+# feat(crdt) 052f527 ("continuation first at one place, format 3") reached main's history
+# without a bench run, and grew every encoded update and snapshot by one byte; measured at
+# 42e934c and 052f527 on the bench's own workload. This PR's commits add nothing to it.
+# 915 534 -> 915 535, and 5 786 -> 5 787 after gc.
+[budget."crdt_snapshot_bytes/100k_churn"]
+stat = "bytes"
+limit = 915535
+tolerance_bp = 0
+
+[budget."crdt_snapshot_bytes/100k_churn_after_gc"]
+stat = "bytes"
+limit = 5787
+tolerance_bp = 0
+
+[budget."crdt_snapshot_decode/1p"]
+stat = "median_ns"
+limit = 17201
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_decode/10p"]
+stat = "median_ns"
+limit = 60983
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_decode/100p"]
+stat = "median_ns"
+limit = 650080
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_decode/500p"]
+stat = "median_ns"
+limit = 3234035
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_encode/1p"]
+stat = "median_ns"
+limit = 5964
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_encode/10p"]
+stat = "median_ns"
+limit = 26930
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_encode/100p"]
+stat = "median_ns"
+limit = 297514
+tolerance_bp = 2000
+
+[budget."crdt_snapshot_encode/500p"]
+stat = "median_ns"
+limit = 1631419
+tolerance_bp = 2000
+
+[budget."crdt_type/10k_chars"]
+stat = "median_ns"
+limit = 359790
+tolerance_bp = 2000
+
+[budget."docx_open/1p"]
+stat = "median_ns"
+limit = 262149
+tolerance_bp = 2000
+
+[budget."docx_open/10p"]
+stat = "median_ns"
+limit = 855875
+tolerance_bp = 2000
+
+[budget."docx_open/100p"]
+stat = "median_ns"
+limit = 6172142
+tolerance_bp = 2000
+
+[budget."docx_open/500p"]
+stat = "median_ns"
+limit = 40929502
+tolerance_bp = 2000
+
+[budget."docx_save/1p"]
+stat = "median_ns"
+limit = 426013
+tolerance_bp = 2000
+
+[budget."docx_save/10p"]
+stat = "median_ns"
+limit = 1388569
+tolerance_bp = 2000
+
+[budget."docx_save/100p"]
+stat = "median_ns"
+limit = 12679138
+tolerance_bp = 2000
+
+[budget."docx_save/500p"]
+stat = "median_ns"
+limit = 70427270
+tolerance_bp = 2000
+
+[budget."docx_to_pdf/1p"]
+stat = "median_ns"
+limit = 3670000
+tolerance_bp = 2000
+
+[budget."docx_to_pdf/10p"]
+stat = "median_ns"
+limit = 22090000
+tolerance_bp = 2000
+
+[budget."docx_to_pdf/100p"]
+stat = "median_ns"
+limit = 209730000
+tolerance_bp = 2000
+
+[budget."docx_to_pdf/500p"]
+stat = "median_ns"
+limit = 1043000000
+tolerance_bp = 2000
+
+[budget."layout_full/1p"]
+stat = "median_ns"
+limit = 1300000
+tolerance_bp = 2000
+
+[budget."layout_full/10p"]
+stat = "median_ns"
+limit = 7210000
+tolerance_bp = 2000
+
+[budget."layout_full/100p"]
+stat = "median_ns"
+limit = 64130000
+tolerance_bp = 2000
+
+[budget."layout_full/500p"]
+stat = "median_ns"
+limit = 324130000
+tolerance_bp = 2000
+
+# The result record with a 500-page body selected and three pages on screen. Provisional:
+# three times the local median (2.0 ms on an M-series Mac), until a runner run measures it.
+# The ceiling is the keystroke rule's.
+[budget."keystroke_select_all/500p"]
+stat = "median_ns"
+limit = 6000000
+tolerance_bp = 2000
+ceiling = { stat = "p95_ns", value = 8000000 }
+
+[budget."layout_keystroke/10p"]
+stat = "median_ns"
+limit = 13800
+tolerance_bp = 2000
+
+[budget."layout_keystroke/100p"]
+stat = "median_ns"
+limit = 49200
+tolerance_bp = 2000
+ceiling = { stat = "p95_ns", value = 8000000 }
+
+[budget."layout_keystroke/500p"]
+stat = "median_ns"
+limit = 233600
+tolerance_bp = 2000
+
+[budget."md_open/1p"]
+stat = "median_ns"
+limit = 13645
+tolerance_bp = 2000
+
+[budget."md_open/10p"]
+stat = "median_ns"
+limit = 117478
+tolerance_bp = 2000
+
+[budget."md_open/100p"]
+stat = "median_ns"
+limit = 1336048
+tolerance_bp = 2000
+
+[budget."md_open/500p"]
+stat = "median_ns"
+limit = 8574599
+tolerance_bp = 2000
+
+# Display-list version 5 (compact glyph runs, on top of v4's CARET_LINES): sizes are exact, so their limit is the size with no
+# tolerance. The paint_decode limits are the #20 limits scaled by this branch's decode time over
+# main's, both measured on one machine (min of four harness runs each: 1p 0.48, 10p 0.55,
+# 100p 0.67, 500p 0.65), rounded up.
+[budget."display_list_bytes/1p"]
+stat = "bytes"
+limit = 6933
+tolerance_bp = 0
+
+[budget."display_list_bytes/10p"]
+stat = "bytes"
+limit = 66850
+tolerance_bp = 0
+
+[budget."display_list_bytes/100p"]
+stat = "bytes"
+limit = 687061
+tolerance_bp = 0
+
+[budget."display_list_bytes/500p"]
+stat = "bytes"
+limit = 3428093
+tolerance_bp = 0
+
+[budget."paint_decode/1p"]
+stat = "median_ns"
+limit = 36000
+tolerance_bp = 2000
+
+[budget."paint_decode/10p"]
+stat = "median_ns"
+limit = 440000
+tolerance_bp = 2000
+
+[budget."paint_decode/100p"]
+stat = "median_ns"
+limit = 5500000
+tolerance_bp = 2000
+
+[budget."paint_decode/500p"]
+stat = "median_ns"
+limit = 26800000
+tolerance_bp = 2000
+
+# A noise allowance, not a regression allowance: on unchanged encode code (764.4k instructions
+# an encode, flat across de3ca28 and 8e2e83f) the median per runner-reference unit spread 24 %
+# over four runs (43.2, 47.8, 48.5, 53.5), and 8e2e83f's 84.6 us went red at 65 us + 20 %.
+[budget."paint_encode/1p"]
+stat = "median_ns"
+limit = 72000
+tolerance_bp = 2000
+
+[budget."paint_encode/10p"]
+stat = "median_ns"
+limit = 655200
+tolerance_bp = 2000
+
+[budget."paint_encode/100p"]
+stat = "median_ns"
+limit = 6860000
+tolerance_bp = 2000
+
+[budget."paint_encode/500p"]
+stat = "median_ns"
+limit = 39100000
+tolerance_bp = 2000
+
+[budget."para_break/2000_words"]
+stat = "median_ns"
+limit = 2680999
+tolerance_bp = 2000
+
+[budget."pdf_export/1p"]
+stat = "median_ns"
+limit = 2110000
+tolerance_bp = 2000
+
+[budget."pdf_export/10p"]
+stat = "median_ns"
+limit = 14370000
+tolerance_bp = 2000
+
+[budget."pdf_export/100p"]
+stat = "median_ns"
+limit = 141030000
+tolerance_bp = 2000
+
+[budget."pdf_export/500p"]
+stat = "median_ns"
+limit = 702320000
+tolerance_bp = 2000
+
+[budget."shape_latin/10k_chars"]
+stat = "median_ns"
+limit = 1840808
+tolerance_bp = 2000
+
+# The shipped size of each cdoc-wasm artefact (crates/cdoc-wasm/artefacts.txt): release, wasm32,
+# wasm-bindgen --target web, wasm-opt -Oz, exactly what the UI vendors (scripts/build-wasm.sh).
+# They replace the old single `wasm_size`, the raw cargo output of the one binary (budget 8198692),
+# which was not what ships. Sizes are deterministic for a toolchain, wasm-bindgen and binaryen
+# version, so each limit is the size measured on main f8656c6 plus the split (macOS; the CI runner's build
+# differs by under 0.05 %) and the 5 % tolerance is room for features, not noise. Lowered from
+# 5087544 / 4160265 / 2671996 when the hyphenation pattern files (440 KB in every artefact since
+# #20) left the binaries for fetched assets (crates/cdoc-para/patterns/manifest.json): `editor`
+# went from 34 KB under the ceiling to 467 KB under it. The ceiling is the UI's workbox precache cap, 4 MiB per file: the
+# artefacts the UI loads must stay precacheable. `full` has none: it is over the cap (opt-level
+# "z" would bring it under, but regressed 30 runtime metrics and was dropped, PR #25), which is why
+# the UI raised its own cap and why the split exists.
+#
+# Raised deliberately (2026-12-06, PR #52), each limit set so the allowed size is exactly what CI
+# built at 830f2cb (cdoc-wasm artefact of run 47712228686, the same bytes the bench measured):
+#   editor 3 873 302 (main 5e5a7bb) -> 3 950 967 (e6e1cfd, +77 665: base format-3 CRDT, table
+#          editing and the context surface, unmeasured by PR-only bench; already over its allowed
+#          3 913 633) -> 3 978 062 (830f2cb, +27 095: image resize, crop and move).
+#   full   4 817 924 -> 4 893 396 (+75 472, base, over its allowed 4 887 274) -> 4 920 532
+#          (+27 136: image resize, crop and move).
+# Raised again (2026-12-14, the fold into citadel-workspace) to what CI built there, for security
+# fixes only: serde_json 1.0.151 -> 1.0.157 (RUSTSEC-2026-0649/-0650/-0659: RawValue validation,
+# stack overflow on untrusted input) and pulldown-cmark 0.13.4 -> 0.13.6 (RUSTSEC-2026-0414/-0433).
+#   editor 3 978 062 -> 3 982 707 (+4 645); full 4 920 532 -> 4 925 854 (+5 322).
+# That leaves no room for features: the next growth has to be argued for, as these were.
+[budget."wasm_size/full"]
+stat = "bytes"
+limit = 4691290
+tolerance_bp = 500
+
+[budget."wasm_size/editor"]
+stat = "bytes"
+limit = 3793055
+tolerance_bp = 500
+ceiling = { stat = "bytes", value = 4194304 }
+
+[budget."wasm_size/pdf"]
+stat = "bytes"
+limit = 2238989
+tolerance_bp = 500
+ceiling = { stat = "bytes", value = 4194304 }

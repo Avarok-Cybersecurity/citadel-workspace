@@ -11,6 +11,11 @@ inputs:
   tag:
     description: The agent-vX.Y.Z tag this release is published under (it must already exist).
     required: true
+  prerelease:
+    description: >-
+      'true' publishes a prerelease, which installed agents never take (deploy.yml promotes it once
+      the site is live); 'false' publishes the latest release. No default.
+    required: true
 runs:
   using: composite
   steps:
@@ -59,10 +64,16 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         TAG: ${{ inputs.tag }}
+        PRERELEASE: ${{ inputs.prerelease }}
       run: |
         set -euo pipefail
         [[ "$TAG" =~ ^agent-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not an agent-vX.Y.Z tag: $TAG"; exit 1; }
-        gh release create "$TAG" dist/* \
+        case "$PRERELEASE" in
+          true) kind=(--prerelease) ;;
+          false) kind=() ;;
+          *) echo "::error::prerelease must be 'true' or 'false', not '$PRERELEASE'"; exit 1 ;;
+        esac
+        gh release create "$TAG" dist/* "${kind[@]}" \
           --repo "${GITHUB_REPOSITORY}" \
           --verify-tag \
           --title "Citadel agent ${TAG#agent-}" \

@@ -14,6 +14,7 @@ import type { CallTransport } from '../call-transport';
 import type { CallCodecCapabilities, CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import type { CallState } from '@/lib/call/call-state';
 import { DIRECT_CALL } from '../call-state';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 const AUDIO: CallMediaKinds = { audio: true, video: false, screen: false };
 const CAPS: CallCodecCapabilities = { audio: ['opus'], video: [] };
@@ -35,6 +36,7 @@ function harness(): { manager: CallManager; transport: { openSession: Mock; clos
     sendSignal: vi.fn().mockResolvedValue(undefined),
   };
   const manager: CallManager = new CallManager({
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport: transport as unknown as CallTransport,
     selfCid: 1n,
     capabilities: CAPS,

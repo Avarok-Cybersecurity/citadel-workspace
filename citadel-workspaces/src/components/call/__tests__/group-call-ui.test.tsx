@@ -10,6 +10,7 @@ import { CallContext, type CallContextValue } from '@/lib/call/call-context';
 import { MAX_VIDEO_PARTICIPANTS, type CallParticipant, type CallState } from '@/lib/call/call-state';
 import { GroupCallControls, type GroupCallMember } from '../GroupCallControls';
 import { GroupCallDock } from '../GroupCallDock';
+import { RoomCallStrip } from '../RoomCallStrip';
 
 const ROOM: "room-1" = 'room-1';
 
@@ -66,6 +67,7 @@ function ctx(overrides: Partial<CallContextValue> = {}): CallContextValue {
     annotate: (): void => {},
     videoQuality: 'auto' as const,
     setVideoQuality: (): void => {},
+    health: (): null => null,
     ...overrides,
   };
 }
@@ -161,21 +163,29 @@ describe('GroupCallControls — joining a call in progress', () => {
 });
 
 describe('GroupCallControls — in call', () => {
-  it('offers only Leave while in this room’s call', async () => {
+  it('steps aside for the header, which is the call and holds its only End', async () => {
     const value: CallContextValue = ctx({ call: callState() });
-    renderControls(value, members(2));
+    render(
+      <CallContext.Provider value={value}>
+        <RoomCallStrip roomId={ROOM} roomName="Design" />
+        <GroupCallControls home={{ kind: 'group', roomId: ROOM }} roomName="Design" members={members(2)} notConnected={[]} />
+      </CallContext.Provider>,
+    );
 
     expect(screen.queryByTestId('group-call-start-audio')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('group-call-leave'));
+    expect(screen.getAllByTestId('call-leave')).toHaveLength(1);
+    await userEvent.click(screen.getByTestId('call-leave'));
 
     expect(value.leave).toHaveBeenCalled();
   });
 });
 
-describe('GroupCallDock — scoping', () => {
+describe('the room call surface — scoping', () => {
+  /** The header (call-stage) and the dock below it, as a room conversation mounts them. */
   function renderDock(value: CallContextValue, roomId: string = ROOM): RenderResult {
     return render(
       <CallContext.Provider value={value}>
+        <RoomCallStrip roomId={roomId} roomName="Design" />
         <GroupCallDock roomId={roomId} />
       </CallContext.Provider>,
     );
@@ -209,5 +219,6 @@ describe('GroupCallDock — scoping', () => {
     renderDock(ctx({ call: callState({ status: 'failed', reason: 'Capture failed' }) }));
 
     expect(screen.getByTestId('call-stage')).toBeInTheDocument();
+    expect(screen.getByTestId('call-error')).toBeInTheDocument();
   });
 });

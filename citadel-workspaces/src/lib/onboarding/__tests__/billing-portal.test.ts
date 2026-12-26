@@ -98,11 +98,17 @@ describe('which workspaces are hosted', () => {
 
   it('offers Plan & billing only to whoever configures the workspace, on a hosted workspace, where a control plane exists', () => {
     const hosted: string = 'acme.work.avarok.net';
-    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: hosted, controlPlaneBase: '/api' })).toBe('acme');
-    expect(planAndBillingSlug({ configuresWorkspace: false, serverAddress: hosted, controlPlaneBase: '/api' })).toBeUndefined();
-    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: 'citadel.example.com', controlPlaneBase: '/api' }))
+    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: hosted, controlPlaneBase: '/api', billing: 'enabled' })).toBe('acme');
+    expect(planAndBillingSlug({ configuresWorkspace: false, serverAddress: hosted, controlPlaneBase: '/api', billing: 'enabled' })).toBeUndefined();
+    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: 'citadel.example.com', controlPlaneBase: '/api', billing: 'enabled' }))
       .toBeUndefined();
-    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: hosted, controlPlaneBase: undefined })).toBeUndefined();
+    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: hosted, controlPlaneBase: undefined, billing: undefined })).toBeUndefined();
+  });
+
+  it('does not offer Plan & billing on a deployment that takes no payments', () => {
+    const hosted: string = 'acme.work.avarok.net';
+    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: hosted, controlPlaneBase: '/api', billing: 'disabled' })).toBeUndefined();
+    expect(planAndBillingSlug({ configuresWorkspace: true, serverAddress: hosted, controlPlaneBase: '/api', billing: undefined })).toBeUndefined();
   });
 });
 

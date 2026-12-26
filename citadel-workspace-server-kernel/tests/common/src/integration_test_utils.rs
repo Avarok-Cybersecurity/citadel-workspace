@@ -47,6 +47,7 @@ pub async fn new_internal_service_with_admin(
             citadel_internal_service_test_common::test_transfers(),
             citadel_internal_service_test_common::test_launcher(),
             citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,
+            citadel_internal_service_test_common::test_tenant_hosts(),
         )
         .await?;
     let internal_service = NodeBuilder::default()

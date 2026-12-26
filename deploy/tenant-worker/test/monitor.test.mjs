@@ -79,7 +79,7 @@ describe("the monitor", () => {
     expect([events[1].form.get("payload[value]"), events[1].form.get("identifier")]).toEqual(["1", `relay-${row.tenant_id}-${period.start}-2-3`]);
   });
 
-  it("bills apps' server egress past the included relay, once, and never a relayed iHTTP frame", async () => {
+  it("bills apps' server egress and relayed iHTTP frames past the included relay, once each", async () => {
     const egress = await activeTeam();
     await appUsage(egress.row.slug, "EgressIn", 61.5e9);
     const ihttp = await activeTeam();
@@ -92,8 +92,10 @@ describe("the monitor", () => {
     expect(billed.form.get("identifier")).toBe(`relay-${egress.row.tenant_id}-${egress.period.start}-0-1`);
     expect(billed.headers["idempotency-key"]).toBe(billed.form.get("identifier"));
     expect(await usageRow(egress.row.tenant_id, egress.period.start)).toMatchObject({ app_egress_bytes: 61.5e9, bytes_in: 0, overage_gb: 1, overage_gb_reported: 1 });
-    expect(meterEvents(calls, ihttp.row.tenant_id)).toEqual([]);
-    expect(await usageRow(ihttp.row.tenant_id, ihttp.period.start)).toMatchObject({ app_relay_ihttp_bytes: 61.5e9, overage_gb: 0, overage_gb_reported: 0 });
+    const [relayed, ...again] = meterEvents(calls, ihttp.row.tenant_id);
+    expect(again).toEqual([]);
+    expect(relayed.form.get("payload[value]")).toBe("1");
+    expect(await usageRow(ihttp.row.tenant_id, ihttp.period.start)).toMatchObject({ app_relay_ihttp_bytes: 61.5e9, overage_gb: 1, overage_gb_reported: 1 });
   });
 
   it("a report Stripe refused is not recorded, and the next run sends the identical one", async () => {

@@ -2,11 +2,15 @@
 //! told of it.
 
 use citadel_internal_service_types::{KeptFile, KeptFileName, ObjectId, TransferType};
-use citadel_io::tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use citadel_io::tokio::sync::mpsc::{Sender, UnboundedReceiver};
 use citadel_sdk::prelude::{ObjectTransferStatus, VirtualObjectMetadata};
 use citadel_user::backend::held_objects::HeldObject;
 use std::path::PathBuf;
 use tokio::task::JoinHandle;
+
+/// The groups queued for the store besides the one it is writing: one, so the store does not wait
+/// on the sender while the sender keeps up, and no more, as the SDK queues a transfer's groups.
+pub(crate) const STORE_QUEUE_GROUPS: usize = 1;
 
 pub(crate) struct Taking {
     pub file: KeptFile,
@@ -15,13 +19,14 @@ pub(crate) struct Taking {
     pub come: u64,
     pub group_len: usize,
     pub group: Vec<u8>,
-    pub groups: UnboundedSender<Vec<u8>>,
+    pub groups: Sender<Vec<u8>>,
     pub at: UnboundedReceiver<ObjectTransferStatus>,
     pub stored: JoinHandle<Result<(), String>>,
 }
 
 impl Taking {
-    pub fn push(&mut self, data: &[u8]) -> Result<(), String> {
+    /// Takes `data` in, waiting while the store is a group behind.
+    pub async fn push(&mut self, data: &[u8]) -> Result<(), String> {
         self.come += data.len() as u64;
         if self.come > self.file.size {
             return Err("the file is longer than it was said to be".into());
@@ -29,23 +34,24 @@ impl Taking {
         self.group.extend_from_slice(data);
         while self.group.len() >= self.group_len {
             let rest = self.group.split_off(self.group_len);
-            self.send(rest)?;
+            self.send(rest).await?;
         }
         Ok(())
     }
 
     /// Sends the group gathered, leaving `rest` as the start of the next.
-    fn send(&mut self, rest: Vec<u8>) -> Result<(), String> {
+    async fn send(&mut self, rest: Vec<u8>) -> Result<(), String> {
         let group = std::mem::replace(&mut self.group, rest);
         self.groups
             .send(group)
+            .await
             .map_err(|_| "the file could not be stored".to_string())
     }
 
     /// Waits until the whole file is stored; where it is.
     pub async fn finish(mut self) -> Result<PathBuf, String> {
         if !self.group.is_empty() || self.file.size == 0 {
-            self.send(Vec::new())?;
+            self.send(Vec::new()).await?;
         }
         drop(self.groups);
         let stored = self.stored.await;

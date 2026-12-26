@@ -10,7 +10,7 @@
  * most — someone who cannot complete registration never reaches the rest.
  */
 
-import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
   clearBrowserStorage,
   closeAnyModals,
@@ -22,6 +22,8 @@ import {
 } from '../lib/index.js';
 import { config } from '../lib/config.js';
 import { openSettings, leaveSettings, settingsNavRow, settingsSection } from '../lib/settings-page.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /**
  * Bound on the tab walk.
@@ -202,7 +204,7 @@ test.describe.serial('Keyboard operability (workspace)', () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
 
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await clearBrowserStorage(page);

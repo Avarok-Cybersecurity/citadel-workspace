@@ -91,7 +91,7 @@ export function outbound({ turnstile = { success: true, hostname: "example.com" 
         return Response.json({ id: expiring[1], status: "expired" });
       }
       const reading = url.pathname.match(/^\/v1\/checkout\/sessions\/(cs_[A-Za-z0-9_]+)$/);
-      if (reading && method === "GET") return Response.json({ id: reading[1], status: expire.refuse ?? "open" });
+      if (reading && method === "GET") return Response.json({ id: reading[1], status: expire.refuse ?? "open", url: `https://checkout.stripe.com/c/pay/${reading[1]}` });
       if (url.pathname === "/v1/checkout/sessions") {
         const id = checkout?.id ?? `cs_test_${crypto.randomUUID().replaceAll("-", "")}`;
         return Response.json({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
@@ -204,8 +204,8 @@ export async function freeTenant(stem) {
  * Upgrades to the tenant's socket through the Worker: the accepted client end, or the refusal.
  * `origin` is the page a browser would name; a native client names none, as here by default.
  */
-export async function openSocket(slug, origin = null) {
-  const headers = origin === null ? { upgrade: "websocket" } : { upgrade: "websocket", origin };
+export async function openSocket(slug, origin = null, extra = {}) {
+  const headers = { ...(origin === null ? { upgrade: "websocket" } : { upgrade: "websocket", origin }), ...extra };
   const r = await SELF.fetch(`http://127.0.0.1/${slug}`, { headers });
   if (!r.webSocket) return { refused: r };
   const ws = r.webSocket;
@@ -243,13 +243,18 @@ export const production = () => JSON.parse(env.PRODUCTION_CONFIG);
  */
 export const productionEnv = (overrides = {}) => ({ ...env, ...production().vars, ...overrides });
 
-/** `bytes` more inbound on the tenant object's meter, through a connection opened and closed for it. */
+/**
+ * `bytes` more relayed through the tenant's node: inbound on its meter, through a connection opened
+ * and closed for it, and counted by the node as P2P traffic it relayed (server-wasm traffic.rs).
+ */
 export const relay = (slug, bytes) =>
   runInDurableObject(tenantObject(slug), (instance) => {
     const id = `injected-${crypto.randomUUID()}`;
     instance.meter.connect(id, Date.now());
     instance.meter.inbound(id, bytes);
     instance.meter.disconnect(id, Date.now());
+    const last = instance.meter.lastTraffic;
+    instance.meter.traffic({ ...last, relayed_p2p_rx: last.relayed_p2p_rx + bytes });
   });
 
 /** The monitor over these tenants only: the suite's D1 holds every other test's tenants too. */

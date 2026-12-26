@@ -7,6 +7,7 @@
 //! crashing agent; here the agent is the process that owns the icon, so there is nothing to restart.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+use crate::listen_failure::ListenFailure;
 use std::error::Error;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -155,21 +156,31 @@ pub fn starts_over(existing_len: Option<u64>) -> bool {
 /// is the common case (the login entry and the Start-menu shortcut both start one), and the
 /// useful answer to it is that one is already running.
 pub fn failure_message(error: &(dyn Error + 'static), log: Option<&Path>) -> String {
+    const ALREADY_RUNNING: &str = "Citadel Agent is already running.\n\nLook for its icon in the \
+                                   notification area, next to the clock.";
     let mut source: Option<&(dyn Error + 'static)> = Some(error);
+    let mut reported: &(dyn Error + 'static) = error;
     while let Some(err) = source {
+        // A named listener decides for itself: only another agent on its TCP port is "running";
+        // a UDP port taken by some other program, or a reserved one, is not.
+        if let Some(listen) = err.downcast_ref::<ListenFailure>() {
+            if listen.is_another_agent() {
+                return ALREADY_RUNNING.to_owned();
+            }
+            reported = err;
+            break;
+        }
         if err
             .downcast_ref::<std::io::Error>()
             .is_some_and(|io| io.kind() == ErrorKind::AddrInUse)
         {
-            return "Citadel Agent is already running.\n\nLook for its icon in the notification \
-                    area, next to the clock."
-                .to_owned();
+            return ALREADY_RUNNING.to_owned();
         }
         source = err.source();
     }
     match log {
-        Some(path) => format!("{error}\n\nThe log is at {}", path.display()),
-        None => error.to_string(),
+        Some(path) => format!("{reported}\n\nThe log is at {}", path.display()),
+        None => reported.to_string(),
     }
 }
 

@@ -48,6 +48,7 @@ async fn spawn_agent(insecure: bool) -> Result<SocketAddr, Box<dyn Error>> {
         crate::common::test_transfers(),
         crate::common::test_launcher(),
         crate::common::TEST_SERVER_CERTIFICATE,
+        crate::common::test_tenant_hosts(),
     )
     .await?;
     let mut builder = NodeBuilder::default();

@@ -60,6 +60,10 @@ where
         };
         for (peer_id, group) in by_peer {
             for (position, message) in group.into_iter().enumerate() {
+                // Stopped: nothing more is handed over; what is, is recorded (recording.rs).
+                if !self.can_run() {
+                    return;
+                }
                 if !self
                     .deliver_one(delivery, peer_id, message, position == 0)
                     .await
@@ -82,11 +86,23 @@ where
         let message_id = message.message_id();
 
         // At or below the DURABLE frontier: delivered, in this process or a
-        // previous one. Re-ACK, do not just drop it -- a duplicate means the
-        // sender never saw our ACK and is still waiting on this exact id.
+        // previous one -- or stepped over, because another holder of the
+        // sender's account declared it vacant (skip.rs) while this one was
+        // lost on the wire. Re-ACK, do not just drop it: the sender is still
+        // waiting. With the FRONTIER, not this id. An ACK of this id tells a
+        // sender that sent it "delivered", which a stepped-over message never
+        // was; the frontier, past anything that sender sent, tells it the
+        // frontier was reached by another numbering, so it renumbers what is
+        // queued and sends it again (sent_through.rs): at worst a duplicate,
+        // never a loss.
         if self.tracker.safe_to_ack(&peer_id, &message_id) {
-            log::info!(target: "ism", "[ILM-ACK] Re-ACKing already-delivered msg_id={message_id} to peer {peer_id}");
-            self.acknowledge(&message).await;
+            let frontier = self
+                .tracker
+                .last_delivered
+                .get(&peer_id)
+                .map_or(message_id, |v| *v);
+            log::info!(target: "ism", "[ILM-ACK] msg_id={message_id} from peer {peer_id} is at or below the frontier; re-ACKing the frontier {frontier}");
+            self.acknowledge_through(peer_id, frontier).await;
             if let Err(e) = self
                 .backend
                 .clear_message_inbound(peer_id, message_id)
@@ -113,6 +129,13 @@ where
             return false;
         }
 
+        let _recording = self.recording.begin();
+        #[cfg(feature = "test-seams")]
+        crate::test_seams::recording_held(
+            M::account_of(&self.network.local_id()),
+            &self.is_running,
+        )
+        .await;
         // The application has it. The store records that -- row removed,
         // frontier advanced -- in ONE operation, and only then is the sender
         // told. The handoff itself is outside any store, so a crash between it

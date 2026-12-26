@@ -9,6 +9,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { settled } from './checks-controls.mjs';
+import { tabKey } from './checks-home.mjs';
 
 const MIN_TARGET = 44;
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
@@ -46,7 +47,7 @@ async function rowsFit(page, list, viewport) {
 
 /** Tab (WebKit: its every-control key) until the row's button has focus; Enter opens it. */
 async function openByKeyboard(page, button) {
-  const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(page);
   for (let i = 0; i < 30 && !(await button.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press(tab);
   assert.ok(await button.evaluate((el) => el === document.activeElement), 'the row is not reached from the keyboard');
   await page.keyboard.press('Enter');

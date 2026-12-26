@@ -3,4 +3,4 @@
 /**
  * The network path a peer connection's traffic takes, settled before success is reported.
  */
-export type P2pPathReport = "direct" | "turn" | "server_relay";
+export type P2pPathReport = "direct" | "turn" | "server_relay" | "peer_relay";

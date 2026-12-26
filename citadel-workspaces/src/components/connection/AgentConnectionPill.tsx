@@ -12,6 +12,7 @@ import { useLoopbackState, type LoopbackState } from './use-loopback-state';
 import { AGENT_PILL_COPY, agentPill, type AgentPill } from '@/lib/connection-states/agent-pill';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
 import { firstScreenVoice } from '@/lib/first-screen/card-voice';
+import { installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { allowAccessInCard, askView, loopbackAsk, type AskView } from '@/lib/loopback-ask/loopback-ask';
 import { AllowAccessPill } from './AllowAccessPill';
 import { PillPlace } from './PillPlace';
@@ -92,7 +93,8 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
   const blockedDismissed: boolean = useSyncExternalStore(blockedPillDismissed.subscribe, blockedPillDismissed.get);
   // The first screen's card says it there, while it waits for the agent and after (lib/first-screen/card-voice.ts).
   const cardSpeaks: boolean = useSyncExternalStore(firstScreenVoice.subscribe, firstScreenVoice.get) !== 'none';
-  const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed });
+  const waitingOnPerson: boolean = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get) === 'needed';
+  const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed, waitingOnPerson });
   // Pressed, "Allow access" stays to say it waits on Chrome, then that access is allowed, until it folds.
   const asked: AskView = askView(useSyncExternalStore(loopbackAsk.subscribe, loopbackAsk.get), askable);
   const allow: boolean = pill === 'prompt' || pill === 'prompt-working' || asked === 'waiting' || asked === 'granted';

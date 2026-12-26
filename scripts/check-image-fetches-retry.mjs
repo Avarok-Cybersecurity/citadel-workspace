@@ -27,7 +27,7 @@
  * message in between, and every integration job red behind the broken image.
  * The loop was present, which is all this check used to ask, so it passed.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,10 +45,15 @@ const RETRIES = /for\s+attempt\s+in/;
  */
 const PIPED_INTO_SHELL = /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba)?sh\b/;
 
+// The SDK's NAT-test images. They are built by the SDK's own suite alone, never for the stack or a
+// release, and are the SDK's to change.
+const NOT_OURS_TO_SHIP = new Set([join(ROOT, 'citadel-protocol', 'docker')]);
+
 function dockerfiles(dir, out = []) {
   for (const entry of readdirSync(dir)) {
     if (entry === 'node_modules' || entry === 'target' || entry === '.git') continue;
     const full = join(dir, entry);
+    if (NOT_OURS_TO_SHIP.has(full) || lstatSync(full).isSymbolicLink()) continue;
     // lstat, and tolerant: this tree carries broken symlinks under the
     // typescript-client, and a gate that throws on one is a gate nobody keeps.
     let info;

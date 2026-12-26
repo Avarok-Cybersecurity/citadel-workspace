@@ -158,6 +158,7 @@ name = "citadel-identity"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "citadel_identity_digest",
  "hmac",
  "ml-dsa",
  "serde",
@@ -233,9 +234,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel_identity_digest"
+version = "0.15.1"
+dependencies = [
+ "sha3",
+]
+
+[[package]]
 name = "citadel_io"
 version = "0.15.1"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=38fa1f61#38fa1f61851852bc6bf7fb5f7607796523529929"
 dependencies = [
  "bincode",
  "bytes",
@@ -255,7 +262,6 @@ dependencies = [
 [[package]]
 name = "citadel_io_macros"
 version = "0.15.1"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=38fa1f61#38fa1f61851852bc6bf7fb5f7607796523529929"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -265,7 +271,6 @@ dependencies = [
 [[package]]
 name = "citadel_types"
 version = "0.15.1"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=38fa1f61#38fa1f61851852bc6bf7fb5f7607796523529929"
 dependencies = [
  "bincode",
  "bytes",
@@ -1340,7 +1345,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "socket2",
  "tokio-macros",

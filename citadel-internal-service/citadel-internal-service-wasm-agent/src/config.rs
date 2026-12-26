@@ -2,7 +2,7 @@
 //! worker. Every field is required (PCND); the TypeScript mirror is `InPageAgentConfig`
 //! in typescript-client/src/transport/agent-transport.ts.
 
-use citadel_internal_service::StunServers;
+use citadel_internal_service::{StunServers, TenantHostSuffix};
 #[cfg(target_arch = "wasm32")]
 use citadel_sdk::prelude::BackendType;
 use citadel_sdk::prelude::{CertVerification, DirectPathPolicy};
@@ -22,6 +22,10 @@ pub struct AgentConfig {
     pub role: AgentRole,
     pub webrtc: WebRtc,
     pub direct_path: DirectPathConfig,
+    /// Exactly the installed agent's `--tenant-host-suffix`: the domain, with a leading dot,
+    /// whose one-label hosts are hosted workspaces (`.work.avarok.net`, `.staging.avarok.net`).
+    /// The page states its own deployment's; there is no default.
+    pub tenant_host_suffix: String,
 }
 
 /// When a direct P2P route is trusted with traffic, and when it is demoted to the relay
@@ -145,6 +149,7 @@ pub struct ResolvedConfig {
     pub role: AgentRole,
     pub webrtc: WebRtc,
     pub direct_path: DirectPathPolicy,
+    pub tenant_hosts: TenantHostSuffix,
 }
 
 impl AgentConfig {
@@ -187,6 +192,8 @@ impl AgentConfig {
             Duration::from_millis(ack_timeout_ms),
         )
         .map_err(|why| format!("invalid direct_path: {why}"))?;
+        let tenant_hosts = TenantHostSuffix::parse(&self.tenant_host_suffix)
+            .map_err(|why| format!("invalid tenant_host_suffix: {why}"))?;
         Ok(ResolvedConfig {
             stun_servers,
             store,
@@ -195,6 +202,7 @@ impl AgentConfig {
             role: self.role,
             webrtc: self.webrtc,
             direct_path,
+            tenant_hosts,
         })
     }
 }

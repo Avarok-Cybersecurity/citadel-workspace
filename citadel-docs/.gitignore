@@ -1,0 +1,5 @@
+/target
+**/*.bak
+*.log
+node_modules/
+/bench/competitors/dist/

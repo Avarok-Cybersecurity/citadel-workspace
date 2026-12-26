@@ -1,0 +1,18 @@
+name: Execute Pipeline
+on:
+  # Not `edited`: it fires for a title or description change, and whatever that run does hides the
+  # checks already reported on the commit. A changed base branch needs no run of its own, since the
+  # merge queue tests the commit master will become.
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+  # The merge queue's run of the commit master will become; it reports the required check too.
+  merge_group:
+  workflow_dispatch:
+jobs:
+  workflow:
+    name: Validate PR
+    uses: ./.github/workflows/validate.yml
+    secrets: inherit

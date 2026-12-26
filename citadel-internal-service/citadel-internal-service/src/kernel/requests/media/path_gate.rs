@@ -1,17 +1,28 @@
 //! Whether a call may start on a peer connection's current path. The server's path policy
-//! says which paths carry media. No client sends media over the server relay, so a call that has
-//! only that to ride cannot start on any plan; where the policy denies it outright, the window is
-//! told why rather than shown a transport error.
+//! says which paths carry media. No client sends media over the server relay (media rides the
+//! datagram channel, which only a P2P path has), so a call that has only that to ride cannot start
+//! on any plan, even one whose policy lets the relay carry media: it waits for a P2P path, and is
+//! told why rather than shown a transport error. Before, a relay that the policy let carry media
+//! passed this gate, woke nothing, and failed five seconds later waiting for a datagram channel.
 
+use super::wake::{on_parked, Parked};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_types::MediaRefusal;
-use citadel_sdk::prelude::{PathClass, Ratchet};
+use citadel_sdk::prelude::{Ratchet, TrafficClass};
+use web_time::Instant;
 
 /// The window's reason for a call refused by the server's path policy.
 pub(crate) const MEDIA_PATH_DENIED: &str =
     "a call needs a direct connection between the two devices, or a relay they both reach, and \
      there is neither yet; it can start once one connects (this workspace does not carry calls \
      through its server)";
+
+/// The reason for a call refused once the attempts it woke have ended without a path. It is the
+/// one a VPN or a firewall that blocks every path gets, so it says so.
+pub(crate) const MEDIA_NO_PATH_FOUND: &str =
+    "no direct connection or relay between the two devices could be made, so the call cannot \
+     start; a VPN or firewall on either side may be blocking it. Try again later, or from \
+     another network";
 
 /// The refusal of a peer too old to meet this kind of agent: it is the other kind. The window names
 /// the person; the sentence is for one that does not know [`MediaRefusal`].
@@ -46,26 +57,49 @@ pub(crate) fn media_refusal(permits_media: bool, outdated: bool, pending: bool) 
 /// `cid`'s connection to `peer_cid` refuses media on its current path: the reason, or `None`
 /// (also when there is no such connection, which the open reports itself). A connection parked on
 /// the server relay (its TURN route released as unused, or its campaign given up) is asked to
-/// upgrade, and the call waits for it as for a first attempt.
+/// upgrade for media (relay-first, where both ends agreed media's stage order), and the call
+/// waits for it as for a first attempt; once per wake (wake.rs), after which the call is told
+/// there is no path.
 pub(super) fn media_path_refusal<T, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     peer_cid: u64,
 ) -> Option<Refusal> {
-    let permits = this.peer_paths.permits(cid, peer_cid, PathClass::Media)?;
+    let permits = this.peer_paths.carries_media(cid, peer_cid)?;
     let outdated = this.peer_paths.peer_outdated(cid, peer_cid);
-    let woken = !permits
-        && !outdated
-        && this.peer_paths.path_parked(cid, peer_cid)
-        && this
+    let parked = !permits && !outdated && this.peer_paths.path_parked(cid, peer_cid);
+    let woken = match parked.then(|| wake_parked(this, cid, peer_cid)) {
+        Some(Parked::Spent) => return Some((MEDIA_NO_PATH_FOUND, None)),
+        Some(Parked::Wake(_)) => this
             .supervisors
             .path_control(cid, peer_cid)
-            .is_some_and(|control| control.upgrade(true).is_ok());
+            .is_some_and(|control| control.upgrade_for(TrafficClass::Unreliable, true).is_ok()),
+        None => false,
+    };
     media_refusal(
         permits,
         outdated,
         woken || this.peer_paths.path_pending(cid, peer_cid),
     )
+}
+
+/// Decides, and records, whether a call wakes `cid`'s parked connection to `peer_cid` (wake.rs).
+fn wake_parked<T, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    peer_cid: u64,
+) -> Parked {
+    let last_attempt = this.peer_paths.last_attempt(cid, peer_cid);
+    let mut wakes = this.peer_paths.wakes();
+    let decision = on_parked(
+        wakes.get(&(cid, peer_cid)).copied(),
+        last_attempt,
+        Instant::now(),
+    );
+    if let Parked::Wake(wake) = decision {
+        wakes.insert((cid, peer_cid), wake);
+    }
+    decision
 }
 
 #[cfg(test)]

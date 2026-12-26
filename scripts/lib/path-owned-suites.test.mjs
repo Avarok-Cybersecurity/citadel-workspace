@@ -14,19 +14,27 @@ import { readJobs } from './workflow-steps.mjs';
 
 const VALIDATE = readFileSync(join(ROOT, '.github/workflows/validate.yml'), 'utf8');
 const JOBS = new Map(readJobs(VALIDATE).map((job) => [job.id, job]));
-const BOTH = Object.keys(PATH_OWNED);
+const ALL = Object.keys(PATH_OWNED);
+const OTHERS = ['sdk-suite', 'docs-engine-suite', 'docs-engine-bench'];
 
-test("each suite runs for what it tests: the agent's folder, and ILM inside it", () => {
-  assert.deepEqual(suitesNotNeeded(['citadel-workspaces/src/App.tsx', 'docs/GATES.md']), BOTH);
-  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/citadel-internal-service/src/lib.rs']), ['ilm-suite']);
-  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/intersession-layer-messaging/src/lib.rs']), []);
-  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/Cargo.lock']), []);
+test("each suite runs for what it tests: its own folder, and the folders that one is built from", () => {
+  assert.deepEqual(suitesNotNeeded(['citadel-workspaces/src/App.tsx', 'docs/GATES.md']), ALL);
+  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/citadel-internal-service/src/lib.rs']), ['ilm-suite', ...OTHERS]);
+  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/intersession-layer-messaging/src/lib.rs']), OTHERS);
+  assert.deepEqual(suitesNotNeeded(['citadel-internal-service/Cargo.lock']), OTHERS);
+  assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_wire/src/lib.rs']), ['ilm-suite', 'docs-engine-suite', 'docs-engine-bench']);
+  assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_io/src/lib.rs']), ['docs-engine-suite', 'docs-engine-bench']);
+  assert.deepEqual(suitesNotNeeded(['citadel-docs/crates/cdoc-edit/src/lib.rs']), ['agent-suite', 'ilm-suite', 'sdk-suite']);
 });
 
-test('a change to how CI runs, or a change that cannot be read, needs every suite', () => {
-  for (const path of ['.github/workflows/validate.yml', '.github/workflows/agent.yml', '.github/workflows/ilm.yml', '.github/actions/rust-toolchain/action.yml', 'scripts/lib/path-owned-suites.mjs']) {
-    assert.deepEqual(suitesNotNeeded(['README.md', path]), [], path);
+test('a change to how a suite runs needs it; a change to the plan, or one that cannot be read, needs all', () => {
+  for (const path of ['.github/workflows/validate.yml', '.github/workflows/agent.yml', '.github/workflows/ilm.yml', '.github/actions/rust-toolchain/action.yml']) {
+    assert.deepEqual(suitesNotNeeded(['README.md', path]), OTHERS, path);
   }
+  for (const path of ['.github/workflows/citadel-protocol.yml', '.github/workflows/citadel-docs-bench.yml', 'scripts/ci/workspace-is-folder.sh']) {
+    assert.deepEqual(suitesNotNeeded([path]).filter((id) => OTHERS.includes(id)), [], path);
+  }
+  for (const path of ['scripts/fast-tier-plan.mjs', 'scripts/lib/path-owned-suites.mjs']) assert.deepEqual(suitesNotNeeded([path]), [], path);
   assert.deepEqual(suitesNotNeeded(null), []);
 });
 
@@ -48,11 +56,11 @@ function verdict(results, env) {
 }
 
 test('the aggregate accepts a skip the plan recorded, in the queue as on a pull request', () => {
-  const results = { 'unit-tests': 'success', 'agent-suite': 'skipped', 'ilm-suite': 'skipped' };
+  const results = { 'unit-tests': 'success', ...Object.fromEntries(ALL.map((id) => [id, 'skipped'])) };
   for (const EVENT of ['merge_group', 'pull_request']) {
-    const { ok, out } = verdict(results, { EVENT, NOT_NEEDED: JSON.stringify(BOTH) });
+    const { ok, out } = verdict(results, { EVENT, NOT_NEEDED: JSON.stringify(ALL) });
     assert.ok(ok, out);
-    assert.match(out, /not needed, decided by the path plan: \["agent-suite","ilm-suite"\]/);
+    assert.ok(out.includes(`not needed, decided by the path plan: ${JSON.stringify(ALL)}`), out);
   }
 });
 

@@ -9,6 +9,7 @@ pub(crate) mod failure_log;
 pub(crate) mod identity;
 pub mod list_all;
 pub mod list_registered;
+pub(crate) mod pair_heal;
 pub(crate) mod peer_read;
 pub mod register;
 pub mod respond_register;
@@ -92,12 +93,12 @@ pub(crate) fn peers_from_response(
 /// / protocol anomaly surfaces as a discovery failure instead of masquerading as
 /// "zero peers". The `matcher` returns `Some(Ok(..))`/`Some(Err(..))` for the
 /// terminal reply and `None` for unrelated events.
-pub(crate) async fn query_server_peer_list<R: Ratchet>(
+pub(crate) async fn query_server_peer_list<R: Ratchet, T>(
     remote: &NodeRemote<R>,
     cid: u64,
     command: PeerSignal,
-    matcher: impl Fn(NodeResult<R>) -> Option<Result<Vec<PeerWithOnline>, NetworkError>>,
-) -> Result<Vec<PeerWithOnline>, NetworkError> {
+    matcher: impl Fn(NodeResult<R>) -> Option<Result<T, NetworkError>>,
+) -> Result<T, NetworkError> {
     let request = NodeRequest::PeerCommand(PeerCommand {
         session_cid: cid,
         command,

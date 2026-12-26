@@ -70,6 +70,18 @@ fi
 
 echo "Pre-pulling ${#IMAGES[@]} base image(s), ${ATTEMPTS} attempts each, ${PULL_TIMEOUT}s each."
 
+# The Docker Hub path of an image reference (`rust:1.92.0` -> `library/rust:1.92.0`), or a failure
+# when it names another registry. Google's pull-through cache of Docker Hub, mirror.gcr.io, serves
+# that path: the last try for an image Docker Hub will not give, after its own attempts.
+hub_path() {
+  local ref="${1#docker.io/}" first="${1%%/*}"
+  if [ "$ref" = "$1" ] && [ "$first" != "$1" ] &&
+    { [[ "$first" == *.* ]] || [[ "$first" == *:* ]] || [ "$first" = localhost ]; }; then
+    return 1
+  fi
+  case "$ref" in */*) echo "$ref" ;; *) echo "library/$ref" ;; esac
+}
+
 failed=()
 for image in "${IMAGES[@]}"; do
   for attempt in $(seq 1 "$ATTEMPTS"); do
@@ -86,7 +98,13 @@ for image in "${IMAGES[@]}"; do
       break
     fi
     if [ "$attempt" -eq "$ATTEMPTS" ]; then
-      echo "  FAIL $image (after ${ATTEMPTS} attempts)"
+      if path="$(hub_path "$image")" &&
+        timeout "$PULL_TIMEOUT" docker pull --quiet "mirror.gcr.io/$path" >/dev/null 2>&1 &&
+        docker tag "mirror.gcr.io/$path" "$image"; then
+        echo "  ok   $image (from mirror.gcr.io, after ${ATTEMPTS} attempts at Docker Hub)"
+        break
+      fi
+      echo "  FAIL $image (after ${ATTEMPTS} attempts, and mirror.gcr.io)"
       failed+=("$image")
       break
     fi

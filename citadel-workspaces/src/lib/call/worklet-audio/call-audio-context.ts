@@ -78,3 +78,13 @@ export function acquireCallAudio(): CallAudioLease {
     },
   };
 }
+
+/** The call's audio graph's state, or null when no worklet route is in use (track transforms). */
+export function callAudioState(): AudioContextState | null {
+  return shared?.context.state ?? null;
+}
+
+/** Ask the call's audio graph to run; part of "Fix audio", which a press makes a gesture. */
+export async function resumeCallAudio(): Promise<void> {
+  if (shared && shared.context.state !== 'running' && shared.context.state !== 'closed') await shared.context.resume();
+}

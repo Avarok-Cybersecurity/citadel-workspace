@@ -26,7 +26,7 @@ fn deposit(s: &mut Server, kind: Kind, n: u8) {
     }
 }
 
-// Control: drop the tombstone check in service.rs `store_for` -> the tombstone is told too.
+// Control: let a tombstone wake in wire.rs `Kind::wakes_its_device` -> the tombstone is told too.
 #[test]
 fn a_tombstone_is_stored_for_an_offline_device_and_wakes_nobody() {
     let mut s = Server::new(ROOMY);

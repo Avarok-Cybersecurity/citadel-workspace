@@ -26,7 +26,7 @@
  * another participant's encoder.
  */
 
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { formatConsoleLine } from '../lib/console-line.js';
 import { chromium, type Page, type Browser, type BrowserContext } from 'playwright';
 import {
@@ -39,6 +39,8 @@ import { config } from '../lib/config.js';
 import { connectPair, expectCallLive, CALL_LAUNCH_ARGS } from './call-helpers.js';
 import { acceptGroupInvitation } from '../lib/group-invite.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 interface UserSession {
   browser: Browser;
@@ -66,7 +68,7 @@ let groupId: string;
 
 async function createSession(label: 'a' | 'b' | 'c', isFirst: boolean): Promise<UserSession> {
   const browser = await chromium.launch({ env: chromiumLaunchEnv(process.env), headless: !isHeaded, slowMo: isHeaded ? 50 : 0, args: CALL_LAUNCH_ARGS });
-  const context = await browser.newContext({
+  const context = await openContext(browser, {
     storageState: undefined,
     permissions: ['camera', 'microphone'],
   });

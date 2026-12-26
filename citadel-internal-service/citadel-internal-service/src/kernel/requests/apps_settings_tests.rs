@@ -223,6 +223,7 @@ async fn the_ownership_gate_answers_a_request_for_a_session_nobody_holds() {
         crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
         crate::kernel::requests::file::os_launcher_fake::recording(),
         citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+        crate::tenant_host::for_tests(),
     );
     for request in [set(ALICE, true), get(ALICE)] {
         let handled = handle_request(&svc, Uuid::new_v4(), request)

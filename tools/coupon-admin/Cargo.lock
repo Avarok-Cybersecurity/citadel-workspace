@@ -189,6 +189,7 @@ name = "citadel-identity"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "citadel_identity_digest",
  "hmac",
  "ml-dsa",
  "serde",
@@ -275,9 +276,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "citadel_identity_digest"
+version = "0.15.1"
+dependencies = [
+ "sha3",
+]
+
+[[package]]
 name = "citadel_io"
 version = "0.15.1"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=38fa1f61#38fa1f61851852bc6bf7fb5f7607796523529929"
 dependencies = [
  "bincode",
  "bytes",
@@ -297,7 +304,6 @@ dependencies = [
 [[package]]
 name = "citadel_io_macros"
 version = "0.15.1"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=38fa1f61#38fa1f61851852bc6bf7fb5f7607796523529929"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -307,7 +313,6 @@ dependencies = [
 [[package]]
 name = "citadel_types"
 version = "0.15.1"
-source = "git+https://github.com/Avarok-Cybersecurity/Citadel-Protocol?rev=38fa1f61#38fa1f61851852bc6bf7fb5f7607796523529929"
 dependencies = [
  "bincode",
  "bytes",
@@ -529,7 +534,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1215,7 +1220,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1514,7 +1519,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1565,7 +1570,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "socket2",
  "tokio-macros",
@@ -1810,7 +1814,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1997,9 +2001,9 @@ dependencies = [
 
 [[package]]
 name = "zeroize"
-version = "1.9.1"
+version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zerotrie"

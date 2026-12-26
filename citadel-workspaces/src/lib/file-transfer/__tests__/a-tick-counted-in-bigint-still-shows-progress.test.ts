@@ -20,14 +20,15 @@ const tick = (status: unknown): FileTransferTickNotification =>
 
 describe('a tick whose counts arrive as BigInt', () => {
   it.each(['TransferTick', 'ReceptionTick'])('%s gives progress in numbers', (variant: string) => {
-    expect(parseTickNotification(tick({ [variant]: [250n, 1000n, 9n] }), correlation())).toMatchObject({
-      kind: 'progress', transferId: 'transfer-1', bytesTransferred: 250, totalBytes: 1000, percentage: 25,
+    expect(parseTickNotification(tick({ [variant]: [249n, 1000n, 9n] }), correlation())).toMatchObject({
+      kind: 'progress', transferId: 'transfer-1', bytesTransferred: 249, totalBytes: 1000, percentage: 25,
     });
   });
 
   it('a tick counted in numbers is unchanged', () => {
-    expect(parseTickNotification(tick({ TransferTick: [1, 2, 9] }), correlation())).toMatchObject({
-      bytesTransferred: 1, totalBytes: 2, percentage: 50,
+    // A tick names the group just finished, counted from 0: the first of two is half.
+    expect(parseTickNotification(tick({ TransferTick: [0, 2, 9] }), correlation())).toMatchObject({
+      bytesTransferred: 0, totalBytes: 2, percentage: 50,
     });
   });
 });

@@ -8,6 +8,7 @@
  */
 
 import type { CallSignalPayload } from '@/types/p2p-commands';
+import type { PeerMediaReport } from '@/types/call-signals';
 import { RING_TIMEOUT_MS } from './call-constants';
 import { CallLiveness } from './call-liveness';
 import type { CallManagerInternals } from './call-manager-internals';
@@ -23,7 +24,7 @@ export interface CallLivenessBindingOptions {
 }
 
 /** Who is expected to heartbeat us — and whom we heartbeat in return. */
-function presentPeers(state: CallState): bigint[] {
+export function presentPeers(state: CallState): bigint[] {
   return [...state.participants.values()]
     .filter((p) => p.status === 'active' || p.status === 'connecting')
     .map((p) => p.cid);
@@ -67,6 +68,9 @@ export class CallLivenessBinding {
   private readonly invitedSince: Map<bigint, number> = new Map<bigint, number>();
 
   private readonly now: () => number;
+  /** When the call last showed it is alive: a status change, or any signal from a peer (held-call.ts). */
+  private lastSign: number = 0;
+  private lastStatus: CallState['status'] | null = null;
 
   constructor(options: CallLivenessBindingOptions, internals: () => CallManagerInternals) {
     this.now = options.now;
@@ -84,9 +88,10 @@ export class CallLivenessBinding {
           const link: "good" | "fair" | "poor" | "lost" | undefined = internals().observedLink(cid);
           // Key omitted rather than set to undefined: this is CBOR-encoded, and
           // an explicit undefined is a value on the wire, not an absence.
+          const media: PeerMediaReport = internals().health.reportFor(cid);
           const beat: CallSignalPayload = link
-            ? { kind: 'CallHeartbeat', call_id: state.callId, link }
-            : { kind: 'CallHeartbeat', call_id: state.callId };
+            ? { kind: 'CallHeartbeat', call_id: state.callId, link, media }
+            : { kind: 'CallHeartbeat', call_id: state.callId, media };
           // Best-effort: a heartbeat that fails to send looks to the peer like
           // one lost in transit, and their timeout already covers that case.
           void options.transport.sendSignal(cid, beat).catch(() => undefined);
@@ -107,6 +112,8 @@ export class CallLivenessBinding {
 
   /** Called on every state transition; starts, prunes, or stops tracking. */
   observeState(state: CallState | null): void {
+    if (state && state.status !== this.lastStatus) this.lastSign = this.now();
+    this.lastStatus = state?.status ?? null;
     if (!state || state.status === 'ended' || state.status === 'failed') {
       if (this.running) {
         this.liveness.stop();
@@ -151,6 +158,11 @@ export class CallLivenessBinding {
 
   /** Any inbound signal for the current call proves the sender is alive. */
   peerSeen(cid: bigint): void {
+    this.lastSign = this.now();
     if (this.running) this.liveness.seen(cid);
+  }
+
+  signOfLife(): number {
+    return this.lastSign;
   }
 }

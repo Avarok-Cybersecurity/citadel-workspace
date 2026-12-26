@@ -18,9 +18,9 @@ describe('the run command names the account directory', () => {
   });
 
   it('passes it under the home directory, in the form each platform\'s shell expands', () => {
-    const unix: string = agentRunCommand({ platform: 'macos-arm64', pageOrigin: page, loopbackOrigin: undefined });
+    const unix: string = agentRunCommand({ platform: 'macos-arm64', pageOrigin: page, loopbackOrigin: undefined, tenantDomain: 'work.avarok.net' });
     expect(unix).toContain(`--backend filesystem --data-dir ~/${AGENT_DATA_DIRECTORY_NAME}`);
-    const windows: string = agentRunCommand({ platform: 'windows-x64', pageOrigin: page, loopbackOrigin: undefined });
+    const windows: string = agentRunCommand({ platform: 'windows-x64', pageOrigin: page, loopbackOrigin: undefined, tenantDomain: 'work.avarok.net' });
     expect(windows).toContain(`--backend filesystem --data-dir "$env:USERPROFILE\\${AGENT_DATA_DIRECTORY_NAME}"`);
   });
 });

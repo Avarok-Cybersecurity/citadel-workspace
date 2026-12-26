@@ -22,8 +22,14 @@ function iconTone(isOwn: boolean, stateColour: string): string {
   return isOwn ? 'text-primary-foreground' : stateColour;
 }
 
-/** Returns the status icon, text, and action flags for a given transfer state. */
-export function getStatusContent(state: string, isOwn: boolean, reason: string | undefined, resuming: boolean): StatusContent {
+/**
+ * Returns the status icon, text, and action flags for a given transfer state.
+ *
+ * `progress` is the transfer's percentage. A transfer under way with none yet has moved no bytes
+ * the agent has reported: it is starting (the offer's answer reaching the sender, the first group
+ * on its way), and says so rather than showing a bar stuck at 0%.
+ */
+export function getStatusContent(state: string, isOwn: boolean, reason: string | undefined, resuming: boolean, progress: number): StatusContent {
   // Picked up again after a reload (lib/file-transfer/reload-recovery.ts): the
   // application is finishing it; nobody has anything to do but wait. One still moving in the
   // agent goes on; a queued one goes from its first byte, so it says why its progress is back at 0.
@@ -68,6 +74,12 @@ export function getStatusContent(state: string, isOwn: boolean, reason: string |
       };
 
     case 'transferring':
+      if (progress <= 0) {
+        return {
+          icon: <Clock className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')} animate-spin`} />,
+          text: isOwn ? 'Starting to send…' : 'Starting download…'
+        };
+      }
       return {
         icon: <Download className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')} animate-pulse`} />,
         text: isOwn ? 'Sending...' : 'Downloading...',

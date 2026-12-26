@@ -1,0 +1,254 @@
+[workspace]
+resolver = "3"
+
+members = [
+    "citadel_sdk",
+    "citadel_wire",
+    "citadel_user",
+    "citadel_crypt",
+    "async_ip",
+    "citadel_pqcrypto",
+    "citadel_proto",
+    "firebase-rtdb",
+    "netbeam",
+    "citadel_logging",
+    "citadel_io",
+    "citadel_io_macros",
+    "citadel_treekem",
+    "citadel_types",
+    "citadel_media",
+    "citadel_negotiation",
+    "citadel_phrase",
+    "citadel_link",
+    "citadel_kv",
+    "citadel_identity_digest",
+    "example-library",
+]
+
+exclude = [
+    "./target/*",
+    # AFL fuzz harness — its own crate with AFL-instrumented build flags + the `afl` runtime; kept out
+    # of the main workspace so it never affects normal builds/CI. Built via `cargo make fuzz`.
+    "fuzz",
+    # Vendored crates reached through `[patch.crates-io]` below, not members.
+    "vendor",
+    # The NAT lab's node: it builds citadel_sdk with `nat-lab`, a test surface. As a member, Cargo
+    # would unify that feature into every workspace build; kept out, only the lab's own build has it.
+    "nat_lab",
+]
+
+# Aggressive release optimization. `lto = "fat"` + `codegen-units = 1` let the optimizer inline
+# and vectorize across crate boundaries (the per-packet crypto/serialization/scramble paths span
+# citadel_crypt/pqcrypto/proto). NOT `panic = "abort"` — a server must keep unwinding so one
+# panicking session task can't abort the whole process. `bench` inherits these, so benchmarks
+# measure the shipped profile.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Argon2 runs at the shipped cost (64 MiB, 10 passes, 8 lanes) in every build. Unoptimised it costs
+# ~4.3 s of CPU per hash instead of ~0.3 s, which pushed debug test jobs past their time limits.
+# Optimising only the hashing crate keeps the same settings and code; `test` inherits `dev`, and
+# release builds are untouched. (Its blake2b_simd dependency measured no further gain.)
+[profile.dev.package.rust-argon2]
+opt-level = 3
+
+# ML-DSA-65 signs and verifies every group message, so it too runs optimised in every build:
+# unoptimised, a 3-member, 500-message group broadcast took four times as long, almost all of it
+# signing and verifying. ml-dsa is generic over its parameter set, so its code is instantiated in
+# citadel_pqcrypto, which is optimised with it. Release builds are untouched.
+[profile.dev.package.citadel_pqcrypto]
+opt-level = 3
+[profile.dev.package.ml-dsa]
+opt-level = 3
+[profile.dev.package.module-lattice]
+opt-level = 3
+[profile.dev.package.keccak]
+opt-level = 3
+[profile.dev.package.shake]
+opt-level = 3
+[profile.dev.package.hybrid-array]
+opt-level = 3
+
+# The oldest Rust that can build the published crates: wtransport's, the highest of our dependencies'.
+# ci/consumer_gate.py builds an empty consumer with it. This workspace itself uses rust-toolchain.toml.
+[workspace.package]
+rust-version = "1.89"
+
+[workspace.lints.clippy]
+await_holding_lock = "warn"
+
+[workspace.dependencies]
+# workspace deps
+citadel_wire = { path = "./citadel_wire", default-features = false, version = "0.15.1" }
+citadel_user = { path = "./citadel_user", default-features = false, version = "0.15.1" }
+citadel_crypt = { path = "./citadel_crypt", default-features = false, version = "0.15.1" }
+citadel_pqcrypto = { path = "./citadel_pqcrypto", default-features = false, version = "0.15.1" }
+citadel_proto = { path = "./citadel_proto", default-features = false, version = "0.15.1" }
+citadel_logging = { path = "./citadel_logging", default-features = false, version = "0.15.1" }
+citadel_io = { path = "./citadel_io", default-features = false, version = "0.15.1" }
+citadel_io_macros = { path = "./citadel_io_macros", version = "0.15.1" }
+citadel_treekem = { path = "./citadel_treekem", default-features = false, version = "0.15.1" }
+citadel_types = { path = "./citadel_types", default-features = false, version = "0.15.1" }
+citadel_negotiation = { path = "./citadel_negotiation", version = "0.15.1" }
+citadel_phrase = { path = "./citadel_phrase", version = "0.15.1" }
+citadel_link = { path = "./citadel_link", version = "0.15.1" }
+citadel_kv = { path = "./citadel_kv", default-features = false, version = "0.15.1" }
+citadel_media = { path = "./citadel_media", default-features = false, version = "0.15.1" }
+citadel_identity_digest = { path = "./citadel_identity_digest", version = "0.15.1" }
+netbeam = { path = "./netbeam", default-features = false, version = "0.15.1" }
+firebase-rtdb = { path = "./firebase-rtdb", default-features = false, version = "0.15.1" }
+async_ip = { path = "./async_ip", default-features = false, version = "0.15.1" }
+
+
+# ordinary deps
+generic-array = { version = "0.14.6" }
+# The 0.11 generation picks the AES, PMULL and NEON backends by runtime CPU detection on aarch64,
+# so no consumer has to carry `--cfg aes_armv8` / `--cfg polyval_armv8` for hardware speed.
+aes-gcm = { version = "0.11.1", default-features = false }
+# `zeroize` for every user: 0.10 wiped the key on drop unconditionally, 0.11 only with the feature.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
+# The message path composes ChaCha20-Poly1305 from these two (citadel_pqcrypto/src/chacha_batched.rs).
+chacha20 = { version = "0.10.2", default-features = false, features = ["cipher", "zeroize"] }
+poly1305 = { version = "0.9.1", default-features = false, features = ["zeroize"] }
+log = { default-features = false, version = "0.4.17" }
+strum = { version = "0.27.1", default-features = false }
+strum_macros = { version = "0.27.1", default-features = false }
+sha3 = { version = "0.10", default-features = false }
+# BLAKE3 (SIMD) keyed-hash PRF for the per-message nonce KDF (faster than SHA3-256/Keccak). SHA3
+# remains for ratchet key-evolution + the PQ layer. `std` (enabled via citadel_crypt's std feature)
+# turns on x86 runtime SIMD feature detection.
+blake3 = { version = "1.5", default-features = false }
+# FIPS 203 ML-KEM (SHAKE internals), formally verified in F* via hax, with
+# runtime-detected AVX2/NEON backends. Backs every KemAlgorithm variant.
+libcrux-ml-kem = { version = "0.0.10", default-features = false, features = [
+    "mlkem768",
+    "mlkem1024",
+    "alloc",
+] }
+packed_struct = { version = "0.10.1" }
+getrandom = { version = "0.3.3", default-features = false }
+serde-big-array = { default-features = false, version = "0.5.0" }
+ascon-aead = { default-features = false, version = "0.4.0" }
+tracing-subscriber = { version = "0.3.16" }
+reqwest = { version = "0.12.7", default-features = false }
+tokio = { version = "1.47.0" }
+bytes = { default-features = false, version = "1.3.0" }
+async-trait = { default-features = false, version = "0.1.61" }
+anyhow = { default-features = false, version = "1.0.68" }
+rand = { default-features = false, version = "0.8.5" }
+async-stream = { default-features = false, version = "0.3.3" }
+sync_wrapper = { default-features = false, version = "1.0.0" }
+async-recursion = { version = "1.0.4" }
+rstest = { version = "0.23.0" }
+bincode = { default-features = false, version = "1.3.3" }
+serde = { version = "1.0.152", default-features = false }
+futures = { version = "0.3.25", default-features = false }
+byteorder = { version = "1.4.3", default-features = false }
+num-integer = { default-features = false, version = "0.1.45" }
+arrayvec = { version = "0.7.2", default-features = false }
+bitvec = { default-features = false, version = "1.0.1" }
+rust-argon2 = { version = "3.0", default-features = false }
+# Post-quantum sign-in (citadel_user::auth::pq): the RFC 9497 OPRF that hardens the password factor
+# (ristretto255 / SHA-512, base mode), and HKDF / HMAC over SHA3 for seeds, tags and the session key.
+voprf = { version = "0.5.0", default-features = false, features = ["ristretto255-ciphersuite"] }
+hkdf = { version = "0.12.4", default-features = false }
+hmac = { version = "0.12.1", default-features = false }
+tokio-stream = { default-features = false, version = "0.1.17" }
+# 1.9.2 wipes a byte slice with one fill and an optimisation barrier, not a volatile store per byte;
+# the ChaCha message path wipes a keystream batch per packet.
+zeroize = { default-features = false, version = "1.9.2" }
+libc = { version = "0.2.139", default-features = false }
+io-uring = { version = "0.7.9", default-features = false }
+dashmap = { version = "6.1.0", default-features = false }
+rayon = { default-features = false, version = "1.7.0" }
+sysinfo = { default-features = false, version = "0.29.8" }
+num_cpus = { default-features = false, version = "1.15.0" }
+async-trait-with-sync = { default-features = false, version = "0.1.36" }
+uuid = { version = "1.17.0", default-features = false }
+tracing = { version = "0.1.37", default-features = false }
+lazy_static = { default-features = false, version = "1.4.0" }
+socket2 = { version = "0.6.0", default-features = false }
+if-addrs = { version = "0.15.0", default-features = false }
+rustls-native-certs = { version = "0.8.0", default-features = false }
+igd-next = { version = "0.17.1", default-features = false }
+quinn = { version = "0.11.5", default-features = false }
+stun = { default-features = false, version = "0.5.0" }
+# WebRTC for a native node whose peer is a browser. `openssl-dimpl`: the crypto is the openssl this
+# crate already links, and the DTLS is dimpl, which resends a lost handshake (plain `openssl` did not).
+str0m = { version = "0.26.0", default-features = false }
+rcgen = { default-features = false, version = "0.14.3" }
+rustls = { version = "0.23.13", default-features = false }
+tokio-rustls = { default-features = false, version = "0.26.0" }
+itertools = { version = "0.14.0", default-features = false }
+serde_millis = { default-features = false, version = "0.1.1" }
+multimap = { default-features = false, version = "0.10.1" }
+parking_lot = { version = "0.12.1" }
+serde_json = { default-features = false, version = "1.0.91" }
+bstr = { default-features = false, version = "1.1.0" }
+sqlx = { version = "0.8.6" }
+redis-base = { package = "redis", version = "0.32.4" }
+mobc = { version = "0.9.0", default-features = false }
+jwt = { version = "0.16.0", default-features = false }
+openssl = { version = "0.10.66", default-features = false }
+chrono = { default-features = false, version = "0.4.23" }
+tokio-util = { version = "0.7.15", default-features = false }
+dirs2 = { default-features = false, version = "3.0.1" }
+embedded-semver = { version = "0.3.0", default-features = false }
+auto_impl = { default-features = false, version = "1.0.1" }
+zerocopy = { default-features = false, version = "0.7.7" }
+atomic = { default-features = false, version = "0.6.0" }
+bytemuck = { default-features = false, version = "1.23.1" }
+either = { default-features = false, version = "1.8.0" }
+once_cell = { default-features = false, version = "1.17.0" }
+webrtc-util = { version = "0.11.0" }
+embed-doc-image = { version = "0.1.4" }
+hyper = { version = "1.11.0", default-features = false }
+hyper-util = { version = "0.1.20", default-features = false }
+http-body-util = { version = "0.1.5", default-features = false }
+sha256 = { version = "1.5.0" }
+tokio-tungstenite = { version = "0.28", default-features = false }
+# WebTransport (HTTP/3 over QUIC) for C2S, beside the WebSocket. ring, as the SDK's other TLS uses.
+# Published from our fork until a wtransport release has the fixes the `[patch]` below describes;
+# the library keeps the name `wtransport`.
+wtransport = { package = "citadel-wtransport", version = "0.7.2", default-features = false, features = ["aws-lc-rs"] }
+url = { version = "2.5" }
+# >=0.1.0-rc.5 clears CVE-2026-24850 (verify accepted repeated hint indices), CVE-2026-22705
+# (timing side-channel in decomposition) and GHSA-h37v-hp6w-2pp8 (UseHint off-by-two at r0==0).
+# `getrandom`/`rand_core` are off: those features pull rand_core 0.9, but the workspace is on
+# rand 0.8, so citadel_pqcrypto seeds keygen itself via `ExpandedSigningKey::from_seed`.
+# `zeroize` wipes a decoded (expanded) ML-DSA signing key when it drops.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc", "zeroize"] }
+fn-dsa = { version = "0.3.0", default-features = false }
+ts-rs = { version = "11", features = ["bytes"] }
+wasm-bindgen = { version = "0.2", default-features = false }
+web-sys = { version = "0.3", default-features = false }
+js-sys = { version = "0.3", default-features = false }
+wasm-bindgen-futures = { version = "0.4", default-features = false }
+# Security keys over USB: Mozilla's CTAP2 client (the one Firefox uses), with its pure-Rust crypto.
+authenticator = { version = "0.5.0", default-features = false, features = ["crypto_rust"] }
+check_elevation = { version = "0.3.0" }
+
+# quinn-proto 0.11.19 plus quinn-rs/quinn#2660 (set the loss-detection timer when a path
+# validation fails; upstream issue #2658). Without it a failed path validation, which the
+# relay-fallback path provokes, panics debug builds in `pto_time_and_space`. The fix is on
+# quinn `main` (0.12) only; drop this once quinn-proto 0.11.20+ carries it or we move to 0.12.
+# The fork's README says the same: https://github.com/Avarok-Cybersecurity/quinn
+[patch.crates-io]
+quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "5413bbaa53a1df59b25b75da5f572369a0c811f7" }
+# citadel-wtransport is wtransport 0.7.2 plus BiagioFesta/wtransport#334's fixes for #327 and #331: a
+# peer's SETTINGS frame that arrived in two packets, with another stream between them, was misread,
+# and the connection closed with H3_EXCESSIVE_LOAD (263) or H3_FRAME_UNEXPECTED (261). The driver's
+# `select!` dropped a half-done frame read and the bytes it had consumed. Linux CI hit it on
+# WebTransport sign-ins. Go back to wtransport once a release of it carries #331's fix; see
+# native_wt_split_settings_tests.rs. Consumers get it from crates.io and need no patch; these two
+# lines are the same code from its source, and can go once the crates are published.
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+# The fork's b96d48c also makes wtransport's own TLS configs use the provider the process
+# installed (aws-lc-rs, ML-KEM) instead of ring whenever ring was compiled.
+# stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
+# (citadel-protocol/vendor/stun/Cargo.toml says why).
+stun = { path = "./vendor/stun" }

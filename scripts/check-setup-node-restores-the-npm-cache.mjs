@@ -29,6 +29,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** The workflow directory. (The UI repo's was retired when it was folded into citadel-workspaces/.) */
 const WORKFLOW_DIRS = [join(ROOT, '.github/workflows')];
 
+/**
+ * The SDK's and the docs engine's generated jobs: they install a few development packages of their
+ * own, or none (and `cache: npm` fails a job with no lock file), never the tree this is about.
+ */
+const GENERATED = new Set(
+  JSON.parse(readFileSync(join(ROOT, 'scripts/folded-workflows.json'), 'utf8')).folders.flatMap((f) => f.generated.map((g) => g.to)),
+);
+
 /** Indentation width of a line, ignoring blank and comment-only lines. */
 function indentOf(line) {
   return line.length - line.trimStart().length;
@@ -47,7 +55,7 @@ for (const dir of WORKFLOW_DIRS) {
     );
     process.exit(1);
   }
-  for (const f of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
+  for (const f of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && !GENERATED.has(f))) {
     files.push([f, join(dir, f)]);
   }
 }

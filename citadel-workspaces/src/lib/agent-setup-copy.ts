@@ -48,6 +48,15 @@ export const AGENT_SETUP_COPY = {
     copyLink: 'Copy the link',
     copied: 'Link copied',
   },
+  /**
+   * A desktop agent is known on this computer and is not running, so the page runs Citadel itself
+   * (mobile-onboarding/agent-presence.ts). It hands back to the agent when it starts again.
+   */
+  inBrowser: {
+    notice: 'Your Citadel agent isn’t running. You’re using Citadel in this browser.',
+    link: 'Start or install the agent',
+    dismissLabel: 'Hide this notice',
+  },
   /** When another tab's in-page agent holds this browser's store, so this tab follows that one. */
   anotherTab: {
     notice: 'Citadel is running in another tab of this browser. This tab works through that one.',
@@ -57,6 +66,13 @@ export const AGENT_SETUP_COPY = {
    * A Citadel Agent is known on this computer and this page could not reach it (installed-agent-
    * evidence.ts). One action: the menu-bar app opens the site with a fresh link to the agent.
    */
+  /** A browser without post-quantum key exchange, which the installed agent requires (connection-states/browser-kex.ts). */
+  browserTooOld: {
+    title: 'Update your browser',
+    sentence: 'This browser cannot make the post-quantum connection Citadel Agent requires. Update it, then reload.',
+    reload: 'Reload page',
+    details: 'The connection to this site agreed a classical key exchange (no ML-KEM).',
+  },
   recoverAgent: {
     title: 'Open Citadel from the menu bar',
     sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.',
@@ -66,7 +82,11 @@ export const AGENT_SETUP_COPY = {
     useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
     otherOptions: 'Other options',
   },
-  /** When the installed agent's changes stop being copied back into this browser's standby. */
+  /**
+   * When the installed agent's changes stop being copied back into this browser's standby, for a
+   * reason that is not an update, once it has lasted. An update in flight has its own words, which
+   * load with the notice (mobile-onboarding/mirror-notice.ts UPDATE_LANDING_COPY).
+   */
   notCopying: {
     notice: 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.',
     dismissLabel: 'Hide this notice',

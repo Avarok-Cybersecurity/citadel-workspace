@@ -7,7 +7,7 @@
 //! The grant question and answer are JSON this test defines (`{"q":[install,tag]}`,
 //! `{"grant":{…}}`): the shipped codec is the workspace protocol's, in the parent repository.
 
-use citadel_identity::{canonical_domain, fingerprint, CanonicalDomain, ServerKey};
+use citadel_identity::{canonical_domain, fingerprint, server_id, CanonicalDomain, ServerKey};
 use citadel_internal_service::kernel::identity::{
     IdentityConfig, MemoryIdentityStore, MonotonicClock, SignLimits,
 };
@@ -123,6 +123,9 @@ pub fn spawn_node(
             let mut misc = common::pq::pq_server_misc();
             misc.credential_requirements.max_username_length = u8::MAX;
             builder.with_server_misc_settings(misc);
+            // As a real server: its sessions resume under the key it answers with.
+            let resumes_under = server_id(ServerKey::from_seed(&seed).public_key());
+            builder.with_server_id(citadel_sdk::prelude::ServerId::new(resumes_under));
             if !holds_sessions {
                 builder.with_link_manager(LinkManagerMode::Legacy);
             }
@@ -192,6 +195,7 @@ pub async fn spawn_agent(
         common::test_transfers(),
         common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
+        common::test_tenant_hosts(),
     )
     .await?
     .with_identity(IdentityConfig {

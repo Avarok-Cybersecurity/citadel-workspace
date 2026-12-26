@@ -85,9 +85,11 @@ runs:
           -d AgentExe="$(cygpath -w "$PWD/dl/agent/citadel-agent.exe")" \
           -d Icon="$(cygpath -w "$PWD/assets/brand/app.ico")" \
           -d Bind="$(s CitadelAgentBind)" -d Origin="$(s CitadelWorkspaceOrigin)" \
+          -d TenantSuffix="$(s CitadelTenantHostSuffix)" \
           -d Stun="$(s CitadelAgentStunServers)" -d DataDirName="$(s CitadelAgentDataDirectoryName)" \
           -d UnlockIdle="$(s CitadelAgentIdentityUnlockIdleSecs)" \
           -d DirectPath="$(s CitadelAgentDirectPath)" \
+          -d WebTransport="$(s CitadelAgentWebTransport)" \
           -o Citadel-Agent-x64.msi
     - name: Sign the MSI (DISABLED -- see above)
       if: inputs.signing == 'enabled'

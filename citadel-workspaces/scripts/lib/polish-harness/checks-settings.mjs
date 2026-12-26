@@ -3,6 +3,7 @@ import { settled } from './checks-controls.mjs';
 import { newParityContext } from '../ci-parity.mjs';
 import { reachByScrolling } from './overflow-probe.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * Settings is a page in the shell, not a pop-up: the list of sections beside the open one, every
@@ -11,9 +12,9 @@ import { AxeBuilder } from '@axe-core/playwright';
  * replaces it, with a 44px way back, and nothing scrolls sideways. Measured by bounding box in the
  * real shell (scenarios-settings).
  */
-const OWNER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced', 'General', 'Members and roles', 'Apps', 'Plan and billing'];
-const MEMBER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced', 'Apps'];
-const SECTION_IDS = ['profile', 'appearance', 'notifications', 'privacy', 'security', 'advanced', 'general', 'members', 'apps', 'billing'];
+const OWNER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'General', 'Members and roles', 'Network', 'Apps', 'Plan and billing'];
+const MEMBER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'Apps'];
+const SECTION_IDS = ['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'general', 'members', 'network', 'apps', 'billing'];
 const PHONE = 600;
 const TOUCH_TARGET = 44;
 const at = (url, section, as = 'owner') => `${url('settings-page')}&as=${as}${section === null ? '' : `&section=${section}`}`;
@@ -155,7 +156,7 @@ async function theKeyboardWalksTheList({ page, url, viewport }) {
   await page.goto(at(url, 'profile'));
   await page.getByTestId('settings-nav-profile').waitFor();
   // Safari's Tab skips links unless keyboard navigation is on; Option-Tab is its Tab to every control.
-  const tab = page.context().browser().browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+  const tab = tabKey(page);
   await page.getByTestId('settings-nav-profile').focus();
   await page.keyboard.press(tab);
   await page.keyboard.press(tab);

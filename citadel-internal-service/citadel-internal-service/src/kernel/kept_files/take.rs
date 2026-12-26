@@ -1,13 +1,13 @@
 //! The side the files go to: the installed agent stores each as if it had been sent here, reads
 //! it back, and records that it has it.
 
-use super::taking::{held_for, received_from, Taking};
+use super::taking::{held_for, received_from, Taking, STORE_QUEUE_GROUPS};
 use super::Keep;
 use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::pulled_reads::{Recorded, MAX_READ_CHUNK_BYTES};
 use crate::kernel::received_files::{entry, moved_here, Entry};
 use citadel_internal_service_types::{KeptFile, KeptFileName, KeptFileSettled, KeptFileTaken};
-use citadel_io::tokio::sync::mpsc::unbounded_channel;
+use citadel_io::tokio::sync::mpsc::{channel, unbounded_channel};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -54,7 +54,7 @@ impl Keep {
         if taking.file != file || taking.come != offset {
             return Err(OUT_OF_ORDER.into());
         }
-        taking.push(data)?;
+        taking.push(data).await?;
         if taking.come < file.size {
             *slot = Some(taking);
             return Ok(KeptFileTaken::More);
@@ -129,7 +129,7 @@ impl Keep {
             }
             Want::Held => held_for(file)?,
         };
-        let (groups, coming) = unbounded_channel();
+        let (groups, coming) = channel(STORE_QUEUE_GROUPS);
         let (at_tx, at) = unbounded_channel();
         let accounts = Arc::clone(&self.accounts);
         let stored = tokio::spawn(async move { accounts.store(coming, &metadata, at_tx).await });

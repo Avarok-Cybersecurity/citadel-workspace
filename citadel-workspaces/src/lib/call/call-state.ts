@@ -9,6 +9,7 @@
  */
 
 import type { PeerOutdated } from './peer-outdated';
+import type { CallDeclineOutcome } from './media-wire-mismatch';
 import { stillInCall } from './participant-presence';
 import type {
   CallDeclineReason,
@@ -106,7 +107,7 @@ export type CallEvent =
   | { type: 'accepted-locally'; media: CallMediaKinds }
   | { type: 'declined-locally'; reason: CallDeclineReason }
   | { type: 'peer-accepted'; cid: bigint; media: CallMediaKinds }
-  | { type: 'peer-declined'; cid: bigint; reason: CallDeclineReason }
+  | { type: 'peer-declined'; cid: bigint; reason: CallDeclineOutcome }
   | { type: 'peer-media-changed'; cid: bigint; media: CallMediaKinds }
   | { type: 'peer-connected'; cid: bigint }
   | { type: 'peer-left'; cid: bigint; refusal?: PeerOutdated }

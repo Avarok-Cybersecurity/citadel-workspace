@@ -22,7 +22,7 @@ import type { OutageKind } from './outage';
  * (citadel-workspace-server-kernel/tests/a_protocol_step_ships_with_its_update_notice.rs): a
  * server that starts refusing older agents cannot ship without this page beside it.
  */
-export const PROTOCOL_STEPS_WITH_AN_UPDATE_NOTICE: readonly string[] = ['0.12.6', '0.12.7', '0.12.8', '0.12.9', '0.12.10'];
+export const PROTOCOL_STEPS_WITH_AN_UPDATE_NOTICE: readonly string[] = ['0.12.6', '0.12.7', '0.12.8', '0.12.9', '0.12.10', '0.12.18'];
 
 export type OutageView =
   | { kind: 'service'; outage: OutageKind }
@@ -48,6 +48,6 @@ export const UPDATE_AGENT_COPY: {
   detail: (current: string, latest: string): string =>
     `This workspace needs Citadel Agent ${latest}. This computer runs ${current}, which can no longer connect to it.`,
   download: (latest: string): string => `Download ${latest}`,
-  restartHint: 'The update is already downloaded: choose Restart to update in the banner above.',
+  restartHint: 'The update is already downloaded: choose Update in the banner above.',
   retry: 'Retry',
 };

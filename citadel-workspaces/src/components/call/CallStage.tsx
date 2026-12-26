@@ -1,23 +1,17 @@
 import { stillInCall } from '@/lib/call/participant-presence';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo } from 'react';
+import { Minimize2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ParticipantTile, type ConnectionQuality } from './ParticipantTile';
-import { CallControls } from './CallControls';
 import type { CallParticipant, CallState } from '@/lib/call/call-state';
-import { registerCallStage, soundAwaitsTap } from './call-stage-presence';
 import { ScreenShareView } from './ScreenShareView';
 import { useAnnotations } from './use-annotations';
 import { useStageShare } from './use-stage-share';
 import { useRosterName } from './use-roster-name';
-import { cameraControlUsable, mediaControlsUsable, type ControlAvailability } from './call-control-availability';
-import { VideoSettingsModal } from './VideoSettingsModal';
-import { canShareScreen } from '@/lib/call/screen-capability';
-import type { VideoQuality } from '@/lib/call/video-quality';
-import { callLabel, ConnectingBanner, ErrorPanel, FailureDetail, OutgoingCallPanel, TapToHearBanner } from './CallStagePanels';
-import { CouldNotJoin } from './CouldNotJoin';
+import { ErrorPanel, FailureDetail, stageLabel } from './CallStagePanels';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
-import { useStatusSince } from './use-status-since';
 import { failedCallTitle } from '@/lib/call/call-failure-detail';
 
 interface CallStageProps {
@@ -29,30 +23,22 @@ interface CallStageProps {
   remoteScreenStreams?: Map<bigint, MediaStream>;
   /** This tab's own share, so the sharer sees what everyone else sees. */
   screenStream?: MediaStream | null;
-  onToggleScreenShare?: () => void;
-
   /** Sends one drawn point to the other participants. */
   onAnnotate?: (stroke: { strokeId: string; point: { x: number; y: number } }) => void;
-  /** The chosen quality ceiling, and how to change it. Absent hides the control. */
-  videoQuality?: VideoQuality;
-  onVideoQualityChange?: (quality: VideoQuality) => void;
-  /** Remote audio per peer; each tile owns playing its participant's sound. */
   qualities?: Map<bigint, ConnectionQuality>;
-  onToggleMic: () => void;
-  onToggleCamera: () => void;
-  onLeave: () => void;
   /** Places the failed call again; absent when it knows nobody to call. */
   onCallAgain?: () => Promise<void>;
+  /** Hides the video by choice and returns the call to its header; absent hides the control. */
+  onCollapse?: () => void;
 }
 
 /**
- * The in-call surface, docked above the conversation it belongs to.
+ * The call's media, below the conversation header that holds its controls (CallHeaderStrip).
  *
- * Docked rather than a route or a modal. A route would fight the existing
- * /messages and /groups model and kill media on unmount; a modal would block the
- * file transfers and documents people plausibly want DURING a call. Sitting
- * above the message list keeps the chat usable, which is the entire reason to
- * put calling inside a messaging product.
+ * Shown only when there is something to look at -- a camera, a shared screen -- or a failure to
+ * explain; an audio call is its header alone. Media only: the mic, the camera and End live in the
+ * header in both modes, so there is exactly one of each on screen. Docked above the messages
+ * rather than a route or a modal, so the conversation stays usable during a call.
  */
 export function CallStage({
   call,
@@ -62,21 +48,10 @@ export function CallStage({
   remoteScreenStreams,
   screenStream,
   qualities,
-  onToggleMic,
-  onToggleCamera,
-  onToggleScreenShare,
   onAnnotate,
-  videoQuality,
-  onVideoQualityChange,
-  onLeave,
   onCallAgain,
+  onCollapse,
 }: CallStageProps): JSX.Element {
-  const [videoSettingsOpen, setVideoSettingsOpen] = useState<boolean>(false);
-  // Tells OngoingCallBar to stand down: the call's own surface is on screen, so
-  // the user can already see and end the call from here.
-  useEffect(() => registerCallStage(), []);
-
-  const silent: boolean = useSyncExternalStore(soundAwaitsTap.subscribe, soundAwaitsTap.get);
   const visible: CallParticipant[] = useMemo(
     () => [...call.participants.values()].filter(stillInCall),
     [call.participants],
@@ -85,9 +60,7 @@ export function CallStage({
   const anyVideo: boolean = call.selfMedia.video || visible.some((p): boolean => p.media.video);
   const tileCount: number = visible.length + 1;
 
-  const controls: ControlAvailability = mediaControlsUsable(call.status);
-  const camera: ControlAvailability = cameraControlUsable(call.status, localStream);
-  const { share, someoneElseIsSharing } = useStageShare({
+  const { share } = useStageShare({
     visible,
     remoteScreenStreams,
     screenStream,
@@ -108,18 +81,11 @@ export function CallStage({
     send: onAnnotate,
   });
 
-  const statusSince: number = useStatusSince(call.status);
-
   return (
     <section
-      data-testid="call-stage"
-      aria-label={callLabel(call, visible.length)}
-      // How long this status has held, for a reader who needs to tell "the
-      // deadline never armed" from "the call keeps re-entering this status".
-      // Data rather than the accessible name: a name that changes every second
-      // is one a screen reader re-announces every second.
-      data-status-since={statusSince}
-      className="m-3 rounded-lg border border-border bg-card p-3"
+      data-testid="call-media"
+      aria-label={stageLabel(call, visible.length)}
+      className="relative m-3 rounded-lg border border-border bg-card p-3 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200"
     >
       {call.status === 'failed' ? (
         onCallAgain === undefined ? (
@@ -131,16 +97,18 @@ export function CallStage({
             message={<FailureDetail detail={call.reason ?? 'Something went wrong setting up the call.'} peerName={onlyName} />}
           />
         )
-      ) : call.status === 'ringing-out' ? (
-        <OutgoingCallPanel invitees={visible} onCancel={onLeave} />
       ) : (
         <>
-          {/* Accept-to-first-frame gap: without this the stage looks frozen at
-              the exact moment the user is judging whether the call worked. */}
-          {call.status === 'connecting' && <ConnectingBanner onCancel={onLeave} />}
-          {silent && <TapToHearBanner />}
-          <CouldNotJoin participants={[...call.participants.values()]} />
-
+          {/* In flow, above the tiles: floating over them covered a person's picture. */}
+          {onCollapse && (
+            <div className="mb-2 flex justify-end">
+              <Button variant="ghost" size="sm" onClick={onCollapse} data-testid="call-collapse"
+                className="h-[32px] gap-1.5 rounded-full px-3 text-xs max-md:h-[44px]">
+                <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                Hide video
+              </Button>
+            </div>
+          )}
           {share && (
             <ScreenShareView
               stream={share.stream}
@@ -156,8 +124,6 @@ export function CallStage({
           <div
           className={cn(
             'grid gap-2',
-            // Audio-only stays a compact strip: a grid of avatars is a lot of
-            // space to spend saying nothing.
             // A screen on the stage takes the room's attention; the faces
             // become a strip beside it rather than competing for the same
             // space. Four across at most, because a fifth 60px face says
@@ -191,49 +157,6 @@ export function CallStage({
           />
           </div>
         </>
-      )}
-
-      <div className="mt-3">
-        <CallControls
-          media={call.selfMedia}
-          canToggleVideo={camera.usable}
-          canToggleMic={controls.usable}
-          micBlockedReason={controls.reason}
-          onToggleMic={onToggleMic}
-          onToggleCamera={onToggleCamera}
-          onToggleScreenShare={onToggleScreenShare}
-          // Somebody else's share owns the stage, so this tab's button is off
-          // while it lasts -- with the exception of stopping a share of its
-          // own, which must always be possible.
-          // Asked here rather than carried through the context: the provider is
-          // mounted app-wide, so a capability probe in it puts getDisplayMedia
-          // and the WebCodecs feature test on the landing page's critical path.
-          // This component is only ever in a call.
-          // A share of this tab's own must always be stoppable, including on a
-          // call that just failed underneath it -- otherwise the screen stays
-          // captured with no control that takes it back.
-          canShareScreen={(controls.usable || call.selfMedia.screen) && canShareScreen() && !someoneElseIsSharing}
-          shareBlockedReason={
-            someoneElseIsSharing && share
-              ? `${sharerName} is sharing. One screen at a time.`
-              : !canShareScreen()
-                ? 'This browser cannot share a screen'
-                : controls.reason
-          }
-          videoBlockedReason={camera.reason}
-          onOpenVideoSettings={onVideoQualityChange ? (): void => setVideoSettingsOpen(true) : undefined}
-          onLeave={onLeave}
-          running={call.status === 'active'}
-        />
-      </div>
-
-      {onVideoQualityChange && (
-        <VideoSettingsModal
-          open={videoSettingsOpen}
-          onOpenChange={setVideoSettingsOpen}
-          quality={videoQuality ?? 'auto'}
-          onQualityChange={onVideoQualityChange}
-        />
       )}
     </section>
   );

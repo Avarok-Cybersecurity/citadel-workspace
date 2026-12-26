@@ -38,6 +38,7 @@ function transport(): WebSocketCallTransport {
   return new WebSocketCallTransport({
     selfCid: 1n,
     senderConfig: { getCurrentCid: async (): Promise<bigint> => 1n } as MessageSenderConfig,
+    relayFor: async (): Promise<null> => null,
   });
 }
 
@@ -51,7 +52,7 @@ describe('WebSocketCallTransport.openSession', () => {
       MediaSessionFailed: { cid: 1n, peer_cid: 7n, message: WITHDRAWN, request_id: requestId },
     });
 
-    await expect(transport().openSession(7n)).rejects.toThrow(WITHDRAWN);
+    await expect(transport().openSession(7n, { takeOver: true, callId: null })).rejects.toThrow(WITHDRAWN);
 
     expect(warn).toHaveBeenCalledWith('[Call]', 'media session with 7 was refused:', WITHDRAWN);
   });
@@ -59,7 +60,7 @@ describe('WebSocketCallTransport.openSession', () => {
   it('logs nothing when the session opens', async () => {
     answer.reply = (requestId: string): Record<string, unknown> => ({ MediaSessionOpened: { cid: 1n, peer_cid: 7n, request_id: requestId } });
 
-    await expect(transport().openSession(7n)).resolves.toBeUndefined();
+    await expect(transport().openSession(7n, { takeOver: true, callId: null })).resolves.toBeUndefined();
 
     expect(warn).not.toHaveBeenCalled();
   });

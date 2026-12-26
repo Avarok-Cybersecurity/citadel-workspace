@@ -54,10 +54,13 @@ and is not judged by it (`citadel-workspaces/scripts/lib/polish-harness/stall-at
 re-measurement of an invalid sample, not a retry of a failed assertion. The same transition is measured again
 from fresh tabs until 5 clean samples exist (8 attempts at most), and the stalled sample is attributed against
 them. Main-thread, renderer and GPU-process CPU are each allowed max(2 measured ticks, min(2 sd, gap/4)) over
-their clean mean. Any counter above that blames the page: red, named, never re-measured. None above blames the
-runner: the sample is discarded and printed, pass or fail, and the verdict needs every clean sample to pass the
-unchanged rules. Too few clean samples within the cap is red, and so are discards above 10% of the sweep's
-attributable transitions. Each counter's tick is measured at the start of the run. A counter coarser than
+their clean mean. Any counter above that blames the page, but jank a transition causes recurs and work that
+does not (a GC, a spare renderer: the renderer and GPU counters are every such process's) is not the
+transition's. A second page stall of the transition is red, both named; a lone one is measured 5 more times
+from fresh tabs, red if the page stalls again, else discarded and printed (CI's rate, and what slips: see the
+module). None above blames the runner: the sample is discarded and printed, pass or fail, and the verdict needs
+every clean sample to pass the unchanged rules. Too few clean samples within the cap is red, and so are discards
+above 10% of the sweep's attributable transitions. Each counter's tick is measured at the start of the run. A counter coarser than
 20 ms, or one that does not advance, is left out; without the main thread or the renderer, nothing is
 discarded. WebKit and every CPU-throttled run (CDP counts throttling as CPU time) never discard: a long frame
 there is judged as sampled and named.
@@ -84,10 +87,12 @@ there is judged as sampled and named.
 | `check-brand-kit-is-synced.mjs` | Every file the UI takes from the brand kit matches the kit. |
 | `check-broadcasts-name-their-audience.mjs` | A push must not reach someone the matching pull would refuse. |
 | `check-byte-fields-do-not-print-themselves.mjs` | Every byte-carrying field in the agent's wire types must redact itself under `{:?}`. |
+| `check-call-code-asks-whose.mjs` | The page's call code acts on what is its own call's, and asks before it does. |
 | `check-cargo-deny.mjs` | cargo deny over every tracked Cargo.lock, with the root deny.toml: a new advisory, a licence outside its list, or a crate from an unlisted source fails. |
 | `check-cargo-patches-reach-every-workspace.mjs` | Every Cargo workspace that resolves a crate the root manifest patches must carry the same patch. |
 | `check-cargo-targets-are-bounded.mjs` | The disk has room for a build, and this checkout's cargo targets hold no stale units. |
 | `check-checkouts-drop-nested-repos.mjs` | Every checkout in validate.yml, and in the suites it calls, is followed at once by the no-nested-repos action. |
+| `check-ci-base-images-avoid-docker-hub.mjs` | No image CI pulls comes from Docker Hub: Dockerfiles, compose files, workflow services and containers, and every `docker run\|create\|pull` in a workflow, action or script name a GHCR copy that .github/workflows/copy-ci-base-images.yml makes, by that digest. |
 | `check-ci-first-party-root-stays-in-ci.mjs` | The CI first-party root (the kernel's `ci-first-party-root` feature) is reachable from the pull-request integration image only, never from a build that publishes or deploys. |
 | `check-ci-job-timeouts.mjs` | Every CI job declares how long it may run. |
 | `check-ci-liveness-recipe-reads-jobs.mjs` | No document may recommend the run-level CI liveness check. |
@@ -96,6 +101,7 @@ there is judged as sampled and named.
 | `check-committed-bindings-match-the-rust.mjs` | The committed ts-rs bindings must be what the Rust types generate. |
 | `check-compose-up-keeps-the-exit-status.mjs` | A foreground `docker compose up` must fail when the container it runs fails. |
 | `check-connect-in-progress-matches-the-agent.mjs` | The UI's "already connecting" test must match what the agent actually sends. |
+| `check-coturn-pins-agree.mjs` | The coturn the browser tests build on macOS is the coturn the relays run. |
 | `check-crate-coverage.mjs` | Fails if a Cargo workspace member has no cargo-fmt, cargo-clippy or test job. |
 | `check-customer-terms-version-parity.mjs` | The Customer Terms version is declared in the crate (the SSOT, beside the text) and carried by the control-plane Worker, which refuses a creation that accepted any other version. |
 | `check-deploy-order.mjs` | The deploy workflow refuses a site deploy before it releases the agent, never after (scripts/lib/deploy-order.mjs has the rules and their reason). |
@@ -106,6 +112,7 @@ there is judged as sampled and named.
 | `check-doc-commands.mjs` | Fails if the docs tell you to run something that does not exist. |
 | `check-doc-file-refs.mjs` | Fails when a doc points at a source file that no longer exists. |
 | `check-doc-setup-steps.mjs` | Fails if the stack REQUIRES configuration the quickstart never tells you to create. |
+| `check-docker-hub-pulls-log-in.mjs` | Every workflow job that pulls from Docker Hub logs in as our account first (.github/actions/docker-hub-login), and every workflow_call on the way passes it the secrets. |
 | `check-docker-manifest-matches-the-crate.mjs` | A Docker build that REPLACES a crate's Cargo.toml must declare the same runtime dependencies it does. |
 | `check-docker-workspace-manifest.mjs` | The production server image builds against a SUBSTITUTE root manifest. |
 | `check-dockerfiles-copy-every-crate.mjs` | Every Rust workspace member must be COPY'd into every image that runs cargo. |
@@ -127,7 +134,7 @@ there is judged as sampled and named.
 | `check-generated-artefacts-present.mjs` | The checks that follow consume generated artefacts. |
 | `check-generated-types-are-all-exported.mjs` | A generated type nothing exports is a type nobody can import. |
 | `check-generated-types-fresh.mjs` | The hand-copied TypeScript bindings must match the generated ones. |
-| `check-git-deps-agree-across-lockfiles.mjs` | Two Cargo workspaces that build halves of one running system must pin every shared git dependency to the same revision. |
+| `check-git-deps-agree-across-lockfiles.mjs` | Cargo workspaces that build parts of one running system must pin every shared git dependency to the same revision. |
 | `check-group-handlers-are-authorized.mjs` | Every group-chat request handler must ask a group authorization gate first. |
 | `check-handlers-cannot-panic.mjs` | A panic in a request handler is a request that hangs for ever. |
 | `check-hooks-are-installed.mjs` | This clone has its tracked hooks switched on. |
@@ -142,7 +149,9 @@ there is judged as sampled and named.
 | `check-localdb-responses-are-classified.mjs` | A LocalDB response must be classified by its VARIANT, never by its presence. |
 | `check-lockfiles-are-complete.mjs` | Every tracked Cargo.lock is complete for its manifests: `cargo metadata --locked` resolves it without wanting to write it. |
 | `check-log-arguments-are-cheap-in-rust.mjs` | Work whose only consumer is a log line must be behind `log_enabled!`. |
+| `check-loopback-handshakes-are-post-quantum.mjs` | No script or workflow opens TLS to the agent's loopback with a client that lacks post-quantum key exchange. |
 | `check-mac-runner-is-fork-safe.mjs` | No fork's pull request can run on the self-hosted Mac runners. |
+| `check-media-selects-by-id.mjs` | The agent's media code chooses a channel, a session or a window by its identity, in one place each. |
 | `check-message-storage-has-one-owner.mjs` | A room's message keys are built in exactly one module. |
 | `check-modules-match-lockfile.mjs` | The installed node_modules matches package-lock.json, before any gate runs against it. |
 | `check-network-fetches-are-bounded.mjs` | A retry bounds failures. |
@@ -160,6 +169,7 @@ there is judged as sampled and named.
 | `check-people-never-read-office-room-or-node.mjs` | No text a person reads says "office", "room" or "node": everything below the workspace is a space. |
 | `check-permission-parity.mjs` | The Permission enum is defined once, in Rust (citadel-workspace-types), and reaches the admin UI as the generated ts-rs union. |
 | `check-pipelines-read-to-the-end.mjs` | Under pipefail, no pipeline may end in a reader that stops at its answer. |
+| `check-ports-and-profiles.mjs` | Gates G1, G2, G3 and G5 (scripts/lib/portolan-gates.mjs): no new vendor code outside its adapters, no deployment value written in code, and every port, profile and rendered file valid and current, with deploy/contract assembled from the renders. |
 | `check-preconditions-precede-the-branch.mjs` | A step every path needs must run before the path is chosen. |
 | `check-preflight-runs-what-ci-runs.mjs` | Preflight must invoke each gate the way CI invokes it — arguments included. |
 | `check-preview-csp-matches-production.mjs` | The CSP `npm run preview` serves must be the one nginx serves. |
@@ -182,6 +192,7 @@ there is judged as sampled and named.
 | `check-session-removals-are-documented.mjs` | A session outlives its connection, and is removed only where CLAUDE.md says. |
 | `check-session-teardown-prunes-cid-state.mjs` | Every place a session leaves `server_connection_map` must also prune the CID-keyed kernel maps (pending peer signals, username cache). |
 | `check-setup-node-restores-the-npm-cache.mjs` | Every `actions/setup-node` step must restore the npm cache. |
+| `check-shell-calls-defined-functions.mjs` | A shell script calls no function that nothing defines. |
 | `check-shell-syntax.mjs` | Every tracked shell script must parse. |
 | `check-shipped-agent-verifies-server-certificates.mjs` | The agent shipped with Citadel Workspaces verifies every workspace server's certificate. |
 | `check-shipped-wasm-is-the-committed-pkg.mjs` | The WASM a page is tested with, published with or deployed with is the committed package, byte for byte (lib/shipped-wasm.mjs says why). |
@@ -193,6 +204,7 @@ there is judged as sampled and named.
 | `check-tests-never-use-the-agent-port.mjs` | Tests never use the agent's own port. |
 | `check-the-loopback-agent-origin-is-wired.mjs` | The hosted UI's one off-origin socket is wired end to end, or not claimed. |
 | `check-third-party-images-are-pinned.mjs` | A third-party image in a compose file must name a version, not float. |
+| `check-tls-provider-is-aws-lc.mjs` | ring is compiled nowhere, and the browser's wasm carries neither ring nor aws-lc (docs/plans/aws-lc-rs.md). |
 | `check-token-contrast.mjs` | Every semantic foreground must clear WCAG AA on the surface it names. |
 | `check-transfer-cap-parity.mjs` | The inline-upload byte cap is declared in two languages and nothing bound them. |
 | `check-ui-browser-gates-shards.mjs` | Every step of the UI browser gates runs in exactly one of the job's shards. |
@@ -202,7 +214,9 @@ there is judged as sampled and named.
 | `check-wasm-init-object-form.mjs` | Every wasm-bindgen init call passes the single object the glue expects (scripts/lib/wasm-init-shape.mjs). |
 | `check-wasm-matches-its-source.mjs` | The committed WASM binary must have been built from the committed source. |
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |
+| `check-wasm-ships-no-test-surface.mjs` | No shipped WASM binary may hold a test surface. |
 | `check-wasm-ships-without-names.mjs` | The committed WASM binary must not carry the Rust function names in its "name" section. |
+| `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for, and the release check's AGENT_INPUTS every crate the downloadable agent compiles. |
 | `check-wire-types-match-the-rust.mjs` | Every Rust type marked for export must have a generated TypeScript file, and every generated file must correspond to one. |
 | `check-workflow-graph.mjs` | The workflow graph holds together: required checks exist, release steps have PR twins, and no workflow dispatches another blind. |
 | `check-workflow-npm-scripts-exist.mjs` | Every `npm run X` in the workflow must name a script that exists where it runs. |
@@ -227,7 +241,9 @@ there is judged as sampled and named.
 | `check-calendar-grid-keyboard.mjs` | The Calendar's grids, views and panels in a real browser engine (design §3.10): every day reachable by keyboard through one roving tab stop; each view, the tab mounted whole, each panel it opens (event editor, booking pages and setup, event details, team types, polls, routing forms) laid out at 375px and on a desktop with 44px targets, no sideways scroll, and axe clean at rest. |
 | `check-calendar-guide.mjs` | The Calendar's home in a real browser engine: the guide ("What would you like to do?") folds and remembers it on this device, each of its paths runs to the end and Back steps back; the calendar opens on its page and shows everything the member can see, each calendar in its own colour and each able to be hidden; and the marketplace adds the shipped Calendar at every place it offers. |
 | `check-calendar-polish.mjs` | The Calendar's finer points in a real engine (checks-calendar-polish.mjs): a custom length set by keyboard, a half-hour event's name inside its box, right-click to add at a time, an event's popover beside its chip; an Agenda row's time apart from its title, its details at the row, a month's day opened alone with Back (checks-calendar-rows.mjs); and, with motion on, Find a time's step 4 sliding in without widening what holds it. |
+| `check-call-elsewhere-notice.mjs` | What a window shows when a call's media is in another window of its session (src/components/call/CallElsewhereNotice.tsx), on its harness (lib/call-elsewhere-harness), dark and light, at 1280 and 390 wide. |
 | `check-call-media.mjs` | A call carries sound and pictures in every browser the app offers calls in. |
+| `check-call-share-chat.mjs` | The conversation stays readable and writable beside a peer's shared screen, on a desktop and on a 390x844 phone (checks-call-share-chat). |
 | `check-captured-is-not-failed.mjs` | What a spec CAPTURES from the console is not what it counts as a FAILURE. |
 | `check-cdoc-paint-perf.mjs` | Prints the Citadel Docs paint-path numbers on the 100-page golden: decode, first-page paint, atlas hit rate. |
 | `check-cdoc-scroll-perf.mjs` | Scrolling a long Citadel Docs document never drops frames, measured in a real browser. |
@@ -289,15 +305,21 @@ there is judged as sampled and named.
 | `check-pwa-update-while-installing.mjs` | Verifies that ONE press of Reload on an out-of-date tab lands on the new build, even when the new service worker is still installing at the moment of the press. |
 | `check-pwa-update.mjs` | Verifies the promise the app makes when it says "A new version of Citadel is ready" — that an ALREADY-INSTALLED app notices a deployment and offers the user the reload, rather than serving yesterday's bundle forever. |
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |
+| `check-remote-audio-is-heard.mjs` | A peer's sound is heard whatever clock their page stamped it with, measured in Google Chrome. |
+| `check-removed-contacts.mjs` | The removed-contacts dialog at 390px and 375px as well as desktop, light and dark: it fits with long names and many rows, 44px "Send request again" and OK, focus trapped and handed back, axe clean. |
+| `check-sign-in-keeps-the-destination.mjs` | A signed-out visitor sent away from a signed-in page keeps where they were going, in Chromium and WebKit, at 390px and 1280px, against the production bundle with no agent of either kind (scripts/lib/signed-out-world.mjs). |
 | `check-signed-out-geometry.mjs` | The signed-out pages, measured where a first-time visitor meets them (lib/signed-out-world.mjs): a hosted origin, Chrome's local-network permission still to ask, and the in-page agent or none. |
+| `check-silent-mic.mjs` | The silent-microphone notice and its microphone list fit, are opaque and move nothing, on a desktop and on a 390x844 phone, light and dark (checks-silent-mic). |
 | `check-source-maps.mjs` | Every emitted JS chunk ships a usable source map. |
 | `check-specs-search-for-real-copy.mjs` | A spec may not search for words the app does not contain. |
 | `check-success-flags-are-checked.mjs` | A function that answers "did that work?" whose answer nobody reads. |
+| `check-test-contexts-answer-new-features.mjs` | Every browser context an integration spec opens answers the "What's new" slideshow. |
 | `check-test-failures-capture-backend-logs.mjs` | A job that starts the stack and then runs tests must dump the backend logs when a TEST fails, not only when the stack fails to start. |
 | `check-testids-exist.mjs` | Every `data-testid` a spec addresses is rendered by the app. |
 | `check-the-needle-is-folded-once.mjs` | Filtering a collection must not fold the query once per candidate. |
 | `check-timing-limits-allow-for-jitter.mjs` | No gate holds a limit at a display's frame boundary. |
 | `check-toast-clears-header.mjs` | On a phone, a toast must not land on the fixed header. |
 | `check-ui-sweep-geometry.mjs` | Measured layout for the quality sweep: people, overlays, spacing, touch reach, in a real browser engine. |
+| `check-update-banner.mjs` | The one update row (src/components/update) on its harness (lib/update-banner-harness): every state it has, dark and light, at 1280 and 390 wide. |
 | `check-user-facing-errors.mjs` | A user is never shown a raw thrown value. |
 | `check-wire-fields-exist.mjs` | Reading a field the wire message does not have. |

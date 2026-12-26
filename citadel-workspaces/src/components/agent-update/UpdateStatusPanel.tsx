@@ -7,7 +7,7 @@ import type { AgentUpdate, UpdaterSettings } from '@/lib/agent-update/update-sta
 import type { UpdateView } from '@/lib/agent-update/update-view';
 import { CheckNowButton } from './CheckNowButton';
 import { ReleaseNotes } from './ReleaseNotes';
-import { RestartToUpdate } from './RestartToUpdate';
+import { RestartToUpdate, UPDATE_KEEPS_ACCOUNTS } from './RestartToUpdate';
 import { RestartOutcome } from './RestartOutcome';
 import { downloadFor } from '@/lib/agent-update/banner-model';
 import { agentPlatformCandidates, installerFamily } from '@/lib/agent-download';
@@ -75,8 +75,8 @@ function Ready({ settings, restart, update }: { settings: UpdaterSettings; resta
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground" data-testid="agent-update-ready-explainer">
         {settings.autoInstall
-          ? 'The agent installs this by itself the next time you are away from the app, or no account is signed in. To install it now, restart the agent: that signs out every account on this computer.'
-          : 'Automatic installs are off, so this waits for you. Restarting the agent installs it and signs out every account on this computer.'}
+          ? `The agent installs this by itself the next time you are away from the app. To install it now, update: ${UPDATE_KEEPS_ACCOUNTS.charAt(0).toLowerCase()}${UPDATE_KEEPS_ACCOUNTS.slice(1)}`
+          : `Automatic installs are off, so this waits for you. ${UPDATE_KEEPS_ACCOUNTS}`}
       </p>
       <RestartToUpdate version={update.latest} from={settings.current} restart={restart} />
       <div aria-live="polite">

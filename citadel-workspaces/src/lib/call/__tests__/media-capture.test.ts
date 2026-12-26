@@ -49,7 +49,7 @@ describe('classifyCaptureError', () => {
 
     expect(failure.kind).toBe('device-in-use');
     expect(failure.retryable).toBe(true);
-    expect(failure.message).toMatch(/another application/i);
+    expect(failure.message).toMatch(/another app is using/i);
   });
 
   it('treats over-constrained as no usable device', () => {

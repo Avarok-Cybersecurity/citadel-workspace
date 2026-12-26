@@ -12,6 +12,9 @@
 import { completionOrigins } from "./sign-in-clients.mjs";
 import ROUTE_PATHS from "../../../citadel-workspaces/src/app-route-paths.json" with { type: "json" };
 import { CONTENT_SIGNAL, ROBOTS_PATH, withContentSignal } from "./content-signal.mjs";
+import { CONTROL_PLANE_PATH, pageMeta } from "./page-meta.mjs";
+
+export { CONTROL_PLANE_PATH, pageMeta };
 
 /** Cloudflare Turnstile: its script and its challenge iframe (the creation flow's widget). */
 export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
@@ -25,14 +28,13 @@ export const WEB_ANALYTICS_SCRIPT_ORIGIN = "https://static.cloudflareinsights.co
 export const WEB_ANALYTICS_REPORT_ORIGIN = "https://cloudflareinsights.com";
 
 /**
- * Hosted workspaces (`<org>.work.avarok.net`), which the in-page agent dials itself as
- * `wss://<host>/` (citadel-workspaces/src/lib/workspace-address.ts TENANT_HOST). One label under
- * our own suffix, TLS only: never a bare `wss:` scheme, which would let a script reach any host.
+ * Hosted workspaces, `<org>.<tenant domain>` (CONTROL_HOST), dialled by the in-page agent as
+ * `wss://<host>/`: TLS only, this deployment's domain only, never a bare `wss:` scheme.
  */
-export const TENANT_WORKSPACE_SOCKETS = "wss://*.work.avarok.net";
-
-/** Where the page finds the control plane (dispatch.mjs answers `/api/*` on this host). */
-export const CONTROL_PLANE_PATH = "/api";
+export function tenantWorkspaceSockets(tenantDomain) {
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(tenantDomain ?? "")) throw new Error(`the tenant domain ${JSON.stringify(tenantDomain)} is not a host name`);
+  return `wss://*.${tenantDomain}`;
+}
 
 /**
  * Where a page may submit a form: itself, and every return of "Sign in with Citadel"
@@ -44,14 +46,15 @@ export const CONTROL_PLANE_PATH = "/api";
 export const FORM_ACTIONS = ["'self'", ...completionOrigins()].join(" ");
 
 /**
- * The policy nginx sends, with Turnstile added. `loopbackAgent` (and, while it lasts, `loopbackBridge`)
- * are the only off-origin sockets the page may open, the very values it dials; scripts/check-preview-
- * csp-matches-production.mjs holds this, nginx's and vite's PRODUCTION_CSP to one policy.
- * `pairingOrigin` is the UI's own site (PUBLIC_ORIGIN): the consent pop-up, served on a workspace's host,
- * pairs through that site's drop box (citadel-pairing-origin). Empty where the page is that site.
+ * The policy nginx sends, with Turnstile added. `loopbackAgent` (and, while it lasts, `loopbackBridge`) are the only
+ * off-origin sockets the page may open, the very values it dials; scripts/check-preview-csp-matches-production.mjs
+ * holds this, nginx's and vite's PRODUCTION_CSP to one policy. `pairingOrigin` is the UI's own site (PUBLIC_ORIGIN):
+ * the consent pop-up's drop box (citadel-pairing-origin), empty on that site. `tenantDomain` is the deployment's
+ * (tenantWorkspaceSockets); `wtEdges` the relays' WebTransport edges with WT_ROUTES on, else "" (wt/inventory.mjs).
  */
-export function contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin) {
-  const connect = ["'self'", pairingOrigin, loopbackAgent, loopbackBridge, TENANT_WORKSPACE_SOCKETS, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
+export function contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin, tenantDomain, wtEdges) {
+  if (typeof wtEdges !== "string") throw new Error("the CSP needs wtEdges: the edges' origin, or \"\" for none");
+  const connect = ["'self'", pairingOrigin, loopbackAgent, loopbackBridge, tenantWorkspaceSockets(tenantDomain), wtEdges, WEB_ANALYTICS_REPORT_ORIGIN].filter(Boolean).join(" ");
   return [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' ${TURNSTILE_ORIGIN} ${WEB_ANALYTICS_SCRIPT_ORIGIN}`,
@@ -69,14 +72,14 @@ export function contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrig
 }
 
 /** The headers every UI response carries, whatever the file (nginx: every location). */
-export function securityHeaders(loopbackAgent, loopbackBridge, pairingOrigin) {
+export function securityHeaders(loopbackAgent, loopbackBridge, pairingOrigin, tenantDomain, wtEdges) {
   return {
     "strict-transport-security": "max-age=31536000; includeSubDomains",
     "x-frame-options": "DENY",
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "permissions-policy": "geolocation=(), microphone=(self), camera=(self), display-capture=(self)",
-    "content-security-policy": contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin),
+    "content-security-policy": contentSecurityPolicy(loopbackAgent, loopbackBridge, pairingOrigin, tenantDomain, wtEdges),
   };
 }
 
@@ -153,17 +156,6 @@ const SHELL_PATH = "/index.html";
  */
 export const OAUTH_CONSENT_PAGE = "/oauth-consent";
 
-/** The values index.html's empty meta tags are given (nginx's sub_filter lines). */
-export function pageMeta(ui) {
-  return {
-    "citadel-loopback-agent": ui.loopbackAgent,
-    "citadel-loopback-bridge": ui.loopbackBridge,
-    "citadel-default-server": ui.defaultServer,
-    "citadel-control-plane": CONTROL_PLANE_PATH,
-    "citadel-pairing-origin": ui.publicOrigin, // the UI's own drop box, for the pq-oauth pop-up
-  };
-}
-
 const isHtml = (response) => (response.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html");
 
 /**
@@ -239,7 +231,7 @@ export async function serveUi(assets, ui, request) {
   const file = robots ? new Response(withContentSignal(await found.text()), found) : found;
   const body = missing ? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }) : file;
   const response = new Response(body.body, unrouted ? { status: 404, headers: body.headers } : body);
-  for (const [name, value] of Object.entries(securityHeaders(ui.loopbackAgent, ui.loopbackBridge, ui.publicOrigin))) response.headers.set(name, value);
+  for (const [name, value] of Object.entries(securityHeaders(ui.loopbackAgent, ui.loopbackBridge, ui.publicOrigin, ui.tenantDomain, ui.wtEdges))) response.headers.set(name, value);
   if (!missing) {
     response.headers.set("cache-control", rule.cache);
     if (rule.type) response.headers.set("content-type", rule.type);

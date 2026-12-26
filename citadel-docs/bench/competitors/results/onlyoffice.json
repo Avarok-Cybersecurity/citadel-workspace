@@ -1,0 +1,72 @@
+{
+  "tool": "ONLYOFFICE Docs",
+  "version": "10.0.0 (onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3)",
+  "results": {
+    "docx_open/100p": {
+      "status": "measured",
+      "median_ns": 2882899902,
+      "p95_ns": 2974099854,
+      "min_ns": 2767500000,
+      "iterations": 5
+    },
+    "docx_open/500p": {
+      "status": "measured",
+      "median_ns": 11810000000,
+      "p95_ns": 12586099854,
+      "min_ns": 11780099854,
+      "iterations": 3
+    },
+    "docx_to_pdf/100p": {
+      "status": "measured",
+      "median_ns": 773550572,
+      "p95_ns": 789028382,
+      "min_ns": 763918874,
+      "iterations": 5
+    },
+    "docx_to_pdf/500p": {
+      "status": "measured",
+      "median_ns": 3458588849,
+      "p95_ns": 3690226712,
+      "min_ns": 3367321765,
+      "iterations": 3
+    },
+    "layout_keystroke/100p": {
+      "status": "measured",
+      "median_ns": 31000000,
+      "p95_ns": 42300000,
+      "min_ns": 16600000,
+      "iterations": 200
+    },
+    "layout_keystroke/500p": {
+      "status": "measured",
+      "median_ns": 30300000,
+      "p95_ns": 39100000,
+      "min_ns": 16400000,
+      "iterations": 200
+    },
+    "memory/500p": {
+      "status": "not measured",
+      "reason": "the document frame (http://localhost:8080) is not cross-origin isolated (crossOriginIsolated is false), so performance.measureUserAgentSpecificMemory() is unavailable; no estimate"
+    },
+    "scroll/500p": {
+      "status": "measured",
+      "median_ns": 16700000,
+      "p95_ns": 16700000,
+      "min_ns": 16500000,
+      "iterations": 2016
+    },
+    "scroll_long_frames/500p": {
+      "status": "measured frames",
+      "over": 96,
+      "of": 2016
+    }
+  },
+  "provenance": {
+    "kind": "recorded",
+    "runner": "GitHub ubuntu-latest, Ubuntu 24.04.5 LTS, AMD EPYC 9V45 96-Core Processor, 4 vCPU",
+    "browser": "Chromium 153.0.8010.12 (Playwright 1.63.0), headed under Xvfb",
+    "commit": "b383f77d7a1798a3bea462b954350ac12f14da43",
+    "date": "2026-10-19",
+    "run_url": "https://github.com/Avarok-Cybersecurity/citadel-docs/actions/runs/39211467436"
+  }
+}

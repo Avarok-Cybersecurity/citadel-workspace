@@ -27,12 +27,12 @@ import { ROLE_TABLE } from './scenarios-permissions.jsx';
 import { workspaceState } from './workspace-state';
 
 const STANDINGS = {
-  owner: { signedIn: true, isAdmin: true, canEditWorkspace: true, offersBilling: true },
-  admin: { signedIn: true, isAdmin: true, canEditWorkspace: false, offersBilling: false },
-  member: { signedIn: true, isAdmin: false, canEditWorkspace: false, offersBilling: false },
+  owner: { signedIn: true, isAdmin: true, adminAnswered: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true },
+  admin: { signedIn: true, isAdmin: true, adminAnswered: true, canEditWorkspace: false, managesNetwork: false, offersBilling: false },
+  member: { signedIn: true, isAdmin: false, adminAnswered: true, canEditWorkspace: false, managesNetwork: false, offersBilling: false },
 };
 /** What the server grants each of them on the workspace: the workspace menu's admin rows ask this. */
-const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace'], admin: ['ManageRoles'], member: [] };
+const GRANTS = { owner: ['ManageRoles', 'EditWorkspaceConfig', 'UpdateWorkspace', 'ManageNetwork'], admin: ['ManageRoles'], member: [] };
 const config = (type, label, plural, icon) => ({ type_name: type, icon, label, plural_label: plural, name_placeholder: '', description_placeholder: '' });
 const SCHEMA = { id: 'default', name: 'Default Schema', max_depth: null, rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
 const listed = (node, members) => ({ ...node, members });
@@ -77,7 +77,7 @@ export function SettingsWorld({ as, route, children }) {
   const state = workspaceState({
     nodes: SETTINGS_NODES, members: Object.fromEntries(SETTINGS_PEOPLE.map((p) => [p.id, p])),
     currentUser: { id: me.id, username: me.username, name: me.displayName, roleId: me.roleId, email: `${me.username}@tidewater.example`, title: me.title },
-    workspace: { id: 'w', name: 'Tidewater Labs', description: 'Tools for coastal research teams.', metadata: new Uint8Array() }, treeSchema: SCHEMA,
+    workspace: { id: 'w', name: 'Tidewater Labs', description: 'Tools for coastal research teams.', metadata: new Uint8Array(), acceptedDomains: [] }, treeSchema: SCHEMA,
   });
   return (
     <MemoryRouter initialEntries={[route]}>

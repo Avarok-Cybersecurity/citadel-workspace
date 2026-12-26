@@ -89,7 +89,8 @@ fn each_invalid_kind_is_refused_naming_the_entry() {
         (entry(DOMAIN, &fp, DOMAIN), "names no port"),
         (entry(DOMAIN, &fp, "Localhost:18790"), "canonical form"),
         (entry(DOMAIN, &fp, " 127.0.0.1:18790"), "canonical form"),
-        (entry(DOMAIN, &fp, "acme.work.avarok.net"), "canonical form"),
+        // A bare hosted-workspace host names no transport, so it is never a dial form.
+        (entry(DOMAIN, &fp, "acme.work.avarok.net"), "names no port"),
         (entry(DOMAIN, &fp, "127.0.0.1:0"), "not a port"),
         (entry(DOMAIN, &fp, "wss://"), "dial address"),
         (

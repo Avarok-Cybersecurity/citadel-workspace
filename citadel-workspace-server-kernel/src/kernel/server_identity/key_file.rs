@@ -70,7 +70,7 @@ pub fn native_identity(
         };
     let seed = read_seed_file::<SEED_LEN>(&SERVER_KEY_SEED, &key_path)?;
     let canonical = plan.canonical.clone();
-    let identity = ServerIdentity::new(plan, citadel_identity::ServerKey::from_seed(&seed));
+    let identity = ServerIdentity::new(plan, &seed);
     if let Some(path) = document_path {
         replace_file(&path, &identity.well_known_document(now_s)?)?;
         log::info!(target: "citadel", "Identity: {} (well_known), document written to {}", canonical, path.display());

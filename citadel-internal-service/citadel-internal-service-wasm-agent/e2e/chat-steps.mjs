@@ -1,10 +1,10 @@
 // Chat messages as the UI sends and reads them, through the agent's own conversation store.
-import { act, DIRECT_PATH, openAgent, openE2ePage, step, stunServers } from './drive.mjs';
+import { act, DIRECT_PATH, TENANT_HOST_SUFFIX, openAgent, openE2ePage, step, stunServers } from './drive.mjs';
 
 /** The in-page agent's settings on `backend`, against the local STUN stub; the lease in ms. */
 export const inPage = (backend, leaseTtlMs) => ({ stun_servers: stunServers(), backend,
     server_certificate: 'self_signed_accepted', store_lock_wait_ms: 3_000, role: { kind: 'active', lease_ttl_ms: leaseTtlMs },
-    webrtc: 'none', direct_path: DIRECT_PATH });
+    webrtc: 'none', direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX });
 
 /**
  * The other side of a chat: an in-page agent in a page of its own, or, where `BOB_AGENT` names the

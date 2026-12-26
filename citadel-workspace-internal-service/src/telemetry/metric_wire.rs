@@ -2,16 +2,28 @@
 //! `telemetry_metric`), field for field.
 
 use citadel_internal_service::telemetry::{
-    PathReport as AgentPathReport, TelemetryMetric as AgentMetric,
+    PathReport as AgentPathReport, TelemetryMetric as AgentMetric, VolunteerRelayOutcome,
 };
 use citadel_sdk::prelude::{IpTranslationClass, NatClass, P2pPath, PortTranslationClass};
 use citadel_workspace_types::telemetry_metric::{
     NatClassReport, NatTranslation, PathReport, PathStageReport, PathTaken, TelemetryMetric,
+    VolunteerRelayReport,
 };
 
 pub(super) fn wire_metric(metric: AgentMetric) -> TelemetryMetric {
     match metric {
         AgentMetric::PathReport(report) => TelemetryMetric::PathReport(wire_path_report(report)),
+        AgentMetric::VolunteerRelay(report) => {
+            TelemetryMetric::VolunteerRelay(match report.outcome {
+                VolunteerRelayOutcome::Ready { forwarder } => {
+                    VolunteerRelayReport::Ready { forwarder }
+                }
+                VolunteerRelayOutcome::Failed => VolunteerRelayReport::Failed,
+                VolunteerRelayOutcome::NotStarted { reason } => {
+                    VolunteerRelayReport::NotStarted { reason }
+                }
+            })
+        }
     }
 }
 
@@ -23,6 +35,7 @@ fn wire_path_report(report: AgentPathReport) -> PathReport {
             P2pPath::Direct => PathTaken::Direct,
             P2pPath::Turn => PathTaken::Turn,
             P2pPath::ServerRelay => PathTaken::ServerRelay,
+            P2pPath::PeerRelay => PathTaken::PeerRelay,
         },
         relayed_both: report.relayed_both,
         time_to_connect_ms: report.time_to_connect_ms,
@@ -90,7 +103,9 @@ mod tests {
                 PortTranslationClass::DeltaConstantOffset,
             ),
         });
-        let TelemetryMetric::PathReport(wire) = wire_metric(agent);
+        let TelemetryMetric::PathReport(wire) = wire_metric(agent) else {
+            panic!("a path report crossed as another metric");
+        };
         assert_eq!(wire.attempt, 3);
         assert_eq!(wire.plan, "DirectThenTurn");
         assert_eq!(wire.path, PathTaken::Turn);
@@ -112,5 +127,29 @@ mod tests {
             NatTranslation::DeltaConstantOffset
         );
         assert!(wire.peer_nat.ipv6_enabled);
+    }
+
+    /// The target is the entry's peer, so only the outcome crosses in the metric.
+    #[test]
+    fn a_volunteer_attempt_crosses_outcome_for_outcome() {
+        use citadel_internal_service::telemetry::VolunteerRelayReport as Agent;
+        let cross =
+            |outcome| wire_metric(AgentMetric::VolunteerRelay(Agent { target: 5, outcome }));
+        assert_eq!(
+            cross(VolunteerRelayOutcome::Ready { forwarder: 7 }),
+            TelemetryMetric::VolunteerRelay(VolunteerRelayReport::Ready { forwarder: 7 })
+        );
+        assert_eq!(
+            cross(VolunteerRelayOutcome::Failed),
+            TelemetryMetric::VolunteerRelay(VolunteerRelayReport::Failed)
+        );
+        assert_eq!(
+            cross(VolunteerRelayOutcome::NotStarted {
+                reason: "Limited".into()
+            }),
+            TelemetryMetric::VolunteerRelay(VolunteerRelayReport::NotStarted {
+                reason: "Limited".into()
+            })
+        );
     }
 }

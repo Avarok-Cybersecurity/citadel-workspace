@@ -1,7 +1,7 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { agentPlatformCandidates, installerFamily, type AgentPlatform, type InstallerFamily } from '@/lib/agent-download';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
-import { useTypesStep } from '@/components/agent-update/TypesStepBanner';
+import { useTypesStep } from '@/components/agent-update/use-types-step';
 import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { agentFacts, type AgentFacts } from '@/lib/agent-update/agent-facts';
@@ -14,6 +14,8 @@ import { agentSeen, type AgentSeen } from '@/lib/connection-states/agent-seen';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { agentOutdated, type AgentOutdated } from '@/lib/connection-states/outdated';
 import type { ProblemSignals } from '@/lib/connection-states/connection-states';
+import { browserKex, type BrowserKex } from '@/lib/connection-states/browser-kex';
+import { probeBrowserKex } from '@/lib/connection-states/browser-kex-device';
 
 /** Whether the failure the dialog opened on is the server's protocol-version refusal, in either form it arrives. */
 function isVersionRefusal(message: string | null): boolean {
@@ -43,6 +45,8 @@ export function useProblemSignals({ navigatorRef, failure, onLoopbackGranted }: 
   const released: string | null = useSyncExternalStore(releasedAgent.subscribe, releasedAgent.get);
   const settings: UpdaterSettings | null = useSyncExternalStore(updaterSettings.subscribe, updaterSettings.get);
   const offer: AgentUpdate | null = useSyncExternalStore(agentUpdate.subscribe, agentUpdate.get);
+  const kex: BrowserKex = useSyncExternalStore(browserKex.subscribe, browserKex.get);
+  useEffect((): void => { void probeBrowserKex(); }, []);
 
   const installed: string | null = facts.version ?? (settings !== null && settings.current !== '' ? settings.current : null);
   const banner: AgentBanner | null = bannerFor({ released, current: installed, offer, family: installer });
@@ -56,5 +60,5 @@ export function useProblemSignals({ navigatorRef, failure, onLoopbackGranted }: 
     downloadUrl: banner?.downloadUrl ?? (released === null ? '' : downloadFor(released, offer, installer)),
   });
 
-  return { signals: { transport, loopback, seen, installer, outdated, recovery, failure }, candidates };
+  return { signals: { transport, loopback, seen, installer, outdated, recovery, failure, browserKex: kex }, candidates };
 }

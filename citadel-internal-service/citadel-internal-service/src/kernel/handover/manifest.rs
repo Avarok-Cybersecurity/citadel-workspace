@@ -53,6 +53,18 @@ impl Manifest {
         me: LeaseHolder,
         stored: BTreeMap<AccountRecordKey, Vec<u8>>,
     ) -> Result<Vec<AccountRecord>, TwoWriters> {
+        self.stamp_for_export(me, stored, &|_key| false)
+    }
+
+    /// `stamp`, except that a kept session `lost` says a restart took (held in memory, never ended
+    /// in this process) keeps its stamp and is left out: the other agent's copy is the only one,
+    /// and it is what gives the session back. Mirrors `note_own_changes` on the import side.
+    pub(crate) fn stamp_for_export(
+        &mut self,
+        me: LeaseHolder,
+        stored: BTreeMap<AccountRecordKey, Vec<u8>>,
+        lost: &dyn Fn(AccountRecordKey) -> bool,
+    ) -> Result<Vec<AccountRecord>, TwoWriters> {
         let mut stamps = self.stamps();
         let writing = writing_generation(self.lease, me);
         let mut next_seq = writing.map_or(0, |lease| {
@@ -71,6 +83,7 @@ impl Manifest {
             let now = digest(bytes.map(Vec::as_slice));
             let generation = match stamps.get(&key) {
                 Some(stamp) if stamp.digest == now => stamp.generation,
+                Some(stamp) if bytes.is_none() && stamp.digest.is_some() && lost(key) => continue,
                 _ => {
                     let lease = writing.ok_or(TwoWriters(key))?;
                     let generation = RecordGeneration {
@@ -119,6 +132,17 @@ impl Manifest {
                         && !stored.contains_key(&record.key)
                 }
                 Some(stamp) => record.generation > stamp.generation,
+            })
+            .collect()
+    }
+
+    /// The incoming records older than what this agent has stamped: superseded, never written.
+    pub(crate) fn superseded<'a>(&self, incoming: &'a [AccountRecord]) -> Vec<&'a AccountRecord> {
+        let stamps = self.stamps();
+        incoming
+            .iter()
+            .filter(|record| {
+                (stamps.get(&record.key)).is_some_and(|stamp| record.generation < stamp.generation)
             })
             .collect()
     }

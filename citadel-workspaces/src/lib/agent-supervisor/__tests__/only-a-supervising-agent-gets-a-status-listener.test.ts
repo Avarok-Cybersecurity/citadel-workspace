@@ -50,7 +50,8 @@ describe('the status listener', () => {
     const once: number = eventEmitter.listenerCount('websocket-message');
     await agent.greet('supervising');
     await vi.dynamicImportSettled();
-    expect(once).toBe(before + 1);
+    // The supervisor's status and the removed-contacts notice each listen once (wire-up.ts).
+    expect(once).toBe(before + 2);
     expect(eventEmitter.listenerCount('websocket-message')).toBe(once);
   });
 });

@@ -40,6 +40,26 @@ const CONTRACT_SIGN_IN = JSON.stringify({
   kat: JSON.parse(c0("sign-in-kat.json")),
   identityB: JSON.parse(c0("identity-kat.json")).identities.B.pk_b64url,
 });
+// [env.staging], read the same way, for test/staging-config.test.mjs and test/staging-worker.test.mjs.
+const staging = unstable_readConfig({ config: "./wrangler.toml", env: "staging" });
+const STAGING_CONFIG = JSON.stringify({
+  name: staging.name,
+  vars: staging.vars,
+  routes: staging.routes,
+  assets: staging.assets,
+  d1_databases: staging.d1_databases,
+  durable_objects: staging.durable_objects,
+  triggers: staging.triggers,
+  migrations: staging.migrations,
+});
+// The top level's own bindings, to hold staging's to the same shape.
+const PRODUCTION_BINDINGS = JSON.stringify({
+  name: production.name,
+  d1_databases: production.d1_databases,
+  durable_objects: production.durable_objects,
+  triggers: production.triggers,
+  migrations: production.migrations,
+});
 
 export default defineConfig({
   plugins: [
@@ -56,6 +76,8 @@ export default defineConfig({
           // document's issued_at, so the control host reproduces valid-issuer-only.json; never production's.
           CONTROL_SERVER_KEY_SEED: JSON.parse(c0("sign-in-kat.json")).issuer.key.seed_hex,
           CONTROL_SERVER_KEY_ISSUED_AT: String(JSON.parse(c0("fixtures/well-known-citadel/valid-issuer-only.json")).issued_at),
+          PRODUCTION_BINDINGS,
+          STAGING_CONFIG,
           // Test-only values. The Turnstile secret is Cloudflare's always-pass testing secret; the
           // tests answer siteverify themselves at the fetch boundary, so it never leaves the process.
           TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
@@ -75,6 +97,10 @@ export default defineConfig({
           WEB_PUSH_VAPID_KEY: JSON.stringify({ kty: "EC", crv: "P-256", d: "ZlFVksqPN1CvsC2XNx-W6fiJqfMXrJg5CDl-KINyBto", x: "hVjqoD_drVAScXX19iJoBKJFK1wYQnuAUccEJ_9bG7w", y: "lQVB-RhNPS2LE5t2ePqQ89qCR1aPQLhtE30O_o8jWgg" }),
           // The test support key's public half (test/support.test.mjs): its signed fixtures verify.
           CITADEL_SUPPORT_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/support-requests.json", "utf8")).public_key,
+          // The test operator key's public half (test/operator.test.mjs): its signed fixtures verify.
+          CITADEL_OPERATOR_MLDSA_PUBLIC_KEY: JSON.parse(readFileSync("./test/fixtures/operator-requests.json", "utf8")).public_key,
+          // Members are told a relay's WebTransport edge here (test/wt-routes.test.mjs); off in production until rolled out.
+          WT_ROUTES: "on",
           TENANT_PATH_ROUTING: "on",
           TENANT_DIAGNOSTICS: "on",
         },

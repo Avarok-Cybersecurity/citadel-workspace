@@ -29,12 +29,30 @@ import { formatConsoleLine } from './console-line.js';
  * writing its own.
  */
 export function forwardConsole(page: Page, label: string): void {
+    const agentLines: boolean = process.env.PW_FORWARD_AGENT_CONSOLE === '1';
     page.on('console', (msg): void => {
         const type: string = msg.type();
-        if (type !== 'error' && type !== 'warning') return;
+        if (type !== 'error' && type !== 'warning') {
+            if (agentLines && isAgentDeliveryLine(msg.text())) {
+                console.log(`  [${label.toUpperCase()}:agent] ${formatConsoleLine(msg.text())}`);
+            }
+            return;
+        }
         console.log(`  [${label.toUpperCase()}:console.${type}] ${formatConsoleLine(msg.text())}`);
     });
     page.on('pageerror', (err: Error): void => {
         console.log(`  [${label.toUpperCase()}:pageerror] ${err.message}`);
     });
+}
+
+/**
+ * CI only (PW_FORWARD_AGENT_CONSOLE, set by the Playwright legs): the in-page agent's own record
+ * of what it delivered, held and rekeyed. Its tracing reaches the console as `log` lines at every
+ * level, its warnings and errors included, which the filter above drops. These kinds say which
+ * side holds which message when two agents stop acknowledging each other, and which stage a peer
+ * connect stopped at (`[peer-connect]`); nothing else of the agent's chatter is forwarded.
+ */
+function isAgentDeliveryLine(text: string): boolean {
+    if (text.includes('[ILM-OUTBOUND]')) return false;
+    return /^\S{0,12}\s*(WARN|ERROR)\b|\[ILM-|\[CBD-RKT-VERSION\]|\[CBD-CNRV-ALICE|rekey message timeout|STALE-RECOVERY|\[WebRTC\]|\[peer-connect\]|Transfer/.test(text);
 }

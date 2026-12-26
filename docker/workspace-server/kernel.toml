@@ -206,6 +206,36 @@ total_items = 100000
 total_bytes = 268435456
 
 # =============================================================================
+# Ended pairs
+# =============================================================================
+# Which contacts each account lost, who removed them and when (two account ids and a
+# time; no names), so a device can say why a contact went away. Every key is required
+# and none may be 0: the server refuses to start without this section.
+[ended_pairs]
+# How long a record is kept after the pair ended (30 days).
+retention_ms = 2592000000
+# The most records one account keeps; the oldest go first.
+max_per_account = 256
+
+# =============================================================================
+# Wake notices
+# =============================================================================
+# Required: the server refuses to start without this section; every key above 0.
+#
+# link_ttl_seconds: the link a wake notice carries opens its item for its one
+#   recipient, on any of their devices, for this long, then is purged. At most
+#   30 days.
+# per_pair_burst / per_pair_refill_seconds: one member may send another this
+#   many notices at once, then one more each interval.
+# per_sender_per_hour: the most notices one member may send in an hour, to
+#   everyone together.
+[wake]
+link_ttl_seconds = 86400
+per_pair_burst = 3
+per_pair_refill_seconds = 60
+per_sender_per_hour = 30
+
+# =============================================================================
 # Documents (collaborative editing relay)
 # =============================================================================
 # Every key is required: the server refuses to start without this section.

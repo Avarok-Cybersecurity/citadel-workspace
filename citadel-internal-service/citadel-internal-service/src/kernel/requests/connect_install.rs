@@ -66,6 +66,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let remote = this.remote();
     let request_id = credentials.connect_request_id;
     let cid = conn_success.cid;
+    let resumes_under = conn_success.server_id;
     let (sink, stream, handle) = match pq_sign_in::open(conn_success) {
         Ok(opened) => opened,
         Err(err) => {
@@ -180,6 +181,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         revfs_key,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
+    connection_struct.resumes_under = resumes_under;
     {
         let mut map = this.server_connection_map.write();
         map.insert(cid, connection_struct);
@@ -187,7 +189,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         // lock, as the give-up records it (reconnect/report.rs).
         this.signed_out.clear(cid);
     }
-
+    crate::kernel::volunteer::apply::on_sign_in(this, cid);
     let response =
         InternalServiceResponse::ConnectSuccess(citadel_internal_service_types::ConnectSuccess {
             cid,
@@ -233,6 +235,21 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         telemetry.telemetry_session_started(cid).await;
     }));
 
+    // Stable first: the session is up over its WebSocket; only now is WebTransport measured,
+    // and, when upgrading, moved onto.
+    if let Some(standby) = this.web_transport.clone() {
+        let link = std::sync::Arc::new(crate::kernel::server_link::ServerLinks::new(
+            this.server_connection_map.clone(),
+        ));
+        let carrier = crate::kernel::web_transport::carrier::KernelCarrier { this: this.clone() };
+        drop(crate::rt::spawn(standby.run(
+            cid,
+            link,
+            std::sync::Arc::new(carrier),
+        )));
+    }
+
+    this.keep_citadel_relays(cid);
     this.keep_session(cid);
     Installed::Recorded(response)
 }

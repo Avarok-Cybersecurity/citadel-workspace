@@ -21,10 +21,14 @@ import type { MailboxPosition } from "./MailboxPosition";
 import type { MediaDelivery } from "./MediaDelivery";
 import type { MessagePatch } from "./MessagePatch";
 import type { MessageType } from "./MessageType";
+import type { OperatorStatsAction } from "./OperatorStatsAction";
+import type { PathCategory } from "./PathCategory";
 import type { PeerTurnConfig } from "./PeerTurnConfig";
 import type { ReceivedFileActionKind } from "./ReceivedFileActionKind";
 import type { SignInManagementOp } from "./SignInManagementOp";
 import type { StepUp } from "./StepUp";
+import type { TrafficClassReport } from "./TrafficClassReport";
+import type { VolunteerSettings } from "./VolunteerSettings";
 
 export type InternalServiceRequest = { "Connect": { request_id: string, username: string, 
 /**
@@ -125,7 +129,24 @@ resume_lifetime_s?: number | null, } } | { "ConnectIdentity": { request_id: stri
 /**
  * As `Connect::resume_lifetime_s`, for the sign-in this request ends in.
  */
-resume_lifetime_s?: number | null, } } | { "Message": { request_id: string, message: Uint8Array, cid: bigint, peer_cid: bigint | null, security_level: SecurityLevel, } } | { "Disconnect": { request_id: string, cid: bigint, } } | { "MediaOpen": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
+resume_lifetime_s?: number | null, } } | { "Message": { request_id: string, message: Uint8Array, cid: bigint, peer_cid: bigint | null, security_level: SecurityLevel, } } | { "Disconnect": { request_id: string, cid: bigint, } } | { "MediaOpen": { request_id: string, cid: bigint, peer_cid: bigint, 
+/**
+ * The window's current TURN relay servers. A relay's credentials outlive a connection's
+ * key exchange by an hour at most, so a call long after it would otherwise look for a
+ * path with none; these replace them for the path attempts the call waits on.
+ */
+turn?: PeerTurnConfig | null, 
+/**
+ * Take the session from another window of this session that holds it. Sent by the
+ * window in which the person placed or answered the call; without it, an open that
+ * finds the session held by another window still attached is refused
+ * (`MediaRefusal::OwnedByAnotherWindow`).
+ */
+take_over: boolean, 
+/**
+ * The call this session is for, as the windows name it. Logged, never interpreted.
+ */
+call_id?: string | null, } } | { "MediaSend": { request_id: string, cid: bigint, peer_cid: bigint, 
 /**
  * Which stream within the call: audio, main video, or thumbnail video.
  */
@@ -209,7 +230,7 @@ max_msgs_per_s: number, } } | { "GroupLeave": { cid: bigint, group_key: MessageG
  * The card for a link in `content`, from this account's own `FetchLinkPreview`. One
  * outside `LinkPreview::is_within_limits` is left out, and the message still goes.
  */
-link_preview?: LinkPreview | null, security_level: SecurityLevel, } } | { "ConversationResend": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationEdit": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, contents: string, } } | { "ConversationDelete": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationReact": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, emoji: string, active: boolean, } } | { "ConversationMarkRead": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationRecord": { request_id: string, cid: bigint, peer_cid: bigint, message: ConversationMessage, } } | { "ConversationPatch": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, patch: MessagePatch, } } | { "ConversationClear": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationList": { request_id: string, cid: bigint, } } | { "ConversationPage": { request_id: string, cid: bigint, peer_cid: bigint, page: number | null, } } | { "SetAccountPreferences": { request_id: string, cid: bigint, preferences: AccountPreferences, } } | { "GetAccountPreferences": { request_id: string, cid: bigint, } } | { "NoticeSubscribe": { request_id: string, token: string, } } | { "NoticeSetMuted": { request_id: string, token: string, cid: bigint, muted: boolean, } } | { "UpdateGetStatus": { request_id: string, } } | { "UpdateCheckNow": { request_id: string, } } | { "UpdateApply": { request_id: string, } } | { "UpdateSetSettings": { request_id: string, auto_install: boolean, } } | { "AppsGetAgentSettings": { request_id: string, cid: bigint, } } | { "AppsSetAgentSettings": { request_id: string, cid: bigint, private_network: boolean, } } | { "AppNoticePost": { request_id: string, cid: bigint, notice: AppNotice, } } | { "AppRemindersSync": { request_id: string, cid: bigint, app_id: string, reminders: Array<AppNotice>, } } | { "UpdateInstallResult": { request_id: string, token: string, version: string, error: string | null, } } | { "SendReliable": { request_id: string, cid: bigint, peer_cid: bigint, message: Uint8Array, security_level: SecurityLevel, 
+link_preview?: LinkPreview | null, security_level: SecurityLevel, } } | { "ConversationResend": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationEdit": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, contents: string, } } | { "ConversationDelete": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, } } | { "ConversationReact": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, emoji: string, active: boolean, } } | { "ConversationMarkRead": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationRecord": { request_id: string, cid: bigint, peer_cid: bigint, message: ConversationMessage, } } | { "ConversationPatch": { request_id: string, cid: bigint, peer_cid: bigint, message_id: string, patch: MessagePatch, } } | { "ConversationClear": { request_id: string, cid: bigint, peer_cid: bigint, } } | { "ConversationList": { request_id: string, cid: bigint, } } | { "ConversationPage": { request_id: string, cid: bigint, peer_cid: bigint, page: number | null, } } | { "SetAccountPreferences": { request_id: string, cid: bigint, preferences: AccountPreferences, } } | { "GetAccountPreferences": { request_id: string, cid: bigint, } } | { "NoticeSubscribe": { request_id: string, token: string, } } | { "NoticeSetMuted": { request_id: string, token: string, cid: bigint, muted: boolean, } } | { "NoticeNetworkUsage": { request_id: string, token: string, } } | { "NoticeSetVolunteering": { request_id: string, token: string, enabled: boolean, } } | { "UpdateGetStatus": { request_id: string, } } | { "UpdateCheckNow": { request_id: string, } } | { "UpdateApply": { request_id: string, } } | { "UpdateSetSettings": { request_id: string, auto_install: boolean, } } | { "AppsGetAgentSettings": { request_id: string, cid: bigint, } } | { "AppsSetAgentSettings": { request_id: string, cid: bigint, private_network: boolean, } } | { "GetVolunteerSettings": { request_id: string, cid: bigint, } } | { "SetVolunteerSettings": { request_id: string, cid: bigint, settings: VolunteerSettings, } } | { "AppNoticePost": { request_id: string, cid: bigint, notice: AppNotice, } } | { "AppRemindersSync": { request_id: string, cid: bigint, app_id: string, reminders: Array<AppNotice>, } } | { "UpdateInstallResult": { request_id: string, token: string, version: string, error: string | null, } } | { "SendReliable": { request_id: string, cid: bigint, peer_cid: bigint, message: Uint8Array, security_level: SecurityLevel, 
 /**
  * "json", "text", "yjs-update", "opaque", "cbor-command", or none.
  */
@@ -217,7 +238,7 @@ compression_hint: string | null, } } | { "SecurityKeyAnswer": { request_id: stri
 /**
  * The 32-byte WebAuthn PRF output. Handed to the SDK and wiped; never logged.
  */
-prf_output: Uint8Array, } } | { "SecurityKeyDecline": { request_id: string, challenge_id: string, reason: string, } } | { "SignInManagement": { request_id: string, cid: bigint, op: SignInManagementOp, step_up: StepUp, } } | { "BrowserConsole": { request_id: string, cid: bigint, entries: Array<BrowserConsoleEntry>, } } | { "FetchLinkPreview": { request_id: string, cid: bigint, url: string, } } | { "AppFetch": { request_id: string, cid: bigint, app_id: string, install_id: string, grant: AppNetGrant, request: AppHttpRequest, stream: boolean, } } | { "AppFetchCredit": { request_id: string, cid: bigint, fetch_id: string, n: number, } } | { "AppFetchCancel": { request_id: string, cid: bigint, fetch_id: string, } } | { "GetAppNetUsage": { request_id: string, cid: bigint, install_id: string, } } | { "AppKv": { request_id: string, cid: bigint, namespace: AppKvNamespace, op: AppKvOp, } } | { "IhttpSend": { request_id: string, cid: bigint, peer_cid: bigint, frame: Uint8Array, } } | { "AppSessionOpen": { request_id: string, cid: bigint, app_id: string, install_id: string, acting_username: string, server: string, } } | { "AppSessionSend": { request_id: string, cid: bigint, install_id: string, session: number, body: Uint8Array, } } | { "AppSessionClose": { request_id: string, cid: bigint, install_id: string, session: number, } } | { "Batched": { request_id: string, 
+prf_output: Uint8Array, } } | { "SecurityKeyDecline": { request_id: string, challenge_id: string, reason: string, } } | { "SignInManagement": { request_id: string, cid: bigint, op: SignInManagementOp, step_up: StepUp, } } | { "BrowserConsole": { request_id: string, cid: bigint, entries: Array<BrowserConsoleEntry>, } } | { "FetchLinkPreview": { request_id: string, cid: bigint, url: string, } } | { "TestTurnServer": { request_id: string, cid: bigint, server_id: string, } } | { "OperatorStats": { request_id: string, action: OperatorStatsAction, } } | { "AppFetch": { request_id: string, cid: bigint, app_id: string, install_id: string, grant: AppNetGrant, request: AppHttpRequest, stream: boolean, } } | { "AppFetchCredit": { request_id: string, cid: bigint, fetch_id: string, n: number, } } | { "AppFetchCancel": { request_id: string, cid: bigint, fetch_id: string, } } | { "GetAppNetUsage": { request_id: string, cid: bigint, install_id: string, } } | { "AppKv": { request_id: string, cid: bigint, namespace: AppKvNamespace, op: AppKvOp, } } | { "IhttpSend": { request_id: string, cid: bigint, peer_cid: bigint, frame: Uint8Array, } } | { "AppSessionOpen": { request_id: string, cid: bigint, app_id: string, install_id: string, acting_username: string, server: string, } } | { "AppSessionSend": { request_id: string, cid: bigint, install_id: string, session: number, body: Uint8Array, } } | { "AppSessionClose": { request_id: string, cid: bigint, install_id: string, session: number, } } | { "Batched": { request_id: string, 
 /**
  * The list of commands to execute in parallel
  */
@@ -265,4 +286,4 @@ renew_lease_for_ms: bigint | null,
  * Include the window's values (`AccountRecordKey::PageValues`). Asked by a page whose
  * importer reads them; absent from an older page, which then never receives the kind.
  */
-with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } };
+with_page_values: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } } | { "GetNetworkTopology": { request_id: string, cid: bigint, } } | { "PinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, path: PathCategory, } } | { "UnpinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, } };

@@ -9,7 +9,9 @@ import { LookManager } from '@/components/theme/manager/LookManager';
 import { WorkspaceLookControls } from '@/components/theme/manager/WorkspaceLookControls';
 import { useEffect, useState } from 'react';
 import { IncomingCallCard } from '@/components/call/IncomingCallCard';
-import { CallStage } from '@/components/call/CallStage';
+import { CallHeaderStrip } from '@/components/call/CallHeaderStrip';
+import { CallDock } from '@/components/call/CallDock';
+import { CallContext } from '@/lib/call/call-context';
 import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
@@ -47,7 +49,7 @@ function RingingCall() {
 const STATE = workspaceState({
   members: { me: { id: 'me', username: 'me', displayName: 'Me', isOnline: true, banned: false, createdAt: 0, updatedAt: 0 } },
   currentUser: { id: 'me', username: 'me', name: 'Me' },
-  workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array() },
+  workspace: { id: 'w', name: 'Stealth Inference Research', metadata: new Uint8Array(), acceptedDomains: [] },
 });
 const ROSTER = { members: [], isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING };
 
@@ -95,7 +97,7 @@ const ADA = { cid: 2n, username: 'ada', status: 'active', media: VIDEO, speaking
 const GRACE = { cid: 3n, username: 'grace', status: 'active', media: { audio: false, video: true, screen: false }, speaking: false };
 /** @type {import('@/lib/call/call-state').CallState} */
 const CALL = {
-  callId: 'c1', status: 'active', home: { kind: 'direct' }, outgoing: true, caller: null, selfMedia: VIDEO, selfSpeaking: false, reason: null,
+  callId: 'c1', status: 'active', home: { kind: 'group', roomId: 'engine-room' }, outgoing: true, caller: null, selfMedia: VIDEO, selfSpeaking: false, reason: null,
   participants: new Map([[2n, ADA], [3n, GRACE]]),
 };
 /** @type {Map<bigint, import('@/components/call/ParticipantTile').ConnectionQuality>} */
@@ -116,6 +118,26 @@ const noStreamsYet = () => null;
  */
 /** grace's video paused for her link: her tile says so where the picture was. @type {import('@/lib/call/call-state').CallState} */
 const PAUSED_CALL = { ...CALL, participants: new Map([[2n, ADA], [3n, { ...GRACE, media: { ...GRACE.media, pausedForLink: true } }]]) };
+
+const ASYNC_NOTHING = async () => {};
+
+/**
+ * The call as the app draws it: its header (the one control surface) and, below, the media stage.
+ * @param {{ live: import('@/lib/call/call-state').CallState, streams: CallStreams, sharing: boolean }} props
+ */
+function CallSurface({ live, streams, sharing }) {
+  /** @type {import('@/lib/call/call-context').CallContextValue} */
+  const value = { call: live, localStream: streams.local, remoteStreams: streams.remote, remoteAudioStreams: new Map(),
+    remoteScreenStreams: sharing ? new Map([[2n, streams.screen]]) : new Map(), screenStream: null, qualities: QUALITIES, captureFailure: null,
+    capability: { supported: true }, startCall: ASYNC_NOTHING, accept: ASYNC_NOTHING, decline: ASYNC_NOTHING, leave: ASYNC_NOTHING,
+    toggleMic: ASYNC_NOTHING, toggleCamera: ASYNC_NOTHING, toggleScreenShare: ASYNC_NOTHING, annotate: NOTHING, videoQuality: 'auto', setVideoQuality: NOTHING, health: () => null };
+  return (
+    <CallContext.Provider value={value}>
+      <CallHeaderStrip call={live} title="Engine room" path={null} />
+      <CallDock call={live} />
+    </CallContext.Provider>
+  );
+}
 
 /** @param {{ sharing: boolean, pausedForLink?: boolean, children?: import('react').ReactNode }} props */
 export function CallInProgress({ sharing, pausedForLink = false, children = null }) {
@@ -140,9 +162,7 @@ export function CallInProgress({ sharing, pausedForLink = false, children = null
     // squeezing the conversation into what is left would clip it, which is this scenario's doing, not the app's.
     <div className="bg-background" data-testid="call-scenario">
       {streams !== null && (
-        <CallStage call={sharing ? SHARED_CALL : pausedForLink ? PAUSED_CALL : CALL} selfUsername="me" localStream={streams.local} remoteStreams={streams.remote} qualities={QUALITIES}
-          remoteScreenStreams={sharing ? new Map([[2n, streams.screen]]) : undefined}
-          onToggleMic={NOTHING} onToggleCamera={NOTHING} onToggleScreenShare={NOTHING} onLeave={NOTHING} />
+        <CallSurface live={sharing ? SHARED_CALL : pausedForLink ? PAUSED_CALL : CALL} streams={streams} sharing={sharing} />
       )}
       {streams !== null && children}
       <div style={{ height: '100vh' }}><NodeChatPane /></div>

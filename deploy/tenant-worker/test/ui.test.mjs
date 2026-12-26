@@ -5,20 +5,23 @@
  */
 import { describe, expect, it } from "vitest";
 import { dispatch } from "../control/dispatch.mjs";
-import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, OAUTH_CONSENT_PAGE, TENANT_WORKSPACE_SOCKETS } from "../control/ui.mjs";
+import { contentSecurityPolicy, isAppRoute, webAnalyticsBeacon, OAUTH_CONSENT_PAGE, tenantWorkspaceSockets } from "../control/ui.mjs";
 import { SIGN_IN_CLIENTS } from "../control/sign-in-clients.mjs";
+import { config } from "../control/http.mjs";
+import { wtEdgeOrigins } from "../control/wt/inventory.mjs";
 import { productionEnv } from "./helpers.mjs";
 
 const AGENT = "https://127.0.0.1:12345";
 // BRIDGE: the old wss address, allowed until the bridge ends (wrangler.toml LOOPBACK_BRIDGE_ORIGIN).
 const BRIDGE = "wss://local.avarok.net:12345";
 const UI_SITE = productionEnv().PUBLIC_ORIGIN;
+const EDGES = wtEdgeOrigins(config(productionEnv()).wtRoutes);
 // A stand-in site token: the real one is a Worker secret, set at deploy (wrangler secret put).
 const ANALYTICS_TOKEN = "0123456789abcdef0123456789abcdef";
 const at = (path, init) => dispatch(new Request(`https://work.avarok.net${path}`, init), productionEnv({ WEB_ANALYTICS_TOKEN: ANALYTICS_TOKEN }));
 
 function expectSecurityHeaders(r) {
-  expect(r.headers.get("content-security-policy")).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE));
+  expect(r.headers.get("content-security-policy")).toBe(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", EDGES));
   expect(r.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
   expect(r.headers.get("x-frame-options")).toBe("DENY");
   expect(r.headers.get("x-content-type-options")).toBe("nosniff");
@@ -30,11 +33,15 @@ const meta = (html, name) => new RegExp(`<meta name="${name}" content="([^"]*)"`
 
 describe("the CSP", () => {
   it("is nginx's, with Turnstile allowed, and sockets only to the agent and to hosted workspaces", () => {
-    const csp = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE);
+    const csp = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", "");
     expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com;");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
     expect(csp.split("; ").find((d) => d.startsWith("connect-src ")).split(" ").slice(1)).toEqual(["'self'", UI_SITE, AGENT, BRIDGE, "wss://*.work.avarok.net", "https://cloudflareinsights.com"]);
-    expect(TENANT_WORKSPACE_SOCKETS).toBe("wss://*.work.avarok.net"); // the in-page agent's dial (workspace-address.ts TENANT_HOST)
+    expect(tenantWorkspaceSockets("work.avarok.net")).toBe("wss://*.work.avarok.net"); // the in-page agent's dial (workspace-address.ts)
+    expect(contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "staging.avarok.net", "")).toContain(" wss://*.staging.avarok.net ");
+    const stagingConnect = contentSecurityPolicy(AGENT, BRIDGE, "https://staging.avarok.net", "staging.avarok.net", "").split("; ").find((d) => d.startsWith("connect-src "));
+    expect(stagingConnect).not.toContain("work.avarok.net");
+    expect(() => contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "", "")).toThrow(/tenant domain/);
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/(^|\s)(wss?:|\*)(\s|;|$)|wss?:\/\/\*(?!\.work\.avarok\.net[\s;])/); // no bare scheme, no other wildcard
     // The visitor's own agent over WebTransport (connect-src governs it), never another host; no plain ws at all.
@@ -43,7 +50,7 @@ describe("the CSP", () => {
   });
 
   it("lets /sign-in POST its code to every allowlisted return, and to nowhere else", () => {
-    const formAction = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE).split("; ").find((d) => d.startsWith("form-action "));
+    const formAction = contentSecurityPolicy(AGENT, BRIDGE, UI_SITE, "work.avarok.net", "").split("; ").find((d) => d.startsWith("form-action "));
     const returns = Object.values(SIGN_IN_CLIENTS.clients).flatMap((c) => c.returns.map((r) => new URL(r).origin));
     expect(formAction.split(" ").slice(1).sort()).toEqual([...new Set(["'self'", ...returns])].sort());
     expect(formAction).toContain("https://synchronized.work");

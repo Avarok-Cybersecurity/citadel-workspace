@@ -15,6 +15,7 @@
 use citadel_internal_service_types::{
     AppNotice, NativeNotice, NoticeKind, NoticeTarget, NotificationPreview,
 };
+use citadel_multipath::server::WakeStyle;
 
 /// The longest message text a notice shows.
 pub(crate) const PREVIEW_CHARS: usize = 100;
@@ -43,6 +44,49 @@ pub(crate) enum NoticeSource {
         peer: u64,
         peer_username: Option<String>,
     },
+    /// A member woke the account (`citadel_multipath::server::wake`). `text` is the newest unread
+    /// message the account holds from them, if any; `token` the wake link a click opens.
+    Wake {
+        peer: u64,
+        peer_username: Option<String>,
+        style: WakeStyle,
+        token: String,
+        text: Option<String>,
+    },
+}
+
+impl NoticeSource {
+    pub(crate) fn peer(&self) -> u64 {
+        kind_and_peer(self).1
+    }
+
+    fn name_slot(&mut self) -> &mut Option<String> {
+        match self {
+            NoticeSource::Message { peer_username, .. }
+            | NoticeSource::PeerRequest { peer_username, .. }
+            | NoticeSource::GroupInvite { peer_username, .. }
+            | NoticeSource::FileOffer { peer_username, .. }
+            | NoticeSource::IncomingCall { peer_username, .. }
+            | NoticeSource::Wake { peer_username, .. } => peer_username,
+        }
+    }
+
+    pub(crate) fn peer_username(&self) -> Option<&str> {
+        match self {
+            NoticeSource::Message { peer_username, .. }
+            | NoticeSource::PeerRequest { peer_username, .. }
+            | NoticeSource::GroupInvite { peer_username, .. }
+            | NoticeSource::FileOffer { peer_username, .. }
+            | NoticeSource::IncomingCall { peer_username, .. }
+            | NoticeSource::Wake { peer_username, .. } => peer_username.as_deref(),
+        }
+        .filter(|n| !n.trim().is_empty())
+    }
+
+    pub(crate) fn with_peer_username(mut self, name: Option<String>) -> Self {
+        *self.name_slot() = name;
+        self
+    }
 }
 
 /// The account a notice is for, as the agent knows it now.
@@ -115,6 +159,18 @@ pub(crate) fn decide(source: &NoticeSource, ctx: &NoticeContext) -> Option<Nativ
             "Incoming call".to_string(),
             format!("call:{peer}"),
         ),
+        NoticeSource::Wake {
+            peer_username,
+            style,
+            token,
+            text,
+            ..
+        } => super::wake::wake_text(
+            peer_username,
+            *style,
+            token,
+            text.as_deref().filter(|_| previews),
+        ),
     };
     Some(NativeNotice {
         cid: ctx.cid,
@@ -157,10 +213,17 @@ fn kind_and_peer(source: &NoticeSource) -> (NoticeKind, u64) {
         NoticeSource::GroupInvite { peer, .. } => (NoticeKind::GroupInvite, *peer),
         NoticeSource::FileOffer { peer, .. } => (NoticeKind::FileOffer, *peer),
         NoticeSource::IncomingCall { peer, .. } => (NoticeKind::IncomingCall, *peer),
+        NoticeSource::Wake {
+            peer,
+            style: WakeStyle::Call,
+            ..
+        } => (NoticeKind::IncomingCall, *peer),
+        NoticeSource::Wake { peer, .. } => (NoticeKind::Message, *peer),
     }
 }
 
-fn who(peer_username: &Option<String>) -> String {
+/// The last resort only: raise.rs looks the name up first and logs when nothing knows it.
+pub(super) fn who(peer_username: &Option<String>) -> String {
     peer_username
         .clone()
         .unwrap_or_else(|| "Someone".to_string())

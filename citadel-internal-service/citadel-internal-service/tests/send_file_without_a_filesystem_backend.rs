@@ -42,6 +42,7 @@ async fn spawn_agent(backend: BackendType) -> SocketAddr {
         crate::common::test_transfers(),
         crate::common::test_launcher(),
         crate::common::TEST_SERVER_CERTIFICATE,
+        crate::common::test_tenant_hosts(),
     )
     .await
     .unwrap();

@@ -1,0 +1,507 @@
+[config]
+default_to_workspace = false
+skip_core_tasks = true
+
+[tasks.clean]
+command = "cargo"
+args = ["clean"]
+
+[tasks.clippy]
+command = "cargo"
+args = ["clippy", "--all"]
+
+[tasks.doc-check]
+command = "cargo"
+args = ["test", "--doc"]
+
+[tasks.check]
+command = "cargo"
+args = ["clippy", "--tests", "--features=sql,redis", "--examples", "--all", "--", "-D", "warnings"]
+dependencies = ["doc-check", "fmt"]
+
+[tasks.clippy-tests]
+command = "cargo"
+args = ["clippy", "--all", "--tests", "--features=localhost-testing,multi-threaded"]
+
+[tasks.fmt]
+command = "cargo"
+args = ["fmt", "--all"]
+
+[tasks.git_lfs_fetch]
+command = "git"
+args = ["lfs", "fetch"]
+
+[tasks.git_lfs]
+command = "git"
+args = ["lfs", "pull"]
+dependencies = ["git_lfs_fetch"]
+
+[tasks.docs-html]
+command = "cargo"
+args = ["doc", "--locked", "--package", "citadel_sdk", "--features=webrtc,doc-images", "--no-deps", "--release"]
+dependencies = ["git_lfs"]
+
+[tasks.pr]
+dependencies = ["fmt", "clippy", "clippy-tests"]
+
+[tasks.install-binstall]
+install_crate = { crate_name = "cargo-binstall", binary = "cargo", test_arg = ["binstall", "--help"] }
+
+[tasks.install-nextest]
+command = "cargo"
+args = ["binstall", "cargo-nextest", "--secure", "-y"]
+dependencies = ["install-binstall"]
+
+[tasks.test-local]
+command = "cargo"
+description = "Tests all available unit/integration tests locally without using SQL/redis backends and appropriate localhost network settings"
+env = { "SKIP_EXT_BACKENDS" = "true" }
+args = ["nextest", "run", "--features", "localhost-testing,multi-threaded"]
+dependencies = ["install-nextest"]
+
+[tasks.test]
+command = "cargo"
+description = "Tests all available unit/integration tests locally using SQL/redis backends and appropriate localhost network settings"
+condition = { env_set = ["TESTING_SQL_SERVER_ADDR_CLIENT", "TESTING_SQL_SERVER_ADDR_SERVER"], env_not_set = ["SKIP_EXT_BACKENDS"] }
+args = ["nextest", "run", "--features", "localhost-testing"]
+dependencies = ["install-nextest"]
+
+[tasks.install.mac]
+command = "brew"
+args = ["install", "llvm@13", "openssl", "cmake"]
+
+[tasks.install.windows]
+command = "set"
+args = ["OPENSSL_ROOT_DIR=C:/Program Files/OpenSSL-Win64"]
+dependencies = ["install_deps"]
+
+[tasks.install_deps.windows]
+command = "choco"
+args = ["install", "-y", "llvm", "openssl", "cmake"]
+
+[tasks.docs]
+script_runner = "@duckscript"
+dependencies = ["docs-html"]
+script = '''
+# Copy logo
+cp ./resources/avarok.png ./target/doc/citadel_sdk/avarok.png
+# Copy favicon
+cp ./resources/favicon.png ./target/doc/citadel_sdk/favicon.png
+'''
+
+[tasks.install-llvm-tools]
+command = "rustup"
+args = ["component", "add", "llvm-tools-preview"]
+
+[tasks.install-llvm-cov]
+install_crate = { crate_name = "cargo-llvm-cov", binary = "cargo", test_arg = ["llvm-cov", "--help"] }
+dependencies = ["install-llvm-tools"]
+
+[tasks.cov]
+command = "cargo"
+description = "Used to generate coverage information. Add --html (local) or --lcov (pipeline) for an exportable report"
+env = { "SKIP_EXT_BACKENDS" = "true" }
+args = ["llvm-cov", "nextest", "--features=filesystem,localhost-testing,multi-threaded", "-p", "citadel_sdk", "-p", "citadel_user", "-p", "citadel_crypt", "-p", "citadel_pqcrypto", "-p", "citadel_wire", "-p", "netbeam", "-p", "async_ip", "-p", "citadel_treekem", "-p", "citadel_types", "-p", "citadel_io", "-p", "citadel_media", "--ignore-filename-regex=\"firebase-rtdb/src/lib.rs|netbeam/src/sync/operations/net_join.rs|netbeam/src/sync/operations/net_select.rs|citadel_sdk/src/test_common.rs|citadel_wire/src/standard/upnp_handler.rs\"", "${@}"]
+dependencies = ["install-nextest", "install-llvm-cov"]
+
+[tasks.ratchet-stability-test]
+script_runner = "@duckscript"
+description = "Run messenger tests multiple times to check for stability"
+script = '''
+# Number of iterations for stability testing
+iterations = set 10
+
+# Initialize variables
+global_error_count = set 0
+test_failures = map
+
+echo Running ratchet stability test for ${iterations} iterations...
+echo
+
+# Run tests multiple times
+range_vals = range 0 ${iterations}
+for i in ${range_vals}
+    iteration_num = calc ${i} + 1
+    echo Iteration ${iteration_num}/${iterations}...
+    
+    # Run the tests with nextest - focus on the most racy tests
+    cmd_output = exec --get-exit-code cargo nextest run --locked --release --package citadel_crypt --retries 0 "test_messenger_racy"
+    
+    if not equals ${cmd_output} 0
+        global_error_count = calc ${global_error_count} + 1
+        echo "  FAILED (exit code: ${cmd_output})"
+        
+        # Simple tracking - just note which iteration failed
+        map_put ${test_failures} "iteration_${iteration_num}" "failed"
+    else
+        echo "  All tests passed"
+    end
+    
+    echo
+end
+
+echo ----------------------------------------
+echo STABILITY TEST SUMMARY
+echo ----------------------------------------  
+echo Total iterations: ${iterations}
+echo Total failures: ${global_error_count}
+echo
+
+if greater_than ${global_error_count} 0
+    echo STABILITY TEST FAILED
+    
+    # List which iterations failed
+    echo
+    echo Failed iterations:
+    keys = map_keys ${test_failures}
+    keys_len = array_length ${keys}
+    range_keys = range 0 ${keys_len}
+    
+    for k in ${range_keys}
+        iteration = array_get ${keys} ${k}
+        echo "  ${iteration}"
+    end
+    
+    exit ${global_error_count}
+else
+    echo All tests passed in all iterations!
+    echo STABILITY TEST PASSED
+    exit 0
+end
+'''
+
+[tasks.bump-proto-inner]
+script_runner = "@rust"
+description = "Bumps the version of the inner protocol. Should not be syned with the crate versions"
+script = '''
+//! ```cargo
+use std::str::FromStr;
+
+fn main() {
+    let bump_major = std::env::var("BUMP_PROTO_CITADEL_MAJOR").ok();
+    let bump_minor = std::env::var("BUMP_PROTO_CITADEL_MINOR").ok();
+    let bump_patch = std::env::var("BUMP_PROTO_CITADEL_PATCH").ok();
+    const MAJOR_VERS_STR: &str = "pub const MAJOR_VERSION: u8 = ";
+    const MINOR_VERS_STR: &str = "pub const MINOR_VERSION: u8 = ";
+    const PATCH_VERS_STR: &str = "pub const PATCH_VERSION: u8 = ";
+
+    let cnt = bump_major.is_some() as u8 + bump_minor.is_some() as u8 + bump_patch.is_some() as u8;
+
+    if cnt == 0 || cnt > 1 {
+        panic!("Exactly one relevant environment variable must be set")
+    }
+
+    let constants_file_str = std::fs::read_to_string("./citadel_proto/src/constants.rs").unwrap();
+    let mut new_constants_file = vec![];
+
+    let mut current_major_version = None;
+    let mut current_minor_version = None;
+    let mut current_patch_version = None;
+
+    // step 1: extract current values
+    for line in constants_file_str.lines() {
+        if let Some(major) = maybe_extract_value_for(line, MAJOR_VERS_STR) {
+            current_major_version = Some(major)
+        }
+
+        if let Some(minor) = maybe_extract_value_for(line, MINOR_VERS_STR) {
+            current_minor_version = Some(minor)
+        }
+
+        if let Some(patch) = maybe_extract_value_for(line, PATCH_VERS_STR) {
+            current_patch_version = Some(patch)
+        }
+
+        if current_major_version.is_some()
+            && current_minor_version.is_some()
+            && current_patch_version.is_some()
+        {
+            break;
+        }
+    }
+
+    let (current_major_version, current_minor_version, current_patch_version) = (
+        current_major_version.unwrap(),
+        current_minor_version.unwrap(),
+        current_patch_version.unwrap(),
+    );
+
+    // step 2: calculate next values
+    let (new_major, new_minor, new_patch) = if bump_major.is_some() {
+        (current_major_version + 1, 0u8, 0u8)
+    } else if bump_minor.is_some() {
+        (current_major_version, current_minor_version + 1, 0u8)
+    } else {
+        // bump patch
+        (
+            current_major_version,
+            current_minor_version,
+            current_patch_version + 1,
+        )
+    };
+
+    // step 3: begin writing the new file
+    for line in constants_file_str.lines() {
+        if line.contains(MAJOR_VERS_STR) {
+            new_constants_file.push(format!("{}{};", MAJOR_VERS_STR, new_major));
+            continue;
+        }
+
+        if line.contains(MINOR_VERS_STR) {
+            new_constants_file.push(format!("{}{};", MINOR_VERS_STR, new_minor));
+            continue;
+        }
+
+        if line.contains(PATCH_VERS_STR) {
+            new_constants_file.push(format!("{}{};", PATCH_VERS_STR, new_patch));
+            continue;
+        }
+
+        new_constants_file.push(line.to_string())
+    }
+
+    new_constants_file.push("\n".to_string());
+
+    std::fs::write(
+        "./citadel_proto/src/constants.rs",
+        new_constants_file.join("\n"),
+    )
+    .unwrap()
+}
+
+fn maybe_extract_value_for(line: &str, line_str_name: &str) -> Option<u8> {
+    if line.contains(line_str_name) {
+        let current_value = line
+            .split(line_str_name)
+            .skip(1)
+            .next()
+            .unwrap()
+            .trim()
+            .replace(";", "");
+
+        Some(u8::from_str(&current_value).unwrap())
+    } else {
+        None
+    }
+}
+'''
+
+[tasks.format-proto]
+command = "cargo"
+args = ["fmt", "--package", "citadel_proto"]
+
+[tasks.bump-proto-major]
+env = { "BUMP_PROTO_CITADEL_MAJOR" = "true" }
+run_task = [
+    { name = "bump-proto-inner" },
+    { name = "format-proto" }
+]
+
+[tasks.bump-proto-minor]
+env = { "BUMP_PROTO_CITADEL_MINOR" = "true" }
+run_task = [
+    { name = "bump-proto-inner" },
+    { name = "format-proto" }
+]
+
+[tasks.bump-proto-patch]
+env = { "BUMP_PROTO_CITADEL_PATCH" = "true" }
+run_task = [
+    { name = "bump-proto-inner" },
+    { name = "format-proto" }
+]
+
+# NOTE: crates.io releases are handled by the `.github/workflows/publish_crates.yml`
+# workflow (run by hand; dry run first). It publishes the versions committed on master,
+# which a pull request raises. That workflow is the
+# single source of truth for publishing — there are intentionally no `cargo make
+# publish-*` tasks, which previously duplicated this logic (and whose bump tasks were
+# buggy: every level ran `version minor`).
+
+[tasks.check-docs]
+command = "cargo"
+args = ["test", "--doc", "${@}"]
+
+[tasks.test-wasm]
+description = "Run WASM integration tests (requires Node.js 22+ and wasm-pack)"
+script_runner = "@shell"
+script = '''
+# Use nvm to switch to Node.js 22 if available
+if [ -s "$HOME/.nvm/nvm.sh" ]; then
+  . "$HOME/.nvm/nvm.sh"
+  nvm use 22 --silent || { echo "Node.js 22 not installed. Run: nvm install 22"; exit 1; }
+fi
+NODE_VERSION=$(node --version)
+NODE_MAJOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f1)
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "Error: Node.js 22+ required (found $NODE_VERSION). Install via: nvm install 22"
+  exit 1
+fi
+echo "Using Node.js $NODE_VERSION"
+echo "--- citadel_crypt WASM tests ---"
+cd citadel_crypt
+wasm-pack test --node --release -- --no-default-features --test wasm_crypto
+cd ..
+echo "--- citadel_sdk WASM tests ---"
+cd citadel_sdk
+wasm-pack test --node --release -- --no-default-features --test wasm_basic_p2p --test wasm_crypto --test wasm_backend
+cd ..
+echo "--- citadel_media WASM tests ---"
+cd citadel_media
+wasm-pack test --node --release -- --test wasm_media
+'''
+
+[tasks.test-wasm-integration]
+description = "Run WASM integration tests against a native server (requires Chrome)"
+script_runner = "@shell"
+script = '''
+set -e
+echo "Building WASM test server..."
+cargo build --example wasm_test_server --features localhost-testing --release 2>&1
+
+echo "Starting WASM test server..."
+./target/release/examples/wasm_test_server &
+SERVER_PID=$!
+cleanup() { kill "$SERVER_PID" 2>/dev/null || true; }
+trap cleanup EXIT
+
+sleep 2
+if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+  echo "ERROR: Server failed to start"
+  exit 1
+fi
+echo "Server running (PID=$SERVER_PID)"
+
+echo "Running WASM integration tests in headless Chrome..."
+cd citadel_sdk
+wasm-pack test --headless --chrome --release -- --no-default-features --test wasm_c2s_connect
+echo "WASM integration tests passed!"
+'''
+
+[tasks.test-wasm-webtransport]
+description = "Run the browser WebTransport test against a native server (requires Chrome)"
+command = "bash"
+args = ["ci/wasm-webtransport-test.sh"]
+
+[tasks.test-wasm-dropped-callbacks]
+description = "Run the browser tests of failed and dropped connects (requires Chrome)"
+command = "bash"
+args = ["ci/wasm-dropped-callbacks-test.sh"]
+
+[tasks.test-wasm-p2p-docker]
+description = "Run WASM P2P integration tests in Docker (native server + 2 WASM clients)"
+script_runner = "@shell"
+script = '''
+docker compose -f ./docker/wasm_p2p.yml up --build --abort-on-container-exit --exit-code-from wasm_tests
+'''
+
+# ── Phase 4: PGO + BOLT (profile-guided + post-link optimization) ────────────────────────────────
+# Training workload = the e2e_c2s bench, built as it ships (full stack: connect + ratchet handshake +
+# per-message AEAD/serialization). PGO works on all tier-1 targets, incl. aarch64. BOLT is
+# x86-64-Linux-only (needs an LLVM built with BOLT); it is gated to linux and primarily exercised
+# by the `release-optimized` CI workflow. Both build on the release profile (fat LTO).
+
+[tasks.install-pgo-llvm-tools]
+command = "rustup"
+args = ["component", "add", "llvm-tools-preview"]
+
+[tasks.install-cargo-pgo]
+install_crate = { crate_name = "cargo-pgo", binary = "cargo", test_arg = ["pgo", "--version"] }
+dependencies = ["install-pgo-llvm-tools"]
+
+[tasks.release-pgo]
+description = "PGO build: instrument + train on the macro bench, then rebuild using the gathered profiles."
+dependencies = ["install-cargo-pgo"]
+env = { "BENCH_MSGS" = "30000", "BENCH_LAT_ROUNDS" = "3000" }
+script_runner = "@shell"
+script = '''
+set -euo pipefail
+echo "[pgo] toolchain check:"; cargo pgo info || true
+echo "[pgo] 1/2 instrument + train (cargo pgo bench) ..."
+cargo pgo bench -- --locked -p citadel_sdk --features bench-harness --bench e2e_c2s
+# Fail loudly if the instrumented run produced no profiles, instead of letting `optimize` silently
+# build a NON-PGO binary that looks optimized but isn't. Known trigger: an LLVM profiler version
+# mismatch ("Runtime and instrumentation version mismatch : expected N, but get M") from stale
+# instrumented artifacts — `cargo clean` first — or a fat-LTO × instrumentation interaction.
+# The training run writes .profraw files only; `cargo pgo optimize` merges them into .profdata
+# afterwards. Requiring a .profdata here as well (an `ls` of both globs fails when either is empty)
+# refused every real profile, so PGO never ran.
+set -- target/pgo-profiles/*.profraw
+if [ ! -e "$1" ]; then
+  echo "[pgo] ERROR: no profiles in target/pgo-profiles — the instrumented run emitted none."
+  echo "[pgo]        Refusing to build a silently non-PGO binary. Try 'cargo clean' and re-run;"
+  echo "[pgo]        if it persists, check 'cargo pgo info' / the LLVM profiler version."
+  exit 1
+fi
+echo "[pgo] 2/2 optimized rebuild from profiles (cargo pgo optimize) ..."
+cargo pgo optimize bench -- --locked -p citadel_sdk --features bench-harness --bench e2e_c2s
+echo "[pgo] done. PGO-optimized bench under target/*/release/deps; profiles in target/pgo-profiles."
+'''
+
+[tasks.release-pgo-bolt]
+description = "PGO + BOLT (x86-64 Linux only). Extends release-pgo with a BOLT post-link pass on the bench binary."
+condition = { platforms = ["linux"] }
+dependencies = ["release-pgo"]
+env = { "BENCH_MSGS" = "30000", "BENCH_LAT_ROUNDS" = "3000" }
+script_runner = "@shell"
+script = '''
+set -euo pipefail
+if ! command -v llvm-bolt >/dev/null 2>&1; then
+  echo "[bolt] llvm-bolt not found. BOLT needs an LLVM built with BOLT (x86-64 Linux). Skipping (PGO build above still applies)."
+  exit 0
+fi
+FEAT="-p citadel_sdk --features bench-harness --bench e2e_c2s"
+echo "[bolt] 1/3 instrument the PGO-optimized bench for BOLT ..."
+cargo pgo bolt build --with-pgo -- --locked $FEAT
+echo "[bolt] 2/3 run the BOLT-instrumented bench to gather profiles ..."
+BIN=$(find target -type f -name 'e2e_c2s-*' -perm -u+x -newer target/pgo-profiles 2>/dev/null | head -n1 || true)
+if [ -z "${BIN:-}" ]; then BIN=$(ls -t target/*/release/deps/e2e_c2s-* 2>/dev/null | grep -v '\.d$' | head -n1 || true); fi
+if [ -z "${BIN:-}" ]; then echo "[bolt] ERROR: could not locate the instrumented bench binary"; exit 1; fi
+"$BIN" --bench
+echo "[bolt] 3/3 optimize with gathered BOLT profiles ..."
+cargo pgo bolt optimize --with-pgo -- --locked $FEAT
+echo "[bolt] done. BOLT+PGO bench under target/*/release/deps."
+'''
+
+[tasks.fuzz]
+description = "AFL-fuzz the parse/validate boundary (the out-of-tree fuzz/ crate). Env: FUZZ_SECONDS (per target, default 60), FUZZ_TARGETS (space-separated)."
+script_runner = "@shell"
+script = '''
+set -euo pipefail
+SECS="${FUZZ_SECONDS:-60}"
+TARGETS="${FUZZ_TARGETS:-hdp_header_parse header_obfuscator group_header_validate file_packet_deser}"
+# AFL on CI runners: don't fail on the (unsettable) CPU governor / missing-core-pattern checks.
+export AFL_SKIP_CPUFREQ=1
+export AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1
+export AFL_NO_AFFINITY=1
+
+# The CLI subcommand is the `cargo-afl` crate (the `afl` crate is the library/harness only). Its
+# version, and its AFL++ runtime for the pinned toolchain, are checked before anything is built.
+ci/afl-runtime.sh check
+
+cd fuzz
+echo "[fuzz] building AFL-instrumented harnesses ..."
+cargo afl build --locked --release
+
+status=0
+mkdir -p out
+for t in $TARGETS; do
+  echo "[fuzz] === $t : ${SECS}s ==="
+  cargo afl fuzz -i "corpus/$t" -o "out/$t" -V "$SECS" -- "target/release/$t" || true
+  # Guard against a SETUP failure masquerading as success: AFL writes fuzzer_stats only if it actually
+  # ran. A missing file means it never fuzzed (e.g. macOS shmget / Linux core_pattern) — run
+  # `cargo afl system-config` (sudo) first. Treat that as a failure, not a clean run.
+  if [ ! -f "out/$t/default/fuzzer_stats" ]; then
+    echo "[fuzz] ERROR: $t did not run (no fuzzer_stats). AFL setup issue — run 'cargo afl system-config' (sudo)."
+    status=1; continue
+  fi
+  # AFL++ writes crashes to out/<t>/default/crashes/ (always contains a README.txt).
+  if find "out/$t/default/crashes" -type f ! -name 'README.txt' 2>/dev/null | grep -q .; then
+    echo "[fuzz] !!! CRASHES found for $t:"; ls -la "out/$t/default/crashes"; status=1
+  else
+    echo "[fuzz] $t: no crashes."
+  fi
+done
+[ "$status" -eq 0 ] && echo "[fuzz] all targets clean." || echo "[fuzz] FAILED: crashes found (see out/*/default/crashes)."
+exit $status
+'''

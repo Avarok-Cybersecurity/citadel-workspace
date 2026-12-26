@@ -22,6 +22,14 @@ import type { ReconnectBackoff } from './reconnect-backoff';
 import { networkOnline, type BooleanSignal } from '../browser-signals';
 import { instanceChannel } from '../multi-instance';
 import { applyAgentSocketState } from '../multi-instance/agent-socket-state';
+import { agentRestartUnderway } from '../agent-update/restart-phase';
+
+/**
+ * How often to try while an update this page started restarts the agent (restart-phase.ts): the new
+ * agent is expected within moments, so the page is back within this of it answering, rather than
+ * after a backoff grown to 30 s. The backoff resumes once the restart has ended either way.
+ */
+export const RESTART_RETRY_MS: number = 1_500;
 
 /** Apply here and tell the followers. */
 export function broadcastAgentSocketState(up: boolean): void {
@@ -36,6 +44,8 @@ export interface LeaderReconnectDeps {
   /** Open the socket the way any caller does, through the service's init. */
   reopen: () => Promise<unknown>;
   report: (up: boolean) => void;
+  /** Whether an update this page started is restarting the agent: retry every RESTART_RETRY_MS. */
+  restarting: () => boolean;
   /** Whether the device is online, and each change (browser-signals.ts). */
   network: BooleanSignal;
 }
@@ -76,10 +86,14 @@ export class LeaderReconnect {
 
   private schedule(): void {
     if (this.timer !== null) return;
+    const restarting: boolean = this.deps.restarting();
     this.timer = setTimeout(() => {
       this.timer = null;
-      if (this.deps.wanted()) void this.attempt();
-    }, this.deps.backoff.delayBeforeNextAttempt());
+      if (!this.deps.wanted()) return;
+      // The window the backoff grew is opened for this attempt, as for a press (now()).
+      if (restarting && this.deps.restarting()) this.deps.backoff.startOver();
+      void this.attempt();
+    }, restarting ? RESTART_RETRY_MS : this.deps.backoff.delayBeforeNextAttempt());
   }
 
   private async attempt(): Promise<void> {
@@ -100,6 +114,6 @@ export class LeaderReconnect {
 }
 
 /** The leader's reconnect on this page: it reports to every tab and hears the browser's network. */
-export function leaderReconnectOnThisPage(deps: Omit<LeaderReconnectDeps, 'report' | 'network'>): LeaderReconnect {
-  return new LeaderReconnect({ ...deps, report: broadcastAgentSocketState, network: networkOnline(window) });
+export function leaderReconnectOnThisPage(deps: Omit<LeaderReconnectDeps, 'report' | 'network' | 'restarting'>): LeaderReconnect {
+  return new LeaderReconnect({ ...deps, report: broadcastAgentSocketState, network: networkOnline(window), restarting: agentRestartUnderway });
 }

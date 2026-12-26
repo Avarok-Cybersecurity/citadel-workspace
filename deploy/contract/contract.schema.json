@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "deploy/contract/contract.schema.json",
+  "title": "The deployment contract: environments, the resources each needs, invariants and smoke obligations",
+  "type": "object",
+  "required": ["contract", "service", "environments", "ports", "resources", "invariants", "smoke"],
+  "additionalProperties": false,
+  "properties": {
+    "contract": { "const": 1 },
+    "service": { "$ref": "#/$defs/name" },
+    "environments": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/environment" } },
+    "ports": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/port" } },
+    "resources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/statement" } },
+    "invariants": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/statement" } },
+    "smoke": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/statement" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "host": { "type": "string", "pattern": "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$" },
+    "statement": {
+      "type": "object",
+      "required": ["id"],
+      "minProperties": 2,
+      "maxProperties": 2,
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "needs": { "type": "string", "minLength": 10 },
+        "rule": { "type": "string", "minLength": 10 },
+        "obligation": { "type": "string", "minLength": 10 }
+      },
+      "additionalProperties": false
+    },
+    "port": {
+      "type": "object",
+      "required": ["id", "needs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "secret_role": { "$ref": "#/$defs/name" },
+        "needs": { "type": "string", "minLength": 10 }
+      },
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "required": ["label", "apex", "billing", "indexed", "source", "compute", "data_stores", "agent", "secrets"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "#/$defs/name" },
+        "apex": { "$ref": "#/$defs/host" },
+        "billing": { "type": "boolean" },
+        "indexed": { "type": "boolean" },
+        "source": {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["main-head", "pointer"] },
+            "pointer": { "type": "string", "pattern": "^deploy/environments/[a-z][a-z0-9-]*\\.json$" },
+            "verified_by": { "$ref": "#/$defs/name" }
+          }
+        },
+        "compute": { "$ref": "#/$defs/name" },
+        "data_stores": {
+          "type": "object",
+          "required": ["control_db"],
+          "additionalProperties": false,
+          "properties": { "control_db": { "$ref": "#/$defs/name" } }
+        },
+        "agent": {
+          "type": "object",
+          "required": ["distribution", "data_dir"],
+          "additionalProperties": false,
+          "properties": {
+            "distribution": { "enum": ["release", "ci-artifact"] },
+            "data_dir": { "type": "string", "pattern": "^\\.?[A-Za-z0-9_-]+$" }
+          }
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "role", "required"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+              "role": { "$ref": "#/$defs/name" },
+              "required": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

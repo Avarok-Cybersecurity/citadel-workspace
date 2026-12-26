@@ -11,9 +11,17 @@
 import type { CallSignalPayload } from '@/types/p2p-commands';
 import type { WireFrame } from './frame-codec';
 
+/** Why a media session is being opened (identity/open-intent.ts). */
+export interface OpenIntent {
+  /** The person placed or answered the call in this window. */
+  takeOver: boolean;
+  callId: string | null;
+}
+
 export interface CallTransport {
-  /** Ask the service to open a media session with this peer. */
-  openSession(peerCid: bigint): Promise<void>;
+  /** Ask the service to open a media session with this peer; `intent` says for which call, and
+   *  whether this window takes the session from another window that holds it. */
+  openSession(peerCid: bigint, intent: OpenIntent): Promise<void>;
   /** Release the media session. The peer connection itself stays up. */
   closeSession(peerCid: bigint): Promise<void>;
   /** Put one encoded frame on the wire, saying whether this peer's link loses some. Fire-and-forget. */

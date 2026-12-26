@@ -184,9 +184,8 @@ async fn serve(
         return Ok(());
     };
     let rtc_host = rtc_host(config.webrtc, rtc_port)?;
-    let origin = scope().location().origin();
     let (to_page, mut for_page) = unbounded_channel::<InternalServicePayload>();
-    let io = WorkerPortInterface::new(to_page, from_page, origin);
+    let io = WorkerPortInterface::new(to_page, from_page, scope().location().origin());
     let staged = BrowserTransferRoot::at(PathBuf::from(STAGED));
     // This agent holds the store's lock, so uploads and fetched copies in it are a stopped
     // agent's. Failing to clear them costs space, not the agent.
@@ -200,6 +199,7 @@ async fn serve(
         // A page has no system to open a file in: this launcher refuses, and says so.
         citadel_internal_service::SystemLauncher::shared(),
         config.server_certificate,
+        config.tenant_hosts.clone(),
     )
     .with_supervisor(AGENT_SUPERVISOR)
     // A worker has no route socket: the page forwards what the browser knows instead.

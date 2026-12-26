@@ -138,6 +138,15 @@ mod tests {
             }
             .boxed()
         }
+
+        fn before_answer(
+            &self,
+            _cid: u64,
+            _peer_cid: u64,
+            _path: tokio::sync::watch::Receiver<P2pPathStatus>,
+        ) -> BoxFuture<'static, ()> {
+            async {}.boxed()
+        }
     }
 
     /// Longer than B's dial takes to reach A and be answered, so A's accept reaches B in the

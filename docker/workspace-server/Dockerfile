@@ -1,4 +1,4 @@
-# syntax=docker.io/docker/dockerfile:1.7-labs
+# syntax=ghcr.io/avarok-cybersecurity/ci-base/docker/dockerfile:1.7-labs@sha256:b99fecfe00268a8b556fad7d9c37ee25d716ae08a5d7320e6d51c4dd83246894
 # =============================================================================
 # Workspace Server image.
 #
@@ -30,7 +30,7 @@
 ARG KERNEL_BUILDER=builder
 
 # 1.99: the kernel links cdoc-crdt (the Documents relay's CRDT), whose rust-version is 1.99.
-FROM rust:1.99.0 AS builder-base
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:1.99.0@sha256:81015672d6939b0265f09adf96d5de125482bb1330106076956b0518e74edc90 AS builder-base
 
 WORKDIR /usr/src/app
 
@@ -52,16 +52,10 @@ COPY ./docker/workspace-server/documents /usr/src/app/documents
 COPY ./docker/workspace-server/Cargo.docker.toml /usr/src/app/Cargo.toml
 # The lockfile, or this image is not building what the repository says.
 #
-# `citadel_sdk` is a git dependency on `branch = "master"` (Cargo.toml), and
-# without the lock cargo re-resolves it to master's TIP at image build time. So
-# the same workspace commit built twice can produce two different binaries, and
-# a change merged to the protocol repo reaches this image with no change here and
-# no signal anywhere. That is not hypothetical: a protocol merge landed between
-# two CI runs of one unchanged branch and turned an integration test red.
-#
-# With the lock present cargo keeps the recorded revision, so upgrading the
-# protocol becomes what it should be — an explicit, reviewable commit that moves
-# Cargo.lock.
+# Without it cargo resolves every dependency afresh at image build time, so the same
+# commit built twice can produce two different binaries. That happened when the SDK
+# was a git dependency: a merge to its repository landed between two CI runs of one
+# unchanged branch and turned an integration test red.
 COPY ./Cargo.lock /usr/src/app/Cargo.lock
 # Copy kernel without tests directory (tests/common has localhost-testing feature)
 COPY --exclude=tests ./citadel-workspace-server-kernel /usr/src/app/citadel-workspace-server-kernel
@@ -72,12 +66,21 @@ COPY ./citadel-workspace-internal-service /usr/src/app/citadel-workspace-interna
 # tests/common, which this image leaves out (see that file's header)
 COPY ./docker/workspace-server/citadel-workspace-internal-service.Cargo.docker.toml /usr/src/app/citadel-workspace-internal-service/Cargo.toml
 COPY ./citadel-workspace-types /usr/src/app/citadel-workspace-types
+# The kernel builds its secure-link targets from the UI's destination list (secure_links/target.rs).
+COPY ./citadel-workspaces/src/app-destinations.json ./citadel-workspaces/src/app-route-paths.json /usr/src/app/citadel-workspaces/src/
 COPY ./citadel-support-signature /usr/src/app/citadel-support-signature
+COPY ./citadel-wake-notice /usr/src/app/citadel-wake-notice
+# The agent reads its operator key file through it (src/operator_key.rs); a workspace of its own.
+COPY ./tools/release-sign /usr/src/app/tools/release-sign
 # A workspace member. Cargo loads EVERY member's manifest before building any
 # of them, so omitting a crate this image never builds still fails the build
 # with "failed to load manifest for workspace member".
 COPY ./citadel-workspace-executor /usr/src/app/citadel-workspace-executor
 COPY ./citadel-internal-service /usr/src/app/citadel-internal-service
+# Path dependencies in Cargo workspaces of their own: cargo reads each one's root manifest and
+# every member's, whichever crates this image compiles.
+COPY ./citadel-protocol /usr/src/app/citadel-protocol
+COPY ./citadel-docs /usr/src/app/citadel-docs
 # Reads a built kernel for the CI first-party root's key (both builder stages below).
 COPY ./scripts/ci-first-party-key.sh /usr/src/app/scripts/ci-first-party-key.sh
 
@@ -133,7 +136,7 @@ COPY --chmod=0755 ./docker/workspace-server/start.sh /usr/local/bin/start-worksp
 # Production runtime: binary + assets only. No toolchain, no source, no target/.
 # Selected explicitly with `target: production`; never the default (see above).
 # =============================================================================
-FROM debian:trixie-slim AS production
+FROM ghcr.io/avarok-cybersecurity/ci-base/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS production
 
 # Runtime dependencies only, derived from `ldd` against the built binary:
 #   libssl3t64 - provides BOTH libssl.so.3 and libcrypto.so.3. Named `libssl3t64`, not

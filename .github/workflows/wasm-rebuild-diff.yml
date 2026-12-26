@@ -45,6 +45,8 @@ jobs:
         run: bash scripts/install-wasm-toolchain.sh
       - name: Rebuild the committed pkg
         run: bash scripts/regenerate-committed-pkg.sh
+      - name: The rebuilt WASM holds no test surface
+        run: node scripts/check-wasm-ships-no-test-surface.mjs
       - name: Nothing changed
         if: inputs.upload == ''
         run: |
@@ -74,3 +76,45 @@ jobs:
           name: agent-pkg-rebuilt
           path: citadel-workspace-client-ts/agent-pkg/
           include-hidden-files: true
+
+  # Dispatched only: the two other committed modules compiled from citadel-protocol/ or
+  # citadel-docs/, so a change there can commit all four before it has a PR. validate.yml judges
+  # them (build-workspace-codec.mjs and build-cdoc-engine.mjs, --check).
+  vendored-modules:
+    if: inputs.upload != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The workspace codec
+        run: |
+          set -euo pipefail
+          (cd citadel-workspace-codec && rustup toolchain install)
+          version=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/,""); print; exit}' citadel-workspace-codec/Cargo.lock)
+          test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
+          cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
+          PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-workspace-codec.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-codec-vendored
+          path: |
+            citadel-workspace-client-ts/codec/
+            citadel-workspaces/public/workspace-codec/
+          if-no-files-found: error
+      - uses: ./.github/actions/cdoc-engine-tools
+      - name: The document engine
+        run: node scripts/build-cdoc-engine.mjs --rebuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdoc-engine-vendored
+          path: |
+            citadel-workspaces/public/cdoc/
+            citadel-workspaces/public/fonts/cdoc/
+            citadel-workspaces/vendor/cdoc/
+            citadel-workspaces/src/lib/cdoc/generated/
+          if-no-files-found: error

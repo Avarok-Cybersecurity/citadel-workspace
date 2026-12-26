@@ -67,6 +67,8 @@ pub mod group_chat;
 mod group_chat_tests;
 pub mod ice;
 pub mod messaging_trust;
+/// The "What's new" announcement set's version, shown once per account.
+pub mod new_features;
 /// The metadata keys behind a node's tabs and time zone, and what each may hold.
 pub mod node_tabs;
 /// A request frame's optional id, and the digest its answer is named by.
@@ -93,6 +95,15 @@ pub mod terms;
 /// The IANA time-zone names a workspace or node may be set to.
 pub mod time_zones;
 pub mod turn_usage;
+pub mod wake_notices;
+pub mod web_transport_route;
+pub mod workspace_turn;
+pub mod workspace_turn_answers;
+#[cfg(test)]
+mod workspace_turn_tests;
+pub mod workspace_turn_validate;
+#[cfg(test)]
+mod workspace_turn_validate_tests;
 
 /// The id of the workspace every tree hangs from; the kernel and the UI read it from here.
 pub const WORKSPACE_ROOT_ID: &str = "workspace-root";
@@ -413,6 +424,12 @@ pub enum WorkspaceProtocolRequest {
         device_id: String,
     },
 
+    // ========== What's new ==========
+    /// Whether this account is still to be shown the current "What's new" set
+    /// (`new_features::NEW_FEATURES_VERSION`). Answered `NewFeatures`, and claims it: the account's
+    /// next ask, from any session or device, is answered `show_update: false` until the set changes.
+    ClaimNewFeatures,
+
     // ========== Sign-in ==========
     /// Read this workspace's sign-in settings (`sign_in::SignInSettings`). Any member may read
     /// them; whether a check is required is public anyway (the host's discovery endpoint says
@@ -431,6 +448,14 @@ pub enum WorkspaceProtocolRequest {
     /// the workspace root, decided from the session's own account; anyone else is refused with
     /// `Error`. Answered with `BillingPortal`, or `Error` from a server with no billing host.
     OpenBillingPortal,
+
+    /// Open a Stripe Checkout that moves this Free workspace onto `plan` (`billing`). Admitted as
+    /// `OpenBillingPortal` is (EditWorkspaceConfig at the root, from the session's own account);
+    /// answered with `UpgradeCheckout`, or `Error` from a server with no billing host. The plan
+    /// changes only when Stripe's webhook says the subscription exists, never on this answer.
+    OpenUpgradeCheckout {
+        plan: billing::UpgradePlan,
+    },
 
     // ========== Generic Tree Node Operations ==========
     /// Create a new node in the workspace hierarchy tree.
@@ -634,12 +659,16 @@ pub enum WorkspaceProtocolRequest {
     DocumentPictures(document_pictures::DocumentPicturesRequest),
     /// Secure links; see `secure_links`.
     SecureLinks(secure_links::SecureLinksRequest),
+    /// Wake another member's devices, or read and set who may wake the caller's.
+    WakeNotices(wake_notices::WakeNoticesRequest),
     /// Citadel Apps: listings, installs and their artifacts; see `apps_protocol`.
     Apps(apps_protocol::AppsRequest),
     /// Prove this server holds the key the client pinned; see `server_identity`.
     ServerIdentityChallenge(server_identity::ServerIdentityChallenge),
     /// pq-oauth: consent in the pop-up, connected apps, registration; see `external_apps_protocol`.
     ExternalApps(external_apps_protocol::ExternalAppsRequest),
+    /// The workspace's own TURN servers (Workspace settings → Network); see `workspace_turn`.
+    WorkspaceTurn(workspace_turn::WorkspaceTurnRequest),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -837,6 +866,12 @@ pub enum WorkspaceProtocolResponse {
     /// The base64url uncompressed P-256 key to pass as `applicationServerKey`.
     PushKey {
         application_server_key: String,
+        /// The server's ML-DSA-44 wake key, base64url: what a device checks each notice's
+        /// signature with. Learned here, over the session, never fetched over plain TLS. Absent
+        /// from a server built before wake notices, whose answer must still decode.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        wake_verifying_key: Option<String>,
     },
 
     /// The device's subscription is stored.
@@ -863,11 +898,20 @@ pub enum WorkspaceProtocolResponse {
         digest: String,
     },
 
+    /// The answer to `ClaimNewFeatures`, to the caller alone: `true` only to the first ask of this
+    /// account since the "What's new" set changed.
+    NewFeatures {
+        show_update: bool,
+    },
+
     /// This workspace's sign-in settings, as stored now.
     SignInSettings(SignInSettings),
 
     /// The answer to an admitted `OpenBillingPortal`, to the caller alone.
     BillingPortal(billing::BillingPortalAnswer),
+
+    /// The answer to an admitted `OpenUpgradeCheckout`, to the caller alone.
+    UpgradeCheckout(billing::UpgradeCheckoutAnswer),
 
     // ========== Tree Node Responses ==========
     /// Single node response
@@ -929,10 +973,12 @@ pub enum WorkspaceProtocolResponse {
     ChatAttachments(chat_attachments::ChatAttachmentsResponse),
     DocumentPictures(document_pictures::DocumentPicturesResponse),
     SecureLinks(secure_links::SecureLinksResponse),
+    WakeNotices(wake_notices::WakeNoticesResponse),
     Apps(apps_responses::AppsResponse),
     ExternalApps(external_apps_protocol::ExternalAppsResponse),
     /// The answer to `ServerIdentityChallenge`.
     ServerIdentity(server_identity::ServerIdentity),
+    WorkspaceTurn(workspace_turn::WorkspaceTurnResponse),
 }
 
 /// Type of group message

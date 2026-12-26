@@ -50,11 +50,16 @@ describe("minting", () => {
 
     expect(answer.expires_at).toBe(T0 / 1000 + TTL);
     expect(answer.ice_servers).toEqual([
-      { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"], username: null, credential: null },
+      { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"], username: null, credential: null, label: "Cloudflare (nearest)", region: null, country: null, priority: 10 },
       {
         urls: ["turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"],
         username: "user-1",
         credential: "credential-1",
+        label: "Cloudflare (nearest)",
+        region: null,
+        // Anycast: no country is known, so none is given and no flag is shown.
+        country: null,
+        priority: 10,
       },
     ]);
     expect(JSON.stringify(answer)).not.toContain(env.TURN_KEY_API_TOKEN);

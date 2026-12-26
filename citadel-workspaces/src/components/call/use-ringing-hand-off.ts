@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { eventEmitter } from '@/lib/event-emitter';
 import { instanceChannel } from '@/lib/multi-instance';
 import { rosterPeerName } from '@/lib/roster-peer-name';
+import { tabTitleOverride } from '@/lib/document-title';
 import {
   RINGING_ELSEWHERE, handOffNotice, readRingingElsewhere, ringingTitle,
   type HandOffNotice, type RingingElsewhere,
@@ -25,25 +26,26 @@ export function useRingingHandOff(selfCid: bigint | null, call: CallState | null
   const callerCid: bigint | null = caller?.cid ?? null;
   const callerUsername: string = caller?.username ?? '';
 
-  // The ringing tab's half.
+  // The ringing tab's half. The title goes through tabTitleOverride, not document.title: a title
+  // saved when the ringing began and put back when it ended was stale whenever the unread count or
+  // the workspace changed in between.
   useEffect(() => {
     if (selfCid === null || callId === null || callerCid === null) return;
     const callerName: string = rosterPeerName(callerCid) || callerUsername;
-    const ownTitle: string = document.title;
     const send = (ringingHere: boolean): void => {
       const event: RingingElsewhere = { cid: selfCid, callId, callerName, ringing: ringingHere };
       instanceChannel.send({ type: RINGING_ELSEWHERE, targetInstanceId: '*', payload: event });
     };
     const announce = (): void => {
       const hidden: boolean = !inFront();
-      document.title = hidden ? ringingTitle(callerName) : ownTitle;
+      tabTitleOverride.set(hidden ? ringingTitle(callerName) : null);
       send(hidden);
     };
     announce();
     document.addEventListener('visibilitychange', announce);
     return (): void => {
       document.removeEventListener('visibilitychange', announce);
-      document.title = ownTitle;
+      tabTitleOverride.set(null);
       send(false);
     };
   }, [selfCid, callId, callerCid, callerUsername]);

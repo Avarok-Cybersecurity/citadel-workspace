@@ -27,7 +27,7 @@ async fn both_members_reach_the_kernel_with_their_origins() {
         served: cert.clone(),
         next: [7; 32],
     });
-    let wt = WebTransportInterface::bind(0, origins, rx).unwrap();
+    let wt = WebTransportInterface::bind(0, origins, rx, ring()).unwrap();
     let wt_port = wt.port();
     let mut browser = BrowserInterface::new(Some(ws), Some(wt)).unwrap();
     // The kernel's accept loop: accepting starts with the first `next_connection`.
@@ -75,4 +75,10 @@ async fn both_members_reach_the_kernel_with_their_origins() {
     .unwrap();
     let (kind, origin, _wt_sink) = seen.recv().await.unwrap();
     assert_eq!((kind, origin.as_deref()), ("wt", Some(HOSTED)));
+}
+
+/// This workspace's one TLS provider (its rustls has the ring feature alone); the shipped agent
+/// passes its own (citadel-workspace-internal-service/src/agent_tls.rs).
+fn ring() -> std::sync::Arc<tokio_rustls::rustls::crypto::CryptoProvider> {
+    std::sync::Arc::new(tokio_rustls::rustls::crypto::aws_lc_rs::default_provider())
 }

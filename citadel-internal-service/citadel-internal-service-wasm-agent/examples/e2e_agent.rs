@@ -64,7 +64,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let hash = hex(&certs.borrow().hashes()[0]);
     drop(tokio::spawn(driver.run()));
-    let wt = WebTransportInterface::bind(bind.port(), origins, certs)?;
+    let wt = WebTransportInterface::bind(bind.port(), origins, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::aws_lc_rs::default_provider()))?;
     let io = BrowserInterface::new(None, Some(wt))?;
     serve(io, &dir, format!("wt://{bind} link {}.{hash}", bind.port())).await
 }
@@ -80,6 +80,8 @@ async fn serve<T: IOInterface + Sync>(
         BrowserTransferRoot::at(dir.join("transfers")),
         citadel_internal_service::SystemLauncher::shared(),
         CertVerification::SelfSignedAccepted,
+        // The e2e servers are reached by address; no hosted workspace is dialled here.
+        citadel_internal_service::TenantHostSuffix::parse(".work.avarok.net")?,
     )
     .with_supervisor(AGENT_SUPERVISOR)
     .with_stop_on_signal();

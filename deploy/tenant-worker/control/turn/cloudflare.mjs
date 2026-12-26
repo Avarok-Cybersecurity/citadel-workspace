@@ -12,6 +12,15 @@ const HOUR_MS = 3600 * 1000;
 /** A member's credentials are handed out again until this fraction of their lifetime has passed. */
 export const REFRESH_AT = 0.8;
 
+/**
+ * What a member's app calls a call relayed here, and its rank: below our own relays (priority 0 in
+ * deploy/turn/inventory.json), so it wins only when they fail or are slower. Cloudflare's TURN is
+ * anycast: a member reaches whichever of its locations is nearest to them, and nothing in the
+ * answer says which. So the label says that, and no region or country (no flag) is given rather
+ * than one guessed.
+ */
+export const CLOUDFLARE_IDENTITY = Object.freeze({ label: "Cloudflare (nearest)", region: null, country: null, priority: 10 });
+
 /** Why `mint` gave nothing. */
 export const REFUSED = { rateLimited: "rate-limited", failed: "failed" };
 
@@ -24,7 +33,7 @@ function iceServersOf(body) {
     const urls = typeof s?.urls === "string" ? [s.urls] : s?.urls;
     if (!Array.isArray(urls) || urls.length === 0 || !urls.every((u) => typeof u === "string")) return null;
     const text = (v) => (typeof v === "string" ? v : null);
-    servers.push({ urls, username: text(s.username), credential: text(s.credential) });
+    servers.push({ urls, username: text(s.username), credential: text(s.credential), ...CLOUDFLARE_IDENTITY });
   }
   return servers;
 }

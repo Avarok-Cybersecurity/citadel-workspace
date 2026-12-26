@@ -11,9 +11,10 @@
  * cheap and do not contend for the shared backend.
  */
 
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { waitForAppReady } from '../lib/index.js';
 import { config } from '../lib/config.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** Walk the join wizard as far as the profile form. */
 async function openProfileForm(page: Page): Promise<void> {

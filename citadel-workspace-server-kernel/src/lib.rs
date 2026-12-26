@@ -21,6 +21,8 @@ pub mod handlers;
 mod hosted_kernel;
 #[cfg(test)]
 mod hosted_kernel_tests;
+#[cfg(test)]
+mod hosted_kernel_wake_tests;
 pub mod kernel;
 pub mod network;
 #[cfg(test)]
@@ -30,6 +32,10 @@ pub mod path_policy;
 mod path_policy_tests;
 mod platform;
 pub mod server_limits;
+#[cfg(not(target_family = "wasm"))]
+pub mod tls_provider;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tls_provider_tests;
 pub mod web_listener;
 #[cfg(test)]
 mod web_listener_tests;
@@ -138,6 +144,13 @@ pub mod config {
         /// how much it holds. Required by every server, with no default for any key. See
         /// `kernel::mailbox::config`.
         pub mailbox: Option<crate::kernel::mailbox::config::MailboxConfig>,
+        /// `[ended_pairs]`: how long, and how many, ended contact pairs the server keeps per
+        /// account, so a device can say who removed a contact. Required by every server, with no
+        /// default for any key. See `kernel::ended_pairs`.
+        pub ended_pairs: Option<crate::kernel::ended_pairs::EndedPairsConfig>,
+        /// `[wake]`: how long a wake notice's link opens its item. Required by every server, with
+        /// no default. See `kernel::wake_notices::config`.
+        pub wake: Option<crate::kernel::wake_notices::config::WakeConfig>,
         /// `[web]`: the WebSocket listener a native server opens for browsers and the URL it
         /// advertises. Absent: neither. Refused by a hosted server. See `crate::web_listener`.
         pub web: Option<crate::web_listener::WebConfig>,
@@ -189,6 +202,8 @@ pub mod config {
                 .field("path_policy", &self.path_policy)
                 .field("identity", &self.identity)
                 .field("mailbox", &self.mailbox)
+                .field("ended_pairs", &self.ended_pairs)
+                .field("wake", &self.wake)
                 .field("web", &self.web)
                 .finish()
         }
@@ -881,8 +896,9 @@ fn name_policy(
 /// apps' `net.server` requests (`kernel::apps::egress`), or `None` for a host that has none.
 /// `network` is what the host says about the network: its STUN servers (`crate::network`).
 /// `billing_portal` opens the tenant's billing portal for an admitted `OpenBillingPortal`
-/// (`kernel::billing`), or `None` for a host that has none. `push_targets` keeps members'
-/// devices' push subscriptions (`kernel::push_targets`), or `None` for a host that cannot push.
+/// (`kernel::billing`), or `None` for a host that has none. `push` keeps members' devices' push
+/// subscriptions and delivers wake notices to them (`kernel::push_targets::HostedPush`), each
+/// `None` for a host that cannot.
 /// `mailbox` keeps what waits for members' offline devices and wakes them (`kernel::mailbox`).
 #[allow(clippy::too_many_arguments)]
 pub async fn run_server_on<T: PlatformOps>(
@@ -900,10 +916,11 @@ pub async fn run_server_on<T: PlatformOps>(
     network: network::HostedNetwork,
     server_identity: std::sync::Arc<kernel::server_identity::ServerIdentity>,
     billing_portal: kernel::billing::BillingPortalHandle,
-    push_targets: kernel::push_targets::PushTargetHostHandle,
+    push: kernel::push_targets::HostedPush,
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
+    let server_id = server_identity.resume_id();
     if kernel::server_identity::config::plan(config.identity.as_ref()).map_err(NetworkError::msg)?
         != *server_identity.plan()
     {
@@ -937,7 +954,7 @@ pub async fn run_server_on<T: PlatformOps>(
         server_egress,
         server_identity,
         billing_portal,
-        push_targets,
+        push,
         mailbox,
     )
     .await?;
@@ -952,6 +969,7 @@ pub async fn run_server_on<T: PlatformOps>(
         .with_path_policy(network.path_policy)
         .with_max_security_level(network.max_security_level)
         .with_link_manager(LinkManagerMode::production()?)
+        .with_server_id(server_id)
         .with_backend(backend)
         .with_server_argon_settings(server_argon_settings)
         // The same refusal of password-less transient accounts as the native server: a
@@ -959,6 +977,7 @@ pub async fn run_server_on<T: PlatformOps>(
         .with_server_misc_settings(ServerMiscSettings {
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
+            ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits())
@@ -1058,6 +1077,9 @@ pub async fn run_server_with_site_verify(
     let server_identity =
         kernel::server_identity::key_file::native_identity(config.identity.as_ref(), issued_at_s)
             .map_err(NetworkError::msg)?;
+    let server_identity = std::sync::Arc::new(server_identity);
+    let mailbox_identity = server_identity.clone();
+    let server_id = server_identity.resume_id();
     let mut kernel = workspace_kernel(
         &config,
         workspace_structure,
@@ -1079,7 +1101,7 @@ pub async fn run_server_with_site_verify(
         kernel::apps::storage_entitlement::StorageEntitlement::of(&backend_type_for_node_builder),
         // Counted and logged, never billed: a native server has no plan to bill app usage to.
         std::sync::Arc::new(kernel::apps::usage_meter::CountingMeter::default()),
-        std::sync::Arc::new(server_identity),
+        server_identity,
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
@@ -1095,9 +1117,15 @@ pub async fn run_server_with_site_verify(
     // After every other required section, so a config missing one of those is refused with its
     // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
     let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
+    kernel.set_wake_policy(kernel::wake_notices::config::resolve(config.wake.as_ref())?);
     let rows = kernel.domain_operations.backend_tx_manager.clone();
     let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
-    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(rows, mailbox, keys));
+    kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(
+        rows,
+        mailbox,
+        keys,
+        mailbox_identity,
+    ));
     spawn_purges(kernel.clone());
     let mut builder = NodeBuilder::<StackedRatchet>::default();
     builder
@@ -1112,10 +1140,12 @@ pub async fn run_server_with_site_verify(
                 .map_err(|e| NetworkError::msg(e.to_string()))?,
         )
         .with_link_manager(LinkManagerMode::production()?)
+        .with_server_id(server_id)
         .with_backend(backend_type_for_node_builder)
         .with_server_misc_settings(ServerMiscSettings {
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
+            ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits());
@@ -1298,6 +1328,8 @@ mod server_config_debug_tests {
             stun_servers: None,
             path_policy: None,
             mailbox: None,
+            ended_pairs: None,
+            wake: None,
             web: None,
         }
     }

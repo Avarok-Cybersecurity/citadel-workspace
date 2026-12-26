@@ -79,6 +79,7 @@ import { vi } from 'vitest';
 import { CallManager } from '../call-manager';
 import type { CallSignalPayload } from '@/types/p2p-commands';
 import { DIRECT_CALL } from '../call-state';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from './no-call-health';
 
 describe('CallManager.annotate', () => {
   it('sends far fewer signals than a pointer produces events', async (): Promise<void> => {
@@ -86,6 +87,7 @@ describe('CallManager.annotate', () => {
     let clock: number = 0;
 
     const manager: CallManager = new CallManager({
+      health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
       transport: {
         sendSignal: async (_cid: bigint, signal: CallSignalPayload): Promise<void> => {
           sent.push(signal);

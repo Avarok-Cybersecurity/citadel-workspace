@@ -40,7 +40,9 @@ keys. That is symmetric, so a quantum computer does not break it.
 | `limits.mjs` | ports, limits, and the addresses nothing is relayed to |
 | `render.mjs` | turns those into coturn's configuration, the firewall and the update schedule |
 | `setup.sh` | sets up or updates one server: `ssh`, `relay`, `reboot`, `certificate` |
-| `share-secret.sh` | copies a server's secret to GitHub without showing it |
+| `share-secret.sh` | copies a server's secret to GitHub without showing it (`--edge`: the edge's) |
+| `plan.mjs` | what setting a server up would change, worked out here without logging in |
+| `render-wt.mjs`, `wt-host.mjs` | the WebTransport edge's files and name, for a server that runs it |
 | `server/` | what is installed there |
 | `probe/cli.mjs` | checks the servers from outside, by relaying through them |
 | `test/` | the rendered configuration against a real coturn |
@@ -202,3 +204,47 @@ servers could not reach each other. `render.mjs` sends the /64 through the gatew
 Each server relays over IPv6 as well, but GitHub's runners have none and the Worker's check uses
 IPv4, so nothing watches it continuously. `probe/cli.mjs --ipv6` checks it from a machine that has
 it. Run on one relay against the other, it also needs `--peer-port 49200`.
+
+## WebTransport edge
+
+A server whose entry says `"webtransport": true` also runs the edge (`deploy/wt-edge`): a client
+already connected over its WebSocket tries WebTransport to `https://<id>.wt.avarok.net` on UDP 443
+in the background, and the tenant Worker, not the client, picks the server, from the heartbeats
+below and the TURN check. It sees what the WebSocket's edge sees, timing and sizes; the bytes are
+the Citadel session's ciphertext. coturn (4.18 and later) leaves UDP 443 alone.
+
+- **Binary:** built and attested in CI; `wt-edge-release.json` pins it. `setup.sh` downloads it here,
+  checks the hash and GitHub's attestation, and the server checks the hash again. Nothing is built there.
+- **Made on the server once, shown to nobody:** `/etc/wt-edge/secret` and the certificate's key.
+- **Certificate:** `setup.sh <id> wt` brings back the key's request (`wt-certs/<id>.csr.pem`, commit it);
+  `wt-edge-certs.yml` issues by DNS-01 with the zone token, which never leaves CI, and commits the
+  certificate; `wt-cert.timer` installs it daily if it is for this key and name, from a public
+  authority, and later than the one in place, then reloads the edge without dropping a session.
+  Until then a placeholder lets it start, and the Worker sends nobody to it.
+- **Heartbeat:** `wt-status.timer` posts the edge's load and readiness every minute to `wt_status_url`,
+  signed with the edge secret. A server not heard from, not ready, nearly full, or failing its TURN
+  check is not chosen.
+- **Check before changing:** `node plan.mjs <id> --inventory <copy with webtransport on>` here, then
+  `./setup.sh <id> wt --dry-run` on the server: every file with its difference, every command.
+- **Datagrams:** only the probe uses them (sessions are streams). `deploy/wt-edge/browser-proof.mjs`
+  measures them after a 1 s settle, because early echoes were lost while the edge probed its path MTU,
+  seen on a home Wi-Fi path. If media ever moves to WT datagrams, early-session loss must be
+  re-measured without the settle.
+
+Turning it on, one server at a time:
+
+1. Set `"webtransport": true` for it and merge; release the edge and pin it in `wt-edge-release.json`.
+2. DNS, not proxied: `A` and `AAAA` for `<id>.wt.avarok.net`, to the server's addresses.
+3. `./setup.sh <id> wt --dry-run`, then `./setup.sh <id> wt`; commit `wt-certs/<id>.csr.pem`.
+4. `gh workflow run wt-edge-certs.yml`; once its PR merges, the server installs it within a day (`sudo systemctl start wt-cert` there: at once).
+5. `./share-secret.sh <id> --edge`, then `gh workflow run turn-secrets.yml`.
+   The Worker checks the secrets only of servers flagged in the inventory it was deployed with,
+   and answers an unflagged one with the same 401 as a wrong secret. Until a Deploy whose *title*
+   names a commit containing step 1 is live, the heartbeat 401s whatever the secret. A Deploy run's
+   head commit is master's tip when it was dispatched, not what it deployed.
+6. Turn the Worker's `WT_ROUTES` on and deploy.
+7. After any change to the relay list, prove a real session through each new relay, not only its
+   heartbeat: `node deploy/wt-edge/browser-proof.mjs --relay <id> --expect-edge up` (its header has the rest).
+   The Worker answers a heartbeat on the new deploy at once; a workspace's object answers a session, and
+   one with members online keeps its previous code and relay list for up to 5 minutes after a deploy,
+   refusing the new relay with 403 `edge-unauthenticated` until it restarts on the new version.

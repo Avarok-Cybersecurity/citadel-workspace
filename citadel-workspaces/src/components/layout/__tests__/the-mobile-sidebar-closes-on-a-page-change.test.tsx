@@ -5,8 +5,11 @@
  * /workspace for /groups/:id threw the open sheet away with the rest of it.
  * With one shell for every page (WorkspaceShell) nothing did, and a group row
  * tapped in the sheet would open the chat underneath a sheet still covering it.
- * A change of search alone (another node, the file manager) is not a page
- * change and leaves it to the control that made it, as before.
+ * Most of the drawer's own rows (Home, Apps, Files, a conversation) change only
+ * the search, and nothing closed the sheet for them: on a phone the chat or the
+ * file manager opened underneath it (live audit, 2026-12-25). So any navigation
+ * closes it, one to the page already shown included, unless the tree made it
+ * (KEEP_NAVIGATION_OPEN).
  *
  * No doubles: the real SidebarProvider and router.
  */
@@ -51,11 +54,31 @@ describe('the mobile navigation sheet', () => {
     expect(screen.getByTestId('sheet').textContent).toBe('closed');
   });
 
-  it('stays as it was when only the search changes', async () => {
+  it('closes when a drawer row changes only the search: Files, a conversation, Home', async () => {
+    renderShell();
+    for (const to of ['/workspace?section=files&peer_id=server&path=%2F', '/workspace?showP2P=true&p2pUser=bob', '/workspace?nodeId=workspace-root']) {
+      act((): void => { handles.open?.(true); });
+      expect(screen.getByTestId('sheet').textContent).toBe('open');
+      await go(to);
+      expect(screen.getByTestId('sheet').textContent, to).toBe('closed');
+    }
+  });
+
+  it('closes when the row of the page already shown is tapped, which changes no address', async () => {
+    renderShell();
+    await go('/workspace?section=files&peer_id=server&path=%2F');
+    act((): void => { handles.open?.(true); });
+    expect(screen.getByTestId('sheet').textContent).toBe('open');
+
+    await go('/workspace?section=files&peer_id=server&path=%2F');
+    expect(screen.getByTestId('sheet').textContent).toBe('closed');
+  });
+
+  it('stays open when the tree changes only the search', async () => {
     renderShell();
     act((): void => { handles.open?.(true); });
 
-    await go('/workspace?nodeId=b');
+    await go('/workspace?nodeId=b', KEEP_NAVIGATION_OPEN);
     expect(screen.getByTestId('sheet').textContent).toBe('open');
   });
 

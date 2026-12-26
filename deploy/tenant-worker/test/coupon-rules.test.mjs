@@ -149,7 +149,8 @@ describe("static codes", () => {
 describe("the spend alarm", () => {
   const alarm = { relay_gb_per_period: 500, storage_gb: 100, members: 250 };
   it("raises each threshold reached, per period for relay, and none for a null threshold", () => {
-    const measured = { periods: [{ period_start: 10, bytes_in: 400 * GB, turn_bytes: 60 * GB, app_egress_bytes: 40 * GB }, { period_start: 5, bytes_in: 499.9 * GB, turn_bytes: 0, app_egress_bytes: 0 }], storage_bytes: 100 * GB, members: 249 };
+    const relayed = (p2p, turn, egress) => ({ relayed_p2p_bytes: p2p, group_fanout_bytes: 0, app_relay_ihttp_bytes: 0, turn_bytes: turn, app_egress_bytes: egress });
+    const measured = { periods: [{ period_start: 10, ...relayed(400 * GB, 60 * GB, 40 * GB) }, { period_start: 5, ...relayed(499.9 * GB, 0, 0) }], storage_bytes: 100 * GB, members: 249 };
     expect(alarmsOf(alarm, measured, 10)).toEqual([
       { metric: "relay_gb_per_period", value: 500, threshold: 500, period_start: 10 },
       { metric: "storage_gb", value: 100, threshold: 100, period_start: 10 },

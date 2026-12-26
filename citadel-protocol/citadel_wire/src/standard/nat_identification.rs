@@ -1,0 +1,1117 @@
+//! NAT Type Identification and Traversal Analysis
+//!
+//! This module provides functionality to identify and analyze Network Address Translation (NAT)
+//! configurations in network environments. It uses STUN servers to determine NAT behavior
+//! and predict external address mappings for peer-to-peer connections.
+//!
+//! # Features
+//!
+//! - STUN-based NAT type detection (native only)
+//! - Port and IP translation pattern analysis
+//! - Predictive external address mapping
+//! - IPv4 and IPv6 compatibility checks
+//! - Multiple STUN server fallback support
+//! - NAT traversal strategy determination
+
+#[cfg(not(target_family = "wasm"))]
+use crate::error::FirewallError;
+use async_ip::IpAddressInfo;
+use itertools::Itertools;
+use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, SocketAddr};
+use std::ops::Sub;
+
+#[cfg(not(target_family = "wasm"))]
+use crate::udp_traversal::hole_punch_config::AddrBand;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub enum IpTranslation {
+    /// The IP is the same
+    Identity,
+    /// The IP is translated, but, is invariant between outbound connections
+    Constant { external: IpAddr },
+    /// The IP is translated, and, is variant between outbound connections such that the NAT assigns
+    /// an IP that is completely independent of the internal IP
+    DeltaIndependentOffset {
+        average_delta: i32,
+        last_allocated_external_ip: IpAddr,
+    },
+    /// The IP is unpredictable
+    #[default]
+    Unpredictable,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub enum PortTranslation {
+    /// The port remains the same between internal:external mappings
+    Identity,
+    /// The port is translated by a constant delta between internal:external mappings
+    DeltaConstantOffset { delta: i32 },
+    /// The port is translated invariantly between internal:external mappings such that the NAT assigns
+    /// a port that is completely independent of the internal port
+    DeltaIndependentOffset {
+        average_delta: i32,
+        last_allocated_external_port: u16,
+    },
+    /// The port is unpredictable
+    #[default]
+    Unpredictable,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct NatType {
+    pub ip_translation: IpTranslation,
+    pub port_translation: PortTranslation,
+    pub ip_info: Option<IpAddressInfo>,
+    pub is_ipv6_enabled: bool,
+}
+
+impl NatType {
+    pub fn offline() -> Self {
+        Self {
+            ip_translation: IpTranslation::Identity,
+            port_translation: PortTranslation::Identity,
+            ip_info: Some(IpAddressInfo::localhost()),
+            is_ipv6_enabled: false,
+        }
+    }
+
+    /// A NAT that could not be identified: no translation model is claimed, and only what
+    /// is known locally is reported. A peer given this value predicts no external
+    /// addresses and punches towards the advertised local candidates instead, which is
+    /// what reaches a node on the same LAN or host when no STUN server is reachable.
+    pub fn unidentified(ip_info: Option<IpAddressInfo>) -> Self {
+        Self {
+            ip_translation: IpTranslation::Unpredictable,
+            port_translation: PortTranslation::Unpredictable,
+            ip_info,
+            is_ipv6_enabled: check_ipv6_enabled(),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct SocketPair {
+    pub internal: SocketAddr,
+    pub external: SocketAddr,
+}
+
+pub const MAX_OCTET_DELTA: i32 = 5;
+
+// Platform-appropriate IPv6 check
+#[cfg(not(target_family = "wasm"))]
+fn check_ipv6_enabled() -> bool {
+    crate::socket_helpers::is_ipv6_enabled()
+}
+
+#[cfg(target_family = "wasm")]
+fn check_ipv6_enabled() -> bool {
+    false
+}
+
+impl NatType {
+    /// Constructs a NatType from 3 socket pair observations. Pure math — no I/O.
+    pub fn new(addr0: SocketPair, addr1: SocketPair, addr2: SocketPair) -> Self {
+        let ip_translation = Self::get_ip_translation(&addr0, &addr1, &addr2);
+        let port_translation = Self::get_port_translation(&addr0, &addr1, &addr2);
+        Self {
+            ip_translation,
+            port_translation,
+            ip_info: None,
+            is_ipv6_enabled: check_ipv6_enabled(),
+        }
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    /// Given a local socket address, predicts the external addresses.
+    /// Pure math — no I/O.
+    /// `Ok(None)` when the model cannot predict. `Err` when the model is out of the
+    /// range any honest `NatType::new` produces — a peer sends its own `NatType`, so
+    /// an unbounded delta here would size the candidate lists on the peer's say-so.
+    pub(crate) fn predict(
+        &self,
+        internal_addr: &SocketAddr,
+    ) -> Result<Option<Vec<AddrBand>>, FirewallError> {
+        let mut bands = Vec::new();
+        let internal_port = internal_addr.port();
+
+        // These anticipated ports will be used for all ip translations
+        let anticipated_ports = match self.port_translation {
+            PortTranslation::Identity => vec![internal_port],
+            PortTranslation::DeltaConstantOffset { delta } => {
+                vec![Self::wrapping_port_add(internal_port, delta)]
+            }
+            PortTranslation::DeltaIndependentOffset {
+                average_delta,
+                last_allocated_external_port,
+            } => {
+                let mut ports = Vec::new();
+                for i in delta_range(average_delta)? {
+                    ports.push(Self::wrapping_port_add(last_allocated_external_port, i));
+                }
+                ports
+            }
+            PortTranslation::Unpredictable => return Ok(None),
+        };
+
+        // add the base IPs
+        match self.ip_translation {
+            IpTranslation::Identity => {
+                let band = AddrBand {
+                    necessary_ip: internal_addr.ip(),
+                    anticipated_ports: anticipated_ports.clone(),
+                };
+                bands.push(band);
+            }
+            IpTranslation::Constant { external } => {
+                let band = AddrBand {
+                    necessary_ip: external,
+                    anticipated_ports: anticipated_ports.clone(),
+                };
+                bands.push(band);
+            }
+            IpTranslation::DeltaIndependentOffset {
+                average_delta,
+                last_allocated_external_ip,
+            } => {
+                for i in delta_range(average_delta)? {
+                    let next_ip = match last_allocated_external_ip {
+                        IpAddr::V4(ip) => {
+                            let mut octets = ip.octets();
+                            octets[3] = octets[3].wrapping_add(i as u8);
+                            IpAddr::from(octets)
+                        }
+                        IpAddr::V6(ip) => {
+                            let mut octets = ip.octets();
+                            octets[15] = octets[15].wrapping_add(i as u8);
+                            IpAddr::from(octets)
+                        }
+                    };
+
+                    let band = AddrBand {
+                        necessary_ip: next_ip,
+                        anticipated_ports: anticipated_ports.clone(),
+                    };
+
+                    bands.push(band);
+                }
+            }
+            IpTranslation::Unpredictable => return Ok(None),
+        }
+
+        // finally, add the ipv6 band (if we have it)
+        if let Some(ip_info) = &self.ip_info {
+            if let Some(ext_ip) = &ip_info.external_ipv6 {
+                let band = AddrBand {
+                    necessary_ip: *ext_ip,
+                    anticipated_ports: anticipated_ports.clone(),
+                };
+                bands.push(band);
+            }
+
+            // now, add the internal IP (potentially)
+            if bands.iter().all(|r| r.necessary_ip != ip_info.internal_ip) {
+                let band = AddrBand {
+                    necessary_ip: ip_info.internal_ip,
+                    anticipated_ports,
+                };
+                bands.push(band);
+            }
+        }
+
+        // final case: nodes are on localhost
+        // now, add the internal IP (potentially)
+        if bands.iter().all(|r| {
+            r.necessary_ip != internal_addr.ip() && !r.anticipated_ports.contains(&internal_port)
+        }) {
+            let band = AddrBand {
+                necessary_ip: internal_addr.ip(),
+                anticipated_ports: vec![internal_port],
+            };
+            bands.push(band);
+        }
+
+        Ok(Some(bands))
+    }
+
+    /// Given 3 socket addresses, determine the IP translation. Pure math.
+    fn get_ip_translation(
+        addr0: &SocketPair,
+        addr1: &SocketPair,
+        addr2: &SocketPair,
+    ) -> IpTranslation {
+        let ip0_internal = addr0.internal.ip();
+        let ip0_external = addr0.external.ip();
+        let ip1_internal = addr1.internal.ip();
+        let ip1_external = addr1.external.ip();
+        let ip2_internal = addr2.internal.ip();
+        let ip2_external = addr2.external.ip();
+
+        if ip0_internal == ip0_external
+            && ip1_internal == ip1_external
+            && ip2_internal == ip2_external
+        {
+            return IpTranslation::Identity;
+        }
+
+        if ip0_external == ip1_external && ip1_external == ip2_external {
+            return IpTranslation::Constant {
+                external: ip0_external,
+            };
+        }
+
+        let last_octet_external0 = Self::last_octet(&ip0_external);
+        let last_octet_external1 = Self::last_octet(&ip1_external);
+        let last_octet_external2 = Self::last_octet(&ip2_external);
+
+        let last_external_octets = &[
+            last_octet_external0,
+            last_octet_external1,
+            last_octet_external2,
+        ];
+        let average_delta = average_delta(last_external_octets);
+        if average_delta <= MAX_OCTET_DELTA as usize {
+            let highest = *last_external_octets.iter().max().unwrap();
+
+            let last_allocated_external_ip = if last_external_octets[0] == highest {
+                ip0_external
+            } else if last_external_octets[1] == highest {
+                ip1_external
+            } else {
+                ip2_external
+            };
+
+            return IpTranslation::DeltaIndependentOffset {
+                average_delta: average_delta as _,
+                last_allocated_external_ip,
+            };
+        }
+
+        IpTranslation::Unpredictable
+    }
+
+    fn get_port_translation(
+        addr0: &SocketPair,
+        addr1: &SocketPair,
+        addr2: &SocketPair,
+    ) -> PortTranslation {
+        let port0_internal = addr0.internal.port();
+        let port0_external = addr0.external.port();
+        let port1_internal = addr1.internal.port();
+        let port1_external = addr1.external.port();
+        let port2_internal = addr2.internal.port();
+        let port2_external = addr2.external.port();
+
+        if port0_internal == port0_external
+            && port1_internal == port1_external
+            && port2_internal == port2_external
+        {
+            return PortTranslation::Identity;
+        }
+
+        let port0_delta = port0_external as i32 - port0_internal as i32;
+        let port1_delta = port1_external as i32 - port1_internal as i32;
+        let port2_delta = port2_external as i32 - port2_internal as i32;
+
+        if port0_delta == port1_delta && port1_delta == port2_delta {
+            return PortTranslation::DeltaConstantOffset { delta: port0_delta };
+        }
+
+        let port_external_octets = &[port0_external, port1_external, port2_external];
+
+        let average_delta = average_delta(port_external_octets);
+        if average_delta <= MAX_OCTET_DELTA as usize {
+            let highest = *port_external_octets.iter().max().unwrap();
+
+            let last_allocated_external_port = if port_external_octets[0] == highest {
+                port0_external
+            } else if port_external_octets[1] == highest {
+                port1_external
+            } else {
+                port2_external
+            };
+
+            return PortTranslation::DeltaIndependentOffset {
+                average_delta: average_delta as _,
+                last_allocated_external_port,
+            };
+        }
+
+        PortTranslation::Unpredictable
+    }
+
+    fn last_octet(ip: &IpAddr) -> u8 {
+        match ip {
+            IpAddr::V4(ip) => ip.octets()[3],
+            IpAddr::V6(ip) => ip.octets()[15],
+        }
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn wrapping_port_add(port: u16, delta: i32) -> u16 {
+        let mut new_port = port.wrapping_add(delta as u16);
+        if new_port < 1024 {
+            new_port += 1024
+        }
+
+        new_port
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum TraversalTypeRequired {
+    /// Use the linear hole punch subroutines in this crate
+    Direct,
+    /// direct p2p not possible
+    TURN,
+}
+
+impl NatType {
+    /// Returns the NAT traversal type required to access self and other, respectively
+    pub fn traversal_type_required_with(
+        &self,
+        other: &NatType,
+    ) -> (TraversalTypeRequired, TraversalTypeRequired) {
+        let this = self.traversal_type_required();
+        let other = other.traversal_type_required();
+        (this, other)
+    }
+
+    pub fn traversal_type_required(&self) -> TraversalTypeRequired {
+        if matches!(self.ip_translation, IpTranslation::Unpredictable)
+            || matches!(self.port_translation, PortTranslation::Unpredictable)
+        {
+            TraversalTypeRequired::TURN
+        } else {
+            TraversalTypeRequired::Direct
+        }
+    }
+
+    /// If either of the method required to reach the endpoints don't require TURN, then the connection will work since at least one of the addrs is predictable
+    pub fn stun_compatible(&self, other_nat: &NatType) -> bool {
+        let (this, other) = self.traversal_type_required_with(other_nat);
+        this != TraversalTypeRequired::TURN || other != TraversalTypeRequired::TURN
+    }
+
+    pub fn ip_addr_info(&self) -> Option<&IpAddressInfo> {
+        self.ip_info.as_ref()
+    }
+
+    pub fn is_ipv6_compatible(&self) -> bool {
+        self.is_ipv6_enabled
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// The candidate offsets for a delta model, bounded to what `NatType::new` can emit.
+fn delta_range(average_delta: i32) -> Result<std::ops::RangeInclusive<i32>, FirewallError> {
+    if !(0..=MAX_OCTET_DELTA).contains(&average_delta) {
+        return Err(FirewallError::firewall_hole_punch(format!(
+            "NAT model average_delta {average_delta} is outside 0..={MAX_OCTET_DELTA}"
+        )));
+    }
+    Ok(average_delta..=3 * average_delta)
+}
+
+fn average_delta<T: Ord + Copy + Sized + Sub>(vals: impl AsRef<[T]>) -> usize
+where
+    usize: From<<T as Sub>::Output>,
+{
+    let vals = vals.as_ref().iter().copied().sorted().collect::<Vec<T>>();
+
+    if vals.is_empty() {
+        return 0;
+    }
+
+    let count = vals.len() as f32;
+
+    let sum_diff: usize = vals
+        .into_iter()
+        .tuple_windows()
+        .map(|(a, b)| usize::from(b - a))
+        .sum();
+    let average = sum_diff as f32 / (count - 1f32);
+    average.abs() as usize
+}
+
+#[cfg(not(target_family = "wasm"))]
+mod native {
+    use super::*;
+    use crate::stun_servers::StunServers;
+    use citadel_io::tokio::net::UdpSocket;
+    use futures::stream::FuturesUnordered;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use stun::client::ClientBuilder;
+    use stun::message::{Getter, Message, BINDING_REQUEST};
+    use stun::xoraddr::XorMappedAddress;
+
+    const V4_BIND_ADDR: &str = "0.0.0.0:0";
+    pub const IDENTIFY_TIMEOUT: Duration = Duration::from_millis(3000);
+    /// How long [`NatType::get_reflexive_addr`] waits, name resolution included, for any of the
+    /// STUN servers to answer.
+    pub const STUN_PROBE_WINDOW: Duration = Duration::from_millis(1500);
+
+    impl NatType {
+        /// Identifies the NAT which the local node is behind, within [`IDENTIFY_TIMEOUT`].
+        ///
+        /// An identification that fails or misses the deadline is an error, never a
+        /// classification: the result is exchanged with the peer as an observation, so the
+        /// caller must decide what to do without one.
+        #[cfg_attr(
+            feature = "localhost-testing",
+            tracing::instrument(level = "trace", target = "citadel", skip_all, ret, err(Debug))
+        )]
+        pub async fn identify(stun_servers: &StunServers) -> Result<Self, FirewallError> {
+            if cfg!(feature = "localhost-testing") {
+                log::trace!(target: "citadel", "Localhost testing enabled, skipping STUN and using localhost NatType");
+                return Ok(NatType::offline());
+            }
+
+            Self::identify_timeout(IDENTIFY_TIMEOUT, stun_servers).await
+        }
+
+        /// The local NAT for one hole punch: the identified NAT, or, when identification
+        /// failed, [`NatType::unidentified`] carrying the host's real internal IP so the
+        /// punch can still proceed with local candidates.
+        pub async fn identified_or_local(identified: Result<Self, FirewallError>) -> Self {
+            match identified {
+                Ok(nat_type) => nat_type,
+                Err(err) => {
+                    log::warn!(target: "citadel", "Unable to identify NAT type; punching with local candidates only: {err:?}");
+                    Self::unidentified(local_ip_info().await)
+                }
+            }
+        }
+
+        /// Identifies the NAT which the local node is behind
+        pub async fn identify_timeout(
+            _timeout: Duration,
+            stun_servers: &StunServers,
+        ) -> Result<Self, FirewallError> {
+            match citadel_io::time::timeout(_timeout, get_nat_type(stun_servers)).await {
+                Ok(res) => res.map_err(|err| FirewallError::firewall_hole_punch(err.to_string())),
+
+                Err(_elapsed) => Err(citadel_io::error!(
+                    citadel_io::ErrorCode::FirewallNatIdentTimeout
+                )),
+            }
+        }
+
+        /// STUN-probes the *actual* hole-punch socket to learn its server-reflexive
+        /// (external) address — the exact mapping the remote peer will target.
+        ///
+        /// Unlike [`NatType::identify`], which models the NAT from throwaway sockets and
+        /// then *predicts* an external address, this observes the real mapping. That makes
+        /// traversal succeed for endpoint-independent NATs that do not preserve the port
+        /// (where prediction is impossible). The socket is probed un-connected, so it stays
+        /// usable for the subsequent hole-punch barrage.
+        ///
+        /// Returns `None` when no server answers — the caller then relies solely on the
+        /// predicted bands, preserving prior behavior. IPv6 sockets are skipped: IPv6 is
+        /// typically un-NATed and is already covered by the `ip_info`-derived band.
+        ///
+        /// The caller decides *when* to probe (the hole-punch driver skips this under
+        /// `localhost-testing`, where there are no real STUN servers); this function itself
+        /// probes unconditionally so it stays unit-testable against a local STUN responder.
+        pub async fn get_reflexive_addr(
+            socket: &UdpSocket,
+            stun_servers: &StunServers,
+        ) -> Option<SocketAddr> {
+            // The probe socket is IPv4; an IPv6 socket cannot reach the IPv4 STUN servers.
+            if !socket.local_addr().ok()?.is_ipv4() {
+                return None;
+            }
+
+            citadel_io::time::timeout(STUN_PROBE_WINDOW, stun_probe_socket(socket, stun_servers))
+                .await
+                .ok()
+                .flatten()
+        }
+    }
+
+    /// Sends a STUN BINDING request from `socket` to every server at once and returns the
+    /// observed XOR-mapped (external) address from the first to answer. Asking them in turn
+    /// gave each silent server a full window before the next was asked, which the hole punch
+    /// pays out of its attempt. IPv4 only; the caller bounds it by [`STUN_PROBE_WINDOW`].
+    async fn stun_probe_socket(
+        socket: &UdpSocket,
+        stun_servers: &StunServers,
+    ) -> Option<SocketAddr> {
+        let requests = futures::future::join_all(
+            stun_servers
+                .iter()
+                .map(|server| send_binding_request(socket, server)),
+        )
+        .await
+        .into_iter()
+        .flatten()
+        .collect::<Vec<(SocketAddr, stun::agent::TransactionId)>>();
+        if requests.is_empty() {
+            return None;
+        }
+
+        let mut buf = [0u8; 256];
+        loop {
+            let (len, from) = socket.recv_from(&mut buf).await.ok()?;
+            let mut response = Message::new();
+            response.raw = buf[..len].to_vec();
+            // Anything but an answer to one of these requests (e.g. a stray/early hole-punch
+            // packet) is ignored.
+            if response.decode().is_err() || !requests.contains(&(from, response.transaction_id)) {
+                continue;
+            }
+
+            let mut xor_addr = XorMappedAddress::default();
+            if xor_addr.get_from(&response).is_err() {
+                continue;
+            }
+
+            return Some(SocketAddr::new(xor_addr.ip, xor_addr.port));
+        }
+    }
+
+    /// Sends one BINDING request to `server`'s IPv4 endpoint, returning where it went and its
+    /// transaction id; `None` when the server does not resolve or the send fails.
+    async fn send_binding_request(
+        socket: &UdpSocket,
+        server: &str,
+    ) -> Option<(SocketAddr, stun::agent::TransactionId)> {
+        let server_addr = citadel_io::tokio::net::lookup_host(server)
+            .await
+            .ok()?
+            .find(SocketAddr::is_ipv4)?;
+
+        let mut request = Message::new();
+        request
+            .build(&[
+                Box::<stun::agent::TransactionId>::default(),
+                Box::new(BINDING_REQUEST),
+            ])
+            .ok()?;
+
+        socket.send_to(&request.raw, server_addr).await.ok()?;
+        Some((server_addr, request.transaction_id))
+    }
+
+    /// The IP information that needs no network: the internal IPv4 address, resolved by a
+    /// UDP `connect` from which no packet leaves the host. `None` without an IPv4 route.
+    async fn local_ip_info() -> Option<IpAddressInfo> {
+        async_ip::get_internal_ipv4()
+            .await
+            .map(|internal_ip| IpAddressInfo {
+                internal_ip,
+                external_ipv6: None,
+            })
+    }
+
+    #[cfg_attr(
+        feature = "localhost-testing",
+        tracing::instrument(level = "trace", target = "citadel", skip_all, ret, err(Debug))
+    )]
+    async fn get_nat_type(stun_servers: &StunServers) -> Result<NatType, anyhow::Error> {
+        let nat_type = async move {
+            let mut msg = Message::new();
+            msg.build(&[
+                Box::<stun::agent::TransactionId>::default(),
+                Box::new(BINDING_REQUEST),
+            ])?;
+
+            let msg = &msg;
+
+            let futures_unordered = FuturesUnordered::new();
+
+            for server in stun_servers.iter() {
+                let task = async move {
+                    let udp_sck = UdpSocket::bind(V4_BIND_ADDR).await?;
+                    let new_bind_addr = udp_sck.local_addr()?;
+                    udp_sck.connect(server).await?;
+                    let (handler_tx, mut handler_rx) =
+                        citadel_io::tokio::sync::mpsc::unbounded_channel();
+                    log::trace!(target: "citadel", "Connected to STUN server {server:?}");
+                    let mut client = ClientBuilder::new().with_conn(Arc::new(udp_sck)).build()?;
+
+                    client.send(msg, Some(Arc::new(handler_tx))).await?;
+
+                    if let Some(event) = handler_rx.recv().await {
+                        match event.event_body {
+                            Ok(msg) => {
+                                let mut xor_addr = XorMappedAddress::default();
+                                xor_addr.get_from(&msg)?;
+                                let natted_addr = SocketAddr::new(xor_addr.ip, xor_addr.port);
+
+                                log::trace!(target: "citadel", "External ADDR: {natted_addr:?} | internal: {new_bind_addr:?}");
+
+                                return Ok(Some(SocketPair {
+                                    internal: new_bind_addr,
+                                    external: natted_addr,
+                                }));
+                            }
+                            Err(err) => log::trace!(target: "citadel", "{err:?}"),
+                        };
+                    }
+
+                    Ok::<_, anyhow::Error>(None)
+                };
+
+                futures_unordered.push(Box::pin(task));
+            }
+
+            let [pair0, pair1, pair2] =
+                crate::standard::stun_mappings::first_mappings(futures_unordered).await?;
+            let nat_type = NatType::new(pair0, pair1, pair2);
+            log::trace!(target: "citadel", "NAT type: {nat_type:?}");
+            Ok::<_, anyhow::Error>(nat_type)
+        };
+
+        let ip_info_future = async move {
+            let lookup = async {
+                let client = crate::standard::external_ip::lookup_client()?;
+                async_ip::get_all_multi_concurrent(Some(client)).await
+            };
+            match citadel_io::time::timeout(async_ip::EXTERNAL_IP_LOOKUP_TIMEOUT, lookup).await {
+                Ok(Ok(ip_info)) => Ok(Some(ip_info)),
+                Ok(Err(err)) => Err(err),
+                // Only the external IPv6 lookup needs the network; the internal IP is a
+                // local fact, so a missed window leaves the former unobserved, not both.
+                Err(_) => {
+                    log::warn!(target: "citadel", "External IP lookup missed its window; leaving it unobserved");
+                    Ok(local_ip_info().await)
+                }
+            }
+        };
+
+        let (nat_type, ip_info) = citadel_io::tokio::join!(nat_type, ip_info_future);
+        let mut nat_type = nat_type?;
+
+        let ip_info = match ip_info {
+            Ok(Some(ip_info)) => ip_info,
+            Ok(None) => {
+                log::warn!(target: "citadel", "Unable to get IP info. Defaulting to localhost");
+                IpAddressInfo::localhost()
+            }
+            Err(err) => {
+                log::warn!(target: "citadel", "Unable to get IP info: {err:?}");
+                IpAddressInfo::localhost()
+            }
+        };
+
+        nat_type.ip_info = Some(ip_info);
+
+        log::info!(target: "citadel", "NAT Type: {nat_type:?}");
+
+        Ok(nat_type)
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub use native::{IDENTIFY_TIMEOUT, STUN_PROBE_WINDOW};
+
+#[cfg(test)]
+mod tests {
+    use crate::nat_identification::{
+        IpTranslation, NatType, PortTranslation, SocketPair, MAX_OCTET_DELTA,
+    };
+    use crate::udp_traversal::hole_punch_config::AddrBand;
+    use citadel_io::tokio;
+    use std::net::{IpAddr, SocketAddr};
+    use std::str::FromStr;
+
+    /// A failed identification yields no translation model but keeps the host's real
+    /// internal IP, so a hole punch can still proceed with local candidates.
+    #[cfg(not(target_family = "wasm"))]
+    #[tokio::test]
+    async fn a_failed_identification_is_unidentified_with_the_real_internal_ip() {
+        let expected = async_ip::get_internal_ipv4()
+            .await
+            .expect("this test needs a host with a default IPv4 route");
+        assert!(!expected.is_loopback());
+
+        let failed = Err(citadel_io::error!(
+            citadel_io::ErrorCode::FirewallNatIdentTimeout
+        ));
+        let nat = NatType::identified_or_local(failed).await;
+        assert!(
+            matches!(nat.ip_translation, IpTranslation::Unpredictable)
+                && matches!(nat.port_translation, PortTranslation::Unpredictable),
+            "an unidentified NAT must not claim a translation model: {nat:?}"
+        );
+        assert_eq!(
+            nat.ip_info.as_ref().map(|info| info.internal_ip),
+            Some(expected),
+            "the internal IP must be the host's, not a fabricated one: {nat:?}"
+        );
+        assert_eq!(nat.ip_info.and_then(|info| info.external_ipv6), None);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[tokio::test]
+    async fn a_successful_identification_is_used_unchanged() {
+        let identified = NatType {
+            ip_translation: IpTranslation::Constant {
+                external: IpAddr::from_str("203.0.113.9").unwrap(),
+            },
+            port_translation: PortTranslation::Identity,
+            ip_info: None,
+            is_ipv6_enabled: false,
+        };
+        let nat = NatType::identified_or_local(Ok(identified)).await;
+        assert!(matches!(nat.ip_translation, IpTranslation::Constant { .. }));
+        assert!(matches!(nat.port_translation, PortTranslation::Identity));
+    }
+
+    #[test]
+    fn test_addr_translation_identification_identity_to_identity() {
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        assert!(matches!(nat_type.ip_translation, IpTranslation::Identity));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::Identity
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap().unwrap();
+        assert_eq!(
+            predicted_addrs,
+            vec![AddrBand {
+                necessary_ip: internal_addr.ip(),
+                anticipated_ports: vec![30000]
+            }]
+        );
+    }
+
+    #[test]
+    fn test_addr_translation_identification_identity_to_delta_constant_offset() {
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:10010").unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:20010").unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:30010").unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        assert!(matches!(nat_type.ip_translation, IpTranslation::Identity));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::DeltaConstantOffset { delta: 10 }
+        ));
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap().unwrap();
+        assert_eq!(
+            predicted_addrs,
+            vec![AddrBand {
+                necessary_ip: internal_addr.ip(),
+                anticipated_ports: vec![30010]
+            }]
+        );
+    }
+
+    #[test]
+    // below the limit
+    fn test_addr_translation_identification_identity_to_delta_independent_offset0() {
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:50000").unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:50001").unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:50002").unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        let _average_delta = 1;
+        assert!(matches!(nat_type.ip_translation, IpTranslation::Identity));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::DeltaIndependentOffset {
+                average_delta: _average_delta,
+                last_allocated_external_port: 50002
+            }
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap().unwrap();
+        assert_eq!(
+            predicted_addrs,
+            vec![AddrBand {
+                necessary_ip: internal_addr.ip(),
+                anticipated_ports: vec![50003, 50004, 50005]
+            }]
+        );
+    }
+
+    #[test]
+    // at the limit
+    fn test_addr_translation_identification_identity_to_delta_independent_offset1() {
+        let mappings = [
+            50000,
+            50000 + MAX_OCTET_DELTA as u16,
+            50000 + 2 * MAX_OCTET_DELTA as u16,
+        ];
+
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str(&format!("192.168.2.1:{}", mappings[0])).unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str(&format!("192.168.2.1:{}", mappings[1])).unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str(&format!("192.168.2.1:{}", mappings[2])).unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        let _last_allocated_external_port = mappings[2];
+        assert!(matches!(nat_type.ip_translation, IpTranslation::Identity));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::DeltaIndependentOffset {
+                average_delta: MAX_OCTET_DELTA,
+                last_allocated_external_port: _last_allocated_external_port
+            }
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap().unwrap();
+        assert_eq!(
+            predicted_addrs,
+            vec![AddrBand {
+                necessary_ip: internal_addr.ip(),
+                anticipated_ports: (50015u16..=50025u16).collect()
+            }]
+        );
+    }
+
+    #[test]
+    // above the limit
+    fn test_addr_translation_identification_identity_to_delta_independent_offset2() {
+        let mappings = [
+            50000,
+            50000 + 1u16 + MAX_OCTET_DELTA as u16,
+            50000 + 2u16 + 2 * MAX_OCTET_DELTA as u16,
+        ];
+
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str(&format!("192.168.2.1:{}", mappings[0])).unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str(&format!("192.168.2.1:{}", mappings[1])).unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str(&format!("192.168.2.1:{}", mappings[2])).unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        let _last_allocated_external_port = mappings[2];
+        assert!(matches!(nat_type.ip_translation, IpTranslation::Identity));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::Unpredictable
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap();
+        assert!(predicted_addrs.is_none());
+    }
+
+    #[test]
+    fn test_addr_translation_identification_identity_to_unpredictable() {
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:10001").unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:10500").unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str("192.168.2.1:16000").unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        assert!(matches!(nat_type.ip_translation, IpTranslation::Identity));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::Unpredictable
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:10000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap();
+        assert!(predicted_addrs.is_none());
+    }
+
+    #[test]
+    fn test_addr_translation_identification_constant_to_identity() {
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str("10.1.10.1:10000").unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str("10.1.10.1:20000").unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str("10.1.10.1:30000").unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        let _external = IpAddr::from_str("10.1.10.1").unwrap();
+        assert!(matches!(
+            nat_type.ip_translation,
+            IpTranslation::Constant {
+                external: _external
+            }
+        ));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::Identity
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap().unwrap();
+        assert_eq!(
+            predicted_addrs,
+            vec![AddrBand {
+                necessary_ip: IpAddr::from_str("10.1.10.1").unwrap(),
+                anticipated_ports: vec![30000]
+            }]
+        );
+    }
+
+    #[test]
+    fn test_addr_translation_identification_delta_offset_to_identity() {
+        let addr0 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:10000").unwrap(),
+            external: SocketAddr::from_str("10.1.10.100:10000").unwrap(),
+        };
+
+        let addr1 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:20000").unwrap(),
+            external: SocketAddr::from_str("10.1.10.101:20000").unwrap(),
+        };
+
+        let addr2 = SocketPair {
+            internal: SocketAddr::from_str("192.168.2.1:30000").unwrap(),
+            external: SocketAddr::from_str("10.1.10.102:30000").unwrap(),
+        };
+
+        let nat_type = NatType::new(addr0, addr1, addr2);
+        let _last_allocated_external_ip = IpAddr::from_str("10.1.10.102").unwrap();
+        assert!(matches!(
+            nat_type.ip_translation,
+            IpTranslation::DeltaIndependentOffset {
+                average_delta: 1,
+                last_allocated_external_ip: _last_allocated_external_ip
+            }
+        ));
+        assert!(matches!(
+            nat_type.port_translation,
+            PortTranslation::Identity
+        ));
+
+        let internal_addr = SocketAddr::from_str("192.168.2.1:30000").unwrap();
+        let predicted_addrs = nat_type.predict(&internal_addr).unwrap().unwrap();
+        assert_eq!(
+            predicted_addrs,
+            vec![
+                AddrBand {
+                    necessary_ip: IpAddr::from_str("10.1.10.103").unwrap(),
+                    anticipated_ports: vec![30000]
+                },
+                AddrBand {
+                    necessary_ip: IpAddr::from_str("10.1.10.104").unwrap(),
+                    anticipated_ports: vec![30000],
+                },
+                AddrBand {
+                    necessary_ip: IpAddr::from_str("10.1.10.105").unwrap(),
+                    anticipated_ports: vec![30000],
+                },
+            ]
+        );
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "reflexive_probe_tests.rs"]
+mod reflexive_probe_tests;
+
+#[cfg(test)]
+mod predicate_tests {
+    use super::{IpTranslation, NatType, PortTranslation, TraversalTypeRequired};
+
+    #[test]
+    fn traversal_and_stun_predicates() {
+        // Identity/Identity NAT is directly reachable.
+        let direct = NatType::offline();
+        assert_eq!(
+            direct.traversal_type_required(),
+            TraversalTypeRequired::Direct
+        );
+        assert!(direct.ip_addr_info().is_some());
+        assert!(!direct.is_ipv6_compatible());
+
+        // Unpredictable translation forces TURN.
+        let turn = NatType {
+            ip_translation: IpTranslation::Unpredictable,
+            port_translation: PortTranslation::Unpredictable,
+            ip_info: None,
+            is_ipv6_enabled: true,
+        };
+        assert_eq!(turn.traversal_type_required(), TraversalTypeRequired::TURN);
+        assert!(turn.ip_addr_info().is_none());
+        assert!(turn.is_ipv6_compatible());
+
+        // STUN works as long as at least one side is predictable.
+        assert!(direct.stun_compatible(&direct));
+        assert!(direct.stun_compatible(&turn));
+        assert!(!turn.stun_compatible(&turn));
+
+        let (a, b) = direct.traversal_type_required_with(&turn);
+        assert_eq!(a, TraversalTypeRequired::Direct);
+        assert_eq!(b, TraversalTypeRequired::TURN);
+    }
+}

@@ -91,7 +91,7 @@ impl Bridge {
         self.post(&request);
         match citadel_io::time::timeout(PAGE_REPLY_TIMEOUT, reply).await {
             Ok(Ok(Ok(answer))) => Ok(answer),
-            Ok(Ok(Err(reason))) => Err(io::Error::other(reason)),
+            Ok(Ok(Err(refusal))) => Err(refusal.into()),
             Ok(Err(_)) => Err(io::Error::other("the WebRTC bridge dropped the request")),
             Err(_) => Err(io::Error::new(
                 io::ErrorKind::TimedOut,
@@ -161,6 +161,8 @@ impl PortRtcHost {
                 RtcRole::Responder => WireRole::Responder,
             },
             unreliable: spec.unreliable,
+            gather_deadline_ms: u32::try_from(spec.gather_deadline.as_millis())
+                .map_err(|_| io::Error::other("the ICE gathering deadline is too long"))?,
         });
         Ok(Box::new(crate::rtc_bridge_peer::PortPeer::new(
             PeerGuard {

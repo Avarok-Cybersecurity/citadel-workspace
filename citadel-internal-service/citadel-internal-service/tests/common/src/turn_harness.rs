@@ -38,6 +38,10 @@ pub fn config(
             urls,
             username: Some(user.to_string()),
             credential: Some(pass.to_string()),
+            label: None,
+            region: None,
+            priority: None,
+            country: None,
         }],
         expires_at,
     }
@@ -150,20 +154,10 @@ pub async fn open_media(
     cid: u64,
     peer_cid: u64,
 ) {
-    tx.send(InternalServiceRequest::MediaOpen {
-        request_id: Uuid::new_v4(),
-        cid,
-        peer_cid,
-    })
-    .unwrap();
-    let opened = next_matching(rx, "media session result", |r| match r {
-        InternalServiceResponse::MediaSessionOpened(o) => Some(o),
-        InternalServiceResponse::MediaSessionFailed(f) => {
-            panic!("media open failed for {cid}: {}", f.message)
-        }
-        _ => None,
-    })
-    .await;
+    let opened = crate::media_open::open_media_with(tx, rx, cid, peer_cid, None, STEP)
+        .await
+        .result
+        .unwrap_or_else(|f| panic!("media open failed for {cid}: {}", f.message));
     assert!(opened.unreliable, "{cid}: media has no datagram path");
 }
 
@@ -174,6 +168,18 @@ pub async fn media_datagram_crosses(agents: &mut [PeerReturnHandle]) {
     let ((tx_a, rx_a, cid_a), (tx_b, rx_b, cid_b)) = (&mut a[0], &mut b[0]);
     open_media(tx_a, rx_a, *cid_a, *cid_b).await;
     open_media(tx_b, rx_b, *cid_b, *cid_a).await;
+    a_frame_crosses(tx_a, *cid_a, rx_b, *cid_b).await;
+}
+
+/// A's frames reach B over the sessions both have open. Frames are datagrams and may be dropped,
+/// so A resends until one arrives.
+pub async fn a_frame_crosses(
+    tx_a: &UnboundedSender<InternalServiceRequest>,
+    cid_a: u64,
+    rx_b: &mut UnboundedReceiver<InternalServiceResponse>,
+    cid_b: u64,
+) {
+    let (cid_a, cid_b) = (&cid_a, &cid_b);
     let payload = vec![0xC7u8; 900];
     for attempt in 0..100u32 {
         tx_a.send(InternalServiceRequest::MediaSend {

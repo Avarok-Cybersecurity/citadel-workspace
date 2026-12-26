@@ -13,7 +13,7 @@
  * stops a keyboard or screen-reader user lands in the two levels asserted here.
  */
 
-import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Result } from 'axe-core';
 import {
@@ -30,6 +30,9 @@ import { config } from '../lib/config.js';
 import { pressUntilOpened, type WizardOpening } from '../lib/open-registration.js';
 import { openSettings, showSettingsSection, leaveSettings } from '../lib/settings-page.js';
 import { openSignInForm } from '../lib/sign-in-form.js';
+import { forgetInstalledAgentAnswered } from '../lib/installed-agent-answered.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 /** WCAG 2.1 A and AA. The level a product is normally held to. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -323,6 +326,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
   test('connection-failure modal, including the agent download offer', async ({ page }) => {
     await page.route(IN_PAGE_AGENT_BINARY, (route) => route.abort());
     await page.routeWebSocket('**/ws', (ws) => ws.close());
+    await forgetInstalledAgentAnswered(page);
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     const dialog: Locator = page.getByTestId('connection-retry-modal');
     await expect(dialog).toBeVisible({ timeout: 120_000 });
@@ -333,6 +337,7 @@ test.describe(`Accessibility (first-run surfaces, ${scheme})`, () => {
 
   test('landing page running the in-page agent, with the agent download offer', async ({ page }) => {
     await page.routeWebSocket('**/ws', (ws) => ws.close());
+    await forgetInstalledAgentAnswered(page);
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await expect(page.getByTestId('agent-download-chip-link')).toBeVisible({ timeout: 120_000 });
     // Asked once the chip proves the page is up, so the absence is a reading, not an instant pass.
@@ -471,7 +476,7 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
 
     // newContext, not browser.newPage(): the latter creates an implicit context
     // and axe refuses to run in one ("Please use browser.newContext()").
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
     await freshPage(page);
 
@@ -621,40 +626,32 @@ test.describe.serial('Accessibility (authenticated surfaces)', () => {
     await expectNoBlockingViolations(page, 'messages');
   });
 
-  // WCAG 2.4.2. Asserted against the RUNNING app, not the component: the unit
-  // tests prove titleForPath maps routes to distinct names, which says nothing
-  // about whether <DocumentTitle /> is actually mounted. Every route shared one
-  // title before this, so a screen reader announced the same page name wherever
-  // you navigated and every history entry looked identical.
+  // WCAG 2.4.2, against the RUNNING app: <DocumentTitle /> must be mounted and
+  // write a real title, not leave index.html's one title in place. Inside a
+  // workspace the tab reads "(N) <Workspace>" on every route, like a mail or
+  // chat tab, by the owner's decision (2026-12-16; DocumentTitle.tsx,
+  // lib/document-title.ts): the workspace name, with the bell's count while
+  // anything waits. Routes outside the workspace keep their own titles, which
+  // the unit tests of titleForPath cover.
   //
-  // Each route asserts its OWN expected title rather than "it changed from the
-  // last one". The relative version passed in isolation and failed in sequence:
-  // it polled for "different from previous" and then read the title again, so a
-  // route still mid-settle was recorded as that route's title and the next
-  // comparison ran against a value that was never real.
-  test('each route has its own page title', async () => {
-    const expected: ReadonlyArray<readonly [string, RegExp]> = [
-      ['/workspace', /^Workspace ·/],
-      ['/messages', /^Messages ·/],
-      ['/directory', /^Directory ·/],
-    ];
-
+  // Each route is polled for the expected shape, not "changed from the last
+  // one": a route still settling must not be recorded as that route's title.
+  test('each workspace route names the workspace in its title', async () => {
+    const workspaceTitle: RegExp = /^(\(\d+\) )?[^·]+$/;
     const seen: string[] = [];
-    for (const [path, pattern] of expected) {
+    for (const path of ['/workspace', '/messages', '/directory']) {
       await page.evaluate((p) => {
         window.history.pushState({}, '', p);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }, path);
 
       await expect
-        .poll(() => page.title(), { timeout: 15_000, message: `${path} should set its own title` })
-        .toMatch(pattern);
-      seen.push(await page.title());
+        .poll(() => page.title(), { timeout: 15_000, message: `${path} should name the workspace` })
+        .toMatch(workspaceTitle);
+      seen.push((await page.title()).replace(/^\(\d+\) /, ''));
     }
 
-    expect(new Set(seen).size, `routes must not share a title, got ${JSON.stringify(seen)}`).toBe(
-      seen.length,
-    );
+    expect(new Set(seen).size, `every workspace route must name the same workspace, got ${JSON.stringify(seen)}`).toBe(1);
   });
 
   // The workspace had NO landmarks at all — no main, no nav, nothing — and 43
@@ -803,7 +800,7 @@ test.describe.serial('Accessibility (theme editor)', () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
 
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
     await freshPage(page);
 

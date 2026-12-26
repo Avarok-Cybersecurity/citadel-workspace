@@ -62,6 +62,12 @@ on:
         description: 'Publish the release (true), or build and smoke-test only (false).'
         type: boolean
         required: true
+      prerelease:
+        description: >-
+          Publish it as a prerelease (true), which installed agents never take, for the caller to
+          promote once the site that expects it is live (deploy.yml); or as the latest release (false).
+        type: boolean
+        required: true
 
 # Read-only by default; publish, the one job that writes, asks for what it needs.
 permissions:
@@ -132,8 +138,11 @@ jobs:
     # Bounds a hang, not performance. Without it a stuck job holds a runner for
     # GitHub's 360-minute default. The observed worst case is the Windows target
     # from a cold cache with the 0.15.1 SDK: 35m45s for the job, `cargo build
-    # --release` 33m01s (Deploy run 49052762093, agent-v0.15.22); twice that.
-    timeout-minutes: 75
+    # --release` 33m01s (Deploy run 49052762093, agent-v0.15.22); twice that. Since then the Intel
+    # Mac leg (cross-compiled on Apple Silicon) took 52m40s of cargo on master (Validate run
+    # 50360246429) and passed 60 minutes still compiling the agent crate at 0.15.31 (run
+    # 50410979642). A timeout here reads as "cancelled" and skips Deploy, so the bound is 90.
+    timeout-minutes: 90
     name: ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -196,6 +205,12 @@ jobs:
           cp docs/AGENT_README.md "$staging/README.md"
           (cd "$staging" && 7z a -tzip "$OLDPWD/${{ matrix.asset }}" .)
           sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+
+      # A test-only build (the NAT lab's nat-lab, localhost-testing) holds a citadel-test-surface:
+      # marker; the agent people download must hold none (citadel-protocol/ci/wasm-test-surface.mjs).
+      - name: The shipped agent holds no test surface
+        shell: bash
+        run: node citadel-protocol/ci/wasm-test-surface.mjs --native "target/${{ matrix.target }}/release/citadel-workspace-internal-service${{ runner.os == 'Windows' && '.exe' || '' }}"
 
       # Windows was excluded here while the smoke test only understood tar.gz,
       # which meant the Windows archive shipped WITHOUT the one check that
@@ -268,6 +283,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/linux-agent-packages
         with:
           version: ${{ needs.version.outputs.version }}
@@ -398,3 +420,5 @@ jobs:
         with:
           github-token: ${{ github.token }}
           tag: ${{ inputs.publish && inputs.tag || github.ref_name }}
+          # A tag push has no inputs and publishes the latest release, as it always has.
+          prerelease: ${{ inputs.prerelease == true }}

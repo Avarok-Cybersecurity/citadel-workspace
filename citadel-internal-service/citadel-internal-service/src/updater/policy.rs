@@ -1,11 +1,16 @@
 //! When a verified update is installed (pure).
 //!
-//! Installing restarts the agent, so every window reconnects and every account signs in again.
-//! That happens when the user asks for it, having been told, or automatically while the member
-//! is away: every connection that reports its windows' activity (`UpdateSetActivity`) has been
-//! untouched for `QUIET_FOR_MS`, and none has a call, a transfer or unsaved work open. Whether
-//! anyone is signed in plays no part: a signed-in member who walked away loses nothing they
-//! cannot get back by signing in, and one at the keyboard is protected by the reports.
+//! Installing restarts the agent, so every window reconnects. That happens when the user asks for
+//! it, having been told, or automatically while the member is away: every connection that reports
+//! its windows' activity (`UpdateSetActivity`) has been untouched for `QUIET_FOR_MS`, and none has
+//! a call, a transfer or unsaved work open.
+//!
+//! An automatic install never signs anyone out. The agent keeps its sessions in memory only, and
+//! after a restart a connected page hands them back (kernel/handover). So with accounts signed in
+//! it installs only while a page is connected to do that, and otherwise waits for one: a page's
+//! reports reconsider the install (kernel/requests/update.rs). A page is a connection that reports
+//! its windows: only the page's leader window sends `UpdateSetActivity` (tell-agent-activity.ts);
+//! the menu-bar app's notice stream never does. With nobody signed in there is nothing to lose.
 
 use super::io::WindowActivity;
 
@@ -42,7 +47,13 @@ pub struct Situation {
     pub auto_install: bool,
     /// Installing this version failed before; only the user may try it again.
     pub failed_before: bool,
+    /// Accounts the agent holds signed in, which a restart drops until a page hands them back.
+    pub sessions_held: usize,
 }
+
+/// Why an automatic install waits with accounts signed in and no page to sign them back in.
+pub const NO_PAGE_TO_HAND_BACK: &str =
+    "accounts are signed in and no page is open to sign them back in after the restart";
 
 pub fn decide(s: &Situation) -> Decision {
     if !s.ready {
@@ -54,6 +65,9 @@ pub fn decide(s: &Situation) -> Decision {
         Trigger::Idle if s.failed_before => Decision::Wait("installing this version failed before"),
         Trigger::Idle => match away(&s.windows, s.now) {
             Some(why) => Decision::Wait(why),
+            None if s.sessions_held > 0 && s.windows.is_empty() => {
+                Decision::Wait(NO_PAGE_TO_HAND_BACK)
+            }
             None => Decision::Install,
         },
     }

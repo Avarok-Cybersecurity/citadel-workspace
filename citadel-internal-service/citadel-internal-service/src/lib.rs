@@ -6,6 +6,8 @@
 pub mod agent_node;
 pub mod data_format;
 pub mod direct_path;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod https_client;
 pub mod kernel;
 #[cfg(test)]
 mod link_mode_guard_tests;
@@ -17,10 +19,12 @@ pub mod stop;
 pub mod store_lock;
 pub mod stun;
 pub mod telemetry;
+pub mod tenant_host;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updater;
 
 pub use stun::StunServers;
+pub use tenant_host::TenantHostSuffix;
 #[cfg(not(target_arch = "wasm32"))]
 pub use updater::UpdaterConfig;
 
@@ -38,6 +42,7 @@ pub use kernel::apps::{
 };
 #[cfg(target_arch = "wasm32")]
 pub use kernel::files::store::clear_leftovers;
+pub use kernel::operator::{OperatorAnswer, OperatorRead, OperatorReads};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kernel::requests::file::private_root::sweep_stale_browser_transfers;
 pub use kernel::{BrowserTransferRoot, OsLauncher, SystemLauncher};

@@ -766,7 +766,10 @@ h1, h2, h3, h4, h5, h6 {
   /* The room a page without the app's top bar leaves at its top for what is fixed there: the offline
    * banner, the agent strip and the pill (PillPlace.tsx). Each publishes its own height; a page pads
    * by this one sum, so none of them can be left out of one page and sit on its header. */
-  --page-top-room: calc(var(--offline-banner-height, 0px) + var(--agent-strip-height, 0px) + var(--agent-pill-room, 0px));
+  --page-top-room: calc(var(--offline-banner-height, 0px) + var(--agent-pill-room, 0px));
+  /* The same inside the workspace shell, under its 3.5rem top bar: the page and a notice above it
+   * pad by this, so the pill never sits on a heading or a tab. */
+  --shell-top-room: calc(3.5rem + var(--page-top-room));
 }
 
 @media (pointer: coarse) {
@@ -807,6 +810,16 @@ h1, h2, h3, h4, h5, h6 {
     --mobile-offset-top: calc(
       var(--app-header-height, 3.5rem) + var(--offline-banner-height, 0px) + 0.5rem
     ) !important;
+  }
+}
+
+/* Above whatever the page keeps at its bottom (the first screen's legal links publish
+   --page-bottom-room): a toast never covers them. Sonner places a desktop toaster with
+   `bottom: var(--offset-bottom)`, which it sets inline, hence !important. Its own 24px stays the
+   least. A phone's toasts come from the top (ui/sonner.tsx). */
+@media (min-width: 768px) {
+  [data-sonner-toaster][data-y-position='bottom'] {
+    --offset-bottom: calc(var(--page-bottom-room, 0px) + 24px) !important;
   }
 }
 

@@ -67,7 +67,8 @@ export type CallSignalPayload =
       media: CallMediaKinds;
       codecs: CallCodecCapabilities;
       /** Bumped when the frame wire format changes. A peer that does not
-       * recognise it declines as 'unsupported' instead of decoding garbage. */
+       * recognise it declines as 'unsupported' instead of decoding garbage,
+       * with its own version, so the caller can say who must update. */
       media_wire_version: number;
       /** Present for a group call: everyone the caller is inviting, so each
        * participant can build the same mesh without a central authority. */
@@ -78,14 +79,28 @@ export type CallSignalPayload =
        * Optional for wire compatibility with peers that predate it. */
       video_send_codec?: string | null;
     }
-  | { kind: 'CallAccept'; call_id: string; codecs: CallCodecCapabilities; media: CallMediaKinds; video_send_codec?: string | null }
-  | { kind: 'CallDecline'; call_id: string; reason: CallDeclineReason }
+  /** `window` names the answering window, so a caller whose invite rang in several windows of
+   *  one account can tell their answers apart (lib/call/identity/answering-window.ts). Absent
+   *  from a peer that predates it. */
+  | { kind: 'CallAccept'; call_id: string; codecs: CallCodecCapabilities; media: CallMediaKinds; video_send_codec?: string | null; window?: string }
+  /** `media_wire_version`: the decliner's, on an 'unsupported' decline. Absent from a peer
+   * older than wire version 2, which is how its age is told. */
+  | { kind: 'CallDecline'; call_id: string; reason: CallDeclineReason; media_wire_version?: number }
   | { kind: 'CallEnd'; call_id: string; reason: CallEndReason }
   /** Mic/camera/screen toggled, so the far side can show the right tile state
    * instead of inferring it from a stream that simply stopped arriving.
    * Also carries a renegotiated send codec: the caller only learns the callee's
    * decode list from the accept, so its invite-time codec choice may change. */
-  | { kind: 'CallMediaState'; call_id: string; media: CallMediaKinds; video_send_codec?: string | null }
+  | {
+      kind: 'CallMediaState';
+      call_id: string;
+      media: CallMediaKinds;
+      video_send_codec?: string | null;
+      /** From the caller: the window of the recipient's account whose answer it took. Every other
+       *  window of that account stands down (lib/call/identity/answering-window.ts). It rides this
+       *  signal, which a page that predates it reads as the caller's media unchanged. */
+      answered_by?: string;
+    }
   /**
    * A point drawn on the shared screen.
    *
@@ -124,7 +139,48 @@ export type CallSignalPayload =
        * quality feedback wants. Optional for wire compatibility: a peer that
        * predates it simply sends none, and the sender holds its current rung. */
       link?: 'good' | 'fair' | 'poor' | 'lost';
+      /** This sender's media counts with the recipient, so each end can see both directions;
+       *  see lib/call/call-media-stats. Optional for wire compatibility, as `link` is. */
+      media?: PeerMediaReport;
+      /** The connection to the recipient the sender's media session is on, as its agent names
+       *  it; both ends of one connection name it the same (identity/binding-agreement.ts). */
+      peer_connection?: string;
     };
+
+/** Frames, by kind; a screen counts as video. */
+export interface MediaCounts {
+  audio: number;
+  video: number;
+}
+
+/** How a browser plays a peer's sound: `blocked` waits for a tap, `suspended` is its audio graph. */
+export type PlaybackState = 'playing' | 'paused' | 'blocked' | 'suspended' | 'none';
+
+/** Cumulative since the call began: what the reporter sent to and received from its recipient. */
+export interface PeerMediaReport {
+  sent: MediaCounts;
+  received: MediaCounts;
+  playback: PlaybackState;
+}
+
+const PLAYBACK_STATES: readonly PlaybackState[] = ['playing', 'paused', 'blocked', 'suspended', 'none'];
+
+function readCounts(value: unknown): MediaCounts | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { audio, video } = value as Record<string, unknown>;
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+  return count(audio) && count(video) ? { audio, video } : null;
+}
+
+/** A heartbeat's media report, checked: it comes from another machine. */
+export function readPeerMediaReport(value: unknown): PeerMediaReport | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v: Record<string, unknown> = value as Record<string, unknown>;
+  const sent: MediaCounts | null = readCounts(v.sent);
+  const received: MediaCounts | null = readCounts(v.received);
+  const playback: PlaybackState | undefined = PLAYBACK_STATES.find((s: PlaybackState): boolean => s === v.playback);
+  return sent && received && playback ? { sent, received, playback } : null;
+}
 
 export function isCallSignalPayload(payload: unknown): payload is CallSignalPayload {
   return (

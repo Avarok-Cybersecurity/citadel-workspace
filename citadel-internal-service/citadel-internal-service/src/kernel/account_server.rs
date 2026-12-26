@@ -12,6 +12,7 @@
 //! and is refused by name.
 
 use crate::kernel::server_address::classify;
+use crate::tenant_host::TenantHostSuffix;
 use citadel_internal_service_types::{ConnectFailure, FailureReason, InternalServiceResponse};
 use citadel_sdk::prelude::{NodeRemote, Ratchet};
 use uuid::Uuid;
@@ -35,8 +36,8 @@ pub(crate) fn decide(account: &AccountServer, requested: &str) -> bool {
 }
 
 /// The requested server in the form `server_host` records, so equal servers compare equal.
-pub(crate) fn canonical(requested: &str) -> Result<String, String> {
-    crate::kernel::server_host::from_typed(&classify(requested)?)
+pub(crate) fn canonical(requested: &str, tenants: &TenantHostSuffix) -> Result<String, String> {
+    crate::kernel::server_host::from_typed(&classify(requested, tenants)?)
 }
 
 impl AccountServer {
@@ -101,8 +102,9 @@ pub(crate) async fn check<R: Ratchet>(
     remote: &NodeRemote<R>,
     username: &str,
     requested: &str,
+    tenants: &TenantHostSuffix,
 ) -> Result<(), Refusal> {
-    let requested = canonical(requested).map_err(Refusal::InvalidServer)?;
+    let requested = canonical(requested, tenants).map_err(Refusal::InvalidServer)?;
     let Some(account) = held(remote, username)
         .await
         .map_err(Refusal::InvalidServer)?
@@ -165,13 +167,17 @@ mod tests {
     #[test]
     fn the_requested_server_is_compared_as_recorded() {
         assert_eq!(
-            canonical("wss://Bench.work.avarok.net/").unwrap(),
+            canonical(
+                "wss://Bench.work.avarok.net/",
+                &crate::tenant_host::for_tests()
+            )
+            .unwrap(),
             "bench.work.avarok.net"
         );
         assert_eq!(
-            canonical("bench.work.avarok.net").unwrap(),
+            canonical("bench.work.avarok.net", &crate::tenant_host::for_tests()).unwrap(),
             "bench.work.avarok.net"
         );
-        assert!(canonical("").is_err());
+        assert!(canonical("", &crate::tenant_host::for_tests()).is_err());
     }
 }

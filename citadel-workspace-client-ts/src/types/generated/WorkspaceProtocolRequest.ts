@@ -17,7 +17,10 @@ import type { SignInSettings } from "./SignInSettings";
 import type { TelemetryRequest } from "./TelemetryRequest";
 import type { TreeSchema } from "./TreeSchema";
 import type { UpdateOperation } from "./UpdateOperation";
+import type { UpgradePlan } from "./UpgradePlan";
+import type { WakeNoticesRequest } from "./WakeNoticesRequest";
 import type { WorkspaceLogoChange } from "./WorkspaceLogoChange";
+import type { WorkspaceTurnRequest } from "./WorkspaceTurnRequest";
 
 export type WorkspaceProtocolRequest = { "CreateWorkspace": { name: string, description: string, workspace_master_password: string, metadata: Uint8Array | null, } } | { "GetWorkspace": { 
 /**
@@ -123,7 +126,7 @@ limit: number | null, } } | { "GetThreadMessages": { group_id: string,
 /**
  * The parent message ID
  */
-parent_message_id: string, } } | { "ReactGroupMessage": { group_id: string, message_id: string, emoji: string, on: boolean, } } | { "MarkGroupRead": { group_id: string, upto_message_id: string, } } | { "WithdrawGroupRead": { group_id: string, } } | { "GroupTyping": { group_id: string, } } | "GetServerCapabilities" | "GetIceServers" | "GetPushKey" | { "RegisterPushTarget": { device_id: string, endpoint: string, p256dh: string, auth: string, wake_key: string, device_certificate: string, } } | { "UnregisterPushTarget": { device_id: string, } } | "GetSignInSettings" | { "UpdateSignInSettings": { settings: SignInSettings, } } | "OpenBillingPortal" | { "CreateNode": { parent_id: string | null, entity_type: NodeEntityType, name: string, description: string, 
+parent_message_id: string, } } | { "ReactGroupMessage": { group_id: string, message_id: string, emoji: string, on: boolean, } } | { "MarkGroupRead": { group_id: string, upto_message_id: string, } } | { "WithdrawGroupRead": { group_id: string, } } | { "GroupTyping": { group_id: string, } } | "GetServerCapabilities" | "GetIceServers" | "GetPushKey" | { "RegisterPushTarget": { device_id: string, endpoint: string, p256dh: string, auth: string, wake_key: string, device_certificate: string, } } | { "UnregisterPushTarget": { device_id: string, } } | "ClaimNewFeatures" | "GetSignInSettings" | { "UpdateSignInSettings": { settings: SignInSettings, } } | "OpenBillingPortal" | { "OpenUpgradeCheckout": { plan: UpgradePlan, } } | { "CreateNode": { parent_id: string | null, entity_type: NodeEntityType, name: string, description: string, 
 /**
  * The node's metadata document: a JSON object whose top-level keys belong to
  * independent features (the Citadel App a document opens in is one). The client
@@ -168,4 +171,4 @@ is_default: boolean | null,
  * the workspace), `citadel_app` may not change, any other key is kept as sent. Needs
  * `UpdateNodeSettings` on the node.
  */
-metadata?: Uint8Array, } } | { "SetDefaultAppTabs": { app_tabs: Array<string>, } } | { "SetMembersVisible": { node_id: string, visible: boolean, } } | { "DeleteNode": { node_id: string, cascade: boolean, } } | { "MoveNode": { node_id: string, new_parent_id: string | null, } } | { "ListNodes": { parent_id: string | null, depth: number | null, entity_types: Array<NodeEntityType> | null, } } | { "GetTreeStructure": { root_id: string | null, max_depth: number | null, } } | "GetTreeSchema" | { "UpdateTreeSchema": { schema: TreeSchema, } } | { "CreateNodeType": { name: string, display_name: string, icon: string | null, allowed_parents: Array<string>, } } | "ListNodeTypes" | { "Telemetry": TelemetryRequest } | { "MessagingTrust": MessagingTrustRequest } | { "AdminRequests": AdminRequestsRequest } | { "Roles": RolesRequest } | { "Documents": DocumentsRequest } | { "ChatDocuments": ChatDocumentsRequest } | { "ChatAttachments": ChatAttachmentsRequest } | { "DocumentPictures": DocumentPicturesRequest } | { "SecureLinks": SecureLinksRequest } | { "Apps": AppsRequest } | { "ServerIdentityChallenge": ServerIdentityChallenge } | { "ExternalApps": ExternalAppsRequest };
+metadata?: Uint8Array, } } | { "SetDefaultAppTabs": { app_tabs: Array<string>, } } | { "SetMembersVisible": { node_id: string, visible: boolean, } } | { "DeleteNode": { node_id: string, cascade: boolean, } } | { "MoveNode": { node_id: string, new_parent_id: string | null, } } | { "ListNodes": { parent_id: string | null, depth: number | null, entity_types: Array<NodeEntityType> | null, } } | { "GetTreeStructure": { root_id: string | null, max_depth: number | null, } } | "GetTreeSchema" | { "UpdateTreeSchema": { schema: TreeSchema, } } | { "CreateNodeType": { name: string, display_name: string, icon: string | null, allowed_parents: Array<string>, } } | "ListNodeTypes" | { "Telemetry": TelemetryRequest } | { "MessagingTrust": MessagingTrustRequest } | { "AdminRequests": AdminRequestsRequest } | { "Roles": RolesRequest } | { "Documents": DocumentsRequest } | { "ChatDocuments": ChatDocumentsRequest } | { "ChatAttachments": ChatAttachmentsRequest } | { "DocumentPictures": DocumentPicturesRequest } | { "SecureLinks": SecureLinksRequest } | { "WakeNotices": WakeNoticesRequest } | { "Apps": AppsRequest } | { "ServerIdentityChallenge": ServerIdentityChallenge } | { "ExternalApps": ExternalAppsRequest } | { "WorkspaceTurn": WorkspaceTurnRequest };

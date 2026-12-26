@@ -3,8 +3,11 @@
 //! MessagePort; everything here is pure and tested natively.
 
 use crate::rtc_room::DatagramRoom;
-use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription, WireRoute};
+use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription, WireFailure, WireRoute};
+use citadel_sdk::prelude::NoIceCandidates;
 use std::collections::HashMap;
+use std::io;
+use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
@@ -15,8 +18,38 @@ pub struct Answer {
     pub route: Option<WireRoute>,
 }
 
+/// Why a request failed: the page's words, and the failure's name when the protocol has one.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub reason: String,
+    pub failure: Option<WireFailure>,
+}
+
+impl Refusal {
+    pub fn unnamed(reason: &str) -> Self {
+        Self {
+            reason: reason.to_string(),
+            failure: None,
+        }
+    }
+}
+
+/// A refusal as the SDK's error: a failure the protocol names keeps its type, so the path attempt
+/// reports it by name.
+impl From<Refusal> for io::Error {
+    fn from(refusal: Refusal) -> Self {
+        match refusal.failure {
+            Some(WireFailure::NoIceCandidates { deadline_ms }) => NoIceCandidates {
+                deadline: Duration::from_millis(deadline_ms.into()),
+            }
+            .into(),
+            None => io::Error::other(refusal.reason),
+        }
+    }
+}
+
 /// The page's answer to one request, or why it failed.
-pub type Reply = Result<Answer, String>;
+pub type Reply = Result<Answer, Refusal>;
 
 /// How a channel's events are made, so the core need not know the SDK's event type.
 pub trait ChannelEvents: Sized {
@@ -72,6 +105,12 @@ impl<E: ChannelEvents> BridgeCore<E> {
         (peer, receivers)
     }
 
+    /// Whether `peer` was added and has since been removed: ids are handed out in order and
+    /// never reused.
+    fn removed(&self, peer: u32) -> bool {
+        (1..=self.next_peer).contains(&peer) && !self.channels.keys().any(|(p, _)| *p == peer)
+    }
+
     /// The peer is gone: its channels end, and later events for it are dropped.
     pub fn remove_peer(&mut self, peer: u32) {
         self.channels.retain(|(p, _), _| *p != peer);
@@ -90,12 +129,19 @@ impl<E: ChannelEvents> BridgeCore<E> {
         (make(id), rx)
     }
 
-    /// A channel's bytes, as the page reported them.
+    /// A channel's bytes, as the page reported them. The page closes a peer's connection when
+    /// the worker lets it go, and its channels then report closing, after the worker has removed
+    /// them: those echoes, and anything else for a peer this worker has removed, are dropped
+    /// quietly. Only an event for a peer or channel it never opened is refused.
     pub fn deliver(&mut self, peer: u32, channel: WireChannel, event: E) -> Result<(), String> {
-        let tx = self
-            .channels
-            .get(&(peer, channel))
-            .ok_or_else(|| format!("an event for peer {peer} {channel:?}, which is not open"))?;
+        let Some(tx) = self.channels.get(&(peer, channel)) else {
+            if self.removed(peer) {
+                return Ok(());
+            }
+            return Err(format!(
+                "an event for peer {peer} {channel:?}, which is not open"
+            ));
+        };
         // A receiver already dropped means the stream over it ended; nothing to tell.
         let _ = tx.send(event);
         Ok(())
@@ -108,6 +154,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
             FromPage::Reply {
                 id,
                 error,
+                failure,
                 description,
                 route,
             } => {
@@ -116,7 +163,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
                     .remove(&id)
                     .ok_or_else(|| format!("a reply to request {id}, which is not pending"))?;
                 let reply = match error {
-                    Some(reason) => Err(reason),
+                    Some(reason) => Err(Refusal { reason, failure }),
                     None => Ok(Answer { description, route }),
                 };
                 let _ = tx.send(reply);
@@ -141,7 +188,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
     /// reports it.
     pub fn fail_all(&mut self, reason: &str) {
         for (_, tx) in self.pending.drain() {
-            let _ = tx.send(Err(reason.to_string()));
+            let _ = tx.send(Err(Refusal::unnamed(reason)));
         }
         for (_, tx) in self.channels.drain() {
             let _ = tx.send(E::error(reason.to_string()));

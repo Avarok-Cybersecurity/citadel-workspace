@@ -5,7 +5,7 @@ import { agentPill, loopbackAskable } from '../agent-pill';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { agentOutdated, type OutdatedInputs } from '../outdated';
 
-const BASE: ProblemSignals = { transport: 'loopback', loopback: 'granted', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null };
+const BASE: ProblemSignals = { transport: 'loopback', loopback: 'granted', seen: 'seen', installer: 'mac', outdated: null, recovery: 'none', failure: null, browserKex: 'unknown' };
 const kindOf = (over: Partial<ProblemSignals>): string => resolveConnectionState({ ...BASE, ...over }).kind;
 const BEHIND: ProblemSignals['outdated'] = { kind: 'agent-behind', installed: '0.8.7', required: '0.9.2', types: null, selfUpdate: true, downloadUrl: 'https://example.invalid/x' };
 
@@ -22,6 +22,16 @@ describe('the dialog state', () => {
     expect(kindOf({ transport: 'worker' })).toBe('in-page-stopped');
     expect(kindOf({ recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('menu-bar-recovery');
     expect(kindOf({ recovery: 'needed', loopback: 'denied' })).toBe('permission-denied');
+    expect(kindOf({ browserKex: 'classical', recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('browser-too-old');
+    expect(kindOf({ browserKex: 'classical', transport: 'worker' })).toBe('in-page-stopped');
+    expect(kindOf({ browserKex: 'post-quantum' })).toBe('not-reachable');
+  });
+
+  it('for a browser without post-quantum key exchange: update it, and the in-page agent behind Other options', () => {
+    const entry: ConnectionStateEntry = resolveConnectionState({ ...BASE, browserKex: 'classical' });
+    expect(entry.title).toBe(AGENT_SETUP_COPY.browserTooOld.title);
+    expect(entry.primary).toEqual({ kind: 'reload', label: AGENT_SETUP_COPY.browserTooOld.reload });
+    expect(entry.collapsed?.kind).toBe('use-browser');
   });
 
   it('for a known agent this page could not reach: the menu bar, Try again, and the takeover only behind Other options', () => {
@@ -33,7 +43,7 @@ describe('the dialog state', () => {
       kind: 'use-browser', disclosure: AGENT_SETUP_COPY.recoverAgent.otherOptions,
       label: AGENT_SETUP_COPY.recoverAgent.useBrowser, consequence: AGENT_SETUP_COPY.recoverAgent.useBrowserWhy,
     });
-    expect([entry.howToInstall, entry.advanced]).toEqual([false, 'none']);
+    expect([entry.howToInstall, entry.advanced]).toEqual([false, 'reinstall']);
   });
 
   it('offers install help only where no agent was ever seen', () => {
@@ -48,32 +58,32 @@ describe('the dialog state', () => {
 
 describe('the pill', () => {
   it('says nothing in the first second, then what is happening', () => {
-    expect(agentPill({ notice: { kind: 'quiet', updating: false }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false })).toBeNull();
-    expect(agentPill({ notice: { kind: 'pill', updating: false }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false })).toBe('reconnecting');
-    expect(agentPill({ notice: { kind: 'pill', updating: true }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false })).toBe('updating');
-    expect(agentPill({ notice: { kind: 'connected' }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false })).toBe('connected');
+    expect(agentPill({ notice: { kind: 'quiet', updating: false }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'pill', updating: false }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('reconnecting');
+    expect(agentPill({ notice: { kind: 'pill', updating: true }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('updating');
+    expect(agentPill({ notice: { kind: 'connected' }, healthy: false, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('connected');
   });
 
   it('says the agent is down once it is, or that Chrome is about to ask', () => {
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: true, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false })).toBe('down');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: false, loopback: 'unknown', askable: false, promptDismissed: false, blockedDismissed: false })).toBe('down');
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: false, promptDismissed: false, blockedDismissed: false })).toBe('prompt');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: false, promptDismissed: false, blockedDismissed: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: true, loopback: 'granted', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: false, loopback: 'unknown', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('prompt');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBeNull();
   });
 
   it('says to choose Allow on a working page that would use the installed agent, until put away', () => {
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: false, blockedDismissed: false })).toBe('prompt-working');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: true, blockedDismissed: false })).toBeNull();
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: true, promptDismissed: true, blockedDismissed: false })).toBe('prompt');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'granted', askable: true, promptDismissed: false, blockedDismissed: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('prompt-working');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: true, blockedDismissed: false, waitingOnPerson: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'prompt', askable: true, promptDismissed: true, blockedDismissed: false, waitingOnPerson: false })).toBe('prompt');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'granted', askable: true, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBeNull();
   });
 
   it('says Chrome blocked the agent, quietly, on a working page; down once nothing works', () => {
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true, promptDismissed: false, blockedDismissed: false })).toBe('blocked');
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: false, promptDismissed: false, blockedDismissed: false })).toBeNull();
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true, promptDismissed: false, blockedDismissed: true })).toBeNull();
-    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: false, blockedDismissed: true })).toBe('prompt-working');
-    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'denied', askable: true, promptDismissed: false, blockedDismissed: false })).toBe('down');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('blocked');
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: false, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'denied', askable: true, promptDismissed: false, blockedDismissed: true, waitingOnPerson: false })).toBeNull();
+    expect(agentPill({ notice: { kind: 'none' }, healthy: true, loopback: 'prompt', askable: true, promptDismissed: false, blockedDismissed: true, waitingOnPerson: false })).toBe('prompt-working');
+    expect(agentPill({ notice: { kind: 'escalated' }, healthy: false, loopback: 'denied', askable: true, promptDismissed: false, blockedDismissed: false, waitingOnPerson: false })).toBe('down');
   });
 
   it('counts as askable only on a computer that runs the in-page agent or waits on the person', () => {

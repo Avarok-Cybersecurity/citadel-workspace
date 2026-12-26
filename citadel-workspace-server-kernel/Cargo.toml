@@ -50,6 +50,14 @@ subtle = "2.6"
 cdoc-crdt = { workspace = true }
 # Secure-link tokens (kernel::secure_links::token): 32 bytes from the OS CSPRNG.
 getrandom = "0.3"
+# Workspace TURN servers (kernel::workspace_turn): their credentials are sealed at rest with
+# XChaCha20-Poly1305 (a 256-bit symmetric AEAD; no public-key primitive, so nothing a quantum
+# computer breaks), and a shared secret derives TURN REST credentials with HMAC-SHA1, the MAC
+# every TURN server that implements the scheme (coturn's use-auth-secret) checks.
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc"] }
+hmac = "0.12"
+sha1 = "0.10"
+sha3 = "0.10"
 chrono = { workspace = true }
 # Citadel Apps (kernel::apps): the publisher's signature over a manifest and its wasm, the app
 # id and version grammar, and the egress policy's URL and address rules for artifact fetches.
@@ -64,6 +72,15 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 # The portable identity (kernel::server_identity, sign_in::name_policy, identity_binding): names,
 # the server key, the challenge, /.well-known/citadel and binding verification. Pure, wasm32 clean.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
+# Notice v2, the codec the service worker checks with (citadel-wake-seal shares it).
+citadel-wake-notice = { path = "../citadel-wake-notice" }
+# Wake notices (kernel::wake_notices): each device's notice is signed with the server's ML-DSA-44
+# wake key, the parameter set that fits a Web Push message (wake-notifications-decisions.md). The
+# version citadel-identity uses for ML-DSA-65; pure Rust, wasm32 clean.
+ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc", "zeroize"] }
+# Key material wiped once used: the wake key's seed (kernel::wake_notices::signer), and natively the
+# OPRF seed as `--init-sign-in-seed` makes it and the server reads it (kernel::sign_in::native).
+zeroize = "1"
 hex = "0.4"
 # The mailbox, device directory and forwarding on members' C2S sessions (kernel::mailbox): the
 # rules, the wire and the service are the multipath crate's, shared with the agent that speaks to them.
@@ -73,11 +90,14 @@ citadel-multipath = { path = "../citadel-internal-service/citadel-multipath", fe
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "signal"] }
 citadel_sdk = { workspace = true, features = ["sql"] }
-# The OPRF seed as `--init-sign-in-seed` makes it and the server reads it (kernel::sign_in::native).
-zeroize = "1"
 # Turnstile's siteverify (kernel::sign_in::native::siteverify): rustls with Mozilla's roots, as the
 # agent's updater has it.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
+# The process TLS provider (src/tls_provider.rs): aws-lc-rs, the only provider any build here
+# compiles (no ring: docs/plans/aws-lc-rs.md).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# The process default's groups (src/tls_provider.rs): citadel_wire::pq_tls, as every link's.
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
 
 # wasm32: a server hosted by a JS runtime (a Workers Durable Object). No sqlx, no signals, no
 # threads; tokio contributes only its runtime-free sync primitives and macros, and every spawn,
@@ -87,7 +107,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 tokio = { version = "1.44.1", default-features = false, features = ["macros", "sync"] }
 # `crypto.getRandomValues`, with the `getrandom_backend="wasm_js"` cfg the tenant worker sets.
 getrandom = { version = "0.3", features = ["wasm_js"] }
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61", default-features = false }
+citadel_sdk = { path = "../citadel-protocol/citadel_sdk", default-features = false }
 
 [dev-dependencies]
 # SQLite, the engine a Durable Object's storage runs, under the mailbox's SQL store (mailbox_sql_store.rs).

@@ -50,6 +50,41 @@ function exportedTypes(source) {
   return found;
 }
 
+const sourceOf = (dir) => (existsSync(dir)
+  ? readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.rs')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n')
+  : '');
+
+/** Each exported type's definition, from its name to the brace that closes its body. */
+function definitions(source) {
+  const bodies = new Map();
+  for (const name of exportedTypes(source)) {
+    const at = source.search(new RegExp(`(?:struct|enum) ${name}\\b`));
+    let end = source.indexOf('{', at);
+    for (let depth = 0; end >= 0 && end < source.length; end += 1) {
+      if (source[end] === '{') depth += 1;
+      if (source[end] === '}' && --depth === 0) break;
+    }
+    bodies.set(name, source.slice(at, end + 1));
+  }
+  return bodies;
+}
+
+/** The protocol's exported types the crate reaches: those it names, and those they name. */
+function carriedProtocolTypes(crateSource, protocolSource) {
+  const bodies = definitions(protocolSource);
+  const named = (text, name) => new RegExp(`\\b${name}\\b`).test(text);
+  const reached = new Set([...bodies.keys()].filter((name) => named(crateSource, name)));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name] of bodies) {
+      if (reached.has(name) || ![...reached].some((r) => named(bodies.get(r), name))) continue;
+      reached.add(name);
+      grew = true;
+    }
+  }
+  return reached;
+}
+
 // --- self-test -------------------------------------------------------------
 const FIXTURE = `
 #[derive(Serialize)]
@@ -70,6 +105,16 @@ pub struct Internal { pub x: u8 }
     if (!found.has(want)) failures.push(`missed ${want}`);
   }
   if (found.has('Internal')) failures.push('claimed the unexported `Internal`');
+  const protocol = `
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct Outer { pub inner: Inner }
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct Inner { pub n: u8 }
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct Elsewhere { pub n: u8 }
+`;
+  const carried = [...carriedProtocolTypes('pub limits: Outer,', protocol)].sort().join(',');
+  if (carried !== 'Inner,Outer') failures.push(`reached [${carried}] of the protocol, not exactly Outer and the Inner it names`);
   if (failures.length > 0) {
     console.error('FAIL: this gate no longer recognises an exported type.\n');
     for (const f of failures) console.error(`  ${f}`);
@@ -109,6 +154,13 @@ const sdkSource = existsSync(SDK_TYPES)
 for (const m of rustSource.matchAll(/^pub use citadel_app_sdk_types::(?:\w+::)*(\w+);$/gm)) {
   if (new RegExp(`pub (?:struct|enum) ${m[1]}\\b`).test(sdkSource)) exported.add(m[1]);
 }
+// A protocol type the crate carries in a field (citadel_types, one definition, there) without a
+// `ts(type = ...)` override is generated beside the crate's own, with every protocol type it names:
+// ts-rs follows them. Such a file is not an orphan when citadel_types marks the type for export and
+// the crate, or a type it reaches, names it, so a stale one still is. It only excuses a file: most
+// protocol types the crate names are overridden to @avarok/citadel-protocol-types, never generated.
+const PROTOCOL_TYPES = join(ROOT, 'citadel-protocol', 'citadel_types', 'src');
+const carried = carriedProtocolTypes(rustSource, sourceOf(PROTOCOL_TYPES));
 const generated = new Set(
   readdirSync(TYPES)
     .filter((f) => f.endsWith('.ts') && f !== 'index.ts')
@@ -126,7 +178,7 @@ if (exported.size < 50) {
 }
 
 const missing = [...exported].filter((t) => !generated.has(t)).sort();
-const orphaned = [...generated].filter((t) => !exported.has(t)).sort();
+const orphaned = [...generated].filter((t) => !exported.has(t) && !carried.has(t)).sort();
 
 if (missing.length > 0 || orphaned.length > 0) {
   for (const t of missing) {

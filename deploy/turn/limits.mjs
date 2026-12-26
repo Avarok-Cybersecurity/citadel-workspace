@@ -20,3 +20,21 @@ export const DENIED_PEERS = [
   "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3",
   "::/3", "4000::/2", "8000::/1", "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
 ];
+
+/**
+ * The WebTransport edge on a relay (deploy/wt-edge; README.md "WebTransport edge"). Sessions and
+ * their rate are what #389 measured one small VPS to carry with room left for the TURN relay
+ * beside it; the idle cap outlasts the 15-minute Citadel keep-alive.
+ */
+export const WT = {
+  port: 443,
+  statusPort: 9443,
+  maxSessions: 1000,
+  maxSessionsPerIp: 50,
+  bytesPerSecond: 2_000_000,
+  burstBytes: 1_048_576,
+  idleSeconds: 1200,
+  upstreamConnectSeconds: 10,
+  upstreamPingSeconds: 30,
+  probeMaxSeconds: 30,
+};

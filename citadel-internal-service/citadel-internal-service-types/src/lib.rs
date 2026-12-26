@@ -55,10 +55,12 @@ mod apps_kv;
 mod apps_net;
 mod apps_settings;
 mod browser_console;
+mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
 mod multi_window;
 mod notices;
+mod operator_stats;
 mod pulled_read;
 mod received_file_action;
 mod resume;
@@ -67,7 +69,11 @@ mod sign_in;
 mod sign_in_ceremony;
 mod sign_in_wire;
 mod supervisor;
+mod topology;
+mod tray_network;
 mod turn;
+mod turn_test;
+mod volunteer;
 pub use chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 mod updates;
 pub mod wire_bytes;
@@ -87,6 +93,7 @@ pub use apps_net::{
 };
 pub use apps_settings::{AppsAgentSettings, AppsAgentSettingsFailure};
 pub use browser_console::{BrowserConsoleEntry, BrowserConsoleSource};
+pub use contacts_removed::{ContactRemovedBy, ContactsRemovedNotification, RemovedContact};
 pub use conversation::{
     Attachment, ConversationMessage, ConversationMetadata, ConversationPage, MessagePatch,
     MessageStatus, MessageType, PageTimestamps, Reaction, TransferMode, TransferState,
@@ -127,6 +134,9 @@ pub use notices::{
     AccountRow, NativeNotice, NoticeFailure, NoticeKind, NoticeRows, NoticeTarget,
     NoticesHeardNotification,
 };
+pub use operator_stats::{
+    OperatorStatsAction, OperatorStatsFailure, OperatorStatsRefusal, OperatorStatsResponse,
+};
 pub use pulled_read::{ReadPulledFileChunkFailure, ReadPulledFileChunkSuccess};
 pub use received_file_action::{
     ReceivedFileActionFailure, ReceivedFileActionKind, ReceivedFileActionSuccess,
@@ -146,8 +156,18 @@ pub use sign_in_wire::{
     FactorKind, SignInCredential, SignInManagementOp, SignInManagementOutcome, SignInPolicy,
 };
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
-pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, TurnPolicy};
+pub use topology::*;
+pub use tray_network::{NetworkUsage, TrafficBytes};
+pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
+pub use turn_test::{
+    summarize as summarize_turn_test, TurnTestAttempt, TurnTestFailure, TurnTestRefusal,
+    TurnTestResponse, TurnTestTransport,
+};
 pub use updates::{UpdateAvailable, UpdateInstall, UpdateStatus};
+pub use volunteer::{
+    PeerRelayConsent, VolunteerMode, VolunteerSettings, VolunteerSettingsFailure,
+    VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent, VolunteerTunnelNotification,
+};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -531,7 +551,27 @@ pub struct MediaSessionOpened {
     /// Largest frame the transport will accept, so the encoder can be capped to
     /// something that will actually fit rather than failing per frame.
     pub max_frame_bytes: u32,
+    /// What the session is attached to; none from an agent that does not say.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub binding: Option<MediaBinding>,
     pub request_id: Option<Uuid>,
+}
+
+/// What a media session is attached to.
+///
+/// `peer_connection` names the connection to the peer that carries the session's frames. The
+/// peer's agent has the same value for it, so the two ends can find out whether they are on one
+/// connection; it is compared for equality and nothing else. `generation` orders this agent's
+/// sessions with the peer: a later session has a greater one.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaBinding {
+    /// None for a connection made by a peer or protocol version that names none.
+    pub peer_connection: Option<String>,
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub generation: u64,
 }
 
 /// A media session could not be opened. Carries why, because "call failed" with
@@ -563,6 +603,19 @@ pub enum MediaRefusal {
     PeerAgentOutdated,
     /// The peer's open page predates direct connections with an installed agent.
     PeerPageOutdated,
+    /// Another window attached to this session holds the media session with this peer, and is
+    /// still there. Asking again does not help: the call is in that window until it ends it, or
+    /// this one takes it over (`MediaOpen::take_over`).
+    OwnedByAnotherWindow,
+}
+
+/// Why a media session was closed with no `MediaClose` from the window told.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum MediaCloseReason {
+    /// Another window attached to this session took the call over.
+    MovedToAnotherWindow,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -573,6 +626,14 @@ pub struct MediaSessionClosed {
     pub cid: u64,
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub peer_cid: u64,
+    /// Set when the window did not ask for the close.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub reason: Option<MediaCloseReason>,
+    /// The session that closed, when the agent says.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub binding: Option<MediaBinding>,
     pub request_id: Option<Uuid>,
 }
 
@@ -933,6 +994,25 @@ pub struct PeerPathChangedNotification {
     pub upgrading: bool,
     /// Always `None`: path changes are not answers to a request.
     pub request_id: Option<Uuid>,
+    /// On a `turn` path, whether each peer relays through its own allocation, so every packet
+    /// crosses two relays. Absent (false) from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>", optional))]
+    pub relayed_both: bool,
+    /// On a `turn` path, the relay this end allocated on, when it knows it: absent when the peer
+    /// allocated (this end then sends to the peer's relay without learning its name), when the
+    /// relay's entry named none, and from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub relay: Option<RelayReport>,
+    /// The path's smoothed round-trip time in milliseconds, when one was measured.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub rtt_ms: Option<u32>,
+    /// On a `peer_relay` path, the workspace member (by CID) forwarding it; the app names them.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "bigint | null", optional))]
+    pub via: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -1432,6 +1512,7 @@ pub enum InternalServiceResponse {
     NativeNotice(Box<NativeNotice>),
     NoticeRows(NoticeRows),
     NoticeFailure(NoticeFailure),
+    NoticeNetworkUsage(NetworkUsage),
     NoticesHeardNotification(NoticesHeardNotification),
     UpdateAvailable(UpdateAvailable),
     UpdateStatus(UpdateStatus),
@@ -1449,10 +1530,17 @@ pub enum InternalServiceResponse {
     AppNetUsage(AppNetUsage),
     LinkPreviewResponse(LinkPreviewResponse),
     LinkPreviewFailure(LinkPreviewFailure),
+    TurnTestResponse(TurnTestResponse),
+    TurnTestFailure(TurnTestFailure),
+    OperatorStatsResponse(OperatorStatsResponse),
+    OperatorStatsFailure(OperatorStatsFailure),
     AppKvResponse(AppKvResponse),
     AppKvFailure(AppKvFailure),
     AppsAgentSettings(AppsAgentSettings),
     AppsAgentSettingsFailure(AppsAgentSettingsFailure),
+    VolunteerSettings(VolunteerSettingsInfo),
+    VolunteerSettingsFailure(VolunteerSettingsFailure),
+    VolunteerTunnelNotification(VolunteerTunnelNotification),
     AppNoticeAccepted(AppNoticeAccepted),
     AppNoticeFailure(AppNoticeFailure),
     AppNoticeNotification(Box<AppNoticeNotification>),
@@ -1507,6 +1595,16 @@ pub enum InternalServiceResponse {
     KeptMessages(KeptMessages),
     RemoveLocalAccountSuccess(RemoveLocalAccountSuccess),
     RemoveLocalAccountFailure(RemoveLocalAccountFailure),
+    // Appended, not inserted: bincode2 (the TCP codec) numbers variants by position.
+    NetworkTopologyNotification(NetworkTopologyNotification),
+    GetNetworkTopologySuccess(GetNetworkTopologySuccess),
+    GetNetworkTopologyFailure(GetNetworkTopologyFailure),
+    PathSelectionNotification(PathSelectionNotification),
+    PinPathSuccess(PinPathSuccess),
+    PinPathFailure(PinPathFailure),
+    UnpinPathSuccess(UnpinPathSuccess),
+    UnpinPathFailure(UnpinPathFailure),
+    ContactsRemovedNotification(ContactsRemovedNotification),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -1755,6 +1853,22 @@ pub enum InternalServiceRequest {
         cid: u64,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         peer_cid: u64,
+        /// The window's current TURN relay servers. A relay's credentials outlive a connection's
+        /// key exchange by an hour at most, so a call long after it would otherwise look for a
+        /// path with none; these replace them for the path attempts the call waits on.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        turn: Option<PeerTurnConfig>,
+        /// Take the session from another window of this session that holds it. Sent by the
+        /// window in which the person placed or answered the call; without it, an open that
+        /// finds the session held by another window still attached is refused
+        /// (`MediaRefusal::OwnedByAnotherWindow`).
+        #[serde(default)]
+        take_over: bool,
+        /// The call this session is for, as the windows name it. Logged, never interpreted.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        call_id: Option<String>,
     },
 
     /// Send one encoded media frame to a peer.
@@ -2290,6 +2404,22 @@ pub enum InternalServiceRequest {
         cid: u64,
         muted: bool,
     },
+    /// What the agent has sent and received, and how many signed-in accounts volunteer, from the
+    /// menu-bar app's panel; answered with `NoticeNetworkUsage`, or `NoticeFailure`.
+    NoticeNetworkUsage {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+    },
+    /// Turn Volunteer Mode on or off for every account signed in on this agent, from the menu-bar
+    /// app: each account's stored choice changes as its own window would change it. Answered with
+    /// `NoticeNetworkUsage`, or `NoticeFailure`.
+    NoticeSetVolunteering {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+        enabled: bool,
+    },
     /// Where the agent's updater stands; answered with `UpdateStatus`.
     UpdateGetStatus {
         request_id: Uuid,
@@ -2322,6 +2452,20 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
         private_network: bool,
+    },
+    /// This account's Volunteer Mode and consent on this agent; answered with
+    /// `VolunteerSettings` or `VolunteerSettingsFailure`.
+    GetVolunteerSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Saves and applies them at once to the session; answered as `GetVolunteerSettings` is.
+    SetVolunteerSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        settings: VolunteerSettings,
     },
     /// Show an app's notice natively now (kernel/reminders); answered with `AppNoticeAccepted`,
     /// or `AppNoticeFailure` (`Unheard`: the page shows it itself).
@@ -2413,6 +2557,23 @@ pub enum InternalServiceRequest {
         cid: u64,
         #[debug(with = plaintext_debug_fmt)]
         url: String,
+    },
+    /// "Test connection" for one of the workspace's own TURN servers: the agent asks the
+    /// workspace server for its credentials (needs `ManageNetwork`), keeps them, and performs a
+    /// TURN Allocate on each URL from this device. Answered with `TurnTestResponse` or
+    /// `TurnTestFailure`; neither carries a host or a credential.
+    TestTurnServer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        server_id: String,
+    },
+    /// The owner's operator dashboard: an agent holding an operator key signs a read to the
+    /// control plane and answers `OperatorStatsResponse` with what it said; any other agent
+    /// answers `OperatorStatsFailure { NotAvailable }` and sends nothing (kernel/operator.rs).
+    OperatorStats {
+        request_id: Uuid,
+        action: OperatorStatsAction,
     },
     /// An app's host egress (`net.host`), outbound from this agent only; see `apps_net.rs`.
     /// Answered with `AppFetchResponse`, or with `stream` by `AppFetchStreamHead`, chunks
@@ -2782,6 +2943,36 @@ pub enum InternalServiceRequest {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
+    /// The session's latest network topology and every peer's current path selections.
+    /// Answered with `GetNetworkTopologySuccess` or `GetNetworkTopologyFailure`; later changes
+    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`.
+    GetNetworkTopology {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Pins `path` for this peer's `traffic_class` on this device until `UnpinPath` or the
+    /// session ends. A pinned path that fails is kept, with a warning, not overridden. Answered
+    /// with `PinPathSuccess` or `PinPathFailure`.
+    PinPath {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        peer_cid: u64,
+        traffic_class: TrafficClassReport,
+        path: PathCategory,
+    },
+    /// Returns this peer's `traffic_class` to automatic selection, which keeps the current path
+    /// while it works. Answered with `UnpinPathSuccess` or `UnpinPathFailure`.
+    UnpinPath {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        peer_cid: u64,
+        traffic_class: TrafficClassReport,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3045,6 +3236,9 @@ impl InternalServiceRequest {
             Self::ListRegisteredPeers { cid, .. } => Some(*cid),
             Self::PeerConnect { cid, .. } => Some(*cid),
             Self::PeerDisconnect { cid, .. } => Some(*cid),
+            Self::GetNetworkTopology { cid, .. } => Some(*cid),
+            Self::PinPath { cid, .. } => Some(*cid),
+            Self::UnpinPath { cid, .. } => Some(*cid),
             Self::PeerConnectAccept { cid, .. } => Some(*cid),
             Self::PeerRegister { cid, .. } => Some(*cid),
             Self::PeerRegisterRespond { cid, .. } => Some(*cid),
@@ -3082,6 +3276,7 @@ impl InternalServiceRequest {
             Self::IdentityBinding { cid, .. } => Some(*cid),
             Self::BrowserConsole { cid, .. } => Some(*cid),
             Self::FetchLinkPreview { cid, .. } => Some(*cid),
+            Self::TestTurnServer { cid, .. } => Some(*cid),
             Self::AppFetch { cid, .. }
             | Self::AppFetchCredit { cid, .. }
             | Self::AppFetchCancel { cid, .. }
@@ -3093,6 +3288,8 @@ impl InternalServiceRequest {
             | Self::AppSessionClose { cid, .. }
             | Self::AppsGetAgentSettings { cid, .. }
             | Self::AppsSetAgentSettings { cid, .. }
+            | Self::GetVolunteerSettings { cid, .. }
+            | Self::SetVolunteerSettings { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.
@@ -3114,7 +3311,9 @@ impl InternalServiceRequest {
             //   GetSessions /
             //   GetAccountInformation  — enumerate what this agent holds.
             //   NoticeSubscribe /
-            //   NoticeSetMuted         — the native app's plane, gated by its
+            //   NoticeSetMuted /
+            //   NoticeNetworkUsage /
+            //   NoticeSetVolunteering  — the native app's plane, gated by its
             //                            launch token (kernel/notices).
             //   *AccountRecords /
             //   GetWriterLease         — the agent's handover (kernel/handover): every
@@ -3132,6 +3331,8 @@ impl InternalServiceRequest {
             //   RegisterIdentity /
             //   ConnectIdentity        — the agent's identity, and accounts with no
             //                            session yet (kernel/identity).
+            //   OperatorStats          — the agent's own operator key, no session's;
+            //                            read-only counts (kernel/operator.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3155,6 +3356,8 @@ impl InternalServiceRequest {
             | Self::GetAccountInformation { .. }
             | Self::NoticeSubscribe { .. }
             | Self::NoticeSetMuted { .. }
+            | Self::NoticeNetworkUsage { .. }
+            | Self::NoticeSetVolunteering { .. }
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }
@@ -3167,7 +3370,8 @@ impl InternalServiceRequest {
             | Self::UpdateSetActivity { .. }
             | Self::UpdateInstallResult { .. }
             | Self::SecurityKeyAnswer { .. }
-            | Self::SecurityKeyDecline { .. } => None,
+            | Self::SecurityKeyDecline { .. }
+            | Self::OperatorStats { .. } => None,
         }
     }
 }

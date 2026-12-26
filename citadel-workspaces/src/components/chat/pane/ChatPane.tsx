@@ -22,8 +22,9 @@ import { ChatFileDialogs } from '@/components/p2p/ChatFileDialogs';
 import { ChatDropTarget } from '@/components/p2p/ChatDropTarget';
 import { ChatSettingsPanel } from '@/components/p2p/ChatSettingsPanel';
 import type { PauseView } from '@/components/p2p/hooks/use-peer-pause';
-import type { ChatTransport } from '@/lib/chat/transport/chat-transport';
+import type { ChatTransport, Typist } from '@/lib/chat/transport/chat-transport';
 import { MessageList } from './MessageList';
+import { TypingAnnouncer } from './TypingAnnouncer';
 import { AttachmentIOContext, TransferReaderContext, keptWhere, type AttachmentIO, type TransferReader } from '@/components/chat/attachments/attachment-io';
 import type { SharedFile } from '@/lib/chat/attachments/shared-file';
 import { browserDocumentFiles } from '@/lib/document-files';
@@ -48,8 +49,8 @@ const NO_ACCOUNT: ChatDocumentOpening = { kind: 'unopened', reason: { kind: 'no-
 
 /** What the pane knows that the part above its tabs shows. */
 export interface ChatPaneStatus {
-  /** Who is typing now, by name. */
-  readonly typing: readonly string[];
+  /** Who is typing now. */
+  readonly typing: readonly Typist[];
   readonly presence: PeerPresence | null;
   readonly connected: boolean;
   /** The counterpart has accepted (always, where no one has to). */
@@ -71,8 +72,6 @@ interface ChatPaneProps {
    * (a channel's roster), so it takes no row of its own; null where nothing moves.
    */
   titleBarNote: ((status: ChatPaneStatus) => ReactNode) | null;
-  /** What stands right above the composer (who is typing in a space); null for none. */
-  composerNote?: ((status: ChatPaneStatus) => JSX.Element | null) | null;
   /** The conversation whose installed apps are its tabs (a chat, or the Scratchpad); null for none. */
   apps: ConversationPlace | null;
 }
@@ -87,7 +86,7 @@ export function ChatPane(props: ChatPaneProps): JSX.Element {
   return <ConversationApps place={props.apps}><ConversationWithPanel place={props.apps}><ConversationPane key={reader} {...props} /></ConversationWithPanel></ConversationApps>;
 }
 
-function ConversationPane({ transport, header, pause, titleBarNote, composerNote = null, apps }: ChatPaneProps): JSX.Element {
+function ConversationPane({ transport, header, pause, titleBarNote, apps }: ChatPaneProps): JSX.Element {
   const pane: ChatPaneModel = useChatPane(transport, pause);
   const appTabs: readonly ChatTab[] = useConversationAppTabs(apps);
   const [chosenApp, setChosenApp] = useState<string | null>(null);
@@ -143,6 +142,7 @@ function ConversationPane({ transport, header, pause, titleBarNote, composerNote
     <TransferReaderContext.Provider value={readTransfer}>
     <ChatDropTarget className="h-full flex flex-col bg-background" testId={ids.root['data-testid']} recipient={counterpart.name} hint="They wait above the message box until you press Send." {...fileSend.drop}>
       {header(status)}
+      {features.typing && <TypingAnnouncer typing={list.typing} />}
       {!documentShown && !tabRowFolded && <div className="contents" data-while-typing="away">{tabBar}</div>}
 
       {shownApp !== null && apps !== null ? <ConversationAppPane key={shownApp} appId={shownApp} place={apps} tabId={CONVERSATION_TAB} /> : (
@@ -177,6 +177,7 @@ function ConversationPane({ transport, header, pause, titleBarNote, composerNote
               onReactMessage={features.reactions ? list.handleReactMessage : null}
               unreadFromId={pane.opening?.kind === 'unread' ? pane.opening.firstUnreadId : null}
               frequentReactions={pane.frequentReactions} onReactionAdded={browserEmojiUsage.record}
+              typing={features.typing ? list.typing : null}
             />
             </SeenByContext.Provider>
             <NewMessagesPill count={pane.stick.unseen} onView={pane.stick.reveal} />
@@ -184,7 +185,6 @@ function ConversationPane({ transport, header, pause, titleBarNote, composerNote
             <ServerUploadStatus view={fileSend.fileTransfer.upload} />
             <NotSentNotice reason={compose.inputMessage.trim() === '' ? null : compose.notSent} onRetry={pane.submit} />
             <ComposeContextBanner replyingTo={compose.replyingTo} editingMessage={compose.editingMessage} onCancel={compose.cancelComposeContext} />
-            {composerNote?.(status) ?? null}
             {restricted !== null ? (
               // A role without the permission gets the reason, not a box that silently refuses.
               <div className="p-4 border-t border-border">

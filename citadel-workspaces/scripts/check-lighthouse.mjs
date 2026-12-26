@@ -33,6 +33,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { explainShortfall } from './lighthouse-shortfall.mjs';
 import { bestPerformanceRun } from './lighthouse-best-run.mjs';
+import { worstMeasuredRun } from './lighthouse-worst-run.mjs';
+import { auditItemLines } from './lighthouse-items.mjs';
 import { freePort } from './lib/free-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -249,18 +251,15 @@ async function main() {
       // another. These categories are rule checks rather than measurements, so
       // a disagreement between runs is itself a finding -- and the safe way to
       // read a disagreement is to believe the worse one.
-      const score =
-        key === 'performance'
-          ? category.score
-          : runs.reduce((lowest, lhr) => {
-              const n = lhr.categories?.[key]?.score;
-              if (typeof n !== 'number') return lowest;
-              return typeof lowest === 'number' ? Math.min(lowest, n) : n;
-            }, undefined);
+      // The worst MEASURED run: a robots.txt fetch that timed out is the runner, not a rule
+      // (lighthouse-worst-run.mjs). Its audits are the ones named below, so the lines explain the score.
+      const judged = key === 'performance' ? bestIndex : worstMeasuredRun(runs, key);
+      const judgedLhr = runs[judged === -1 ? 0 : judged];
+      const score = judgedLhr.categories?.[key]?.score;
       let ok = typeof score === 'number' && score >= baseline;
       let excused = '';
       if (!ok && key === 'best-practices') {
-        const verdict = explainShortfall(category, audits);
+        const verdict = explainShortfall(judgedLhr.categories[key], judgedLhr.audits);
         if (IS_CI && verdict.expected) {
           ok = true;
           excused = `  (expected in CI: ${verdict.reason})`;
@@ -287,26 +286,14 @@ async function main() {
       // up here: CI reported best-practices 93 while this machine reported 96,
       // and with output only on failure there was no way to see which audit
       // differed without pushing another commit to find out.
-      if (shown < 100 && category.auditRefs) {
-        for (const ref of category.auditRefs) {
-          const audit = audits[ref.id];
+      if (shown < 100 && judgedLhr.categories?.[key]?.auditRefs) {
+        for (const ref of judgedLhr.categories[key].auditRefs) {
+          const audit = judgedLhr.audits[ref.id];
           if (!audit || audit.score === null || audit.score >= 1) continue;
           console.log(`      ${audit.id}: ${audit.title}`);
-          for (const item of audit.details?.items ?? []) {
-            const snippet = item.node?.snippet ?? item.source?.snippet ?? '';
-            if (snippet) console.log(`        ${String(snippet).slice(0, 140)}`);
-            const why = item.node?.explanation;
-            if (why) console.log(`        why: ${String(why).slice(0, 160)}`);
-            // errors-in-console and valid-source-maps carry no `node`: the
-            // message lives in `description`, and `source` is a plain string.
-            // Reading only the snippet shapes above printed the audit title and
-            // nothing else, so CI reported THAT errors existed without ever
-            // saying what they were — across several runs.
-            const text = item.description ?? item.errorMessage ?? '';
-            if (text) console.log(`        ${String(text).slice(0, 200)}`);
-            const where = item.sourceLocation?.url ?? item.scriptUrl ?? '';
-            if (where) console.log(`        at: ${String(where).slice(0, 160)}`);
-          }
+          const why = [audit.displayValue, audit.explanation].filter(Boolean).join(' - ');
+          if (why) console.log(`        ${why}`);
+          for (const line of auditItemLines(audit.details)) console.log(`        ${line}`);
         }
       }
     }

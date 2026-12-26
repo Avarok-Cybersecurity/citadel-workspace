@@ -16,6 +16,7 @@ import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { debugLog } from '@/lib/debug-config';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import { GroupCallDock } from '@/components/call/GroupCallDock';
+import { RoomCallStrip } from '@/components/call/RoomCallStrip';
 import { useDomainCallMembers } from '@/hooks/use-domain-call-members';
 import { useNodeRoster } from '@/hooks/use-node-roster';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -154,6 +155,7 @@ export function NodeTabs({
 
   return (
     <div className="w-full min-w-0 h-full flex flex-col">
+      {chatChannelId !== null && <RoomCallStrip roomId={chatChannelId} roomName={roomName} />}
       {chatChannelId !== null && <GroupCallDock roomId={chatChannelId} />}
       <Tabs
         // Controlled, and seeded from what this node was last left on (lib/node-tabs/tab-memory).

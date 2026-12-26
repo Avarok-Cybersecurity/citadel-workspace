@@ -21,18 +21,31 @@
 //! resource of the peer connection: sessions borrow them and hand them back,
 //! so the second and every later call on the same connection can still open.
 
+mod binding;
+#[cfg(test)]
+mod delivers_tests;
 pub(crate) mod lane;
+mod live_offer;
 mod outbound;
 pub(crate) mod pump;
+#[cfg(test)]
+mod pump_epoch_tests;
+#[cfg(test)]
+mod pump_restart_tests;
 mod send_queue;
+mod sender_restart;
+pub(crate) mod tagged_offer;
 #[cfg(test)]
 mod tests;
 mod udp_state;
 
+pub use binding::Binding;
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
+pub use live_offer::{ended, live_halves, Halves};
 pub use outbound::{FragmentSink, MediaOutbound, Outgoing};
 pub use send_queue::Pushed;
-pub use udp_state::UdpState;
+pub use tagged_offer::{belongs, OfConnection, Offers};
+pub use udp_state::{LateOffer, UdpState};
 
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::MediaConfig;
@@ -72,6 +85,17 @@ pub(crate) const MEDIA_CONFIG: MediaConfig = MediaConfig {
     max_pending_frames: 256,
 };
 
+/// The wire epoch of the session a peer entry installs at `generation`: the low 16 bits of its
+/// `media_generation`, the one counter that names a session (A5's binding generation too).
+///
+/// A receiver compares epochs only within one pump, and a pump lives for one channel, that is
+/// one peer connection of the sender. Within it the sender's generation only grows (every open
+/// and close bumps it), so a later session's epoch is newer, in serial arithmetic, for 2^15
+/// sessions. A sender that restarts its agent comes back on a new connection, to a new pump.
+pub(crate) const fn epoch_of(generation: u64) -> u16 {
+    generation as u16
+}
+
 /// Largest encoded frame a client may submit; advertised in MediaSessionOpened.
 pub const MAX_FRAME_BYTES: u32 = MEDIA_CONFIG.max_frame_bytes as u32;
 
@@ -87,6 +111,8 @@ pub struct MediaSession<S> {
     /// uuid means the browser reconnected; the old session can no longer
     /// deliver inbound frames and must be rebuilt, not confirmed.
     owner: Uuid,
+    /// The connection the session's channel is of, and which session this is.
+    binding: Binding,
     shutdown: Option<oneshot::Sender<()>>,
     pump: Option<tokio::task::JoinHandle<Option<S>>>,
     /// Where inbound frames go, kept so the pump can be restarted on a new transport.
@@ -101,12 +127,14 @@ where
     /// Start pumping inbound media. Synchronous by design: with the halves in
     /// hand there is nothing to wait for, so callers can run this under the
     /// connection map lock and rule out open/close races entirely.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         outbound: MediaOutbound,
         udp_rx: S,
         cid: u64,
         peer_cid: u64,
         owner: Uuid,
+        binding: Binding,
         to_client: UnboundedSender<InternalServiceResponse>,
         media_lane: MediaLaneTx,
     ) -> Self {
@@ -119,10 +147,11 @@ where
             to_client.clone(),
             media_lane.clone(),
         ));
-        info!(target: "citadel", "[Media] session open cid={cid} peer_cid={peer_cid}");
+        info!(target: "citadel", "[Media] session open cid={cid} peer_cid={peer_cid} window={owner} binding={binding:?}");
         Self {
             outbound: Arc::new(Mutex::new(outbound)),
             owner,
+            binding,
             shutdown: Some(shutdown_tx),
             pump: Some(pump),
             to_client,
@@ -163,11 +192,21 @@ where
         self.owner
     }
 
+    pub fn binding(&self) -> Binding {
+        self.binding
+    }
+
     /// False once the pump has exited — e.g. its client sender died on a
     /// WebSocket reconnect — meaning inbound delivery is permanently broken
     /// even though outbound still works.
     pub fn pump_alive(&self) -> bool {
         self.pump.as_ref().is_some_and(|pump| !pump.is_finished())
+    }
+
+    /// Whether both directions still run: the inbound pump and the outbound sender. A re-open
+    /// confirms a session only when this holds.
+    pub fn can_deliver(&self) -> bool {
+        self.pump_alive() && self.outbound.lock().is_sending()
     }
 
     /// Shared handle for per-frame sends, so senders never touch the global map

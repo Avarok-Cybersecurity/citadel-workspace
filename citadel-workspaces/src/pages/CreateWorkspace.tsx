@@ -11,6 +11,8 @@ import { StepHeading } from '@/components/create-workspace/StepHeading';
 import { useAgentOptionalHere } from '@/lib/onboarding/agent-optional';
 import { debugLog } from '@/lib/debug-config';
 import { recordIssuedClaim, revealClaimCode, forgetIssuedClaim } from '@/lib/onboarding/claim-handoff';
+import { noteGrantEnds, rememberGrant } from '@/lib/onboarding/claim-reissue';
+import { browserSealedSecrets } from '@/lib/sealed-secret';
 import { readControlPlaneBase } from '@/lib/onboarding/control-plane-config';
 import { ControlPlaneError, createControlPlane, type ControlPlane, type CreateTenantResult } from '@/lib/onboarding/control-plane-client';
 import {
@@ -28,15 +30,23 @@ import {
 } from '@/lib/onboarding/create-flow';
 import { CouponField } from '@/components/create-workspace/CouponField';
 import { isCouponRefusal, recheckCoupon, type Recheck } from '@/lib/onboarding/coupon-recheck';
-import { requestFor } from '@/lib/onboarding/tenant-request';
-import { deriveSlug, sanitizeSlugInput } from '@/lib/onboarding/slug';
+import { requestFor, type HumanCheck } from '@/lib/onboarding/tenant-request';
+import { deriveSlug, sanitizeSlugInput, workspaceHostFor } from '@/lib/onboarding/slug';
 import { useSlugAvailability, type Availability } from '@/lib/onboarding/slug-availability';
 import type { PlanSelection } from '@/lib/onboarding/tiers';
+import { readBilling, type Billing } from '@/lib/deployment/page-meta';
 
 export interface CreateWorkspaceFlowProps {
   readonly api: ControlPlane;
   /** Leave for Stripe Checkout. The URL has already been checked against CHECKOUT_ORIGIN. */
   readonly redirect: (checkoutUrl: string) => void;
+  /** Whether this deployment takes payments (page-meta.ts); disabled, only the free plan is offered. */
+  readonly billing: Billing;
+}
+
+/** Without it the claim step says a new code cannot be had here, which is then true. */
+function grantNotKept(error: unknown): void {
+  debugLog('CreateWorkspace', 'The claim code re-issue secret could not be kept:', error);
 }
 
 /**
@@ -47,7 +57,7 @@ export interface CreateWorkspaceFlowProps {
  * end at the claim screen, which hands over the claim code once and then sends
  * the visitor into the ordinary join wizard with the new address filled in.
  */
-export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps): JSX.Element {
+export function CreateWorkspaceFlow({ api, redirect, billing }: CreateWorkspaceFlowProps): JSX.Element {
   useAgentOptionalHere();
   const navigate: NavigateFunction = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -70,6 +80,14 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
     setFlow({ step: 'claim', workspaceHost, claimCode: revealClaimCode() });
   }, [setSearchParams]);
 
+  const toPaidClaim: (workspaceHost: string, claimCode: string | undefined, reissueUntil: number | undefined) => void =
+    useCallback((workspaceHost: string, claimCode: string | undefined, reissueUntil: number | undefined): void => {
+      const noted: Promise<void> = reissueUntil === undefined
+        ? Promise.resolve()
+        : noteGrantEnds(browserSealedSecrets, workspaceHost, reissueUntil, Math.floor(Date.now() / 1000));
+      void noted.catch(grantNotKept).then((): void => toClaim(workspaceHost, claimCode));
+    }, [toClaim]);
+
   const startOver = (): void => {
     clearDraft();
     forgetIssuedClaim();
@@ -82,10 +100,14 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
     setFlow({ step: 'name' });
   };
 
-  const submit = async (turnstileToken: string): Promise<string | undefined> => {
+  const submit = async (check: HumanCheck): Promise<string | undefined> => {
     const draft: FlowDraft = { displayName, slug, plan, reservationToken: initial.draft?.reservationToken, coupon };
     try {
-      const result: CreateTenantResult = await api.createTenant(requestFor(draft, turnstileToken));
+      const result: CreateTenantResult = await api.createTenant(requestFor(draft, check));
+      if (result.reissue !== undefined) {
+        const host: string = result.kind === 'created' ? result.workspaceHost : workspaceHostFor(slug);
+        await rememberGrant(browserSealedSecrets, host, { slug, ...result.reissue }).catch(grantNotKept);
+      }
       if (result.kind === 'created') {
         toClaim(result.workspaceHost, result.claimCode);
       } else {
@@ -128,6 +150,7 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
         return (
           <PlanStep
             plan={plan}
+            billing={billing}
             onChange={(next: PlanSelection) => {
               setCoupon((held: AppliedCoupon | undefined) => couponForPlan(held, plan, next));
               setPlan(next);
@@ -150,7 +173,7 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
         );
       case 'provisioning':
         return (
-          <ProvisioningStep api={api} slug={flow.slug} sessionId={flow.sessionId} onActive={toClaim} onStartOver={startOver} />
+          <ProvisioningStep api={api} slug={flow.slug} sessionId={flow.sessionId} onActive={toPaidClaim} onStartOver={startOver} />
         );
       case 'cancelled':
         return (
@@ -167,6 +190,7 @@ export function CreateWorkspaceFlow({ api, redirect }: CreateWorkspaceFlowProps)
       case 'claim':
         return (
           <ClaimStep
+            api={api}
             workspaceHost={flow.workspaceHost}
             claimCode={flow.claimCode}
             onOpenWorkspace={() => navigate('/?join=1')}
@@ -211,5 +235,5 @@ export default function CreateWorkspace(): JSX.Element {
       : createControlPlane((input: string, init?: RequestInit): Promise<Response> => fetch(input, init), base);
   });
   if (api === undefined) return <CreateUnavailable />;
-  return <CreateWorkspaceFlow api={api} redirect={(url: string) => window.location.assign(url)} />;
+  return <CreateWorkspaceFlow api={api} billing={readBilling(document)} redirect={(url: string) => window.location.assign(url)} />;
 }

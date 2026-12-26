@@ -16,8 +16,11 @@ import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from '
 import { runCandidates, type CandidateRun, type TransportCandidate } from './transport-candidates';
 import { inPageConfigOf } from './page-candidates';
 import { candidatesOf, pageProbe, rememberPageEndpoints, whenInstalledAgentAnswers } from './page-loopback';
-import type { UnansweredDecision } from './installed-agent-evidence';
-import { installedAgentRecovery, InstalledAgentUnreachableError } from './installed-agent-recovery';
+import { settleUnanswered, type Settled, type UnansweredDeps } from './unanswered-grace';
+import { AGENT_PRESENCE_TIMING } from './agent-presence';
+import { agentPresence } from './agent-presence-store';
+import { installedAgentRecovery, InstalledAgentUnreachableError, recoveryNeeded } from './installed-agent-recovery';
+import { agentRestartUnderway } from '@/lib/agent-update/restart-phase';
 import { pageUnanswered, pinnedConfig, transportFor } from './page-transport-config';
 import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
 import type { InstalledAgentWatchConfig } from './installed-agent-watch';
@@ -45,13 +48,10 @@ export function transportFailureOf(error: unknown): AgentTransportFailedError {
   return new AgentTransportFailedError('did-not-open', why);
 }
 
-export interface ResolveTransportDeps {
+/** The page's candidates, evidence, restart and grace: their meaning is in unanswered-grace.ts. */
+export interface ResolveTransportDeps extends UnansweredDeps {
   readonly profile: DeviceProfile;
   readonly inPageAgent: InPageAgentSource | null;
-  /** Every way this page may reach an agent, in order; tried only on a computer that could run either. */
-  readonly candidates: readonly TransportCandidate[];
-  /** Asked only when a computer's installed-agent candidates did not answer (installed-agent-evidence.ts). */
-  readonly unanswered: () => Promise<UnansweredDecision>;
 }
 
 export interface ResolvedTransport {
@@ -74,7 +74,7 @@ async function configFor(choice: TransportChoice, deps: ResolveTransportDeps, ru
     case 'probe-needed':
       return 'probe-needed';
     case 'ask-person':
-      throw new InstalledAgentUnreachableError();
+      throw new InstalledAgentUnreachableError(run?.installed ?? 'not-probed');
     case 'unavailable':
       throw new AgentTransportUnavailableError(choice.why);
   }
@@ -85,8 +85,7 @@ export async function resolveAgentTransportConfig(deps: ResolveTransportDeps): P
   // Not read before a probe: the choice then never reaches the rows that need it.
   const first: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, 'not-probed', 'start-in-page-agent'), deps, null);
   if (first !== 'probe-needed') return { config: first, installed: 'not-probed' };
-  const run: CandidateRun = await runCandidates(deps.candidates, 'any');
-  const unanswered: UnansweredDecision = run.installed === 'answers' ? 'start-in-page-agent' : await deps.unanswered();
+  const { run, unanswered }: Settled = await settleUnanswered(await runCandidates(deps.candidates, 'any'), deps);
   const second: AgentTransportConfig | 'probe-needed' = await configFor(chooseAgentTransport(deps.profile, availability, run.installed, unanswered), deps, run);
   if (second === 'probe-needed') throw new Error('the transport choice asked for a probe after one was given');
   return { config: second, installed: run.installed };
@@ -105,6 +104,7 @@ export function pinTransport(mode: ReadyTransport | null): void { pinned = mode;
 /** The installed agent as writer, after a handover; the in-page agent starts only once it is released. */
 let installedWriter: InstalledAgentWriter | null = null;
 export function installedAgentIsTheWriter(writer: InstalledAgentWriter): void { installedWriter = writer; }
+export function theInstalledWriter(): InstalledAgentWriter | null { return installedWriter; }
 
 /** This tab no longer leads: the tab that does reads the browser's store, and keeps its copy. */
 export function letGoOfTheInstalledAgent(): void {
@@ -139,9 +139,9 @@ export async function agentTransportForThisPage(endpoints: readonly AgentEndpoin
   try {
     resolved = pinned !== null
       ? { config: await pinnedConfig(pinned, endpoints), installed: 'not-probed' }
-      : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), candidates: candidatesOf(endpoints, 'wait-to-be-asked'), unanswered: pageUnanswered(endpoints) });
+      : await resolveAgentTransportConfig({ profile, inPageAgent: mobileSeam('inPageAgent'), candidates: candidatesOf(endpoints, 'wait-to-be-asked'), unanswered: pageUnanswered(endpoints), agentRestarting: agentRestartUnderway, grace: { presence: agentPresence, timing: AGENT_PRESENCE_TIMING, clock: PAGE_CLOCK } });
   } catch (error: unknown) {
-    if (error instanceof InstalledAgentUnreachableError) installedAgentRecovery.set('needed');
+    if (error instanceof InstalledAgentUnreachableError) recoveryNeeded(error);
     throw error;
   }
   installedAgentRecovery.set('none');
@@ -177,7 +177,7 @@ export async function agentTransportForThisPage(endpoints: readonly AgentEndpoin
 /**
  * What the browser's agent did since the installed one last had the accounts, given to it through
  * the client just opened. Not within a handover (`pinned`), which moves them itself, nor while this
- * page keeps the browser's copy (`installedWriter`): nothing else wrote to it.
+ * page keeps the browser's copy (`installedWriter`), which gives its kept sessions back on re-binding.
  */
 async function bringBack(installed: HandoverPort): Promise<'on-the-installed-agent' | 'browser-keeps-them'> {
   const source: InPageAgentSource | null = mobileSeam('inPageAgent');

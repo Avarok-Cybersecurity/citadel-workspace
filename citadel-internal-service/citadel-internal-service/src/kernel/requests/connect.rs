@@ -63,8 +63,13 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     };
     // An empty or malformed address is refused here too, as an invalid server.
     // Only the account with this username on THIS server (account_server.rs), before anything is dialled.
-    if let Err(refusal) =
-        crate::kernel::account_server::check(this.remote(), &username, &server_address).await
+    if let Err(refusal) = crate::kernel::account_server::check(
+        this.remote(),
+        &username,
+        &server_address,
+        &this.tenant_hosts,
+    )
+    .await
     {
         citadel_sdk::logging::warn!(target: "citadel", "[Connect] REFUSED {} for {}: {:?}", username, server_address, refusal);
         let response = refusal.into_response(&username, &server_address, request_id);

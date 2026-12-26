@@ -6,8 +6,8 @@
  * Pure: who is asking is the caller's to say (use-admin-standing for a signed-in person).
  */
 export type SettingsSection =
-  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'security' | 'advanced'
-  | 'general' | 'members' | 'apps' | 'billing';
+  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'volunteer' | 'security' | 'advanced'
+  | 'general' | 'members' | 'network' | 'apps' | 'billing';
 
 export type SettingsGroup = 'you' | 'workspace';
 
@@ -23,10 +23,12 @@ export const SECTIONS: readonly SectionInfo[] = [
   { id: 'appearance', group: 'you', label: 'Appearance' },
   { id: 'notifications', group: 'you', label: 'Notifications' },
   { id: 'privacy', group: 'you', label: 'Privacy' },
+  { id: 'volunteer', group: 'you', label: 'Volunteer' },
   { id: 'security', group: 'you', label: 'Sign-in and devices' },
   { id: 'advanced', group: 'you', label: 'Advanced' },
   { id: 'general', group: 'workspace', label: 'General' },
   { id: 'members', group: 'workspace', label: 'Members and roles' },
+  { id: 'network', group: 'workspace', label: 'Network' },
   { id: 'apps', group: 'workspace', label: 'Apps' },
   { id: 'billing', group: 'workspace', label: 'Plan and billing' },
 ];
@@ -38,16 +40,23 @@ export interface SettingsStanding {
   readonly isAdmin: boolean;
   /** Holds UpdateWorkspace: the workspace's name, icon and policies are theirs to change. */
   readonly canEditWorkspace: boolean;
+  /** Holds ManageNetwork: the workspace's TURN servers are theirs to change. */
+  readonly managesNetwork: boolean;
   /** A hosted workspace with a plan to manage. */
   readonly offersBilling: boolean;
+  /** Whether the administrator question has an answer: false while it is on its way, or could not be asked. */
+  readonly adminAnswered: boolean;
 }
 
 function shows(section: SettingsSection, standing: SettingsStanding): boolean {
   switch (section) {
     // A profile is an account's; the rest of "You" is kept on the device.
     case 'profile': return standing.signedIn;
+    // Volunteering is an account's choice, kept by the agent for its session.
+    case 'volunteer': return standing.signedIn;
     case 'general': return standing.signedIn && standing.isAdmin && standing.canEditWorkspace;
     case 'members': return standing.signedIn && standing.isAdmin;
+    case 'network': return standing.signedIn && standing.managesNetwork;
     // Anyone may install an app for themselves; the marketplace gates each action on its own permission.
     case 'apps': return standing.signedIn;
     case 'billing': return standing.signedIn && standing.isAdmin && standing.offersBilling;
@@ -58,6 +67,18 @@ function shows(section: SettingsSection, standing: SettingsStanding): boolean {
 /** The sections this person sees, in order. */
 export function shownSections(standing: SettingsStanding): SectionInfo[] {
   return SECTIONS.filter((section: SectionInfo): boolean => shows(section.id, standing));
+}
+
+/**
+ * Why a section this person asked for is not shown. An administrator of a workspace with no plan
+ * (self-hosted, or a host with billing off) is told so, not asked to wait for permissions they hold.
+ */
+export function whySectionIsHidden(section: SettingsSection, standing: SettingsStanding, workspaceName: string): string {
+  const label: string = SECTIONS.find((s: SectionInfo): boolean => s.id === section)?.label ?? section;
+  if (!standing.signedIn) return `Sign in to a workspace to change ${label.toLowerCase()}.`;
+  if (section === 'billing' && standing.isAdmin && !standing.offersBilling) return `${workspaceName} has no plan or billing to manage here.`;
+  if (standing.adminAnswered) return `${label} is for people who administer ${workspaceName}. Ask one of them if something here needs changing.`;
+  return `${label} is for people who administer ${workspaceName}. If that is you, it appears once your permissions have loaded.`;
 }
 
 const SIGNED_IN_BASE: string = '/settings';

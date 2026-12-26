@@ -2,11 +2,11 @@
 //! `PeerConnectAccept` and the agent's own answer (kernel/inbound_connect) share.
 
 use crate::kernel::requests::peer::turn::set_peer_turn;
-use crate::kernel::CitadelWorkspaceService;
+use crate::kernel::{relay_drain, CitadelWorkspaceService};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::PeerTurnConfig;
 use citadel_sdk::logging::info;
-use citadel_sdk::prelude::{PreSharedKey, Ratchet};
+use citadel_sdk::prelude::{DrainReason, PreSharedKey, Ratchet};
 use citadel_sdk::responses;
 
 #[cfg(test)]
@@ -57,7 +57,7 @@ pub(crate) async fn answer_offer<T: IOInterface, R: Ratchet>(
     // The accepting half of the TURN config, set before the accept lets the attempt start. A
     // decline starts no attempt, so it only clears.
     let turn = if accept { turn } else { None };
-    set_peer_turn(remote, cid, peer_cid, turn)
+    set_peer_turn(this, cid, peer_cid, turn)
         .await
         .map_err(|err| err.into_string())?;
 
@@ -85,9 +85,32 @@ pub(crate) fn remember_window_relay<T, R: Ratchet>(
     cid: u64,
     turn: Option<&PeerTurnConfig>,
 ) {
-    if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
-        conn.window_relay = turn.cloned();
-    }
+    let withdrawn = match this.server_connection_map.write().get_mut(&cid) {
+        Some(conn) => {
+            let withdrawn = relay_drain::withdrawn(conn.window_relay.as_ref(), turn);
+            conn.window_relay = relay_to_keep(conn.window_relay.as_ref(), turn);
+            withdrawn
+        }
+        None => return,
+    };
+    // A relay the workspace stopped offering (an admin disabled or deleted it).
+    relay_drain::drain_relays(
+        &this.supervisors,
+        cid,
+        &withdrawn,
+        DrainReason::PolicyChange,
+    );
+}
+
+/// The relay config a session keeps after a window sent `sent`. A request that carries none says
+/// nothing (as `relay_drain::withdrawn` reads it): its lookup failed or was refused, or it spoke
+/// for another session, so the relays an earlier request gave stay remembered, drawn as standby
+/// paths and carried by the agent's own dials, until a config replaces them or the session ends.
+pub(crate) fn relay_to_keep(
+    held: Option<&PeerTurnConfig>,
+    sent: Option<&PeerTurnConfig>,
+) -> Option<PeerTurnConfig> {
+    sent.or(held).cloned()
 }
 
 /// Record the peer session password a window gave `cid` for `peer_cid` (none clears it).

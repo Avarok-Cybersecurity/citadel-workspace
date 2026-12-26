@@ -40,6 +40,8 @@ fn every_flag_keeps_its_spelling() {
         "60",
         "--direct-path",
         "probe_interval_ms=1,probe_timeout_ms=2,ack_timeout_ms=3",
+        "--tenant-host-suffix",
+        ".staging.avarok.net",
     ])
     .unwrap();
     assert_eq!(options.bind, "127.0.0.1:40123".parse().unwrap());
@@ -56,6 +58,10 @@ fn every_flag_keeps_its_spelling() {
     assert!(options.check_launch);
     assert_eq!(options.start_fresh_from.as_deref(), Some("/old".as_ref()));
     assert_eq!(options.identity_unlock_idle_secs.as_deref(), Some("60"));
+    assert_eq!(
+        options.tenant_host_suffix.as_deref(),
+        Some(".staging.avarok.net")
+    );
 }
 
 #[test]

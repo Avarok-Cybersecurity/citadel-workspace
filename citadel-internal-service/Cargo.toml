@@ -82,17 +82,18 @@ citadel-ihttp-types = { path = "citadel-ihttp-types", version = "0.1.0" }
 # Without default features: a native member names "std" and "filesystem" itself; the in-page
 # agent (wasm32) must not have them, as the SDK's own browser build does not (argon2's
 # parallel mode, under "std", spawns threads a browser does not have).
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_crypt = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
-citadel_proto = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
+citadel_sdk = { path = "../citadel-protocol/citadel_sdk", default-features = false }
+citadel_logging = { path = "../citadel-protocol/citadel_logging", default-features = false }
+citadel_types = { path = "../citadel-protocol/citadel_types", default-features = false }
+citadel_crypt = { path = "../citadel-protocol/citadel_crypt", default-features = false }
+citadel_io = { path = "../citadel-protocol/citadel_io", default-features = false }
+citadel_proto = { path = "../citadel-protocol/citadel_proto", default-features = false }
+citadel_wire = { path = "../citadel-protocol/citadel_wire", default-features = false }
 # Tests only: a Flat group's application ciphertext, measured against the topic cap (app_topic.rs).
-citadel_treekem = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_treekem = { path = "../citadel-protocol/citadel_treekem" }
 # The account's device ids (`device_cert`) the ILM peer address names; also the server-side
 # post-quantum sign-in settings in tests (tests/common/src/pq.rs).
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", default-features = false, rev = "38fa1f61" }
+citadel_user = { path = "../citadel-protocol/citadel_user", default-features = false }
 
 # Standard deps
 serde = { version = "1.0.104", features = ["derive"] }
@@ -134,5 +135,13 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # connection closed with H3_EXCESSIVE_LOAD (263) or H3_FRAME_UNEXPECTED (261). Linux CI failed
 # WebTransport sign-ins on it. The SDK carries the regression test
 # (native_wt_split_settings_tests.rs) and the same patch; drop both once a wtransport release has it.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+# The fork's b96d48c also makes wtransport's own TLS configs use the provider the process
+# installed (aws-lc-rs, ML-KEM) instead of ring whenever ring was compiled.
+# stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
+# (citadel-protocol/vendor/stun/Cargo.toml says why).
+stun = { path = "../citadel-protocol/vendor/stun" }
+# The messaging layer names these two by version, for its own repository; here they are the folder.
+citadel_io = { path = "../citadel-protocol/citadel_io" }
+citadel_logging = { path = "../citadel-protocol/citadel_logging" }

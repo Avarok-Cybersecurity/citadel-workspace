@@ -16,6 +16,8 @@ export const SECURITY = {
 
 // The thresholds the SDK calls conservative (DirectPathPolicy::CONSERVATIVE), set explicitly.
 export const DIRECT_PATH = { probe_interval_ms: 2000, probe_timeout_ms: 10000, ack_timeout_ms: 10000 };
+// The agent requires one; every e2e server is reached by address, so production's is never dialled.
+export const TENANT_HOST_SUFFIX = '.work.avarok.net';
 
 // The STUN servers the pages' agents use: those ci.sh started (E2E_STUN_SERVERS, host:port,
 // comma separated). Required, so a driver never asks a STUN server some other run left behind.
@@ -33,10 +35,12 @@ export async function act(page, request) {
     await page.evaluate(([src]) => window.e2e.send((0, eval)(`(${src})`)()), [request]);
 }
 
-/** The first answer (already received or still to come) whose variant is in `kinds`. */
-export async function waitFor(page, kinds, ms) {
-    return page.evaluate(([k, t]) => window.e2e.waitFor(k, t).then((m) =>
-        JSON.stringify(m, (_, v) => (typeof v === 'bigint' ? v.toString() : v))), [kinds, ms]).then(JSON.parse);
+/** The first answer (already received or still to come) whose variant is in `kinds`. With
+ * `requestId`, only the answer to that request: an answer of the same variant left from an earlier
+ * request, or sent unasked, is not it. Without one (null), any answer of the variant will do. */
+export async function waitFor(page, kinds, ms, requestId = null) {
+    return page.evaluate(([k, t, id]) => window.e2e.waitFor(k, t, (m) => id === null || Object.values(m)[0].request_id === id)
+        .then((m) => JSON.stringify(m, (_, v) => (typeof v === 'bigint' ? v.toString() : v))), [kinds, ms, requestId]).then(JSON.parse);
 }
 
 export function expect(m, ok, who, what) {

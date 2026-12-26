@@ -54,6 +54,11 @@ export function getGroups(): GroupConversation[] {
   return groups;
 }
 
+/** The name the sidebar shows for group `id`; undefined for a group this store does not hold. */
+export function groupName(id: string): string | undefined {
+  return groups.find((g: GroupConversation): boolean => g.id === id)?.name;
+}
+
 export function subscribeToGroups(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -164,8 +169,8 @@ export function startGroupEventBindings(selfUsername: () => string | undefined):
   bindingsStarted = true;
 
   bindGroupFailureToasts();
-  bindGroupRemovalNotice((id: string): string | undefined => groups.find(g => g.id === id)?.name);
-  bindGroupProtocolEvents({ name: (id: string): string | undefined => groups.find(g => g.id === id)?.name, update: updateGroups });
+  bindGroupRemovalNotice(groupName);
+  bindGroupProtocolEvents({ name: groupName, update: updateGroups });
   bindMembershipEvents();
 
   eventEmitter.on('group:created', (data: {

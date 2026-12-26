@@ -1,0 +1,109 @@
+[package]
+name = "citadel_crypt"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "Higher-level cryptographic library for the Citadel Protocol"
+edition = "2021"
+rust-version.workspace = true
+workspace = ".."
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+exclude = ["./target/*"]
+
+[features]
+default = ["filesystem", "std"]
+filesystem = []
+std = ["citadel_pqcrypto/std", "byteorder/std", "rand/std", "citadel_io/std", "rayon", "blake3/std"]
+wasm-threads = ["rayon", "wasm-bindgen-rayon"]
+skip-argon-tests = []
+
+[dependencies]
+async-trait = { workspace = true }
+bincode = { workspace = true }
+serde = { workspace = true, features = ["rc", "derive"] }
+serde-big-array = { workspace = true }
+futures = { workspace = true }
+log = { workspace = true }
+byteorder = { workspace = true }
+bytes = { workspace = true, features = ["serde"] }
+num-integer = { workspace = true }
+rand = { workspace = true }
+arrayvec = { workspace = true, features = ["serde"] }
+citadel_pqcrypto = { workspace = true }
+citadel_io = { workspace = true }
+bitvec = { workspace = true, features = ["alloc"] }
+rust-argon2 = { workspace = true, features = ["serde", "crossbeam-utils"] }
+sha3 = { workspace = true }
+hkdf = { workspace = true }
+chacha20poly1305 = { workspace = true, features = ["alloc"] }
+blake3 = { workspace = true }
+auto_impl = { workspace = true }
+zeroize = { workspace = true, features = ["zeroize_derive", "alloc", "serde"] }
+citadel_types = { workspace = true }
+citadel_negotiation = { workspace = true }
+uuid = { version = "1.8.0", features = ["v4"] }
+atomic = { workspace = true }
+bytemuck = { workspace = true, features = ["derive"] }
+rayon = { workspace = true, optional = true }
+wasm-bindgen-rayon = { version = "1.2", optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+sysinfo = { workspace = true }
+num_cpus = { workspace = true }
+
+# SRTP comparison arm of the `udp_media_vs_srtp` bench only (native; the bench is criterion/native).
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+# Paused clock for ratchet-manager deadline tests (60s+ deadlines, run in milliseconds).
+tokio = { workspace = true, features = ["test-util"] }
+rtp = "0.17"
+webrtc-srtp = { version = "0.17", default-features = false }
+
+# Instruction counts for the crypto_instructions bench (Valgrind, so Linux only). The runner binary
+# CI installs (`gungraun-runner`) must be this exact version: .github/workflows/bench.yml reads it here.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun = "=0.20.1"
+
+[dev-dependencies]
+citadel_logging = { workspace = true }
+rstest = { workspace = true }
+lazy_static = { workspace = true }
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+#tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+wasm-bindgen = "0.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(feature, values("wasm-threads"))'] }
+
+[lib]
+doctest = false
+
+[[bench]]
+name = "crypto_hot_path"
+harness = false
+
+# B1: the same hot paths plus ML-KEM and ML-DSA as instruction counts, gated on every PR (Linux).
+[[bench]]
+name = "crypto_instructions"
+harness = false
+
+[[bench]]
+name = "signature_prepared"
+harness = false
+
+[[bench]]
+name = "sec_buffer"
+harness = false
+
+# Citadel UDP media crypto (protect/validate, 64 B header + 1150 B payload) vs SRTP AEAD-AES-128-GCM.
+[[bench]]
+name = "udp_media_vs_srtp"
+harness = false

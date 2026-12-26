@@ -56,6 +56,18 @@ fn every_identity_vector() {
         );
         assert_eq!(identity.id_fp(), text(&v, "id_fp"), "{name}");
         assert_eq!(fingerprint(identity.public_key()), text(&v, "id_fp"));
+        // The resume id is the whole digest the published fingerprint shows the start of.
+        let id = server_id(identity.public_key());
+        assert_eq!(
+            base32_lower_nopad(&id[..FINGERPRINT_BYTES]),
+            text(&v, "id_fp")
+        );
+        let whole = Sha3_256::new()
+            .chain_update(FINGERPRINT_DOMAIN)
+            .chain_update([0])
+            .chain_update(identity.pk())
+            .finalize();
+        assert_eq!(id[..], whole[..], "{name} server_id");
         assert_eq!(
             fingerprint_grouped(identity.public_key()),
             text(&v, "id_fp_grouped")

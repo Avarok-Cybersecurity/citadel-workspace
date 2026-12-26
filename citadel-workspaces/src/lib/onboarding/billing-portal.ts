@@ -11,6 +11,7 @@ import type { BillingPortalAnswer } from 'citadel-workspace-client-ts';
 import { dialledHost } from '@/lib/sessions/same-server';
 import { isTenantHost } from '@/lib/workspace-address';
 import { ControlPlaneError } from './control-plane-client';
+import type { Billing } from '@/lib/deployment/page-meta';
 
 /** The new tab the portal opens in, opened before the request so no popup blocker intervenes. */
 export interface PortalTab {
@@ -32,6 +33,11 @@ export interface PlanAndBillingInputs {
   readonly configuresWorkspace: boolean;
   readonly serverAddress: string | undefined;
   readonly controlPlaneBase: string | undefined;
+  /**
+   * Whether this deployment takes payments (`<meta name="citadel-billing">`), read wherever there
+   * is a control plane: staging has one and sells nothing, so it has no plan to manage.
+   */
+  readonly billing: Billing | undefined;
 }
 
 /** `acme` for a hosted workspace address (`acme.work.avarok.net`, typed or dialled); undefined otherwise. */
@@ -44,11 +50,12 @@ export function hostedWorkspaceSlug(serverAddress: string | undefined): string |
 
 /**
  * The slug to manage billing for, or undefined when "Plan & billing" is not
- * offered: not someone who configures the workspace, a self-hosted server (it has no plan), or a
- * page with no control plane to ask.
+ * offered: not someone who configures the workspace, a self-hosted server (it has no plan), a
+ * page with no control plane to ask, or a deployment that takes no payments.
  */
 export function planAndBillingSlug(inputs: PlanAndBillingInputs): string | undefined {
   if (!inputs.configuresWorkspace || inputs.controlPlaneBase === undefined) return undefined;
+  if (inputs.billing !== 'enabled') return undefined;
   return hostedWorkspaceSlug(inputs.serverAddress);
 }
 

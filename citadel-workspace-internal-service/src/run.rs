@@ -10,11 +10,12 @@ use crate::startup_config::{
 use crate::update_setup;
 #[cfg(windows)]
 use crate::windows_shell;
+use crate::workspace_relays::{CitadelRelaysCodec, WorkspaceRelaysCodec};
 #[cfg(feature = "deadlock-detection")]
 use crate::DEADLOCK_INIT;
 use crate::{
-    app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, p2p_kex_setup,
-    parse_options, server_certificate, telemetry, Options,
+    app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, operator_key,
+    p2p_kex_setup, parse_options, server_certificate, telemetry, web_transport_route, Options,
 };
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
 use citadel_internal_service::kernel::{revfs_seed, CitadelWorkspaceService};
@@ -121,6 +122,9 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         std::env::var(DIRECT_PATH_ENV).ok().as_deref(),
         opts.direct_path.as_deref(),
     )?;
+    // Hosted workspaces' hosts and the WebTransport setting: last, so the refusals above come first.
+    let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
+    let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -173,8 +177,14 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
 
     // WebTransport for hosted pages, the legacy wss bridge for UIs and agents in the field;
     // --no-tls is plain ws only, for the container behind a same-origin proxy.
-    let transports =
-        browser_transports::bind(opts.bind, opts.no_tls, origins, &backend_type).await?;
+    let transports = browser_transports::bind(
+        &browser_transports::SystemListeners,
+        opts.bind,
+        opts.no_tls,
+        origins,
+        &backend_type,
+    )
+    .await?;
     #[cfg(windows)]
     let agent_link = browser_transports::link_file(&backend_type);
     if let Some(driver) = transports.driver {
@@ -186,6 +196,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         browser_transfers,
         SystemLauncher::shared(),
         server_certificate::SERVER_CERTIFICATE,
+        tenant_hosts,
     )
     .with_supervisor(AGENT_SUPERVISOR)
     .with_stop_on_signal()
@@ -194,7 +205,9 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         app_net,
         std::sync::Arc::new(apps_authority::WorkspaceHostNetAuthority),
     )
-    .with_app_sessions(app_sessions);
+    .with_app_sessions(app_sessions)
+    .with_workspace_relays(std::sync::Arc::new(WorkspaceRelaysCodec))
+    .with_citadel_relays(std::sync::Arc::new(CitadelRelaysCodec));
     // Each account's RE-VFS key, from a seed sealed under a vault that follows the backend.
     let revfs_keys = service.revfs_key_source(revfs_seed::vault_for(&backend_type)?)?;
     // Each identity session signs its P2P key exchanges, and peers' keys are pinned.
@@ -225,8 +238,8 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         windows_shell::start_tray(spec, agent_link);
     }
 
-    let service = identity_setup::applied(service, identity);
-    let service = notice_token::applied(service);
+    let service = operator_key::applied(identity_setup::applied(service, identity), operator);
+    let service = web_transport_route::configured(notice_token::applied(service), web_transport);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;
     // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.

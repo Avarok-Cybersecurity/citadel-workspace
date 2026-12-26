@@ -1,6 +1,7 @@
 /**
- * The suites a run owes only when its change touches what they test, in EVERY tier: the agent's and
- * its messaging layer's own jobs, which ran in their own repositories until those were folded in.
+ * The suites a run owes only when its change touches what they test, in EVERY tier: the own jobs of
+ * the agent, its messaging layer, the SDK and the docs engine, which ran in their own repositories
+ * until those were folded in.
  *
  * This is not the fast tier (lib/fast-tier-plan.mjs), whose skipped jobs are still owed and run in
  * the merge queue. A suite named here as not needed is owed by nobody: the change cannot alter its
@@ -11,23 +12,32 @@
  * Pure: scripts/fast-tier-plan.mjs does the reading and writing.
  */
 
-/** Changes to how CI runs, or to how this is decided, run every suite. */
-const ALWAYS = [
-  /^\.github\/(workflows\/(validate|agent|ilm)\.yml|actions\/)/,
-  /^scripts\/(fast-tier-plan\.mjs|lib\/path-owned-suites(\.test)?\.mjs)$/,
-];
+/** How this is decided: a change here runs every suite. */
+const PLAN = /^scripts\/(fast-tier-plan\.mjs|lib\/path-owned-suites(\.test)?\.mjs)$/;
+/** How the agent's and ILM's jobs run. */
+const CI = /^\.github\/(workflows\/(validate|agent|ilm)\.yml|actions\/)/;
+/**
+ * How the generated suites' jobs run (scripts/build-folded-workflows.mjs). Not validate.yml: it only
+ * calls them, and an edit to it would otherwise cost the SDK's eleven jobs, five of them the
+ * organisation's five macOS runners.
+ */
+const GENERATED = /^(\.github\/(workflows\/citadel-(protocol|docs)[\w-]*\.yml|actions\/no-nested-repos\/)|scripts\/ci\/workspace-is-folder\.sh$)/;
 
 /**
  * validate.yml job id -> its `name:` (what the API calls the job when it is skipped) and the paths
- * that own it. The agent's workspace depends on nothing above its own folder, so that folder is the
- * whole of the agent suite's input. ILM builds inside that workspace, from its lock file.
+ * that own it. The agent's workspace compiles the SDK by path, so a change there runs the agent's
+ * suite too. ILM builds inside the agent's workspace, from its lock file, on two SDK crates. The SDK
+ * and the docs engine depend on nothing above their own folders.
  */
 export const PATH_OWNED = {
-  'agent-suite': { name: 'Agent suite', paths: [/^citadel-internal-service\//] },
+  'agent-suite': { name: 'Agent suite', paths: [PLAN, CI, /^citadel-(internal-service|protocol)\//] },
   'ilm-suite': {
     name: 'ILM suite',
-    paths: [/^citadel-internal-service\/(intersession-layer-messaging\/|Cargo\.(toml|lock)$|\.cargo\/)/],
+    paths: [PLAN, CI, /^citadel-internal-service\/(intersession-layer-messaging\/|Cargo\.(toml|lock)$|\.cargo\/)/, /^citadel-protocol\/(Cargo\.toml$|citadel_(io|io_macros|logging)\/)/],
   },
+  'sdk-suite': { name: 'SDK suite', paths: [PLAN, GENERATED, /^citadel-protocol\//] },
+  'docs-engine-suite': { name: 'Docs engine suite', paths: [PLAN, GENERATED, /^citadel-docs\//] },
+  'docs-engine-bench': { name: 'Docs engine benchmark', paths: [PLAN, GENERATED, /^citadel-docs\//] },
 };
 
 /**
@@ -36,7 +46,7 @@ export const PATH_OWNED = {
  *   which needs every suite
  */
 export function suitesNotNeeded(paths) {
-  if (paths === null || paths.some((p) => ALWAYS.some((re) => re.test(p)))) return [];
+  if (paths === null) return [];
   return Object.keys(PATH_OWNED).filter((id) => !paths.some((p) => PATH_OWNED[id].paths.some((re) => re.test(p))));
 }
 

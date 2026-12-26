@@ -1,0 +1,186 @@
+name: bench
+
+# Performance is a release gate. This job measures ours and every competitor that can run headless
+# on the same GitHub-hosted runner and corpus, posts the table on the PR (one sticky comment), and
+# fails when a metric is over its budget in bench/budgets.toml, has no budget, or is slower than a
+# measured competitor. Never on a self-hosted or shared machine: timings there are not comparable.
+
+# Not for a change that cannot move a measurement: prose, licences, and the workflows of other
+# jobs. Nothing bench builds or runs reads these paths (no include_str!/include_bytes! of them, no
+# script of its own names them), and a run on them could only report runner noise.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE-*"
+      - "NOTICE"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/competitors.yml"
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE-*"
+      - "NOTICE"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/competitors.yml"
+
+concurrency:
+  group: bench-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  PAGES: 1,10,100,500
+  # LibreOffice as Ubuntu 24.04 ships it, pinned to its release line; a runner image that moves
+  # off it fails the install loudly instead of measuring another version.
+  LIBREOFFICE: "4:24.2.*"
+
+jobs:
+  bench:
+    name: harness, competitors, budgets
+    runs-on: ubuntu-24.04
+    # Runs took up to 17 min with one wasm build; the artefacts add four release wasm builds, and
+    # the head-against-main comparison a second harness build and five more runs (~75 s each).
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/free-disk
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.11.0
+      - name: install LibreOffice (pinned), its UNO bridge and the Carlito faces
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            "libreoffice-writer-nogui=$LIBREOFFICE" "python3-uno=$LIBREOFFICE" \
+            fonts-crosextra-carlito
+          soffice --version
+      - uses: ./.github/actions/wasm-ship-tools
+        with:
+          directory: .
+      - name: build the harness (release, with the in-process competitors) and the wasm artefacts
+        run: |
+          cargo build --release -p cdoc-bench --features competitors
+          env -u RUSTFLAGS scripts/build-wasm.sh "$RUNNER_TEMP/wasm"
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      - name: corpus (the committed fixtures must be what the generator makes)
+        run: |
+          set -euo pipefail
+          target/release/cdoc-bench corpus --out "$RUNNER_TEMP/corpus" --pages "$PAGES"
+          for f in crates/cdoc-bench/corpus/*; do
+            cmp "$f" "$RUNNER_TEMP/corpus/$(basename "$f")"
+          done
+      - name: ours
+        run: |
+          set -euo pipefail
+          target/release/cdoc-bench run --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" \
+            --plan bench/plan.toml \
+            $(awk '!/^#/ && NF { printf "--wasm %s=%s/wasm/cdoc_wasm_%s_bg.wasm ", $1, ENV, $1 }' \
+              ENV="$RUNNER_TEMP" crates/cdoc-wasm/artefacts.txt) \
+            --machine "$(scripts/runner-machine.sh)" \
+            --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/ours.json"
+      - name: main's harness, built the same way (the comparison's base)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/base-target
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+          if [ ! -f "$RUNNER_TEMP/base/crates/cdoc-bench/src/compare.rs" ]; then
+            echo "main ($BASE) predates the head-against-main comparison: nothing to compare with" \
+              | tee "$RUNNER_TEMP/no-base"
+            exit 0
+          fi
+          (cd "$RUNNER_TEMP/base" && cargo build --release -p cdoc-bench --features competitors)
+          cp "$CARGO_TARGET_DIR/release/cdoc-bench" "$RUNNER_TEMP/base-bench"
+      - name: main and this change, three processes each, interleaved on this runner (ours above is head run 1)
+        run: |
+          set -euo pipefail
+          [ -f "$RUNNER_TEMP/no-base" ] && exit 0
+          wasm=$(awk '!/^#/ && NF { printf "--wasm %s=%s/wasm/cdoc_wasm_%s_bg.wasm ", $1, ENV, $1 }' \
+            ENV="$RUNNER_TEMP" crates/cdoc-wasm/artefacts.txt)
+          # Three a side: a whole process can land in a slow mode (PR #55: two head processes of
+          # md_open/500p at 1.35 x, the same code, calibration flat); best of three rejects it.
+          for leg in base-1 head-2 base-2 head-3 base-3; do
+            bin=target/release/cdoc-bench
+            case $leg in base-*) bin=$RUNNER_TEMP/base-bench ;; esac
+            # shellcheck disable=SC2086 # $wasm is a list of flags
+            "$bin" run --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" --plan bench/plan.toml $wasm \
+              --machine "$(scripts/runner-machine.sh)" --commit "$leg" --out "$RUNNER_TEMP/$leg.json"
+          done
+      - name: in-process competitors (docx-rs, rustybuzz, yrs)
+        run: |
+          target/release/cdoc-bench competitors --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" \
+            --plan bench/plan.toml --out "$RUNNER_TEMP/competitors"
+      - name: mammoth
+        run: |
+          bench/competitors/mammoth/run.sh "$PWD/target/release/cdoc-bench" bench/plan.toml \
+            "$RUNNER_TEMP/corpus" "$PAGES" "$RUNNER_TEMP/competitors"
+      - name: LibreOffice (cold process launch, and warm over UNO)
+        run: |
+          bench/competitors/libreoffice/run.sh "$PWD/target/release/cdoc-bench" bench/plan.toml \
+            "$RUNNER_TEMP/corpus" "$PAGES" "$RUNNER_TEMP/competitors"
+      - name: report and gate
+        run: |
+          target/release/cdoc-bench report --results "$RUNNER_TEMP/ours.json" \
+            --competitors "$RUNNER_TEMP/competitors" \
+            --competitors bench/competitors/results \
+            --budgets bench/budgets.toml \
+            --out bench-results.json --markdown bench-results.md
+      - name: head against main (fails on a regression beyond [regression] on median and p75)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          if [ -f "$RUNNER_TEMP/no-base" ]; then
+            cat "$RUNNER_TEMP/no-base" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          status=0
+          target/release/cdoc-bench compare --budgets bench/budgets.toml \
+            --base "$RUNNER_TEMP/base-1.json" --base "$RUNNER_TEMP/base-2.json" --base "$RUNNER_TEMP/base-3.json" \
+            --head "$RUNNER_TEMP/ours.json" --head "$RUNNER_TEMP/head-2.json" --head "$RUNNER_TEMP/head-3.json" \
+            --markdown compare.md || status=$?
+          cat compare.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f bench-results.md ]; then printf '\n' >> bench-results.md; cat compare.md >> bench-results.md; fi
+          exit "$status"
+      - name: upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: |
+            bench-results.json
+            bench-results.md
+          if-no-files-found: warn
+      - name: post the table on the PR (one comment, updated in place)
+        if: always() && github.event_name == 'pull_request' && hashFiles('bench-results.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          marker='<!-- cdoc-bench-report -->'
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          body=$(jq -n --rawfile b bench-results.md '{body: $b}')
+          if [ -n "$id" ]; then
+            echo "$body" | gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" --input - >/dev/null
+          else
+            echo "$body" | gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --input - >/dev/null
+          fi

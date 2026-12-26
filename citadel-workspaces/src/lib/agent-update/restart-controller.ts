@@ -5,11 +5,13 @@
  * outcome outlives the banner the click came from.
  */
 import type { UpdateStatus } from 'citadel-internal-service-wasm-client';
-import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { describeFailure } from '@/lib/failure-message';
 import { CONNECTION_LOST, REQUEST_TIMED_OUT } from '@/lib/websocket/request-response';
 import { debugLog } from '@/lib/debug-config';
 import { advance, beginRestart, RESTART_DEADLINE_MS, type RestartEvent, type RestartPhase } from './restart-flow';
+import { restartPhase } from './restart-phase';
+
+export { restartPhase };
 
 /** What the agent last said about itself, as the window's stores hold it. */
 export interface AgentNow {
@@ -29,14 +31,7 @@ export interface RestartPorts {
   agentNow: () => AgentNow;
 }
 
-export const restartPhase: ValueStore<RestartPhase> = createValueStore<RestartPhase>('agent-restart', { kind: 'idle' });
-
 let stopCurrent: (() => void) | null = null;
-
-/** Back to nothing to show, once an outcome has been read. A restart in progress is not dropped. */
-export function dismissRestart(): void {
-  if (restartPhase.get().kind !== 'restarting') restartPhase.set({ kind: 'idle' });
-}
 
 /** Ask the agent to install `target` (it runs `from`) and follow it to an outcome. */
 export function restartToUpdate(target: string, from: string, ports: RestartPorts): void {

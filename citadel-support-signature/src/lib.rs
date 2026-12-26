@@ -34,17 +34,27 @@
 //! [`AdminRequest`] (coupon issue, revoke and listing; plan `citadel-apps-and-coupons-design.md`
 //! 1.6) is the same body and the same checks under its own domain, [`ADMIN_DOMAIN`], so a support
 //! signature is never an admin one, or the reverse, even under the same key. The check itself
-//! lives in `verify.rs`, which both formats share.
+//! lives in `verify.rs`, which every format shares.
+//!
+//! # The operator format
+//!
+//! [`OperatorRequest`] (the owner's stats dashboard, `docs/plans/operator-dashboard/PLAN.md`) is
+//! the same body and checks again, under [`OPERATOR_DOMAIN`] and a key of its own.
 
 use citadel_workspace_types::telemetry::{TelemetryFilter, TelemetryPage};
 use serde::{Deserialize, Serialize};
 
 mod admin;
+mod operator;
 mod verify;
 
 pub use admin::{
     admin_signed_message, verify_admin, AdminAction, AdminRequest, AdminSigningKey, CouponShape,
     SignedAdminRequest, WireAction, ADMIN_DOMAIN,
+};
+pub use operator::{
+    operator_signed_message, verify_operator, OperatorAction, OperatorRequest, OperatorSigningKey,
+    SignedOperatorRequest, OPERATOR_DOMAIN,
 };
 use verify::Envelope;
 pub use verify::{parse_public_key, Refusal, RequestSigningKey, SignedRequest};

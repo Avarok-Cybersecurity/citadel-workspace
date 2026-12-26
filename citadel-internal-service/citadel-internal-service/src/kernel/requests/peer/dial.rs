@@ -4,7 +4,7 @@
 
 use super::failure_log::{log_connect_failure, log_failure};
 use super::peer_read::spawn_read_stream;
-use crate::kernel::peer_path::{adopt_restored_udp, PathWatch};
+use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
 use crate::kernel::requests::peer::turn::set_peer_turn;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
@@ -15,8 +15,10 @@ use citadel_internal_service_types::{
 };
 use citadel_sdk::logging::{error, info};
 use citadel_sdk::prefabs::ClientServerRemote;
+use citadel_sdk::prelude::{connect_stage, ConnectStage};
 use citadel_sdk::prelude::{
-    PreSharedKey, ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, VirtualTargetType,
+    PreSharedKey, ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, TrafficClass,
+    VirtualTargetType,
 };
 use uuid::Uuid;
 
@@ -32,14 +34,38 @@ pub(crate) struct Dial {
     pub session_security_settings: SessionSecuritySettings,
     pub peer_session_password: Option<PreSharedKey>,
     pub turn: Option<PeerTurnConfig>,
+    /// What the connection is for: [`TrafficClass::Unreliable`] for a call, whose first path
+    /// attempt then runs media's agreed order (relay-first), [`TrafficClass::Reliable`] otherwise.
+    pub intent: TrafficClass,
     /// The window's request, or `None` for the supervisor's own dial.
     pub request_id: Option<Uuid>,
 }
 
-/// `PeerConnectSuccess` or `PeerConnectFailure`; the caller decides who hears it.
+/// What a dial answered, and the forwarding of its path's changes, which the caller starts once
+/// it has delivered the answer (`PathWatch::forward_after_success`).
+pub(crate) struct Dialled {
+    /// `PeerConnectSuccess` or `PeerConnectFailure`; the caller decides who hears it.
+    pub response: InternalServiceResponse,
+    /// `Some` with a success only. Started after the success is delivered, never dropped.
+    pub path_changes: Option<HeldForward>,
+}
+
 pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
+) -> Dialled {
+    let mut path_changes = None;
+    let response = connect(this, request, &mut path_changes).await;
+    Dialled {
+        response,
+        path_changes,
+    }
+}
+
+async fn connect<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    request: Dial,
+    path_changes: &mut Option<HeldForward>,
 ) -> InternalServiceResponse {
     let Dial {
         cid,
@@ -48,6 +74,7 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
         session_security_settings,
         peer_session_password,
         turn,
+        intent,
         request_id,
     } = request;
     let remote = this.remote();
@@ -128,6 +155,17 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
         None,
     );
 
+    // find_target reads only the local peer list; the server's is the truth (pair_heal.rs).
+    let windows = crate::kernel::membership::windows_of(this, cid);
+    if let Err(message) = super::pair_heal::ensure_pair(remote, cid, peer_cid, windows).await {
+        error!(target: "citadel", "[PeerConnect] {message}");
+        let failure = PeerConnectFailure {
+            cid,
+            message,
+            request_id,
+        };
+        return InternalServiceResponse::PeerConnectFailure(failure);
+    }
     info!(target: "citadel", "[PeerConnect] Calling find_target({}, {})...", cid, peer_cid);
     match client_to_server_remote.find_target(cid, peer_cid).await {
         Ok(symmetric_identifier_handle_ref) => {
@@ -138,7 +176,7 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
             // Before connecting: the peer's own PeerConnect / PeerConnectAccept supplies the
             // other half.
             super::answer::remember_window_relay(this, cid, turn.as_ref());
-            if let Err(err) = set_peer_turn(remote, cid, peer_cid, turn.as_ref()).await {
+            if let Err(err) = set_peer_turn(this, cid, peer_cid, turn.as_ref()).await {
                 let err_str = log_failure("[PeerConnect] set_peer_turn FAILED", err);
                 return InternalServiceResponse::PeerConnectFailure(PeerConnectFailure {
                     cid,
@@ -152,7 +190,12 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
             // the peer's answer itself. The 30s wrapper that stood here cut off connections that
             // were waiting on hole punching (PR #89 removed it alone; this supersedes that).
             match symmetric_identifier_handle_ref
-                .connect_to_peer_custom(session_security_settings, udp_mode, peer_session_password)
+                .connect_to_peer_for(
+                    intent,
+                    session_security_settings,
+                    udp_mode,
+                    peer_session_password,
+                )
                 .await
             {
                 Ok(mut peer_connect_success) => {
@@ -166,6 +209,8 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                     // report below and the notifications that follow it.
                     let cell = peer_connect_success.channel.p2p_path_cell();
                     let path_watch = PathWatch::new(&cell);
+                    #[cfg(feature = "test-seams")]
+                    let seam_path = path_watch.subscription();
                     this.peer_path_up(cid, peer_cid, cell);
                     let (path, upgrading) = path_watch.current();
                     let negotiated = peer_connect_success.channel.session_security_settings();
@@ -185,6 +230,7 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                             this.server_connection_map.clone(),
                             cid,
                             peer_cid,
+                            peer_connect_success.channel.connection_id(),
                             restored,
                         );
                     }
@@ -206,6 +252,7 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                                 peer_connect_success.remote,
                                 udp_rx,
                             );
+                            connect_stage::reached(cid, peer_cid, ConnectStage::ChannelTaken);
                             info!(target: "citadel", "[PeerConnect] Added peer {} to cid {}'s peers. Total peers: {}", peer_cid, cid, conn.peers.len());
                         } else {
                             error!(target: "citadel", "[PeerConnect] CRITICAL: Cannot find session {} in server_connection_map to add peer {}", cid, peer_cid);
@@ -220,9 +267,19 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
                     }
                     if let Some(route) = path_route {
                         let closed = this.end_when_path_closes(pair, instance);
-                        path_watch.forward(pair, instance, route, this.supervisors.clone(), closed);
+                        *path_changes = Some(path_watch.forward_after_success(
+                            pair,
+                            instance,
+                            route,
+                            this.supervisors.clone(),
+                            closed,
+                        ));
                     }
 
+                    #[cfg(feature = "test-seams")]
+                    this.seams
+                        .before_dial_answer(cid, peer_cid, seam_path)
+                        .await;
                     InternalServiceResponse::PeerConnectSuccess(PeerConnectSuccess {
                         cid,
                         peer_cid,

@@ -23,7 +23,7 @@ function Header({ name = PEER, presence = ONLINE, connected = true, paused = fal
           isConnected={connected} isRegistered paused={paused} connectionRoute={route} supervisor={supervisor}
           identity={{ view, onAccept: async () => {} }}
           onSettingsClick={() => {}} onOpenFiles={() => {}} onShare={() => {}}
-          call={{ canCall: true, inCall: false, capability: { supported: true }, onStartCall: () => {}, onLeave: () => {} }}
+          call={{ canCall: true, capability: { supported: true }, onStartCall: () => {} }}
         />
       </TooltipProvider>
     </MemoryRouter>

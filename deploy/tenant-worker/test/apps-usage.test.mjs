@@ -21,12 +21,12 @@ describe("app usage in the meter", () => {
     expect(relayBytes(m.snapshot(T0))).toBe(before + 5);
   });
 
-  it("a relayed iHTTP frame is recorded, and the quota is unchanged: its bytes are already bytes_in", () => {
+  it("a relayed iHTTP frame is relay: it raises the quota's bytes by its size", () => {
     const m = fresh();
     const before = relayBytes(m.snapshot(T0));
     m.appRelay(7);
     expect(m.snapshot(T0)).toMatchObject({ app_relay_ihttp_bytes: 7, app_egress_bytes: 0 });
-    expect(relayBytes(m.snapshot(T0))).toBe(before);
+    expect(relayBytes(m.snapshot(T0))).toBe(before + 7);
   });
 
   it("resumes both from the persisted period", () => {
@@ -65,13 +65,14 @@ describe("the intake the node calls", () => {
 });
 
 describe("the relay quota's fields", () => {
-  it("are tiers.json's, and leave out what is already counted", () => {
+  it("are tiers.json's: what was relayed, never the tenant's own inbound bytes", () => {
     expect(RELAY_QUOTA_FIELDS).toEqual(tiers.metering.relay_quota_fields);
     expect(RELAY_QUOTA_FIELDS).toContain("app_egress_bytes");
-    expect(RELAY_QUOTA_FIELDS).not.toContain("app_relay_ihttp_bytes");
+    expect(RELAY_QUOTA_FIELDS).toContain("app_relay_ihttp_bytes");
+    expect(RELAY_QUOTA_FIELDS).not.toContain("bytes_in");
   });
 
   it("are required of every period summed", () => {
-    expect(() => relayBytes({ bytes_in: 1, turn_bytes: 0 })).toThrow(/app_egress_bytes/);
+    expect(() => relayBytes({ relayed_p2p_bytes: 0, group_fanout_bytes: 0, app_relay_ihttp_bytes: 0, turn_bytes: 0 })).toThrow(/app_egress_bytes/);
   });
 });

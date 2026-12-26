@@ -12,7 +12,7 @@ use citadel_sdk::prelude::device_cert::FIRST_DEVICE;
 use citadel_workspace_server_kernel::kernel::mailbox::{
     answer, session_device, KernelMailbox, SessionMailbox,
 };
-use mailbox_support::{dev, env, key, Recording, Told, QUOTA};
+use mailbox_support::{dev, env, key, server_identity, Recording, Told, QUOTA};
 use std::sync::Arc;
 
 /// Test values; a certified key is about 9 KB.
@@ -26,7 +26,10 @@ const LIMITS: MailboxLimits = MailboxLimits {
 fn mailbox() -> (KernelMailbox, Arc<Recording>) {
     let host = Arc::new(Recording::new(QUOTA));
     let keys = mailbox_support::identities::published_for(&[1, 2]);
-    (KernelMailbox::new(host.clone(), LIMITS, keys), host)
+    (
+        KernelMailbox::new(host.clone(), LIMITS, keys, server_identity()),
+        host,
+    )
 }
 
 async fn call(session: &SessionMailbox, op: Op) -> Result<Answer, Refusal> {

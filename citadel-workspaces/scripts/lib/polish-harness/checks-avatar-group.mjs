@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
+import { tabKey } from './checks-home.mjs';
 
 /**
  * The node top bar's member group, by bounding box against its SIBLINGS, not only the viewport: a
@@ -96,11 +97,9 @@ async function theGroupOpensTheListFromTheKeyboard({ page, url }) {
   await page.goto(url('office-header-short'));
   await barIsMeasured(page);
   const group = page.getByTestId('avatar-group');
-  // Reached by Tab, as a keyboard user reaches it (the breadcrumb's ancestor comes first). WebKit, as
-  // Safari, tabs only to text fields unless "Press Tab to highlight each item" is on, so there the
-  // group is focused directly and the rest -- ring, Enter, Escape, focus back -- is the same.
-  if (page.context().browser().browserType().name() === 'webkit') await group.focus();
-  for (let i = 0; i < 10 && !(await group.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');
+  // Reached by the engine's every-control key, as a keyboard user reaches it (the breadcrumb's
+  // ancestor comes first): WebKit, as Safari, Tabs between fields only, and Alt+Tab reaches the rest.
+  for (let i = 0; i < 10 && !(await group.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press(tabKey(page));
   assert.ok(await group.evaluate((el) => el === document.activeElement), 'Tab never reaches the group');
   const ring = await group.evaluate((el) => getComputedStyle(el).boxShadow);
   assert.notEqual(ring, 'none', 'a focused group draws no focus ring');

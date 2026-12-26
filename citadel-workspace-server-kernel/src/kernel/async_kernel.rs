@@ -188,6 +188,11 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     push_targets: crate::kernel::push_targets::PushTargetHostHandle,
     /// The mailbox, directory and forwarding on members' sessions; none answers them `Unavailable`.
     mailbox: Option<crate::kernel::mailbox::KernelMailbox>,
+    /// `[wake]`: how long a notice's link lives and how often notices may be sent, or none, in
+    /// which case no notice and no wake link is made.
+    wake_policy: Option<crate::kernel::wake_notices::config::WakePolicy>,
+    /// Delivers signed wake notices: the host's, or none, which sends none.
+    wake_sender: crate::kernel::wake_notices::sender::WakeNoticeSenderHandle,
     /// Where a registration's wake key is checked against: the account store the node keeps.
     published_identities: crate::kernel::push_wake_keys::PublishedIdentitiesHandle,
     /// Told when an admin changes the support grant: the host's mirror of it, or none.
@@ -215,6 +220,8 @@ pub struct AsyncWorkspaceServerKernel<R: Ratchet> {
     /// The server's `[identity]` and key: none until the bootstrap installs them, and then the
     /// identity challenge is refused and no binding or domain name is accepted.
     server_identity: crate::kernel::server_identity::ServerIdentityHandle,
+    /// Each account's last shown "What's new" version, shared across clones.
+    new_features: crate::kernel::new_features::NewFeaturesLedger,
 }
 
 /// Ends a connection's relayed streams and advertisements with its attribution.
@@ -263,6 +270,8 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             billing_portal: self.billing_portal.clone(),
             push_targets: self.push_targets.clone(),
             mailbox: self.mailbox.clone(),
+            wake_policy: self.wake_policy,
+            wake_sender: self.wake_sender.clone(),
             published_identities: self.published_identities.clone(),
             support_grants: self.support_grants.clone(),
             turn_usage: self.turn_usage.clone(),
@@ -275,6 +284,7 @@ impl<R: Ratchet> Clone for AsyncWorkspaceServerKernel<R> {
             usage_meter: self.usage_meter.clone(),
             storage_entitlement: self.storage_entitlement.clone(),
             server_identity: self.server_identity.clone(),
+            new_features: self.new_features.clone(),
             // RateLimiter::Clone shares the same Arc<Mutex<HashMap>>,
             // which is exactly what we want: every clone of the kernel
             // sees the same per-CID buckets.
@@ -328,6 +338,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             billing_portal: None,
             push_targets: None,
             mailbox: None,
+            wake_policy: None,
+            wake_sender: None,
             published_identities,
             support_grants: None,
             turn_usage: None,
@@ -340,7 +352,22 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             usage_meter: None,
             storage_entitlement: None,
             server_identity: None,
+            new_features: Default::default(),
         }
+    }
+
+    /// The answer to `ClaimNewFeatures` from session `requester_cid`.
+    pub(crate) async fn claim_new_features(
+        &self,
+        requester_cid: Option<u64>,
+    ) -> crate::WorkspaceProtocolResponse {
+        crate::kernel::new_features::answer(
+            &self.new_features,
+            &*self.domain_operations.backend_tx_manager,
+            requester_cid,
+            citadel_workspace_types::new_features::NEW_FEATURES_VERSION,
+        )
+        .await
     }
 
     /// Set by the server bootstrap from the node's backend (`StorageEntitlement::of`).
@@ -401,6 +428,27 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     pub fn artifact_fetcher(&self) -> &crate::kernel::apps::fetcher::ArtifactFetcherHandle {
         &self.artifact_fetcher
+    }
+
+    /// Set by the server bootstrap from `[wake]`, which every server must have.
+    pub fn set_wake_policy(&mut self, policy: crate::kernel::wake_notices::config::WakePolicy) {
+        self.wake_policy = Some(policy);
+    }
+
+    pub fn wake_policy(&self) -> Option<&crate::kernel::wake_notices::config::WakePolicy> {
+        self.wake_policy.as_ref()
+    }
+
+    /// Set by a host that delivers wake notices; without one, none is sent.
+    pub fn set_wake_sender(
+        &mut self,
+        sender: crate::kernel::wake_notices::sender::WakeNoticeSenderHandle,
+    ) {
+        self.wake_sender = sender;
+    }
+
+    pub fn wake_sender(&self) -> &crate::kernel::wake_notices::sender::WakeNoticeSenderHandle {
+        &self.wake_sender
     }
 
     /// Set by the server bootstrap: the host's secure-link limits, or none, in which case no
@@ -494,6 +542,10 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         self.mailbox = Some(mailbox);
     }
 
+    pub fn mailbox(&self) -> Option<&crate::kernel::mailbox::KernelMailbox> {
+        self.mailbox.as_ref()
+    }
+
     /// Replaces where push registration reads accounts' published identities (the account store).
     pub fn set_published_identities(
         &mut self,
@@ -530,12 +582,16 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
             },
             PushRequest::Key | PushRequest::Unregister { .. } => None,
         };
+        let wake_key = self.server_identity.as_ref().map(|identity| {
+            citadel_identity::base64url_encode(&identity.wake_key().verifying_key())
+        });
         answer(
             &self.push_targets,
             may_register_push(role.as_ref()),
             user_id,
             request,
             published.as_ref(),
+            wake_key.as_deref(),
         )
         .await
     }
@@ -568,6 +624,11 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         Ok(())
     }
 
+    /// Where members' devices register to be woken: the host's, or none.
+    pub(crate) fn push_targets(&self) -> &crate::kernel::push_targets::PushTargetHostHandle {
+        &self.push_targets
+    }
+
     pub fn billing_portal(&self) -> &crate::kernel::billing::BillingPortalHandle {
         &self.billing_portal
     }
@@ -593,9 +654,23 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
         self.ice_servers = source;
     }
 
+    /// The host's relay source, or none: also what chooses a member's WebTransport relay.
+    pub(crate) fn ice_server_source(&self) -> &crate::kernel::ice_servers::IceServerSourceHandle {
+        &self.ice_servers
+    }
+
     /// `GetIceServers` for `user_id`: an enrolled member's servers, from the host's source.
     pub async fn ice_servers_for(&self, user_id: &str) -> WorkspaceProtocolResponse {
         use crate::kernel::ice_servers::{answer, may_have_ice_servers};
+        match crate::kernel::workspace_turn::only_ours(self).await {
+            Ok(true) => {
+                return WorkspaceProtocolResponse::IceServersUnavailable {
+                    reason: crate::kernel::ice_servers::ONLY_OURS.to_string(),
+                }
+            }
+            Ok(false) => {}
+            Err(e) => return WorkspaceProtocolResponse::Error(e.to_string()),
+        }
         match self.workspace_role_of(user_id).await {
             Ok(role) => {
                 answer(
@@ -611,7 +686,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
 
     /// `user_id`'s role in the root workspace: `None` for a removed account, a non-member, or a
     /// role that no longer exists; `Err` is a storage failure, answered as `Error`.
-    async fn workspace_role_of(
+    pub(crate) async fn workspace_role_of(
         &self,
         user_id: &str,
     ) -> Result<Option<citadel_workspace_types::roles::RoleDefinition>, String> {

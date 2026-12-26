@@ -37,43 +37,22 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pkgContentHash, CONTENT_PREFIX } from './lib/pkg-content-hash.mjs';
 import { releaseProducerFailure } from './lib/wasm-producer-gate.mjs';
-import { sourceTreeIds } from './lib/source-trees.mjs';
+import { listedPaths, sourceTreeIds } from './lib/source-trees.mjs';
+import { notInABinary } from './lib/in-no-agent.mjs';
 
 const STAMP = 'citadel-workspace-client-ts/pkg/.wasm-source-tree';
 const AGENT = 'citadel-internal-service';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/**
- * The trees the binary is built from, read from the file the STAMP WRITER also
- * reads.
- *
- * This used to be a single hard-coded directory,
- * `citadel-internal-service-wasm-client/src`. The WASM client is mostly not
- * that directory -- its lib.rs imports the connector's `connector`,
- * `io_interface` and `messenger` modules, and CLAUDE.md names
- * `connector/src/messenger/mod.rs` as the P2P send path. So an edit to the send
- * path left the stamp unchanged, and this gate -- whose whole purpose is to
- * refuse a committed binary that predates its source -- reported a match over a
- * binary containing none of the change.
- *
- * Keeping the list in a file both readers share is the point: a gate and its
- * stamp disagreeing about what counts as source is the same defect one level up.
- */
-function sourceTrees() {
-  const listPath = new URL('./wasm-source-trees.txt', import.meta.url);
-  return readFileSync(listPath, 'utf8')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'));
-}
+// The list is read from the file the stamp writer also reads (lib/wasm-pkg.sh): a gate and its stamp
+// disagreeing about what counts as source is the same defect one level up.
+const LIST = join(ROOT, 'scripts', 'wasm-source-trees.txt');
 
-const trees = sourceTrees();
 let actual;
 try {
-  if (trees.length === 0) throw new Error('scripts/wasm-source-trees.txt lists no tree');
   // One hash per tree, in the order the file lists, so adding a tree changes the stamp exactly as
   // editing one does.
-  actual = sourceTreeIds(ROOT, AGENT, trees).join(' ');
+  actual = sourceTreeIds(ROOT, AGENT, listedPaths(LIST), notInABinary(ROOT)).join(' ');
 } catch (error) {
   console.error(`FAIL: cannot hash the WASM client's source trees (scripts/wasm-source-trees.txt): ${error.message}.`);
   console.error('A check that cannot find its subject must not report success.');

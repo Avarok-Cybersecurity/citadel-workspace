@@ -1,0 +1,236 @@
+//! # Citadel Protocol Outbound Message Handling
+//!
+//! This module provides functionality for sending outbound messages in the Citadel Protocol.
+//! It implements various types of message senders optimized for different use cases,
+//! including bounded and unbounded channels, UDP and TCP streams.
+//!
+//! ## Features
+//!
+//! - **Multiple Channel Types**:
+//!   - Unbounded channels for high-throughput scenarios
+//!   - Bounded channels for rate-limiting and backpressure
+//!   - UDP-specific senders for datagram-based communication
+//!
+//! - **Stream Management**:
+//!   - Primary stream handling for reliable TCP communication
+//!   - UDP stream handling with keep-alive support
+//!   - Automatic stream cleanup and resource management
+//!
+//! - **Error Handling**:
+//!   - Comprehensive error types for different failure scenarios
+//!   - Graceful handling of connection issues
+//!   - Automatic retry mechanisms
+//!
+//! - **Performance Optimizations**:
+//!   - Zero-copy buffer management
+//!   - Efficient async/await support
+//!   - Minimal allocation overhead
+//!
+//! ## Components
+//!
+//! - **UnboundedSender**: High-throughput channel without backpressure
+//! - **BoundedSender**: Rate-limited channel with backpressure
+//! - **OutboundPrimaryStreamSender**: TCP stream management
+//! - **OutboundUdpSender**: UDP datagram handling with keep-alive
+
+use crate::error::NetworkError;
+pub use crate::proto::outbound_udp_sender::{OutboundUdpSender, UdpQueueItem};
+use bytes::{Bytes, BytesMut};
+pub use citadel_io::tokio::sync::mpsc::{
+    error::{SendError, TrySendError},
+    Receiver, Sender, UnboundedReceiver, UnboundedSender as UnboundedSenderInner,
+};
+use futures::task::{Context, Poll};
+use futures::Sink;
+use std::pin::Pin;
+
+pub(crate) use crate::proto::outbound_primary::budgeted_primary_channel;
+pub use crate::proto::outbound_primary::{
+    OutboundPrimaryStreamReceiver, OutboundPrimaryStreamSender,
+};
+
+pub struct UnboundedSender<T>(pub(crate) UnboundedSenderInner<T>);
+
+impl<T> Clone for UnboundedSender<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+pub fn unbounded<T>() -> (UnboundedSender<T>, UnboundedReceiver<T>) {
+    let (tx, rx) = citadel_io::tokio::sync::mpsc::unbounded_channel();
+    (UnboundedSender(tx), rx)
+}
+
+impl<T> UnboundedSender<T> {
+    #[inline]
+    pub fn unbounded_send(&self, item: T) -> Result<(), SendError<T>> {
+        self.0.send(item)
+    }
+
+    /// Whether the receiving side is gone.
+    #[inline]
+    pub fn is_closed(&self) -> bool {
+        self.0.is_closed()
+    }
+}
+
+pub fn channel<T>(len: usize) -> (Sender<T>, Receiver<T>) {
+    citadel_io::tokio::sync::mpsc::channel(len)
+}
+
+/// The next item still to come out of `rx`, which its owner has closed; `None` once nothing more
+/// can. A send that took its place before the close may still be writing, and reading the queue
+/// empty then does not mean it is drained: the item is waited for.
+pub(crate) async fn next_after_close<T>(rx: &mut Receiver<T>) -> Option<T> {
+    match rx.try_recv() {
+        Ok(item) => Some(item),
+        Err(citadel_io::tokio::sync::mpsc::error::TryRecvError::Disconnected) => None,
+        Err(citadel_io::tokio::sync::mpsc::error::TryRecvError::Empty) => {
+            #[cfg(feature = "localhost-testing")]
+            crate::test_hooks::drain_waits_for_a_send();
+            rx.recv().await
+        }
+    }
+}
+
+/// Queues `item` from a synchronous context (such as `Drop`) without losing it to backpressure.
+///
+/// A full queue only means its consumer is behind, so the item is handed to a task that waits for
+/// capacity instead of being discarded. Fails only when the receiver is gone, or when the queue is
+/// full and there is no runtime to wait on.
+pub fn send_from_sync<T: Send + 'static>(tx: &Sender<T>, item: T) -> Result<(), TrySendError<T>> {
+    match tx.try_send(item) {
+        Err(TrySendError::Full(item)) => {
+            if citadel_io::try_current_runtime().is_err() {
+                return Err(TrySendError::Full(item));
+            }
+            let tx = tx.clone();
+            drop(citadel_io::spawn(async move {
+                if let Err(err) = tx.send(item).await {
+                    log::warn!(target: "citadel", "Deferred send was not delivered: {err}");
+                }
+            }));
+            Ok(())
+        }
+        result => result,
+    }
+}
+
+/// A unit of work queued for the primary outbound stream.
+///
+/// `Contiguous` carries a single `[header | payload]` buffer (control, message, and
+/// single-packet paths). `Split` carries the header and the (shared) ciphertext payload
+/// as two independent buffers so the wire writer can emit them with vectored I/O,
+/// avoiding the per-chunk copy that concatenating them would require. In both cases the
+/// on-wire bytes are identical to a single `[length | header | payload]` frame.
+#[derive(Debug)]
+pub enum OutboundPacket {
+    Contiguous(BytesMut),
+    Split {
+        header: BytesMut,
+        payload: Bytes,
+    },
+    /// A flush-barrier (carries no wire bytes): the writer flushes everything queued before it, then
+    /// signals `ack`. Used on the graceful-disconnect path to deterministically wait for the FINAL
+    /// packet to reach the socket BEFORE the session ends (and the writer is dropped), replacing a
+    /// fixed sleep. Best-effort on the writer side — a flush failure is swallowed (still acks), so it
+    /// can never resolve the writer task with an error / change the session exit reason.
+    Flush(citadel_io::tokio::sync::oneshot::Sender<()>),
+    /// A frame of the link's own, outside the session's packets: written as it is, never
+    /// obfuscated, journaled or counted (a v3 resume's confirmation, `reattach::v3::zero_rtt`).
+    Raw(Bytes),
+    /// Ends the writer's stream here, between two frames: a Migrate's cutover (`link::swap_cut`).
+    /// The queue's receiver takes it, signals it reached, and ends what the writer reads, so the
+    /// writer flushes and closes its stream; the next writer takes what follows. One nobody waits
+    /// on any more is skipped.
+    Cutover(citadel_io::tokio::sync::oneshot::Sender<()>),
+    /// A Migrate's rewind (SWAP.md §2): a mark written as it is, then the journal's frames after a
+    /// count, as first sent. The queue's receiver reads them from the journal as it takes it.
+    Rewind(crate::proto::link::rewind::Rewind),
+}
+
+impl OutboundPacket {
+    /// Total on-wire body length (the value written into the length-delimited frame prefix).
+    #[inline]
+    pub fn body_len(&self) -> usize {
+        match self {
+            OutboundPacket::Contiguous(buf) => buf.len(),
+            OutboundPacket::Split { header, payload } => header.len() + payload.len(),
+            OutboundPacket::Flush(_) => 0,
+            OutboundPacket::Raw(frame) => frame.len(),
+            OutboundPacket::Cutover(_) => 0,
+            // The frames it sends again were counted against the budget when first sent.
+            OutboundPacket::Rewind(rewind) => rewind.mark_len(),
+        }
+    }
+}
+
+/// As asynchronous channel meant to rate-limit input
+pub struct BoundedSender<T>(citadel_io::tokio::sync::mpsc::Sender<T>);
+
+pub type BoundedReceiver<T> = citadel_io::tokio::sync::mpsc::Receiver<T>;
+
+impl<T> BoundedSender<T> {
+    /// Creates a new bounded channel
+    pub fn new(limit: usize) -> (BoundedSender<T>, BoundedReceiver<T>) {
+        let (tx, rx) = citadel_io::tokio::sync::mpsc::channel(limit);
+        (Self(tx), rx)
+    }
+
+    /// Attempts to send a value through the stream non-blocking and synchronously
+    pub fn try_send(
+        &self,
+        t: T,
+    ) -> Result<(), citadel_io::tokio::sync::mpsc::error::TrySendError<T>> {
+        self.0.try_send(t)
+    }
+
+    /// See [`send_from_sync`]
+    pub fn send_from_sync(&self, t: T) -> Result<(), TrySendError<T>>
+    where
+        T: Send + 'static,
+    {
+        send_from_sync(&self.0, t)
+    }
+
+    /// Sends a value through the channel
+    pub async fn send(
+        &self,
+        t: T,
+    ) -> Result<(), citadel_io::tokio::sync::mpsc::error::SendError<T>> {
+        self.0.send(t).await
+    }
+}
+
+impl<T> Clone for BoundedSender<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> Sink<T> for UnboundedSender<T> {
+    type Error = NetworkError;
+
+    fn poll_ready(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        if self.0.is_closed() {
+            Poll::Ready(Err(NetworkError::internal("Channel tx closed")))
+        } else {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    fn start_send(self: Pin<&mut Self>, item: T) -> Result<(), Self::Error> {
+        self.0
+            .send(item)
+            .map_err(|err| NetworkError::generic(err.to_string()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+}

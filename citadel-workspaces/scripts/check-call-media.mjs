@@ -11,6 +11,12 @@
  *
  *   CALL_ENGINES="chromium webkit firefox"   which browsers (default: all three)
  *   CALL_CODEC=vp09                          limit the receiver to one video codec
+ *   CALL_MICS="1@48000 2@44100 4@48000"      microphone shapes, channels@rate (default: these three)
+ *
+ * A microphone delivers whatever its device does, not what getUserMedia asked for: a stereo USB
+ * mic at 44.1 kHz, or an audio interface or virtual device with four or more channels. Every shape
+ * is sent through the track-transform route, where the encoder sees the device's own format; the
+ * worklet route resamples into the call's own 48 kHz mono graph, so one shape covers it.
  */
 import * as playwright from 'playwright';
 import { dirname, join } from 'node:path';
@@ -29,7 +35,15 @@ const MAX_SENT_FPS = 33;
 
 const ENGINES = (process.env.CALL_ENGINES ?? 'chromium webkit firefox').split(' ');
 /** Chromium has both routes; the others have only the one without track transforms. */
-const ROUTES = ENGINES.flatMap((engine) => (engine === 'chromium' ? [[engine, 'on'], [engine, 'off']] : [[engine, 'on']]));
+const MICS = (process.env.CALL_MICS ?? '1@48000 2@44100 4@48000').split(' ').map((shape) => {
+  const [channels, rate] = shape.split('@').map(Number);
+  if (!Number.isInteger(channels) || !Number.isInteger(rate)) throw new Error(`CALL_MICS: "${shape}" is not channels@rate`);
+  return { channels, rate };
+});
+const ROUTES = ENGINES.flatMap((engine) => [
+  ...MICS.map((mic) => [engine, 'on', mic]),
+  ...(engine === 'chromium' ? [[engine, 'off', MICS[0]]] : []),
+]);
 
 function problems({ probe, sent, received, seconds }) {
   if (!probe.supported) return [`calls are refused here: ${probe.reason}`];
@@ -42,12 +56,12 @@ function problems({ probe, sent, received, seconds }) {
   ].filter(Boolean);
 }
 
-async function measure(origin, engine, transforms) {
+async function measure(origin, engine, transforms, mic) {
   const browser = await playwright[engine].launch();
   try {
     const page = await browser.newPage();
     const codec = process.env.CALL_CODEC === undefined ? '' : `&codec=${process.env.CALL_CODEC}`;
-    await page.goto(`${origin}/?seconds=${SECONDS}&transforms=${transforms}${codec}`);
+    await page.goto(`${origin}/?seconds=${SECONDS}&transforms=${transforms}&channels=${mic.channels}&rate=${mic.rate}${codec}`);
     await page.click('#start');
     await page.waitForFunction(() => window.callMedia !== undefined, undefined, { timeout: 60_000 });
     const outcome = await page.evaluate(() => window.callMedia);
@@ -61,9 +75,9 @@ async function measure(origin, engine, transforms) {
 const harness = await serveHarness(join(dirname(fileURLToPath(import.meta.url)), 'lib/call-harness'));
 let failed = false;
 try {
-  for (const [engine, transforms] of ROUTES) {
-    const name = `${engine}${transforms === 'off' ? ' without track transforms' : ''}`;
-    const result = await measure(harness.origin, engine, transforms);
+  for (const [engine, transforms, mic] of ROUTES) {
+    const name = `${engine}${transforms === 'off' ? ' without track transforms' : ''}, mic ${mic.channels} ch @ ${mic.rate} Hz`;
+    const result = await measure(harness.origin, engine, transforms, mic);
     const wrong = problems(result);
     failed ||= wrong.length > 0;
     console.log(`${wrong.length === 0 ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify({ codec: result.codec, sent: result.sent, received: result.received, delay: result.delay })}`);

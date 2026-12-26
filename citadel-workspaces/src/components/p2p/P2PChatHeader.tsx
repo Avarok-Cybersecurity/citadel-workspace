@@ -16,12 +16,14 @@ import { ChatHeaderActions, type ChatHeaderCall } from './ChatHeaderActions';
 import type { PeerPresence } from '@/lib/p2p';
 import type { PeerPathReport } from '@/types/ice-servers';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
-import { showsRoute, statusLineOf, type StatusDisplay } from '@/lib/chat-header/status-display';
-import { typingAnnouncement } from '@/lib/chat-header/security-chip';
-import { chatPathLabel, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
+import { statusLineOf, type StatusDisplay } from '@/lib/chat-header/status-display';
+import { headerPathLabel, withVolunteer, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
+import { rosterPeerName } from '@/lib/roster-peer-name';
 import { useIdentityScreens, type IdentityScreens, type PeerIdentityInput } from './peer-identity/use-identity-screens';
 import { ChatStatusLine } from './status-line/ChatStatusLine';
 import { ChatDetailsSheet } from './status-line/ChatDetailsSheet';
+import { CallHeaderStrip } from '@/components/call/CallHeaderStrip';
+import type { CallState } from '@/lib/call/call-state';
 
 interface P2PChatHeaderProps {
   peerName: string;
@@ -48,8 +50,12 @@ interface P2PChatHeaderProps {
   calendar?: ChatPlace;
   /** Omitted where calling is not wired up, so the header stays usable. */
   call?: ChatHeaderCall;
+  /** Opens the network path dialog from the route chip (or, on a phone, the details sheet); omitted where not wired up. */
+  onOpenPath?: () => void;
   /** Back to the conversation list, drawn on a phone (where the list is hidden); null where there is none. */
   onBack: (() => void) | null;
+  /** The call this conversation owns, or null: while there is one, the header is the call (CallHeaderStrip). */
+  liveCall?: CallState | null;
 }
 
 export function P2PChatHeader({
@@ -68,28 +74,43 @@ export function P2PChatHeader({
   onShare,
   calendar,
   call,
+  onOpenPath,
   onBack,
+  liveCall = null,
 }: P2PChatHeaderProps): JSX.Element {
   const phone: boolean = useIsMobile();
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const ids: IdentityScreens = useIdentityScreens(peerName, identity ?? null);
   const status: StatusDisplay | null = statusLineOf(paused, peerPresence, isConnected, isRegistered);
-  const path: ChatPathLabel | null = showsRoute(paused, isConnected, supervisor === 'healing') ? chatPathLabel(connectionRoute, supervisor) : null;
+  // Always a chip: the network path dialog is reachable whatever the link is doing (headerPathLabel).
+  const path: ChatPathLabel = withVolunteer(headerPathLabel({ paused, connected: isConnected }, connectionRoute, supervisor), connectionRoute, rosterPeerName);
   const line: JSX.Element = (
-    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} />
+    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} onOpenPath={onOpenPath} />
   );
+
+  const back: JSX.Element | null = phone && onBack !== null ? (
+    <Button variant="ghost" size="icon" onClick={onBack} aria-label="Conversations" title="Back to conversations"
+      className="-ml-2 h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground" data-testid="chat-back">
+      <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+    </Button>
+  ) : null;
+
+  if (liveCall !== null) {
+    return (
+      <div className="bg-background" data-testid="p2p-chat-header" data-in-call="true" data-while-typing="slim">
+        <CallHeaderStrip call={liveCall} title={peerName} path={path} leading={back ?? undefined} onOpenSettings={onSettingsClick} onOpenPath={onOpenPath}
+          trailing={<ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} />} />
+        {ids.screens}
+      </div>
+    );
+  }
 
   return (
     // On a phone: one row of avatar, name and a single-line status beside the actions.
     <div className="border-b border-surface/50 p-4 max-md:py-1 max-md:pl-3 max-md:pr-1 bg-background" data-testid="p2p-chat-header" data-while-typing="slim">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
-          {phone && onBack !== null && (
-            <Button variant="ghost" size="icon" onClick={onBack} aria-label="Conversations" title="Back to conversations"
-              className="-ml-2 h-[44px] w-[44px] shrink-0 text-muted-foreground hover:text-foreground" data-testid="chat-back">
-              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-            </Button>
-          )}
+          {back}
           <MemberAvatar username={peerUsername} name={peerName} className={phone ? 'h-[32px] w-[32px]' : 'h-[40px] w-[40px]'} />
           {/* min-w-0, or the name's `truncate` can never fire: a flex item defaults to min-width:auto,
               and a long peer name would render underneath the call and settings buttons. */}
@@ -108,12 +129,9 @@ export function P2PChatHeader({
         </div>
         <ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />
       </div>
-      {/* Permanently mounted so the region pre-exists its text; a live region created together with
-          its content is announced inconsistently or not at all. The pill is only its picture. */}
-      <span role="status" aria-live="polite" className="sr-only" data-testid="chat-typing-announcement">{typingAnnouncement(peerName, peerTyping)}</span>
       {phone && (
         <ChatDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen} peerName={peerName} status={status} path={path}
-          kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} />
+          kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} onOpenPath={onOpenPath} />
       )}
       {ids.screens}
     </div>

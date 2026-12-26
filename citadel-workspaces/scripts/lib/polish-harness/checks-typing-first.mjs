@@ -7,12 +7,17 @@
  * Each check takes `{ page, url }` and throws with what it measured. Real Safari is the other half
  * of the proof: scripts/ios-driver/typing-first*.plan.json (docs/TESTING.md).
  */
+import { aChatsMenusOpenByTouch } from './checks-chat-menus.mjs';
 import assert from 'node:assert/strict';
 import { installDrivenViewport } from './mobile-fit-probe.mjs';
 
 const COMPOSER = '[data-testid="chat-composer"] textarea';
 const SEND = '[data-testid="chat-send"]';
-const LAST = '[data-testid="message-bubble"] >> nth=-1';
+/**
+ * The newest thing in the conversation: its last message, or, while someone else is typing, the
+ * bubble of dots under it (TypingBubble), which is then what the reader needs in view.
+ */
+const LAST = '[data-testid="message-bubble"], [data-testid="chat-typing-bubble"][data-typing="true"] .typing-bubble-box >> nth=-1';
 const DRAFT = 'A draft that must survive';
 /** What a keyboard leaves upright, and on its side (Safari on an iPhone SE: 321 and 81 of 547 and 325). */
 const UPRIGHT = { keyboard: 340, pan: 300 };
@@ -134,5 +139,5 @@ export async function aMouseWindowKeepsEveryRow({ page, url }) {
   await page.evaluate(() => window.__keyboard(null, 0));
 }
 
-export const TYPING_PHONE_CHECKS = { aSpaceChatComesFirstWhileTyping, aDirectChatComesFirstWhileTyping, anotherFieldKeepsThePage };
+export const TYPING_PHONE_CHECKS = { aChatsMenusOpenByTouch, aSpaceChatComesFirstWhileTyping, aDirectChatComesFirstWhileTyping, anotherFieldKeepsThePage };
 export const TYPING_MOUSE_CHECKS = { aMouseWindowKeepsEveryRow };

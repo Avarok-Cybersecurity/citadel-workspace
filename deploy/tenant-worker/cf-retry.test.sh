@@ -71,13 +71,13 @@ cases "$HERE/cf-retry.sh"
 
 # deploy.sh repeats its reads and nothing that changes Cloudflare's state.
 D="$HERE/deploy.sh"
-for read in 'cf_retry wr d1 migrations list citadel-control --remote' 'cf_retry wr deploy --dry-run' \
+for read in 'cf_retry wr d1 migrations list "$DB_NAME" --remote' 'cf_retry wr deploy --dry-run' \
   'SECRETS_JSON="$(cf_retry secret_names)"' 'cf_retry env CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs"' \
-  'headers="$(cf_retry curl -fsSI https://work.avarok.net/)"' 'status="$(cf_retry probe_status)"'; do
+  'status="$(cf_retry probe_status)"'; do
   expect "deploy.sh repeats: $read" grep -qF -- "$read" "$D"
 done
 expect "deploy.sh never repeats a call that changes state" eval \
-  '! grep -E "cf_retry.*(migrations apply|wr deploy\$|wr deploy [^-])" "$D" && grep -qx "wr d1 migrations apply citadel-control --remote" "$D" && grep -qx "wr deploy" "$D"'
+  '! grep -E "cf_retry.*(migrations apply|wr deploy\$|wr deploy [^-])" "$D" && grep -qxF "wr d1 migrations apply \"\$DB_NAME\" --remote" "$D" && grep -qx "wr deploy" "$D"'
 
 control() { # <name> <sed expression> <case expected to fail>
   local copy="$WORK/control-$1.sh" before=${#FAILS[@]}

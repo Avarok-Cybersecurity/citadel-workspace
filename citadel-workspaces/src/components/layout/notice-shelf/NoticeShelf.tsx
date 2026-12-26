@@ -15,6 +15,7 @@ import { inviteTarget } from '@/hooks/use-group-state-invite';
 import type { PendingInvite } from '@/lib/group-conversations/group-invites';
 import { ASK, CANNOT_ASK, REMINDER } from '@/lib/notification-ask/copy';
 import type { AskStep } from '@/lib/notification-ask/ask-rule';
+import { startPushReconcile } from '@/lib/push/lazy-lifecycle';
 import { cn } from '@/lib/utils';
 import { useTypingOnTouch } from './use-typing-on-touch';
 
@@ -30,6 +31,8 @@ export function NoticeShelf(): JSX.Element {
   const invites: PendingInvite[] = useInviteCards();
   const { step, turnOn, notNow }: NotificationAsk = useNotificationAsk();
   const aside: boolean = useTypingOnTouch(shelf);
+  // The workspace is open: this account's push registration is brought up to date (lib/push/lifecycle.ts).
+  useEffect((): (() => void) => startPushReconcile(), []);
   const shown: boolean = invites.length > 0 || step.show !== 'nothing';
 
   // The newest thing that asks for an answer, said once as it appears.
@@ -46,7 +49,7 @@ export function NoticeShelf(): JSX.Element {
         <div
           role="region"
           aria-label="Waiting for your answer"
-          className={cn('max-h-[45dvh] space-y-2 overflow-y-auto overscroll-contain border-b border-border bg-background px-3 pb-3 pt-[calc(3.5rem+var(--offline-banner-height,0px)+0.75rem)]', aside && 'hidden')}
+          className={cn('max-h-[45dvh] space-y-2 overflow-y-auto overscroll-contain border-b border-border bg-background px-3 pb-3 pt-[calc(var(--shell-top-room)+0.75rem)]', aside && 'hidden')}
         >
           <div className="mx-auto w-full max-w-4xl space-y-2">
             <GroupInviteCards invites={invites} />

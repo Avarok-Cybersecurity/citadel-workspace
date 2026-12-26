@@ -1,3 +1,5 @@
+import { pageTenantDomain } from '@/lib/deployment/page-meta';
+
 /**
  * The workspace address a user types, and the port they should not have to.
  *
@@ -29,14 +31,18 @@
 export const DEFAULT_WORKSPACE_PORT: number = 12400;
 
 /**
- * Hosted workspaces: `<org>.work.avarok.net`, one label before the suffix.
+ * Hosted workspaces: `<org>.<tenant domain>`, one label before the suffix. The tenant domain is
+ * the deployment's (`work.avarok.net`, `staging.avarok.net`), read from the page (page-meta.ts).
  *
  * These are served by a Cloudflare Worker over `wss://` on 443, not by a
  * server listening on a port of its own, so appending DEFAULT_WORKSPACE_PORT
  * would send the agent to a port nothing answers on. The agent maps a bare
- * host of this shape to `wss://<host>/`.
+ * host of this shape to `wss://<host>/` (its own tenant host suffix).
  */
-const TENANT_HOST: RegExp = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.work\.avarok\.net$/i;
+export function tenantHostPattern(tenantDomain: string): RegExp {
+  const escaped: string = tenantDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${escaped}$`, 'i');
+}
 
 /** `ws://...` or `wss://...` -- a full URL the agent dials as given. */
 const WEBSOCKET_URL: RegExp = /^wss?:\/\//i;
@@ -46,9 +52,14 @@ export function isWebSocketUrl(address: string): boolean {
   return WEBSOCKET_URL.test(address.trim());
 }
 
-/** True for a hosted workspace host (`acme.work.avarok.net`), port-less by design. */
+/** True for a hosted workspace host under `tenantDomain` (`acme.work.avarok.net`), port-less by design. */
+export function isTenantHostOf(address: string, tenantDomain: string): boolean {
+  return tenantHostPattern(tenantDomain).test(address.trim());
+}
+
+/** True for a hosted workspace host under THIS page's tenant domain. */
 export function isTenantHost(address: string): boolean {
-  return TENANT_HOST.test(address.trim());
+  return isTenantHostOf(address, pageTenantDomain());
 }
 
 /** `[::1]:443` or `host:443` -- a port is already present. */
@@ -74,7 +85,7 @@ export function normalizeWorkspaceAddress(input: string): string {
   const trimmed: string = input.trim();
   if (trimmed.length === 0) return trimmed;
   if (WEBSOCKET_URL.test(trimmed)) return trimmed;
-  if (TENANT_HOST.test(trimmed)) return trimmed;
+  if (isTenantHost(trimmed)) return trimmed;
   if (HAS_PORT.test(trimmed)) return trimmed;
   if (NEEDS_PORT.test(trimmed)) return `${trimmed}:${DEFAULT_WORKSPACE_PORT}`;
   return trimmed;

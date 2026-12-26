@@ -7,7 +7,7 @@
  * scripts/lib/polish-harness/checks-space-chat.mjs. Home and Apps are the real PlacesSection.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -52,12 +52,13 @@ describe('the sidebar', () => {
     render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><PlacesSection /><AppStoreHost /><Where /></MemoryRouter>);
     expect(screen.getByTestId('where')).toHaveTextContent('/workspace?nodeId=space-1');
     await userEvent.click(screen.getByTestId('sidebar-apps'));
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace\?section=apps$/);
+    // Guarded navigation lands after the event that asked for it (mayLeaveEditor awaits first): #542.
+    await waitFor((): void => { expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace\?section=apps$/); });
   });
 
   it('Home opens the workspace itself', async () => {
     render(<MemoryRouter initialEntries={['/workspace?nodeId=space-1']}><PlacesSection /><Where /></MemoryRouter>);
     await userEvent.click(screen.getByTestId('sidebar-home'));
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace(\?nodeId=workspace-root)?$/);
+    await waitFor((): void => { expect(screen.getByTestId('where')).toHaveTextContent(/^\/workspace(\?nodeId=workspace-root)?$/); });
   });
 });

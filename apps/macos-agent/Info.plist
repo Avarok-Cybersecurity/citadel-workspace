@@ -44,6 +44,10 @@
 	<!-- What the launcher runs the agent with (Support.swift). Each is required. -->
 	<key>CitadelWorkspaceOrigin</key>
 	<string>https://work.avarok.net</string>
+	<!-- The origin's host with a leading dot: hosted workspaces are one label under it.
+	     scripts/lib/agent-settings.py refuses any other value, so the two are one setting. -->
+	<key>CitadelTenantHostSuffix</key>
+	<string>.work.avarok.net</string>
 	<key>CitadelAgentBind</key>
 	<string>127.0.0.1:12345</string>
 	<key>CitadelAgentDataDirectoryName</key>
@@ -54,5 +58,7 @@
 	<string>900</string>
 	<key>CitadelAgentDirectPath</key>
 	<string>probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000</string>
+	<key>CitadelAgentWebTransport</key>
+	<string>off</string>
 </dict>
 </plist>

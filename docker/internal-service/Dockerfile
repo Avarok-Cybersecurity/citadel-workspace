@@ -1,4 +1,4 @@
-# syntax=docker.io/docker/dockerfile:1.7-labs
+# syntax=ghcr.io/avarok-cybersecurity/ci-base/docker/dockerfile:1.7-labs@sha256:b99fecfe00268a8b556fad7d9c37ee25d716ae08a5d7320e6d51c4dd83246894
 # =============================================================================
 # Internal Service (the "citadel agent") image.
 #
@@ -20,7 +20,7 @@
 # The slim stage lands at roughly 150 MB.
 # =============================================================================
 
-FROM rust:1.92.0 AS builder
+FROM ghcr.io/avarok-cybersecurity/ci-base/rust:1.92.0@sha256:f58923369ba295ae1f60bc49d03f2c955a5c93a0b7d49acfb2b2a65bebaf350d AS builder
 
 WORKDIR /usr/src/app
 
@@ -37,26 +37,29 @@ COPY ./docker/workspace-server/kernel.toml /usr/src/app/kernel.toml
 COPY ./Cargo.toml /usr/src/app/Cargo.toml
 # The lockfile, or this image is not building what the repository says.
 #
-# `citadel_sdk` is a git dependency on `branch = "master"` (Cargo.toml), and
-# without the lock cargo re-resolves it to master's TIP at image build time. So
-# the same workspace commit built twice can produce two different binaries, and
-# a change merged to the protocol repo reaches this image with no change here and
-# no signal anywhere. That is not hypothetical: a protocol merge landed between
-# two CI runs of one unchanged branch and turned an integration test red.
-#
-# With the lock present cargo keeps the recorded revision, so upgrading the
-# protocol becomes what it should be — an explicit, reviewable commit that moves
-# Cargo.lock.
+# Without it cargo resolves every dependency afresh at image build time, so the same
+# commit built twice can produce two different binaries. That happened when the SDK
+# was a git dependency: a merge to its repository landed between two CI runs of one
+# unchanged branch and turned an integration test red.
 COPY ./Cargo.lock /usr/src/app/Cargo.lock
 COPY ./citadel-workspace-server-kernel /usr/src/app/citadel-workspace-server-kernel
 COPY ./citadel-workspace-internal-service /usr/src/app/citadel-workspace-internal-service
 COPY ./citadel-workspace-types /usr/src/app/citadel-workspace-types
+# The kernel builds its secure-link targets from the UI's destination list (secure_links/target.rs).
+COPY ./citadel-workspaces/src/app-destinations.json ./citadel-workspaces/src/app-route-paths.json /usr/src/app/citadel-workspaces/src/
 COPY ./citadel-support-signature /usr/src/app/citadel-support-signature
+COPY ./citadel-wake-notice /usr/src/app/citadel-wake-notice
+# The agent reads its operator key file through it (src/operator_key.rs); a workspace of its own.
+COPY ./tools/release-sign /usr/src/app/tools/release-sign
 # A workspace member. Cargo loads EVERY member's manifest before building any
 # of them, so omitting a crate this image never builds still fails the build
 # with "failed to load manifest for workspace member".
 COPY ./citadel-workspace-executor /usr/src/app/citadel-workspace-executor
 COPY ./citadel-internal-service /usr/src/app/citadel-internal-service
+# Path dependencies in Cargo workspaces of their own: cargo reads each one's root manifest and
+# every member's, whichever crates this image compiles.
+COPY ./citadel-protocol /usr/src/app/citadel-protocol
+COPY ./citadel-docs /usr/src/app/citadel-docs
 
 # Build release binary during docker build (not at container startup).
 #
@@ -97,7 +100,7 @@ RUN cp ./target/release/citadel-workspace-internal-service /usr/local/bin/
 # Production runtime: binary only. No toolchain, no source, no target/.
 # Selected explicitly with `target: production`; never the default (see above).
 # =============================================================================
-FROM debian:trixie-slim AS production
+FROM ghcr.io/avarok-cybersecurity/ci-base/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS production
 
 # Runtime dependencies only, derived from `ldd` against the built binary:
 #   libssl3t64 - provides BOTH libssl.so.3 and libcrypto.so.3. Named `libssl3t64`, not

@@ -1,0 +1,32 @@
+[package]
+name = "firebase-rtdb"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "Firebase client for the Citadel Protocol"
+edition = "2021"
+rust-version.workspace = true
+workspace = ".."
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+citadel_io = { workspace = true }
+reqwest = { workspace = true, features = [
+    "rustls-tls-native-roots-no-provider",
+    "rustls-tls-webpki-roots-no-provider",
+    "json",
+] }
+# reqwest has no TLS provider of its own here: build_client refuses to run without the process
+# default (citadel_wire::pq_tls::third_party, which the agent and the server install).
+rustls = { workspace = true }
+log = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+citadel_logging = { workspace = true }
+serde_json = { workspace = true }

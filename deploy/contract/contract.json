@@ -1,0 +1,39 @@
+{
+  "contract": 1,
+  "service": "citadel-tenant",
+  "ports": [
+    { "id": "human-check", "secret_role": "bot-check", "needs": "the bot check that admits sign-ups and sign-ins" },
+    { "id": "billing", "secret_role": "payments", "needs": "payments, or a binding that takes none" },
+    { "id": "support-grants", "secret_role": "support-telemetry", "needs": "support read grants, verified and mirrored for audit" },
+    { "id": "control-io", "secret_role": "control-keys", "needs": "the control plane's effects, and the keys that sign coupon issuance and operator requests" },
+    { "id": "relay", "secret_role": "relay", "needs": "relay credentials for members' agents" },
+    { "id": "deploy", "needs": "the provider that builds once and deploys the artifact" }
+  ],
+  "resources": [
+    { "id": "compute", "needs": "a runtime serving the apex and every tenant host, with durable state per tenant" },
+    { "id": "control-db", "needs": "a relational database for the control plane, migrated before the code that reads it" },
+    { "id": "dns-apex", "needs": "the apex host routed to the compute" },
+    { "id": "dns-wildcard", "needs": "every tenant host (one label under the apex) routed to the compute" },
+    { "id": "tls", "needs": "one certificate covering the apex and its one-label wildcard" },
+    { "id": "bot-check", "needs": "a bot check that accepts the apex as a hostname" },
+    { "id": "secret-store", "needs": "the environment's secrets, by name, outside the repository" },
+    { "id": "ci-environment", "needs": "a CI environment named as the environment, holding its deploy credential" }
+  ],
+  "invariants": [
+    { "id": "build-once", "rule": "One job builds the deployable artifact from a commit; deploys download it and never build." },
+    { "id": "digest-addressed", "rule": "An artifact is addressed by its commit and its content digest; a deploy refuses an artifact whose digest differs." },
+    { "id": "runs-its-pointer", "rule": "An environment runs exactly what its source names: main's head for main-head, the pointer's commit for pointer." },
+    { "id": "verified-before-promotion", "rule": "A pointer may name only a commit on main that its verified_by environment deployed and verified, with the same digest." },
+    { "id": "rollback-is-a-revert", "rule": "Rolling back is reverting the pointer change; nothing else moves an environment." },
+    { "id": "expand-contract", "rule": "A migration only adds, unless a statement is annotated as a contraction the previous code no longer needs." },
+    { "id": "no-payments-without-billing", "rule": "An environment with billing off has no payment secret and no payment setting." },
+    { "id": "no-cross-env-fallback", "rule": "No environment's configuration names another environment's hosts, stores or compute." }
+  ],
+  "smoke": [
+    { "id": "page-describes-its-deployment", "obligation": "the apex page carries the control-plane, deployment, billing and tenant-domain meta tags with this environment's values" },
+    { "id": "bot-check-allowed", "obligation": "the apex page's content security policy allows the bot check's script origin" },
+    { "id": "tenant-host-426", "obligation": "a plain request to a tenant host is answered 426: tenants speak WebSocket only" },
+    { "id": "robots", "obligation": "an environment that is not indexed serves robots.txt disallowing all and marks answers noindex; an indexed one does neither" },
+    { "id": "serves-its-artifact", "obligation": "the apex serves the version.json of the artifact this deploy shipped" }
+  ]
+}

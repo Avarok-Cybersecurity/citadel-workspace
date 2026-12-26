@@ -8,6 +8,7 @@ import { dispatch } from "../control/dispatch.mjs";
 import { config } from "../control/http.mjs";
 import { argonCost, newInstance } from "../control/tenant-node.mjs";
 import { createBody, freshSlug, outbound, post, production, productionEnv, tenantObject } from "./helpers.mjs";
+import { targetOf } from "../deploy-targets.mjs";
 import deployScript from "../deploy.sh?raw";
 
 const STATS_FIELDS = ["accepted", "connections", "stored", "entitlements", "master_password_sha256_prefix", "provisioned", "wasm_instance"];
@@ -34,6 +35,11 @@ describe("wrangler.toml, as wrangler reads it", () => {
     expect(vars.TENANT_DIAGNOSTICS).toBe("off");
     expect(vars.TENANT_PATH_ROUTING).toBe("off");
     expect(config(productionEnv())).toMatchObject({ diagnostics: false, pathRouting: false, controlHost: "work.avarok.net" });
+  });
+  it("gives members a WebTransport route since the rollout, and none when it is turned off", () => {
+    expect(production().vars.WT_ROUTES).toBe("on");
+    expect(config(productionEnv()).wtRoutes).toBe(true);
+    expect(config(productionEnv({ WT_ROUTES: "off" })).wtRoutes).toBe(false);
   });
   it("routes the apex and every tenant host to the Worker, which runs before any asset", () => {
     const { routes, assets } = production();
@@ -97,9 +103,10 @@ describe("Avarok support's public key", () => {
     expect(production().vars).not.toHaveProperty("CITADEL_SUPPORT_MLDSA_PUBLIC_KEY");
     expect(config(productionEnv({ CITADEL_SUPPORT_MLDSA_PUBLIC_KEY: undefined })).supportPublicKey).toBeNull();
   });
-  it("is a secret deploy.sh refuses to deploy without", () => {
-    const required = deployScript.split("\n").find((line) => line.startsWith("REQUIRED_SECRETS=("));
-    expect(required).toMatch(/[( ]CITADEL_SUPPORT_MLDSA_PUBLIC_KEY[ )]/);
+  it("is a secret deploy.sh refuses to deploy production without", () => {
+    expect(targetOf("production").requiredSecrets).toContain("CITADEL_SUPPORT_MLDSA_PUBLIC_KEY");
+    // deploy.sh's list is that plan's, for the deployment it was given.
+    expect(deployScript).toContain('read -r -a REQUIRED_SECRETS <<< "$(plan required-secrets)"');
   });
   it("is refused when it is not an ML-DSA-65 key, rather than served with", () => {
     expect(() => config(productionEnv({ CITADEL_SUPPORT_MLDSA_PUBLIC_KEY: "ab".repeat(100) }))).toThrow(/CITADEL_SUPPORT_MLDSA_PUBLIC_KEY/);

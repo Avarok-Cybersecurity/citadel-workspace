@@ -12,7 +12,9 @@ members = [
 # reached through apps/sdk-fixtures/sdk/'s symlinks, and a manifest read at that path looks up
 # for its workspace past the fixtures' one (which excludes sdk/) to this one: without apps here,
 # `cargo fmt --all` there fails with "believes it's in a workspace when it's not".
-exclude = ["./citadel-internal-service", "./apps", "./citadel-workspace-codec", "./citadel-wake-seal"]
+# tools/release-sign is its own workspace (the release workflow builds it alone); the agent reads
+# the operator key file through it (citadel-workspace-internal-service/src/operator_key.rs).
+exclude = ["./citadel-internal-service", "./citadel-protocol", "./citadel-docs", "./apps", "./citadel-workspace-codec", "./citadel-wake-seal", "./tools/release-sign"]
 
 resolver = "3"
 
@@ -49,28 +51,22 @@ citadel-workspace-types = { path = "./citadel-workspace-types" }
 citadel-workspace-executor = { path = "./citadel-workspace-executor" }
 
 # Citadel Docs' CRDT: the kernel's Documents relay decodes every update and snapshot it stores
-# (never applies them), and builds a snapshot itself when it compacts a log. Pure Rust, no I/O;
-# pinned to a reviewed commit of citadel-docs main.
-cdoc-crdt = { git = "https://github.com/Avarok-Cybersecurity/citadel-docs", rev = "e6e1cfdf91d30b6564f82e3fd50dcc01528ff4db" }
+# (never applies them), and builds a snapshot itself when it compacts a log. Pure Rust, no I/O.
+cdoc-crdt = { path = "./citadel-docs/crates/cdoc-crdt" }
 
 # Secondary packages
 
 # Secondary package (for dev purposes, use the local path at ./citadel-internal-service)
 
 # Avarok deps
-citadel_sdk = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
-citadel_types = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_sdk = { path = "./citadel-protocol/citadel_sdk" }
+citadel_types = { path = "./citadel-protocol/citadel_types" }
 # Dev-only: the credential-mirror test reads MIN/MAX_{PASSWORD,USERNAME,NAME}_LENGTH
 # directly, so a client-side mirror cannot drift from the SDK unnoticed.
-citadel_user = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
-citadel_logging = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61" }
+citadel_user = { path = "./citadel-protocol/citadel_user" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }
 # The SDK's runtime shim: `spawn`, timers and clocks that work on native and on wasm32 alike.
-citadel_io = { git = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol", rev = "38fa1f61", default-features = false }
-
-# Avarok deps (for dev purposes, use the local path at ../Citadel-Protocol)
-#citadel_sdk = { path = "../Citadel-Protocol/citadel_sdk" }
-#citadel_types = { path = "../Citadel-Protocol/citadel_types" }
-#citadel_logging = { path = "../Citadel-Protocol/citadel_logging" }
+citadel_io = { path = "./citadel-protocol/citadel_io", default-features = false }
 
 # Tauri plugins
 #tauri = { version = "2.4.1" }
@@ -107,5 +103,13 @@ quinn-proto = { git = "https://github.com/Avarok-Cybersecurity/quinn", rev = "54
 # connection closed with H3_EXCESSIVE_LOAD (263) or H3_FRAME_UNEXPECTED (261). This workspace's
 # server accepts WebTransport through the SDK. The SDK carries the regression test
 # (native_wt_split_settings_tests.rs) and the same patch; drop all three once a release has it.
-citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
-citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "80f9279f39442206f355871cd0d3b03af9bb6819" }
+citadel-wtransport = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtransport", rev = "b96d48c9b15850548d67e2d6ba023dd81e880557" }
+# The fork's b96d48c also makes wtransport's own TLS configs use the provider the process
+# installed (aws-lc-rs, ML-KEM) instead of ring whenever ring was compiled.
+# stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
+# (citadel-protocol/vendor/stun/Cargo.toml says why).
+stun = { path = "./citadel-protocol/vendor/stun" }
+# The messaging layer names these two by version, for its own repository; here they are the folder.
+citadel_io = { path = "./citadel-protocol/citadel_io" }
+citadel_logging = { path = "./citadel-protocol/citadel_logging" }

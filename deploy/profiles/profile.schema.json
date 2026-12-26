@@ -1,0 +1,3256 @@
+{
+  "$defs": {
+    "binding.actor-storage": {
+      "description": "A tenant's durable state (SDK BackendType::HostSql; server-wasm TenantStorage). P15: storage is\na parameterised port; any backing store that passes this suite may serve it, and none is special.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "do-sqlite"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "delete": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "get": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "put": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "native-backend",
+              "description": "The native kernel's backend, chosen by WORKSPACE_BACKEND."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "backend": {
+                  "pattern": "^(sqlite|filesystem)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "backend"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "delete": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "get": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "put": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.app-egress": {
+      "description": "An app's outbound requests, metered (kernel apps EgressFetcher, UsageMeter).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "hosted-meter-only",
+              "description": "Hosted tenants meter usage but have no egress fetcher (lib.rs passes none)."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "fetch": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "native-egress"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "fetch": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.artifact-fetch": {
+      "description": "App artifacts, fetched by URL (kernel apps ArtifactFetcher).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "native-https-fetch"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "fetch": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-artifact-fetch"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "fetch": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.billing": {
+      "description": "A member's billing portal (kernel billing.rs BillingPortalHost).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "billing-off",
+              "description": "No billing: billing routes answer 403 billing-disabled (contract no-payments-without-billing)."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "open_portal": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "stripe"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "checkout_ttl_secs": {
+                  "$ref": "#/$defs/citadel.common.Seconds"
+                },
+                "portal_configuration": {
+                  "$ref": "#/$defs/citadel.control.StripeId"
+                }
+              },
+              "required": [
+                "portal_configuration",
+                "checkout_ttl_secs"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "open_portal": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "STRIPE_SECRET_KEY",
+                      "STRIPE_WEBHOOK_SECRET"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": []
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params",
+            "secrets"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.control-io": {
+      "description": "Every effect the control plane has: fetches, clocks, stores, tenants (dispatch.mjs ioFor).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-control-plane",
+              "description": "The native kernel runs without a control plane."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "fetch": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "workers-io"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "fetch": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "CITADEL_ADMIN_MLDSA_PUBLIC_KEY",
+                      "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": [
+                          "CITADEL_ADMIN_MLDSA_PUBLIC_KEY",
+                          "CITADEL_OPERATOR_MLDSA_PUBLIC_KEY"
+                        ]
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "secrets"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.deploy": {
+      "description": "The deploy pipeline's provider (deploy/contract/port.mjs, eleven operations).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "cloudflare-github",
+              "description": "The contract's Cloudflare + GitHub adapter (feat/staging-env); deploy.sh does this today."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "account_id": {
+                  "$ref": "#/$defs/citadel.common.SharedId"
+                },
+                "compute": {
+                  "$ref": "#/$defs/citadel.common.ResourceName"
+                },
+                "control_db": {
+                  "$ref": "#/$defs/citadel.common.ResourceName"
+                },
+                "control_db_id": {
+                  "$ref": "#/$defs/citadel.common.ResourceId"
+                }
+              },
+              "required": [
+                "account_id",
+                "compute",
+                "control_db",
+                "control_db_id"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "build": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "deploy": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "compose"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "build": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "deploy": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.email": {
+      "description": "Mail to a member. Declared ahead of its code (the billing and email branches).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "cloudflare-email"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "send": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-email"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "send": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "smtp"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "send": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.execution-transport": {
+      "description": "Where the executor runs a command (citadel-workspace-executor ExecutionTransport).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "central-server"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "run": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "fly-io",
+              "description": "Declared, and refuses every call."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "run": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "ssh"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "run": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.human-check": {
+      "description": "Whether a sign-up or sign-in came from a person (kernel sign_in SiteVerify, AdmissionPolicy).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-human-check",
+              "description": "`admission = \"none\"`: every caller is admitted."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "verify": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "turnstile"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "site_key": {
+                  "$ref": "#/$defs/citadel.common.SharedId"
+                }
+              },
+              "required": [
+                "site_key"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "verify": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "TURNSTILE_SECRET"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": []
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 1,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params",
+            "secrets"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "turnstile-native",
+              "description": "The native kernel's Turnstile siteverify client."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "site_key": {
+                  "$ref": "#/$defs/citadel.common.SharedId"
+                }
+              },
+              "required": [
+                "site_key"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "verify": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "TURNSTILE_SECRET"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": []
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 1,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params",
+            "secrets"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.mailbox": {
+      "description": "Sealed envelopes held for a member while they are offline (kernel mailbox MailboxHost).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "do-mailbox"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "deposit": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "drain": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "native-mailbox"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "deposit": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "drain": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.plan-limits": {
+      "description": "The plan's limits (secure_links LinkQuotaSource, ChatDocumentLimitSource).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "control-plane-plan",
+              "description": "The control plane's plan for this tenant."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "limits": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "kernel-config-limits",
+              "description": "kernel.toml's secure_links_per_member and chat_documents_limit."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "limits": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.product-telemetry": {
+      "description": "Opt-in product telemetry, stored per tenant under quota (control/tenant-telemetry.mjs).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "do-telemetry"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "store": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-telemetry-store",
+              "description": "The native kernel keeps no telemetry store."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "store": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.push": {
+      "description": "Wakes a member's devices (kernel push_targets.rs PushTargetHost; control/push).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-push",
+              "description": "No push host: the kernel answers NoNotify."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "notify": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "web-push-vapid"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "notify": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "WEB_PUSH_VAPID_KEY"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": []
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 1,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "secrets"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.relay": {
+      "description": "Short-lived relay (TURN) credentials for a member's agent, and the usage they incur.\nkernel ice_servers.rs IceServerSource, telemetry TurnUsageSink; control/ice.mjs IceMinter.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "cloudflare-realtime-turn"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "credential_ttl_secs": {
+                  "$ref": "#/$defs/citadel.common.Seconds"
+                }
+              },
+              "required": [
+                "credential_ttl_secs"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "mint": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "usage": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "TURN_KEY_ID",
+                      "TURN_KEY_API_TOKEN"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": [
+                          "TURN_KEY_ID",
+                          "TURN_KEY_API_TOKEN"
+                        ]
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params",
+            "secrets"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-relay",
+              "description": "The native kernel built without a source: it answers IceServersUnavailable, never a fallback."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "mint": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "usage": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "relay-chain",
+              "description": "Our hosts first, Cloudflare's relay when they cannot answer (control/ice.mjs)."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "members": {
+              "items": {
+                "enum": [
+                  "cloudflare-realtime-turn",
+                  "no-relay",
+                  "turn-hosts"
+                ]
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "credential_ttl_secs": {
+                  "$ref": "#/$defs/citadel.common.Seconds"
+                },
+                "pool": {
+                  "items": {
+                    "$ref": "#/$defs/citadel.relay.TurnHost"
+                  },
+                  "type": "array"
+                },
+                "realm": {
+                  "$ref": "#/$defs/citadel.common.Hostname"
+                }
+              },
+              "required": [
+                "credential_ttl_secs",
+                "pool",
+                "realm"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "mint": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "usage": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "TURN_KEY_ID",
+                      "TURN_KEY_API_TOKEN"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": [
+                          "TURN_KEY_ID",
+                          "TURN_KEY_API_TOKEN"
+                        ]
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params",
+            "secrets",
+            "members"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "turn-hosts",
+              "description": "Our relay hosts (coturn, deploy/turn). P20: the same hosts serve the WebTransport edge, so a\nprofile binds the edge with `shares = \"relay\"` and states the hosts once."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "credential_ttl_secs": {
+                  "$ref": "#/$defs/citadel.common.Seconds"
+                },
+                "pool": {
+                  "items": {
+                    "$ref": "#/$defs/citadel.relay.TurnHost"
+                  },
+                  "type": "array"
+                },
+                "realm": {
+                  "$ref": "#/$defs/citadel.common.Hostname"
+                }
+              },
+              "required": [
+                "credential_ttl_secs",
+                "pool",
+                "realm"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "mint": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "usage": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "turn-hosts",
+              "description": "Our relay hosts (coturn, deploy/turn). P20: the same hosts serve the WebTransport edge, so a\nprofile binds the edge with `shares = \"relay\"` and states the hosts once."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "mint": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "usage": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "shares": {
+              "enum": [
+                "wt-edge"
+              ]
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "shares"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.release-channel": {
+      "description": "Where agents find and verify updates (updater/io.rs ReleaseSource, AttestationVerifier).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "github-releases"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "latest": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-updates",
+              "description": "No channel: the agent never updates itself (staging and local agents are built, not released)."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "latest": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.server-identity": {
+      "description": "The seed of the server's signing identity (kernel server_identity). Without it, nothing signs.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "do-identity-seed"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "seed": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "key-file",
+              "description": "A key file made by `--init-server-key` (kernel.toml identity.server_key_file)."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "server_key_file": {
+                  "pattern": "^/[A-Za-z0-9/_.-]+$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server_key_file"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "seed": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.sign-in-settings": {
+      "description": "A workspace's sign-in settings (kernel sign_in.rs SignInSettingsStore).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "do-settings"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "load": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "save": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "settings-file"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "load": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "save": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.stun": {
+      "description": "The STUN servers agents and tenants are told to use. Configuration only.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "stun-list"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "servers": {
+                  "items": {
+                    "$ref": "#/$defs/citadel.common.StunServer"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "servers"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {},
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.support-grants": {
+      "description": "Support read grants, mirrored where the control plane can audit them (SupportGrantObserver).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "d1-support-mirror"
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "record": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "secrets": {
+              "items": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "CITADEL_SUPPORT_MLDSA_PUBLIC_KEY"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "enum": []
+                      },
+                      "required": {
+                        "const": false
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "required"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 1,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "secrets"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-support-mirror",
+              "description": "No control plane to mirror to: grants stay in the kernel's own record."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "record": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "binding.wt-edge": {
+      "description": "A WebTransport edge in front of the tenants (P20). It is an accelerator, never a dependency.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-wt-edge",
+              "description": "No edge: the agent connects over WebSocket only."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "assign": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "turn-hosts",
+              "description": "Our relay hosts (coturn, deploy/turn). P20: the same hosts serve the WebTransport edge, so a\nprofile binds the edge with `shares = \"relay\"` and states the hosts once."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "params": {
+              "additionalProperties": false,
+              "properties": {
+                "credential_ttl_secs": {
+                  "$ref": "#/$defs/citadel.common.Seconds"
+                },
+                "pool": {
+                  "items": {
+                    "$ref": "#/$defs/citadel.relay.TurnHost"
+                  },
+                  "type": "array"
+                },
+                "realm": {
+                  "$ref": "#/$defs/citadel.common.Hostname"
+                }
+              },
+              "required": [
+                "credential_ttl_secs",
+                "pool",
+                "realm"
+              ],
+              "type": "object"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "assign": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "params"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "turn-hosts",
+              "description": "Our relay hosts (coturn, deploy/turn). P20: the same hosts serve the WebTransport edge, so a\nprofile binds the edge with `shares = \"relay\"` and states the hosts once."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "assign": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "shares": {
+              "enum": [
+                "relay"
+              ]
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality",
+            "shares"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "citadel.apps.AppId": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.apps.EgressError": {
+      "enum": [
+        "disabled",
+        "over_quota",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.apps.FetchError": {
+      "enum": [
+        "not_found",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.apps.TransportError": {
+      "enum": [
+        "refused",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.apps.Url": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.common.Agent": {
+      "additionalProperties": false,
+      "description": "How the agent reaches members of this environment.",
+      "properties": {
+        "data_dir": {
+          "pattern": "^[.]?[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        "distribution": {
+          "pattern": "^(release|ci-artifact|source)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "distribution",
+        "data_dir"
+      ],
+      "type": "object"
+    },
+    "citadel.common.Argon": {
+      "additionalProperties": false,
+      "properties": {
+        "lanes": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mem_kib": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "time_cost": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lanes",
+        "mem_kib",
+        "time_cost"
+      ],
+      "type": "object"
+    },
+    "citadel.common.Cid": {
+      "description": "A member's client id. P10: operators may carry it in the ops plane, or hide it per profile.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "citadel.common.ClientIp": {
+      "description": "A caller's network address. P10: may be carried, or hidden per profile.",
+      "maxLength": 64,
+      "minLength": 2,
+      "type": "string"
+    },
+    "citadel.common.Environment": {
+      "additionalProperties": false,
+      "description": "The environment, as deploy/contract reads it; tenant hosts and origins derive from the apex.",
+      "properties": {
+        "apex": {
+          "$ref": "#/$defs/citadel.common.Hostname"
+        },
+        "billing": {
+          "type": "boolean"
+        },
+        "indexed": {
+          "type": "boolean"
+        },
+        "label": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/citadel.common.Source"
+        }
+      },
+      "required": [
+        "label",
+        "apex",
+        "billing",
+        "indexed",
+        "source"
+      ],
+      "type": "object"
+    },
+    "citadel.common.Hostname": {
+      "description": "A hostname this deployment serves or reaches. Environment-specific: never written in code.",
+      "maxLength": 253,
+      "minLength": 1,
+      "pattern": "^[a-z0-9.-]+$",
+      "type": "string"
+    },
+    "citadel.common.Identity": {
+      "additionalProperties": false,
+      "description": "Sign-in and identity settings the Worker and the native kernel both read.",
+      "properties": {
+        "argon": {
+          "$ref": "#/$defs/citadel.common.Argon"
+        },
+        "control_server_key_issued_at": {
+          "description": "When this environment's control-host key was made (unix seconds); only a control plane has one.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pq_ksf": {
+          "$ref": "#/$defs/citadel.common.PqKsf"
+        },
+        "registration_names": {
+          "pattern": "^(allow_legacy|require_canonical)$",
+          "type": "string"
+        },
+        "resume_max_lifetime_secs": {
+          "$ref": "#/$defs/citadel.common.Seconds"
+        },
+        "security_key_rp_id": {
+          "$ref": "#/$defs/citadel.common.Hostname",
+          "description": "Permanent once security keys are enrolled against it."
+        }
+      },
+      "required": [
+        "security_key_rp_id",
+        "registration_names",
+        "resume_max_lifetime_secs",
+        "argon",
+        "pq_ksf"
+      ],
+      "type": "object"
+    },
+    "citadel.common.Log": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
+    "citadel.common.Network": {
+      "additionalProperties": false,
+      "properties": {
+        "default_workspace_server": {
+          "pattern": "^([a-z0-9.-]+:[0-9]+)?$",
+          "type": "string"
+        },
+        "loopback_agent_origin": {
+          "pattern": "^https://127[.]0[.]0[.]1:[0-9]+$",
+          "type": "string"
+        },
+        "loopback_bridge_origin": {
+          "description": "The local.<domain> bridge (b3), which has an end date; empty where there is none.",
+          "pattern": "^(wss://[a-z0-9.-]+:[0-9]+)?$",
+          "type": "string"
+        },
+        "tenant_diagnostics": {
+          "$ref": "#/$defs/citadel.common.Switch"
+        },
+        "tenant_path_routing": {
+          "$ref": "#/$defs/citadel.common.Switch"
+        }
+      },
+      "required": [
+        "loopback_agent_origin",
+        "loopback_bridge_origin",
+        "default_workspace_server",
+        "tenant_path_routing",
+        "tenant_diagnostics"
+      ],
+      "type": "object"
+    },
+    "citadel.common.PqKsf": {
+      "additionalProperties": false,
+      "properties": {
+        "iterations": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lanes": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mem_kib": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mem_kib",
+        "iterations",
+        "lanes"
+      ],
+      "type": "object"
+    },
+    "citadel.common.ResourceId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]+$",
+      "type": "string"
+    },
+    "citadel.common.ResourceName": {
+      "description": "A Cloudflare-style resource name: a Worker, a database.",
+      "maxLength": 63,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "type": "string"
+    },
+    "citadel.common.Seconds": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "citadel.common.SharedHost": {
+      "description": "A deployment value two environments may hold alike (the CF account, the shared bot-check widget).",
+      "maxLength": 253,
+      "minLength": 1,
+      "pattern": "^[a-z0-9.:-]+$",
+      "type": "string"
+    },
+    "citadel.common.SharedId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "citadel.common.Source": {
+      "additionalProperties": false,
+      "description": "Where an environment's code comes from (deploy/contract rules.mjs sourceProblems).",
+      "properties": {
+        "kind": {
+          "pattern": "^(main-head|pointer|working-tree|image-tag)$",
+          "type": "string"
+        },
+        "pointer": {
+          "pattern": "^deploy/environments/[a-z][a-z0-9-]*[.]json$",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "type": "string"
+        },
+        "verified_by": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "citadel.common.StunServer": {
+      "description": "`host:port` of a STUN server. Production and staging use the same public ones.",
+      "maxLength": 260,
+      "minLength": 3,
+      "pattern": "^[a-z0-9.-]+:[0-9]+$",
+      "type": "string"
+    },
+    "citadel.common.Switch": {
+      "description": "A switch rendered as the `\"on\"`/`\"off\"` the Worker reads.",
+      "pattern": "^(on|off)$",
+      "type": "string"
+    },
+    "citadel.common.Username": {
+      "description": "A member's user name. P10: may be carried, or hidden per profile.",
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.control.Address": {
+      "maxLength": 320,
+      "minLength": 3,
+      "type": "string"
+    },
+    "citadel.control.BillingError": {
+      "enum": [
+        "disabled",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.control.IoError": {
+      "enum": [
+        "unavailable",
+        "refused"
+      ],
+      "type": "string"
+    },
+    "citadel.control.MailError": {
+      "enum": [
+        "refused",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.control.NotifyPath": {
+      "enum": [
+        "delivered",
+        "no_notify"
+      ],
+      "type": "string"
+    },
+    "citadel.control.PushError": {
+      "enum": [
+        "gone",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.control.StripeId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_]+$",
+      "type": "string"
+    },
+    "citadel.control.Url": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.relay.Credential": {
+      "maxLength": 512,
+      "minLength": 16,
+      "type": "string"
+    },
+    "citadel.relay.EdgeError": {
+      "enum": [
+        "unavailable",
+        "refused"
+      ],
+      "type": "string"
+    },
+    "citadel.relay.IceGrant": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "$ref": "#/$defs/citadel.relay.Credential"
+        },
+        "expires_at": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "$ref": "#/$defs/citadel.relay.RelayLabel"
+        }
+      },
+      "required": [
+        "label",
+        "credential",
+        "expires_at"
+      ],
+      "type": "object"
+    },
+    "citadel.relay.RelayError": {
+      "enum": [
+        "unavailable",
+        "rate_limited",
+        "refused"
+      ],
+      "type": "string"
+    },
+    "citadel.relay.RelayLabel": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.relay.TurnHost": {
+      "additionalProperties": false,
+      "description": "One relay host of ours: its id names its secret (TURN_SECRET_<ID>, turn-secret-names.mjs).",
+      "properties": {
+        "host": {
+          "$ref": "#/$defs/citadel.common.Hostname"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "host"
+      ],
+      "type": "object"
+    },
+    "citadel.release.DeployError": {
+      "enum": [
+        "refused",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.release.Digest": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+    },
+    "citadel.release.ReleaseError": {
+      "enum": [
+        "unverified",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.release.Version": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.sign_in.ChallengeToken": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.sign_in.CheckError": {
+      "enum": [
+        "unavailable",
+        "misconfigured"
+      ],
+      "type": "string"
+    },
+    "citadel.sign_in.KeySeed": {
+      "type": "string"
+    },
+    "citadel.sign_in.SignInSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "require_human_check": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "require_human_check"
+      ],
+      "type": "object"
+    },
+    "citadel.sign_in.StoreError": {
+      "enum": [
+        "unavailable",
+        "corrupt"
+      ],
+      "type": "string"
+    },
+    "citadel.sign_in.Verdict": {
+      "enum": [
+        "human",
+        "not_human"
+      ],
+      "type": "string"
+    },
+    "citadel.tenant.Envelope": {
+      "type": "string"
+    },
+    "citadel.tenant.GrantError": {
+      "enum": [
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.tenant.LimitError": {
+      "enum": [
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.tenant.Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "chat_documents": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "secure_links_per_member": {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "secure_links_per_member",
+        "chat_documents"
+      ],
+      "type": "object"
+    },
+    "citadel.tenant.MailboxError": {
+      "enum": [
+        "full",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.tenant.StorageError": {
+      "enum": [
+        "too_large",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "citadel.tenant.StorageKey": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.tenant.TelemetryError": {
+      "enum": [
+        "over_quota",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "criticality": {
+      "enum": [
+        "critical",
+        "degradable",
+        "optional"
+      ]
+    },
+    "readiness": {
+      "additionalProperties": false,
+      "properties": {
+        "expires": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "provisional",
+            "planned"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "expires"
+      ],
+      "type": "object"
+    },
+    "slo": {
+      "additionalProperties": false,
+      "properties": {
+        "indicator": {
+          "type": "string"
+        },
+        "latency_p95_s": {
+          "type": "number"
+        },
+        "objective": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "window": {
+          "pattern": "^[0-9]+(ms|s|m|h|d)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "objective",
+        "window",
+        "indicator"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Generated by portolan from the project's .ports declarations. Do not edit.",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/citadel.common.Agent"
+    },
+    "environment": {
+      "$ref": "#/$defs/citadel.common.Environment"
+    },
+    "identity": {
+      "$ref": "#/$defs/citadel.common.Identity"
+    },
+    "log": {
+      "$ref": "#/$defs/citadel.common.Log"
+    },
+    "name": {
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "network": {
+      "$ref": "#/$defs/citadel.common.Network"
+    },
+    "ports": {
+      "additionalProperties": false,
+      "properties": {
+        "actor-storage": {
+          "$ref": "#/$defs/binding.actor-storage"
+        },
+        "app-egress": {
+          "$ref": "#/$defs/binding.app-egress"
+        },
+        "artifact-fetch": {
+          "$ref": "#/$defs/binding.artifact-fetch"
+        },
+        "billing": {
+          "$ref": "#/$defs/binding.billing"
+        },
+        "control-io": {
+          "$ref": "#/$defs/binding.control-io"
+        },
+        "deploy": {
+          "$ref": "#/$defs/binding.deploy"
+        },
+        "email": {
+          "$ref": "#/$defs/binding.email"
+        },
+        "execution-transport": {
+          "$ref": "#/$defs/binding.execution-transport"
+        },
+        "human-check": {
+          "$ref": "#/$defs/binding.human-check"
+        },
+        "mailbox": {
+          "$ref": "#/$defs/binding.mailbox"
+        },
+        "plan-limits": {
+          "$ref": "#/$defs/binding.plan-limits"
+        },
+        "product-telemetry": {
+          "$ref": "#/$defs/binding.product-telemetry"
+        },
+        "push": {
+          "$ref": "#/$defs/binding.push"
+        },
+        "relay": {
+          "$ref": "#/$defs/binding.relay"
+        },
+        "release-channel": {
+          "$ref": "#/$defs/binding.release-channel"
+        },
+        "server-identity": {
+          "$ref": "#/$defs/binding.server-identity"
+        },
+        "sign-in-settings": {
+          "$ref": "#/$defs/binding.sign-in-settings"
+        },
+        "stun": {
+          "$ref": "#/$defs/binding.stun"
+        },
+        "support-grants": {
+          "$ref": "#/$defs/binding.support-grants"
+        },
+        "wt-edge": {
+          "$ref": "#/$defs/binding.wt-edge"
+        }
+      },
+      "required": [
+        "actor-storage",
+        "app-egress",
+        "artifact-fetch",
+        "billing",
+        "control-io",
+        "deploy",
+        "email",
+        "execution-transport",
+        "human-check",
+        "mailbox",
+        "plan-limits",
+        "product-telemetry",
+        "push",
+        "relay",
+        "release-channel",
+        "server-identity",
+        "sign-in-settings",
+        "stun",
+        "support-grants",
+        "wt-edge"
+      ],
+      "type": "object"
+    },
+    "privacy": {
+      "additionalProperties": false,
+      "properties": {
+        "hide": {
+          "additionalProperties": false,
+          "properties": {
+            "cid": {
+              "description": "A member's client id. P10: operators may carry it in the ops plane, or hide it per profile.",
+              "type": "boolean"
+            },
+            "client_ip": {
+              "description": "A caller's network address. P10: may be carried, or hidden per profile.",
+              "type": "boolean"
+            },
+            "username": {
+              "description": "A member's user name. P10: may be carried, or hidden per profile.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "profile": {
+      "const": 1,
+      "description": "The profile schema version."
+    }
+  },
+  "required": [
+    "profile",
+    "name",
+    "ports",
+    "environment",
+    "identity",
+    "network",
+    "log",
+    "agent"
+  ],
+  "title": "portolan profile",
+  "type": "object"
+}

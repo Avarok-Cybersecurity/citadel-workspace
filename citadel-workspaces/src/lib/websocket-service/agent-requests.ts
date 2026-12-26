@@ -11,11 +11,14 @@ import { createAgentRequestQueue, type AgentRequestQueue } from '../mobile-onboa
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { instanceManager } from '../multi-instance/instance-manager';
 import { NoLongerLeadingError } from '../multi-instance/no-longer-leading';
+import { openOnceTheWindowCloses } from '../websocket/reconnect-backoff';
 
 export interface QueuedService {
   init(): Promise<void>;
   client: WorkspaceClient | null;
 }
+
+const pageSleep = (ms: number): Promise<void> => new Promise<void>((resolve: () => void): void => { setTimeout(resolve, ms); });
 
 const queues: WeakMap<QueuedService, AgentRequestQueue> = new WeakMap<QueuedService, AgentRequestQueue>();
 
@@ -24,7 +27,7 @@ export function agentRequestsOf(service: QueuedService): AgentRequestQueue {
   if (known !== undefined) return known;
   const made: AgentRequestQueue = createAgentRequestQueue({
     readiness: transportReadiness,
-    start: (): Promise<void> => service.init(),
+    start: (): Promise<void> => openOnceTheWindowCloses((): Promise<void> => service.init(), pageSleep),
     followsLeader: (): boolean => !instanceManager.isLeader,
   });
   queues.set(service, made);

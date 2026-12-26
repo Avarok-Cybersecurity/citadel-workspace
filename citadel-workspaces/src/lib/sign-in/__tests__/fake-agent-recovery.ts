@@ -31,7 +31,7 @@ export function listCredentials(account: FakeAccount, wire: boolean): SignInCred
     id: 1, kind: 'Password', label: 'Password', credential_id: null, created_ms: 1n, last_used_ms: null, consumed: false,
   }];
   const phrase: SignInCredential[] = account.phrase.length === 0 ? [] : [{
-    id: 2, kind: 'RecoveryPhrase', label: 'Recovery phrase', credential_id: null, created_ms: 1n, last_used_ms: null, consumed: false,
+    id: account.phraseId, kind: 'RecoveryPhrase', label: 'Recovery phrase', credential_id: null, created_ms: 1n, last_used_ms: account.phraseUsedMs, consumed: false,
   }];
   const all: SignInCredential[] = [...password, ...account.keys.map((k): SignInCredential => ({
     id: k.id, kind: 'SecurityKey', label: k.label, credential_id: k.credentialId, created_ms: 2n, last_used_ms: null, consumed: false,
@@ -87,5 +87,6 @@ export function recoverAccount(agent: RecoverySide, body: Record<string, unknown
   }
   if (!admit(agent, 'ConnectFailure', requestId, recovering ? null : body.admission_token)) return;
   agent.recoverySessions.add(account.cid);
+  account.phraseUsedMs = 5n;
   agent.emit('ConnectSuccess', { cid: account.cid, request_id: requestId });
 }

@@ -24,6 +24,7 @@ import { endedElsewhere, type SessionEnded } from '@/lib/sessions/session-ended'
 import type { NavigateFunction } from 'react-router';
 import { signOutSession, type SignOutResult, type SignOutTarget } from './sign-out-session';
 import { useConfirm } from './shared/confirm-dialog';
+import { signOutPushHere } from '@/lib/push/lazy-lifecycle';
 
 export interface OrphanSessionWithWorkspace extends SessionInformation {
   workspaceName: string;
@@ -44,7 +45,8 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
     workspaceName: string;
   } | null>(null);
   const { glowing: glowingSessionCid, observe } = useAttentionGlow();
-  const [notificationCounts, setNotificationCounts] = useState<Map<string, number>>(new Map());
+  // Seeded from the service, not empty: the event only says what changed after this mounted.
+  const [notificationCounts, setNotificationCounts] = useState<Map<string, number>>(() => notificationService.getUnreadCountsByCid());
 
   const [loadingModal, setLoadingModal] = useState<{
     open: boolean;
@@ -111,6 +113,7 @@ export function useOrphanSessions(): UseOrphanSessionsResult {
 
     const result: SignOutResult = await signOutSession(
       {
+        forgetPushTarget: signOutPushHere,
         deregister: (cid) => websocketService.deregister(cid, TIMEOUT.DISCONNECT_REQUEST_MS),
         disconnect: (cid) => websocketService.disconnect(cid),
         invalidateSessionCache: () => connectionManager.invalidateSessionCache(),

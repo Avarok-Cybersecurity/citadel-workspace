@@ -83,7 +83,8 @@ const ALLOWED = filter ? filter[1].split('|') : [];
 const render = (env) =>
   nginx.replace(/\$\{([A-Z_]+)\}/g, (whole, name) =>
     (ALLOWED.includes(name) ? (env[name] ?? '') : whole));
-const BASE_ENV = { AGENT_UPSTREAM: '127.0.0.1:12345', WS_PROXY_ENABLED: '0', LISTEN_ADDR: '0.0.0.0' };
+// CITADEL_TENANT_DOMAIN: the image's own value (docker/ui/Dockerfile ENV), so only the probe varies.
+const BASE_ENV = { AGENT_UPSTREAM: '127.0.0.1:12345', WS_PROXY_ENABLED: '0', LISTEN_ADDR: '0.0.0.0', CITADEL_TENANT_DOMAIN: 'work.avarok.net' };
 const connectSrc = (conf) => (/^\s*default\s+"([^"]+)";/m.exec(conf)?.[1] ?? '').match(/connect-src[^;]*/)?.[0] ?? '';
 const sources = (directive) => directive.split(/\s+/).filter(Boolean);
 

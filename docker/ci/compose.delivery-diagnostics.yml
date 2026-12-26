@@ -1,0 +1,19 @@
+# CI only, Playwright legs: the delivery layer's own record, in the service logs the legs upload.
+#
+# "files go both ways between an installed agent and one inside the page" (release/next-1219,
+# run 50457724214) stalled with the two agents' delivery layer acknowledging nothing in either
+# direction, and the one line that says which side holds which message -- "[ILM-INBOUND] Holding
+# msg_id=... waiting for the gap beneath it" -- is debug, below docker-compose.yml's `ism=info`.
+# The Playwright job adds this file to COMPOSE_FILE after `scripts/ci-stack.sh load`; nothing
+# else reads it, so no developer stack and no deployment changes level.
+#
+# Peer connects too: a stall after the server routed a connect (run 50700761940) left no record of
+# which stage stopped. Each stage is an info line on `citadel::peer_connect` (connect_stage.rs);
+# its detail is debug on the same target, raised here alone.
+services:
+  server:
+    environment:
+      - RUST_LOG=citadel=info,citadel::peer_connect=debug,ism=debug,citadel_crypt=warn
+  internal-service:
+    environment:
+      - RUST_LOG=citadel=info,citadel::peer_connect=debug,ism=debug,citadel_crypt=warn

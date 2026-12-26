@@ -56,7 +56,11 @@ export async function labelFor(secret, tenantId, memberId, expiresAt) {
   return `${await workspaceTag(secret, tenantId, day)}.${await tag(secret, day, tenantId, memberId)}`;
 }
 
-/** The pool's `IceServer` entries for a member, best first; `[]` only for an empty pool. */
+/**
+ * The pool's `IceServer` entries for a member, best first; `[]` only for an empty pool. Each names
+ * its server as the app shows it (`label`, `region`, `country`; its URL carries the host), and ranks it
+ * (`priority`, lower preferred) so a member's agent picks ours over Cloudflare's unless slower.
+ */
 export async function poolIceServers(servers, { tenantId, memberId, expiresAt }) {
   if (servers.length === 0) return [];
   // The day is in the key so one bad path between a member and a server is not for ever.
@@ -64,7 +68,8 @@ export async function poolIceServers(servers, { tenantId, memberId, expiresAt })
   return Promise.all(
     urlsFor(ordered.slice(0, SERVERS_PER_ANSWER)).map(async ({ server, url }) => {
       const label = await labelFor(server.secret, tenantId, memberId, expiresAt);
-      return { urls: [url], ...(await turnCredential(server.secret, label, expiresAt)) };
+      // `label` above is the credential's opaque name; the server's own is what the app shows.
+      return { urls: [url], ...(await turnCredential(server.secret, label, expiresAt)), label: server.label, region: server.region, country: server.country, priority: server.priority };
     }),
   );
 }

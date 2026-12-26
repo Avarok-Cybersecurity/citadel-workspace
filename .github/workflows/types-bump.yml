@@ -65,20 +65,6 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Start from master
         run: git checkout -B bot/types-bump origin/master
-      - name: The repin logic passes its tests
-        run: node --test scripts/lib/sdk-repin.test.mjs
-      # The agent is its own cargo workspace, so the SDK is pinned in several
-      # manifests and locks. One moved without the others left two SDK revisions
-      # in one build (PR #306, red from 2026-11-22): re-pin every manifest to the
-      # agent's revision, refresh every lock that holds the SDK (the codec's and
-      # the tools' included), and require one revision everywhere, so a skew
-      # already on master is repaired by the next run.
-      - uses: ./.github/actions/rust-toolchain
-      - name: Every SDK pin onto the agent's revision, in every manifest and lock
-        run: |
-          node scripts/repin-sdk-to-agent.mjs
-          node scripts/check-git-deps-agree-across-lockfiles.mjs
-          node scripts/check-lockfiles-are-complete.mjs
       - name: Which protocol-types version
         id: version
         env:
@@ -118,7 +104,7 @@ jobs:
           SLUG: ${{ steps.app.outputs.app-slug }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          git add $(git ls-files -m -- '*package-lock.json' '*package.json' '*Cargo.toml' '*Cargo.lock')
+          git add $(git ls-files -m -- '*package-lock.json' '*package.json')
           if git diff --cached --quiet; then
             echo "Already current; nothing to do."
             exit 0

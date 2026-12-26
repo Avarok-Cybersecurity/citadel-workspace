@@ -90,9 +90,11 @@ const browser = await chromium.launch({ args: RESOLVER ? [`--host-resolver-rules
     console.error('Start the agent for this origin, then run this again:');
     console.error('  ./citadel-agent --bind 127.0.0.1:12345 --backend filesystem --data-dir ~/.citadel-agent \\');
     console.error(`      --allowed-origins ${ORIGIN} \\`);
+    console.error('      --tenant-host-suffix .work.avarok.net \\');
     console.error('      --stun-servers stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302 \\');
     console.error('      --identity-unlock-idle-secs 900 \\');
-    console.error('      --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000');
+    console.error('      --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000 \\');
+    console.error('      --webtransport off');
     await browser.close();
     process.exit(2);
   }

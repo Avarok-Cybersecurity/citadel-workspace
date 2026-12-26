@@ -1,7 +1,7 @@
 //! ML-DSA-65 (FIPS 204) keys: the public key type every verifier takes, the deterministic
 //! signer the identity and the server key wrap, and the one verify every format calls.
 
-use crate::codec::{base32_lower_nopad, base64url_decode, base64url_encode, sha3_256};
+use crate::codec::{base32_lower_nopad, base64url_decode, base64url_encode};
 use ml_dsa::signature::{Keypair, Signer as _, Verifier as _};
 use ml_dsa::VerifyingKey;
 use ml_dsa::{EncodedSignature, EncodedVerifyingKey, MlDsa65, Seed, Signature, SigningKey};
@@ -12,8 +12,8 @@ pub const SEED_LEN: usize = 32;
 pub const PUBLIC_KEY_LEN: usize = 1952;
 pub const SIGNATURE_LEN: usize = 3309;
 
-/// Domain of the identity fingerprint hash.
-pub const FINGERPRINT_DOMAIN: &[u8] = b"citadel-identity-fp-v1";
+/// Domain of the identity fingerprint hash, shared with the protocol.
+pub use citadel_identity_digest::FINGERPRINT_DOMAIN;
 /// Bytes of the fingerprint hash kept: 80 bits, 16 base32 characters.
 pub const FINGERPRINT_BYTES: usize = 10;
 
@@ -76,10 +76,16 @@ impl MlDsa65Pk {
     }
 }
 
-/// `base32_lower_nopad(SHA3-256("citadel-identity-fp-v1" ‖ 0x00 ‖ pk)[..10])`: 16 characters.
+/// `SHA3-256("citadel-identity-fp-v1" ‖ 0x00 ‖ pk)`: the whole digest a [`fingerprint`] shows the
+/// first ten bytes of. A server's is the id its sessions resume under (reattach v3), so a resume
+/// proof made for one server key opens under no other.
+pub fn server_id(pk: &MlDsa65Pk) -> [u8; 32] {
+    citadel_identity_digest::identity_digest(&pk.0[..])
+}
+
+/// `base32_lower_nopad(server_id(pk)[..10])`: 16 characters.
 pub fn fingerprint(pk: &MlDsa65Pk) -> String {
-    let digest = sha3_256(&[FINGERPRINT_DOMAIN, &[0], &pk.0[..]]);
-    base32_lower_nopad(&digest[..FINGERPRINT_BYTES])
+    base32_lower_nopad(&server_id(pk)[..FINGERPRINT_BYTES])
 }
 
 /// The fingerprint in groups of four for people to compare: `abcd-efgh-ijkl-mnop`.

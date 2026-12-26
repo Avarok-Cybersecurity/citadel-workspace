@@ -1,5 +1,11 @@
 {
-  "about": "Directories of this repository that were repositories of their own. Each was folded in as plain files from `commit` of `repo`: that commit's tree, byte for byte, is the state the two last agreed on, and so the base of any export back. `tree` is that commit's tree; where a nested repository was folded in too, the tree names it as a gitlink. Read by scripts/check-folded-dirs-are-not-nested-repos.mjs (and the runners' cleanup), scripts/clean-folded-checkouts.mjs and the agent's persisted-formats check.",
+  "about": "Directories of this repository that were repositories of their own. Each was folded in as plain files from `commit` of `repo`: that commit's tree, byte for byte, is the state the two last agreed on, and so the base of any export back. `tree` is that commit's tree; where a nested repository was folded in too, the tree names it as a gitlink. Read by scripts/check-folded-dirs-are-not-nested-repos.mjs (and the runners' cleanup), scripts/clean-folded-checkouts.mjs and the agent's persisted-formats check. An entry with `export` is sent back to its repository by scripts/monorepo-export.mjs (lib/monorepo-config.mjs says what its fields mean).",
+  "exports": {
+    "parentRepo": "Avarok-Cybersecurity/citadel-workspace",
+    "substantial": {
+      "shippedLines": 300
+    }
+  },
   "folded": [
     {
       "path": "citadel-workspaces",
@@ -20,7 +26,33 @@
       "repo": "Avarok-Cybersecurity/intersession-layer-messaging",
       "commit": "60b7f44ee1fe12e69cc9ecfd2971e92d46489fe5",
       "tree": "58e11db0199439658fb04bd61448886f58607f43",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "export": {
+        "branch": "master",
+        "parent": null
+      }
+    },
+    {
+      "path": "citadel-protocol",
+      "repo": "Avarok-Cybersecurity/Citadel-Protocol",
+      "commit": "1dcbbb81c0b195200930bce84b4a2d29c044b96a",
+      "tree": "0bdcb2e530567c0e20a2124fec9ee1af836b2c68",
+      "license": "MIT OR Apache-2.0",
+      "export": {
+        "branch": "master",
+        "parent": null
+      }
+    },
+    {
+      "path": "citadel-docs",
+      "repo": "Avarok-Cybersecurity/citadel-docs",
+      "commit": "a7fd6ccced6311a90786d91f029594e56c99435c",
+      "tree": "acc3a2ce8b8157b9b71f2b20f84c9cefc36620cf",
+      "license": "MIT OR Apache-2.0",
+      "export": {
+        "branch": "main",
+        "parent": null
+      }
     }
   ]
 }

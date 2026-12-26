@@ -55,6 +55,15 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             if let Some(net) = &self.apps.net {
                 net.grants.session_ended(cid);
             }
+            if let Some(relays) = &self.workspace_relays {
+                relays.forget(cid);
+            }
+            if let Some(relays) = &self.citadel_relays {
+                relays.cache.forget(cid);
+            }
+            if let Some(standby) = &self.web_transport {
+                standby.forget(cid);
+            }
         }
         self.peer_paths_forget(cid, peer_cid);
         self.prune_cid_keyed_maps(cid, peer_cid)
@@ -134,6 +143,7 @@ mod tests {
             crate::BrowserTransferRoot::at(transfers.path().to_path_buf()),
             crate::kernel::requests::file::os_launcher_fake::recording(),
             citadel_sdk::prelude::CertVerification::SelfSignedAccepted,
+            crate::tenant_host::for_tests(),
         );
         {
             let mut m = svc.pending_peer_registrations.write();

@@ -123,6 +123,22 @@ impl Engine {
         lock.lock_owned().await
     }
 
+    /// Every conversation lock of `cid`, once each write holding or awaiting one has finished.
+    pub(super) async fn hold_every(&self, cid: u64) -> Vec<OwnedMutexGuard<()>> {
+        let locks: Vec<_> = self
+            .locks
+            .lock()
+            .iter()
+            .filter(|((owner, _), _)| *owner == cid)
+            .map(|(_, lock)| lock.clone())
+            .collect();
+        let mut held = Vec::with_capacity(locks.len());
+        for lock in locks {
+            held.push(lock.lock_owned().await);
+        }
+        held
+    }
+
     /// Tell every window of `cid` what changed in its conversation with `peer`.
     pub(crate) async fn announce(
         &self,

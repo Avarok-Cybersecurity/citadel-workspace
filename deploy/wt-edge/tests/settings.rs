@@ -1,0 +1,43 @@
+//! Every setting is explicit: a missing or malformed one refuses to start (no defaults).
+
+mod common;
+
+use citadel_wt_edge::settings::Settings;
+use common::{scratch, vars_in};
+
+#[test]
+fn the_test_settings_start() {
+    let vars = vars_in(&scratch(), 1, &[]);
+    assert!(Settings::from_vars(|n| vars.get(n).cloned()).is_ok());
+}
+
+#[test]
+fn each_missing_setting_refuses_to_start_and_names_itself() {
+    let all = vars_in(&scratch(), 1, &[]);
+    for name in all.keys() {
+        let mut vars = all.clone();
+        vars.remove(name);
+        let err = Settings::from_vars(|n| vars.get(n).cloned())
+            .err()
+            .unwrap_or_else(|| panic!("started without {name}"));
+        assert!(err.contains(name.as_str()), "{name}: {err}");
+    }
+}
+
+#[test]
+fn a_short_secret_or_a_bad_id_refuses_to_start() {
+    let dir = scratch();
+    let vars = vars_in(&dir, 1, &[]);
+    std::fs::write(dir.join("secret"), "abc123").unwrap();
+    assert!(Settings::from_vars(|n| vars.get(n).cloned())
+        .unwrap_err()
+        .contains("EDGE_SECRET_FILE"));
+    let dir = scratch();
+    for id in ["Turn1", "turn-1", "turn1.example"] {
+        let vars = vars_in(&dir, 1, &[("EDGE_ID", id)]);
+        assert!(
+            Settings::from_vars(|n| vars.get(n).cloned()).is_err(),
+            "{id}"
+        );
+    }
+}

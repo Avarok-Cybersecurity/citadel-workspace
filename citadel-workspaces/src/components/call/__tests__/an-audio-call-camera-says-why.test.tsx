@@ -13,10 +13,11 @@
  * the treatment every other in-call control already has.
  */
 import { describe, it, expect, vi, type Mock } from 'vitest';
-import type React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CallStage } from '../CallStage';
+import { CallHeaderStrip } from '../CallHeaderStrip';
+import { CallContext } from '@/lib/call/call-context';
+import { callContext } from '@/test-utils/call-fixtures';
 import { cameraControlUsable, NO_CAMERA_IN_CALL } from '../call-control-availability';
 import type { CallState } from '@/lib/call/call-state';
 
@@ -35,12 +36,14 @@ function activeAudioCall(): CallState {
   };
 }
 
+/** The camera control lives in the call's header since collapsed mode. */
 function renderStage(localStream: MediaStream | null, onToggleCamera: () => void): void {
-  const props: React.ComponentProps<typeof CallStage> = {
-    call: activeAudioCall(), selfUsername: 'Me', localStream, remoteStreams: new Map<bigint, MediaStream>(),
-    onToggleMic: vi.fn(), onToggleCamera, onLeave: vi.fn(),
-  };
-  render(<CallStage {...props} />);
+  const call: CallState = activeAudioCall();
+  render(
+    <CallContext.Provider value={callContext({ call, localStream, toggleCamera: async (): Promise<void> => onToggleCamera() })}>
+      <CallHeaderStrip call={call} title="bob" path={null} />
+    </CallContext.Provider>,
+  );
 }
 
 describe('the camera control in a call', () => {

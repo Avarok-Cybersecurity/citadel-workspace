@@ -32,6 +32,7 @@
       "ViewTelemetry",
       "ManageRoles",
       "ShareSecureLinks",
+      "SendWakeNotice",
       "AppInstall",
       "AppInstallScoped",
       "AppPublish",
@@ -54,7 +55,8 @@
       "AppInstallAllowPeerCall",
       "AppInstallAllowGroupTopics",
       "ManageExternalApps",
-      "UseExternalApps"
+      "UseExternalApps",
+      "ManageNetwork"
     ],
     "position": 65535
   },
@@ -77,6 +79,7 @@
       "UploadFiles",
       "DownloadFiles",
       "ShareSecureLinks",
+      "SendWakeNotice",
       "AppInstall",
       "UseExternalApps"
     ],

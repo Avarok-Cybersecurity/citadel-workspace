@@ -3,11 +3,13 @@
  * bridge between accepting and the first frame. These are the moments the
  * user decides whether the feature works.
  */
-import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CallStage } from '../CallStage';
+import { CallHeaderStrip } from '../CallHeaderStrip';
+import { CallDock } from '../CallDock';
+import { CallContext } from '@/lib/call/call-context';
+import { callContext } from '@/test-utils/call-fixtures';
 import { IncomingCallCard } from '../IncomingCallCard';
 import type { CallParticipant, CallState } from '@/lib/call/call-state';
 import type { CallMediaKinds } from '@/types/p2p-commands';
@@ -40,75 +42,58 @@ function callState(overrides: Partial<CallState> = {}): CallState {
   };
 }
 
-const stageProps: Omit<ComponentProps<typeof CallStage>, 'call'> = {
-  selfUsername: 'Me',
-  localStream: null,
-  remoteStreams: new Map<bigint, MediaStream>(),
-  onToggleMic: vi.fn(),
-  onToggleCamera: vi.fn(),
-  onLeave: vi.fn(),
-};
+/** Ringing and connecting are the header's since collapsed mode (CallHeaderStrip). */
+function renderStrip(call: CallState, leave: Mock = vi.fn()): ReturnType<typeof render> {
+  return render(
+    <CallContext.Provider value={callContext({ call, leave })}>
+      <CallHeaderStrip call={call} title="Bob Kade" path={null} />
+    </CallContext.Provider>,
+  );
+}
 
-describe('CallStage outgoing-call panel', () => {
+describe('the header while ringing out', () => {
   it('shows who is being called, by name and avatar initials', () => {
-    render(<CallStage call={callState()} {...stageProps} />);
+    renderStrip(callState());
 
-    expect(screen.getByText('Calling Bob Kade…')).toBeInTheDocument();
+    expect(screen.getByTestId('call-title')).toHaveTextContent('Bob Kade');
     expect(screen.getByText('BK')).toBeInTheDocument();
+    expect(screen.getByTestId('call-ringing')).toHaveTextContent('Calling…');
   });
 
   it('offers a Cancel that hangs up', async () => {
-    const onLeave: Mock = vi.fn();
-    render(<CallStage call={callState()} {...stageProps} onLeave={onLeave} />);
+    const leave: Mock = vi.fn();
+    renderStrip(callState(), leave);
 
     await userEvent.click(screen.getByTestId('call-cancel'));
 
-    expect(onLeave).toHaveBeenCalled();
+    expect(leave).toHaveBeenCalled();
   });
 
-  it('counts the others in a group ring', () => {
-    const call: CallState = callState({
-      participants: new Map([
-        [2n, participant()],
-        [3n, participant({ cid: 3n, username: 'Carol' })],
-      ]),
-    });
-    render(<CallStage call={call} {...stageProps} />);
+  it('announces politely rather than as an alert', async () => {
+    renderStrip(callState());
 
-    expect(screen.getByText('Calling Bob Kade and 1 more…')).toBeInTheDocument();
-    expect(screen.getByText('Waiting for 2 people to answer.')).toBeInTheDocument();
+    expect(await screen.findByText('Calling Bob Kade')).toHaveAttribute('aria-live', 'polite');
   });
 
-  it('announces politely rather than as an alert', () => {
-    render(<CallStage call={callState()} {...stageProps} />);
-
-    expect(screen.getByTestId('call-ringing')).toHaveAttribute('role', 'status');
-  });
-
-  it('keeps the pulsing halo behind motion-safe so reduced motion gets a static ring', () => {
-    // Guards the CSS contract: without motion-safe:, prefers-reduced-motion
-    // users would get the animation Tailwind cannot conditionally remove.
-    const { container } = render(<CallStage call={callState()} {...stageProps} />);
-
-    const halos: ReturnType<typeof container.querySelectorAll> = container.querySelectorAll('.motion-safe\\:animate-ring-pulse');
-    expect(halos.length).toBeGreaterThan(0);
-    expect(container.querySelector('[class*="animate-ring-pulse"]:not([class*="motion-safe"])')).toBeNull();
+  it('draws no media stage while nobody has answered an audio call', () => {
+    render(
+      <CallContext.Provider value={callContext({ call: callState() })}>
+        <CallDock call={callState()} />
+      </CallContext.Provider>,
+    );
+    expect(screen.queryByTestId('call-participants')).not.toBeInTheDocument();
   });
 });
 
-describe('CallStage connecting state', () => {
+describe('the header while connecting', () => {
   it('shows a connecting indicator between accept and the first frame', () => {
-    render(<CallStage call={callState({ status: 'connecting' })} {...stageProps} />);
+    renderStrip(callState({ status: 'connecting', participants: new Map([[2n, participant({ status: 'connecting' })]]) }));
 
-    const banner: HTMLElement = screen.getByTestId('call-connecting');
-    expect(banner).toHaveAttribute('role', 'status');
-    expect(screen.getByText('Connecting…')).toBeInTheDocument();
-    // The participants grid renders behind it: never a dead-looking gap.
-    expect(screen.getByTestId('call-participants')).toBeInTheDocument();
+    expect(screen.getByTestId('call-connecting')).toHaveTextContent('Connecting…');
   });
 
   it('drops the indicator once the call is active', () => {
-    render(<CallStage call={callState({ status: 'active' })} {...stageProps} />);
+    renderStrip(callState({ status: 'active', participants: new Map([[2n, participant({ status: 'active' })]]) }));
 
     expect(screen.queryByTestId('call-connecting')).not.toBeInTheDocument();
   });

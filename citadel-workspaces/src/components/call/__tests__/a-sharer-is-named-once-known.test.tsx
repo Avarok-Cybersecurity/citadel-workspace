@@ -9,9 +9,11 @@
  * the share label and the "one screen at a time" reason did not.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type React from 'react';
 import { act, render, screen } from '@testing-library/react';
-import { CallStage } from '../CallStage';
+import { CallHeaderStrip } from '../CallHeaderStrip';
+import { CallDock } from '../CallDock';
+import { CallContext } from '@/lib/call/call-context';
+import { callContext } from '@/test-utils/call-fixtures';
 import { eventEmitter } from '@/lib/event-emitter';
 import { peerDisplayName } from '@/lib/peer-display';
 import type { CallState } from '@/lib/call/call-state';
@@ -45,13 +47,15 @@ function sharingCall(username: string): CallState {
   };
 }
 
+/** The share on the stage, and the share control in the header that holds the call's controls. */
 function renderStage(username: string): void {
-  const props: React.ComponentProps<typeof CallStage> = {
-    call: sharingCall(username), selfUsername: 'Me', localStream: null,
-    remoteStreams: new Map<bigint, MediaStream>(), remoteScreenStreams: new Map([[ALICE, STREAM]]),
-    onToggleMic: vi.fn(), onToggleCamera: vi.fn(), onToggleScreenShare: vi.fn(), onLeave: vi.fn(),
-  };
-  render(<CallStage {...props} />);
+  const call: CallState = sharingCall(username);
+  render(
+    <CallContext.Provider value={callContext({ call, remoteScreenStreams: new Map([[ALICE, STREAM]]) })}>
+      <CallHeaderStrip call={call} title="alice" path={null} />
+      <CallDock call={call} />
+    </CallContext.Provider>,
+  );
 }
 
 describe("a peer's screen share", () => {

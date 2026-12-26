@@ -1,6 +1,6 @@
 //! The kernel a hosted server runs (`run_server_on`), assembled from what its host gives: the
 //! same `workspace_kernel` the native server builds, with the host's support-grant mirror, TURN
-//! sink, app usage meter, billing portal, push targets and mailbox installed, handed to the host
+//! sink, app usage meter, billing portal, push targets, wake-notice delivery and mailbox installed, handed to the host
 //! before the node starts.
 
 use crate::config::ServerConfig;
@@ -23,10 +23,12 @@ pub(crate) async fn hosted_kernel(
     server_egress: kernel::apps::egress::ServerEgressHandle,
     server_identity: std::sync::Arc<kernel::server_identity::ServerIdentity>,
     billing_portal: kernel::billing::BillingPortalHandle,
-    push_targets: kernel::push_targets::PushTargetHostHandle,
+    push: kernel::push_targets::HostedPush,
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
 ) -> Result<AsyncWorkspaceServerKernel<StackedRatchet>, NetworkError> {
     let mailbox_limits = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
+    let wake_policy = kernel::wake_notices::config::resolve(config.wake.as_ref())?;
+    let mailbox_identity = server_identity.clone();
     let workspace_structure = crate::resolve_workspace_structure(config, None)?;
     let first_connect_admin =
         crate::resolve_first_connect_admin(None, config.allow_first_connect_admin)?;
@@ -48,12 +50,15 @@ pub(crate) async fn hosted_kernel(
     kernel.set_support_grant_observer(telemetry.support_grants);
     kernel.set_turn_usage_sink(telemetry.turn_usage);
     kernel.set_billing_portal(billing_portal);
-    kernel.set_push_targets(push_targets);
+    kernel.set_push_targets(push.targets);
+    kernel.set_wake_sender(push.wake);
+    kernel.set_wake_policy(wake_policy);
     let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
     kernel.set_mailbox(kernel::mailbox::KernelMailbox::new(
         mailbox,
         mailbox_limits,
         keys,
+        mailbox_identity,
     ));
     (telemetry.kernel_ready)(kernel.clone());
     Ok(kernel)

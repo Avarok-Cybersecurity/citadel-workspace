@@ -4,7 +4,8 @@ import { ArrowRight, Check, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { SLUG_MAX, TENANT_DOMAIN } from '@/lib/onboarding/slug';
+import { SLUG_MAX } from '@/lib/onboarding/slug';
+import { pageTenantDomain } from '@/lib/deployment/page-meta';
 import { canContinueWith, type Availability } from '@/lib/onboarding/slug-availability';
 import { StepHeading } from './StepHeading';
 
@@ -52,6 +53,7 @@ function AvailabilityLine({ availability }: { readonly availability: Availabilit
 /** Step 1: what the workspace is called, and where it will live. */
 export function NameStep(props: NameStepProps): JSX.Element {
   const { displayName, slug, availability } = props;
+  const tenantDomain: string = pageTenantDomain();
   const ready: boolean = displayName.trim().length > 0 && canContinueWith(availability);
 
   const submit = (event: FormEvent): void => {
@@ -107,7 +109,7 @@ export function NameStep(props: NameStepProps): JSX.Element {
               className="h-full min-w-0 flex-1 bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
             />
             <span className="shrink-0 border-l border-border bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-              .{TENANT_DOMAIN}
+              .{tenantDomain}
             </span>
           </div>
           <p id="workspace-slug-status" data-testid="create-slug-status" aria-live="polite" className="min-h-6 text-sm">
@@ -119,7 +121,7 @@ export function NameStep(props: NameStepProps): JSX.Element {
           <div className="rounded-lg border border-border bg-background px-4 py-3">
             <p className="text-xs font-medium text-muted-foreground">Your workspace will live at</p>
             <p data-testid="create-host-preview" className="mt-1 break-all font-mono text-sm text-foreground">
-              https://<span className="text-primary-accent">{slug}</span>.{TENANT_DOMAIN}
+              https://<span className="text-primary-accent">{slug}</span>.{tenantDomain}
             </p>
           </div>
         )}

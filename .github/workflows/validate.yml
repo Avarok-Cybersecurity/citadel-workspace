@@ -1,6 +1,12 @@
 name: Validate PR
 on:
   workflow_call:
+    # Docker Hub as our account (.github/actions/docker-hub-login); a caller passes both by name.
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
   pull_request:
   # The merge queue's run of the commit master will become. It always runs the whole suite
   # (see `tier`), and reports `Validation passed`, which the queue waits on.
@@ -43,6 +49,7 @@ env:
   INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS: "900"
   # And when a direct P2P route is trusted and when it falls back to the relay.
   INTERNAL_SERVICE_DIRECT_PATH: "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000"
+  INTERNAL_SERVICE_WEBTRANSPORT: "off"
 
 jobs:
   # Whether this run is the whole suite or the fast tier, decided once for every job below.
@@ -130,6 +137,9 @@ jobs:
       - name: Cargo Clippy - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo clippy -p citadel-support-signature -- -D warnings
+      - name: Cargo Clippy - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo clippy -p citadel-wake-notice --all-targets -- -D warnings
       # The integration image's kernel (`ci-first-party-root`) is linted like the rest, and a build
       # marked as a deploy is refused it by build.rs. Same check profile as above: only the kernel
       # recompiles.
@@ -200,11 +210,28 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/control-request/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The vendored stun (citadel-protocol/vendor/stun: MESSAGE-INTEGRITY on aws-lc-rs, not ring)
+      # keeps upstream's tests, its MESSAGE-INTEGRITY known answers among them; no SDK workspace runs them.
+      - run: cargo test --locked --manifest-path citadel-protocol/vendor/stun/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # tools/pq-handshake: the TLS client scripts/smoke-agent.sh speaks to the agent through.
+      - run: cargo fmt --manifest-path tools/pq-handshake/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path tools/pq-handshake/Cargo.toml -- -D warnings
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo test --locked --manifest-path tools/pq-handshake/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo fmt --manifest-path tools/coupon-admin/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo clippy --locked --all-targets --manifest-path tools/coupon-admin/Cargo.toml -- -D warnings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: cargo test --locked --manifest-path tools/coupon-admin/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The WebTransport edge (deploy/wt-edge): its own workspace, built alone from its directory.
+      # Linted here; its tests run in wt-edge-tests, on a hosted runner.
+      - run: cargo fmt --manifest-path deploy/wt-edge/Cargo.toml --check
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      - run: cargo clippy --locked --all-targets --manifest-path deploy/wt-edge/Cargo.toml -- -D warnings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
 
   # The Citadel Apps SDK. citadel-app-sdk-types and citadel-app-abi-inspect are members of the
@@ -425,6 +452,7 @@ jobs:
         run: |
           node --test scripts/lib/assert-pe-subsystem.test.mjs
           node scripts/lib/assert-pe-subsystem.mjs target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe windows
+          node citadel-protocol/ci/wasm-test-surface.mjs --native target/x86_64-pc-windows-msvc/release/citadel-workspace-internal-service.exe
       - name: It still prints its version when asked from a terminal
         shell: pwsh
         run: |
@@ -459,7 +487,10 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
     name: The ${{ matrix.target }} agent ships no build-machine home path
-    timeout-minutes: 60
+    # The Intel Mac leg cross-compiles on Apple Silicon, and the agent crate alone is most of it:
+    # 42 min of a 52m40s build on master (run 50360246429), and still compiling after 47 min when
+    # 0.15.31 hit the old 60-minute bound (run 50410979642). The same bound as the release leg.
+    timeout-minutes: 90
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -732,6 +763,9 @@ jobs:
       - name: Cargo Fmt - citadel-support-signature
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt -p citadel-support-signature --check
+      - name: Cargo Fmt - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo fmt -p citadel-wake-notice --check
       - name: Cargo Fmt - citadel-internal-service workspace
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo fmt --all --check
@@ -747,8 +781,8 @@ jobs:
       - name: Every tracked Cargo.lock resolves with --locked
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # tools/telemetry-read and tools/coupon-admin reach the SDK through path deps, so a
-        # citadel_sdk re-pin elsewhere left their locks stale, and only their own build jobs said
-        # so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
+        # dependency added to it elsewhere left their locks stale, and only their own build jobs
+        # said so (run 45010060046). This judges every tracked lock at once; ~35 s on an empty cargo
         # cache, all of it crate downloads.
         run: node --test scripts/lib/lockfile-completeness.test.mjs && node scripts/check-lockfiles-are-complete.mjs
       # Every tracked lock against deny.toml: advisories, licences, bans and sources. The tool's
@@ -771,6 +805,15 @@ jobs:
       - name: Every tracked Cargo.lock passes cargo deny, and its allowlist is reasoned and in use
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/cargo-deny-allowlist.test.mjs && node scripts/check-cargo-deny.mjs
+      - name: ring is compiled nowhere, and the wasm packages carry no aws-lc
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Every TLS connection is post-quantum on aws-lc-rs (docs/plans/aws-lc-rs.md). A default
+        # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
+        # ours naming it; this judges what each lock compiles per release target.
+        run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
+      - name: The WASM stamps and the agent's release check name every crate cargo compiles
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
       - name: Run Type Check - citadel-workspaces
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Run from root for bundler moduleResolution (needs hoisted react)
@@ -849,9 +892,9 @@ jobs:
         # Build client-ts to generate dist/ with TypeScript declarations
         run: npm run build
         working-directory: citadel-workspace-client-ts
-      - run: node --test scripts/lib/agent-release-decision.test.mjs scripts/lib/in-no-agent.test.mjs
+      - run: node --test scripts/lib/agent-release-decision.test.mjs scripts/lib/in-no-agent.test.mjs scripts/lib/unshipped-tests.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs
+      - run: node --test scripts/lib/released-versions.test.mjs scripts/lib/tag-action.test.mjs scripts/lib/promote-action.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       - run: node --test scripts/lib/lock-closure.test.mjs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -863,6 +906,20 @@ jobs:
       - name: Check crate coverage
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-crate-coverage.mjs
+      # portolan, built from its public repository at the commit deploy/ports/portolan.rev names
+      # (scripts/lib/portolan-binary.mjs); a cold build is a few minutes, once per rev.
+      - name: Cache portolan at its pinned commit
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: target/portolan
+          key: portolan-${{ runner.os }}-${{ hashFiles('deploy/ports/portolan.rev') }}
+      - name: Ports and profiles (G1 G2 G3 G5) - vendor code in adapters, deployment values in profiles, renders current
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-ports-and-profiles.mjs
+      - name: Each ports gate fails on its negative control
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/portolan-gates.test.mjs scripts/lib/portolan-gates-controls.test.mjs
       - name: No internal tracking identifier enters public history
         # A push to master adds no commit to judge, and its checkout records no remote default.
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && github.event_name == 'pull_request' }}
@@ -873,6 +930,14 @@ jobs:
       - name: The tracking-identifier check's own tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/tracking-ids.test.mjs
+      - name: The SDK's and the docs engine's jobs here are their own workflows'
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/folded-workflow.test.mjs && node scripts/build-folded-workflows.mjs --check
+      # scripts/monorepo-export.mjs: a folder goes back to its public repository as a branch, and its
+      # crates' publish plan is computed. Nothing here reaches a remote: the tests build their own.
+      - name: A folder's export matches its tree, hides nothing it drops, and never pushes or publishes
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/monorepo-config.test.mjs scripts/lib/export-report.test.mjs scripts/lib/export-message.test.mjs scripts/lib/export-manifest.test.mjs scripts/lib/export-io.test.mjs scripts/lib/publish-plan.test.mjs scripts/lib/publish-io.test.mjs
       - name: No fork's pull request can reach the self-hosted Mac
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-mac-runner-is-fork-safe.mjs
@@ -1137,6 +1202,13 @@ jobs:
         # out of a HELPER, killing whichever spec had called it.
         run: node scripts/check-helpers-survive-a-vanishing-target.mjs
         working-directory: citadel-workspaces
+      - name: Every test browser context answers the What's-new slideshow
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Under the slideshow the page is aria-hidden; it failed specs four ways (#553). Contexts come
+        # from openContext / fixtures/answered-test.ts, which press Skip as it mounts; only the
+        # slideshow's own spec (test:new-features) sees it.
+        run: node scripts/check-test-contexts-answer-new-features.mjs
+        working-directory: citadel-workspaces
       - name: Controls are pressed by testid, not by their words
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Five checks in one session failed because the app improved its
@@ -1232,6 +1304,14 @@ jobs:
         # A refresh at the wrong moment logged the user out of every session in
         # that tab; the only trace was a line saying the send failed.
         run: node scripts/check-session-removals-are-documented.mjs
+
+      - name: Media chooses a channel, a session and a window by identity
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A peer dialled again left two offers of a UDP channel in one list, and
+        # the open took the first to deliver: both ends sent sound and neither
+        # received any. Offers are now raced by connection, in one file, and a
+        # session's owner and channel each change in one function.
+        run: node scripts/check-media-selects-by-id.mjs
 
       - name: Remote checks read the deployment, not a literal
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -1423,12 +1503,13 @@ jobs:
         # per push, and about a minute on every job's critical path.
         run: node scripts/check-setup-node-restores-the-npm-cache.mjs
 
-      - name: The server and the agent build against the same SDK
+      - name: Every workspace builds against the same forks
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # They are separate cargo workspaces with separate lockfiles, so `cargo update`
         # in one moved that half of the system forward and left the other behind. When
         # this was added they were nine SDK commits apart, and the gap held a P2P
-        # connect fix, two hang fixes and a session-binding fix. A skew is invisible in
+        # connect fix, two hang fixes and a session-binding fix. The SDK is a folder now; the
+        # quinn and wtransport forks are still pinned once per workspace. A skew is invisible in
         # every log -- each side builds a valid dependency successfully.
         run: node scripts/check-git-deps-agree-across-lockfiles.mjs
 
@@ -1453,6 +1534,11 @@ jobs:
       - name: The agent's TLS mode matches every proxy that fronts it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-tls-matches-its-proxies.mjs
+      - name: Every smoke reaches the agent's loopback over post-quantum TLS
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # The agent admits X25519MLKEM768 alone; a curl handshake fails against a healthy agent.
+        # 0.15.37's package smokes still used curl, and only Deploy runs them (run 51663135980).
+        run: node --test scripts/lib/loopback-tls-clients.test.mjs && node scripts/check-loopback-handshakes-are-post-quantum.mjs
       - name: The shipped agent verifies every server's certificate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-shipped-agent-verifies-server-certificates.mjs
@@ -1487,6 +1573,9 @@ jobs:
       - name: The release's launch settings are the packaged launcher's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-agent-launch-asset.sh
+      - name: Every agent launcher's origin and tenant host suffix come from one setting
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/agent-settings.test.mjs
       - name: The Linux launcher opens the UI with the agent's link and nothing else
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-linux-open-workspaces.sh
@@ -1508,6 +1597,9 @@ jobs:
       - name: The worker's Turnstile verdicts match the fixture the native server's are held to
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/turnstile-verdict-parity.test.mjs
+      - name: The UI image refuses a tenant domain the page could not use
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/ui-image-tenant-domain.test.mjs
       - name: The brand kit derivation refuses what the guidelines forbid
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/brand/brand-kit.test.mjs
@@ -1567,6 +1659,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-wasm-ships-without-names.mjs
 
+      - name: The committed WASM ships no test surface
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-wasm-ships-no-test-surface.mjs
+
       - name: Every group-chat handler asks an authorization gate
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-group-handlers-are-authorized.mjs
@@ -1603,6 +1699,11 @@ jobs:
       - name: Check the sync image has every script the WASM sync runs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-sync-image-has-its-scripts.mjs
+      - name: Check no shell script calls a function nothing defines
+        # sync-wasm-clients.sh called a stamp function by a name it no longer had; bash only finds
+        # that when the line runs, and it sat in an `if`, so every sync warned and went on.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/shell-calls.test.mjs && node scripts/check-shell-calls-defined-functions.mjs
       - name: Check the dev UI container mounts everything Citadel Docs loads
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-ui-mounts-serve-cdoc.mjs
@@ -1681,6 +1782,19 @@ jobs:
         # test:tree-permissions down with no test signal -- the same shape as
         # the failure the gate above was written for, one layer earlier.
         run: node scripts/check-base-image-pulls-retry.mjs
+      - name: Every job that pulls from Docker Hub logs in as our account first
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # None did, so every pull read the runner image's own Docker config, whose Docker Hub
+        # credential is refused; the refusals locked the runners' IPs out and all of CI went red,
+        # master's Publish included (run 49895454093).
+        run: node --test scripts/lib/docker-hub-login.test.mjs scripts/lib/folded-local-actions.test.mjs && node scripts/check-docker-hub-pulls-log-in.mjs
+      - name: Digest-pinned base images come from our GHCR copies, not Docker Hub
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A Docker Hub outage refused the agent test server's pinned nightly, and mirror.gcr.io
+        # never held that digest: every stack job died before its first test. The copies are made
+        # by copy-ci-base-images.yml, by the same digest, and only a shrinking list of tag-pinned
+        # images may still come from Docker Hub.
+        run: node --test scripts/lib/ci-base-images.test.mjs && node scripts/check-ci-base-images-avoid-docker-hub.mjs
       - name: The workspace-missing sentinel is a string the kernel sends
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # useMessageEventSetup decides whether to offer workspace initialization
@@ -1705,6 +1819,14 @@ jobs:
         # check can be run locally. It was inline bash, which meant it could only
         # be run by copying it — and it was broken three times as a result.
         run: node scripts/check-file-length.mjs
+
+      - name: Call code acts on what is its own call's
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A tab's call shares its account with other tabs and its socket with every
+        # session in the browser. A signal is handed on with its recipient, a media
+        # session's answer admits a peer only in the tab that asked, and a relayed
+        # frame is sent only for a session its sender holds.
+        run: node scripts/check-call-code-asks-whose.mjs
       - name: Test citadel-workspace-client-ts
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # These 13 tests existed and had never run: the package had no `test`
@@ -2128,6 +2250,23 @@ jobs:
         uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/rust-toolchain
       - uses: taiki-e/install-action@nextest
+      # The runner has 16 GB of RAM and 3 GB of swap, and this build needs about that much: seven
+      # crates (the agent's unit tests, test-common, the connector, the types' tests, the WebSocket
+      # service bin and the E2E agent example) each monomorphise the whole generic kernel, at 4-6 GB
+      # of rustc apiece, and when three or four overlap the VM runs out. In 19 probe builds on the
+      # stock runner, sampled every 15 s, RAM plus swap in use peaked at 14-16 GB and four filled
+      # the swap to the last MB. Out of memory, the kernel takes the runner agent with it: "The
+      # runner has received a shutdown signal", exit 143, about 1 run in 4 (5 between 2026-12-20
+      # and 12-22). Debug info is not the cost (debug=0 peaked at 11.7-15.1 GB), nor is the linker,
+      # and CARGO_BUILD_JOBS=3 peaked the same and built 50% slower. With this swap, swap use
+      # peaked at 3.9-4.7 GB of 19, past the stock 3 GB in every run (probe run 51078047545).
+      - name: Add swap for the test build
+        run: |
+          sudo fallocate -l 16G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -m
       - name: Run Cargo Nextest
         # `--features websockets`: the origin-policy and handshake tests are
         # behind `#[cfg(feature = "websockets")]`, which is not a default. Without
@@ -2149,6 +2288,10 @@ jobs:
           # twice on 2026-10-21, once the app crates, the SDK inspector and the agent's app
           # transport joined the workspace).
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          # Nothing restores a target here, so incremental state is written and never read. Off,
+          # with the swap above, the build took 721 s on average against 837 s on master's
+          # settings, three runs of each side by side (probe run 51078047545).
+          CARGO_INCREMENTAL: "0"
 
   rust-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -2232,6 +2375,12 @@ jobs:
         run: cargo test -p citadel-support-signature
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Also holds the service worker's signed-notice fixture to what the codec signs today.
+      - name: Cargo Test - citadel-wake-notice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test -p citadel-wake-notice
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
   unit-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -2276,7 +2425,7 @@ jobs:
         run: node --test scripts/lib/npm-tree.test.mjs && node scripts/check-npm-tree-is-valid.mjs
       - name: The site's deploy is refused before the agent is released, never after
         # js-yaml, like the step above: this job has run `npm ci`.
-        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs && node scripts/check-deploy-order.mjs
+        run: node --test scripts/lib/deploy-order.test.mjs scripts/lib/deploy-never-rolls-back.test.mjs scripts/lib/staging-workflows.test.mjs scripts/lib/merge-queue-automerge.test.mjs deploy/contract/test/artifact-smoke.test.mjs deploy/contract/test/conformance.test.mjs deploy/contract/test/contract.test.mjs deploy/contract/test/migrations.test.mjs deploy/contract/test/pipeline.test.mjs deploy/contract/test/promotion.test.mjs && node scripts/check-deploy-order.mjs
       - name: Build citadel-internal-service typescript-client
         # Build the WASM client's TypeScript wrapper first (innermost dependency)
         run: npm run build
@@ -2411,11 +2560,49 @@ jobs:
         timeout-minutes: 12
         run: npm run check:oauth-consent
         working-directory: citadel-workspaces
+      # The one update row on its harness: every state, dark and light, exactly one row, no sideways scroll at
+      # 320-390, 24px targets and 44px buttons on a phone, nothing cut off. No agent and no backend.
+      - name: Update banner
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:update-banner
+        working-directory: citadel-workspaces
+      # A call whose media another window holds: the notice and "Move it here" on their harness, dark and
+      # light, at 1280 and 390; the words in full, no overflow, a 44px button on a phone, one tap asking once.
+      - name: A call in another window says so, and can be moved here
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-elsewhere
+        working-directory: citadel-workspaces
       # A peer's identity mark, safety number and changed-key screen at 390px and 375px: fit, 44px answers, axe clean.
       - name: Peer identity geometry
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:peer-identity
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The removed-contacts dialog at 1280, 390 and 375px, light and dark: long names and many rows fit, 44px
+      # "Send request again" and OK, focus trapped and handed back, axe clean.
+      - name: Removed contacts geometry
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:removed-contacts
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # A peer's shared screen in the real direct chat: the messages keep room and the composer takes typing, at 1280 and 390.
+      - name: Chat beside a screen share
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:call-share-chat
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      - name: Silent-microphone notice fits and moves nothing
+        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:silent-mic
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -2619,23 +2806,32 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
-      # The vendored document engine: citadel-workspaces/vendor/cdoc/PROVENANCE.json names a
-      # citadel-docs commit and toolchain; that commit is rebuilt with its own pinned recipe and every
+      # The vendored document engine: citadel-docs/ is built with its own pinned recipe and every
       # vendored file must be byte-identical. After the gates, so its toolchain install touches none of them.
-      - name: The citadel-docs commit the engine records
-        id: recorded
+      - id: cdoc-tools
         if: ${{ matrix.shard == 'b' && !cancelled() }}
-        run: echo "commit=$(jq -r .citadel_docs_commit citadel-workspaces/vendor/cdoc/PROVENANCE.json)" >> "$GITHUB_OUTPUT"
-      - id: cdoc-source
-        if: ${{ matrix.shard == 'b' && !cancelled() && steps.recorded.outcome == 'success' }}
-        uses: ./.github/actions/cdoc-engine-source
-        with:
-          commit: ${{ steps.recorded.outputs.commit }}
+        uses: ./.github/actions/cdoc-engine-tools
       - id: cdoc-vendor-tests
-        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-source.outcome == 'success' }}
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-tools.outcome == 'success' }}
         run: node --test scripts/lib/cdoc-engine-vendor.test.mjs
-      - if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
+      - name: The vendored document engine is what citadel-docs builds
+        id: cdoc-check
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.cdoc-vendor-tests.outcome == 'success' }}
         run: node scripts/build-cdoc-engine.mjs --check
+      - name: The engine this source builds, to commit
+        id: cdoc-rebuilt
+        if: ${{ matrix.shard == 'b' && failure() && steps.cdoc-check.outcome == 'failure' }}
+        run: node scripts/build-cdoc-engine.mjs --rebuild
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.shard == 'b' && failure() && steps.cdoc-rebuilt.outcome == 'success' }}
+        with:
+          name: cdoc-engine-vendored
+          path: |
+            citadel-workspaces/public/cdoc/
+            citadel-workspaces/public/fonts/cdoc/
+            citadel-workspaces/vendor/cdoc/
+            citadel-workspaces/src/lib/cdoc/generated/
+          if-no-files-found: error
       # Tests that wait on real time run here, on a GitHub-hosted runner, not in Tier 0, which can
       # land on the shared Mac: the owner's rule, after a loaded Mac failed the deadline test (run
       # 47751253234). This job already has the checkout and Node, so they cost no job of their own.
@@ -2690,6 +2886,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - name: Pull base images (retried)
@@ -2806,7 +3009,7 @@ jobs:
           - batch: 1
             tests: test:crud test:file-transfer test:hard-disconnect test:p2p-types test:settings-controls test:directory-actions test:group-extended test:misc test:hierarchy-nav test:tree-permissions test:tree-move test:room-chat test:reconnect-c2s
           - batch: 2
-            tests: test:prev-sessions test:offline test:permissions test:tree-validator test:tree-cascade test:tree-deep test:tree-custom-types test:directory test:notifications test:peer-group test:native-file-picker test:apps-compute-pool
+            tests: test:prev-sessions test:offline test:permissions test:tree-validator test:tree-cascade test:tree-deep test:tree-custom-types test:directory test:notifications test:peer-group test:native-file-picker test:apps-compute-pool test:new-features
           - batch: 3
             tests: test:p2p test:live-doc test:group test:topbar test:files-extended test:tree-structure test:chat-settings test:settings test:revfs:server test:reconnect-p2p-only test:reconnect-one-c2s test:reconnect-both-c2s test:reconnect-p2p-one-c2s
           - batch: 4
@@ -2814,6 +3017,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - uses: actions/setup-node@v4
@@ -3015,6 +3225,8 @@ jobs:
     env:
       CITADEL_INTEGRATION_COMPOSE: '1'
       COMPOSE_PROJECT_NAME: citadel-workspace
+      # The in-page agent's delivery and rekey lines, forwarded from its worker (forward-console.ts).
+      PW_FORWARD_AGENT_CONSOLE: '1'
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 41m; this is generous headroom over it, not a target.
@@ -3023,13 +3235,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Two shards, where there were three: each shard pays ~8 minutes of setup (download, load and
-        # start the stack, Chromium) and the suite was ~32 minutes of specs over the three in run
-        # 47822819124 (14.3 in the slowest). Two is ~16 each, a shard under ~25 minutes all told.
-        shard: [1, 2]
+        # Three shards. Each pays ~8 minutes of setup (download, load and start the stack, Chromium).
+        # Two were enough when the suite was ~32 minutes of specs (run 47822819124). By December it was
+        # ~50: master's shard 1/2 ran 26.8-31.9 minutes against its 35-minute global timeout, and two
+        # more specs carried it over (PR #519, interrupted at 35 minutes with 99 passed). Three is
+        # ~17 each.
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       - uses: actions/setup-node@v4
@@ -3073,6 +3294,10 @@ jobs:
         # Loading ~12 GB of layers; minutes, not tens of them. A hang fails the step.
         timeout-minutes: 15
         run: ./scripts/ci-stack.sh load "$RUNNER_TEMP/ci-stack"
+      - name: Record the delivery layer at debug
+        # The agents' delivery layer logs which side holds which message only at debug
+        # (docker/ci/compose.delivery-diagnostics.yml says why). Playwright legs only.
+        run: echo "COMPOSE_FILE=$COMPOSE_FILE:$GITHUB_WORKSPACE/docker/ci/compose.delivery-diagnostics.yml" >> "$GITHUB_ENV"
       - name: Start Services
         # Its own budget, below the job's, because a JOB timeout cancels and
         # every `if: failure()` dump below is skipped on cancellation. Two legs
@@ -3105,8 +3330,8 @@ jobs:
           df -h
       - name: Run Playwright Tests
         # See Run Integration Tests: a step budget keeps the report upload and the
-        # log dump alive when a shard hangs. Observed maximum 14.3 minutes as a
-        # third of the suite; a half is ~16, so 40 here and 35 for Playwright.
+        # log dump alive when a shard hangs. A third of the suite is ~17 minutes
+        # (December 2026); 40 here and 35 for Playwright leave room for retries.
         #
         # `--global-timeout` (35 min) sits UNDER that budget. When the runner
         # kills the step, Playwright dies before its json reporter's onEnd, so
@@ -3124,7 +3349,7 @@ jobs:
           # silently won.
           WORKSPACE_MASTER_PASSWORD: 'ci-test-password'
           INTERNAL_SERVICE_PORT: '12345'
-        run: npx playwright test --shard=${{ matrix.shard }}/2 --global-timeout=2100000
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=2100000
         working-directory: citadel-workspaces/integration-tests
 
       # `if: always()`, because a retry-pass EXITS ZERO. This step exists for the
@@ -3157,6 +3382,12 @@ jobs:
         # green run is where that number lives (run 33356652733 went green and told us nothing).
         if: always()
         run: ./scripts/ci-dump-service-logs.sh udp
+      # ALWAYS too: the in-page agent's restore after a crash failed 2 of 3 attempts and passed on
+      # the third (run 50410979642), so the job was green and no failure dump ran. The server's
+      # refusal (SchemeMismatch, a theft suspicion, an expired grace) is the line that names it.
+      - name: Reattach and resume refusals
+        if: always()
+        run: ./scripts/ci-dump-service-logs.sh reattach
       - name: Dump Service Logs on Test Failure
         # The filters, and the failures behind each, are in scripts/ci-dump-service-logs.sh, which
         # the integration batches use too.
@@ -3216,6 +3447,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Free Disk Space
         uses: ./.github/actions/free-runner-disk
       # BEFORE the sync container runs, not after.
@@ -3407,6 +3645,10 @@ jobs:
             exit 1
           fi
           echo "Production images built successfully"
+      - name: The production images' binaries hold no test surface
+        run: |
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-server:latest /usr/local/bin/citadel-workspace-server-kernel
+          ./scripts/scan-image-binary.sh ghcr.io/avarok-cybersecurity/citadel-workspace-internal-service:latest /usr/local/bin/citadel-workspace-internal-service
       - name: Smoke Test - /ws proxy security controls
         # The PR GATE for the agent proxy. These assertions used to live only in
         # publish-images.yml, which runs on master pushes - i.e. AFTER the merge decision.
@@ -3868,8 +4110,11 @@ jobs:
     # 2026-10-22 when the mirror ran at ~40 KB/s. Here they have a budget of their own: the
     # build reaches them as the production-dist artifact, so nothing is built twice and they
     # measure the same bytes. Setup ~2 minutes, the install ~30 s warm, the gates ~6.
+    # 28, not 20: the job ran ~15 minutes on master (merge-queue runs, 2026-12-22), and
+    # check:sign-in-keeps-destination adds ~5 (64 page loads, Chromium and WebKit); at 20 the
+    # first run with it was cancelled one step later (run 51133993180).
     needs: production-build
-    timeout-minutes: 20
+    timeout-minutes: 28
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -3983,6 +4228,27 @@ jobs:
         run: npm run check:signed-out-geometry
         working-directory: citadel-workspaces
 
+      - name: A signed-out visitor keeps where they were going
+        # The six pages behind the workspace loader each send a signed-out visitor away (agent page,
+        # server picker or sign-in) holding that page and its query for after sign-in, and a reload
+        # keeps it; `?continue=` keeps a destination and refuses a foreign one. Chromium and WebKit,
+        # 390 and 1280 px, no stack (scripts/check-sign-in-keeps-the-destination.mjs). The sign-in
+        # round trip is integration-tests' sign-in-returns-to-the-page.spec.ts.
+        run: npm run check:sign-in-keeps-destination
+        working-directory: citadel-workspaces
+
+      - name: A peer is heard whatever clock stamped their sound
+        # In the runner's installed Google Chrome, not Playwright's Chromium: Chrome 159 plays a
+        # track generator's audio at its timestamp on the listening page's clock, and the bundled
+        # Chromium (147) does not, so it cannot see a peer who is stamped in the listener's future
+        # and never heard. The call's receive chain (Opus, the wire timestamp, decode, the audio
+        # sink, an audio element) with the sender's page 600 s older; the element's rendered
+        # output is read back and its energy asserted. A window is needed (a headless Chrome
+        # renders no sound), hence xvfb; the meter first proves it hears a tone the browser makes
+        # and exits 2 if it cannot (scripts/check-remote-audio-is-heard.mjs).
+        run: xvfb-run -a npm run check:call-audio
+        working-directory: citadel-workspaces
+
   # The committed WASM pkg is what its source builds to (TYPES-SYNC D3).
   tenant-worker-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -4003,6 +4269,10 @@ jobs:
       # wrangler and curl, so it needs no token and runs here, on the Linux the deploy runs on.
       - name: The deploy repeats a read on Cloudflare's 5xx and fails a 4xx at once
         run: bash deploy/tenant-worker/cf-retry.test.sh
+      # The smoke after `wrangler deploy` reads the version it uploaded, not the edge's previous one
+      # (run 50297781569 failed on a stale /create); a fake curl, so it runs here too.
+      - name: The deploy's smoke waits for the new version, and times out when it never comes
+        run: bash deploy/tenant-worker/smoke.test.sh
       - uses: ./.github/actions/rust-toolchain
       - uses: actions/setup-node@v4
         with:
@@ -4019,6 +4289,11 @@ jobs:
         env:
           # Outside the root workspace: read the root .npmrc (registry retries and timeout) as user config.
           npm_config_userconfig: ${{ github.workspace }}/.npmrc
+      # deploy.sh's build and gates run as the test configuration whatever --env names; only
+      # wrangler gets the deployment's section (run 50314397900: staging's gate failed 262 tests).
+      # Fakes for the builds and gates, the real deploy-plan.mjs and wrangler.toml: needs the npm ci above.
+      - name: The deploy's gates run as the test configuration, wrangler as the deployment
+        run: bash deploy/tenant-worker/gate-env.test.sh
       - name: Build the server wasm (build.sh, as deploy.sh does)
         working-directory: deploy/tenant-worker
         run: timeout 30m ./build.sh
@@ -4065,19 +4340,41 @@ jobs:
           sudo install -D "$RUNNER_TEMP/coturn/bin/turnserver" /opt/coturn/current/bin/turnserver
           sudo install -D deploy/turn/server/turn-watchdog.sh /usr/local/sbin/turn-watchdog
           systemd-analyze verify deploy/turn/server/*.service deploy/turn/server/*.timer
+      - name: The browser tests' macOS coturn is the relays' coturn
+        run: node scripts/check-coturn-pins-agree.mjs
       - name: The scripts
-        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh
       - name: The suite
         working-directory: deploy/turn
         env:
           CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
         run: timeout 10m node --test test/*.test.mjs probe/test/*.test.mjs
 
+  # The WebTransport edge's tests (deploy/wt-edge; linted in `clippy`). They run a real QUIC edge
+  # between a WebTransport client and a WebSocket server, on loopback, with handshake and reply
+  # budgets in seconds.
+  wt-edge-tests:
+    needs: [fast-gates]
+    name: WebTransport edge - tests
+    # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
+    # half a minute; this is headroom, not a target.
+    timeout-minutes: 20
+    # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
+    # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - id: ready
+        uses: ./.github/actions/rust-toolchain
+      - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
-  # The agent's and its messaging layer's own suites, which ran in their own repositories until
-  # those were folded in: each runs when the change touches what it tests, in every tier. Skipped
+  # The own suites of the agent, its messaging layer, the SDK and the docs engine, which ran in
+  # their own repositories until those were folded in: each runs when the change touches what it tests, in every tier. Skipped
   # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
@@ -4085,11 +4382,33 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'agent-suite') }}
     uses: ./.github/workflows/agent.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
   ilm-suite:
     name: ILM suite
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'ilm-suite') }}
     uses: ./.github/workflows/ilm.yml
+  # Generated from the folders' own workflows (scripts/build-folded-workflows.mjs).
+  sdk-suite:
+    name: SDK suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'sdk-suite') }}
+    uses: ./.github/workflows/citadel-protocol.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  docs-engine-suite:
+    name: Docs engine suite
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-suite') }}
+    uses: ./.github/workflows/citadel-docs.yml
+  docs-engine-bench:
+    name: Docs engine benchmark
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-bench') }}
+    uses: ./.github/workflows/citadel-docs-bench.yml
 
   all-green:
     name: Validation passed
@@ -4116,8 +4435,12 @@ jobs:
       - integration-stack
       - tenant-worker-tests
       - turn-relay-tests
+      - wt-edge-tests
       - agent-suite
       - ilm-suite
+      - sdk-suite
+      - docs-engine-suite
+      - docs-engine-bench
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
     # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and

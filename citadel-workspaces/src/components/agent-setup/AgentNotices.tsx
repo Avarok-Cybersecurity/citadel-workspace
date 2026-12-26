@@ -7,15 +7,22 @@ import { mirrorStatus } from '@/lib/mobile-onboarding/mirror-status';
 import { unreadBrowserStore } from '@/lib/mobile-onboarding/unread-browser-store';
 import { websocketService } from '@/lib/websocket-service';
 import { AgentInAnotherTabNotice } from './AgentInAnotherTabNotice';
+import { AgentInBrowserNotice } from './AgentInBrowserNotice';
+import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { detectDeviceProfile, readDeviceSignals } from '@/lib/mobile-onboarding/device-profile';
+import { indexedDbAnsweredRecord } from '@/lib/loopback-wt/idb-hash-store';
 import { MirrorStatusNotice } from './MirrorStatusNotice';
 import { UnreadBrowserStoreNotice } from './UnreadBrowserStoreNotice';
 
 const reconnect = (): Promise<void> => websocketService.initOps.reconnectNow();
+const computer: boolean = detectDeviceProfile(readDeviceSignals(navigator)).kind === 'desktop';
+const installedKnownHere = (): Promise<boolean> => indexedDbAnsweredRecord(window.indexedDB).read();
 
 export function AgentNotices({ readiness }: { readiness: TransportReadinessSource }): JSX.Element {
   return (
     <>
       <AgentInAnotherTabNotice readiness={readiness} />
+      <AgentInBrowserNotice mode={agentMode} computer={computer} installedKnownHere={installedKnownHere} />
       <MirrorStatusNotice status={mirrorStatus} />
       <UnreadBrowserStoreNotice store={unreadBrowserStore} reconnect={reconnect} />
     </>

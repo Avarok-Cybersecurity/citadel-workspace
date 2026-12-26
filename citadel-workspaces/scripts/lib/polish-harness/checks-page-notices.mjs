@@ -3,6 +3,7 @@
  * "Nobody has claimed this workspace yet" was fixed over the page and covered the message box on a phone.
  */
 import { strict as assert } from 'node:assert';
+import { AxeBuilder } from '@axe-core/playwright';
 import { settled } from './checks-controls.mjs';
 
 const meet = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
@@ -25,6 +26,32 @@ async function theUnclaimedNoticeHasItsOwnRow({ page, url, viewport }) {
     }
     assert.ok(box.x >= 0 && box.x + box.width <= width + 0.5, `at ${width}px the notice runs off the screen`);
     if (width < 768) assert.ok(box.height <= 56, `at ${width}px the notice is ${Math.round(box.height)}px tall: more than one row`);
+  }
+}
+
+/** Longer than one row on a phone, open or not: it still takes its own room, and the message box stays on screen. */
+async function theKeepPhraseLineCoversNothing({ page, url, viewport }) {
+  await page.goto(url('space-keep-phrase') + '&tab=chat');
+  const notice = page.getByTestId('keep-phrase-notice');
+  await notice.waitFor({ state: 'visible' });
+  await page.locator('[data-composer]').first().waitFor({ state: 'visible' });
+  for (const open of [false, true]) {
+    if (open) await page.getByTestId('keep-phrase-more').click();
+    await settled(page);
+    assert.equal(await page.getByTestId('keep-phrase-detail').isVisible(), open);
+    const box = await notice.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + 0.5, 'the notice runs off the screen');
+    for (const [what, part] of Object.entries({ 'the message box': page.locator('[data-composer-row]').first(), 'the tab bar': page.getByRole('tablist').first(), 'the top bar': page.getByRole('banner').first() })) {
+      const other = await part.boundingBox();
+      assert.ok(other !== null && !meet(box, other), `the notice covers ${what}: ${JSON.stringify(box)} and ${JSON.stringify(other)}`);
+      assert.ok(other.y >= 0 && other.y + other.height <= viewport.height + 0.5, `the notice pushed ${what} off the screen: ${JSON.stringify(other)}`);
+    }
+    for (const id of ['keep-phrase-more', 'keep-phrase-close']) {
+      const target = await page.getByTestId(id).boundingBox();
+      assert.ok(target.width >= 24 && target.height >= 24, `${id} is a ${target.width}x${target.height} target, under 24px`);
+    }
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="keep-phrase-notice"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    assert.deepEqual(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), [], 'the notice');
   }
 }
 
@@ -70,4 +97,4 @@ async function theVideoPausedNoticeCoversNothing({ page, url, viewport }) {
   assert.deepEqual([...parts, ...others].filter((b) => meet(box, b)).map((b) => b.name), [], `at ${viewport.width}px the notice covers these`);
 }
 
-export const PAGE_NOTICE_CHECKS = { theUnclaimedNoticeHasItsOwnRow, theTapToHearNoticeLeavesTheCallButtons, theVideoPausedNoticeCoversNothing };
+export const PAGE_NOTICE_CHECKS = { theUnclaimedNoticeHasItsOwnRow, theKeepPhraseLineCoversNothing, theTapToHearNoticeLeavesTheCallButtons, theVideoPausedNoticeCoversNothing };

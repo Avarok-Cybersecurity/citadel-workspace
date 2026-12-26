@@ -30,6 +30,7 @@ mod tests {
             crate::common::test_transfers(),
             crate::common::test_launcher(),
             crate::common::TEST_SERVER_CERTIFICATE,
+            crate::common::test_tenant_hosts(),
         )
         .await?;
 
@@ -110,6 +111,7 @@ mod tests {
             crate::common::test_transfers(),
             crate::common::test_launcher(),
             crate::common::TEST_SERVER_CERTIFICATE,
+            crate::common::test_tenant_hosts(),
         )
         .await?;
 
@@ -226,6 +228,7 @@ mod tests {
             crate::common::test_transfers(),
             crate::common::test_launcher(),
             crate::common::TEST_SERVER_CERTIFICATE,
+            crate::common::test_tenant_hosts(),
         )
         .await?;
 
@@ -377,6 +380,7 @@ mod tests {
             crate::common::test_transfers(),
             crate::common::test_launcher(),
             crate::common::TEST_SERVER_CERTIFICATE,
+            crate::common::test_tenant_hosts(),
         )
         .await?;
 

@@ -157,6 +157,9 @@ jobs:
     # validate.yml bounds each of its own jobs, which check-ci-job-timeouts.mjs
     # verifies directly.
     uses: ./.github/workflows/validate.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   publish:
     name: Publish ${{ matrix.image }}
@@ -183,6 +186,8 @@ jobs:
             # test-only CI first-party root.
             build_args: |
               CITADEL_DEPLOY=1
+            # The executable the release scan reads (citadel-protocol/ci/wasm-test-surface.mjs).
+            binary: /usr/local/bin/citadel-workspace-server-kernel
 
             # Smoke-test config. The server refuses to start without a master
             # password, and we exercise the filesystem backend because that is
@@ -222,6 +227,7 @@ jobs:
             # ENV and expanded by its CMD at runtime).
             build_args: |
               INTERNAL_SERVICE_PORT=12345
+            binary: /usr/local/bin/citadel-workspace-internal-service
             smoke_port: 12345
             # Loopback, for the same reason as the server above.
             smoke_env: >-
@@ -233,6 +239,8 @@ jobs:
               -e INTERNAL_SERVICE_STUN_SERVERS=stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302
               -e INTERNAL_SERVICE_IDENTITY_UNLOCK_IDLE_SECS=900
               -e INTERNAL_SERVICE_DIRECT_PATH=probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000
+              -e INTERNAL_SERVICE_WEBTRANSPORT=off
+              -e INTERNAL_SERVICE_TENANT_HOST_SUFFIX=.work.avarok.net
 
     steps:
       # FIRST, before the checkout and before ~8 minutes of build. A missing
@@ -275,6 +283,14 @@ jobs:
           echo "Docker Hub credentials are present (values not printed)."
 
       - uses: actions/checkout@v4
+
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Free Disk Space
         # The `builder` stage is ~5.6 GB (full Rust toolchain + target/). A stock
@@ -327,13 +343,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          # No `registry:` - the action's documented default is Docker Hub.
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build production image (load locally, do NOT push yet)
         uses: docker/build-push-action@v6
@@ -426,6 +435,11 @@ jobs:
             ./scripts/check-ui-image-wasm.sh "$IMAGE:$SHA_TAG"
           fi
 
+      # Read from the image about to be pushed, so it is the bits production runs.
+      - name: The image's binary holds no test surface
+        if: ${{ matrix.binary }}
+        run: ./scripts/scan-image-binary.sh "$IMAGE:$SHA_TAG" "${{ matrix.binary }}"
+
       - name: Push immutable SHA tag to both registries
         # Only the immutable tag is pushed here. `latest` is advanced by the
         # `promote-latest` job below, and only when the whole matrix succeeded on
@@ -445,10 +459,41 @@ jobs:
         # that Docker Hub lacks; `sha-` tags are immutable and additive, so a
         # re-run pushes the missing one and converges. The reverse order would
         # leave the same state with no ordering benefit.
+        #
+        # SKOPEO, NOT `docker push`. dockerd's pusher (moby 28, distribution/push_v2.go) follows
+        # every blob upload it commits with a HEAD of that blob, and a 404 there is the bare
+        # `unknown blob` it gives up on at once: `retryOnError` marks ErrBlobUnknown DoNotRetry.
+        # GHCR acknowledges the commit (201) before the blob is readable, now and then, and that
+        # failed internal-service twice on 2026-12-22 (runs 51075165735, 51127826258), on GHCR,
+        # before Docker Hub was reached. skopeo (containers/image) takes the 201 as the answer,
+        # so that HEAD, and the failure with it, is gone. It reads a `docker save` archive, not
+        # `docker-daemon:` -- the runner's skopeo 1.13 asks the daemon for API 1.22, below
+        # Docker 28's minimum -- and copies its config verbatim, so the config digest (the image
+        # ID the smoke test ran) is checked on each registry.
+        #
+        # `--retry-times 3` is a second layer, not the fix: a registry that still refuses (the
+        # manifest, say, while a blob lags) gets at most three more attempts, 1s, 2s and 4s
+        # apart, each logged by skopeo as "Failed, retrying in ... (n/3)", and then fails the leg.
+        # skopeo does not retry an authentication or authorisation refusal at all.
         run: |
           set -euo pipefail
-          docker push "$IMAGE:$SHA_TAG"
-          docker push "$DOCKERHUB_IMAGE:$SHA_TAG"
+          skopeo --version
+          auth="$DOCKER_CONFIG/config.json"
+          tested="$(docker image inspect --format '{{.Id}}' "$IMAGE:$SHA_TAG")"
+          archive="$RUNNER_TEMP/image.tar"
+          docker save -o "$archive" "$IMAGE:$SHA_TAG"
+          push() {
+            local ref="$1" pushed
+            echo "Pushing ${ref} (image ${tested})"
+            skopeo copy --retry-times 3 --dest-authfile "$auth" "docker-archive:${archive}" "docker://${ref}"
+            pushed="$(skopeo inspect --retry-times 3 --authfile "$auth" --raw "docker://${ref}" | jq -r .config.digest)"
+            if [ "$pushed" != "$tested" ]; then
+              echo "::error::${ref} on the registry has config ${pushed}; the smoke-tested image is ${tested}."
+              exit 1
+            fi
+          }
+          push "$IMAGE:$SHA_TAG"
+          push "$DOCKERHUB_IMAGE:$SHA_TAG"
 
   # Starts the Deploy workflow for this commit as soon as it is validated, in parallel with the
   # image publish: deploy.sh reads no image (it deploys the Worker and the UI bundle), so waiting
@@ -540,6 +585,18 @@ jobs:
           fi
           echo "Docker Hub credentials are present (values not printed)."
 
+      # Only for the login action below: this job builds nothing.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/actions
+      # Docker Hub as our account before anything pulls: the runner image's own credential is
+      # refused, and the refusals lock the runner's IP out (.github/actions/docker-hub-login).
+      - uses: ./.github/actions/docker-hub-login
+        with:
+          as: our-account
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
@@ -548,13 +605,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          # No `registry:` - the action's documented default is Docker Hub.
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Point latest at this release
         # `imagetools create` retags in the registry by manifest reference - it

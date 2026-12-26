@@ -90,9 +90,57 @@ export function workflowProblems(workflow) {
   if (!Object.values(jobs).some((j) => j.name === DEPLOY_JOB && deployMode(j) === 'deploy')) {
     problems.push(`no deploying job is named '${DEPLOY_JOB}', the name the rollback check reads production from`);
   }
+  problems.push(...promotionProblems(jobs, releases));
   const verify = Object.keys(jobs).find((n) => steps(jobs[n]).some((s) => typeof s.run === 'string' && s.run.includes('version.json')));
   if (!verify || !Object.keys(jobs).some((n) => deployMode(jobs[n]) === 'deploy' && closure(jobs, verify).has(n))) {
     problems.push('no job checks, after the deploy, that the site and the download agree');
+  }
+  return problems;
+}
+
+/** The step that makes the agent's release the latest, once the site is live. */
+export const PROMOTER = /\bscripts\/agent-release-promote\.mjs\b/;
+/** A step that reads which release is the latest (and so must follow the promotion). */
+const LATEST_READER = /gh release view|releases\/latest/;
+const runs = (step, pattern) => typeof step.run === 'string' && pattern.test(step.run);
+
+/**
+ * The agent is published as a prerelease, the site deploys, then the release is promoted to latest:
+ * installed agents poll releases/latest and skip prereleases, so none installs a release before the
+ * site that speaks its types is live. The site's deploy job never needs to write releases.
+ */
+function promotionProblems(jobs, releases) {
+  const problems = [];
+  for (const name of releases) {
+    if (jobs[name].with?.prerelease !== true) {
+      problems.push(`'${name}' publishes the agent as the latest release, not a prerelease promoted after the site deploys`);
+    }
+  }
+  const deploys = Object.keys(jobs).filter((n) => deployMode(jobs[n]) === 'deploy');
+  for (const name of deploys) {
+    const job = jobs[name];
+    if (job.permissions?.contents === 'write') problems.push(`'${name}' deploys the site with contents: write; only the promotion may write releases`);
+    if (!String(job.if ?? '').includes("'needs-promotion'")) {
+      problems.push(`'${name}' never deploys for needs-promotion, so a prerelease a failed deploy left would never be promoted`);
+    }
+  }
+  const promoters = Object.keys(jobs).filter((n) => steps(jobs[n]).some((s) => runs(s, PROMOTER)));
+  if (promoters.length === 0) problems.push('no job promotes the agent (scripts/agent-release-promote.mjs) after the site deploys');
+  for (const name of promoters) {
+    const upstream = closure(jobs, name);
+    for (const d of deploys) {
+      if (!upstream.has(d)) problems.push(`'${name}' promotes the agent without waiting on '${d}'`);
+      else if (!String(jobs[name].if ?? '').includes(`needs.${d}.result == 'success'`)) {
+        problems.push(`'${name}' promotes the agent without requiring needs.${d}.result == 'success'`);
+      }
+    }
+  }
+  for (const name of Object.keys(jobs)) {
+    const at = steps(jobs[name]).findIndex((s) => runs(s, LATEST_READER));
+    if (at < 0) continue;
+    const promoted = steps(jobs[name]).findIndex((s) => runs(s, PROMOTER));
+    const after = (promoted >= 0 && promoted < at) || promoters.some((p) => closure(jobs, name).has(p));
+    if (!after) problems.push(`'${name}' reads the latest release before the promotion makes it this commit's agent`);
   }
   return problems;
 }

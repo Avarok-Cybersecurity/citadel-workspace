@@ -49,14 +49,16 @@ tokio-tungstenite = { version = "0.21", optional = true }
 #
 # rustls 0.23 is already in this lock via the SDK; tokio-rustls 0.26 is its
 # tokio adapter, so this adds an adapter rather than a second TLS stack.
-tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["aws_lc_rs"] }
 rustls-pemfile = { version = "2", optional = true }
 tungstenite = { version = "0.21", optional = true }
 futures-util = { version = "0.3", optional = true }
 # WebTransport over HTTP/3. Built on quinn 0.11 and rustls 0.23, the lines this lock already
 # carries through the SDK, so it adds the HTTP/3 framing and not a second QUIC or TLS stack.
-# `self-signed` mints the loopback certificate (rcgen, ECDSA P-256), `ring` matches tokio-rustls.
-wtransport = { version = "0.7.2", optional = true, default-features = false, features = ["self-signed", "ring"] }
+# `self-signed` mints the loopback certificate (rcgen, ECDSA P-256: the only key a page's
+# serverCertificateHashes accepts); `aws-lc-rs` matches tokio-rustls (no ring anywhere);
+# `quinn` lets the listener accept on its own QUIC endpoint (webtransport/endpoint.rs).
+wtransport = { version = "0.7.2", optional = true, default-features = false, features = ["self-signed", "aws-lc-rs", "quinn"] }
 # The certificate hash a page pins: SHA-256 of the DER, the algorithm serverCertificateHashes names.
 sha2 = { version = "0.10", optional = true }
 
@@ -75,7 +77,7 @@ citadel_io = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # Self-signed certificates for the TLS listener test, so it needs no fixture
 # and cannot be satisfied by the certificate the agent ships.
-rcgen = "0.14"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "crypto", "aws_lc_rs"] }
 rand = "0.8.5"
 # test-util: paused time, so a stalled agent can be modelled exactly and a
 # deadline told apart from a connection loss (tests/a_slow_agent_is_not_a_failed_agent.rs).

@@ -11,16 +11,18 @@ import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { P2PChatHeader } from '../P2PChatHeader';
 import type { ChatHeaderCall } from '../ChatHeaderActions';
+import type { CallState } from '@/lib/call/call-state';
+import { aCall } from '@/test-utils/call-fixtures';
 
-const CALL: ChatHeaderCall = { canCall: true, inCall: false, capability: { supported: true }, onStartCall: vi.fn(), onLeave: vi.fn() };
+const CALL: ChatHeaderCall = { canCall: true, capability: { supported: true }, onStartCall: vi.fn() };
 
-function header(width: number, more: { call?: ChatHeaderCall; onSettingsClick?: () => void; onOpenFiles?: (() => void) | null; onBack?: (() => void) | null } = {}): RenderResult {
+function header(width: number, more: { call?: ChatHeaderCall; onSettingsClick?: () => void; onOpenFiles?: (() => void) | null; onBack?: (() => void) | null; liveCall?: CallState } = {}): RenderResult {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   return render(
     <TooltipProvider>
       <P2PChatHeader onBack={more.onBack ?? null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping={false} paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={more.onSettingsClick ?? vi.fn()}
-        onOpenFiles={more.onOpenFiles === undefined ? vi.fn() : more.onOpenFiles} onShare={vi.fn()} call={more.call ?? CALL} />
+        onOpenFiles={more.onOpenFiles === undefined ? vi.fn() : more.onOpenFiles} onShare={vi.fn()} call={more.call ?? CALL} liveCall={more.liveCall ?? null} />
     </TooltipProvider>,
   );
 }
@@ -81,26 +83,30 @@ describe("a direct chat's header", () => {
     expect(within(sheet).getByTestId('chat-details-route').textContent).toContain('TURN');
   });
 
-  it('says who is typing in the live region, and only draws the pill', () => {
+  it('only draws the pill: the pane, not the header, says who is typing (TypingAnnouncer)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     const { rerender } = render(
       <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping={false} paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('');
+    expect(screen.queryByTestId('chat-typing-announcement')).toBeNull();
     expect(screen.getByTestId('chat-typing-pill').dataset.typing).toBe('false');
     rerender(
       <P2PChatHeader onBack={null} peerName="Teo Vance" peerUsername="teo" peerPresence={null} peerTyping paused={false}
         isConnected isRegistered connectionRoute={null} supervisor={null} onSettingsClick={vi.fn()} onOpenFiles={null} />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Teo Vance is typing');
+    expect(screen.queryByTestId('chat-typing-announcement')).toBeNull();
     expect(screen.getByTestId('chat-typing-pill')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('chat-typing-pill').dataset.typing).toBe('true');
   });
 
-  it('offers one way out of a call and no second way in', () => {
-    header(1280, { call: { ...CALL, inCall: true } });
-    expect(controls()).toEqual(['Leave call with Teo Vance', 'More chat actions']);
+  it('becomes the call while there is one: one way out and no second way in', () => {
+    header(1280, { liveCall: aCall() });
+    expect(screen.getByRole('region', { name: 'Call with Teo Vance' })).toBeInTheDocument();
+    expect(screen.queryByTestId('call-start-audio')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'End call' })).toHaveLength(1);
+    // The chat's own menu stays, after the call's controls.
+    expect(controls()).toEqual(['More chat actions']);
   });
 
   it('draws no call buttons on a phone while no call can be placed, and says why in the menu; a desktop keeps them, disabled', async () => {
@@ -114,9 +120,10 @@ describe("a direct chat's header", () => {
     expect(controls()).toEqual(['Call Teo Vance', 'Video call Teo Vance', 'More chat actions']);
   });
 
-  it('keeps the way out of a call on a phone', () => {
-    header(390, { call: { ...CALL, canCall: false, inCall: true }, onBack: vi.fn() });
-    expect(controls()).toEqual(['Leave call with Teo Vance', 'More chat actions']);
+  it('keeps the way out of a call, and back to the list, on a phone', () => {
+    header(390, { call: { ...CALL, canCall: false }, onBack: vi.fn(), liveCall: aCall() });
+    expect(screen.getByRole('button', { name: 'End call' })).toBeInTheDocument();
+    expect(screen.getByTestId('chat-back')).toBeInTheDocument();
   });
 
   it('says nothing about a status nobody has reported, instead of "Status unknown"', () => {
@@ -128,8 +135,6 @@ describe("a direct chat's header", () => {
     );
     expect(screen.queryByTestId('chat-peer-status')).toBeNull();
     expect(screen.queryByText('Status unknown')).toBeNull();
-    // The typing line's live region is still there for when it has something to say.
-    expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
   it('says a status once there is one', () => {

@@ -1,0 +1,248 @@
+//! Which network path a P2P connection runs over. What each attempt tries is `p2p_plan`.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use citadel_io::tokio::sync::watch;
+use citadel_io::{error, ErrorCode, NetworkError};
+
+use super::p2p_outcome::PathAttemptOutcome;
+use crate::proto::traffic::{PathBytes, PathBytesSnapshot};
+
+/// The path carrying a P2P connection's traffic.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum P2pPath {
+    /// A direct (hole-punched) QUIC connection between the peers.
+    Direct,
+    /// A QUIC connection through a TURN relay: the reliable channel and the UDP channel both
+    /// cross the relay, never the Citadel server.
+    Turn,
+    /// No P2P connection: the reliable channel is relayed through the Citadel server and no UDP
+    /// channel exists.
+    ServerRelay,
+    /// The peers' own QUIC connection, carried in a volunteer peer's datagrams: the volunteer
+    /// forwards sealed packets it cannot read, and never the Citadel server.
+    PeerRelay,
+}
+
+/// How an established P2P connection is carried; recorded into a [`P2pPathCell`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum P2pRoute {
+    Direct,
+    /// `relayed_both`: each peer sends through its own allocation (relay-to-relay), so every
+    /// packet egresses two TURN servers.
+    Turn {
+        relayed_both: bool,
+    },
+    /// Through a volunteer peer's tunnel; which volunteer, the pair's volunteer slot holds.
+    #[cfg_attr(
+        target_family = "wasm",
+        expect(
+            dead_code,
+            reason = "a browser holds no route through a volunteer until its links join (VR4)"
+        )
+    )]
+    PeerRelay,
+}
+
+/// A snapshot of a virtual connection's path and of its background upgrade campaign.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct P2pPathStatus {
+    /// The path traffic takes right now.
+    pub path: P2pPath,
+    /// On a [`P2pPath::Turn`] path, whether both peers relay through their own allocation.
+    pub relayed_both: bool,
+    /// Whether a background campaign may still move this connection off the server relay (a hole
+    /// punch or TURN attempt is running, or a retry after a fall-back is scheduled). `false` once
+    /// the campaign has ended; while it reads `false` on [`P2pPath::ServerRelay`], the path stays
+    /// relayed for the life of the connection. Always `false` on a P2P path.
+    pub upgrading: bool,
+    /// The connection is gone; nothing about its path will change again.
+    pub closed: bool,
+}
+
+impl P2pPathStatus {
+    /// Whether traffic has left the Citadel server relay for a P2P connection (hole-punched or
+    /// TURN).
+    pub fn is_p2p(&self) -> bool {
+        self.path != P2pPath::ServerRelay
+    }
+}
+
+/// Shared, live view of a virtual connection's [`P2pPath`], read by the application's channel and
+/// written when a P2P connection is established, lost, or given up on. Every change is published,
+/// so an application can [`subscribe`](Self::subscribe) instead of polling.
+#[derive(Clone, Debug)]
+pub struct P2pPathCell(Arc<PathShared>);
+
+#[derive(Debug)]
+struct PathShared {
+    status: watch::Sender<P2pPathStatus>,
+    /// Whether a campaign task is alive for this connection. Read and written only inside the
+    /// watch's modify closure, so a fall-back and a campaign exit cannot interleave into a stale
+    /// `upgrading = true`.
+    campaign_alive: AtomicBool,
+    /// An upgrade the application asked for (`PeerChannel::upgrade`), for the campaign.
+    rearm: super::p2p_rearm::RearmSlot,
+    /// A release the application asked for, and what holds the route in use (`p2p_release`).
+    release: Arc<super::p2p_release::ReleaseSlot>,
+    /// The latest upgrade attempt's outcome, published as each attempt ends.
+    outcomes: watch::Sender<Option<PathAttemptOutcome>>,
+    /// Bytes this connection carried on each path, counted by the streams that carry them.
+    bytes: Arc<PathBytes>,
+    /// Which classes of traffic each path may carry, set from the stamped plan before the
+    /// channel reaches the application.
+    gates: watch::Sender<super::class_gates::ClassGates>,
+    /// Whether files keep to the server relay whatever path the rest takes: a browser and a
+    /// native node carry them there, not on the WebRTC channel their calls share.
+    files_on_relay: AtomicBool,
+    /// The current route's relay name and smoothed round trip (`p2p_path_quality`).
+    quality: super::p2p_path_quality::PathQuality,
+    /// Each traffic class's selection and pin (`p2p_path_select`).
+    select: super::p2p_path_select::SelectSlot,
+    /// The agreed stage order and sideways moves (`p2p_move_slot`).
+    moves: super::p2p_move_slot::MoveSlot,
+    /// The warm standby route, if one is kept (`p2p_standby`).
+    standby: super::p2p_standby::StandbySlot,
+    /// A route through a volunteer, held for a move (`p2p_volunteer_slot`).
+    volunteer: super::p2p_volunteer_slot::VolunteerSlot,
+    /// Whether the connection waits for its peer to resume it (`p2p_park_slot`).
+    park: super::p2p_park_slot::ParkSlot,
+}
+
+impl P2pPathCell {
+    /// Every virtual connection starts server-relayed: the channel exists, and is usable, before
+    /// any P2P attempt. `upgrading` turns on when a campaign starts ([`CampaignEndGuard::start`]).
+    pub(crate) fn server_relayed() -> Self {
+        let (status, _) = watch::channel(P2pPathStatus {
+            path: P2pPath::ServerRelay,
+            relayed_both: false,
+            upgrading: false,
+            closed: false,
+        });
+        Self(Arc::new(PathShared {
+            status,
+            campaign_alive: AtomicBool::new(false),
+            rearm: Default::default(),
+            release: Default::default(),
+            outcomes: watch::channel(None).0,
+            bytes: Default::default(),
+            gates: watch::Sender::new(super::class_gates::ClassGates::OPEN),
+            files_on_relay: AtomicBool::new(false),
+            quality: Default::default(),
+            select: Default::default(),
+            moves: Default::default(),
+            standby: Default::default(),
+            volunteer: Default::default(),
+            park: Default::default(),
+        }))
+    }
+
+    pub(super) fn quality(&self) -> &super::p2p_path_quality::PathQuality {
+        &self.0.quality
+    }
+
+    pub(crate) fn select_slot(&self) -> &super::p2p_path_select::SelectSlot {
+        &self.0.select
+    }
+
+    pub(crate) fn move_slot(&self) -> &super::p2p_move_slot::MoveSlot {
+        &self.0.moves
+    }
+
+    pub(crate) fn standby_slot(&self) -> &super::p2p_standby::StandbySlot {
+        &self.0.standby
+    }
+
+    pub(crate) fn volunteer_slot(&self) -> &super::p2p_volunteer_slot::VolunteerSlot {
+        &self.0.volunteer
+    }
+
+    pub(crate) fn park_slot(&self) -> &super::p2p_park_slot::ParkSlot {
+        &self.0.park
+    }
+
+    /// Whether the connection is parked: its peer's session ended involuntarily, and it waits up
+    /// to the node's reattach grace for the peer to resume it by proof (reattach v3). Nothing is
+    /// sent meanwhile; what the application sends waits, and goes once it resumes.
+    pub fn is_parked(&self) -> bool {
+        self.park_slot().parked().is_some()
+    }
+
+    pub fn get(&self) -> P2pPath {
+        self.0.status.borrow().path
+    }
+
+    /// True when the path is [`P2pPath::Turn`] through two allocations (both peers relayed), for
+    /// accounting double TURN egress.
+    pub fn relayed_both(&self) -> bool {
+        self.0.status.borrow().relayed_both
+    }
+
+    /// The current path and campaign state.
+    pub fn status(&self) -> P2pPathStatus {
+        *self.0.status.borrow()
+    }
+
+    /// A receiver that wakes on every path or campaign change.
+    pub fn subscribe(&self) -> watch::Receiver<P2pPathStatus> {
+        self.0.status.subscribe()
+    }
+
+    /// The outcome of the latest upgrade attempt: which path it attached and why each stage that
+    /// did not connect failed. `None` until the first attempt ends.
+    pub fn last_outcome(&self) -> Option<PathAttemptOutcome> {
+        self.0.outcomes.borrow().clone()
+    }
+
+    /// A receiver that wakes as each upgrade attempt ends, holding the latest outcome. Every
+    /// outcome is also delivered to the kernel as `NodeResult::PeerPathOutcome`, which a slow
+    /// reader of this receiver cannot miss.
+    pub fn outcomes(&self) -> watch::Receiver<Option<PathAttemptOutcome>> {
+        self.0.outcomes.subscribe()
+    }
+
+    fn publish(&self, change: impl FnOnce(&PathShared, &mut P2pPathStatus)) {
+        let shared = &*self.0;
+        shared.status.send_if_modified(|status| {
+            let before = *status;
+            change(shared, status);
+            *status != before
+        });
+    }
+}
+
+/// Holds a connection's campaign open: `upgrading` reads `true` from [`Self::start`] until this is
+/// dropped, however the campaign task exits (completion, cancellation, or abort), so
+/// [`P2pPathCell::ensure_direct`] can never wait on a campaign that is gone.
+pub(crate) struct CampaignEndGuard(P2pPathCell);
+
+impl CampaignEndGuard {
+    pub(crate) fn start(cell: P2pPathCell) -> Self {
+        cell.publish(|shared, status| {
+            shared.campaign_alive.store(true, Ordering::Release);
+            status.upgrading = !status.closed && !status.is_p2p();
+        });
+        Self(cell)
+    }
+
+    pub(crate) fn cell(&self) -> &P2pPathCell {
+        &self.0
+    }
+}
+
+impl Drop for CampaignEndGuard {
+    fn drop(&mut self) {
+        self.0.publish(|shared, status| {
+            shared.campaign_alive.store(false, Ordering::Release);
+            status.upgrading = false;
+        });
+    }
+}
+
+#[path = "p2p_path_route.rs"]
+mod route;
+
+#[cfg(test)]
+#[path = "p2p_path_tests.rs"]
+mod tests;

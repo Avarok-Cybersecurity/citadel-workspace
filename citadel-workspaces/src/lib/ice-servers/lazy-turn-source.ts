@@ -9,8 +9,10 @@
 import { warnLog } from '@/lib/debug-config';
 import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
 import type { TurnSource } from './peer-connect-turn';
+import type { RelayLookupRecorder } from './relay-lookups';
 
-export function lazyTurnSource(load: () => Promise<TurnSource>): TurnSource {
+/** `record` hears a lookup that could not even load, so the dialog can say so. */
+export function lazyTurnSource(load: () => Promise<TurnSource>, record: RelayLookupRecorder): TurnSource {
   let loading: Promise<TurnSource> | null = null;
   return async (cid: bigint): Promise<PeerTurnConfig | null> => {
     loading ??= load();
@@ -20,6 +22,7 @@ export function lazyTurnSource(load: () => Promise<TurnSource>): TurnSource {
     } catch (error: unknown) {
       loading = null;
       warnLog('IceServers', 'relay lookup did not load', error);
+      record(cid, { kind: 'unreachable', cause: 'error', reason: 'the relay lookup did not load', atMs: Date.now() });
       return null;
     }
     return source(cid);

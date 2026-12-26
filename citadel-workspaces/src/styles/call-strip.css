@@ -1,0 +1,80 @@
+/* The conversation header while it is a call (components/call/CallHeaderStrip): a brand-violet
+ * tint and a 2px accent rule along its bottom edge. The rule carries a very faint glow that
+ * breathes slowly so the header reads as live (owner, 2026-12-16): opacity only, on its own
+ * layer, so it composites without repainting the header.
+ *
+ * Motion tiers (lib/motion-tier.ts): Full breathes; Lite swaps the keyframe for a still one (never
+ * by zeroing variables, see index.css); reduced motion and Animations off stop it, and the glow
+ * rests at its base opacity. Imported by the strip, so it ships with the chat, not the landing page. */
+.call-live {
+  background: linear-gradient(90deg, hsl(var(--primary) / 0.11), hsl(var(--primary) / 0.03) 55%, hsl(var(--background)) 100%);
+}
+.call-live::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, hsl(var(--primary-accent) / 0.85), hsl(var(--primary-accent) / 0));
+}
+.call-live::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 7px;
+  pointer-events: none;
+  background: linear-gradient(90deg, hsl(var(--primary-accent) / 0.6), hsl(var(--primary-accent) / 0) 75%);
+  filter: blur(3px);
+  opacity: 0.3;
+  will-change: opacity;
+  animation: call-live-glow 3.2s ease-in-out infinite alternate;
+}
+@keyframes call-live-glow {
+  from { opacity: 0.22; }
+  to { opacity: 0.6; }
+}
+@keyframes call-live-still {
+  from { opacity: 0.3; }
+  to { opacity: 0.3; }
+}
+
+/* Reconnecting is amber and still: the call has not ended, but it is not live either. */
+.call-live.call-live-warn {
+  background: linear-gradient(90deg, hsl(var(--warning) / 0.14), hsl(var(--warning) / 0.03) 55%, hsl(var(--background)));
+}
+.call-live.call-live-warn::after {
+  background: linear-gradient(90deg, hsl(var(--warning-emphasis) / 0.8), transparent);
+}
+.call-live.call-live-warn::before {
+  animation: none;
+  opacity: 0;
+}
+
+/* The live dot's soft outward pulse beside "On call". */
+.call-live-dot {
+  animation: call-live-dot 2s ease-out infinite;
+}
+@keyframes call-live-dot {
+  from { transform: scale(1); opacity: 0.6; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+.lite-motion .call-live::before,
+.lite-motion .call-live-dot {
+  animation-name: call-live-still !important;
+}
+
+.reduce-motion .call-live::before,
+.reduce-motion .call-live-dot {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-live::before,
+  .call-live-dot {
+    animation: none !important;
+  }
+}

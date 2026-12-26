@@ -34,6 +34,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 files: self.files().ok(),
                 unsent: Unsent::Kept,
                 conversations: Some(self.conversations.clone()),
+                unreadable: Default::default(),
             }),
             Arc::new(BehindPort(manager.get_persistence_handler().clone())),
             Arc::new(super::page_values::PageValuesPort {
@@ -123,25 +124,46 @@ fn held(vault: &HeldVault) -> Result<&Vault, Refusal> {
         .ok_or_else(|| store_error("the agent's RE-VFS vault is not set up"))
 }
 
+/// The vault, merged rather than replaced: the importing agent keeps its own key current and adds
+/// the other's (`Vault::adopt`). So the import reports the digest of what was SENT, not of the ring
+/// it stored: the keys it added are its own change, stamped and sent back with its next export.
+/// Reporting the stored ring stamped it as the other agent's write, and it never went back: an
+/// account this agent then sealed again under its own key reached the other one unopenable. A
+/// merge only ever adds keys, so the two rings settle after one exchange each way.
+struct VaultPort(HeldVault);
+
 pub(super) fn vault_port(vault: HeldVault) -> Arc<dyn RecordPort> {
-    let saving = vault.clone();
-    Arc::new(SinglePort {
-        key: AccountRecordKey::RevfsVault,
-        load: move || -> BoxFuture<'static, _> {
-            let vault = vault.clone();
-            Box::pin(async move {
-                let stored = held(&vault)?.stored().await.map_err(store_error)?;
-                Ok(stored.map(|key: Zeroizing<Vec<u8>>| key.to_vec()))
-            })
-        },
-        save: move |bytes: Vec<u8>| -> BoxFuture<'static, _> {
-            let vault = saving.clone();
-            Box::pin(async move {
-                let bytes = Zeroizing::new(bytes);
-                held(&vault)?.adopt(&bytes).await.map_err(store_error)
-            })
-        },
-    })
+    Arc::new(VaultPort(vault))
+}
+
+#[async_trait]
+impl RecordPort for VaultPort {
+    fn owns(&self, key: AccountRecordKey) -> bool {
+        key == AccountRecordKey::RevfsVault
+    }
+
+    async fn stored(&self) -> Result<Stored, Refusal> {
+        let stored = held(&self.0)?.stored().await.map_err(store_error)?;
+        Ok(stored
+            .map(|ring: Zeroizing<Vec<u8>>| (AccountRecordKey::RevfsVault, ring.to_vec()))
+            .into_iter()
+            .collect())
+    }
+
+    /// An agent-wide record is replaced, never removed: an agent that held one keeps it.
+    async fn write(
+        &self,
+        _key: AccountRecordKey,
+        bytes: Option<Vec<u8>>,
+    ) -> Result<RecordDigest, Refusal> {
+        let vault = held(&self.0)?;
+        let Some(ring) = bytes.map(Zeroizing::new) else {
+            let kept = vault.stored().await.map_err(store_error)?;
+            return Ok(digest(kept.as_deref().map(Vec::as_slice)));
+        };
+        vault.adopt(&ring).await.map_err(store_error)?;
+        Ok(digest(Some(ring.as_slice())))
+    }
 }
 
 /// Each full session's resume credential, as a kept-session record. A record handed over signs
@@ -191,12 +213,24 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
         let AccountRecordKey::KeptSession { cid } = key else {
             return Err(store_error("not a kept-session record"));
         };
-        if let Some(bytes) = bytes.map(Zeroizing::new) {
-            if self.current(cid).is_none() {
+        match bytes.map(Zeroizing::new) {
+            Some(bytes) if self.current(cid).is_none() => {
                 let session = record::read(&bytes).map_err(store_error)?;
                 restore_handed_over(&self.0, session);
             }
+            Some(_signed_in) => {}
+            // Removed (the account, or the other agent's removal): no restart brings it back.
+            None => self.0.ended_sessions.end(cid),
         }
         Ok(digest(self.current(cid).as_deref().map(Vec::as_slice)))
     }
+
+    /// Held in memory alone: one gone that did not end in this process went with a restart.
+    fn absent_but_not_removed(&self, key: AccountRecordKey) -> bool {
+        matches!(key, AccountRecordKey::KeptSession { cid } if self.0.lost_with_a_restart(cid))
+    }
 }
+
+#[cfg(test)]
+#[path = "vault_ring_tests.rs"]
+mod vault_ring_tests;

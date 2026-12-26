@@ -23,8 +23,3 @@ export function securityChipOf(kind: IdentityMarkKind | null): SecurityChipState
   if (kind === null) return { tone: 'neutral', icon: 'lock', label: IDENTITY_COPY.encryptedOnly, name: IDENTITY_COPY.encryptedOnly };
   return { tone: TONE[kind], icon: kind === 'changed' ? 'warning' : 'lock', label: IDENTITY_COPY.chip[kind], name: IDENTITY_COPY.chipName[kind] };
 }
-
-/** What the screen reader hears while the peer types; the pill itself is decoration. */
-export function typingAnnouncement(peerName: string, typing: boolean): string {
-  return typing ? `${peerName} is typing` : '';
-}

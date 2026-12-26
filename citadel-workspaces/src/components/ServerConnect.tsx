@@ -1,4 +1,5 @@
 import { PasswordAccountField } from '@/components/ui/password-account-field';
+import { STEP_DIALOG_BODY, STEP_DIALOG_CARD, STEP_DIALOG_FORM, STEP_DIALOG_OVERLAY } from "@/components/ui/step-dialog-layout";
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { Button } from "@/components/ui/button";
@@ -83,9 +84,9 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
   const { ref: dialogRef, dialogProps } = useDialogOverlay({ label: 'Connect to a server', onDismiss: onCancel });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" ref={dialogRef} {...dialogProps}>
+    <div className={STEP_DIALOG_OVERLAY} ref={dialogRef} {...dialogProps}>
       <div className="w-full max-w-md">
-        <Card className="bg-background border-border shadow-2xl shadow-black/40">
+        <Card className={`${STEP_DIALOG_CARD} bg-background border-border shadow-2xl shadow-black/40`}>
           <CardHeader className="pb-4">
             {/* Mark only: the card is narrow and the wordmark has a 130px floor. */}
             <CitadelLogo variant="mark" height={34} className="mb-4" />
@@ -96,9 +97,9 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
             </p>
           </CardHeader>
 
-          <form onSubmit={handleConnect}>
+          <form onSubmit={handleConnect} className={STEP_DIALOG_FORM}>
             <PasswordAccountField account={serverAddress} />
-            <CardContent className="space-y-5 max-h-[calc(100dvh-16rem)] overflow-y-auto">
+            <CardContent className={`${STEP_DIALOG_BODY} space-y-5`}>
               {/* Workspace Address */}
               <div className="space-y-2">
                 <label htmlFor="serverAddress" className="text-xs font-semibold text-muted-foreground">
@@ -136,7 +137,6 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="bg-input border-border text-foreground pl-10 h-11 rounded-lg placeholder:text-muted-foreground focus:border-primary-accent focus:ring-1 focus:ring-ring/30 transition-all"
-                    placeholder="••••••••••••"
                     aria-describedby="server-password-hint"
                   />
                 </div>

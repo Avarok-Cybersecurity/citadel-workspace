@@ -90,7 +90,11 @@ mod documents;
 pub(crate) mod external_apps;
 /// Secure links: create, list, delete, regenerate, extend, resolve.
 mod secure_links;
+mod wake_notices;
+mod wake_notices_deliver;
 
+/// A posted link's preview card: what it opens, for a member who may view it; writes nothing.
+mod secure_links_preview;
 /// Opening a secure link: the grant check and the one-time burn.
 mod secure_links_resolve;
 

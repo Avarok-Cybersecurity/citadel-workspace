@@ -7,6 +7,7 @@ pub use crate::kernel::requests::file::transfer_root::BrowserTransferRoot;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::session_route::Clients;
 use crate::kernel::session_subscribers::SessionSubscribers;
+use crate::tenant_host::TenantHostSuffix;
 use citadel_internal_service_connector::connector::{
     InternalServiceConnector, WrappedSink, WrappedStream,
 };
@@ -60,9 +61,11 @@ pub mod kept_sessions;
 pub(crate) mod link_preview;
 pub(crate) mod media;
 pub mod multipath;
+pub mod operator;
 pub(crate) mod peer_path;
 pub(crate) mod peer_paths;
 pub(crate) mod peer_session_passwords;
+pub(crate) mod peer_sync;
 pub(crate) mod pending_group_invites;
 pub(crate) mod pending_requests;
 pub(crate) mod picked_files;
@@ -73,16 +76,20 @@ pub(crate) mod received_reads;
 mod received_record;
 pub(crate) mod reconnect;
 pub(crate) mod recovery_domain;
+pub(crate) mod relay_drain;
 pub(crate) mod reminders;
 pub(crate) mod resume;
 pub(crate) mod retry_notice;
 pub mod supervisor;
+pub(crate) mod topology;
+pub(crate) mod volunteer;
 
 use reconnect::policy::ReconnectPolicy;
 pub(crate) mod account_server;
 pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
+pub mod citadel_relays;
 pub(crate) mod files;
 mod hosted_records;
 pub mod mailbox_keys;
@@ -116,6 +123,8 @@ pub mod updates;
 pub mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates_handoff;
+pub mod web_transport;
+pub mod workspace_relays;
 pub(crate) use tick_updater::spawn_tick_updater;
 
 pub type RatchetType = StackedRatchet;
@@ -202,6 +211,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What every connection this service makes to a workspace server demands of the server's
     /// certificate. The binary states it (each build has one value); there is no default.
     pub(crate) server_certificate: CertVerification,
+    /// The domain hosted workspaces live one label under (tenant_host.rs), which a typed
+    /// address is classified by. The binary states it; there is no default.
+    pub(crate) tenant_hosts: TenantHostSuffix,
     /// Each session's server-operation frames, for its multipath server path
     /// (kernel/multipath/c2s_demux.rs).
     pub(crate) server_frames: Arc<multipath::ServerFrameRoutes>,
@@ -212,8 +224,21 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What reads a linked page for its preview (kernel/link_preview); `None` until the agent
     /// binary configures outbound requests (`with_app_net`), and always in a page.
     pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
+    /// The owner's operator reads (kernel/operator.rs), when the binary holds an operator key.
+    pub(crate) operator: Option<Arc<dyn operator::OperatorReads>>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
+    /// The workspace's own TURN servers, held per session in memory, when the binary supplied
+    /// their encoding (kernel/workspace_relays); `None` races Citadel's relays alone.
+    pub(crate) workspace_relays: Option<Arc<workspace_relays::WorkspaceRelayCache>>,
+    /// Citadel's relays as the agent asks for them itself (kernel/citadel_relays); `None` dials
+    /// with a window's relays alone.
+    pub(crate) citadel_relays: Option<Arc<citadel_relays::CitadelRelays>>,
+    /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
+    pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
+    /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
+    /// set `WebTransportUpgrade::Measure`; `None` asks nothing and dials nothing.
+    pub(crate) web_transport: Option<Arc<web_transport::WebTransportStandby>>,
     /// How apps' `citadel.session` servers are discovered, when the binary configured it
     /// (kernel/apps/session); `None` refuses every open as `not_configured`.
     pub(crate) app_sessions: Option<Arc<apps::AppSessionConfig>>,
@@ -230,6 +255,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) p2p_kex_pins: Arc<std::sync::OnceLock<Arc<p2p_kex::pins::PeerKeyPins>>>,
     /// Sessions kept across a restart, when the binary gave a shelf (kernel/kept_sessions).
     pub(crate) kept_sessions: Option<Arc<kept_sessions::KeptSessions>>,
+    /// Sessions that ended in this process, kept shelf or not (kernel/kept_sessions).
+    pub(crate) ended_sessions: kept_sessions::EndedSessions,
     /// What each account is on this device, set with the pins (kernel/p2p_kex/standing.rs).
     pub(crate) p2p_kex_standings:
         Arc<std::sync::OnceLock<Arc<p2p_kex::standings::DeviceStandings>>>,
@@ -289,17 +316,24 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             gathering: self.gathering.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
+            tenant_hosts: self.tenant_hosts.clone(),
             server_frames: self.server_frames.clone(),
             telemetry: self.telemetry.clone(),
             apps: self.apps.clone(),
             link_previews: self.link_previews.clone(),
+            operator: self.operator.clone(),
             identity: self.identity.clone(),
+            workspace_relays: self.workspace_relays.clone(),
+            citadel_relays: self.citadel_relays.clone(),
+            relay_ips: self.relay_ips.clone(),
+            web_transport: self.web_transport.clone(),
             app_sessions: self.app_sessions.clone(),
             messengers: self.messengers.clone(),
             revfs_vault: self.revfs_vault.clone(),
             revfs_dialing: self.revfs_dialing.clone(),
             p2p_kex_pins: self.p2p_kex_pins.clone(),
             kept_sessions: self.kept_sessions.clone(),
+            ended_sessions: self.ended_sessions.clone(),
             p2p_kex_standings: self.p2p_kex_standings.clone(),
             mailbox_keys: self.mailbox_keys.clone(),
             pairings: self.pairings.clone(),
@@ -314,13 +348,15 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// `reconnect_policy` is how a session its server dropped is brought back; the
     /// agent's is `SERVER_RECONNECT`. Required, so every caller states it; so is
     /// `browser_transfers`, where browser uploads are written, and `os_launcher`, how a
-    /// received file is opened.
+    /// received file is opened, and `tenant_hosts`, the domain whose one-label hosts are dialled
+    /// as hosted workspaces.
     pub fn new(
         io: T,
         reconnect_policy: ReconnectPolicy,
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> Self {
         let clients: Clients = Arc::new(RwLock::new(Default::default()));
         CitadelWorkspaceService {
@@ -358,19 +394,29 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             gathering: Arc::default(),
             os_launcher,
             server_certificate,
+            tenant_hosts,
             server_frames: Arc::new(multipath::ServerFrameRoutes::new(
                 multipath::SERVER_FRAMES_HELD,
             )),
             telemetry: None,
             apps: Default::default(),
             link_previews: None,
+            operator: None,
             identity: None,
+            workspace_relays: None,
+            citadel_relays: None,
+            relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
+                Arc::new(topology::relay_ips::SystemResolver),
+                topology::relay_ips::RELAY_IP_TIMING,
+            )),
+            web_transport: None,
             app_sessions: None,
             messengers: None,
             revfs_vault: Default::default(),
             revfs_dialing: Default::default(),
             p2p_kex_pins: Default::default(),
             kept_sessions: None,
+            ended_sessions: Default::default(),
             p2p_kex_standings: Default::default(),
             mailbox_keys: Default::default(),
             pairings: Default::default(),
@@ -425,6 +471,35 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
             .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Answer the owner's operator dashboard through `reads`, which holds the operator key
+    /// (kernel/operator.rs). A service that never calls this answers every `OperatorStats` with
+    /// `NotAvailable` and sends nothing.
+    pub fn with_operator(mut self, reads: Arc<dyn operator::OperatorReads>) -> Self {
+        self.operator = Some(reads);
+        self
+    }
+
+    /// Race the workspace's own TURN servers beside Citadel's, asking each session's server for
+    /// them in `codec`'s encoding (kernel/workspace_relays). A service that never calls this
+    /// races Citadel's relays alone.
+    pub fn with_workspace_relays(
+        mut self,
+        codec: Arc<dyn workspace_relays::WorkspaceRelayCodec>,
+    ) -> Self {
+        self.workspace_relays = Some(Arc::new(workspace_relays::WorkspaceRelayCache::new(codec)));
+        self
+    }
+
+    /// Ask each session's server for Citadel's relays in `codec`'s encoding and keep them fresh
+    /// (kernel/citadel_relays), so the agent's own dials carry a relay with no window involved.
+    pub fn with_citadel_relays(
+        mut self,
+        codec: Arc<dyn workspace_relays::WorkspaceRelayCodec>,
+    ) -> Self {
+        self.citadel_relays = Some(Arc::new(citadel_relays::CitadelRelays::new(codec)));
         self
     }
 
@@ -512,6 +587,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> std::io::Result<CitadelWorkspaceService<TcpIOInterface, R>> {
         let io = TcpIOInterface::new(bind_address).await?;
         Ok(CitadelWorkspaceService::new(
@@ -520,6 +596,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
             browser_transfers,
             os_launcher,
             server_certificate,
+            tenant_hosts,
         ))
     }
 
@@ -534,6 +611,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
         let ws_server_io = WebSocketInterface::new(bind_address, origins).await?;
         Ok(CitadelWorkspaceService::new(
@@ -542,6 +620,7 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
             browser_transfers,
             os_launcher,
             server_certificate,
+            tenant_hosts,
         ))
     }
 }
@@ -554,6 +633,7 @@ impl<R: Ratchet> CitadelWorkspaceService<InMemoryInterface, R> {
         browser_transfers: BrowserTransferRoot,
         os_launcher: Arc<dyn OsLauncher>,
         server_certificate: CertVerification,
+        tenant_hosts: TenantHostSuffix,
     ) -> (
         InternalServiceConnector<InMemoryInterface>,
         CitadelWorkspaceService<InMemoryInterface, R>,
@@ -576,6 +656,7 @@ impl<R: Ratchet> CitadelWorkspaceService<InMemoryInterface, R> {
             browser_transfers,
             os_launcher,
             server_certificate,
+            tenant_hosts,
         );
         (connector, kernel)
     }
@@ -666,6 +747,9 @@ pub struct Connection<R: Ratchet> {
     /// Connect whatever the sign-in method; `None` only if the account record could not be read,
     /// and then the session's exchanges go unsigned (kernel/p2p_kex).
     pub(crate) p2p_kex_signer: Option<citadel_sdk::prelude::AccountSigningKey>,
+    /// The id the session's server resumes it under, as the server named itself at connect;
+    /// `None` from one that named none. Held to the pinned key (identity/challenge.rs).
+    pub(crate) resumes_under: Option<citadel_sdk::prelude::ServerId>,
     pub(crate) link: reconnect::LinkState,
     /// Whether the protocol is healing the link; apart from `link` (kernel/reconnect/heal.rs says why).
     pub(crate) heal: reconnect::heal::Heal,
@@ -769,6 +853,7 @@ impl<R: Ratchet> Connection<R> {
             sign_in,
             revfs_key,
             p2p_kex_signer: None,
+            resumes_under: None,
             link: reconnect::LinkState::Up,
             heal: reconnect::heal::Heal::default(),
             handoff: reconnect::Handoff::default(),
@@ -820,31 +905,27 @@ impl<R: Ratchet> Connection<R> {
                 if remote.is_some() {
                     peer.remote = remote;
                 }
-                // A fresh UDP offer is adopted only between calls: a live call
-                // keeps the transport it is using, and an open mid-await keeps
-                // its `Opening` marker so its commit logic stays single-owner.
-                if peer.media.is_none() && !matches!(peer.udp, UdpState::Opening) {
-                    if let Some(rx) = udp_rx {
-                        // APPENDED, not assigned. A simultaneous connect makes
-                        // two peer connections and the SDK offers a UDP channel
-                        // once per connection, so the second offer used to
-                        // overwrite the first and drop it -- and when the
-                        // surviving connection was not the one whose offer was
-                        // kept, the receiver never fired and every call to that
-                        // peer failed with "no UDP channel within 5s".
-                        peer.udp.offer(rx);
+                // The offer is kept with the connection that made it, which is the one this
+                // peer is now reached by; offers of the connections it replaced are discarded
+                // (media/tagged_offer.rs). A live call keeps the channel it has and an open
+                // mid-await keeps its marker: the offer waits beside either.
+                if let Some(rx) = udp_rx {
+                    let discarded = peer.udp.offer(peer.instance, rx);
+                    if discarded > 0 {
+                        citadel_sdk::logging::info!(target: "citadel", "[Media] peer {peer_cid} is reached by connection {:?}: {discarded} UDP offer(s) of the connection(s) it replaced discarded", peer.instance);
                     }
                 }
             }
             std::collections::hash_map::Entry::Vacant(entry) => {
+                let instance = sink.connection_id();
                 entry.insert(PeerConnection {
                     device,
-                    instance: sink.connection_id(),
+                    instance,
                     sink: Arc::new(tokio::sync::Mutex::new(sink)),
                     remote,
                     handler_map: HashMap::new(),
                     subscribers: self.subscribers.clone(),
-                    udp: UdpState::from_optional_channel(udp_rx),
+                    udp: UdpState::from_optional_channel(instance, udp_rx),
                     media: None,
                     media_hold: None,
                     media_generation: 0,
@@ -854,28 +935,51 @@ impl<R: Ratchet> Connection<R> {
         }
     }
 
-    /// The SDK restored this peer's UDP channel after a path recovery. A live call moves to
-    /// it; otherwise it is offered to the peer's next open. `false` when an open is
-    /// mid-await on the transport, which keeps its own.
-    pub(crate) fn offer_restored_udp(&mut self, peer_cid: u64, channel: UdpChannel<R>) -> bool {
+    /// The SDK restored this peer's UDP channel after a path recovery, on connection `of`. A
+    /// live call moves to it; an open mid-await takes it into its race; otherwise it is offered
+    /// to the peer's next open. `false` when the peer is gone, is reached by another connection
+    /// than `of`, or an open already took one.
+    ///
+    /// The one caller of `MediaSession::rebind_transport`: a live call's channel changes here
+    /// and nowhere else (scripts/check-media-selects-by-id.mjs).
+    pub(crate) fn offer_restored_udp(
+        &mut self,
+        peer_cid: u64,
+        of: media::OfConnection,
+        channel: UdpChannel<R>,
+    ) -> bool {
         let session_cid = self.session_cid();
         let Some(peer) = self.peers.get_mut(&peer_cid) else {
             return false;
         };
-        if let Some(call) = peer.media.as_mut() {
+        // A route change stays inside one connection. A channel restored on a connection the
+        // peer is no longer reached by is that connection's last word, not this call's channel.
+        if !media::belongs(of, peer.instance) {
+            return false;
+        }
+        if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
-            peer.udp = UdpState::Lent { tx: tx.clone() };
+            let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {
+                UdpState::Lent { spare, .. } => spare,
+                _ => media::Offers::default(),
+            };
+            peer.udp = UdpState::Lent {
+                tx: tx.clone(),
+                spare,
+            };
             call.rebind_transport(tx, rx, session_cid, peer_cid);
             return true;
         }
-        if matches!(peer.udp, UdpState::Opening) {
-            return false;
-        }
+        // An open waiting for a channel takes this one into its race (`LateOffer`).
+        let channel = match &mut peer.udp {
+            UdpState::Opening { late, .. } => return late.deliver(channel).is_ok(),
+            _ => channel,
+        };
         let (tx, rx) = tokio::sync::oneshot::channel();
         if tx.send(channel).is_err() {
             return false;
         }
-        peer.udp.offer(rx);
+        peer.udp.offer(of, rx);
         true
     }
 

@@ -31,6 +31,7 @@ function settings(over: Partial<InPageAgentSettings> = {}): InPageAgentSettings 
         withoutDurableStore: 'refuse',
         stunServers: ['a:1', 'b:2', 'c:3'],
         serverCertificate: 'required',
+        tenantHostSuffix: '.staging.avarok.net',
         // Test values (PCND): any positive bound; nothing waits on them here.
         readyTimeoutMs: 30_000,
         leaseTtlMs: 15_000,
@@ -54,6 +55,7 @@ describe('createInPageAgent', () => {
             role: { kind: 'active', lease_ttl_ms: 15_000 },
             webrtc: 'none',
             direct_path: { probe_interval_ms: 2_000, probe_timeout_ms: 10_000, ack_timeout_ms: 10_000 },
+            tenant_host_suffix: '.staging.avarok.net',
         });
         assert.equal(agent.rtcPageHost, null);
         assert.equal(agent.durable, true);

@@ -10,6 +10,7 @@ import { CALL_DEPARTED, departureOf, endForDepartedTab, readCallDeparted, type C
 import { addDepartureStep } from '@/lib/multi-instance/departure-steps';
 import { holdRelease } from '@/lib/multi-instance/release-holds';
 import { WebSocketCallTransport } from '@/lib/call/websocket-call-transport';
+import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { CallManager } from '@/lib/call/call-manager';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 
@@ -40,7 +41,7 @@ export function useCallDeparture(
       // The release that follows waits for this goodbye (release-holds.ts).
       holdRelease(departed.cid, endForDepartedTab(payload, {
         isLeader: (): boolean => instanceManager.isLeader,
-        transportFor: (cid: bigint): WebSocketCallTransport => new WebSocketCallTransport({ selfCid: cid, senderConfig }),
+        transportFor: (cid: bigint): WebSocketCallTransport => new WebSocketCallTransport({ selfCid: cid, senderConfig, relayFor: callRelayFor }),
         reportFailure: (peerCid: bigint, error: unknown): void =>
           warnLog('Call', `could not end a closed tab's call with ${peerCid}:`, error instanceof Error ? error.message : String(error)),
       }));

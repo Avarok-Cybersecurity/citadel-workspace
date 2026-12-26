@@ -52,7 +52,9 @@ function frame(kind: number, flags: number = CALL_FLAG_KEYFRAME): WireFrame {
 }
 
 describe('PeerReceiver', () => {
-  const options: { videoCodec: string; onNeedKeyframe: Mock } = { videoCodec: 'vp09.00.31.08', onNeedKeyframe: vi.fn() };
+  const options: { videoCodec: string; onNeedKeyframe: Mock; onAudioDecoded: Mock; onAudioDecodeError: Mock } = {
+    videoCodec: 'vp09.00.31.08', onNeedKeyframe: vi.fn(), onAudioDecoded: vi.fn(), onAudioDecodeError: vi.fn(),
+  };
 
   it('creates no decoder until a frame actually arrives', () => {
     // A peer who never turns their camera on should not cost a decoder and a
@@ -124,6 +126,24 @@ describe('PeerReceiver', () => {
     receiver.handleGap(1, true);
 
     expect(onNeedKeyframe).toHaveBeenCalledWith(1);
+  });
+
+  it('decodes nothing after a video gap until the next keyframe', () => {
+    // A restarted sender (its media rebuilt on a new socket) is reported as a gap. Its deltas
+    // reference frames this decoder never had; decoding them paints a smeared picture.
+    const onNeedKeyframe: Mock = vi.fn();
+    const receiver: PeerReceiver = new PeerReceiver({ ...options, onNeedKeyframe });
+    receiver.accept(frame(CALL_KIND_VIDEO));
+    receiver.accept(frame(CALL_KIND_VIDEO, 0));
+    expect(decoderInstances[0].decode).toHaveBeenCalledTimes(2);
+
+    receiver.handleGap(1, true);
+    receiver.accept(frame(CALL_KIND_VIDEO, 0));
+    expect(decoderInstances[0].decode, 'a delta after the gap reached the decoder').toHaveBeenCalledTimes(2);
+    expect(onNeedKeyframe).toHaveBeenCalledWith(1);
+
+    receiver.accept(frame(CALL_KIND_VIDEO));
+    expect(decoderInstances[0].decode).toHaveBeenCalledTimes(3);
   });
 
   it('does not ask for a keyframe after an audio gap', () => {

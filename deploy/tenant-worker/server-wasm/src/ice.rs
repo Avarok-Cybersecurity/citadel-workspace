@@ -11,6 +11,7 @@ use citadel_workspace_server_kernel::kernel::ice_servers::{
     IceServerGrant, IceServerMember, IceServerSource, IceServersUnavailable,
 };
 use citadel_workspace_types::ice::IceServer;
+use citadel_workspace_types::web_transport_route::WebTransportRoute;
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
@@ -21,6 +22,10 @@ extern "C" {
 
     #[wasm_bindgen(method, catch)]
     fn mint(this: &IceHost, member_id: &str) -> Result<js_sys::Promise, JsValue>;
+
+    /// `null`, or the relay chosen for this member's WebTransport (control/wt-route.mjs).
+    #[wasm_bindgen(method, catch, js_name = wtRoute)]
+    fn wt_route(this: &IceHost, member_id: &str) -> Result<js_sys::Promise, JsValue>;
 }
 
 /// What the host's Promise resolves to.
@@ -85,5 +90,21 @@ impl IceServerSource for DurableObjectIce {
             }),
             HostAnswer::Unavailable { unavailable } => Err(IceServersUnavailable(unavailable)),
         }
+    }
+
+    /// The host's choice; a host that failed is logged and treated as having none, since the
+    /// member is already connected over the WebSocket and loses nothing.
+    async fn web_transport_route(&self, member: &IceServerMember) -> Option<WebTransportRoute> {
+        let answer = async {
+            let promise = HostPromise::from_call(self.0.wt_route(&member.user_id))?;
+            let value = promise.await.map_err(|e| format!("{e:?}"))?;
+            parse::<Option<WebTransportRoute>>(&value)
+        };
+        answer.await.unwrap_or_else(|detail: String| {
+            web_sys::console::error_1(
+                &format!("[tenant] WebTransport route host failed: {detail}").into(),
+            );
+            None
+        })
     }
 }

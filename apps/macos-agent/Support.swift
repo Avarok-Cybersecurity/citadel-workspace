@@ -9,10 +9,14 @@ struct AgentSettings {
     let dataDirectory: URL
     /// Exactly three `host:port` STUN servers, as the agent's --stun-servers takes them.
     let stunServers: String
+    /// `.work.avarok.net`: hosted workspaces are one label under it (--tenant-host-suffix).
+    let tenantHostSuffix: String
     /// How long the portable identity stays unlocked, whole seconds, as --identity-unlock-idle-secs takes it.
     let identityUnlockIdleSecs: String
     /// When a direct P2P route is trusted and when it falls back to the relay, as --direct-path takes it.
     let directPath: String
+    /// Whether the WebTransport path a server offers is measured, as --webtransport takes it.
+    let webTransport: String
 
     init(bundle: Bundle) throws {
         func string(_ key: String) throws -> String {
@@ -37,12 +41,20 @@ struct AgentSettings {
         dataDirectory = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(try string("CitadelAgentDataDirectoryName"), isDirectory: true)
         stunServers = try string("CitadelAgentStunServers")
+        // The origin's host, dot-prefixed: scripts/lib/agent-settings.py refuses a plist where the
+        // two disagree, and this refuses it too rather than start an agent for the wrong domain.
+        let suffix = try string("CitadelTenantHostSuffix")
+        guard suffix == "." + (url.host ?? "") else {
+            throw SettingsError.invalid("CitadelTenantHostSuffix", suffix)
+        }
+        tenantHostSuffix = suffix
         let idle = try string("CitadelAgentIdentityUnlockIdleSecs")
         guard let secs = UInt32(idle), secs > 0 else {
             throw SettingsError.invalid("CitadelAgentIdentityUnlockIdleSecs", idle)
         }
         identityUnlockIdleSecs = idle
         directPath = try string("CitadelAgentDirectPath")
+        webTransport = try string("CitadelAgentWebTransport")
     }
 
     /// The same flags the README gives a terminal user, spelled out rather than left to defaults.
@@ -51,9 +63,11 @@ struct AgentSettings {
          "--backend", "filesystem",
          "--data-dir", dataDirectory.path,
          "--allowed-origins", workspaceURL.absoluteString,
+         "--tenant-host-suffix", tenantHostSuffix,
          "--stun-servers", stunServers,
          "--identity-unlock-idle-secs", identityUnlockIdleSecs,
-         "--direct-path", directPath]
+         "--direct-path", directPath,
+         "--webtransport", webTransport]
     }
 }
 

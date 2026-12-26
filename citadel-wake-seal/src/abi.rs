@@ -1,7 +1,7 @@
 //! The module's raw exports. No imports: the host passes bytes in through `wake_alloc`ed buffers
 //! and reads results back from them. Every function returns the bytes written (>= 0) or a
 //! negative code: -1 a bad public key, -2 a bad secret key, -3 not sealed, -4 rejected,
-//! -5 an output buffer too small.
+//! -5 an output buffer too small. The notice check's codes are notice_abi.rs's.
 //!
 //! Hosts: citadel-workspaces/public/wake-seal/wake-seal.js (one loader for the service worker,
 //! the page's tests and the tenant object).
@@ -20,7 +20,7 @@ const TOO_SMALL: i32 = -5;
 
 /// # Safety
 /// The host reads and writes only within the buffers it was given, by their lengths.
-unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+pub(crate) unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     if len == 0 {
         &[]
     } else {
@@ -28,7 +28,7 @@ unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     }
 }
 
-unsafe fn write(out: *mut u8, cap: usize, value: &[u8]) -> i32 {
+pub(crate) unsafe fn write(out: *mut u8, cap: usize, value: &[u8]) -> i32 {
     if value.len() > cap {
         return TOO_SMALL;
     }

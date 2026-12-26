@@ -12,7 +12,7 @@ import { isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-
 import { instanceChannel } from '../multi-instance/instance-channel';
 import { KEPT_SESSION_RETRY } from '../sessions/expected-session';
 import { agentLossNotice, installAgentRestartNotice } from '../reconnect/agent-restart';
-import { restartPhase } from '../agent-update/restart-controller';
+import { agentRestartUnderway } from '../agent-update/restart-phase';
 import { installAgentSeenRecord } from '../connection-states/agent-seen-device';
 import { PAGE_WINDOW_TIMER } from '../page-timer';
 import { TIMEOUT } from '../timeout-constants';
@@ -20,14 +20,17 @@ import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
 import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
 import { agentMode } from '../mobile-onboarding/agent-mode';
+import { keptSessionsComingBack } from '../mobile-onboarding/hand-kept-sessions-back';
 import { keptHistory, type KeptHistory } from '../agent-conversations/kept-history';
 import { installKeptHistoryRelay } from '../multi-instance/kept-history-relay';
 import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
+import type { InstanceInfo } from '../multi-instance/instance-manager-types';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
 import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
 import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
 import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
+import { agentPresence } from '../mobile-onboarding/agent-presence-store';
 
 // Singleton instance - preserves original API
 export const websocketService: WebSocketServiceCore = new WebSocketServiceCore();
@@ -39,7 +42,9 @@ leaderOutboundHandler.setWebSocketSendFunction((message: Record<string, unknown>
 // The leader's mode is the transport it has ready; followers hear it from the relay below.
 transportReadiness.subscribe((): void => {
   const now: TransportReadiness = transportReadiness.get();
-  if (now.kind === 'ready') agentMode.set(now.mode);
+  if (now.kind !== 'ready') return;
+  agentMode.set(now.mode);
+  agentPresence.observe({ kind: 'ready', mode: now.mode });
 });
 
 // The leader carries every tab's sessions on its one connection; see follower-session-claims.ts.
@@ -53,7 +58,7 @@ installFollowerSessionClaims({
   isGoneFromTheAgent,
   reportFailure: (cid: bigint, error: unknown): void => { errorLog('FollowerSessionClaims', `claiming ${cid} for another tab failed`, error); },
   noteGone: (cid: bigint): void => { debugLog('FollowerSessionClaims', `the agent holds no session ${cid}; nothing to claim`); },
-  comesBack: (): boolean => agentMode.get() === 'worker',
+  comesBack: (): boolean => agentMode.get() === 'worker' || keptSessionsComingBack(),
   comeBackRetry: KEPT_SESSION_RETRY,
   wait: (ms: number): Promise<void> => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
   requestReports: (): void => instanceChannel.requestCidReport(),
@@ -80,7 +85,7 @@ installAgentRestartNotice({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   after: PAGE_WINDOW_TIMER,
   show: agentLossNotice.set,
-  updating: (): boolean => restartPhase.get().kind === 'restarting',
+  updating: agentRestartUnderway,
 });
 
 // This device has reached an installed agent: install help is not what it needs; see agent-seen.ts.
@@ -94,6 +99,8 @@ installMediaFrameRelay({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   isLeader: (): boolean => instanceManager.isLeader,
   sink: () => websocketService.getClient(),
+  sessionOf: (instanceId: string): bigint | null | undefined =>
+    instanceManager.getAllInstances().find((tab: InstanceInfo): boolean => tab.instanceId === instanceId)?.cid,
 });
 
 // What the leader's agent says about its notifier reaches every tab; see notices-heard-relay.ts.

@@ -128,6 +128,7 @@ pub async fn spawn_agent() -> Result<SocketAddr, Box<dyn Error>> {
         crate::test_transfers(),
         crate::test_launcher(),
         crate::TEST_SERVER_CERTIFICATE,
+        crate::test_tenant_hosts(),
     )
     .await?;
     let node = test_stun_servers()

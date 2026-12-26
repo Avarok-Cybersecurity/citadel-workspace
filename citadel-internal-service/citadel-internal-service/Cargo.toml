@@ -19,8 +19,9 @@ js = ["uuid/js"]
 native-dialogs = ["rfd", "dep:wayland-backend"]
 # Enable parking_lot deadlock detection for debugging lock contention
 deadlock-detection = []
-# The hooks a test holds the agent at (kernel/test_seams.rs). Only the test crate turns it on.
-test-seams = []
+# The hooks a test holds the agent at (kernel/test_seams.rs, and its ILM's). Only the test crate
+# turns it on.
+test-seams = ["intersession-layer-messaging/test-seams"]
 
 [dependencies]
 # The supervisor's NetworkWatch (kernel/supervisor/adapters/network.rs): route sockets on
@@ -98,6 +99,9 @@ citadel-app-sdk-types = { path = "../citadel-app-sdk-types" }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 tracing-log = { version = "0.2", default-features = false, features = ["std"] }
 regex = "1"
+# A link preview's picture (kernel/link_preview), and the WebTransport route's pinned certificate
+# hashes (kernel/web_transport/carrier.rs), which the in-page agent reads too.
+base64 = "0.22"
 
 # Native: real sockets, a multi-threaded SDK runtime and the OS route socket.
 # The wasm32 build is the in-page agent (docs/IN-PAGE-AGENT.md): the SDK runs
@@ -110,10 +114,13 @@ regex = "1"
 if-watch = { version = "3.2.2", features = ["tokio"] }
 citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded"] }
 tokio = { workspace = true, features = ["net", "rt", "macros", "time", "fs", "process", "io-util", "signal"] }
-# The agent's updater (src/updater): the GitHub release check and downloads, over rustls with
-# the ring provider already in the tree and Mozilla's roots (no platform store to differ by host).
+# "Test connection" for a workspace's own TURN server (kernel/workspace_relays/probe.rs): one
+# TURN Allocate per URL, which the SDK's prelude does not export. Native only, as TURN sockets are.
+citadel_wire = { workspace = true }
+# The agent's updater (src/updater): the GitHub release check and downloads, over
+# the client TLS src/https_client.rs builds (Mozilla's roots: no platform store to differ by host).
 # Native only: an in-page agent is updated by the web deploy that serves it.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
 # GitHub artifact attestations (Sigstore bundles), verified against the embedded production trust
 # root: no TUF fetch, so no network beyond GitHub's.
 sigstore-verify = { version = "0.14", default-features = false }
@@ -123,7 +130,9 @@ semver = "1"
 # A link preview's picture (kernel/link_preview/picture.rs): decoded under limits and encoded
 # afresh, which drops its metadata. Pure Rust; only the four formats the web shows pictures in.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
-base64 = "0.22"
+# Measuring the WebTransport edge the workspace server chose (kernel/web_transport/probe_native.rs):
+# the SDK's own copy and TLS provider, so nothing new is compiled.
+wtransport = { package = "citadel-wtransport", version = "0.7.2", default-features = false, features = ["aws-lc-rs"] }
 # The ML-DSA-65 signature every update must carry beside its attestation (updater/release_key.rs).
 citadel-release-signature = { workspace = true }
 # Probing whether the install location is writable, and atomic temporary files beside it.
@@ -174,7 +183,9 @@ tracing-log = { version = "0.2", features = ["log-tracer", "std"] }
 citadel_sdk = { workspace = true, features=["std", "filesystem", "multi-threaded", "localhost-testing"] }
 citadel-internal-service-test-common = { workspace = true, features = ["test-seams"] }
 # The test server's per-run WebTransport certificate (tests/c2s_route_support).
-rcgen = "0.14"
+rcgen = { version = "0.14", default-features = false, features = ["pem", "crypto", "aws_lc_rs"] }
+# A real WebTransport echo edge for the standby path's measurement (web_transport/probe_native_tests.rs).
+wtransport = { package = "citadel-wtransport", version = "0.7.2", default-features = false, features = ["aws-lc-rs", "self-signed"] }
 # A Flat group's application ciphertext, measured against the topic cap (requests/group/app_topic.rs).
 citadel_treekem = { workspace = true }
 # The SDK's Argon2id floor, which the identity seal's parameters must meet (kernel/identity/seal.rs).

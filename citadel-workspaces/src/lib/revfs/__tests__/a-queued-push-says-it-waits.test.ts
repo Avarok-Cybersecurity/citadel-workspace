@@ -56,7 +56,8 @@ describe('a push queued behind an earlier one of its session', () => {
     expect(await first.pending).toMatchObject({ success: true });
     expect(await settled(second.pending)).toBe(false);
 
-    tick(second.requestId(), { TransferTick: [1, 2, 1.0] });
+    // A tick names the group just finished, counted from 0: the first of two is half.
+    tick(second.requestId(), { TransferTick: [0, 2, 1.0] });
     expect(heard.phases).toEqual([{ kind: 'waiting-for-earlier' }, { kind: 'progress', percentage: 50 }]);
     tick(second.requestId(), 'TransferComplete');
     expect(await second.pending).toMatchObject({ success: true });

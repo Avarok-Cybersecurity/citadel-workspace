@@ -61,7 +61,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     };
     let remote = this.remote();
 
-    let address = match crate::kernel::server_address::classify(&server_addr) {
+    let address = match crate::kernel::server_address::classify(&server_addr, &this.tenant_hosts) {
         Err(err) => return refuse(format!("invalid server address {server_addr}: {err}")),
         Ok(address) => address,
     };
@@ -82,7 +82,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         Ok(label) => label,
     };
 
-    let held = match crate::kernel::account_server::check(remote, &username, &server_host).await {
+    let held = match crate::kernel::account_server::check(remote, &username, &server_host, &this.tenant_hosts).await {
         Ok(()) => true,
         Err(Refusal::NoSuchAccount) => false,
         Err(Refusal::OnAnotherServer(held)) => {

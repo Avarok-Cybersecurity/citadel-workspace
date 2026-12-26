@@ -15,6 +15,7 @@ import { DurableObject } from "cloudflare:workers";
 import { dispatch, ioFor, tenantFor } from "./control/dispatch.mjs";
 import { config, isWebSocketUpgrade, json, required, socketOriginRefused, turnConfig, upgradeRequired } from "./control/http.mjs";
 import { IceMinter } from "./control/ice.mjs";
+import { clientAddress, WtEdgeHealthStore, WtRoutes } from "./control/wt/index.mjs";
 import { TurnHealthStore } from "./control/turn/health.mjs";
 import { Provisioning } from "./control/provisioning.mjs";
 import { Meter, periodAt, relayBytes } from "./control/meter.mjs";
@@ -33,6 +34,7 @@ import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
 import { OAUTH_RATE_LIMIT, OAUTH_RATE_WINDOW_MS, OAuthRateLimit } from "./control/tenant-oauth.mjs";
 import { objectPush } from "./control/push/config.mjs";
 import { mailboxWake } from "./control/push/mailbox-wake.mjs";
+import { ClaimCode } from "./control/claim-code-object.mjs";
 import { PairingDropBox, TENANT_BOX } from "./control/pairing-dropbox.mjs";
 
 export { PairingShard } from "./control/pairing-shard.mjs";
@@ -73,11 +75,14 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
       this.#roll(now);
       return { tenantId: this.provisioning.tenantId(), limits: enforcedEntitlements(this.provisioning.summary().entitlements), bytesIn: relayBytes(this.meter.snapshot(now)) };
     });
+    // The relay WebTransport edge a member's agent measures (control/wt/routes.mjs): same health, plus each edge's heartbeat.
+    this.wt = new WtRoutes(config(env), { nowMs: Date.now, turnReadings: () => health.readings(), edgeReadings: () => new WtEdgeHealthStore(env.CONTROL_DB).readings() }, () => ({ tenantId: this.provisioning.tenantId(), slug: this.signIn.tenant }));
     // The purge alarm, support reads and the grant mirror (control/tenant-telemetry.mjs).
     this.telemetry = new TenantTelemetry(ctx.storage, {
       server: () => this.#running(), tenantId: () => this.provisioning.tenantId(), grants: new SupportStore(env.CONTROL_DB),
       nowMs: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     });
+    this.claimCode = new ClaimCode(this.provisioning, { ready: () => this.telemetry.ready(), nowMs: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
     // The secure-links purge (control/tenant-links.mjs) and the pairing drop box's expiry, on the same alarm.
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
     // Wake notices for devices whose app is closed (control/push); delivery backoff on the same alarm.
@@ -201,7 +206,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.server = startNode(this.wasm, this.env, {
       config: this.provisioning.kernelConfig(),
       storage: this.storage(),
-      ice: { mint: (memberId) => this.ice.mint(memberId) },
+      ice: { mint: (memberId) => this.ice.mint(memberId), wtRoute: (memberId) => this.wt.route(memberId) },
       signIn: this.signIn,
       grants: this.telemetry.grantHost(),
       plan: () => enforcedEntitlements(this.provisioning.summary().entitlements),
@@ -212,6 +217,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
       },
       identity: this.identity.host(),
       billingPortal: () => this.billingPortal(),
+      upgradeCheckout: (plan) => this.upgradeCheckout(plan),
       push: this.push.host(),
       mailbox: this.mailbox,
     });
@@ -221,8 +227,11 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
   async fetch(request) {
     // Stats are an RPC the Worker gates (dispatch.mjs); a request is served only as a socket.
     if (!isWebSocketUpgrade(request)) return upgradeRequired();
-    const foreign = socketOriginRefused(request, config(this.env));
+    const cfg = config(this.env);
+    const foreign = socketOriginRefused(request, cfg);
     if (foreign) return foreign;
+    const address = clientAddress(request, cfg.edgeSecrets);
+    if (address.refusal) return address.refusal;
     if (this.exit !== null) return new Response(`workspace server exited: ${this.exit}`, { status: 503 });
     if (!this.provisioning.ready()) return new Response("this workspace has not been provisioned", { status: 503 });
     this.signIn.serving(tenantFor(new URL(request.url), config(this.env)));
@@ -236,7 +245,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
     this.accepted += 1;
     const client = acceptSocket({
       node: this.server, signIn: this.signIn, meter: this.meter, id: this.accepted, maxFrameBytes: limits.max_frame_bytes,
-      ip: request.headers.get("cf-connecting-ip"), now: Date.now, onIdle: () => this.#flush(Date.now()),
+      ip: address.ip, now: Date.now, onIdle: () => this.#flush(Date.now()),
     });
     await this.#arm(false);
     return new Response(null, { status: 101, webSocket: client });

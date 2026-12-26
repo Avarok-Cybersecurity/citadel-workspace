@@ -1,0 +1,31 @@
+[package]
+name = "cdoc-odt"
+description = "OpenDocument Text (.odt, .ott) reader and writer for the Citadel Docs model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+cdoc-model = { workspace = true }
+cdoc-pkg = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+cdoc-model = { workspace = true, features = ["test-support"] }
+cdoc-pkg = { workspace = true, features = ["test-support"] }
+cdoc-docx = { workspace = true }
+proptest = { workspace = true }
+serde_json = { workspace = true }
+zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
+
+[[bench]]
+name = "odt"
+harness = false
+
+[lints]
+workspace = true

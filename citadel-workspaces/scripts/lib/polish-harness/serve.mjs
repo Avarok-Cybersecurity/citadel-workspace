@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stubWasmClient } from '../stub-wasm-client.mjs';
 import { boundPort } from '../free-port.mjs';
+import { harnessPageMeta } from '../harness-page-meta.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const APP_ROOT = resolve(HERE, '..', '..', '..');
@@ -40,7 +41,7 @@ export async function serveHarness() {
     worker: app.config.worker,
     // The app's build constants (__BUILD_SEQ__, vite.config.ts), which shipped modules read when they load.
     define: { ...app.config.define, __POLISH_MATERIAL__: JSON.stringify(process.env.POLISH_MATERIAL ?? '') },
-    plugins: [react(), stubWasmClient()],
+    plugins: [react(), stubWasmClient(), harnessPageMeta(app.config)],
     css: { postcss: APP_ROOT },
     resolve: {
       alias: {
@@ -54,6 +55,10 @@ export async function serveHarness() {
   // The default look's typefaces (lib/theme/material/look-fonts.ts), so text is measured in them. Only these:
   // the rest of public/ stays unserved here, as it always was, so no scenario reaches an asset it did not before.
   cpSync(resolve(APP_ROOT, 'public', 'fonts', 'celestial'), join(outDir, 'fonts', 'celestial'), { recursive: true });
+  // And the new-features pictures, which the slideshow's skeleton and still-frame checks load for real.
+  cpSync(resolve(APP_ROOT, 'public', 'new-features'), join(outDir, 'new-features'), { recursive: true });
+  // The notification display core, which the designer loads from where the service worker imports it.
+  cpSync(resolve(APP_ROOT, 'public', 'wake-seal', 'wake-display.js'), join(outDir, 'wake-seal', 'wake-display.js'));
   const server = await preview({ root: HERE, configFile: false, logLevel: 'error', build: { outDir }, preview: { port: 0, strictPort: true, host: '127.0.0.1' } });
   return {
     origin: `http://127.0.0.1:${boundPort(server)}`,

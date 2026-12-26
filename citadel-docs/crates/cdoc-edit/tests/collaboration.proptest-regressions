@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc cba514c5cafcfcb713a8ae625ec91b5600589c2cdabeb66741cb3c0b3c13c6fd # shrinks to ops = [(false, Cmd(0, 0, 0), false)]
+cc 52f9b4fe1d25704f9222bae65decc14366e2cd1f052dbec253c8ba1dfb20f550 # shrinks to ops = [(false, Cmd(31, 0, 0), false), (true, Cmd(0, 0, 0), false), (false, Select(0, 0), false), (true, Cmd(31, 0, 0), false), (false, Cmd(0, 0, 0), false)]
+cc e214dc8f6baf4febfccbec5de0f1a79ff68377b733d50dcddd2d6bab0587f295 # shrinks to ops = [(false, Cmd(10, 0, 0), false), (false, Cmd(13, 0, 0), true), (true, Cmd(8, 0, 0), false), (false, Undo, true), (false, Cmd(20, 0, 0), false)]
+cc 3bf81c3b5575300298f60047ba5b54cdad6702091f85772fe7214b1afc14f616 # shrinks to ops = [(false, Cmd(2, 0, 0), false), (false, Cmd(27, 0, 0), false), (false, Cmd(10, 0, 0), true), (true, Select(7394, 60066), false), (true, Cmd(5, 0, 0), false), (false, Cmd(0, 0, 0), false), (true, Select(22237, 43367), false), (true, Cmd(0, 0, 0), false), (false, Redo, true), (false, Select(44303, 62580), false), (false, Cmd(3, 0, 0), false), (false, Select(45, 30386), false), (true, Cmd(21, 0, 0), false), (false, Cmd(0, 0, 0), false)]
+cc ad8e34260b6eeed35b7ebb819ca9a5d29ad677064e1f8a6603b2d3fd237de052 # shrinks to ops = [(true, Select(3815, 1295), false), (true, Cmd(27, 0, 0), false), (true, Select(14707, 55), false), (false, Select(4920, 0), false), (false, Cmd(28, 0, 0), true), (true, Cmd(27, 0, 0), false), (false, Undo, false), (true, Undo, false)]
+cc 2d86903f9c66ae17c7229cf4cff79a43205ff1394c4bc534d295b8dd04eff4af # shrinks to ops = [(false, Select(50748, 51217), false), (false, Cmd(2, 0, 0), false), (true, Select(64691, 367), false), (false, Select(541, 1140), false), (false, Cmd(0, 0, 0), false), (false, Undo, false), (true, Cmd(0, 0, 0), true), (true, Undo, false)]
+cc 65f8e95125e003fab2a49433221c30b6a5bf82d9304f85b10d4eef3311bfdf3f # shrinks to ops = [(false, Cmd(11, 0, 0), false), (false, Cmd(13, 0, 0), true), (false, Cmd(13, 0, 0), false), (true, Cmd(31, 0, 0), false), (false, Select(19556, 27957), false), (false, Cmd(1, 0, 1), true), (false, Cmd(28, 25055, 12678), true), (false, Cmd(32, 55503, 51448), false), (false, Undo, false), (true, Undo, true)]
+cc dfb1fb57cc33df471d4d13d5628ae6ba500366798d1b48bd382bce83b417548b # shrinks to ops = [(true, Select(0, 0), true), (true, Cmd(41, 0, 0), false), (false, Cmd(41, 0, 0), false), (true, Undo, false), (false, Undo, false)]

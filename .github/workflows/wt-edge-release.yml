@@ -1,0 +1,109 @@
+# The WebTransport edge's binary, built here and never on a relay (deploy/turn installs it).
+#
+# Every push and pull request that touches deploy/wt-edge builds the release binary and keeps it as
+# an artifact, so a change is proven to build exactly as it would ship. Publishing is a separate,
+# deliberate step: dispatched from master, it makes the release `wt-edge-v<crate version>` with the
+# binary, its SHA-256 and a build-provenance attestation. deploy/turn pins the SHA-256 of the
+# release it installs; `gh attestation verify` there proves the bytes came from this workflow.
+#
+#   gh workflow run wt-edge-release.yml --ref master -f publish=true
+name: WebTransport edge release
+
+on:
+  push:
+    paths:
+      - 'deploy/wt-edge/**'
+      - '.github/workflows/wt-edge-release.yml'
+  pull_request:
+    paths:
+      - 'deploy/wt-edge/**'
+      - '.github/workflows/wt-edge-release.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the release wt-edge-v<version> (true), or build only (false).'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wt-edge-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        working-directory: deploy/wt-edge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-toolchain
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "citadel-wt-edge") | .version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::no crate version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Built on ubuntu-24.04 for the relays' Ubuntu: glibc and libgcc are its only links
+      # (rustls and the WebPKI roots are compiled in), which the check below holds.
+      - name: Build
+        run: cargo build --release --locked --bin citadel-wt-edge
+      - name: Package
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/dist"
+          mkdir -p "$out"
+          cp target/release/citadel-wt-edge "$out/citadel-wt-edge-x86_64-linux"
+          links="$(ldd "$out/citadel-wt-edge-x86_64-linux" | awk '{print $1}' | sed 's/\..*//' | sort -u | tr '\n' ' ')"
+          echo "links: $links"
+          for lib in $links; do
+            case "$lib" in linux-vdso|libc|libm|libgcc_s|/lib64/ld-linux-x86-64) ;; *) echo "::error::unexpected dynamic link $lib"; exit 1 ;; esac
+          done
+          (cd "$out" && sha256sum citadel-wt-edge-x86_64-linux > citadel-wt-edge-x86_64-linux.sha256)
+          cat "$out/citadel-wt-edge-x86_64-linux.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citadel-wt-edge-x86_64-linux
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: citadel-wt-edge-x86_64-linux
+          path: dist
+      - name: Check the checksum
+        working-directory: dist
+        run: sha256sum --check citadel-wt-edge-x86_64-linux.sha256
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/citadel-wt-edge-x86_64-linux
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: wt-edge-v${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::$TAG exists. A release is never replaced: bump deploy/wt-edge/Cargo.toml's version."
+            exit 1
+          fi
+          gh release create "$TAG" dist/citadel-wt-edge-x86_64-linux dist/citadel-wt-edge-x86_64-linux.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "WebTransport edge $TAG" --latest=false \
+            --notes "The relays' WebTransport edge (deploy/wt-edge), built by wt-edge-release.yml from $GITHUB_SHA. deploy/turn installs it by its SHA-256: $(cut -d' ' -f1 dist/citadel-wt-edge-x86_64-linux.sha256)."

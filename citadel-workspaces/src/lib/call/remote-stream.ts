@@ -9,6 +9,7 @@
 
 import { createWorkletAudioSink } from './worklet-audio/worklet-sink';
 import { trackGenerator } from './track-transforms';
+import { createLocalStamps, restamped, type LocalStamps } from './local-audio-clock';
 import { debugLog } from '@/lib/debug-config';
 import type { TrackGeneratorCtor } from '@/lib/call/track-transforms';
 
@@ -97,10 +98,14 @@ export interface RemoteAudioSink {
   close: () => void;
 }
 
-/** An audio sink: a track generator where the browser has one, an audio worklet elsewhere. */
-export function createRemoteAudioSink(): RemoteAudioSink {
+/**
+ * An audio sink: a track generator where the browser has one, an audio worklet elsewhere.
+ * `nowMicros` is the listener's clock, which every block is stamped on (local-audio-clock.ts).
+ */
+export function createRemoteAudioSink(nowMicros: () => number): RemoteAudioSink {
   const Generator: TrackGeneratorCtor | null = trackGenerator();
   if (!Generator) return createWorkletAudioSink();
+  const stamps: LocalStamps = createLocalStamps(nowMicros);
 
   const track: MediaStreamTrack & { writable: WritableStream<VideoFrame | AudioData>; } = new Generator({ kind: 'audio' });
   const writer: ReturnType<typeof track.writable.getWriter> = track.writable.getWriter();
@@ -109,7 +114,8 @@ export function createRemoteAudioSink(): RemoteAudioSink {
   return {
     stream,
     write(data: AudioData): void {
-      void writer.write(data).catch(() => data.close());
+      const local: AudioData = restamped(data, stamps.next(data.numberOfFrames, data.sampleRate));
+      void writer.write(local).catch(() => local.close());
     },
     close(): void {
       void writer.close().catch(() => undefined);

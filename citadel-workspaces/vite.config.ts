@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 import react from "@vitejs/plugin-react-swc";
 import { VitePWA } from 'vite-plugin-pwa';
 import path from "path";
-import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path"; import { withDevWorkspaceSocket } from "./src/lib/csp/dev-workspace-socket";
+import { stripWsPrefix } from "./src/lib/websocket-service/proxy-path"; import { withDevWorkspaceSocket } from "./src/lib/csp/dev-workspace-socket"; import { withWtEdges } from "./src/lib/csp/wt-edges";
 import { IN_PAGE_AGENT_WASM_CACHE, IN_PAGE_AGENT_WASM_PATH } from "./src/lib/mobile-onboarding/agent-wasm-cache";
 import { manifestForBuild, checkedMinSeq, crateVersion, recordedUxScore } from "./src/lib/pwa/version-manifest";
 import { MIN_BUILD_SEQ } from "./src/lib/pwa/min-build-seq";
@@ -13,6 +13,7 @@ import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
+import { devPageMetaPlugin, type PageMetaValues } from "./src/build/dev-page-meta";
 import { defaultThemeColor, firstPaintHtml } from "./src/build/first-paint-html";
 import { packageAlias, type PackageExports } from "./src/build/package-alias";
 import { installedPackageDir } from "./src/build/installed-package-dir";
@@ -121,9 +122,20 @@ const BUILD_SEQ: number = Math.floor(Date.now() / 1000);
  * Read at build time only; the production Docker build copies it in (docker/ui/Dockerfile).
  */
 /** The icons only the Calendar draws: their own chunk, loaded with it (src/build/lazy-icons.ts). */
+const LUCIDE_BARREL: string = readFileSync(path.join(createRequire(path.resolve(__dirname, 'package.json')).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8');
 const CALENDAR_ICON_FILES: readonly string[] = lucideIconFiles(
   readFileSync(path.resolve(__dirname, 'src/components/calendar/calendar-icons.ts'), 'utf8'),
-  readFileSync(path.join(createRequire(path.resolve(__dirname, 'package.json')).resolve('lucide-react/package.json'), '..', 'dist', 'esm', 'lucide-react.js'), 'utf8'),
+  LUCIDE_BARREL,
+);
+/** The icons only the network path dialog and the Network settings section draw (same mechanism). */
+const NETWORK_PATH_ICON_FILES: readonly string[] = lucideIconFiles(
+  readFileSync(path.resolve(__dirname, 'src/components/network-path/network-path-icons.ts'), 'utf8'),
+  LUCIDE_BARREL,
+);
+/** The icons only the slideshow draws (same mechanism). */
+const SLIDESHOW_ICON_FILES: readonly string[] = lucideIconFiles(
+  readFileSync(path.resolve(__dirname, 'src/components/slideshow/slideshow-icons.ts'), 'utf8'),
+  LUCIDE_BARREL,
 );
 const AGENT_CRATE_MANIFEST: string = path.resolve(__dirname, '../citadel-workspace-internal-service/Cargo.toml');
 
@@ -154,6 +166,14 @@ function versionManifestPlugin(): Plugin {
   };
 }
 
+/**
+ * The local page's own deployment values (src/build/dev-page-meta.ts), filled into index.html by
+ * `vite` and `vite preview` only; `vite build` leaves every tag empty for the server to fill. A
+ * local page dials hosted workspaces under production's tenant domain, like the agents a
+ * developer runs (docker-compose.yml INTERNAL_SERVICE_TENANT_HOST_SUFFIX).
+ */
+const DEV_PAGE_META: PageMetaValues = { 'citadel-tenant-domain': 'work.avarok.net' };
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   return {
@@ -166,6 +186,7 @@ export default defineConfig(({ mode }) => {
       // The parent's apps/catalogue/, mounted at /apps/catalogue in the dev container (docker-compose.yml)
       // and copied beside citadel-workspaces/ in the production image (docker/ui/Dockerfile).
       appCataloguePlugin(() => readFileSync(path.resolve(__dirname, '../apps/catalogue/catalogue.json'), 'utf8')),
+      devPageMetaPlugin(DEV_PAGE_META, () => readFileSync(path.resolve(__dirname, 'dist/index.html'), 'utf8')),
       /**
        * Installable PWA + offline app shell.
        *
@@ -413,6 +434,12 @@ export default defineConfig(({ mode }) => {
               if (isLazyIcon(id, CALENDAR_ICON_FILES)) {
                 return 'calendar-icons';
               }
+              if (isLazyIcon(id, NETWORK_PATH_ICON_FILES)) {
+                return 'network-path-icons';
+              }
+              if (isLazyIcon(id, SLIDESHOW_ICON_FILES)) {
+                return 'slideshow-icons';
+              }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';
               }
@@ -495,7 +522,7 @@ export default defineConfig(({ mode }) => {
       // deliberate decision with a compensating control — see lib/mdx-integrity.ts. The remaining
       // difference is 'unsafe-inline', which only Vite's dev transform needs.
       headers: {
-        'Content-Security-Policy': mode === 'production' ? PRODUCTION_CSP : withDevWorkspaceSocket(DEV_CSP, process.env.DEV_WORKSPACE_SOCKET)
+        'Content-Security-Policy': withWtEdges(mode === 'production' ? PRODUCTION_CSP : withDevWorkspaceSocket(DEV_CSP, process.env.DEV_WORKSPACE_SOCKET), process.env.WT_EDGES)
       },
 
       // Configure middleware for WASM files
@@ -526,7 +553,7 @@ export default defineConfig(({ mode }) => {
     // gets this policy from nginx; preview stands in for nginx, so it has to send it too.
     preview: {
       proxy: agentProxy,
-      headers: { 'Content-Security-Policy': PRODUCTION_CSP },
+      headers: { 'Content-Security-Policy': withWtEdges(PRODUCTION_CSP, process.env.WT_EDGES) },
     },
 
     // Your existing alias configuration

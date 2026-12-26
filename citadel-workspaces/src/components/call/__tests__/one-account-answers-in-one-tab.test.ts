@@ -22,6 +22,7 @@ import { CALL_TAKEN, standsDown, type CallTaken } from '@/lib/call/call-taken-el
 import { useCallTakenElsewhere } from '../use-call-taken-elsewhere';
 import type { CallTransport } from '@/lib/call/call-transport';
 import type { CallState } from '@/lib/call/call-state';
+import { NO_BUSY_NOTICE, NO_CALL_HEALTH, NO_INCOMPATIBLE_NOTICE } from '@/lib/call/__tests__/no-call-health';
 
 const SELF: bigint = 1n;
 const CALLER: bigint = 7n;
@@ -36,6 +37,7 @@ function ringingTab(): { manager: CallManager; sendSignal: Mock; fireTimers: () 
     sendSignal,
   };
   const manager: CallManager = new CallManager({
+    health: NO_CALL_HEALTH, onDeclinedWhileBusy: NO_BUSY_NOTICE, onIncompatibleInvite: NO_INCOMPATIBLE_NOTICE,
     transport, selfCid: SELF, capabilities: { audio: ['opus'], video: [] },
     now: () => 0,
     schedule: (fn) => { timers.push(fn); return (): void => { const i: number = timers.indexOf(fn); if (i >= 0) timers.splice(i, 1); }; },

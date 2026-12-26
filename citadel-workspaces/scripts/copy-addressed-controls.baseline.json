@@ -10,7 +10,6 @@
   "integration-tests/src/tests/file-manager-extended.test.ts": 1,
   "integration-tests/src/tests/native-file-picker.test.ts": 2,
   "integration-tests/src/tests/permissions.test.ts": 1,
-  "integration-tests/src/tests/previous-sessions.test.ts": 1,
   "integration-tests/src/tests/security-settings.test.ts": 13,
   "integration-tests/src/tests/tree-structure-editor.test.ts": 1,
   "integration-tests/src/tests/user-directory-actions.test.ts": 1,

@@ -8,6 +8,8 @@ use super::Core;
 impl Core {
     pub(super) fn network_changed(&mut self) -> Vec<Command> {
         self.probe.missed = 0;
+        // Another network is another path to the server: its round trip starts again.
+        self.server_rtt = Default::default();
         self.after_change = true;
         let mut commands = vec![Command::RebindTransports];
         if self.link == LinkStatus::Up && !self.forcing {
@@ -31,7 +33,8 @@ impl Core {
             return vec![Command::ProbeServer];
         }
         match outcome {
-            ProbeOutcome::Ok { .. } => {
+            ProbeOutcome::Ok { rtt } => {
+                let _ = self.server_rtt.observe(rtt);
                 self.probe.missed = 0;
                 self.probe.next_at = Some(self.now.after(self.policy.probe_interval));
                 let mut commands = self.rearm_relayed();

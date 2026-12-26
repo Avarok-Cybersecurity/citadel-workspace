@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { IncomingCallCard } from './IncomingCallCard';
 import { useCall } from '@/lib/call/call-context';
 import { useRosterName } from './use-roster-name';
+import { usePeerChatViewed } from './call-stage-presence';
 import { callRoomId, type CallParticipant } from '@/lib/call/call-state';
 import { getChannelNames, roomNameFor, subscribeToChannelNames } from '@/lib/call/room-names';
 import { getGroups, subscribeToGroups } from '@/lib/group-conversations/group-store';
@@ -22,9 +23,13 @@ export function RingingCall(): JSX.Element | null {
   const callerName: string = useRosterName(caller?.cid ?? null, caller?.username ?? '');
   const channels: ReadonlyMap<string, string> = useSyncExternalStore(subscribeToChannelNames, getChannelNames);
   const groups: GroupConversation[] = useSyncExternalStore(subscribeToGroups, getGroups);
+  const callersChatOpen: boolean = usePeerChatViewed(caller?.cid ?? null);
 
   if (!call || call.status !== 'ringing-in') return null;
   if (!caller) return null;
+  // The caller's conversation is open, and its header is ringing (CallHeaderStrip): one call is
+  // not offered twice. Everywhere else the card stays as it is.
+  if (call.home.kind === 'direct' && callersChatOpen) return null;
   const roomId: string | null = callRoomId(call.home);
 
   return (

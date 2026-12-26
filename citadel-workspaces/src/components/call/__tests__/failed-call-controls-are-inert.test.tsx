@@ -9,12 +9,13 @@
  * — which is what let the other two drift.
  */
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import type React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CallStage } from '../CallStage';
+import { CallContext } from '@/lib/call/call-context';
+import { CallHeaderStrip } from '../CallHeaderStrip';
 import type { CallParticipant, CallState, CallStatus } from '@/lib/call/call-state';
 import type { CallMediaKinds } from '@/types/p2p-commands';
+import { callContext } from '@/test-utils/call-fixtures';
 
 // jsdom has neither getDisplayMedia nor MediaStreamTrackProcessor, so the share
 // button would be disabled for a reason that has nothing to do with the call —
@@ -42,62 +43,54 @@ function callState(status: CallStatus, selfMedia: CallMediaKinds = AUDIO_ONLY): 
   };
 }
 
-type StageProps = Omit<React.ComponentProps<typeof CallStage>, 'call'>;
-
-function stageProps(overrides: Partial<StageProps> = {}): StageProps {
-  return {
-    selfUsername: 'Me',
-    localStream: null,
-    remoteStreams: new Map<bigint, MediaStream>(),
-    onToggleMic: vi.fn(),
-    onToggleCamera: vi.fn(),
-    onToggleScreenShare: vi.fn(),
-    onLeave: vi.fn(),
-    ...overrides,
-  };
+/** The controls live in the call's header since collapsed mode. */
+function renderStrip(call: CallState, spies: { toggleMic?: Mock; toggleScreenShare?: Mock }): void {
+  render(
+    <CallContext.Provider value={callContext({ call, ...spies })}>
+      <CallHeaderStrip call={call} title="Bob" path={null} />
+    </CallContext.Provider>,
+  );
 }
 
 describe('controls on a call that never connected', () => {
   beforeEach((): void => { vi.clearAllMocks(); });
 
   it('refuses the microphone, and says why', async () => {
-    const onToggleMic: Mock = vi.fn();
-    render(<CallStage call={callState('failed')} {...stageProps({ onToggleMic })} />);
+    const toggleMic: Mock = vi.fn();
+    renderStrip(callState('failed'), { toggleMic });
 
     const mic: HTMLElement = screen.getByRole('button', { name: 'Microphone' });
     expect(mic).toHaveAttribute('aria-disabled', 'true');
     expect(mic).toHaveAttribute('title', 'The call never connected');
     await userEvent.click(mic);
-    expect(onToggleMic).not.toHaveBeenCalled();
+    expect(toggleMic).not.toHaveBeenCalled();
   });
 
   it('refuses to capture a screen for a call that does not exist', async () => {
-    const onToggleScreenShare: Mock = vi.fn();
-    render(<CallStage call={callState('failed')} {...stageProps({ onToggleScreenShare })} />);
+    const toggleScreenShare: Mock = vi.fn();
+    renderStrip(callState('failed'), { toggleScreenShare });
 
     const share: HTMLElement = screen.getByRole('button', { name: 'Screen share' });
     expect(share).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(share);
-    expect(onToggleScreenShare).not.toHaveBeenCalled();
+    expect(toggleScreenShare).not.toHaveBeenCalled();
   });
 
   it('still lets a share of its own be stopped', async () => {
     // The one exception: a screen already captured must always have a control
     // that gives it back, whatever happened to the call underneath it.
-    const onToggleScreenShare: Mock = vi.fn();
-    render(
-      <CallStage call={callState('failed', SHARING)} {...stageProps({ onToggleScreenShare })} />,
-    );
+    const toggleScreenShare: Mock = vi.fn();
+    renderStrip(callState('failed', SHARING), { toggleScreenShare });
 
     await userEvent.click(screen.getByRole('button', { name: 'Screen share' }));
-    expect(onToggleScreenShare).toHaveBeenCalled();
+    expect(toggleScreenShare).toHaveBeenCalled();
   });
 
   it('leaves every control live on a call that is connecting', async () => {
-    const onToggleMic: Mock = vi.fn();
-    render(<CallStage call={callState('connecting')} {...stageProps({ onToggleMic })} />);
+    const toggleMic: Mock = vi.fn();
+    renderStrip(callState('connecting'), { toggleMic });
 
     await userEvent.click(screen.getByRole('button', { name: 'Microphone' }));
-    expect(onToggleMic).toHaveBeenCalled();
+    expect(toggleMic).toHaveBeenCalled();
   });
 });

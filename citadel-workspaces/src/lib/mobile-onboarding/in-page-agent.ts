@@ -38,8 +38,11 @@ export function directPathPolicy(text: string): DirectPath {
   return { probeIntervalMs: interval, probeTimeoutMs: timeout, ackTimeoutMs: ack };
 }
 
+/** What every page side decides at run time: the browser's objects, and the page's deployment. */
+type FromThePage = 'createWorker' | 'rtcPageHost' | 'browser' | 'networkSignals' | 'tenantHostSuffix';
+
 /** What only this build decides; the browser objects come from `InPageAgentBrowser`. */
-export const IN_PAGE_AGENT: Omit<InPageAgentSettings, 'createWorker' | 'rtcPageHost' | 'browser' | 'networkSignals'> = {
+export const IN_PAGE_AGENT: Omit<InPageAgentSettings, FromThePage> = {
   // One store per origin: the OPFS directory or IndexedDB database the agent keeps accounts in.
   storeName: 'citadel-agent',
   // A browser with neither store still signs in; it forgets the account at reload, as before.
@@ -68,7 +71,12 @@ export const IN_PAGE_AGENT: Omit<InPageAgentSettings, 'createWorker' | 'rtcPageH
  */
 export const MIRROR_INSTALLED_AGENT_EVERY_MS: number = IN_PAGE_AGENT.leaseTtlMs / 3;
 
-export type InPageAgentBrowser = Pick<InPageAgentSettings, 'createWorker' | 'rtcPageHost' | 'browser' | 'networkSignals'>;
+/**
+ * The browser's objects, and `tenantHostSuffix`: `.<the page's tenant domain>` (page-meta.ts), the
+ * one-label hosts the agent dials as hosted workspaces. The page's, not the build's: staging and
+ * production serve the same bundle.
+ */
+export type InPageAgentBrowser = Pick<InPageAgentSettings, FromThePage>;
 
 export function inPageAgentSettings(browser: InPageAgentBrowser): InPageAgentSettings {
   return { ...IN_PAGE_AGENT, ...browser };

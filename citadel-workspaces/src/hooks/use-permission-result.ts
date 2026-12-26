@@ -77,6 +77,11 @@ export function confirms(result: UsePermissionResult): boolean {
   return result.allowed;
 }
 
+/** Whether the question has a real answer, yes or no: none of the three not-yet states `permits` lists. */
+export function hasAnswer(result: UsePermissionResult): boolean {
+  return result.answered && !result.loading && !result.unanswered;
+}
+
 /** An action's enabled state and, when it is off, the reason to show. */
 export interface ActionGate {
   enabled: boolean;

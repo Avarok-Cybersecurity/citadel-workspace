@@ -9,9 +9,7 @@
  * 3 to 32 characters, lowercase letters, digits and hyphens, starting and
  * ending with a letter or digit.
  */
-
-/** Where hosted workspaces live. A tenant is `<slug>.${TENANT_DOMAIN}`. */
-export const TENANT_DOMAIN: string = 'work.avarok.net';
+import { pageTenantDomain } from '@/lib/deployment/page-meta';
 
 export const SLUG_MIN: number = 3;
 export const SLUG_MAX: number = 32;
@@ -74,6 +72,7 @@ export function describeSlugProblem(problem: SlugProblem): string {
   return PROBLEM_TEXT[problem];
 }
 
+/** `<slug>.<this page's tenant domain>` (page-meta.ts). */
 export function workspaceHostFor(slug: string): string {
-  return `${slug}.${TENANT_DOMAIN}`;
+  return `${slug}.${pageTenantDomain()}`;
 }

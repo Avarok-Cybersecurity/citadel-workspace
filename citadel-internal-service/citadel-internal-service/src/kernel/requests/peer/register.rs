@@ -9,7 +9,7 @@ use citadel_internal_service_types::{
 use citadel_sdk::logging::{error, info};
 use citadel_sdk::prefabs::ClientServerRemote;
 use citadel_sdk::prelude::{
-    ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, VirtualTargetType,
+    ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet, UdpMode, VirtualTargetType,
 };
 use uuid::Uuid;
 
@@ -211,7 +211,9 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                                     let connect_command = InternalServiceRequest::PeerConnect {
                                         cid,
                                         peer_cid: mutual_peer.cid,
-                                        udp_mode: Default::default(),
+                                        // With UDP, as every dial: the default is off, and a link
+                                        // without UDP cannot carry a call.
+                                        udp_mode: UdpMode::Enabled,
                                         session_security_settings,
                                         request_id,
                                         peer_session_password,

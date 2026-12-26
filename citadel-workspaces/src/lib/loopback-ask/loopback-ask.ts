@@ -36,6 +36,8 @@ export type AskEvent =
   | { readonly kind: 'press' }
   | { readonly kind: 'dial'; readonly answered: boolean }
   | { readonly kind: 'gave-up' }
+  /** A probe found Chrome's permission at `prompt` and dialled nothing: an earlier answer no longer holds. */
+  | { readonly kind: 'not-asked' }
   | { readonly kind: 'fold' };
 
 export const ASK_START: LoopbackAsk = { phase: 'idle', access: 'unknown', folded: false };
@@ -58,6 +60,8 @@ export function nextAsk(s: LoopbackAsk, e: AskEvent): LoopbackAsk {
       return s.phase === 'idle' ? { ...s, phase: 'waiting' } : s;
     case 'dial':
       return e.answered ? granted(s, s) : s;
+    case 'not-asked':
+      return s.phase === 'granted' ? { phase: 'idle', access: 'prompt', folded: false } : { ...s, access: 'prompt' };
     case 'gave-up':
       return s.phase === 'waiting' ? { ...s, phase: 'idle' } : s;
     case 'fold':

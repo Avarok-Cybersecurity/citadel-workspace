@@ -19,8 +19,8 @@ vi.mock('../section-panels', () => ({
 
 const { SettingsPage } = await import('../SettingsPage');
 
-const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, offersBilling: true };
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, offersBilling: false };
+const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, adminAnswered: true };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true };
 
 function Page({ standing }: { standing: SettingsStanding }): JSX.Element {
   const { section } = useParams<{ section: string }>();
@@ -41,8 +41,8 @@ describe('the Settings page', () => {
   it('lists "You" and then the workspace under its own name, every section by its full name', () => {
     open('/settings/privacy', OWNER);
     const nav: HTMLElement = screen.getByRole('navigation', { name: 'Settings' });
-    expect(names(within(nav).getByRole('group', { name: 'You' }))).toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced']);
-    expect(names(within(nav).getByRole('group', { name: 'Tidewater Labs' }))).toEqual(['General', 'Members and roles', 'Apps', 'Plan and billing']);
+    expect(names(within(nav).getByRole('group', { name: 'You' }))).toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced']);
+    expect(names(within(nav).getByRole('group', { name: 'Tidewater Labs' }))).toEqual(['General', 'Members and roles', 'Network', 'Apps', 'Plan and billing']);
     expect(within(nav).queryByText(/Notify|Perms|Connect$/)).toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe('the Settings page', () => {
   it('shows a signed-out device only its own sections, at addresses of their own', () => {
     render(
       <MemoryRouter initialEntries={['/device-settings']}>
-        <SettingsPage section={null} standing={{ signedIn: false, isAdmin: false, canEditWorkspace: false, offersBilling: false }} workspaceName="" />
+        <SettingsPage section={null} standing={{ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true }} workspaceName="" />
       </MemoryRouter>,
     );
     const links: HTMLElement[] = screen.getAllByRole('link').filter((a: HTMLElement): boolean => a.dataset.testid !== 'settings-back');

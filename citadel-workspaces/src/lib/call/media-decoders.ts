@@ -7,6 +7,8 @@ export interface VideoDecoderHandle {
   close: () => void;
   /** True once a keyframe has been seen and output is meaningful. */
   isPrimed: () => boolean;
+  /** The reference chain broke upstream (a gap, a restarted sender): hold every frame until a keyframe, and ask for one now. */
+  awaitKeyframe: () => void;
 }
 
 /**
@@ -18,6 +20,8 @@ export interface VideoDecoderHandle {
  */
 import { AUDIO_CODEC, AUDIO_CHANNELS, AUDIO_SAMPLE_RATE } from './codec-support';
 import { canStartDecoding, frameToDecoderChunk, type WireFrame } from './frame-codec';
+import { codecForKeyframe } from './keyframe-codec';
+import { warnLog } from '@/lib/debug-config';
 import type { DecoderChunkInit } from '@/lib/call/frame-codec';
 
 /**
@@ -47,6 +51,10 @@ export function createVideoDecoder(
   let primed: boolean = false;
   /** When we last asked this peer for a keyframe; -Infinity means never. */
   let lastKeyframeRequestAt: number = -Infinity;
+  /** What the decoder is configured for now; a keyframe can correct it. */
+  let configured: string = codec;
+  /** One warning per run of refusals, not one per frame. */
+  let refusalReported: boolean = false;
 
   /** Ask, but never more often than the interval above. */
   const askForKeyframe = (): void => {
@@ -56,16 +64,19 @@ export function createVideoDecoder(
     onNeedKeyframe();
   };
 
+  /** The reference chain is broken: only a keyframe recovers it, so ask now. */
+  const needKeyframeNow = (): void => {
+    primed = false;
+    // Not throttled: this is rare and is the one moment the peer most needs to
+    // hear from us. The flood came from the per-frame path.
+    lastKeyframeRequestAt = -Infinity;
+    askForKeyframe();
+  };
+
   const decoder: VideoDecoder = new VideoDecoder({
     output: onFrame,
     error: (error): void => {
-      // A decode error means the reference chain is broken; only a keyframe
-      // recovers it, so ask rather than continuing to emit corruption.
-      primed = false;
-      // Not throttled: a decoder error is rare and is the one moment the peer
-      // most needs to hear from us. The flood came from the per-frame path.
-      lastKeyframeRequestAt = -Infinity;
-      onNeedKeyframe();
+      needKeyframeNow();
       onError(error instanceof Error ? error : new Error(String(error)));
     },
   });
@@ -85,15 +96,36 @@ export function createVideoDecoder(
           askForKeyframe();
           return;
         }
-        primed = true;
+        // See keyframe-codec: the announcement can lag the stream it names.
+        const actual: string = codecForKeyframe(frame.payload, configured);
+        if (actual !== configured) {
+          decoder.configure({ codec: actual, optimizeForLatency: true });
+          configured = actual;
+        }
       }
       const init: DecoderChunkInit = frameToDecoderChunk(frame);
-      decoder.decode(new EncodedVideoChunk(init));
+      try {
+        decoder.decode(new EncodedVideoChunk(init));
+      } catch (error) {
+        // decode() REFUSES a chunk synchronously (DataError) when a keyframe is
+        // required and this is not one -- including a "key" the codec parses
+        // as something else. The decoder stays configured and still needs a
+        // keyframe. Priming before this call made every following delta throw
+        // "a key frame is required" out of the event handler, frame after
+        // frame, and nothing asked the peer for the keyframe that would end it.
+        if (!refusalReported) warnLog('Call', 'video decoder refused a frame; waiting for a keyframe', error);
+        refusalReported = true;
+        needKeyframeNow();
+        return;
+      }
+      primed = true;
+      refusalReported = false;
     },
     close(): void {
       if (decoder.state !== 'closed') decoder.close();
     },
     isPrimed: () => primed,
+    awaitKeyframe: needKeyframeNow,
   };
 }
 
@@ -111,6 +143,8 @@ export function createAudioDecoder(
     error: (error): void => onError(error instanceof Error ? error : new Error(String(error))),
   });
 
+  let refusalReported: boolean = false;
+
   decoder.configure({
     codec: AUDIO_CODEC,
     sampleRate: AUDIO_SAMPLE_RATE,
@@ -121,7 +155,15 @@ export function createAudioDecoder(
     decode(frame: WireFrame): void {
       // Same closed-codec race as the video decoder; see above.
       if (decoder.state === 'closed') return;
-      decoder.decode(new EncodedAudioChunk(frameToDecoderChunk(frame)));
+      try {
+        decoder.decode(new EncodedAudioChunk(frameToDecoderChunk(frame)));
+      } catch (error) {
+        // Opus frames stand alone, so a refused one is simply lost -- but it
+        // must not throw out of the event handler that delivered it, and the
+        // codec is still open, so this is not the owner's rebuild path.
+        if (!refusalReported) warnLog('Call', 'audio decoder refused a frame', error);
+        refusalReported = true;
+      }
     },
     close(): void {
       if (decoder.state !== 'closed') decoder.close();

@@ -46,7 +46,9 @@ exec "$here/citadel-agent" \
   --backend filesystem \
   --data-dir "$HOME/@CitadelAgentDataDirectoryName@" \
   --allowed-origins '@CitadelWorkspaceOrigin@' \
+  --tenant-host-suffix '@CitadelTenantHostSuffix@' \
   --stun-servers '@CitadelAgentStunServers@' \
   --identity-unlock-idle-secs '@CitadelAgentIdentityUnlockIdleSecs@' \
   --direct-path '@CitadelAgentDirectPath@' \
+  --webtransport '@CitadelAgentWebTransport@' \
   "$@"

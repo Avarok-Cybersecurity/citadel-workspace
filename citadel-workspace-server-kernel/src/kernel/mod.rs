@@ -27,6 +27,9 @@ mod chat_attachments_tests;
 pub mod chat_document_limit;
 /// Which account each live connection belongs to.
 mod cid_attribution;
+pub mod claim_code;
+#[cfg(test)]
+mod claim_code_tests;
 pub mod command_processor;
 /// Giving the root workspace its default app tabs when it has none.
 mod default_tabs_provisioning;
@@ -34,6 +37,7 @@ pub mod display_name;
 /// The Documents relay: configuration and the log's rules.
 pub mod document_pictures;
 pub mod documents;
+pub mod ended_pairs;
 /// pq-oauth: outside apps signing members in with this workspace account.
 pub mod external_apps;
 pub mod group_access;
@@ -44,6 +48,9 @@ pub mod identity_binding;
 /// A usage limit as the host states it: a count, or explicitly none.
 pub mod limit;
 pub mod mailbox;
+pub mod new_features;
+#[cfg(test)]
+mod new_features_tests;
 pub mod profile_limits;
 pub mod profile_update;
 #[cfg(test)]
@@ -71,6 +78,9 @@ pub mod transaction;
 pub(crate) mod trust_scope;
 #[cfg(test)]
 mod trust_scope_tests;
+pub mod wake_links;
+pub mod wake_notices;
+pub mod workspace_turn;
 
 // Import focused kernel modules - commented out old sync code
 pub mod async_kernel;

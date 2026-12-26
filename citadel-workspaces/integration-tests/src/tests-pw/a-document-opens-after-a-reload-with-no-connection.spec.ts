@@ -7,7 +7,7 @@
  *
  * Only what a person sees is asserted: the notice, the document's app and its first page.
  */
-import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
   adminCredentials,
   clearBrowserStorage,
@@ -19,6 +19,8 @@ import {
 } from '../lib/index.js';
 import { createDocument, firstPage, openDocument } from '../lib/docs-document.js';
 import { config } from '../lib/config.js';
+import { openContext } from '../lib/test-context.js';
+import { test } from '../fixtures/answered-test.js';
 
 const STEP_MS = 30_000;
 /** The reload claims the session afresh and imports cdoc before the first page is painted. */
@@ -31,7 +33,7 @@ test.describe.serial('A document with the server out of reach', () => {
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(300_000);
-    context = await browser.newContext();
+    context = await openContext(browser);
     page = await context.newPage();
     await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
     await clearBrowserStorage(page);

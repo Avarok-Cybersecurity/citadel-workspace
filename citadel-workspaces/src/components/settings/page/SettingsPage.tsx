@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom';
 import '@/styles/settings-page.css';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { SECTIONS, settingsPath, shownSections, type SectionInfo, type SettingsSection, type SettingsStanding } from '@/lib/settings/sections';
+import { SECTIONS, settingsPath, shownSections, whySectionIsHidden, type SectionInfo, type SettingsSection, type SettingsStanding } from '@/lib/settings/sections';
 import { SettingsNav } from './SettingsNav';
 import { SectionPanel, sectionSummary } from './section-panels';
 
@@ -54,7 +54,7 @@ export function SettingsPage({ section, standing, workspaceName }: SettingsPageP
     <div data-testid="settings-page" data-pane={section === null ? 'list' : 'section'} className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[232px_minmax(0,1fr)]">
       <SettingsNav sections={sections} current={listAlone ? null : open?.id ?? null} signedIn={standing.signedIn} workspaceName={workspaceName} className={cn(section !== null && 'max-md:hidden')} />
       <section aria-labelledby="settings-section-title" data-testid="settings-section" data-section={open?.id} className={cn('min-h-0 min-w-0 overflow-y-auto px-[16px] pb-[28px] pt-[14px] md:px-[28px] md:pb-[32px] md:pt-[22px]', section === null && 'max-md:hidden')}>
-        <div className={cn('flex flex-col', open?.id === 'members' ? 'max-w-[860px]' : 'max-w-[640px]')}>
+        <div className={cn('flex flex-col', open?.id === 'members' || open?.id === 'network' ? 'max-w-[860px]' : 'max-w-[640px]')}>
           <Link to={settingsPath(null, standing.signedIn)} data-testid="settings-back" className="mb-[10px] inline-flex min-h-[44px] items-center gap-[6px] self-start rounded-[10px] bg-primary-accent/10 pl-[8px] pr-[14px] text-[14px] font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden">
             <ChevronLeft className="h-[18px] w-[18px]" aria-hidden="true" />Settings
           </Link>
@@ -68,9 +68,7 @@ export function SettingsPage({ section, standing, workspaceName }: SettingsPageP
             </>
           ) : (
             <p className="mt-[4px] text-[14px] text-muted-foreground" data-testid="settings-section-unavailable">
-              {asked === undefined ? 'There is no such section. Choose one from the list.' : standing.signedIn
-                ? `${asked.label} is for people who administer ${workspaceName}. If that is you, it appears once your permissions have loaded.`
-                : `Sign in to a workspace to change ${asked.label.toLowerCase()}.`}
+              {asked === undefined ? 'There is no such section. Choose one from the list.' : whySectionIsHidden(asked.id, standing, workspaceName)}
             </p>
           )}
         </div>

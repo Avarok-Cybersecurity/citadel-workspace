@@ -6,6 +6,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
+import { SecureLinkInAddress } from "@/lib/share/use-secure-link-in-address";
 import { AppRoutes } from "./app-routes";
 import { FileOpenersProvider } from "@/components/file-openers/FileOpenersProvider";
 import WorkspaceApp from "./components/WorkspaceApp";
@@ -15,6 +16,7 @@ import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ThemeColorSync } from "./components/theme/ThemeColorSync";
 import { LookSync } from "./components/theme/LookSync";
 import { OfflineBanner } from "./components/pwa/OfflineBanner";
+import { StagingBanner } from "./components/deployment/StagingBanner";
 import { AgentConnectionPill } from "./components/connection/AgentConnectionPill";
 import { UpdatedPill } from "./components/pwa/UpdatedPill";
 import { transportReadiness } from "./lib/mobile-onboarding/transport-readiness";
@@ -78,6 +80,7 @@ const App: () => JSX.Element = (): JSX.Element => {
             <Suspense fallback={null}><PwaUpdatePrompt /></Suspense>
             <LookSync />
             <ThemeColorSync />
+            <StagingBanner page={document} />
             <OfflineBanner />
             <AgentConnectionPill navigatorRef={navigator} pageHost={location.host} />
             <UpdatedPill />
@@ -92,13 +95,14 @@ const App: () => JSX.Element = (): JSX.Element => {
             <CallLayer>
             <BrowserRouter>
               <DocumentTitle />
+              <SecureLinkInAddress />
               <Suspense fallback={null}><ServerReconnectWatcher /><SessionEndedWatcher /><SignInNeededWatcher /><InstalledAgentUpdates /></Suspense>
-              {/* Inside the router because its Return button navigates, above
-                  the routes because a running call has to stay visible on all
-                  of them. It lived in CallLayer, which is above the router --
-                  so its useNavigate() threw on every render and took the whole
-                  app down to the error boundary. */}
-              <OngoingCallBar />
+              {/* Inside the router because its Return button navigates. It lived in
+                  CallLayer, above the router, so its useNavigate() threw on every
+                  render and took the whole app down to the error boundary. This
+                  copy covers the pages outside the signed-in shell; the shell
+                  draws its own at the top of its content area (AppLayout). */}
+              <OngoingCallBar placement="page" />
               <Suspense fallback={null}><RecoveryPortsProvider /></Suspense>
               <FileOpenersProvider><AppRoutes /></FileOpenersProvider>
             </BrowserRouter>

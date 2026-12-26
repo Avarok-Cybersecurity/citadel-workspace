@@ -10,8 +10,9 @@ use crate::support;
 
 use citadel_internal_service::AGENT_SUPERVISOR;
 use citadel_internal_service_test_common as common;
-use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::InternalServiceResponse;
 use std::error::Error;
+use supervised::call::open_call;
 use supervised::{interest, pair};
 use support::expect;
 use uuid::Uuid;
@@ -25,26 +26,7 @@ async fn a_peer_the_agent_dials_can_carry_a_call() -> Result<(), Box<dyn Error>>
         matches!(r, InternalServiceResponse::PeerConnectSuccess(s) if s.peer_cid == b).then_some(())
     })
     .await?;
-    let request_id = Uuid::new_v4();
-    let media_open = InternalServiceRequest::MediaOpen {
-        request_id,
-        cid: a,
-        peer_cid: b,
-    };
-    common::send(&mut pair.a.sink, media_open).await?;
-    let opened = expect(&mut pair.a.stream, |r| match r {
-        InternalServiceResponse::MediaSessionOpened(o) if o.request_id == Some(request_id) => {
-            Some(Ok(o.unreliable))
-        }
-        InternalServiceResponse::MediaSessionFailed(f) if f.request_id == Some(request_id) => {
-            Some(Err(f.message))
-        }
-        _ => None,
-    })
-    .await?;
-    match opened {
-        Ok(true) => Ok(()),
-        Ok(false) => Err("the call opened with no datagram path over the agent's dial".into()),
-        Err(why) => Err(format!("the call could not open over the agent's dial: {why}").into()),
-    }
+    open_call(&mut pair.a, b)
+        .await
+        .map_err(|why| format!("over the agent's dial: {why}").into())
 }

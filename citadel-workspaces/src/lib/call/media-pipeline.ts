@@ -9,9 +9,7 @@
 
 import {
   AUDIO_BITRATE,
-  AUDIO_CHANNELS,
   AUDIO_CODEC,
-  AUDIO_SAMPLE_RATE,
   VIDEO_PROFILE_MAIN,
   VIDEO_PROFILE_THUMBNAIL,
   VIDEO_PROFILE_SCREEN,
@@ -173,12 +171,35 @@ export function createVideoEncoder(
   };
 }
 
+/** The shape of the audio a microphone actually delivers. */
+export interface AudioFormat {
+  sampleRate: number;
+  numberOfChannels: number;
+}
+
 export interface AudioEncoderHandle {
   encode: (data: AudioData) => void;
   close: () => void;
+  /** Whether `format` is what this encoder was configured for. */
+  accepts: (format: AudioFormat) => boolean;
 }
 
-export function createAudioEncoder(sink: FrameSink, onError: (error: Error) => void): AudioEncoderHandle {
+/**
+ * Encode audio in the format the microphone delivers.
+ *
+ * Configured from the capture, not from constants: getUserMedia's `sampleRate`
+ * and `channelCount` are only ideals, and a device that delivers 44.1 kHz or
+ * stereo anyway hands the encoder AudioData that does not match a 48 kHz mono
+ * configuration. WebCodecs then fails the encode and closes the codec, the
+ * owner rebuilds the same configuration for the next frame, and that fails
+ * too: the peer sees the video and hears nothing. Opus decodes any input rate
+ * and channel count to what the receiver asks for, so the receiver is unchanged.
+ */
+export function createAudioEncoder(
+  sink: FrameSink,
+  onError: (error: Error) => void,
+  format: AudioFormat,
+): AudioEncoderHandle {
   const encoder: AudioEncoder = new AudioEncoder({
     output: (chunk): void => sink(audioChunkToFrame(chunk)),
     error: (error): void => onError(error instanceof Error ? error : new Error(String(error))),
@@ -186,8 +207,8 @@ export function createAudioEncoder(sink: FrameSink, onError: (error: Error) => v
 
   encoder.configure({
     codec: AUDIO_CODEC,
-    sampleRate: AUDIO_SAMPLE_RATE,
-    numberOfChannels: AUDIO_CHANNELS,
+    sampleRate: format.sampleRate,
+    numberOfChannels: format.numberOfChannels,
     bitrate: AUDIO_BITRATE,
   });
 
@@ -202,6 +223,7 @@ export function createAudioEncoder(sink: FrameSink, onError: (error: Error) => v
     close(): void {
       if (encoder.state !== 'closed') encoder.close();
     },
+    accepts: (next: AudioFormat): boolean =>
+      next.sampleRate === format.sampleRate && next.numberOfChannels === format.numberOfChannels,
   };
 }
-

@@ -1,6 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { TurnstileWidget } from '@/components/create-workspace/TurnstileWidget';
 import { ADMISSION_COPY } from '@/lib/admission/copy';
+import { workspaceHostFor } from '@/lib/onboarding/slug';
 import type { AdmissionGate } from './useAdmissionGate';
 
 /**
@@ -24,13 +25,13 @@ export function AdmissionCheck({ gate }: { gate: AdmissionGate }): JSX.Element |
           </label>
           <Input
             id="admission-workspace" data-testid="admission-workspace" autoComplete="off" spellCheck={false} inputMode="url"
-            placeholder="acme.work.avarok.net" value={gate.workspace.value} onChange={(e) => gate.workspace.set(e.target.value)}
+            placeholder={workspaceHostFor('acme')} value={gate.workspace.value} onChange={(e) => gate.workspace.set(e.target.value)}
             aria-invalid={gate.workspace.error ? true : undefined}
             aria-describedby={gate.workspace.error ? 'admission-workspace-error' : 'admission-workspace-hint'}
           />
           {gate.workspace.error
             ? <p id="admission-workspace-error" role="alert" className="text-xs text-destructive-emphasis" data-testid="admission-workspace-error">{gate.workspace.error}</p>
-            : <p id="admission-workspace-hint" className="text-xs text-muted-foreground">{ADMISSION_COPY.workspaceHint}</p>}
+            : <p id="admission-workspace-hint" className="text-xs text-muted-foreground">{ADMISSION_COPY.workspaceHint(workspaceHostFor('acme'))}</p>}
         </div>
       )}
       {gate.siteKey !== null && !unbound && (

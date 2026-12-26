@@ -12,15 +12,17 @@ import { SCHEDULES, runScheduled } from "../control/scheduled.mjs";
 import { checkPool } from "../control/turn/check.mjs";
 import { FRESH_SECONDS, TurnHealthStore } from "../control/turn/health.mjs";
 import { labelFor, orderFor } from "../control/turn/pool.mjs";
-import { parsePool, turnPool } from "../control/turn/pool-config.mjs";
+import { CLOUDFLARE_IDENTITY } from "../control/turn/cloudflare.mjs";
+import { identityOf, parsePool, turnPool } from "../control/turn/pool-config.mjs";
 import inventory from "../../turn/inventory.json";
 import { outbound, production, productionEnv } from "./helpers.mjs";
 
 const NOW = 1_800_000_000;
 const TTL = 3600;
-const A = { id: "turn1", host: "turn1.example.net", secret: "a".repeat(64) };
-const B = { id: "turn2", host: "turn2.example.net", secret: "b".repeat(64) };
-const C = { id: "turn3", host: "turn3.example.net", secret: "c".repeat(64) };
+const A = { id: "turn1", host: "turn1.example.net", ...identityOf("turn1"), secret: "a".repeat(64) };
+const B = { id: "turn2", host: "turn2.example.net", ...identityOf("turn2"), secret: "b".repeat(64) };
+const C = { id: "turn3", host: "turn3.example.net", label: "Relay 3", region: "Elsewhere", country: "FR", priority: 0, secret: "c".repeat(64) };
+const entryOf = ({ id, host }) => ({ id, host });
 const cloudflare = { keyId: "key", token: "token" };
 const working = (...servers) => servers.map((s) => ({ server_id: s.id, failures: 0, checked_at: NOW }));
 const failing = (...servers) => servers.map((s) => ({ server_id: s.id, failures: 2, checked_at: NOW }));
@@ -40,29 +42,49 @@ describe("TURN_POOL", () => {
   const entry = (extra) => JSON.stringify([{ id: "turn1", host: "turn1.example.net", ...extra }]);
   it("is a list of ids and hosts; anything malformed refuses the whole list", () => {
     expect(parsePool("[]")).toEqual([]);
-    expect(parsePool(entry())).toEqual([{ id: "turn1", host: "turn1.example.net" }]);
+    expect(parsePool(entry())).toEqual([{ id: "turn1", host: "turn1.example.net", ...identityOf("turn1") }]);
     for (const bad of [
       "", "{}", "null", "[null]", "[1]", '["turn1"]', entry({ id: "Turn 1" }), entry({ id: undefined }), entry({ host: "turn1" }), entry({ host: "turn:turn1.example.net" }),
-      entry({ host: "turn1.example.net:443" }), entry({ secret: "x" }), JSON.stringify([A, A].map(({ id, host }) => ({ id, host }))),
+      entry({ host: "turn1.example.net:443" }), entry({ secret: "x" }), entry({ label: "x" }), JSON.stringify([A, A].map(entryOf)), JSON.stringify([entryOf(C)]),
     ]) expect(() => parsePool(bad), bad).toThrow(/TURN_POOL/);
     expect(() => turnPool({})).toThrow(/TURN_POOL is not set/);
   });
 
   it("offers only a server whose secret is set and whole, and never says the secret", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
-    const TURN_POOL = JSON.stringify([A, B, C].map(({ id, host }) => ({ id, host })));
+    const TURN_POOL = JSON.stringify([A, B].map(entryOf));
     expect(turnPool({ TURN_POOL, TURN_SECRET_TURN1: `${A.secret}\n`, TURN_SECRET_TURN2: "short-secret" })).toEqual([A]);
+    expect(turnPool({ TURN_POOL, TURN_SECRET_TURN1: A.secret })).toEqual([A]);
     expect(said.mock.calls.flat()).toEqual([
       "[turn] TURN_SECRET_TURN2 is not 64 lowercase hex characters: turn2 is not offered",
-      "[turn] TURN_SECRET_TURN3 is not set: turn3 is not offered",
+      "[turn] TURN_SECRET_TURN2 is not set: turn2 is not offered",
     ]);
   });
 
+  it("names each server as inventory.json does, and refuses one it does not describe", () => {
+    for (const server of inventory.servers) expect(identityOf(server.id)).toEqual({ label: server.label, region: server.region, country: server.country, priority: server.priority });
+    expect(() => identityOf("turn3")).toThrow(/not a server of deploy\/turn\/inventory.json/);
+    for (const bad of [{ label: "" }, { region: undefined }, { label: "x".repeat(41) }, { region: "turn1.avarok.net:443" }, { label: "<b>" }]) {
+      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", country: "US", priority: 0, ...bad }]), JSON.stringify(bad)).toThrow(/needs a label and a region/);
+    }
+    // A flag is drawn from exactly two capital letters: anything else, or none, is refused, never guessed.
+    for (const country of [undefined, null, "", "us", "USA", "U1", "🇺🇸"]) {
+      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", country, priority: 0 }]), String(country)).toThrow(/needs a country/);
+    }
+    for (const priority of [undefined, -1, 256, 1.5, "0"]) {
+      expect(() => identityOf("turn1", [{ id: "turn1", label: "Relay", region: "US", country: "US", priority }]), String(priority)).toThrow(/needs a priority/);
+    }
+  });
+
   it("in production names servers that exist, by the host their certificate is for", () => {
-    const known = inventory.servers.map(({ id, host }) => ({ id, host }));
+    const known = inventory.servers.map(({ id, host, label, region, country, priority }) => ({ id, host, label, region, country, priority }));
     const listed = parsePool(production().vars.TURN_POOL);
-    expect(parsePool(JSON.stringify(known))).toEqual(known);
+    expect(parsePool(JSON.stringify(known.map(entryOf)))).toEqual(known);
     for (const server of listed) expect(known).toContainEqual(server);
+    // Owner decision 1 (2026-12-16): both of our relays are handed out, Cloudflare's beside them.
+    expect(listed.map(({ id }) => id)).toEqual(inventory.servers.map(({ id }) => id));
+    // Owner addition (2026-12-16): ours rank above Cloudflare's.
+    for (const { priority } of listed) expect(priority).toBeLessThan(CLOUDFLARE_IDENTITY.priority);
     const set = Object.fromEntries(listed.map(({ id }) => [`TURN_SECRET_${id.toUpperCase()}`, A.secret]));
     expect(turnConfig(productionEnv(set)).servers).toHaveLength(listed.length);
   });
@@ -75,6 +97,9 @@ describe("what a member is given", () => {
     expect(urls(answer)).toEqual([`turn:${first.host}:3478?transport=udp`, `turn:${second.host}:3478?transport=tcp`, `turns:${second.host}:443?transport=tcp`, `turns:${first.host}:443?transport=tcp`]);
     expect(answer.expires_at).toBe(NOW + TTL);
     for (const s of answer.ice_servers) {
+      const named = s.urls[0].includes(A.host) ? A : B;
+      expect({ label: s.label, region: s.region, country: s.country, priority: s.priority }).toEqual({ label: named.label, region: named.region, country: named.country, priority: named.priority });
+      expect(JSON.stringify([s.label, s.region])).not.toMatch(/example\.net|avarok\.net|\d+\.\d+\.\d+/);
       expect(s.username).toMatch(new RegExp(`^${NOW + TTL}:[0-9a-f]{24}\\.[0-9a-f]{24}$`));
       expect(s.credential).toMatch(/^[A-Za-z0-9+/]{27}=$/);
     }

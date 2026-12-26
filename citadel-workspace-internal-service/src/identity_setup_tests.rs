@@ -79,6 +79,9 @@ async fn expect<T>(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_kernel_s_answer_verifies_the_pinned_server() {
+    // The kernel and the agent share this process, which is the agent's once `main` has run its
+    // first step: the agent's one TLS provider, installed before any TLS (agent_tls.rs).
+    crate::agent_tls::install().unwrap();
     common::setup_log();
     let (server, server_fp) = start_server_named_localhost().await;
 
@@ -95,6 +98,7 @@ async fn a_kernel_s_answer_verifies_the_pinned_server() {
         common::test_transfers(),
         common::test_launcher(),
         common::TEST_SERVER_CERTIFICATE,
+        common::test_tenant_hosts(),
     )
     .await
     .unwrap();

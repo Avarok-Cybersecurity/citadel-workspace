@@ -1,4 +1,5 @@
 use super::*;
+use crate::listen_failure::{ListenFailure, Transport};
 
 fn titles(menu: &[Entry]) -> Vec<&'static str> {
     menu.iter()
@@ -162,4 +163,40 @@ fn any_other_failure_is_reported_with_where_the_log_is() {
     let message = failure_message(&other, Some(Path::new("C:/x/agent.log")));
     assert!(message.contains("the origin list is wrong") && message.contains("agent.log"));
     assert_eq!(failure_message(&other, None), "the origin list is wrong");
+}
+
+fn refused(transport: Transport, kind: ErrorKind) -> ListenFailure {
+    ListenFailure::new(
+        transport,
+        "127.0.0.1:12345".parse().unwrap(),
+        std::io::Error::from(kind),
+    )
+}
+
+#[test]
+fn a_reserved_port_names_the_port_and_the_windows_reservation() {
+    let message = failure_message(
+        &refused(Transport::Udp, ErrorKind::PermissionDenied),
+        Some(Path::new("agent.log")),
+    );
+    assert!(message.contains("udp port 12345"), "{message}");
+    assert!(
+        message.contains("excludedportrange protocol=udp"),
+        "{message}"
+    );
+    assert!(message.contains("agent.log"), "{message}");
+    assert!(!message.contains("already running"), "{message}");
+}
+
+#[test]
+fn a_udp_port_another_program_holds_is_not_another_agent() {
+    let message = failure_message(&refused(Transport::Udp, ErrorKind::AddrInUse), None);
+    assert!(!message.contains("already running"), "{message}");
+    assert!(message.contains("another program"), "{message}");
+}
+
+#[test]
+fn the_agents_own_tcp_port_taken_still_says_already_running() {
+    let message = failure_message(&refused(Transport::Tcp, ErrorKind::AddrInUse), None);
+    assert!(message.contains("already running"), "{message}");
 }

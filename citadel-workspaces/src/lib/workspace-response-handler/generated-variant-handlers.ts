@@ -43,6 +43,7 @@ export function handleGeneratedVariants(
         name: response.Workspace.name,
         description: response.Workspace.description,
         metadata: response.Workspace.metadata || [],
+        acceptedDomains: response.Workspace.accepted_domains,
       },
       connection: connectionInfo,
     });
@@ -183,9 +184,9 @@ export function handleGeneratedVariants(
     return true;
   }
 
-  if (isVariant(response, 'BillingPortal')) {
-    // An answer to one request (workspace-service/billing-portal.ts), never fanned out; its
-    // portal_url, a bearer link, is redacted from the debug line every response gets.
+  if (isVariant(response, 'BillingPortal') || isVariant(response, 'UpgradeCheckout') || isVariant(response, 'NewFeatures')) {
+    // An answer to one request (workspace-service/billing-portal.ts, upgrade-checkout.ts, new-features.ts), never
+    // fanned out; its portal_url or checkout_url is redacted from the debug line every response gets.
     eventEmitter.emit('workspace:raw-response', response);
     return true;
   }

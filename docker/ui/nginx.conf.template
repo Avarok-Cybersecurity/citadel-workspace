@@ -4,7 +4,7 @@
 # Rendered at CONTAINER START by the nginx image's envsubst entrypoint
 # (/docker-entrypoint.d/20-envsubst-on-templates.sh), which writes the result to
 # /etc/nginx/conf.d/. Exactly four variables are substituted - ${AGENT_UPSTREAM},
-# ${WS_PROXY_ENABLED}, ${LISTEN_ADDR}, ${LOOPBACK_AGENT_ORIGIN} and ${LOOPBACK_BRIDGE_ORIGIN} - because NGINX_ENVSUBST_FILTER in the
+# ${WS_PROXY_ENABLED}, ${LISTEN_ADDR}, ${LOOPBACK_AGENT_ORIGIN}, ${LOOPBACK_BRIDGE_ORIGIN} and ${WT_EDGES} - because NGINX_ENVSUBST_FILTER in the
 # Dockerfile pins the list to those names.
 #
 # That pinning is an INJECTION GUARD, not (as one might assume) protection against
@@ -100,6 +100,9 @@ map $http_host $ws_host_allowed {
 # (citadel-loopback-agent, citadel-loopback-bridge), so what the app dials and what the policy
 # permits cannot disagree. Empty (the default) leaves `connect-src 'self'` alone.
 # 16-validate-runtime-vars.sh admits exactly the shapes the page accepts.
+# ${WT_EDGES} is our relays' WebTransport edges (https://*.wt.avarok.net), which the in-page agent
+# measures and later moves its session onto; empty (the default) until that is switched on, as
+# WT_ROUTES does for the hosted deployment (deploy/tenant-worker/control/wt).
 #
 # https://challenges.cloudflare.com, in script-src and frame-src, is Cloudflare Turnstile: the
 # "Create new workspace" flow loads its script and renders its challenge in an iframe. The flow
@@ -111,7 +114,7 @@ map $http_host $ws_host_allowed {
 # (connect-src) are Cloudflare Web Analytics, which the hosted edge injects into every page;
 # here too they are permitted for the single policy, and used only if a Cloudflare zone injects.
 map $host $csp {
-    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} ${LOOPBACK_BRIDGE_ORIGIN} wss://*.work.avarok.net https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
+    default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${LOOPBACK_AGENT_ORIGIN} ${LOOPBACK_BRIDGE_ORIGIN} wss://*.${CITADEL_TENANT_DOMAIN} ${WT_EDGES} https://cloudflareinsights.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://work.avarok.net https://synchronized.work";
 }
 
 server {
@@ -431,6 +434,10 @@ server {
         # for a local build. NOT part of the CSP - it is a Citadel protocol address, not an origin
         # the browser ever connects to; the agent dials it, from the user's own machine.
         sub_filter 'name="citadel-default-server" content=""' 'name="citadel-default-server" content="${DEFAULT_WORKSPACE_SERVER}"';
+
+        # ...and the domain hosted workspaces live under, which the page needs to tell
+        # `acme.work.avarok.net` (dialled over wss on 443) from a server with a port of its own.
+        sub_filter 'name="citadel-tenant-domain" content=""' 'name="citadel-tenant-domain" content="${CITADEL_TENANT_DOMAIN}"';
 
         # `once` is per-STRING, not per-location: each sub_filter above still replaces its
         # own first match. Kept `on` so nginx stops scanning the body after each hit.

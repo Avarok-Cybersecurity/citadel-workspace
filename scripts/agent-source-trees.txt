@@ -1,0 +1,32 @@
+# What the agent is compiled from: the in-page agent a phone runs, and the downloadable one.
+#
+# Read by the in-page agent's stamp writer (scripts/lib/agent-wasm-pkg.sh), its staleness gate
+# (check-agent-wasm-matches-its-source.mjs) and, for the SDK crates, the release check
+# (agent-release-state.mjs). scripts/check-wasm-source-lists-are-complete.mjs compares it with what
+# cargo compiles for both agents.
+#
+# Paths are relative to citadel-internal-service/, the whole of which is the agent's source.
+.
+# The Citadel SDK: path dependencies, of which no lockfile records a revision.
+../citadel-protocol/Cargo.toml
+../citadel-protocol/async_ip
+../citadel-protocol/citadel_crypt
+../citadel-protocol/citadel_identity_digest
+../citadel-protocol/citadel_io
+../citadel-protocol/citadel_io_macros
+../citadel-protocol/citadel_kv
+../citadel-protocol/citadel_link
+../citadel-protocol/citadel_logging
+../citadel-protocol/citadel_media
+../citadel-protocol/citadel_negotiation
+../citadel-protocol/citadel_phrase
+../citadel-protocol/citadel_pqcrypto
+../citadel-protocol/citadel_proto
+../citadel-protocol/citadel_sdk
+../citadel-protocol/citadel_treekem
+../citadel-protocol/citadel_types
+../citadel-protocol/citadel_user
+../citadel-protocol/citadel_wire
+../citadel-protocol/netbeam
+# stun with MESSAGE-INTEGRITY on aws-lc-rs, patched over crates.io's in every workspace.
+../citadel-protocol/vendor/stun

@@ -58,7 +58,8 @@ describe('an upload queued behind an earlier transfer of its session', () => {
 
     tick(sent[0], 'TransferComplete');
     expect(await earlier).toMatchObject({ success: true });
-    tick(sent[1], { TransferTick: [1, 4, 1.0] });
+    // A tick names the group just finished, counted from 0.
+    tick(sent[1], { TransferTick: [0, 4, 1.0] });
     expect(shown.at(-1)).toBe('loading: Uploading plan.pdf… 25%');
 
     tick(sent[1], 'TransferComplete');

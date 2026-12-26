@@ -1,0 +1,208 @@
+[package]
+name = "citadel_sdk"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+description = "High-level library to build applications on the Citadel Protocol"
+edition = "2021"
+rust-version.workspace = true
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+# Multi-threaded by default: one session's work spreads across the runtime's worker threads
+# (measured 13.3k -> 30.5k msgs/s from 1 to 16 threads). The single-threaded build (spawn_local
+# inside a LocalSet) is the opt-out: `default-features = false, features = ["std", "filesystem"]`.
+# On wasm32 the feature is inert (citadel_proto gates it on `not(target_arch = "wasm32")`), so a
+# browser build that takes the defaults still runs single-threaded; ci/sdk_threading_gate.py holds
+# the native cases and ci/consumer_gate.py builds the defaults on wasm32.
+default = ["filesystem", "std", "multi-threaded"]
+filesystem = ["citadel_proto/filesystem", "dirs2"]
+opfs = ["citadel_proto/opfs"]
+multi-threaded = ["citadel_proto/multi-threaded"]
+# Opt-in StateContainer lock-contention profiling (diagnostics/benches only); forwarded to citadel_proto.
+lock-profiling = ["citadel_proto/lock-profiling"]
+sql = ["citadel_proto/sql"]
+redis = ["citadel_proto/redis"]
+webrtc = ["citadel_proto/webrtc"]
+# Linux-only io_uring inbound UDP backend (no-op on other targets); see citadel_proto's feature.
+io-uring = ["citadel_proto/io-uring"]
+
+std = ["citadel_proto/std"]
+wasm-threads = ["citadel_proto/wasm-threads"]
+google-services = ["citadel_proto/google-services"]
+security-key = ["citadel_proto/security-key"]
+vendored = ["citadel_proto/vendored"]
+
+# for testing only
+# The NAT lab only: see citadel_proto's `nat-lab`. Never in a shipped build.
+nat-lab = ["citadel_proto/nat-lab"]
+localhost-testing = [
+    "citadel_proto/localhost-testing",
+    "tracing",
+]
+# The regression benches' harness (a loopback server per bench) without what `localhost-testing`
+# compiles into the protocol: tracing spans on every packet processor and the test hooks on the send
+# path. Benches built with it measure the code that ships. Never enable it in a product.
+bench-harness = []
+# Opt-in parking_lot deadlock detector. Decoupled from `localhost-testing` because it registers EVERY
+# parking_lot lock (incl. DashMap shards) with a process-global tracker on every lock/unlock — a giant
+# multi-core serialization point that confounds throughput benchmarks (and slows the whole test suite).
+# Tests/CI opt in for the safety net; benches run plain `localhost-testing` for valid scaling numbers.
+deadlock-detection = ["citadel_io/deadlock-detection"]
+localhost-testing-assert-no-proxy = [
+    "citadel_proto/localhost-testing-assert-no-proxy",
+]
+
+doc-images = ["embed-doc-image"]
+
+# Opt-in (NOT default): a library must not force a #[global_allocator] on its consumers (two such
+# definitions in one binary fail to link). The project's own binaries/benches/examples enable this;
+# downstream servers can opt in for the allocator win under multi-session load.
+mimalloc = ["dep:mimalloc"]
+
+[dependencies]
+citadel_proto = { workspace = true }
+citadel_negotiation = { workspace = true }
+citadel_io = { workspace = true }
+citadel_user = { workspace = true }
+embed-doc-image = { workspace = true, optional = true }
+futures = { workspace = true }
+log = { workspace = true }
+lazy_static = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+dirs2 = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+citadel_logging = { workspace = true }
+# Cross-platform high-performance allocator; gated behind the opt-in `mimalloc` feature and used as a
+# #[global_allocator] only in this project's own binaries/benches (non-wasm).
+mimalloc = { version = "0.1", default-features = false, optional = true }
+anyhow = { workspace = true }
+bytes = { workspace = true }
+citadel_types = { workspace = true }
+citadel_wire = { workspace = true }
+citadel_media = { workspace = true }
+
+[dev-dependencies]
+citadel_io = { workspace = true }
+dirs2 = { workspace = true }
+rstest = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+rand = { workspace = true }
+hyper = { workspace = true, features = ["client", "server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+embedded-semver = { workspace = true }
+# Real ML-DSA-65 identity keys for the signed P2P key-exchange test.
+ml-dsa = { workspace = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+# relay_first_peer_channel cuts a direct path at the OS level
+libc = { workspace = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+# TURN relay tests: coturn harness (self-signed TLS cert generation, test-only trust).
+rcgen = { workspace = true, features = ["pem", "crypto", "aws_lc_rs"] }
+rustls = { workspace = true }
+# Test-fixture download/cache (tests/common/fixtures.rs) and media test hashing. Test-tree only;
+# never reaches production or wasm builds.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+sha256 = { workspace = true }
+# The WebTransport Migrate tests' server identity: a self-signed certificate of the short validity
+# a pinned certificate hash requires.
+wtransport = { workspace = true, features = ["self-signed"] }
+# The host_sql RE-VFS test's server storage (tests/host_sql_revfs.rs), the in-memory SQLite host
+# citadel_user's backend suite uses. 0.32 shares libsqlite3-sys with sqlx, as it does there.
+rusqlite = { version = "0.32", features = ["bundled"] }
+# The security-key hardware test (tests/pq_sign_in_security_key.rs) reads the key's PIN from the
+# terminal.
+rpassword = "7"
+async-trait = { workspace = true }
+# hole_punch_outlives_the_ratchet_window rekeys past the toolset's window (MAX_RATCHETS_IN_MEMORY).
+citadel_crypt = { workspace = true }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+# tests/wasm_crypto.rs drives the file scrambler directly (the path every outbound file takes).
+citadel_crypt = { workspace = true }
+citadel_pqcrypto = { workspace = true }
+bytes = { workspace = true }
+wasm-bindgen = "0.2"
+web-sys = { workspace = true, features = ["console"] }
+# tests/wasm_dropped_rtc_callbacks.rs scripts the remote end of a peer connection.
+js-sys = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+
+# Macro end-to-end throughput/latency bench (Phase-0 measurement foundation + PGO training workload).
+# Custom harness (own main). Requires --features localhost-testing,multi-threaded to do real work.
+[[bench]]
+name = "macro_throughput"
+harness = false
+
+# The end-to-end regression benches B2-B4 (messaging, connect, rekey), built as the SDK ships:
+# --features bench-harness, never localhost-testing. Appends to bench/history.jsonl.
+[[bench]]
+name = "e2e_c2s"
+path = "benches/e2e_c2s/main.rs"
+harness = false
+
+# B5: the client's sign-in hash at the shipped Argon2 cost, and the guard that fails if that cost
+# is ever lowered. Appends to bench/history.jsonl.
+[[bench]]
+name = "sign_in_cost"
+harness = false
+
+# Multi-session contention bench (server-side concurrency scaling; gates the StateContainer work).
+[[bench]]
+name = "multi_session_throughput"
+harness = false
+
+# Multi-vconn contention bench: one session's StateContainer holding N peer vconns (full P2P mesh).
+# This is the measurement that actually gates the StateContainer lock-granularization work — the
+# other two benches each touch only a single vconn per StateContainer and miss intra-session contention.
+[[bench]]
+name = "multi_vconn_throughput"
+harness = false
+
+# Inbound file-transfer contention (the C8 gate): N senders -> 1 hub concurrent file transfers, so the
+# hub's StateContainer inbound_groups/inbound_files write path is the contended one (messaging benches
+# never touch it). Run with the lock-profiling feature to read the write acquire-wait vs sender count.
+[[bench]]
+name = "inbound_file_contention"
+harness = false
+
+# UDP media-stream bench: the same unreliable-datagram workload over Citadel P2P UdpChannel vs bare
+# quinn datagrams vs bare UdpSocket (loss / reorder / pps / one-way p50,p99). Phase-0 media baseline.
+[[bench]]
+name = "udp_media_stream"
+harness = false
+
+# Relayed packet path: per-message StateContainer lock acquisitions and allocated bytes for a pair
+# the server keeps on its relay. Needs localhost-testing,multi-threaded,lock-profiling. Local only.
+[[bench]]
+name = "relayed_packet_path"
+harness = false
+
+# Peer signalling against a slow account backend: K pairs dial at once while the host SQL delays
+# the registration lookup. Needs localhost-testing,multi-threaded. Local only.
+[[bench]]
+name = "peer_signal_backend_latency"
+harness = false
+
+[package.metadata.cargo-all-features]
+# Features "foo" and "bar" are incompatible, so skip permutations including them
+skip_feature_sets = [["std", "wasm"]]
+
+allowlist = [
+    "std",
+    "filesystem",
+    "google-services",
+    "multi-threaded",
+    "sql",
+    "redis",
+    "webrtc",
+]

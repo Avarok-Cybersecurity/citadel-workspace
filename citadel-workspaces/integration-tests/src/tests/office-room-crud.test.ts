@@ -38,12 +38,12 @@ import {
   isVisibleWithin,
   pickChildTypeIfAsked,
   openNodeMenu,
-  hierarchyTree,
-  selectRoot,
+  readyToAddAtTopLevel,
   deleteNodeViaUI,
   nodeExistsInUI,
   nodeGoneFromUI,
 } from '../lib/index.js';
+import { openContext } from '../lib/test-context.js';
 
 // ============================================================================
 // Types
@@ -106,7 +106,7 @@ async function clickAddOfficeButton(page: Page): Promise<boolean> {
 
   // "+" adds inside the selected node; with the root selected the new node is
   // top-level. An empty workspace has no root row, and add-root-node-button.
-  if ((await hierarchyTree(page).isVisible()) && (await selectRoot(page)) === null) {
+  if (!(await readyToAddAtTopLevel(page, 30_000))) {
     console.log('  WARNING: Could not select the workspace root');
     return false;
   }
@@ -376,7 +376,7 @@ async function runTest(): Promise<boolean> {
     const setup = await createBrowser();
     browser = setup.browser;
     const adminContext = setup.context;
-    const nonAdminContext = await browser.newContext();
+    const nonAdminContext = await openContext(browser);
     adminPage = await adminContext.newPage();
     nonAdminPage = await nonAdminContext.newPage();
 

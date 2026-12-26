@@ -46,6 +46,16 @@ if (!readFileSync(actionFile, 'utf8').includes(`/${SCRIPT}"`)) {
   process.exit(1);
 }
 
+/**
+ * The SDK's and the docs engine's generated workflows (scripts/folded-workflows.json): each job makes
+ * its folder the whole workspace first (scripts/ci/workspace-is-folder.sh), so this action is not
+ * there to call. Their source of truth is the folder's own workflow, which its public repository runs.
+ */
+function generatedWorkflows() {
+  const { folders } = JSON.parse(readFileSync(join(root, 'scripts', 'folded-workflows.json'), 'utf8'));
+  return new Set(folders.flatMap((f) => f.generated.map((g) => g.to)));
+}
+
 function yamlFiles() {
   const files = [];
   const workflows = join(root, '.github', 'workflows');
@@ -53,7 +63,8 @@ function yamlFiles() {
     console.error(`FAIL: ${workflows} does not exist; pass the repository root.`);
     process.exit(1);
   }
-  for (const f of readdirSync(workflows)) if (/\.ya?ml$/.test(f)) files.push(join(workflows, f));
+  const generated = generatedWorkflows();
+  for (const f of readdirSync(workflows)) if (/\.ya?ml$/.test(f) && !generated.has(f)) files.push(join(workflows, f));
   const actions = join(root, '.github', 'actions');
   if (existsSync(actions)) {
     for (const a of readdirSync(actions)) {

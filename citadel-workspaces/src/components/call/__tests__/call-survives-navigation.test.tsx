@@ -11,8 +11,8 @@
  * Both halves are asserted here: the audio element is owned above the router,
  * and a control to leave appears exactly when the call's own surface is not.
  */
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen, act , type RenderResult } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, beforeEach, type Mock } from 'vitest';
+import { render, screen, act, cleanup, type RenderResult } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -102,12 +102,23 @@ describe('OngoingCallBar', () => {
       <ConfirmDialogProvider>
         <MemoryRouter>
           <CallContext.Provider value={value}>
-            <OngoingCallBar />
+            <OngoingCallBar placement="shell" />
           </CallContext.Provider>
         </MemoryRouter>
       </ConfirmDialogProvider>,
     );
   }
+
+  // The strip is loaded lazily, the first time a call runs away from its header. Loaded once here,
+  // so every test below renders it synchronously, and "nothing is drawn" means the bar stood down,
+  // not that its module had yet to arrive.
+  beforeAll(async (): Promise<void> => {
+    // Transformed first, outside any wait: under a loaded worker that alone can outlast findBy's second.
+    await import('../OngoingCallStrip');
+    renderBar(harness({}).value);
+    await screen.findByTestId('ongoing-call-bar');
+    cleanup();
+  });
 
   it('offers a way to leave when the call surface is not on screen', async () => {
     const { value, leave } = harness({});
@@ -160,5 +171,28 @@ describe('OngoingCallBar', () => {
     const { value } = harness({ call: callState('ringing-in') });
     renderBar(value);
     expect(screen.queryByRole('button', { name: /leave call/i })).toBeNull();
+  });
+
+  it('sits in the page as a row above it, never floating over the composer', () => {
+    const { value } = harness({});
+    renderBar(value);
+    const bar: HTMLElement = screen.getByTestId('ongoing-call-bar');
+    expect(bar).toHaveAttribute('data-notice');
+    expect(bar.className).not.toMatch(/\b(fixed|absolute)\b/);
+  });
+
+  it('draws one strip: the app-level copy stands down while the shell hosts its own', () => {
+    const { value } = harness({});
+    render(
+      <ConfirmDialogProvider>
+        <MemoryRouter>
+          <CallContext.Provider value={value}>
+            <OngoingCallBar placement="page" />
+            <OngoingCallBar placement="shell" />
+          </CallContext.Provider>
+        </MemoryRouter>
+      </ConfirmDialogProvider>,
+    );
+    expect(screen.getAllByTestId('ongoing-call-bar')).toHaveLength(1);
   });
 });

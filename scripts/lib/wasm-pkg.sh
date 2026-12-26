@@ -57,32 +57,22 @@ provide_wasm_pkg() {
     cp "$committed"/*.wasm "$committed"/*.js "$committed"/*.d.ts "$pkg/"
 }
 
-# Hash of every tree the WASM binary is built from, in the order
-# scripts/wasm-source-trees.txt lists them.
-#
-# That file is read by the staleness gate too, so the writer and the checker
-# cannot disagree about what counts as source. It used to be one hard-coded
-# directory here and the same one hard-coded there -- and it was the wrong
-# directory: the WASM client's lib.rs imports the connector's messenger, which
-# CLAUDE.md names as the P2P send path, so an edit there left the stamp
-# unchanged and the gate reported a match over a binary without it.
-wasm_source_stamp() {
-    local trees
-    trees=$(grep -v '^[[:space:]]*#' "$WORKSPACE_ROOT/scripts/wasm-source-trees.txt" | grep -v '^[[:space:]]*$')
-    local out=""
-    local dir
-    while IFS= read -r dir; do
-        local hash
+# The ids of every path a list names, in its order: $1 is scripts/wasm-source-trees.txt or
+# scripts/agent-source-trees.txt. The staleness gates read the same files, so writer and checker
+# cannot disagree about what counts as source.
+source_stamp() {
+    local list="$1" path
+    while IFS= read -r path; do
         # The build reads the working tree; the stamp names HEAD. Refuse to name a
         # HEAD the working tree does not match, or a dirty build gets a clean stamp.
-        if [ -n "$(git -C "$INTERNAL_SERVICE_ROOT" status --porcelain -- "$dir" 2>/dev/null)" ]; then
-            echo "ERROR: $dir has uncommitted changes in citadel-internal-service; commit them before stamping" >&2
+        if [ -n "$(git -C "$INTERNAL_SERVICE_ROOT" status --porcelain -- "$path" 2>/dev/null)" ]; then
+            echo "ERROR: $path has uncommitted changes (from citadel-internal-service); commit them before stamping" >&2
             return 1
         fi
-        hash=$(git -C "$INTERNAL_SERVICE_ROOT" rev-parse "HEAD:./$dir" 2>/dev/null) || return 1
-        out="${out:+$out }$hash"
-    done <<< "$trees"
-    printf '%s\n' "$out"
+    done < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list")
+    # The ids the staleness gates compute, by the same code: each tree less what reaches no binary
+    # (scripts/lib/in-no-agent.mjs). With nothing uncommitted, as checked above, they are HEAD's.
+    node "$WORKSPACE_ROOT/scripts/lib/source-tree-ids.mjs" "$list"
 }
 
 # Stamp the TRACKED copy, the one check-wasm-matches-its-source reads. Two
@@ -95,7 +85,7 @@ stamp_committed_pkg() {
     local pkg="$1"
     local tmp
     tmp="$(dirname "$pkg")/.wasm-source-tree.tmp"
-    if wasm_source_stamp > "$tmp" \
+    if source_stamp "$WORKSPACE_ROOT/scripts/wasm-source-trees.txt" > "$tmp" \
         && node "$WORKSPACE_ROOT/scripts/lib/pkg-content-hash.mjs" "$pkg" >> "$tmp"; then
         mv "$tmp" "$pkg/.wasm-source-tree"
         echo "  Stamped $pkg/.wasm-source-tree"

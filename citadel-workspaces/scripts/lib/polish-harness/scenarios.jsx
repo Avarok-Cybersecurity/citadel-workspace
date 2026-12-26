@@ -39,6 +39,10 @@ import { PERMISSION_SCENARIOS } from './scenarios-permissions.jsx';
 import { FILE_MANAGER_SCENARIOS } from './scenarios-file-manager.jsx';
 import { SHARE_SCENARIOS } from './scenarios-share.jsx';
 import { RIBBON_SCENARIOS } from './scenarios-ribbons.jsx';
+import { NETWORK_PATH_SCENARIOS } from './scenarios-network-path.jsx';
+import { VOLUNTEER_SCENARIOS } from './scenarios-volunteer.jsx';
+import { NEW_FEATURES_SCENARIOS } from './scenarios-new-features.jsx';
+import { WHATS_NEW_ACCOUNT_SCENARIOS } from './scenarios-whats-new-account.jsx';
 import { APP_TOOLBAR_SCENARIOS } from './scenarios-app-toolbar.jsx';
 import { PEER_CONSENT_SCENARIOS } from './scenarios-peer-consent.jsx';
 import { SIGN_IN_SCENARIOS } from './scenarios-sign-in.jsx';
@@ -48,7 +52,10 @@ import { PHOTO_SCENARIOS } from './scenarios-photos.jsx';
 import { ACCOUNT_SWITCH_SCENARIOS } from './scenarios-account-switch.jsx';
 import { DETACHED_SCENARIOS } from './scenarios-detached.jsx';
 import { PEER_IDENTITY_SCENARIOS } from './scenarios-peer-identity.jsx';
+import { REMOVED_CONTACTS_SCENARIOS } from './scenarios-removed-contacts.jsx';
 import { CHAT_HEADER_SCENARIOS } from './scenarios-chat-header.jsx';
+import { CALL_HEADER_SCENARIOS, sharingContext } from './scenarios-call-header.jsx';
+import { CallContext } from '@/lib/call/call-context';
 import { SERVER_FILE_SCENARIOS } from './scenarios-server-files.jsx';
 import { NODE_TAB_SCENARIOS } from './scenarios-node-tabs.jsx';
 import { CALENDAR_SCENARIOS } from './scenarios-calendar.jsx';
@@ -67,10 +74,13 @@ import { OUTAGE_SCENARIOS } from './scenarios-outage.jsx';
 import { RECOVERY_ROUTE_SCENARIOS } from './scenarios-recovery-route.jsx';
 import { PAGE_NOTICE_SCENARIOS } from './scenarios-page-notices.jsx';
 import { UPLOAD_TOAST_SCENARIOS } from './scenarios-upload-toast.jsx';
+import { WAKE_LINK_SCENARIOS } from './scenarios-wake-link.jsx';
 import { APP_OVERFLOW_SCENARIOS } from './scenarios-app-overflow.jsx';
 import { REFRESH_SCENARIOS } from './scenarios-refresh.jsx';
+import { CLAIM_CODE_SCENARIOS } from './scenarios-claim-code.jsx';
 import { INSTALL_REFUSED_SCENARIOS } from './scenarios-install-refused.jsx';
 import { PUSH_SCENARIOS } from './scenarios-push.jsx';
+import { WAKE_DISPLAY_SCENARIOS } from './scenarios-wake-display.jsx';
 import { REPORT_A_BUG_SCENARIOS } from './scenarios-report-a-bug.jsx';
 import { AGENT_CHIP_SCENARIOS } from './scenarios-agent-chip.jsx';
 import { DEVICE_PAIRING_SCENARIOS } from './scenarios-device-pairing.jsx';
@@ -78,7 +88,9 @@ import { MOBILE_APP_SCENARIOS } from './scenarios-mobile-app.jsx';
 import { LOOK_SCENARIOS } from './scenarios-look.jsx';
 import { SPACE_DAY_SCENARIOS } from './scenarios-space-day.jsx';
 import { SETTINGS_SCENARIOS } from './scenarios-settings.jsx';
+import { NETWORK_SETTINGS_SCENARIOS } from './scenarios-network-settings.jsx';
 import { FIRST_SCREEN_SCENARIOS } from './scenarios-first-screen.jsx';
+import { FIRST_SCREEN_NOTICE_SCENARIOS } from './scenarios-first-screen-notices.jsx';
 import { REMOVE_ACCOUNT_SCENARIOS } from './scenarios-remove-account.jsx';
 import { CONNECTION_SCENARIOS } from './scenarios-connection.jsx';
 import { UPDATE_BANNER_SCENARIOS } from './scenarios-update-banner.jsx';
@@ -149,7 +161,7 @@ function P2PConversation() {
           onAcceptTransfer={nothing} onDeclineTransfer={nothing} onCancelTransfer={nothing} onOpenFile={nothing}
           onEditMessage={nothing} onDeleteMessage={nothing} onReplyMessage={nothing}
           focusComposer={nothing} onReactMessage={nothing} awaitingAcceptFrom={null}
-          frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} unreadFromId={null}
+          frequentReactions={DEFAULT_FREQUENT} onReactionAdded={nothing} unreadFromId={null} typing={[]}
         />
       </div>
     </TooltipProvider>
@@ -192,4 +204,4 @@ function DropUnavailable({ state }) {
   );
 }
 
-export const SCENARIOS = { 'document-open': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: true, paused: false }} />, 'paused-drag': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: false, paused: true }} />, 'p2p-chat': WholeChat, 'sidebar-members': SidebarMembers, 'p2p-conversation': P2PConversation, ...PEOPLE_SCENARIOS, ...OVERLAY_SCENARIOS, ...SPACING_SCENARIOS, ...SCREEN_SCENARIOS, ...AVATAR_GROUP_SCENARIOS, ...NODE_BAR_SCENARIOS, ...NODE_BAR_APPS_SCENARIOS, ...SIDEBAR_SCENARIOS, ...PERMISSION_SCENARIOS, ...FILE_MANAGER_SCENARIOS, ...SHARE_SCENARIOS, ...RIBBON_SCENARIOS, ...APP_TOOLBAR_SCENARIOS, ...PEER_CONSENT_SCENARIOS, ...NODE_TAB_SCENARIOS, ...CALENDAR_SCENARIOS, ...CALENDAR_CHANGE_SCENARIOS, ...CALENDAR_TEAM_SCENARIOS, ...CALENDAR_HOME_SCENARIOS, ...CALENDAR_INSTALL_SCENARIOS, ...APP_STORE_SCENARIOS, ...CALENDAR_CHAT_SCENARIOS, ...NODE_CHAT_SCENARIOS, ...SEEN_BY_SCENARIOS, ...CHAT_UX_SCENARIOS, ...SEND_SCENARIOS, ...CHAT_LINK_SCENARIOS, ...LINK_CARD_SCENARIOS, ...SCRATCHPAD_SCENARIOS, ...SERVER_FILE_SCENARIOS, ...CHAT_FILE_SCENARIOS, ...ACCOUNT_SWITCH_SCENARIOS, ...SIGN_IN_SCENARIOS, ...RECOVERY_SCENARIOS, ...PEER_IDENTITY_SCENARIOS, ...CHAT_HEADER_SCENARIOS, ...OUTAGE_SCENARIOS, ...RECOVERY_ROUTE_SCENARIOS, ...UPLOAD_TOAST_SCENARIOS, ...NOTICE_SCENARIOS, ...PAGE_NOTICE_SCENARIOS, ...APP_SETTINGS_SCENARIOS, ...BILLING_SCENARIOS, ...FILE_OPENER_SCENARIOS, ...SAVED_FILE_SCENARIOS, ...RECENTLY_OPENED_SCENARIOS, ...AT_REST_SCENARIOS, ...APP_OVERFLOW_SCENARIOS, ...REFRESH_SCENARIOS, ...INSTALL_REFUSED_SCENARIOS, ...PHOTO_SCENARIOS, ...PUSH_SCENARIOS, ...AGENT_CHIP_SCENARIOS, ...REPORT_A_BUG_SCENARIOS, ...DEVICE_PAIRING_SCENARIOS, ...MOBILE_APP_SCENARIOS, ...MOBILE_CHROME_SCENARIOS, ...SIDEBAR_PEOPLE_SCENARIOS, ...DETACHED_SCENARIOS, ...LOOK_SCENARIOS, ...SPACE_DAY_SCENARIOS, ...SETTINGS_SCENARIOS, ...FIRST_SCREEN_SCENARIOS, ...REMOVE_ACCOUNT_SCENARIOS, ...CONNECTION_SCENARIOS, ...UPDATE_BANNER_SCENARIOS };
+export const SCENARIOS = { 'document-open': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: true, paused: false }} />, 'paused-drag': () => <DropUnavailable state={{ carriesFiles: true, viewingDocument: false, paused: true }} />, 'p2p-chat': WholeChat, 'call-share-chat': () => <CallContext.Provider value={sharingContext(PEER, 'ada')}><WholeChat /></CallContext.Provider>, 'sidebar-members': SidebarMembers, 'p2p-conversation': P2PConversation, ...PEOPLE_SCENARIOS, ...OVERLAY_SCENARIOS, ...SPACING_SCENARIOS, ...SCREEN_SCENARIOS, ...AVATAR_GROUP_SCENARIOS, ...NODE_BAR_SCENARIOS, ...NODE_BAR_APPS_SCENARIOS, ...SIDEBAR_SCENARIOS, ...PERMISSION_SCENARIOS, ...FILE_MANAGER_SCENARIOS, ...SHARE_SCENARIOS, ...RIBBON_SCENARIOS, ...APP_TOOLBAR_SCENARIOS, ...PEER_CONSENT_SCENARIOS, ...NODE_TAB_SCENARIOS, ...CALENDAR_SCENARIOS, ...CALENDAR_CHANGE_SCENARIOS, ...CALENDAR_TEAM_SCENARIOS, ...CALENDAR_HOME_SCENARIOS, ...CALENDAR_INSTALL_SCENARIOS, ...APP_STORE_SCENARIOS, ...CALENDAR_CHAT_SCENARIOS, ...NODE_CHAT_SCENARIOS, ...SEEN_BY_SCENARIOS, ...CHAT_UX_SCENARIOS, ...SEND_SCENARIOS, ...CHAT_LINK_SCENARIOS, ...LINK_CARD_SCENARIOS, ...SCRATCHPAD_SCENARIOS, ...SERVER_FILE_SCENARIOS, ...CHAT_FILE_SCENARIOS, ...ACCOUNT_SWITCH_SCENARIOS, ...SIGN_IN_SCENARIOS, ...RECOVERY_SCENARIOS, ...PEER_IDENTITY_SCENARIOS, ...REMOVED_CONTACTS_SCENARIOS, ...VOLUNTEER_SCENARIOS, ...NEW_FEATURES_SCENARIOS, ...WHATS_NEW_ACCOUNT_SCENARIOS, ...CHAT_HEADER_SCENARIOS, ...CALL_HEADER_SCENARIOS, ...OUTAGE_SCENARIOS, ...RECOVERY_ROUTE_SCENARIOS, ...UPLOAD_TOAST_SCENARIOS, ...WAKE_LINK_SCENARIOS, ...NOTICE_SCENARIOS, ...PAGE_NOTICE_SCENARIOS, ...APP_SETTINGS_SCENARIOS, ...BILLING_SCENARIOS, ...FILE_OPENER_SCENARIOS, ...SAVED_FILE_SCENARIOS, ...RECENTLY_OPENED_SCENARIOS, ...AT_REST_SCENARIOS, ...APP_OVERFLOW_SCENARIOS, ...REFRESH_SCENARIOS, ...INSTALL_REFUSED_SCENARIOS, ...CLAIM_CODE_SCENARIOS, ...PHOTO_SCENARIOS, ...PUSH_SCENARIOS, ...WAKE_DISPLAY_SCENARIOS, ...AGENT_CHIP_SCENARIOS, ...REPORT_A_BUG_SCENARIOS, ...DEVICE_PAIRING_SCENARIOS, ...MOBILE_APP_SCENARIOS, ...MOBILE_CHROME_SCENARIOS, ...SIDEBAR_PEOPLE_SCENARIOS, ...DETACHED_SCENARIOS, ...LOOK_SCENARIOS, ...SPACE_DAY_SCENARIOS, ...SETTINGS_SCENARIOS, ...NETWORK_SETTINGS_SCENARIOS, ...FIRST_SCREEN_SCENARIOS, ...FIRST_SCREEN_NOTICE_SCENARIOS, ...REMOVE_ACCOUNT_SCENARIOS, ...CONNECTION_SCENARIOS, ...UPDATE_BANNER_SCENARIOS, ...NETWORK_PATH_SCENARIOS };

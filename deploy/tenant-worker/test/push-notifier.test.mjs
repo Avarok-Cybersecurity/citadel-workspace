@@ -8,8 +8,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { freeTenant, outbound } from "./helpers.mjs";
-import { browserDecrypt, browserSubscription, deviceOpen, fromBase64url, vapidKeyOf } from "./push-helpers.mjs";
-import { fetchNotice } from "../control/push/notice.mjs";
+import { browserDecrypt, browserSubscription, catchUp, deviceOpen, vapidKeyOf } from "./push-helpers.mjs";
 import { parseVapidKey, vapidPublicKey } from "../control/push/vapid.mjs";
 import { toHex } from "../control/sign-in-code.mjs";
 import { env } from "cloudflare:test";
@@ -33,11 +32,11 @@ async function subscribed(stem, pushStatus = 201) {
 }
 
 const deposit = (object, user, upTo, device = DEVICE, conversation = "direct") =>
-  inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: device, conversation, upTo, expiresMs: Date.now() + DAY }));
+  inObject(object, (i) => i.pushDeposited({ userId: user, deviceId: device, conversation, upTo, expiresMs: Date.now() + DAY, notice: catchUp(upTo) }));
 const ALMOST_A_DAY = DAY - 1;
 
 describe("a deposit for a subscribed device", () => {
-  it("sends exactly one push, which the device decrypts to the wake notice and nothing more", async () => {
+  it("sends exactly one push, which the device decrypts to the signed catch-up and nothing more", async () => {
     const { object, calls, device, user } = await subscribed("pn");
     await deposit(object, user, 5n);
     const sent = pushes(calls);
@@ -45,17 +44,15 @@ describe("a deposit for a subscribed device", () => {
     expect(sent[0].url).toBe(device.json.endpoint);
     expect(sent[0].headers).toMatchObject({ "content-encoding": "aes128gcm", ttl: "86400", urgency: "high" });
     expect(vapidKeyOf(sent[0].headers.authorization)).toBe(vapidPublicKey(parseVapidKey(env.WEB_PUSH_VAPID_KEY)));
-    expect(toHex(await deviceOpen(device, sent[0].body))).toBe(toHex(fetchNotice(5n)));
+    expect(toHex(await deviceOpen(device, sent[0].body))).toBe(toHex(catchUp(5n)));
   });
 
-  it("seals the notice to the device's wake key inside the P-256 layer, so P-256 alone reveals nothing", async () => {
+  it("seals the catch-up, as bytes, to the device's wake key inside the P-256 layer, so P-256 alone reveals nothing", async () => {
     const { object, calls, device, user } = await subscribed("pn");
     await deposit(object, user, 5n);
-    const payload = new TextDecoder().decode(await browserDecrypt(device, pushes(calls)[0].body));
-    expect(payload).toMatch(/^[A-Za-z0-9_-]+$/);
-    const inner = fromBase64url(payload);
+    const inner = await browserDecrypt(device, pushes(calls)[0].body);
     expect(inner[0]).toBe(0xc5);
-    expect(toHex(inner)).not.toContain(toHex(fetchNotice(5n)));
+    expect(toHex(inner)).not.toContain(toHex(catchUp(5n)));
     const stranger = await browserSubscription();
     await expect(deviceOpen({ ...device, wakeSecret: stranger.wakeSecret }, pushes(calls)[0].body)).rejects.toMatchObject({ code: "rejected" });
   });
@@ -91,7 +88,7 @@ describe("a deposit for a subscribed device", () => {
     await inObject(object, (i) => i.push.runDue(Date.now() + 15_000));
     const sent = pushes(calls);
     expect(sent).toHaveLength(2);
-    expect(toHex(await deviceOpen(device, sent[1].body))).toBe(toHex(fetchNotice(8n)));
+    expect(toHex(await deviceOpen(device, sent[1].body))).toBe(toHex(catchUp(8n)));
     await inObject(object, (i) => i.push.runDue(Date.now() + ALMOST_A_DAY));
     expect(pushes(calls)).toHaveLength(2);
   });

@@ -497,9 +497,18 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 .remove_user_from_domain(actor_user_id, user_id, domain_id)
                 .await
             {
-                Ok(_) => Ok(WorkspaceProtocolResponse::Success(
-                    "Member removed successfully".to_string(),
-                )),
+                Ok(_) => {
+                    if domain_id == crate::WORKSPACE_ROOT_ID {
+                        // Out of the workspace, so never woken by it: an office or room removal
+                        // leaves the account a member, and its targets with it.
+                        crate::kernel::push_targets::forget_member(kernel.push_targets(), user_id)
+                            .await;
+                        crate::kernel::workspace_turn::advise_rotation(kernel).await?;
+                    }
+                    Ok(WorkspaceProtocolResponse::Success(
+                        "Member removed successfully".to_string(),
+                    ))
+                }
                 Err(e) => Ok(WorkspaceProtocolResponse::Error(format!(
                     "Failed to remove member: {}",
                     e
@@ -1248,6 +1257,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             super::server_identity::challenge(kernel, challenge, requester_cid),
         ),
 
+        WorkspaceProtocolRequest::ClaimNewFeatures => {
+            Ok(kernel.claim_new_features(requester_cid).await)
+        }
+
         WorkspaceProtocolRequest::GetSignInSettings => {
             Ok(crate::kernel::sign_in::read(kernel.sign_in_settings()).await)
         }
@@ -1274,6 +1287,20 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 .holds_workspace_permission(actor_user_id, Permission::EditWorkspaceConfig)
                 .await?;
             Ok(crate::kernel::billing::open(kernel.billing_portal(), may_configure).await)
+        }
+
+        WorkspaceProtocolRequest::OpenUpgradeCheckout { plan } => {
+            // The same admission as the portal: the plan is the workspace's configuration.
+            let may_configure = kernel
+                .domain_operations
+                .holds_workspace_permission(actor_user_id, Permission::EditWorkspaceConfig)
+                .await?;
+            Ok(crate::kernel::billing::upgrade(
+                kernel.billing_portal(),
+                may_configure,
+                plan.clone(),
+            )
+            .await)
         }
 
         // ========== Tree Node Operations (Generalized Hierarchy) ==========
@@ -1515,6 +1542,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             super::secure_links::process(kernel, actor_user_id, request).await
         }
 
+        WorkspaceProtocolRequest::WakeNotices(request) => {
+            super::wake_notices::process(kernel, actor_user_id, requester_cid, request).await
+        }
+
         WorkspaceProtocolRequest::Apps(request) => {
             super::apps::process(kernel, actor_user_id, requester_cid, request).await
         }
@@ -1522,6 +1553,10 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
         // No connection facts on this path: consent is refused as stale (contract §2.3).
         WorkspaceProtocolRequest::ExternalApps(request) => {
             super::external_apps::process(kernel, actor_user_id, None, request).await
+        }
+
+        WorkspaceProtocolRequest::WorkspaceTurn(request) => {
+            crate::kernel::workspace_turn::process(kernel, actor_user_id, request).await
         }
 
         WorkspaceProtocolRequest::DeleteNode { node_id, cascade } => {

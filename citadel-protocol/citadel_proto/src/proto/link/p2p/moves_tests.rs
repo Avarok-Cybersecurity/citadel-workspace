@@ -1,0 +1,142 @@
+use super::*;
+
+fn terms(to: Option<Leg>, on: Leg) -> Terms {
+    Terms { to, on }
+}
+
+/// Both ends compute the same move from the same two terms, passing opposite `leads`.
+fn both(a: Terms, b: Terms) -> Option<PathStage> {
+    let at_a = agree(a, b, true);
+    assert_eq!(
+        at_a,
+        agree(b, a, false),
+        "the two ends must agree on {a:?} / {b:?}"
+    );
+    at_a
+}
+
+#[test]
+fn either_end_s_ask_moves_the_pair_both_ways() {
+    use Leg::*;
+    assert_eq!(
+        both(terms(Some(Turn), Direct), terms(None, Direct)),
+        Some(PathStage::Turn)
+    );
+    assert_eq!(
+        both(terms(None, Direct), terms(Some(Turn), Direct)),
+        Some(PathStage::Turn)
+    );
+    assert_eq!(
+        both(terms(Some(Direct), Turn), terms(None, Turn)),
+        Some(PathStage::Direct)
+    );
+    assert_eq!(
+        both(terms(None, Turn), terms(Some(Direct), Turn)),
+        Some(PathStage::Direct)
+    );
+}
+
+#[test]
+fn crossing_asks_follow_the_leading_end() {
+    use Leg::*;
+    // On Direct, the leader asks for TURN and the follower for Direct (already there): TURN.
+    assert_eq!(
+        both(terms(Some(Turn), Direct), terms(Some(Direct), Direct)),
+        Some(PathStage::Turn)
+    );
+    // The other way round: the leader's ask names where the pair is, so nothing moves.
+    assert_eq!(
+        both(terms(Some(Direct), Direct), terms(Some(Turn), Direct)),
+        None
+    );
+}
+
+#[test]
+fn no_move_unless_both_ends_are_on_the_same_p2p_path() {
+    use Leg::*;
+    // One end already fell back to the server relay: the heal, not a move, brings it back.
+    assert_eq!(
+        both(terms(Some(Turn), Direct), terms(None, ServerRelay)),
+        None
+    );
+    assert_eq!(both(terms(Some(Direct), Turn), terms(None, Direct)), None);
+    // Never a move onto, or off, the server relay; and no ask, no move.
+    assert_eq!(
+        both(terms(Some(ServerRelay), Turn), terms(None, Turn)),
+        None
+    );
+    assert_eq!(
+        both(terms(Some(Direct), ServerRelay), terms(None, ServerRelay)),
+        None
+    );
+    assert_eq!(both(terms(None, Turn), terms(None, Turn)), None);
+    // Control: the same ask from a shared P2P path does move.
+    assert_eq!(
+        both(terms(Some(Direct), Turn), terms(None, Turn)),
+        Some(PathStage::Direct)
+    );
+}
+
+/// What a move leaves is kept warm only while a call holds the connection, and never drained:
+/// a TURN route by the node's keep-warm setting, a direct one (no relay to pay) always.
+#[test]
+fn the_route_a_move_left_is_kept_warm_only_for_a_call() {
+    use super::keep::keeps_warm;
+    use Leg::*;
+    assert!(keeps_warm(Turn, true, true, false));
+    assert!(keeps_warm(Direct, true, false, false));
+    // The controls: no call, keep-warm off for a relay, a drained route, the server relay.
+    assert!(!keeps_warm(Turn, false, true, false));
+    assert!(!keeps_warm(Direct, false, true, false));
+    assert!(!keeps_warm(Turn, true, false, false));
+    assert!(!keeps_warm(Turn, true, true, true));
+    assert!(!keeps_warm(Direct, true, true, true));
+    assert!(!keeps_warm(ServerRelay, true, true, false));
+}
+
+/// A volunteer's route holds another member's capacity: a move never keeps it warm, even for a
+/// call on a node that keeps its relays.
+#[test]
+fn a_volunteer_s_route_is_never_kept_warm() {
+    use super::keep::keeps_warm;
+    assert!(!keeps_warm(Leg::PeerRelay, true, true, false));
+}
+
+#[test]
+fn turn_and_the_volunteer_s_route_move_sideways_both_ways() {
+    use Leg::*;
+    assert_eq!(
+        both(terms(Some(PeerRelay), Turn), terms(None, Turn)),
+        Some(PathStage::PeerRelay)
+    );
+    assert_eq!(
+        both(terms(None, PeerRelay), terms(Some(Turn), PeerRelay)),
+        Some(PathStage::Turn)
+    );
+    // Direct is never left for a volunteer, and a volunteer is left only for TURN.
+    assert_eq!(
+        both(terms(Some(PeerRelay), Direct), terms(None, Direct)),
+        None
+    );
+    assert_eq!(
+        both(terms(Some(Direct), PeerRelay), terms(None, PeerRelay)),
+        None
+    );
+    // One end still on TURN while the other took the volunteer's route: the heal, not a move.
+    assert_eq!(
+        both(terms(Some(PeerRelay), Turn), terms(None, PeerRelay)),
+        None
+    );
+}
+
+#[test]
+fn a_move_s_stage_names_the_path_it_puts_the_route_on() {
+    use crate::proto::peer::p2p_path::P2pPath;
+    assert_eq!(keep::stage_path(PathStage::Turn), Some(P2pPath::Turn));
+    assert_eq!(
+        keep::stage_path(PathStage::PeerRelay),
+        Some(P2pPath::PeerRelay)
+    );
+    assert_eq!(keep::stage_path(PathStage::Direct), Some(P2pPath::Direct));
+    assert_eq!(keep::stage_path(PathStage::Relay), None);
+}

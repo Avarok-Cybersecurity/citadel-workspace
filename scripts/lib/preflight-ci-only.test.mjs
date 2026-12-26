@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CI_ONLY, CODEC_CHECK, leaveToCi } from './preflight-ci-only.mjs';
 import { selectChecks } from './change-tiers.mjs';
 import { readsPath } from './ui-test-reads.mjs';
+import { wasmChecks } from './preflight-wasm-checks.mjs';
 
 const check = (cmd, args, extra = {}) => ({ name: [cmd, ...args].join(' '), cmd, args, cwd: '.', env: {}, tiers: new Set(['ui']), ...extra });
 const isCiOnly = (c) => leaveToCi(c).tiers.has(CI_ONLY);
@@ -61,4 +62,13 @@ test('the codec check runs at pre-push when what the codec is built from changes
   assert.equal(selectChecks([codec], 'pre-commit', ['citadel-workspace-codec/src/lib.rs'], []).length, 0, 'a wasm build is not a commit-time cost');
   assert.ok(codec.reads.every((r) => readsPath(codec.reads, `${r}/x`)));
   assert.equal(codec.serial, true, 'it runs cargo: under the hook lock, not in the parallel node pool');
+});
+
+test('a change to the protocol builds it for wasm32 before the push, not the commit', () => {
+  const protocol = wasmChecks('.', 'agent').find((c) => c.name === 'protocol compiles for wasm32');
+  assert.equal(isCiOnly(protocol), false);
+  const picked = (hook, paths) => selectChecks([protocol], hook, paths, []).length === 1;
+  assert.ok(picked('pre-push', ['citadel-protocol/citadel_proto/src/proto/link/reattach/v3/key.rs']));
+  assert.equal(picked('pre-commit', ['citadel-protocol/citadel_proto/src/lib.rs']), false);
+  assert.equal(picked('pre-push', ['citadel-workspaces/src/App.tsx']), false);
 });

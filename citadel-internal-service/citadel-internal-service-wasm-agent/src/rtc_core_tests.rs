@@ -48,6 +48,7 @@ fn each_request_gets_its_own_answer() {
     core.receive(FromPage::Reply {
         id: second_id,
         error: Some("no".into()),
+        failure: None,
         description: None,
         route: None,
     })
@@ -55,6 +56,7 @@ fn each_request_gets_its_own_answer() {
     core.receive(FromPage::Reply {
         id: first_id,
         error: None,
+        failure: None,
         description: Some(description()),
         route: None,
     })
@@ -66,7 +68,7 @@ fn each_request_gets_its_own_answer() {
             route: None,
         })
     );
-    assert_eq!(second_rx.try_recv().unwrap(), Err("no".to_string()));
+    assert_eq!(second_rx.try_recv().unwrap(), Err(Refusal::unnamed("no")));
 }
 
 #[test]
@@ -76,6 +78,7 @@ fn a_reply_to_nothing_pending_is_refused() {
     let reply = |id| FromPage::Reply {
         id,
         error: None,
+        failure: None,
         description: None,
         route: None,
     };
@@ -125,16 +128,48 @@ fn a_peer_without_the_unreliable_channel_refuses_its_events() {
 fn a_removed_peer_ends_its_channels_and_takes_no_more_events() {
     let mut core = core();
     let (peer, mut receivers) = core.add_peer(false);
-    let (other, _other_receivers) = core.add_peer(false);
+    let (other, mut other_receivers) = core.add_peer(false);
     core.remove_peer(peer);
     let reliable = receivers.get_mut(&WireChannel::Reliable).unwrap();
     assert!(reliable.try_recv().is_err());
     assert!(reliable.is_closed());
-    assert!(core
-        .deliver(peer, WireChannel::Reliable, Event::Data(vec![1]))
-        .is_err());
-    core.deliver(other, WireChannel::Reliable, Event::Data(vec![1]))
+    core.deliver(peer, WireChannel::Reliable, Event::Data(vec![1]))
         .unwrap();
+    core.deliver(other, WireChannel::Reliable, Event::Data(vec![2]))
+        .unwrap();
+    let other = other_receivers.get_mut(&WireChannel::Reliable).unwrap();
+    assert_eq!(other.try_recv().unwrap(), Event::Data(vec![2]));
+    assert!(other.try_recv().is_err(), "the removed peer's event leaked");
+}
+
+/// The worker lets a failed attempt's peer go (`PeerGuard` drop: removed, then `Close` to the
+/// page), and the page's channels then report closing. Those echoes are the worker's own
+/// teardown, not news: they were logged as "an event for peer 1 Unreliable, which is not open"
+/// for every channel of every failed attempt. An event for a peer never added still is refused.
+#[test]
+fn the_pages_close_echo_for_a_removed_peer_is_taken_quietly() {
+    let mut core = core();
+    let (peer, _receivers) = core.add_peer(true);
+    core.remove_peer(peer);
+    for channel in [WireChannel::Reliable, WireChannel::Unreliable] {
+        core.receive(FromPage::Closed { peer, channel }).unwrap();
+        let reason = "closed".to_string();
+        core.receive(FromPage::Error {
+            peer,
+            channel,
+            reason,
+        })
+        .unwrap();
+    }
+    assert!(core
+        .receive(FromPage::Closed {
+            peer: peer + 1,
+            channel: WireChannel::Reliable
+        })
+        .is_err());
+    assert!(core
+        .deliver(0, WireChannel::Reliable, Event::Data(vec![1]))
+        .is_err());
 }
 
 #[test]
@@ -147,7 +182,10 @@ fn losing_the_page_fails_every_request_and_channel() {
         channel: WireChannel::Reliable,
     });
     core.fail_all("the page is gone");
-    assert_eq!(rx.try_recv().unwrap(), Err("the page is gone".to_string()));
+    assert_eq!(
+        rx.try_recv().unwrap(),
+        Err(Refusal::unnamed("the page is gone"))
+    );
     let reliable = receivers.get_mut(&WireChannel::Reliable).unwrap();
     assert_eq!(
         reliable.try_recv().unwrap(),
@@ -187,5 +225,26 @@ fn datagrams_wait_for_the_page_to_let_go_of_others() {
     assert!(
         core.room.poll(peer, waker).is_ready(),
         "its end is found out"
+    );
+}
+
+#[test]
+fn a_named_refusal_reaches_the_sdk_as_its_own_failure() {
+    let named: io::Error = Refusal {
+        reason: "no ICE candidate was gathered within 10000 ms".into(),
+        failure: Some(WireFailure::NoIceCandidates {
+            deadline_ms: 10_000,
+        }),
+    }
+    .into();
+    assert!(NoIceCandidates::is(&named));
+    assert!(named.to_string().contains("10s"), "{named}");
+
+    let unnamed: io::Error =
+        Refusal::unnamed("no ICE candidate was gathered within 10000 ms").into();
+    assert!(!NoIceCandidates::is(&unnamed));
+    assert_eq!(
+        unnamed.to_string(),
+        "no ICE candidate was gathered within 10000 ms"
     );
 }

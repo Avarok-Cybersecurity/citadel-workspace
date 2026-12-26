@@ -68,6 +68,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     // The connection supervisor's report (types/agent-supervisor.ts): unsolicited,
     // so `cid` is the only route to the tab that holds the session it names.
     // With the generated binding's retry fields (agent kernel/retry_notice.rs).
+    ContactsRemovedNotification: { cid: targetCid, removed: [{ peer_cid: 5n, peer_username: 'sam', ended_by: 'Peer', at_ms: 9n }], request_id: null },
     SupervisorNotification: { cid: targetCid, peer_cid: null, state: 'Degraded', request_id: null, retrying: 'ServerSignIn', attempt: 3, reason: 'Unreachable', next_retry_ms: 8000 },
     // Multi-window (agent 0.8.6). A conversation change goes to every window of
     // the account; its request_id, when set, is the asking window's send, and
@@ -89,6 +90,13 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     // agent-held account's on the external server, which must never be read as the route.
     AppSessionState: { cid: targetCid, request_id: null, install_id: 'inst-1', session: 7, server_cid: sender_cid, state: 'connected' },
     AppSessionMessage: { cid: targetCid, request_id: null, install_id: 'inst-1', session: 7, body: [1, 2, 3] },
+    // The generated bindings (agent types topology/selection.rs): unsolicited, so `cid` is the
+    // only route; a peer_cid inside the selection must never be read as the route.
+    NetworkTopologyNotification: { cid: targetCid, topology: { schema_version: 1, agent_instance: 1n, seq: 1n, my_node: { x: 32768, y: 32768, z: 0, inbound_edges: [], outbound_edges: [], kind: 'me', label: 'This device', cid: targetCid, nat_behaviour: 'unknown', presence: 'online' }, nodes: [], timestamp: 0n, omitted_peers: 0, policy: null }, request_id: null },
+    PathSelectionNotification: { cid: targetCid, selection: { peer_cid: sender_cid, peer: { x: 1, y: 2, z: 1 }, traffic_class: 'unreliable', category: 'owned_relay', hops: [], pinned: false, reason: 'initial', warning: null }, request_id: null },
+    // The generated binding (agent types volunteer.rs): `cid` is the volunteering session; the
+    // pair it helps is in `between`, never the route.
+    VolunteerTunnelNotification: { cid: targetCid, request_id: null, event: { started: { between: [sender_cid, 77n] } } },
     AppNoticeNotification: { cid: targetCid, request_id: null, late: false, shown_natively: false, notice: { id: 'reminder:e1:1', app_id: 'net.avarok.calendar', node_id: 'n1', title: 'Standup', body: 'Starts at 9:00' } },
   };
 
@@ -115,6 +123,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'AppNoticeNotification',
         'AppSessionMessage',
         'AppSessionState',
+        'ContactsRemovedNotification',
         'ConversationEvent',
         'FileTransferRequestNotification',
         'FileTransferStatusNotification',
@@ -130,6 +139,8 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'MediaFramesDroppedNotification',
         'MessageNotification',
         'MessageSendFailure',
+        'NetworkTopologyNotification',
+        'PathSelectionNotification',
         'PeerConnectNotification',
         'PeerIdentityKeyChangedNotification',
         'PeerPathChangedNotification',
@@ -140,6 +151,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'ServerReconnected',
         'SessionRoleNotification',
         'SupervisorNotification',
+        'VolunteerTunnelNotification',
       ].sort(),
     );
   });

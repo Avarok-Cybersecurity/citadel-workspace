@@ -3,15 +3,16 @@
  * replaced by a page of messages held in memory (the harness has no workspace server). Senders
  * named, the reader's own messages on the right, a markdown message, a reply, a long unbroken
  * token, a system line, a reaction, a shared live document, one message seen by everyone, and the
- * channel's header: its roster, a member typing and its rules.
+ * channel's header: its roster and its rules, and a member typing (the bubble under the messages).
  */
 import { harnessRecentStore } from '../harness-recent-store.js';
 import { harnessTabMemory } from '../harness-tab-memory.js';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
-import { NodeChatHeader, NodeChatTitleNote, NodeChatTypingNote } from '@/components/chat/pane/NodeChatHeader';
+import { NodeChatHeader, NodeChatTitleNote } from '@/components/chat/pane/NodeChatHeader';
+import { TYPING_SHOWN_MS } from '@/lib/chat/transport/node-status';
 import { createNodeTransport } from '@/lib/chat/transport/node-transport';
 import { groupLog } from '@/lib/chat/transport/group-log';
 import { groupMessagingManager } from '@/lib/group-messaging-manager';
@@ -73,14 +74,19 @@ export function NodeChatPane() {
     sendGate: createValueStore('harness-gate', 'allowed'), io, mintLocalId: () => `local-${Date.now()}`, now: Date.now,
     roster: createValueStore('harness-roster', ROSTER), clock: browserClock, opening: nodeOpeningPorts('harness-node', () => false), recent: harnessRecentStore, tabMemory: harnessTabMemory,
   }), []);
+  // Grace keeps typing, as a member does: a notice now and again before the last one lapses, so the
+  // pane is measured with her bubble there.
+  useEffect(() => {
+    signals.typing(CHANNEL, 'grace');
+    const again = setInterval(() => signals.typing(CHANNEL, 'grace'), TYPING_SHOWN_MS / 3);
+    return () => clearInterval(again);
+  }, []);
   return (
       <ConfirmDialogProvider><TooltipProvider>
         <ChatPane apps={null}
           transport={transport} pause={null}
           header={(status) => <NodeChatHeader rules="Keep it about the engine." documentShown={status.documentShown} />}
-          // Grace's typing line is held up, so the pane is measured with it there.
-          composerNote={() => <NodeChatTypingNote typing={['Grace Hopper']} />}
-          titleBarNote={() => <NodeChatTitleNote roster={ROSTER} typing={['Grace Hopper']} />}
+          titleBarNote={(status) => <NodeChatTitleNote roster={ROSTER} typing={status.typing} />}
         />
       </TooltipProvider></ConfirmDialogProvider>
   );

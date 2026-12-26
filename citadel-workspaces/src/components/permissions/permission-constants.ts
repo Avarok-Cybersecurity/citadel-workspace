@@ -40,6 +40,7 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   ShareSecureLinks: 'Can make links that hide where they point and open only for the people chosen',
   SendMessages: 'Can send messages',
   ReadMessages: 'Can read messages',
+  SendWakeNotice: "Can send a notification to someone else's phone or computer, even with the app closed",
   UploadFiles: 'Can upload files',
   DownloadFiles: 'Can download files',
   CreateNode: 'Can create new spaces',
@@ -86,6 +87,7 @@ const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   AppInstallAllowGroupTopics: 'Can let an app they install keep its own topics with the other members who use it',
   ManageExternalApps: 'Can register outside apps that sign people in with this workspace, and cap what they may read, never above their own role',
   UseExternalApps: 'Can sign in to outside apps with this workspace account, letting them read only what they choose and their role allows',
+  ManageNetwork: 'Can add, edit, test and remove the TURN servers members relay through, without ever seeing their saved credentials',
 };
 
 /**

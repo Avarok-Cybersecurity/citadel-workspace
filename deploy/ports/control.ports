@@ -1,0 +1,95 @@
+package citadel.control@1;
+
+// Seams a15 (control-plane effects), a6 (billing portal), a7 (push wake), a21 (email).
+
+use citadel.common.{Cid, Seconds};
+
+type Url = string @len(1..2048) @class(host);
+type Address = string @len(3..320) @class(personal);
+type StripeId = string @len(1..64) @pattern("^[A-Za-z0-9_]+$") @class(id) @deployment;
+enum IoError { Unavailable @retryable, Refused @final, }
+enum BillingError { Disabled @final, Unavailable @retryable, }
+enum PushError { Gone @final, Unavailable @retryable, }
+enum NotifyPath { Delivered, NoNotify, }
+enum MailError { Refused @final, Unavailable @retryable, }
+
+/// Every effect the control plane has: fetches, clocks, stores, tenants (dispatch.mjs ioFor).
+port control-io@1 {
+  @timeout(10s)
+  fn fetch(url: Url) -> bytes @class(content) ! IoError;
+
+  semantics { effects_only_through_io: control modules reach the network, clocks and stores only through ioFor; }
+  observe {}
+  suite "deploy/ports/suites/control-io" { runner: "vitest", manifest: "cases.json" }
+}
+
+/// A member's billing portal (kernel billing.rs BillingPortalHost).
+port billing@1 {
+  @timeout(10s)
+  fn open_portal(member: Cid) -> Url ! BillingError;
+
+  observe {}
+  suite "deploy/ports/suites/billing" { runner: "vitest", manifest: "cases.json" }
+}
+
+/// Wakes a member's devices (kernel push_targets.rs PushTargetHost; control/push).
+port push@1 {
+  @timeout(10s)
+  fn notify(member: Cid) -> NotifyPath ! PushError;
+
+  semantics { no_notify_is_stated: a deployment that cannot wake devices answers NoNotify, never silence; }
+  observe {}
+  suite "deploy/ports/suites/push" { runner: "vitest", manifest: "cases.json" }
+}
+
+/// Mail to a member. Declared ahead of its code (the billing and email branches).
+port email@1 {
+  @idempotent(by: message_id) @timeout(10s)
+  fn send(message_id: string @class(id), to: Address, body: string @class(content)) ! MailError;
+
+  observe {}
+  suite "deploy/ports/suites/email" { runner: "vitest", manifest: "cases.json" }
+}
+
+adapter workers-io implements control-io@1 {
+  lang: js; module: "deploy/tenant-worker/control/dispatch.mjs"; vendor: cloudflare;
+  secrets { CITADEL_ADMIN_MLDSA_PUBLIC_KEY @class(secret) @optional, CITADEL_OPERATOR_MLDSA_PUBLIC_KEY @class(secret) @optional, }
+}
+
+/// The native kernel runs without a control plane.
+adapter no-control-plane implements control-io@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/main.rs"; vendor: none;
+}
+
+adapter stripe implements billing@1 {
+  lang: js; module: "deploy/tenant-worker/control/stripe.mjs"; vendor: stripe;
+  params { portal_configuration: StripeId, checkout_ttl_secs: Seconds, }
+  secrets { STRIPE_SECRET_KEY @class(secret), STRIPE_WEBHOOK_SECRET @class(secret), }
+}
+
+/// No billing: billing routes answer 403 billing-disabled (contract no-payments-without-billing).
+adapter billing-off implements billing@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/billing.rs"; vendor: none;
+}
+
+adapter web-push-vapid implements push@1 {
+  lang: js; module: "deploy/tenant-worker/control/push/web-push-notify.mjs"; vendor: none;
+  secrets { WEB_PUSH_VAPID_KEY @class(secret), }
+}
+
+/// No push host: the kernel answers NoNotify.
+adapter no-push implements push@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/push_targets.rs"; vendor: none;
+}
+
+adapter cloudflare-email implements email@1 {
+  lang: js; module: "deploy/tenant-worker/control/mail.mjs"; vendor: cloudflare; planned;
+}
+
+adapter smtp implements email@1 {
+  lang: js; module: "deploy/tenant-worker/control/mail.mjs"; vendor: none; planned;
+}
+
+adapter no-email implements email@1 {
+  lang: js; module: "deploy/tenant-worker/control/mail.mjs"; vendor: none; planned;
+}

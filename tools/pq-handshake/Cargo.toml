@@ -1,0 +1,15 @@
+[package]
+name = "pq-handshake"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "The release smoke's WebSocket handshake with the agent (scripts/lib/smoke-handshake.sh): over the browser's post-quantum key exchange, or over classical groups alone, which the agent must refuse."
+publish = false
+
+# Its own workspace, like the other tools: the smoke builds it beside the agent it checks.
+[workspace]
+
+[dependencies]
+# The agent's loopback admits X25519MLKEM768 alone; curl's TLS has no ML-KEM on any runner.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+webpki-roots = "1"

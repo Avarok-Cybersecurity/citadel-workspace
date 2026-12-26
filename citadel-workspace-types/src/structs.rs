@@ -180,6 +180,8 @@ pub enum Permission {
     ManageRoles,
     /// Make secure links: tokens that open an in-app page for the people the creator names
     ShareSecureLinks,
+    /// Wake another member's devices with a notice (docs/plans/wake-notifications.md §4)
+    SendWakeNotice,
     /// Install apps for yourself ("Just for me")
     AppInstall,
     /// Install apps for the workspace, a node, a node and everything below it, or named members; also needs `UpdateNodeSettings` on the scope's node
@@ -228,6 +230,9 @@ pub enum Permission {
     /// Sign in to outside apps with this workspace account and keep what they were granted;
     /// needed at consent and at every use, so taking it away cuts every grant at once
     UseExternalApps,
+    /// Add, edit, disable and delete the workspace's own TURN servers (Workspace settings →
+    /// Network) and test them; their credentials are write-only, even to this permission
+    ManageNetwork,
 }
 
 impl Permission {
@@ -238,7 +243,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 54] = [
+    pub const ALL_VARIANTS: [Permission; 56] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -270,6 +275,7 @@ impl Permission {
         Self::ViewTelemetry,
         Self::ManageRoles,
         Self::ShareSecureLinks,
+        Self::SendWakeNotice,
         Self::AppInstall,
         Self::AppInstallScoped,
         Self::AppPublish,
@@ -293,6 +299,7 @@ impl Permission {
         Self::AppInstallAllowGroupTopics,
         Self::ManageExternalApps,
         Self::UseExternalApps,
+        Self::ManageNetwork,
     ];
 
     /// Not called at runtime. Adding a variant to `Permission` fails to compile
@@ -331,6 +338,7 @@ impl Permission {
             Self::ViewTelemetry => (),
             Self::ManageRoles => (),
             Self::ShareSecureLinks => (),
+            Self::SendWakeNotice => (),
             Self::AppInstall => (),
             Self::AppInstallScoped => (),
             Self::AppPublish => (),
@@ -354,6 +362,7 @@ impl Permission {
             Self::AppInstallAllowGroupTopics => (),
             Self::ManageExternalApps => (),
             Self::UseExternalApps => (),
+            Self::ManageNetwork => (),
         }
     }
 
@@ -661,6 +670,8 @@ impl DomainPermissions {
             Permission::ManageRoles => false,
             // Workspace-wide: making links is a member's standing, not something a node grants.
             Permission::ShareSecureLinks => false,
+            // Workspace-wide: waking another member is a member's standing.
+            Permission::SendWakeNotice => false,
             // Workspace-wide: which apps a member may install, publish, manage or grant is their
             // standing in the workspace; no node's defaults hand it out.
             Permission::AppInstall
@@ -687,6 +698,8 @@ impl DomainPermissions {
             // Workspace-wide: which outside apps exist, and whether a member may sign in to them,
             // are their standing in the workspace; no node's defaults hand either out.
             Permission::ManageExternalApps | Permission::UseExternalApps => false,
+            // Workspace-wide: the workspace's relays serve every member, not one node.
+            Permission::ManageNetwork => false,
         }
     }
 }

@@ -63,10 +63,17 @@ mod support;
 #[cfg(unix)]
 #[path = "udp_sockets_support/mod.rs"]
 mod udp_sockets;
+#[allow(dead_code)]
+#[path = "wt_upgrade_support/mod.rs"]
+mod wt_upgrade;
 
 // The tests, one module per file.
 mod a_browser_file_is_staged_in_chunks_and_sent;
 mod a_browser_payload_is_removed_when_its_transfer_ends;
+mod a_call_after_a_hang_up_starts;
+mod a_call_belongs_to_one_window;
+mod a_call_on_a_link_without_udp_still_starts;
+mod a_call_starts_over_the_relay_when_no_direct_path_forms;
 mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
 mod a_crossed_open_after_registering_keeps_its_channel;
@@ -77,6 +84,7 @@ mod a_device_offline_receives_its_mailbox;
 mod a_device_takes_over_as_primary;
 mod a_devices_wake_key_is_certified;
 mod a_dial_after_an_accept_still_connects;
+mod a_dialled_peer_is_reported_before_its_path_changes;
 mod a_dropped_link_tells_its_windows_its_peers_are_gone;
 mod a_frame_waiting_for_a_window_survives_a_switch;
 mod a_give_up_nobody_heard_is_reported;
@@ -91,6 +99,7 @@ mod a_leftover_copy_is_refused_without_a_key_prompt;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;
 mod a_paired_device_comes_back_by_itself;
+mod a_path_change_reaches_an_open_network_view;
 mod a_peer_disconnect_reaches_both_sessions;
 mod a_peer_the_agent_dials_can_carry_a_call;
 mod a_policy_change_reaches_every_device;
@@ -107,6 +116,7 @@ mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
 mod a_server_link_heals_before_the_agent_signs_in_again;
 mod a_session_lists_the_groups_it_is_in;
+mod a_session_upgrades_onto_webtransport;
 mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_in_window_pairs_and_withdraws;
@@ -176,16 +186,20 @@ mod service;
 mod session_takeover;
 mod the_agent_says_which_transfers_it_holds;
 mod the_c2s_suites_hold_on_every_route;
+mod the_network_view_shows_peers_and_holds_pins;
 mod the_phrase_recovers_the_files;
 mod the_phrase_recovers_the_groups;
+mod the_tray_switch_changes_each_accounts_volunteer_mode;
 mod transfer_ticks_name_their_request;
 mod updater_engine;
 mod updater_install_refusals;
 mod updater_launch_settings;
 mod updater_platforms;
 mod updater_signature;
+mod updater_signed_in;
 mod updater_watchdog;
 mod what_an_account_received_goes_with_it;
+mod workspace_turn_probe;
 
 /// Every file under tests/ is a module above: with autotests off, one left out would silently
 /// never compile, let alone run.

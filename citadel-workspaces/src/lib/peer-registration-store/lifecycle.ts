@@ -152,7 +152,7 @@ export async function executeAcceptRequest(request: PendingPeerRequest): Promise
   const registerRequestId: string = crypto.randomUUID();
   debugLog('PeerRegistrationStore', 'acceptRequest waiting for response', { registerRequestId, targetPeerCid: request.peer_cid });
 
-  const responsePromise: Promise<void> = waitForAcceptResponse(registerRequestId, request.peer_cid, currentCid);
+  const responsePromise: Promise<void> = waitForAcceptResponse(registerRequestId, request.peer_cid);
 
   debugLog('PeerRegistrationStore', 'Claiming session', currentCid, 'before sending PeerRegister');
   await websocketService.claimSession(currentCid);

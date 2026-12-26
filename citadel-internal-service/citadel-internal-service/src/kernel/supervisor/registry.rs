@@ -68,6 +68,16 @@ impl Supervisors {
         self.controls.lock().get(&(cid, peer)).cloned()
     }
 
+    /// Every live peer connection of `cid`, by peer.
+    pub(crate) fn path_controls_of(&self, cid: u64) -> Vec<(u64, PathControl)> {
+        self.controls
+            .lock()
+            .iter()
+            .filter(|((session, _), _)| *session == cid)
+            .map(|((_, peer), control)| (*peer, control.clone()))
+            .collect()
+    }
+
     /// The session ended.
     pub(crate) fn stop(&self, cid: u64) {
         self.slots.lock().remove(&cid);

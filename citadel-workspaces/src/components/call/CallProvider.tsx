@@ -7,12 +7,14 @@ import { adoptPeerCodecs, syncNegotiatedCodecs } from '@/lib/call/codec-sync';
 import type { CallHome, CallState } from '@/lib/call/call-state';
 import type { CaptureFailure } from '@/lib/call/media-capture';
 import { useCallRuntime } from './use-call-runtime';
+import { loadCallRuntime, useWarmCallRuntime, whenIdle } from './call-runtime-modules';
 import type { CallMediaKinds, CallSignalPayload } from '@/types/p2p-commands';
 import { useInboundMedia } from './use-inbound-media';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 import { eventEmitter } from '@/lib/event-emitter';
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { toast } from 'sonner';
+import { useCaptureFailureNotice, type PlaceAgain } from './use-capture-failure-notice';
 import { startCall as runStartCall } from './start-call';
 import { useCallInterest } from './use-call-interest';
 import { useCallHoldsReload } from './use-call-holds-reload';
@@ -23,6 +25,7 @@ import { useCallDeparture } from './use-call-departure';
 import { useMediaFollowsTheConnection } from './use-media-follows-the-connection';
 import { CAMERA_UNAVAILABLE, MIC_UNAVAILABLE, SCREEN_SHARE_STOPPED } from './media-unavailable';
 import { useLiveVideoQuality } from './use-live-video-quality';
+import { useSwitchToCaller } from './use-switch-to-caller';
 import { buildCallContext } from './build-call-context';
 import type { CallManager } from '@/lib/call/call-manager';
 import type { CallSession } from '@/lib/call/call-session';
@@ -59,17 +62,11 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
   const [qualities, setQualities] = useState<Map<bigint, ConnectionQuality>>(new Map());
   const [captureFailure, setCaptureFailure] = useState<CaptureFailure | null>(null);
 
-  // Documented as "Shown to the user"; nothing read it. A toast rather than
-  // CallStage, which is not mounted when startCall fails before a call exists.
-  useEffect(() => {
-    if (!captureFailure) return;
-    toast.error(captureFailure.message);
-  }, [captureFailure]);
   useCallInterest(selfCid, call);
   useCallHoldsReload(call);
   const { capability } = useCallCapability({ call });
 
-  const { managerRef, sessionRef, teardown, ensureManager, ensureSession } = useCallRuntime({
+  const { managerRef, sessionRef, healthRef, teardown, ensureManager, ensureSession } = useCallRuntime({
     selfCid,
     senderConfig,
     setCall,
@@ -77,9 +74,12 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     setCaptureFailure,
   });
 
+  // In hand before a call arrives, so that no invite waits for a download (call-runtime-modules.ts).
+  useWarmCallRuntime(selfCid, whenIdle, loadCallRuntime);
+
   // Inbound call control.
   useEffect(() => {
-    const onSignal = ({ peerCid, payload }: { peerCid: bigint; payload: CallSignalPayload }): void => {
+    const onSignal = ({ peerCid, payload, recipientCid }: { peerCid: bigint; payload: CallSignalPayload; recipientCid?: bigint }): void => {
       void (async (): Promise<void> => {
         const manager: CallManager | null = await ensureManager();
         if (!manager) return reportCallSystemUnavailable('inbound');
@@ -87,7 +87,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
         // keys on — but it is not a name. Resolve against the registration
         // roster so the incoming-call card and the participant tile show who is
         // calling rather than a twenty-digit number.
-        await manager.handleSignal(peerCid, rosterPeerName(peerCid), payload);
+        await manager.handleSignal(peerCid, rosterPeerName(peerCid), payload, recipientCid);
         // Signals carry the codec facts; each one is followed by a sync so
         // decoders and our send codec track what peers actually advertised.
         await syncNegotiatedCodecs(manager, sessionRef.current);
@@ -118,21 +118,23 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     [teardown, managerRef],
   );
 
+  const placeAgain: PlaceAgain = useCaptureFailureNotice(captureFailure, sessionRef);
+
   const startCall: (peers: Array<{ cid: bigint; username: string; }>, video: boolean, home: CallHome) => Promise<void> = useCallback(
-    (peers: Array<{ cid: bigint; username: string }>, video: boolean, home: CallHome) =>
+    (peers: Array<{ cid: bigint; username: string }>, video: boolean, home: CallHome) => {
       // See start-call.ts: three busy checks, and which state each asks.
-      runStartCall(
-        { managerRef, ensureManager, ensureSession, teardown, setCaptureFailure, reportCallSystemUnavailable },
-        peers,
-        video,
-        home,
-      ),
-    [ensureManager, ensureSession, teardown, managerRef],
+      const place = (): Promise<void> => runStartCall(
+        { managerRef, ensureManager, ensureSession, teardown, setCaptureFailure, reportCallSystemUnavailable }, peers, video, home);
+      placeAgain.current = place;
+      return place();
+    },
+    [ensureManager, ensureSession, teardown, managerRef, placeAgain],
   );
 
   const accept: (media: CallMediaKinds) => Promise<void> = useCallback(
     async (media: CallMediaKinds) => {
       setCaptureFailure(null);
+      placeAgain.current = null;
       const manager: CallManager | null = managerRef.current;
       if (!manager) return reportCallSystemUnavailable('accept');
 
@@ -150,7 +152,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
       await manager.accept(got, session.getCodec());
       if (callId !== undefined) announceTaken(callId, true);
     },
-    [ensureSession, teardown, managerRef, announceTaken],
+    [ensureSession, teardown, managerRef, announceTaken, placeAgain],
   );
 
   const decline: () => Promise<void> = useCallback(async (): Promise<void> => {
@@ -179,6 +181,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     setCall(null);
   }, [teardown, managerRef, setCall]);
 
+  useSwitchToCaller(leave, startCall);
   const { videoQuality, setVideoQuality } = useLiveVideoQuality(sessionRef, call?.callId);
 
   // Each message below is a state the UI would otherwise report as a success;
@@ -224,6 +227,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
         setVideoQuality,
         annotate: ({ strokeId, point }) =>
           managerRef.current?.annotate(selfCid?.toString() ?? 'me', strokeId, point),
+        health: () => healthRef.current,
       }),
     // streamsVersion is a dependency ON PURPOSE, and the rule is wrong about it.
     //
@@ -233,7 +237,7 @@ export function CallProvider({ selfCid, senderConfig, children }: CallProviderPr
     // holding the stream it had when the call started.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [call, streamsVersion, qualities, captureFailure, capability, startCall, accept, decline, leave,
-      toggleMic, toggleCamera, toggleScreenShare, sessionRef, managerRef, selfCid, videoQuality, setVideoQuality],
+      toggleMic, toggleCamera, toggleScreenShare, sessionRef, managerRef, healthRef, selfCid, videoQuality, setVideoQuality],
   );
 
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

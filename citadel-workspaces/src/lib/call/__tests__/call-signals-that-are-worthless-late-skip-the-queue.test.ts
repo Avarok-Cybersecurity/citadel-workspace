@@ -36,7 +36,7 @@ const SIGNALS: readonly CallSignalPayload[] = [
 ];
 
 function transport(): WebSocketCallTransport {
-  return new WebSocketCallTransport({ selfCid: 1n, senderConfig: { getCurrentCid: async () => 1n } as MessageSenderConfig });
+  return new WebSocketCallTransport({ selfCid: 1n, senderConfig: { getCurrentCid: async () => 1n } as MessageSenderConfig, relayFor: async (): Promise<null> => null });
 }
 
 const kindsSentBy = (send: Mock): string[] => send.mock.calls.map((call: unknown[]): string => (call[2] as { payload: CallSignalPayload }).payload.kind);

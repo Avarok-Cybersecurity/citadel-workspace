@@ -1,8 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
 import ROUTE_PATHS from '@/app-route-paths.json';
 import { LEGAL_DOCUMENT_IDS, LEGAL_SHORT_NAME, legalPath, type LegalDocumentId } from '@/lib/terms/legal-index';
+import { formatDocumentTitle, tabTitleOverride } from '@/lib/document-title';
+import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { useSessionCid, useSessionNotifications } from '@/components/notification/use-session-notifications';
+import { bellUnreadCount } from '@/lib/notification-service/unread-counts';
 
 /**
  * Keeps the browser tab title in step with the route.
@@ -33,6 +37,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   createDone: `Create a workspace · ${SUFFIX}`,
   legal: `Legal · ${SUFFIX}`,
   agent: `Citadel Agent · ${SUFFIX}`,
+  operator: `Operator · ${SUFFIX}`,
   signIn: `Sign in · ${SUFFIX}`,
   deviceSettings: `Settings for this device · ${SUFFIX}`,
   deviceSettingsSection: `Settings for this device · ${SUFFIX}`,
@@ -68,12 +73,40 @@ export function titleForPath(pathname: string): string {
   return match ? match[1] : `Page not found · ${SUFFIX}`;
 }
 
+/**
+ * The routes app-routes.tsx mounts inside the workspace shell. There the tab says which workspace
+ * it is and how many notifications wait ("(N) <Workspace>", owner request 2026-12-16); everywhere
+ * else, and with no session, it keeps the route's title.
+ */
+const WORKSPACE_ROUTE_PATTERNS: ReadonlyArray<RegExp> = (
+  ['workspace', 'messages', 'directory', 'group', 'settings', 'settingsSection'] as const satisfies ReadonlyArray<RouteName>
+).map((name: RouteName): RegExp => routePattern(ROUTE_PATHS[name]));
+
+export interface TabTitleState {
+  pathname: string;
+  signedIn: boolean;
+  workspaceName: string | undefined;
+  count: number;
+}
+
+export function tabTitleFor({ pathname, signedIn, workspaceName, count }: TabTitleState): string {
+  const inWorkspace: boolean = WORKSPACE_ROUTE_PATTERNS.some((pattern: RegExp): boolean => pattern.test(pathname));
+  return signedIn && inWorkspace ? formatDocumentTitle({ count, workspaceName }) : titleForPath(pathname);
+}
+
 export function DocumentTitle(): null {
   const { pathname } = useLocation();
+  const workspaceName: string | undefined = useWorkspace().state.workspace?.name;
+  const sessionCid: string | null = useSessionCid();
+  const signedIn: boolean = sessionCid !== null;
+  // The bell's own source and count (NotificationCenter), so the two cannot disagree.
+  const count: number = bellUnreadCount(useSessionNotifications(sessionCid));
+  const override: string | null = useSyncExternalStore(tabTitleOverride.subscribe, tabTitleOverride.get);
 
+  // The only writer of document.title: see tabTitleOverride.
   useEffect(() => {
-    document.title = titleForPath(pathname);
-  }, [pathname]);
+    document.title = override ?? tabTitleFor({ pathname, signedIn, workspaceName, count });
+  }, [override, pathname, signedIn, workspaceName, count]);
 
   return null;
 }

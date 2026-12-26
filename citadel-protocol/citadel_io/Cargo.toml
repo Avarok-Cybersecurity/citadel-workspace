@@ -1,0 +1,77 @@
+[package]
+name = "citadel_io"
+version = "0.15.1"
+authors = ["Thomas Braun <thomas.braun@avarok.net>"]
+edition = "2021"
+rust-version.workspace = true
+description = "Underlying runtime for interfacing with I/O for std/wasm targets"
+homepage = "https://avarok.net/"
+repository = "https://github.com/Avarok-Cybersecurity/Citadel-Protocol"
+workspace = ".."
+readme = "../README.md"
+categories = ["cryptography", "network-programming", "asynchronous"]
+license = "MIT OR Apache-2.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+default = ["std"]
+std = ["net"]
+deadlock-detection = ["parking_lot/deadlock_detection"]
+# Gates citadel_io's own socket helpers. tokio's `net` is listed with the native tokio below, not here:
+# a feature naming `tokio/net` would also switch it on for wasm32-unknown-unknown, where tokio refuses
+# to compile with it.
+net = []
+# Linux-only io_uring inbound-UDP backend. Off by default; the unsafe ring code lives here behind this
+# feature. On non-Linux targets the deps resolve to nothing, so enabling it is a harmless no-op.
+io-uring = ["dep:io-uring", "dep:libc"]
+
+[dependencies]
+citadel_io_macros = { workspace = true }
+rand = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+url = { workspace = true }
+bincode = { workspace = true }
+serde = { workspace = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tokio = { workspace = true, features = [
+    "rt",
+    "rt-multi-thread",
+    "macros",
+    "io-util",
+    "time",
+    "fs",
+    "sync",
+    "net",
+] }
+# No tokio `parking_lot` feature: tokio 1.55 (rust-version 1.85) asks parking_lot 0.13 for it, which
+# needs Rust 1.95, so every fresh consumer on our rust-version failed to resolve. tokio's locks are
+# std's, futex-based since 1.62; our own `parking_lot` below stays on 0.12.
+tokio-util = { workspace = true, features = ["codec", "time", "io", "io-util", "net"] }
+tokio-stream = { workspace = true }
+parking_lot = { workspace = true }
+
+# io_uring backend deps live only on Linux (the io-uring crate does not build elsewhere). Optional and
+# gated behind the `io-uring` feature, so a default build pulls in neither.
+[target.'cfg(target_os = "linux")'.dependencies]
+io-uring = { workspace = true, optional = true }
+libc = { workspace = true, optional = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# The same crates.io tokio as native, with the features tokio supports on wasm32-unknown-unknown
+# (no `time`: its clock is `std::time::Instant`, which panics in the browser; timers go through
+# `citadel_io::time`, backed by wasmtimer).
+tokio = { workspace = true, features = ["macros", "sync", "rt", "io-util"] }
+tokio-util = { workspace = true, features = ["codec", "io"] }
+tokio-stream = { workspace = true }
+wasmtimer = "0.4"
+getrandom = { workspace = true, features = ["wasm_js"] }
+serde = { workspace = true, default-features = false, features = [
+    "derive",
+    "std",
+] }
+
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
