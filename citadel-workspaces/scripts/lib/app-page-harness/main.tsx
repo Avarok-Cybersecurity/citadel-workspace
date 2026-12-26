@@ -23,7 +23,8 @@ import { paintHarnessLook } from '../harness-look';
 import type { AppInstall, AppListing } from 'citadel-workspace-client-ts';
 import wasmUrl from '../../../../apps/first-party/synchronized-work/wasm/synchronized-work.wasm?url';
 import manifestText from '../../../../apps/first-party/synchronized-work/manifest.json?raw';
-import transcriptJson from './fixtures/joined.json';
+import joinedJson from './fixtures/joined.json';
+import shownJson from './fixtures/shown.json';
 import { AppPagePane } from '@/components/office/app-zone/AppPagePane';
 import { AppZoneContext, zoneClaims, type AppZoneEnvironment } from '@/components/office/app-zone/app-zone-environment';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -46,7 +47,8 @@ import { watchedSpawn, type WorkerProbe } from './worker-probe';
 
 // The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
 paintHarnessLook();
-const transcript: Transcript = transcriptJson as Transcript;
+/** Which recorded session the agent plays: a join, or (`?transcript=shown`) a project showing live progress. */
+const transcript: Transcript = new URLSearchParams(window.location.search).get('transcript') === 'shown' ? shownJson : joinedJson;
 const { acting_username: ME, install_id: INSTALL_ID, node_id: NODE_ID, app_id: APP_ID } = transcript.context;
 /** The member's workspace session (`cid` on every AppSession* request): any signed-in session's; not the server's 7000. */
 const MEMBER_CID: bigint = 11n;

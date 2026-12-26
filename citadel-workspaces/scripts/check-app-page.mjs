@@ -16,7 +16,9 @@
  *     same account, on which the app greets and subscribes again and redeems nothing;
  *  6. the recorded join is ONE notification (its NOTIFY delivered twice), from the app, with the
  *     recorded words, whose card opens the app's node; at rest after it the tree names the recorded labels;
- *  7. the live page: every region named, axe finds nothing serious.
+ *  7. the live page: every region named, axe finds nothing serious;
+ *  8. a project showing live progress (fixtures/shown.json, recorded and checked the same way)
+ *     names each checkout's count, and a count that moves replaces it on the open page.
  *
  * Offline: every request the page makes goes to the harness's own server, or the check fails.
  */
@@ -26,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ledger, loadTranscript } from './lib/app-page-harness/probe.mjs';
 import { catchUpDrawsTheTree, mountsAsAPage, showsTheLinkScreen, typingTheCodeRedeems } from './lib/app-page-harness/checks-page.mjs';
+import { showsProgressLive } from './lib/app-page-harness/checks-shown.mjs';
 import { theAgentHoldsTheSession, theJoinIsOneNotification, theLivePageIsAccessible } from './lib/app-page-harness/checks-session.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'app-page-harness');
@@ -36,9 +39,31 @@ const VIEWPORTS = [
 
 const started = Date.now();
 const { transcript, source } = loadTranscript(resolve(ROOT, 'fixtures', 'joined.json'), resolve(ROOT, 'fixtures', 'joined.source.json'));
+const shown = loadTranscript(resolve(ROOT, 'fixtures', 'shown.json'), resolve(ROOT, 'fixtures', 'shown.source.json')).transcript;
 const { state, check } = ledger();
 
-async function flow(browser, origin, v) {
+async function joins(page, name) {
+  await showsTheLinkScreen(page, name, check);
+  await typingTheCodeRedeems(page, name, check, transcript);
+  await catchUpDrawsTheTree(page, name, check, transcript);
+  await theAgentHoldsTheSession(page, name, check, transcript);
+  await theJoinIsOneNotification(page, name, check, transcript);
+  await theLivePageIsAccessible(page, name, check);
+}
+
+async function shows(page, name) {
+  await showsTheLinkScreen(page, name, check);
+  await typingTheCodeRedeems(page, name, check, shown);
+  await showsProgressLive(page, name, check, shown);
+  await theLivePageIsAccessible(page, name, check);
+}
+
+const RUNS = [
+  { path: '/', played: transcript, steps: joins },
+  { path: '/?transcript=shown', played: shown, steps: shows },
+];
+
+async function flow(browser, origin, v, run) {
   const context = await browser.newContext({ viewport: v.viewport, deviceScaleFactor: v.deviceScaleFactor });
   const page = await context.newPage();
   const foreign = [];
@@ -48,15 +73,8 @@ async function flow(browser, origin, v) {
   page.on('websocket', (ws) => sockets.push(ws.url()));
   page.on('pageerror', (e) => errors.push(String(e)));
   const t0 = Date.now();
-  await page.goto(`${origin}/`);
-  if (await mountsAsAPage(page, v.name, check, transcript)) {
-    await showsTheLinkScreen(page, v.name, check);
-    await typingTheCodeRedeems(page, v.name, check, transcript);
-    await catchUpDrawsTheTree(page, v.name, check, transcript);
-    await theAgentHoldsTheSession(page, v.name, check, transcript);
-    await theJoinIsOneNotification(page, v.name, check, transcript);
-    await theLivePageIsAccessible(page, v.name, check);
-  }
+  await page.goto(`${origin}${run.path}`);
+  if (await mountsAsAPage(page, v.name, check, run.played)) await run.steps(page, v.name);
   const host = new URL(origin).host;
   const away = sockets.filter((u) => new URL(u).host !== host);
   check(foreign.length === 0 && away.length === 0, `${v.name}: offline: every request stayed on the harness's server (${foreign.length + away.length} left it${foreign.length + away.length ? `: ${[...foreign, ...away].slice(0, 3).join(', ')}` : ''}; ${sockets.length} socket attempt(s) to its own /ws, the page's own agent socket finding no agent)`);
@@ -69,7 +87,7 @@ const harness = await serveHarness(ROOT);
 const browser = await chromium.launch();
 const timings = [];
 try {
-  for (const v of VIEWPORTS) timings.push(`${v.name} ${((await flow(browser, harness.origin, v)) / 1000).toFixed(1)}s`);
+  for (const v of VIEWPORTS) for (const run of RUNS) timings.push(`${v.name} ${run.path} ${((await flow(browser, harness.origin, v, run)) / 1000).toFixed(1)}s`);
 } finally {
   await browser.close();
   await harness.close();
