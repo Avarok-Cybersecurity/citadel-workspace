@@ -21,7 +21,6 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 WORK="$(mktemp -d /tmp/cvft.XXXXXX)"
 mkdir -p "$OUT" "$WORK/bin"
 chmod 755 "$WORK" "$WORK/bin"
-install -m 755 "$2" "$WORK/bin/agent"
 install -m 755 "$3" "$WORK/bin/server"
 install -m 755 "$4" "$WORK/bin/helper"
 install -m 755 "$5" "$WORK/bin/caddy"
@@ -30,6 +29,7 @@ install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/window.py" "$WORK/bin/"
 . "$HERE/hosts.sh"
 # shellcheck source=nodes.sh
 . "$HERE/nodes.sh"
+install_agent "$2"
 trap 'cp "$WORK"/net-*.log "$OUT/" 2>/dev/null || true; take_down' EXIT
 : > "$OUT/results.tsv"
 say() { printf '== %s\n' "$*"; }

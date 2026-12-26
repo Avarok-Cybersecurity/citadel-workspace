@@ -35,7 +35,7 @@ fn assert_held(world: &World, what: &str) {
         !rules.contains("oifname \"citvpn0\" accept"),
         "{what}: a device is allowed"
     );
-    assert!(rules.contains("203.0.113.7"), "{what}");
+    assert!(rules.contains("meta skgid 47110 accept"), "{what}");
 }
 
 fn never_removed(world: &World, what: &str) {

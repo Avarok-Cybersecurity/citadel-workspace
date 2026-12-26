@@ -103,6 +103,10 @@ impl ChildProc {
         }
     }
 
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn say(&mut self, word: &str) {
         if let Some(stdin) = self.stdin.as_mut() {
             let _ = writeln!(stdin, "{word}");

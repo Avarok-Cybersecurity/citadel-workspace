@@ -53,11 +53,9 @@ async fn dial_endpoint(
     let host = endpoint.host();
     log::trace!(target: "citadel", "C2S WebSocket connect to {endpoint}");
     // Every address the host resolves to, IPv6 first with its head start (plan 18.3).
-    let addrs = citadel_io::tokio::net::lookup_host((host.as_str(), endpoint.port()))
-        .await?
-        .collect::<Vec<_>>();
+    let addrs = citadel_io::egress::lookup_host_port(&host, endpoint.port()).await?;
     let (tcp, _) = super::family_race::dial_families(&addrs, ipv6_head_start, |addr| {
-        citadel_io::tokio::net::TcpStream::connect(addr)
+        citadel_io::egress::connect(addr)
     })
     .await?;
     citadel_wire::stream_tuning::tune_tcp_stream(&tcp)?;

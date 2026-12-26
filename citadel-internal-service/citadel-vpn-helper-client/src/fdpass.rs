@@ -5,6 +5,7 @@ use std::io::{self, IoSlice, IoSliceMut};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 
+use nix::fcntl::{fcntl, FcntlArg, FdFlag};
 use nix::sys::socket::{recvmsg, sendmsg, ControlMessage, ControlMessageOwned, MsgFlags};
 
 use crate::wire::{body_len, FrameError, PREFIX};
@@ -56,7 +57,10 @@ fn read_exact(sock: &UnixStream, buf: &mut [u8], fds: &mut Vec<OwnedFd>) -> io::
             .map_err(nix_io)?;
         for cmsg in msg.cmsgs().map_err(nix_io)? {
             if let ControlMessageOwned::ScmRights(raw) = cmsg {
-                fds.extend(raw.into_iter().map(adopt));
+                for fd in raw.into_iter().map(adopt) {
+                    keep_from_children(&fd)?;
+                    fds.push(fd);
+                }
             }
         }
         if msg.flags.contains(MsgFlags::MSG_CTRUNC) {
@@ -71,6 +75,13 @@ fn read_exact(sock: &UnixStream, buf: &mut [u8], fds: &mut Vec<OwnedFd>) -> io::
         got += msg.bytes;
     }
     Ok(())
+}
+
+/// macOS has no receive flag for this, so it is set at once. Linux set it already.
+fn keep_from_children(fd: &OwnedFd) -> io::Result<()> {
+    fcntl(fd, FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC))
+        .map(drop)
+        .map_err(nix_io)
 }
 
 #[allow(unsafe_code)]
@@ -125,6 +136,11 @@ mod tests {
             }
         );
         assert_eq!(fds.len(), 1);
+        assert_eq!(
+            fcntl(&fds[0], FcntlArg::F_GETFD).unwrap(),
+            FdFlag::FD_CLOEXEC.bits(),
+            "no program this process starts gets it"
+        );
         let mut same = std::fs::File::from(fds.into_iter().next().unwrap());
         let mut text = String::new();
         same.rewind().unwrap();

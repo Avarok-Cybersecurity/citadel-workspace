@@ -22,6 +22,10 @@ ECHO_PORT=7007
 SITE_PORT=80
 CANARY_PORT=8081
 AGENT_UID=65534
+# The group the package gives the installed agent: what the helper lets in, and what its rules know
+# the agent's own connections by.
+AGENT_GROUP=citadel-vpn-agent
+AGENT_GID=64001
 PERSON_UID=1
 
 ns() { echo "cvft-$1"; }
@@ -92,6 +96,7 @@ put_up() {
     ip -n "$(ns "$host")" route add default via "11.22.$n.1"
     ip -n "$(ns "$host")" -6 route add default via "2a0d:7600:760$n::1"
     cp -a /etc "$WORK/etc-$host"
+    echo "$AGENT_GROUP:x:$AGENT_GID:" >> "$WORK/etc-$host/group"
     rm -f "$WORK/etc-$host/resolv.conf"
     echo "nameserver $(v4 D)" > "$WORK/etc-$host/resolv.conf"
     cat "$WORK/ca.crt" >> "$WORK/etc-$host/ssl/certs/ca-certificates.crt"

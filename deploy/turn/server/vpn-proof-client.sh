@@ -71,14 +71,15 @@ client_install_binary() {
 }
 
 # The helper admits the proof's user running the proof's agent, by the path /proc/<pid>/exe shows:
-# the installed file, not the symlink (citadel-vpn-helper core/callers.rs).
+# the installed file, not the symlink, and in the group its unit gives it, which is that user's own
+# and nobody else's (citadel-vpn-helper core/callers.rs).
 client_install_files() {
   if put "$HELPER_UNIT.service" "/etc/systemd/system/$HELPER_UNIT.service" 644 root; then RESTART=yes; fi
   for file in vpn-proof-client.sh "$TARGETS" "$KEEP"; do put "$file" "$LIB/$file" 644 root || true; done
   put vpn-proof-udp.py "$LIB/vpn-proof-udp.py" 755 root || true
   if getent passwd "$USER_NAME" >/dev/null 2>&1; then
-    printf '# Written by install-vpn-proof.sh\nlinux_user=%s\nlinux_agent_path=%s\n' \
-      "$(id -u "$USER_NAME")" "$HOME_OF/citadel-vpn-proof-agent" > callers
+    printf '# Written by install-vpn-proof.sh\nlinux_user=%s\nlinux_agent_path=%s\nlinux_agent_group=%s\n' \
+      "$(id -u "$USER_NAME")" "$HOME_OF/citadel-vpn-proof-agent" "$USER_NAME" > callers
     if put callers "$HELPER_CALLERS" 644 root; then RESTART=yes; fi
   else
     echo "would write $HELPER_CALLERS for $USER_NAME running $HOME_OF/citadel-vpn-proof-agent"

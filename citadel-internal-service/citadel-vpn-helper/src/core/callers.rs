@@ -2,22 +2,25 @@
 //! from the caller. CI writes one naming its own build; there is no test path in the helper.
 //!
 //! ```text
-//! # Linux: the users an administrator authorised (polkit), and the agent they must be running,
-//! # by installed path (.deb) or by the SHA3-256 of its executable (AppImage, whose path moves).
+//! # Linux: the users an administrator authorised (polkit), and the agent they must be running:
+//! # the installed file and the group it is set-group-id to (.deb), or the SHA3-256 of its
+//! # executable (AppImage, whose path moves).
 //! linux_user=1000
 //! linux_agent_path=/usr/bin/citadel-agent
+//! linux_agent_group=citadel-vpn-agent
 //! linux_agent_sha3_256=<64 hex digits>
 //! # macOS: a code-signing requirement the caller must satisfy, checked on its audit token.
 //! macos_requirement=anchor apple generic and identifier "..." and certificate leaf[subject.OU] = "..."
 //! ```
 
-use sha3::{Digest, Sha3_256};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Callers {
     pub users: Vec<u32>,
     pub agent_paths: Vec<PathBuf>,
+    /// What an agent named by path must have been running as when it connected.
+    pub agent_group: Option<String>,
     pub agent_digests: Vec<[u8; 32]>,
     pub requirement: Option<String>,
 }
@@ -45,6 +48,13 @@ fn linux_exe_path(value: &str) -> Option<PathBuf> {
     normal.then(|| PathBuf::from(value))
 }
 
+fn group_name(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// Every line is a known key or a comment: an unknown key is an install that drifted, refused.
 pub fn parse(text: &str) -> Result<Callers, String> {
     let mut c = Callers::default();
@@ -59,6 +69,9 @@ pub fn parse(text: &str) -> Result<Callers, String> {
         match key {
             "linux_user" => c.users.push(value.parse().map_err(|_| bad())?),
             "linux_agent_path" => c.agent_paths.push(linux_exe_path(value).ok_or_else(bad)?),
+            "linux_agent_group" if group_name(value) && c.agent_group.is_none() => {
+                c.agent_group = Some(value.to_owned())
+            }
             "linux_agent_sha3_256" => c.agent_digests.push(hex32(value).ok_or_else(bad)?),
             "macos_requirement" if !value.is_empty() && c.requirement.is_none() => {
                 c.requirement = Some(value.to_owned())
@@ -66,76 +79,25 @@ pub fn parse(text: &str) -> Result<Callers, String> {
             _ => return Err(bad()),
         }
     }
+    if c.agent_paths.is_empty() != c.agent_group.is_none() {
+        return Err("linux_agent_path and linux_agent_group go together".into());
+    }
     Ok(c)
-}
-
-pub fn digest(bytes: &[u8]) -> [u8; 32] {
-    Sha3_256::digest(bytes).into()
-}
-
-/// A Linux caller: an authorised user running the installed agent. `exe_digest` is computed only
-/// when a digest rule exists (the caller passes a closure, so the file is read at most once).
-pub fn admits_linux(
-    callers: &Callers,
-    uid: u32,
-    exe: &Path,
-    exe_digest: impl FnOnce() -> Option<[u8; 32]>,
-) -> bool {
-    if !callers.users.contains(&uid) {
-        return false;
-    }
-    if callers.agent_paths.iter().any(|p| p == exe) {
-        return true;
-    }
-    !callers.agent_digests.is_empty()
-        && exe_digest().is_some_and(|d| callers.agent_digests.contains(&d))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const FILE: &str = "# install\nlinux_user=1000\nlinux_agent_path=/usr/bin/citadel-agent\n";
-
-    #[test]
-    fn only_a_listed_user_running_a_listed_agent_is_admitted() {
-        let c = parse(FILE).unwrap();
-        let agent = Path::new("/usr/bin/citadel-agent");
-        assert!(admits_linux(&c, 1000, agent, || None));
-        assert!(!admits_linux(&c, 1001, agent, || None), "another user");
-        assert!(!admits_linux(
-            &c,
-            1000,
-            Path::new("/tmp/citadel-agent"),
-            || None
-        ));
-        assert!(
-            !admits_linux(
-                &c,
-                1000,
-                Path::new("/usr/bin/citadel-agent (deleted)"),
-                || None
-            ),
-            "a replaced binary is not the installed one"
-        );
-    }
-
-    #[test]
-    fn a_digest_rule_admits_the_same_bytes_anywhere() {
-        let d = digest(b"agent");
-        let hex: String = d.iter().map(|b| format!("{b:02x}")).collect();
-        let c = parse(&format!("linux_user=1000\nlinux_agent_sha3_256={hex}\n")).unwrap();
-        let moving = Path::new("/tmp/.mount_x/usr/bin/citadel-agent");
-        assert!(admits_linux(&c, 1000, moving, || Some(digest(b"agent"))));
-        assert!(!admits_linux(&c, 1000, moving, || Some(digest(b"other"))));
-        assert!(!admits_linux(&c, 1000, moving, || None));
-    }
-
     #[test]
     fn a_drifted_file_is_refused() {
         for bad in [
             "linux_user=root",
-            "linux_agent_path=relative/agent",
+            "linux_agent_path=relative/agent\nlinux_agent_group=g",
+            "linux_agent_path=/usr/bin/citadel-agent",
+            "linux_agent_group=citadel-vpn-agent",
+            "linux_agent_path=/a\nlinux_agent_group=a:b",
+            "linux_agent_path=/a\nlinux_agent_group=a\nlinux_agent_group=b",
             "linux_agent_sha3_256=abcd",
             "allow_all=1",
             "no equals sign",
@@ -147,28 +109,25 @@ mod tests {
     }
 
     /// The file is judged the same on every host: a Linux path by Linux rules, whatever the
-    /// host's own `Path` thinks of it, and only in the one spelling the kernel reports.
+    /// host's own `Path` thinks of it.
     #[test]
     fn a_linux_path_is_judged_by_linux_rules_on_every_host() {
-        let c = parse("linux_agent_path=/usr/bin/citadel-agent").unwrap();
-        assert_eq!(c.agent_paths, vec![PathBuf::from("/usr/bin/citadel-agent")]);
+        let with = |path: &str| parse(&format!("linux_agent_path={path}\nlinux_agent_group=g"));
+        assert_eq!(
+            with("/usr/bin/citadel-agent").unwrap().agent_paths,
+            vec![PathBuf::from("/usr/bin/citadel-agent")]
+        );
         for bad in [
-            "linux_agent_path=C:\\agent.exe",
-            "linux_agent_path=\\\\server\\agent",
-            "linux_agent_path=/usr/../tmp/agent",
-            "linux_agent_path=/usr/./bin/agent",
-            "linux_agent_path=/usr//bin/agent",
-            "linux_agent_path=/usr/bin/",
-            "linux_agent_path=/",
-            "linux_agent_path=/usr/bin/a\0b",
+            "C:\\agent.exe",
+            "\\\\server\\agent",
+            "/usr/../tmp/agent",
+            "/usr/./bin/agent",
+            "/usr//bin/agent",
+            "/usr/bin/",
+            "/",
+            "/usr/bin/a\0b",
         ] {
-            assert!(parse(bad).is_err(), "{bad}");
+            assert!(with(bad).is_err(), "{bad}");
         }
-        assert!(!admits_linux(
-            &Callers::default(),
-            0,
-            Path::new("/x"),
-            || None
-        ));
     }
 }

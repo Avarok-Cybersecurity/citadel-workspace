@@ -18,7 +18,11 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     /// Reads the machine's routes and, for a full tunnel that is up, puts right what they need.
     /// Returns whether they changed since the last look or something was put right. After a look
     /// that put something right the next one checks again, since the kernel may have taken it back.
+    /// With no tunnel up there is nothing to look for, and nothing is asked of the machine.
     pub fn follow_network(&mut self) -> io::Result<bool> {
+        if self.state() != Some(&State::Up) {
+            return Ok(false);
+        }
         let look = (self.os.gateways()?, self.os.routes()?);
         let changed = self.seen.as_ref() != Some(&look);
         if !changed && self.settled {

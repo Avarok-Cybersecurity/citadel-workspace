@@ -13,6 +13,9 @@ pub enum Command {
         /// How often an unfinished restore is tried again, in seconds.
         recovery_retry: NonZeroU64,
     },
+    /// An administrator's way to turn the VPN off without the socket: whatever is connected to it
+    /// has no say.
+    Stop { journal_dir: PathBuf },
     /// Linux, through pkexec: adds the user polkit authorised to the callers file.
     AuthorizeUser { callers: PathBuf, uid: u32 },
 }
@@ -20,7 +23,7 @@ pub enum Command {
 pub fn parse(args: &[String]) -> Result<Command, String> {
     let (verb, rest) = args
         .split_first()
-        .ok_or("usage: citadel-vpn-helper serve|authorize-user ...")?;
+        .ok_or("usage: citadel-vpn-helper serve|stop|authorize-user ...")?;
     let mut flags = std::collections::BTreeMap::new();
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
@@ -48,6 +51,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             recovery_retry: take("--recovery-retry-secs")?
                 .parse()
                 .map_err(|_| "--recovery-retry-secs is a whole number of seconds, at least 1")?,
+        },
+        "stop" => Command::Stop {
+            journal_dir: path(take("--journal-dir")?)?,
         },
         "authorize-user" => Command::AuthorizeUser {
             callers: path(take("--callers")?)?,
@@ -78,6 +84,12 @@ mod tests {
         assert!(
             matches!(ok, Ok(Command::Serve { recovery_retry, .. }) if recovery_retry.get() == 30)
         );
+        assert_eq!(
+            parse(&args("stop --journal-dir /var/lib/h")),
+            Ok(Command::Stop {
+                journal_dir: "/var/lib/h".into()
+            })
+        );
         for bad in [
             "",
             "serve --socket /run/h.sock --journal-dir /var/lib/h --callers /etc/h/callers",
@@ -89,6 +101,8 @@ mod tests {
             "serve --socket /a --journal-dir /b --callers /c --extra /d",
             "serve --socket /a --socket /b --journal-dir /b --callers /c",
             "authorize-user --callers /etc/c --uid me",
+            "stop",
+            "stop --journal-dir h",
             "run",
         ] {
             assert!(parse(&args(bad)).is_err(), "{bad}");

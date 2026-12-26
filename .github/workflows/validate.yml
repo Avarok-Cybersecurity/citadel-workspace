@@ -1360,6 +1360,11 @@ jobs:
         # serving real sessions, having named that exact failure in its own header.
         run: node scripts/check-remote-checks-read-the-deployment.mjs
 
+      - name: The agent's own connections have one way out
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # One made anywhere else goes into the agent's own tunnel, or is refused while it is on.
+        run: node scripts/check-own-connections-have-one-way-out.mjs
+
       - name: Log arguments are cheap (Rust)
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # `log::info!` checks the level; a `let` above it does not. The connector
@@ -4705,7 +4710,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            tests: linux_root linux_lan linux_split linux_service
+            tests: linux_root linux_lan linux_split linux_service linux_callers linux_appimage linux_own_sockets linux_package
           - os: macos-15
             tests: macos_root macos_lan macos_split
     defaults:
@@ -4719,6 +4724,9 @@ jobs:
       - name: nftables
         if: runner.os == 'Linux'
         run: command -v nft || sudo apt-get install -y nftables
+      - name: What an AppImage is built and mounted with
+        if: runner.os == 'Linux'
+        run: ../scripts/vpn-root-tests.sh tools
       - name: The helper's pure tests (journal, undo, kill switch, Plan decoder fuzzing)
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: cargo test --locked -p citadel-vpn-helper -p citadel-vpn-helper-client
@@ -4727,38 +4735,13 @@ jobs:
         run: cargo build --locked --release -p citadel-vpn-helper
       # Built as the runner user; only the test binaries run as root, so nothing under target/
       # becomes root's. The macOS binary is signed ad hoc with the identifier its callers file names.
-      # Each root test runs alone under its own alarm (perl's: macOS has no timeout(1)), so a test
-      # that hangs is killed and named, with whatever it left behind, and every other test's
-      # failure output still reaches the log; any failure or hang fails the step.
       - name: The root tests
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 25
         env:
           TESTS: ${{ matrix.tests }}
           PER_TEST_SECS: 300
-        run: |
-          set -euo pipefail
-          failed=""
-          for t in $TESTS; do
-            bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
-              | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
-            test -x "$bin"
-            if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
-            names=$("$bin" --ignored --list --format=terse | sed -n 's/: test$//p')
-            test -n "$names"
-            for name in $names; do
-              status=0
-              sudo perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PER_TEST_SECS" \
-                "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
-              if [ "$status" -ne 0 ]; then
-                if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
-                # Anchored: the test and its children start with the binary; pkill's own sudo does not.
-                sudo pkill -KILL -f "^$bin" || true
-                failed="$failed $t::$name"
-              fi
-            done
-          done
-          if [ -n "$failed" ]; then echo "::error::root tests failed:$failed"; exit 1; fi
+        run: ../scripts/vpn-root-tests.sh
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

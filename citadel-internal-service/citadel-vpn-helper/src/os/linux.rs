@@ -27,6 +27,7 @@ pub struct LinuxOs {
     nft: Tool,
     dns: Dns,
     device: Option<HelperDevice>,
+    agent_group: Option<u32>,
 }
 
 fn family(addr: IpAddr) -> &'static str {
@@ -38,12 +39,14 @@ fn family(addr: IpAddr) -> &'static str {
 }
 
 impl LinuxOs {
-    pub fn new() -> io::Result<Self> {
+    /// `agent_group`: the group whose sockets the leak rules let out (core/nft.rs).
+    pub fn new(agent_group: Option<u32>) -> io::Result<Self> {
         Ok(Self {
             ip: Tool::find(&["/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"])?,
             nft: Tool::find(&["/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft"])?,
             dns: Dns::new()?,
             device: None,
+            agent_group,
         })
     }
 
@@ -180,7 +183,7 @@ impl Os for LinuxOs {
     }
 
     fn install_rules(&mut self, rules: &Rules) -> io::Result<()> {
-        match render(rules).map_err(io::Error::other)? {
+        match render(rules, self.agent_group).map_err(io::Error::other)? {
             Some(table) => self.replace_table(&table),
             None => self.remove_rules(),
         }

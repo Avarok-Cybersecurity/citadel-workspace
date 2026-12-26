@@ -3,6 +3,9 @@
 # agents with their start-up files, the helper, and what the network itself answers.
 EXIT_DEVICE=cvftexit0
 
+# `install_agent <file>`: as the package installs it, set-group-id to its own group.
+install_agent() { install -o 0 -g "$AGENT_GID" -m 2755 "$1" "$WORK/bin/agent"; }
+
 # The names both resolvers know, as net.py's arguments.
 KNOWN_NAMES=(--name "$SERVER_NAME=$(v4 S)")
 
@@ -145,7 +148,7 @@ start_helper() {
   local dir="$WORK/helper-$1"
   mkdir -p "$dir/journal"
   chmod 700 "$dir/journal"
-  printf 'linux_user=%s\nlinux_agent_path=%s\n' "$AGENT_UID" "$WORK/bin/agent" > "$dir/callers"
+  printf 'linux_user=%s\nlinux_agent_path=%s\nlinux_agent_group=%s\n' "$AGENT_UID" "$WORK/bin/agent" "$AGENT_GROUP" > "$dir/callers"
   start "helper-$1" "$1" "$WORK/bin/helper" serve --socket "$dir/helper.sock" --journal-dir "$dir/journal" \
     --callers "$dir/callers" --recovery-retry-secs 30
   within 15 test -S "$dir/helper.sock" || stuck "the helper on $1 never listened"

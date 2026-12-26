@@ -1,7 +1,6 @@
 //! The kill switch over time (06 §6.5, 12.3): what a vanished agent leaves, and the end of a
 //! hold. Split from engine.rs, which owns the order of the steps.
 
-use std::io;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
@@ -41,11 +40,13 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     }
 
     /// The agent's tunnel ended and the agent has not: block for as long as it is connected. A
-    /// hold that was running out becomes its block too. Whether there was anything to block with.
-    pub fn agent_blocks(&mut self) -> Result<bool, Unrestored> {
+    /// hold that is running out goes on doing so unless the session is back: an agent in a
+    /// restart loop would otherwise never let it end. Whether there was anything to block with.
+    pub fn agent_blocks(&mut self, session_back: bool) -> Result<bool, Unrestored> {
         match self.journal.as_ref().map(|j| &j.state) {
-            Some(State::Up | State::Holding { .. }) => self.block().map(|_| true),
-            Some(State::Blocked) => Ok(true),
+            Some(State::Up) => self.block().map(|_| true),
+            Some(State::Holding { .. }) if session_back => self.block().map(|_| true),
+            Some(State::Holding { .. } | State::Blocked) => Ok(true),
             _ => Ok(false),
         }
     }
@@ -77,11 +78,6 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
                 Ok(None)
             }
         }
-    }
-
-    /// The default routes now, for the route watch (06 §6.7).
-    pub fn gateways(&mut self) -> io::Result<crate::core::route::Gateways> {
-        self.os.gateways()
     }
 
     pub fn holding(&self) -> bool {

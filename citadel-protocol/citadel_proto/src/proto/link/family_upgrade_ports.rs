@@ -83,7 +83,7 @@ impl<R: Ratchet, T: PlatformOps> UpgradePorts for SessionPorts<R, T> {
     fn probe(&self, addr: SocketAddr, timeout: Duration) -> Pending<Option<Measure>> {
         Box::pin(async move {
             let began = Instant::now();
-            let connect = citadel_io::tokio::net::TcpStream::connect(addr);
+            let connect = citadel_io::egress::connect(addr);
             match citadel_io::time::timeout(timeout, connect).await {
                 Ok(Ok(_handshaken)) => Some(Measure {
                     rtt: began.elapsed(),

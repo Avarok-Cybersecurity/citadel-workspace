@@ -30,8 +30,10 @@ pub fn replace_script(table: &str) -> String {
     format!("table inet {CLIENT_TABLE}\ndelete table inet {CLIENT_TABLE}\n{table}")
 }
 
+/// `agent` is the group the agent makes its own sockets in: they carry Citadel, the tunnel among
+/// it, so they leave by the machine's own links (06 §6.4). No address does: an address is anyone's.
 /// `None` when no rule is in force: the table is then removed, not emptied.
-pub fn render(rules: &Rules) -> Result<Option<String>, String> {
+pub fn render(rules: &Rules, agent: Option<u32>) -> Result<Option<String>, String> {
     if rules.rules.is_empty() {
         return Ok(None);
     }
@@ -52,6 +54,12 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
     let outside = dev
         .map(|d| format!("oifname != \"{d}\" "))
         .unwrap_or_default();
+    if let (true, Some(group)) = (guard || rules.dns_resolvers().is_some(), agent) {
+        let _ = writeln!(
+            w,
+            "    {outside}meta l4proto {{ tcp, udp }} meta skgid {group} accept"
+        );
+    }
     let dns = "meta l4proto { tcp, udp } th dport { 53, 853 }";
     // Not even to the local network: its router's resolver sees every name asked of it.
     if rules.dns_resolvers().is_some() || rules.tunnel_only().is_some() {
@@ -67,11 +75,6 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         }
     }
     if guard {
-        for (family, v4) in FAMILIES {
-            if let Some(l) = list(&rules.carriers, v4) {
-                let _ = writeln!(w, "    {family} daddr {{ {l} }} accept");
-            }
-        }
         let _ = writeln!(w, "    udp sport 68 udp dport 67 accept");
         let _ = writeln!(w, "    udp sport 546 udp dport 547 accept");
         let _ = writeln!(

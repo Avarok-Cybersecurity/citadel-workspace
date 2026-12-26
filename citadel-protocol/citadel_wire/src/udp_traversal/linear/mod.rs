@@ -259,7 +259,8 @@ impl SingleUDPHolePuncher {
             return Some(NatTraversalMethod::Method3);
         }
 
-        if !self.upnp_handler.0 {
+        // A router is found by asking the local network, which the tunnel has in its place.
+        if !self.upnp_handler.0 && !citadel_io::egress::restricted() {
             return Some(NatTraversalMethod::UPnP);
         }
 

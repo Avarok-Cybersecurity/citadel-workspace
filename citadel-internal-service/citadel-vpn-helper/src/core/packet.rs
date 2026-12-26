@@ -14,21 +14,57 @@ pub struct Out<'a> {
     pub dev: &'a str,
     pub to: IpAddr,
     pub port: u16,
+    /// Of a connection that was open before the rules were loaded.
+    pub open: bool,
+    /// Sent by a socket the agent made for itself.
+    pub agent: bool,
 }
 
 /// Whether a packet to `to`, by `dev`, leaves under `r`. Both firewalls must agree; `lo` is each
 /// one's own loopback.
 pub fn leaves(r: &Rules, dev: &str, to: &str, port: u16) -> bool {
-    let out = |dev| Out {
+    let out = |dev, open| Out {
         dev,
         to: to.parse().unwrap(),
         port,
+        open,
+        agent: false,
     };
-    let n = nft_lets_out(&nft::render(r).unwrap().unwrap(), &out(dev));
+    let n = nft_lets_out(
+        &nft::render(r, Some(47_110)).unwrap().unwrap(),
+        &out(dev, false),
+    );
     let mac = if dev == "lo" { "lo0" } else { dev };
-    let p = pf_lets_out(&pf::render(r).unwrap().unwrap(), &out(mac));
+    let anchor = pf::render(r).unwrap().unwrap();
+    let p = pf_lets_out(&anchor, &out(mac, false));
     assert_eq!(n, p, "nft and pf disagree on {to}:{port} by {dev}");
+    // Nothing was open by a device that was not there.
+    if r.device.as_deref() != Some(dev) {
+        let open = pf_lets_out(&anchor, &out(mac, true));
+        assert_eq!(p, open, "pf cuts what was open to {to}:{port} by {dev}");
+    }
     n
+}
+
+/// The agent's own packet to its server, by a machine's own link: Linux knows the agent, macOS its
+/// server's address.
+pub fn agents_leaves(r: &Rules, dev: &str, server: &str, port: u16) -> bool {
+    let out = |open, agent| Out {
+        dev,
+        to: server.parse().unwrap(),
+        port,
+        open,
+        agent,
+    };
+    let table = nft::render(r, Some(47_110)).unwrap().unwrap();
+    assert!(
+        !nft_lets_out(&table, &out(false, false)),
+        "another program's"
+    );
+    let anchor = pf::render(r).unwrap().unwrap();
+    nft_lets_out(&table, &out(false, true))
+        && pf_lets_out(&anchor, &out(false, true))
+        && pf_lets_out(&anchor, &out(true, true))
 }
 
 fn among(list: &str, to: IpAddr) -> bool {
@@ -84,6 +120,8 @@ fn nft_rule(mut l: &str, p: &Out<'_>) -> Option<bool> {
             (d == p.dev, r)
         } else if let Some(r) = l.strip_prefix("meta l4proto { tcp, udp } th dport { 53, 853 }") {
             ([53, 853].contains(&p.port), r)
+        } else if let Some(r) = l.strip_prefix("meta l4proto { tcp, udp } meta skgid 47110") {
+            (p.agent, r)
         } else if let Some(r) = l.strip_prefix("meta l4proto tcp") {
             (true, r)
         } else if let Some(r) = l.strip_prefix("meta nfproto ipv4") {
@@ -130,7 +168,9 @@ fn pf_rule(line: &str, p: &Out<'_>, tables: &[(&str, &str)]) -> Option<bool> {
     loop {
         l = l.trim_start();
         if ["", "no state", "keep state (if-bound)"].contains(&l) {
-            return Some(verdict);
+            // A pass that keeps state (the default) matches a connection's first packet alone:
+            // `pfctl -n -v` shows `flags S/SA` added to it.
+            return (!(verdict && p.open) || l == "no state").then_some(verdict);
         }
         // Address configuration: other protocols or ports than any packet asked about here.
         if l.starts_with("proto udp from any port") || l.starts_with("proto icmp6") {

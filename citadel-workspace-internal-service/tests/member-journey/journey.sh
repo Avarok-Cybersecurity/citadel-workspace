@@ -31,7 +31,6 @@ mkdir -p "$OUT" "$WORK/bin" "$WORK/deb"
 chmod 755 "$WORK" "$WORK/bin"
 # The VPN server and the admin run the agent of the same package.
 dpkg-deb -x "$DEB" "$WORK/deb"
-install -m 755 "$WORK/deb/usr/bin/citadel-agent" "$WORK/bin/agent"
 install -m 755 "$3" "$WORK/bin/server"
 install -m 755 "$4" "$WORK/bin/caddy"
 install -m 755 "$NETNS/net.py" "$NETNS/window.py" "$HERE"/*.py "$WORK/bin/"
@@ -40,6 +39,7 @@ install -m 644 "$DEB" "$COMPUTER_DIR/opt/citadel-agent.deb"
 . "$NETNS/hosts.sh"
 # shellcheck source=../netns/nodes.sh
 . "$NETNS/nodes.sh"
+install_agent "$WORK/deb/usr/bin/citadel-agent"
 # shellcheck source=machine.sh
 . "$HERE/machine.sh"
 trap 'keep_its_logs; turn_off_computer; cp "$WORK"/net-*.log "$OUT/" 2>/dev/null || true; take_down' EXIT

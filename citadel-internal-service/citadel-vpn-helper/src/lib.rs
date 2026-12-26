@@ -44,6 +44,9 @@ mod kill_tests;
 mod service_block_tests;
 #[cfg(test)]
 mod service_hold_tests;
+mod service_look;
+#[cfg(test)]
+mod service_look_tests;
 #[cfg(test)]
 mod service_tests;
 #[cfg(test)]

@@ -107,3 +107,54 @@ fn chosen_networks_wait_for_the_tunnel_and_the_rest_is_untouched() {
     let _link = Link::up();
     split::chosen_networks_never_leave_outside(leaves, start);
 }
+
+/// The page's connection to the agent is older than the rules. The same rules with that pass as pf
+/// writes it by default, which keeps state, are the control: they cut it.
+#[test]
+#[ignore]
+fn a_connection_to_this_machine_outlives_the_rules_loading() {
+    use citadel_vpn::{FirewallRule, IpNet};
+    use citadel_vpn_helper::core::{pf, rules::Rules};
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    // This machine's own addresses as the chosen network: nothing else is refused.
+    let own = IpNet::new("127.0.0.0".parse().unwrap(), 8).unwrap();
+    let rules = Rules {
+        rules: vec![FirewallRule::OnlyByTunnel {
+            networks: vec![own],
+        }],
+        device: None,
+        carriers: vec![],
+        reserved: vec![],
+    };
+    let anchor = pf::render(&rules).unwrap().unwrap();
+    let keeps_state = anchor.replace("on lo0 all no state", "on lo0 all");
+    assert_ne!(anchor, keeps_state);
+    let flush = || sh(&format!("pfctl -a {} -F rules", pf::ANCHOR));
+    let load = |text: &str| {
+        sh(&format!(
+            "pfctl -a {} -f - <<'EOF'\n{text}\nEOF",
+            pf::ANCHOR
+        ))
+    };
+    let survives = |text: &str| {
+        flush();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut page = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut agent, _) = listener.accept().unwrap();
+        for end in [&page, &agent] {
+            end.set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+        }
+        load(text);
+        let mut got = [0u8; 1];
+        let said = page.write_all(b"p").is_ok() && agent.read_exact(&mut got).is_ok();
+        said && agent.write_all(b"a").is_ok() && page.read_exact(&mut got).is_ok()
+    };
+    sh("pfctl -E 2>&1");
+    let (ours, control) = (survives(&anchor), survives(&keeps_state));
+    flush();
+    assert!(ours, "cut by our rules");
+    assert!(!control, "pf no longer cuts it: the control proves nothing");
+}

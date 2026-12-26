@@ -95,16 +95,30 @@ Description: The local agent Citadel Workspaces connects to
 EOF
 if [ -n "$VPN_HELPER" ]; then
   install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-helper.service" "$deb/lib/systemd/system/citadel-vpn-helper.service"
+  # The helper answers only a process that had the agent's own group when it connected, which only
+  # this file, set-group-id to it, gives. The group is made here, so the bit is set here too; until
+  # then the helper refuses the agent. It must never have a member: the helper checks.
   # The callers file is the helper's to change (authorize-user adds users), so it is created here,
   # once, and never shipped as a conffile.
   cat > "$deb/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
+group=citadel-vpn-agent
+getent group "$group" >/dev/null || groupadd --system "$group"
+chown "root:$group" /usr/bin/citadel-agent
+chmod 2755 /usr/bin/citadel-agent
 if [ ! -e /etc/citadel-vpn-helper/callers ]; then
   install -d -m0755 /etc/citadel-vpn-helper
-  printf '%s\n' '# Written by the citadel-agent package' 'linux_agent_path=/usr/bin/citadel-agent' > /etc/citadel-vpn-helper/callers
+  printf '%s\n' '# Written by the citadel-agent package' 'linux_agent_path=/usr/bin/citadel-agent' "linux_agent_group=$group" > /etc/citadel-vpn-helper/callers
   chmod 0644 /etc/citadel-vpn-helper/callers
 fi
+# The person who installs it, an administrator, may use the VPN at once: sudo, pkexec and the
+# software centre each say who asked. Anyone else is asked once (the helper's authorize-user).
+for who in "${SUDO_UID:-}" "${PKEXEC_UID:-}" "${PACKAGEKIT_CALLER_UID:-}"; do
+  if [ "${who:-0}" -ge 1000 ]; then
+    PKEXEC_UID="$who" /usr/libexec/citadel-agent/citadel-vpn-helper authorize-user --callers /etc/citadel-vpn-helper/callers --uid "$who"
+  fi
+done
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   systemctl enable --now citadel-vpn-helper.service

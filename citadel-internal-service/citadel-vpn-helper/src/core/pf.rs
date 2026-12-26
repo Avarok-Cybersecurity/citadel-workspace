@@ -16,6 +16,11 @@ pub const ANCHOR: &str = "com.apple/250.CitadelVPN";
 /// reading pf's rules; the leak itself was never reproduced.
 const IN_TUNNEL: &str = "keep state (if-bound)";
 
+// The two passes with `no state` are for connections that may be older than the rules: the page's to
+// the agent, the agent's to its server. A pass that keeps state matches a connection's first packet
+// alone, so theirs would run on into the last block. Read from pf's own expansion of the rules, not
+// seen on a Mac.
+
 /// pf's address families, and whether each is IPv4.
 const FAMILIES: [(&str, bool); 2] = [("inet", true), ("inet6", false)];
 
@@ -47,7 +52,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
             joined(&rules.carriers)
         );
     }
-    let _ = writeln!(w, "pass quick on lo0 all");
+    let _ = writeln!(w, "pass quick on lo0 all no state");
     if let Some(resolvers) = rules.dns_resolvers() {
         let _ = writeln!(w, "table <citadel_dns> const {{ {} }}", joined(resolvers));
         if let Some(d) = dev {
@@ -70,7 +75,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
     }
     if guard {
         if !rules.carriers.is_empty() {
-            let _ = writeln!(w, "pass out quick to <citadel_carriers>");
+            let _ = writeln!(w, "pass out quick to <citadel_carriers> no state");
         }
         let _ = writeln!(
             w,
