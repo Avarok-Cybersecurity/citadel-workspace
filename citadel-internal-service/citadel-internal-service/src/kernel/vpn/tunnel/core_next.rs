@@ -1,22 +1,24 @@
 //! How the tunnel moves from phase to phase: [`Tunnel::on`], the decisions' one entry.
 
 use citadel_internal_service_types::vpn::{VpnRetryReason, VpnStopReason};
+use citadel_sdk::types::proto::PathKind;
 use citadel_sdk::vpn::citadel_vpn::{
     plan, ClientChoices, CloseReason, Grant, PlanBuildError, RefuseReason,
 };
 
-use super::core::{Command, Ending, Event, Phase, Tunnel, MAX_PAUSE_SECS, REOPEN_DELAYS_MS};
+use super::core::{Command, Ending, Event, Phase, Tunnel, VpnPathRefusal, LOOK, MAX_PAUSE_SECS};
 
 impl Tunnel {
     pub(crate) fn on(&mut self, event: Event) -> Vec<Command> {
-        let (next, commands) = self.next(event);
+        let (next, mut commands) = self.next(event);
+        self.follow_recovery(next.as_ref(), &mut commands);
         if let Some(next) = next {
             self.phase = next;
         }
         commands
     }
 
-    fn open(&self, server: u64, attempt: u32) -> (Option<Phase>, Vec<Command>) {
+    pub(super) fn open(&self, server: u64, attempt: u32) -> (Option<Phase>, Vec<Command>) {
         let open = Command::Open {
             server,
             want: self.want,
@@ -65,6 +67,10 @@ impl Tunnel {
             Ending::PathTooNarrow | Ending::Closed(CloseReason::PathTooNarrow) => {
                 stopped(Phase::Stopped(VpnStopReason::PathTooNarrow))
             }
+            // A direct path carries whatever a server with VPN lets through at all.
+            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
+                path: PathKind::Direct,
+            }) => stopped(Phase::Stopped(VpnStopReason::ServerHasNoVpn)),
             // A relay that is not ours is waited out (`ask::ending`): what reaches here is a rule.
             Ending::PathRefused(_) => stopped(Phase::Stopped(VpnStopReason::RelayRuleClosed)),
             Ending::Closed(CloseReason::Stopped) => stopped(Phase::Off),
@@ -86,32 +92,18 @@ impl Tunnel {
         }
     }
 
-    /// Waiting for the session, with no try spent: the kill switch holds the block meanwhile, or
-    /// everything is put back and traffic goes out as before.
-    fn away(&mut self, server: u64) -> (Option<Phase>, Vec<Command>) {
-        let waiting = Phase::Waiting {
-            server,
-            attempt: 0,
-            next_ms: 0,
-            because: Some(VpnRetryReason::ServerAway),
-        };
-        let command = match self.block_when_dropped {
-            true => Command::Hold,
-            false => Command::Stop,
-        };
-        (Some(waiting), vec![command])
-    }
-
     /// Another attempt after the next delay, or, with none left, what the kill switch says.
-    fn retry(
+    /// Recovering from an outage there is always one left: its server's agent signs in again on
+    /// its own schedule, later than this one's tries would last.
+    pub(super) fn retry(
         &mut self,
         server: u64,
         attempt: u32,
         because: Option<VpnRetryReason>,
     ) -> (Option<Phase>, Vec<Command>) {
         let stopped = |phase| (Some(phase), vec![Command::Stop]);
-        match REOPEN_DELAYS_MS.get(attempt as usize) {
-            Some(&ms) => {
+        match self.delay_ms(attempt) {
+            Some(ms) => {
                 let attempt = attempt + 1;
                 let waiting = Phase::Waiting {
                     server,
@@ -140,6 +132,8 @@ impl Tunnel {
             (_, Event::TurnOn { server }) => match self.server() {
                 Some(current) if current == server => (None, vec![]),
                 Some(_) => {
+                    self.recovering = None;
+                    self.down_since_ms = None;
                     let (next, mut commands) = self.open(server, 0);
                     commands.insert(0, Command::Stop);
                     (next, commands)
@@ -174,18 +168,14 @@ impl Tunnel {
                 },
                 Event::RetryDue,
             ) => self.open(server, attempt),
+            (Phase::Blocked { server }, Event::LookDue) => self.open(server, LOOK),
             (
-                Phase::Opening { server, .. }
-                | Phase::Overlap { server, .. }
-                | Phase::Applying { server }
-                | Phase::Connected { server }
-                | Phase::Waiting { server, .. }
-                | Phase::Blocked { server },
-                Event::SessionAway,
-            ) => self.away(server),
-            (Phase::Waiting { server, .. } | Phase::Blocked { server }, Event::SessionBack) => {
-                self.open(server, 0)
-            }
+                _,
+                event @ (Event::StoppedCarrying { .. }
+                | Event::SessionAway { .. }
+                | Event::SessionBack { .. }
+                | Event::AwayTooLong),
+            ) => self.session(event),
             (_, Event::Pause { seconds, now_ms }) => match self.server() {
                 Some(server) => {
                     let until_ms = now_ms + u64::from(seconds.min(MAX_PAUSE_SECS)) * 1_000;

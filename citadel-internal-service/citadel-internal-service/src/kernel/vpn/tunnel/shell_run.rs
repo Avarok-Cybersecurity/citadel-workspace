@@ -4,7 +4,7 @@ use citadel_internal_service_types::vpn::VpnState;
 use citadel_sdk::vpn::{open, read, Ended};
 use std::time::Duration;
 
-use super::super::core::{Command, Event};
+use super::super::core::{Command, Event, LOOK_EVERY_MS};
 use super::super::ports::{CitadelEnds, Helper, NotTaken, Surroundings};
 use super::{Note, Shell};
 use crate::kernel::vpn::KILL_SWITCH_HOLD_SECS;
@@ -13,7 +13,11 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
     /// Whatever was started for the tunnel so far stops speaking for it.
     pub(super) fn cancel(&mut self) {
         self.generation += 1;
-        self.tasks.drain(..).for_each(|task| task.abort());
+        self.closing.retain(|task| !task.is_finished());
+        for task in self.tasks.drain(..) {
+            task.abort();
+            self.closing.push(task);
+        }
         self.pair = None;
         self.device = None;
         self.held = None;
@@ -27,7 +31,18 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
         let task = tokio::spawn(async move {
             let _gone = notes.send((generation, work.await));
         });
-        self.tasks.push(task.abort_handle());
+        self.tasks.push(task);
+    }
+
+    fn due_at(&mut self, ms: u64, event: Event) {
+        self.due_in(ms.saturating_sub(self.around.now_ms()), event);
+    }
+
+    fn due_in(&mut self, wait: u64, event: Event) {
+        self.spawn_note(async move {
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            Note::Due(event)
+        });
     }
 
     pub(super) fn run_command(&mut self, command: Command) {
@@ -43,7 +58,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                         })
                     }
                     // No connection to the server yet: lost, and tried again in a moment.
-                    Err(NotTaken::NotYet) => {
+                    Err(NotTaken::NotYet | NotTaken::StillClosing) => {
                         self.spawn_note(async { Note::ReadEnded(Ended::CitadelEnded) })
                     }
                     Err(NotTaken::Unusable(reason)) => {
@@ -74,7 +89,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Command::Stop => {
                 self.cancel();
                 let helper = self.helper.clone();
-                crate::rt::spawn(async move {
+                let stopping = crate::rt::spawn(async move {
                     match crate::rt::spawn_blocking(move || helper.lock().stop()).await {
                         Ok(Ok(())) => {}
                         Ok(Err(why)) => {
@@ -85,8 +100,14 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                         }
                     }
                 });
+                self.closing.push(stopping);
             }
-            Command::Hold => self.cancel(),
+            Command::Hold => {
+                self.cancel();
+                if self.core.state() == VpnState::Blocked {
+                    self.due_in(LOOK_EVERY_MS.into(), Event::LookDue);
+                }
+            }
             Command::RetryIn { ms } => {
                 let for_path = matches!(
                     self.core.state(),
@@ -101,13 +122,15 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     Note::Due(Event::RetryDue)
                 })
             }
-            Command::ResumeAt { ms } => {
-                let wait = ms.saturating_sub(self.around.now_ms());
-                self.spawn_note(async move {
-                    tokio::time::sleep(Duration::from_millis(wait)).await;
-                    Note::Due(Event::Resume)
-                });
+            Command::ResumeAt { ms } => self.due_at(ms, Event::Resume),
+            Command::LimitAt { ms } => self.due_at(ms, Event::AwayTooLong),
+            Command::Unprotected => {
+                let _said = self.around.protection().lost();
             }
+            Command::ProtectedAgain => {
+                let _said = self.around.protection().back();
+            }
+            Command::BlockingEnded(why) => self.around.blocking_ended(why),
             Command::NotPlanned(why) => {
                 log::warn!(target: "citadel", "[VPN] the grant could not be planned: {why:?}");
             }

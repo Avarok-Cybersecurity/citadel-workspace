@@ -2,7 +2,7 @@
 //! each change it goes through.
 
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::vpn::VpnSettings;
+use citadel_internal_service_types::vpn::{VpnSettings, VpnStopReason};
 use citadel_sdk::prelude::Ratchet;
 
 use crate::kernel::CitadelWorkspaceService;
@@ -20,9 +20,10 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     settings: VpnSettings,
     address: &str,
 ) {
-    use super::tunnel::agent_ports::{Machine, Reaching, TapEnds, Vetted};
+    use super::ended_notice::About;
+    use super::tunnel::agent_ports::{toward, Machine, TunnelTaps};
     use super::tunnel::ask::Ask;
-    use super::tunnel::core::Tunnel;
+    use super::tunnel::core::{Tunnel, TurnedOnBy};
     use super::tunnel::handle::{performance, tunnel_choices, TunnelHandle};
     use super::tunnel::helper_socket::HelperSocket;
     use crate::kernel::session_route::SessionRoute;
@@ -31,7 +32,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         return;
     };
     let carriers = resolve(address).await;
-    let (taps, route, key) = {
+    let (taps, route, key, turn, tell) = {
         let sessions = this.server_connection_map.read();
         let Some(conn) = sessions.get(&cid) else {
             return;
@@ -40,7 +41,16 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
             conn.subscribers.clone(),
             this.tx_to_localhost_clients.clone(),
         );
-        (conn.vpn_taps.clone(), route, super::drive::server_key(conn))
+        let (notices, about) = (this.notices.clone(), About::of(cid, conn));
+        let tell =
+            Box::new(move |why: VpnStopReason| notices.send_notice(&about.notice(why.into())));
+        (
+            conn.vpn_taps.clone(),
+            route,
+            super::drive::server_key(conn),
+            conn.vpn_turn.clone(),
+            tell,
+        )
     };
     let (want, choices, block) = match tunnel_choices(&settings) {
         Ok(asked) => asked,
@@ -50,18 +60,34 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         }
     };
     let helper = HelperSocket::new(socket, HELPER_CALL_DEADLINE, performance(settings.profile));
-    let core = Tunnel::new(want, choices, block);
+    let unattended = this.vpn_startup.as_deref();
+    let by = turned_on_by(unattended.map(|unattended| &unattended.startup.role));
+    let protection = unattended.map_or_else(Default::default, |u| u.protection.clone());
+    let core = Tunnel::new(want, choices, block, by);
+    // The last tunnel went with the session the agent gave up: this one goes on recovering.
+    let core = match by {
+        TurnedOnBy::StartUpFile if protection.is_lost() => core.after_an_outage(),
+        _ => core,
+    };
     // The account's supervisor dials the peers it wants; the tunnel's server is one of them.
     this.supervise(cid);
-    let ends = Vetted {
-        ends: Reaching {
-            ends: TapEnds(taps),
-            reach: reach(this.supervisors.clone(), cid),
+    let ends = toward(
+        TunnelTaps(taps),
+        vet(this.server_connection_map.clone(), cid),
+        super::meet::reach(this.clone(), cid),
+    );
+    let (asks, status) = super::tunnel::shell::start(
+        core,
+        want,
+        helper,
+        ends,
+        Machine {
+            carriers,
+            protection,
+            turn,
+            tell,
         },
-        vet: vet(this.server_connection_map.clone(), cid),
-    };
-    let (asks, status) =
-        super::tunnel::shell::start(core, want, helper, ends, Machine { carriers });
+    );
     let _ = asks.send(Ask::TurnOn { server });
     crate::rt::spawn(tell_windows(
         this.host_io(),
@@ -74,27 +100,14 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     super::drive::install(this, cid, TunnelHandle::new(settings, asks, status));
 }
 
-/// How long a tunnel's want of its server holds: renewed at every take that finds no ends, which
-/// the tunnel's own retries repeat.
+/// What turns this agent's tunnels on: its start-up file, when that makes it a client.
 #[cfg(unix)]
-const REACH_FOR: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// Session `cid`'s supervisor told the tunnel wants `server` reached.
-#[cfg(unix)]
-fn reach(
-    supervisors: std::sync::Arc<crate::kernel::supervisor::Supervisors>,
-    cid: u64,
-) -> Box<dyn Fn(u64) + Send> {
-    use crate::kernel::supervisor::Signal;
-    Box::new(move |server| {
-        supervisors.signal(
-            cid,
-            Signal::Interest {
-                peer: server,
-                ttl: REACH_FOR,
-            },
-        )
-    })
+pub(crate) fn turned_on_by(role: Option<&super::startup::Role>) -> super::tunnel::core::TurnedOnBy {
+    use super::{startup::Role, tunnel::core::TurnedOnBy};
+    match role {
+        Some(Role::Client(_)) => TurnedOnBy::StartUpFile,
+        Some(Role::Exit(_) | Role::RelayOnly) | None => TurnedOnBy::Person,
+    }
 }
 
 /// The check session `cid` makes before it uses a server: the list and what the node said and
@@ -123,6 +136,10 @@ pub(crate) fn helper_socket<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) -> Option<std::path::PathBuf> {
     use super::startup::Role;
+    #[cfg(feature = "test-seams")]
+    if let Some(socket) = this.seams.vpn_helper() {
+        return Some(socket);
+    }
     match this
         .vpn_startup
         .as_deref()
@@ -148,7 +165,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
 #[cfg(unix)]
 async fn resolve(address: &str) -> Vec<std::net::IpAddr> {
     match tokio::net::lookup_host(address).await {
-        Ok(found) => found.map(|addr| addr.ip()).collect(),
+        Ok(found) => super::tunnel::agent_ports::carriers_of(found.map(|addr| addr.ip())),
         Err(why) => {
             log::warn!(target: "citadel", "[VPN] {address} did not resolve: {why}");
             Vec::new()
@@ -195,3 +212,7 @@ async fn tell_windows<R: Ratchet>(
         }
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "start_tests.rs"]
+mod tests;

@@ -38,6 +38,15 @@ pub trait DialSeam: Send + Sync + 'static {
 #[derive(Clone, Default)]
 pub(crate) struct Seams {
     dial: Option<Arc<dyn DialSeam>>,
+    #[cfg(feature = "vpn")]
+    vpn_helper: Option<std::path::PathBuf>,
+}
+
+#[cfg(feature = "vpn")]
+impl Seams {
+    pub(crate) fn vpn_helper(&self) -> Option<std::path::PathBuf> {
+        self.vpn_helper.clone()
+    }
 }
 
 impl Seams {
@@ -123,15 +132,110 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
 
 #[cfg(feature = "vpn")]
 impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// The helper a person's tunnel uses listens at `socket`: the system's own path belongs to
+    /// the machine the test runs on.
+    pub fn with_vpn_helper(mut self, socket: std::path::PathBuf) -> Self {
+        self.seams.vpn_helper = Some(socket);
+        self
+    }
+
     /// The VPN datagrams waiting for a tunnel on session `cid`'s connection to `peer_cid`
     /// (kernel/vpn/taps.rs), taken as a tunnel takes them.
     pub fn take_vpn_datagrams_of(
         &self,
         cid: u64,
         peer_cid: u64,
-    ) -> Option<crate::kernel::vpn::tap_udp::VpnPair> {
+    ) -> Option<(
+        citadel_sdk::vpn::VpnPacketSource,
+        citadel_sdk::vpn::VpnPacketSink,
+    )> {
         let sessions = self.server_connection_map.read();
         let taken = sessions.get(&cid)?.vpn_taps.lock().follow(peer_cid);
-        taken.map(|(pair, _newer)| pair)
+        taken.and_then(|((source, sink), _newer)| Some((source.into_source()?, sink)))
+    }
+}
+
+#[cfg(feature = "vpn")]
+use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings};
+#[cfg(feature = "vpn")]
+use citadel_sdk::prelude::NodeRemote;
+
+#[cfg(feature = "vpn")]
+impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// The state session `cid`'s tunnel reports, while one runs.
+    pub fn vpn_tunnel_state_of(
+        &self,
+        cid: u64,
+    ) -> Option<citadel_internal_service_types::vpn::VpnState> {
+        crate::kernel::vpn::drive::tunnel_status(self, cid).map(|status| status.state)
+    }
+
+    /// This service with the remote its node gave the kernel, which the test's own copy was made
+    /// before.
+    fn with_remote_of(&self, cid: u64) -> Self {
+        let mut this = self.clone();
+        let sessions = self.server_connection_map.read();
+        let conn = sessions.get(&cid).expect("signed in");
+        this.remote = Some(NodeRemote::clone(&conn.client_server_remote));
+        drop(sessions);
+        this
+    }
+
+    /// Session `cid`'s VPN turned on with the workspace's server `server`, as its page does once
+    /// the person agreed to it.
+    pub async fn turn_vpn_on(&self, cid: u64, server: u64) {
+        let settings = VpnSettings {
+            enabled: true,
+            server: VpnServerChoice::WorkspaceServer { cid: server },
+            ..VpnSettings::unchosen()
+        };
+        let this = self.with_remote_of(cid);
+        let ready = citadel_internal_service_types::VpnSupport::Ready;
+        crate::kernel::vpn::drive::set(&this, cid, &settings, Some(server), ready).await;
+    }
+
+    /// Session `cid`'s VPN turned off, then on again with the same settings, `times` in a row, as
+    /// its page does.
+    pub async fn turn_vpn_off_and_on(&self, cid: u64, times: usize) {
+        use crate::kernel::vpn::drive;
+        let this = self.with_remote_of(cid);
+        let (settings, server) = {
+            let sessions = self.server_connection_map.read();
+            let conn = sessions.get(&cid).expect("signed in");
+            let tunnel = conn.vpn_tunnel.as_ref().expect("a tunnel runs");
+            let server = tunnel.status.borrow().server;
+            (tunnel.settings.clone(), server)
+        };
+        let ready = citadel_internal_service_types::VpnSupport::Ready;
+        for enabled in [false, true].repeat(times) {
+            let settings = VpnSettings {
+                enabled,
+                ..settings.clone()
+            };
+            drive::set(&this, cid, &settings, server, ready).await;
+        }
+    }
+
+    /// Session `cid`'s tunnel paused for `seconds`, as its page asks.
+    pub fn pause_vpn_tunnel(&self, cid: u64, seconds: u32) {
+        let sessions = self.server_connection_map.read();
+        let tunnel = sessions.get(&cid).and_then(|conn| conn.vpn_tunnel.as_ref());
+        let pause = crate::kernel::vpn::tunnel::ask::Ask::Pause { seconds };
+        tunnel.expect("a tunnel runs").ask(pause);
+    }
+
+    /// Session `cid` given a tunnel that is down with its kill switch on, as one waiting for its
+    /// workspace is: no helper and no exit are needed to see what its end says.
+    pub fn block_with_a_vpn_tunnel(&self, cid: u64) -> bool {
+        use crate::kernel::vpn::{drive, tunnel::ask::TunnelStatus, tunnel::handle::TunnelHandle};
+        use citadel_internal_service_types::vpn::VpnState;
+        let (asks, _) = tokio::sync::mpsc::unbounded_channel();
+        let (_, status) = tokio::sync::watch::channel(TunnelStatus {
+            state: VpnState::Blocked,
+            server: None,
+            resolvers: Vec::new(),
+        });
+        let tunnel = TunnelHandle::new(VpnSettings::unchosen(), asks, status);
+        drive::install(self, cid, tunnel)
     }
 }

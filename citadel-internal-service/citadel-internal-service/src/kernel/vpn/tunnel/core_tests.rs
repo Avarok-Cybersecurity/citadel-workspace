@@ -21,13 +21,17 @@ fn grant() -> Grant {
 }
 
 fn tunnel(block_when_dropped: bool) -> Tunnel {
+    tunnel_of(TurnedOnBy::Person, block_when_dropped)
+}
+
+fn tunnel_of(turned_on_by: TurnedOnBy, block_when_dropped: bool) -> Tunnel {
     let choices = ClientChoices {
         send_through: SendThrough::All,
         local_network: true,
         on_agent_gone: OnAgentGone::Hold,
         accept_overlap: false,
     };
-    Tunnel::new(Want::Everything, choices, block_when_dropped)
+    Tunnel::new(Want::Everything, choices, block_when_dropped, turned_on_by)
 }
 
 fn granted(local: Vec<IpNet>) -> Event {
@@ -39,7 +43,11 @@ fn granted(local: Vec<IpNet>) -> Event {
 
 /// On, granted and applied: the tunnel carries packets.
 fn connected(block_when_dropped: bool) -> Tunnel {
-    let mut t = tunnel(block_when_dropped);
+    connected_of(TurnedOnBy::Person, block_when_dropped)
+}
+
+fn connected_of(turned_on_by: TurnedOnBy, block_when_dropped: bool) -> Tunnel {
+    let mut t = tunnel_of(turned_on_by, block_when_dropped);
     t.on(Event::TurnOn { server: EXIT });
     assert!(matches!(t.on(granted(vec![]))[..], [Command::Apply(_)]));
     assert_eq!(t.on(Event::Applied), vec![Command::Read]);
@@ -163,6 +171,12 @@ fn the_servers_refusals_and_closes_stop_with_their_reason() {
             }),
             VpnState::Stopped(VpnStopReason::RelayRuleClosed),
         ),
+        (
+            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
+                path: citadel_sdk::types::proto::PathKind::Direct,
+            }),
+            VpnState::Stopped(VpnStopReason::ServerHasNoVpn),
+        ),
         (Ending::Closed(CloseReason::Stopped), VpnState::Off),
         (
             Ending::Closed(CloseReason::NotForYou),
@@ -258,3 +272,6 @@ mod retry;
 
 #[path = "core_away_tests.rs"]
 mod away;
+
+#[path = "core_recovery_tests.rs"]
+mod recovery;

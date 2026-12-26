@@ -10,8 +10,18 @@ use std::net::SocketAddr;
 /// (an `[identity]` section) added. The shipped `[documents]` limits go after `tail`: a table
 /// takes every key after it.
 pub fn server_config_toml(addr: SocketAddr, tail: &str, identity: &str) -> String {
+    server_config_toml_on(addr, "backend = \"in-memory\"", tail, identity)
+}
+
+/// [`server_config_toml`] over `backend` (its `backend` key, and `data_dir` if it needs one).
+pub fn server_config_toml_on(
+    addr: SocketAddr,
+    backend: &str,
+    tail: &str,
+    identity: &str,
+) -> String {
     format!(
-        "bind_addr = \"{addr}\"\nbackend = \"in-memory\"\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "bind_addr = \"{addr}\"\n{backend}\nworkspace_master_password = \"a-test-master-password\"\nrequire_platform_terms = false\nsecure_links_per_member = 5\nsecure_links_pool = 0\nchat_documents_limit = 0\nchat_attachment_max_bytes = 0\nchat_attachment_max_files_per_node = 0\n{}\n{tail}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         test_stun_servers_toml(),
         shipped_mailbox_toml(),
         shipped_ended_pairs_toml(),

@@ -4,12 +4,13 @@
 
 use citadel_internal_service_types::InternalServiceRequest;
 use citadel_sdk::prelude::SessionSecuritySettings;
-use citadel_sdk::vpn::citadel_vpn::Audience;
+use citadel_sdk::vpn::citadel_vpn::{Audience, CloseReason};
 use parking_lot::Mutex;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::Notify;
 
 use super::answer::{reply, Acceptance, Asked};
 use super::held::{Held, Standing, FIRST_ASK_WAITS};
@@ -36,14 +37,6 @@ impl Who {
         match self {
             Self::Named(_) => Audience::Named,
             Self::Workspace(_) => Audience::Workspace,
-        }
-    }
-
-    /// Whether `cid` is served now.
-    pub(super) fn serves(&self, cid: u64, now_ms: u64) -> bool {
-        match self {
-            Self::Named(accepted) => accepted.accepts(cid),
-            Self::Workspace(held) => held.standing(cid, now_ms) == Standing::Yes,
         }
     }
 
@@ -74,20 +67,46 @@ pub(super) fn decide_later(
     decided: UnboundedSender<InternalServiceRequest>,
 ) {
     drop(crate::rt::spawn(async move {
-        let deadline = tokio::time::Instant::now() + FIRST_ASK_WAITS + WAIT_STEP;
-        let yes = loop {
-            let standing = match &*who.lock() {
-                Who::Workspace(held) => held.standing(peer, now_ms()),
-                Who::Named(_) => Standing::No,
-            };
-            if standing != Standing::Waiting || tokio::time::Instant::now() >= deadline {
-                break standing == Standing::Yes;
-            }
-            tokio::time::sleep(WAIT_STEP).await;
-        };
+        let yes = first_verdict(&who, peer).await == Standing::Yes;
         log::info!(target: "citadel", "[VPN] unattended: {peer} asked {what:?}; accepted: {yes}");
         let _ = decided.send(reply(what, me, peer, yes, settings));
     }));
+}
+
+/// Whether `peer`, whose connection has arrived, is served, or why not. It is named to the server
+/// here (and `named` wakes the loop that tells it), whoever dialled: a connection this agent
+/// dialled again or answered itself brings no ask that would name it.
+pub(super) async fn serves_arrival(
+    who: &Mutex<Who>,
+    named: &Notify,
+    peer: u64,
+) -> Result<(), CloseReason> {
+    if let Who::Workspace(held) = &mut *who.lock() {
+        if held.ask(peer, now_ms()) {
+            named.notify_one();
+        }
+    }
+    match first_verdict(who, peer).await {
+        Standing::Yes => Ok(()),
+        Standing::No => Err(CloseReason::NotForYou),
+        Standing::Waiting | Standing::CouldNotCheck => Err(CloseReason::CouldNotCheck),
+    }
+}
+
+/// Where `peer` stands once its first verdict has come or the wait for it is over.
+async fn first_verdict(who: &Mutex<Who>, peer: u64) -> Standing {
+    let deadline = tokio::time::Instant::now() + FIRST_ASK_WAITS + WAIT_STEP;
+    loop {
+        let standing = match &*who.lock() {
+            Who::Workspace(held) => held.standing(peer, now_ms()),
+            Who::Named(accepted) if accepted.accepts(peer) => Standing::Yes,
+            Who::Named(_) => Standing::No,
+        };
+        if standing != Standing::Waiting || tokio::time::Instant::now() >= deadline {
+            return standing;
+        }
+        tokio::time::sleep(WAIT_STEP).await;
+    }
 }
 
 /// Ends each served client the server's verdicts no longer allow, and joins again each that

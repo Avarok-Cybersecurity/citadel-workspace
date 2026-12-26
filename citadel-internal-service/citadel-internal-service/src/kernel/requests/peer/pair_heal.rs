@@ -38,6 +38,20 @@ pub(crate) async fn ensure_pair<R: Ratchet>(
     peer_cid: u64,
     windows: Option<crate::kernel::session_route::SessionRoute>,
 ) -> Result<(), String> {
+    match pair(remote, cid, peer_cid, windows).await? {
+        PairPlan::Dial => Ok(()),
+        PairPlan::Missing => Err(format!("{REGISTRATION_MISSING} {peer_cid}")),
+    }
+}
+
+/// Whether the account is registered with the peer, its list brought to the server's where it
+/// lacks the peer. `Err` when the local list cannot be read.
+pub(crate) async fn pair<R: Ratchet>(
+    remote: &NodeRemote<R>,
+    cid: u64,
+    peer_cid: u64,
+    windows: Option<crate::kernel::session_route::SessionRoute>,
+) -> Result<PairPlan, String> {
     let local_has = remote
         .account_manager()
         .find_target_information(cid, peer_cid)
@@ -48,10 +62,7 @@ pub(crate) async fn ensure_pair<R: Ratchet>(
         true => None,
         false => Some(sync_mutuals(remote, cid, SyncCause::DialMissed, windows).await),
     };
-    match plan(local_has, peer_cid, synced.as_ref()) {
-        PairPlan::Dial => Ok(()),
-        PairPlan::Missing => Err(format!("{REGISTRATION_MISSING} {peer_cid}")),
-    }
+    Ok(plan(local_has, peer_cid, synced.as_ref()))
 }
 
 #[cfg(test)]

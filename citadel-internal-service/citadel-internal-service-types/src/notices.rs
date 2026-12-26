@@ -26,6 +26,8 @@ pub enum NoticeKind {
     IncomingCall,
     /// The account's resume credential has run out: a click opens its sign-in.
     SignInNeeded,
+    /// The VPN turned itself off and its kill switch let go: a click opens its settings.
+    VpnTurnedOff,
     /// An app's notice (a Calendar reminder): a click opens the node it names.
     App,
 }
@@ -41,7 +43,7 @@ pub struct NoticeTarget {
     /// The workspace server as the user typed it; absent from older sessions.
     pub server_host: Option<String>,
     /// `conversation:<peer>`, `call:<peer>`, `requests`, `node:<node id>` for an app's notice, or
-    /// `sign-in` for the account's sign-in.
+    /// `sign-in` for the account's sign-in, or `settings:vpn`.
     pub open: String,
 }
 

@@ -2,6 +2,7 @@
 //! through the same handlers a window's requests take, and the role it runs.
 
 mod account;
+mod again;
 mod answer;
 mod audience;
 mod choices;
@@ -15,11 +16,14 @@ mod served;
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::{default_session_security_settings, Ratchet, SecBuffer};
+use std::convert::Infallible;
 use std::sync::Arc;
 
+use super::protection::Protection;
 use super::startup::{Peers, Role, Startup};
 use crate::kernel::negotiation::ExitSays;
 use crate::kernel::CitadelWorkspaceService;
+use again::Halt;
 use answer::Acceptance;
 use audience::{now_ms, Who};
 use held::Held;
@@ -52,22 +56,27 @@ pub enum Then {
 /// Called once, with why the run or the deregistration ended, or `Ok` when a deregistration did.
 pub type Ended = Arc<dyn Fn(Result<(), String>) + Send + Sync>;
 
-impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
-    /// Run the start-up file's account and role once the agent starts.
-    pub fn with_vpn_startup(mut self, unattended: UnattendedVpn) -> Self {
-        self.vpn_startup = Some(Arc::new(unattended));
-        self
+/// What the binary gave, and whether the machine goes without its VPN now.
+pub(crate) struct Unattended {
+    given: UnattendedVpn,
+    pub(crate) protection: Protection,
+}
+
+impl std::ops::Deref for Unattended {
+    type Target = UnattendedVpn;
+    fn deref(&self) -> &UnattendedVpn {
+        &self.given
     }
 }
 
-/// Says `exit`, or that none runs, on session `me`'s lanes.
-fn say_exit<T: IOInterface + Sync, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    me: u64,
-    exit: Option<ExitSays>,
-) {
-    if let Some(conn) = this.server_connection_map.write().get_mut(&me) {
-        conn.hellos.set_exit(exit);
+impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// Run the start-up file's account and role once the agent starts.
+    pub fn with_vpn_startup(mut self, unattended: UnattendedVpn) -> Self {
+        self.vpn_startup = Some(Arc::new(Unattended {
+            given: unattended,
+            protection: Protection::default(),
+        }));
+        self
     }
 }
 
@@ -99,7 +108,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
         let account = &unattended.startup.account;
         log::info!(target: "citadel", "[VPN] unattended: {} on {} ({:?})", account.username, account.server, unattended.then);
         let ended = match unattended.then {
-            Then::Run => run(&this, &unattended).await,
+            Then::Run => Err(keep_running(&this, &unattended).await),
             Then::Deregister => deregister(&this, &unattended).await,
         };
         match &ended {
@@ -114,14 +123,35 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
     }));
 }
 
+/// The account run again each time the agent gave its session up, until something ends it: why.
+async fn keep_running<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    unattended: &Unattended,
+) -> String {
+    let runs_client = matches!(unattended.startup.role, Role::Client(_));
+    let lost = |why: &str, after: std::time::Duration| {
+        if runs_client {
+            let _said = unattended.protection.lost();
+        }
+        log::warn!(target: "citadel", "[VPN] unattended: {why}; signing in again in {after:?}");
+    };
+    again::keep_running(|resuming| run(this, unattended, resuming), lost).await
+}
+
+/// One sign-in and all that runs on it, until it halts. `resuming` is after a session the agent
+/// gave up: the account was signed in here before, so it is never registered.
 async fn run<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     unattended: &UnattendedVpn,
-) -> Result<(), String> {
+    resuming: bool,
+) -> Result<Infallible, Halt> {
     let startup = &unattended.startup;
     let settings = default_session_security_settings();
     let mut route = Route::open(this);
-    let me = account::sign_in(&mut route, startup, unattended.password.clone()).await?;
+    let me = account::sign_in(&mut route, startup, unattended.password.clone(), resuming).await?;
+    if resuming {
+        log::info!(target: "citadel", "[VPN] unattended: {} is signed in again", startup.account.username);
+    }
     let everyone = peers::everyone(&mut route, me).await?;
     let who = Arc::new(Mutex::new(match &startup.peers {
         Peers::Named(names) => {
@@ -137,27 +167,37 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         peers::forward_vpn(&mut route, me, on).await?;
     }
     let (served, rejoined) = Served::new();
-    match &startup.role {
+    let named = Arc::new(tokio::sync::Notify::new());
+    let serving = match &startup.role {
         Role::Client(client) => {
             let exit = peers::cid_of(&everyone, &client.exit).ok_or_else(|| {
-                format!("the exit {:?} has no account on this server", client.exit)
+                Halt::Final(format!(
+                    "the exit {:?} has no account on this server",
+                    client.exit
+                ))
             })?;
             peers::reach(&mut route, me, exit, settings).await?;
             let support = crate::kernel::requests::vpn_support_now(this).await;
             let wanted = choices::client_settings(client, exit);
             super::drive::set(this, me, &wanted, Some(exit), support).await;
             log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({support:?})");
+            None
         }
-        Role::Exit(exit) => serve_exit(
-            this,
-            me,
-            (exit.clone(), unattended.egress.as_ref()),
-            who.clone(),
-            (served.clone(), rejoined),
-        )?,
-        Role::RelayOnly => {}
+        Role::Exit(exit) => {
+            let egress = (exit.clone(), unattended.egress.as_ref());
+            let audience = (who.clone(), named.clone());
+            let serving = exit::serve_exit(this, me, egress, audience, (served.clone(), rejoined));
+            Some(serving?)
+        }
+        Role::RelayOnly => None,
+    };
+    let halt = follow::follow(this, (me, settings), &mut route, (&who, &named), &served).await;
+    // The egress holds the machine's device and rules: gone before another run makes them again.
+    if let Some(serving) = serving {
+        serving.abort();
+        let _ended = serving.await;
     }
-    follow::follow(this, (me, settings), &mut route, &who, &served).await
+    Err(halt)
 }
 
 async fn deregister<T: IOInterface + Sync, R: Ratchet>(
@@ -166,40 +206,4 @@ async fn deregister<T: IOInterface + Sync, R: Ratchet>(
 ) -> Result<(), String> {
     let mut route = Route::open(this);
     account::deregister(&mut route, &unattended.startup, unattended.password.clone()).await
-}
-
-/// The exit, served through `egress` until it ends; the reason is logged.
-fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    me: u64,
-    (exit, egress): (super::startup::ExitRole, &dyn ExitEgress),
-    who: Arc<Mutex<Who>>,
-    clients: (Served, tokio::sync::mpsc::UnboundedReceiver<served::Client>),
-) -> Result<(), String> {
-    let ready = egress.ready(&exit)?;
-    let taps = {
-        let sessions = this.server_connection_map.read();
-        let conn = sessions.get(&me).ok_or("the session ended as it began")?;
-        conn.vpn_taps.clone()
-    };
-    let (audience, users, asks) = {
-        let who = who.lock();
-        (who.audience(), who.users(now_ms()), who.asks())
-    };
-    let offer = exit.offer(audience.clone());
-    say_exit(this, me, Some(ExitSays { offer, users, asks }));
-    let serves = move |peer| who.lock().serves(peer, now_ms());
-    let this = this.clone();
-    drop(crate::rt::spawn(async move {
-        match exit::serve(audience, taps, clients, serves, ready).await {
-            Ok(ended) => {
-                log::error!(target: "citadel", "[VPN] unattended: the exit ended: {ended:?}")
-            }
-            Err(why) => {
-                log::error!(target: "citadel", "[VPN] unattended: the exit did not start: {why}")
-            }
-        }
-        say_exit(&this, me, None);
-    }));
-    Ok(())
 }

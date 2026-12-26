@@ -88,6 +88,7 @@ mod a_dialled_peer_is_reported_before_its_path_changes;
 mod a_dropped_link_tells_its_windows_its_peers_are_gone;
 mod a_frame_waiting_for_a_window_survives_a_switch;
 mod a_give_up_nobody_heard_is_reported;
+mod a_give_up_that_ends_a_block_is_noticed;
 mod a_group_invite_waits_for_a_closed_tab;
 mod a_group_passes_on_and_holds_mail;
 mod a_handed_over_account_is_sealed_again_here;

@@ -103,6 +103,9 @@ export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspac
   PathTooNarrow: (): string => 'This network cannot carry the VPN\'s packets whole.',
   NotForYou: (_server: string, workspace: string): string => `${workspace} no longer gives your role VPN access.`,
   RelayRuleClosed: (server: string, workspace: string): string => `Only a relay reaches ${server}, and ${workspace} does not send VPN through relays.`,
+  WorkspaceAway: (_server: string, workspace: string): string => `${workspace} could not be reached for too long, so the VPN turned off. Your traffic goes out without it.`,
+  ExitUnreachable: (server: string): string => `${server} could not be reached for too long, so the VPN turned off. Your traffic goes out without it.`,
+  ServerHasNoVpn: (_server: string, workspace: string): string => `${workspace}'s server has no VPN.`,
   ServerChanged: (): string => 'This server\'s details changed. Ask your workspace admin.',
 };
 

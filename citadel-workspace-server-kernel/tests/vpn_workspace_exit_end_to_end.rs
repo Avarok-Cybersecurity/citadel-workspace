@@ -21,19 +21,17 @@ use citadel_internal_service::vpn_startup::{
 };
 use citadel_internal_service_test_common::stored_agent::{register_from_store, stored_agent};
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::vpn::citadel_vpn::{ClientChoices, CloseReason, OnAgentGone, SendThrough, Want};
 use citadel_sdk::vpn::open;
 use citadel_workspace_types::roles::{GUEST_ROLE_ID, MEMBER_ROLE_ID};
-use citadel_workspace_types::workspace_vpn::{VpnAdvertisePolicy, WorkspaceVpnRequest as Req};
 use common::production_server::{sign_in_dir, test_identity_toml};
 use common::production_server_process::ServerProcess;
 use futures::SinkExt;
 use std::net::SocketAddr;
 use std::path::Path;
-use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
-use vpn_members::{hello, member, policy_answer, set_role, stay, WITHIN};
+use vpn_members::WITHIN;
+use vpn_workspace_exit_support::admin::{admin, ask, Ask};
 use vpn_workspace_exit_support::*;
 
 const ADMIN: &str = common::test_user!("olive7w");
@@ -41,56 +39,6 @@ const EXIT_USER: &str = common::test_user!("xavier7w");
 const MEMBER: &str = common::test_user!("mia7w");
 /// The exit names its peers to the server every second; a yes stays good two.
 const RESTATE: u64 = 1;
-
-/// What the test asks of the admin's session.
-enum Ask {
-    Advertise(u64),
-    Role(&'static str, &'static str),
-}
-
-type Asks = mpsc::UnboundedSender<(Ask, oneshot::Sender<()>)>;
-
-/// The admin's session: the first to connect, so the workspace's admin; it does what it is asked.
-async fn admin(addr: SocketAddr) -> Asks {
-    let (asks, mut asked) = mpsc::unbounded_channel::<(Ask, oneshot::Sender<()>)>();
-    let (up_tx, up_rx) = oneshot::channel();
-    member(
-        addr,
-        ADMIN,
-        hello(VpnRoles::OFF, None),
-        move |_conn, _lane, mut tx, mut rx| async move {
-            let _ = up_tx.send(());
-            while let Some((ask, done)) = asked.recv().await {
-                match ask {
-                    Ask::Advertise(exit) => {
-                        let policy = VpnAdvertisePolicy {
-                            advertised: vec![exit],
-                            allow_citadel_relays: false,
-                        };
-                        policy_answer(&mut tx, &mut rx, Req::SetPolicy { policy }).await?;
-                    }
-                    Ask::Role(user, role) => set_role(&mut tx, &mut rx, user, role).await?,
-                }
-                let _ = done.send(());
-            }
-            stay().await
-        },
-    );
-    timeout(WITHIN, up_rx)
-        .await
-        .expect("the admin connected")
-        .expect("up");
-    asks
-}
-
-async fn ask(asks: &Asks, ask: Ask) {
-    let (done, answered) = oneshot::channel();
-    asks.send((ask, done)).expect("the admin's session runs");
-    timeout(WITHIN, answered)
-        .await
-        .expect("the admin was answered")
-        .expect("done");
-}
 
 /// The member's file: a client of the exit, with no helper, so its tunnel's ends are the test's.
 fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
@@ -133,7 +81,7 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_or_the_server_c
     let identity = test_identity_toml(&sign_in_dir());
     let mut server = ServerProcess::start(binary, "allow_first_connect_admin = true\n", &identity);
     let addr = server.addr;
-    let asks = admin(addr).await;
+    let asks = admin(addr, ADMIN).await;
     let stores = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (exit_store, member_store) = (stores.0.path(), stores.1.path());
     register_from_store(exit_store, addr, EXIT_USER, password(EXIT_USER))

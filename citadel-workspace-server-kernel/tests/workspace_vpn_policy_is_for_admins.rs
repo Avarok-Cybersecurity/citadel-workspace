@@ -4,14 +4,15 @@
 //! Driven through `process_command_with_user`, the dispatch every client request takes, with
 //! the in-memory backend the kernel uses without a node: no double.
 //!
-//! A server built without VPN answers an admin `NotBuilt`, so the card can say VPN is not
-//! available on this workspace's server yet; anyone else is still refused for permission.
+//! A server built without VPN answers everyone `NotBuilt`, a member without `ManageNetwork` too,
+//! so the page can say VPN is not available on this workspace's server.
 //!
 //! The answer says whether the workspace has an enabled TURN server of its own, the one relay the
 //! admin's switch can open on a self-hosted server with no Citadel relays.
 //!
 //! Control: drop the `ManageNetwork` check in `kernel::workspace_vpn::answer` → the member and
-//! guest rows go red. Drop the `BUILT` check → the build without VPN's row goes red. Answer
+//! guest rows go red. Drop the `BUILT` check → the build without VPN's rows go red; ask for the permission
+//! before it → its member and guest do. Answer
 //! `own_turn: true` always → the TURN row goes red.
 
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
@@ -112,8 +113,9 @@ fn any_set() -> Req {
     }
 }
 
+#[cfg(feature = "vpn")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn no_one_without_manage_network_reads_or_saves_it_in_any_build() {
+async fn no_one_without_manage_network_reads_or_saves_it() {
     let kernel = turn_kernel().await;
     for (id, role) in [("mia", MEMBER_ROLE_ID), ("gus", GUEST_ROLE_ID)] {
         enrol(&kernel, id, role).await;
@@ -131,12 +133,18 @@ async fn no_one_without_manage_network_reads_or_saves_it_in_any_build() {
 
 #[cfg(not(feature = "vpn"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_server_built_without_vpn_tells_an_admin_so() {
+async fn a_server_built_without_vpn_tells_everyone_so() {
     let kernel = turn_kernel().await;
-    for (id, role) in [("olive", OWNER_ROLE_ID), ("adam", ADMIN_ROLE_ID)] {
+    let roles = [
+        ("olive", OWNER_ROLE_ID),
+        ("adam", ADMIN_ROLE_ID),
+        ("mia", MEMBER_ROLE_ID),
+        ("gus", GUEST_ROLE_ID),
+    ];
+    for (id, role) in roles {
         enrol(&kernel, id, role).await;
     }
-    for user in ["olive", "adam"] {
+    for (user, _) in roles {
         for request in [Req::GetPolicy, any_set()] {
             assert_eq!(
                 refusal_of(ask(&kernel, user, request).await),

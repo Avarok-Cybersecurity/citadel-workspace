@@ -1,6 +1,7 @@
 //! The in-memory ends and the recording helper the shell's tests run against.
 
 use super::*;
+use crate::kernel::vpn::protection::Protection;
 use crate::kernel::vpn::tunnel::ports::{Carried, Device, NotTaken};
 use bytes::BytesMut;
 use citadel_sdk::vpn::citadel_vpn::{Frame, IpNet, Packet, Plan};
@@ -10,6 +11,7 @@ use futures::Sink;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -18,6 +20,7 @@ pub(super) const ME: [u8; 4] = [10, 77, 0, 5];
 pub(super) const SITE: [u8; 4] = [93, 184, 216, 34];
 pub(super) const WAIT: Duration = Duration::from_secs(5);
 
+#[derive(Clone)]
 pub(super) struct MemSink(UnboundedSender<Packet>);
 
 impl Budget for MemSink {
@@ -129,9 +132,28 @@ impl Helper for Recorder {
     }
 }
 
-pub(super) struct Here;
+/// This machine: whether the shell said its protection was lost, what a person was told, and how
+/// far its clock went on.
+#[derive(Clone, Default)]
+pub(super) struct Here(
+    pub(super) Protection,
+    pub(super) Told,
+    pub(super) Arc<AtomicU64>,
+    pub(super) Arc<tokio::sync::Mutex<()>>,
+);
+
+pub(super) type Told = Arc<Mutex<Vec<VpnStopReason>>>;
 
 impl Surroundings for Here {
+    fn protection(&self) -> &Protection {
+        &self.0
+    }
+    fn turn(&self) -> Arc<tokio::sync::Mutex<()>> {
+        self.3.clone()
+    }
+    fn blocking_ended(&self, why: VpnStopReason) {
+        self.1.lock().push(why);
+    }
     fn local_networks(&self) -> Vec<IpNet> {
         vec![IpNet::new("192.168.1.0".parse().unwrap(), 24).unwrap()]
     }
@@ -139,7 +161,7 @@ impl Surroundings for Here {
         vec!["203.0.113.7".parse().unwrap()]
     }
     fn now_ms(&self) -> u64 {
-        1_000
+        1_000 + self.2.load(Ordering::Relaxed)
     }
 }
 

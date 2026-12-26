@@ -8,7 +8,7 @@ use citadel_sdk::vpn::Ended;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
-use tokio::task::AbortHandle;
+use tokio::task::JoinHandle;
 
 use super::ask::{ending, Ask, TunnelStatus};
 use super::core::{Ending, Event, Tunnel};
@@ -32,7 +32,9 @@ pub(crate) struct Shell<H, E: CitadelEnds, S> {
     ends: E,
     around: S,
     generation: u64,
-    tasks: Vec<AbortHandle>,
+    tasks: Vec<JoinHandle<()>>,
+    /// What was aborted or puts the machine back, until it is over: awaited before the shell ends.
+    closing: Vec<JoinHandle<()>>,
     pair: Option<(E::Source, E::Sink)>,
     device: Option<Device>,
     /// What keeps the device of the running read alive.
@@ -67,6 +69,7 @@ pub(crate) fn start<H: Helper, E: CitadelEnds, S: Surroundings>(
         around,
         generation: 0,
         tasks: Vec::new(),
+        closing: Vec::new(),
         pair: None,
         device: None,
         held: None,
@@ -85,6 +88,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
         mut asks: mpsc::UnboundedReceiver<Ask>,
         mut notes: mpsc::UnboundedReceiver<Stamped<E::Source, E::Sink>>,
     ) {
+        let turn = self.around.turn().lock_owned().await;
         loop {
             let event = tokio::select! {
                 ask = asks.recv() => match ask {
@@ -96,12 +100,23 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     if generation != self.generation {
                         continue;
                     }
+                    if matches!(note, Note::ReadEnded(_)) {
+                        let now_ms = self.around.now_ms();
+                        self.feed(Event::StoppedCarrying { now_ms });
+                    }
                     self.take(note)
                 }
             };
             self.feed(event);
         }
         self.feed(Event::TurnOff);
+        self.cancel();
+        for closing in self.closing.drain(..) {
+            let _aborted = closing.await;
+        }
+        // Its helper's socket and its device go before the next tunnel's turn.
+        drop(self);
+        drop(turn);
     }
 
     fn event_of(&self, ask: Ask) -> Event {
@@ -114,8 +129,12 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             },
             Ask::Resume => Event::Resume,
             Ask::Continue => Event::Continue,
-            Ask::SessionAway => Event::SessionAway,
-            Ask::SessionBack => Event::SessionBack,
+            Ask::SessionAway => Event::SessionAway {
+                now_ms: self.around.now_ms(),
+            },
+            Ask::SessionBack => Event::SessionBack {
+                now_ms: self.around.now_ms(),
+            },
         }
     }
 
@@ -166,6 +185,9 @@ mod run;
 mod want;
 use want::HeldWant;
 
+#[cfg(test)]
+#[path = "shell_again_tests.rs"]
+mod again_tests;
 #[cfg(test)]
 #[path = "shell_away_tests.rs"]
 mod away_tests;

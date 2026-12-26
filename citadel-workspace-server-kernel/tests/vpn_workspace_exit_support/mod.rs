@@ -2,6 +2,11 @@
 //! sample), the exit's egress in memory, and the member's side of the tunnel as frames.
 #![allow(dead_code)]
 
+pub mod admin;
+pub mod member_machine;
+pub mod outage;
+pub mod person;
+
 use citadel_internal_service::vpn_startup::{
     parse, ExitEgress, ExitRole, ReadyExit, Role, Then, UnattendedVpn,
 };
@@ -154,6 +159,13 @@ pub async fn closed(source: &mut VpnPacketSource) -> Option<CloseReason> {
 
 /// A UDP packet from `src` to 1.1.1.1:443, as a frame the member sends.
 pub fn udp_from(src: Ipv4Addr) -> Packet {
+    let p = udp_packet(src);
+    let frame = Frame::Packet(Packet(p.as_slice().into()).0.freeze()).encode();
+    Packet(frame.as_ref().into())
+}
+
+/// A UDP packet from `src` to 1.1.1.1:443, as an application on the member's machine sends it.
+pub fn udp_packet(src: Ipv4Addr) -> Vec<u8> {
     let mut p = vec![0u8; 32];
     p[0] = 0x45;
     p[2..4].copy_from_slice(&32u16.to_be_bytes());
@@ -165,6 +177,5 @@ pub fn udp_from(src: Ipv4Addr) -> Packet {
     p[22..24].copy_from_slice(&443u16.to_be_bytes());
     p[24..26].copy_from_slice(&12u16.to_be_bytes());
     p[28..32].copy_from_slice(b"ping");
-    let frame = Frame::Packet(Packet(p.as_slice().into()).0.freeze()).encode();
-    Packet(frame.as_ref().into())
+    p
 }

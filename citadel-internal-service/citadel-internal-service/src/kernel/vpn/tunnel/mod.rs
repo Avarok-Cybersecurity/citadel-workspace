@@ -4,6 +4,7 @@
 pub(crate) mod agent_ports;
 pub(crate) mod ask;
 pub(crate) mod core;
+mod core_away;
 mod core_next;
 pub(crate) mod handle;
 #[cfg(unix)]

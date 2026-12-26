@@ -8,11 +8,19 @@ use citadel_sdk::vpn::citadel_vpn::{
     ClientChoices, CloseReason, Grant, IpNet, Plan, PlanBuildError, RefuseReason, Want,
 };
 
+pub(super) use super::core_away::Recovery;
+pub(crate) use super::core_away::TurnedOnBy;
+
 /// The longest pause the agent grants, whatever the page asks: the page offers five minutes.
 pub(crate) const MAX_PAUSE_SECS: u32 = 5 * 60;
 /// The waits before each new attempt after the tunnel was lost; past the last the agent stops
 /// trying, and the kill switch decides between Blocked and Off.
 pub(crate) const REOPEN_DELAYS_MS: [u32; 5] = [1_000, 2_000, 4_000, 8_000, 16_000];
+/// How often a blocked tunnel looks for its server again: the internet stays blocked no longer
+/// than this after everything it needs is back.
+pub(crate) const LOOK_EVERY_MS: u32 = REOPEN_DELAYS_MS[REOPEN_DELAYS_MS.len() - 1];
+/// The attempt of an opening that looks for a blocked tunnel's server.
+pub(super) const LOOK: u32 = REOPEN_DELAYS_MS.len() as u32 + 1;
 
 /// How the read pipeline ended, as far as the decisions go.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,7 +53,13 @@ pub(crate) enum Event {
     Applied,
     ApplyFailed,
     Ended(Ending),
+    /// The running tunnel stopped carrying packets: with the kill switch on, blocking starts here.
+    StoppedCarrying {
+        now_ms: u64,
+    },
     RetryDue,
+    /// Time to see whether a blocked tunnel's server answers again.
+    LookDue,
     /// "Continue" on the overlap notice.
     Continue,
     Pause {
@@ -56,9 +70,15 @@ pub(crate) enum Event {
     Resume,
     /// The account's session to its workspace server ended and the agent is signing it in again:
     /// the connection to the server went with it.
-    SessionAway,
+    SessionAway {
+        now_ms: u64,
+    },
     /// The agent signed the account in again.
-    SessionBack,
+    SessionBack {
+        now_ms: u64,
+    },
+    /// [`Command::LimitAt`]'s time has come.
+    AwayTooLong,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +102,16 @@ pub(crate) enum Command {
     ResumeAt {
         ms: u64,
     },
+    /// Report [`Event::AwayTooLong`] at this time.
+    LimitAt {
+        ms: u64,
+    },
+    /// Logged for whoever runs a machine no person watches: the VPN is off and traffic goes out
+    /// without it, or it is back.
+    Unprotected,
+    ProtectedAgain,
+    /// A person's kill switch let go at the limit, for this reason: they may not be looking.
+    BlockingEnded(VpnStopReason),
     /// Something the shell logs: nothing was changed.
     NotPlanned(PlanBuildError),
 }
@@ -118,6 +148,11 @@ pub(super) enum Phase {
     },
     Limited,
     Stopped(VpnStopReason),
+    /// Off since the block ran out, on a machine whose configuration turns it on again as the
+    /// session returns.
+    OffUntilBack {
+        server: u64,
+    },
 }
 
 /// One account's tunnel.
@@ -127,24 +162,39 @@ pub(crate) struct Tunnel {
     pub(super) want: Want,
     pub(super) choices: ClientChoices,
     pub(super) block_when_dropped: bool,
+    pub(super) turned_on_by: TurnedOnBy,
     /// The networks this machine was on at the last grant, for a grant that changes.
     pub(super) local: Vec<IpNet>,
+    /// The outage the tunnel is recovering from, until it carries packets again: a second outage
+    /// before that does not start another full wait.
+    pub(super) recovering: Option<Recovery>,
+    /// When the tunnel stopped carrying packets, until it carries them again or is over.
+    pub(super) down_since_ms: Option<u64>,
 }
 
 impl Tunnel {
-    pub(crate) fn new(want: Want, choices: ClientChoices, block_when_dropped: bool) -> Self {
+    pub(crate) fn new(
+        want: Want,
+        choices: ClientChoices,
+        block_when_dropped: bool,
+        turned_on_by: TurnedOnBy,
+    ) -> Self {
         Self {
             phase: Phase::Off,
             want,
             choices,
             block_when_dropped,
+            turned_on_by,
             local: Vec::new(),
+            recovering: None,
+            down_since_ms: None,
         }
     }
 
     pub(crate) fn state(&self) -> VpnState {
         match &self.phase {
             Phase::Off => VpnState::Off,
+            Phase::Opening { attempt: LOOK, .. } => VpnState::Blocked,
             Phase::Opening { .. } | Phase::Applying { .. } => VpnState::Connecting,
             Phase::Overlap { .. } => VpnState::AddressOverlap,
             Phase::Connected { .. } => VpnState::Connected,
@@ -164,6 +214,7 @@ impl Tunnel {
             },
             Phase::Limited => VpnState::Limited,
             Phase::Stopped(reason) => VpnState::Stopped(*reason),
+            Phase::OffUntilBack { .. } => VpnState::Stopped(VpnStopReason::WorkspaceAway),
         }
     }
 
@@ -177,7 +228,7 @@ impl Tunnel {
             | Phase::Waiting { server, .. }
             | Phase::Blocked { server }
             | Phase::Paused { server, .. } => Some(server),
-            Phase::Off | Phase::Limited | Phase::Stopped(_) => None,
+            Phase::Off | Phase::Limited | Phase::Stopped(_) | Phase::OffUntilBack { .. } => None,
         }
     }
 }

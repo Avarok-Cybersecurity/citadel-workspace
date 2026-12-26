@@ -37,7 +37,7 @@ for (const f of [RUST, PREDICATE]) {
 }
 
 const rust = readFileSync(RUST, 'utf8');
-const m = rust.match(/message:\s*format!\("([^"]*already in progress[^"]*)"/);
+const m = rust.match(/\bformat!\(\s*"([^"]*already in progress[^"]*)"/);
 if (!m) {
   console.error(
     `\n  No duplicate-connect refusal found in ${RUST}.\n\n` +

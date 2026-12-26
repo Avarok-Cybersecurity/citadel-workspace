@@ -7,6 +7,9 @@ use citadel_sdk::vpn::citadel_vpn::{IpNet, Plan};
 use citadel_sdk::vpn::{Budget, PacketSink, PacketSource, Room};
 use futures::future::BoxFuture;
 use std::net::IpAddr;
+use std::sync::Arc;
+
+use crate::kernel::vpn::protection::Protection;
 
 /// The device the helper opened, adopted: its packets and whatever must live as long.
 pub(crate) struct Device {
@@ -31,6 +34,8 @@ pub(crate) trait Helper: Send + 'static {
 pub(crate) enum NotTaken {
     /// No connection to it yet, or not yet all it must say: tried again in a moment.
     NotYet,
+    /// An earlier tunnel on its connection has not let go of it yet: tried again in a moment.
+    StillClosing,
     /// It is not to be used, for this reason.
     Unusable(VpnStopReason),
 }
@@ -65,4 +70,11 @@ pub(crate) trait Surroundings: Send + 'static {
     /// The agent's own servers and relays, reachable outside the tunnel (06 §6.4).
     fn carriers(&self) -> Vec<IpAddr>;
     fn now_ms(&self) -> u64;
+    /// Where it is said that a machine nobody watches lost its VPN, or has it back.
+    fn protection(&self) -> &Protection;
+    /// Held by a tunnel from its start until it has put everything back: the next one waits.
+    fn turn(&self) -> Arc<tokio::sync::Mutex<()>>;
+    /// Tells the person, who may not be looking at the page, that their traffic goes out without
+    /// the VPN again.
+    fn blocking_ended(&self, why: VpnStopReason);
 }

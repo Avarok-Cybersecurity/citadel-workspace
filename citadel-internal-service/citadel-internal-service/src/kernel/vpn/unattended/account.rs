@@ -12,6 +12,7 @@ use citadel_sdk::prelude::{
 use uuid::Uuid;
 
 use super::super::startup::Startup;
+use super::again::Halt;
 use super::peers::ask;
 use super::route::Route;
 
@@ -21,6 +22,10 @@ pub(super) enum SignedIn {
     As(u64),
     /// This agent holds no account of that name: it may be registered.
     NotHeld,
+    /// Not reached, or not ready: asking again may be answered otherwise.
+    Unreachable(String),
+    /// The agent runs the account's session already, and handed it to this sign-in.
+    Active(u64),
     Refused(String),
 }
 
@@ -31,11 +36,40 @@ pub(super) fn signed_in(answer: InternalServiceResponse) -> SignedIn {
             reason_code: Some(FailureReason::NoSuchAccount),
             ..
         }) => SignedIn::NotHeld,
+        InternalServiceResponse::ConnectFailure(failure) if failure.may_retry() => {
+            SignedIn::Unreachable(failure.message)
+        }
         InternalServiceResponse::ConnectFailure(ConnectFailure { message, .. }) => {
             SignedIn::Refused(message)
         }
+        InternalServiceResponse::SessionAlreadyActive(active) => SignedIn::Active(active.cid),
         other => SignedIn::Refused(format!("unexpected answer {other:?}")),
     }
+}
+
+/// What a sign-in does next.
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    Run(u64),
+    Register,
+    Halt(Halt),
+}
+
+/// `held` is that this agent held the account before, so it is never registered: the run before
+/// signed in with it, or it was registered just now.
+fn next(signed_in: SignedIn, held: bool) -> Step {
+    Step::Halt(match signed_in {
+        SignedIn::As(cid) => return Step::Run(cid),
+        // From a run that failed after signing in.
+        SignedIn::Active(cid) if held => return Step::Run(cid),
+        SignedIn::NotHeld if !held => return Step::Register,
+        SignedIn::NotHeld => {
+            Halt::Final("this agent no longer holds the account; it is not registered again".into())
+        }
+        SignedIn::Active(cid) => Halt::Final(format!("the session {cid} was signed in already")),
+        SignedIn::Unreachable(why) => Halt::NotNow(format!("signing in failed: {why}")),
+        SignedIn::Refused(why) => Halt::Final(format!("signing in was refused: {why}")),
+    })
 }
 
 /// Whether the registration was made. Its success is never printed: it carries the account's
@@ -82,16 +116,17 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
 }
 
 /// The session's cid, signed in with the file's account. An account this agent does not hold
-/// is registered once and signed in after; a refusal of either ends here.
+/// is registered once and signed in after, unless `resuming`; a refusal of either ends here.
 pub(super) async fn sign_in<T: IOInterface + Sync, R: Ratchet>(
     route: &mut Route<T, R>,
     startup: &Startup,
     password: SecBuffer,
-) -> Result<u64, String> {
-    match connect(route, startup, password.clone()).await? {
-        SignedIn::As(cid) => return Ok(cid),
-        SignedIn::Refused(why) => return Err(format!("signing in was refused: {why}")),
-        SignedIn::NotHeld => {}
+    resuming: bool,
+) -> Result<u64, Halt> {
+    match next(connect(route, startup, password.clone()).await?, resuming) {
+        Step::Run(cid) => return Ok(cid),
+        Step::Halt(halt) => return Err(halt),
+        Step::Register => {}
     }
     let account = &startup.account;
     log::info!(target: "citadel", "[VPN] unattended: this agent holds no account {}; registering it on {}", account.username, account.server);
@@ -107,15 +142,19 @@ pub(super) async fn sign_in<T: IOInterface + Sync, R: Ratchet>(
         admission_token: None,
         resume_lifetime_s: None,
     };
-    registered(ask(route, request, "registering").await?)
-        .map_err(|why| format!("registering {} was refused: {why}", account.username))?;
-    match connect(route, startup, password).await? {
-        SignedIn::As(cid) => Ok(cid),
-        SignedIn::NotHeld => Err(format!(
+    registered(ask(route, request, "registering").await?).map_err(|why| {
+        Halt::Final(format!(
+            "registering {} was refused: {why}",
+            account.username
+        ))
+    })?;
+    match next(connect(route, startup, password).await?, true) {
+        Step::Run(cid) => Ok(cid),
+        Step::Halt(halt) => Err(halt),
+        Step::Register => Err(Halt::Final(format!(
             "{} is still not held after registering",
             account.username
-        )),
-        SignedIn::Refused(why) => Err(format!("signing in after registering was refused: {why}")),
+        ))),
     }
 }
 
@@ -133,7 +172,12 @@ pub(super) async fn deregister<T: IOInterface + Sync, R: Ratchet>(
                 "this agent holds no account {username}; nothing was deregistered"
             ))
         }
-        SignedIn::Refused(why) => {
+        SignedIn::Active(cid) => {
+            return Err(format!(
+                "the session {cid} is running; nothing was deregistered"
+            ))
+        }
+        SignedIn::Unreachable(why) | SignedIn::Refused(why) => {
             return Err(format!("signing in to deregister was refused: {why}"))
         }
     };

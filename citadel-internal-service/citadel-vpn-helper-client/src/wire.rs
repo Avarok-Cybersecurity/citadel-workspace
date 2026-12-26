@@ -11,6 +11,13 @@ use std::net::IpAddr;
 pub const HELPER_PROTOCOL: u16 = 1;
 /// The most addresses the agent may keep reachable outside the tunnel.
 pub const MAX_CARRIERS: usize = 32;
+
+/// Whether `ip` may be a carrier: one host the agent reaches outside the tunnel, never everything
+/// and never this machine (loopback never leaves it, so it needs no exception).
+pub fn is_carrier(ip: &std::net::IpAddr) -> bool {
+    let broadcast = matches!(ip, std::net::IpAddr::V4(v4) if v4.is_broadcast());
+    !(ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() || broadcast)
+}
 /// The longest the helper holds the blocking rules with no agent (12.3: never blocked for ever).
 pub const MAX_HOLD_SECS: u32 = 24 * 60 * 60;
 /// The bytes of the length prefix in front of every message.

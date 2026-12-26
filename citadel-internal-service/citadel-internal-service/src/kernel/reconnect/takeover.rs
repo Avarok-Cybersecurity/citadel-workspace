@@ -40,13 +40,12 @@ pub(crate) async fn take_over<T: IOInterface + Sync, R: Ratchet>(
     credentials: Credentials,
 ) -> InternalServiceResponse {
     let failure = |message: String| {
-        InternalServiceResponse::ConnectFailure(ConnectFailure {
+        InternalServiceResponse::ConnectFailure(ConnectFailure::new(
             cid,
+            Some(request_id),
             message,
-            request_id: Some(request_id),
-            reason_code: None,
-            admission_challenge: None,
-        })
+            true,
+        ))
     };
     let success = InternalServiceResponse::ConnectSuccess(ConnectSuccess {
         cid,
@@ -176,13 +175,12 @@ fn hand_back<T: IOInterface + Sync, R: Ratchet>(
         }
     };
     let Some((generation, username)) = handed else {
-        return InternalServiceResponse::ConnectFailure(ConnectFailure {
+        return InternalServiceResponse::ConnectFailure(ConnectFailure::new(
             cid,
-            message: format!("Session {cid} was ended during the sign-in"),
-            request_id: Some(request_id),
-            reason_code: None,
-            admission_challenge: None,
-        });
+            Some(request_id),
+            format!("Session {cid} was ended during the sign-in"),
+            true,
+        ));
     };
     task::resume(this, cid, generation);
     InternalServiceResponse::SessionAlreadyActive(SessionAlreadyActive {

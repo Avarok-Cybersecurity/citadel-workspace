@@ -245,7 +245,7 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) citadel_relays: Option<Arc<citadel_relays::CitadelRelays>>,
     /// The unattended VPN start-up file's account and role, when the binary was given one.
     #[cfg(feature = "vpn")]
-    pub(crate) vpn_startup: Option<Arc<vpn::unattended::UnattendedVpn>>,
+    pub(crate) vpn_startup: Option<Arc<vpn::unattended::Unattended>>,
     /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
     pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
@@ -796,6 +796,9 @@ pub struct Connection<R: Ratchet> {
     /// The account's tunnel, while one runs. Dropped with the session, it puts everything back.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_tunnel: Option<vpn::tunnel::handle::TunnelHandle>,
+    /// Held by the account's tunnel until it has put everything back, so the next waits for it.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_turn: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[allow(dead_code)]
@@ -908,6 +911,8 @@ impl<R: Ratchet> Connection<R> {
             vpn_taps: Default::default(),
             #[cfg(feature = "vpn")]
             vpn_tunnel: None,
+            #[cfg(feature = "vpn")]
+            vpn_turn: Default::default(),
         }
     }
 

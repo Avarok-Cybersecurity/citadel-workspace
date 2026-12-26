@@ -39,13 +39,12 @@ pub(crate) enum Installed {
 use super::connect_install_names::recorded_names;
 
 pub(super) fn failure(cid: u64, request_id: Uuid, message: String) -> InternalServiceResponse {
-    InternalServiceResponse::ConnectFailure(ConnectFailure {
+    InternalServiceResponse::ConnectFailure(ConnectFailure::new(
         cid,
+        Some(request_id),
         message,
-        request_id: Some(request_id),
-        reason_code: None,
-        admission_challenge: None,
-    })
+        true,
+    ))
 }
 
 /// Records the session `conn_success` opened.

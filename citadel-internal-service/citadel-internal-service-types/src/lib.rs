@@ -62,6 +62,7 @@ mod apps_kv;
 mod apps_net;
 mod apps_settings;
 mod browser_console;
+mod connect_failure;
 mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
@@ -361,6 +362,12 @@ pub struct ConnectFailure {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub admission_challenge: Option<AdmissionChallengeWire>,
+    /// Whether asking again may be answered otherwise: the server was not reached or not ready,
+    /// rather than refusing. This agent always says (`ConnectFailure::new`); absent only from an
+    /// older one, and then read as a refusal: nothing said that asking again helps.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    retryable: Option<bool>,
 }
 
 /// Returned when a Connect request is made for a session that is already active.
@@ -3479,13 +3486,12 @@ mod tests {
             resume_valid_until_utc: None,
             resume_max_lifetime_s: None,
         });
-        let error_response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-            cid: 0,
-            message: "test".to_string(),
-            request_id: None,
-            reason_code: None,
-            admission_challenge: None,
-        });
+        let error_response = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+            0,
+            None,
+            "test".to_string(),
+            false,
+        ));
         assert!(!success_response.is_error());
         assert!(error_response.is_error());
     }

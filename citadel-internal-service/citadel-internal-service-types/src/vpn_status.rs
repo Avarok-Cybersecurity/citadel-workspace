@@ -22,9 +22,17 @@ pub enum VpnStopReason {
     NotForYou,
     /// Only a relay reaches the server, and the workspace's rules do not let a relay carry VPN.
     RelayRuleClosed,
+    /// Even a direct path to the server carries no VPN: the workspace's server was built without it.
+    ServerHasNoVpn,
     /// The node is not what its workspace's list said: another identity answered, or its own
     /// offer differs from the one the admin advertised (03 §3.4, checks 4 and 5).
     ServerChanged,
+    /// The workspace stayed away longer than the kill switch may block: everything was put back,
+    /// and the tunnel stays off until the person turns it on.
+    WorkspaceAway,
+    /// The session was back, and the server stayed out of reach for as long as the agent tries:
+    /// it stays off as for `WorkspaceAway`.
+    ExitUnreachable,
 }
 
 /// Why a tunnel that is retrying waits, beyond a lost connection.

@@ -11,10 +11,11 @@ use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 
 use crate::kernel::vpn::startup::ExitRole;
+use crate::kernel::vpn::tap_udp::LentSource;
 
 /// One peer's VPN ends as the exit serves them.
 pub type ExitClient = ClientStream<
-    Lease<HealingSource<VpnPacketSource, VpnPacketSink, ()>>,
+    Lease<HealingSource<LentSource<VpnPacketSource>, VpnPacketSink, ()>>,
     SharedSink<HealingSink<VpnPacketSink>>,
 >;
 

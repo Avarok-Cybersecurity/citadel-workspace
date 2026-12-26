@@ -7,6 +7,7 @@ use crate::{
     get_free_port, open_localhost_connection, test_launcher, test_stun_servers, test_tenant_hosts,
     test_transfers, TestService, TEST_SERVER_CERTIFICATE,
 };
+use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::prelude::*;
 use std::error::Error;
@@ -23,11 +24,20 @@ pub async fn stored_agent(
     store: &Path,
     configure: impl FnOnce(TestService) -> TestService,
 ) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
+    stored_agent_reconnecting(store, SERVER_RECONNECT, configure).await
+}
+
+/// [`stored_agent`], reconnecting a dropped session by `policy`.
+pub async fn stored_agent_reconnecting(
+    store: &Path,
+    policy: ReconnectPolicy,
+    configure: impl FnOnce(TestService) -> TestService,
+) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
     let addr: SocketAddr = format!("127.0.0.1:{}", get_free_port()).parse()?;
     let service = configure(
         TestService::new_tcp(
             addr,
-            citadel_internal_service::SERVER_RECONNECT,
+            policy,
             test_transfers(),
             test_launcher(),
             TEST_SERVER_CERTIFICATE,

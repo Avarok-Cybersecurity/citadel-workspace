@@ -12,7 +12,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::Notify;
 
+use super::again::{ends, Halt};
 use super::answer::{answer, asked};
 use super::audience::{decide_later, now_ms, recheck, Who};
 use super::route::Route;
@@ -22,26 +24,31 @@ use crate::kernel::CitadelWorkspaceService;
 /// How often the served clients are checked against verdicts that may have gone stale.
 const RECHECK_EVERY: Duration = Duration::from_secs(10);
 
+/// How long after a session's removal the agent may take to say why.
+const END_SAID_WITHIN: Duration = Duration::from_secs(5);
+
 type Said = (BTreeSet<u64>, Option<Vec<u64>>);
 
 pub(super) async fn follow<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     (me, settings): (u64, SessionSecuritySettings),
     route: &mut Route<T, R>,
-    who: &Arc<Mutex<Who>>,
+    (who, named): (&Arc<Mutex<Who>>, &Notify),
     served: &Served,
-) -> Result<(), String> {
+) -> Halt {
     let restate_every = match &*who.lock() {
         Who::Workspace(held) => Some(held.checks().restate_every),
         Who::Named(_) => None,
     };
     let workspace = restate_every.is_some();
-    let mut verdicts = this
+    let verdicts = this
         .server_connection_map
         .read()
         .get(&me)
-        .map(|conn| conn.vpn_verdicts.subscribe())
-        .ok_or("the session ended as it began")?;
+        .map(|conn| conn.vpn_verdicts.subscribe());
+    let Some(mut verdicts) = verdicts else {
+        return how_it_ended(route, me).await;
+    };
     let (decided_tx, mut decided) = unbounded_channel();
     let mut rechecks = tokio::time::interval(RECHECK_EVERY);
     let mut restates = tokio::time::interval(restate_every.unwrap_or(RECHECK_EVERY));
@@ -49,15 +56,24 @@ pub(super) async fn follow<T: IOInterface + Sync, R: Ratchet>(
     loop {
         tokio::select! {
             note = route.next() => {
-                let note = note.ok_or("the agent dropped the account's route")?;
+                let Some(note) = note else {
+                    return Halt::Final("the agent dropped the account's route".into());
+                };
+                if let Some(halt) = ends(&note, me) {
+                    return halt;
+                }
                 let reply = on_note(&note, (me, settings), who, served, &decided_tx);
                 if let Some(reply) = reply {
                     route.tell(reply).await;
                 }
             }
             Some(reply) = decided.recv() => route.tell(reply).await,
+            // An arrived peer was named: said below, at once.
+            () = named.notified() => {}
             changed = verdicts.changed(), if workspace => {
-                changed.map_err(|_| "the session ended")?;
+                if changed.is_err() {
+                    return how_it_ended(route, me).await;
+                }
                 let heard = verdicts.borrow_and_update().clone();
                 if let (Some(heard), Who::Workspace(held)) = (heard, &mut *who.lock()) {
                     held.heard(&heard, now_ms());
@@ -69,6 +85,22 @@ pub(super) async fn follow<T: IOInterface + Sync, R: Ratchet>(
         }
         said = say_if_changed(this, me, who, said);
     }
+}
+
+/// Why session `me`, removed already, ended: the agent says so right after it removes one.
+async fn how_it_ended<T: IOInterface + Sync, R: Ratchet>(route: &mut Route<T, R>, me: u64) -> Halt {
+    let said = async {
+        while let Some(note) = route.next().await {
+            if let Some(halt) = ends(&note, me) {
+                return Some(halt);
+            }
+        }
+        None
+    };
+    let said = tokio::time::timeout(END_SAID_WITHIN, said).await;
+    said.ok()
+        .flatten()
+        .unwrap_or_else(|| Halt::Final("the session ended".into()))
 }
 
 /// The answer to `note` now, if it needs one now; a workspace audience's answers come later.

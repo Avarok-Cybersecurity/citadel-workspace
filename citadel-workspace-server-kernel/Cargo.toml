@@ -136,3 +136,10 @@ rstest = { workspace = true }
 # The agent encodes device certificates with bincode2 (push_wake_keys_tests.rs proves the kernel reads them).
 bincode2 = { version = "2.0.1", default-features = false }
 libc = "0.2"
+
+# The VPN helper's real service over a recorded machine, for the member's tunnel in
+# vpn_workspace_exit_restart_end_to_end.rs. Dev-only: check-no-test-features-shipped.mjs refuses
+# fake-os anywhere else.
+[target.'cfg(unix)'.dev-dependencies]
+citadel-vpn-helper = { path = "../citadel-internal-service/citadel-vpn-helper", features = ["fake-os"] }
+citadel-vpn-helper-client = { path = "../citadel-internal-service/citadel-vpn-helper-client" }

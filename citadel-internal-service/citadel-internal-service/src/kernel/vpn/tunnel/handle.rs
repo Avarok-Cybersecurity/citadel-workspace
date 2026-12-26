@@ -30,6 +30,22 @@ impl TunnelHandle {
         }
     }
 
+    /// Whether this tunnel already does what `settings` ask. One that ended by itself does not:
+    /// turning the VPN on with the same settings starts another.
+    pub(crate) fn runs_on(&self, settings: &VpnSettings) -> bool {
+        self.settings == *settings && self.status.borrow().server.is_some()
+    }
+
+    /// Whether the kill switch blocks the internet while this tunnel is down: its end lets go.
+    pub(crate) fn is_blocking(&self) -> bool {
+        use citadel_internal_service_types::vpn::VpnState;
+        let down = matches!(
+            self.status.borrow().state,
+            VpnState::Reconnecting { .. } | VpnState::Blocked
+        );
+        self.settings.block_when_dropped && down
+    }
+
     pub(crate) fn ask(&self, ask: Ask) {
         if self.asks.send(ask).is_err() {
             log::warn!(target: "citadel", "[VPN] the tunnel had ended: {ask:?} was not asked");
@@ -116,6 +132,33 @@ mod tests {
             tunnel_choices(&off).unwrap().1.on_agent_gone,
             OnAgentGone::Restore
         );
+    }
+
+    /// Control: compare the settings only, and "Try again" on a stopped tunnel does nothing.
+    #[test]
+    fn a_tunnel_that_ended_by_itself_does_not_count_as_running() {
+        use citadel_internal_service_types::vpn::{VpnState, VpnStopReason};
+        let settings = VpnSettings::unchosen();
+        let handle = |state, server| {
+            let (asks, _) = mpsc::unbounded_channel();
+            let resolvers = Vec::new();
+            let (_, status) = watch::channel(TunnelStatus {
+                state,
+                server,
+                resolvers,
+            });
+            TunnelHandle::new(settings.clone(), asks, status)
+        };
+        assert!(handle(VpnState::Connected, Some(9)).runs_on(&settings));
+        let stopped = VpnState::Stopped(VpnStopReason::WorkspaceAway);
+        assert!(!handle(stopped, None).runs_on(&settings));
+        assert!(!handle(stopped, None).is_blocking());
+        assert!(handle(VpnState::Blocked, Some(9)).is_blocking());
+        let other = VpnSettings {
+            block_when_dropped: false,
+            ..settings.clone()
+        };
+        assert!(!handle(VpnState::Connected, Some(9)).runs_on(&other));
     }
 
     #[test]

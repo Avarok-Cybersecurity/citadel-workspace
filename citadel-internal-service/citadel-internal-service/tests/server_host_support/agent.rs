@@ -81,7 +81,8 @@ async fn spawn_agent_kept(
         citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,
         citadel_internal_service_test_common::test_tenant_hosts(),
     )
-    .await?;
+    .await?
+    .with_notice_token(common::test_notice_token());
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
     hold_store(&backend)?;
     let mut builder = NodeBuilder::<StackedRatchet>::default();

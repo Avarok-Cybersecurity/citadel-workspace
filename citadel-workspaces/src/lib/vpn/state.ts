@@ -77,7 +77,7 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
     const why: string = capital(STOP_COPY[state.Stopped](server, ctx.workspace));
     // Access removed: reconnecting would not help, so nothing is retried and the way out is off (10 §10.3).
     if (state.Stopped === 'NotForYou') return line(STATE_COPY.blocked, 'bad', why, ['turn-off']);
-    const retry: boolean = state.Stopped === 'NoDatagramPath' || state.Stopped === 'PathTooNarrow';
+    const retry: boolean = state.Stopped === 'NoDatagramPath' || state.Stopped === 'PathTooNarrow' || state.Stopped === 'WorkspaceAway' || state.Stopped === 'ExitUnreachable';
     return line(STATE_COPY.off, 'bad', why, [retry ? 'try-again' : 'choose-another']);
   }
   switch (state) {

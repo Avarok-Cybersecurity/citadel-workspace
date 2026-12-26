@@ -26,7 +26,7 @@ pub use ports::{get_free_port, get_free_port_block};
 /// The launch token every test agent's notice plane admits (kernel/notices).
 pub const TEST_NOTICE_TOKEN: &str = "test-notice-token-for-the-menu-bar-app";
 
-fn test_notice_token() -> citadel_internal_service::kernel::notices::NoticeToken {
+pub fn test_notice_token() -> citadel_internal_service::kernel::notices::NoticeToken {
     citadel_internal_service::kernel::notices::NoticeToken::new(TEST_NOTICE_TOKEN.to_string())
         .expect("a non-empty token")
 }

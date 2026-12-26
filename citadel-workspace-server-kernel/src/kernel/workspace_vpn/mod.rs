@@ -63,15 +63,16 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
     actor: &str,
     request: &Req,
 ) -> Result<Answer, NetworkError> {
+    // Before the permission: a member is told as much, so the page can say why there is no VPN.
+    if !BUILT {
+        return Ok(refused(Refusal::NotBuilt, NOT_BUILT.into()));
+    }
     if !kernel
         .domain_operations
         .holds_workspace_permission(actor, Permission::ManageNetwork)
         .await?
     {
         return Ok(refused(Refusal::Permission, NEEDS_PERMISSION.into()));
-    }
-    if !BUILT {
-        return Ok(refused(Refusal::NotBuilt, NOT_BUILT.into()));
     }
     let backend = &kernel.domain_operations.backend_tx_manager;
     let candidates = candidates(kernel);

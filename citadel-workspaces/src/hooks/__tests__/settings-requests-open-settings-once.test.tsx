@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { act, render } from '@testing-library/react';
+import { stashLinkTarget } from '@/lib/onboarding/link-target';
 import type { SettingsSection } from '@/lib/settings/sections';
 import { requestSettings, settingsRequest } from '@/lib/settings-request';
 import { useSettingsRequests } from '../use-settings-requests';
@@ -27,5 +28,12 @@ describe('a request to open Settings', () => {
     const opened: SettingsSection[] = [];
     render(<Answerer opened={opened} />);
     expect(opened).toEqual(['advanced']);
+  });
+
+  it.each([['settings', 'privacy'], ['vpn-settings', 'vpn']] as const)('a notice\'s %s link opens %s, once', (kind, section) => {
+    stashLinkTarget({ kind });
+    const opened: SettingsSection[] = [];
+    render(<><Answerer opened={opened} /><Answerer opened={opened} /></>);
+    expect(opened).toEqual([section]);
   });
 });

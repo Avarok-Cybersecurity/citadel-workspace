@@ -91,7 +91,7 @@ pub(crate) async fn set<T: IOInterface + Sync, R: Ratchet>(
         let unchanged = conn
             .vpn_tunnel
             .as_ref()
-            .is_some_and(|running| running.settings == *settings);
+            .is_some_and(|running| running.runs_on(settings));
         if unchanged && wanted.is_some() {
             return;
         }

@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::kernel::vpn::startup::WorkspaceChecks;
+use crate::kernel::vpn::unattended::audience::serves_arrival;
 use crate::kernel::vpn::unattended::held::Held;
 use citadel_internal_service_types::PeerRegisterNotification;
 use citadel_sdk::prelude::default_session_security_settings;
-use citadel_sdk::vpn::citadel_vpn::Verdicts;
+use citadel_sdk::vpn::citadel_vpn::{CloseReason, Verdicts};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const ME: u64 = 1;
@@ -99,4 +100,41 @@ async fn a_peer_whose_channel_ends_is_no_longer_named() {
     });
     assert!(on_note(&gone, (ME, settings), &who, &served, &tx).is_none());
     assert_eq!(who.lock().asks(), Some(vec![]));
+}
+
+/// A connection this agent dialled again brings no ask: its arrival names the peer, wakes the
+/// loop that tells the server, and the peer is served on the yes that follows.
+#[tokio::test]
+async fn an_arrived_peer_nobody_asked_for_is_named_and_served_on_the_servers_yes() {
+    let (who, _served, _) = workspace();
+    let named = Arc::new(Notify::new());
+    let (w, n) = (who.clone(), named.clone());
+    let serves = tokio::spawn(async move { serves_arrival(&w, &n, PEER).await });
+    tokio::time::timeout(Duration::from_secs(1), named.notified())
+        .await
+        .expect("the loop is woken");
+    assert_eq!(who.lock().asks(), Some(vec![PEER]), "named to the server");
+    hear(&who, Verdicts::Each([(PEER, true)].into()));
+    assert_eq!(serves.await.unwrap(), Ok(()));
+}
+
+#[tokio::test]
+async fn an_arrived_peer_the_server_says_no_to_is_not_served() {
+    let (who, _served, _) = workspace();
+    let named = Notify::new();
+    let no = async {
+        named.notified().await;
+        hear(&who, Verdicts::Each([(PEER, false)].into()));
+    };
+    let (serves, ()) = tokio::join!(serves_arrival(&who, &named, PEER), no);
+    assert_eq!(serves, Err(CloseReason::NotForYou));
+}
+
+/// The server is only late: the peer is told so, which its tunnel tries again after, never that
+/// the exit is not for it, which would end its tunnel for good.
+#[tokio::test]
+async fn an_arrived_peer_the_server_is_late_about_is_told_it_could_not_be_checked() {
+    let (who, _served, _) = workspace();
+    let serves = serves_arrival(&who, &Notify::new(), PEER).await;
+    assert_eq!(serves, Err(CloseReason::CouldNotCheck));
 }

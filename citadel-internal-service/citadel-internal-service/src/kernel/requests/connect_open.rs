@@ -39,11 +39,10 @@ pub(super) fn already_active(
 
 /// A refusal that names no session: it says nothing of who is signed in here.
 pub(super) fn refused(message: String, request_id: Uuid) -> InternalServiceResponse {
-    InternalServiceResponse::ConnectFailure(ConnectFailure {
-        cid: 0,
+    InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+        0,
+        Some(request_id),
         message,
-        request_id: Some(request_id),
-        reason_code: None,
-        admission_challenge: None,
-    })
+        false,
+    ))
 }
