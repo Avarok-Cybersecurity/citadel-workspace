@@ -140,7 +140,11 @@ async fn session(
     let request = match tokio::time::timeout(shared.limits.upstream_connect_timeout, incoming).await
     {
         Ok(Ok(request)) => request,
-        _ => return Ok(Ended::Error),
+        Ok(Err(err)) => {
+            log::debug!("session from {client} failed its handshake: {err}");
+            return Ok(Ended::Error);
+        }
+        Err(_) => return Ok(Ended::Error),
     };
     let route = shared.router.route(request.authority(), request.path());
     let plan = match route {

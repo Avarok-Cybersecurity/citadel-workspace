@@ -28,7 +28,12 @@ vi.mock('@/lib/websocket-service', async () => {
       });
     },
   });
-  return { websocketService: { connect: ops.connect.bind(ops), disconnect: vi.fn() } };
+  // A new device's agent stores no account yet, and says so.
+  const sendMessage = async (request: Record<string, { request_id: string }>): Promise<void> => {
+    const { request_id } = request.GetAccountInformation;
+    queueMicrotask((): void => { eventEmitter.emit('websocket-message', { GetAccountInformationResponse: { request_id, accounts: new Map() } }); });
+  };
+  return { websocketService: { connect: ops.connect.bind(ops), disconnect: vi.fn(), sendMessage } };
 });
 vi.mock('@/lib/connection', async (orig: () => Promise<typeof import('@/lib/connection')>) => {
   const real: typeof import('@/lib/connection') = await orig();
@@ -81,13 +86,14 @@ describe('signing in again on a device another one added', () => {
     expect(h.sent[0]).toMatchObject({ username: 'alice', password: null, security_key: false });
     expect(h.activated).toHaveBeenCalledWith(7n, 'alice', PAIRED.sessionSecuritySettings, PAIRED);
     expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.queryByTestId('held-account-question')).toBeNull();
   });
 
   it('shows the form, saying the device may have been removed, when the server does not take the key', async () => {
     h.refuse = 'The server refused this connect';
     const signedIn: Mock = vi.fn();
     show(signedIn);
-    expect(await screen.findByRole('form')).toHaveTextContent(/may have been removed from the account/);
+    expect(await screen.findByRole('form')).toHaveTextContent(/If it was removed from the account, leave it as it is/);
     expect(signedIn).not.toHaveBeenCalled();
   });
 
@@ -114,13 +120,13 @@ describe('signing in again on a device another one added', () => {
   it('opens a saved workspace whose session is gone', async () => {
     expect(await connectToServer('acme.work.avarok.net')).toEqual({ kind: 'connected', cid: 7n });
     h.refuse = 'Authentication failed';
-    expect(await connectToServer('acme.work.avarok.net')).toEqual({ kind: 'needs-sign-in', reason: expect.stringMatching(/may have been removed/) });
+    expect(await connectToServer('acme.work.avarok.net')).toEqual({ kind: 'needs-sign-in', reason: expect.stringMatching(/If it was removed from the account, leave it as it is/) });
   });
 
   it('ends a pairing in the workspace, with the key noted for the next time', async () => {
     const next: Mock = vi.fn();
     render(<LoginWithDevice securitySettings={getDefaultSecuritySettings()} onNext={next} onBack={vi.fn()} />);
-    screen.getByRole('button', { name: 'paired' }).click();
+    (await screen.findByRole('button', { name: 'paired' })).click();
     await waitFor((): void => { expect(next).toHaveBeenCalledWith('7'); });
     expect(h.sent).toHaveLength(0);
     expect(h.noted).toEqual(['alice']);

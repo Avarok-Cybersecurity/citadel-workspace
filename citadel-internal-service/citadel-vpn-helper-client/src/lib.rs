@@ -5,10 +5,16 @@
 pub mod status;
 pub mod wire;
 
+#[cfg(target_os = "linux")]
+pub mod agent_group;
 #[cfg(unix)]
 mod client;
 #[cfg(unix)]
 pub mod fdpass;
+/// Their pure half is read by the tests of every platform.
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), path = "own_sockets/links.rs")]
+pub mod own_sockets;
 
 pub use status::{judge, HelperStatus};
 pub use wire::{Apply, Notice, Refusal, Request, Response, Stuck, HELPER_PROTOCOL};

@@ -7,8 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import { SECTIONS, sectionFromParam, sectionsBuilt, settingsPath, shownFrom, shownSections, type SectionInfo, type SettingsStanding } from '../sections';
 
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, agentHasVpn: false };
-const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, agentHasVpn: false };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true, agentHasVpn: false };
+const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, adminAnswered: true, agentHasVpn: false };
 const ids = (standing: SettingsStanding): string[] => shownSections(standing).map((s: SectionInfo): string => s.id);
 
 describe('the settings sections', () => {
@@ -42,7 +42,7 @@ describe('the settings sections', () => {
   });
 
   it('show a signed-out device only what is the device\'s', () => {
-    expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, agentHasVpn: false }))
+    expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true, agentHasVpn: false }))
       .toEqual(['appearance', 'notifications', 'privacy', 'security', 'advanced']);
   });
 

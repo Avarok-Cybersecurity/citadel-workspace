@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { whyBlocked, type AvailabilityInput } from '../availability';
 import { greetingVpn } from '../greeting';
 
-const input = (over: Partial<AvailabilityInput> = {}): AvailabilityInput => ({ support: 'Ready', offeredCount: 2, workspace: 'Tidewater Labs', managesNetwork: false, refusal: null, ...over });
+const input = (over: Partial<AvailabilityInput> = {}): AvailabilityInput => ({ support: 'Ready', offeredCount: 2, serverVpn: 'known', hosted: false, workspace: 'Tidewater Labs', managesNetwork: false, refusal: null, ...over });
 
 describe('the switch says why it cannot be used, with at most one action (10 §10.3)', () => {
   it('is usable when the agent is ready and a server is offered', () => {

@@ -6,10 +6,10 @@ use super::measure::{ProbeFailure, ProbeOutcome, ProbeSamples, ProbeStage};
 use super::{WebTransportProber, WebTransportRoute, WebTransportTrust};
 use futures::future::BoxFuture;
 use std::collections::HashSet;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
-use wtransport::config::{DnsLookupFuture, DnsResolver, Ipv6DualStackConfig};
+use wtransport::config::{DnsLookupFuture, DnsResolver};
 use wtransport::{ClientConfig, Endpoint};
 
 /// The session must open within this, or the edge is unreachable from here.
@@ -41,9 +41,10 @@ async fn probe(route: WebTransportRoute) -> ProbeOutcome {
     let (host, port) = route
         .edge_authority()
         .ok_or_else(|| dial("the probe URL names no host".into()))?;
-    let destination = tokio::net::lookup_host((host.as_str(), port))
+    let destination = citadel_io::egress::lookup_host_port(&host, port)
         .await
         .map_err(|e| dial(format!("{host} does not resolve: {e}")))?
+        .into_iter()
         .next()
         .ok_or_else(|| dial(format!("{host} resolves to no address")))?;
     let endpoint = Endpoint::client(config(destination, &route.trust).map_err(&dial)?)
@@ -123,15 +124,9 @@ async fn datagrams(connection: &wtransport::Connection) -> (u32, u32) {
 /// A socket of the destination's own family (as the SDK's dial: a dual-stack socket reaching an
 /// IPv4 edge as mapped IPv6 hears nothing on macOS), trusting what the route says to trust.
 fn config(destination: SocketAddr, trust: &WebTransportTrust) -> Result<ClientConfig, String> {
-    let builder = match destination {
-        SocketAddr::V4(_) => {
-            ClientConfig::builder().with_bind_address((Ipv4Addr::UNSPECIFIED, 0).into())
-        }
-        SocketAddr::V6(_) => ClientConfig::builder().with_bind_address_v6(
-            SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0),
-            Ipv6DualStackConfig::Deny,
-        ),
-    };
+    let socket = citadel_sdk::prelude::udp_towards(destination)
+        .map_err(|e| format!("no socket toward {destination}: {e}"))?;
+    let builder = ClientConfig::builder().with_bind_socket(socket);
     let builder = match trust {
         WebTransportTrust::WebPki => builder.with_native_certs(),
         WebTransportTrust::CertificateHashes(hashes) => {

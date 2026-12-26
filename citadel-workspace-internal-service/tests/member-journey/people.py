@@ -1,0 +1,79 @@
+"""The two people of the journey, each through a window on their own agent, sending what the page
+sends (citadel-workspaces/src/lib/websocket/auth-operations.ts, src/lib/vpn/). Run by itself, it
+signs the admin up: the first account to connect to this server is its admin."""
+import os, secrets, time
+from pathlib import Path
+from window import Failed, Window
+
+SECURITY = {"security_level": "Standard", "secrecy_mode": "BestEffort",
+            "crypto_params": {"encryption_algorithm": "AES_GCM_256", "kem_algorithm": "MlKem768Fips203", "sig_algorithm": "None"},
+            "header_obfuscator_settings": "Disabled"}
+SERVER = os.environ["SERVER"]
+WORK = Path(os.environ["WORK"])
+ADMIN = {"name": "ada", "port": 9360, "origin": "http://127.0.0.1:9360", "netns": "cvft-P"}
+
+
+class Person:
+    def __init__(self, name, port, origin, netns):
+        self.name, self.port, self.origin, self.netns = name, port, origin, netns
+        self.window = self.cid = None
+
+    def open(self, seconds):
+        """The page opens, waiting for the agent to be up. Returns the agent's greeting."""
+        until = time.monotonic() + seconds
+        while True:
+            try:
+                self.window = Window(self.port, self.name, self.origin, self.netns)
+                return self.window.wait("greeting", lambda k, b: k == "ServiceConnectionAccepted", 20)[1]
+            except (Failed, OSError):
+                if time.monotonic() > until:
+                    raise
+                time.sleep(1)
+
+    def sign_up(self):
+        password = secrets.token_hex(16)
+        (WORK / f"{self.name}.password").write_text(password)
+        mine = self.window.send("Register", server_addr=SERVER, full_name=self.name.title(), username=self.name,
+                                proposed_password=list(password.encode()), connect_after_register=True, resume_lifetime_s=28800,
+                                session_security_settings=SECURITY, server_password=None)
+        for step in ("RegisterSuccess", "ConnectSuccess"):
+            kind, body = self.window.wait(step, lambda k, b: b.get("request_id") == mine and (k == step or k.endswith("Failure")), 90)
+            if kind != step:
+                raise Failed(f"{self.name}: {kind}: {body.get('message', body)}")
+        self.cid = body["cid"]
+        self.workspace_answers()
+
+    def attach(self):
+        _, held = self.window.ask("GetSessions", ["GetSessionsResponse"])
+        (self.cid,) = [s["cid"] for s in held["sessions"]]
+        proof = {"Password": list((WORK / f"{self.name}.password").read_bytes())}
+        self.window.ask("ConnectionManagement", ["SessionAttached"],
+                        management_command={"AttachSession": {"session_cid": self.cid, "proof": proof, "security_key": False}})
+
+    def workspace_answers(self, seconds=60):
+        """Citadel itself: a request to the workspace server on this session, and its answer."""
+        self.window.workspace(self.cid, {"GetWorkspace": {"workspace_id": None}}, "Workspace", seconds)
+
+    def vpn(self, name, **fields):
+        """A VPN request; the view the agent then holds."""
+        return self.window.ask(name, ["VpnSettings"], cid=self.cid, **fields)[1]
+
+    def vpn_until(self, what, holds, seconds):
+        """The first view `holds` is true of. Asked again each second: what the page is told
+        between two answers is the same view."""
+        until = time.monotonic() + seconds
+        while True:
+            view = self.vpn("GetVpnSettings")
+            if holds(view):
+                return view
+            if time.monotonic() > until:
+                seen = {k: view[k] for k in ("support", "offered", "workspace_agreed")}
+                raise Failed(f"not {what} after {seconds} s: state {view['status']['state']}, {seen}")
+            time.sleep(1)
+
+
+if __name__ == "__main__":
+    admin = Person(**ADMIN)
+    admin.open(60)
+    admin.sign_up()
+    print("the admin signed up")

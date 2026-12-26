@@ -12,7 +12,9 @@ import { Cloud, HeartHandshake, Monitor, Waypoints } from '@/components/network-
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { cn } from '@/lib/utils';
-import { hopName, PLATFORM_COPY, reachCopy, WT_STATE_COPY, type TagCopy, type TagTone } from '@/lib/network-path/copy';
+import { hopName, PLATFORM_COPY, reachCopy, WT_NOT_IN_BROWSER_WHY, WT_STATE_COPY, type TagCopy, type TagTone } from '@/lib/network-path/copy';
+import { shownWtState, type WtShownState } from '@/lib/network-path/browser-webtransport';
+import { useWebTransportRefusedHere } from '../use-webtransport-refused-here';
 import type { GraphNode } from '@/lib/network-path/model';
 
 export interface TopologyNodeData extends Record<string, unknown> {
@@ -50,19 +52,22 @@ const NAT_TONE: Record<TagTone, string> = {
 const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
 
 /** The relay's WebTransport edge by its state: ready is green, being measured plain, unreachable red. */
-const WT_TONE: Readonly<Record<NonNullable<GraphNode['webTransport']>['state'], string>> = {
+const WT_TONE: Readonly<Record<WtShownState, string>> = {
   active: 'border-transparent bg-success-emphasis text-background',
   standby: 'text-success-emphasis border-success-emphasis/45 bg-card',
   probing: 'text-muted-foreground border-border bg-card',
   unreachable: 'text-destructive-emphasis border-destructive/50 bg-card',
+  not_in_browser: 'text-muted-foreground border-border bg-card',
 };
 
 /** "WT · Standby" on the card's lower edge, named in full for a screen reader. */
 function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> }): JSX.Element {
-  const words: string = WT_STATE_COPY[wt.state];
+  const state: WtShownState = shownWtState(wt.state, useWebTransportRefusedHere());
+  const words: string = WT_STATE_COPY[state];
+  const why: string = state === 'not_in_browser' ? `. ${WT_NOT_IN_BROWSER_WHY}` : '';
   return (
-    <span role="img" aria-label={`WebTransport: ${words}`} title={`WebTransport edge: ${words}`} data-testid="np-wt-badge" data-state={wt.state}
-      className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
+    <span role="img" aria-label={`WebTransport: ${words}${why}`} title={`WebTransport edge: ${words}${why}`} data-testid="np-wt-badge" data-state={state}
+      className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[state])}>
       WT · {words}
     </span>
   );

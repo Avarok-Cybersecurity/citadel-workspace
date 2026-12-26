@@ -56,9 +56,11 @@ pub(crate) type TunnelFrames = citadel_io::tokio::sync::mpsc::Sender<Bytes>;
 
 mod browser_datagrams;
 mod stream_carried;
-pub use browser_datagrams::{engine_takes_wt_datagrams, BROWSER_DATAGRAM_BUDGET};
 #[cfg(test)]
-pub(crate) use browser_datagrams::{BrowserEngine, WT_DATAGRAM_ENGINES};
+pub(crate) use browser_datagrams::WT_DATAGRAM_ENGINES;
+pub use browser_datagrams::{
+    engine_of, engine_takes_wt_datagrams, BrowserEngine, BROWSER_DATAGRAM_BUDGET,
+};
 pub(crate) use stream_carried::StreamCarried;
 #[cfg(not(target_family = "wasm"))]
 mod native;

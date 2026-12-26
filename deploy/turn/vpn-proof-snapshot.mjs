@@ -5,6 +5,7 @@
  * two of them and says every line that differs. The run passes only when nothing does.
  *
  *   node vpn-proof-snapshot.mjs compare <before> <after>    exit 1 on any difference
+ *   node vpn-proof-snapshot.mjs network <before> <after>    the same, of the sections that are the network's
  *   node vpn-proof-snapshot.mjs cpu <stat-before> <stat-after> <limit-percent>
  */
 import { readFileSync } from "node:fs";
@@ -54,6 +55,16 @@ export function diffSnapshots(beforeText, afterText) {
   return out;
 }
 
+/** What a host's own timer puts back; the proof's files, user and units stay until it is removed. */
+export const NETWORK_SECTIONS = ["firewall", "forwarding", "links", "routes", "dns"];
+export function networkOf(text) {
+  const sections = parseSnapshot(text);
+  return NETWORK_SECTIONS.map((name) => {
+    if (!sections.has(name)) throw new Error(`snapshot: no section ${name}`);
+    return `### ${name}\n${sections.get(name).join("\n")}\n`;
+  }).join("");
+}
+
 /** The share of all CPUs busy between two readings of /proc/stat's first line, in percent. */
 export function cpuBusy(statBefore, statAfter) {
   const fields = (s) => {
@@ -72,8 +83,9 @@ export function cpuBusy(statBefore, statAfter) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [cmd, ...args] = process.argv.slice(2);
-  if (cmd === "compare" && args.length === 2) {
-    const diff = diffSnapshots(readFileSync(args[0], "utf8"), readFileSync(args[1], "utf8"));
+  if ((cmd === "compare" || cmd === "network") && args.length === 2) {
+    const [before, after] = args.map((f) => readFileSync(f, "utf8")).map(cmd === "network" ? networkOf : (t) => t);
+    const diff = diffSnapshots(before, after);
     for (const { section, sign, line } of diff) console.log(`${sign} ${section}: ${line}`);
     console.log(diff.length === 0 ? "no difference" : `${diff.length} line(s) differ: the host is not as it was`);
     process.exit(diff.length === 0 ? 0 : 1);
@@ -84,6 +96,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`CPU ${busy.toFixed(1)}% busy (stop above ${limit}%)`);
     process.exit(busy > limit ? 1 : 0);
   } else {
-    throw new Error("usage: node vpn-proof-snapshot.mjs compare <before> <after> | cpu <stat-before> <stat-after> <limit-percent>");
+    throw new Error("usage: node vpn-proof-snapshot.mjs compare|network <before> <after> | cpu <stat-before> <stat-after> <limit-percent>");
   }
 }

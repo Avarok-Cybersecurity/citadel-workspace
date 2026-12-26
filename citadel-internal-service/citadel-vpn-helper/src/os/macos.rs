@@ -10,11 +10,12 @@ use citadel_tun::HelperDevice;
 use crate::core::gone::{macos_address_gone, macos_route_gone};
 use crate::core::journal::DnsBefore;
 use crate::core::pf::{render, ANCHOR};
-use crate::core::route::{Gateways, Route};
+use crate::core::route::{Gateways, Route, Row};
 use crate::core::rules::Rules;
 use crate::os::cidr;
 use crate::os::macos_dns::Dns;
 use crate::os::parse::{netstat_default, pf_token};
+use crate::os::parse_routes::netstat_rows;
 use crate::os::tool::Tool;
 use crate::ports::{Opened, Os};
 
@@ -51,7 +52,9 @@ impl MacOs {
 
     fn route(&mut self, verb: &str, route: &Route, gone: impl Fn(&str) -> bool) -> io::Result<()> {
         let (net, tail) = match route {
-            Route::Tunnel { net, dev } => (*net, vec!["-interface".to_owned(), dev.clone()]),
+            Route::Tunnel { net, dev } | Route::OnLink { net, dev } => {
+                (*net, vec!["-interface".to_owned(), dev.clone()])
+            }
             Route::Exception { net, hop } => (*net, vec![hop.addr.to_string()]),
         };
         let fam = if net.addr().is_ipv4() {
@@ -127,6 +130,15 @@ impl Os for MacOs {
             v4: netstat_default(&v4),
             v6: netstat_default(&v6),
         })
+    }
+
+    fn routes(&mut self) -> io::Result<Vec<Row>> {
+        let mut rows = Vec::new();
+        for (family, v4) in [("inet", true), ("inet6", false)] {
+            let text = self.netstat.ok(&["-rn", "-f", family], None)?.stdout;
+            rows.extend(netstat_rows(&text, v4));
+        }
+        Ok(rows)
     }
 
     fn read_dns(&mut self, _dev: &str) -> io::Result<DnsBefore> {

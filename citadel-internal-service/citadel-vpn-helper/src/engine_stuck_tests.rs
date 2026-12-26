@@ -34,7 +34,7 @@ fn a_stop_that_cannot_finish_keeps_the_journal_and_takes_the_rules_off() {
     let before = machine(&world);
     let plan = plan_with(OnAgentGone::Restore, false);
     let mut e = engine(&world);
-    drop(e.apply(apply(plan.clone()), NOW).unwrap());
+    drop(e.apply(apply(plan.clone())).unwrap());
     *world.fail_on.borrow_mut() = Some("remove_route");
     let err = e.stop().unwrap_err();
     assert_eq!(err.at, Stuck::Route);
@@ -42,7 +42,7 @@ fn a_stop_that_cannot_finish_keeps_the_journal_and_takes_the_rules_off() {
     assert!(world.journal.borrow().is_some(), "kept for the next try");
     assert_off(&world);
     world.events.borrow_mut().clear();
-    let refused = e.apply(apply(plan_with(OnAgentGone::Hold, false)), NOW);
+    let refused = e.apply(apply(plan_with(OnAgentGone::Hold, false)));
     assert_eq!(
         refused.err(),
         Some(Refusal::RecoveryFailed { at: Stuck::Route })
@@ -60,7 +60,7 @@ fn a_start_whose_recovery_fails_is_stuck_until_a_try_succeeds() {
     let world = World::new();
     let before = machine(&world);
     let plan = plan_with(OnAgentGone::Restore, false);
-    drop(engine(&world).apply(apply(plan.clone()), NOW).unwrap()); // the helper died with it up
+    drop(engine(&world).apply(apply(plan.clone())).unwrap()); // the helper died with it up
     *world.fail_on.borrow_mut() = Some("remove_route");
     let mut e = engine(&world);
     assert_eq!(e.recover(NOW).unwrap_err().at, Stuck::Route);
@@ -77,7 +77,7 @@ fn a_journal_that_cannot_be_cleared_or_rules_that_cannot_go_are_named() {
     let world = World::new();
     let mut e = engine(&world);
     drop(
-        e.apply(apply(plan_with(OnAgentGone::Restore, false)), NOW)
+        e.apply(apply(plan_with(OnAgentGone::Restore, false)))
             .unwrap(),
     );
     *world.fail_on.borrow_mut() = Some("clear");
@@ -103,7 +103,7 @@ fn a_failed_first_start_whose_undo_sticks_is_restored_after_a_restart_not_held()
     let before = machine(&world);
     *world.fail_on.borrow_mut() = Some("add_route|remove_route");
     let mut e = engine(&world);
-    let refused = e.apply(apply(plan_with(OnAgentGone::Hold, false)), NOW);
+    let refused = e.apply(apply(plan_with(OnAgentGone::Hold, false)));
     assert_eq!(
         refused.err(),
         Some(Refusal::RecoveryFailed { at: Stuck::Route })
@@ -127,7 +127,7 @@ fn a_tool_that_could_not_run_is_not_reported_as_rules_that_block() {
     let world = World::new();
     let mut e = engine(&world);
     drop(
-        e.apply(apply(plan_with(OnAgentGone::Restore, false)), NOW)
+        e.apply(apply(plan_with(OnAgentGone::Restore, false)))
             .unwrap(),
     );
     *world.fail_on.borrow_mut() = Some("norun:remove_rules");

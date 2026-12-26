@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { VpnPanel } from '../VpnPanel';
+import { KNOWN } from './fake-policy-api';
 import { connectedView, FRANKFURT, LISBON, MIRA, offView, SESSION } from '@/lib/vpn/__tests__/vpn-view-fixtures';
 import { acts, fakeVpnAgent, lastSet, notify, signedIn, type Asked } from './fake-vpn-agent';
 
 const panel = (): void => {
-  render(<MemoryRouter><VpnPanel resolveCid={signedIn} workspace="Tidewater Labs" managesNetwork={false} graph={null} /></MemoryRouter>);
+  render(<MemoryRouter><VpnPanel resolveCid={signedIn} workspace="Tidewater Labs" managesNetwork={false} policyApi={KNOWN} hosted={false} graph={null} /></MemoryRouter>);
 };
 const vpnSwitch = (): HTMLElement => screen.getByRole('switch', { name: 'VPN' });
 
@@ -41,11 +42,12 @@ describe('Settings → VPN: actions through the agent', () => {
   });
 
   it("the kill switch says how long blocking outlasts Citadel, from the agent's figure", async () => {
-    fakeVpnAgent({ holds: offView({ kill_switch_hold_secs: 300 }) });
+    fakeVpnAgent({ holds: offView({ kill_switch_hold_secs: 600 }) });
     panel();
-    expect(await screen.findByTestId('vpn-kill-switch-hold')).toHaveTextContent('If Citadel itself stops, blocking ends after 5 minutes.');
-    notify(offView());
-    expect(screen.getByTestId('vpn-kill-switch-hold')).toHaveTextContent('blocking ends after 10 minutes.');
+    // The owner's sentence, whole and exact.
+    expect((await screen.findByTestId('vpn-kill-switch-hold')).textContent).toBe("If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes.");
+    notify(offView({ kill_switch_hold_secs: 300 }));
+    expect(screen.getByTestId('vpn-kill-switch-hold').textContent).toBe("If Citadel stops or your workspace can't be reached, blocking ends after 5 minutes.");
   });
 
   it('stuck firewall rules say the internet is still blocked, and Try again asks the agent', async () => {

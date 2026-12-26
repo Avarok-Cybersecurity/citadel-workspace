@@ -10,22 +10,24 @@ use citadel_tun::HelperDevice;
 use crate::core::gone::{linux_address_gone, linux_route_gone};
 use crate::core::journal::DnsBefore;
 use crate::core::nft::{render, replace_script};
-use crate::core::route::{Gateways, Route};
+use crate::core::route::{Gateways, Route, Row};
 use crate::core::rules::Rules;
 use crate::os::cidr;
 use crate::os::linux_dns::Dns;
 use crate::os::parse::ip_default;
+use crate::os::parse_routes::ip_rows;
 use crate::os::tool::Tool;
 use crate::ports::{Opened, Os};
 
-/// The metric of an exception route: a route of the helper's own, never the system's.
-const EXCEPTION_METRIC: &str = "4242";
+/// The metric of a route on a physical link: the helper's own, never the system's.
+const OWN_METRIC: &str = "4242";
 
 pub struct LinuxOs {
     ip: Tool,
     nft: Tool,
     dns: Dns,
     device: Option<HelperDevice>,
+    agent_group: Option<u32>,
 }
 
 fn family(addr: IpAddr) -> &'static str {
@@ -37,12 +39,14 @@ fn family(addr: IpAddr) -> &'static str {
 }
 
 impl LinuxOs {
-    pub fn new() -> io::Result<Self> {
+    /// `agent_group`: the group whose sockets the leak rules let out (core/nft.rs).
+    pub fn new(agent_group: Option<u32>) -> io::Result<Self> {
         Ok(Self {
             ip: Tool::find(&["/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"])?,
             nft: Tool::find(&["/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft"])?,
             dns: Dns::new()?,
             device: None,
+            agent_group,
         })
     }
 
@@ -52,6 +56,12 @@ impl LinuxOs {
                 cidr(net.addr(), net.prefix()),
                 vec!["dev".into(), dev.clone()],
             ),
+            Route::OnLink { net, dev } => (
+                cidr(net.addr(), net.prefix()),
+                ["dev", dev, "scope", "link", "metric", OWN_METRIC]
+                    .map(str::to_owned)
+                    .to_vec(),
+            ),
             Route::Exception { net, hop } => (
                 cidr(net.addr(), net.prefix()),
                 vec![
@@ -60,7 +70,7 @@ impl LinuxOs {
                     "dev".into(),
                     hop.dev.clone(),
                     "metric".into(),
-                    EXCEPTION_METRIC.into(),
+                    OWN_METRIC.into(),
                 ],
             ),
         }
@@ -68,7 +78,9 @@ impl LinuxOs {
 
     fn route(&mut self, verb: &str, route: &Route, gone: impl Fn(&str) -> bool) -> io::Result<()> {
         let net = match route {
-            Route::Tunnel { net, .. } | Route::Exception { net, .. } => *net,
+            Route::Tunnel { net, .. }
+            | Route::Exception { net, .. }
+            | Route::OnLink { net, .. } => *net,
         };
         let (dest, rest) = Self::route_args(route);
         let mut args = vec![family(net.addr()), "route", verb, dest.as_str()];
@@ -148,6 +160,16 @@ impl Os for LinuxOs {
         })
     }
 
+    fn routes(&mut self) -> io::Result<Vec<Row>> {
+        let mut rows = Vec::new();
+        for family in ["-4", "-6"] {
+            rows.extend(ip_rows(
+                &self.ip.ok(&[family, "route", "show"], None)?.stdout,
+            ));
+        }
+        Ok(rows)
+    }
+
     fn read_dns(&mut self, dev: &str) -> io::Result<DnsBefore> {
         self.dns.read(dev)
     }
@@ -161,7 +183,7 @@ impl Os for LinuxOs {
     }
 
     fn install_rules(&mut self, rules: &Rules) -> io::Result<()> {
-        match render(rules).map_err(io::Error::other)? {
+        match render(rules, self.agent_group).map_err(io::Error::other)? {
             Some(table) => self.replace_table(&table),
             None => self.remove_rules(),
         }

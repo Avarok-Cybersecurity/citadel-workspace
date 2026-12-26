@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { movedBy, withAdvertised } from '@/lib/vpn/advertise';
 import type { VpnPolicyAnswer, VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { ADVERTISE_COPY } from '@/lib/vpn/copy';
+import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
 import { recordsLine } from '@/components/settings/vpn/VpnServerSelect';
 import { useVpnServers, type VpnServersState } from './use-vpn-servers';
 import { CARD, CARD_HEAD, ICON_BUTTON, MUTED, ROW } from './network-styles';
@@ -74,7 +75,7 @@ function Body({ answer, saving, onSave }: { answer: VpnPolicyAnswer; saving: boo
   );
 }
 
-export function VpnServersCard({ api }: { api: VpnPolicyApi }): JSX.Element {
+export function VpnServersCard({ api, hosted }: { api: VpnPolicyApi; hosted: boolean | null }): JSX.Element {
   const held: VpnServersState = useVpnServers(api);
   const save = (next: VpnAdvertisePolicy): void => {
     held.save(next).then((failed: string | null): void => {
@@ -84,8 +85,8 @@ export function VpnServersCard({ api }: { api: VpnPolicyApi }): JSX.Element {
   return (
     <section className={CARD} aria-labelledby="vpn-advertise-title" data-testid="vpn-advertise-card">
       <div className={CARD_HEAD}><h3 id="vpn-advertise-title" className="m-0 text-base font-semibold">{ADVERTISE_COPY.title}</h3></div>
-      {held.notBuilt
-        ? <p className={`m-0 px-[16px] py-[14px] ${MUTED}`} data-testid="vpn-advertise-not-built">{ADVERTISE_COPY.notBuilt}</p>
+      {held.noVpn !== null
+        ? <p className={`m-0 px-[16px] py-[14px] ${MUTED}`} data-testid="vpn-advertise-no-vpn">{noServerVpnSentence(held.noVpn, { hosted, managesNetwork: true })}</p>
         : held.problem !== null
         ? <RecoveryNotice recovery={recovery('panel.unreadable', { retry: async (): Promise<void> => held.reload() })} message={held.problem} />
         : held.answer === undefined

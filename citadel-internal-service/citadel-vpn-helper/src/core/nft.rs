@@ -6,14 +6,13 @@ use std::fmt::Write;
 use std::net::IpAddr;
 
 use crate::core::route::interface_ok;
-use crate::core::rules::Rules;
+use crate::core::rules::{local_texts, texts, Rules};
 
 /// The client's table. Not the exit's (`citadel_vpn::ruleset::TABLE`): a machine may be both.
 pub const CLIENT_TABLE: &str = "citadel_vpn_client";
 
-pub const LAN_V4: &str =
-    "10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255";
-pub const LAN_V6: &str = "fe80::/10, ff00::/8";
+/// nft's address families, and whether each is IPv4.
+const FAMILIES: [(&str, bool); 2] = [("ip", true), ("ip6", false)];
 
 fn list(addrs: &[IpAddr], v4: bool) -> Option<String> {
     let picked: Vec<String> = addrs
@@ -31,8 +30,10 @@ pub fn replace_script(table: &str) -> String {
     format!("table inet {CLIENT_TABLE}\ndelete table inet {CLIENT_TABLE}\n{table}")
 }
 
+/// `agent` is the group the agent makes its own sockets in: they carry Citadel, the tunnel among
+/// it, so they leave by the machine's own links (06 §6.4). No address does: an address is anyone's.
 /// `None` when no rule is in force: the table is then removed, not emptied.
-pub fn render(rules: &Rules) -> Result<Option<String>, String> {
+pub fn render(rules: &Rules, agent: Option<u32>) -> Result<Option<String>, String> {
     if rules.rules.is_empty() {
         return Ok(None);
     }
@@ -41,7 +42,7 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         Some(d) => return Err(format!("device name {d:?}")),
         None => None,
     };
-    let guard = rules.tunnel_only().is_some() || rules.refuses_ipv6();
+    let guard = rules.guards();
     let mut t = String::new();
     let w = &mut t;
     let _ = writeln!(w, "table inet {CLIENT_TABLE} {{");
@@ -50,16 +51,21 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         "  chain output {{\n    type filter hook output priority 0; policy accept;"
     );
     let _ = writeln!(w, "    oifname \"lo\" accept");
+    let outside = dev
+        .map(|d| format!("oifname != \"{d}\" "))
+        .unwrap_or_default();
+    if let (true, Some(group)) = (guard || rules.dns_resolvers().is_some(), agent) {
+        let _ = writeln!(
+            w,
+            "    {outside}meta l4proto {{ tcp, udp }} meta skgid {group} accept"
+        );
+    }
+    let dns = "meta l4proto { tcp, udp } th dport { 53, 853 }";
+    // Not even to the local network: its router's resolver sees every name asked of it.
+    if rules.dns_resolvers().is_some() || rules.tunnel_only().is_some() {
+        let _ = writeln!(w, "    {outside}{dns} drop");
+    }
     if let Some(resolvers) = rules.dns_resolvers() {
-        let dns = "meta l4proto { tcp, udp } th dport { 53, 853 }";
-        match dev {
-            Some(d) => {
-                let _ = writeln!(w, "    {dns} oifname != \"{d}\" drop");
-            }
-            None => {
-                let _ = writeln!(w, "    {dns} drop");
-            }
-        }
         for v4 in [true, false] {
             let (family, nfproto) = if v4 { ("ip", "ipv4") } else { ("ip6", "ipv6") };
             let _ = match list(resolvers, v4) {
@@ -69,11 +75,6 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
         }
     }
     if guard {
-        for (family, v4) in [("ip", true), ("ip6", false)] {
-            if let Some(l) = list(&rules.carriers, v4) {
-                let _ = writeln!(w, "    {family} daddr {{ {l} }} accept");
-            }
-        }
         let _ = writeln!(w, "    udp sport 68 udp dport 67 accept");
         let _ = writeln!(w, "    udp sport 546 udp dport 547 accept");
         let _ = writeln!(
@@ -81,16 +82,47 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
             "    icmpv6 type {{ nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert }} accept"
         );
     }
-    if rules.refuses_ipv6() {
-        let _ = writeln!(w, "    meta nfproto ipv6 reject with icmpv6 type no-route");
+    for (family, v4) in FAMILIES {
+        let chosen = texts(rules.only_by_tunnel(), v4).join(", ");
+        if !chosen.is_empty() {
+            let _ = writeln!(
+                w,
+                "    {outside}{family} daddr {{ {chosen} }} reject with icmpx type admin-prohibited"
+            );
+        }
     }
     if let Some(local) = rules.tunnel_only() {
+        // The exit's own addresses before the local network's: a network that uses the same
+        // ones never gets what is meant for the exit.
+        for (family, v4) in FAMILIES {
+            let reserved = texts(&rules.reserved, v4).join(", ");
+            if !reserved.is_empty() {
+                let _ = writeln!(
+                    w,
+                    "    {outside}{family} daddr {{ {reserved} }} reject with icmpx type admin-prohibited"
+                );
+            }
+        }
+        // Before IPv6 is refused: that is about the exit, not the local network.
+        if local {
+            for (family, v4) in FAMILIES {
+                let lan = local_texts(v4).join(", ");
+                let _ = writeln!(w, "    {outside}{family} daddr {{ {lan} }} accept");
+            }
+        }
+    }
+    if rules.refuses_ipv6() {
+        // Linux tells a connecting socket of an ICMP refusal only at its first retransmission, a
+        // second later; a reset is heard at once.
+        let _ = writeln!(
+            w,
+            "    meta nfproto ipv6 meta l4proto tcp reject with tcp reset"
+        );
+        let _ = writeln!(w, "    meta nfproto ipv6 reject with icmpv6 type no-route");
+    }
+    if rules.tunnel_only().is_some() {
         if let Some(d) = dev {
             let _ = writeln!(w, "    oifname \"{d}\" accept");
-        }
-        if local {
-            let _ = writeln!(w, "    ip daddr {{ {LAN_V4} }} accept");
-            let _ = writeln!(w, "    ip6 daddr {{ {LAN_V6} }} accept");
         }
         let _ = writeln!(w, "    reject with icmpx type admin-prohibited");
     }

@@ -7,58 +7,25 @@ mod common;
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper_client::wire::{encode, Refusal, Request, HELPER_PROTOCOL};
 use citadel_vpn_helper_client::{status, HelperClient, HelperError, HelperStatus};
 
-use common::child::in_client;
+use common::agent::*;
+use common::service::*;
 use common::*;
-
-const RUN: &str = "/tmp/cvh-run";
-const WAIT: Duration = Duration::from_secs(10);
-
-fn socket() -> std::path::PathBuf {
-    Path::new(RUN).join("helper.sock")
-}
-
-fn start_helper(callers: &str) -> Running {
-    sh(&format!("rm -rf {RUN} && mkdir -m 0755 {RUN}"));
-    std::fs::write(Path::new(RUN).join("callers"), callers).unwrap();
-    let helper = Path::new(env!("CARGO_BIN_EXE_citadel-vpn-helper"));
-    let mut child = in_client(helper)
-        .args(["serve", "--socket"])
-        .arg(socket())
-        .args(["--journal-dir", JOURNAL, "--callers"])
-        .arg(Path::new(RUN).join("callers"))
-        // Any period: nothing here leaves a restore unfinished.
-        .args(["--recovery-retry-secs", "30"])
-        .spawn()
-        .unwrap();
-    for _ in 0..100 {
-        if socket().exists() {
-            return Running(child);
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    panic!("the helper never listened");
-}
-
-fn this_binary_may_call() -> String {
-    let exe = std::fs::read_link("/proc/self/exe").unwrap();
-    format!("linux_user=0\nlinux_agent_path={}\n", exe.display())
-}
 
 #[test]
 #[ignore]
 fn the_installed_agent_drives_the_service_end_to_end() {
+    if !is_the_agent("the_installed_agent_drives_the_service_end_to_end") {
+        return;
+    }
     setup();
     let before = snapshot();
-    let _helper = start_helper(&this_binary_may_call());
+    let _helper = Helper::start(&callers(0));
     assert_eq!(
         status(&socket(), WAIT),
         HelperStatus::Ready {
@@ -117,13 +84,76 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     teardown();
 }
 
+/// A Plan that restores when its agent goes: asked to block, it blocks past its limit while the
+/// agent is there; once the agent goes, with a block or a tunnel, it lets traffic out.
+#[test]
+#[ignore]
+fn a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides() {
+    if !is_the_agent("a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides") {
+        return;
+    }
+    setup();
+    let before = snapshot();
+    let _helper = Helper::start(&callers(0));
+    let apply = plan(OnAgentGone::Restore);
+    let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
+    let limit = Duration::from_secs(3);
+    let up = |client: &mut HelperClient| client.apply(&apply.plan, apply.carriers.clone(), limit);
+    let device = up(&mut client).unwrap();
+    assert_eq!(client.hold(false).unwrap(), None);
+    drop(device);
+    std::thread::sleep(limit * 3);
+    assert_eq!(canary(), (0, 1), "the agent is there: it blocks");
+    let device = up(&mut client).unwrap();
+    assert_eq!(canary(), (0, 1), "up");
+    drop((client, device));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(canary().0 > 0, "gone without a word: let out");
+    assert_eq!(snapshot(), before);
+    teardown();
+}
+
+/// An administrator's stop needs nothing of whoever is connected, and is not a kept promise to
+/// stop later.
+#[test]
+#[ignore]
+fn an_administrator_turns_it_off_while_an_agent_is_connected() {
+    if !is_the_agent("an_administrator_turns_it_off_while_an_agent_is_connected") {
+        return;
+    }
+    setup();
+    let before = snapshot();
+    let _helper = Helper::start(&callers(0));
+    let apply = plan(OnAgentGone::Hold);
+    let limit = Duration::from_secs(30);
+    let up = || {
+        let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
+        let device = client.apply(&apply.plan, apply.carriers.clone(), limit);
+        (client, device.unwrap())
+    };
+    let (_client, device) = up();
+    let told = stop_by_hand();
+    assert!(told.status.success(), "{told:?}");
+    drop(device);
+    assert_eq!(snapshot(), before);
+    let again = up();
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(canary(), (0, 1), "the next tunnel stays up");
+    drop(again);
+    assert!(stop_by_hand().status.success(), "a hold ends too");
+    assert_eq!(snapshot(), before);
+    teardown();
+}
+
 /// The negative control of the caller check (13.8): a program the callers file does not name is
 /// closed without a byte, however well it greets.
 #[test]
 #[ignore]
 fn a_program_the_install_did_not_name_gets_no_answer() {
     setup();
-    let _helper = start_helper("linux_user=0\nlinux_agent_path=/usr/bin/citadel-agent\n");
+    let _helper = Helper::start(
+        "linux_user=0\nlinux_agent_path=/usr/bin/citadel-agent\nlinux_agent_group=citadel-vpn-agent\n",
+    );
     let mut sock = UnixStream::connect(socket()).unwrap();
     sock.set_read_timeout(Some(WAIT)).unwrap();
     let _ = sock.write_all(&encode(&Request::Hello {

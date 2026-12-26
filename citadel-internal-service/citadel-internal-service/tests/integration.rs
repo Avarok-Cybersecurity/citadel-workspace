@@ -107,6 +107,7 @@ mod a_peer_the_agent_dials_can_carry_a_call;
 mod a_policy_change_reaches_every_device;
 mod a_pulled_file_can_be_sent_on;
 mod a_pulled_file_is_read_into_the_page;
+mod a_reconnect_meets_only_the_pinned_server;
 mod a_reconnect_takes_the_servers_current_policy;
 mod a_recovery_is_admitted_twice;
 mod a_registration_needs_a_recovery_phrase;
@@ -143,6 +144,8 @@ mod an_agent_signs_in_over_webtransport;
 mod an_app_session_reconnects_under_its_cid;
 mod an_identity_account_pins_its_server;
 mod an_invitation_wakes_a_sleeping_member_once;
+#[cfg(feature = "vpn")]
+mod an_unattended_exit_gives_its_server_its_identity;
 mod browser_uploads_use_their_configured_root;
 mod connect_names_its_server;
 mod connection_supervisor;

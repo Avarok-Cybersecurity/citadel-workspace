@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use crate::core::journal::DnsBefore;
 use crate::core::nft;
-use crate::core::route::{Gateways, Hop, Route};
+use crate::core::route::{Gateways, Hop, Route, Row};
 use crate::core::rules::Rules;
 use crate::ports::{Opened, Os};
 
@@ -166,13 +166,31 @@ impl Os for FakeOs {
     }
 
     fn gateways(&mut self) -> io::Result<Gateways> {
+        self.world.ask();
+        let dev = if self.world.moved.get() { "en1" } else { "en0" };
         Ok(Gateways {
             v4: Some(Hop {
                 addr: "192.168.1.1".parse().unwrap(),
-                dev: "en0".into(),
+                dev: dev.into(),
             }),
             v6: None,
         })
+    }
+
+    fn routes(&mut self) -> io::Result<Vec<Row>> {
+        self.world.ask();
+        let mut rows = self.world.outside.borrow().clone();
+        rows.extend(self.world.machine.borrow().routes.iter().map(|r| match r {
+            Route::Tunnel { net, dev } | Route::OnLink { net, dev } => Row {
+                net: *net,
+                dev: dev.clone(),
+            },
+            Route::Exception { net, hop } => Row {
+                net: *net,
+                dev: hop.dev.clone(),
+            },
+        }));
+        Ok(rows)
     }
 
     fn read_dns(&mut self, _dev: &str) -> io::Result<DnsBefore> {
@@ -201,7 +219,7 @@ impl Os for FakeOs {
 
     fn install_rules(&mut self, rules: &Rules) -> io::Result<()> {
         self.world.spend("install_rules".into())?;
-        let text = nft::render(rules).map_err(io::Error::other)?;
+        let text = nft::render(rules, Some(47_110)).map_err(io::Error::other)?;
         self.world.machine.borrow_mut().rules = text;
         Ok(())
     }

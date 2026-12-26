@@ -163,7 +163,11 @@ impl Workspace {
 
 /// An agent on `store` running `file`, until the test ends.
 async fn running(store: &Path, policy: ReconnectPolicy, file: UnattendedVpn) -> TestService {
-    let configure = |s: TestService| s.with_supervisor(AGENT_SUPERVISOR).with_vpn_startup(file);
+    let configure = |s: TestService| {
+        s.with_supervisor(AGENT_SUPERVISOR)
+            .with_vpn_startup(file)
+            .with_recorded_machine()
+    };
     let (_, agent, _running) = stored_agent_reconnecting(store, policy, configure)
         .await
         .unwrap();

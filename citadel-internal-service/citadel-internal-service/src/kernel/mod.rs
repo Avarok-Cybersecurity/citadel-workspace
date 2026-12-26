@@ -246,6 +246,10 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// The unattended VPN start-up file's account and role, when the binary was given one.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_startup: Option<Arc<vpn::unattended::Unattended>>,
+    /// Whether an account without a pin takes a VPN server list from a server whose certificate
+    /// nobody verified (kernel/vpn/list_key.rs).
+    #[cfg(feature = "vpn")]
+    pub(crate) takes_uncertified_lists: bool,
     /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
     pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
@@ -342,6 +346,8 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             citadel_relays: self.citadel_relays.clone(),
             #[cfg(feature = "vpn")]
             vpn_startup: self.vpn_startup.clone(),
+            #[cfg(feature = "vpn")]
+            takes_uncertified_lists: self.takes_uncertified_lists,
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
             datagram_pairs: self.datagram_pairs.clone(),
@@ -425,6 +431,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             citadel_relays: None,
             #[cfg(feature = "vpn")]
             vpn_startup: None,
+            #[cfg(feature = "vpn")]
+            takes_uncertified_lists: false,
             relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
                 Arc::new(topology::relay_ips::SystemResolver),
                 topology::relay_ips::RELAY_IP_TIMING,

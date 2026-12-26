@@ -25,10 +25,17 @@ mod frame_tests;
 pub mod if_addr;
 pub mod ip;
 pub mod list;
+pub mod local_net;
+#[cfg(test)]
+mod local_net_tests;
 pub mod member_query;
 pub mod net;
 pub mod offer;
 pub mod opening;
+pub mod other_vpn;
+pub mod overlap;
+#[cfg(test)]
+mod overlap_tests;
 pub mod plan;
 pub mod plan_build;
 #[cfg(test)]
@@ -49,10 +56,13 @@ pub use fragment::{outbound, OutboundError, Reassembler};
 pub use frame::{CloseReason, Frame, FrameError, Grant, RefuseReason, Want};
 pub use if_addr::IfAddr;
 pub use list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
+pub use local_net::{is_local, local_ranges, tunnel_covers, widest};
 pub use member_query::{answer, Verdicts, MAX_ASKED};
 pub use net::{IpNet, IpNetError};
 pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
 pub use opening::{Opening, OpeningEvent, OpeningState};
+pub use other_vpn::{macos_kind, other_vpns, Link, LinkKind};
+pub use overlap::{against_chosen, overlaps, Overlap};
 pub use plan::{
     ExitRules, FirewallRule, MasqueradePorts, OnAgentGone, Plan, PlanRole, Step, Undo, Via,
     PLAN_VERSION,

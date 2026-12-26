@@ -5,7 +5,9 @@
 
 use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
-use citadel_sdk::vpn::citadel_vpn::{usable_entry, AdvertisedList, EntryRefusal, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{
+    usable_entry, AdvertisedEntry, AdvertisedList, EntryRefusal, VpnHelloBody,
+};
 
 use super::tunnel::ports::NotTaken;
 
@@ -18,14 +20,30 @@ pub(crate) struct Heard<'a> {
     pub(crate) hello: Option<&'a Hello>,
 }
 
-/// Whether `server` may be used. One the list does not name is not this check's to refuse.
+/// Whether the account may be registered with `server` and connected to it: a workspace's own
+/// (`listed_only`) only once the list the session holds names it.
+pub(crate) fn may_reach(list: Option<&AdvertisedList>, listed_only: bool, server: u64) -> bool {
+    !listed_only || entry_of(list, server).is_some()
+}
+
+fn entry_of(list: Option<&AdvertisedList>, server: u64) -> Option<&AdvertisedEntry> {
+    list?.entries.iter().find(|entry| entry.cid == server)
+}
+
+/// Whether `server` may be used. A workspace's own (`listed_only`) must be on the list the session
+/// holds now, and is waited for until it is; a person's that the list does not name is not this
+/// check's to refuse.
 pub(crate) fn vet(
     list: Option<&AdvertisedList>,
+    listed_only: bool,
     server: u64,
     heard: Heard<'_>,
 ) -> Result<(), NotTaken> {
-    let Some(entry) = list.and_then(|list| list.entries.iter().find(|e| e.cid == server)) else {
-        return Ok(());
+    let Some(entry) = entry_of(list, server) else {
+        return match listed_only {
+            true => Err(NotTaken::NotYet),
+            false => Ok(()),
+        };
     };
     let hello = heard.hello.ok_or(NotTaken::NotYet)?;
     let proved = heard

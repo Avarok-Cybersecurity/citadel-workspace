@@ -3,17 +3,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** Initialize workspace's secret field: the claim code or the master password. Moved verbatim out of WorkspaceInitializationModal. */
-export function WorkspaceMasterPasswordField({ value, onChange, disabled, prefilled }: {
+export function WorkspaceMasterPasswordField({ value, onChange, disabled, prefilled, hosted }: {
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   disabled: boolean;
   /** Filled in with this workspace's claim code (use-claim-code-prefill). */
   prefilled: boolean;
+  /** A workspace this site hosts: its creator holds a claim code and never had a master password. */
+  hosted: boolean;
 }): JSX.Element {
   return (
     <div className="space-y-2">
         <Label htmlFor="masterPassword" className="text-foreground/80">
-            Claim code or workspace master password
+            {hosted ? "Claim code" : "Claim code or workspace master password"}
         </Label>
         <Input
             id="masterPassword"
@@ -23,7 +25,7 @@ export function WorkspaceMasterPasswordField({ value, onChange, disabled, prefil
             value={value}
             onChange={onChange}
             className="bg-surface text-foreground"
-            placeholder="The server's WORKSPACE_MASTER_PASSWORD"
+            placeholder={hosted ? "The claim code you were shown" : "The server's WORKSPACE_MASTER_PASSWORD"}
             disabled={disabled}
         />
         {/* NOT "contact your workspace administrator", which

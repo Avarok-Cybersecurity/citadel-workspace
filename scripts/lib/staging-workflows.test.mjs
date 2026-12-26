@@ -1,9 +1,10 @@
 /**
  * What the staging deploy promises, and what it must not change about production's:
  *
- *   deploy-staging.yml  after each successful production Deploy (the same commit) or by hand with
- *                       a ref; its own concurrency group and environment; the shared deploy action
- *                       with deployment: staging; no Stripe secret; no agent release
+ *   deploy-staging.yml  dispatched with a ref: by Deploy's last job once production deployed and
+ *                       verified (the same commit), or by hand; its own concurrency group and
+ *                       environment; the shared deploy action with deployment: staging; no Stripe
+ *                       secret; no agent release
  *   deploy.yml          still production's: its group, environment, deployment: production, and
  *                       its Stripe audit key
  *   tenant-worker-deploy  passes --env from its required input, and a Stripe key only to production
@@ -15,6 +16,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expectedTitle } from './dispatch-decision.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const code = (path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
@@ -23,16 +25,28 @@ const STAGING = '.github/workflows/deploy-staging.yml';
 const PRODUCTION = '.github/workflows/deploy.yml';
 const ACTION = '.github/actions/tenant-worker-deploy/action.yml';
 
-test('deploy-staging starts after a successful production Deploy on master, or by hand with a ref', () => {
+test('deploy-staging starts only when dispatched, with a ref, and its run is found by that ref', () => {
   const s = code(STAGING);
   const on = /\non:\n([\s\S]*?)\n\S/.exec(s)[1];
-  assert.deepEqual([...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ['workflow_dispatch', 'workflow_run']);
+  // workflow_run never fired: Deploy is itself dispatched, and GitHub starts no workflow_run from a
+  // run the workflow token started. Deploy dispatches staging instead (next test).
+  assert.deepEqual([...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ['workflow_dispatch']);
   assert.match(on, /\n {6}ref:\n[^\n]*\n {8}required: true\n {8}type: string/);
-  assert.match(on, /workflow_run:\n {4}workflows: \[Deploy\]\n {4}types: \[completed\]\n {4}branches: \[master\]/);
-  assert.match(s, /if: github\.event_name == 'workflow_dispatch' \|\| github\.event\.workflow_run\.conclusion == 'success'/);
-  // The production run's title is deploy.yml's run-name, which names the commit it deployed.
-  assert.match(code(PRODUCTION), /\nrun-name: Deploy \$\{\{ inputs\.sha \|\| github\.sha \}\}\n/);
-  assert.match(s, /ref="\$\{PRODUCTION_TITLE#Deploy \}"\n\s+\[\[ "\$ref" =~ \^\[0-9a-f\]\{40\}\$ \]\]/);
+  assert.doesNotMatch(s, /workflow_run/);
+  assert.equal(expectedTitle(readFileSync(join(ROOT, STAGING), 'utf8'), { ref: 'a'.repeat(40) }), `Deploy staging ${'a'.repeat(40)}`);
+});
+
+test('Deploy dispatches staging last, only once production deployed and verified, with the workflow token alone', () => {
+  const s = code(PRODUCTION);
+  const job = /\n {2}staging:\n((?: {4}.*\n|\n)+?)(?=\n {2}\S|$)/.exec(`${s}\n`)?.[1];
+  assert.ok(job, 'deploy.yml has a staging job');
+  assert.match(job, /needs: \[plan, deploy, verify\]/);
+  assert.match(job, /if: always\(\) && needs\.deploy\.result == 'success' && needs\.verify\.result == 'success'/);
+  assert.match(job, /permissions:\n {6}actions: write[^\n]*\n {6}contents: read[^\n]*\n(?! {6}\S)/);
+  assert.doesNotMatch(job, /secrets\.|environment:|secrets: inherit/);
+  assert.match(job, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(job, /node scripts\/dispatch-workflow\.mjs --repo "\$GITHUB_REPOSITORY" --workflow deploy-staging\.yml --ref master \\\n\s+--since "\$SINCE" --input ref="\$SHA"/);
+  assert.match(job, /SHA: \$\{\{ needs\.plan\.outputs\.sha \}\}/);
 });
 
 test('deploy-staging has its own group and environment and deploys staging, never production', () => {

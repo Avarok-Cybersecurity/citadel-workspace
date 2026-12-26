@@ -15,7 +15,7 @@ interface Props {
   resolvers: readonly string[];
   /** Null while no tunnel is up: nothing is said until it is known. */
   families: VpnFamilies | null;
-  /** How long blocking outlasts Citadel itself stopping (VpnView.kill_switch_hold_secs). */
+  /** How long blocking lasts once Citadel stops or the workspace is out of reach (VpnView.kill_switch_hold_secs). */
   holdSecs: number;
   server: string;
   saving: boolean;

@@ -1,6 +1,7 @@
 /** What the graph's lines, dots and marks mean, folded away under "Legend". */
 import { Server } from 'lucide-react';
 import { Cloud, HeartHandshake, Waypoints } from '@/components/network-path/network-path-icons';
+import { WT_NOT_IN_BROWSER_WHY } from '@/lib/network-path/copy';
 import { SECTION_HEADING } from './panel-styles';
 
 function Line({ width, dash, colour }: { width: number; dash: string; colour: string }): JSX.Element {
@@ -35,7 +36,8 @@ export function PathLegend(): JSX.Element {
       </div>
       <p className="mb-0 mt-[8px] text-[12px] text-muted-foreground" data-testid="np-legend-wt">
         WebTransport: you connect over WebSocket first; the agent then measures a WebTransport path through the relay the
-        workspace chose. Standby = measured and ready, Measuring, Unreachable, In use = your connection runs over it.
+        workspace chose. Standby = measured and ready, Measuring, Unreachable, In use = your connection runs over it,
+        Not used in this browser = {WT_NOT_IN_BROWSER_WHY}
       </p>
     </details>
   );

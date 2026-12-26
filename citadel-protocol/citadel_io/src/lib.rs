@@ -59,6 +59,8 @@ pub mod wasm;
 pub mod cert_verification;
 pub use cert_verification::CertVerification;
 pub mod decode;
+#[cfg(not(target_family = "wasm"))]
+pub mod egress;
 pub mod endpoint;
 pub use endpoint::WebSocketEndpoint;
 pub mod endpoint_wt;

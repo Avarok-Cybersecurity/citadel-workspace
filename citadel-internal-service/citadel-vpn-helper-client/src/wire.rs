@@ -34,6 +34,16 @@ pub enum Request {
     /// The person turned the VPN off: undo everything. Honoured from the installed agent whatever
     /// version it greeted with, or before any greeting.
     Stop,
+    /// The tunnel ended and the agent did not: take the device and its routes, and block for as
+    /// long as this connection is open. When it closes, the Plan's `OnAgentGone` decides, and only
+    /// then does its limit start. An `Apply` replaces the block with its tunnel without a gap.
+    ///
+    /// Over a hold that is already running out, it changes nothing unless `session_back`: an
+    /// agent that restarts again and again would otherwise keep the machine blocked for ever.
+    Hold {
+        /// The workspace session is there again.
+        session_back: bool,
+    },
 }
 
 /// A Plan, and what the helper needs beside it.
@@ -73,6 +83,11 @@ pub enum Response {
     RecoveryFailed {
         at: Stuck,
     },
+    /// The answer to `Hold`: blocking. `left_secs` is what an earlier hold's clock, still
+    /// running, has left; none while the block lasts as long as this connection.
+    Held {
+        left_secs: Option<u32>,
+    },
 }
 
 /// What a restore could not undo, by kind: the agent names it to the person (10.3), which a
@@ -111,6 +126,8 @@ pub enum Refusal {
     Failed {
         step: u16,
     },
+    /// Nothing is in force, so there is nothing to block with.
+    NothingToHold,
     /// Nothing new is applied while an earlier restore is unfinished.
     RecoveryFailed {
         at: Stuck,

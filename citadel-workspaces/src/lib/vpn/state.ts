@@ -34,6 +34,8 @@ export interface StateLine {
 
 export interface StateContext {
   workspace: string;
+  /** What to say where the workspace's server has no VPN (server-vpn.ts); null where it has, or has not said. */
+  noServerVpn: string | null;
   /** Unix ms now. */
   nowMs: number;
   /** Unix ms the view arrived: a reconnect's delay counts from there (as lib/reconnect/retry-progress.ts). */
@@ -74,6 +76,9 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
     if ('Paused' in state) {
       return line(STATE_COPY.paused(clock(Math.ceil((ms(state.Paused.until_ms) - ctx.nowMs) / 1000))), 'warn', STATE_COPY.pausedWhy, ['resume']);
     }
+    // The agent's one word for a path the policy closes. With a server that has no VPN every path
+    // is closed, the direct one too, so "only a relay reaches it" would be false.
+    if (state.Stopped === 'RelayRuleClosed' && ctx.noServerVpn !== null) return line(STATE_COPY.off, 'bad', ctx.noServerVpn);
     const why: string = capital(STOP_COPY[state.Stopped](server, ctx.workspace));
     // Access removed: reconnecting would not help, so nothing is retried and the way out is off (10 §10.3).
     if (state.Stopped === 'NotForYou') return line(STATE_COPY.blocked, 'bad', why, ['turn-off']);

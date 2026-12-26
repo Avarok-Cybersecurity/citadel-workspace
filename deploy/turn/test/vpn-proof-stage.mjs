@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
@@ -20,21 +20,24 @@ export const SCRIPT = readFileSync(new URL("install-vpn-proof.sh", SERVER), "utf
 export const CLIENT_SCRIPT = readFileSync(new URL("vpn-proof-client.sh", SERVER), "utf8");
 
 /** setup.sh's staging directory for `id`, with a stand-in binary the staged record pins (or not). */
-export function staged(id, { pin = "match", helperPin = "match", procSys = fakeProcSys(), record, resolv = "nameserver 127.0.0.53\n" } = {}) {
+export function staged(id, { pin = "match", helperPin = "match", procSys = fakeProcSys(), record, resolv = "nameserver 127.0.0.53\n", registered = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "vpn-proof-stage-"));
   const state = mkdtempSync(join(tmpdir(), "vpn-proof-state-"));
   made.push(dir, state, procSys);
   for (const [name, text] of Object.entries(renderVpnProof(proofInventory(), id, id === "turn1" ? { workspaceServer: WORKSPACE } : { workspaceServer: WORKSPACE, targets: TARGETS }))) writeFileSync(join(dir, name), text);
-  for (const name of ["install-vpn-proof.sh", "vpn-proof-sysctl.sh", "vpn-proof-client.sh", "vpn-proof-udp.py", "put.sh"]) copyFileSync(new URL(name, SERVER), join(dir, name));
+  for (const name of ["install-vpn-proof.sh", "vpn-proof-sysctl.sh", "vpn-proof-client.sh", "vpn-proof-untouched.sh", "vpn-proof-udp.py", "put.sh"]) copyFileSync(new URL(name, SERVER), join(dir, name));
   // Where the host keeps its record and library, moved into a scratch directory; /proc/sys too.
   const env = readFileSync(join(dir, "vpn-proof.env"), "utf8")
     .replace("PROC_SYS=/proc/sys", `PROC_SYS=${procSys}`)
     .replace(/^LIB=.*$/m, `LIB=${state}/lib`)
     .replace(/^RECORD_DIR=.*$/m, `RECORD_DIR=${state}`)
+    .replace(/^STATE=.*$/m, `STATE=${state}/agent`)
     .replace("RESOLV_CONF=/etc/resolv.conf", `RESOLV_CONF=${state}/resolv.conf`);
   writeFileSync(join(state, "resolv.conf"), resolv);
   writeFileSync(join(dir, "vpn-proof.env"), env);
   if (record) writeFileSync(join(state, "sysctl.before"), record);
+  // The agent's store holds the account it registered (its data dir is not empty).
+  if (registered) { mkdirSync(join(state, "agent")); writeFileSync(join(state, "agent", "account"), "a stand-in\n"); }
   const standIn = (name) => {
     writeFileSync(join(dir, name), `a stand-in for ${name}\n`);
     return execFileSync("openssl", ["dgst", "-sha256", "-r", join(dir, name)], { encoding: "utf8" }).split(" ")[0];

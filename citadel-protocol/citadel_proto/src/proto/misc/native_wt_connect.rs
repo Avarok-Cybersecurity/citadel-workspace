@@ -1,11 +1,11 @@
 //! Native client dial of a Citadel server's WebTransport route (`https://`).
 
 use std::io;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use wtransport::config::{DnsLookupFuture, DnsResolver, Ipv6DualStackConfig};
+use wtransport::config::{DnsLookupFuture, DnsResolver};
 use wtransport::stream::BiStream;
 use wtransport::{ClientConfig, Endpoint};
 
@@ -157,22 +157,16 @@ pub(crate) async fn session_at(
     SocketAddr,
 )> {
     let host = endpoint.host();
-    let destination = citadel_io::tokio::net::lookup_host((host.as_str(), endpoint.port()))
+    let destination = citadel_io::egress::lookup_host_port(&host, endpoint.port())
         .await?
+        .into_iter()
         .next()
         .ok_or_else(|| generic_error(format!("{host} resolves to no address")))?;
     // The socket is of the destination's own family. A dual-stack socket would reach an IPv4
     // server as IPv4-mapped IPv6, and where the OS lets an IPv4 socket hold the same port (macOS
     // does), every reply goes to that socket instead: the dial hears nothing and times out.
-    let builder = match destination {
-        SocketAddr::V4(_) => {
-            ClientConfig::builder().with_bind_address((Ipv4Addr::UNSPECIFIED, 0).into())
-        }
-        SocketAddr::V6(_) => ClientConfig::builder().with_bind_address_v6(
-            SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0),
-            Ipv6DualStackConfig::Deny,
-        ),
-    };
+    let socket = citadel_wire::socket_helpers::udp_towards(destination)?;
+    let builder = ClientConfig::builder().with_bind_socket(socket);
     let builder = match tls {
         Tls::Custom(client_config) => {
             // HTTP/3 is the only protocol a WebTransport session runs on.

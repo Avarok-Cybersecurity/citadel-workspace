@@ -100,34 +100,38 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
 
     // ── Hole punching ──
 
-    /// Perform C2S UDP hole punch via `NetworkEndpoint` + encrypted hole punch, over an endpoint
-    /// speaking `wire` (see `coordination::COORDINATION_WIRE`).
-    /// Returns the resulting UDP interface, or `None` if unavailable.
-    /// Default: returns `Ok(None)` (hole punching not available).
-    #[allow(clippy::too_many_arguments)]
-    fn c2s_hole_punch<R: Ratchet>(
+    /// The endpoint a session's C2S punches coordinate over, speaking `wire` (see
+    /// `coordination::COORDINATION_WIRE`), or `None` where there is no hole punching (the default).
+    fn c2s_punch_endpoint<R: Ratchet>(
         stream: ReliableOrderedCompatStream<R>,
+        node_type: RelativeNodeType,
+        wire: netbeam::sync::wire::WireRevision,
+    ) -> impl Future<Output = Option<NetworkEndpoint>> + ContextRequirements {
+        async move {
+            let _ = (stream, node_type, wire);
+            None
+        }
+    }
+
+    /// Punches for the session over `endpoint`, its datagrams sealed by `ratchet`.
+    fn c2s_hole_punch<R: Ratchet>(
+        endpoint: NetworkEndpoint,
         ratchet: R,
         security_level: SecurityLevel,
         target_cid: u64,
         stun_servers: citadel_wire::stun_servers::StunServers,
-        node_type: RelativeNodeType,
-        wire: netbeam::sync::wire::WireRevision,
         ipv6_head_start: std::time::Duration,
-    ) -> impl Future<Output = Result<Option<UdpSplittableTypes>, NetworkError>> + ContextRequirements
-    {
+    ) -> impl Future<Output = Option<UdpSplittableTypes>> + ContextRequirements {
         async move {
             let _ = (
-                stream,
+                endpoint,
                 ratchet,
                 security_level,
                 target_cid,
                 stun_servers,
-                node_type,
-                wire,
                 ipv6_head_start,
             );
-            Ok(None)
+            None
         }
     }
 

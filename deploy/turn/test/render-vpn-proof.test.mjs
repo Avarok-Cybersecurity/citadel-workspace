@@ -1,5 +1,6 @@
 /** The VPN proof's rendered files: its start-up files, its units, and that nothing of the relay's changes. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { VPN_PROOF } from "../limits.mjs";
 import { render } from "../render.mjs";
@@ -83,4 +84,37 @@ test("removal renders only the env, the same as the install's, and needs no work
     assert.deepEqual(Object.keys(files), ["vpn-proof.env"]);
     assert.equal(files["vpn-proof.env"], (id === "turn1" ? exitFiles : clientFiles)()["vpn-proof.env"]);
   }
+});
+
+test("the deregister is the agent's own command line plus --vpn-deregister, once, with no capability", () => {
+  for (const files of [exitFiles(), clientFiles()]) {
+    const agent = files["citadel-vpn-proof.service"];
+    const once = files["citadel-vpn-proof-deregister.service"];
+    const exec = (u) => u.match(/^ExecStart=(.*)$/m)[1];
+    assert.equal(exec(once), `${exec(agent)} --vpn-deregister`);
+    for (const line of ["Type=oneshot", `User=${VPN_PROOF.user}`, "LoadCredential=password:/etc/citadel-vpn-proof/password",
+      "StateDirectory=citadel-vpn-proof", "Environment=HOME=/var/lib/citadel-vpn-proof", "AmbientCapabilities=", "CapabilityBoundingSet=", "PrivateDevices=yes"]) {
+      assert.ok(once.split("\n").includes(line), line);
+    }
+    assert.match(once, /^TimeoutStartSec=\d+$/m, "a server that never answers cannot hold the teardown");
+    assert.doesNotMatch(once, /^(Restart=|WantedBy=)/m);
+    assert.match(files["vpn-proof.env"], /^DEREGISTER_UNIT=citadel-vpn-proof-deregister$/m);
+  }
+});
+
+test("an agent that ended is started again for as long as it is installed, and not in a hurry", () => {
+  for (const files of [exitFiles(), clientFiles()]) {
+    const u = files["citadel-vpn-proof.service"];
+    // systemd's default gives up after five starts in ten seconds; 0 turns that off.
+    assert.match(u, /^\[Unit\][^[]*^StartLimitIntervalSec=0$/m);
+    assert.doesNotMatch(u, /^StartLimitBurst=/m);
+    assert.match(u, /^\[Service\][^[]*^Restart=always$/m);
+    assert.ok(Number(/^RestartSec=(\d+)$/m.exec(u)[1]) >= 10, "a refused password is not tried again at once");
+  }
+});
+
+test("removal stops the unit itself, which also ends one waiting to start again", () => {
+  const install = readFileSync(new URL("../server/install-vpn-proof.sh", import.meta.url), "utf8");
+  const stop = install.indexOf('act systemctl stop "$UNIT"');
+  assert.ok(stop > 0 && install.slice(stop - 80, stop).includes('systemctl cat "$UNIT"'), "whenever the unit is installed, not only while it is active");
 });

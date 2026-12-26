@@ -28,6 +28,7 @@ pub async fn signed_in(ground: &Ground, names: &Names) -> Person {
         agent
             .with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_helper(socket)
+            .with_lists_from_uncertified_servers()
     };
     let store = ground.stores.1.path();
     let (addr, agent, _running) = stored_agent_reconnecting(store, SERVER_RECONNECT, configure)

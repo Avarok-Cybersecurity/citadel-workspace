@@ -9,7 +9,7 @@
 
 #[cfg(all(test, feature = "vpn"))]
 mod tests {
-    use crate::common::unattended::{agent, cid_of, password, register, WAIT};
+    use crate::common::unattended::{agent_of, cid_of, password, register, verification_of, WAIT};
     use crate::common::{server_info_skip_cert_verification, setup_log, TestService};
     use bytes::BytesMut;
     use citadel_internal_service::vpn_startup::{
@@ -77,15 +77,20 @@ mod tests {
     }
 
     /// The client on `stores.0` naming the exit on `stores.1` and nothing else, as the proof's
-    /// files do: both reach each other through `server`, and a frame crosses each way.
+    /// files do: both reach each other through `server`, and a frame crosses each way. Each agent
+    /// started is pushed to `running`, for the caller to stop however this ends.
     async fn reach_and_carry(
         server: &str,
         (client_name, exit_name): (&str, &str),
         stores: &(PathBuf, PathBuf),
-    ) -> Result<[JoinHandle<()>; 2], Box<dyn Error>> {
+        running: &mut Vec<JoinHandle<()>>,
+    ) -> Result<(), Box<dyn Error>> {
+        let checks = verification_of(server);
         let accept = vec![client_name.to_string()];
         let exit_file = startup(exit_name, server, accept, Role::RelayOnly);
-        let (_, exit, exit_running) = agent(&stores.1, |s| s.with_vpn_startup(exit_file)).await?;
+        let (_, exit, exits) =
+            agent_of(&stores.1, checks, |s| s.with_vpn_startup(exit_file)).await?;
+        running.push(exits);
         let client_role = Role::Client(ClientRole {
             exit: exit_name.into(),
             choices: ClientChoices {
@@ -100,8 +105,9 @@ mod tests {
             helper_socket: stores.0.join("no-helper.sock"),
         });
         let client_file = startup(client_name, server, vec![], client_role);
-        let (_, client, client_running) =
-            agent(&stores.0, |s| s.with_vpn_startup(client_file)).await?;
+        let (_, client, clients) =
+            agent_of(&stores.0, checks, |s| s.with_vpn_startup(client_file)).await?;
+        running.push(clients);
 
         let (mut exit_in, mut exit_out) =
             tokio::time::timeout(WAIT, pair_of(&exit, exit_name)).await?;
@@ -125,7 +131,7 @@ mod tests {
             .await??;
             assert_eq!(&arrived.0[..], frame.as_bytes());
         }
-        Ok([client_running, exit_running])
+        Ok(())
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -137,20 +143,22 @@ mod tests {
         let stores = tempfile_dirs();
         register(&stores.0, server_addr, CLIENT).await?;
         register(&stores.1, server_addr, EXIT).await?;
-        let _running = reach_and_carry(&server_addr.to_string(), (CLIENT, EXIT), &stores).await?;
-        Ok(())
+        let server = server_addr.to_string();
+        reach_and_carry(&server, (CLIENT, EXIT), &stores, &mut Vec::new()).await
     }
 
     /// The whole of the proof's life against a server this build did not make (an older one, or a
     /// hosted workspace under `wrangler dev`): neither account exists, each is registered once,
     /// the pair carries, each signs in again with the account it holds, and both are deregistered.
     ///
+    /// A `wss://` server's certificate must verify, and nothing here turns that off.
+    ///
     /// ```text
     /// CITADEL_VPN_PROOF_SERVER=ws://localhost:8827/acme cargo test --features vpn \
     ///   --test integration a_server_of_another_build -- --ignored --nocapture
     /// ```
     #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "needs a Citadel server at CITADEL_VPN_PROOF_SERVER (host:port, or a ws:// URL)"]
+    #[ignore = "needs a Citadel server at CITADEL_VPN_PROOF_SERVER (host:port, or a ws:// or wss:// URL)"]
     async fn a_server_of_another_build_registers_carries_and_deregisters_both(
     ) -> Result<(), Box<dyn Error>> {
         setup_log();
@@ -159,21 +167,35 @@ mod tests {
         let run = &Uuid::new_v4().to_string()[..8];
         let (client, exit) = (format!("vpnproof-c-{run}"), format!("vpnproof-e-{run}"));
         let stores = tempfile_dirs();
+        let mut carried = Ok(());
         for round in ["registered", "held"] {
-            let running = reach_and_carry(&server, (&client, &exit), &stores).await?;
-            println!("CARRIED each way, both accounts {round}");
+            let mut running = Vec::new();
+            carried = reach_and_carry(&server, (&client, &exit), &stores, &mut running).await;
             for agent in running {
                 agent.abort();
                 let _aborted = agent.await;
             }
+            match &carried {
+                Ok(()) => println!("CARRIED each way, both accounts {round}"),
+                Err(why) => {
+                    println!("NOT CARRIED, both accounts {round}: {why}");
+                    break;
+                }
+            }
         }
+        // Whatever happened, neither account is left on the server.
         for (store, name) in [(&stores.0, &client), (&stores.1, &exit)] {
-            assert_eq!(deregisters(store, &server, name).await?, Ok(()), "{name}");
+            println!(
+                "DEREGISTERED {name}: {:?}",
+                deregisters(store, &server, name).await?
+            );
             let again = deregisters(store, &server, name).await?;
-            assert!(again.is_err_and(|why| why.contains("holds no account")));
-            println!("DEREGISTERED {name}");
+            assert!(
+                again.is_err_and(|why| why.contains("holds no account")),
+                "{name}"
+            );
         }
-        Ok(())
+        carried
     }
 
     /// How the one-shot deregistration of `username` ended.
@@ -190,7 +212,8 @@ mod tests {
             }),
             ..startup(username, server, vec![], Role::RelayOnly)
         };
-        let (_, _service, running) = agent(store, |s| s.with_vpn_startup(file)).await?;
+        let checks = verification_of(server);
+        let (_, _service, running) = agent_of(store, checks, |s| s.with_vpn_startup(file)).await?;
         let ended = tokio::time::timeout(WAIT, ended.recv()).await?;
         running.abort();
         let _aborted = running.await;

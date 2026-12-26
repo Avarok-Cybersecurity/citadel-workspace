@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { VPN_PROOF } from "./limits.mjs";
 import { readInventory } from "./render.mjs";
-import { ETC, helperUnit, PASSWORD_CREDENTIAL, unit } from "./render-vpn-proof-units.mjs";
+import { deregisterUnit, ETC, helperUnit, PASSWORD_CREDENTIAL, unit } from "./render-vpn-proof-units.mjs";
 import { proofServers, readVpnProof, readWorkspaceServer } from "./vpn-proof-inventory.mjs";
 import { sendThrough } from "./vpn-proof-targets.mjs";
 import { AGENT_TABLE, proofTable, turnRules, V6_GUARD_TABLE, v6ForwardOnlyTunnel } from "./vpn-proof-nft.mjs";
@@ -56,7 +56,7 @@ ${peers}
 exit = ${JSON.stringify(entry.exitUsername)}
 send_through = ${list(routes)}
 local_network = false
-on_agent_gone = "restore"
+on_agent_gone = "hold"
 profile = ${JSON.stringify(VPN_PROOF.profile)}
 path = ${JSON.stringify(VPN_PROOF.clientPath)}
 helper_socket = ${JSON.stringify(VPN_PROOF.helper.socket)}
@@ -91,6 +91,8 @@ ROLE=${entry.role}
 DEVICE=${VPN_PROOF.device}
 UPLINK=${entry.uplink}
 UNIT=${VPN_PROOF.unit}
+DEREGISTER_UNIT=${VPN_PROOF.deregisterUnit}
+ACCOUNT=${entry.username}
 USER_NAME=${VPN_PROOF.user}
 BINARY=${VPN_PROOF.binary}
 ETC=${ETC}
@@ -100,6 +102,7 @@ AGENT_TABLE=${AGENT_TABLE}
 V6_GUARD_TABLE=${V6_GUARD_TABLE}
 COMMENT=${VPN_PROOF.comment}
 DROP_MINUTES=${VPN_PROOF.dropMinutes}
+EXIT_UP_SECONDS=${VPN_PROOF.exitUpSeconds}
 PROC_SYS=/proc/sys
 RESOLV_CONF=/etc/resolv.conf
 LIB=${VPN_PROOF.lib}
@@ -132,6 +135,7 @@ export function renderVpnProof(inventory, id, { workspaceServer, targets, audien
   return {
     "vpn-proof.toml": startupToml(entry, workspaceServer, routes, audience),
     [`${VPN_PROOF.unit}.service`]: unit(entry),
+    [`${VPN_PROOF.deregisterUnit}.service`]: deregisterUnit(entry),
     ...(client ? { [`${VPN_PROOF.helper.unit}.service`]: helperUnit(entry), "vpn-proof-targets.txt": lines(routes.map((r) => r.split("/")[0])), "vpn-proof-keep.txt": lines(valid.servers.flatMap((s) => [s.ipv4, s.ipv6])) } : {}),
     "vpn-proof.env": installEnv(entry),
     "vpn-proof.nft": proofTable(entry, valid.servers),

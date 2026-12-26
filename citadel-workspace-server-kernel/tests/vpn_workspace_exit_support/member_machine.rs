@@ -87,9 +87,9 @@ impl Watch {
                 if let Some(state) = member.vpn_tunnel_state_of(cid) {
                     let mut states = w.states.lock().unwrap();
                     if states.last() != Some(&state) {
-                        states.push(state.clone());
+                        states.push(state);
                     }
-                    let running = states.iter().any(|s| *s == VpnState::Connected);
+                    let running = states.contains(&VpnState::Connected);
                     if running && machine.recorded().rules.is_none() {
                         w.unblocked.fetch_add(1, Ordering::Relaxed);
                     }

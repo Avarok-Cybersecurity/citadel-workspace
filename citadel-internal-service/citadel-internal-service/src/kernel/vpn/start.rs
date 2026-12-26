@@ -2,7 +2,7 @@
 //! each change it goes through.
 
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::vpn::{VpnSettings, VpnStopReason};
+use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings, VpnStopReason};
 use citadel_sdk::prelude::Ratchet;
 
 use crate::kernel::CitadelWorkspaceService;
@@ -31,7 +31,7 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     let Some(socket) = helper_socket(this) else {
         return;
     };
-    let carriers = resolve(address).await;
+    let carriers = super::carriers::of(address).await;
     let (taps, route, key, turn, tell) = {
         let sessions = this.server_connection_map.read();
         let Some(conn) = sessions.get(&cid) else {
@@ -59,7 +59,12 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
             return;
         }
     };
-    let helper = HelperSocket::new(socket, HELPER_CALL_DEADLINE, performance(settings.profile));
+    let helper = HelperSocket::new(
+        socket,
+        HELPER_CALL_DEADLINE,
+        performance(settings.profile),
+        own_connections(this),
+    );
     let unattended = this.vpn_startup.as_deref();
     let by = turned_on_by(unattended.map(|unattended| &unattended.startup.role));
     let protection = unattended.map_or_else(Default::default, |u| u.protection.clone());
@@ -69,12 +74,13 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
         TurnedOnBy::StartUpFile if protection.is_lost() => core.after_an_outage(),
         _ => core,
     };
+    let listed_only = listed_only(&settings);
     // The account's supervisor dials the peers it wants; the tunnel's server is one of them.
     this.supervise(cid);
     let ends = toward(
         TunnelTaps(taps),
-        vet(this.server_connection_map.clone(), cid),
-        super::meet::reach(this.clone(), cid),
+        vet(this.server_connection_map.clone(), cid, listed_only),
+        super::meet::reach(this.clone(), cid, listed_only),
     );
     let (asks, status) = super::tunnel::shell::start(
         core,
@@ -100,6 +106,18 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     super::drive::install(this, cid, TunnelHandle::new(settings, asks, status));
 }
 
+/// The agent's own connections, as its tunnels keep them outside.
+#[cfg(unix)]
+fn own_connections<T, R: Ratchet>(
+    _this: &CitadelWorkspaceService<T, R>,
+) -> Box<dyn super::own_connections::OwnConnections> {
+    #[cfg(feature = "test-seams")]
+    if let Some(own) = _this.seams.own_connections() {
+        return own;
+    }
+    Box::new(super::own_connections::ThisProcess)
+}
+
 /// What turns this agent's tunnels on: its start-up file, when that makes it a client.
 #[cfg(unix)]
 pub(crate) fn turned_on_by(role: Option<&super::startup::Role>) -> super::tunnel::core::TurnedOnBy {
@@ -107,6 +125,15 @@ pub(crate) fn turned_on_by(role: Option<&super::startup::Role>) -> super::tunnel
     match role {
         Some(Role::Client(_)) => TurnedOnBy::StartUpFile,
         Some(Role::Exit(_) | Role::RelayOnly) | None => TurnedOnBy::Person,
+    }
+}
+
+/// Whether the account chose among its workspace's servers, which only the signed list names.
+#[cfg(unix)]
+fn listed_only(settings: &VpnSettings) -> bool {
+    match settings.server {
+        VpnServerChoice::Automatic | VpnServerChoice::WorkspaceServer { .. } => true,
+        VpnServerChoice::Person { .. } => false,
     }
 }
 
@@ -118,6 +145,7 @@ fn vet<R: Ratchet>(
         parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
     >,
     cid: u64,
+    listed_only: bool,
 ) -> Box<dyn Fn(u64) -> Result<(), super::tunnel::ports::NotTaken> + Send> {
     use super::tunnel::ports::NotTaken;
     Box::new(move |server| {
@@ -125,6 +153,7 @@ fn vet<R: Ratchet>(
         let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
         super::usable::vet(
             conn.vpn_list.as_ref(),
+            listed_only,
             server,
             conn.hellos.heard_from(server),
         )
@@ -159,18 +188,6 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     _settings: VpnSettings,
     _address: &str,
 ) {
-}
-
-/// The addresses `address` resolves to now: the agent's server, reachable outside the tunnel.
-#[cfg(unix)]
-async fn resolve(address: &str) -> Vec<std::net::IpAddr> {
-    match tokio::net::lookup_host(address).await {
-        Ok(found) => super::tunnel::agent_ports::carriers_of(found.map(|addr| addr.ip())),
-        Err(why) => {
-            log::warn!(target: "citadel", "[VPN] {address} did not resolve: {why}");
-            Vec::new()
-        }
-    }
 }
 
 /// Sends each change of the tunnel to every window of session `cid`, until the tunnel ends.

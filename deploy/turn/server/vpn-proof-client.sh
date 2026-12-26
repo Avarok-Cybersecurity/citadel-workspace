@@ -31,16 +31,24 @@ client_precheck() {
 # The device the helper opened carries every target; the uplink still carries every relay address
 # and every SSH peer. `ip route get` asks the kernel the question a packet would.
 dev_for() { ip route get "$1" 2>/dev/null | sed -n '1s/.* dev \([^ ]*\).*/\1/p'; }
+# The host's own traffic (the relays, its resolvers, its SSH peers) leaves by the uplink: true
+# before the tunnel opens, and it must stay true after.
+client_keep_ok() {
+  local a dev
+  while read -r a; do
+    dev="$(dev_for "$a")"
+    case "$dev" in "" | "$UPLINK" | lo) ;; *) echo "$a leaves by '$dev', not $UPLINK"; return 1 ;; esac
+  done < <(cat "$KEEP"; host_own_addresses)
+  echo "the relay addresses, resolvers and SSH peers stay on $UPLINK"
+}
+
 client_scope_ok() {
   local a dev
   while read -r a; do
     dev="$(dev_for "$a")"
     if [ -z "$dev" ] || [ "$dev" = "$UPLINK" ]; then echo "target $a is not routed into the tunnel (dev '$dev')"; return 1; fi
   done < "$TARGETS"
-  while read -r a; do
-    dev="$(dev_for "$a")"
-    case "$dev" in "" | "$UPLINK" | lo) ;; *) echo "$a leaves by '$dev', not $UPLINK"; return 1 ;; esac
-  done < <(cat "$KEEP"; host_own_addresses)
+  client_keep_ok >/dev/null || { client_keep_ok; return 1; }
   echo "the tunnel carries the targets only; the relay addresses, resolvers and SSH peers stay on $UPLINK"
 }
 
@@ -63,14 +71,15 @@ client_install_binary() {
 }
 
 # The helper admits the proof's user running the proof's agent, by the path /proc/<pid>/exe shows:
-# the installed file, not the symlink (citadel-vpn-helper core/callers.rs).
+# the installed file, not the symlink, and in the group its unit gives it, which is that user's own
+# and nobody else's (citadel-vpn-helper core/callers.rs).
 client_install_files() {
   if put "$HELPER_UNIT.service" "/etc/systemd/system/$HELPER_UNIT.service" 644 root; then RESTART=yes; fi
   for file in vpn-proof-client.sh "$TARGETS" "$KEEP"; do put "$file" "$LIB/$file" 644 root || true; done
   put vpn-proof-udp.py "$LIB/vpn-proof-udp.py" 755 root || true
   if getent passwd "$USER_NAME" >/dev/null 2>&1; then
-    printf '# Written by install-vpn-proof.sh\nlinux_user=%s\nlinux_agent_path=%s\n' \
-      "$(id -u "$USER_NAME")" "$HOME_OF/citadel-vpn-proof-agent" > callers
+    printf '# Written by install-vpn-proof.sh\nlinux_user=%s\nlinux_agent_path=%s\nlinux_agent_group=%s\n' \
+      "$(id -u "$USER_NAME")" "$HOME_OF/citadel-vpn-proof-agent" "$USER_NAME" > callers
     if put callers "$HELPER_CALLERS" 644 root; then RESTART=yes; fi
   else
     echo "would write $HELPER_CALLERS for $USER_NAME running $HOME_OF/citadel-vpn-proof-agent"
@@ -81,21 +90,30 @@ client_start() {
   if [ "$RESTART" = yes ]; then act systemctl restart "$HELPER_UNIT"; else act systemctl start "$HELPER_UNIT"; fi
 }
 
-# After the agent is up: the scope, within 30 seconds, or the proof comes out again.
+# After the agent is up: the host's own traffic is where it was, or the proof comes out again.
+# The tunnel opens once both agents have signed in and connected, which vpn-proof-run.sh waits for.
 client_verify() {
-  [ "$DRY" = yes ] && { echo "would check that the tunnel carries the targets only"; return 0; }
-  for _ in $(seq 30); do
-    if client_scope_ok >/dev/null; then client_scope_ok; return 0; fi
-    sleep 1
-  done
-  client_scope_ok || true
+  [ "$DRY" = yes ] && { echo "would check that the host's own traffic stays on $UPLINK"; return 0; }
+  client_keep_ok && return 0
   revert_network
-  fail "the client's routes are not the targets only: the proof was taken out again"
+  fail "the host's own traffic left by another device: the proof was taken out again"
 }
 
 client_revert() {
-  if systemctl cat "$HELPER_UNIT" >/dev/null 2>&1; then act systemctl stop "$HELPER_UNIT"; fi
-  drop_table "$HELPER_TABLE"
+  if systemctl cat "$HELPER_UNIT" >/dev/null 2>&1; then act systemctl stop "$HELPER_UNIT" || return 1; fi
+  drop_table "$HELPER_TABLE" || return 1
+  [ "$DRY" = yes ] || client_gone_ok
+}
+
+# Both gone, the helper's device is closed and every target is the uplink's again. Its journal may
+# still say it holds: nothing on the host is left for it to undo, and the removal deletes it.
+client_gone_ok() {
+  local a dev
+  while read -r a; do
+    dev="$(dev_for "$a")"
+    case "$dev" in "" | "$UPLINK") ;; *) echo "$a still leaves by '$dev' with the agent and its helper stopped" >&2; return 1 ;; esac
+  done < "$TARGETS"
+  echo "every target leaves by $UPLINK again"
 }
 
 client_paths() { printf '%s\n' "/etc/systemd/system/$HELPER_UNIT.service" "$HELPER_BINARY" "$HELPER_JOURNAL"; }

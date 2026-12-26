@@ -5,7 +5,7 @@
 use super::reads::{holds_use_vpn, uses_vpn};
 use super::{protocol, HelloLane};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
-use crate::kernel::workspace_vpn::advertise::member_hello;
+use crate::kernel::workspace_vpn::advertise::{member_hello, SentList};
 use citadel_logging::{debug, warn};
 use citadel_sdk::citadel_negotiation::Hello;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -47,6 +47,11 @@ pub(super) async fn hello_to<R: Ratchet + Send + Sync + 'static>(
     };
     let own = kernel.vpn_exit().offer();
     let uses = uses_vpn(kernel, user_id).await;
+    let identity = kernel.server_identity().as_ref();
+    let list = list.zip(identity).map(|(signed, identity)| SentList {
+        signed,
+        key: identity.key().public_key(),
+    });
     member_hello(protocol(), list, own.as_ref(), uses, verdicts)
 }
 

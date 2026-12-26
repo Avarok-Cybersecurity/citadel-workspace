@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { CONNECTION_STATES, resolveConnectionState, type ConnectionStateEntry, type ProblemSignals } from '../connection-states';
 import { agentPill, loopbackAskable } from '../agent-pill';
+import { kexOfTrace } from '../browser-kex';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { agentOutdated, type OutdatedInputs } from '../outdated';
 
@@ -25,6 +26,12 @@ describe('the dialog state', () => {
     expect(kindOf({ browserKex: 'classical', recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('browser-too-old');
     expect(kindOf({ browserKex: 'classical', transport: 'worker' })).toBe('in-page-stopped');
     expect(kindOf({ browserKex: 'post-quantum' })).toBe('not-reachable');
+  });
+
+  it("Chrome's refused WebTransport never asks to update the browser: only the site connection's key exchange can", () => {
+    // Chrome agrees ML-KEM with the site over TLS; its WebTransport refusal is by design and feeds no signal here.
+    expect(kexOfTrace('fl=1\nkex=X25519MLKEM768\n')).toBe('post-quantum');
+    for (const transport of ['worker', 'loopback'] as const) expect(kindOf({ transport, browserKex: 'post-quantum' })).not.toBe('browser-too-old');
   });
 
   it('for a browser without post-quantum key exchange: update it, and the in-page agent behind Other options', () => {

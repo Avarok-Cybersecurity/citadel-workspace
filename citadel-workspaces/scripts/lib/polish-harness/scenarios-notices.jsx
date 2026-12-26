@@ -11,6 +11,7 @@ import { askRecord } from '@/lib/notification-ask/answer-store';
 import { NOT_ASKED } from '@/lib/notification-ask/ask-record';
 import { heldForTheOs } from '@/lib/notification-service/os-permission';
 import { addPendingInvite } from '@/lib/group-conversations/group-invites';
+import { INVITE_NOT_CONFIRMED } from '@/lib/group-conversations/respond-to-invite';
 import { setInviteAnswer } from '@/lib/group-conversations/invite-answers';
 import { bindInviteNotices } from '@/lib/group-conversations/invite-notice';
 import { InApp, DmWithAda } from './scenarios-mobile-app.jsx';
@@ -81,7 +82,7 @@ export const NOTICE_SCENARIOS = {
   'notices-invite': () => <Workspace prepare={invitations([DESIGN])} />,
   'notices-invite-unnamed': () => <Workspace prepare={invitations([invite(1, '', 'ada', undefined)])} />,
   'notices-invite-joining': () => <Workspace prepare={invitations([DESIGN], () => setInviteAnswer('11:1', { state: 'answering', answer: 'join' }))} />,
-  'notices-invite-failed': () => <Workspace prepare={invitations([DESIGN], () => setInviteAnswer('11:1', { state: 'failed', answer: 'join', message: 'You have not joined: the server did not confirm it. The person who owns the group may be offline.' }))} />,
+  'notices-invite-failed': () => <Workspace prepare={invitations([DESIGN], () => setInviteAnswer('11:1', { state: 'failed', answer: 'join', message: INVITE_NOT_CONFIRMED.join }))} />,
   'notices-invites': () => <Workspace prepare={invitations([DESIGN, invite(3, 'Launch', 'grace', CREW.slice(1, 4)), invite(4, '', 'katherine', undefined), invite(5, 'On call', 'dorothy', CREW.slice(3)), LONG])} />,
   'notices-both': () => <Workspace prepare={() => { invitations([DESIGN])(); ask('default')(); }} />,
 };

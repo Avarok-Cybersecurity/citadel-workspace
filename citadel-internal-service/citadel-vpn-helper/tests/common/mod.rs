@@ -4,8 +4,16 @@
 //! on a developer's machine: every test that uses it is #[ignore].
 #![allow(dead_code)]
 
+#[cfg(target_os = "linux")]
+pub mod agent;
 pub mod child;
 pub mod killing;
+pub mod lan;
+#[cfg(target_os = "linux")]
+pub mod lan_child;
+#[cfg(target_os = "linux")]
+pub mod service;
+pub mod split;
 
 /// A helper process this test started, ended however the test ends (a failed assertion included),
 /// so no helper outlives its test.
@@ -29,6 +37,9 @@ pub const NET: &str = "cvh-n";
 pub const ETC: &str = "/tmp/cvh-etc";
 pub const JOURNAL: &str = "/tmp/cvh-journal";
 pub const CARRIER: &str = "10.200.0.53";
+/// The group the agent's own sockets are made in: the installed agent's (agent.rs), and a number
+/// alone where no agent is installed.
+pub const AGENT_GROUP: u32 = 47_110;
 
 pub fn sh(cmd: &str) -> String {
     let out = Command::new("sh")
@@ -46,9 +57,10 @@ pub fn sh(cmd: &str) -> String {
 
 /// Two namespaces joined by a veth pair: the client's `vc` (10.200.0.2, fd20::2) and the
 /// network's `vn` (10.200.0.1, fd20::1), which counts every packet from the client that is not
-/// to its carrier, and, separately, those that are. `vn` also answers for every address the
-/// canaries are sent to: they are on the client's link, and a send whose neighbour never answers
-/// is never transmitted, so without an answer the watch could see neither a leak nor the carrier.
+/// sent as its agent's to its carrier, and, separately, those that are. `vn` also answers for
+/// every address the canaries are sent to: they are on the client's link, and a send whose
+/// neighbour never answers is never transmitted, so without an answer the watch could see neither
+/// a leak nor the carrier.
 /// `vc` does no duplicate-address detection, so its link-local address is not `tentative` in the
 /// first snapshot and settled in the next, and keeps its IPv6 addresses when the link is cut, as
 /// its IPv4 ones are kept: a link that returns is the link that left (by default Linux flushes
@@ -72,8 +84,8 @@ pub fn setup() {
     default_routes();
     let watch = format!(
         "table inet watch {{ chain c {{ type filter hook prerouting priority -300; policy accept;\n\
-         iifname \"vn\" ip daddr {CARRIER} counter name carrier\n\
-         iifname \"vn\" ip saddr 10.200.0.2 ip daddr != {CARRIER} counter name leak\n\
+         iifname \"vn\" ip daddr {CARRIER} udp dport 443 counter name carrier accept\n\
+         iifname \"vn\" ip saddr 10.200.0.2 counter name leak\n\
          iifname \"vn\" ip6 saddr fd20::2 counter name leak\n }}\n counter carrier {{ }}\n counter leak {{ }}\n}}"
     );
     sh(&format!("{n} nft -f - <<'EOF'\n{watch}\nEOF"));
@@ -109,11 +121,13 @@ fn counter(name: &str) -> u64 {
 /// and returns (leaked, reached the carrier). Sends that the rules refuse fail quietly.
 pub fn canary() -> (u64, u64) {
     let (leak0, carrier0) = (counter("leak"), counter("carrier"));
-    // The last two are sent bound to the physical link, as the agent's sockets are (06 §6.4) and
-    // as a browser's WebRTC may: only the carrier may leave that way.
-    let py = r#"import socket
-def send(fam, host, port, bind=None):
+    // The last three are sent bound to the physical link, as the agent's sockets are (06 §6.4) and
+    // as a browser's WebRTC may: only what is made in the agent's group may leave that way,
+    // whatever address it is for.
+    let py = r#"import os, socket
+def send(fam, host, port, bind=None, group=0):
     try:
+        os.setegid(group)
         s = socket.socket(fam, socket.SOCK_DGRAM)
         if bind:
             s.setsockopt(socket.SOL_SOCKET, 25, bind)  # SO_BINDTODEVICE
@@ -124,10 +138,12 @@ send(socket.AF_INET, "10.200.0.99", 9999)
 send(socket.AF_INET, "10.200.0.1", 53)
 send(socket.AF_INET6, "fd20::99", 9999)
 send(socket.AF_INET, "10.200.0.98", 3478, b"vc")
-send(socket.AF_INET, "10.200.0.53", 443, b"vc")
-"#;
+send(socket.AF_INET, "10.200.0.53", 3478, b"vc")
+send(socket.AF_INET, "10.200.0.53", 443, b"vc", GROUP)
+"#
+    .replace("GROUP", &AGENT_GROUP.to_string());
     let _ = Command::new("ip")
-        .args(["netns", "exec", CLIENT, "python3", "-c", py])
+        .args(["netns", "exec", CLIENT, "python3", "-c", &py])
         .status();
     let _ = Command::new("ip")
         .args(["netns", "exec", CLIENT, "ping", "-c1", "-W1", "10.200.0.99"])

@@ -23,6 +23,8 @@ import { conversationHref } from '@/components/layout/sidebar/active-conversatio
 import { useLinkTargetOpener } from './use-link-target';
 import { useAppNoticeOpener } from './use-app-notice-opener';
 import { BellOsPrompt } from './BellOsPrompt';
+import { isPeerChatViewed } from '@/components/call/call-stage-presence';
+import { installKeyChangedNotices } from '@/lib/peer-identity/key-changed-notice';
 import { useLocation, type Location } from 'react-router-dom';
 import { useGuardedNavigate, type GuardedNavigate } from '@/hooks/use-guarded-navigate';
 
@@ -59,6 +61,7 @@ const NotificationCenter: () => JSX.Element = (): JSX.Element => {
   }, [navigate, location.pathname, location.search]);
   useLinkTargetOpener(openPanel);
   useAppNoticeOpener(closePanel);
+  useEffect((): void => installKeyChangedNotices(isPeerChatViewed), []);
 
   const notificationService: NotificationService = NotificationService.getInstance();
   const sessionCid: string | null = useSessionCid();

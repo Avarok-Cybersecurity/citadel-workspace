@@ -55,6 +55,7 @@ fn hello(server: bool, offer: Option<ServerOffer>) -> Hello {
         advertised: None,
         asks: None,
         verdicts: None,
+        server_key: None,
     };
     Hello::new(1, Vec::new())
         .with_vpn_roles(roles)
@@ -62,7 +63,7 @@ fn hello(server: bool, offer: Option<ServerOffer>) -> Hello {
 }
 
 fn vetted(proved: Option<[u8; 32]>, hello: Option<&Hello>) -> Result<(), NotTaken> {
-    vet(Some(&list()), NODE, Heard { proved, hello })
+    vet(Some(&list()), true, NODE, Heard { proved, hello })
 }
 
 #[test]
@@ -98,8 +99,31 @@ fn before_the_node_has_spoken_the_check_waits() {
 }
 
 #[test]
-fn a_server_the_list_does_not_name_is_not_this_checks_to_refuse() {
+fn a_person_the_list_does_not_name_is_not_this_checks_to_refuse() {
     let heard = Heard::default();
-    assert_eq!(vet(Some(&list()), NODE + 1, heard), Ok(()));
-    assert_eq!(vet(None, NODE, heard), Ok(()));
+    assert_eq!(vet(Some(&list()), false, NODE + 1, heard), Ok(()));
+    assert_eq!(vet(None, false, NODE, heard), Ok(()));
+}
+
+/// A workspace's server is used only while the session holds a list naming it: with the list
+/// refused or not here yet, the attempt waits and the block stays.
+#[test]
+fn a_workspaces_server_is_waited_for_until_the_list_names_it() {
+    let heard = Heard::default();
+    assert_eq!(
+        vet(Some(&list()), true, NODE + 1, heard),
+        Err(NotTaken::NotYet)
+    );
+    assert_eq!(vet(None, true, NODE, heard), Err(NotTaken::NotYet));
+}
+
+/// Control: reach any server asked for, and an account registers itself with one the workspace
+/// never named.
+#[test]
+fn only_a_listed_server_is_reached_for_a_choice_among_the_workspaces() {
+    let named = list();
+    assert!(may_reach(Some(&named), true, NODE));
+    assert!(!may_reach(Some(&named), true, NODE + 1));
+    assert!(!may_reach(None, true, NODE), "no list yet");
+    assert!(may_reach(None, false, NODE), "a person's own computer");
 }

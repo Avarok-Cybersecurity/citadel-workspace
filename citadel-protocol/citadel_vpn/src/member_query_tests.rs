@@ -27,12 +27,13 @@ fn more_than_the_cap_is_refused_whole() {
 }
 
 #[test]
-fn a_body_with_asks_and_verdicts_round_trips() {
+fn a_body_with_every_field_added_since_round_trips() {
     let body = VpnHelloBody {
         offer: Some(sample_offer()),
         advertised: None,
         asks: Some(vec![5, 6]),
         verdicts: Some(Verdicts::Each(BTreeMap::from([(5, true)]))),
+        server_key: Some(vec![7; 1952]),
     };
     assert_eq!(VpnHelloBody::decode(&body.encode()), Ok(body));
 }
@@ -53,7 +54,10 @@ fn a_body_from_before_the_query_reads_as_asking_nothing() {
     let bytes = bincode::serialize(&earlier).unwrap();
     let body = VpnHelloBody::decode(&bytes).unwrap();
     assert_eq!(body.offer, Some(sample_offer()));
-    assert_eq!((body.asks, body.verdicts), (None, None));
+    assert_eq!(
+        (body.asks, body.verdicts, body.server_key),
+        (None, None, None)
+    );
 }
 
 #[test]
@@ -63,6 +67,7 @@ fn an_earlier_build_reads_a_body_with_the_query_and_ignores_it() {
         advertised: None,
         asks: Some(vec![5]),
         verdicts: None,
+        server_key: None,
     };
     #[derive(Deserialize)]
     struct EarlierRead {

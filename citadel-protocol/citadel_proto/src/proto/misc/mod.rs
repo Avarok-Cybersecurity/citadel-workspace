@@ -75,6 +75,7 @@ pub(crate) fn io_error_from_anyhow(
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod accept_loop;
+pub(crate) mod c2s_punch;
 pub(crate) mod c2s_rearm;
 pub mod datagram_carriage;
 pub(crate) mod early_accept;

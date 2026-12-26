@@ -33,7 +33,10 @@ function PathChip({ path, onOpenPath }: { path: ChatPathLabel; onOpenPath?: () =
   const words: JSX.Element = (
     <>
       {path.kind === 'relayed' ? <Radio className="h-3 w-3" aria-hidden="true" /> : <Route className="h-3 w-3" aria-hidden="true" />}
-      {path.kind === 'relayed' ? 'Relayed' : 'Direct'}
+      {/* The chip cannot shrink below its word, so on a column too narrow for the state, the clock and
+          the word (CallHeaderStrip's size container) the word stands aside and the icon stays: the
+          path dialog is still one tap away, and the chip no longer lies under the call's controls. */}
+      <span className="[@container(max-width:219px)]:sr-only">{path.kind === 'relayed' ? 'Relayed' : 'Direct'}</span>
     </>
   );
   const className: string = cn(CHIP, path.kind === 'relayed' && 'border-dashed');

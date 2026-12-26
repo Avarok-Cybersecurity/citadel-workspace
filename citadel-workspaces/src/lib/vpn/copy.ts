@@ -29,7 +29,7 @@ export const VPN_COPY = {
   protection: 'Protection',
   killSwitch: 'Block internet if the VPN drops',
   killSwitchWhy: 'If the connection to the server drops, nothing leaves this computer until it is back.',
-  killSwitchHold: (limit: string): string => `If Citadel itself stops, blocking ends after ${limit}.`,
+  killSwitchHold: (limit: string): string => `If Citadel stops or your workspace can't be reached, blocking ends after ${limit}.`,
   dns: 'DNS',
   dnsGranted: (resolvers: string): string => `The server's: ${resolvers}`,
   dnsNone: 'Shown once connected.',
@@ -67,9 +67,21 @@ export const BLOCKED_COPY = {
   retryHelper: 'Try again',
   notOffered: (workspace: string): string => `${workspace} does not offer a VPN server.`,
   notOfferedAdmin: 'Add one in Network settings.',
+  asking: (workspace: string): string => `Checking whether ${workspace} offers VPN…`,
+  unanswered: (workspace: string): string => `${workspace} did not say whether it offers VPN.`,
+  askAgain: 'Try again',
   openNetwork: 'Open Network',
   terms: 'Accept the updated terms to use VPN.',
   onElsewhere: 'VPN is on through another account.',
+} as const;
+
+/** The workspace's server has no VPN: it is older than VPN, or was built without it (lib/vpn/server-vpn.ts). */
+export const NO_SERVER_VPN_COPY = {
+  plain: "This workspace's server doesn't allow VPN.",
+  member: "This workspace's server doesn't allow VPN. An admin may need to update it.",
+  updateIt: "This workspace's server doesn't allow VPN. Update the workspace server to use it.",
+  notBuilt: "VPN is not available on this workspace's server yet.",
+  hosted: "VPN isn't available on this workspace yet.",
 } as const;
 
 /** 10 §10.4: one pill, one sentence. */
@@ -222,7 +234,6 @@ export const ADVERTISE_COPY = {
     ? "Counts against your plan's relay allowance. Cloudflare's relay never carries VPN."
     : 'Uses the TURN servers you added.'),
   noOwnTurn: 'Add a TURN server of your own to send VPN through a relay.',
-  notBuilt: "VPN is not available on this workspace's server yet.",
   hosted: "This workspace's own server cannot carry VPN traffic. Add a server you run.",
   empty: 'No VPN servers have joined this workspace yet.',
   readFailed: 'The VPN servers could not be read.',

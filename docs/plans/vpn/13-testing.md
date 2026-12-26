@@ -12,10 +12,10 @@ Real logic, real inputs, no doubles. Property tests where a law exists.
 | `outbound` | every packet becomes one frame or the fewest equal fragments for any budget; nothing larger than the budget is ever produced; an excluded network never yields a frame |
 | `inbound` | any interleaving, duplication and loss of fragments yields each packet at most once and never a wrong one; bounds hold; a malformed frame is discarded, not a panic |
 | `opening` | lost, repeated and reordered asks and grants converge; a refusal carries its reason; an account gets the same address again within a day |
-| `admit` | a source that is not the sender's own address is dropped; every blocked range and port is blocked; the IPv6 address is exactly prefix plus account id |
+| `admit` | a source that is not the sender's own address is dropped; every blocked range and port is blocked; link-local and the metadata addresses are refused whatever the operator opened; the IPv6 address is exactly prefix plus account id |
 | `owner_of` | a response goes to the account that holds its destination address, or nowhere |
 | `count` | totals are exact; unlimited never drops; a finite limit drops only what is over |
-| `plan` | full tunnel, each split shape, local-network exception, every overlap case; the `Plan` for the same input is always the same; restoring a `Plan` undoes exactly its steps in reverse |
+| `plan` | all traffic, chosen networks, the bypass list and what wins over it ([22](22-bypass-list.md), section 22.5), every overlap case; the `Plan` for the same input is always the same; restoring a `Plan` undoes exactly its steps in reverse |
 | `ruleset` | golden files; the firewall's own checker parses every rendered file; no input string appears in the output unless it is a validated number or address |
 | `choose` | pin, last worked, measured, admin order; an unmeasured server is never ranked as measured |
 | the list check | wrong key, lower serial, expired, identity mismatch, digest mismatch: each refused for its own reason |
@@ -43,7 +43,9 @@ phone's descriptor, the Windows pipe) must pass it.
 | A route made again where VPN can cross | our relays unreachable when the route is made and reachable later: a connection that wants VPN moves onto one of ours without dropping and VPN resumes; one that wants none is left where it is; the tries back off, and stop when the want is withdrawn. A route whose volunteer does not relay VPN is made again on our relay where the switch allows, and otherwise through a volunteer who does; after a try on our relay fails, the next takes that volunteer. A connection on a relay the admin's switch keeps VPN from moves to the route through a volunteer who relays it, and stays where it is when there is none. With VPN wanted and carried, a better-measuring route that would refuse it is not taken, and is once nothing wants VPN. A pinned route is not moved, and the reason says so |
 | The unlimited limit value | old stored limits still load; the bucket is skipped, not set to a large number |
 | What an exit records | a packet the limit passed is counted once, with the limit's own length; a refused one and one over the limit are not; a day with traffic followed by a silent day still gets its lines; a clean stop writes the unfinished day; each day is written once; the line holds a day, an account and a total, and nothing else |
-| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream at once, on the server and on a member's exit whose link to the server is up; with the server unreachable, served accounts go on up to the limit and then end, and a new ask is refused with the reason that says so; a node that is not advertised is told so, learns nothing about any account, and serves nobody; the accounts an exit names are in its `Hello` to the server and in no `Hello` to a peer; a list over the cap is refused whole; a `Workspace` exit accepts a peer on the server's yes and no other; a `Named` offer lists nobody, and its digest is the same before and after a person is added |
+| Connection records | every row of [20](20-connection-records-in-use.md), section 20.5, with its controls |
+| Whom an exit serves | a holder is granted and a non-holder refused; a permission removed ends the stream at once, on the server and on a member's exit whose link to the server is up; a server that holds the link and leaves two namings unanswered ends the stream with the reason that says so, and a new ask is refused the same way; a node that is not advertised is told so, learns nothing about any account, and serves nobody; the accounts an exit names are in its `Hello` to the server and in no `Hello` to a peer; a list over the cap is refused whole; a `Workspace` exit accepts a peer on the server's yes and no other; a `Named` offer lists nobody, and its digest is the same before and after a person is added |
+| A tunnel after its workspace server is lost | the server killed and started again within the limit: the agent's reconnect restores the session, the tunnel through a member's exit is opened again with no action, and with the kill switch on nothing leaves outside it meanwhile. Left down: ten minutes after the block began the tunnel goes off, the rules are gone, the internet returns and the state says why; the same while the agent's reconnect is still going on. The first minute, while the link is healed, is not counted, and the tunnel carries through it. A session that really returns clears the deadline, and a second loss gets a full limit of its own. An agent that gives up on the session first leaves the block in place until the limit. A deadline that passed while the timer stood still is honoured when the session returns. With the kill switch off the tunnel is opened again however long the server was away. A block that began earlier for another reason gets its full ten minutes from the workspace's loss. Once the session is back and the exit is not, the deadline no longer ends the block, an attended tunnel stops after ten minutes with its reason, and one left blocked tries again by itself when its connection to the exit returns. An unattended client opens its tunnel again after the limit and its log says so at both moments, and it goes on trying for an exit it cannot reach; an attended one stays off ([21](21-without-the-workspace-server.md)) |
 | A listed server is checked before use | a node whose proven identity is not the entry's, whose own `Hello` does not say `server`, or whose offer differs from the entry's digest is refused, each for its own reason; a node that matches is used |
 | A role is per connection | an exit says `server`, with its offer, to its workspace server and to a peer that may use it, and `off` to every other peer; a peer whose own `Hello` says `server` with an offer is listed under people, and no other is |
 | `read` waits for room | with the link not draining, `read` takes no further packet from the device, and takes again when room returns; `exec` never waits on one client |
@@ -87,9 +89,13 @@ network when that option is on. **Anything else fails the test**, in each of the
 9. the exit stops answering;
 10. fail-over to another exit;
 11. a new `Plan` over a running tunnel, after a setting changed;
-12. the agent returns to a helper that is holding.
+12. the agent returns to a helper that is holding;
+13. the workspace server is lost and returns within the limit, with a tunnel through a member's
+    exit.
 
-Moments 10 to 12 run with the kill switch on: the rules must never be off between two tunnels.
+Moments 10 to 13 run with the kill switch on: the rules must never be off between two tunnels.
+The kill switch has a proof of its own over every ending of a tunnel
+([24](24-when-blocking-lifts.md), section 24.7).
 
 ## 13.5 Chaos
 
@@ -105,7 +111,10 @@ Moments 10 to 12 run with the kill switch on: the rules must never be off betwee
   nothing in the kernel, as after a restart: it holds nothing, and the journal clears. The same
   for a first start that failed under the kill switch and could not be undone: it is not held.
 - Greet a holding helper a hundred times, and once in another version: the end of the hold does
-  not move, and a stop from that other version lifts it.
+  not move, and a stop from that other version lifts it. Ask it for the block again: the end
+  does not move either. Report the session back: the clock ends. Restart it with the machine
+  set to restore: it blocks for the whole limit; restart it during a hold: the time left
+  stands.
 - Kill the agent mid-transfer with the kill switch on, then off.
 - Restart the exit; restart the workspace server; restart the relay.
 - Flip a relay's VPN relay setting ten times a second for a minute.
@@ -131,6 +140,9 @@ writes one naming its own build. No test path exists in the helper.
 - Unit tests of the section against a fake agent, the way Volunteer has one.
 - Every state of [10](10-ui-ux.md) section 10.4 rendered, with its sentence and its action.
 - Disabled reasons: each one, with the control really disabled.
+- The line under the kill switch takes its number from the view. The helper's hold and the limit
+  on blocking without the workspace both read the reconnect's give-up time: a test fails if
+  either is given a number of its own.
 - The path card: text equivalent present; no motion at Lite, Off and reduced motion; labels not
   clipped at 320 px, asserted by geometry, not by "is visible".
 - The settings harness's lists extended; mobile and accessibility gates green.
@@ -145,6 +157,7 @@ guards, and the removal is then verified reverted.
 | DNS leak | remove the DNS block rule |
 | IPv6 leak | stop capturing IPv6 |
 | Kill-switch leak | turn the hold into a restore |
+| Only three things lift a block | add a catch-all that lifts for an ending nobody placed |
 | No gap between two tunnels | restore before a new `Plan` instead of holding |
 | The hold's bound | restart its clock whenever a connection closes |
 | Off is never a block | install the hold form when an undo fails |
@@ -162,6 +175,12 @@ guards, and the removal is then verified reverted.
 | A route is made again on ours | stop the loop: VPN stays closed on that connection |
 | Selection does not undo the heal | let the selector take a held route that would refuse VPN |
 | A pin holds | let the heal loop ask while the path is pinned |
+| A tunnel comes back after its server | stop trying when the tries run out: it stays blocked for ever; and restore during the gap: a canary leaks |
+| Blocking without the workspace ends | let the block last as long as the reconnect: the canary is still blocked after the limit; keep the first deadline across a real return: the second absence is cut short; lift when the agent gives up on the session: the canary leaves before the limit; and trust the timer alone: after a sleep the tunnel opens past its deadline |
+| An unattended client comes back after the limit | leave it off, as an attended one is |
+| With the kill switch off, the tunnel comes back after any wait | give it up at the limit |
+| A block with another cause gets its full ten minutes | count from the tunnel's stop alone: a tunnel blocked for an hour goes off the moment the workspace is lost |
+| A blocked tunnel comes back with its exit | leave it blocked when the connection to the exit returns |
 | A burst waits for a volunteer's leg | report the sink ready always: frames are lost |
 | `read` waits for room | remove the wait: it keeps taking from the device |
 | The word and the advertised bit agree | take the `Hello` bit from a second reading of the record |
@@ -182,3 +201,28 @@ guards, and the removal is then verified reverted.
   never the shared Mac runner.
 - Every experiment has a fixed data size, a timeout that kills the process group, and an explicit
   clean-up.
+
+## 13.10 The bypass list
+
+Every row runs in the namespace job unless it says otherwise ([22](22-bypass-list.md),
+[23](23-bypass-list-in-use.md)).
+
+| What is tested | How |
+|---|---|
+| One matcher | generated lists and addresses: the rendered rules, the planned routes and the preview agree with the matcher, on the pure types, on the helper's fake machine and against a real kernel |
+| Forms and refusals | each form becomes the prefixes it should; each refusal of section 23.2 is given for its own reason and names its limit; a regular expression, a name and a port are refused. Pure |
+| *Local network* against the standard library | each prefix's first and last address and the address either side; generated addresses; `100.64.0.0/10`, `224.0.1.0/24`, `224.0.2.60` and a public address are outside it. Pure |
+| What wins | a granted address, a resolver and a chosen network inside *Local network* go through the VPN. An entry inside a chosen network, an entry containing one, and *Local network* overlapping one: the chosen network goes through the VPN in each. An entry over a granted range is marked and has no effect, and has it again with another server |
+| DNS comes first | a lookup on ports 53 and 853 to a bypassed address is refused; mDNS on the same network is delivered |
+| A private range that is not connected | leaves by the physical default gateway; follows it when it changes; is still reachable while the kill switch blocks and nothing else leaves |
+| Hostile Wi-Fi | a network that hands out public addresses, and one that announces a route for them: traffic to those addresses leaves by the tunnel or not at all, never by the physical interface, while the router and address assignment go on working |
+| A public entry | leaves by the physical interface, with the machine's real address, while the tunnel is up |
+| A change in place | adding and removing an entry and switching *Local network* on a running tunnel: a connection through the VPN survives, and nothing for a removed entry leaves outside in between |
+| Nobody else writes it | a grant, a list and a `Hello` with one more field do not decode; an older window's save leaves the list as it was; a request from another origin is refused |
+| An unattended node | each start-up error of section 23.3; `on_overlap` with both values, at start and with a tunnel up |
+| The metadata addresses | through an exit whose operator opened private destinations, a packet for each address of section 23.4 goes nowhere; DNS on port 53 to a named resolver at such an address is answered and any other port is not; the exit host itself still reaches a listener at `168.63.129.16`. On the relay hosts: a client reads its own metadata address with the VPN on, off and blocked |
+
+**Controls**, each shown red once: two rules of the order swapped; `100.64.0.0/10` added to
+*Local network*; the DNS rule placed after the list; a gateway route left behind when the gateway
+changes; the firewall opened before the route is removed; the metadata drop made to follow the
+operator's setting.

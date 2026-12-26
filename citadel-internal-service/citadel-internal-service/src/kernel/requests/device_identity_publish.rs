@@ -1,8 +1,10 @@
 //! Giving the server the account's revocation list, and with it the identity key every device
 //! certificate is checked against: on a revoke, and before the root certifies anything the
-//! server is later asked to check (a wake key at push registration).
+//! server is later asked to check (a wake key at push registration), and as an exit run from a
+//! start-up file signs in (vpn/unattended).
 
 use crate::kernel::p2p_kex::standing::Standing;
+use crate::kernel::pairing::approve::root_of;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_sdk::prelude::device_cert::RevocationList;
 use citadel_sdk::prelude::{AccountSigningKey, DeviceManagementExt, Ratchet};
@@ -19,12 +21,12 @@ pub(crate) async fn publish_identity<T, R: Ratchet>(
 ) -> Result<(), String> {
     let list = this
         .device_standings()?
-        .change(cid, |standing| match standing {
-            Some(Standing::Identity(identity)) => identity
+        .change(cid, |standing| {
+            root_of(standing)
+                .map_err(|_| NOT_THE_ROOT.to_string())?
                 .published_list(root)
                 .map(|(next, list)| (Standing::Identity(next), list))
-                .map_err(|err| err.to_string()),
-            _ => Err(NOT_THE_ROOT.to_string()),
+                .map_err(|err| err.to_string())
         })
         .await?;
     publish_revocations(this, cid, root.public_key(), &list)

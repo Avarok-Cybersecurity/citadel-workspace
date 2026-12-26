@@ -236,3 +236,42 @@ jobs:
           agent="$(curl -fsS --max-time 30 https://work.avarok.net/version.json | jq -r .agent)"
           [ "agent-v$agent" = "$TAG" ] || { echo "::error::the site names agent $agent, the release is $TAG: the update banner would offer the wrong version"; exit 1; }
           echo "ok version.json agent $agent"
+
+  # Staging runs what production runs: once production has deployed and verified this commit,
+  # dispatch the staging deploy with it (deploy-staging.yml). Its workflow_run trigger never fired
+  # -- this workflow is itself dispatched, and GitHub starts no workflow_run from a run the workflow
+  # token started -- so staging sat on whatever was last deployed by hand (live audit D6). The
+  # workflow token, allowed only to dispatch; no secret, no environment: staging's own run holds its
+  # Cloudflare token. A failed staging deploy fails that run, never this one's production result.
+  staging:
+    name: Start the staging deploy
+    needs: [plan, deploy, verify]
+    if: always() && needs.deploy.result == 'success' && needs.verify.result == 'success'
+    # A few API calls and at most three one-minute windows of polling; this bounds a hang.
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # workflow_dispatch of deploy-staging.yml, and listing its runs
+      contents: read # the sparse checkout of the dispatch script
+    steps:
+      # When this job began, less a minute for the runner's clock against GitHub's.
+      - id: since
+        run: echo "at=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            scripts/dispatch-workflow.mjs
+            scripts/lib/dispatch-decision.mjs
+            .github/workflows/deploy-staging.yml
+          sparse-checkout-cone-mode: false
+      - name: Dispatch the staging deploy for ${{ needs.plan.outputs.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ steps.since.outputs.at }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          node scripts/dispatch-workflow.mjs --repo "$GITHUB_REPOSITORY" --workflow deploy-staging.yml --ref master \
+            --since "$SINCE" --input ref="$SHA"
+          echo "Staging deploy dispatched for $SHA." >> "$GITHUB_STEP_SUMMARY"

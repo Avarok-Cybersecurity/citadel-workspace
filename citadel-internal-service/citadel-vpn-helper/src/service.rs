@@ -7,6 +7,7 @@ use std::num::NonZeroU64;
 
 use citadel_vpn_helper_client::wire::{Apply, Refusal, Request, Response, HELPER_PROTOCOL};
 
+use crate::core::route::Gateways;
 use crate::engine::{Engine, Up};
 use crate::ports::{JournalStore, Os};
 
@@ -22,6 +23,12 @@ pub struct Service<O: Os, J: JournalStore> {
     pub engine: Engine<O, J>,
     retry_every: NonZeroU64,
     last_try: u64,
+    /// The default routes at the last look.
+    pub(crate) gateways: Option<Gateways>,
+}
+
+fn secs(d: std::time::Duration) -> u32 {
+    u32::try_from(d.as_secs()).unwrap_or(u32::MAX)
 }
 
 impl<O: Os, J: JournalStore> Service<O, J> {
@@ -31,6 +38,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             engine,
             retry_every,
             last_try: now,
+            gateways: None,
         };
         s.try_recover(now);
         s
@@ -38,7 +46,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
 
     fn try_recover(&mut self, now: u64) {
         self.last_try = now;
-        match self.engine.recover(now) {
+        match self.engine.again(now) {
             Ok(Some(left)) => {
                 log::info!("VPN helper: holding the rules for {}s more", left.as_secs())
             }
@@ -70,9 +78,10 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 Ok(()) => Response::Stopped,
                 Err(r) => Response::Refused(r),
             }),
-            (Request::Hello { .. }, true) | (Request::Apply(_), false) => {
+            (Request::Hello { .. }, true) | (Request::Apply(_) | Request::Hold { .. }, false) => {
                 only(Response::Refused(Refusal::NotGreeted))
             }
+            (Request::Hold { session_back }, true) => only(self.hold(session_back, now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {
                 Ok(up) => Answer {
                     response: Response::Applied { device: up.device },
@@ -103,17 +112,16 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             Some(at) => Response::RecoveryFailed { at },
             None => Response::Welcome {
                 protocol,
-                hold_left_secs: self
-                    .engine
-                    .hold_left(now)
-                    .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX)),
+                hold_left_secs: self.engine.hold_left(now).map(secs),
             },
         }
     }
 
     pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
         self.retry(now);
-        self.engine.apply(apply, now)
+        let up = self.engine.apply(apply)?;
+        self.gateways = None; // The next look compares with what this apply read.
+        Ok(up)
     }
 
     pub fn stop(&mut self) -> Result<(), Refusal> {
@@ -121,6 +129,25 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             log::error!("VPN helper: stopping failed: {u}");
             Refusal::RecoveryFailed { at: u.at }
         })
+    }
+
+    fn hold(&mut self, session_back: bool, now: u64) -> Response {
+        self.retry(now);
+        if let Some(at) = self.engine.stuck() {
+            return Response::Refused(Refusal::RecoveryFailed { at });
+        }
+        match self.engine.agent_blocks(session_back) {
+            Ok(true) => {
+                let left_secs = self.engine.hold_left(now).map(secs);
+                log::info!("VPN helper: blocking for the agent; the clock has {left_secs:?}s left");
+                Response::Held { left_secs }
+            }
+            Ok(false) => Response::Refused(Refusal::NothingToHold),
+            Err(u) => {
+                log::error!("VPN helper: blocking failed: {u}");
+                Response::Refused(Refusal::RecoveryFailed { at: u.at })
+            }
+        }
     }
 
     /// The agent's connection closed without a stop.

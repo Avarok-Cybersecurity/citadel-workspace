@@ -67,7 +67,9 @@ pub(crate) fn begin_sign_in_window(
     Ok((Standing::Identity(identity), pairing))
 }
 
-fn root_of(standing: Option<&Standing>) -> Result<IdentityStanding, String> {
+/// The identity a standing holds. An account with no standing here is its first device's, whose own
+/// key is the identity; a device the root certified, and a sign-in window, hold none.
+pub(crate) fn root_of(standing: Option<&Standing>) -> Result<IdentityStanding, String> {
     match standing {
         None => Ok(IdentityStanding::first_device(FIRST_DEVICE)),
         Some(Standing::Identity(identity)) => Ok(identity.clone()),

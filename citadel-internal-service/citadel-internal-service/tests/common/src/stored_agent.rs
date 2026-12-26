@@ -7,6 +7,7 @@ use crate::{
     get_free_port, open_localhost_connection, test_launcher, test_stun_servers, test_tenant_hosts,
     test_transfers, TestService, TEST_SERVER_CERTIFICATE,
 };
+use citadel_internal_service::kernel::p2p_kex::KexStores;
 use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::prelude::*;
@@ -19,11 +20,15 @@ use uuid::Uuid;
 /// How long a registration may take.
 const REGISTERS_WITHIN: Duration = Duration::from_secs(90);
 
-/// An agent on its own filesystem store at `store`, configured by `configure`.
+/// An agent's address, its service, and the task it runs in.
+pub type Running = (SocketAddr, TestService, tokio::task::JoinHandle<()>);
+
+/// An agent on its own filesystem store at `store`, its device standings kept beside its accounts
+/// as the shipped agent keeps them, configured by `configure`, for a server the test made.
 pub async fn stored_agent(
     store: &Path,
     configure: impl FnOnce(TestService) -> TestService,
-) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
+) -> Result<Running, Box<dyn Error>> {
     stored_agent_reconnecting(store, SERVER_RECONNECT, configure).await
 }
 
@@ -32,7 +37,17 @@ pub async fn stored_agent_reconnecting(
     store: &Path,
     policy: ReconnectPolicy,
     configure: impl FnOnce(TestService) -> TestService,
-) -> Result<(SocketAddr, TestService, tokio::task::JoinHandle<()>), Box<dyn Error>> {
+) -> Result<Running, Box<dyn Error>> {
+    stored_agent_taking(store, policy, TEST_SERVER_CERTIFICATE, configure).await
+}
+
+/// As [`stored_agent_reconnecting`], taking its server's certificate as `certificate` says.
+pub async fn stored_agent_taking(
+    store: &Path,
+    policy: ReconnectPolicy,
+    certificate: CertVerification,
+    configure: impl FnOnce(TestService) -> TestService,
+) -> Result<Running, Box<dyn Error>> {
     let addr: SocketAddr = format!("127.0.0.1:{}", get_free_port()).parse()?;
     let service = configure(
         TestService::new_tcp(
@@ -40,20 +55,27 @@ pub async fn stored_agent_reconnecting(
             policy,
             test_transfers(),
             test_launcher(),
-            TEST_SERVER_CERTIFICATE,
+            certificate,
             test_tenant_hosts(),
         )
         .await?,
     );
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
+    let mut builder = NodeBuilder::default();
+    if !certificate.is_required() {
+        let _ = builder.with_insecure_skip_cert_verification();
+    }
+    let kex = service
+        .p2p_kex_identity(KexStores::for_backend(&backend)?)
+        .await?;
     let node = test_stun_servers()
-        .apply(&mut NodeBuilder::default())
+        .apply(&mut builder)
         .with_direct_path(DirectPathPolicy::CONSERVATIVE)
         .with_backend(backend.clone())
         .with_node_type(NodeType::Peer)
-        .with_insecure_skip_cert_verification()
         // The same vault across the restart: the account registered first opens after.
         .as_restartable_test_agent(&service, &backend)
+        .with_p2p_kex_identity(kex)
         .build(service.clone())?;
     let running = tokio::task::spawn(async move {
         let _ended = node.await;

@@ -3,6 +3,10 @@
 The owner's question: "I learned that WebTransport supports unreliable for streaming. Do we use
 this for streaming as well?"
 
+**For Chromium, not yet** (owner decision, 2026-12-25). WebTransport here accepts post-quantum key
+exchange only, and Chromium offers none in a WebTransport session, so Chrome and Edge use the
+WebSocket paths until it does. Safari, Firefox and native clients are unaffected. Section 15.7.
+
 ## 15.1 The answer
 
 **No.** Our WebTransport link carries one reliable, ordered stream and nothing else. Unreliable
@@ -200,3 +204,27 @@ not track their progress; the integration branch does:
   TURN credentials pass; renewal from the old token with membership checked again.
 - **The relay hosts' tooling:** loading the previous secret during a rotation, which the token
   check already accepts; the heartbeat reporting how full the pair pool is.
+
+## 15.7 Chromium: not until it offers a post-quantum hybrid (owner decision)
+
+Every WebTransport listener of ours accepts post-quantum key exchange only
+(`docs/plans/aws-lc-rs.md`, whose first question stands unchanged). Found on 2026-12-25 by the
+lanes building it, and not re-run here: Chromium 147 offers no post-quantum group in a
+WebTransport session, only classical ones, while its TLS over TCP offers the hybrid
+X25519MLKEM768. WebKit 26.4 and Firefox 148 do offer one, and our listeners admit them, the
+hybrid-only edge included. So the agent's loopback WebTransport refuses Chromium, and the edge
+will once it is post-quantum only. The owner chose, the same day, to keep WebTransport that way.
+
+- **WebTransport datagrams do not reach Chromium** until it offers a post-quantum hybrid in
+  WebTransport. That is Chrome, Edge and every browser built on it. Safari and Firefox keep
+  them, as native clients do.
+- **Chromium always uses the WebSocket paths.** Its call media keeps the WebRTC data channel
+  (section 15.2). The bridge at the agent's old address has to stay, because it is Chromium's
+  only route to a post-quantum-only agent
+  (`citadel-workspaces/src/lib/websocket-service/loopback-bridge.ts`).
+- **The edge does not become post-quantum only until Chromium's fall-back is proven fast.** A
+  Chromium that tries WebTransport first must be on WebSocket a moment later, and an end-to-end
+  test has to show it. That test is a gate of the release that changes the edge.
+- **Decision 11's "on by default" covers native clients, Safari and Firefox,** the last once
+  its measurement has passed (section 15.6). Nothing in the page may promise Chromium
+  WebTransport or its datagrams meanwhile.

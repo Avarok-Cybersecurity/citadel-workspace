@@ -61,7 +61,7 @@ fn the_client_the_renderer_writes_is_read_whole() {
         panic!("not a client")
     };
     assert_eq!(client.exit, "vpnproof-turn1");
-    assert_eq!(client.choices.on_agent_gone, OnAgentGone::Restore);
+    assert_eq!(client.choices.on_agent_gone, OnAgentGone::Hold);
     assert_eq!(client.profile, VpnProfile::Balanced);
     assert_eq!(client.path, VpnPath::Automatic);
     assert!(!client.choices.local_network);

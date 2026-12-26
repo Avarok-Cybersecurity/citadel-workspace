@@ -94,6 +94,7 @@ impl Says {
             advertised: None,
             asks,
             verdicts: None,
+            server_key: None,
         };
         hello.with_body(SettingId::VPN, body.encode())
     }

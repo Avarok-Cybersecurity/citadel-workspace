@@ -40,6 +40,8 @@ pub(crate) struct Seams {
     dial: Option<Arc<dyn DialSeam>>,
     #[cfg(feature = "vpn")]
     vpn_helper: Option<std::path::PathBuf>,
+    #[cfg(feature = "vpn")]
+    recorded_machine: bool,
 }
 
 #[cfg(feature = "vpn")]
@@ -47,6 +49,26 @@ impl Seams {
     pub(crate) fn vpn_helper(&self) -> Option<std::path::PathBuf> {
         self.vpn_helper.clone()
     }
+
+    /// Nothing is kept apart beside a recorded machine: no route on this computer changes, and
+    /// the agents of a test reach each other over loopback.
+    #[cfg(unix)]
+    pub(crate) fn own_connections(
+        &self,
+    ) -> Option<Box<dyn crate::kernel::vpn::own_connections::OwnConnections>> {
+        self.recorded_machine.then(|| Box::new(NoneToKeep) as _)
+    }
+}
+
+#[cfg(all(feature = "vpn", unix))]
+struct NoneToKeep;
+
+#[cfg(all(feature = "vpn", unix))]
+impl crate::kernel::vpn::own_connections::OwnConnections for NoneToKeep {
+    fn keep_outside(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn let_go(&self) {}
 }
 
 impl Seams {
@@ -136,6 +158,12 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// the machine the test runs on.
     pub fn with_vpn_helper(mut self, socket: std::path::PathBuf) -> Self {
         self.seams.vpn_helper = Some(socket);
+        self.with_recorded_machine()
+    }
+
+    /// The helper this agent's tunnel uses changes a recorded machine, not this computer.
+    pub fn with_recorded_machine(mut self) -> Self {
+        self.seams.recorded_machine = true;
         self
     }
 

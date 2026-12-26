@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::ports::{Device, Helper};
+use crate::kernel::vpn::own_connections::OwnConnections;
 
 /// One greeted connection to the helper, opened at the first plan and kept while the tunnel
 /// is: closing it without a stop is what the helper's hold is for.
@@ -17,15 +18,25 @@ pub(crate) struct HelperSocket {
     pub(crate) deadline: Duration,
     pub(crate) profile: Performance,
     client: Option<HelperClient>,
+    own: Box<dyn OwnConnections>,
+    /// The helper has carried out a plan of this tunnel's that is not stopped.
+    applied: bool,
 }
 
 impl HelperSocket {
-    pub(crate) fn new(socket: PathBuf, deadline: Duration, profile: Performance) -> Self {
+    pub(crate) fn new(
+        socket: PathBuf,
+        deadline: Duration,
+        profile: Performance,
+        own: Box<dyn OwnConnections>,
+    ) -> Self {
         Self {
             socket,
             deadline,
             profile,
             client: None,
+            own,
+            applied: false,
         }
     }
 }
@@ -53,9 +64,14 @@ impl Helper for HelperSocket {
             ),
         };
         let hold = Duration::from_secs(u64::from(hold_limit_secs));
-        let applied = client
-            .apply(plan, carriers, hold)
-            .map_err(|e| format!("{e:?}"))?;
+        self.own.keep_outside()?;
+        let applied = client.apply(plan, carriers, hold).map_err(|e| {
+            if !self.applied {
+                self.own.let_go();
+            }
+            format!("{e:?}")
+        })?;
+        self.applied = true;
         let (source, sink, guard) = get_from_os(OsPackets {
             device: DeviceSource::Adopt(applied.fd),
             mtu,
@@ -72,8 +88,11 @@ impl Helper for HelperSocket {
 
     fn stop(&mut self) -> Result<(), String> {
         match self.client.take() {
-            Some(client) => client.stop().map_err(|e| format!("{e:?}")),
-            None => Ok(()),
+            Some(client) => client.stop().map_err(|e| format!("{e:?}"))?,
+            None => return Ok(()),
         }
+        self.applied = false;
+        self.own.let_go();
+        Ok(())
     }
 }

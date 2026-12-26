@@ -50,6 +50,7 @@ async fn the_members_agent_process() {
         s.with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_startup(file)
             .with_stop_on_signal()
+            .with_recorded_machine()
     })
     .await
     .unwrap();

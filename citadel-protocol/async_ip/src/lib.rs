@@ -218,17 +218,13 @@ mod native {
 
     /// Returns the internal ipv4 address of this node
     pub async fn get_internal_ipv4() -> Option<IpAddr> {
-        let socket = citadel_io::tokio::net::UdpSocket::bind(addr("0.0.0.0:0")?)
-            .await
-            .ok()?;
+        let socket = citadel_io::egress::bind_udp(addr("0.0.0.0:0")?).ok()?;
         socket.connect(addr("8.8.8.8:80")?).await.ok()?;
         socket.local_addr().ok().map(|sck| sck.ip())
     }
 
     async fn get_internal_ipv6() -> Option<IpAddr> {
-        let socket = citadel_io::tokio::net::UdpSocket::bind(addr("[::]:0")?)
-            .await
-            .ok()?;
+        let socket = citadel_io::egress::bind_udp(addr("[::]:0")?).ok()?;
         socket
             .connect(addr("[2001:4860:4860::8888]:80")?)
             .await

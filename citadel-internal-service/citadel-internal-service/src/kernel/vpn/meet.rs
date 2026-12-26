@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::kernel::requests::peer::pair_heal::{pair, PairPlan};
 use crate::kernel::requests::peer::register;
 use crate::kernel::supervisor::Signal;
+use crate::kernel::vpn::usable::may_reach;
 use crate::kernel::CitadelWorkspaceService;
 
 /// How long a tunnel's want of its server holds: renewed at every take that finds no ends, which
@@ -23,13 +24,23 @@ use crate::kernel::CitadelWorkspaceService;
 const REACH_FOR: Duration = Duration::from_secs(60);
 
 /// Session `cid`'s way to the server its tunnel wants: registered first where it must be, then
-/// wanted of the account's supervisor, which dials it.
+/// wanted of the account's supervisor, which dials it. `listed_only`: the person chose among the
+/// workspace's servers, and one its signed list does not name is left alone.
 pub(crate) fn reach<T: IOInterface + Sync, R: Ratchet>(
     this: CitadelWorkspaceService<T, R>,
     cid: u64,
+    listed_only: bool,
 ) -> Box<dyn Fn(u64) + Send> {
     let asking = Arc::new(AtomicBool::new(false));
     Box::new(move |server| {
+        let named = {
+            let sessions = this.server_connection_map.read();
+            let list = sessions.get(&cid).and_then(|conn| conn.vpn_list.as_ref());
+            may_reach(list, listed_only, server)
+        };
+        if !named {
+            return;
+        }
         // An exit may take longer to answer than the tunnel waits between its tries.
         if asking.swap(true, Ordering::AcqRel) {
             return;

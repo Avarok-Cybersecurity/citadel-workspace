@@ -9,11 +9,11 @@ const COLUMNS =
   `slug, tenant_id, display_name, status, tier, interval, seats, ${ADDON_COLUMNS.join(", ")}, stripe_customer, ` +
   "stripe_subscription, created_at, expires_at, claim_hash, checkout_hash, sub_event_created, reservation_hash, checkout_sealed, " +
   "period_start, period_end, usage_subscription, coupon_hash, grant_id, grant_unlimited, trial_end, stripe_status, " +
-  "custom_domain, former_domains, upgrade_checkout, upgrade_plan";
+  "custom_domain, former_domains, upgrade_checkout, upgrade_plan, reissue_hash, claim_issued_at";
 /** The coupon columns (migration 0009), which every insert names: a comp grant is set when it activates. */
 const COUPON_COLUMNS = ["coupon_hash", "grant_id", "grant_unlimited", "trial_end", "stripe_status"];
 const INSERT_COLUMNS = ["slug", "tenant_id", "display_name", "status", "tier", "interval", "seats", ...ADDON_COLUMNS,
-  "created_at", "expires_at", "claim_hash", "reservation_hash", ...COUPON_COLUMNS];
+  "created_at", "expires_at", "claim_hash", "reissue_hash", "claim_issued_at", "reservation_hash", ...COUPON_COLUMNS];
 /** What a reservation batch answers: the slug is held, someone else holds it, or the coupon ran out. */
 export const RESERVED = "reserved";
 export const TAKEN = "taken";
@@ -83,7 +83,7 @@ export class Store {
           .prepare(`INSERT INTO tenants (${INSERT_COLUMNS.join(", ")}) VALUES (${INSERT_COLUMNS.map(() => "?").join(", ")})`)
           .bind(
             row.slug, row.tenant_id, row.display_name, "pending", row.tier, row.interval, row.seats, ...ADDON_COLUMNS.map((c) => row[c]), now,
-            row.expires_at, row.claim_hash, row.reservation_hash, ...COUPON_COLUMNS.map((c) => row[c]),
+            row.expires_at, row.claim_hash, row.reissue_hash, row.claim_issued_at, row.reservation_hash, ...COUPON_COLUMNS.map((c) => row[c]),
           ),
         // The acceptance lands with the reservation or not at all.
         this.db
@@ -153,11 +153,11 @@ export class Store {
       .first();
   }
 
-  /** Clears the sealed claim code if it is still `sealed`: true for exactly one caller. */
-  async collectClaim(slug, sealed) {
+  /** Clears the sealed claim code if it is still `sealed`, handed over `now`: true for exactly one caller. */
+  async collectClaim(slug, sealed, now) {
     const done = await this.db
-      .prepare("UPDATE tenants SET claim_sealed = NULL WHERE slug = ? AND claim_sealed = ?")
-      .bind(slug, sealed)
+      .prepare("UPDATE tenants SET claim_sealed = NULL, claim_issued_at = ? WHERE slug = ? AND claim_sealed = ?")
+      .bind(now, slug, sealed)
       .run();
     return done.meta.changes === 1;
   }

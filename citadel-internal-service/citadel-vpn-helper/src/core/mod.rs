@@ -3,6 +3,8 @@
 
 pub mod admit;
 pub mod callers;
+pub mod calling;
+pub mod follow;
 pub mod gone;
 pub mod journal;
 pub mod nft;
@@ -14,8 +16,16 @@ pub mod rules;
 #[cfg(test)]
 mod admit_tests;
 #[cfg(test)]
+mod calling_tests;
+#[cfg(test)]
 mod gone_tests;
 #[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
+mod lan_tests;
+#[cfg(test)]
+pub(crate) mod packet;
+#[cfg(test)]
 mod render_tests;
+#[cfg(test)]
+mod split_tests;

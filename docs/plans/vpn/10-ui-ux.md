@@ -22,13 +22,15 @@ pill, the recovery notice for errors.
 | Row | Control | Notes |
 |---|---|---|
 | **VPN** — "Send this computer's internet traffic through {server}." | the switch | the first row; a state pill beside the title |
-| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it records: "Keeps only how much data you use each day" |
+| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it would keep of this member: "Keeps only how much data you use each day", or "Keeps a record of where you connect, for {days} days" ([20](20-connection-records-in-use.md), section 20.1) |
 | The path, live | a card with the graph | section 10.5 |
 | *Routing* | | |
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
-| Reach devices on my local network | switch, on | printers, casting |
+| *Bypass the VPN* | *Local network*, a switch, on; the person's own entries; a field to add one | "Everything goes through the VPN except what is listed here." Shown with "All traffic". The rows, previews, warnings and refusals are in [23](23-bypass-list-in-use.md), section 23.1 |
 | *Protection* | | |
-| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If Citadel itself stops, blocking ends after {limit}." The limit is ten minutes and comes with the settings view |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two cases with one number: the helper's hold when Citadel stops, and the limit on blocking when the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3). With "All traffic", and only then, a second line follows, in the approved words: "If only the VPN server can't be reached, blocking stays on until the VPN is back or you turn it off." |
+| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, nothing is sent to the networks above until it is back. Everything else keeps working. It is not protected in this mode, and neither is looking up names." The ten-minute sentence follows it; the sentence about the VPN server alone does not. The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
+| Connection records | a select: *Each server's setting* / *On for me* / *Off for me* | the member's own choice, which comes before any server's default. Its words, and what happens when it changes while connected, are in [20](20-connection-records-in-use.md), section 20.1 |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
 | *Advanced* (a disclosure, closed) | | |
@@ -71,16 +73,30 @@ already uses.
 | Changing server | Reconnecting… | "{server} stopped. Trying {next}." | Turn VPN off |
 | Blocked | Blocked | "Internet is blocked until the VPN reconnects." | Turn VPN off · Pause for 5 minutes |
 | Paused | Paused 4:12 | "VPN and blocking are paused." | Resume now |
-| The server left the list | Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
+| The server left the list | Blocked, or Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
 | Access removed | Blocked | "{workspace} no longer gives your role VPN access." Reconnecting would not help, so nothing is retried | Turn VPN off |
 | The server could not check access | Reconnecting… | "{server} could not check your access right now." | Turn VPN off |
+| The server could not write its records | Blocked | "{server} couldn't write its connection records, so it ended your connection." Nothing is retried: the server refuses until it can write again. Under *Automatic* the next server is tried ([19](19-connection-records.md), section 19.8) | Turn records off for me · Choose another · Turn VPN off |
+| The workspace could not be reached | Off | "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." The limit's number comes with the view ([21](21-without-the-workspace-server.md), section 21.3) | Try again |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
-| No datagram path | Off | "This network blocks the kind of connection the VPN needs." | Try again |
-| The workspace keeps VPN off relays | Off | "Only a relay reaches {server}, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first | Choose another |
+| No datagram path | Blocked, or Off | "This network blocks the kind of connection the VPN needs." | Try again |
+| Only a path that cannot carry VPN is left | Reconnecting… | "Only a relay reaches {server} right now, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first. It is a wait, not a refusal: VPN resumes by itself when a path that carries it stands | Choose another · Turn VPN off |
 | The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." Said of a third party's relay and of a volunteer who does not relay VPN alike. The connection is making its route again on one that can, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
 | The pinned relay cannot carry VPN | Reconnecting… | "{relay} does not carry VPN, and Path is set to go through it." Nothing is moved off a path the person pinned; VPN resumes if {relay} starts carrying it | Switch to Automatic · Turn VPN off |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
+| The first start failed | Off | the reason, then "The VPN is off. You are not protected." Nothing is blocked: no rules were in force yet | Try again |
+
+**A tunnel that stopped is blocked, not off.** With the kill switch on, once a tunnel's rules
+were in force, no state above in which the tunnel is not carrying shows *Off*. One that is
+tried again by itself shows *Reconnecting…*. One that needs the person shows *Blocked*, and
+the menu bar panel says "VPN stopped. Blocking internet", or "Blocking your chosen networks"
+with "Only these networks". Each sentence ends "Internet is blocked.", and *Turn VPN off* and
+*Pause for 5 minutes* stand beside the state's own action.
+*Off* is shown only when the person turned
+the VPN off, when the kill switch is off, when the first start failed, and when the ten-minute
+limit ended the block. That last one also raises a native notice
+([24](24-when-blocking-lifts.md)).
 
 **Every action has a request behind it, or it is not shown.**
 
@@ -88,7 +104,9 @@ already uses.
 |---|---|
 | The switch, Turn VPN off, Cancel, Try again, Switch to Automatic | saving the settings, which applies them at once. Try again is the person's click, never a loop in the page |
 | Pause for 5 minutes, Resume now, Continue (past an overlap), Allow…, Open System Settings, Update | one "act" request with a small set of actions. The page cannot open system settings or install anything; the agent does, and on macOS it asks the menu-bar app |
-| Agreeing to a workspace's servers or to a person, withdrawing that, and dismissing "new server" | the same request. The agent records it; the page reads the result in the view |
+| Agreeing to a workspace's servers, to a person or to a server's records, withdrawing that, dismissing "new server", and changing the choice about connection records | the same request. The agent records it; the page reads the result in the view |
+| Turning *Local network* on or off; adding, changing and removing a bypass entry | the same request, one action each. The list is not in the settings a window saves whole, so an older window cannot bring back an entry that was removed |
+| Checking a bypass entry as it is typed | a read-only request. The agent answers the preview or the refusal; the page never decides whether a text is valid |
 | Choose another | nothing: it moves focus to the server select |
 
 Times follow the convention the reconnect row already uses: a retry is a delay from when the notice
@@ -130,13 +148,16 @@ accept a dialog that will not appear.
 
 ## 10.7 Consent
 
-Three small dialogs, each shown once per subject. The agent records the answer on the device; the
+Four small dialogs, each shown once per subject. The agent records the answer on the device; the
 page learns from the view whether one is due, and does not find out by trying. Text in
 [03](03-roles-and-capabilities.md), section 3.7.
 
 1. First use of a workspace's servers.
 2. First use of a person as server.
 3. Offering to be a named person's server (not in phase 1's UI).
+4. First use of a server that would keep connection records of this member, and again if it
+   starts to or keeps them for longer. While connected through one, the status says so on a
+   line of its own ([20](20-connection-records-in-use.md), section 20.1).
 
 A server the workspace adds later is announced once, "Your workspace added a VPN server", before
 it can ever be picked.
@@ -160,10 +181,19 @@ In the General tab, directly under Volunteer Mode, the same row shape:
 
 One card in the existing card style.
 
-- A row per node in the workspace whose own `Hello` says `server`: label, who runs it, region,
-  what it records ("Keeps only how much data each member uses each day"), online or not.
-- Per row: **Advertise to members**, a switch. Off for a node the admin has not chosen. This is
-  the whole admin policy.
+- One switch above the rows: **Keep connection records by default**, the workspace's setting,
+  which every server that follows it takes ([20](20-connection-records-in-use.md), section 20.2).
+  Under it, where the workspace's own server is an exit, the line that says what its operator
+  then holds.
+- A row per node in the workspace whose own `Hello` says `server`, and one for the workspace's
+  own server where it is an exit: label, who runs it, region, what it keeps by default ("By
+  default, keeps only how much data each member uses each day", or "By default, keeps a record
+  of where members connect, for {days} days"), whether that follows the workspace's setting or
+  is set in its own configuration, online or not. A server that cannot write its records says
+  so on its row.
+- Per node: **Advertise to members**, a switch. Off for a node the admin has not chosen. The
+  workspace's own server has none: it is offered whenever its configuration makes it an exit.
+  With the records switch, this is the whole admin policy.
 - Order: move up, move down. It is the last tie-break when choosing.
 - "Shown to": roles with *Use VPN*, with a link to roles.
 - The relay switch, off by default, worded by the kind of server
@@ -207,4 +237,9 @@ Mode switch and a live traffic row to the macOS panel behind the launch token):
 - built after that change lands, not alongside it.
 
 Turning the VPN on from a page also raises a native notice, "VPN on through {server}", so a switch
-flipped by a page nobody is looking at is never silent.
+flipped by a page nobody is looking at is never silent. So does a tunnel its server ended
+because a record could not be written ([20](20-connection-records-in-use.md), section 20.3),
+and one turned off because the workspace could not be reached
+([21](21-without-the-workspace-server.md), section 21.5). The account a member's server names
+as its operator is told of a failed record the same way, and Settings → VPN shows a notice
+while it lasts.

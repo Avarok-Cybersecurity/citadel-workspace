@@ -56,8 +56,9 @@ impl WebSocketEndpoint {
     pub async fn resolve(&self) -> std::io::Result<std::net::SocketAddr> {
         let host = self.host();
         let port = self.port();
-        let resolved = crate::tokio::net::lookup_host((host.as_str(), port))
+        let resolved = crate::egress::lookup_host_port(&host, port)
             .await?
+            .into_iter()
             .next();
         resolved.ok_or_else(|| {
             std::io::Error::new(

@@ -75,6 +75,14 @@ fn status_of(e: HelperError) -> HelperStatus {
     }
 }
 
+/// The helper judges a caller by what it was at this moment.
+fn connect(socket: &Path) -> io::Result<UnixStream> {
+    #[cfg(target_os = "linux")]
+    return crate::agent_group::holding(|| UnixStream::connect(socket))?;
+    #[cfg(not(target_os = "linux"))]
+    return UnixStream::connect(socket);
+}
+
 impl HelperClient {
     /// Connects and greets. `deadline` bounds every later wait on this connection too.
     pub fn connect(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
@@ -108,7 +116,7 @@ impl HelperClient {
     }
 
     fn open(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
-        let sock = UnixStream::connect(socket).map_err(HelperError::Unreachable)?;
+        let sock = connect(socket).map_err(HelperError::Unreachable)?;
         sock.set_read_timeout(Some(deadline))
             .and_then(|_| sock.set_write_timeout(Some(deadline)))
             .map_err(HelperError::Unreachable)?;
@@ -148,6 +156,19 @@ impl HelperClient {
         self.send(&Request::Stop)?;
         match self.answer()? {
             (Response::Stopped, _) => Ok(()),
+            (other, _) => Err(unexpected(other)),
+        }
+    }
+
+    /// Ends the tunnel and blocks for as long as this connection is open: keep the client, and
+    /// `apply` or `stop` with it. Dropping it is the agent going away. A hold an earlier agent
+    /// left keeps its clock, and what it has left is returned, unless `session_back`.
+    pub fn hold(&mut self, session_back: bool) -> Result<Option<Duration>, HelperError> {
+        self.send(&Request::Hold { session_back })?;
+        match self.answer()? {
+            (Response::Held { left_secs }, _) => {
+                Ok(left_secs.map(|s| Duration::from_secs(s.into())))
+            }
             (other, _) => Err(unexpected(other)),
         }
     }
@@ -203,53 +224,5 @@ fn refused(r: Refusal) -> HelperError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_unfinished_restore_is_its_own_error_whatever_was_asked() {
-        let stuck = Refusal::RecoveryFailed { at: Stuck::Rules };
-        assert!(matches!(
-            refused(stuck.clone()),
-            HelperError::RecoveryFailed { at: Stuck::Rules }
-        ));
-        assert!(matches!(
-            unexpected(Response::Refused(stuck)),
-            HelperError::RecoveryFailed { at: Stuck::Rules }
-        ));
-        assert!(matches!(
-            refused(Refusal::Busy),
-            HelperError::Refused(Refusal::Busy)
-        ));
-    }
-
-    #[test]
-    fn a_held_helper_is_busy_not_missing() {
-        assert_eq!(
-            status_of(HelperError::Refused(Refusal::Busy)),
-            HelperStatus::Busy
-        );
-        assert_eq!(
-            status_of(HelperError::RecoveryFailed { at: Stuck::Dns }),
-            HelperStatus::RecoveryFailed { at: Stuck::Dns }
-        );
-        let update = HelperError::NeedsUpdate {
-            helper: 2,
-            agent: 1,
-        };
-        assert_eq!(
-            status_of(update),
-            HelperStatus::NeedsUpdate {
-                helper: 2,
-                agent: 1
-            }
-        );
-        for missing in [
-            HelperError::Refused(Refusal::NotGreeted),
-            HelperError::NoDevice,
-            HelperError::Unreachable(io::Error::from(io::ErrorKind::NotFound)),
-        ] {
-            assert_eq!(status_of(missing), HelperStatus::Missing);
-        }
-    }
-}
+#[path = "client_tests.rs"]
+mod tests;

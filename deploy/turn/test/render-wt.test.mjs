@@ -1,11 +1,10 @@
 /** A relay with the WebTransport edge: what it adds, and that a relay without it is unchanged. */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import dgram from "node:dgram";
 import { test } from "node:test";
 import { readInventory, render } from "../render.mjs";
 import { wtHost } from "../wt-host.mjs";
-import { inventory, startCoturn } from "./coturn.mjs";
+import { inventory, startCoturn, udpFree } from "./coturn.mjs";
 
 const withWt = (on = true) => {
   const i = inventory();
@@ -72,13 +71,6 @@ test("the edge's inventory fields are refused when they could misroute it", () =
     assert.throws(() => readInventory(i), why);
   }
 });
-
-const udpFree = (port) =>
-  new Promise((ok) => {
-    const socket = dgram.createSocket("udp4");
-    socket.once("error", () => ok(false));
-    socket.bind(port, "127.0.0.1", () => socket.close(() => ok(true)));
-  });
 
 /**
  * coturn 4.18 and later start no DTLS listener unless told `dtls`; before, it took UDP on its TLS

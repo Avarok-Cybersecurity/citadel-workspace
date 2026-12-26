@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { RingingCall } from './RingingCall';
 import { CallProvider } from './CallProvider';
 import { CallSoundEffects } from './CallSoundEffects';
 import { CallAudioHost } from './CallAudioHost';
 import { getCurrentCid } from '@/lib/p2p/current-cid';
-import { connectionManager } from '@/lib/connection';
+import { useCallIdentity } from './use-call-identity';
 import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
 
 /**
@@ -12,16 +12,7 @@ import type { MessageSenderConfig } from '@/lib/p2p/message-sender-types';
  * ringing card that has to be reachable from wherever the user happens to be.
  */
 export function CallLayer({ children }: { children: React.ReactNode }): JSX.Element {
-  const [selfCid, setSelfCid] = useState<bigint | null>(null);
-
-  useEffect(() => {
-    // Polled rather than subscribed because connection identity settles
-    // asynchronously during login, and calling is unavailable until it has.
-    const read = (): void => setSelfCid(connectionManager.getConnectionInfo()?.cid ?? null);
-    read();
-    const timer: number = window.setInterval(read, 2000);
-    return (): void => window.clearInterval(timer);
-  }, []);
+  const selfCid: bigint | null = useCallIdentity();
 
   const senderConfig: Pick<MessageSenderConfig, "getCurrentCid"> = useMemo<Pick<MessageSenderConfig, 'getCurrentCid'>>(
     () => ({

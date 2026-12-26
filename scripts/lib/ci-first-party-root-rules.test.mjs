@@ -46,7 +46,7 @@ test('the production stage copies only from the builder that checks its kernel',
   assert.match(ciRootProblems(unchecked).join('\n'), /`builder` stage must check its kernel lacks/);
   const unproved = with_(DOCKERFILE, (t) => t.replace('RUN ./scripts/ci-first-party-key.sh present ', 'RUN true '));
   assert.match(ciRootProblems(unproved).join('\n'), /`builder-ci-first-party` stage must check its kernel has/);
-  const featured = with_(DOCKERFILE, (t) => t.replace('RUN cargo build --release --bin citadel-workspace-server-kernel\n', 'RUN cargo build --release --bin citadel-workspace-server-kernel --features citadel-workspace-server-kernel/ci-first-party-root\n'));
+  const featured = with_(DOCKERFILE, (t) => t.replace('--features citadel-workspace-server-kernel/vpn\n', '--features citadel-workspace-server-kernel/vpn,citadel-workspace-server-kernel/ci-first-party-root\n'));
   assert.match(ciRootProblems(featured).join('\n'), /only `builder-ci-first-party` may build with the feature \(`builder` names it\)/);
   const defaulted = with_(DOCKERFILE, (t) => t.replace('ARG KERNEL_BUILDER=builder\n', 'ARG KERNEL_BUILDER=builder-ci-first-party\n'));
   assert.match(ciRootProblems(defaulted).join('\n'), /default kernel stage must be/);

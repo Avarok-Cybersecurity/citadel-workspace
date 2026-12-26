@@ -14,11 +14,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::core::journal::DnsBefore;
 use crate::core::nft;
-use crate::core::route::{Gateways, Hop, Route};
+use crate::core::route::{Gateways, Hop, Route, Row};
 use crate::core::rules::Rules;
 use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
 use crate::ports::{Opened, Os};
+use crate::server::peer::Ruling;
 use crate::server::{listen, now, session};
 use crate::service::Service;
 
@@ -175,6 +176,11 @@ impl Os for SocketOs {
         })
     }
 
+    /// It is on no other network.
+    fn routes(&mut self) -> io::Result<Vec<Row>> {
+        Ok(vec![])
+    }
+
     fn read_dns(&mut self, _dev: &str) -> io::Result<DnsBefore> {
         Ok(DnsBefore::Scutil {
             service: "fake".into(),
@@ -198,7 +204,7 @@ impl Os for SocketOs {
     }
 
     fn install_rules(&mut self, rules: &Rules) -> io::Result<()> {
-        let text = nft::render(rules).map_err(io::Error::other)?;
+        let text = nft::render(rules, None).map_err(io::Error::other)?;
         self.machine.with(|m| m.rules = text);
         Ok(())
     }
@@ -217,8 +223,14 @@ pub fn serve(socket: &Path, journal_dir: &Path, machine: &FakeMachine) -> io::Re
     let mut service = Service::start(engine, retry, now());
     let listener = listen::listener(socket)?;
     let me = nix::unistd::geteuid().as_raw();
-    let admit = move |sock: &std::os::unix::net::UnixStream| Ok(peer_uid(sock)? == me);
-    session::run(&mut service, &listener, &admit)
+    let admit = move |sock: &std::os::unix::net::UnixStream| {
+        let uid = peer_uid(sock)?;
+        Ok(Ruling {
+            who: format!("uid {uid}"),
+            refused: (uid != me).then(|| "it runs as another user".into()),
+        })
+    };
+    session::run(&mut service, &listener, &admit, journal_dir)
 }
 
 #[cfg(target_os = "linux")]

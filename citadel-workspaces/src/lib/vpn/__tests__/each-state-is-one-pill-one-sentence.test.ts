@@ -3,7 +3,7 @@ import type { VpnState } from 'citadel-internal-service-wasm-client';
 import { agentActionFor, describeState, type StateContext, type StateLine } from '../state';
 import { connectedView, FRANKFURT, LISBON, offView } from './vpn-view-fixtures';
 
-const ctx = (over: Partial<StateContext> = {}): StateContext => ({ workspace: 'Tidewater Labs', nowMs: 1_000_000, receivedAtMs: 1_000_000, ...over });
+const ctx = (over: Partial<StateContext> = {}): StateContext => ({ workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 1_000_000, receivedAtMs: 1_000_000, ...over });
 const line = (state: VpnState, over: Partial<StateContext> = {}, server: bigint | null = FRANKFURT.cid): StateLine =>
   describeState({ ...connectedView().status, state, server }, connectedView().offered, ctx(over));
 

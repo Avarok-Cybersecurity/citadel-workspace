@@ -118,6 +118,30 @@ fn a_list_is_due_again_after_the_refresh_interval_and_not_before() {
     );
 }
 
+fn sent<'a>(signed: &'a SignedAdvertisedList, key: &'a ServerKey) -> SentList<'a> {
+    SentList {
+        signed,
+        key: key.public_key(),
+    }
+}
+
+/// A body over the limit would be dropped whole by the member, the server's own offer with it.
+#[test]
+fn a_list_too_long_for_a_hello_is_left_out_and_the_rest_is_sent() {
+    let own = crate::kernel::workspace_vpn::test_offer::offer("This workspace");
+    let key = key();
+    let long = SignedAdvertisedList {
+        list_bytes: vec![0; MAX_HELLO_BODY_BYTES],
+        signature: vec![0; 8],
+    };
+    let hello = member_hello(1, Some(sent(&long, &key)), Some(&own), true, None);
+    let encoded = hello.body(SettingId::VPN).unwrap();
+    assert!(encoded.len() <= MAX_HELLO_BODY_BYTES, "{}", encoded.len());
+    let body = VpnHelloBody::decode(encoded).unwrap();
+    assert_eq!(body.offer, Some(own));
+    assert_eq!((body.advertised, body.server_key), (None, None));
+}
+
 /// Guests and any member without `UseVpn` are never sent VPN servers (decision 12).
 #[test]
 fn only_a_member_holding_use_vpn_is_sent_the_list() {
@@ -126,11 +150,16 @@ fn only_a_member_holding_use_vpn_is_sent_the_list() {
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
         &key,
     );
-    let to_member = member_hello(1, Some(&signed), None, true, None);
+    let to_member = member_hello(1, Some(sent(&signed, &key)), None, true, None);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.advertised, Some(signed.clone()));
     assert_eq!(body.offer, None);
-    let to_guest = member_hello(1, Some(&signed), None, false, None);
+    assert_eq!(
+        body.server_key.as_deref(),
+        Some(key.public_key().as_bytes().as_slice()),
+        "a member that pinned no key is sent the one that signed"
+    );
+    let to_guest = member_hello(1, Some(sent(&signed, &key)), None, false, None);
     assert_eq!(to_guest.body(SettingId::VPN), None);
     assert_eq!(to_guest.bodies, None);
     assert!(to_member.vpn_roles().is_off() && to_guest.vpn_roles().is_off());
@@ -141,11 +170,12 @@ fn only_a_member_holding_use_vpn_is_sent_the_list() {
 #[test]
 fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
     let own = crate::kernel::workspace_vpn::test_offer::offer("This workspace");
+    let key = key();
     let signed = sign(
         &build_list(&[7], &live(), &prints(&[7]), [1; 32], 5, NOW),
-        &key(),
+        &key,
     );
-    let to_member = member_hello(1, Some(&signed), Some(&own), true, None);
+    let to_member = member_hello(1, Some(sent(&signed, &key)), Some(&own), true, None);
     let body = VpnHelloBody::decode(to_member.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!(body.offer, Some(own.clone()));
     assert_eq!(body.advertised, Some(signed.clone()));
@@ -154,8 +184,9 @@ fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
     let unlisted = member_hello(1, None, Some(&own), true, None);
     let body = VpnHelloBody::decode(unlisted.body(SettingId::VPN).unwrap()).unwrap();
     assert_eq!((body.offer, body.advertised), (Some(own.clone()), None));
+    assert_eq!(body.server_key, None, "the key goes only beside a list");
 
-    let to_guest = member_hello(1, Some(&signed), Some(&own), false, None);
+    let to_guest = member_hello(1, Some(sent(&signed, &key)), Some(&own), false, None);
     assert_eq!(to_guest.bodies, None);
     assert!(
         to_guest.vpn_roles().is_off(),

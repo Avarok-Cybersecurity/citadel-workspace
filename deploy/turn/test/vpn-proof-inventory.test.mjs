@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PORTS, VPN_PROOF, WT } from "../limits.mjs";
 import { proofServers, readVpnProof, readWorkspaceServer } from "../vpn-proof-inventory.mjs";
+import { stagingTenantSuffix } from "../render-vpn-proof-units.mjs";
 import { proofInventory, WORKSPACE } from "./vpn-proof-fixture.mjs";
 
 test("a valid proof inventory names one exit and one client, each with its own account and only the other as a peer", () => {
@@ -57,6 +58,18 @@ test("the workspace address is the operator's <host>:<port>, and missing is refu
   for (const bad of [undefined, "", "unset", "proof.example.net", "proof.example.net:70000", "a b:12349"]) {
     assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/);
   }
+});
+
+// The proof environment's one host carries its workspaces as paths (deploy/vpn-proof-env/config.mjs
+// TENANT_PATH_ROUTING); the agent dials a wss URL as given (kernel/server_address.rs).
+test("a hosted workspace is the proof environment's own, whole, and never one of staging's or production's", () => {
+  const suffix = stagingTenantSuffix();
+  const host = `vpnproof-0123456789ab${suffix}`;
+  assert.equal(readWorkspaceServer(`wss://${host}/acme`), `wss://${host}/acme`);
+  for (const bad of [
+    `acme${suffix}`, `wss://acme${suffix}/`, `wss://acme${suffix}/acme`, `wss://${host}/`, `wss://${host}`, `ws://${host}/acme`, `wss://${host}/acme/x`, `wss://${host}/ACME`,
+    `wss://${host}/a"b`, `wss://${host}:443/acme`, `wss://x.${host}/acme`, "wss://vpnproof-0123456789ab.work.avarok.net/acme", "acme.work.avarok.net", host, `wss://vpnproof-0123${suffix}/acme`,
+  ]) assert.throws(() => readWorkspaceServer(bad), /VPN_PROOF_SERVER/, bad);
 });
 
 test("the committed inventory is a valid proof inventory", () => {

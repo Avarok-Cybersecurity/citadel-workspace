@@ -4,10 +4,15 @@
 pub(crate) mod act;
 pub(crate) mod advertised;
 pub(crate) mod advertised_watch;
+#[cfg(unix)]
+mod carriers;
 pub(crate) mod consents;
 pub(crate) mod drive;
 pub(crate) mod ended_notice;
+pub(crate) mod list_key;
 pub(crate) mod meet;
+#[cfg(unix)]
+pub(crate) mod own_connections;
 pub(crate) mod protection;
 pub(crate) mod respond;
 pub(crate) mod start;

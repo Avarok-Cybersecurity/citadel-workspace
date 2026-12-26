@@ -8,7 +8,9 @@ import { Lock, ShieldCheck } from 'lucide-react';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { countryName } from '@/lib/country/country-flag';
-import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, reachCopy, throughput, TRANSPORT_COPY, USAGE_COPY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
+import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, reachCopy, throughput, TRANSPORT_COPY, USAGE_COPY, WT_NOT_IN_BROWSER_WHY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
+import { shownWtState } from '@/lib/network-path/browser-webtransport';
+import { useWebTransportRefusedHere } from '../use-webtransport-refused-here';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
 
 export type TipTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string };
@@ -23,6 +25,8 @@ const figure = (v: string | null): string => v ?? 'not measured';
 function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JSX.Element {
   const links: GraphEdge[] = [...graph.edges.values()].filter((e: GraphEdge): boolean => e.source === node.id || e.target === node.id);
   const nat: TagCopy = reachCopy(node);
+  const refusedHere: boolean = useWebTransportRefusedHere();
+  const wtNotHere: boolean = node.webTransport !== null && shownWtState(node.webTransport.state, refusedHere) === 'not_in_browser';
   return (
     <>
       <b className="mb-[4px] block text-[13px]">{node.label}</b>
@@ -36,11 +40,12 @@ function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JS
         )}
         {node.address !== null && <><span>Address</span><span className="pointer-events-auto min-w-0"><RelayAddress host={node.address} ips={node.ips} size="inline" /></span></>}
         {node.webTransport !== null && (
-          <><span>WebTransport</span><span data-testid="np-tip-wt">{WT_STATE_COPY[node.webTransport.state]}</span></>
+          <><span>WebTransport</span><span data-testid="np-tip-wt">{WT_STATE_COPY[shownWtState(node.webTransport.state, refusedHere)]}</span></>
         )}
         <span>Links</span><span>{links.filter((e: GraphEdge): boolean => e.state === 'active').length} active · {links.length} total</span>
       </div>
       <p className="mt-[6px] text-muted-foreground">{nat.detail}</p>
+      {wtNotHere && <p className="mt-[4px] text-muted-foreground" data-testid="np-tip-wt-why">{WT_NOT_IN_BROWSER_WHY}</p>}
       {canRelay(node) && (
         <div className="mt-[6px] flex items-center gap-[5px] text-success-emphasis">
           <ShieldCheck className="h-[14px] w-[14px]" aria-hidden="true" />{node.kind === 'volunteer' ? 'Volunteers relaying for others · ' : ''}Forwards ciphertext only

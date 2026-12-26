@@ -88,14 +88,15 @@ holds the sender to it ([08](08-relay-and-paths.md), section 8.1).
 |---|---|---|
 | packet | either | one IP packet |
 | fragment | either | packet id (2), index and last flag (1), bytes |
-| ask | client | what it wants: everything, or the networks the server serves |
-| grant | exit | the client's addresses, the resolvers, the routes, the MTU |
-| refuse | exit | a reason: not offered, not for you, over limit, closing |
+| ask | client | what it wants: everything, or the networks the server serves; and the member's choice about connection records ([19](19-connection-records.md), section 19.4) |
+| grant | exit | the client's addresses, the resolvers, the routes, the MTU, and what the exit keeps of this tunnel |
+| refuse | exit | a reason: not offered, not for you, over limit, closing, could not check, records could not be written |
 | close | either | a reason |
 
 `ask` is repeated every half second until a `grant` or `refuse` arrives, and every twenty seconds
 after that as a keep-alive. The exit answers every `ask` the same way, so a lost message costs
-half a second and nothing else. No reliable channel is involved.
+half a second and nothing else. No reliable channel is involved. A grant that differs only in
+what it says of records does not end the tunnel: `read` tells its caller and carries on.
 
 ## 4.5 Size: 1280 inside, split when the path is narrow
 

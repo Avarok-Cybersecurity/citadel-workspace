@@ -322,8 +322,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     pub(super) primary_stream_datagrams: DualRwLock<Option<SessionDatagrams>>,
     /// Set while the C2S datagram channel rides the link, so a heal can move it (`udp_replant`).
     pub(crate) c2s_datagram_replants: DualRwLock<Option<crate::proto::misc::udp_replant::Replant>>,
-    /// The ratchet both ends punched with in the pre-connect, for a re-punch after a heal.
-    pub(crate) c2s_punch_ratchet: DualRwLock<Option<R>>,
+    /// Set by the pre-connect's punch, for a punch after a heal (`misc::c2s_punch`).
+    pub(crate) c2s_punch: DualRwLock<Option<crate::proto::misc::c2s_punch::C2sPunch<R>>>,
     /// Both ends agreed in the pre-connect to carry channel datagrams over the stream when no
     /// datagram transport does (`misc::udp_over_stream`).
     pub(crate) c2s_stream_carriage: std::sync::atomic::AtomicBool,
@@ -683,7 +683,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             primary_stream_quic_conn: DualRwLock::from(None),
             primary_stream_datagrams: DualRwLock::from(None),
             c2s_datagram_replants: DualRwLock::from(None),
-            c2s_punch_ratchet: DualRwLock::from(None),
+            c2s_punch: DualRwLock::from(None),
             probe_echo: DualRwLock::from(None),
             c2s_stream_carriage: std::sync::atomic::AtomicBool::new(false),
             local_nat_type,

@@ -1,0 +1,90 @@
+# The agent's own connections stay outside its tunnel (docs/plans/vpn/06 §6.4), with the real
+# client agent, exit agent, helper and workspace server in network namespaces:
+# citadel-workspace-internal-service/tests/netns/full-tunnel.sh. GitHub-hosted, never the shared
+# Mac: it is root and changes routes, DNS and firewall tables, in namespaces.
+#
+# Not one of the required checks yet: "send everything through the VPN" fails today, a release
+# blocker, and expected.json beside the script says so case by case. tolerate.mjs says how that
+# tolerance is deleted and this becomes required; until then
+# scripts/check-vpn-full-tunnel-is-proved.mjs keeps the known failures out of master.
+name: VPN full tunnel
+
+on:
+  push:
+    branches: [feat/vpn]
+    paths:
+      - '.github/workflows/vpn-full-tunnel.yml'
+      - 'citadel-workspace-internal-service/**'
+      - 'citadel-workspace-server-kernel/**'
+      - 'citadel-internal-service/**'
+      - 'citadel-protocol/**'
+      - 'docker/workspace-server/**'
+      - 'Cargo.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpn-full-tunnel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-tunnel:
+    name: The agent's own traffic stays outside a full tunnel (known failures are listed in the log)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NETNS: citadel-workspace-internal-service/tests/netns
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - name: The test's own checks
+        run: node --test "$NETNS"/*.test.mjs
+      - name: The two programs from the root workspace
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p citadel-workspace-internal-service --bin citadel-workspace-internal-service --features vendored,vpn
+          cargo build --release --locked -p citadel-workspace-server-kernel --bin citadel-workspace-server-kernel --features vpn
+      - name: The helper
+        working-directory: citadel-internal-service
+        run: cargo build --release --locked -p citadel-vpn-helper
+      - name: What the namespaces need
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nftables coturn
+          sudo systemctl disable --now coturn
+          test -c /dev/net/tun
+      - uses: ./.github/actions/pinned-caddy
+      # First the tunnel that carries one address: with it, every case passes, so a failure below
+      # is the full tunnel's.
+      - name: The run with only one destination through the tunnel
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo "$NETNS/full-tunnel.sh" "$MODE" target/release/citadel-workspace-internal-service \
+            target/release/citadel-workspace-server-kernel citadel-internal-service/target/release/citadel-vpn-helper "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/$MODE"
+          node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
+        env:
+          MODE: split
+      - name: The run with everything through the tunnel
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          sudo "$NETNS/full-tunnel.sh" "$MODE" target/release/citadel-workspace-internal-service \
+            target/release/citadel-workspace-server-kernel citadel-internal-service/target/release/citadel-vpn-helper "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/$MODE"
+          node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
+        env:
+          MODE: full
+      # The logs hold addresses of the namespaces and one-off accounts only.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vpn-full-tunnel
+          path: |
+            ${{ runner.temp }}/split
+            ${{ runner.temp }}/full
+          if-no-files-found: warn

@@ -56,6 +56,8 @@ export interface SettingsStanding {
   readonly offersBilling: boolean;
   /** The agent's greeting carries VPN support: one built without VPN gets no VPN section. */
   readonly agentHasVpn: boolean;
+  /** Whether the administrator question has an answer: false while it is on its way, or could not be asked. */
+  readonly adminAnswered: boolean;
 }
 
 function shows(section: SettingsSection, standing: SettingsStanding): boolean {
@@ -94,6 +96,7 @@ export function whySectionIsHidden(section: SettingsSection, standing: SettingsS
   const label: string = SECTIONS.find((s: SectionInfo): boolean => s.id === section)?.label ?? section;
   if (!standing.signedIn) return `Sign in to a workspace to change ${label.toLowerCase()}.`;
   if (section === 'billing' && standing.isAdmin && !standing.offersBilling) return `${workspaceName} has no plan or billing to manage here.`;
+  if (standing.adminAnswered) return `${label} is for people who administer ${workspaceName}. Ask one of them if something here needs changing.`;
   return `${label} is for people who administer ${workspaceName}. If that is you, it appears once your permissions have loaded.`;
 }
 

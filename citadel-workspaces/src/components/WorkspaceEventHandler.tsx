@@ -1,5 +1,5 @@
 import { isPlaceholderName } from '@/lib/peer-display';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   initPromptSuppressed,
   suppressInitPrompt,
@@ -9,6 +9,8 @@ import { WorkspaceProvider, WorkspaceState } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '../lib/workspace-service';
 import { lazyDialog } from './lazy-dialog';
 import type { WorkspaceInitializationModalProps } from './workspace-init-types';
+
+const KeepPhraseNotice: React.LazyExoticComponent<() => JSX.Element | null> = lazy(() => import('./recovery/KeepPhraseNotice').then((m) => ({ default: m.KeepPhraseNotice })));
 
 /** Fetched only when a workspace needs initialising, which a seeded server never does. */
 const WorkspaceInitializationModal: (props: WorkspaceInitializationModalProps) => JSX.Element | null = lazyDialog(
@@ -182,19 +184,21 @@ export const WorkspaceEventHandler: React.FC<{
     // connect to the first member, so nothing here gates access.
   };
 
-  const claimLater: JSX.Element = (
+  const notices: JSX.Element = (<>
     <ClaimLaterBanner
       visible={state.needsWorkspaceInitialization === true && initModalDismissed && !showInitModal && !state.membershipRefused}
       onClaim={(): void => { clearInitPromptSuppression(); setInitModalDismissed(false); }}
     />
-  );
+    {/* Asked of the agent only once the workspace has answered: the session is there by then. */}
+    {state.workspace !== undefined && <Suspense fallback={null}><KeepPhraseNotice /></Suspense>}
+  </>);
 
   return (
     <>
       <WorkspaceProvider state={state}>
         {/* Inside WorkspaceProvider: the theme lives in the workspace's metadata,
             so it can only be read once the workspace is in context. */}
-        <WorkspaceThemeProvider><WorkspaceNoticeContext.Provider value={claimLater}>{children}</WorkspaceNoticeContext.Provider></WorkspaceThemeProvider>
+        <WorkspaceThemeProvider><WorkspaceNoticeContext.Provider value={notices}>{children}</WorkspaceNoticeContext.Provider></WorkspaceThemeProvider>
       </WorkspaceProvider>
       <WorkspaceInitializationModal
         // A removed account is told it was refused, never offered to set the workspace up.

@@ -11,7 +11,7 @@ fn any_line(output: &str, wanted: impl Fn(&str) -> bool) -> bool {
 
 fn route_dev(route: &Route) -> &str {
     match route {
-        Route::Tunnel { dev, .. } => dev,
+        Route::Tunnel { dev, .. } | Route::OnLink { dev, .. } => dev,
         Route::Exception { hop, .. } => &hop.dev,
     }
 }

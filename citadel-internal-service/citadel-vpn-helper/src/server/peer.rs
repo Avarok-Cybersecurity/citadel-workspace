@@ -1,8 +1,9 @@
-//! The caller check (06 §6.1, 11 §11.3), made before a byte is read: on Linux the peer's user and
-//! executable, on macOS its code signature read from the connection's audit token. A caller that
+//! The caller check (06 §6.1, 11 §11.3), made before a byte is read: on Linux as
+//! peer_linux.rs reads it, on macOS its code signature read from the connection's audit token. A caller that
 //! fails is closed without an answer.
 
 use std::io;
+#[cfg(not(target_os = "linux"))]
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
@@ -26,25 +27,41 @@ pub fn load(path: &Path) -> io::Result<Callers> {
         ));
     }
     trusted(path)?;
+    // Whoever can write its directory can replace it.
+    let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    trusted(dir)?;
     let text = std::fs::read_to_string(path)?;
     callers::parse(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-#[cfg(target_os = "linux")]
-pub fn admitted(sock: &UnixStream, callers: &Callers) -> io::Result<bool> {
-    use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
-    let cred = getsockopt(sock, PeerCredentials).map_err(io::Error::from)?;
-    let exe = std::fs::read_link(format!("/proc/{}/exe", cred.pid()))?;
-    let digest = || std::fs::read(&exe).ok().map(|b| callers::digest(&b));
-    Ok(callers::admits_linux(callers, cred.uid(), &exe, digest))
+/// What was found of one caller, for the log and for the answer.
+pub struct Ruling {
+    /// Escaped: a program chooses its own name.
+    pub who: String,
+    /// Why it is refused, or nothing.
+    pub refused: Option<String>,
 }
+
+#[cfg(target_os = "linux")]
+pub use crate::server::peer_linux::ruling;
 
 /// The agent's code-signing requirement, set by the packaging build
 /// (`CITADEL_VPN_CALLER_REQUIREMENT`). Absent, and with no callers file, every caller is refused.
 pub const BUILT_REQUIREMENT: Option<&str> = option_env!("CITADEL_VPN_CALLER_REQUIREMENT");
 
 #[cfg(target_os = "macos")]
-pub fn admitted(sock: &UnixStream, callers: &Callers) -> io::Result<bool> {
+pub fn ruling(sock: &UnixStream, callers: &Callers) -> io::Result<Ruling> {
+    use nix::sys::socket::{getsockopt, sockopt::LocalPeerPid};
+    let pid = getsockopt(sock, LocalPeerPid).map_err(io::Error::from)?;
+    let refused = (!signed(sock, callers)?).then(|| "it is not signed as the agent".to_owned());
+    Ok(Ruling {
+        who: format!("process {pid}"),
+        refused,
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn signed(sock: &UnixStream, callers: &Callers) -> io::Result<bool> {
     use core_foundation::base::TCFType;
     use core_foundation::data::CFData;
     use nix::sys::socket::{getsockopt, sockopt::LocalPeerToken};
@@ -71,6 +88,9 @@ pub fn admitted(sock: &UnixStream, callers: &Callers) -> io::Result<bool> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub fn admitted(_sock: &UnixStream, _callers: &Callers) -> io::Result<bool> {
-    Ok(false)
+pub fn ruling(_sock: &UnixStream, _callers: &Callers) -> io::Result<Ruling> {
+    Ok(Ruling {
+        who: "a caller".into(),
+        refused: Some("this system has no caller check".into()),
+    })
 }

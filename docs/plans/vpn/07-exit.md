@@ -111,7 +111,8 @@ One policy per exit. All of it is rendered into the rule file.
 
 | Rule | Default | Why |
 |---|---|---|
-| Private, link-local, loopback and multicast destinations, including the cloud metadata address | blocked | a client must not reach the exit's own network through it |
+| Private, loopback and multicast destinations | blocked | a client must not reach the exit's own network through it |
+| Link-local destinations and the cloud metadata addresses | blocked, and not the operator's to open | an operator who opens private destinations never means their cloud's credentials ([23](23-bypass-list-in-use.md), section 23.4) |
 | The exit host's own services, except the granted resolver | blocked | the tunnel is not a way into the machine |
 | Outgoing mail (TCP 25) | blocked | the commonest abuse of any exit |
 | A list of further blocked ports | empty | the operator's |
@@ -132,8 +133,8 @@ own (`UseVpn` and the advertised set, section 3.4).
 
 Traffic leaves from the operator's address. Whoever runs the exit is who a complaint reaches.
 
-- **An exit records byte counts per account, and nothing else.** No destinations, no times of
-  connections.
+- **By default an exit records byte counts per account, and nothing else.** No destinations, no
+  times of connections.
 - **What a count is.** The bytes the exit carried for an account in one UTC day, both directions
   together. It is counted in `exec`, where the limit is charged, and only for a packet the limit
   let pass. So a recorded byte is a carried byte, and every host that runs an exit keeps the
@@ -143,11 +144,11 @@ Traffic leaves from the operator's address. Whoever runs the exit is who a compl
   in memory, and nothing on disk. There is no store, no request and no admin view in this
   release: an operator reads the log, and how long a log is kept is theirs. A day's total shows
   which days an account used the exit, and nothing finer.
-- **Connection records are not in this release.** They would hold time, account, destination
-  address and port, and bytes, for a number of days the operator chooses. The start-up file
-  accepts `counts` and nothing else. The offer already has the word for them (`records`), so a
-  later exit can say it and today's client shows it before the switch is turned on: "This
-  server keeps a record of the sites you connect to for 30 days."
+- **Connection records are off unless turned on.** The operator sets the exit's default, and
+  each member can override it for their own connections. One record for each connection: its
+  time, account, destination address and port, and bytes, kept for the days the operator states
+  and held by the operator alone. An operator cannot refuse a member who turns them on, and is
+  told so where the exit is set up. All of it is in [19](19-connection-records.md).
 - With counts alone, a complaint cannot be tied to a member. That trade is the operator's, and
   is said in the set-up text.
 - What the offer says is the operator's own statement. The UI words it that way.
@@ -164,12 +165,13 @@ Decision 10.
 | A macOS or Windows peer | not in this plan. The same pipeline, but `Serve` would need address translation those systems do not offer the same way |
 | A browser tab | never |
 
-**The unattended node.** An exit has nobody to click "Sign In". It needs a start-up file naming
-the workspace, the account's credentials file, the role, the policy above, and its audience: named
-accounts, or the workspace (section 7.10). The agent performs the same connect a window would ask
-for, through the same handlers, and then starts `exec`. It also accepts peer registration and peer
-connection from its audience without anyone clicking, which a person does today. This is new,
-small, and also what the pre-deploy proof uses ([14](14-vps-proof-and-benchmarks.md)).
+**The unattended node.** An exit has nobody to click "Sign In". It needs a start-up file naming the
+workspace, the account's credentials file, the role, the policy above, its audience: named
+accounts, or the workspace (section 7.10), and the account told when its records cannot be written
+([20](20-connection-records-in-use.md), section 20.3). The agent performs the same connect a window
+would ask for, through the same handlers, and then starts `exec`. It also accepts peer registration
+and peer connection from its audience without anyone clicking, which a person does today. This is
+new, small, and also what the pre-deploy proof uses ([14](14-vps-proof-and-benchmarks.md)).
 
 **Privilege.** The exit's helper applies an exit `Plan`: the gateway device, forwarding switched
 on for that device, the rendered table. It is journalled and restored exactly like a client's.
@@ -204,15 +206,19 @@ now. The advertised list only decides who is shown a server; it admits nobody.
 - **Only a node the admin advertises is answered,** so members cannot probe each other's roles.
   Any other node is told that it is not advertised, and nothing about any account. It serves
   nobody as `Workspace`.
+- **One answer goes to every node,** advertised or not: whether the account its file names can
+  be told of a failed record ([20](20-connection-records-in-use.md), section 20.3). It says only
+  that the account is a member and a contact of the node, which the node can see already, and
+  nothing of what that account may do.
 - **When.** An account is named when it asks to be the node's peer: a `Workspace` exit accepts a
   peer on the server's yes, with nobody clicking. A first ask waits a few seconds for its
   verdict, then is refused. The server says a changed role at once. The exit names its accounts
   again every five minutes, which bounds a change that was missed.
 - **A no ends that account's stream at once,** with its reason. No answer is not a no: a verdict
-  already held stays good for up to an hour without the server, so a server that is briefly
-  unreachable does not cut every tunnel. Past that the stream ends, and its reason says the check
-  could not be made. The two times are required where the start-up file chooses the audience,
-  not in the exit's own section, which the workspace server shares and would never read them from.
+  stays good until two namings have gone unanswered, ten minutes, and then the stream ends with
+  a reason that says the check could not be made. The time between namings is required where the
+  start-up file chooses the audience, not in the exit's own section, which the workspace server
+  shares and would never read it from. The ten minutes are twice it: derived, never set.
 - **Nothing is added to what a client sends.** A signed ticket was considered and refused: its
   signature does not fit a datagram, three machines' clocks would have to agree on its expiry,
   and it revokes only as fast as it expires.
@@ -222,3 +228,10 @@ now. The advertised list only decides who is shown a server; it admits nobody.
   account by it, and the offer names nobody: so no one the offer reaches, the workspace server
   included, learns who else uses the exit, and its digest does not change as people are added.
   It is not checked with the server.
+
+## 7.11 Without the workspace server
+
+A tunnel through a member's exit crosses no server, yet it lasts only as long as both ends'
+sessions with their workspace server: about a minute after the server is lost. It comes back by
+itself when the session does, and with the kill switch on the block in between lasts ten minutes
+at most. All of it is in [21](21-without-the-workspace-server.md).

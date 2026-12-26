@@ -10,6 +10,10 @@
  * visitor was told to store it, and the initialization dialog still accepts it
  * typed.
  *
+ * What IS kept, sealed and for 24 hours, is a different secret: the one that lets
+ * this browser ask for a new code while nobody owns the workspace, which cancels
+ * this one (claim-reissue.ts, owner decision 2026-12-25).
+ *
  * Two readers, two rules:
  *
  *   - The claim screen DISPLAYS it at most once (`revealClaimCode`). Returning
@@ -53,19 +57,18 @@ export function createdWorkspaceAddress(): string | undefined {
 /** The claim code for `serverAddress`, if it is the workspace this page created. */
 export function claimCodeFor(serverAddress: string | undefined): string | undefined {
   if (!issued || !serverAddress) return undefined;
-  return sameWorkspace(serverAddress, issued.workspaceHost) ? issued.claimCode : undefined;
+  return workspaceKey(serverAddress) === workspaceKey(issued.workspaceHost) ? issued.claimCode : undefined;
 }
 
 /**
- * Whether two spellings name one workspace. The tab's connection holds the
+ * One name for a workspace however its address is spelled. The tab's connection holds the
  * DIALLED form (`wss://acme.work.avarok.net/`) and the issued record the host,
  * and normalizing leaves a URL as it is -- so the two never matched and the
  * claim code was never pre-filled, even straight from "Open your workspace".
  * Both are reduced to what was dialled; a different port is still different.
  */
-function sameWorkspace(a: string, b: string): boolean {
-  const key: (x: string) => string = (x: string): string => dialledHost(normalizeWorkspaceAddress(x)).toLowerCase();
-  return key(a) === key(b);
+export function workspaceKey(address: string): string {
+  return dialledHost(normalizeWorkspaceAddress(address)).toLowerCase();
 }
 
 /** Drop everything: the claim succeeded, or the visitor started over. */

@@ -7,6 +7,7 @@
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
     use crate::common::link_kill::KillableProxy;
+    use crate::common::rekeyed::rekeyed;
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::{managed, server_info_reactive, ManualClock};
@@ -16,19 +17,6 @@ mod tests {
 
     const MESSAGES: u32 = 20;
     const CUT_AFTER: u32 = 10;
-
-    /// The C2S ratchet's version after a rekey that went through (one that met another in flight
-    /// is asked again).
-    async fn rekeyed(
-        conn: &CitadelClientServerConnection<StackedRatchet>,
-    ) -> Result<u32, NetworkError> {
-        loop {
-            if let Some(version) = conn.rekey().await? {
-                return Ok(version);
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    }
 
     #[citadel_io::tokio::test(flavor = "multi_thread")]
     async fn a_cut_link_is_swapped_under_the_live_session_and_its_ratchet() {
