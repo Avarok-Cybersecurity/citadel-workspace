@@ -833,6 +833,11 @@ jobs:
         # A server built without `vpn` lets its members' VPN cross no path at all, not even a direct
         # one, so an agent with it would be refused by our own servers. Read from the build files.
         run: node --test scripts/lib/vpn-builds-agree.test.mjs && node scripts/check-vpn-builds-agree.mjs
+      - name: The VPN is not released with known failures
+        # Refuses the queue, master and a pull request into master that is not a draft while
+        # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/vpn-full-tunnel-is-proved.test.mjs citadel-workspace-internal-service/tests/netns/tolerate.test.mjs && node scripts/check-vpn-full-tunnel-is-proved.mjs
       - name: The terms' effective date is not a placeholder
         # The merge queue only: a branch may carry approved terms whose date is pinned at the
         # version-move step, and its PR checks stay green, but master never receives the placeholder.
@@ -1367,6 +1372,12 @@ jobs:
         # tests instead of 27, green, with every test of which browser origins may
         # drive the agent simply absent. Second occurrence; round 564 fixed it once.
         run: node scripts/check-feature-gated-tests-are-compiled.mjs
+
+      - name: Tests that need two features together are run somewhere
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # Four of the SDK's VPN tests need `vpn` and `localhost-testing`; each was on in some job and
+        # both in none that ran them, so they compiled, were linted and had never run.
+        run: node --test scripts/lib/feature-combinations.test.mjs && node scripts/check-feature-combinations-are-run.mjs
 
       - name: Preconditions precede the branch
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

@@ -1,144 +1,142 @@
-/** This machine's own deadline: it asks for the delete once the time has come, and is not called off early. gh is stood in for. */
+/** This machine's own deadline: it asks for the delete once the time has come, for its own environment only, and never outlives what started it. */
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { ISSUE_TITLE } from "../issue.mjs";
 import { DUE_HOURS, LIMIT_HOURS } from "../names.mjs";
+import { atTheEnd, cleanUp, ISSUE, lives, NEXT, SCRIPT, until, world } from "./deadline-world.mjs";
 
-const SCRIPT = fileURLToPath(new URL("../deadline.sh", import.meta.url));
-const cleanup = [];
-after(() => cleanup.forEach((f) => f()));
-
-/** `issues`: `{number: "OPEN" | "CLOSED"}`; undefined for a GitHub that does not answer. */
-function world(issues) {
-  const dir = mkdtempSync(join(tmpdir(), "vpn-proof-deadline-")), bin = mkdtempSync(join(tmpdir(), "vpn-proof-gh-"));
-  cleanup.push(() => { for (const d of [dir, bin]) rmSync(d, { recursive: true, force: true }); });
-  const put = (f, text) => writeFileSync(join(dir, f), String(text));
-  const github = (now) => writeFileSync(join(bin, "gh"), `#!/bin/sh
-echo "$*" >> '${dir}/asked'
-case "$1 $2 $3" in
-  "issue list "*) ${now ? `echo "${Object.keys(now).find((n) => now[n] === "OPEN") ?? ""}"` : "exit 1"} ;;
-  ${Object.entries(now ?? {}).map(([n, s]) => `"issue view ${n}") echo ${s} ;;`).join("\n  ")}
-  "issue view "*) exit 1 ;;
-esac
-`, { mode: 0o755 });
-  github(issues);
-  const run = (mode) => spawnSync("bash", [SCRIPT, mode, dir], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
-  const read = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8").trim() : "");
-  /** `start`, its waiter stopped at the end of the file. */
-  const start = () => {
-    const r = run("start");
-    const pid = Number(read("deadline.pid"));
-    if (r.status === 0) cleanup.push(() => { try { process.kill(pid); } catch { /* over */ } });
-    return { ...r, pid, hours: (Number(read("deadline.at")) - Date.now() / 1000) / 3600 };
-  };
-  return { dir, put, github, run, read, start };
-}
 const RUN = /workflow run vpn-proof-env\.yml --ref feat\/vpn -f action=delete -f send=true/;
-const lives = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+after(cleanUp); // the waiting ones would keep this file from ending
 
-test("it is set for between the schedule's age and the limit, for the one open issue of the workflow's own", () => {
-  const w = world({ 7: "OPEN" });
-  const r = w.start();
-  assert.equal(r.status, 0, r.stderr);
+test("it is set for between the schedule's age and the limit, for the one open issue of the workflow's own", async () => {
+  const w = world({ open: ISSUE, viewed: "OPEN no-such-issue-a" });
+  const r = await w.start();
+  assert.equal(r.status, null, r.said);
   assert.ok(r.hours > DUE_HOURS && r.hours < LIMIT_HOURS - 2, `${r.hours}`);
-  assert.equal(w.read("deadline.issue"), "7");
+  assert.equal(w.read("deadline.issue"), ISSUE);
   assert.match(w.read("asked"), /issue list --app github-actions /, "strangers' issues are left out by GitHub, not here");
-  assert.match(w.run("start").stderr, /already waiting/);
-  assert.doesNotMatch(w.read("asked"), RUN);
-  assert.match(w.run("cancel").stderr, /#7 is still open: not proved gone/);
+  assert.ok(await until(() => /already waiting/.test(w.run("start").stderr)));
+  assert.match(w.run("cancel").stderr, /not proved gone/);
   assert.ok(lives(r.pid));
+  assert.doesNotMatch(w.read("asked"), RUN);
+  assert.ok(readFileSync(SCRIPT, "utf8").includes(`"${ISSUE_TITLE}"`));
 });
 
-test("at the deadline it asks for the real delete, if that environment is still up", () => {
-  const w = world({ 7: "OPEN" });
+test("at the deadline it asks for the real delete, if that environment is the one that is up", async () => {
+  const w = world({ open: ISSUE });
   w.put("deadline.at", 1);
-  w.put("deadline.issue", 7);
-  assert.equal(w.run("wait").status, 0);
+  w.put("deadline.issue", ISSUE);
+  assert.equal(await (await w.start()).ended(), 0);
   assert.match(w.read("asked"), RUN);
 });
 
-test("a deadline forgotten for one environment never asks for the delete of the next", () => {
-  const w = world({ 7: "CLOSED", 8: "OPEN" });
-  w.put("deadline.at", 1);
-  w.put("deadline.issue", 7);
-  const r = w.run("wait");
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /#7 is CLOSED/);
-  assert.doesNotMatch(w.read("asked"), RUN);
+test("an environment that went, or was followed by another, is never asked for", async () => {
+  for (const open of [undefined, NEXT]) {
+    const w = world({ open: ISSUE });
+    w.put("deadline.at", Math.floor(Date.now() / 1000) + 3);
+    w.put("deadline.issue", ISSUE);
+    const { ended } = await w.start();
+    w.answers({ open });
+    assert.equal(await ended(), 0);
+    assert.match(w.read("deadline.log"), /is not the open one/);
+    assert.doesNotMatch(w.read("asked"), RUN);
+  }
 });
 
-test("a time kept for one environment is not used for the next", () => {
-  const w = world({ 7: "CLOSED", 8: "OPEN" });
+test("a time kept for one environment is not used for the next, though the number be the same", async () => {
+  const w = world({ open: NEXT });
   w.put("deadline.at", 1);
-  w.put("deadline.issue", 7);
-  const r = w.start();
-  assert.equal(r.status, 0, r.stderr);
+  w.put("deadline.issue", ISSUE);
+  const r = await w.start();
   assert.ok(r.hours > 19.9, `${r.hours}`);
-  assert.equal(w.read("deadline.issue"), "8");
+  assert.equal(w.read("deadline.issue"), NEXT);
+});
+
+test("the same command again goes on to the same time, and a stranger with the old process id is left alone", async () => {
+  const w = world({ open: ISSUE });
+  const other = spawn("sleep", ["60"]);
+  atTheEnd(() => other.kill());
+  const at = Math.floor(Date.now() / 1000) + 3600;
+  w.put("deadline.pid", other.pid);
+  w.put("deadline.at", at);
+  w.put("deadline.issue", ISSUE);
+  const r = await w.start();
+  assert.notEqual(r.pid, other.pid);
+  assert.equal(w.read("deadline.at"), String(at));
+  assert.match(r.said, /in (59|60) minutes/);
+  const gone = world({ viewed: "CLOSED no-such-issue-a" });
+  gone.put("deadline.pid", other.pid);
+  gone.put("deadline.issue", ISSUE);
+  assert.equal(gone.run("cancel").status, 0);
+  assert.ok(lives(other.pid));
 });
 
 test("a time that is missing or not a number is a failure, never now", () => {
   for (const at of [undefined, "", "soon", "-1", "1 2"]) {
-    const w = world({ 7: "OPEN" });
-    w.put("deadline.issue", 7);
+    const w = world({ open: ISSUE });
+    w.put("deadline.issue", ISSUE);
     if (at !== undefined) w.put("deadline.at", at);
     for (const mode of ["wait", "start"]) {
       const r = w.run(mode);
       assert.equal(r.status, 1, `${mode} ${at}`);
-      assert.match(r.stderr, /deadline\.at does not hold a number/);
+      assert.match(r.stderr, /deadline\.at does not hold a time/);
     }
     assert.doesNotMatch(w.read("asked"), RUN);
   }
 });
 
-test("the time going missing during the wait changes nothing", () => {
-  const w = world({ 7: "OPEN" });
-  const { pid } = w.start();
-  spawnSync("sleep", ["0.5"]);
-  rmSync(join(w.dir, "deadline.at"));
-  spawnSync("sleep", ["0.5"]);
-  assert.ok(lives(pid));
-  assert.doesNotMatch(w.read("asked"), RUN);
-  assert.match(readFileSync(SCRIPT, "utf8"), /while \[ "\$\(date \+%s\)" -lt "\$at" \]/, "the loop asks nothing of the file");
-});
-
-test("called off only when GitHub says that issue is closed", () => {
+test("called off only when GitHub says that very issue is closed", async () => {
   const silent = world(undefined);
-  silent.put("deadline.issue", 7);
+  silent.put("deadline.issue", ISSUE);
   assert.match(silent.run("cancel").stderr, /does not answer: not cancelled/);
   assert.match(silent.run("start").stderr, /GitHub does not answer/);
   assert.match(world({}).run("start").stderr, /no environment is up/);
-  const w = world({ 7: "OPEN" });
-  const { pid } = w.start();
-  w.github({ 7: "CLOSED" });
+  const w = world({ open: ISSUE, viewed: "CLOSED no-such-issue-b" });
+  const { ended } = await w.start();
+  await until(() => w.run("start").status === 1);
+  assert.equal(w.run("cancel").status, 1);
+  w.answers({ viewed: "CLOSED no-such-issue-a" });
   assert.equal(w.run("cancel").status, 0);
-  spawnSync("sleep", ["0.3"]);
-  assert.ok(!lives(pid));
+  await ended();
   assert.equal(w.read("deadline.at") + w.read("deadline.issue"), "");
-  assert.ok(readFileSync(SCRIPT, "utf8").includes(`"${ISSUE_TITLE}"`));
 });
 
-test("another process that got the id after a reboot is neither believed nor stopped, and the same time stands", () => {
-  const w = world({ 7: "OPEN" });
-  const other = spawn("sleep", ["60"]);
-  cleanup.push(() => other.kill());
-  const at = Math.floor(Date.now() / 1000) + 3600;
-  w.put("deadline.pid", other.pid);
-  w.put("deadline.at", at);
-  w.put("deadline.issue", 7);
-  const r = w.start();
-  assert.equal(r.status, 0, r.stderr);
-  assert.notEqual(r.pid, other.pid);
-  assert.equal(w.read("deadline.at"), String(at));
-  assert.match(r.stdout, /in (59|60) minutes/);
-  const gone = world({ 7: "CLOSED" });
-  gone.put("deadline.pid", other.pid);
-  gone.put("deadline.issue", 7);
-  assert.equal(gone.run("cancel").status, 0);
-  assert.ok(lives(other.pid));
+test("gh is the path it is given and nothing else: none, a bare name or a path that is gone is refused", async () => {
+  const w = world({ open: ISSUE });
+  for (const path of ["", "gh", "bin/gh", `${w.gh}-gone`]) assert.match(w.run("start", path).stderr, /is not the full path of a program/, path);
+  assert.doesNotMatch(readFileSync(SCRIPT, "utf8").replace(/^\s*#.*$/gm, ""), /command -v|(?:^|[\s(;&|])gh\s/m, "no line of it calls gh by name");
+  const { ended } = await w.start();
+  rmSync(w.gh);
+  assert.equal(await ended(), 1);
+  assert.match(w.read("deadline.log"), /gh is gone: ended, and nothing is asked for/);
 });
+
+test("it ends when its directory is gone", async () => {
+  const w = world({ open: ISSUE });
+  const { ended } = await w.start();
+  rmSync(w.dir, { recursive: true });
+  assert.equal(await ended(), 1);
+});
+
+// The run of these tests, killed: what left a waiting process behind on 2026-12-25.
+for (const signal of ["SIGTERM", "SIGKILL"]) {
+  test(`a test run ended by ${signal} leaves no waiting process`, async () => {
+    const held = spawn(process.execPath, ["--input-type=module", "-e", `
+      import { ISSUE, world } from ${JSON.stringify(new URL("./deadline-world.mjs", import.meta.url).href)};
+      const w = world({ open: ISSUE });
+      const { pid } = await w.start();
+      console.log(JSON.stringify({ pid, dir: w.dir }));
+      setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
+    atTheEnd(() => held.kill("SIGKILL"));
+    const { pid, dir } = JSON.parse(await new Promise((r) => held.stdout.once("data", r)));
+    atTheEnd(() => { rmSync(dir, { recursive: true, force: true }); });
+    assert.ok(lives(pid));
+    held.kill(signal);
+    assert.ok(await until(() => !lives(pid)), "still waiting after the run that started it was killed");
+    if (signal === "SIGTERM") assert.ok(!existsSync(dir));
+    else assert.match(readFileSync(`${dir}/deadline.log`, "utf8"), /what started this is gone: ended, and nothing is asked for/);
+    if (existsSync(`${dir}/asked`)) assert.doesNotMatch(readFileSync(`${dir}/asked`, "utf8"), RUN);
+  });
+}
