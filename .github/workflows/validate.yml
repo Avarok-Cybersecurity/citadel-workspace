@@ -1167,7 +1167,7 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # stall-attribution.mjs decides which stalled samples the sidebar sweep may discard (docs/GATES.md);
         # motion-probe.test.mjs pins what counts as a jump, at full and half frame rate.
-        run: node --test scripts/lib/polish-harness/stall-attribution.test.mjs scripts/lib/polish-harness/motion-probe.test.mjs
+        run: node --test scripts/lib/polish-harness/stall-attribution.test.mjs scripts/lib/polish-harness/motion-probe.test.mjs scripts/lib/polish-harness/sweep-shards.test.mjs scripts/lib/quiet-limit.test.mjs
         working-directory: citadel-workspaces
       - name: Service logs survive a failing test
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2444,6 +2444,24 @@ jobs:
         run: npx vitest run
         working-directory: citadel-workspaces
 
+  # The sweep's shards each run a part. This reads what every one of them ran, and fails when a check ran in none.
+  ui-sweep-whole:
+    needs: [tier, ui-browser-gates]
+    if: contains(fromJSON(needs.tier.outputs.groups), 'browser')
+    name: UI sweep geometry - every check ran in one shard
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ui-sweep-*
+          path: citadel-workspaces/ui-sweep-records
+      - name: The shards together are the whole sweep
+        run: node scripts/ui-sweep-shards.mjs ui-sweep-records
+        working-directory: citadel-workspaces
+
   # Browser geometry and pixel gates over the shipped components, moved from the UI repo's own
   # validate.yml when the UI was folded into citadel-workspaces/. jsdom has no layout, so a hover
   # card lying across the rows above it passes every unit test; these serve the real components
@@ -2464,11 +2482,13 @@ jobs:
     # Two shards in parallel, each about 36 minutes of gates by run 48948931635's step times: as one
     # job they summed ~72 and ran out at 70. Every step after the browser install names its shard;
     # scripts/check-ui-browser-gates-shards.mjs fails a step in no shard, or in one not listed here.
+    # The UI sweep, a third of the work and the part that grows with every UI PR, is split by measured time
+    # over the sweep-<n> shards (citadel-workspaces/scripts/lib/polish-harness/sweep-shards.mjs).
     # The timeout bounds a hang, not the work.
     strategy:
       fail-fast: false
       matrix:
-        shard: [a, b]
+        shard: [a, b, sweep-1, sweep-2, sweep-3, sweep-4]
     timeout-minutes: 70
     runs-on: ubuntu-24.04
     steps:
@@ -2616,17 +2636,24 @@ jobs:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
       - name: UI sweep geometry
-        if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
-        # A guard against a hang, not a target: green runs took 8.6 to 11.7 minutes before the sweep stopped
-        # measuring colour-free checks twice, and the slowest runner was cut off at 12 with nothing failing.
-        # 0.15.23 (#442) added the first-screen, Remove-account and chat-header scenarios: the same 1052
-        # checks took 14.0 minutes (run 49182744257) and 16.1 (run 49206933577, cut off 0.1 s after
-        # its last check passed).
-        timeout-minutes: 22
+        if: ${{ startsWith(matrix.shard, 'sweep-') && !cancelled() && steps.ready.outcome == 'success' }}
+        # No limit on the total: it cut the sweep off at 12, 16 and 22 minutes with every check passing. The
+        # run itself fails once no check has finished for four minutes, and names the one it was in.
         run: npm run check:ui-sweep
         env:
           POLISH_ENGINES: chromium
+          UI_SWEEP_SHARD: ${{ matrix.shard }}/4
+          UI_SWEEP_RECORDS: ${{ runner.temp }}/ui-sweep
         working-directory: citadel-workspaces
+      - name: What this shard of the sweep ran
+        if: ${{ startsWith(matrix.shard, 'sweep-') && !cancelled() && steps.ready.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ui-sweep/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
       - name: Docs text crispness
         if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
@@ -4428,6 +4455,7 @@ jobs:
       - unix-agents
       - unit-tests
       - ui-browser-gates
+      - ui-sweep-whole
       - integration-tests
       - playwright-tests
       - production-build
