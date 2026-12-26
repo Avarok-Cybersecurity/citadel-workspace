@@ -1,8 +1,8 @@
 /**
- * Runs preflight's checks: the `node` gates concurrently, everything else in order.
+ * Runs preflight's checks: the `node` gates and eslint concurrently, everything else in order.
  *
- * Only `node scripts/*.mjs` and `node --test` run in parallel. They read the tree and print;
- * the builds, `npm` scripts, tsc, eslint, vitest and cargo write output directories or share a
+ * Only `node scripts/*.mjs`, `node --test` and eslint run in parallel. They read the tree and print;
+ * the builds, `npm` scripts, tsc, vitest and cargo write output directories or share a
  * target lock, and `npm run build && npm run check:bundle` has to stay in that order.
  */
 import { spawn } from 'node:child_process';
@@ -49,7 +49,9 @@ async function runTraced(check, root) {
 }
 
 /** Whether a check may share the node pool; anything else waits for it, and runs one at a time. */
-export const parallelSafe = (check) => check.cmd === 'node' && check.serial !== true;
+export const parallelSafe = (check) => (check.cmd === 'node' && check.serial !== true) || lints(check);
+/** eslint without a cache only reads; one of the UI took a minute of every push after everything else was done. */
+const lints = ({ cmd, args }) => cmd === 'npx' && args.find((a) => !a.startsWith('--')) === 'eslint' && !args.some((a) => /^--(cache|fix)/.test(a));
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 /**

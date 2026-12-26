@@ -8,16 +8,12 @@ import { resolve } from 'node:path';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 
-/** Tests discard results deliberately, to drive a path rather than judge it. */
-const isTest = (file) => file.includes('__tests__') || /\.test\.tsx?$/.test(file);
-
 /** Every `file::callee` whose boolean answer is dropped, under `root`/src. */
 export function findDiscards(root) {
   const configPath = resolve(root, 'tsconfig.app.json');
   const config = ts.readConfigFile(configPath, ts.sys.readFile).config;
   const parsed = ts.parseJsonConfigFileContent(config, ts.sys, root);
-  // Tests are judged by nobody here, and are half the files the checker would have to hold.
-  const program = ts.createProgram(parsed.fileNames.filter((file) => !isTest(file)), { ...parsed.options, noEmit: true });
+  const program = ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
   const checker = program.getTypeChecker();
 
   /**
@@ -41,7 +37,8 @@ export function findDiscards(root) {
   for (const sourceFile of program.getSourceFiles()) {
     const file = sourceFile.fileName;
     if (!file.startsWith(`${root}/src`)) continue;
-    if (isTest(file)) continue;
+    // Tests discard results deliberately, to drive a path rather than judge it.
+    if (file.includes('__tests__') || /\.test\.tsx?$/.test(file)) continue;
 
     const visit = (node) => {
       if (ts.isExpressionStatement(node)) {
