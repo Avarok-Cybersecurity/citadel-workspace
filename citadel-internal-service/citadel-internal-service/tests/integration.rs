@@ -143,6 +143,8 @@ mod an_agent_signs_in_over_webtransport;
 mod an_app_session_reconnects_under_its_cid;
 mod an_identity_account_pins_its_server;
 mod an_invitation_wakes_a_sleeping_member_once;
+#[cfg(feature = "vpn")]
+mod an_unattended_exit_gives_its_server_its_identity;
 mod browser_uploads_use_their_configured_root;
 mod connect_names_its_server;
 mod connection_supervisor;

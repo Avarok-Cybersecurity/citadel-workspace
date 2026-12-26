@@ -121,7 +121,10 @@ the verification and holds no key.
 
 A client accepts a list only if all of these hold. The check is one pure function.
 
-1. The signature verifies under the pinned key.
+1. The signature verifies under the server's key: the pinned one, or, for an account that pinned
+   none (a sign-up in the page), the one the server's `Hello` carries beside the list, taken only
+   when its SHA3-256 is the id the server named in this session's own sign-in answer. A server
+   that names another id than the one this device took lists from is refused, not taken up.
 2. The serial is not lower than the last one accepted for that workspace on this device.
 3. It has not expired. The server re-sends before expiry, as it does on any change.
 

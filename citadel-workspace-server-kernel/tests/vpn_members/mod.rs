@@ -2,6 +2,7 @@
 //! `Hello` on their lane, and the admin's and a member's reads of what the server says back.
 #![allow(dead_code)]
 
+pub(crate) mod admin;
 pub(crate) mod agents;
 
 use citadel_internal_service_test_common::node_settings::TestNode;

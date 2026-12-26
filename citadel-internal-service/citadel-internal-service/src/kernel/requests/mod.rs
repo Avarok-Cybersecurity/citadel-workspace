@@ -34,7 +34,7 @@ mod connect_open;
 mod conversation;
 mod deregister;
 mod device_certificate;
-mod device_identity_publish;
+pub(crate) mod device_identity_publish;
 pub(crate) mod device_pairing;
 mod disconnect;
 mod get_account_information;

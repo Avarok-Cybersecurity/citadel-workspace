@@ -49,6 +49,20 @@ pub struct Running {
     task: tokio::task::JoinHandle<()>,
 }
 
+impl Running {
+    /// The identity account `cid` gave this server, if it did.
+    #[cfg_attr(not(feature = "vpn"), allow(dead_code))]
+    pub async fn identity_of(&self, cid: u64) -> Result<Option<Vec<u8>>, NetworkError> {
+        let remote = self.remote.lock().clone().expect("a running node");
+        let published = remote
+            .account_manager()
+            .published_device_identity(cid)
+            .await
+            .map_err(|err| NetworkError::msg(err.into_string()))?;
+        Ok(published.map(|published| published.identity_key))
+    }
+}
+
 /// What a restart keeps: the store, the OPRF seed and where the server listens.
 pub struct Host {
     store: String,

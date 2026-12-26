@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use super::startup::{Peers, Role, Startup};
 use crate::kernel::negotiation::ExitSays;
+use crate::kernel::requests::device_identity_publish;
 use crate::kernel::CitadelWorkspaceService;
 use answer::Acceptance;
 use audience::{now_ms, Who};
@@ -146,16 +147,35 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
             super::drive::set(this, me, &wanted, Some(exit), support).await;
             log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({support:?})");
         }
-        Role::Exit(exit) => serve_exit(
-            this,
-            me,
-            exit.clone(),
-            who.clone(),
-            (served.clone(), rejoined),
-        )?,
+        Role::Exit(exit) => {
+            publish_identity(this, me).await;
+            serve_exit(
+                this,
+                me,
+                exit.clone(),
+                who.clone(),
+                (served.clone(), rejoined),
+            )?
+        }
         Role::RelayOnly => {}
     }
     follow::follow(this, (me, settings), &mut route, &who, &served).await
+}
+
+/// Gives the server the account's identity key, whose fingerprint it advertises the exit with:
+/// before the exit says its offer, which has the server make the list. Without it the exit still
+/// serves the peers that name it.
+async fn publish_identity<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    me: u64,
+) {
+    let published = match this.account_key(me) {
+        Ok(key) => device_identity_publish::publish_identity(this, me, &key).await,
+        Err(why) => Err(why),
+    };
+    if let Err(why) = published {
+        log::error!(target: "citadel", "[VPN] unattended: the server cannot advertise this exit: {why}");
+    }
 }
 
 async fn deregister<T: IOInterface + Sync, R: Ratchet>(

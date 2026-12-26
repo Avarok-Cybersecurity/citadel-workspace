@@ -8,16 +8,15 @@ mod vpn_members;
 
 use citadel_internal_service_test_common::unattended::agent;
 use citadel_internal_service_test_common::TestService as Agent;
-use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::*;
 use citadel_user::account_signing_key::AccountSigningKey;
 use citadel_user::device_cert::RevocationList;
-use citadel_workspace_types::workspace_vpn::{VpnAdvertisePolicy, WorkspaceVpnRequest as Req};
 use common::production_server::{
     pinned_identity_toml, sign_in_dir, start_native_server_with_identity, TEST_CANONICAL_DOMAIN,
 };
 use std::error::Error;
 use std::net::SocketAddr;
+use vpn_members::admin::advertising;
 use vpn_members::agents::{sign_in, sign_up};
 use vpn_members::*;
 
@@ -31,34 +30,16 @@ async fn server_advertising_an_exit(
     let identity = pinned_identity_toml(&sign_in_dir(), TEST_CANONICAL_DOMAIN, registration_names);
     let addr =
         start_native_server_with_identity("allow_first_connect_admin = true\n", &identity).await;
-    let (chosen_tx, chosen) = tokio::sync::oneshot::channel();
+    let chosen = advertising(addr, ADMIN, cid_of(EXIT_USER)).await?;
     member(
         addr,
-        ADMIN,
-        hello(VpnRoles::OFF, None),
-        move |_conn, _lane, mut tx, mut rx| async move {
-            member(
-                addr,
-                EXIT_USER,
-                hello(EXIT, Some("Frankfurt")),
-                |conn, lane, tx, rx| async move {
-                    let _open = (lane, tx, rx);
-                    let id = AccountSigningKey::from_seed([6; 32]);
-                    let list = RevocationList::issue(&id, 1, Vec::new()).expect("list");
-                    conn.publish_revocations(id.public_key(), list).await?;
-                    stay().await
-                },
-            );
-            candidates_until(&mut tx, &mut rx, |rows| {
-                rows.iter().any(|row| row.cid == cid_of(EXIT_USER))
-            })
-            .await?;
-            let policy = VpnAdvertisePolicy {
-                advertised: vec![cid_of(EXIT_USER)],
-                allow_citadel_relays: false,
-            };
-            policy_answer(&mut tx, &mut rx, Req::SetPolicy { policy }).await?;
-            let _ = chosen_tx.send(());
+        EXIT_USER,
+        hello(EXIT, Some("Frankfurt")),
+        |conn, lane, tx, rx| async move {
+            let _open = (lane, tx, rx);
+            let id = AccountSigningKey::from_seed([6; 32]);
+            let list = RevocationList::issue(&id, 1, Vec::new()).expect("list");
+            conn.publish_revocations(id.public_key(), list).await?;
             stay().await
         },
     );
