@@ -50,6 +50,7 @@ function toEdge(id: string, source: string, target: string, e: WireEdge): GraphE
       rttMs: w.rtt_ms ?? null, jitterMs: w.jitter_ms ?? null, lossPct: w.loss_pct ?? null,
       throughputKbps: w.throughput_kbps ?? null, rank: w.rank ?? null, source: w.source,
     },
+    bytes: a.bytes ?? null,
   };
 }
 

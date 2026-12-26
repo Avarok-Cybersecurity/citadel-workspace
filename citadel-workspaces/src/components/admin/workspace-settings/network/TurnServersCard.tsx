@@ -14,26 +14,13 @@ import { useToast } from '@/hooks/use-toast';
 import { toastSuccess } from '@/lib/toast-helpers';
 import type { CitadelRelayView } from '@/lib/turn-servers/citadel-relays';
 import { atTheLimit } from '@/lib/turn-servers/copy';
-import { turnFailureOf, type TurnFailure } from '@/lib/turn-servers/refusal';
-import type { TurnServersAnswer, TurnServersApi } from '@/lib/turn-servers/types';
+import type { TurnServersAnswer } from '@/lib/turn-servers/types';
 import { TurnFailureNotice } from './TurnFailureNotice';
-import { TurnServerRow, type RowOpen } from './TurnServerRow';
+import { TurnServerItem } from './TurnServerItem';
+import type { RowOpen } from './TurnServerRow';
 import { TurnServerForm } from './TurnServerForm';
-import { NewCredentialsForm } from './NewCredentialsForm';
-import { TurnTestResult } from './TurnTestResult';
-import { useTurnTests, type TurnTestState, type TurnTests } from './use-turn-tests';
-import { useTurnServers, type TurnServersState } from './use-turn-servers';
+import { SAVED_NOTE, type TurnRows } from './use-turn-rows';
 import { BUTTON_PRIMARY, CARD, CARD_HEAD, ICON_TILE, MUTED, ROW } from './network-styles';
-
-/** A refused or unanswered change to one row, said under it until the next change. */
-interface RowFailure {
-  id: string;
-  title: string;
-  failure: TurnFailure;
-  retry: () => Promise<void>;
-}
-
-const SAVED_NOTE: string = "Credentials are stored encrypted and won't be shown again.";
 
 function AddButton({ onClick }: { onClick: () => void }): JSX.Element {
   return (
@@ -62,13 +49,18 @@ function alreadyProvided(relays: readonly CitadelRelayView[]): string {
   return `This workspace already uses ${names}, provided by Citadel. `;
 }
 
-export function TurnServersCard({ api, provided }: { api: TurnServersApi; provided: readonly CitadelRelayView[] }): JSX.Element {
-  const state: TurnServersState = useTurnServers(api);
-  const testing: TurnTests = useTurnTests(api);
+interface TurnServersCardProps {
+  rows: TurnRows;
+  provided: readonly CitadelRelayView[];
+  /** What opens a server's details; null for one that is not on the map. */
+  openerOf: (server: WorkspaceTurnServer) => (() => void) | null;
+}
+
+export function TurnServersCard({ rows, provided, openerOf }: TurnServersCardProps): JSX.Element {
+  const { state, testing } = rows;
   const { toast } = useToast();
   const [adding, setAdding] = useState<boolean>(false);
   const [open, setOpen] = useState<{ id: string; what: RowOpen } | null>(null);
-  const [rowFailure, setRowFailure] = useState<RowFailure | null>(null);
   const answer: TurnServersAnswer | undefined = state.answer;
   const servers: WorkspaceTurnServer[] | undefined = answer?.servers;
   const full: boolean = answer !== undefined && answer.servers.length >= answer.limits.max_servers;
@@ -84,26 +76,6 @@ export function TurnServersCard({ api, provided }: { api: TurnServersApi; provid
     setAdding(false);
     toastSuccess(toast, 'TURN server saved, disabled', 'Enable it once the test shows it works.');
     if (added !== null) void testing.run(added.id);
-  };
-  const saveCredentials = (server: WorkspaceTurnServer) => async (draft: WorkspaceTurnServerDraft): Promise<void> => {
-    await state.replaceCredentials(server.id, draft);
-    setOpen(null);
-    toastSuccess(toast, `New credentials saved for ${server.label}`, SAVED_NOTE);
-  };
-  /** Runs a row's change; a failure stays under the row, with the same change as its retry. */
-  const rowChange = (id: string, title: string, run: () => Promise<void>): Promise<void> => {
-    setRowFailure(null);
-    return run().catch((error: unknown): void => { setRowFailure({ id, title, failure: turnFailureOf(error), retry: (): Promise<void> => rowChange(id, title, run) }); });
-  };
-  const toggle = (server: WorkspaceTurnServer, enabled: boolean): void => {
-    void rowChange(server.id, `${server.label} was not ${enabled ? 'enabled' : 'disabled'}`, (): Promise<void> => state.setEnabled(server, enabled));
-  };
-  const remove = (server: WorkspaceTurnServer): void => {
-    void rowChange(server.id, `${server.label} was not deleted`, async (): Promise<void> => {
-      await state.remove(server.id);
-      setOpen(null);
-      toastSuccess(toast, `Deleted ${server.label}`);
-    });
   };
 
   const empty: boolean = servers !== undefined && servers.length === 0;
@@ -123,23 +95,10 @@ export function TurnServersCard({ api, provided }: { api: TurnServersApi; provid
           <AddButton onClick={(): void => setAdding(true)} />
         </div>
       )}
-      {answer?.servers.map((server: WorkspaceTurnServer): JSX.Element => {
-        const test: TurnTestState | undefined = testing.tests.get(server.id);
-        const again = (): Promise<void> => testing.run(server.id);
-        const failed: RowFailure | null = rowFailure?.id === server.id ? rowFailure : null;
-        return (
-          <TurnServerRow key={server.id} server={server} busy={state.busy.has(server.id)} open={open?.id === server.id ? open.what : 'none'}
-            onOpen={(what: RowOpen): void => setOpen(what === 'none' ? null : { id: server.id, what })}
-            onToggle={(on: boolean): void => toggle(server, on)} onConfirmDelete={(): void => remove(server)}
-            onTest={(): void => { void again(); }} testing={test?.kind === 'testing'}
-            result={<>
-              {test !== undefined && <TurnTestResult urls={server.urls} state={test} again={again} />}
-              {failed !== null && <TurnFailureNotice className="basis-full text-[13px]" title={failed.title} failure={failed.failure} reList={state.reload} again={{ retry: failed.retry }} />}
-            </>}>
-            <NewCredentialsForm server={server} limits={answer.limits} reList={state.reload} onSave={saveCredentials(server)} onCancel={(): void => setOpen(null)} />
-          </TurnServerRow>
-        );
-      })}
+      {answer?.servers.map((server: WorkspaceTurnServer): JSX.Element => (
+        <TurnServerItem key={server.id} server={server} limits={answer.limits} rows={rows} stacked={false} onDetails={openerOf(server)} open={open?.id === server.id ? open.what : 'none'}
+          onOpen={(what: RowOpen): void => setOpen(what === 'none' ? null : { id: server.id, what })} />
+      ))}
       {answer !== undefined && full && <p className={`${ROW} ${MUTED}`} data-testid="network-turn-full">{atTheLimit(answer.limits.max_servers)}</p>}
       {adding && answer !== undefined && !full && <TurnServerForm limits={answer.limits} reList={state.reload} onSave={save} onSaveAndTest={saveAndTest} onCancel={(): void => setAdding(false)} />}
     </section>

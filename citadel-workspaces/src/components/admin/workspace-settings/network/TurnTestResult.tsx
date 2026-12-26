@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { testSummary, TRANSPORT_COPY } from '@/lib/turn-servers/copy';
 import { refusalKind, refusalText } from '@/lib/turn-servers/test-refusal';
 import type { TurnTestState } from './use-turn-tests';
+import { TurnUrl } from './TurnUrl';
 import { MONO, MUTED } from './network-styles';
 
 interface TurnTestResultProps {
@@ -32,7 +33,7 @@ function Attempt({ attempt, url }: { attempt: TurnTestAttempt; url: string }): J
   const tried: boolean = attempt.transport !== null;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-[10px] gap-y-[2px] py-[3px]" data-testid="turn-test-attempt">
-      <code className={cn(MONO, 'min-w-0 break-all')}>{url}</code>
+      <code className={cn(MONO, 'min-w-0')}><TurnUrl url={url} /></code>
       <span className="inline-flex items-center gap-[6px] whitespace-nowrap text-[12px] tabular-nums text-foreground">
         {attempt.transport === null ? 'unreadable URL' : TRANSPORT_COPY[attempt.transport]}
         {attempt.allocated

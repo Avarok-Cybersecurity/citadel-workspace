@@ -5,7 +5,7 @@
  * link overrides so a scenario can fail or degrade one.
  */
 import type {
-  ClassBreaches, Coordinate, CostClass, EdgeMetadata, EdgePathKind, EdgeState, EdgeTransport, LinkWeight, NatBehaviour, NodeKind, NodeOperator,
+  ByteCount, ClassBreaches, Coordinate, CostClass, EdgeMetadata, EdgePathKind, EdgeState, EdgeTransport, LinkWeight, NatBehaviour, NodeKind, NodeOperator,
   NodePlatform, PathCategory, PathPolicyReport, PathSelection, PathWarning, SelectionReason, TrafficClassReport, UsageClass,
 } from 'citadel-internal-service-wasm-client';
 import type { WireNode, WireTopology } from '@/lib/network-path/wire';
@@ -69,14 +69,14 @@ export function sampleLinks(): Link[] {
   ];
 }
 
-function metadata(a: LinkAttrs): EdgeMetadata {
+function metadata(a: LinkAttrs, bytes: ByteCount | null): EdgeMetadata {
   const relayed: boolean = a.path_kind !== 'direct' && a.path_kind !== 'c2s';
   return {
     transport: a.transport, path_kind: a.path_kind, state: a.state, in_use_by: [...a.in_use_by],
     routes: a.routes.map(([route_id, peer, hop, hops]) => ({ route_id, peer_cid: SAMPLE_CIDS[peer], hop, hops })),
     e2e_encrypted: true, hop_security: a.path_kind === 'c2s' ? 'citadel_c2s_session' : relayed ? 'none_relay_sees_ciphertext' : 'citadel_p2p_quic',
     hop_operator_learns: { endpoint_ips: true, payload_readable: false }, since_ms: 12_000n,
-    failure: a.state === 'failed' ? 'PunchFailed' : null, bytes: null,
+    failure: a.state === 'failed' ? 'PunchFailed' : null, bytes,
   };
 }
 
@@ -102,6 +102,8 @@ export interface SampleExtras {
   policy?: PathPolicyReport | null;
   breaches?: { [K in 'alex' | 'sam' | 'priya']?: ClassBreaches[] };
   relays?: { [K in 'txe' | 'txu' | 'turn']?: SampleRelayAddress };
+  /** Byte counters by link, as `me|srv`; a link not named has none. */
+  bytes?: Readonly<Record<string, ByteCount>>;
   /** The agent run that wrote the snapshot. */
   agentInstance?: bigint;
 }
@@ -119,7 +121,7 @@ export function sampleTopology(seq: bigint, timestamp: number, links: readonly L
   }
   for (const [from, to, weight, attrs] of links) {
     // Each edge once, in its source's outbound list (owner decision 6).
-    nodes[from].outbound_edges.push({ from_point: SPEC[from].p, to_point: SPEC[to].p, weight: { ...weight }, edge_attributes: metadata(attrs) });
+    nodes[from].outbound_edges.push({ from_point: SPEC[from].p, to_point: SPEC[to].p, weight: { ...weight }, edge_attributes: metadata(attrs, extras.bytes?.[`${from}|${to}`] ?? null) });
   }
   for (const [peer, breaches] of Object.entries(extras.breaches ?? {})) {
     nodes[peer].peer_path = { current: 'direct', upgrading: false, relayed_both: false, breaches: breaches ?? [] };

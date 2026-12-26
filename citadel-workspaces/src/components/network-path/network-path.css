@@ -5,6 +5,8 @@
 
 .np-canvas .react-flow__pane { cursor: grab; }
 .np-canvas .react-flow__pane.dragging { cursor: grabbing; }
+/* In a page (Settings), a finger dragged up or down scrolls the page (use-finger-pan.ts). */
+.np-canvas.np-in-page, .np-canvas.np-in-page * { touch-action: pan-y; }
 .np-canvas .react-flow__node { cursor: pointer; }
 .np-canvas .react-flow__node:focus-visible { outline: none; }
 .np-canvas .react-flow__node:focus-visible > div { box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring)); }
