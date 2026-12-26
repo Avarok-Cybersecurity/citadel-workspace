@@ -1,7 +1,7 @@
 //! Reading a Linux caller (06 §6.1): the user and effective group it had when it connected, the
 //! program it runs, and whether it is still that process. core/calling.rs judges.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
@@ -11,16 +11,12 @@ use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 use nix::sys::socket::getsockopt;
 use nix::sys::socket::sockopt::{PeerCredentials, PeerPidfd};
-use nix::sys::statfs::{statfs, FUSE_SUPER_MAGIC};
 use nix::unistd::Group;
 
 use crate::core::callers::Callers;
-use crate::core::calling::{self, judge, FileId, Installed, Program, Refused};
+use crate::core::calling::{self, judge, FileId, Installed, Refused};
 use crate::os::tool::trusted;
 use crate::server::peer::Ruling;
-
-/// Larger than any agent we build; a listed user chooses what is hashed.
-const LARGEST_AGENT: u64 = 512 * 1024 * 1024;
 
 pub fn ruling(sock: &UnixStream, callers: &Callers) -> io::Result<Ruling> {
     let cred = getsockopt(sock, PeerCredentials).map_err(io::Error::from)?;
@@ -33,13 +29,13 @@ pub fn ruling(sock: &UnixStream, callers: &Callers) -> io::Result<Ruling> {
             None
         });
         judge(callers, cred.uid(), cred.gid(), installed.as_ref(), || {
-            open(pid)
+            program_of(pid)
         })?;
         process.still_there()
     });
     Ok(Ruling {
         who,
-        refused: verdict.err().map(|r| r.to_string()),
+        refused: verdict.err().map(|r| (r.to_string(), r.answer())),
     })
 }
 
@@ -114,30 +110,11 @@ fn id(meta: &fs::Metadata) -> FileId {
     }
 }
 
-struct Opened(File, FileId);
-
 /// The caller's program by the kernel's own link to it, which no mount of the caller's changes.
-fn open(pid: i32) -> Result<Opened, Refused> {
-    let exe = format!("/proc/{pid}/exe");
-    let on = statfs(exe.as_str()).map_err(|e| match e {
-        Errno::ENOENT | Errno::ESRCH => Refused::Gone,
-        _ => Refused::Unreadable,
-    })?;
-    if on.filesystem_type() == FUSE_SUPER_MAGIC {
-        return Err(Refused::ServedByAUser);
-    }
-    let file = File::open(exe).map_err(|_| Refused::Unreadable)?;
-    let id = id(&file.metadata().map_err(|_| Refused::Unreadable)?);
-    Ok(Opened(file, id))
-}
-
-impl Program for Opened {
-    fn id(&self) -> FileId {
-        self.1
-    }
-    fn digest(&mut self) -> Result<[u8; 32], Refused> {
-        calling::digest(&self.0, LARGEST_AGENT)
-            .map_err(|_| Refused::Unreadable)?
-            .ok_or(Refused::TooLarge)
+fn program_of(pid: i32) -> Result<FileId, Refused> {
+    match fs::metadata(format!("/proc/{pid}/exe")) {
+        Ok(meta) => Ok(id(&meta)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(Refused::Gone),
+        Err(_) => Err(Refused::Unreadable),
     }
 }

@@ -28,6 +28,8 @@ pub enum VpnSupport {
     NoDevice,
     /// The privileged helper is not installed, or not approved yet.
     NeedsHelper,
+    /// Linux: only the agent the package installs may use VPN, and this is another copy of it.
+    NeedsPackage,
     /// The helper speaks an older or newer protocol than this agent: "Update VPN support".
     HelperOutdated {
         helper: u16,

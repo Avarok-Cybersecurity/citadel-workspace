@@ -9,6 +9,7 @@ mod carriers;
 pub(crate) mod consents;
 pub(crate) mod drive;
 pub(crate) mod ended_notice;
+pub(crate) mod helper_approval;
 pub(crate) mod list_key;
 pub(crate) mod meet;
 #[cfg(unix)]

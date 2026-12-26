@@ -22,11 +22,17 @@ pub fn put_down() -> io::Result<()> {
     Ok(())
 }
 
+/// Whether this process was given the group: the installed agent, and no other copy of it.
+pub fn given() -> io::Result<bool> {
+    let ids = getresgid()?;
+    Ok(ids.saved != ids.effective)
+}
+
 /// Runs `connect` with the reserved group, if this process was given one, as this thread's
 /// alone: a program another thread starts meanwhile does not get it.
 pub fn holding<T>(connect: impl FnOnce() -> T) -> io::Result<T> {
     let ids = getresgid()?;
-    if ids.saved == ids.effective {
+    if !given()? {
         return Ok(connect());
     }
     let _back = PutBack(ids.effective);

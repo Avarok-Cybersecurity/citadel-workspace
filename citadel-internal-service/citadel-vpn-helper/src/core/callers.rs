@@ -3,12 +3,10 @@
 //!
 //! ```text
 //! # Linux: the users an administrator authorised (polkit), and the agent they must be running:
-//! # the installed file and the group it is set-group-id to (.deb), or the SHA3-256 of its
-//! # executable (AppImage, whose path moves).
+//! # the installed file and the group it is set-group-id to, which only the package gives.
 //! linux_user=1000
 //! linux_agent_path=/usr/bin/citadel-agent
 //! linux_agent_group=citadel-vpn-agent
-//! linux_agent_sha3_256=<64 hex digits>
 //! # macOS: a code-signing requirement the caller must satisfy, checked on its audit token.
 //! macos_requirement=anchor apple generic and identifier "..." and certificate leaf[subject.OU] = "..."
 //! ```
@@ -21,19 +19,7 @@ pub struct Callers {
     pub agent_paths: Vec<PathBuf>,
     /// What an agent named by path must have been running as when it connected.
     pub agent_group: Option<String>,
-    pub agent_digests: Vec<[u8; 32]>,
     pub requirement: Option<String>,
-}
-
-fn hex32(s: &str) -> Option<[u8; 32]> {
-    if s.len() != 64 {
-        return None;
-    }
-    let mut out = [0u8; 32];
-    for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(s.get(2 * i..2 * i + 2)?, 16).ok()?;
-    }
-    Some(out)
 }
 
 /// A Linux executable's path by Linux rules on every host (the file is parsed wherever the tests
@@ -72,7 +58,6 @@ pub fn parse(text: &str) -> Result<Callers, String> {
             "linux_agent_group" if group_name(value) && c.agent_group.is_none() => {
                 c.agent_group = Some(value.to_owned())
             }
-            "linux_agent_sha3_256" => c.agent_digests.push(hex32(value).ok_or_else(bad)?),
             "macos_requirement" if !value.is_empty() && c.requirement.is_none() => {
                 c.requirement = Some(value.to_owned())
             }
@@ -98,7 +83,7 @@ mod tests {
             "linux_agent_group=citadel-vpn-agent",
             "linux_agent_path=/a\nlinux_agent_group=a:b",
             "linux_agent_path=/a\nlinux_agent_group=a\nlinux_agent_group=b",
-            "linux_agent_sha3_256=abcd",
+            "linux_agent_sha3_256=5a00128c7a5c6c9a55f4ef99d0d275c298416db3865a64379590791ad2f4a82a",
             "allow_all=1",
             "no equals sign",
             "macos_requirement=a\nmacos_requirement=b",

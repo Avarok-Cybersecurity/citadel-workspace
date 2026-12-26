@@ -4701,6 +4701,15 @@ jobs:
             node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with vpn target/debug/citadel-workspace-internal-service'
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # As root, on this ephemeral runner: the group the Linux package gives the agent.
+      - name: No thread or child of the agent has the package's group, with vpn and without
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: FEATURES=vpn scripts/vpn-root-tests.sh && FEATURES="" scripts/vpn-root-tests.sh
+        env:
+          PACKAGE: citadel-workspace-internal-service
+          TESTS: linux_own_group
+          PER_TEST_SECS: 120
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
       - name: Tests with vpn - citadel-internal-service workspace
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace citadel-internal-service -- cargo nextest run --locked {packages} --features vpn
@@ -4757,6 +4766,8 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 25
         env:
+          PACKAGE: citadel-vpn-helper
+          FEATURES: ""
           TESTS: ${{ matrix.tests }}
           PER_TEST_SECS: 300
         run: ../scripts/vpn-root-tests.sh

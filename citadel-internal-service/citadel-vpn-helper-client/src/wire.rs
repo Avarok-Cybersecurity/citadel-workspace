@@ -122,6 +122,10 @@ pub enum Refusal {
     HoldLimit,
     /// Another agent already holds the tunnel.
     Busy,
+    /// Linux: the installed agent, run by a person no administrator has allowed.
+    NotAuthorised,
+    /// Linux: not the agent the package installed.
+    NotTheAgent,
     /// A step failed at the OS; everything taken was undone.
     Failed {
         step: u16,

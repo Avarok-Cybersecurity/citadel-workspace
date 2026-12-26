@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The VPN helper's root tests, on a GitHub-hosted runner only: they change the machine's network.
-# Run from citadel-internal-service/.
+# Run from the workspace of the package.
 #
 #   ../scripts/vpn-root-tests.sh tools      what an AppImage is built and mounted with
-#   TESTS="<test files>" PER_TEST_SECS=<n> ../scripts/vpn-root-tests.sh
+#   PACKAGE=<cargo package> FEATURES=<its features, or empty> TESTS="<test files>" PER_TEST_SECS=<n> ../scripts/vpn-root-tests.sh
 #
 # Each root test runs alone under its own alarm (perl's: macOS has no timeout(1)), so a test that
 # hangs is killed and named, with whatever it left behind, and every other test's failure output
@@ -29,8 +29,9 @@ EOF
 fi
 
 failed=""
+: "${PACKAGE:?}" "${FEATURES?}" "${TESTS:?}" "${PER_TEST_SECS:?}"
 for t in $TESTS; do
-  bin=$(cargo test --locked -p citadel-vpn-helper --test "$t" --no-run --message-format=json \
+  bin=$(cargo test --locked -p "$PACKAGE" --features "$FEATURES" --test "$t" --no-run --message-format=json \
     | jq -r --arg t "$t" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable')
   test -x "$bin"
   if [ "$RUNNER_OS" = macOS ]; then codesign -f -s - -i net.avarok.citadel-vpn-helper-test "$bin"; fi
@@ -44,7 +45,7 @@ for t in $TESTS; do
     if [ "$status" -ne 0 ]; then
       if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
       # Anchored: the test and its children start with the binary; pkill's own sudo does not.
-      sudo pkill -KILL -f "^($bin|/opt/cvh/)" || true
+      sudo pkill -KILL -f "^($bin|/opt/cvh)" || true
       failed="$failed $t::$name"
     fi
   done

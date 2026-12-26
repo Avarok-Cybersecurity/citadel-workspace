@@ -19,6 +19,8 @@ use crate::kernel::conversations::kv::ConversationKv;
 pub(crate) struct Context<'a> {
     pub(crate) store: &'a dyn ConversationKv,
     pub(crate) support: VpnSupport,
+    /// Why this system cannot run a tunnel.
+    pub(crate) unfit: Option<VpnFailureReason>,
     /// A kill-switch hold left by a tunnel that ended blocks the internet now.
     pub(crate) held: bool,
     /// The workspace server's identity as the agent holds it; `None` when it holds none.
@@ -87,6 +89,7 @@ fn cannot_enable(support: VpnSupport) -> Option<VpnFailureReason> {
         VpnSupport::NeedsHelper | VpnSupport::HelperOutdated { .. } => {
             Some(VpnFailureReason::NeedsHelper)
         }
+        VpnSupport::NeedsPackage => Some(VpnFailureReason::NeedsPackage),
         VpnSupport::HelperInUse => Some(VpnFailureReason::HelperInUse),
         VpnSupport::HelperRecoveryFailed { at } => {
             Some(VpnFailureReason::HelperRecoveryFailed { at })
@@ -132,7 +135,7 @@ async fn settle(
     match request {
         InternalServiceRequest::SetVpnSettings { settings, .. } => {
             if settings.enabled {
-                if let Some(reason) = cannot_enable(cx.support) {
+                if let Some(reason) = cannot_enable(cx.support).or(cx.unfit) {
                     return Err(StoreError::Refused(reason));
                 }
                 reachable(cx, &settings, &consents).map_err(StoreError::Refused)?;

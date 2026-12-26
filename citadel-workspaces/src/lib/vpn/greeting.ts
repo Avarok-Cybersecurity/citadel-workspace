@@ -17,7 +17,7 @@ function stuckAt(value: object): boolean {
 export function greetingVpn(greeting: Record<string, unknown>): VpnSupport | null {
   const value: unknown = greeting.vpn;
   if (value == null) return null;
-  if (value === 'NoDevice' || value === 'NeedsHelper' || value === 'Ready' || value === 'HelperInUse') return value;
+  if (value === 'NoDevice' || value === 'NeedsHelper' || value === 'NeedsPackage' || value === 'Ready' || value === 'HelperInUse') return value;
   if (typeof value === 'object' && 'HelperOutdated' in value) return value as VpnSupport;
   if (typeof value === 'object' && 'HelperRecoveryFailed' in value && stuckAt(value)) return value as VpnSupport;
   // A value this page does not know is a newer agent's, in a state this page cannot draw truthfully:

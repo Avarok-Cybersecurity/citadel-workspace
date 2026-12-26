@@ -26,5 +26,27 @@ jobs:
       - run: ../scripts/vpn-root-tests.sh tools
       - run: ../scripts/vpn-root-tests.sh
         env:
+          PACKAGE: citadel-vpn-helper
+          FEATURES: ""
           TESTS: linux_own_sockets linux_package linux_callers linux_appimage linux_service linux_root linux_lan linux_split
           PER_TEST_SECS: 300
+  agent:
+    name: The agent's own group, built with VPN and without
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PACKAGE: citadel-workspace-internal-service
+      TESTS: linux_own_group
+      PER_TEST_SECS: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      - run: scripts/vpn-root-tests.sh
+        env:
+          FEATURES: vpn
+      - run: scripts/vpn-root-tests.sh
+        env:
+          FEATURES: ""

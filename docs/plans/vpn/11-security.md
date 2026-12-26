@@ -63,7 +63,8 @@ admins choose which servers are advertised. A person chooses which people to tru
 The only code that runs with privilege, so it gets its own rules.
 
 - **Who may call.** Checked before a byte is read: code signature on macOS, authorised user on
-  Linux, user and signed image on Windows. A connection that fails is closed without an answer.
+  Linux, user and signed image on Windows. On Linux the program must also have
+  the group that only the package gives. A connection that fails is told at most why, and closed.
 - **What it accepts.** One typed message format with a version. A `Plan` is data: addresses,
   routes, resolver addresses, a choice among fixed firewall shapes. There is no field that is a
   path, a command, an interface name chosen by the caller, or free text.
@@ -90,7 +91,8 @@ something. Decision 6.
 - Protection from the exit you chose.
 - Protection from other programs already running as you.
 - Hiding that you use Citadel: the agent's own connections stay outside the tunnel.
-- Hiding your address from a person you call directly. Relayed calls exist for that.
+- Hiding your address from the people you connect to directly, for chat, files or calls: they
+  still see your real address, and no setting changes that today.
 - Per-app tunnelling, port forwarding, exits on macOS and Windows.
 
 ## 11.5 Before it ships

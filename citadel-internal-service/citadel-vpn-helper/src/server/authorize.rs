@@ -1,13 +1,16 @@
 //! Linux's one-time approval (06 §6.2): the agent runs `pkexec citadel-vpn-helper authorize-user
-//! --callers <file> --uid <its uid>`; polkit asks for the password once; this adds that user. A
+//! --uid <its uid>`; polkit asks for the password once; this adds that user. A
 //! user may add only themself: pkexec says who asked.
 
 use std::io;
 use std::path::Path;
 
+use citadel_vpn_helper_client::LINUX_CALLERS;
+
 use crate::server::peer::load;
 
-pub fn authorize(callers: &Path, uid: u32) -> io::Result<()> {
+pub fn authorize(uid: u32) -> io::Result<()> {
+    let callers = Path::new(LINUX_CALLERS);
     if !nix::unistd::geteuid().is_root() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,

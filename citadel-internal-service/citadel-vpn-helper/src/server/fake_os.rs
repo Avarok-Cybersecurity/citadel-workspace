@@ -227,7 +227,7 @@ pub fn serve(socket: &Path, journal_dir: &Path, machine: &FakeMachine) -> io::Re
         let uid = peer_uid(sock)?;
         Ok(Ruling {
             who: format!("uid {uid}"),
-            refused: (uid != me).then(|| "it runs as another user".into()),
+            refused: (uid != me).then(|| ("it runs as another user".into(), None)),
         })
     };
     session::run(&mut service, &listener, &admit, journal_dir)

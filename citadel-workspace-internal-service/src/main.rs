@@ -29,6 +29,8 @@ mod notice_token;
 mod operator_key;
 #[cfg(test)]
 mod options_tests;
+#[cfg(target_os = "linux")]
+mod own_group;
 mod p2p_kex_setup;
 mod run;
 mod server_certificate;
@@ -50,12 +52,15 @@ mod workspace_relays;
 #[cfg(test)]
 mod workspace_relays_tests;
 
+fn main() -> Result<(), Box<dyn Error>> {
+    // Before anything is read or started, and before the runtime's threads.
+    #[cfg(target_os = "linux")]
+    own_group::give_back()?;
+    serve()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
-    // Before anything is read or started: the group the .deb gives the agent is for connecting to
-    // the VPN helper alone.
-    #[cfg(all(feature = "vpn", target_os = "linux"))]
-    citadel_internal_service::vpn_agent_group::put_down()?;
+async fn serve() -> Result<(), Box<dyn Error>> {
     #[cfg(all(feature = "vpn", target_os = "linux"))]
     citadel_internal_service::keep_own_connections_apart()?;
     // Before anything that uses TLS: the agent's one crypto provider (agent_tls.rs).

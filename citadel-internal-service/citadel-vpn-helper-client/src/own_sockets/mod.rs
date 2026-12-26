@@ -6,6 +6,7 @@
 //! Linux binds an unbound socket without privilege since 5.7, and only once: a socket whose
 //! link went is replaced, as after any change of network.
 
+pub mod kernel;
 pub mod links;
 
 use std::collections::HashSet;

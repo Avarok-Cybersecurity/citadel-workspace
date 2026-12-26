@@ -3,9 +3,8 @@
 //! is installed are read by server/peer.rs.
 
 use std::fmt;
-use std::io::{self, Read};
 
-use sha3::{Digest, Sha3_256};
+use citadel_vpn_helper_client::wire::Refusal;
 
 use crate::core::callers::Callers;
 
@@ -16,7 +15,7 @@ pub struct FileId {
     pub inode: u64,
 }
 
-/// An agent named by path, as it is installed now.
+/// The agent, as it is installed now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installed {
     pub files: Vec<FileId>,
@@ -29,10 +28,6 @@ pub enum Refused {
     /// It did not have the agent's group when it connected.
     Group,
     Program,
-    /// Its program is on a mount that a user's own program serves (an AppImage's): what is read
-    /// there is what that program says.
-    ServedByAUser,
-    TooLarge,
     Unreadable,
     /// The process that connected ended, or its number now belongs to another.
     Gone,
@@ -44,68 +39,40 @@ impl fmt::Display for Refused {
             Self::User => "its user is not authorised",
             Self::Group => "it was not started as the installed agent",
             Self::Program => "it is not the installed agent",
-            Self::ServedByAUser => "it runs from an AppImage's mount, which cannot be verified",
-            Self::TooLarge => "its program is larger than any agent",
             Self::Unreadable => "its program cannot be read",
             Self::Gone => "the process that connected is gone",
         })
     }
 }
 
-/// What reading the caller's own program gives: its identity, and, asked for only when a digest
-/// is listed, its digest.
-pub trait Program {
-    fn id(&self) -> FileId;
-    fn digest(&mut self) -> Result<[u8; 32], Refused>;
+impl Refused {
+    /// What the caller is told. One that is gone is told nothing.
+    pub fn answer(self) -> Option<Refusal> {
+        match self {
+            Self::User => Some(Refusal::NotAuthorised),
+            Self::Group | Self::Program | Self::Unreadable => Some(Refusal::NotTheAgent),
+            Self::Gone => None,
+        }
+    }
 }
 
 /// `uid` and `gid` are the peer credentials: what the caller was when it connected, `gid` its
-/// effective group. The program is opened only for an authorised user.
-pub fn judge<P: Program>(
+/// effective group. The program is opened only for the agent's group and an authorised user. The
+/// group comes first, so a program that approval would not help is never told that it would.
+pub fn judge(
     callers: &Callers,
     uid: u32,
     gid: u32,
     installed: Option<&Installed>,
-    program: impl FnOnce() -> Result<P, Refused>,
+    program: impl FnOnce() -> Result<FileId, Refused>,
 ) -> Result<(), Refused> {
+    let installed = installed.filter(|i| i.group == gid).ok_or(Refused::Group)?;
     if !callers.users.contains(&uid) {
         return Err(Refused::User);
     }
-    let by_path = installed.filter(|i| i.group == gid);
-    if by_path.is_none() && callers.agent_digests.is_empty() {
-        return Err(Refused::Group);
-    }
-    let mut program = program()?;
-    if by_path.is_some_and(|i| i.files.contains(&program.id())) {
-        return Ok(());
-    }
-    if callers.agent_digests.is_empty() {
-        return Err(Refused::Program);
-    }
-    match callers.agent_digests.contains(&program.digest()?) {
+    match installed.files.contains(&program()?) {
         true => Ok(()),
         false => Err(Refused::Program),
-    }
-}
-
-/// The SHA3-256 of a program of at most `limit` bytes, read in pieces: its size is the caller's
-/// to choose.
-pub fn digest(mut program: impl Read, limit: u64) -> io::Result<Option<[u8; 32]>> {
-    let mut hash = Sha3_256::new();
-    let mut piece = [0u8; 64 * 1024];
-    let mut total = 0u64;
-    loop {
-        let n = match program.read(&mut piece) {
-            Ok(0) => return Ok(Some(hash.finalize().into())),
-            Ok(n) => n,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e),
-        };
-        total += n as u64;
-        if total > limit {
-            return Ok(None);
-        }
-        hash.update(&piece[..n]);
     }
 }
 

@@ -46,3 +46,26 @@ fn a_held_helper_is_busy_not_missing() {
         assert_eq!(status_of(missing), HelperStatus::Missing);
     }
 }
+
+#[test]
+fn a_refusal_is_heard_though_the_helper_has_closed() {
+    let path = std::env::temp_dir().join(format!("cvh-refusal-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let helper = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let hears = |refusal: Option<Refusal>| {
+        let client = HelperClient::open(&path, Duration::from_secs(10)).unwrap();
+        let (caller, _) = helper.accept().unwrap();
+        if let Some(refusal) = refusal {
+            write_frame(&caller, &encode(&Response::Refused(refusal)), None).unwrap();
+        }
+        drop(caller);
+        status_of(client.greet().unwrap_err())
+    };
+    assert_eq!(hears(Some(Refusal::NotTheAgent)), HelperStatus::NotTheAgent);
+    assert_eq!(
+        hears(Some(Refusal::NotAuthorised)),
+        HelperStatus::NotAuthorised
+    );
+    assert_eq!(hears(None), HelperStatus::Missing);
+    std::fs::remove_file(&path).unwrap();
+}

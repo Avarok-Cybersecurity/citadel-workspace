@@ -215,6 +215,7 @@ async fn tell_windows<R: Ratchet>(
             store: &store,
             // A tunnel runs only on an agent whose helper was ready.
             support: VpnSupport::Ready,
+            unfit: None,
             held: false,
             server: key.as_deref(),
             workspace_servers: &workspace_servers,

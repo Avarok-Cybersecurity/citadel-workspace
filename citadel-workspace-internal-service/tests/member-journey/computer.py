@@ -6,7 +6,6 @@ from window import Failed
 
 NAME = os.environ["COMPUTER"]
 HELPER = "/usr/libexec/citadel-agent/citadel-vpn-helper"
-CALLERS = "/etc/citadel-vpn-helper/callers"
 SETTINGS = {
     "links": "ip -o link show | cut -d: -f2",
     "rules": "ip rule show; ip -6 rule show",
@@ -97,4 +96,4 @@ def let_the_person_in_by_hand():
     """What the page's "Allow..." is for, done as root so that the steps after it are still judged.
     The step it stands for stays failed."""
     uid = on_computer("id -u member").strip()
-    on_computer(f"{HELPER} authorize-user --callers {CALLERS} --uid {uid}", f"--setenv=PKEXEC_UID={uid}")
+    on_computer(f"{HELPER} authorize-user --uid {uid}", f"--setenv=PKEXEC_UID={uid}")

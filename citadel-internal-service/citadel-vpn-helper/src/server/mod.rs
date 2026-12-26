@@ -52,7 +52,7 @@ pub fn main() -> ExitCode {
             recovery_retry,
         }) => session::serve(&socket, &journal_dir, &callers, recovery_retry),
         Ok(Command::Stop { journal_dir }) => stop_file::ask(&journal_dir),
-        Ok(Command::AuthorizeUser { callers, uid }) => authorize::authorize(&callers, uid),
+        Ok(Command::AuthorizeUser { uid }) => authorize::authorize(uid),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

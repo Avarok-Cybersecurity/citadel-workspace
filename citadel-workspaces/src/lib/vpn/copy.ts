@@ -60,6 +60,9 @@ export const BLOCKED_COPY = {
   noDeviceAction: 'Get the app',
   notBuilt: 'This version of the Citadel app has no VPN.',
   needsHelper: 'Citadel needs your permission to manage VPN connections.',
+  notAllowed: "An administrator of this computer didn't allow it. Nothing was changed.",
+  needsPackage: 'On Linux, VPN needs the installed Citadel package (.deb).',
+  linuxTooOld: (running: string): string => `VPN needs Linux 5.7 or newer. This computer runs Linux ${running}.`,
   helperOutdated: 'VPN support needs updating.',
   helperInUse: 'VPN support is in use by another account on this computer.',
   allow: 'Allow…',
@@ -170,6 +173,7 @@ export const STUCK_RESTART: string = 'If it stays, restart your computer.';
 
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
+  if (typeof reason === 'object' && 'LinuxTooOld' in reason) return BLOCKED_COPY.linuxTooOld(`${reason.LinuxTooOld.major}.${reason.LinuxTooOld.minor}`);
   if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? `${STUCK_COPY[reason.HelperRecoveryFailed.at]} ${STUCK_RESTART}` : BLOCKED_COPY.onElsewhere;
   switch (reason) {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';
@@ -177,6 +181,8 @@ export function failureSentence(reason: VpnFailureReason, workspace: string): st
     case 'NoDevice': return BLOCKED_COPY.noDevice;
     case 'NeedsHelper': return BLOCKED_COPY.needsHelper;
     case 'HelperInUse': return BLOCKED_COPY.helperInUse;
+    case 'HelperNotAllowed': return BLOCKED_COPY.notAllowed;
+    case 'NeedsPackage': return BLOCKED_COPY.needsPackage;
     case 'NotOffered': return BLOCKED_COPY.notOffered(workspace);
     case 'NoConsent': return 'Confirm who will handle your traffic first.';
     case 'BadNetwork': return VPN_COPY.networkInvalid;

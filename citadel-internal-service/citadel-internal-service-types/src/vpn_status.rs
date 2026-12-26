@@ -150,4 +150,14 @@ pub enum VpnFailureReason {
     HelperRecoveryFailed {
         at: crate::vpn::VpnStuck,
     },
+    /// An administrator's permission was asked for and not given. Nothing changed.
+    HelperNotAllowed,
+    /// Linux: this kernel cannot keep the agent's own connections outside a tunnel. The version
+    /// it runs; nothing was changed.
+    LinuxTooOld {
+        major: u16,
+        minor: u16,
+    },
+    /// Linux: this agent is not the one the package installs.
+    NeedsPackage,
 }

@@ -29,7 +29,8 @@ def connected():
 def answered(s):
     try:
         s.sendall(bytes.fromhex(greeting))
-        return "answered" if s.recv(16) else "refused"
+        # Four bytes of length, then which answer it is: `Welcome` is the first of them.
+        return "answered" if s.recv(8)[4:] == bytes(4) else "refused"
     except OSError:
         return "refused"
 

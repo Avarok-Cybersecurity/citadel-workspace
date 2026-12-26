@@ -32,6 +32,7 @@ describe('the switch says why it cannot be used, with at most one action (10 §1
 describe("the greeting's vpn field is the runtime gate (09 §9.3)", () => {
   it('absent, undefined (WASM None) or null is an agent built without VPN', () => {
     expect(greetingVpn({})).toBeNull();
+    expect(greetingVpn({ vpn: 'NeedsPackage' })).toBe('NeedsPackage');
     expect(greetingVpn({ vpn: undefined })).toBeNull();
     expect(greetingVpn({ vpn: null })).toBeNull();
   });
