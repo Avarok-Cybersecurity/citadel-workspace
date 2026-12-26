@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import type { HslColor } from '@/lib/theme/theme-types';
 import { toCssColor, toHex, fromHex } from '@/lib/theme/hsl';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 interface ColorWheelProps {
   value: HslColor;
@@ -34,6 +35,7 @@ export function ColorWheel({ value, onChange, label }: ColorWheelProps): JSX.Ele
   // Typing a hex goes through a draft: parsing on every keystroke would reject
   // "1a2" on the way to "1a2b3c" and fight the user's cursor.
   const [hexDraft, setHexDraft] = useState(() => toHex(value).slice(1));
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
 
   useEffect(() => {
     setHexDraft(toHex(value).slice(1));
@@ -206,6 +208,7 @@ export function ColorWheel({ value, onChange, label }: ColorWheelProps): JSX.Ele
         <div className="relative flex-1">
           <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">#</span>
           <input
+            {...optOut}
             type="text"
             inputMode="text"
             spellCheck={false}

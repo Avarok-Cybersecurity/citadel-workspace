@@ -8,7 +8,7 @@
  * receipts: off" still sent receipts and "Show typing indicators: off" still
  * showed them.
  *
- * Six settings are honoured from here. The rest live elsewhere, and saying
+ * Seven settings are honoured from here. The rest live elsewhere, and saying
  * where is part of the fix:
  *
  * - `acceptRequestsFromStrangers` is enforced where the decision is made: this
@@ -41,6 +41,8 @@ export interface PrivacySettings {
   notifyOnScreenshot: boolean;
   /** Off: no linked page is read for a card (lib/agent-conversations/link-previews.ts). Cards others send still show: they ask no site. */
   previewLinks: boolean;
+  /** Off: every text box asks Grammarly and the like to stay out (lib/writing-assistants.ts). A request: it stops no extension. */
+  allowWritingAssistants: boolean;
 }
 
 export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
@@ -54,6 +56,8 @@ export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
   notifyOnScreenshot: false,
   // On: the product owner's choice (2026-12). Only the writer's own agent asks the site.
   previewLinks: true,
+  // Off: these tools send what is typed to their own servers.
+  allowWritingAssistants: false,
 };
 
 /** Which settings this client can actually act on today. */
@@ -64,6 +68,7 @@ export const PRIVACY_ENFORCEMENT: Record<keyof PrivacySettings, boolean> = {
   acceptRequestsFromStrangers: true,
   notifyOnScreenshot: true,
   previewLinks: true,
+  allowWritingAssistants: true,
 };
 
 /**
@@ -110,6 +115,19 @@ export function savePrivacySettings(settings: PrivacySettings): void {
 export function onPrivacySettingsSaved(listener: () => void): () => void {
   window.addEventListener(CHANGE_EVENT, listener);
   return () => window.removeEventListener(CHANGE_EVENT, listener);
+}
+
+/** Call `listener` whenever the settings change, in this tab or in another; answers the unsubscribe. */
+export function onPrivacySettingsChanged(listener: () => void): () => void {
+  const fromAnotherTab = (e: StorageEvent): void => {
+    if (e.key !== STORAGE_KEY) return;
+    // Dropped here too: a listener reads the settings at once, whichever handler ran first.
+    cached = null;
+    listener();
+  };
+  const unfollow: () => void = onPrivacySettingsSaved(listener);
+  window.addEventListener('storage', fromAnotherTab);
+  return () => { unfollow(); window.removeEventListener('storage', fromAnotherTab); };
 }
 
 /** Drop the cache when another tab changes the settings. */

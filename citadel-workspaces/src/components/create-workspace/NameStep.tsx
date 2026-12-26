@@ -8,6 +8,7 @@ import { SLUG_MAX } from '@/lib/onboarding/slug';
 import { pageTenantDomain } from '@/lib/deployment/page-meta';
 import { canContinueWith, type Availability } from '@/lib/onboarding/slug-availability';
 import { StepHeading } from './StepHeading';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 export interface NameStepProps {
   readonly displayName: string;
@@ -53,6 +54,7 @@ function AvailabilityLine({ availability }: { readonly availability: Availabilit
 /** Step 1: what the workspace is called, and where it will live. */
 export function NameStep(props: NameStepProps): JSX.Element {
   const { displayName, slug, availability } = props;
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const tenantDomain: string = pageTenantDomain();
   const ready: boolean = displayName.trim().length > 0 && canContinueWith(availability);
 
@@ -95,6 +97,7 @@ export function NameStep(props: NameStepProps): JSX.Element {
             )}
           >
             <input
+              {...optOut}
               id="workspace-slug"
               data-testid="create-slug"
               value={slug}
