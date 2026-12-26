@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { account, act, expect, openE2ePage, pair, playwrightFrom, step, waitFor } from './drive.mjs';
-import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
+import { LEASE_TTL_MS, installedAgent, message, signedInAgain } from './handover-steps.mjs';
 import { agentOver, check, forgetPairing, inPage } from './file-steps.mjs';
 import { clears, conversation, deletes, edits, line, listedElsewhere, reacts, reads, says } from './history-steps.mjs';
 
@@ -29,7 +29,6 @@ const playwright = playwrightFrom(process.env.PLAYWRIGHT_FROM);
 const READY_MS = 60_000;
 const STEP_MS = 90_000;
 const RESUME_LIFETIME_S = 3_600;
-const LEASE_TTL_MS = 15_000; // `agentOver`'s own.
 const stamp = Date.now();
 const installed = installedAgent(agentBin, agentPort, origin, agentDir);
 const context = await playwright[engine].launchPersistentContext(profile, { headless: true });

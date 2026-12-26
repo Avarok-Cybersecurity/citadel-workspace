@@ -5,6 +5,7 @@
 //   the app stores them (citadel-workspaces loopback-wt/hash-store.ts) so a later session pins the newest.
 import { createAgentTransport } from './transport/agent-transport.js';
 import { openBrowserWebTransport } from './transport/loopback-webtransport.js';
+import { showingAccounts } from './transport/account-proof.js';
 import { isCertHashHex } from './transport/wt-frames.js';
 
 /** The app's own bound for a WebTransport session to become ready (page-loopback.ts WT_SESSION_READY_MS). */
@@ -30,8 +31,29 @@ export function installedTransport(address) {
     });
 }
 
-/** What the agent the client was last bound to said as it greeted (production: agent-facts.ts). */
-export function greetedPageValues(responses) {
-    const greeting = [...responses].reverse().find((m) => Object.keys(m)[0] === 'ServiceConnectionAccepted');
-    return greeting?.ServiceConnectionAccepted.takes_page_values === true ? 'takes-page-values' : 'predates-page-values';
+const HANDOVER_ANSWERS = ['AccountRecordsExported', 'AccountRecordsImported', 'WriterLeaseState', 'HandoverFailure', 'KeptFiles', 'KeptMessages', 'AccountProof'];
+/** The page's WASM client as a HandoverPort: the answer is the one carrying the request's id. */
+export const portOver = (client, waitFor) => ({
+    async request(request) {
+        const id = Object.values(request)[0].request_id;
+        const answered = waitFor(HANDOVER_ANSWERS, 60_000, (m) => Object.values(m)[0].request_id === id);
+        await client.send_direct_to_internal_service(request);
+        return answered;
+    },
+});
+
+/** Which kinds of record the agent that greeted with `said` reads (production: agent-facts.ts). */
+export function readsKinds(said) {
+    if (said.takes_page_values !== true) return 'predates-page-values';
+    return said.lends_file_keys === true ? 'lends-file-keys' : 'takes-page-values';
 }
+
+/**
+ * `installed`, shown which accounts `standby()` holds before it is asked for any or given one
+ * (production: showingAccounts over PAGE_PROOFS, lib/websocket/installed-page-values.ts).
+ * `greeting` gives what the agent on this connection said, another object for each connection.
+ */
+export const shownBy = (standby, greeting, installed) => showingAccounts({ request: (r) => standby().request(r) }, {
+    connection: async () => { const said = await greeting(); return said.takes_account_proofs === true ? said : null; },
+    notShown: (why) => { throw why; },
+})(installed);
