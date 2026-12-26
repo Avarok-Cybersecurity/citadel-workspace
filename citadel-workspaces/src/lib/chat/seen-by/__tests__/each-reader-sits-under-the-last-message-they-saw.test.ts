@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { placeReaders, type HeldMessage, type SeenByReader } from '../seen-by-placement';
 import type { RosterEntry } from '@/lib/chat/transport/read-receipts';
 
-const member = (username: string, displayName: string): RosterEntry => ({ username, displayName, online: null });
+const member = (username: string, displayName: string): RosterEntry => ({ username, displayName });
 const roster: RosterEntry[] = [member('ada', 'Ada Lovelace'), member('bob', 'Bob Byte'), member('cy', 'Cy Press'), member('dee', '')];
 const held: HeldMessage[] = [
   { id: 'm1', author: 'ada' }, { id: 'm2', author: 'bob' }, { id: 'm3', author: 'cy' }, { id: 'm4', author: 'bob' }, { id: 'm5', author: null },

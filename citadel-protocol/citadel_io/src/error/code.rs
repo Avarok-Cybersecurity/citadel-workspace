@@ -1305,6 +1305,9 @@ pub enum ErrorCode {
     /// A signal named a peer the sender has no accepted connection with (sender cid, peer cid).
     #[form = "{} has no accepted connection with {}; the signal was not relayed"]
     PeerRelayNotConsented = 434,
+    /// A registration came from a session whose account has no recorded username (sender cid).
+    #[form = "Account {} has no recorded username; its registration was not relayed"]
+    PeerSenderNameUnknown = 435,
 
     // --- citadel_user: the account layer ---
     /// An account was asked to record itself as its own peer (cid).

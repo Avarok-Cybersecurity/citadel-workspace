@@ -78,6 +78,7 @@ pub(crate) mod peer;
 pub(crate) mod pq_sign_in;
 /// Manages multiple sessions
 pub(crate) mod provisional_reservation;
+pub(crate) mod recovered_accounts;
 pub mod remote;
 mod reseal_tests;
 pub(crate) mod seal_identity;

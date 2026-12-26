@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { reachablePeer } from './reachable-peer';
 import { DirectoryTabContent } from './DirectoryTabContent';
 import { describeFailure } from '@/lib/failure-message';
@@ -9,9 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/hooks/use-toast';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { debugLog } from '@/lib/debug-config';
-import { eventEmitter } from '@/lib/event-emitter';
-import { isMemberOnline, ownPresence } from '@/lib/presence';
-import { websocketService } from '@/lib/websocket-service';
+import { useMemberPresence, type MemberPresence } from '@/hooks/use-member-presence';
 import { useSelfName } from '@/hooks/use-self-name';
 import { type MemberDisplay } from './MemberListItem';
 import { UserProfileCard } from './UserProfileCard';
@@ -42,20 +40,9 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
   const { isLoadingMembers, membersUnavailable } = useDomainMembers(domainIdParam ?? null);
 
   // This tab's account, from the one reader the top bar uses; state.currentUser is unset on resumed tabs.
-  const { username: selfUsername, cid: selfCid } = useSelfName();
+  const { username: selfUsername } = useSelfName();
 
-  // Re-read presence whenever the registry's poll lands; the answer itself
-  // comes from isMemberOnline, as UserSearch's does.
-  const [presenceVersion, setPresenceVersion] = useState<number>(0);
-  useEffect(() => {
-    const bump: () => void = (): void => setPresenceVersion((v: number): number => v + 1);
-    eventEmitter.on('p2p:peers-updated', bump);
-    eventEmitter.on('websocket-disconnected', bump);
-    return (): void => {
-      eventEmitter.off('p2p:peers-updated', bump);
-      eventEmitter.off('websocket-disconnected', bump);
-    };
-  }, []);
+  const presenceOf: MemberPresence = useMemberPresence();
 
   // One answer to "is this person a contact", for the rows and the card alike.
   const isUserConnected = (username: string): boolean =>
@@ -68,17 +55,17 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
     email: member.email,
     banned: member.banned,
     roleId: member.roleId,
-    // Presence from the one reader of it (lib/presence.ts), which knows every
+    // Presence from the one reader of it (use-member-presence.ts), which knows every
     // workspace peer the agent lists. This read the REGISTERED peers only, so
     // for anyone without a contact list the Online tab said "Everyone in this
     // workspace is currently offline" while they were online (live, admin-lab).
-    isOnline: member.id === selfUsername ? ownPresence(selfCid, websocketService.canSendRequests()) : isMemberOnline(member.id),
+    isOnline: presenceOf(member.id),
     isSelf: member.id === selfUsername,
     isContact: isUserConnected(member.id),
     // Undefined, not 0: nothing tracks last-seen, and 0 rendered as 1970.
     lastActive: undefined,
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- presenceVersion is the re-read trigger
-  })), [state.members, registeredPeers, presenceVersion, selfUsername, selfCid]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- isUserConnected reads registeredPeers
+  })), [state.members, registeredPeers, presenceOf, selfUsername]);
 
   // Only an EMPTY list is unknown while the reply is in flight; one already in hand is shown as it is.
   const awaitingMembers: boolean = isLoadingMembers && allMembers.length === 0;

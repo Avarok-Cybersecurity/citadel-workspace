@@ -21,8 +21,15 @@ import { OWNER_ROLE_ID } from '@/lib/workspace-roles/role-ladder';
 
 export const OWN_OWNER_ROLE_REASON: string = 'You own this workspace. Your own role is not changed from this list.';
 
-/** The columns, shared with the header: person, role, spaces, more. A phone leaves the spaces out. */
-export const PERSON_GRID: string = 'grid grid-cols-[minmax(0,1fr)_128px_44px] items-center gap-x-[10px] md:grid-cols-[minmax(0,1.6fr)_150px_minmax(0,1fr)_36px] md:gap-x-[12px]';
+/**
+ * The columns, shared with the header: person, role, spaces, more. The TABLE's width decides, not the window's:
+ * beside the sidebar and the settings list a tablet leaves it about 220px. Below 480px the spaces are left out;
+ * below 320px the role goes under the name.
+ */
+export const PERSON_GRID: string = 'grid grid-cols-[minmax(0,1fr)_128px_44px] items-center gap-x-[10px] [@container(max-width:319px)]:grid-cols-[minmax(0,1fr)_44px] [@container(min-width:480px)]:grid-cols-[minmax(0,1.6fr)_150px_minmax(0,1fr)_36px] [@container(min-width:480px)]:gap-x-[12px]';
+export const PERSON_TABLE_BOX: string = '[container-type:inline-size]';
+export const SPACES_COLUMN: string = 'hidden [@container(min-width:480px)]:block';
+export const ROLE_HEADING: string = '[@container(max-width:319px)]:sr-only';
 
 export type PersonAction = 'permissions' | 'ban' | 'unban' | 'remove';
 
@@ -60,7 +67,7 @@ export function PersonRow({ member, isSelf, title, spaces, rules, blocks, isUpda
           </span>
         </div>
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="min-w-0 [@container(max-width:319px)]:col-start-1 [@container(max-width:319px)]:row-start-2 [@container(max-width:319px)]:ml-[40px]">
         {member.banned ? (
           <MemberRoleBadge holder={{ banned: true }} data-testid={`person-banned-${member.username}`} />
         ) : roleFixed !== null ? (
@@ -71,8 +78,8 @@ export function PersonRow({ member, isSelf, title, spaces, rules, blocks, isUpda
           <MemberRoleSelect member={member} rules={rules} isUpdating={isUpdatingRole} onRoleChange={onRoleChange} className="h-[32px] w-full bg-background text-[13px] font-medium text-foreground max-md:h-[44px] coarse:h-[44px]" />
         )}
       </div>
-      <div role="cell" className="hidden min-w-0 truncate text-[13px] text-muted-foreground md:block" title={spaces} data-testid={`person-spaces-${member.username}`}>{spaces}</div>
-      <div role="cell" className="flex justify-end">
+      <div role="cell" className={`${SPACES_COLUMN} min-w-0 truncate text-[13px] text-muted-foreground`} title={spaces} data-testid={`person-spaces-${member.username}`}>{spaces}</div>
+      <div role="cell" className="flex justify-end [@container(max-width:319px)]:col-start-2 [@container(max-width:319px)]:row-span-2 [@container(max-width:319px)]:row-start-1">
         {!isSelf && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

@@ -24,6 +24,7 @@ import { useMemberChatOpener, type MemberChatOpener } from '@/components/layout/
 import { useMemberFilesOpener, type MemberFilesOpener } from '@/components/layout/sidebar/use-member-files-opener';
 import { useMemberRows, type MemberRows } from '@/components/layout/sidebar/use-member-rows';
 import type { MemberRow } from '@/components/layout/sidebar/use-member-dedupe';
+import { useMemberPresence } from '@/hooks/use-member-presence';
 import { useLevelName } from '@/hooks/use-level-name';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
@@ -93,7 +94,7 @@ function Whose({ nodeId, people }: { nodeId: string | null; people: DialogPeople
   const { state } = useWorkspace();
   const name: string = (nodeId === null ? undefined : state.nodes[nodeId]?.name) ?? state.workspace?.name ?? '';
   const members: readonly WorkspaceMember[] = 'rows' in people ? people.rows.map((row: MemberRow): WorkspaceMember => row.member) : people.members;
-  const count: string = rosterSummary(rosterEntries(members) ?? []);
+  const count: string = rosterSummary(rosterEntries(members) ?? [], useMemberPresence());
   return <DialogDescription data-testid="node-members-whose">{name === '' ? count : `${name}: ${count}`}</DialogDescription>;
 }
 

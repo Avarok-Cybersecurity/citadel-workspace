@@ -34,7 +34,7 @@ use crate::error::NetworkError;
 use crate::prelude::{InternalServerError, ReVFSResult, Ticket};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_crafter::file::ReVFSPullAckPacket;
-use crate::proto::packet_processor::header_to_response_vconn_type;
+use crate::proto::packet_processor::object_owner::ObjectSender;
 use crate::proto::packet_processor::primary_group_packet::{
     get_orientation_safe_ratchet, get_resp_target_cid_from_header, ordered_channel_cid,
 };
@@ -89,6 +89,11 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
     // ALL FILE packets must be authenticated
     match validation::group::validate(&ratchet, security_level, header_bytes, payload) {
         Some(payload) => {
+            // Whose the object or the transfer is: never read from the packet.
+            let sender = return_if_none!(
+                ObjectSender::of_packet(session, proxy_cid_info),
+                "No session authenticated the sender of this file packet"
+            );
             match header.cmd_aux {
                 packet_flags::cmd::aux::file::FILE_ERROR => {
                     log::error!(target: "citadel", "RECV FILE ERROR");
@@ -102,6 +107,10 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                                 // Read lock: notify_object_transfer_handle_failure_with is `&self`
                                 // (DashMap-backed file_transfer_handles) since the C8 conversion.
                                 let state_container = inner_state!(session.state_container);
+                                if state_container.is_transfer_with_another(object_id, &sender) {
+                                    log::warn!(target: "citadel", "Dropping a file error from {}: the transfer is not its own", sender.cid());
+                                    return Ok(PrimaryProcessorResult::Void);
+                                }
                                 if let Err(err) = state_container
                                     .notify_object_transfer_handle_failure_with(
                                         target_cid,
@@ -134,28 +143,8 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                     log::trace!(target: "citadel", "RECV FILE HEADER");
                     match validation::file::validate_file_header(&header, &payload[..]) {
                         Some(payload) => {
-                            let v_target = payload.virtual_target;
-                            let vfm = payload.file_metadata;
                             let local_encryption_level = payload.local_encryption_level;
                             log::trace!(target: "citadel", "Declared local encryption level on file header: {local_encryption_level:?}");
-                            let v_target_flipped = match v_target {
-                                VirtualConnectionType::LocalGroupPeer {
-                                    session_cid,
-                                    peer_cid: target_cid,
-                                } => VirtualConnectionType::LocalGroupPeer {
-                                    session_cid: target_cid,
-                                    peer_cid: session_cid,
-                                },
-
-                                VirtualConnectionType::LocalGroupServer { session_cid } => {
-                                    VirtualConnectionType::LocalGroupServer { session_cid }
-                                }
-
-                                _ => {
-                                    log::error!(target: "citadel", "HyperWAN functionality not yet enabled");
-                                    return Ok(PrimaryProcessorResult::Void);
-                                }
-                            };
 
                             let preferred_primary_stream = {
                                 let state_container = inner_state!(session.state_container);
@@ -179,7 +168,7 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                             // Peer only: a C2S transfer draws its ids from the
                             // file-transfer counter, and stepping over one of those
                             // would drop the real message that owns it.
-                            if matches!(v_target, VirtualConnectionType::LocalGroupPeer { .. }) {
+                            if matches!(sender, ObjectSender::Peer { .. }) {
                                 let state_container = inner_state!(session.state_container);
                                 state_container.skip_non_message_group(
                                     ordered_channel_cid(proxy_cid_info),
@@ -187,17 +176,31 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                                 );
                             }
 
+                            let (named, metadata) = (payload.virtual_target, payload.file_metadata);
+                            #[cfg(feature = "localhost-testing")]
+                            let (named, metadata) = match local_encryption_level {
+                                Some(_) if !session.is_server => crate::test_hooks::claim::taken(
+                                    session.session_cid.get(),
+                                    (sender.connection(), sender.cid()),
+                                    (named, metadata),
+                                ),
+                                _ => (named, metadata),
+                            };
+                            let vfm = return_if_none!(
+                                sender.object(named, metadata),
+                                "A file header names an account other than its sender's"
+                            );
+
                             {
                                 let mut state_container = inner_mut_state!(session.state_container);
                                 if !state_container.on_file_header_received(
                                     &header,
-                                    v_target,
+                                    sender,
                                     vfm,
                                     session.account_manager.get_persistence_handler(),
                                     session.state_container.clone(),
                                     ratchet,
                                     pin_peer(proxy_cid_info),
-                                    v_target_flipped,
                                     preferred_primary_stream,
                                     local_encryption_level,
                                 ) {
@@ -235,6 +238,10 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                             // conclude by passing this data into the state container
                             {
                                 let mut state_container = inner_mut_state!(session.state_container);
+                                if state_container.is_transfer_with_another(object_id, &sender) {
+                                    log::warn!(target: "citadel", "Dropping a file header ack from {}: the transfer is not its own", sender.cid());
+                                    return Ok(PrimaryProcessorResult::Void);
+                                }
                                 if let Err(err) = state_container.on_file_header_ack_received(
                                     success,
                                     session_cid,
@@ -276,28 +283,8 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                                     &state_container
                                 ))
                             };
-                            let virtual_target = header_to_response_vconn_type(&header);
-                            // Same binding as the deregister path: the C2S
-                            // ratchet that validated this packet is the
-                            // SESSION's, so the header's CID is attacker-chosen
-                            // for any connected client. This operates on that
-                            // user's RE-VFS, and the comment beside it already
-                            // says "the cid of the sender" — this is what makes
-                            // that true.
-                            // C2S only. A PEER's RE-VFS request is proxied
-                            // (target_cid != 0) and its header legitimately
-                            // names the peer, not this session — binding it
-                            // there broke test_p2p_file_transfer_revfs, which is
-                            // how the scope of this check was found.
-                            if let Some(authenticated_cid) = session.session_cid.get() {
-                                if header.target_cid.get() == 0
-                                    && header.session_cid.get() != authenticated_cid
-                                {
-                                    log::warn!(target: "citadel", "Dropping RE-VFS request: header names {}, session authenticated as {authenticated_cid}", header.session_cid.get());
-                                    return Ok(PrimaryProcessorResult::Void);
-                                }
-                            }
-                            let revfs_cid = header.session_cid.get();
+                            let virtual_target = sender.reply_connection();
+                            let revfs_cid = sender.cid();
                             let resp_target_cid = get_resp_target_cid_from_header(&header);
                             let delete_on_pull = packet.delete_on_pull;
                             let virtual_path = packet.virtual_path.clone();
@@ -389,28 +376,7 @@ pub fn process_file_packet<R: Ratchet, T: PlatformOps>(
                     match validation::file::validate_revfs_delete(&header, &payload) {
                         Some(payload) => {
                             let virtual_path = payload.virtual_path;
-                            // we use the cid of the sender, because, they are requesting to alter data here
-                            // Same binding as the deregister path: the C2S
-                            // ratchet that validated this packet is the
-                            // SESSION's, so the header's CID is attacker-chosen
-                            // for any connected client. This operates on that
-                            // user's RE-VFS, and the comment beside it already
-                            // says "the cid of the sender" — this is what makes
-                            // that true.
-                            // C2S only. A PEER's RE-VFS request is proxied
-                            // (target_cid != 0) and its header legitimately
-                            // names the peer, not this session — binding it
-                            // there broke test_p2p_file_transfer_revfs, which is
-                            // how the scope of this check was found.
-                            if let Some(authenticated_cid) = session.session_cid.get() {
-                                if header.target_cid.get() == 0
-                                    && header.session_cid.get() != authenticated_cid
-                                {
-                                    log::warn!(target: "citadel", "Dropping RE-VFS request: header names {}, session authenticated as {authenticated_cid}", header.session_cid.get());
-                                    return Ok(PrimaryProcessorResult::Void);
-                                }
-                            }
-                            let re_vfs_cid = header.session_cid.get();
+                            let re_vfs_cid = sender.cid();
                             let resp_target_cid = get_resp_target_cid_from_header(&header);
                             let pers = session.account_manager.get_persistence_handler().clone();
 

@@ -25,6 +25,8 @@ export interface StickState {
   /** A programmatic smooth scroll to the bottom is under way. */
   following: boolean;
   lastTop: number;
+  /** The content's height when `lastTop` was taken; 0 before the first look. */
+  lastHeight: number;
 }
 
 export type StickEvent =
@@ -41,7 +43,7 @@ export interface StickStep {
   scroll: boolean;
 }
 
-export const INITIAL_STICK: StickState = { pinned: true, unseen: 0, following: false, lastTop: 0 };
+export const INITIAL_STICK: StickState = { pinned: true, unseen: 0, following: false, lastTop: 0, lastHeight: 0 };
 
 export function atBottom(g: Geometry): boolean {
   return g.scrollHeight - g.scrollTop - g.clientHeight <= AT_BOTTOM_PX;
@@ -51,13 +53,19 @@ export function step(state: StickState, event: StickEvent): StickStep {
   switch (event.type) {
     case 'scrolled': {
       const g: Geometry = event.geometry;
-      if (atBottom(g)) return { state: { pinned: true, unseen: 0, following: false, lastTop: g.scrollTop }, scroll: false };
+      const seen: Pick<StickState, 'lastTop' | 'lastHeight'> = { lastTop: g.scrollTop, lastHeight: g.scrollHeight };
+      if (atBottom(g)) return { state: { pinned: true, unseen: 0, following: false, ...seen }, scroll: false };
+      // Content above grew and the browser moved the list to make room (scroll anchoring). Only a move UP is the
+      // reader's; the resize that follows takes a pinned chat to its new end.
+      if (state.pinned && state.lastHeight > 0 && g.scrollHeight > state.lastHeight && g.scrollTop >= state.lastTop) {
+        return { state: { ...state, ...seen }, scroll: false };
+      }
       // Our own smooth scroll passes through positions that are not the bottom;
       // only a move UP is the reader taking over.
       if (state.following && g.scrollTop >= state.lastTop) {
-        return { state: { ...state, lastTop: g.scrollTop }, scroll: false };
+        return { state: { ...state, ...seen }, scroll: false };
       }
-      return { state: { ...state, pinned: false, following: false, lastTop: g.scrollTop }, scroll: false };
+      return { state: { ...state, pinned: false, following: false, ...seen }, scroll: false };
     }
     case 'appended': {
       if (event.count <= 0) return { state, scroll: false };

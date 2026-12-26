@@ -30,6 +30,7 @@ This module implements the group messaging framework for the Citadel Protocol, p
 
 */
 
+use crate::proto::peer::group_admission::Pending;
 use crate::proto::peer::group_limits::GroupRateLedger;
 use citadel_types::proto::MessageGroupOptions;
 use std::collections::HashMap;
@@ -57,7 +58,8 @@ pub struct MessageGroup {
     pub(crate) owner: u64,
     // peer cid, entry (entry will contain metadata in the future)
     pub(crate) concurrent_peers: HashMap<u64, MessageGroupPeer>,
-    pub(crate) pending_peers: HashMap<u64, MessageGroupPeer>,
+    /// The accounts waiting to enter, and how each came to be (see `group_admission`).
+    pub(crate) pending_peers: HashMap<u64, Pending>,
     pub(crate) options: MessageGroupOptions,
     /// Each sender's rate against `options.limits`; runtime only, never persisted. A sync lock,
     /// so a message is admitted under the registry's read lock (see `group_relay`).

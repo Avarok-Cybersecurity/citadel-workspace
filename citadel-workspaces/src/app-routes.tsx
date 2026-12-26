@@ -62,6 +62,7 @@ export function AppRoutes(): JSX.Element {
         <Route path={ROUTE_PATHS.agent} element={<Agent />} />
         <Route path={ROUTE_PATHS.operator} element={<Operator />} />
         <Route path={ROUTE_PATHS.signIn} element={<SignIn />} />
+        <Route path={ROUTE_PATHS.signInShort} element={<SignIn />} />
         <Route path={ROUTE_PATHS.deviceSettings} element={<DeviceSettings />} />
         <Route path={ROUTE_PATHS.deviceSettingsSection} element={<DeviceSettings />} />
 

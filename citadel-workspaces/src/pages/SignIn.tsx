@@ -14,20 +14,23 @@ import type { SignInFlow } from '@/lib/sign-in-with-citadel/flow';
 import type { SignInPorts } from '@/lib/sign-in-with-citadel/ports';
 import { ConsentDialog } from '@/components/sign-in-with-citadel/ConsentDialog';
 import { ConfirmPhrase, CreateIdentityForm } from '@/components/sign-in-with-citadel/CreateIdentity';
+import { CodeScreen } from '@/components/sign-in-with-citadel/CodeScreen';
+import { OtherComputer } from '@/components/sign-in-with-citadel/OtherComputer';
 import { Busy, Cancelled, NoAgentScreen, Stopped } from '@/components/sign-in-with-citadel/SignInScreens';
 import { browserPorts, useSignInFlow } from '@/components/sign-in-with-citadel/use-sign-in-flow';
 
-function Step({ state, flow, device }: { state: SignInState; flow: SignInFlow; device: string }): JSX.Element {
+function Step({ state, flow, device, href }: { state: SignInState; flow: SignInFlow; device: string; href: string }): JSX.Element {
   switch (state.step) {
     case 'loading': return <Busy label="Checking the sign-in link…" testId="sign-in-loading" />;
     case 'refused': return <Stopped code={state.reason} testId="sign-in-refused" />;
     case 'unavailable': return <Stopped code={state.code} testId="sign-in-unavailable" />;
     case 'looking-for-agent': return <Busy label="Looking for the Citadel Agent on this computer…" testId="sign-in-looking" />;
-    case 'no-agent': return <NoAgentScreen onRetry={(): void => { void flow.retry(); }} />;
+    case 'no-agent': return <NoAgentScreen href={href} onRetry={(): void => { void flow.retry(); }} />;
     case 'no-identity':
       return (
         <section aria-labelledby="sign-in-create-title" className="space-y-3">
           <h2 id="sign-in-create-title" className="text-lg font-semibold">Create an identity</h2>
+          <OtherComputer href={href} found="The Citadel Agent on this computer holds no identity." />
           <CreateIdentityForm busy={state.busy} error={state.error}
             onCreate={(password: string): void => { void flow.createIdentity(password); }} onCancel={(): void => flow.cancel()} />
         </section>
@@ -40,12 +43,13 @@ function Step({ state, flow, device }: { state: SignInState; flow: SignInFlow; d
       return (
         <>
           <Busy label={`Waiting for you to approve the sign-in to ${state.begun.display_name}…`} testId="sign-in-waiting" />
-          <ConsentDialog displayName={state.begun.display_name} clientId={state.link.client} device={device} words={state.words}
+          <ConsentDialog displayName={state.begun.display_name} clientId={state.link.client} device={device} machine={state.machine} words={state.words}
             idFp={state.idFp} busy={state.busy} error={state.error}
             onApprove={(password: string): void => { void flow.approve(password); }} onCancel={(): void => flow.cancel()} />
         </>
       );
     case 'returning': return <Busy label={`Signed in. Returning you to ${state.client.display_name}…`} testId="sign-in-returning" />;
+    case 'code': return <CodeScreen code={state.code} words={state.words} machine={state.machine} />;
     case 'cancelled': return <Cancelled />;
     case 'failed':
       return <Stopped code={state.code} testId="sign-in-failed"
@@ -56,8 +60,8 @@ function Step({ state, flow, device }: { state: SignInState; flow: SignInFlow; d
 /** The page over any ports; the route below gives it the browser's. */
 export function SignInPage({ ports }: { ports: () => SignInPorts }): JSX.Element {
   useAgentOptionalHere();
-  const { search } = useLocation();
-  const { state, flow } = useSignInFlow(search, ports);
+  const { pathname, search, hash } = useLocation();
+  const { state, flow } = useSignInFlow(search, hash, ports);
   const device: string = useMemo(() => describeDevice(navigator.userAgent), []);
   return (
     <main className="min-h-dvh bg-background pt-[var(--page-top-room)] text-foreground">
@@ -69,7 +73,7 @@ export function SignInPage({ ports }: { ports: () => SignInPorts }): JSX.Element
           </Link>
         </header>
         <h1 className="mb-4 text-2xl font-semibold">Sign in with Citadel</h1>
-        <Step state={state} flow={flow} device={device} />
+        <Step state={state} flow={flow} device={device} href={`${window.location.origin}${pathname}${search}${hash}`} />
       </div>
     </main>
   );
