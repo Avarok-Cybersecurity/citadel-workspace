@@ -148,6 +148,9 @@ pub mod config {
         /// account, so a device can say who removed a contact. Required by every server, with no
         /// default for any key. See `kernel::ended_pairs`.
         pub ended_pairs: Option<crate::kernel::ended_pairs::EndedPairsConfig>,
+        /// `[peer_resumes]`: which resumes of a parked peer link the server routes. A file
+        /// without it routes the ones the server vouches for. See `kernel::peer_resumes`.
+        pub peer_resumes: Option<crate::kernel::peer_resumes::PeerResumesConfig>,
         /// `[wake]`: how long a wake notice's link opens its item. Required by every server, with
         /// no default. See `kernel::wake_notices::config`.
         pub wake: Option<crate::kernel::wake_notices::config::WakeConfig>,
@@ -203,6 +206,7 @@ pub mod config {
                 .field("identity", &self.identity)
                 .field("mailbox", &self.mailbox)
                 .field("ended_pairs", &self.ended_pairs)
+                .field("peer_resumes", &self.peer_resumes)
                 .field("wake", &self.wake)
                 .field("web", &self.web)
                 .finish()
@@ -978,6 +982,7 @@ pub async fn run_server_on<T: PlatformOps>(
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
             ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
+            held_resumes: Some(kernel::peer_resumes::resolve(config.peer_resumes.as_ref())),
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits())
@@ -1146,6 +1151,7 @@ pub async fn run_server_with_site_verify(
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
             ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
+            held_resumes: Some(kernel::peer_resumes::resolve(config.peer_resumes.as_ref())),
             ..production_server_misc_settings()
         })
         .with_server_limits(server_limits::production_server_limits());
@@ -1329,6 +1335,7 @@ mod server_config_debug_tests {
             path_policy: None,
             mailbox: None,
             ended_pairs: None,
+            peer_resumes: None,
             wake: None,
             web: None,
         }

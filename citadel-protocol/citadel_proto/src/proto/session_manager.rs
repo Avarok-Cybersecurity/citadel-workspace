@@ -1255,6 +1255,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                     // The device at the other end of this route: a server forges every route
                     // between two sessions, and names both.
                     let peer = vconn.peer_device.map(|device| SessionKey::new(peer_cid, device));
+                    let route_made_with = vconn.peer_session_init_time;
                     if let (true, Some(peer)) = (peer_cid != session_cid && peer_cid != 0, peer) {
                         let vconn = vconn.connection_type;
                         if let VirtualConnectionType::LocalGroupPeer { session_cid: _, peer_cid: _ } = vconn {
@@ -1272,15 +1273,20 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                                     disconnect_token: None,
                                     reason,
                                 };
-                                if let Err(_err) = sess_mgr.send_signal_to_peer_direct(DeviceTarget::One(peer), |peer_ratchet| {
+                                let parked = reason.is_some();
+                                let told = sess_mgr.send_signal_to_peer_direct(DeviceTarget::One(peer), |peer_ratchet| {
                                     super::packet_crafter::peer_cmd::craft_peer_signal(peer_ratchet, signal.clone(), Ticket(0), timestamp, security_level)
-                                }) {
-                                    //log::error!(target: "citadel", "Unable to send shutdown signal to {}: {:?}", peer_cid, err);
-                                }
+                                }).is_ok();
 
                                 if let Some(peer_sess) = sess_mgr.sessions.get(&peer) {
                                     let peer_sess = &peer_sess.1;
                                     let mut peer_state_container = inner_mut_state!(peer_sess.state_container);
+                                    // The peer holds this session's links only if the notice
+                                    // reached the session the route was made with.
+                                    let holds = crate::proto::packet_processor::peer::server::held_resume::reached_the_holder(parked && told, route_made_with, peer_sess.init_time);
+                                    if let (true, Some(device)) = (holds, sess.session_key()) {
+                                        peer_state_container.told_to_hold(device);
+                                    }
                                     // Remove the peer's vConn back to us ONLY if it is
                                     // the one WE forged.
                                     //
@@ -2204,6 +2210,37 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 let theirs = inner_state!(sess.state_container).adjacent_protocol_version;
                 crate::constants::protocol_version_at_least(theirs, since)
             })
+    }
+
+    /// Each signed-in session of `cid`: the protocol version it reported, and whether this server
+    /// told it to hold the parked link of `device` (`peer::server::held_resume`).
+    pub(crate) fn told_to_hold(
+        &self,
+        cid: u64,
+        device: SessionKey,
+    ) -> Vec<(
+        Option<u32>,
+        crate::proto::packet_processor::peer::server::held_resume::Told,
+    )> {
+        let this = inner!(self);
+        let sessions = this.signed_in(DeviceTarget::AllOf(cid));
+        sessions
+            .iter()
+            .map(|(_, (_, sess))| {
+                let state = inner_state!(sess.state_container);
+                (
+                    state.adjacent_protocol_version,
+                    state.was_told_to_hold(device),
+                )
+            })
+            .collect()
+    }
+
+    /// The resume of `device`'s link with the session at `holder` was confirmed.
+    pub(crate) fn hold_settled(&self, holder: SessionKey, device: SessionKey) {
+        if let Some((_, sess)) = inner!(self).sessions.get(&holder) {
+            inner_mut_state!(sess.state_container).hold_settled(device);
+        }
     }
 
     pub(crate) fn send_signal_to_sessions_since(

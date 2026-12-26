@@ -1,6 +1,8 @@
 //! Two peers behind a localhost test server, and the helpers their path tests share.
 #![allow(dead_code)]
 
+#[cfg(all(test, feature = "localhost-testing"))]
+mod join;
 #[cfg(all(test, feature = "localhost-testing", unix))]
 mod kill;
 #[cfg(all(test, feature = "localhost-testing"))]

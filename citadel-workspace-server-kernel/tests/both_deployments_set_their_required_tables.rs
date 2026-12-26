@@ -6,6 +6,7 @@
 //! Control: delete a table from either source → its test fails.
 
 use citadel_workspace_server_kernel::kernel::ended_pairs::{self, EndedPairsConfig};
+use citadel_workspace_server_kernel::kernel::peer_resumes::PeerResumesConfig;
 use citadel_workspace_server_kernel::kernel::wake_notices::config::{self as wake, WakeConfig};
 
 fn source(path: &str) -> String {
@@ -57,4 +58,16 @@ fn a_provisioned_tenant_sets_them() {
             .collect();
         assert!(starts(&table.join("\n")), "[{name}]");
     }
+}
+
+/// `[peer_resumes]` is not required, and both state it all the same. The docker server routes only the resumes it vouches for; a provisioned tenant routes every
+/// one, until its setting is one it reads while it runs.
+#[test]
+fn each_deployment_states_which_resumes_it_routes() {
+    use citadel_types::proto::HeldResumes;
+    let file: toml::Table = toml::from_str(&source("docker/workspace-server/kernel.toml")).unwrap();
+    let docker: PeerResumesConfig = file["peer_resumes"].clone().try_into().unwrap();
+    assert_eq!(docker.route, HeldResumes::Vouched);
+    let js = source("deploy/tenant-worker/control/provisioning.mjs");
+    assert!(js.contains(r#"lines.push("[peer_resumes]", 'route = "always"');"#));
 }

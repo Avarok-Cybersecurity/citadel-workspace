@@ -190,6 +190,34 @@ pub const PQ_TRANSPORT_SINCE: (u8, u8, u8) = (0, 12, 18);
 /// not decode the question and would drop it unanswered, so the reason is left unknown instead.
 pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
 
+/// Two ends that both carry a link to their next sessions both resume it. From this release an
+/// end settles that crossing itself; an earlier end can end the resumed link on its side alone.
+/// A server routes a resume it cannot vouch for only between two ends from this release on
+/// (`packet_processor::peer::server::held_resume`).
+pub const PEER_RESUME_SAFE_SINCE: (u8, u8, u8) = (0, 12, 19);
+
+/// Whether this build settles a crossing of two resumes itself. A build that does not must
+/// report a version before `PEER_RESUME_SAFE_SINCE`, or servers would route it resumes it can
+/// end on one side alone.
+pub(crate) const SETTLES_CROSSED_RESUMES: bool = false;
+
+const _: () = {
+    const fn ordinal(major: u8, minor: u8, patch: u8) -> u32 {
+        ((major as u32) << 16) | ((minor as u32) << 8) | patch as u32
+    }
+    let (major, minor, patch) = PEER_RESUME_SAFE_SINCE;
+    let this = ordinal(
+        super::MAJOR_VERSION,
+        super::MINOR_VERSION,
+        super::PATCH_VERSION,
+    );
+    let reached = this >= ordinal(major, minor, patch);
+    assert!(
+        SETTLES_CROSSED_RESUMES || !reached,
+        "this build reports PEER_RESUME_SAFE_SINCE or later and does not settle crossed resumes"
+    );
+};
+
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {

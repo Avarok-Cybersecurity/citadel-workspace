@@ -59,3 +59,18 @@ pub fn server_on<'a, R: Ratchet>(
         let _ = builder.with_link_manager(managed(clock));
     })
 }
+
+/// [`server_on`], routing resumes of parked peer links as `resumes` says while it runs.
+pub fn server_routing<'a, R: Ratchet>(
+    clock: Arc<ManualClock>,
+    resumes: citadel_types::proto::HeldResumesSwitch,
+) -> (NodeFuture<'a, EmptyKernel<R>>, SocketAddr) {
+    super::server_test_node(EmptyKernel::default(), move |builder| {
+        let _ = builder
+            .with_link_manager(managed(clock))
+            .with_server_misc_settings(ServerMiscSettings {
+                held_resumes: Some(resumes),
+                ..Default::default()
+            });
+    })
+}

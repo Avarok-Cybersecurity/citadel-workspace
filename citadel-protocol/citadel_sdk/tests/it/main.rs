@@ -56,6 +56,7 @@ mod a_key_round_above_the_maximum_is_not_built;
 mod a_late_credentialed_login_is_a_timeout;
 mod a_leftover_disconnect_does_not_end_the_next_connection;
 mod a_level_above_the_maximum_is_refused;
+mod a_link_both_ends_carried_is_dialled_again;
 mod a_link_lost_with_its_resume_key_still_heals;
 mod a_live_route_moves_between_direct_and_turn;
 mod a_login_reports_success_with_its_peers_in_place;

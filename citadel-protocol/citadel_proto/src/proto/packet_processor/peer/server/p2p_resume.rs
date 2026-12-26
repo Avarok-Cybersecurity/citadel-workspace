@@ -16,6 +16,7 @@ use super::super::peer_cmd_packet::{
     reply_to_sender, reply_to_sender_err, route_signal_and_register_ticket_forwards_with_lock,
     route_signal_response,
 };
+use super::held_resume;
 use super::post_connect::forge_routes;
 use super::relay_consent::unconsented_relay;
 use crate::error::NetworkError;
@@ -75,6 +76,11 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
         .all_signed_in_since(target_cid, gate::SINCE)
     {
         return refuse("the peer has no session that resumes links");
+    }
+    if matches!(step, P2pResumeStep::Present(_))
+        && held_resume::verdict(session, target_cid) == held_resume::Verdict::Refuse
+    {
+        return refuse("the peer was not told to hold this link");
     }
     #[cfg(feature = "localhost-testing")]
     let relay_hook =
@@ -177,7 +183,10 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
             };
             let to = DeviceTarget::One(route_to);
             match relay(session, to, &signal, ticket, timestamp, security_level) {
-                Ok(()) => Ok(PrimaryProcessorResult::Void),
+                Ok(()) => {
+                    held_resume::settled(session, route_to);
+                    Ok(PrimaryProcessorResult::Void)
+                }
                 Err(err) => reply_to_sender_err(
                     err,
                     sess_ratchet,

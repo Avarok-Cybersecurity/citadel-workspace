@@ -218,6 +218,8 @@ pub struct StateContainerInner<R: Ratchet> {
     /// Groups whose final ack has been handled; classifies wave acks that arrive afterwards.
     pub(super) completed_outbound_groups: completed_groups::CompletedGroups,
     pub(super) peer_kem_states: HashMap<u64, PeerKemStateContainer<R>>,
+    /// On a server: the devices whose parked links this session was told to hold.
+    pub(crate) told_to_hold: crate::proto::packet_processor::peer::server::held_resume::ToldToHold,
     // u64 is peer id, ticket is the local original ticket (ticket may
     // transform if a simultaneous connect)
     pub(super) outgoing_peer_connect_attempts: HashMap<u64, OutgoingPeerConnectionAttempt>,
@@ -760,6 +762,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             outbound_transmitters: DashMap::new(),
             completed_outbound_groups: Default::default(),
             peer_kem_states: HashMap::new(),
+            told_to_hold: Default::default(),
             inbound_files: DashMap::new(),
             outbound_files: HashMap::new(),
             transfer_pins: Default::default(),
