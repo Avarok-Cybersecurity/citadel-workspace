@@ -18,7 +18,7 @@ import type { RosterEntry } from '@/lib/chat/transport/read-receipts';
 import type { ChatMessage } from '@/lib/chat/transport/chat-transport';
 
 const NAMES: string[] = ['Alice Kim', 'Bob Byte', 'Cy Press', 'Dee Bug', 'Eve Ng', 'Fay Oh'];
-const members: RosterEntry[] = [{ username: 'me', displayName: 'Me', online: null }, ...NAMES.map((n: string): RosterEntry => ({ username: n.split(' ')[0].toLowerCase(), displayName: n, online: null }))];
+const members: RosterEntry[] = [{ username: 'me', displayName: 'Me' }, ...NAMES.map((n: string): RosterEntry => ({ username: n.split(' ')[0].toLowerCase(), displayName: n }))];
 const ids: string[] = ['m1', 'm2', 'm3'];
 
 type Movable = SeenBySource & { move(member: string, upto: string): void };

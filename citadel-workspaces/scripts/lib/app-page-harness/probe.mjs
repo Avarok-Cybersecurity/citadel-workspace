@@ -12,7 +12,7 @@ export function loadTranscript(fixtureUrl, sourceUrl) {
   const source = JSON.parse(readFileSync(sourceUrl, 'utf8'));
   const sha = createHash('sha256').update(bytes).digest('hex');
   if (sha !== source.sha256) {
-    throw new Error(`fixtures/joined.json is not the transcript recorded at ${source.repository}@${source.commit}: sha256 ${sha}, recorded ${source.sha256}`);
+    throw new Error(`${fixtureUrl} is not the transcript recorded at ${source.repository}@${source.commit}: sha256 ${sha}, recorded ${source.sha256}`);
   }
   return { transcript: JSON.parse(bytes.toString('utf8')), source, sha };
 }

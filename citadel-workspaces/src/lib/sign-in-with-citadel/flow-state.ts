@@ -5,6 +5,7 @@
  *           → looking-for-agent → no-agent ⇄ (retry) looking-for-agent
  *                               → no-identity → confirm-phrase → beginning
  *                               → beginning → consent → returning
+ *                                                     → code
  *                                                     → cancelled
  *           failed (any step), restartable ones begin a new attempt for the same link
  */
@@ -17,6 +18,8 @@ export interface Accepted {
   client: AllowlistedClient;
   /** The match phrase, recomputed from the link's challenge. */
   words: [string, string, string];
+  /** The machine the link says it was printed on: shown, never relied on. Null when it names none. */
+  machine: string | null;
 }
 
 export type SignInState =
@@ -30,6 +33,7 @@ export type SignInState =
   | ({ step: 'beginning'; idFp: string } & Accepted)
   | ({ step: 'consent'; idFp: string; begun: SignInBeginResponse; busy: boolean; error: string | null } & Accepted)
   | ({ step: 'returning'; action: string } & Accepted)
+  | ({ step: 'code'; code: string } & Accepted)
   | { step: 'cancelled' }
   | ({ step: 'failed'; code: string; restartable: boolean } & Accepted);
 

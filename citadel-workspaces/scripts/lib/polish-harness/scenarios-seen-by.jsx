@@ -36,7 +36,7 @@ const MESSAGES = [
 const PEOPLE = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Edsger Dijkstra', 'Barbara Liskov', 'Donald Knuth', 'Frances Allen', 'Ken Thompson'];
 const usernameOf = (name) => name.split(' ')[0].toLowerCase();
 /** @type {import('@/lib/chat/transport/read-receipts').RosterEntry[]} */
-const ROSTER = [{ username: 'me', displayName: 'Me', online: true }, ...PEOPLE.map((name) => ({ username: usernameOf(name), displayName: name, online: null }))];
+const ROSTER = [{ username: 'me', displayName: 'Me' }, ...PEOPLE.map((name) => ({ username: usernameOf(name), displayName: name }))];
 const signals = createChannelSignals();
 signals.replaceCursors(CHANNEL, [
   ...['ada', 'grace', 'alan', 'edsger', 'barbara', 'donald'].map((member) => ({ member, upto_message_id: 's5' })),

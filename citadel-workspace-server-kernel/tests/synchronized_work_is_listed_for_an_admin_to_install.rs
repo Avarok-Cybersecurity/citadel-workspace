@@ -62,10 +62,16 @@ async fn office(kernel: &Kernel) -> String {
     }
 }
 
+/// The version the signed manifest itself states.
+fn version_of(signed: &Signed) -> String {
+    let manifest: serde_json::Value = serde_json::from_slice(&signed.manifest).expect("a manifest");
+    manifest["version"].as_str().expect("a version").to_string()
+}
+
 fn install_at(signed: &Signed, node: &str) -> AppsRequest {
     AppsRequest::Install {
         app_id: APP.to_string(),
-        version: "0.1.0".to_string(),
+        version: version_of(signed),
         listing: ListingOffer::Signed {
             manifest_bytes: signed.manifest.clone(),
             signature: signed.signature.clone(),

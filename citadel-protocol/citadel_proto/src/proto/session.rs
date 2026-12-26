@@ -359,6 +359,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// advertised none.
     pub(crate) server_listeners: DualRwLock<Vec<SocketAddr>>,
     pub(super) init_time: Instant,
+    /// This session's place among this node's connections and recoveries.
+    pub(super) began: crate::proto::recovered_accounts::Order,
     /// When this login must have connected by: counted from when it began (the client's request,
     /// the server's accept), so the client's passes first.
     pub(super) login_deadline: crate::proto::link::LoginDeadline,
@@ -742,6 +744,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             vpn_relay_drops,
             web_endpoint,
             init_time,
+            began: crate::proto::recovered_accounts::Order::next(),
             login_deadline,
             file_transfer_compatible: DualLateInit::default(),
             drop_listener: DualRwLock::from(None),

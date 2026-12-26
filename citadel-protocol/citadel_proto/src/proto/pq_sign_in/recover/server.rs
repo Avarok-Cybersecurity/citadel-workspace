@@ -10,6 +10,7 @@ use crate::prelude::Ticket;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet::packet_flags;
 use crate::proto::packet_processor::includes::*;
+use crate::proto::session_end_devices::DevicesToEnd;
 use bytes::BytesMut;
 use citadel_crypt::prelude::Toolset;
 use citadel_crypt::ratchets::Ratchet;
@@ -125,9 +126,20 @@ pub(crate) async fn on_proof<R: Ratchet, T: PlatformOps>(
     // Every device's bundle is revoked by the recovery: every session of the account ends.
     let _ = session
         .session_manager
-        .end_devices(cid, crate::proto::session_end_devices::DevicesToEnd::Every);
+        .end_devices(cid, DevicesToEnd::Every);
     let cnac = account_manager
-        .recover_pq_account(cid, &verified.used, Toolset::new(cid, ratchet.clone()))
+        .recover_pq_account(
+            cid,
+            &verified.used,
+            Toolset::new(cid, ratchet.clone()),
+            || {
+                // Under the record lock, with the new bundle saved: covers every connection made
+                // since the first call.
+                let _ = session
+                    .session_manager
+                    .end_devices(cid, DevicesToEnd::Every);
+            },
+        )
         .await
         .map_err(|_| failed())?;
     log::warn!(target: "citadel", "Account {cid} was recovered on a new device; every other device's bundle is revoked");

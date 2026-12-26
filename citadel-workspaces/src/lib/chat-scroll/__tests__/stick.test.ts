@@ -30,6 +30,20 @@ describe('a pinned reader', () => {
     expect(r.scroll).toBe(true);
   });
 
+  it('is still pinned when the browser moves the list to make room for content that grew', () => {
+    // Chromium's scroll anchoring: 48px more above the reader, 15 of them scrolled for them. Read as the
+    // reader's, it left a chat reopened with everything read 33px short of its end, following nothing.
+    const settled: StickState = { ...INITIAL_STICK, lastTop: 109, lastHeight: 742 };
+    const r: StickStep = run(settled, scrolled({ scrollTop: 124, scrollHeight: 790, clientHeight: 633 }));
+    expect(r.state.pinned).toBe(true);
+    expect(run(r.state, { type: 'resized' }).scroll).toBe(true);
+  });
+
+  it('is unpinned by moving up, even while content grows', () => {
+    const settled: StickState = { ...INITIAL_STICK, lastTop: 600, lastHeight: 1000 };
+    expect(run(settled, scrolled(at(540, 1100))).state.pinned).toBe(false);
+  });
+
   it('is re-pinned when content resizes (a late image)', () => {
     expect(run(INITIAL_STICK, scrolled(at(600)), { type: 'resized' }).scroll).toBe(true);
   });

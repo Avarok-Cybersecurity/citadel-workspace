@@ -109,6 +109,7 @@ mod a_pulled_file_can_be_sent_on;
 mod a_pulled_file_is_read_into_the_page;
 mod a_reconnect_meets_only_the_pinned_server;
 mod a_reconnect_takes_the_servers_current_policy;
+mod a_recovered_account_is_the_account;
 mod a_recovery_is_admitted_twice;
 mod a_registration_needs_a_recovery_phrase;
 mod a_registration_never_overwrites_another_servers_account;

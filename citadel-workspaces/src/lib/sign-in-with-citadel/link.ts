@@ -48,3 +48,6 @@ export function allowlistedClient(link: SignInLink, allowlist: ReturnAllowlist):
   if (!client.returns.includes(link.return)) return { ok: false, reason: 'return_not_allowlisted' };
   return { ok: true, value: client };
 }
+
+/** Whether `url` is `issuer`'s page that shows a code for typing into a terminal (§1 step 3). */
+export const isCodePage = (url: string, issuer: string): boolean => url === `https://${issuer}/sign-in/code`;

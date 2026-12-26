@@ -58,7 +58,7 @@ vi.mock('@/lib/workspace-events', () => ({
 }));
 vi.mock('@/contexts/WorkspaceContext', () => ({
   useWorkspace: (): { state: Record<string, unknown> } => ({
-    state: { nodes: {}, currentUser: { username: 'alice', role: ownRole }, workspace: { name: 'Bench' } },
+    state: { nodes: {}, members: [], currentUser: { username: 'alice', role: ownRole }, workspace: { name: 'Bench' } },
   }),
 }));
 vi.mock('@/hooks', async (importOriginal: () => Promise<Record<string, unknown>>) => ({

@@ -6,15 +6,69 @@
 //! the signal arrived on and writes it into every one of those fields before it acts, so each
 //! registration, deregistration, connection, key exchange and group lookup it performs, and every
 //! signal it relays, is the authenticated session's own.
+//!
+//! A registration request and its answer also carry a username, which the receiving node keeps
+//! as its peer's name. That is the name this server records for the session's account, written
+//! here like the CID. A session whose account has no recorded name sends no registration. A
+//! registration held for a peer that was away is named the same way when it is delivered
+//! (`peer::mailbox`).
 
-use crate::proto::peer::peer_layer::PeerSignal;
+use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::peer::peer_layer::{PeerResponse, PeerSignal};
+use crate::proto::session::CitadelSession;
+use citadel_crypt::ratchets::Ratchet;
 use citadel_types::proto::{ClientConnectionType, PeerConnectionType};
 
+/// The account a server's session authenticated as. Made only from the session.
+pub(crate) struct Sender {
+    cid: u64,
+    username: Option<String>,
+}
+
+impl Sender {
+    /// `None` until the session has signed in.
+    pub(crate) fn of<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) -> Option<Self> {
+        let cid = session.session_cid.get()?;
+        let username = inner_state!(session.state_container)
+            .cnac
+            .as_ref()
+            .map(|account| account.get_username())
+            .filter(|name| !name.is_empty());
+        Some(Self { cid, username })
+    }
+
+    pub(crate) fn cid(&self) -> u64 {
+        self.cid
+    }
+}
+
+/// A registration from a session whose account has no recorded username, for `peer_cid`.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SenderUnnamed {
+    pub(crate) peer_cid: u64,
+}
+
 /// `signal`, with every sender field set to the authenticated `sender`.
-pub(crate) fn as_sent_by(mut signal: PeerSignal, sender: u64) -> PeerSignal {
+pub(crate) fn as_sent_by(
+    mut signal: PeerSignal,
+    sender: &Sender,
+) -> Result<PeerSignal, SenderUnnamed> {
+    let Sender { cid, username } = sender;
+    let sender = *cid;
     match &mut signal {
-        PeerSignal::PostRegister { peer_conn_type, .. }
-        | PeerSignal::Deregister { peer_conn_type }
+        PeerSignal::PostRegister {
+            peer_conn_type,
+            inviter_username,
+            invitee_response,
+            ..
+        } => {
+            set_peer_sender(peer_conn_type, sender);
+            let name = username.clone().ok_or(SenderUnnamed {
+                peer_cid: peer_conn_type.get_original_target_cid(),
+            })?;
+            name_registration(inviter_username, invitee_response, name);
+        }
+        PeerSignal::Deregister { peer_conn_type }
         | PeerSignal::PostConnect { peer_conn_type, .. }
         | PeerSignal::Disconnect { peer_conn_type, .. }
         | PeerSignal::DisconnectUDP { peer_conn_type, .. }
@@ -38,7 +92,20 @@ pub(crate) fn as_sent_by(mut signal: PeerSignal, sender: u64) -> PeerSignal {
         | PeerSignal::GetEndedPairs { session_cid, .. } => *session_cid = sender,
         PeerSignal::SignalReceived { .. } => {}
     }
-    signal
+    Ok(signal)
+}
+
+/// Writes `name`, the username recorded for a registration's sender, where the signal carries
+/// its sender's name: beside the request or answer, and inside an acceptance.
+pub(crate) fn name_registration(
+    inviter_username: &mut String,
+    invitee_response: &mut Option<PeerResponse>,
+    name: String,
+) {
+    if let Some(PeerResponse::Accept(Some(accepted_as))) = invitee_response {
+        accepted_as.clone_from(&name);
+    }
+    *inviter_username = name;
 }
 
 fn set_peer_sender(conn: &mut PeerConnectionType, sender: u64) {
@@ -56,98 +123,5 @@ fn set_client_sender(conn: &mut ClientConnectionType, sender: u64) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::proto::peer::peer_crypt::KeyExchangeProcess;
-    use citadel_types::proto::UdpMode;
-
-    const SESSION: u64 = 10;
-    const NAMED: u64 = 77;
-    const PEER: u64 = 20;
-
-    fn naming(sender: u64) -> PeerConnectionType {
-        PeerConnectionType::LocalGroupPeer {
-            session_cid: sender,
-            peer_cid: PEER,
-        }
-    }
-
-    fn bound_conn(signal: PeerSignal) -> PeerConnectionType {
-        match as_sent_by(signal, SESSION) {
-            PeerSignal::Deregister { peer_conn_type }
-            | PeerSignal::PostConnect { peer_conn_type, .. }
-            | PeerSignal::Disconnect { peer_conn_type, .. }
-            | PeerSignal::Kex { peer_conn_type, .. } => peer_conn_type,
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-
-    #[test]
-    fn every_server_handled_peer_signal_names_the_authenticated_sender() {
-        let signals = [
-            PeerSignal::Deregister {
-                peer_conn_type: naming(NAMED),
-            },
-            PeerSignal::PostConnect {
-                peer_conn_type: naming(NAMED),
-                ticket_opt: None,
-                invitee_response: None,
-                session_security_settings: crate::prelude::SessionSecuritySettingsBuilder::default(
-                )
-                .build()
-                .unwrap(),
-                udp_mode: UdpMode::Disabled,
-                session_password: None,
-            },
-            PeerSignal::Disconnect {
-                peer_conn_type: naming(NAMED),
-                disconnect_response: None,
-                disconnect_token: None,
-                reason: None,
-            },
-            PeerSignal::Kex {
-                peer_conn_type: naming(NAMED),
-                kex_payload: KeyExchangeProcess::HolePunchFailed,
-                sender_protocol_version: *crate::constants::PROTOCOL_VERSION,
-                path: None,
-                auth: None,
-            },
-        ];
-        for signal in signals {
-            assert_eq!(bound_conn(signal), naming(SESSION));
-        }
-    }
-
-    #[test]
-    fn the_peer_a_signal_is_for_is_kept() {
-        let conn = bound_conn(PeerSignal::Deregister {
-            peer_conn_type: naming(NAMED),
-        });
-        assert_eq!(conn.get_original_target_cid(), PEER);
-    }
-
-    #[test]
-    fn a_list_request_reads_the_authenticated_senders_list() {
-        let signal = as_sent_by(
-            PeerSignal::GetMutuals {
-                v_conn_type: ClientConnectionType::Server { session_cid: NAMED },
-                response: None,
-            },
-            SESSION,
-        );
-        let PeerSignal::GetMutuals { v_conn_type, .. } = signal else {
-            panic!("unexpected {signal:?}");
-        };
-        assert_eq!(v_conn_type.session_cid(), SESSION);
-    }
-
-    #[test]
-    fn an_honest_signal_is_unchanged() {
-        assert_eq!(
-            bound_conn(PeerSignal::Deregister {
-                peer_conn_type: naming(SESSION),
-            }),
-            naming(SESSION)
-        );
-    }
-}
+#[path = "sender_binding_tests.rs"]
+mod tests;
