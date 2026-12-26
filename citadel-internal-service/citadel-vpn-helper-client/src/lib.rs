@@ -5,6 +5,8 @@
 pub mod status;
 pub mod wire;
 
+#[cfg(target_os = "linux")]
+pub mod agent_group;
 #[cfg(unix)]
 mod client;
 #[cfg(unix)]

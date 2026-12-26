@@ -37,6 +37,7 @@ test("an installed user gets a callers file of exactly its uid and the installed
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^\+linux_user=999$/m);
   assert.match(r.stdout, /^\+linux_agent_path=\/opt\/citadel-vpn-proof\/0\.0\.0-test\/citadel-vpn-proof-agent$/m);
+  assert.match(r.stdout, /^\+linux_agent_group=citadel-vpn-proof$/m, "the group its unit runs it in");
   assert.doesNotMatch(r.stdout, /^\+linux_agent_path=\/usr\/local\/bin/m, "the helper sees /proc/<pid>/exe, never the symlink");
 });
 

@@ -7,7 +7,10 @@ mod ear;
 mod hangup;
 mod listen;
 pub mod peer;
+#[cfg(target_os = "linux")]
+mod peer_linux;
 mod session;
+mod stop_file;
 
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -46,6 +49,7 @@ pub fn main() -> ExitCode {
             callers,
             recovery_retry,
         }) => session::serve(&socket, &journal_dir, &callers, recovery_retry),
+        Ok(Command::Stop { journal_dir }) => stop_file::ask(&journal_dir),
         Ok(Command::AuthorizeUser { callers, uid }) => authorize::authorize(&callers, uid),
     };
     match result {

@@ -3,6 +3,7 @@
 
 pub mod admit;
 pub mod callers;
+pub mod calling;
 pub mod follow;
 pub mod gone;
 pub mod journal;
@@ -14,6 +15,8 @@ pub mod rules;
 
 #[cfg(test)]
 mod admit_tests;
+#[cfg(test)]
+mod calling_tests;
 #[cfg(test)]
 mod gone_tests;
 #[cfg(test)]

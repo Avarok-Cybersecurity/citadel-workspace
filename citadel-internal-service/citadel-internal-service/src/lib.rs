@@ -29,6 +29,10 @@ pub use tenant_host::TenantHostSuffix;
 pub use updater::UpdaterConfig;
 
 pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
+/// The group the VPN helper knows the installed agent by: the binary's first act puts it down.
+#[cfg(all(feature = "vpn", target_os = "linux"))]
+pub use citadel_vpn_helper_client::agent_group as vpn_agent_group;
+
 /// The unattended VPN start-up file (`--vpn-startup`): parsed and checked here, read by the binary.
 #[cfg(feature = "vpn")]
 pub mod vpn_startup {

@@ -75,6 +75,14 @@ fn status_of(e: HelperError) -> HelperStatus {
     }
 }
 
+/// The helper judges a caller by what it was at this moment.
+fn connect(socket: &Path) -> io::Result<UnixStream> {
+    #[cfg(target_os = "linux")]
+    return crate::agent_group::holding(|| UnixStream::connect(socket))?;
+    #[cfg(not(target_os = "linux"))]
+    return UnixStream::connect(socket);
+}
+
 impl HelperClient {
     /// Connects and greets. `deadline` bounds every later wait on this connection too.
     pub fn connect(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
@@ -108,7 +116,7 @@ impl HelperClient {
     }
 
     fn open(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
-        let sock = UnixStream::connect(socket).map_err(HelperError::Unreachable)?;
+        let sock = connect(socket).map_err(HelperError::Unreachable)?;
         sock.set_read_timeout(Some(deadline))
             .and_then(|_| sock.set_write_timeout(Some(deadline)))
             .map_err(HelperError::Unreachable)?;

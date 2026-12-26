@@ -20,7 +20,7 @@ use crate::os::watch::Watch;
 use crate::ports::{JournalStore, Os};
 use crate::server::ear::Ear;
 use crate::server::hangup::hung_up;
-use crate::server::{listen, now, peer};
+use crate::server::{listen, now, peer, stop_file};
 use crate::service::Service;
 
 /// Between two looks at the clock: a hold's end, a restore to try again.
@@ -28,6 +28,7 @@ const TICK_EVERY: Duration = Duration::from_secs(2);
 /// The least time between two looks: a link that comes up says so many times.
 const LOOK_APART: Duration = Duration::from_millis(250);
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+const AFTER_A_FAILURE: Duration = Duration::from_millis(100);
 
 struct Agent {
     sock: UnixStream,
@@ -58,7 +59,7 @@ pub fn serve(
     let mut service = Service::start(engine, recovery_retry, now());
     let listener = listen::listener(socket)?;
     log::info!("VPN helper: listening");
-    run(&mut service, &listener, callers)
+    run(&mut service, &listener, callers, journal_dir)
 }
 
 fn send(
@@ -69,7 +70,26 @@ fn send(
     write_frame(sock, &encode(r), fd)
 }
 
-fn run<O, J>(service: &mut Service<O, J>, listener: &UnixListener, callers: &Path) -> io::Result<()>
+/// The next caller, if it is the installed agent. A caller that is not is closed without an answer.
+fn newcomer(listener: &UnixListener, callers: &Path) -> io::Result<Option<UnixStream>> {
+    let (sock, _) = listener.accept()?;
+    let ruling = peer::ruling(&sock, &peer::load(callers)?)?;
+    if let Some(why) = ruling.refused {
+        log::warn!("VPN helper: refused {}: {why}", ruling.who);
+        return Ok(None);
+    }
+    log::info!("VPN helper: admitted {}", ruling.who);
+    sock.set_read_timeout(Some(ANSWER_WITHIN))?;
+    sock.set_write_timeout(Some(ANSWER_WITHIN))?;
+    Ok(Some(sock))
+}
+
+fn run<O, J>(
+    service: &mut Service<O, J>,
+    listener: &UnixListener,
+    callers: &Path,
+    journal_dir: &Path,
+) -> io::Result<()>
 where
     O: Os<Handover = std::os::fd::OwnedFd>,
     J: JournalStore,
@@ -104,30 +124,29 @@ where
             )
         };
         if new {
-            let (sock, _) = listener.accept()?;
-            // Its end is what made it readable: read here, it is not read again below.
+            let caller = newcomer(listener, callers);
+            // The agent's end is what made it readable: read here, it is not read again below.
             if agent.as_ref().is_some_and(|a| hung_up(&a.sock)) {
                 agent = None;
                 readable = false;
                 service.agent_gone(now());
             }
-            let admitted = peer::load(callers).and_then(|c| peer::admitted(&sock, &c));
-            match (admitted, &agent) {
-                (Ok(true), None) => {
-                    sock.set_read_timeout(Some(ANSWER_WITHIN))?;
-                    sock.set_write_timeout(Some(ANSWER_WITHIN))?;
+            match (caller, &agent) {
+                (Ok(Some(sock)), None) => {
                     agent = Some(Agent {
                         sock,
                         greeted: false,
-                    });
+                    })
                 }
-                (Ok(true), Some(_)) => {
+                (Ok(Some(sock)), Some(_)) => {
                     let _ = send(&sock, &Response::Refused(Refusal::Busy), None);
                 }
-                (Ok(false), _) => {
-                    log::info!("VPN helper: refused a caller that is not the installed agent")
+                (Ok(None), _) => {}
+                (Err(e), _) => {
+                    log::error!("VPN helper: a caller could not be checked: {e}");
+                    // What is wrong may last (no descriptors left): never in a tight loop.
+                    std::thread::sleep(AFTER_A_FAILURE);
                 }
-                (Err(e), _) => log::error!("VPN helper: caller check failed: {e}"),
             }
         }
         if readable {
@@ -144,6 +163,11 @@ where
             ticked = Instant::now();
             service.tick(now());
             ear.mend();
+            if stop_file::asked(journal_dir) && service.stop().is_ok() {
+                log::warn!("VPN helper: an administrator turned the VPN off");
+                agent = None;
+                stop_file::done(journal_dir);
+            }
         }
         let listening = agent.as_ref().filter(|a| a.greeted);
         let Some(every) = service.look_every(listening.is_some()) else {
