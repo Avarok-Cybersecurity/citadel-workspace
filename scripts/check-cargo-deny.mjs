@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lockDirs } from './lib/lockfile-completeness.mjs';
+import { AT_ONCE, run, sideBySide } from './lib/side-by-side.mjs';
 import { allowlistEntries, entryProblems, notDetected, unusedEverywhere } from './lib/cargo-deny-allowlist.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,22 +37,22 @@ if (dirs.length === 0) {
 }
 
 const missingPerLock = [];
-for (const dir of dirs) {
-  const run = spawnSync(
-    'cargo',
-    ['deny', '--manifest-path', join(ROOT, dir, 'Cargo.toml'), '--locked', '--format', 'json',
-      'check', '--config', CONFIG, 'advisories', 'licenses', 'bans', 'sources'],
-    { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-  );
-  missingPerLock.push(notDetected(run.stderr));
-  if (run.status === 0) {
+const deny = (dir, ...options) => run('cargo', ['deny', '--manifest-path', join(ROOT, dir, 'Cargo.toml'), '--locked', '--format', 'json',
+  'check', ...options, '--config', CONFIG, 'advisories', 'licenses', 'bans', 'sources'], { cwd: ROOT });
+// The first fetches the advisories; the rest judge that same copy, side by side.
+const [first, ...others] = dirs;
+const runs = [await deny(first), ...await sideBySide(others, (dir) => deny(dir, '--disable-fetch'), AT_ONCE)];
+for (const [i, dir] of dirs.entries()) {
+  const { status, stderr } = runs[i];
+  missingPerLock.push(notDetected(stderr));
+  if (status === 0) {
     console.log(`ok   ${dir}`);
     continue;
   }
-  const errors = run.stderr.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line))
+  const errors = stderr.split('\n').filter((line) => line.startsWith('{')).map((line) => JSON.parse(line))
     .filter(({ type, fields }) => type === 'diagnostic' && fields?.severity === 'error')
     .map(({ fields }) => `${fields.code}: ${fields.message} (${fields.graphs?.map((g) => `${g.Krate?.name}@${g.Krate?.version}`).join(', ') ?? ''})`);
-  failures.push(`${dir}: cargo deny exited ${run.status}\n    ${[...new Set(errors)].join('\n    ') || run.stderr.trim().split('\n').slice(-5).join('\n    ')}`);
+  failures.push(`${dir}: cargo deny exited ${status}\n    ${[...new Set(errors)].join('\n    ') || stderr.trim().split('\n').slice(-5).join('\n    ')}`);
   console.log(`FAIL ${dir}`);
 }
 

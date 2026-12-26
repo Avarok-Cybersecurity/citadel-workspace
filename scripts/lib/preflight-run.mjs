@@ -15,17 +15,18 @@ const BASE_ENV = { SKIP_WASM_BUILD: '1' };
 // The repo locators git hands a hook (lib/preflight-stamp.mjs says why): never inherited by a gate.
 // The hook's own git reads happen before this, in-process.
 import { REPO_LOCATORS } from './preflight-stamp.mjs';
+import { startTrace } from './read-trace.mjs';
 
 export { REPO_LOCATORS };
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !REPO_LOCATORS.includes(key)));
 
-function runOne({ cmd, args, cwd, env }) {
+function runOne({ cmd, args, cwd, env }, tracing) {
   return new Promise((resolve) => {
     const started = Date.now();
     let output = '';
     let child;
     try {
-      child = spawn(cmd, args, { cwd, env: { ...inherited, ...env, ...BASE_ENV }, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(cmd, args, { cwd, env: { ...inherited, ...env, ...BASE_ENV, ...tracing }, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       resolve({ ok: false, ms: 0, output: `${error.message}\n(the command could not be started; nothing ran)` });
       return;
@@ -39,20 +40,30 @@ function runOne({ cmd, args, cwd, env }) {
   });
 }
 
-/** Whether a check may share the node pool; anything else runs alone, and holds the hook lock. */
+/** Runs a check; with `root`, traced: `reads` is then what it read of that checkout (read-trace.mjs). */
+async function runTraced(check, root) {
+  if (root === null) return runOne(check, {});
+  const trace = startTrace(root, { ...inherited, ...check.env });
+  const result = await runOne(check, trace.env);
+  return { ...result, ...trace.finish() };
+}
+
+/** Whether a check may share the node pool; anything else waits for it, and runs one at a time. */
 export const parallelSafe = (check) => check.cmd === 'node' && check.serial !== true;
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
 /**
  * Runs `checks`; returns the failures. Prints one line per check as it finishes.
- * `onPass(check, ms)` hears each pass (preflight records stamps from it).
+ * `onPass(check, ms, reads, anything)` hears each pass, and `anything` when its reads are not known.
+ * @param {string|null} root the checkout whose reads are traced, or null to trace nothing
+ * @param {number} workers how many of the pool run at once
  */
-export async function runChecks(checks, onPass = null) {
+export async function runChecks(checks, onPass = null, root = null, workers = availableParallelism()) {
   const failed = [];
   const report = (check, result) => {
     console.log(`  ${check.name} … ${result.ok ? 'ok' : 'FAILED'} (${seconds(result.ms)})`);
     if (!result.ok) failed.push({ name: check.name, output: result.output });
-    else if (onPass) onPass(check, result.ms);
+    else if (onPass) onPass(check, result.ms, result.reads ?? null, result.anything ?? null);
   };
   const pool = checks.filter(parallelSafe);
   const serial = checks.filter((c) => !parallelSafe(c));
@@ -60,11 +71,11 @@ export async function runChecks(checks, onPass = null) {
   const worker = async () => {
     while (next < pool.length) {
       const check = pool[next++];
-      report(check, await runOne(check));
+      report(check, await runTraced(check, root));
     }
   };
-  await Promise.all(Array.from({ length: Math.min(availableParallelism(), pool.length) }, worker));
-  for (const check of serial) report(check, await runOne(check));
+  await Promise.all(Array.from({ length: Math.min(workers, pool.length) }, worker));
+  for (const check of serial) report(check, await runTraced(check, root));
   return failed;
 }
 

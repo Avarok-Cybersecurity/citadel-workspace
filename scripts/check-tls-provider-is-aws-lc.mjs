@@ -18,18 +18,25 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lockDirs } from './lib/lockfile-completeness.mjs';
+import { AT_ONCE, run, sideBySide } from './lib/side-by-side.mjs';
 import { NATIVE_TARGETS, WASM_FORBIDDEN, WASM_PACKAGES, ringProviderUses, treeFinding } from './lib/tls-provider.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
 
-function tree(dir, crate, args) {
-  const run = spawnSync('cargo', ['tree', '--locked', ...args, '-i', crate], {
-    cwd: join(ROOT, dir),
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return treeFinding(crate, { status: run.status, stdout: run.stdout ?? '', stderr: run.stderr ?? '' });
+const tree = async (dir, crate, args) =>
+  treeFinding(crate, await run('cargo', ['tree', '--locked', ...args, '-i', crate], { cwd: join(ROOT, dir) }));
+
+/**
+ * ring in one lock, per target. All targets are asked about at once first: that graph holds every
+ * target's own (features only add), so nothing there is nothing anywhere. A finding is then asked
+ * about target by target, which says where, and whether any one target really compiles it.
+ */
+async function ringIn(dir) {
+  const about = (targets) => tree(dir, 'ring', [...targets.flatMap((t) => ['--target', t]), '--all-features', '-e', 'normal,build,dev']);
+  if (await about(NATIVE_TARGETS) === null) return [];
+  const each = await Promise.all(NATIVE_TARGETS.map(async (target) => [target, await about([target])]));
+  return each.filter(([, finding]) => finding).map(([target, finding]) => `${dir} [${target}]: ring ${finding}`);
 }
 
 const dirs = lockDirs(execFileSync('git', ['ls-files', '-z', '--', 'Cargo.lock', '*/Cargo.lock'], { cwd: ROOT, encoding: 'utf8' }));
@@ -38,21 +45,16 @@ if (dirs.length === 0) {
   process.exit(1);
 }
 
-for (const dir of dirs) {
-  const found = NATIVE_TARGETS.flatMap((target) => {
-    const finding = tree(dir, 'ring', ['--target', target, '--all-features', '-e', 'normal,build,dev']);
-    return finding ? [`${dir} [${target}]: ring ${finding}`] : [];
-  });
-  failures.push(...found);
-  console.log(`${found.length ? 'FAIL' : 'ok  '} ${dir}`);
-}
+const perLock = await sideBySide(dirs, ringIn, AT_ONCE);
+dirs.forEach((dir, i) => {
+  failures.push(...perLock[i]);
+  console.log(`${perLock[i].length ? 'FAIL' : 'ok  '} ${dir}`);
+});
 
 for (const { dir, packages } of WASM_PACKAGES) {
   const pkgArgs = packages.flatMap((p) => ['-p', p]);
-  const found = WASM_FORBIDDEN.flatMap((crate) => {
-    const finding = tree(dir, crate, ['--target', 'wasm32-unknown-unknown', ...pkgArgs, '-e', 'normal,build']);
-    return finding ? [`${dir} [wasm32] ${packages.join(', ')}: ${crate} ${finding}`] : [];
-  });
+  const trees = await sideBySide(WASM_FORBIDDEN, (crate) => tree(dir, crate, ['--target', 'wasm32-unknown-unknown', ...pkgArgs, '-e', 'normal,build']), AT_ONCE);
+  const found = trees.flatMap((finding, i) => (finding ? [`${dir} [wasm32] ${packages.join(', ')}: ${WASM_FORBIDDEN[i]} ${finding}`] : []));
   failures.push(...found);
   console.log(`${found.length ? 'FAIL' : 'ok  '} ${dir} (wasm32)`);
 }

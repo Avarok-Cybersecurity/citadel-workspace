@@ -11,7 +11,7 @@
  * stamps the hook inside `git push` then verifies in seconds (lib/preflight-push.mjs).
  *
  * The change set does not depend on the remote ref: it is every commit reachable from HEAD that no
- * ref of the remote has (lib/changed-paths.mjs). Waits for the machine-wide hook lock.
+ * ref of the remote has (lib/changed-paths.mjs). Takes its turn among this machine's hooks (lib/hook-slots.mjs).
  * Run it with plain `node` (not `npm run`, which adds npm_* variables and PATH entries to the key).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
