@@ -48,7 +48,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 2. Start the WebSocket internal service
     let websocket_addr: SocketAddr = "127.0.0.1:8080".parse()?;
-    let websocket_interface = WebSocketInterface::new(websocket_addr, OriginPolicy::Any, OwnerCheck::same_user()?).await?;
+    let websocket_interface =
+        WebSocketInterface::new(websocket_addr, OriginPolicy::Any, OwnerCheck::same_user()?)
+            .await?;
 
     println!("✅ WebSocket server listening on {}", websocket_addr);
     println!("📡 Clients should register with server: {}", server_addr);

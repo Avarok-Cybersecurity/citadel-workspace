@@ -17,9 +17,13 @@ async fn a_stored_list_is_read_back_with_the_kept_fields_only() -> Result<(), Bo
         two_sessions_on_one_service_at("saved-accounts").await?;
     let (other_tx, mut other_rx) = open_localhost_connection(agent).await?;
 
-    set((&first_tx, &mut first_rx), SAVED_ACCOUNTS, STORED.as_bytes())
-        .await
-        .expect("a window stores the list");
+    set(
+        (&first_tx, &mut first_rx),
+        SAVED_ACCOUNTS,
+        STORED.as_bytes(),
+    )
+    .await
+    .expect("a window stores the list");
     for (name, window) in [
         ("the window that stored it", (&first_tx, &mut first_rx)),
         ("an unattached connection", (&other_tx, &mut other_rx)),
