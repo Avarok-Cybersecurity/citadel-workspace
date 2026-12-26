@@ -8,7 +8,10 @@ runs:
   steps:
     - shell: bash
       run: |
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY"
+        # About 2.5 minutes as a rule. On a runner whose disk had stalled it ran for 55, until the
+        # job's own limit (job 160271803182, 2026-12-25). A build left short of space says so itself.
+        sudo timeout --kill-after=10 480 rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY" \
+          || echo '::warning::the runner disk was not freed completely within 8 minutes'
         # Best effort: this frees cache, it does not build anything. apt takes a lock, and
         # unattended-upgrades holds one for minutes after boot -- the failure that killed
         # test:crud in validate.yml. A cleanup that cannot run is not a reason to fail the build.
