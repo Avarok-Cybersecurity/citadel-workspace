@@ -5,7 +5,9 @@
 //! member is sent a `Hello` without it. Pure: the caller reads the policy, the keys and the clock.
 
 use super::live::LiveMembers;
-use citadel_identity::ServerKey;
+use citadel_identity::{MlDsa65Pk, ServerKey};
+use citadel_logging::warn;
+use citadel_sdk::citadel_negotiation::frame::MAX_HELLO_BODY_BYTES;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
 use citadel_sdk::vpn::citadel_vpn::{
     AdvertisedEntry, AdvertisedList, ServerOffer, SignedAdvertisedList, Verdicts, VpnHelloBody,
@@ -87,13 +89,22 @@ pub fn sign(list: &AdvertisedList, key: &ServerKey) -> SignedAdvertisedList {
     }
 }
 
+/// A signed list and the key that signed it, sent together: a member that pinned no key checks
+/// the key against the id this server names at sign-in.
+#[derive(Clone, Copy)]
+pub struct SentList<'a> {
+    pub signed: &'a SignedAdvertisedList,
+    pub key: &'a MlDsa65Pk,
+}
+
 /// The server's `Hello` to one member holding `UseVpn`: the signed list and, when the server is
 /// itself an exit, its own offer with the `SERVER` role, in one body. Any other member is told
 /// neither, and hears the server's role as off. A node that named accounts is sent its
-/// `verdicts` whatever it holds itself (07 §7.10).
+/// `verdicts` whatever it holds itself (07 §7.10). A body over the limit is dropped whole where it
+/// arrives, so a list too long for one is left out here, and the rest still reaches the member.
 pub fn member_hello(
     protocol: u32,
-    list: Option<&SignedAdvertisedList>,
+    list: Option<SentList<'_>>,
     own: Option<&ServerOffer>,
     uses_vpn: bool,
     verdicts: Option<Verdicts>,
@@ -108,17 +119,34 @@ pub fn member_hello(
     }
     let body = VpnHelloBody {
         offer: own.cloned(),
-        advertised: list.cloned(),
+        advertised: list.map(|list| list.signed.clone()),
         asks: None,
         verdicts,
+        server_key: list.map(|list| list.key.as_bytes().to_vec()),
     };
+    let encoded = within_limit(body);
     let roles = VpnRoles {
         relay: false,
         server: own.is_some(),
     };
     hello
         .with_vpn_roles(roles)
-        .with_body(SettingId::VPN, body.encode())
+        .with_body(SettingId::VPN, encoded)
+}
+
+/// `body` as sent, without its list when it would not fit with it.
+fn within_limit(body: VpnHelloBody) -> Vec<u8> {
+    let whole = body.encode();
+    if whole.len() <= MAX_HELLO_BODY_BYTES || body.advertised.is_none() {
+        return whole;
+    }
+    warn!(target: "citadel", "[WorkspaceVpn] the advertised list does not fit in a Hello ({} bytes of {MAX_HELLO_BODY_BYTES}); members are sent none: advertise fewer servers", whole.len());
+    VpnHelloBody {
+        advertised: None,
+        server_key: None,
+        ..body
+    }
+    .encode()
 }
 
 #[cfg(test)]

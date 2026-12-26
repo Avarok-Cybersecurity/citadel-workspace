@@ -111,7 +111,8 @@ pub(crate) fn resolve(opts: &crate::Options) -> Result<Option<Unattended>, Box<d
     }
 }
 
-/// The service, told to run the file's account and role once it starts.
+/// The service, told to run the file's account and role once it starts, and which servers' lists
+/// of VPN servers it takes.
 #[cfg(feature = "vpn")]
 pub(crate) fn applied<T, R>(
     service: citadel_internal_service::kernel::CitadelWorkspaceService<T, R>,
@@ -121,6 +122,7 @@ where
     T: citadel_internal_service_connector::io_interface::IOInterface + Sync,
     R: citadel_sdk::prelude::Ratchet,
 {
+    let service = crate::server_certificate::with_vpn_lists(service);
     match unattended {
         Some(unattended) => service.with_vpn_startup(unattended),
         None => service,

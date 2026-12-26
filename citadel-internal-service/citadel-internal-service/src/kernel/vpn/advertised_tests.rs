@@ -36,6 +36,12 @@ fn list(workspace: [u8; 32], serial: u64, cids: &[u64]) -> AdvertisedList {
     }
 }
 
+/// A key trusted whatever the server sent with the list.
+fn under(key: &ServerKey) -> impl Fn(Option<&[u8]>) -> Result<MlDsa65Pk, NotAccepted> {
+    let pk = key.public_key().clone();
+    move |_| Ok(pk.clone())
+}
+
 fn hello_with(list: &AdvertisedList, by: &ServerKey) -> Hello {
     let list_bytes = list.encode();
     let signature = by.sign_vpn_list(&list_bytes);
@@ -47,6 +53,7 @@ fn hello_with(list: &AdvertisedList, by: &ServerKey) -> Hello {
         }),
         asks: None,
         verdicts: None,
+        server_key: None,
     };
     Hello::new(1, Vec::new()).with_body(SettingId::VPN, body.encode())
 }
@@ -58,7 +65,7 @@ fn a_list_signed_by_the_pinned_key_for_this_workspace_is_accepted() {
     let sent = list(workspace, 7, &[5, 6]);
     let got = check(
         &hello_with(&sent, &server),
-        Some(server.public_key()),
+        under(&server),
         Some(workspace),
         Some(7),
         NOW,
@@ -70,34 +77,39 @@ fn a_list_signed_by_the_pinned_key_for_this_workspace_is_accepted() {
 fn every_failed_check_offers_nothing() {
     let server = key(1);
     let workspace = server_id(server.public_key());
-    let pk = Some(server.public_key());
     let forged = hello_with(&list(workspace, 7, &[5]), &key(2));
     assert!(matches!(
-        check(&forged, pk, Some(workspace), None, NOW),
+        check(&forged, under(&server), Some(workspace), None, NOW),
         Err(NotAccepted::Refused(_))
     ));
     let replay = hello_with(&list(workspace, 6, &[5]), &server);
     assert!(matches!(
-        check(&replay, pk, Some(workspace), Some(7), NOW),
+        check(&replay, under(&server), Some(workspace), Some(7), NOW),
         Err(NotAccepted::Refused(_))
     ));
     let expired = hello_with(&list(workspace, 8, &[5]), &server);
     assert!(matches!(
-        check(&expired, pk, Some(workspace), None, NOW + 1000),
+        check(&expired, under(&server), Some(workspace), None, NOW + 1000),
         Err(NotAccepted::Refused(_))
     ));
     let elsewhere = hello_with(&list([9; 32], 8, &[5]), &server);
     assert!(matches!(
-        check(&elsewhere, pk, Some(workspace), None, NOW),
+        check(&elsewhere, under(&server), Some(workspace), None, NOW),
         Err(NotAccepted::Refused(_))
     ));
     let good = hello_with(&list(workspace, 8, &[5]), &server);
     assert_eq!(
-        check(&good, None, Some(workspace), None, NOW),
-        Err(NotAccepted::NoPinnedKey)
+        check(
+            &good,
+            |_| Err(NotAccepted::NoPinHere),
+            Some(workspace),
+            None,
+            NOW
+        ),
+        Err(NotAccepted::NoPinHere)
     );
     assert_eq!(
-        check(&good, pk, None, None, NOW),
+        check(&good, under(&server), None, None, NOW),
         Err(NotAccepted::NoWorkspace)
     );
 }
@@ -106,10 +118,7 @@ fn every_failed_check_offers_nothing() {
 fn a_hello_without_a_list_offers_nothing_and_is_no_error() {
     let server = key(1);
     let plain = Hello::new(1, Vec::new());
-    assert_eq!(
-        check(&plain, Some(server.public_key()), None, None, NOW),
-        Ok(None)
-    );
+    assert_eq!(check(&plain, under(&server), None, None, NOW), Ok(None));
 }
 
 #[test]
@@ -129,12 +138,12 @@ fn rows_follow_the_admins_order_and_mark_servers_added_after_the_agreement() {
 #[tokio::test]
 async fn the_last_serial_is_kept_per_workspace_and_an_unreadable_record_is_an_error() {
     let store = MemoryKv::default();
-    assert_eq!(last_serial(&store, "a").await.unwrap(), None);
+    assert!(serials(&store).await.unwrap().is_empty());
     accepted(&store, "a", 7).await.unwrap();
     accepted(&store, "b", 3).await.unwrap();
-    assert_eq!(last_serial(&store, "a").await.unwrap(), Some(7));
+    assert_eq!(serials(&store).await.unwrap().get("a"), Some(&7));
     store.set(SERIALS_KEY, b"not json".to_vec()).await.unwrap();
-    assert!(last_serial(&store, "a").await.is_err());
+    assert!(serials(&store).await.is_err());
 }
 
 /// Agreement is to the advertised server, not to its place in the latest list: one that drops
@@ -147,4 +156,19 @@ fn a_server_that_drops_out_and_returns_is_not_new() {
     let back = offered(&list([1; 32], 8, &[5, 6]), &agreed, Some("srv"));
     let summary: Vec<(u64, bool)> = back.iter().map(|r| (r.cid, r.new_since_agreed)).collect();
     assert_eq!(summary, vec![(5, false), (6, true)]);
+}
+
+/// The server this device took lists from is the account's server; one it only agreed to counts
+/// until the first list. Agreeing to another does not make that one known.
+#[test]
+fn a_server_is_known_by_the_lists_taken_from_it_then_by_the_agreement() {
+    let none = Serials::new();
+    let listed = Serials::from([("a".to_string(), 7)]);
+    let of = |server: &str| agree_workspace(Consents::default(), server, &[5]);
+    assert!(!another_server_before(&none, &Consents::default(), "a"));
+    assert!(!another_server_before(&none, &of("a"), "a"));
+    assert!(another_server_before(&none, &of("a"), "b"));
+    assert!(!another_server_before(&listed, &Consents::default(), "a"));
+    assert!(another_server_before(&listed, &Consents::default(), "b"));
+    assert!(another_server_before(&listed, &of("b"), "b"));
 }

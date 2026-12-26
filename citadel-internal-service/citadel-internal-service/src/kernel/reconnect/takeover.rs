@@ -134,6 +134,13 @@ pub(crate) async fn take_over<T: IOInterface + Sync, R: Ratchet>(
         }
     };
 
+    // The reconnect that takes the session back meets the same server and gives it up.
+    if let Some(why) = super::pinned_server::another_server(this, cid, connected.server_id).await {
+        let closed = connected.remote.disconnect().await;
+        logged(cid, "closing a link to another server", closed);
+        return hand_back(this, cid, caller, request_id, why);
+    }
+
     let admit = |conn: &mut Connection<R>| {
         if conn.link != LinkState::SigningIn {
             return false;

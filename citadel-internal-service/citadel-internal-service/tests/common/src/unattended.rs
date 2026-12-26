@@ -6,6 +6,7 @@ use crate::{
     get_free_port, open_localhost_connection, test_launcher, test_stun_servers, test_tenant_hosts,
     test_transfers, TestService, TEST_SERVER_CERTIFICATE,
 };
+use citadel_internal_service::kernel::p2p_kex::KexStores;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::prelude::*;
 use std::error::Error;
@@ -33,8 +34,8 @@ pub fn verification_of(server: &str) -> CertVerification {
     }
 }
 
-/// An agent on its own filesystem store at `store`, configured by `configure`, for a server the
-/// test made.
+/// An agent on its own filesystem store at `store`, its device standings kept beside its accounts
+/// as the shipped agent keeps them, configured by `configure`, for a server the test made.
 pub async fn agent(
     store: &Path,
     configure: impl FnOnce(TestService) -> TestService,
@@ -65,6 +66,9 @@ pub async fn agent_of(
     if !certificate.is_required() {
         let _ = builder.with_insecure_skip_cert_verification();
     }
+    let kex = service
+        .p2p_kex_identity(KexStores::for_backend(&backend)?)
+        .await?;
     let node = test_stun_servers()
         .apply(&mut builder)
         .with_direct_path(DirectPathPolicy::CONSERVATIVE)
@@ -72,6 +76,7 @@ pub async fn agent_of(
         .with_node_type(NodeType::Peer)
         // The same vault across the restart: the account registered first opens after.
         .as_restartable_test_agent(&service, &backend)
+        .with_p2p_kex_identity(kex)
         .build(service.clone())?;
     let running = tokio::task::spawn(async move {
         let _ended = node.await;

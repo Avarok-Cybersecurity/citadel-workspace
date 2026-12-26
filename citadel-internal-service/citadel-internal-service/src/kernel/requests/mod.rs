@@ -34,7 +34,7 @@ mod connect_open;
 mod conversation;
 mod deregister;
 mod device_certificate;
-mod device_identity_publish;
+pub(crate) mod device_identity_publish;
 pub(crate) mod device_pairing;
 mod disconnect;
 mod get_account_information;
@@ -239,7 +239,9 @@ where
             get_sessions::handle(this, uuid, command).await
         }
         InternalServiceRequest::Connect { .. } => connect::handle(this, uuid, command).await,
-        InternalServiceRequest::Register { .. } => register::handle(this, uuid, command).await,
+        InternalServiceRequest::Register { .. } => {
+            register::handle(this, uuid, command, register::SignUp::Plain).await
+        }
         InternalServiceRequest::RecoverAccount { .. } => {
             recover_account::handle(this, uuid, command).await
         }
