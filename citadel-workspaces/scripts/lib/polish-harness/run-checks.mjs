@@ -1,5 +1,6 @@
 /**
- * Runs a set of geometry checks over the harness: every engine, viewport and theme, one fresh page each.
+ * Runs a set of geometry checks over the harness: every engine, viewport and theme. Each check gets a browser
+ * context of its own, so nothing one leaves -- an init script, a viewport, a route, storage -- reaches the next.
  * The engines come from POLISH_ENGINES (CI installs Chromium only; a machine with WebKit leaves it unset).
  */
 import { chromium, webkit } from 'playwright';
@@ -62,61 +63,50 @@ const launchEngine = (name, engine) => engine.launch(name === 'chromium' ? { arg
  * The same run over chosen viewports and motions. A motion is the media preference the context
  * reports and the app's own tier (`lite` sets the class the app's Lite motion sets).
  */
-export async function runMatrix(CHECKS, { viewports, motions, onRan = () => {} }) {
+export async function runMatrix(CHECKS, { viewports, motions, onRan = () => {}, serve = serveHarness }) {
   assertParity();
   const quiet = watchQuiet({ limitMs: QUIET_MS, onQuiet: failQuiet });
   quiet.heard('the harness build');
-  const harness = await serveHarness();
+  const harness = await serve();
   let failures = 0;
   try {
     for (const [engineName, engine] of Object.entries(ENGINES)) {
       let browser = await launchEngine(engineName, engine);
       for (const viewport of viewports) {
         for (const theme of THEMES) for (const motion of motions) {
-          const newContext = () => newParityContext(browser, { viewport, reducedMotion: motion.reducedMotion });
-          let context = await newContext();
           const origin = (scenario) => `${harness.origin}/?s=${scenario}&theme=${theme}&motion=${motion.tier}`;
-          const open = async () => {
-            const page = await context.newPage();
-            // The dev server transforms modules on first request, and WebKit waits on all of them before `load`.
-            page.setDefaultNavigationTimeout(90_000);
-            page.problems = [];
-            page.on('pageerror', (e) => {
-              // The whole chat is mounted with no agent behind it, so its own leader probe rejects. That is the
-              // absence this scenario is built on, not a defect; any other uncaught error still fails the run.
-              if (!e.message.includes('The leader could not say what the agent hosts')) page.problems.push(`pageerror: ${e.message}`);
-            });
-            return page;
+          const attempt = async (check) => {
+            const context = await newParityContext(browser, { viewport, reducedMotion: motion.reducedMotion });
+            try {
+              const page = await context.newPage();
+              // The dev server transforms modules on first request, and WebKit waits on all of them before `load`.
+              page.setDefaultNavigationTimeout(90_000);
+              page.problems = [];
+              page.on('pageerror', (e) => {
+                // The whole chat is mounted with no agent behind it, so its own leader probe rejects. That is the
+                // absence this scenario is built on, not a defect; any other uncaught error still fails the run.
+                if (!e.message.includes('The leader could not say what the agent hosts')) page.problems.push(`pageerror: ${e.message}`);
+              });
+              try { await check({ page, url: origin, viewport }); } catch (error) { return error.message; }
+              return page.problems[0] ?? null;
+            } finally {
+              await context.close();
+            }
           };
-          const attempt = async (page, check) => {
-            page.problems.length = 0;
-            // The page is shared, so a check that changed the motion preference cannot leave it changed
-            // for the next: one left Full motion on and failed two checks that measure Reduced.
-            await page.emulateMedia({ reducedMotion: motion.reducedMotion });
-            try { await check({ page, url: origin, viewport }); } catch (error) { return error.message; }
-            return page.problems[0] ?? null;
-          };
-          let page = await open();
           for (const [name, check] of Object.entries(CHECKS)) {
             const label = labelOf(name, engineName, viewport, theme, motions === REDUCED_ONLY ? '' : ` ${motion.name}`);
             if (!needsTheme(check, theme)) { console.log(`  --    ${label}: measured in ${THEMES[0]}, no colour in it`); continue; }
             quiet.heard(label);
             if (pagesMadeBy(browser) >= PAGES_PER_BROWSER) {
-              await page.close();
-              await context.close();
               await browser.close();
               browser = await launchEngine(engineName, engine);
-              context = await newContext();
-              page = await open();
             }
             const started = Date.now();
-            const problem = await attempt(page, check);
+            const problem = await attempt(check);
             onRan(label, Date.now() - started);
             if (problem === null) console.log(`  ok    ${label}`);
             else { failures += 1; console.error(`  FAIL  ${label}\n        ${problem}`); }
           }
-          await page.close();
-          await context.close();
         }
       }
       await browser.close();

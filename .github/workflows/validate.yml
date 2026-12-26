@@ -2635,6 +2635,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # Each check starts on a clean browser context: no init script, viewport, route, storage or network cut
+      # left by the one before it. The sweep's shards follow measured times, so neighbours change.
+      - name: A check leaves nothing for the next
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 3
+        run: node --test scripts/lib/polish-harness/run-checks.browser-test.mjs
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       - name: UI sweep geometry
         if: ${{ startsWith(matrix.shard, 'sweep-') && !cancelled() && steps.ready.outcome == 'success' }}
         # No limit on the total: it cut the sweep off at 12, 16 and 22 minutes with every check passing. The

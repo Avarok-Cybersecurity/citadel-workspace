@@ -45,7 +45,7 @@ export function WorkspaceTermsEditor({ canEdit }: { canEdit: boolean }): JSX.Ele
       <p className="text-xs text-muted-foreground">Saving a change asks every member to accept the terms again the next time they sign in.</p>
       {problem && <p role="alert" className="text-xs text-destructive-emphasis">{problem}</p>}
       {canEdit && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={busy || !loaded || unchanged || text.trim() === ''} onClick={(): void => { void write(text.trim()); }}>Save terms</Button>
           <Button size="sm" variant="outline" disabled={busy || saved === null} onClick={(): void => { void write(null); }}>Remove workspace terms</Button>
         </div>

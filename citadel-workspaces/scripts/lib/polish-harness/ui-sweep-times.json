@@ -87,6 +87,7 @@
 "everyRowIsOneThinLine":4.5,
 "everyRowSharesTheSameEdges":1.9,
 "everySectionFitsItsPage":39.7,
+"everySectionFitsATablet":9.9,
 "everySectionHas44pxTargets":20.8,
 "everySectionPassesAxe":59.6,
 "everythingEndsOnOneEdge":6.5,
