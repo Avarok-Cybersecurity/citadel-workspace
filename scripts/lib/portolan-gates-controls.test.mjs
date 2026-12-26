@@ -1,6 +1,7 @@
 /**
- * Each gate's negative control, against the real portolan and a scratch copy of the repository's
- * sources and portolan inputs: the copy checks clean, each edit below makes exactly its gate fail
+ * Each gate's negative control, against the real portolan and a scratch copy of its inputs and the
+ * sources they name, with those edited here. (The whole tree is check-ports-and-profiles.mjs's to
+ * judge; copying it here and scanning it eight times over took a minute of every hook.) The copy checks clean, each edit below makes exactly its gate fail
  * at the edited file, and the restored copy is byte-identical and checks clean again.
  */
 import { test } from "node:test";
@@ -10,15 +11,24 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { portolanBinary, runPortolan } from "./portolan-binary.mjs";
+import { portolanBinary, portolanDir, runPortolan } from "./portolan-binary.mjs";
 import { gateOf } from "./portolan-gates.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const bin = portolanBinary(ROOT);
 
-const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8" })
-  .split("\0").filter(Boolean)
-  .filter((f) => /\.(rs|ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(f) || /^(portolan\.toml|deploy\/(ports|profiles|contract\/environments)\/|deploy\/tenant-worker\/wrangler\.toml$)/.test(f));
+const KERNEL = "citadel-workspace-server-kernel/src/kernel/ice_servers.rs";
+const CONTROL = "deploy/tenant-worker/control/http.mjs";
+const PAGE = "citadel-workspaces/src/lib/onboarding/slug.ts";
+
+const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8" })
+  .split("\0").filter(Boolean);
+const inputs = tracked.filter((f) => /^(portolan\.toml|deploy\/(ports|profiles|contract\/environments)\/|deploy\/tenant-worker\/wrangler\.toml$)/.test(f));
+// Every source a port, an adapter or the baseline names: a missing one is a finding of its own.
+const named = new Set(inputs.flatMap((f) => [...readFileSync(join(ROOT, f), "utf8").matchAll(/"([\w.-]+(?:\/[\w.-]+)+)"/g)].map((m) => m[1])));
+const isNamed = (f) => named.has(f) || f.split("/").some((_, i, parts) => i > 1 && named.has(parts.slice(0, i).join("/")));
+const files = tracked.filter((f) => inputs.includes(f) || [KERNEL, CONTROL, PAGE].includes(f)
+  || (/\.(rs|ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(f) && isNamed(f)));
 const scratch = mkdtempSync(join(tmpdir(), "portolan-controls-"));
 for (const f of files) {
   mkdirSync(dirname(join(scratch, f)), { recursive: true });
@@ -46,25 +56,35 @@ function control(file, edit) {
   }
 }
 
+test("CI builds portolan where its cache is kept; a person's worktrees share one build", () => {
+  const at = { root: "/w/one", rev: "abc", home: "/home/me" };
+  assert.equal(portolanDir({ ...at, ci: true }), "/w/one/target/portolan/abc");
+  assert.equal(portolanDir({ ...at, ci: false }), portolanDir({ ...at, root: "/w/two", ci: false }));
+});
+
+test("the scratch copy holds sources, and not the whole tree", () => {
+  assert.ok(files.length > inputs.length + 20 && files.length < tracked.length / 4, `${files.length} of ${tracked.length} files`);
+});
+
 test("the scratch copy checks clean before and after the controls", () => {
   assert.deepEqual(check(), { status: 0, found: [] });
 });
 
 test("G1: a vendor host in kernel code fails; the same text in a comment does not", () => {
-  const file = "citadel-workspace-server-kernel/src/kernel/ice_servers.rs";
+  const file = KERNEL;
   const got = control(file, (s) => `${s}\npub const VERIFY: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";\n`);
   assert.deepEqual(got, { status: 1, found: [["G1", "P0401", file]] });
   assert.deepEqual(control(file, (s) => `${s}\n// https://challenges.cloudflare.com/turnstile/v0/siteverify\n`), { status: 0, found: [] });
 });
 
 test("G2: a Cloudflare request header read in a control module that is no adapter fails", () => {
-  const file = "deploy/tenant-worker/control/http.mjs";
+  const file = CONTROL;
   const got = control(file, (s) => `${s}\nexport const callerIp = (request) => request.headers.get("cf-connecting-ip");\n`);
   assert.deepEqual(got, { status: 1, found: [["G2", "P0401", file]] });
 });
 
 test("G3: a deployment's host written in UI code fails", () => {
-  const file = "citadel-workspaces/src/lib/onboarding/slug.ts";
+  const file = PAGE;
   const got = control(file, (s) => `${s}\nexport const STAGING_HOST = "staging.avarok.net";\n`);
   assert.deepEqual(got, { status: 1, found: [["G3", "P0402", file]] });
 });
