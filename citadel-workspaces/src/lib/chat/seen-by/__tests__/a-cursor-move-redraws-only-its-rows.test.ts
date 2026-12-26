@@ -29,7 +29,7 @@ function fakeSource(messages: HeldMessage[], members: RosterEntry[]): FakeSource
 }
 
 const messages: HeldMessage[] = Array.from({ length: 3000 }, (_: unknown, i: number): HeldMessage => ({ id: `m${i}`, author: 'writer' }));
-const members: RosterEntry[] = Array.from({ length: 400 }, (_: unknown, i: number): RosterEntry => ({ username: `u${i}`, displayName: `User ${i}`, online: null }));
+const members: RosterEntry[] = Array.from({ length: 400 }, (_: unknown, i: number): RosterEntry => ({ username: `u${i}`, displayName: `User ${i}` }));
 
 describe('the seen-by store', () => {
   it('wakes only the rows a move changed, and keeps every other row the same array', () => {

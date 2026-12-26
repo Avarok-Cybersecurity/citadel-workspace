@@ -26,7 +26,7 @@ import { sha256Hex } from '@/lib/chat/attachments/attachment-wire';
 import { NODE_CHAT_IO } from './scenarios-node-chat.jsx';
 
 const CHANNEL = 'harness-files';
-const ROSTER = [{ username: 'me', displayName: 'Me', online: true }, { username: 'ada', displayName: 'Ada Lovelace', online: true }];
+const ROSTER = [{ username: 'me', displayName: 'Me' }, { username: 'ada', displayName: 'Ada Lovelace' }];
 const PDF = new TextEncoder().encode('%PDF-1.4 the engine room maintenance schedule');
 const PDF_NAME = 'Engine-room-maintenance-schedule-for-the-whole-quarter-final-v3-reviewed.pdf';
 

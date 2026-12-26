@@ -22,7 +22,7 @@ export type Roster = ValueStore<readonly RosterEntry[] | null>;
 
 /** A node's member list as receipts and the header count it; null stays null (not known yet). */
 export function rosterEntries(members: readonly WorkspaceMember[] | null): readonly RosterEntry[] | null {
-  return members?.map((user: WorkspaceMember): RosterEntry => ({ username: user.username || user.id, displayName: user.displayName, online: user.isOnline })) ?? null;
+  return members?.map((user: WorkspaceMember): RosterEntry => ({ username: user.username || user.id, displayName: user.displayName })) ?? null;
 }
 
 /** A member's name as the roster has it, else the username the server named them by. */

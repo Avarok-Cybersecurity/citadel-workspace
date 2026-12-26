@@ -29,7 +29,7 @@ import { usePermission } from '@/hooks/use-permission';
 import { confirms } from '@/hooks/use-permission-result';
 import { listedSpaces, spacesSummary } from '@/lib/members/listed-spaces';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
-import { PERSON_GRID, PersonRow, type PersonAction } from './PersonRow';
+import { PERSON_GRID, PERSON_TABLE_BOX, PersonRow, ROLE_HEADING, SPACES_COLUMN, type PersonAction } from './PersonRow';
 
 export function PeopleView(): JSX.Element {
   const { state } = useWorkspace();
@@ -63,11 +63,11 @@ export function PeopleView(): JSX.Element {
     <div data-testid="people-view">
       {/* Guests are accounts from outside that a booking link let in: offered as a filter only when there are any. */}
       {guestCount(members) > 0 && <div className="pb-[10px]"><MembersFilter members={members} value={filter} onChange={setFilter} /></div>}
-      <div role="table" aria-label={`People in ${workspaceName}`} id="members-tab-list" data-testid="people-table">
+      <div role="table" aria-label={`People in ${workspaceName}`} id="members-tab-list" data-testid="people-table" className={PERSON_TABLE_BOX}>
         <div role="row" className={`${PERSON_GRID} min-h-[32px] text-[12px] font-semibold text-muted-foreground`}>
           <span role="columnheader">Person</span>
-          <span role="columnheader">Role</span>
-          <span role="columnheader" className="hidden md:block">Spaces</span>
+          <span role="columnheader" className={ROLE_HEADING}>Role</span>
+          <span role="columnheader" className={SPACES_COLUMN}>Spaces</span>
           <span role="columnheader"><span className="sr-only">More</span></span>
         </div>
         {shown.map((member: MemberData) => (

@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { smallTargets } from './mobile-fit-probe.mjs';
+import { aReadChatReopensOnItsLastMessage } from './checks-chat-reopened.mjs';
 
 const TAP = 44;
 const COMPOSER = '[data-testid="chat-composer"] textarea';
@@ -207,4 +208,4 @@ export async function messageActionsOpenByTouch({ page, url, touch }) {
   assert.ok(await menu.getByRole('menuitem', { name: 'Copy text' }).isVisible(), 'a long press opens the message menu, with Copy');
 }
 
-export const MOBILE_CHAT_CHECKS = { theHeaderIsOneRow, theComposerIsOneLineAndGrows, theShellRidesTheKeyboard, aDirectChatRidesTheKeyboard, messageActionsOpenByTouch, theSendDialogFitsAPhone };
+export const MOBILE_CHAT_CHECKS = { aReadChatReopensOnItsLastMessage, theHeaderIsOneRow, theComposerIsOneLineAndGrows, theShellRidesTheKeyboard, aDirectChatRidesTheKeyboard, messageActionsOpenByTouch, theSendDialogFitsAPhone };
