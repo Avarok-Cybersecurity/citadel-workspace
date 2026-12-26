@@ -11,7 +11,8 @@
  * `check-mobile-layout.mjs` now hit-tests every control, which catches this
  * class in general — but only while a toast happens to be on screen, and the
  * ambient ones fire on a schedule no gate can force. So the arrangement itself
- * is asserted here: bottom on a desktop, where a toast lands in empty margin;
+ * is asserted here: bottom on a desktop (above the composer, where there is one:
+ * a-toast-does-not-cover-the-composer);
  * top on a phone, where there is no margin and the primary action is at the
  * bottom of the form.
  */

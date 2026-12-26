@@ -7,6 +7,8 @@ import { activateSession } from '@/components/sign-in/activate-session';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { browserPairingPorts } from './browser-pairing-ports';
+import { AddingHeldAccount } from './AddingHeldAccount';
+import { askAgentAccounts } from '@/lib/accounts/agent-accounts';
 import { SignInWithDevice } from './SignInWithDevice';
 import { defaultDeviceLabel } from '@/components/sign-in/default-key-label';
 import type { PairingPorts } from './pairing-ports';
@@ -30,7 +32,9 @@ export function LoginWithDevice({ securitySettings, onNext, onBack }: {
   return (
     <Card className="bg-background border-border shadow-2xl shadow-black/40 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <CardContent className="pt-6 space-y-3">
-        <SignInWithDevice ports={ports} securitySettings={securitySettings} initialLabel={defaultDeviceLabel(navigator.userAgent)} onJoined={(j: Joined) => { void joined(j); }} onBack={onBack} />
+        <AddingHeldAccount accounts={askAgentAccounts} onBack={onBack}>
+          <SignInWithDevice ports={ports} securitySettings={securitySettings} initialLabel={defaultDeviceLabel(navigator.userAgent)} onJoined={(j: Joined) => { void joined(j); }} onBack={onBack} />
+        </AddingHeldAccount>
         {failed !== null && (
           <RecoveryNotice recovery={recovery('devices.sign-in.failed', { retry: () => joined(failed.joined) })} message={failed.message} />
         )}

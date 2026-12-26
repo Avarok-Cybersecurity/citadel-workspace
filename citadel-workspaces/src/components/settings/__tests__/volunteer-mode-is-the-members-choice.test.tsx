@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { VolunteerPage } from '../volunteer/VolunteerPage';
 import { eventEmitter } from '@/lib/event-emitter';
 import { VOLUNTEER_COPY } from '@/lib/volunteer/copy';
-import { ALICE, fakeAgent, lastSet, signedIn, type Asked } from './fake-volunteer-agent';
+import { ALICE, changeElsewhere, fakeAgent, lastSet, signedIn, UNCHOSEN, type Asked } from './fake-volunteer-agent';
 
 const toggle = (): HTMLElement => screen.getByRole('switch', { name: VOLUNTEER_COPY.title });
 const tell = (cid: bigint, event: unknown): void => {
@@ -37,6 +37,16 @@ describe('Volunteer Mode', () => {
     expect(body.cid).toBe(ALICE);
     expect((body.settings as { mode: { enabled: boolean } }).mode.enabled).toBe(true);
     await waitFor((): void => expect(screen.getByTestId('volunteer-mode-controls')).toBeInTheDocument());
+  });
+
+  it('follows a change made outside this window, in the menu bar or another window', async () => {
+    fakeAgent({ canVolunteer: true, refuse: false });
+    render(<VolunteerPage resolveCid={signedIn} />);
+    await waitFor((): void => expect(toggle()).not.toBeDisabled());
+    await changeElsewhere({ ...UNCHOSEN, mode: { ...UNCHOSEN.mode, enabled: true } });
+    await waitFor((): void => expect(toggle()).toHaveAttribute('aria-checked', 'true'), { timeout: 5_000 });
+    await changeElsewhere(UNCHOSEN);
+    await waitFor((): void => expect(toggle()).toHaveAttribute('aria-checked', 'false'), { timeout: 5_000 });
   });
 
   it('a change the agent refuses is reverted', async () => {

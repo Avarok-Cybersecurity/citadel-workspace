@@ -12,6 +12,7 @@ import { Plus } from 'lucide-react';
 import { Repeat } from '@/components/network-path/network-path-icons';
 import { useToast } from '@/hooks/use-toast';
 import { toastSuccess } from '@/lib/toast-helpers';
+import type { CitadelRelayView } from '@/lib/turn-servers/citadel-relays';
 import { atTheLimit } from '@/lib/turn-servers/copy';
 import { turnFailureOf, type TurnFailure } from '@/lib/turn-servers/refusal';
 import type { TurnServersAnswer, TurnServersApi } from '@/lib/turn-servers/types';
@@ -54,7 +55,14 @@ export function TurnServersHead({ action }: { action: JSX.Element | null }): JSX
   );
 }
 
-export function TurnServersCard({ api }: { api: TurnServersApi }): JSX.Element {
+/** What the workspace relays through while it has no servers of its own. */
+function alreadyProvided(relays: readonly CitadelRelayView[]): string {
+  if (relays.length === 0) return '';
+  const names: string = new Intl.ListFormat('en', { type: 'conjunction' }).format(relays.map((r: CitadelRelayView): string => r.label));
+  return `This workspace already uses ${names}, provided by Citadel. `;
+}
+
+export function TurnServersCard({ api, provided }: { api: TurnServersApi; provided: readonly CitadelRelayView[] }): JSX.Element {
   const state: TurnServersState = useTurnServers(api);
   const testing: TurnTests = useTurnTests(api);
   const { toast } = useToast();
@@ -110,8 +118,8 @@ export function TurnServersCard({ api }: { api: TurnServersApi }): JSX.Element {
       {empty && !adding && (
         <div className="grid justify-items-center gap-[6px] px-[16px] py-[28px] text-center" data-testid="network-turn-empty">
           <span className={`${ICON_TILE} h-[44px] w-[44px] rounded-[12px]`} aria-hidden="true"><Repeat className="h-[18px] w-[18px]" /></span>
-          <b className="text-[14px] text-foreground">No TURN servers yet</b>
-          <p className="m-0 max-w-[420px] text-[13px] text-muted-foreground">Citadel relays handle fallback for this workspace. Add your own to keep relayed traffic on infrastructure you run.</p>
+          <b className="text-[14px] text-foreground">No TURN servers of your own</b>
+          <p className="m-0 max-w-[420px] text-[13px] text-muted-foreground">{alreadyProvided(provided)}Add your own to keep relayed traffic on infrastructure you run.</p>
           <AddButton onClick={(): void => setAdding(true)} />
         </div>
       )}

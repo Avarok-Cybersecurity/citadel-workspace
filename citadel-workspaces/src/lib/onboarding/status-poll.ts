@@ -13,7 +13,7 @@
 import { ControlPlaneError, type TenantStatus } from './control-plane-client';
 
 export type PollOutcome =
-  | { readonly kind: 'active'; readonly claimCode: string | undefined; readonly workspaceHost: string | undefined }
+  | { readonly kind: 'active'; readonly claimCode: string | undefined; readonly workspaceHost: string | undefined; readonly reissueUntil: number | undefined }
   | { readonly kind: 'timed-out' }
   | { readonly kind: 'failed'; readonly error: ControlPlaneError }
   | { readonly kind: 'aborted' };
@@ -50,7 +50,7 @@ export async function pollUntilActive(options: PollOptions): Promise<PollOutcome
       const status: TenantStatus = await options.fetchStatus(options.signal);
       failures = 0;
       if (status.status === 'active') {
-        return { kind: 'active', claimCode: status.claimCode, workspaceHost: status.workspaceHost };
+        return { kind: 'active', claimCode: status.claimCode, workspaceHost: status.workspaceHost, reissueUntil: status.reissueUntil };
       }
     } catch (error: unknown) {
       if (options.signal.aborted || isAbort(error)) return { kind: 'aborted' };

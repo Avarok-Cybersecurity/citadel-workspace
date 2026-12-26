@@ -11,6 +11,8 @@ import { StepHeading } from '@/components/create-workspace/StepHeading';
 import { useAgentOptionalHere } from '@/lib/onboarding/agent-optional';
 import { debugLog } from '@/lib/debug-config';
 import { recordIssuedClaim, revealClaimCode, forgetIssuedClaim } from '@/lib/onboarding/claim-handoff';
+import { noteGrantEnds, rememberGrant } from '@/lib/onboarding/claim-reissue';
+import { browserSealedSecrets } from '@/lib/sealed-secret';
 import { readControlPlaneBase } from '@/lib/onboarding/control-plane-config';
 import { ControlPlaneError, createControlPlane, type ControlPlane, type CreateTenantResult } from '@/lib/onboarding/control-plane-client';
 import {
@@ -29,7 +31,7 @@ import {
 import { CouponField } from '@/components/create-workspace/CouponField';
 import { isCouponRefusal, recheckCoupon, type Recheck } from '@/lib/onboarding/coupon-recheck';
 import { requestFor, type HumanCheck } from '@/lib/onboarding/tenant-request';
-import { deriveSlug, sanitizeSlugInput } from '@/lib/onboarding/slug';
+import { deriveSlug, sanitizeSlugInput, workspaceHostFor } from '@/lib/onboarding/slug';
 import { useSlugAvailability, type Availability } from '@/lib/onboarding/slug-availability';
 import type { PlanSelection } from '@/lib/onboarding/tiers';
 import { readBilling, type Billing } from '@/lib/deployment/page-meta';
@@ -40,6 +42,11 @@ export interface CreateWorkspaceFlowProps {
   readonly redirect: (checkoutUrl: string) => void;
   /** Whether this deployment takes payments (page-meta.ts); disabled, only the free plan is offered. */
   readonly billing: Billing;
+}
+
+/** Without it the claim step says a new code cannot be had here, which is then true. */
+function grantNotKept(error: unknown): void {
+  debugLog('CreateWorkspace', 'The claim code re-issue secret could not be kept:', error);
 }
 
 /**
@@ -73,6 +80,14 @@ export function CreateWorkspaceFlow({ api, redirect, billing }: CreateWorkspaceF
     setFlow({ step: 'claim', workspaceHost, claimCode: revealClaimCode() });
   }, [setSearchParams]);
 
+  const toPaidClaim: (workspaceHost: string, claimCode: string | undefined, reissueUntil: number | undefined) => void =
+    useCallback((workspaceHost: string, claimCode: string | undefined, reissueUntil: number | undefined): void => {
+      const noted: Promise<void> = reissueUntil === undefined
+        ? Promise.resolve()
+        : noteGrantEnds(browserSealedSecrets, workspaceHost, reissueUntil, Math.floor(Date.now() / 1000));
+      void noted.catch(grantNotKept).then((): void => toClaim(workspaceHost, claimCode));
+    }, [toClaim]);
+
   const startOver = (): void => {
     clearDraft();
     forgetIssuedClaim();
@@ -89,6 +104,10 @@ export function CreateWorkspaceFlow({ api, redirect, billing }: CreateWorkspaceF
     const draft: FlowDraft = { displayName, slug, plan, reservationToken: initial.draft?.reservationToken, coupon };
     try {
       const result: CreateTenantResult = await api.createTenant(requestFor(draft, check));
+      if (result.reissue !== undefined) {
+        const host: string = result.kind === 'created' ? result.workspaceHost : workspaceHostFor(slug);
+        await rememberGrant(browserSealedSecrets, host, { slug, ...result.reissue }).catch(grantNotKept);
+      }
       if (result.kind === 'created') {
         toClaim(result.workspaceHost, result.claimCode);
       } else {
@@ -154,7 +173,7 @@ export function CreateWorkspaceFlow({ api, redirect, billing }: CreateWorkspaceF
         );
       case 'provisioning':
         return (
-          <ProvisioningStep api={api} slug={flow.slug} sessionId={flow.sessionId} onActive={toClaim} onStartOver={startOver} />
+          <ProvisioningStep api={api} slug={flow.slug} sessionId={flow.sessionId} onActive={toPaidClaim} onStartOver={startOver} />
         );
       case 'cancelled':
         return (
@@ -171,6 +190,7 @@ export function CreateWorkspaceFlow({ api, redirect, billing }: CreateWorkspaceF
       case 'claim':
         return (
           <ClaimStep
+            api={api}
             workspaceHost={flow.workspaceHost}
             claimCode={flow.claimCode}
             onOpenWorkspace={() => navigate('/?join=1')}

@@ -93,7 +93,8 @@ export class Provisioning {
   kernelConfig() {
     const lines = [
       `bind_addr = "127.0.0.1:0"`,
-      `workspace_master_password = ${JSON.stringify(this.masterPassword())}`,
+      // Empty while a re-issued claim code is pending: the kernel then keeps the one it stores.
+      `workspace_master_password = ${JSON.stringify(this.record?.pending_claim ? "" : this.masterPassword())}`,
       // An Avarok-hosted tenant: its creator and members were shown the platform terms.
       "require_platform_terms = true",
       // The largest file a node's chat keeps on the server (25 MiB), as a native server's
@@ -185,6 +186,30 @@ export class Provisioning {
     if (this.record === null) throw new Error("domains for a tenant that has not been provisioned");
     this.record = { ...this.record, identity: checkedIdentity(identity) };
     await this.storage.put(KEY, this.record);
+  }
+
+  /** The number of the last claim-code re-issue this object was asked for (control/claim-code-object.mjs). */
+  claimAttempt() {
+    return this.record?.claim_attempt ?? 0;
+  }
+
+  /** Records `code` as about to replace the claim code, before the kernel is asked to. */
+  async holdClaimCode(attempt, code) {
+    if (!HEX64.test(code ?? "")) throw new Error("a claim code is 32 bytes of hex");
+    this.record = { ...this.record, claim_attempt: attempt, pending_claim: code };
+    await this.storage.put(KEY, this.record);
+  }
+
+  /** The kernel's code hashes to `sha256`: keeps the pending code if it is that one, else drops it. */
+  async settleClaimCode(sha256) {
+    if (!this.record.pending_claim) return;
+    const { pending_claim, ...record } = this.record;
+    const held = [];
+    for (const code of [pending_claim, record.master_password]) if ((await sha256Hex(code)) === sha256) held.push(code);
+    if (held.length === 0) throw new Error("the workspace's claim code is neither the old one nor the pending one");
+    this.record = { ...record, master_password: held[0] };
+    await this.storage.put(KEY, this.record);
+    await this.#fingerprint();
   }
 
   async markStarted() {

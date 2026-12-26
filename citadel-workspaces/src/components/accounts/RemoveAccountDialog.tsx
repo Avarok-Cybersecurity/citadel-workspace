@@ -7,6 +7,7 @@
  * An administrator is told before confirming that the workspace may be left without one: the
  * workspace server keeps no rule against it (its member records outlive the account's deletion).
  */
+import { useState } from 'react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -36,18 +37,28 @@ const SHEET: string = cn(
 const ACTION: string = 'min-h-[44px] max-sm:w-full';
 
 export function RemoveAccountDialog({ candidate, onCancel, onConfirm }: RemoveAccountDialogProps): JSX.Element {
+  // Kept while the dialog closes, so its words don't change on the way out.
+  const [shown, setShown] = useState<RemovalCandidate | null>(candidate);
+  if (candidate !== null && candidate !== shown) setShown(candidate);
   return (
     <AlertDialog open={candidate !== null} onOpenChange={(open: boolean): void => { if (!open) onCancel(); }}>
       <AlertDialogContent className={SHEET} data-testid="remove-account-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-foreground">Remove {candidate?.username}?</AlertDialogTitle>
+          <AlertDialogTitle className="text-foreground">Remove {shown?.username}?</AlertDialogTitle>
           <AlertDialogDescription className="text-foreground/80">
-            This deletes the account {candidate?.username} from {candidate?.server} and from this device. It can&apos;t be undone.
+            {shown?.signedIn === false
+              ? <>This removes {shown.username} on {shown.server} from this device only.</>
+              : <>This deletes the account {shown?.username} from {shown?.server} and from this device. It can&apos;t be undone.</>}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {candidate?.administers === true && (
+        {shown?.signedIn === false && (
+          <p className="text-sm text-foreground" data-testid="remove-account-files-note">
+            Files stored from this device may not open anywhere else afterwards. Keep your recovery phrase, including any old one.
+          </p>
+        )}
+        {shown?.administers === true && shown.signedIn && (
           <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground" data-testid="remove-account-admin-warning">
-            {candidate.username} administers {candidate.server}. If it is the workspace&apos;s only owner or admin, the workspace is left with none, and nobody can manage it.
+            {shown.username} administers {shown.server}. If it is the workspace&apos;s only owner or admin, the workspace is left with none, and nobody can manage it.
           </p>
         )}
         <AlertDialogFooter className="max-sm:gap-2">

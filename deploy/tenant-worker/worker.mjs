@@ -34,6 +34,7 @@ import { TenantObjectCalls } from "./control/tenant-object-calls.mjs";
 import { OAUTH_RATE_LIMIT, OAUTH_RATE_WINDOW_MS, OAuthRateLimit } from "./control/tenant-oauth.mjs";
 import { objectPush } from "./control/push/config.mjs";
 import { mailboxWake } from "./control/push/mailbox-wake.mjs";
+import { ClaimCode } from "./control/claim-code-object.mjs";
 import { PairingDropBox, TENANT_BOX } from "./control/pairing-dropbox.mjs";
 
 export { PairingShard } from "./control/pairing-shard.mjs";
@@ -81,6 +82,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
       server: () => this.#running(), tenantId: () => this.provisioning.tenantId(), grants: new SupportStore(env.CONTROL_DB),
       nowMs: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     });
+    this.claimCode = new ClaimCode(this.provisioning, { ready: () => this.telemetry.ready(), nowMs: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
     // The secure-links purge (control/tenant-links.mjs) and the pairing drop box's expiry, on the same alarm.
     this.links = new TenantLinks(ctx.storage, { ready: () => this.telemetry.ready() });
     // Wake notices for devices whose app is closed (control/push); delivery backoff on the same alarm.

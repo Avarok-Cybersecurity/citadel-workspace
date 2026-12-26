@@ -5,7 +5,8 @@
  * selector, each shown only where the conversation's transport can carry it.
  */
 
-import React, { forwardRef, useId } from 'react';
+import React, { forwardRef, useId, useRef } from 'react';
+import { usePublishedHeight } from '@/hooks/use-published-height';
 import { Textarea } from '@/components/ui/textarea';
 import { shouldSendOnKey } from '@/components/chat/should-send-on-key';
 import { Button } from '@/components/ui/button';
@@ -122,9 +123,12 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       return `Message ${recipient}`;
     };
     const textareaRef: React.RefCallback<HTMLTextAreaElement> = useAutoGrow(ref, inputMessage, getPlaceholder());
+    // A desktop's toasts rise above the composer (ui/sonner): bottom-right is where Send is.
+    const composer: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+    usePublishedHeight(composer, true, '--composer-room');
 
     return (
-      <div className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer" data-composer="">
+      <div ref={composer} className="border-t border-border bg-background" data-surface="over" data-testid="chat-composer" data-composer="">
         {isMarkdownMode && showMarkdownPreview && inputMessage.trim() && (
           <div className="p-4 border-b border-border bg-background">
             <p className="text-xs text-muted-foreground mb-2">Preview:</p>

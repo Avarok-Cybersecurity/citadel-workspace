@@ -184,6 +184,10 @@ export const CALL_HEADER_SCENARIOS = {
   'call-header-ringing': () => <DirectChat live={call({ status: 'ringing-out' }, [person(2n, 'alejandro', { status: 'invited' })])} />,
   'call-header-connecting': () => <DirectChat live={call({ status: 'connecting' }, [person(2n, 'alejandro', { status: 'connecting' })])} />,
   'call-header-connected': () => <DirectChat live={call({ selfSpeaking: false })} />,
+  // The conversation's width beside the sidebar at a 768px window: a desktop header with little room.
+  'call-header-connected-narrow': () => <div style={{ width: 504 }}><DirectChat live={call({ selfSpeaking: false })} /></div>,
+  // Just wide enough for the desktop row and its path chip.
+  'call-header-connected-720': () => <div style={{ width: 720 }}><DirectChat live={call({ selfSpeaking: false })} /></div>,
   'call-header-muted': () => <DirectChat live={call({ selfMedia: MUTED })} />,
   'call-header-they-muted': () => <DirectChat live={call({}, [person(2n, 'alejandro', { media: MUTED })])} />,
   'call-header-reconnecting': () => <DirectChat live={call({})} route={RELAYED} qualities={new Map([[2n, 'lost']])} />,

@@ -27,6 +27,9 @@ mod chat_attachments_tests;
 pub mod chat_document_limit;
 /// Which account each live connection belongs to.
 mod cid_attribution;
+pub mod claim_code;
+#[cfg(test)]
+mod claim_code_tests;
 pub mod command_processor;
 /// Giving the root workspace its default app tabs when it has none.
 mod default_tabs_provisioning;
