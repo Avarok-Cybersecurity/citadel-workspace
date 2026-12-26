@@ -35,10 +35,25 @@ export function chooseTheBrowser(): void {
   installedAgentRecovery.set('none');
 }
 
+/** What to do about it, by why nothing answered: Chrome's permission is not the menu bar's to give. */
+function wayOn(probe: LoopbackProbe): string {
+  switch (probe) {
+    case 'permission-not-asked':
+      return `${AGENT_SETUP_COPY.loopback.promptHeading}: ${AGENT_SETUP_COPY.loopback.promptBody}`;
+    case 'blocked-by-browser':
+      return `${AGENT_SETUP_COPY.loopback.deniedHeading}: ${AGENT_SETUP_COPY.loopback.deniedBody}`;
+    case 'not-probed':
+    case 'answers':
+    case 'silent':
+    case 'not-allowed-here':
+      return `${AGENT_SETUP_COPY.recoverAgent.title}: ${AGENT_SETUP_COPY.recoverAgent.sentence}`;
+  }
+}
+
 /** Thrown by the transport choice instead of starting the in-page agent unasked; `probe`: why nothing answered. */
 export class InstalledAgentUnreachableError extends Error {
   constructor(readonly probe: LoopbackProbe) {
-    super(`${AGENT_SETUP_COPY.recoverAgent.title}: ${AGENT_SETUP_COPY.recoverAgent.sentence}`);
+    super(wayOn(probe));
     this.name = 'InstalledAgentUnreachableError';
   }
 }

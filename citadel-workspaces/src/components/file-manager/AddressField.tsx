@@ -15,6 +15,7 @@ import type { RevfsNode } from '@/types/revfs-types';
 import { cn } from '@/lib/utils';
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import { crumbsOf, resolveTypedPath, type Crumb, type PathResolution } from './address-bar-model';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 interface AddressFieldProps {
   tree: RevfsNode | null;
@@ -30,6 +31,7 @@ const FIELD: string = 'flex h-[34px] coarse:h-[46px] min-w-0 flex-1 items-center
 export function AddressField({ tree, path, storageName, onOpenFolder }: AddressFieldProps): JSX.Element {
   const [typed, setTyped] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const input: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
 
   const startTyping = (): void => {
@@ -54,6 +56,7 @@ export function AddressField({ tree, path, storageName, onOpenFolder }: AddressF
       <div className={cn(FIELD, 'gap-[8px] px-[10px]', notFound ? 'border-destructive' : 'border-ring')}>
         <Folder className="h-[14px] w-[14px] shrink-0 text-muted-foreground" aria-hidden="true" />
         <input
+          {...optOut}
           ref={input} value={typed} spellCheck={false} autoComplete="off"
           aria-label="Folder path" aria-invalid={notFound} aria-describedby={notFound ? 'vfs-path-error' : undefined}
           data-testid="vfs-path-input"

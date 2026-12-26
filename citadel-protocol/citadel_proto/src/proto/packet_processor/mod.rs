@@ -80,9 +80,6 @@
 //! - Headers are protected against tampering
 //! - Replay attacks are prevented through sequence numbers
 
-use crate::proto::packet::HdpHeader;
-use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
-use crate::proto::state_container::VirtualConnectionType;
 use bytes::BytesMut;
 use std::fmt::Formatter;
 
@@ -113,6 +110,7 @@ pub mod deregister_packet;
 pub mod disconnect_packet;
 pub mod file_packet;
 pub mod keep_alive_packet;
+pub(crate) mod object_owner;
 pub mod peer;
 pub mod preconnect_packet;
 pub mod primary_group_packet;
@@ -196,19 +194,5 @@ mod header_cids_tests {
             1,
         );
         assert_eq!(header_cids(&whole), (Some(0), Some(0)));
-    }
-}
-
-pub(crate) fn header_to_response_vconn_type(header: &HdpHeader) -> VirtualConnectionType {
-    let session_cid = header.session_cid.get();
-    let target_cid = header.target_cid.get();
-    if target_cid != C2S_IDENTITY_CID {
-        // the peer_cid and implicated cid must be flipped
-        VirtualConnectionType::LocalGroupPeer {
-            session_cid: target_cid,
-            peer_cid: session_cid,
-        }
-    } else {
-        VirtualConnectionType::LocalGroupServer { session_cid }
     }
 }

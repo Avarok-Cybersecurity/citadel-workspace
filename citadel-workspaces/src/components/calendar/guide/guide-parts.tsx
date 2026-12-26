@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { cn } from '@/lib/utils';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 export interface ChoiceItem {
   readonly value: string;
@@ -61,11 +62,13 @@ export function Choices({ items, chosen, onChoose }: { items: readonly ChoiceIte
 export function FieldPage({ label, type, initial, placeholder, onNext }: { label: string; type: 'text' | 'date' | 'time'; initial: string; placeholder: string | null; onNext: (value: string) => void }): JSX.Element {
   const id: string = useId();
   const [value, setValue] = useState<string>(initial);
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const ready: boolean = value.trim() !== '';
   return (
     <form className="flex flex-col gap-[12px]" onSubmit={(e: React.FormEvent): void => { e.preventDefault(); if (ready) onNext(value.trim()); }}>
       <label htmlFor={id} className="sr-only">{label}</label>
       <input
+        {...optOut}
         id={id}
         type={type}
         value={value}

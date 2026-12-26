@@ -723,6 +723,11 @@ async fn admit_authenticated_login<R: Ratchet, T: PlatformOps>(
     let key = session
         .session_key()
         .ok_or_else(|| NetworkError::msg("The SYN's device was not kept at connect STAGE0"))?;
+    // Asked here before any session of this device is displaced, and in `upgrade_connection`
+    // under the manager's lock.
+    if session.session_manager.predates_recovery(session, cid) {
+        return Err(citadel_io::error!(citadel_io::ErrorCode::PqSignInFailed));
+    }
 
     session
         .session_manager

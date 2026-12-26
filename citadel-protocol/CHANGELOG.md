@@ -106,6 +106,9 @@
 
 ### Fixed
 
+- **A recovered account pairs devices and sets up notifications.** A server takes the
+  recovered device's identity as the account's when that device first publishes it, and a
+  recovery ends the account's sign-ins under way along with its sessions.
 - **A peer can no longer park the other end.** `DisconnectReason::is_server_only` names the
   reasons only a server may set; a server rebuilding a peer's `Disconnect` drops them, and a node
   takes none from its peer, whether relayed or sealed directly between the pair.

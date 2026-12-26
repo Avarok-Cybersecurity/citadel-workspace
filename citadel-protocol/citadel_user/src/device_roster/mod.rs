@@ -216,8 +216,10 @@ impl<R: Ratchet> DeviceRoster<R> {
         Ok(view)
     }
 
-    /// Back to one bundle: what a recovery does. Published revocations stay.
+    /// Back to one bundle and no published identity: what a verified recovery does, and nothing
+    /// else. The recovered device's first publish fixes the account's next identity.
     pub fn clear_devices(&mut self) {
+        self.revocations = None;
         self.devices = None;
         self.pending.clear();
     }
@@ -233,5 +235,7 @@ impl<R: Ratchet> DeviceRoster<R> {
 pub(crate) mod tests;
 #[cfg(test)]
 mod tests_first_device;
+#[cfg(test)]
+mod tests_recovery;
 #[cfg(test)]
 mod tests_withdraw;

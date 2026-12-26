@@ -40,7 +40,7 @@ pub(crate) async fn group_with(options: MessageGroupOptions) -> Group {
         .create_new_message_group(creator, &vec![member], options)
         .await
         .unwrap();
-    assert!(layer.upgrade_peer_in_group(key, member).await);
+    assert!(layer.accept_into_group(key, member, member).await);
     Group {
         manager,
         layer,

@@ -63,7 +63,7 @@ export function verifyFailure({ missing, differences, off }) {
   if (missing.length > 12) lines.push(`  … and ${missing.length - 12} more`);
   if (off) lines.push(`(stamps are off for this run: ${off})`);
   if (differences.length > 0) lines.push(`What differs from the last tier run in this checkout: ${differences.join(', ')}`);
-  lines.push('', 'Nothing was pushed and no connection is held. Run the tier (it waits for the machine-wide hook lock):',
+  lines.push('', 'Nothing was pushed and no connection is held. Run the tier (it takes its turn among this machine\'s hooks):',
     `  ${PRE_PUSH_COMMAND}`, 'then push again: the hook then only verifies, in seconds.');
   return lines.join('\n');
 }

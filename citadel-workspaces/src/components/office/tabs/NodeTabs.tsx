@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { DocumentBesideContext } from '@/components/chat/pane/document-beside';
 import { OfficeBarContext, OfficeHeaderSlotContext, type OfficeBar, type OfficeHeaderSlot } from '../office-header-slot';
 import type { MoreAction } from '../OfficeMoreMenu';
+import { EditPageButton } from '../EditPageButton';
 import { tabsFitBar } from '../top-bar-room';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { NodeChat } from '../NodeChat';
@@ -127,7 +128,7 @@ export function NodeTabs({
   // A phone's bar never takes the tabs: they are its second row (owner, 2026-12), however short the row has become.
   const phone: boolean = useIsMobile();
   const inHeader: HTMLElement | null = !phone && documentBeside && headerSlot !== null && rowPx !== null && tabsFitBar(rowPx, headerSlot.room) ? headerSlot.element : null;
-  // In a space's bar the row is only tabs: the calls stand in the bar, and the open tab's actions are rows of its "⋯".
+  // In a space's bar the row is only tabs: the calls stand in the bar, and the open tab's actions are rows of its "⋯", but for the page's Edit, at the row's end.
   const bar: OfficeBar | null = useContext(OfficeBarContext);
   const tabActions: readonly (readonly MoreAction[])[] = useMemo(() => tabMoreActions(model, names), [model, names]);
   const handOver: OfficeBar['setTabActions'] | undefined = bar?.setTabActions;
@@ -142,6 +143,9 @@ export function NodeTabs({
       <GroupCallControls home={{ kind: 'node', roomId: chatChannelId, nodeId }} roomName={roomName} members={callRoster.callable} notConnected={callRoster.notConnected} />
     </div>
   );
+
+  // The page's own action: with another tab on screen there is no page to edit.
+  const editPage: JSX.Element | null = bar !== null && !bar.edit.editing && model.active === 'content' ? <EditPageButton edit={bar.edit} /> : null;
 
   const panel = (tab: NodeTab): ReactNode => {
     if (tab.kind === 'content') return contentView;
@@ -175,7 +179,7 @@ export function NodeTabs({
           names={names}
           menu={bar === null ? <TabMenu model={model} names={names} /> : null}
           onAdd={onAdd}
-          trailing={bar === null ? calls : null}
+          trailing={bar === null ? calls : editPage}
         />)}
         {bar !== null && bar.calls !== null && calls !== null && createPortal(calls, bar.calls)}
         <TabNotices model={model} />

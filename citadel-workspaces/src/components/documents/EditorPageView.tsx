@@ -19,6 +19,7 @@ import { PicturePreview, type PicturePreviewState } from './page-view/PicturePre
 import { usePictureDrop, type PictureDropHandlers } from './page-view/use-picture-drop';
 import { useRibbon, type Ribbon } from './ribbon/ribbon-context';
 import type { PaintAhead } from './page-view/warm-pages';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 export interface EditorPageViewProps {
   readonly editor: EditorSession;
@@ -83,10 +84,9 @@ export function EditorPageView({ editor, renderer, zoom, dpr, onZoomChange, onPa
           autoCorrect="off"
           spellCheck={false}
           // Writing assistants (Grammarly and the like) attach to editable fields and inject
-          // overlays and console noise; this field is a keyboard bridge, not the text.
-          data-gramm="false"
-          data-gramm_editor="false"
-          data-enable-grammarly="false"
+          // overlays and console noise; this field is a keyboard bridge, not the text, so they
+          // are asked to stay out whatever the setting.
+          {...WRITING_ASSISTANT_OPT_OUT}
           data-testid="editor-input"
           className="sr-only"
         />
