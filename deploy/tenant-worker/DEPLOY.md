@@ -9,7 +9,9 @@ One Worker, `citadel-tenant`, serves everything that is not the visitor's own ag
 | `<slug>.work.avarok.net` | that tenant's Durable Object: a WebSocket upgrade reaches its workspace server (from a browser, only when its `Origin` is in `ALLOWED_ORIGINS`; `403` otherwise); anything else is `426` with no content |
 
 `wrangler.toml`'s top level is the production configuration and `deploy.sh --env production`
-deploys exactly it. Staging (`staging.avarok.net`, `[env.staging]`, no billing) is STAGING.md.
+deploys exactly it. Staging (`staging.avarok.net`, `[env.staging]`, no billing) is STAGING.md; the
+production Deploy run's last job starts the staging deploy of the same commit once production has
+deployed and verified (`scripts/lib/staging-workflows.test.mjs` holds that job to it).
 Every step below is the operator's.
 
 ## Before the first deploy (once)
@@ -323,6 +325,7 @@ without a real Turnstile pass, needs (the header of `wrangler.toml` lists them).
 |---|---|---|
 | `npx vitest run` | path routing and diagnostics on, `test/fixture-ui` as assets; the production tests read `wrangler.toml` through wrangler and use its own vars | the control plane, the UI headers and meta tags, no stats in production |
 | `node admission.mjs <dir>` | dev, then the always-fail Turnstile testing secret | the sign-in check enforced: no token refused (350), a passing token admitted, a refused one failed (351), for sign-in and registration; a resume-token sign-in not asked, a recovery-phrase one asked (action `recover`) |
+| `node claim-reissue-e2e.mjs <dir>` | dev | a new claim code for the browser that created the workspace: across a restart the old code claims nothing and the new one makes its bearer the owner; once claimed, no further code (`control/claim-reissue.mjs`) |
 | `node sign-in.mjs <dir>` | dev | post-quantum accounts, the sign-in setting (admin-only, discovery follows it) and the OPRF seed surviving a restart |
 | `./proof-control.sh` | dev (as `proof-lib.mjs` `DEV_OVERRIDES`) | Turnstile, free creation, a real TEST-mode Checkout and signed webhooks |
 | `node serve-tenants.mjs ...` | dev | tenants by path, for the agent and kernel proofs |

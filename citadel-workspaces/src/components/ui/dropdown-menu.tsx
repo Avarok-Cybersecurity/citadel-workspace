@@ -7,7 +7,22 @@ import { cn } from "@/lib/utils"
 
 const DropdownMenu: typeof DropdownMenuPrimitive.Root = DropdownMenuPrimitive.Root
 
-const DropdownMenuTrigger: typeof DropdownMenuPrimitive.Trigger = DropdownMenuPrimitive.Trigger
+/**
+ * A press opens the menu and must leave the focus with it. Radix stops the press itself from moving focus, but after
+ * a touch WebKit still sends a `mousedown`, and as Safari never focuses a button, that focuses the page around it:
+ * a menu that is not modal reads that as the reader leaving, and shut again under the same tap (live audit D24).
+ */
+const DropdownMenuTrigger: React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger> & React.RefAttributes<React.ElementRef<typeof DropdownMenuPrimitive.Trigger>>> = React.forwardRef<
+  React.ElementRef<typeof DropdownMenuPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger>
+>(({ onMouseDown, ...props }, ref) => (
+  <DropdownMenuPrimitive.Trigger
+    ref={ref}
+    onMouseDown={(event: React.MouseEvent<HTMLButtonElement>): void => { onMouseDown?.(event); event.preventDefault(); }}
+    {...props}
+  />
+))
+DropdownMenuTrigger.displayName = DropdownMenuPrimitive.Trigger.displayName
 
 const DropdownMenuGroup: typeof DropdownMenuPrimitive.Group = DropdownMenuPrimitive.Group
 

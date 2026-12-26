@@ -16,6 +16,8 @@ import { AuthVersionStore } from "./auth-versions.mjs";
 import { config, isWebSocketUpgrade, json, noSuchRoute, turnConfig, upgradeRequired, readJson } from "./http.mjs";
 import { createTenant, openPortal, slugAvailability, tenantStatus } from "./tenants.mjs";
 import { handleWebhook } from "./webhook.mjs";
+import { reissueClaim } from "./claim-reissue.mjs";
+import { ClaimReissueStore } from "./claim-reissue-store.mjs";
 import { admissionAnywhere, admissionOf, reachable, WELL_KNOWN_PATH, wellKnownOf } from "./discovery.mjs";
 import { slugHost } from "./tenant-domains.mjs";
 import { serveUi } from "./ui.mjs";
@@ -53,6 +55,7 @@ export function ioFor(env) {
     now: () => Math.floor(Date.now() / 1000),
     nowMs: () => Date.now(),
     store: new Store(env.CONTROL_DB),
+    claimReissue: new ClaimReissueStore(env.CONTROL_DB),
     usage: new UsageStore(env.CONTROL_DB),
     authVersions: new AuthVersionStore(env.CONTROL_DB),
     tenant: (slug) => objectFor(env, slug),
@@ -197,6 +200,11 @@ async function api(io, cfg, request, url, turn) {
       const body = await readJson(request, cfg, API_BODY_LIMIT);
       if (body.error) return body.error;
       return await openPortal(io, cfg, parts[1], body.value);
+    }
+    if (method === "POST" && parts.length === 3 && parts[0] === "tenants" && parts[2] === "claim-code") {
+      const body = await readJson(request, cfg, API_BODY_LIMIT);
+      if (body.error) return body.error;
+      return await reissueClaim(io, cfg, parts[1], body.value, request.headers.get("cf-connecting-ip"));
     }
     if (method === "POST" && parts.length === 2 && parts[0] === "stripe" && parts[1] === "webhook") {
       return await handleWebhook(io, cfg, request);
