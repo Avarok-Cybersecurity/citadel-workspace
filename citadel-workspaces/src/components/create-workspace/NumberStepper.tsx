@@ -1,5 +1,6 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Plus } from 'lucide-react';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 export interface NumberStepperProps {
   readonly id: string;
@@ -23,6 +24,7 @@ const BUTTON: string =
  */
 export function NumberStepper({ id, label, value, min, max, onChange, testId }: NumberStepperProps): JSX.Element {
   const [text, setText] = useState<string>(String(value));
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   useEffect(() => setText(String(value)), [value]);
 
   const commit = (raw: string): void => {
@@ -48,6 +50,7 @@ export function NumberStepper({ id, label, value, min, max, onChange, testId }: 
         <span aria-hidden="true" className="text-lg leading-none">&minus;</span>
       </button>
       <input
+        {...optOut}
         id={id}
         inputMode="numeric"
         pattern="[0-9]*"

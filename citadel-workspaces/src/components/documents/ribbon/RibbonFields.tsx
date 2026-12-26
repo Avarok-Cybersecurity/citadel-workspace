@@ -8,6 +8,7 @@ import { isEnterCommit } from '@/lib/keyboard-commit';
 import { cn } from '@/lib/utils';
 import { RibbonTip } from './RibbonButton';
 import { useRibbon } from './ribbon-context';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 const FIELD: string = 'h-[44px] shrink-0 rounded-md border border-control-border bg-background px-2 text-[14px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 
@@ -83,6 +84,7 @@ export function RibbonNumberField({ testId, label, shortLabel, unit, value, min,
   const { disabledReason } = useRibbon();
   const reason: string | null = disabledReason ?? unavailable;
   const [draft, setDraft] = useState<string>(display(value));
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const [refused, setRefused] = useState<boolean>(false);
   useEffect((): void => { setDraft(display(value)); setRefused(false); }, [value]);
   const parsed: number = Number(draft.trim());
@@ -101,6 +103,7 @@ export function RibbonNumberField({ testId, label, shortLabel, unit, value, min,
       <label className="relative mx-1 inline-flex shrink-0 items-center gap-1 text-[13px] text-muted-foreground">
         <span className="whitespace-nowrap" aria-hidden="true">{shortLabel}</span>
         <input
+          {...optOut}
           type="text"
           inputMode="decimal"
           data-roving-item=""

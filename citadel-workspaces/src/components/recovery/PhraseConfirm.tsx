@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 import { PHRASE_CHECKS, phraseChecks, phraseMatches } from '@/lib/sign-in-with-citadel/phrase-check';
 import { PHRASE_COPY } from '@/lib/recovery/copy';
 
@@ -43,7 +44,7 @@ export function PhraseConfirm({ words, onConfirmed, onShowAgain, onSkip }: {
       {checks.map((position: number, i: number) => (
         <div key={position} className="space-y-1.5">
           <Label htmlFor={`recovery-phrase-check-${position}`}>Word {position + 1}</Label>
-          <Input id={`recovery-phrase-check-${position}`} ref={i === 0 ? first : undefined} value={answers[i]}
+          <Input {...WRITING_ASSISTANT_OPT_OUT} id={`recovery-phrase-check-${position}`} ref={i === 0 ? first : undefined} value={answers[i]}
             autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
             aria-invalid={error !== null ? true : undefined} aria-describedby={error !== null ? 'recovery-phrase-check-error' : undefined}
             className="min-h-[44px]" data-testid="recovery-phrase-check-word" data-position={position}
