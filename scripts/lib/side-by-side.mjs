@@ -21,7 +21,7 @@ export async function sideBySide(items, each, limit) {
 }
 
 /** spawnSync's answer, without holding the process. A command that cannot start rejects. @returns {Promise<{ status: number|null, stdout: string, stderr: string }>} */
-export function run(command, args, options) {
+export function runAny(command, args, options) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
     const out = [];
@@ -31,4 +31,10 @@ export function run(command, args, options) {
     child.on('error', reject);
     child.on('close', (status) => resolve({ status, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }));
   });
+}
+
+/** runAny, but not cargo: several at once would each install a toolchain that is missing (cargo-toolchains.mjs). */
+export function run(command, args, options) {
+  if (command === 'cargo') throw new Error('run: take cargo from cargoFor (lib/cargo-toolchains.mjs), which installs its toolchains first');
+  return runAny(command, args, options);
 }

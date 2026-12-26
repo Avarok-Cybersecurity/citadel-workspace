@@ -15,17 +15,18 @@
  * Usage: node scripts/check-tls-provider-is-aws-lc.mjs   (reads git ls-files)
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lockDirs } from './lib/lockfile-completeness.mjs';
-import { AT_ONCE, run, sideBySide } from './lib/side-by-side.mjs';
+import { cargoFor } from './lib/cargo-toolchains.mjs';
+import { AT_ONCE, sideBySide } from './lib/side-by-side.mjs';
 import { NATIVE_TARGETS, WASM_FORBIDDEN, WASM_PACKAGES, ringProviderUses, treeFinding } from './lib/tls-provider.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const failures = [];
 
 const tree = async (dir, crate, args) =>
-  treeFinding(crate, await run('cargo', ['tree', '--locked', ...args, '-i', crate], { cwd: join(ROOT, dir) }));
+  treeFinding(crate, await cargo(dir, ['tree', '--locked', ...args, '-i', crate]));
 
 /**
  * ring in one lock, per target. All targets are asked about at once first: that graph holds every
@@ -45,6 +46,7 @@ if (dirs.length === 0) {
   process.exit(1);
 }
 
+const cargo = await cargoFor(ROOT, [...dirs, ...WASM_PACKAGES.map(({ dir }) => dir)], process.env);
 const perLock = await sideBySide(dirs, ringIn, AT_ONCE);
 dirs.forEach((dir, i) => {
   failures.push(...perLock[i]);

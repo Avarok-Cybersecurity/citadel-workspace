@@ -48,6 +48,7 @@ import { afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
 import { judgePush } from './lib/preflight-push-io.mjs';
+import { installInTurn, toolchainDirs } from './lib/cargo-toolchains.mjs';
 import { runInTurns } from './lib/hook-turns.mjs';
 import { wasmChecks } from './lib/preflight-wasm-checks.mjs';
 
@@ -210,6 +211,8 @@ for (const { check: c, decision } of stamps.plan) {
 }
 const prerequisite = prerequisiteProblem({ checks: toRun.map((c) => ({ ...c, cwd: resolve(ROOT, c.cwd) })), uiDirs: [UI, join(ROOT, 'citadel-workspace-client-ts')], exists: (p) => existsSync(join(ROOT, p)) });
 if (prerequisite !== null) { console.error(`preflight: ${prerequisite}`); process.exit(1); }
+// Before any slot: a check of another worktree's hook may want the same missing toolchain (lib/cargo-toolchains.mjs).
+if (haveCargo && toRun.length > 0) await installInTurn({ root: ROOT, dirs: toolchainDirs(ROOT), env: process.env, lock: join(dirname(stampDir), 'toolchains.lock'), say: (line) => console.log(`  ${line}`) });
 const keysIn = (plan) => new Map(plan.filter((p) => p.key).map((p) => [p.check, p.key]));
 let keyOf = keysIn(stamps.plan);
 let world = stamps.world;

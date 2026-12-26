@@ -16,7 +16,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lockDirs } from './lib/lockfile-completeness.mjs';
-import { AT_ONCE, run, sideBySide } from './lib/side-by-side.mjs';
+import { cargoFor } from './lib/cargo-toolchains.mjs';
+import { AT_ONCE, sideBySide } from './lib/side-by-side.mjs';
 import { allowlistEntries, entryProblems, notDetected, unusedEverywhere } from './lib/cargo-deny-allowlist.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,8 +38,9 @@ if (dirs.length === 0) {
 }
 
 const missingPerLock = [];
-const deny = (dir, ...options) => run('cargo', ['deny', '--manifest-path', join(ROOT, dir, 'Cargo.toml'), '--locked', '--format', 'json',
-  'check', ...options, '--config', CONFIG, 'advisories', 'licenses', 'bans', 'sources'], { cwd: ROOT });
+const cargo = await cargoFor(ROOT, ['.'], process.env); // every one runs at the root, over another manifest
+const deny = (dir, ...options) => cargo('.', ['deny', '--manifest-path', join(ROOT, dir, 'Cargo.toml'), '--locked', '--format', 'json',
+  'check', ...options, '--config', CONFIG, 'advisories', 'licenses', 'bans', 'sources']);
 // The first fetches the advisories; the rest judge that same copy, side by side.
 const [first, ...others] = dirs;
 const runs = [await deny(first), ...await sideBySide(others, (dir) => deny(dir, '--disable-fetch'), AT_ONCE)];

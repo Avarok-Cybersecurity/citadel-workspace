@@ -810,7 +810,7 @@ jobs:
         # Every TLS connection is post-quantum on aws-lc-rs (docs/plans/aws-lc-rs.md). A default
         # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
         # ours naming it; this judges what each lock compiles per release target.
-        run: node --test scripts/lib/tls-provider.test.mjs scripts/lib/side-by-side.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
+        run: node --test scripts/lib/tls-provider.test.mjs scripts/lib/side-by-side.test.mjs scripts/lib/cargo-toolchains.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
