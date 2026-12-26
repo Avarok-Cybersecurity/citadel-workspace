@@ -5,7 +5,7 @@
  */
 import { toast } from 'sonner';
 import { BROWSER_COPY_STALE_AFTER_MS, browserCopy, type BrowserCopy } from './claim-guard';
-import { oldCopyRuns } from './claim-guard-words';
+import { oldCopyRuns } from './old-copy-words';
 import { browserCopyAge, personChoseTheBrowser } from './installed-agent-recovery';
 
 /** The copy the page kept while the installed agent was the writer, good until `currentUntilMs`. */

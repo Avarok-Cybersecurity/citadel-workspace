@@ -1,4 +1,5 @@
 /** Every sentence the recovery phrase, account recovery and the recovery console say, in one place. */
+import { RECOVER_LINK } from './recover-link';
 
 export const PHRASE_COPY = {
   title: 'Save your recovery phrase',
@@ -27,7 +28,7 @@ export const PHRASE_COPY = {
 } as const;
 
 export const RECOVER_COPY = {
-  link: 'Forgot your password? Recover your account',
+  link: RECOVER_LINK,
   title: 'Recover your account',
   body: 'Enter your username and the 24-word recovery phrase you saved when you created the account.',
   interrupted: 'This recovery was interrupted. Enter your recovery phrase to continue.',

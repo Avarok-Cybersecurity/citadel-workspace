@@ -7,7 +7,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BROWSER_COPY_STALE_AFTER_MS, browserCopy, givenBrowserCopy, type BrowserCopy, type CopyDating } from '../claim-guard';
-import { ageInWords, staleCopyWarning } from '../claim-guard-words';
+import { staleCopyWarning } from '../claim-guard-words';
+import { ageInWords } from '../old-copy-words';
 import { browserCopyAge, chooseTheBrowser } from '../installed-agent-recovery';
 
 const NOW: number = 1_800_000_000_000;

@@ -13,7 +13,7 @@ import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
 import { NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
 import type { CardWait } from './first-screen-wait';
-import { RECOVER_COPY } from '@/lib/recovery/copy';
+import { RECOVER_LINK } from '@/lib/recovery/recover-link';
 import { SIGN_IN_COPY } from '@/lib/sign-in/copy';
 import { passkeysAvailableHere } from '@/lib/passkey';
 import { CardRule, CreateAccountLine, INERT, SIGN_IN_LABEL, SIGN_IN_LINK, SignInSlot, SignInTitle, Word } from './SignInCardParts';
@@ -75,7 +75,7 @@ export function MaskedSignInForm({ shimmer, slot }: { shimmer: boolean; slot: JS
           <MaskedField label="Username" icon={<User className="h-[16px] w-[16px]" />} />
           <MaskedField label="Password" icon={<Lock className="h-[16px] w-[16px]" />} />
           <div className="flex">{passkeysAvailableHere() && <span className={ROW}><Word>{SIGN_IN_COPY.useKeyInstead}</Word></span>}</div>
-          <span className={ROW}><Word>{RECOVER_COPY.link}</Word></span>
+          <span className={ROW}><Word>{RECOVER_LINK}</Word></span>
           <span className={`${ROW} w-full`}><Word>Advanced options</Word></span>
         </div>
         <div className="sign-in-box h-[44px] w-full rounded-[10px] bg-primary" />
