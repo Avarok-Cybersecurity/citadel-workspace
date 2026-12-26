@@ -110,6 +110,17 @@ impl ExitTable {
         Frame::Grant(grant)
     }
 
+    /// Whether `cid` has a tunnel open: from its grant to its close. A connection that comes back
+    /// carries on under it, without asking again.
+    pub fn is_open(&self, cid: u64) -> bool {
+        self.opened.contains_key(&cid)
+    }
+
+    /// `cid`'s tunnel ended: nothing passes either way until it is granted again.
+    pub fn close(&mut self, cid: u64) {
+        let _ = self.opened.remove(&cid);
+    }
+
     /// Whether `cid`'s packet may go out.
     pub fn admit(&self, cid: u64, packet: &[u8]) -> Result<(), AdmitRefusal> {
         let (src, dst) = addresses(packet).ok_or(AdmitRefusal::Malformed)?;

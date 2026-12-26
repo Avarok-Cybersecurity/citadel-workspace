@@ -2,11 +2,11 @@
 //! first stream, and that stream's end, or a late packet from it, must not reach the new one.
 
 use super::exec_tests::{offer, Egress};
-use super::mem::{sink, source, MemSink};
+use super::mem::{framed, sink, source, unframe, v4, MemSink, Source};
 use super::{exec, open, ClientStream, ExecPolicy};
 use citadel_io::tokio;
-use citadel_vpn::Want;
-use futures::channel::mpsc::unbounded;
+use citadel_vpn::{Frame, Packet, Want};
+use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::StreamExt;
 use std::time::Duration;
 
@@ -81,4 +81,86 @@ fn forward(
         }
     });
     tx
+}
+
+const SITE: [u8; 4] = [93, 184, 216, 34];
+/// Longer than anything in memory takes, for what must not arrive.
+const QUIET: Duration = Duration::from_millis(200);
+
+/// An exit in memory, and what its egress saw.
+struct Exit {
+    join: UnboundedSender<ClientStream<Source, MemSink>>,
+    egress_saw: UnboundedReceiver<Packet>,
+    respond: UnboundedSender<std::io::Result<Packet>>,
+}
+
+/// A member's side of one connection to it.
+struct Member {
+    to_exit: UnboundedSender<std::io::Result<Packet>>,
+    heard: UnboundedReceiver<Packet>,
+}
+
+impl Exit {
+    fn start() -> Self {
+        let (requests, egress_saw) = sink(usize::MAX);
+        let (respond, responses) = source();
+        let (join, clients) = unbounded();
+        let policy = ExecPolicy {
+            offer: offer(),
+            block_internal: true,
+        };
+        let recording = super::exec_records_tests::recording(0).0;
+        let egress = Egress(requests, responses);
+        let _exit = tokio::spawn(exec(clients, egress, policy, recording));
+        Self {
+            join,
+            egress_saw,
+            respond,
+        }
+    }
+
+    fn joined(&self, cid: u64, in_audience: bool) -> Member {
+        let (to_exit, source) = source();
+        let (sink, heard) = sink(1200);
+        let client = ClientStream {
+            cid,
+            in_audience,
+            source,
+            sink,
+        };
+        self.join.unbounded_send(client).unwrap();
+        Member { to_exit, heard }
+    }
+}
+
+impl Member {
+    fn send(&self, frame: Frame) {
+        let packet = framed(&frame).unwrap();
+        self.to_exit.unbounded_send(Ok(packet)).unwrap();
+    }
+
+    async fn granted(&mut self) -> [u8; 4] {
+        self.send(Frame::Ask(Want::Everything));
+        match unframe(self.heard.next().await.unwrap()) {
+            Frame::Grant(grant) => grant.v4.unwrap().0.octets(),
+            other => panic!("not granted: {other:?}"),
+        }
+    }
+}
+
+/// Control: let a join close the member's tunnel and neither packet arrives until the next
+/// keep-alive, up to twenty seconds later.
+#[tokio::test]
+async fn a_member_that_joins_again_carries_on_without_asking() {
+    let mut exit = Exit::start();
+    let me = exit.joined(7, true).granted().await;
+    let mut again = exit.joined(7, true);
+    let (out, back) = (v4(me, SITE, 100), v4(SITE, me, 90));
+    again.send(Frame::Packet(out.0.clone().freeze()));
+    let sent = tokio::time::timeout(QUIET, exit.egress_saw.next()).await;
+    assert_eq!(sent.expect("its packet was dropped").unwrap(), out);
+    exit.respond.unbounded_send(Ok(back.clone())).unwrap();
+    let heard = tokio::time::timeout(QUIET, again.heard.next()).await;
+    let heard = unframe(heard.expect("its reply was dropped").unwrap());
+    assert_eq!(heard, Frame::Packet(back.0.freeze()));
 }

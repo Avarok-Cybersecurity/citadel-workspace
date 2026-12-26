@@ -98,6 +98,10 @@ where
                 };
                 let step = match frame {
                     Ok(Frame::Ask(want)) => {
+                        // Half a packet of an earlier tunnel is not completed by this one's.
+                        if !table.is_open(cid) {
+                            client.reassembler = Reassembler::default();
+                        }
                         let answer = table.answer(cid, want, client.in_audience, now());
                         send_frame(&mut client.sink, &answer).await
                     }
@@ -116,7 +120,10 @@ where
                             Err(err) => return Ended::Io(err),
                         }
                     }
-                    Ok(Frame::Close(_)) => Err(Ended::CitadelEnded),
+                    Ok(Frame::Close(_)) => {
+                        table.close(cid);
+                        Ok(())
+                    }
                     Ok(_) | Err(_) => Ok(()),
                 };
                 if step.is_err() {
@@ -135,8 +142,13 @@ where
                     continue;
                 }
                 kept.count(cid, packet.0.len());
-                if send_packet(&mut client.sink, packet, &mut client.next_id).await.is_err() {
-                    let _ = live.remove(&cid);
+                match send_packet(&mut client.sink, packet, &mut client.next_id).await {
+                    Ok(()) => {}
+                    // The client was told, and may ask again on a wider path.
+                    Err(Ended::PathTooNarrow { .. }) => table.close(cid),
+                    Err(_) => {
+                        let _ = live.remove(&cid);
+                    }
                 }
             },
         }

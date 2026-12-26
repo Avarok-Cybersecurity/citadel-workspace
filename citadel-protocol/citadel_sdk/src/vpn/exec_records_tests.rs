@@ -37,7 +37,7 @@ impl WallClock for Clock {
 pub(super) struct Lines(Arc<Mutex<Vec<MemberDay>>>);
 
 impl Lines {
-    fn written(&self) -> Vec<MemberDay> {
+    pub(super) fn written(&self) -> Vec<MemberDay> {
         self.0.lock().unwrap().clone()
     }
 
