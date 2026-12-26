@@ -4,7 +4,7 @@
  * following the keyboard, the top bar's share of the screen, or anything the shell pushes sideways.
  * Inputs are typed in; no component is replaced.
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -15,6 +15,8 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { P2PChat } from '@/components/p2p/P2PChat';
 import { OfficeLayout } from '@/components/office/OfficeLayout';
 import { FileTransferModal } from '@/components/p2p/FileTransferModal';
+import { ChatPane } from '@/components/chat/pane/ChatPane';
+import { directTransport } from './scenarios-optimistic-send.jsx';
 import { NodeChatPane } from './scenarios-node-chat.jsx';
 import { ADA } from './scenarios-people.jsx';
 import { NoApps } from './no-apps.jsx';
@@ -51,7 +53,19 @@ export function InApp({ children }) {
 
 export const DmWithAda = () => <NoApps me="me"><P2PChat onBack={() => {}} peerCid={2n} peerName="Ada Lovelace" peerUsername="ada" currentUserCid={1n} currentUserName="Me" /></NoApps>;
 
+/** A direct chat with a history longer than the screen, all of it read. */
+const DM_HISTORY = Array.from({ length: 14 }, (_, i) => ({
+  id: `dm-${i}`, content: `${i + 1}. ${'The engine weaves algebraic patterns as the loom weaves flowers and leaves. '.repeat(1 + (i % 3))}`,
+  sender_cid: i % 2 === 0 ? 2n : 1n, recipient_cid: i % 2 === 0 ? 1n : 2n, timestamp: new Date().setHours(9, i, 0, 0), index: i,
+  status: /** @type {const} */ ('read'), message_type: /** @type {const} */ ('text'),
+}));
+function DmWithHistory() {
+  const transport = useMemo(() => directTransport(false, DM_HISTORY), []);
+  return <ChatPane apps={null} transport={transport} pause={null} header={() => null} titleBarNote={() => null} />;
+}
+
 export const MOBILE_APP_SCENARIOS = {
+  'app-dm-history': () => <InApp><DmWithHistory /></InApp>,
   'app-dm': () => <InApp><DmWithAda /></InApp>,
   // The attach flow's dialog over the chat it was opened from (a file is chosen by the check).
   'app-send-file': () => <InApp><DmWithAda /><FileTransferModal isOpen onClose={() => {}} onSendFile={async () => {}} peerCid="2" /></InApp>,

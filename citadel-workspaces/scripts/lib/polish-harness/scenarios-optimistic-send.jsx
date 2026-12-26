@@ -33,13 +33,13 @@ const ADA = { cid: 2n, name: 'Ada Lovelace', username: 'ada' };
 const later = () => new Promise((resolve) => { setTimeout(resolve, ANSWER_MS); });
 const off = () => () => {};
 
-/** The messenger past which the agent stores and sends; `refuses` refuses every send. */
-function slowMessenger(refuses) {
+/** The messenger past which the agent stores and sends; `refuses` refuses every send, `held` is the stored history. */
+function slowMessenger(refuses, held = /** @type {import('@/lib/p2p').P2PMessage[]} */ ([])) {
   const heard = new Set();
   let stored = 0;
   return {
-    waitForReady: async () => {}, syncConnectionsFromBackend: async () => {}, getConversationMetadata: async () => null,
-    loadLatestMessages: async () => [], loadMessagePage: async () => null, getConversation: () => ({ messages: [] }),
+    waitForReady: async () => {}, syncConnectionsFromBackend: async () => {}, getConversationMetadata: async () => (held.length === 0 ? null : { latestPage: 0 }),
+    loadLatestMessages: async () => held, loadMessagePage: async () => null, getConversation: () => ({ messages: [] }),
     earlierMessages: async () => 'AllHere', onMessageStatusChange: off, setActiveConversation: () => {}, markMessagesAsRead: async () => {},
     onMessage: (listener) => { heard.add(listener); return () => { heard.delete(listener); }; },
     editMessage: async () => {}, deleteMessage: async () => {}, reactToMessage: async () => {}, resendMessage: async () => {},
@@ -55,8 +55,8 @@ function slowMessenger(refuses) {
   };
 }
 
-function directTransport(refuses) {
-  const conversation = peerConversation(/** @type {never} */ (slowMessenger(refuses)), ADA, SELF, browserLocalSendIds);
+export function directTransport(refuses, held = /** @type {import('@/lib/p2p').P2PMessage[]} */ ([])) {
+  const conversation = peerConversation(/** @type {never} */ (slowMessenger(refuses, held)), ADA, SELF, browserLocalSendIds);
   const ports = { send: conversation.send, status: null, files: null, documents: null, settings: null };
   return {
     kind: /** @type {const} */ ('peer'), conversationKey: `harness-send-dm-${refuses}`, self: SELF,

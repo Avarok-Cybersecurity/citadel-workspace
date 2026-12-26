@@ -132,6 +132,11 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                                 header.session_cid.get(),
                                 citadel_user::device_cert::signed_in_as(device),
                             );
+                            #[cfg(feature = "localhost-testing")]
+                            {
+                                use crate::test_hooks::recovery;
+                                recovery::reached(recovery::At::SynOpened, key.cid).await;
+                            }
                             let admission = session
                                 .session_manager
                                 .can_proceed_with_new_incoming_connection(

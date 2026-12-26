@@ -44,7 +44,12 @@ vi.mock('@/lib/p2p-pause', () => ({
 vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigint> => ME }));
 vi.mock('@/lib/connection', () => ({ connectionManager: { getConnectionInfo: (): { cid: bigint } => ({ cid: ME }) } }));
 vi.mock('@/contexts/WorkspaceContext', () => ({
-  useWorkspace: (): { state: Record<string, unknown> } => ({ state: { nodes: {}, currentUser: { username: 'me' }, workspace: { name: 'Bench' } } }),
+  useWorkspace: (): { state: Record<string, unknown> } => ({ state: { nodes: {}, members: [], currentUser: { username: 'me' }, workspace: { name: 'Bench' } } }),
+}));
+
+const reachable: { value: boolean } = vi.hoisted(() => ({ value: true }));
+vi.mock('@/lib/websocket-service', async (original: () => Promise<Record<string, unknown>>) => ({
+  ...(await original()), websocketService: { canSendRequests: (): boolean => reachable.value },
 }));
 
 import { NodeMembersDialog } from '../NodeMembersDialog';
@@ -75,6 +80,17 @@ const EXPECTED: (string | null)[][] = [
   ['all-members-open-bob', 'Message Bob, Connected', '7', 'true', null],
   ['all-members-open-ann', 'Message Ann', null, null, null],
 ];
+
+it('counts the reader among those online while their session is up, and nobody it cannot see', () => {
+  // Live audit D17: "6 members, 0 online", read by somebody who was online.
+  open({ members: ROSTER }, true);
+  expect(screen.getByTestId('node-members-whose').textContent).toBe('Bench: 4 members, 1 online');
+  cleanup();
+  reachable.value = false;
+  open({ members: ROSTER }, true);
+  expect(screen.getByTestId('node-members-whose').textContent).toBe('Bench: 4 members, 0 online');
+  reachable.value = true;
+});
 
 afterEach((): void => { cleanup(); contactsAsked.mockClear(); });
 

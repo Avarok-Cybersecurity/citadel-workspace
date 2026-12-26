@@ -66,6 +66,11 @@ pub mod group_watch;
 /// Server-side wait for a group's members to apply the owner's latest Commit.
 pub mod group_commit_gate;
 
+/// Who the server admits to a group.
+pub mod group_admission;
+/// Which of an account's groups the server names to another.
+pub mod group_listing;
+
 /// The server's group registry, persisted through the account backend
 pub mod group_persistence;
 pub(crate) mod group_persistence_shape;

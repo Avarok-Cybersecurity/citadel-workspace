@@ -18,6 +18,7 @@
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
     use crate::common::group::*;
+    use crate::common::group_admission::next_join_request;
     use crate::common::group_relay::*;
     use citadel_io::tokio;
     use citadel_io::tokio::sync::Barrier;
@@ -27,24 +28,6 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, OnceLock};
     use uuid::Uuid;
-
-    /// The owner hears a join request on its group channel (the protocol forwards a group's
-    /// signals to the channel open for it).
-    async fn next_join_request(channel: &mut GroupChannel) -> u64 {
-        tokio::time::timeout(REJOIN_DEADLINE, async {
-            loop {
-                match channel.recv().await {
-                    Some(GroupBroadcastPayload::Event {
-                        payload: GroupBroadcast::RequestJoin { sender, .. },
-                    }) => return sender,
-                    Some(_) => continue,
-                    None => panic!("the group channel closed before the join request"),
-                }
-            }
-        })
-        .await
-        .expect("the owner never received the join request")
-    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn an_owner_accepted_join_receives_its_welcome() {

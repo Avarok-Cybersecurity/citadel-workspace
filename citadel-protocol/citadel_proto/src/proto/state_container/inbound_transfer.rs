@@ -4,6 +4,7 @@
 use super::backend_feed::{backend_feed, store_while_feeding, BACKEND_QUEUE_GROUPS};
 use super::inbound_group_bounds::MAX_INBOUND_GROUPS_PER_PEER;
 use super::includes::*;
+use crate::proto::packet_processor::object_owner::ObjectSender;
 use citadel_io::{error, Dbg, ErrorCode};
 
 impl<R: Ratchet> StateContainerInner<R> {
@@ -93,19 +94,20 @@ impl<R: Ratchet> StateContainerInner<R> {
     /// This creates an entry in the inbound_files hashmap
     #[allow(unused_results)]
     #[allow(clippy::too_many_arguments)]
-    pub fn on_file_header_received(
+    pub(crate) fn on_file_header_received(
         &mut self,
         header: &Ref<&[u8], HdpHeader>,
-        virtual_target: VirtualTargetType,
+        sender: ObjectSender,
         metadata_orig: VirtualObjectMetadata,
         pers: &PersistenceHandler<R, R>,
         state_container: StateContainer<R>,
         ratchet: R,
         pin_peer: u64,
-        v_target_flipped: VirtualTargetType,
         preferred_primary_stream: OutboundPrimaryStreamSender,
         local_encryption_level: Option<SecurityLevel>,
     ) -> bool {
+        let virtual_target = sender.connection();
+        let v_target_flipped = sender.reply_connection();
         let target_cid = v_target_flipped.get_target_cid();
         let session_cid = v_target_flipped.get_session_cid();
         let object_id = metadata_orig.object_id;
