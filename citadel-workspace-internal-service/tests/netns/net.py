@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The network around full-tunnel.sh's hosts: a resolver, STUN, an echo, and the canaries.
+"""The network around the hosts of these tests: a resolver, STUN, an echo, a web page, and the canaries.
 Standard library only; addresses and ports come from the command line.
 
-  net.py serve <log> [--dns NAME=IPV4 PORT] [--stun PORT]... [--echo PORT]
+  net.py serve <log> [--dns PORT [--name NAME=ADDRESS[,ADDRESS]]...] [--stun PORT]... [--echo PORT] [--web PORT]
   net.py ask <address> <port> <count> <seconds between> [--device DEV]   exit 0: at least 80% answered
   net.py canary <address> <port> [--device DEV]                          sends three, expects nothing
 """
-import argparse, ipaddress, os, selectors, socket, struct, sys, time
+import argparse, http.server, ipaddress, os, selectors, socket, struct, sys, threading, time
 
 MAGIC = 0x2112A442
 
@@ -40,16 +40,35 @@ def dns_question(data):
     return ".".join(labels), struct.unpack("!H", data[at + 1:at + 3])[0], data[12:at + 5]
 
 
-def dns_answer(data, name, ipv4):
-    """The answer for `name`'s A; no data for its other types; NXDOMAIN for any other name."""
+def dns_answer(data, names):
+    """The addresses `names` gives the name asked for; no data for its other types; NXDOMAIN for
+    any other name."""
     asked = dns_question(data)
     if asked is None:
         return None
-    found = asked[0] == name
-    record = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 1, 4) + ipaddress.IPv4Address(ipv4).packed
-    records = record if found and asked[1] == 1 else b""
-    flags = 0x8580 if found else 0x8583
-    return data[:2] + struct.pack("!HHHHH", flags, 1, 1 if records else 0, 0, 0) + asked[2] + records
+    version = {1: 4, 28: 6}.get(asked[1])
+    packed = [ip.packed for ip in names.get(asked[0], []) if ip.version == version]
+    records = b"".join(b"\xc0\x0c" + struct.pack("!HHIH", asked[1], 1, 1, len(ip)) + ip for ip in packed)
+    flags = 0x8580 if asked[0] in names else 0x8583
+    return data[:2] + struct.pack("!HHHHH", flags, 1, len(packed), 0, 0) + asked[2] + records
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    """Tells each visitor the address it came from: what an outside website sees."""
+
+    def do_GET(self):
+        body = f"saw {self.client_address[0]}\n".encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+class Web(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
 
 
 def udp_socket(port):
@@ -62,12 +81,14 @@ def udp_socket(port):
 def serve(args):
     sel = selectors.DefaultSelector()
     if args.dns:
-        name, ipv4 = args.dns[0].split("=")
-        sel.register(udp_socket(int(args.dns[1])), selectors.EVENT_READ, lambda d, p: dns_answer(d, name, ipv4))
+        names = {name: [ipaddress.ip_address(a) for a in at.split(",")] for name, at in (n.split("=") for n in args.name)}
+        sel.register(udp_socket(args.dns), selectors.EVENT_READ, lambda d, p: dns_answer(d, names))
     for port in args.stun:
         sel.register(udp_socket(port), selectors.EVENT_READ, stun_answer)
     if args.echo:
         sel.register(udp_socket(args.echo), selectors.EVENT_READ, lambda d, p: d + b" " + p[0].encode())
+    if args.web:
+        threading.Thread(target=Web(("::", args.web), Page).serve_forever, daemon=True).start()
     with open(args.log, "a", buffering=1) as log:
         log.write("serving\n")
         while True:
@@ -129,9 +150,11 @@ def main():
     verbs = top.add_subparsers(dest="verb", required=True)
     s = verbs.add_parser("serve")
     s.add_argument("log")
-    s.add_argument("--dns", nargs=2)
+    s.add_argument("--dns", type=int)
+    s.add_argument("--name", action="append", default=[])
     s.add_argument("--stun", type=int, action="append", default=[])
     s.add_argument("--echo", type=int)
+    s.add_argument("--web", type=int)
     a = verbs.add_parser("ask")
     a.add_argument("address"), a.add_argument("port", type=int), a.add_argument("count", type=int), a.add_argument("every", type=float)
     c = verbs.add_parser("canary")

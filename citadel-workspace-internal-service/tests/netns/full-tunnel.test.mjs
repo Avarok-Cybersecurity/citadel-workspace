@@ -71,12 +71,14 @@ const query = (name, type) => Buffer.concat([
   Buffer.from([0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
   ...name.split(".").map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l)])), Buffer.from([0, 0, type, 0, 1])]);
 
-test("the resolver, STUN and echo answer, and the resolver's log names what was asked", async () => {
-  await served(["--dns", "server.citadel.test=11.22.3.2", "25353", "--stun=23478", "--echo", "27007"], async (log) => {
+test("the resolver, STUN, echo and page answer, and the resolver's log names what was asked", async () => {
+  await served(["--dns", "25353", "--name", "server.citadel.test=11.22.3.2", "--name", "site.citadel.test=11.22.5.2,2a0d:7600:7605::2", "--stun=23478", "--echo", "27007", "--web", "28080"], async (log) => {
     const a = (await exchange(25353, query("server.citadel.test", 1))).m;
     assert.deepEqual([a[3] & 15, a[7], [...a.subarray(-4)]], [0, 1, [11, 22, 3, 2]]);
     const six = (await exchange(25353, query("server.citadel.test", 28))).m;
     assert.deepEqual([six[3] & 15, six[7]], [0, 0]);
+    const site = (await exchange(25353, query("site.citadel.test", 28))).m;
+    assert.deepEqual([site[7], site.subarray(-16).toString("hex")], [1, "2a0d7600760500000000000000000002"]);
     assert.equal((await exchange(25353, query("other.example", 1))).m[3] & 15, 3);
     assert.match(readFileSync(log, "utf8"), /port 25353 from \S+ other\.example\n/);
 
@@ -85,6 +87,8 @@ test("the resolver, STUN and echo answer, and the resolver's log names what was 
     assert.equal(m.readUInt16BE(0), 0x0101);
     assert.equal(m.readUInt16BE(26) ^ 0x2112, from);
     assert.equal((m.readUInt32BE(28) ^ 0x2112a442) >>> 0, 0x7f000001);
+
+    assert.match(await (await fetch("http://127.0.0.1:28080/")).text(), /^saw (::ffff:)?127\.0\.0\.1\n$/);
 
     const asked = (port) => spawnSync("python3", [join(here, "net.py"), "ask", "127.0.0.1", String(port), "2", "0"], { encoding: "utf8" });
     assert.match(asked(27007).stdout, /answered 2 of 2; the target saw (::ffff:)?127\.0\.0\.1/);

@@ -32,6 +32,8 @@ ICON="$ROOT/assets/brand/dark/icon-512.png"
 
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "package-linux-agent: version must be MAJOR.MINOR.PATCH, got '$VERSION'" >&2; exit 1; }
 [ -f "$BIN" ] || { echo "package-linux-agent: no binary at $BIN" >&2; exit 1; }
+# The helper and an agent that uses it, or neither: either alone is a VPN that cannot run.
+node "$ROOT/citadel-protocol/ci/vpn-build-flag.mjs" scan --native --built-with "${VPN_HELPER:+vpn}" "$BIN"
 case "$(file -b "$BIN")" in
   *ELF*x86-64*)  DEB_ARCH=amd64; AI_ARCH=x86_64 ;;
   *ELF*aarch64*) DEB_ARCH=arm64; AI_ARCH=aarch64 ;;

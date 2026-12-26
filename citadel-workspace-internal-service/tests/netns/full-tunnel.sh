@@ -25,7 +25,7 @@ install -m 755 "$2" "$WORK/bin/agent"
 install -m 755 "$3" "$WORK/bin/server"
 install -m 755 "$4" "$WORK/bin/helper"
 install -m 755 "$5" "$WORK/bin/caddy"
-install -m 755 "$HERE/net.py" "$HERE/admin.py" "$WORK/bin/"
+install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/window.py" "$WORK/bin/"
 # shellcheck source=hosts.sh
 . "$HERE/hosts.sh"
 # shellcheck source=nodes.sh
@@ -48,7 +48,7 @@ put_up
 start_network
 start_server
 within 60 server_answers || stuck "the server never listened"
-start_exit
+start_exit "$(accepts '"vpn-e2e-client"')"
 within 120 exit_up || stuck "the exit's agent never opened its device"
 start_relay
 OFFER="$(offer_relay || true)"

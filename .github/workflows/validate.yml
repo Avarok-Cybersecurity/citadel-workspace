@@ -833,6 +833,9 @@ jobs:
         # A server built without `vpn` lets its members' VPN cross no path at all, not even a direct
         # one, so an agent with it would be refused by our own servers. Read from the build files.
         run: node --test scripts/lib/vpn-builds-agree.test.mjs && node scripts/check-vpn-builds-agree.mjs
+      - name: No released build has the VPN in it
+        # Only vpn-linux.yml builds the agent, the package and the page with it, and it publishes nothing.
+        run: node --test scripts/lib/releases-have-no-vpn.test.mjs && node scripts/check-releases-have-no-vpn.mjs
       - name: The VPN is not released with known failures
         # Refuses the queue, master and a pull request into master that is not a draft while
         # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.

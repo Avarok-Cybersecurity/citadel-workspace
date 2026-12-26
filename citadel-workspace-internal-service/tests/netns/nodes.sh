@@ -3,10 +3,13 @@
 # agents with their start-up files, the helper, and what the network itself answers.
 EXIT_DEVICE=cvftexit0
 
+# The names both resolvers know, as net.py's arguments.
+KNOWN_NAMES=(--name "$SERVER_NAME=$(v4 S)")
+
 start_network() {
-  start net-D D python3 "$WORK/bin/net.py" serve "$WORK/net-D.log" --dns "$SERVER_NAME=$(v4 S)" 53
+  start net-D D python3 "$WORK/bin/net.py" serve "$WORK/net-D.log" --dns 53 "${KNOWN_NAMES[@]}"
   # The exit's resolver knows the same public names.
-  start net-T T python3 "$WORK/bin/net.py" serve "$WORK/net-T.log" --dns "$SERVER_NAME=$(v4 S)" 53 --echo "$ECHO_PORT"
+  start net-T T python3 "$WORK/bin/net.py" serve "$WORK/net-T.log" --dns 53 "${KNOWN_NAMES[@]}" --echo "$ECHO_PORT" --web "$SITE_PORT"
   start net-S S python3 "$WORK/bin/net.py" serve "$WORK/net-S.log" "${STUN_PORTS[@]/#/--stun=}"
   within 10 test -s "$WORK/net-D.log" && within 10 test -s "$WORK/net-T.log" && within 10 test -s "$WORK/net-S.log" || stuck "the network's own services never started"
 }
@@ -62,7 +65,7 @@ offer_relay() {
 listens() { grep -q LISTEN <<<"$(ip netns exec "$(ns S)" ss -Hltn "sport = :$1")"; }
 server_answers() { listens "$WEB_PORT" && listens "$SERVER_PORT"; }
 
-# `agent_files <host> <account> <who it accepts> <uid>`: its folder, password and the file's head.
+# `agent_files <host> <account> <its [peers] table> <uid>`: its folder, password and the file's head.
 agent_files() {
   local dir="$WORK/agent-$1"
   [ -e "$dir/password" ] || { mkdir -p "$dir/store"; (umask 077; openssl rand -hex 16 > "$dir/password"); }
@@ -74,24 +77,25 @@ server = "wss://$SERVER_NAME/"
 username = "$2"
 password_file = "$dir/password"
 
-[peers]
-accept = [$3]
+$3
 EOF
   chown -R "$4:$4" "$dir"
 }
-# The agent's required settings, headless (deploy/turn/render-vpn-proof-units.mjs agentCommand).
+accepts() { printf '[peers]\naccept = [%s]' "$1"; }
+# `start_agent <host> <uid> [its start-up file's flag]`: the agent's required settings, headless
+# (deploy/turn/render-vpn-proof-units.mjs agentCommand).
 start_agent() {
-  local host="$1" uid="$2" dir="$WORK/agent-$1"
+  local host="$1" uid="$2" dir="$WORK/agent-$1"; shift 2
   start "agent-$host" "$host" setpriv --reuid "$uid" --regid "$uid" --clear-groups env "HOME=$dir" RUST_LOG=citadel=info \
     "$WORK/bin/agent" --bind 127.0.0.1:9360 --no-tls --backend filesystem --data-dir "$dir/store" \
     --allowed-origins http://127.0.0.1:9360 --stun-servers "$(stun_list | paste -sd, -)" \
     --direct-path probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000 \
-    --tenant-host-suffix .tenants.citadel.test --identity-unlock-idle-secs 900 --webtransport off \
-    --vpn-startup "$dir/startup.toml"
+    --tenant-host-suffix .tenants.citadel.test --identity-unlock-idle-secs 900 --webtransport off "$@"
 }
 
+# `start_exit <its [peers] table>`: whom it serves.
 start_exit() {
-  agent_files X vpn-e2e-exit '"vpn-e2e-client"' 0
+  agent_files X vpn-e2e-exit "$1" 0
   cat >> "$WORK/agent-X/startup.toml" <<EOF
 
 [exit]
@@ -115,14 +119,14 @@ offload = "off"
 nft = "$(command -v nft)"
 EOF
   on X sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
-  start_agent X 0
+  start_agent X 0 --vpn-startup "$WORK/agent-X/startup.toml"
 }
 
 # `start_client <host> <send_through> <its exit's account>`
 start_client() {
   local account=vpn-e2e-client accept='"vpn-e2e-exit", "vpn-e2e-peer"'
   if [ "$1" = P ]; then account=vpn-e2e-peer accept='"vpn-e2e-client"'; fi
-  agent_files "$1" "$account" "$accept" "$AGENT_UID"
+  agent_files "$1" "$account" "$(accepts "$accept")" "$AGENT_UID"
   cat >> "$WORK/agent-$1/startup.toml" <<EOF
 
 [client]
@@ -134,7 +138,7 @@ profile = "balanced"
 path = "automatic"
 helper_socket = "$WORK/helper-$1/helper.sock"
 EOF
-  start_agent "$1" "$AGENT_UID"
+  start_agent "$1" "$AGENT_UID" --vpn-startup "$WORK/agent-$1/startup.toml"
 }
 
 start_helper() {
