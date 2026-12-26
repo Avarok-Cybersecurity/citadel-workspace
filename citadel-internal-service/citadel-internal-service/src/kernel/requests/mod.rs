@@ -1279,6 +1279,14 @@ fn refusal_response(
             request_id: Some(*request_id),
             reason: None,
         }),
+        InternalServiceRequest::RecoveryRoot { request_id, cid } => {
+            InternalServiceResponse::RecoveryRoot(RecoveryRoot {
+                cid: *cid,
+                state: None,
+                message: Some(message.to_string()),
+                request_id: Some(*request_id),
+            })
+        }
         InternalServiceRequest::FetchLinkPreview {
             request_id, cid, ..
         } => link_preview::failure(*cid, *request_id, LinkPreviewRefusal::Session),
