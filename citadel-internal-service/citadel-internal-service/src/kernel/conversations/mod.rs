@@ -40,7 +40,7 @@ pub(crate) mod store_mutations;
 mod store_read;
 mod store_rules;
 pub(crate) mod stored;
-mod unsent;
+pub(crate) mod unsent;
 pub(crate) mod window_inbox;
 
 pub(crate) use engine::Engine;

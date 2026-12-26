@@ -226,6 +226,11 @@ where
         return refusal_response(&command, uuid, REFUSED);
     }
 
+    // Each key in the bucket of account 0 is used by its scope.
+    if local_db::shared_store::concerns(&command) {
+        return local_db::shared_store::handle(this, uuid, command).await;
+    }
+
     match &command {
         InternalServiceRequest::GetAccountInformation { .. } => {
             get_account_information::handle(this, uuid, command).await
@@ -429,7 +434,7 @@ where
         }
 
         InternalServiceRequest::LocalDBClearAllKV { .. } => {
-            local_db::clear_all_kv::handle(this, uuid, command).await
+            local_db::clear_all_kv::handle(this, uuid, command, &|_| true).await
         }
 
         InternalServiceRequest::GroupCreate { .. } => {

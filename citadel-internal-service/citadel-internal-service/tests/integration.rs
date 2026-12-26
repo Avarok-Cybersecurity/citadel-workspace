@@ -136,6 +136,7 @@ mod an_account_begun_again_on_a_device;
 mod an_account_reports_the_level_it_can_sign_in_at;
 mod an_account_signs_in_after_its_server_restarts;
 mod an_account_with_no_window_is_reachable;
+mod an_accounts_records_in_the_shared_store_are_its_own;
 mod an_agent_messenger_reaches_every_device;
 mod an_agent_signs_in_over_webtransport;
 mod an_app_session_reconnects_under_its_cid;

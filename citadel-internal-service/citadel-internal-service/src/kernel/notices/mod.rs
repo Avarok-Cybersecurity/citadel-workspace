@@ -13,7 +13,7 @@ pub(crate) mod decide;
 mod heard;
 pub(crate) mod hub;
 pub(crate) mod names;
-mod raise;
+pub(crate) mod raise;
 pub(crate) mod wake;
 
 pub(crate) use hub::NoticeHub;
