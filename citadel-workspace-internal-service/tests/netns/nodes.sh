@@ -86,6 +86,8 @@ EOF
   chown -R "$4:$4" "$dir"
 }
 accepts() { printf '[peers]\naccept = [%s]' "$1"; }
+# Every member of its workspace; the workspace server names them.
+accepts_its_workspace() { printf '[peers.workspace]\nrestate_every_secs = 300'; }
 # `start_agent <host> <uid> [its start-up file's flag]`: the agent's required settings, headless
 # (deploy/turn/render-vpn-proof-units.mjs agentCommand).
 start_agent() {

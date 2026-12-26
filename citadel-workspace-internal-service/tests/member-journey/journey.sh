@@ -80,7 +80,7 @@ JOURNEY=(env "WORK=$WORK" "OUT=$OUT" "SERVER=wss://$SERVER_NAME/" "SITE=http://$
 
 say "the VPN server"
 exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
-start_exit "$(printf '[peers.workspace]\nrestate_every_secs = 300\nverdict_good_for_secs = 900')"
+start_exit "$(accepts_its_workspace)"
 comes_up agent-X 120 exit_up || stuck "the VPN server never opened its device"
 
 if [ -n "$SET_UP_ONLY" ]; then say "every program took its settings and came up"; exit 0; fi
