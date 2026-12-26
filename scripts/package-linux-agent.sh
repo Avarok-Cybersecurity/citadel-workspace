@@ -56,13 +56,13 @@ desktop_entry() { # <launcher path>
 }
 
 # The payload both formats share.
-stage() { # <root>
+stage() { # <root> <VPN helper, or empty>
   install -Dm0755 "$BIN" "$1/usr/bin/citadel-agent"
   install -Dm0755 "$work/citadel-agent-launch" "$1/usr/bin/citadel-agent-launch"
   install -Dm0644 "$ICON" "$1/usr/share/icons/hicolor/512x512/apps/citadel-agent.png"
   install -Dm0644 "$ROOT/docs/AGENT_README.md" "$1/usr/share/doc/citadel-agent/README.md"
-  if [ -n "$VPN_HELPER" ]; then
-    install -Dm0755 "$VPN_HELPER" "$1/usr/libexec/citadel-agent/citadel-vpn-helper"
+  if [ -n "$2" ]; then
+    install -Dm0755 "$2" "$1/usr/libexec/citadel-agent/citadel-vpn-helper"
     install -Dm0644 "$ROOT/packaging/linux/net.avarok.citadel-vpn-helper.policy" \
       "$1/usr/share/polkit-1/actions/net.avarok.citadel-vpn-helper.policy"
   fi
@@ -70,7 +70,7 @@ stage() { # <root>
 
 # --- .deb -------------------------------------------------------------------------------------
 deb="$work/deb"
-stage "$deb"
+stage "$deb" "$VPN_HELPER"
 desktop_entry /usr/bin/citadel-agent-launch > "$work/citadel-agent.desktop"
 install -Dm0644 "$work/citadel-agent.desktop" "$deb/usr/share/applications/citadel-agent.desktop"
 # Every user's login session starts it, as the Mac app's login item does for its user.
@@ -116,7 +116,7 @@ fi
 # software centre each say who asked. Anyone else is asked once (the helper's authorize-user).
 for who in "${SUDO_UID:-}" "${PKEXEC_UID:-}" "${PACKAGEKIT_CALLER_UID:-}"; do
   if [ "${who:-0}" -ge 1000 ]; then
-    PKEXEC_UID="$who" /usr/libexec/citadel-agent/citadel-vpn-helper authorize-user --callers /etc/citadel-vpn-helper/callers --uid "$who"
+    PKEXEC_UID="$who" /usr/libexec/citadel-agent/citadel-vpn-helper authorize-user --uid "$who"
   fi
 done
 if [ -d /run/systemd/system ]; then
@@ -138,18 +138,10 @@ echo "built: $DEB"
 
 # --- AppImage ---------------------------------------------------------------------------------
 appdir="$work/Citadel-Agent.AppDir"
-stage "$appdir"
+stage "$appdir" ""
 # AppRun is the wrapper, by symlink: it resolves its own path and finds the agent beside it.
 ln -s usr/bin/citadel-agent-launch "$appdir/AppRun"
-# An AppImage installs nothing by itself: the agent offers "Install VPN support", which runs
-# install-vpn-helper.sh from this payload through pkexec.
-if [ -n "$VPN_HELPER" ]; then
-  vpn="$appdir/usr/share/citadel-agent/vpn"
-  install -Dm0755 "$VPN_HELPER" "$vpn/citadel-vpn-helper"
-  install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-helper.service" "$vpn/citadel-vpn-helper.service"
-  install -Dm0644 "$ROOT/packaging/linux/net.avarok.citadel-vpn-helper.policy" "$vpn/net.avarok.citadel-vpn-helper.policy"
-  install -Dm0755 "$ROOT/packaging/linux/install-vpn-helper.sh" "$vpn/install-vpn-helper.sh"
-fi
+# No VPN helper: it answers only the agent the .deb installs. An AppImage's agent says so.
 desktop_entry citadel-agent-launch > "$appdir/citadel-agent.desktop"
 cp "$ICON" "$appdir/citadel-agent.png"
 ARCH="$AI_ARCH" "$APPIMAGETOOL" --no-appstream --runtime-file "$APPIMAGE_RUNTIME" \

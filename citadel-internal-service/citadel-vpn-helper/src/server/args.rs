@@ -16,8 +16,9 @@ pub enum Command {
     /// An administrator's way to turn the VPN off without the socket: whatever is connected to it
     /// has no say.
     Stop { journal_dir: PathBuf },
-    /// Linux, through pkexec: adds the user polkit authorised to the callers file.
-    AuthorizeUser { callers: PathBuf, uid: u32 },
+    /// Linux, through pkexec: adds the user polkit authorised to the callers file, the one path
+    /// not named here: whoever asks for the approval writes this command line.
+    AuthorizeUser { uid: u32 },
 }
 
 pub fn parse(args: &[String]) -> Result<Command, String> {
@@ -56,7 +57,6 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             journal_dir: path(take("--journal-dir")?)?,
         },
         "authorize-user" => Command::AuthorizeUser {
-            callers: path(take("--callers")?)?,
             uid: take("--uid")?.parse().map_err(|_| "--uid is a number")?,
         },
         other => return Err(format!("unknown command {other}")),
@@ -90,6 +90,10 @@ mod tests {
                 journal_dir: "/var/lib/h".into()
             })
         );
+        assert_eq!(
+            parse(&args("authorize-user --uid 1000")),
+            Ok(Command::AuthorizeUser { uid: 1000 })
+        );
         for bad in [
             "",
             "serve --socket /run/h.sock --journal-dir /var/lib/h --callers /etc/h/callers",
@@ -100,7 +104,8 @@ mod tests {
             "serve --socket h.sock --journal-dir /var/lib/h --callers /etc/c",
             "serve --socket /a --journal-dir /b --callers /c --extra /d",
             "serve --socket /a --socket /b --journal-dir /b --callers /c",
-            "authorize-user --callers /etc/c --uid me",
+            "authorize-user --uid me",
+            "authorize-user --callers /etc/c --uid 1000",
             "stop",
             "stop --journal-dir h",
             "run",

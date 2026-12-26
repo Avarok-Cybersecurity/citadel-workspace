@@ -1,13 +1,9 @@
-//! What root can learn of an agent that an ordinary user runs from a real mounted AppImage
-//! (06 §6.1). The helper must refuse it by name; the rest is printed, not judged: it decides how
-//! an AppImage can be supported. Run by the `vpn_helper_root` CI job, which brings the tools.
+//! An agent that an ordinary user runs from a real mounted AppImage (06 §6.1): the helper refuses
+//! it, and says so. Run by the `vpn_helper_root` CI job, which brings the tools.
 #![cfg(target_os = "linux")]
 
 mod common;
 
-use std::os::unix::fs::MetadataExt;
-
-use citadel_vpn_helper::core::calling::digest;
 use citadel_vpn_helper_client::{status, HelperStatus};
 
 use common::agent::*;
@@ -18,10 +14,12 @@ use common::*;
 #[ignore]
 fn child() {
     if std::env::var("CVH_ROLE").is_ok() {
-        println!("CVH {}", std::process::id());
-        let answered = matches!(status(&socket(), WAIT), HelperStatus::Ready { .. });
-        println!("CVH {}", if answered { "answered" } else { "refused" });
-        let _ = std::io::stdin().read_line(&mut String::new());
+        citadel_vpn_helper_client::agent_group::put_down().unwrap();
+        let said = match status(&socket(), WAIT) {
+            HelperStatus::Ready { .. } => "answered".to_owned(),
+            other => format!("{other:?}"),
+        };
+        println!("CVH {said}");
     }
 }
 
@@ -40,42 +38,35 @@ fn app_image() -> String {
 
 #[test]
 #[ignore]
-fn an_agent_on_an_appimages_mount_is_refused_by_name() {
+fn an_agent_in_an_appimage_is_refused_as_not_the_installed_one() {
     install();
     let image = app_image();
     setup();
-    // Its own digest is listed: only where it runs from is wrong.
-    let bytes = std::fs::File::open(PLAIN).unwrap();
-    let listed = digest(bytes, u64::MAX).unwrap().unwrap();
-    let hex: String = listed.iter().map(|b| format!("{b:02x}")).collect();
-    let helper = Helper::start(&format!("linux_user={USER}\nlinux_agent_sha3_256={hex}\n"));
-
-    let mut c = driven(&format!("cd /tmp; exec {}", words(USER, &image, "ask")));
-    let pid = c.line();
-    let answer = c.line();
-    let exe = format!("/proc/{pid}/exe");
-    println!("told: link {:?}", std::fs::read_link(&exe));
-    println!(
-        "told: mounted as {}",
-        sh(&format!(
-            "grep -i fuse /proc/{pid}/mountinfo || echo 'no FUSE mount'"
-        ))
+    let helper = Helper::start(&callers(USER));
+    // The AppImage carries this very program: only how it was installed is different.
+    assert_eq!(said(&words(USER, AGENT, "ask")), ["answered"]);
+    assert_eq!(
+        said(&format!("cd /tmp; {}", words(USER, &image, "ask"))),
+        ["NotTheAgent"]
     );
-    match std::fs::metadata(&exe) {
-        Ok(m) => println!("told: root sees device {} inode {}", m.dev(), m.ino()),
-        Err(e) => println!("told: root cannot see its identity: {e}"),
-    }
-    match std::fs::File::open(&exe).and_then(|f| digest(f, u64::MAX)) {
-        Ok(d) => println!(
-            "told: root reads it, the listed digest: {}",
-            d == Some(listed)
-        ),
-        Err(e) => println!("told: root cannot read it: {e}"),
-    }
     let log = helper.log();
-    println!("told: {log}");
-    c.say("");
-    assert_eq!(answer, "refused");
-    assert!(log.contains("AppImage's mount, which cannot be verified"));
+    assert!(
+        log.contains("it was not started as the installed agent"),
+        "{log}"
+    );
+    drop(helper);
+
+    // A file that lists the program by its digest admits nobody, the installed agent included.
+    let digest = sh(&format!(
+        "openssl dgst -sha3-256 -r {PLAIN} | cut -d' ' -f1"
+    ));
+    let listed = format!("{}linux_agent_sha3_256={digest}", callers(USER));
+    let helper = Helper::start(&listed);
+    assert_eq!(said(&words(USER, AGENT, "ask")), ["Missing"]);
+    assert_eq!(
+        said(&format!("cd /tmp; {}", words(USER, &image, "ask"))),
+        ["Missing"]
+    );
+    drop(helper);
     teardown();
 }

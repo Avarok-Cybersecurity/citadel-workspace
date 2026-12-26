@@ -21,7 +21,7 @@ export function vpnAnswerTo(message: Record<string, unknown>, requestId: string)
   return failed === undefined ? undefined : { ok: false, reason: failed.reason as VpnFailureReason };
 }
 
-function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Record<string, unknown>): Promise<VpnAnswer> {
+function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Record<string, unknown>, timeoutMs: number): Promise<VpnAnswer> {
   const send: RequestSender | null = conversationSender();
   if (!send) return Promise.reject(new Error(`${variant}: the websocket service is not ready`));
   const requestId: string = crypto.randomUUID();
@@ -29,7 +29,7 @@ function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Reco
     request: { [variant]: { request_id: requestId, ...body } },
     requestId,
     sendRequest: (request: unknown, id?: string): Promise<void> => send(request as Record<string, unknown>, id),
-    timeoutMs: TIMEOUT.LOCALDB_REQUEST_MS,
+    timeoutMs,
     operationName: variant,
     matcher: {
       matchSuccess: (m: Record<string, unknown>): VpnAnswer | undefined => vpnAnswerTo(m, requestId),
@@ -39,17 +39,17 @@ function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Reco
 }
 
 export function readVpn(cid: bigint): Promise<VpnAnswer> {
-  return ask('GetVpnSettings', { cid });
+  return ask('GetVpnSettings', { cid }, TIMEOUT.LOCALDB_REQUEST_MS);
 }
 
 /** Saves and applies `settings` at once; resolves with the view the agent then holds. */
 export function saveVpn(cid: bigint, settings: VpnSettings): Promise<VpnAnswer> {
-  return ask('SetVpnSettings', { cid, settings });
+  return ask('SetVpnSettings', { cid, settings }, TIMEOUT.LOCALDB_REQUEST_MS);
 }
 
 /** One action; resolves with the view the agent then holds. */
 export function actVpn(cid: bigint, action: VpnAction): Promise<VpnAnswer> {
-  return ask('VpnAct', { cid, action });
+  return ask('VpnAct', { cid, action }, action === 'PrepareHelper' ? TIMEOUT.ADMIN_PROMPT_MS : TIMEOUT.LOCALDB_REQUEST_MS);
 }
 
 /** The view a `VpnNotification` carries for session `cid` (CID-routed); null for anything else. */

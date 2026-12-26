@@ -45,10 +45,28 @@ async fn a_hold_left_by_an_ended_tunnel_reads_as_blocked() {
 }
 
 #[tokio::test]
+async fn a_linux_that_cannot_run_a_tunnel_is_named_and_nothing_is_stored() {
+    let store = MemoryKv::default();
+    let old = VpnFailureReason::LinuxTooOld {
+        major: 4,
+        minor: 18,
+    };
+    let there = || Context {
+        unfit: Some(old),
+        ..cx(&store, VpnSupport::Ready)
+    };
+    view(there(), act(VpnAction::AgreeWorkspace)).await;
+    assert_eq!(refusal(there(), set(on())).await, old);
+    assert!(!view(there(), get()).await.settings.enabled);
+    view(cx(&store, VpnSupport::Ready), set(on())).await;
+}
+
+#[tokio::test]
 async fn turning_vpn_on_without_a_device_is_refused_and_nothing_is_stored() {
     for (support, reason) in [
         (VpnSupport::NoDevice, VpnFailureReason::NoDevice),
         (VpnSupport::NeedsHelper, VpnFailureReason::NeedsHelper),
+        (VpnSupport::NeedsPackage, VpnFailureReason::NeedsPackage),
         (
             VpnSupport::HelperOutdated {
                 helper: 1,

@@ -28,7 +28,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
 ) -> InternalServiceResponse {
     use crate::kernel::conversations::kv::HostKv;
     use crate::kernel::vpn::respond::{respond, Context};
-    let (cid, _) = ids(&request);
+    let (cid, request_id) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
     use crate::kernel::vpn::drive;
     use crate::kernel::vpn::start::helper_socket;
@@ -40,14 +40,25 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
             (drive::server_key(conn), conn.vpn_list.clone())
         });
     let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
-    let reading = current_reading(
-        drive::ours_holds(&this.server_connection_map),
-        helper_socket(this),
-    )
-    .await;
+    let read = || {
+        current_reading(
+            drive::ours_holds(&this.server_connection_map),
+            helper_socket(this),
+        )
+    };
+    let mut reading = read().await;
+    if crate::kernel::vpn::helper_approval::is_for(&request, reading) {
+        use crate::kernel::vpn::helper_approval::{ask, outcome};
+        let asked = ask().await;
+        reading = read().await;
+        if let Err(reason) = outcome(asked, reading.support) {
+            return failure(cid, request_id, reason);
+        }
+    }
     let cx = Context {
         store: &store,
         support: reading.support,
+        unfit: reading.unfit,
         held: reading.held,
         server: server.as_deref(),
         workspace_servers: &workspace_servers,
@@ -113,13 +124,26 @@ async fn current_reading(
             HelperStatus::Missing
         }
     };
-    read(device, ours, || status)
+    crate::kernel::vpn::support::Reading {
+        unfit: crate::kernel::vpn::own_connections::unfit(),
+        ..read(device, ours, || status)
+    }
 }
 
 #[cfg(all(feature = "vpn", unix))]
 fn helper_status(socket: Option<std::path::PathBuf>) -> citadel_vpn_helper_client::HelperStatus {
     match socket {
-        Some(socket) => citadel_vpn_helper_client::status(&socket, HELPER_STATUS_DEADLINE),
+        Some(socket) => {
+            let status = citadel_vpn_helper_client::status(&socket, HELPER_STATUS_DEADLINE);
+            // With no helper to say so: this agent did not come from the package that brings one.
+            #[cfg(target_os = "linux")]
+            if status == citadel_vpn_helper_client::HelperStatus::Missing
+                && matches!(citadel_vpn_helper_client::agent_group::given(), Ok(false))
+            {
+                return citadel_vpn_helper_client::HelperStatus::NotTheAgent;
+            }
+            status
+        }
         None => citadel_vpn_helper_client::HelperStatus::Missing,
     }
 }

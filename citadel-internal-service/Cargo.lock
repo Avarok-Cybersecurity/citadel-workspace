@@ -1250,7 +1250,6 @@ dependencies = [
  "proptest",
  "security-framework",
  "serde",
- "sha3",
 ]
 
 [[package]]

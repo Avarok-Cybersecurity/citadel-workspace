@@ -7,7 +7,7 @@
  * Owed terms need no action: the terms gate is already up.
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
-import { BLOCKED_COPY, STUCK_COPY, STUCK_RESTART } from './copy';
+import { BLOCKED_COPY, failureSentence, STUCK_COPY, STUCK_RESTART } from './copy';
 import { noServerVpnSentence, type ServerVpn } from './server-vpn';
 
 export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update' | 'retry-helper' | 'ask-again';
@@ -40,13 +40,19 @@ export function whyBlocked({ support, offeredCount, serverVpn, hosted, workspace
   const noServerVpn: string | null = noServerVpnSentence(serverVpn, { hosted, managesNetwork });
   if (noServerVpn !== null) return blocked(noServerVpn);
   if (support === 'NoDevice') return blocked(BLOCKED_COPY.noDevice, 'get-app');
-  if (support === 'NeedsHelper') return blocked(BLOCKED_COPY.needsHelper, 'allow');
+  if (support === 'NeedsPackage') return blocked(BLOCKED_COPY.needsPackage, 'get-app');
+  if (support === 'NeedsHelper') {
+    // An "Allow…" that came to nothing says why beside the button, which stays.
+    const why: string | null = refusal === 'HelperNotAllowed' || refusal === 'Unavailable' ? failureSentence(refusal, workspace) : null;
+    return blocked(BLOCKED_COPY.needsHelper, 'allow', why);
+  }
   if (support === 'HelperInUse' || refusal === 'HelperInUse') return blocked(BLOCKED_COPY.helperInUse);
   if (typeof support === 'object') {
     return 'HelperRecoveryFailed' in support ? blocked(STUCK_COPY[support.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.helperOutdated, 'update');
   }
   if (refusal === 'TermsNotAccepted') return blocked(BLOCKED_COPY.terms);
   if (typeof refusal === 'object' && refusal !== null) {
+    if ('LinuxTooOld' in refusal) return blocked(failureSentence(refusal, workspace));
     return 'HelperRecoveryFailed' in refusal ? blocked(STUCK_COPY[refusal.HelperRecoveryFailed.at], 'retry-helper', STUCK_RESTART) : blocked(BLOCKED_COPY.onElsewhere);
   }
   if (offeredCount === 0) {

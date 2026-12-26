@@ -6,7 +6,8 @@
  * carries. Real: the panel, its hook and requests; stood in: the socket (fake-vpn-agent.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { VpnView } from 'citadel-internal-service-wasm-client';
 import { MemoryRouter } from 'react-router-dom';
 import { VpnPanel } from '../VpnPanel';
 import { KNOWN } from './fake-policy-api';
@@ -39,6 +40,32 @@ describe('Settings → VPN: actions through the agent', () => {
     expect(vpnSwitch()).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Allow…' }));
     await waitFor((): void => expect(acts(asked).at(-1)).toBe('PrepareHelper'));
+  });
+
+  it('a permission nobody gave is said beside Allow…, and a copy the package did not install offers the app instead', async () => {
+    const needsHelper: VpnView = offView({ support: 'NeedsHelper' });
+    fakeVpnAgent({ holds: needsHelper, refuseActs: 'HelperNotAllowed' });
+    panel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow…' }));
+    expect(await screen.findByText("An administrator of this computer didn't allow it. Nothing was changed.")).toBeInTheDocument();
+    expect(vpnSwitch()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Allow…' })).toBeEnabled();
+    cleanup();
+    fakeVpnAgent({ holds: offView({ support: 'NeedsPackage' }) });
+    panel();
+    expect(await screen.findByText('On Linux, VPN needs the installed Citadel package (.deb).')).toBeInTheDocument();
+    expect(vpnSwitch()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Allow…' })).toBeNull();
+    expect(screen.getByText('Get the app')).toBeInTheDocument();
+  });
+
+  it('a Linux too old for VPN is named when it is turned on', async () => {
+    fakeVpnAgent({ holds: offView(), refuseSets: { LinuxTooOld: { major: 4, minor: 18 } } });
+    panel();
+    await waitFor((): void => expect(vpnSwitch()).not.toBeDisabled());
+    fireEvent.click(vpnSwitch());
+    expect(await screen.findByText('VPN needs Linux 5.7 or newer. This computer runs Linux 4.18.')).toBeInTheDocument();
+    expect(vpnSwitch()).not.toBeChecked();
   });
 
   it("the kill switch says how long blocking outlasts Citadel, from the agent's figure", async () => {

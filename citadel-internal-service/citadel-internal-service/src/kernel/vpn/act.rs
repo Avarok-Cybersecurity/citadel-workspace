@@ -30,8 +30,9 @@ pub(crate) async fn apply(
         VpnAction::Pause { .. } | VpnAction::Resume | VpnAction::ContinueDespiteOverlap => {
             return Ok(current)
         }
-        // @human-review: preparing the helper (approval in System Settings, an install) is the
-        // menu-bar app's on macOS (10 §10.4); the agent has nothing to ask of it yet.
+        // It changes no consent. On Linux an administrator was asked before this answer
+        // (requests/vpn.rs, `helper_approval`).
+        // @human-review: on macOS the menu-bar app is to do it (10 §10.4); nothing asks it yet.
         VpnAction::PrepareHelper => return Ok(current),
     };
     consents::save(cx.store, &changed).await?;

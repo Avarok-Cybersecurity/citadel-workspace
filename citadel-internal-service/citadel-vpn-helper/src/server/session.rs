@@ -75,12 +75,17 @@ fn send(
     write_frame(sock, &encode(r), fd)
 }
 
-/// The next caller, if it is the installed agent. A caller that is not is closed without an answer.
+/// The next caller, if it is the installed agent. A caller that is not is told at most why
+/// and closed; nothing it sends is read.
 fn newcomer(listener: &UnixListener, callers: &Path) -> io::Result<Option<UnixStream>> {
     let (sock, _) = listener.accept()?;
     let ruling = peer::ruling(&sock, &peer::load(callers)?)?;
-    if let Some(why) = ruling.refused {
+    if let Some((why, told)) = ruling.refused {
         log::warn!("VPN helper: refused {}: {why}", ruling.who);
+        if let Some(told) = told {
+            sock.set_write_timeout(Some(ANSWER_WITHIN))?;
+            let _ = send(&sock, &Response::Refused(told), None);
+        }
         return Ok(None);
     }
     log::info!("VPN helper: admitted {}", ruling.who);

@@ -4,4 +4,4 @@ import type { VpnStuck } from "./VpnStuck";
 /**
  * Why `GetVpnSettings` or `SetVpnSettings` failed.
  */
-export type VpnFailureReason = "NotYourSession" | "Unavailable" | "NotBuilt" | "NoDevice" | "NeedsHelper" | "NotOffered" | "NoConsent" | "BadNetwork" | "TermsNotAccepted" | { "OnElsewhere": { cid: bigint, } } | "HelperInUse" | { "HelperRecoveryFailed": { at: VpnStuck, } };
+export type VpnFailureReason = "NotYourSession" | "Unavailable" | "NotBuilt" | "NoDevice" | "NeedsHelper" | "NotOffered" | "NoConsent" | "BadNetwork" | "TermsNotAccepted" | { "OnElsewhere": { cid: bigint, } } | "HelperInUse" | { "HelperRecoveryFailed": { at: VpnStuck, } } | "HelperNotAllowed" | { "LinuxTooOld": { major: number, minor: number, } } | "NeedsPackage";

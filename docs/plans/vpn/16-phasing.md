@@ -35,7 +35,7 @@ change before phase 1 is sized, not after.
 |---|---|---|
 | **A. SDK vocabulary and forwarding** | the tag and its delivery; the class, and its gate where VPN datagrams are sent; the drop check in both forwarders and its setting; `Hello` with the setting, bodies and re-send; the lane on client-server connections; the unlimited limit value; the datagram channel after a heal; the egress scope; the two stale relay lines | 14 |
 | **B. The pipelines** | the pure crate with its property tests; `read` and `exec`; `get_from_os` on tun-rs with both profiles and Linux offload; conformance | 12 |
-| **C. The client's OS** | the helper core, journal, validation and fuzzing; macOS daemon, `pf`, DNS, route watch; Linux service, `nftables`, resolver, polkit; packaging for the app bundle, the `.deb` and the AppImage | 14 |
+| **C. The client's OS** | the helper core, journal, validation and fuzzing; macOS daemon, `pf`, DNS, route watch; Linux service, `nftables`, resolver, polkit; packaging for the app bundle and the `.deb` (the AppImage is open: [06](06-client-os.md), section 6.7) | 14 |
 | **D. The exit and the workspace** | the rule renderer and exit `Plan`; the kernel's policy, list and signature; the permission; the unattended start-up file; the agent's messages, settings and own-server address cache | 12 |
 | **E. UI** | Settings → VPN with every state; the path card; the Volunteer row and limits; the admin card; consent dialogs; terms 5; the what's-new slide | 8 |
 | **F. Proof** | namespaces, leaks, chaos, negative controls; the flag's CI legs and scans; the macOS runner job; the run on our relay hosts with benchmarks; the security review and its fixes | 13 |

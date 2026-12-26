@@ -2,7 +2,7 @@
 //! blocks the internet now: decided from where the device would come from and what the
 //! privileged helper answered. Pure; the probe is the caller's.
 
-use citadel_internal_service_types::vpn::VpnStuck;
+use citadel_internal_service_types::vpn::{VpnFailureReason, VpnStuck};
 use citadel_internal_service_types::VpnSupport;
 use citadel_vpn_helper_client::{HelperStatus, Stuck};
 
@@ -20,6 +20,10 @@ pub(crate) struct Reading {
     pub(crate) support: VpnSupport,
     /// A hold left by a tunnel that ended keeps the internet blocked (`VpnState::Blocked`).
     pub(crate) held: bool,
+    /// An administrator's approval is all that is missing.
+    pub(crate) approval_helps: bool,
+    /// Why this system cannot run a tunnel, whatever the helper says.
+    pub(crate) unfit: Option<VpnFailureReason>,
 }
 
 /// `helper` is asked only when the device would come from it. `ours_holds`: this agent's own
@@ -32,11 +36,18 @@ pub(crate) fn read(
     let unheld = |support| Reading {
         support,
         held: false,
+        approval_helps: false,
+        unfit: None,
     };
     match device {
         DeviceSource::None => unheld(VpnSupport::NoDevice),
         DeviceSource::Helper => match helper() {
             HelperStatus::Missing => unheld(VpnSupport::NeedsHelper),
+            HelperStatus::NotAuthorised => Reading {
+                approval_helps: true,
+                ..unheld(VpnSupport::NeedsHelper)
+            },
+            HelperStatus::NotTheAgent => unheld(VpnSupport::NeedsPackage),
             HelperStatus::NeedsUpdate { helper, agent } => {
                 unheld(VpnSupport::HelperOutdated { helper, agent })
             }
@@ -46,8 +57,8 @@ pub(crate) fn read(
                 unheld(VpnSupport::HelperRecoveryFailed { at: stuck(at) })
             }
             HelperStatus::Ready { hold_left_secs } => Reading {
-                support: VpnSupport::Ready,
                 held: hold_left_secs.is_some(),
+                ..unheld(VpnSupport::Ready)
             },
         },
     }

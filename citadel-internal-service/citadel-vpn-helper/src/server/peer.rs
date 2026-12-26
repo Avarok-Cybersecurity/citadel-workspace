@@ -1,11 +1,13 @@
 //! The caller check (06 §6.1, 11 §11.3), made before a byte is read: on Linux as
 //! peer_linux.rs reads it, on macOS its code signature read from the connection's audit token. A caller that
-//! fails is closed without an answer.
+//! fails is told at most why, and closed.
 
 use std::io;
 #[cfg(not(target_os = "linux"))]
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+
+use citadel_vpn_helper_client::wire::Refusal;
 
 use crate::core::callers::{self, Callers};
 use crate::os::tool::trusted;
@@ -38,8 +40,8 @@ pub fn load(path: &Path) -> io::Result<Callers> {
 pub struct Ruling {
     /// Escaped: a program chooses its own name.
     pub who: String,
-    /// Why it is refused, or nothing.
-    pub refused: Option<String>,
+    /// Why it is refused, for the log, and what it is told, if anything.
+    pub refused: Option<(String, Option<Refusal>)>,
 }
 
 #[cfg(target_os = "linux")]
@@ -53,7 +55,8 @@ pub const BUILT_REQUIREMENT: Option<&str> = option_env!("CITADEL_VPN_CALLER_REQU
 pub fn ruling(sock: &UnixStream, callers: &Callers) -> io::Result<Ruling> {
     use nix::sys::socket::{getsockopt, sockopt::LocalPeerPid};
     let pid = getsockopt(sock, LocalPeerPid).map_err(io::Error::from)?;
-    let refused = (!signed(sock, callers)?).then(|| "it is not signed as the agent".to_owned());
+    let refused =
+        (!signed(sock, callers)?).then(|| ("it is not signed as the agent".to_owned(), None));
     Ok(Ruling {
         who: format!("process {pid}"),
         refused,
@@ -91,6 +94,6 @@ fn signed(sock: &UnixStream, callers: &Callers) -> io::Result<bool> {
 pub fn ruling(_sock: &UnixStream, _callers: &Callers) -> io::Result<Ruling> {
     Ok(Ruling {
         who: "a caller".into(),
-        refused: Some("this system has no caller check".into()),
+        refused: Some(("this system has no caller check".into(), None)),
     })
 }

@@ -7,14 +7,21 @@ pub mod wire;
 
 #[cfg(target_os = "linux")]
 pub mod agent_group;
+/// The prompt is Linux's; what its answers mean is tested on every Unix.
+#[cfg(any(target_os = "linux", all(unix, test)))]
+pub mod approval;
 #[cfg(unix)]
 mod client;
 #[cfg(unix)]
 pub mod fdpass;
-/// Their pure half is read by the tests of every platform.
-#[cfg(any(target_os = "linux", test))]
-#[cfg_attr(not(target_os = "linux"), path = "own_sockets/links.rs")]
+#[cfg(target_os = "linux")]
 pub mod own_sockets;
+/// Their pure half is read by the tests of every platform.
+#[cfg(all(test, not(target_os = "linux")))]
+mod own_sockets {
+    mod kernel;
+    mod links;
+}
 
 pub use status::{judge, HelperStatus};
 pub use wire::{Apply, Notice, Refusal, Request, Response, Stuck, HELPER_PROTOCOL};
@@ -34,6 +41,10 @@ pub fn socket_path() -> Option<&'static std::path::Path> {
     };
     Some(std::path::Path::new(path))
 }
+
+/// The people and programs the helper answers on Linux. The package writes it and only
+/// `authorize-user` adds to it: it takes no other path, so an approval reaches no other file.
+pub const LINUX_CALLERS: &str = "/etc/citadel-vpn-helper/callers";
 
 #[cfg(test)]
 mod wire_tests;

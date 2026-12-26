@@ -71,6 +71,8 @@ fn status_of(e: HelperError) -> HelperStatus {
         HelperError::NeedsUpdate { helper, agent } => HelperStatus::NeedsUpdate { helper, agent },
         HelperError::RecoveryFailed { at } => HelperStatus::RecoveryFailed { at },
         HelperError::Refused(Refusal::Busy) => HelperStatus::Busy,
+        HelperError::Refused(Refusal::NotTheAgent) => HelperStatus::NotTheAgent,
+        HelperError::Refused(Refusal::NotAuthorised) => HelperStatus::NotAuthorised,
         _ => HelperStatus::Missing,
     }
 }
@@ -86,21 +88,32 @@ fn connect(socket: &Path) -> io::Result<UnixStream> {
 impl HelperClient {
     /// Connects and greets. `deadline` bounds every later wait on this connection too.
     pub fn connect(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
-        let mut client = Self::open(socket, deadline)?;
-        client.send(&Request::Hello {
+        Self::open(socket, deadline)?.greet()
+    }
+
+    fn greet(mut self) -> Result<Self, HelperError> {
+        let sent = self.send(&Request::Hello {
             protocol: HELPER_PROTOCOL,
-        })?;
-        let (reply, _) = client.answer()?;
+        });
+        // A helper that refuses this caller may have said so and closed already: what it said
+        // comes before the failure to send.
+        let (reply, _) = match (self.answer(), sent) {
+            (Err(HelperError::Unreachable(_)), Err(unsent)) => return Err(unsent),
+            (answer, _) => answer?,
+        };
         match judge(&reply) {
             HelperStatus::Ready { hold_left_secs } => {
-                client.hold_left = hold_left_secs.map(|s| Duration::from_secs(u64::from(s)));
-                Ok(client)
+                self.hold_left = hold_left_secs.map(|s| Duration::from_secs(u64::from(s)));
+                Ok(self)
             }
             HelperStatus::NeedsUpdate { helper, agent } => {
                 Err(HelperError::NeedsUpdate { helper, agent })
             }
             HelperStatus::RecoveryFailed { at } => Err(HelperError::RecoveryFailed { at }),
-            HelperStatus::Busy | HelperStatus::Missing => Err(unexpected(reply)),
+            HelperStatus::Busy
+            | HelperStatus::NotTheAgent
+            | HelperStatus::NotAuthorised
+            | HelperStatus::Missing => Err(unexpected(reply)),
         }
     }
 

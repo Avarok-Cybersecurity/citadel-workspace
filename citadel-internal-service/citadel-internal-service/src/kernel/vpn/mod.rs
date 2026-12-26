@@ -8,6 +8,7 @@ pub(crate) mod advertised_watch;
 mod carriers;
 pub(crate) mod consents;
 pub(crate) mod drive;
+pub(crate) mod helper_approval;
 #[cfg(unix)]
 pub(crate) mod own_connections;
 pub(crate) mod respond;

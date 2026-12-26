@@ -9,8 +9,9 @@ mod linux {
     use std::os::fd::BorrowedFd;
     use std::sync::OnceLock;
 
+    use citadel_internal_service_types::vpn::VpnFailureReason;
     use citadel_io::egress::Egress;
-    use citadel_vpn_helper_client::own_sockets::OwnSockets;
+    use citadel_vpn_helper_client::own_sockets::{kernel::cannot_bind, OwnSockets};
 
     static OWN: OnceLock<OwnSockets> = OnceLock::new();
 
@@ -35,8 +36,25 @@ mod linux {
         citadel_io::egress::install(Box::new(Installed(OWN.get_or_init(OwnSockets::default))))
     }
 
+    /// Why no tunnel can run here: its own carrier would be routed into it.
+    pub(crate) fn unfit() -> Option<VpnFailureReason> {
+        match cannot_bind() {
+            Ok(old) => old.map(|v| VpnFailureReason::LinuxTooOld {
+                major: v.major,
+                minor: v.minor,
+            }),
+            Err(why) => {
+                log::warn!(target: "citadel", "[VPN] whether the agent can bind a socket to a link: {why}");
+                Some(VpnFailureReason::Unavailable)
+            }
+        }
+    }
+
     /// Before the tunnel takes the machine's traffic.
     pub(crate) fn keep_outside() -> Result<(), String> {
+        if let Some(why) = unfit() {
+            return Err(format!("this system cannot run a tunnel: {why:?}"));
+        }
         let own = OWN
             .get()
             .ok_or("this agent did not set its own connections apart when it started")?;
@@ -60,7 +78,12 @@ mod linux {
 #[cfg(target_os = "linux")]
 pub use linux::install;
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{keep_outside, let_go};
+pub(crate) use linux::{keep_outside, let_go, unfit};
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn unfit() -> Option<citadel_internal_service_types::vpn::VpnFailureReason> {
+    None
+}
 
 /// macOS: its firewall lets out the server's addresses (`carriers`).
 #[cfg(not(target_os = "linux"))]

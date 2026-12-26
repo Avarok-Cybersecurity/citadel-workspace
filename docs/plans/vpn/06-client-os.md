@@ -28,7 +28,7 @@ below, and the bypass list must be inside its bounds ([22](22-bypass-list.md), s
 | OS | Channel | Peer check |
 |---|---|---|
 | macOS | Unix socket | the caller's code signature: our team, the agent's identifier, read from the connection's audit token |
-| Linux | Unix socket, started on demand by systemd | the caller's user id, against the users an administrator authorised through polkit |
+| Linux | Unix socket, started on demand by systemd | three things, all required: the caller had the reserved group that only the `.deb`'s agent is given, its program is that installed file, and its user is one an administrator authorised through polkit |
 | Windows | named pipe | the caller's user, and that its image is the installed, signed agent |
 
 **Versions.** The helper ships inside the agent's package and is replaced with it. The two greet
@@ -49,7 +49,7 @@ holds, and the new agent may speak a later version.
 | Routes | routing socket | rtnetlink | IP Helper |
 | DNS | a resolver entry in the system configuration store | systemd-resolved over D-Bus, else resolvconf, else the resolver file with a journalled copy | the adapter's DNS plus a name-resolution policy rule for all names |
 | Firewall | a `pf` anchor | an `nftables` table | Windows Filtering Platform filters in a dynamic session |
-| First-run approval | one system prompt: allow the background item, with Touch ID or password | one polkit password prompt per user; AppImage first asks to install the service | none at first use: the MSI installed it elevated |
+| First-run approval | one system prompt: allow the background item, with Touch ID or password | `.deb`: one polkit password prompt per user, none for the person who installed it. AppImage: no VPN yet (section 6.7) | none at first use: the MSI installed it elevated |
 | Signing, notarisation | Developer ID and notarisation as today; **no new entitlement** | none | needs code signing turned on; Wintun's DLL and driver are signed by their vendor |
 
 - **Why a launch daemon and not a NetworkExtension on macOS.** It uses tun-rs as asked, shares the
@@ -94,8 +94,8 @@ Otherwise the tunnel's carrier is routed into the tunnel and everything stops.
   its own server to reconnect. It keeps the last addresses of its servers and relays, and
   refreshes them through its bound sockets using the resolvers the physical network gave.
 - Consequence, stated in the UI's help: Citadel's own traffic does not go through the VPN. It is
-  already sealed end to end. A person you call directly still sees your address; choosing relayed
-  calls is the existing way to avoid that.
+  already sealed end to end. The people you connect to directly, for chat, files or calls, still
+  see your real address, and no setting changes that today.
 
 ## 6.5 No leaks while on; a kill switch when it drops
 
@@ -217,3 +217,21 @@ A phone gets a real tunnel only from a native app: `NEPacketTunnelProvider` on i
 on Android. tun-rs adopts the descriptor either gives. That waits for native shells, and for the
 platform trait the owner asked to be designed before any mobile code. `get_from_os()` with
 `Adopt(fd)` is already the shape they need.
+
+## 6.7 Open: VPN from an AppImage
+
+On Linux the helper answers only the agent the `.deb` installed. An AppImage's agent is refused
+as "not the installed agent", and the page says that VPN needs the package.
+
+An AppImage runs from a mount its user controls, as an ordinary program of that user, so neither
+its path nor a digest of its file is enough to tell it from the user's other programs. A check
+that holds needs an agent that root installed:
+
+- a copy of the agent, owned by root and set-group-id to the reserved group, put outside the
+  AppImage by one install step that an administrator approves;
+- the AppImage starts that copy rather than its own, so the caller check is the one the `.deb`
+  has, unchanged;
+- a new version of that copy is installed only by an administrator again, or by a root service
+  that checks our release signature first.
+
+Not estimated and not scheduled.

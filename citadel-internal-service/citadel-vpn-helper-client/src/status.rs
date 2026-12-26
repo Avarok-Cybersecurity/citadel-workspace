@@ -1,7 +1,7 @@
 //! What the agent's greeting says about VPN support (06 §6.1, "Versions"): the helper is
 //! missing, speaks another version, cannot finish putting the machine back, or is ready. The agent's VpnSupport field is this, mapped.
 
-use crate::wire::{Response, Stuck, HELPER_PROTOCOL};
+use crate::wire::{Refusal, Response, Stuck, HELPER_PROTOCOL};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum HelperStatus {
@@ -15,6 +15,10 @@ pub enum HelperStatus {
     /// The helper runs but could not finish putting the machine back; it keeps trying, and
     /// applies nothing new meanwhile.
     RecoveryFailed { at: Stuck },
+    /// It runs and answers no one but the agent the Linux package installed, which this is not.
+    NotTheAgent,
+    /// It runs, and an administrator has not allowed this person.
+    NotAuthorised,
     /// Ready, and whether a hold is in force with the seconds it has left.
     Ready { hold_left_secs: Option<u32> },
 }
@@ -36,6 +40,8 @@ pub fn judge(reply: &Response) -> HelperStatus {
             }
         }
         Response::RecoveryFailed { at } => HelperStatus::RecoveryFailed { at: *at },
+        Response::Refused(Refusal::NotTheAgent) => HelperStatus::NotTheAgent,
+        Response::Refused(Refusal::NotAuthorised) => HelperStatus::NotAuthorised,
         _ => HelperStatus::Missing,
     }
 }
@@ -43,7 +49,6 @@ pub fn judge(reply: &Response) -> HelperStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::{Refusal, Stuck};
 
     #[test]
     fn only_our_own_version_is_ready() {

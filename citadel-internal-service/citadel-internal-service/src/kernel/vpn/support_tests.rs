@@ -19,6 +19,7 @@ fn a_page_has_no_device_and_never_asks_the_helper() {
 fn the_helpers_answer_decides_a_native_agents_support() {
     let cases = [
         (HelperStatus::Missing, VpnSupport::NeedsHelper),
+        (HelperStatus::NotTheAgent, VpnSupport::NeedsPackage),
         (
             HelperStatus::NeedsUpdate {
                 helper: 1,
@@ -41,7 +42,9 @@ fn the_helpers_answer_decides_a_native_agents_support() {
             helper(status),
             Reading {
                 support: expected,
-                held: false
+                held: false,
+                approval_helps: false,
+                unfit: None,
             }
         );
     }
@@ -80,4 +83,11 @@ fn a_busy_helper_is_ready_only_for_the_tunnel_holding_it() {
         VpnSupport::Ready
     );
     assert_eq!(helper(HelperStatus::Busy).support, VpnSupport::HelperInUse);
+}
+
+#[test]
+fn approval_helps_only_a_person_the_helper_turned_away() {
+    let turned_away = helper(HelperStatus::NotAuthorised);
+    assert_eq!(turned_away.support, VpnSupport::NeedsHelper);
+    assert!(turned_away.approval_helps);
 }
