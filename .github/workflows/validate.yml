@@ -554,7 +554,7 @@ jobs:
       - uses: ./.github/actions/rust-toolchain
       - name: The lookup and every listener, against this system
         working-directory: citadel-internal-service
-        run: cargo test --locked -p citadel-internal-service-connector --features webtransport --lib -- owner
+        run: cargo test --locked -p citadel-internal-service-connector --features webtransport --lib -- owner --show-output
       - name: Build the agent
         run: cargo build --locked -p citadel-workspace-internal-service --bin citadel-workspace-internal-service
       - uses: actions/setup-node@v4

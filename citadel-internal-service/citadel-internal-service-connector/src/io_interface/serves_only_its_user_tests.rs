@@ -15,6 +15,9 @@ use super::IOInterface;
 use citadel_io::tokio;
 use citadel_io::tokio::sync::watch;
 
+/// Where this system can be asked whose a connection is; elsewhere `same_user` checks nobody.
+const CHECKED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
+
 fn same_user() -> OwnerCheck {
     OwnerCheck::same_user_in_tests().unwrap()
 }
@@ -41,7 +44,8 @@ fn webtransport(check: OwnerCheck) -> WebTransportInterface {
 
 #[tokio::test]
 async fn a_websocket_says_what_its_check_does() {
-    assert!(websocket(same_user()).await.serves_only_its_user());
+    let of_this_user = websocket(same_user()).await;
+    assert_eq!(of_this_user.serves_only_its_user(), CHECKED);
     assert!(!websocket(OwnerCheck::any_user())
         .await
         .serves_only_its_user());
@@ -49,7 +53,8 @@ async fn a_websocket_says_what_its_check_does() {
 
 #[tokio::test]
 async fn webtransport_says_what_its_check_does() {
-    assert!(webtransport(same_user()).serves_only_its_user());
+    let of_this_user = webtransport(same_user());
+    assert_eq!(of_this_user.serves_only_its_user(), CHECKED);
     assert!(!webtransport(OwnerCheck::any_user()).serves_only_its_user());
 }
 
@@ -71,7 +76,7 @@ async fn both_together_say_yes_only_where_each_does() {
             None => None,
         };
         let both = BrowserInterface::new(ws, wt.map(webtransport)).unwrap();
-        assert_eq!(both.serves_only_its_user(), only, "case {n}");
+        assert_eq!(both.serves_only_its_user(), only && CHECKED, "case {n}");
     }
 }
 

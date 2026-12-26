@@ -80,23 +80,20 @@ async fn a_reader_that_has_stopped_refuses() {
 }
 
 /// While one program opens connections as fast as it can, the person's page waits for the read
-/// in progress and its own, not for one read each of the flood.
+/// in progress and its own, not for one read each of the flood. Counted in reads: how long a read
+/// takes is the machine's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_flood_does_not_keep_the_persons_page_out() {
     const PAGE: u16 = 1;
-    const A_READ: Duration = Duration::from_millis(5);
-    struct Slow(std_mpsc::Sender<usize>);
-    impl ConnectionOwners for Slow {
-        fn owners(&mut self, asked: &[Connection]) -> Vec<Lookup> {
-            std::thread::sleep(A_READ);
-            let _ = self.0.send(asked.len());
-            let owner = |c: &Connection| if c.client.port == PAGE { ME } else { 7 };
-            asked.iter().map(|c| Ok(vec![owner(c)])).collect()
-        }
-    }
-    let (reads, batches) = std_mpsc::channel();
-    let check = OwnerCheck::asking(Slow(reads), ME).unwrap();
-    let flood: Vec<_> = (0..64)
+    const FLOOD: u16 = 64;
+    /// The two above, and a few that may begin while this thread is held up on a busy machine.
+    const READS: usize = 8;
+    const STUCK: Duration = Duration::from_secs(60);
+    let (check, reads) = scripted(|c| {
+        std::thread::sleep(Duration::from_micros(500));
+        Ok(vec![if c.client.port == PAGE { ME } else { 7 }])
+    });
+    let flood: Vec<_> = (0..FLOOD)
         .map(|n| {
             let check = check.clone();
             tokio::spawn(async move {
@@ -106,13 +103,24 @@ async fn a_flood_does_not_keep_the_persons_page_out() {
             })
         })
         .collect();
-    tokio::time::sleep(A_READ * 4).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let (mut most, mut longest) = (0, 0);
     for _ in 0..20 {
-        let admitted = tokio::time::timeout(A_READ * 20, check.admit(from_port(PAGE))).await;
-        assert_eq!(admitted, Ok(Ok(())), "the page waited behind the flood");
+        most = reads
+            .try_iter()
+            .map(|read| read.len())
+            .fold(most, usize::max);
+        let admitted = tokio::time::timeout(STUCK, check.admit(from_port(PAGE))).await;
+        assert_eq!(admitted, Ok(Ok(())));
+        let waited = reads.try_iter().position(|read| read.contains(&PAGE));
+        assert!(
+            waited.is_some_and(|before| before < READS),
+            "the page waited behind the flood: {waited:?} reads"
+        );
+        longest = longest.max(waited.unwrap_or(READS));
     }
+    println!("the page waited {longest} reads at most, of the {READS} allowed");
     flood.iter().for_each(|f| f.abort());
-    let most = batches.try_iter().max().unwrap();
     assert!(
         (2..=MOST_AT_ONCE).contains(&most),
         "one read answered {most}"

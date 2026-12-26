@@ -81,7 +81,14 @@ async fn an_address_nobody_connected_from_is_refused() {
         client: Endpoint::new(V4, 1),
         ..asked
     };
-    assert_eq!(check().admit(elsewhere).await, Err(Refusal::NotFound));
+    let expected = if cfg!(target_os = "linux") {
+        // The agent's end does not exist here either, which Linux reads as having no such query.
+        let why = "the kernel's tcp_diag module is missing";
+        Refusal::LookupFailed(LookupError::Unavailable(why.into()))
+    } else {
+        Refusal::NotFound
+    };
+    assert_eq!(check().admit(elsewhere).await, Err(expected));
 }
 
 #[tokio::test]

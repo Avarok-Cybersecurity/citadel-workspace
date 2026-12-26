@@ -71,7 +71,7 @@ impl OwnerCheck {
 
     /// `same_user`, counting this process: these tests' clients run in it. On macOS only is it
     /// skipped otherwise.
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     pub(crate) fn same_user_in_tests() -> std::io::Result<Self> {
         Self::of_user_in_tests(effective_user())
     }
@@ -178,6 +178,14 @@ fn answer_all(mut owners: impl ConnectionOwners, mut questions: mpsc::Receiver<Q
         }
         // As long again at rest, so no flood gets more than half this thread's time.
         std::thread::sleep(took);
+    }
+}
+
+#[cfg(all(test, not(any(target_os = "linux", target_os = "macos"))))]
+impl OwnerCheck {
+    /// There is no lookup to run here, so it is what the agent itself holds.
+    pub(crate) fn same_user_in_tests() -> std::io::Result<Self> {
+        Self::same_user()
     }
 }
 
