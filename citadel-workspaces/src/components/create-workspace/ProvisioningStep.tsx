@@ -11,7 +11,7 @@ export interface ProvisioningStepProps {
   readonly api: ControlPlane;
   readonly slug: string;
   readonly sessionId: string;
-  readonly onActive: (workspaceHost: string, claimCode: string | undefined) => void;
+  readonly onActive: (workspaceHost: string, claimCode: string | undefined, reissueUntil: number | undefined) => void;
   readonly onStartOver: () => void;
 }
 
@@ -41,7 +41,7 @@ export function ProvisioningStep({ api, slug, sessionId, onActive, onStartOver }
       fetchStatus: (signal: AbortSignal): Promise<TenantStatus> => api.tenantStatus(slug, sessionId, signal),
     }).then((outcome: PollOutcome) => {
       if (outcome.kind === 'aborted') return;
-      if (outcome.kind === 'active') onActive(outcome.workspaceHost ?? host, outcome.claimCode);
+      if (outcome.kind === 'active') onActive(outcome.workspaceHost ?? host, outcome.claimCode, outcome.reissueUntil);
       else setWaiting(outcome);
     });
     return (): void => controller.abort();

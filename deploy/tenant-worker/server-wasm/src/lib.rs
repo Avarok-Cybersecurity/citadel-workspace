@@ -9,6 +9,7 @@ mod admin;
 mod auth_versions;
 mod billing;
 mod chat_files;
+mod claim_code;
 mod host_promise;
 mod ice;
 mod identity;

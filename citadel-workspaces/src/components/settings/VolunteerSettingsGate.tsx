@@ -5,7 +5,7 @@
  * read that failed says so where the rows would be, and can read again. Nothing is drawn until
  * the agent has answered.
  */
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { VolunteerSettings } from 'citadel-internal-service-wasm-client';
 import { useToast } from '@/hooks/use-toast';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
@@ -41,6 +41,8 @@ export function useToastedVolunteerSettings(resolveCid: () => Promise<bigint | n
 
 export function VolunteerSettingsGate({ resolveCid, children }: Props): JSX.Element | null {
   const state: VolunteerState = useToastedVolunteerSettings(resolveCid);
+  const { follow } = state;
+  useEffect((): (() => void) => follow(), [follow]);
   if (state.error !== null) {
     return <RecoveryNotice recovery={recovery('panel.unreadable', { retry: async (): Promise<void> => { state.reread(); } })} message={state.error} />;
   }

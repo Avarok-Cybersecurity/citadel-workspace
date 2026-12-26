@@ -32,6 +32,7 @@ async function removeAsksFirstAndCancelsOnEscape({ page, url, viewport }) {
   assert.match(await dialog.innerText(), /This deletes the account johndoe from stealth\.work\.avarok\.net and from this device\. It can't be undone\./);
   assert.match(await dialog.innerText(), /johndoe administers stealth\.work\.avarok\.net\. If it is the workspace's only owner or admin/);
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Cancel', 'the focus does not start on Cancel');
+  assert.equal(await page.getByTestId('remove-account-files-note').count(), 0, 'a signed-in account is told about files on this device');
   const confirm = page.getByRole('button', { name: 'Remove account' });
   assert.ok(isRed(await confirm.evaluate((b) => getComputedStyle(b).backgroundColor)), 'the confirming button is not red');
   const box = await dialog.boundingBox();
@@ -101,6 +102,8 @@ async function theToastSaysTheServerWasNotReached({ page, url }) {
 async function anAccountOnlyTheAgentKnowsIsRemovable({ page, url }) {
   const dialog = await ask(page, url, 'deregistered', 'nologik');
   assert.equal(await page.getByTestId('remove-account-admin-warning').count(), 0, 'an account not seen administering is warned');
+  assert.ok(await page.getByTestId('remove-account-files-note').isVisible(), 'a signed-out account is not told about its files');
+  await axeIsClean(page, 'the confirmation for a signed-out account');
   await page.getByRole('button', { name: 'Remove account' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.evaluate(() => window.__letTheAgentAnswer());

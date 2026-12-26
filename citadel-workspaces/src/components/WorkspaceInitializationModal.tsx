@@ -3,21 +3,29 @@ import { STEP_DIALOG_BODY, STEP_DIALOG_CARD, STEP_DIALOG_FORM, STEP_DIALOG_OVERL
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import React, { useState } from "react";
 import { WorkspaceInitializationDetails } from './WorkspaceInitializationDetails';
+import { hostedWorkspaceSlug } from '@/lib/onboarding/billing-portal';
 import { WorkspaceInitializationGuidance } from './WorkspaceInitializationGuidance';
 import { WorkspaceMasterPasswordField } from './WorkspaceMasterPasswordField';
+import { ClaimCodeForDialog } from './ClaimCodeForDialog';
 import { Button } from "@/components/ui/button";
+import { FOOTER_LAYOUT } from "@/components/ui/footer-layout";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shield, AlertCircle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import WorkspaceService from "@/lib/workspace-service";
 import type { WorkspaceProtocolPayload, WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
 import { getUserFriendlyErrorMessage, getErrorTitle } from "@/lib/error-messages";
+import { isWrongMasterPassword, WRONG_CLAIM_CODE } from "@/lib/workspace-master-password-error";
+import { describeError } from "@/lib/describe-error";
 import { workspaceEvents } from "@/lib/workspace-events";
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
 import type { WorkspaceInitializationModalProps } from './workspace-init-types';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { forgetIssuedClaim } from '@/lib/onboarding/claim-handoff';
+import { forgetGrant } from '@/lib/onboarding/claim-reissue';
+import { browserSealedSecrets } from '@/lib/sealed-secret';
 import { useClaimCodePrefill } from '@/lib/onboarding/use-claim-code-prefill';
 
 export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModalProps> = ({
@@ -41,9 +49,11 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
         setError(null);
     };
 
+    const hosted: boolean = hostedWorkspaceSlug(serverAddress) !== undefined;
+
     const validateForm = (): boolean => {
         if (!masterPassword) {
-            setError("Enter the workspace master password, or choose Not now.");
+            setError(`Enter the ${hosted ? 'claim code' : 'workspace master password'}, or choose Not now.`);
             return false;
         }
         return true;
@@ -127,15 +137,20 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
 
             setMasterPassword("");
             forgetIssuedClaim();
+            if (serverAddress !== undefined) {
+                await forgetGrant(browserSealedSecrets, serverAddress)
+                    .catch((e: unknown) => debugLog('WorkspaceInitializationModal', 'The re-issue grant could not be deleted:', e));
+            }
             onSuccess();
         } catch (err: unknown) {
             debugLog('WorkspaceInitializationModal', 'Failed to initialize workspace:', err);
-            const userFriendlyMessage: string = getUserFriendlyErrorMessage(err);
-            setError(userFriendlyMessage);
+            const told: { readonly title: string; readonly description: string } = hosted && isWrongMasterPassword(describeError(err))
+                ? WRONG_CLAIM_CODE
+                : { title: getErrorTitle(err), description: getUserFriendlyErrorMessage(err) };
+            setError(told.description);
 
             toast({
-                title: getErrorTitle(err),
-                description: userFriendlyMessage,
+                ...told,
                 variant: "destructive",
             });
         } finally {
@@ -173,7 +188,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                             it, and says what happens to somebody who does not
                             have it. WorkspaceInitializationGuidance carries the
                             reasoning: for this dialog the copy IS the fix. */}
-                        <WorkspaceInitializationGuidance />
+                        <WorkspaceInitializationGuidance hosted={hosted} />
                         <WorkspaceInitializationDetails
                             workspaceName={workspaceName}
                             workspaceId={workspaceId}
@@ -182,7 +197,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                             fullName={fullName}
                         />
 
-                        <WorkspaceMasterPasswordField value={masterPassword} onChange={handleInputChange} disabled={isSubmitting} prefilled={prefilled} />
+                        <WorkspaceMasterPasswordField value={masterPassword} onChange={handleInputChange} disabled={isSubmitting} prefilled={prefilled} hosted={hosted} />
 
                         {error && (
                             <div data-testid="init-modal-error" role="alert" className="text-destructive-emphasis text-sm p-2 bg-destructive/10 rounded border border-destructive/20 flex items-center gap-2">
@@ -190,9 +205,16 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                                 {error}
                             </div>
                         )}
+
+                        {!prefilled && (
+                            <ClaimCodeForDialog
+                                serverAddress={serverAddress}
+                                onIssued={(code: string) => { setMasterPassword(code); setError(null); }}
+                            />
+                        )}
                     </CardContent>
 
-                    <CardFooter className="flex justify-between">
+                    <CardFooter data-dialog-footer="" className={cn(FOOTER_LAYOUT, 'items-stretch gap-2 sm:items-center sm:justify-between')}>
                         <Button
                             type="button"
                             variant="ghost"

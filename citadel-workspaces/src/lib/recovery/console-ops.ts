@@ -23,8 +23,10 @@ export interface ConsoleCredentials {
   credentials: SignInCredential[];
 }
 
-export async function listCredentials(send: Send, cid: bigint): Promise<ConsoleCredentials> {
-  const outcome: SignInManagementOutcome = await manageSignIn(send, cid, 'ListCredentials', RECOVERY_STEP_UP);
+export const listCredentials = (send: Send, cid: bigint): Promise<ConsoleCredentials> => listCredentialsWith(send, cid, RECOVERY_STEP_UP);
+
+export async function listCredentialsWith(send: Send, cid: bigint, stepUp: StepUp): Promise<ConsoleCredentials> {
+  const outcome: SignInManagementOutcome = await manageSignIn(send, cid, 'ListCredentials', stepUp);
   if (typeof outcome !== 'object' || !('Credentials' in outcome)) throw outcomeError('list the sign-in methods');
   return { policy: outcome.Credentials.policy, credentials: outcome.Credentials.credentials };
 }
@@ -39,7 +41,7 @@ export async function setPolicy(send: Send, cid: bigint, policy: SignInPolicy): 
   if (outcome !== 'PolicySet') throw outcomeError('change how you sign in');
 }
 
-/** The new phrase's 24 words, to show once. The old phrase stops working at once. */
+/** The new phrase's 24 words, to show once. The old phrase stops signing in at once: only after new-phrase-risk.ts. */
 export async function regeneratePhrase(send: Send, cid: bigint, stepUp: StepUp): Promise<string[]> {
   const outcome: SignInManagementOutcome = await manageSignIn(send, cid, 'RegenerateRecoveryPhrase', stepUp);
   if (typeof outcome !== 'object' || !('RecoveryPhrase' in outcome)) throw outcomeError('make a new recovery phrase');

@@ -16,6 +16,7 @@ import { toBase64Url } from '@/lib/passkey/bytes';
 import { FakeAdmission } from './fake-admission';
 import { accepts, type Ceremony, FAKE_RP_ID } from './fake-ceremony';
 import type { SignInPolicy } from '../types';
+import { answerAboutDevices, ONLY_DEVICE, type FakeDevices } from './fake-agent-devices';
 import { CONSOLE_OPS, fakePhrase, isPhraseOf, listCredentials, RECOVERY_ONLY, recoverAccount } from './fake-agent-recovery';
 
 type Req = Record<string, unknown>;
@@ -33,6 +34,10 @@ export interface FakeAccount {
   keys: Array<{ id: number; credentialId: Uint8Array; label: string; prf: string }>;
   /** The 24-word recovery phrase. */
   phrase: string[];
+  /** The phrase factor's id and last use, as the server lists them. */
+  phraseId: number;
+  phraseUsedMs: bigint | null;
+  devices: FakeDevices;
   /** Whether this device holds the account's bundle: a RecoverAccount for one it does not recovers it here first. */
   heldHere: boolean;
 }
@@ -59,7 +64,7 @@ export class FakeAgent {
   account(username: string, policy: SignInPolicy = 'Password', cid: bigint = 7n): FakeAccount {
     const account: FakeAccount = {
       username, cid, server: FAKE_SERVER, password: 'correct horse battery', policy, keys: [],
-      phrase: fakePhrase(this.accounts.length + 1), heldHere: true,
+      phrase: fakePhrase(this.accounts.length + 1), phraseId: 2, phraseUsedMs: null, devices: ONLY_DEVICE, heldHere: true,
     };
     this.accounts.push(account);
     return account;
@@ -110,6 +115,10 @@ export class FakeAgent {
       this.accounts.map((a) => [a.cid.toString(), { username: a.username, full_name: a.username, peers: {}, server_host: a.server }])) });
     if (variant === 'SignInManagement') return this.manage(body);
     if (variant === 'RecoverAccount') return recoverAccount(this, body);
+    if (variant === 'GetDeviceStanding' || variant === 'ListAccountDevices') {
+      const devices: FakeDevices = this.accounts.find((a) => a.cid === body.cid)?.devices ?? ONLY_DEVICE;
+      return answerAboutDevices((v: string, b: Req): void => this.emit(v, b), variant, body, devices, this.recoverySessions.has(body.cid as bigint));
+    }
     if (variant === 'Disconnect') { this.recoverySessions.delete(body.cid as bigint); this.emit('DisconnectSuccess', { cid: body.cid, request_id: requestId }); }
   }
 
@@ -232,6 +241,7 @@ export class FakeAgent {
       ok('PasswordSet');
     } else if (opName === 'RegenerateRecoveryPhrase') {
       account.phrase = fakePhrase(1000 + this.nextPhrase++);
+      Object.assign(account, { phraseId: this.nextFactor++, phraseUsedMs: null });
       ok({ RecoveryPhrase: [...account.phrase] });
     }
   }
