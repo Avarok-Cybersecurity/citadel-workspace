@@ -8,10 +8,10 @@ import { describe, it, expect } from 'vitest';
 import { readReceipts, receiptSummary, type ReceiptStamp, type RosterEntry } from '../read-receipts';
 
 const roster: RosterEntry[] = [
-  { username: 'ada', displayName: 'Ada Lovelace', online: true },
-  { username: 'bob', displayName: 'Bob Byte', online: false },
-  { username: 'cy', displayName: 'Cy Press', online: null },
-  { username: 'dee', displayName: 'Dee Bug', online: true },
+  { username: 'ada', displayName: 'Ada Lovelace' },
+  { username: 'bob', displayName: 'Bob Byte' },
+  { username: 'cy', displayName: 'Cy Press' },
+  { username: 'dee', displayName: 'Dee Bug' },
 ];
 const messages: { id: string; own: boolean; }[] = [{ id: 'm1', own: true }, { id: 'm2', own: false }, { id: 'm3', own: true }];
 const stamp = (cursors: [string, string][], list: RosterEntry[] | null, id: string): ReceiptStamp | undefined =>

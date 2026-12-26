@@ -37,7 +37,7 @@ export function peerGroupSeenBy(io: PeerGroupChatIO, self: ChatSelf): SeenByPort
       return io.log.messages().map((m: GroupMessage): HeldMessage => ({ id: m.id, author: authorOf(members, m) }));
     },
     cursors: (): ReadonlyMap<string, string> => io.reads.cursors(),
-    members: (): readonly RosterEntry[] => io.members().map((m: GroupMember): RosterEntry => ({ username: m.username, displayName: peerDisplayName({ cid: m.cid, username: m.username }), online: null })),
+    members: (): readonly RosterEntry[] => io.members().map((m: GroupMember): RosterEntry => ({ username: m.username, displayName: peerDisplayName({ cid: m.cid, username: m.username }) })),
     self: (): string | null => usernameOf(io.members(), self.cid),
     subscribe: (listener: () => void): (() => void) => {
       const stops: (() => void)[] = [

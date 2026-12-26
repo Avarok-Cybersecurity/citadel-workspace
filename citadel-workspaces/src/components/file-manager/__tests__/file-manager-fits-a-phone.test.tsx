@@ -23,7 +23,7 @@ describe('the top bar', () => {
   });
 
   it('shortens the storage labels where they would not fit', () => {
-    expect(source).toMatch(/hidden sm:inline">Storage</);
+    expect(source).toMatch(/hidden \[@container\(min-width:640px\)\]:inline">Storage</);
   });
 
   it('gives the clear-filter button a 24px target', () => {
@@ -34,8 +34,8 @@ describe('the top bar', () => {
 describe('the address bar', () => {
   it('collapses the folders between the top and the open one', () => {
     const source: string = read('src/components/file-manager/AddressField.tsx');
-    expect(source).toMatch(/i > 0 && !last && 'hidden md:flex'/);
-    expect(source).toMatch(/className="flex items-center gap-\[4px\] md:hidden"/);
+    expect(source).toMatch(/i > 0 && !last && 'hidden \[@container\(min-width:800px\)\]:flex'/);
+    expect(source).toMatch(/className="flex items-center gap-\[4px\] \[@container\(min-width:800px\)\]:hidden"/);
   });
 });
 

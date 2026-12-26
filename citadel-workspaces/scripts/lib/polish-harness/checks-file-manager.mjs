@@ -222,7 +222,51 @@ async function theBarsStayCompactForAMouse({ page, url, viewport }) {
   assert.equal(Math.round((await page.getByRole('navigation', { name: 'Folder path' }).boundingBox()).height), 34);
 }
 
+/**
+ * The list follows the room it has, not the window's: beside the sidebar on a 768px tablet it is about 500px
+ * wide, and with the desktop's columns the name was 0px wide (live audit D19). The widths are what a 768, 820
+ * and 900px window leaves with the sidebar open, then closed. Every name is readable at each
+ * width, and From and Modified come back where they fit.
+ */
+async function aNarrowListStillNamesItsFiles({ page, url, viewport }) {
+  await openScene(page, url, 'file-manager');
+  for (const width of [viewport.width, 504, 556, 636, 768, 820, 900].filter((w) => w <= viewport.width)) {
+    await page.locator(READY).evaluate((el, w) => { el.style.width = `${w}px`; }, width);
+    await settled(page);
+    const rows = await page.locator('[data-vfs-item]').evaluateAll((els) => els.map((el) => {
+      const name = el.querySelector('span.font-medium');
+      return { name: name.textContent, width: Math.round(name.getBoundingClientRect().width), columns: [...el.children].filter((c) => c.getBoundingClientRect().width > 0).length };
+    }));
+    assert.ok(rows.length > 0, 'the list has rows');
+    for (const row of rows) assert.ok(row.width >= 120, `at ${width}px "${row.name}" has ${row.width}px for its name`);
+    if (width >= 768) assert.ok(rows.some((row) => row.columns >= 4), `at ${width}px From and Modified are hidden though they fit`);
+  }
+}
+
+/**
+ * Beside the sidebar on a tablet the bars are as narrow as a large phone's, though the window is not: whose
+ * files these are, and which folder is open, keep their names. The labels gave way last and the peer read "A..".
+ */
+async function aNarrowBarStillNamesThePlace({ page, url, viewport }) {
+  if (viewport.width < 768) return; // a phone has its own bar (thePhonesFilesStartHigh)
+  for (const scene of ['file-manager', 'file-manager-deep']) {
+    await openScene(page, url, scene);
+    for (const width of [504, 556, 636, 768]) {
+      await page.locator(READY).evaluate((el, w) => { el.style.width = `${w}px`; }, width);
+      await settled(page);
+      const names = await page.evaluate(() => [
+        ['the peer', '[data-testid="storage-peer-picker"] span'], ['the open folder', '[data-testid="vfs-address-bar"] [aria-current="page"] span'],
+      ].map(([what, selector]) => { const el = document.querySelector(selector); return { what, name: el.textContent, width: Math.round(el.getBoundingClientRect().width), needs: el.scrollWidth }; }));
+      for (const n of names) assert.ok(n.width >= Math.min(n.needs, 100), `${scene} at ${width}px: ${n.what}, "${n.name}", has ${n.width}px of the ${n.needs}px its name needs`);
+      const out = await page.locator(READY).evaluate((el) => { const edge = el.getBoundingClientRect().right; return [...el.querySelectorAll('button')].filter((b) => b.checkVisibility() && b.getBoundingClientRect().right > edge + 0.5).map((b) => b.getAttribute('aria-label') ?? b.textContent); });
+      assert.deepEqual(out, [], `${scene} at ${width}px: past the edge: ${out.join(' | ')}`);
+    }
+  }
+}
+
 export const FILE_MANAGER_CHECKS = {
+  aNarrowBarStillNamesThePlace,
+  aNarrowListStillNamesItsFiles,
   thePhonesFilesStartHigh,
   theBarsStayCompactForAMouse,
   touchTargetsInTheFileManager: touchTargetsInTheFileManager('file-manager'),

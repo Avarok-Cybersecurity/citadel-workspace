@@ -6,7 +6,7 @@
  * ignoring case; a path that names no folder is flagged inline and the field
  * stays open to fix it. Escape or leaving the field cancels.
  *
- * On a phone the folders between the top level and the open one collapse to
+ * On a phone, and in a bar as narrow as one, the folders between the top level and the open one collapse to
  * "…", which opens the typed path where the whole of it fits.
  */
 import { useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from 'react';
@@ -71,7 +71,7 @@ export function AddressField({ tree, path, storageName, onOpenFolder }: AddressF
   const crumb = (c: Crumb, i: number): JSX.Element => {
     const last: boolean = i === crumbs.length - 1;
     return (
-      <li key={c.path} className={cn('flex items-center gap-[4px]', last ? 'min-w-0 coarse:min-w-[62px]' : 'shrink-0', i > 0 && !last && 'hidden md:flex')}>
+      <li key={c.path} className={cn('flex items-center gap-[4px]', last ? 'min-w-0 coarse:min-w-[62px]' : 'shrink-0', i > 0 && !last && 'hidden [@container(min-width:800px)]:flex')}>
         {i > 0 && <ChevronRight className="h-[13px] w-[13px] shrink-0 text-muted-foreground" aria-hidden="true" />}
         <button
           type="button"
@@ -85,7 +85,7 @@ export function AddressField({ tree, path, storageName, onOpenFolder }: AddressF
         >
           {i === 0 && <Home className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />}
           {/* In a folded path the house alone stands for the top, so the open folder's name has the room. */}
-          <span className={cn('truncate', i === 0 && hasMiddle && 'max-md:sr-only')}>{c.name}</span>
+          <span className={cn('truncate', i === 0 && hasMiddle && 'sr-only [@container(min-width:800px)]:not-sr-only')}>{c.name}</span>
         </button>
       </li>
     );
@@ -95,7 +95,7 @@ export function AddressField({ tree, path, storageName, onOpenFolder }: AddressF
       <ol className="flex min-w-0 items-center gap-[4px]">
         {crumb(crumbs[0], 0)}
         {hasMiddle && (
-          <li className="flex items-center gap-[4px] md:hidden">
+          <li className="flex items-center gap-[4px] [@container(min-width:800px)]:hidden">
             <ChevronRight className="h-[13px] w-[13px] shrink-0 text-muted-foreground" aria-hidden="true" />
             <button type="button" onClick={startTyping} aria-label="Show the whole path" className="h-[26px] min-w-[24px] rounded-[4px] px-[6px] text-sm text-muted-foreground hover:bg-surface coarse:h-[44px] coarse:min-w-[44px]">…</button>
           </li>
@@ -106,7 +106,7 @@ export function AddressField({ tree, path, storageName, onOpenFolder }: AddressF
         type="button" onClick={startTyping} disabled={tree === null}
         aria-label="Type a path" data-testid="vfs-path-edit"
         // On a phone a folded path already has "…", which does the same: two 44px targets for one action did not fit 360px.
-        className={cn('flex h-full min-w-[32px] flex-1 items-center justify-end pr-[8px] text-muted-foreground hover:text-foreground coarse:min-w-[44px]', hasMiddle && 'max-md:hidden')}
+        className={cn('flex h-full min-w-[32px] flex-1 items-center justify-end pr-[8px] text-muted-foreground hover:text-foreground coarse:min-w-[44px]', hasMiddle && 'hidden [@container(min-width:800px)]:flex')}
       >
         <ChevronDown className="h-[14px] w-[14px]" aria-hidden="true" />
       </button>
