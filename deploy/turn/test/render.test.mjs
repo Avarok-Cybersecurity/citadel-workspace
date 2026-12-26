@@ -69,3 +69,10 @@ test("the relay's rules catch the relay alone, not packets that have no user", (
   assert.match(output, /meta skuid "turnserver" jump relay/);
   assert.doesNotMatch(output, /drop|!=/);
 });
+
+test("what the relay sends starts with a full hop limit, whatever the packet it relays had left", () => {
+  const rules = render(inventory(), "turn1")["nftables.conf"];
+  const relay = rules.slice(rules.indexOf("chain relay {")).split("}\n")[0];
+  // After the drops: nothing refused is let through by them.
+  assert.match(relay, /syn counter drop\n(\s*#.*\n)*\s*ip ttl set 64\n\s*ip6 hoplimit set 64\n/);
+});

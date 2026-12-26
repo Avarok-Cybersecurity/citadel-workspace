@@ -26,7 +26,7 @@ describe("a device added by another one", () => {
   it.each(['The server refused this connect', 'Authentication failed'])('is told it may have been removed when the server says "%s"', async (said: string) => {
     const refused: unknown = await signInWithDeviceKey(answering(failed(said)), ACCOUNT).catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(DeviceKeyRefused);
-    expect((refused as Error).message).toMatch(/removed from the account\. Sign in with your password or security key/);
+    expect((refused as Error).message).toMatch(/removed from the account, leave it as it is until the next update, and use another device\. Otherwise, sign in with your password or security key/);
   });
 
   it('is found by its username and server, however the server is written, and only while the record says so', () => {

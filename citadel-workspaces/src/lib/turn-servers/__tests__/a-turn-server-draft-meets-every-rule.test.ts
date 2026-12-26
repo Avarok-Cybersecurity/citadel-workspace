@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IceServer, WorkspaceTurnLimits, WorkspaceTurnServer, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { BLANK_DRAFT, draftErrors, draftForNewCredentials, enabledDraft, failingFields, urlLines, wireDraft, withoutSecrets, type DraftErrors, type TurnServerDraft } from '../draft';
-import { citadelRelayViews, UNNAMED_RELAY, type CitadelRelayView } from '../citadel-relays';
+import { citadelRelayViews, relaySubtitle, UNNAMED_RELAY, type CitadelRelayView } from '../citadel-relays';
 import { credentialText, PRIORITY_COPY, rowStatus } from '../copy';
 import { BRANCH_TURN, OFFICE_TURN, SERVED_LIMITS } from '@/test/turn-servers-fake';
 
@@ -153,6 +153,21 @@ describe("Citadel's relays", () => {
     const views: CitadelRelayView[] = citadelRelayViews(grant);
     expect(views.map((v) => [v.label, v.operator])).toEqual([['Avarok relay 1', 'citadel'], ['Cloudflare TURN', 'third_party'], [UNNAMED_RELAY, 'third_party']]);
     expect(views.map((v) => Object.values(v).join('|')).join('\n')).not.toMatch(/SECRET|turns?:|example/);
+  });
+
+  it('are listed once each, however many ways the grant gives to reach them', () => {
+    const way = (n: number, url: string): IceServer => ({ urls: [url], username: 'u', credential: 'c', label: `Avarok relay ${n}`, region: 'US East', priority: 0 });
+    // The order and shape deploy/tenant-worker/control/turn/pool.mjs answers with.
+    const views: CitadelRelayView[] = citadelRelayViews([
+      way(2, 'turn:turn2.example:3478?transport=udp'), way(1, 'turn:turn1.example:3478?transport=tcp'),
+      way(1, 'turns:turn1.example:443?transport=tcp'), way(2, 'turns:turn2.example:443?transport=tcp'),
+    ]);
+    expect(views.map((v) => [v.label, relaySubtitle(v)])).toEqual([
+      ['Avarok relay 1', 'US East · TURN server'],
+      ['Avarok relay 2', 'US East · TURN server'],
+    ]);
+    // Two servers with no name are not one because of it.
+    expect(citadelRelayViews([{ urls: ['turn:a.example'], username: null, credential: null }, { urls: ['turn:b.example'], username: null, credential: null }])).toHaveLength(2);
   });
 });
 

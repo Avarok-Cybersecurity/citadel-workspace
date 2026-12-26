@@ -34,7 +34,7 @@ describe('a refused WorkspaceTurn request', () => {
   it.each(KINDS)('%s, as a list that could not be read, is said with its way out', async (refusal: WorkspaceTurnRefusal) => {
     const api: FakeTurnServers = fakeTurnServers([]);
     api.refuseNext.list = { refusal, reason: `why ${refusal}` };
-    render(<TurnServersCard api={api} />);
+    render(<TurnServersCard api={api} provided={[]} />);
     const { surface, says, control }: Expected = EXPECTED[refusal];
     const notice: HTMLElement = await screen.findByTestId(`recovery-${surface}`);
     expect(notice.textContent).toContain('TURN servers could not be loaded');
@@ -45,7 +45,7 @@ describe('a refused WorkspaceTurn request', () => {
 
   it.each(KINDS)('%s, as a refused save, is said under the form with its way out', async (refusal: WorkspaceTurnRefusal) => {
     const api: FakeTurnServers = fakeTurnServers([]);
-    render(<TurnServersCard api={api} />);
+    render(<TurnServersCard api={api} provided={[]} />);
     fireEvent.click(await screen.findByTestId('network-turn-add'));
     for (const [id, value] of [['turn-label', 'Office'], ['turn-region', 'Frankfurt'], ['turn-urls', 'turn:a.example.org'], ['turn-username', 'office'], ['turn-password', 'correct-horse']]) {
       fireEvent.change(document.getElementById(id) as HTMLElement, { target: { value } });
