@@ -30,8 +30,10 @@ export function interestRequest(requestId: string, cid: bigint, peerCid: bigint,
 
 /** Tells a supervising agent that `peerCid` is wanted for the next lifetime; does nothing for an agent that does not supervise. */
 export async function declareInterest(sessionCid: bigint, peerCid: bigint, now: number): Promise<void> {
-  if (!(await agentSupervisesP2p())) return;
   try {
+    // Inside the try: with no agent connected the question fails (agent-not-connected.ts), and every
+    // caller fires this and forgets it, so a failure here was an unhandled rejection.
+    if (!(await agentSupervisesP2p())) return;
     await sendToAgent(interestRequest(crypto.randomUUID(), sessionCid, peerCid, now + INTEREST_LIFETIME_MS));
   } catch (error: unknown) {
     // A later renewal tries again; nothing waits on this send, so there is no caller to tell.
