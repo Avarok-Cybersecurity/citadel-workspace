@@ -19,6 +19,7 @@ import { PeerDetails } from './PeerDetails';
 import { RelayDetails } from './RelayDetails';
 import type { LiveNetwork } from './use-live-network';
 import { VolunteerSettings } from './VolunteerSettings';
+import './network-map.css';
 
 export interface OpenChat { (peer: { cid: bigint; username: string }): void }
 
@@ -33,9 +34,6 @@ interface NodeDialogProps {
   openChat: OpenChat;
   onClose: () => void;
 }
-
-/** A sheet from the bottom edge on a phone; its height is what the keyboard leaves (`--app-*`, as ui/dialog's own). */
-const SHEET: string = 'max-md:left-0 max-md:top-[calc(var(--app-top,0px)+var(--app-height,100dvh))] max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:-translate-y-full max-md:rounded-b-none max-md:rounded-t-[18px] max-md:border-x-0 max-md:border-b-0 max-md:px-[16px] max-md:pb-[calc(16px+env(safe-area-inset-bottom))] max-md:max-h-[calc(var(--app-height,100dvh)*0.92)] max-md:data-[state=open]:slide-in-from-left-0 max-md:data-[state=open]:slide-in-from-top-0 max-md:data-[state=closed]:slide-out-to-left-0 max-md:data-[state=closed]:slide-out-to-top-0';
 
 /** The path in use to a far end; this device's own link to a hop; nothing for this device itself. */
 function figuresOf(live: LiveNetwork, graph: TopologyGraph, node: GraphNode): NodeFigures | null {
@@ -75,10 +73,10 @@ export function NodeDialog({ nodeId, ...rest }: NodeDialogProps): JSX.Element {
   const node: GraphNode | undefined = graph.nodes.get(nodeId);
   return (
     <Dialog open onOpenChange={(open: boolean): void => { if (!open) onClose(); }}>
-      <DialogContent className={`content-start gap-[14px] p-[20px] outline-none md:max-w-[600px] ${SHEET}`} data-testid="node-dialog" data-kind={node?.kind}
+      <DialogContent className="node-sheet content-start gap-[14px] p-[20px] outline-none md:max-w-[600px]" data-testid="node-dialog" data-kind={node?.kind}
         // The dialog itself, not its first control: that is a relay's address, whose focus opens its IPs, or a field that raises a phone's keyboard.
         onOpenAutoFocus={(event: Event): void => { event.preventDefault(); if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus(); }}>
-        <div className="grid gap-[2px] pr-[36px]">
+        <div className="grid gap-[2px] pr-[40px]">
           <DialogTitle className="break-words text-[17px] leading-tight">{node?.label ?? 'Not connected'}</DialogTitle>
           <DialogDescription className="text-[13px]">{node === undefined ? MAP_COPY.gone : nodeKindText(node)}</DialogDescription>
         </div>

@@ -88,8 +88,8 @@ function Drawn({ graph, live, source, turn, openId, onOpen }: { graph: TopologyG
   return (
     <>
       <LiveFigures graph={graph} traffic={sessionTraffic(graph, live.samples)} history={live.history} server={list.find((c: ConnectionView): boolean => c.node.kind === 'workspace_server') ?? null} />
-      {live.stale && <p role="status" className="m-0 mx-[16px] mb-[12px] rounded-[8px] bg-warning/10 px-[10px] py-[8px] text-[13px] text-foreground" data-testid="map-stale">{MAP_COPY.stale}</p>}
-      <div className={cn('border-t border-border', phone ? 'h-[400px]' : 'h-[500px]')} data-testid="map-canvas">
+      {live.stale && <p role="status" className="m-0 mx-[16px] mb-[14px] rounded-[8px] bg-warning/10 px-[10px] py-[8px] text-[13px] text-foreground" data-testid="map-stale">{MAP_COPY.stale}</p>}
+      <div className={cn('border-t border-border', phone ? 'h-[400px]' : 'map-tall')} data-testid="map-canvas">
         <Suspense fallback={<p role="status" className={`m-0 grid h-full place-items-center ${MUTED}`}>Drawing the map…</p>}>
           <TopologyCanvas graph={graph} cls="messaging" chosenId={null} path={null} phone={phone} moving={moving} acts={acts} captions={captions} scrolls="page" />
         </Suspense>

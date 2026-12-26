@@ -32,7 +32,7 @@ export function NodeFacts({ node, traffic, figures }: { node: GraphNode; traffic
   const best: string | null = throughput(figures?.bestKbps ?? null);
   return (
     <section aria-label="Live figures" data-testid="node-facts">
-      <dl className="m-0 grid gap-x-[24px] md:grid-cols-2">
+      <dl className="m-0 grid gap-x-[28px] md:grid-cols-2">
         {counted && <Fact name="Down">{trafficText(traffic, 'down')}</Fact>}
         {counted && <Fact name="Up">{trafficText(traffic, 'up')}</Fact>}
         {figures !== null && <Fact name="Round trip">{ms(figures.rttMs) ?? 'Not measured'}</Fact>}

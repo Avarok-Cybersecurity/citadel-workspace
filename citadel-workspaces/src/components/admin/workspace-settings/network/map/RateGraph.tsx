@@ -8,6 +8,7 @@ import { rateText } from '@/lib/network-path/map-copy';
 import { HISTORY_MS, type RateAt } from '@/lib/network-path/traffic';
 import { MUTED } from '../network-styles';
 import { REFRESH_EVERY_MS } from './use-live-network';
+import './network-map.css';
 
 const WIDTH: number = 600;
 const HEIGHT: number = 56;
@@ -16,8 +17,8 @@ const GAP_MS: number = REFRESH_EVERY_MS * 4;
 const HEADROOM: number = 3;
 
 const LINES = [
-  { way: 'down', name: 'Down', stroke: 'stroke-primary-accent', dash: undefined },
-  { way: 'up', name: 'Up', stroke: 'stroke-success-emphasis', dash: '5 4' },
+  { way: 'down', name: 'Down', stroke: 'rate-down', dash: undefined },
+  { way: 'up', name: 'Up', stroke: 'rate-up', dash: '5 4' },
 ] as const;
 
 function pathOf(history: readonly RateAt[], way: 'up' | 'down', peak: number, x: (at: number) => number): string {
@@ -54,8 +55,8 @@ export function RateGraph({ history }: { history: readonly RateAt[] }): JSX.Elem
       </figcaption>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="mt-[6px] block h-[56px] w-full overflow-visible" role="img"
         aria-label={history.length === 0 ? 'Down and up over the last minute, being measured' : `Down and up over the last minute, peaking at ${rateText(peak)}`} onPointerMove={point} onPointerLeave={(): void => setPointed(null)}>
-        <line x1="0" x2={WIDTH} y1={HEIGHT} y2={HEIGHT} className="stroke-border" vectorEffect="non-scaling-stroke" />
-        {read !== null && <line x1={x(read.at)} x2={x(read.at)} y1="0" y2={HEIGHT} className="stroke-muted-foreground" vectorEffect="non-scaling-stroke" />}
+        <line x1="0" x2={WIDTH} y1={HEIGHT} y2={HEIGHT} className="rate-base" vectorEffect="non-scaling-stroke" />
+        {read !== null && <line x1={x(read.at)} x2={x(read.at)} y1="0" y2={HEIGHT} className="rate-read" vectorEffect="non-scaling-stroke" />}
         {peak > 0 && LINES.map(({ way, stroke, dash }): JSX.Element => (
           <path key={way} d={pathOf(history, way, peak, x)} fill="none" className={stroke} strokeWidth="2" strokeDasharray={dash} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         ))}

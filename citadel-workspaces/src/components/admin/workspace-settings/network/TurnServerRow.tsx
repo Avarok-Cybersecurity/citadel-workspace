@@ -56,7 +56,7 @@ export function TurnServerRow({ server, stacked, busy, onDetails, open, onOpen, 
   return (
     <div className={ROW} data-testid="network-turn-row" data-id={server.id}>
       <span className={ICON_TILE} aria-hidden="true"><Repeat className="h-[18px] w-[18px]" /></span>
-      <div className={cn('min-w-[180px] flex-1', stacked && 'basis-[calc(100%-46px)]')}>
+      <div className={cn('min-w-[180px] flex-1', stacked && 'turn-row-stacked')}>
         <RowName name={server.label} onOpen={onDetails} />
         {server.urls.map((url: string): JSX.Element => <code key={url} className={cn(MONO, 'block')}><TurnUrl url={url} /></code>)}
         <span className={cn(MUTED, 'inline-flex flex-wrap items-center gap-x-[4px]')}>
