@@ -36,8 +36,8 @@ async fn handed_on() -> Trio {
         .create_new_message_group(creator, &vec![a, b], MessageGroupOptions::default())
         .await
         .unwrap();
-    assert!(layer.upgrade_peer_in_group(key, a).await);
-    assert!(layer.upgrade_peer_in_group(key, b).await);
+    assert!(layer.accept_into_group(key, a, a).await);
+    assert!(layer.accept_into_group(key, b, b).await);
     let _ = layer.leave_group(key, creator).await;
     Trio {
         manager,
@@ -126,7 +126,6 @@ async fn a_groups_row_moves_with_its_ownership() {
 #[tokio::test]
 async fn a_row_of_an_earlier_release_is_refused_by_name() {
     use crate::proto::peer::group_persistence::{PersistedGroup, GROUPS};
-    use citadel_user::serialization::SyncIO;
     let manager = Manager::new(BackendType::InMemory, None, None, None)
         .await
         .unwrap();
@@ -145,7 +144,7 @@ async fn a_row_of_an_earlier_release_is_refused_by_name() {
             0,
             GROUPS,
             &format!("{:032x}", 7u128),
-            row.serialize_to_vector().unwrap(),
+            crate::proto::peer::group_persistence_shape::encode(row).unwrap(),
         )
         .await
         .unwrap();

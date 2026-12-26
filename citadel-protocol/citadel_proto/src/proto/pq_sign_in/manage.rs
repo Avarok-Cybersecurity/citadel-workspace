@@ -153,6 +153,8 @@ async fn apply<R: Ratchet, T: PlatformOps>(
     change: Change,
     held: Option<Box<PresentedResume>>,
 ) -> Result<ManagementMessage, NetworkError> {
+    #[cfg(feature = "localhost-testing")]
+    crate::test_hooks::recovery::reached(crate::test_hooks::recovery::At::FactorChange, cid).await;
     let account_manager = &session.account_manager;
     let settings = account_manager.pq_settings();
     let full = inner_state!(session.state_container).connect_state.pq.scope == SessionScope::Full;
@@ -168,6 +170,10 @@ async fn apply<R: Ratchet, T: PlatformOps>(
         .stolen_devices();
     let (outcome, grant) = account_manager
         .update_pq_record(cid, |record| {
+            // Under the record lock, as `devices::change` asks it.
+            if session.session_manager.predates_recovery(session, cid) {
+                return Err(error!(ErrorCode::PqSignInFailed));
+            }
             let before = record.clone();
             let now = now_ms();
             let outcome = change.apply(record, now)?;

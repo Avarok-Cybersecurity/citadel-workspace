@@ -35,6 +35,7 @@ use crate::macros::SyncContextRequirements;
 use crate::proto::disconnect_tracker::DisconnectToken;
 use crate::proto::packet_processor::includes::Instant;
 use crate::proto::packet_processor::peer::group_broadcast::GroupBroadcast;
+use crate::proto::peer::group_admission::Pending;
 use crate::proto::peer::message_group::{MessageGroup, MessageGroupPeer};
 use crate::proto::peer::peer_crypt::KeyExchangeProcess;
 use crate::proto::remote::Ticket;
@@ -47,8 +48,7 @@ use citadel_types::crypto::PreSharedKey;
 use citadel_types::prelude::PeerInfo;
 pub use citadel_types::proto::{ClientConnectionType, PeerConnectionType};
 use citadel_types::proto::{
-    GroupType, MessageGroupKey, MessageGroupOptions, SessionSecuritySettings, UdpMode,
-    VirtualObjectMetadata,
+    MessageGroupKey, MessageGroupOptions, SessionSecuritySettings, UdpMode, VirtualObjectMetadata,
 };
 use citadel_user::backend::PersistenceHandler;
 use citadel_user::device_cert::DeviceId;
@@ -181,6 +181,10 @@ pub enum Answer {
 }
 
 impl<R: Ratchet> CitadelNodePeerLayerInner<R> {
+    pub(super) fn group_mut(&mut self, key: MessageGroupKey) -> Option<&mut MessageGroup> {
+        self.message_groups.get_mut(&key.cid)?.get_mut(&key.mgid)
+    }
+
     /// Whether `incarnation` is current and no other device's session of `cid` is live: the
     /// session whose end ends the account's presence here.
     pub(crate) fn is_last_live_session(&self, cid: u64, incarnation: Instant) -> bool {
@@ -362,7 +366,7 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
                     let peer_cid = *peer_cid;
                     message_group
                         .pending_peers
-                        .insert(peer_cid, MessageGroupPeer { peer_cid });
+                        .insert(peer_cid, Pending::INVITED);
                 }
 
                 // add the session_cid to the concurrent peers
@@ -415,59 +419,6 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
         removed
     }
 
-    #[allow(unused_results)]
-    pub async fn add_pending_peers_to_group(&self, key: MessageGroupKey, peers: Vec<u64>) {
-        let mut this = self.inner.write().await;
-        if let Some(map) = this.message_groups.get_mut(&key.cid) {
-            if let Some(entry) = map.get_mut(&key.mgid) {
-                for peer_cid in peers {
-                    let insert = MessageGroupPeer { peer_cid };
-                    entry.pending_peers.insert(peer_cid, insert);
-                }
-                this.persist_group_or_log(key).await;
-            } else {
-                log::warn!(target: "citadel", "Unable to locate MGID. Peers will not be able to accept");
-            }
-        }
-    }
-
-    #[allow(unused_results)]
-    // Upgrades a peer from pending to concurrent (enabled reception of broadcasts)
-    pub async fn upgrade_peer_in_group(&self, key: MessageGroupKey, peer_cid: u64) -> bool {
-        let mut this = self.inner.write().await;
-        if let Some(map) = this.message_groups.get_mut(&key.cid) {
-            if let Some(entry) = map.get_mut(&key.mgid) {
-                if let Some(peer) = entry.pending_peers.remove(&peer_cid) {
-                    entry.concurrent_peers.insert(peer_cid, peer);
-                    this.persist_group_or_log(key).await;
-                    return true;
-                }
-            }
-        }
-
-        false
-    }
-
-    #[allow(unused_results)]
-    // Removes a peer from pending
-    pub async fn remove_pending_peer_from_group(
-        &self,
-        key: MessageGroupKey,
-        peer_cid: u64,
-    ) -> bool {
-        let mut this = self.inner.write().await;
-        if let Some(map) = this.message_groups.get_mut(&key.cid) {
-            if let Some(entry) = map.get_mut(&key.mgid) {
-                if entry.pending_peers.remove(&peer_cid).is_some() {
-                    this.persist_group_or_log(key).await;
-                    return true;
-                }
-            }
-        }
-
-        false
-    }
-
     /// Determines if the [MessageGroupKey] maps to a [MessageGroup]
     pub async fn message_group_exists(&self, key: MessageGroupKey) -> bool {
         let this = self.inner.read().await;
@@ -504,7 +455,12 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
         let mut this = self.inner.write().await;
         let map = this.message_groups.get_mut(&key.cid).ok_or(())?;
         let message_group = map.get_mut(&key.mgid).ok_or(())?;
-        //let mut peers_removed = Vec::new();
+        // Whoever is removed is not waiting to enter either: it comes back only if asked again.
+        let waiting = message_group.pending_peers.len();
+        message_group
+            .pending_peers
+            .retain(|cid, _| !peers.contains(cid));
+        let withdrawn = message_group.pending_peers.len() != waiting;
         // Keep all the peers that were not removed. I.e., if the remove operation returns None
         // then that peer wasn't removed and hence should stay in the vec
         peers.retain(|peer| message_group.concurrent_peers.remove(peer).is_some());
@@ -515,7 +471,7 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
             .cloned()
             .collect::<Vec<u64>>();
         let peers_successfully_removed = peers;
-        if !peers_successfully_removed.is_empty() {
+        if withdrawn || !peers_successfully_removed.is_empty() {
             this.persist_group_or_log(key).await;
         }
 
@@ -563,22 +519,6 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
                     })
             })
             .collect()
-    }
-
-    /// returns true if auto-accepted, false if requires the owner to accept
-    /// returns None if the key does not match an active group
-    pub async fn request_join(&self, peer_cid: u64, key: MessageGroupKey) -> Option<bool> {
-        let mut write = self.inner.write().await;
-        let group = write.message_groups.get_mut(&key.cid)?.get_mut(&key.mgid)?;
-        if group.options.group_type == GroupType::Public {
-            let _ = group
-                .concurrent_peers
-                .insert(peer_cid, MessageGroupPeer { peer_cid });
-            write.persist_group_or_log(key).await;
-            Some(true)
-        } else {
-            Some(false)
-        }
     }
 
     /// returns true if added successfully, or false if not (mailbox may be overloaded)

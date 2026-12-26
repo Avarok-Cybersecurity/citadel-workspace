@@ -23,30 +23,27 @@
 //! by its mgid alone, is refused by name: there is no older format to read.
 
 use crate::error::NetworkError;
+use crate::proto::peer::group_admission::Pending;
+use crate::proto::peer::group_persistence_shape::{decode, encode};
 use crate::proto::peer::message_group::{MessageGroup, MessageGroupPeer};
 use citadel_crypt::ratchets::Ratchet;
 use citadel_types::proto::{GroupHierarchyMode, MessageGroupKey, MessageGroupOptions};
 use citadel_user::backend::PersistenceHandler;
-use citadel_user::serialization::SyncIO;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub(crate) const GROUPS: &str = "message_groups";
 /// Byte-map entries are addressed by `(cid, peer_cid)`; registry rows belong to the owner alone.
 const NO_PEER: u64 = 0;
 
-/// What the backend holds for one group. Stored in the layout of
+/// What the backend holds for one group, in the layout of
 /// [`group_persistence_shape`](super::group_persistence_shape), which reads rows of every age.
-#[derive(Serialize, Deserialize, Debug, Clone)]
-#[serde(
-    into = "super::group_persistence_shape::StoredGroup",
-    from = "super::group_persistence_shape::StoredGroup"
-)]
+#[derive(Debug, Clone)]
 pub struct PersistedGroup {
     pub owner: u64,
     pub options: MessageGroupOptions,
     pub members: Vec<u64>,
-    pub pending: Vec<u64>,
+    /// The accounts waiting to enter, and how each came to be, by cid.
+    pub pending: Vec<(u64, Pending)>,
     pub tree: u64,
 }
 
@@ -62,11 +59,17 @@ impl PersistedGroup {
             cids.sort_unstable();
             cids
         };
+        let mut pending: Vec<(u64, Pending)> = group
+            .pending_peers
+            .iter()
+            .map(|(cid, how)| (*cid, *how))
+            .collect();
+        pending.sort_unstable_by_key(|(cid, _)| *cid);
         Self {
             owner: group.owner,
             options,
             members: sorted(&group.concurrent_peers),
-            pending: sorted(&group.pending_peers),
+            pending,
             tree: group.tree,
         }
     }
@@ -80,7 +83,7 @@ impl PersistedGroup {
         MessageGroup {
             owner: self.owner,
             concurrent_peers: peers(self.members),
-            pending_peers: peers(self.pending),
+            pending_peers: self.pending.into_iter().collect(),
             options: self.options,
             rates: Default::default(),
             tree: self.tree,
@@ -133,8 +136,7 @@ pub(crate) async fn store_row<R: Ratchet>(
     row: &Row,
     group: &MessageGroup,
 ) -> Result<(), NetworkError> {
-    let bytes = PersistedGroup::of(group)
-        .serialize_to_vector()
+    let bytes = encode(PersistedGroup::of(group))
         .map_err(|err| persistence_error("encode a group", err))?;
     let _ = pers
         .store_byte_map_value(row.holder, NO_PEER, GROUPS, &row.sub, bytes)
@@ -176,7 +178,7 @@ pub(crate) async fn load_all<R: Ratchet>(
             .map_err(|err| persistence_error("read groups", err))?;
         for (sub, bytes) in held {
             let key = key_of(&sub)?;
-            let group = PersistedGroup::deserialize_from_vector(&bytes)
+            let group = decode(&bytes)
                 .map_err(|err| persistence_error(&format!("decode group {sub}"), err))?;
             rows.push((key, Row { holder, sub }, group));
         }

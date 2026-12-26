@@ -22,15 +22,24 @@ impl<R: Ratchet, T: PlatformOps> OutboundContext<'_, R, T> {
             v_conn_type: virtual_target,
             transfer_type,
         } = request;
-        if let Err(err) = session_manager.process_outbound_file(
-            ticket_id,
-            chunk_size,
-            path,
-            session_cid,
-            virtual_target,
-            SecurityLevel::Standard,
-            transfer_type,
-        ) {
+        // The receiver refuses an object whose connection names another account than its sender.
+        let sent = if virtual_target.get_session_cid() == session_cid {
+            session_manager.process_outbound_file(
+                ticket_id,
+                chunk_size,
+                path,
+                session_cid,
+                virtual_target,
+                SecurityLevel::Standard,
+                transfer_type,
+            )
+        } else {
+            Err(NetworkError::msg(format!(
+                "Account {session_cid} cannot send an object over a connection of account {}",
+                virtual_target.get_session_cid()
+            )))
+        };
+        if let Err(err) = sent {
             send_error(to_kernel_tx, ticket_id, request_cid, err)?;
         }
         Ok(())

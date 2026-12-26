@@ -84,6 +84,7 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
             return Leave::NotAMember;
         }
         let _ = group.resumed.remove(&leaver);
+        let _ = group.pending_peers.remove(&leaver);
         let mut remaining: Vec<u64> = group.concurrent_peers.keys().copied().collect();
         remaining.sort_unstable();
         let flat = matches!(group.options.hierarchy, GroupHierarchyMode::Flat);
@@ -132,6 +133,7 @@ impl<R: Ratchet> CitadelNodePeerLayer<R> {
                 })
                 .collect()
         };
+        self.forget_pending(leaver).await;
         let mut left = Vec::with_capacity(keys.len());
         for key in keys {
             left.push((key, self.leave_group(key, leaver).await));

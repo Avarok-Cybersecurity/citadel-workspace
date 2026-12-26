@@ -338,6 +338,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     /// on a server that resumes nothing and on a client whose server named none.
     pub(super) server_id: DualRwLock<Option<crate::proto::link::ServerId>>,
     pub(super) init_time: Instant,
+    /// This session's place among this node's connections and recoveries.
+    pub(super) began: crate::proto::recovered_accounts::Order,
     /// When this login must have connected by: counted from when it began (the client's request,
     /// the server's accept), so the client's passes first.
     pub(super) login_deadline: crate::proto::link::LoginDeadline,
@@ -695,6 +697,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             path_policy,
             web_endpoint,
             init_time,
+            began: crate::proto::recovered_accounts::Order::next(),
             login_deadline,
             file_transfer_compatible: DualLateInit::default(),
             drop_listener: DualRwLock::from(None),

@@ -9,7 +9,7 @@
 
 import { ensureScreenshotsDir } from './screenshots.js';
 import { UxIssueTracker } from './ux-tracker.js';
-import { waitForServicesAlive } from './utils.js';
+import { waitForStackReady } from './stack-ready.js';
 import { restartBackendServices } from './service-helpers.js';
 import { logObservation } from './observation.js';
 import { writeTestReport } from './report.js';
@@ -62,7 +62,7 @@ export class TestHarness {
       await restartBackendServices();
     }
 
-    await waitForServicesAlive();
+    await waitForStackReady(180_000, 2000);
 
     logObservation('test-start', `${config.testName} Started`, {
       ...config.metadata,

@@ -19,6 +19,7 @@
 
 use crate::error::NetworkError;
 use crate::proto::packet_processor::peer::group_broadcast::GroupBroadcast;
+use crate::proto::packet_processor::peer::server::sender_binding::name_registration;
 use crate::proto::peer::peer_layer::{MailboxTransfer, PeerSignal, PEER_MAILBOX_MAP};
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::{error, ErrorCode};
@@ -116,6 +117,30 @@ async fn is_settled<R: Ratchet>(
     Ok(!pers.cid_is_registered(asker).await? || pers.hyperlan_peer_exists(cid, asker).await?)
 }
 
+/// `signal` as it is delivered: a registration carries the username recorded for its sender,
+/// whatever name it was held with. One whose sender has no recorded name is not delivered.
+async fn as_recorded<R: Ratchet>(
+    pers: &PersistenceHandler<R, R>,
+    mut signal: PeerSignal,
+) -> Result<Option<PeerSignal>, NetworkError> {
+    if let PeerSignal::PostRegister {
+        peer_conn_type,
+        inviter_username,
+        invitee_response,
+        ..
+    } = &mut signal
+    {
+        let sender = peer_conn_type.get_original_session_cid();
+        let recorded = pers.get_username_by_cid(sender).await?;
+        let Some(name) = recorded.filter(|name| !name.is_empty()) else {
+            log::warn!(target: "citadel", "Not delivering a registration from {sender}: no username is recorded for it");
+            return Ok(None);
+        };
+        name_registration(inviter_username, invitee_response, name);
+    }
+    Ok(Some(signal))
+}
+
 /// Reads, without removing, everything held for `cid`. A held value that no longer decodes, or is
 /// settled, is left out of the transfer but keeps its key, so the acknowledgement removes it too.
 pub(crate) async fn take<R: Ratchet>(
@@ -133,7 +158,7 @@ pub(crate) async fn take<R: Ratchet>(
     for (key, value) in held {
         match PeerSignal::deserialize_from_owned_vector(value) {
             Ok(signal) if is_settled(pers, cid, &signal).await? => {}
-            Ok(signal) => signals.push(signal),
+            Ok(signal) => signals.extend(as_recorded(pers, signal).await?),
             Err(err) => {
                 log::error!(target: "citadel", "Dropping undecodable mail {key} for {cid}: {err}")
             }
@@ -196,3 +221,7 @@ pub(crate) mod tests;
 #[cfg(all(test, not(target_family = "wasm")))]
 #[path = "mailbox_ack_tests.rs"]
 mod ack_tests;
+
+#[cfg(all(test, not(target_family = "wasm")))]
+#[path = "mailbox_names_tests.rs"]
+mod names_tests;

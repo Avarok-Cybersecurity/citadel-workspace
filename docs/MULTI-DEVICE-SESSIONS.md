@@ -170,7 +170,9 @@ the directory answer carries the account's published revocation list.
   also cleans up that device's push subscriptions, which `revoke` does not touch.
   `revoke` (Native, tenant DO, Stored; over `MailboxCore::revoke`, agent `4b176b2`) frees the
   box's quota and refuses later deposits with `UnknownDevice`.
-- A recovery (`clear_devices`) ends every session but the recovering one (`FIRST_DEVICE`).
+- A recovery (`clear_devices`) ends every session but the recovering one (`FIRST_DEVICE`), and
+  every sign-in under way. The published identity goes with the devices; the recovered device's
+  first publish fixes the next one.
 
 ## Kernel (parent) per-CID state
 

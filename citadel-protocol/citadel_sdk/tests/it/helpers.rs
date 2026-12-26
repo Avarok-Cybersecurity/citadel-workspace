@@ -21,6 +21,9 @@ pub(crate) mod key_epoch_log;
 #[path = "../common/lane.rs"]
 #[allow(dead_code)]
 pub(crate) mod lane;
+#[cfg(feature = "filesystem")]
+#[path = "../common/object_requests.rs"]
+pub(crate) mod object_requests;
 #[path = "../common/negotiation_shell.rs"]
 #[allow(dead_code)]
 pub(crate) mod shell;

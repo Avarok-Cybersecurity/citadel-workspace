@@ -10,6 +10,7 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::{error, ErrorCode};
 use citadel_types::auth::SessionScope;
 use citadel_user::auth::pq::messages::{DeviceReply, DeviceRequest};
+use citadel_user::client_account::ClientNetworkAccount;
 use citadel_user::device_roster::admits_device_sign_in;
 use citadel_user::misc::now_ms;
 
@@ -39,29 +40,29 @@ async fn handle<R: Ratchet, T: PlatformOps>(
     if scope != SessionScope::Full {
         return Err(error!(ErrorCode::DeviceOpNeedsFullSession));
     }
-    let manager = &session.account_manager;
     match request {
         DeviceRequest::List => {
-            manager
-                .update_devices(cid, |cnac| Ok(DeviceReply::Devices(cnac.devices().list())))
-                .await
+            change(session, cid, |cnac| {
+                Ok(DeviceReply::Devices(cnac.devices().list()))
+            })
+            .await
         }
         DeviceRequest::IssueEnrolment { request, issuer } => {
-            let grant = manager
-                .update_devices(cid, |cnac| {
-                    admits_device_sign_in(cnac.auth_store().pq_record())?;
-                    let current = cnac.get_static_auxiliary_ratchet();
-                    cnac.devices_mut().issue(current, issuer, request, now_ms())
-                })
-                .await?;
+            let grant = change(session, cid, |cnac| {
+                admits_device_sign_in(cnac.auth_store().pq_record())?;
+                let current = cnac.get_static_auxiliary_ratchet();
+                cnac.devices_mut().issue(current, issuer, request, now_ms())
+            })
+            .await?;
             log::info!(target: "citadel", "Account {cid} issued a device enrolment grant");
             Ok(DeviceReply::Enrolment(Box::new(grant)))
         }
         DeviceRequest::PublishRevocations { identity_key, list } => {
             let epoch = list.epoch;
-            let removed = manager
-                .update_devices(cid, |cnac| cnac.devices_mut().publish(identity_key, list))
-                .await?;
+            let removed = change(session, cid, |cnac| {
+                cnac.devices_mut().publish(identity_key, list)
+            })
+            .await?;
             log::info!(target: "citadel", "Account {cid} published revocation list {epoch}; {} device(s) removed", removed.len());
             if !removed.is_empty() {
                 // Exactly the revoked devices' sessions end; the account's others stay.
@@ -85,11 +86,30 @@ async fn handle<R: Ratchet, T: PlatformOps>(
                 .session_key()
                 .ok_or_else(|| error!(ErrorCode::DeviceWithdrawRefused))?
                 .device;
-            manager
-                .update_devices(cid, |cnac| cnac.devices_mut().withdraw(&device))
-                .await?;
+            change(session, cid, |cnac| cnac.devices_mut().withdraw(&device)).await?;
             log::info!(target: "citadel", "Account {cid}'s device withdrew itself");
             Ok(DeviceReply::Withdrawn { device })
         }
     }
+}
+
+/// Applies `change` to the account's devices, unless the account was recovered since `session`
+/// began: it is asked under the record lock, which a recovery marks the account under, so a
+/// request that arrived before the recovery changes nothing after it.
+async fn change<R: Ratchet, T: PlatformOps, O>(
+    session: &CitadelSession<R, T>,
+    cid: u64,
+    change: impl FnOnce(&ClientNetworkAccount<R, R>) -> Result<O, NetworkError>,
+) -> Result<O, NetworkError> {
+    #[cfg(feature = "localhost-testing")]
+    crate::test_hooks::recovery::reached(crate::test_hooks::recovery::At::DeviceChange, cid).await;
+    session
+        .account_manager
+        .update_devices(cid, |cnac| {
+            if session.session_manager.predates_recovery(session, cid) {
+                return Err(error!(ErrorCode::DeviceOpNeedsFullSession));
+            }
+            change(cnac)
+        })
+        .await
 }

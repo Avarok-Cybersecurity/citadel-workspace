@@ -2,6 +2,7 @@
 
 use super::includes::*;
 use super::OutboundFileTransfer;
+use crate::proto::packet_processor::object_owner::ObjectSender;
 use citadel_io::{error, Dbg, ErrorCode};
 
 impl<R: Ratchet> StateContainerInner<R> {
@@ -31,6 +32,20 @@ impl<R: Ratchet> StateContainerInner<R> {
         file_transfer_handle
             .unbounded_send(ObjectTransferStatus::Fail(error_message.into()))
             .map_err(|err| NetworkError::generic(err.to_string()))
+    }
+
+    /// Whether the transfer of `object_id` in progress is with anyone but `sender`, who then has
+    /// no say in it. False for an object no transfer in progress names.
+    pub(crate) fn is_transfer_with_another(
+        &self,
+        object_id: ObjectId,
+        sender: &ObjectSender,
+    ) -> bool {
+        let key = FileKey::new(object_id);
+        let inbound = self.inbound_files.get(&key);
+        let outbound = self.outbound_files.get(&key);
+        inbound.is_some_and(|transfer| transfer.virtual_target != sender.connection())
+            || outbound.is_some_and(|transfer| transfer.target_cid != sender.counterpart())
     }
 
     /// Deliver `Fail(reason)` to the local ObjectTransferHandle for `file_key`
@@ -239,5 +254,27 @@ mod tests {
         let (transfer, start_rx, _stop_rx) = transfer();
         drop(transfer);
         assert!(start_rx.await.is_err());
+    }
+
+    /// The record made by `transfer()` is of an object on its way to account 2.
+    #[citadel_io::tokio::test]
+    async fn only_the_other_end_of_a_transfer_has_a_say_in_it() {
+        use crate::proto::state_container::test_support::state_container;
+        let container = state_container(false, 1).await;
+        let mut inner = inner_mut_state!(container);
+        let peer = |peer_cid| ObjectSender::Peer {
+            peer_cid,
+            local_cid: 1,
+        };
+        let server = ObjectSender::Session { session_cid: 1 };
+        let object = ObjectId(1);
+        assert!(!inner.is_transfer_with_another(object, &peer(3)));
+
+        let _ = inner
+            .outbound_files
+            .insert(FileKey::new(object), transfer().0);
+        assert!(!inner.is_transfer_with_another(object, &peer(2)));
+        assert!(inner.is_transfer_with_another(object, &peer(3)));
+        assert!(inner.is_transfer_with_another(object, &server));
     }
 }

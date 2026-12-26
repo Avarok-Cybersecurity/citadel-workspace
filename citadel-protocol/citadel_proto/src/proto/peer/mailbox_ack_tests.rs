@@ -87,8 +87,13 @@ async fn acknowledged_mail_is_gone_but_mail_held_after_the_take_stays() {
     layer.acknowledge_mail(target, &taken.keys).await.unwrap();
 
     let next = signals(restarted(&manager).register_peer(target).await.unwrap());
-    assert_eq!(
-        format!("{next:?}"),
-        format!("{:?}", vec![invitation(other_sender, target)])
-    );
+    // Delivered under the name `backend` registered its sender with.
+    let mut expected = invitation(other_sender, target);
+    if let PeerSignal::PostRegister {
+        inviter_username, ..
+    } = &mut expected
+    {
+        *inviter_username = "other-sender".to_string();
+    }
+    assert_eq!(format!("{next:?}"), format!("{:?}", vec![expected]));
 }
