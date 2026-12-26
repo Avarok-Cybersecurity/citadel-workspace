@@ -56,3 +56,77 @@ fn a_redial_is_waited_for_until_its_answer_or_a_reattach() {
     client.reattached();
     assert!(!client.redialling());
 }
+
+fn rotated(n: u64) -> DeferredLink {
+    let (r, version) = ([3; 32], 1);
+    DeferredLink { n, r, version }
+}
+
+/// Controls: return the deferred link whatever is waited for (the first fails); keep it in
+/// `follow` (the last fails).
+#[test]
+fn a_link_kept_during_a_redial_waits_for_its_end_and_goes_with_its_answer() {
+    let mut client = client();
+    client.deferred = Some(rotated(1));
+    let _ = client.ask(ResumeMode::Redial, || 1);
+    assert!(client.take_deferred().is_none(), "the heal is waited for");
+    client.reattached();
+    assert_eq!(client.take_deferred().map(|kept| kept.n), Some(1));
+
+    client.deferred = Some(rotated(1));
+    let _ = client.ask(ResumeMode::Redial, || 2);
+    assert!(client.advance(&frame(0, 2, 10).binding, link(1)));
+    assert!(client.take_deferred().is_none(), "the heal moved past it");
+}
+
+/// Every resume made over the client's link is named by the next one over it, oldest first.
+#[test]
+fn the_resumes_made_over_a_link_are_named_by_the_next_one_over_it() {
+    let mut client = client();
+    assert_eq!(client.made_over(0), Some(GivenUp::default()));
+    client.made([1; 32]);
+    client.made([2; 32]);
+    let named = client.made_over(0).expect("the client's own link");
+    assert_eq!(named.digests(), &[[1; 32], [2; 32]]);
+    assert_eq!(client.made_over(1), None, "a link it does not hold");
+}
+
+/// A rotation's link may be acknowledged to nobody, so resumes over it name what was made over
+/// the links before it, oldest first, until a resume is answered.
+#[test]
+fn what_was_made_before_a_rotation_is_named_over_its_link_until_a_resume_is_answered() {
+    let mut client = client();
+    client.made([1; 32]);
+    client.rotated(1, link(1));
+    assert_eq!(client.made_over(0), None, "the link it left");
+    client.made([2; 32]);
+    client.rotated(2, link(2));
+    client.made([3; 32]);
+    let named = client.made_over(2).expect("the client's own link");
+    assert_eq!(named.digests(), &[[1; 32], [2; 32], [3; 32]]);
+    let _ = client.ask(ResumeMode::Redial, || 1);
+    assert!(client.advance(&frame(2, 1, 10).binding, link(3)));
+    assert_eq!(client.made_over(3), Some(GivenUp::default()));
+}
+
+#[test]
+fn an_answered_resume_empties_what_is_named() {
+    let mut client = client();
+    let b = frame(0, 1, 10).binding;
+    let _ = client.ask(ResumeMode::Redial, || 1);
+    client.made([1; 32]);
+    assert!(client.advance(&b, link(1)));
+    assert_eq!(client.made_over(1), Some(GivenUp::default()));
+}
+
+#[test]
+fn an_answer_that_moves_nothing_keeps_what_is_named() {
+    let mut client = client();
+    let _ = client.ask(ResumeMode::Migrate, || 1);
+    client.made([1; 32]);
+    let _ = client.ask(ResumeMode::Redial, || 2);
+    client.made([2; 32]);
+    assert!(!client.advance(&frame(0, 1, 10).binding, link(1)));
+    let named = client.made_over(0).expect("the chain did not move");
+    assert_eq!(named.digests().len(), 2);
+}

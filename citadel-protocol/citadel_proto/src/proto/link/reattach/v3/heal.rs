@@ -4,7 +4,9 @@
 
 use super::answer::{open_resumed, seal_confirm, ResumeAnswer};
 use super::chain::Challenge;
-use super::frame::{decode_answer, encode_confirm, encode_resume};
+use super::client::ClientResume;
+use super::frame::{decode_answer, encode_confirm, encode_resume, resume_digest};
+use super::given_up::{named_to, GivenUp};
 use super::transcript::{seal_proof, sign};
 use super::wire::{Resume, ResumeBinding, ResumeMode};
 use super::zero_rtt::zero_rtt_with;
@@ -68,6 +70,10 @@ fn resume_frame<R: Ratchet, T: PlatformOps>(
 /// A resume over link `n`, `c`, signed and sealed with the session's keys; `ahead`, whether its
 /// sender writes the journal's frames behind it before the answer (`zero_rtt`). A Migrate never
 /// sends ahead: its old stream carries everything until the cutover.
+///
+/// To a server that reads them, it names the resumes made over `n` before it, and it joins them
+/// itself: whichever of them the server commits, the others may still arrive. None is made over
+/// a link the client left.
 pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     token: &ResumeToken,
@@ -77,14 +83,41 @@ pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
     mode: ResumeMode,
     ahead: bool,
 ) -> Result<(Resume, R), Failure> {
+    let names = named_to(inner_state!(session.state_container).adjacent_protocol_version);
+    let mut resume = session.link.resume();
+    let held = resume
+        .as_mut()
+        .ok_or_else(|| local("the session holds no resumption"))?;
+    let made = held.made_over(n).ok_or_else(|| local(SUPERSEDED))?;
+    let given_up = if names { made } else { GivenUp::default() };
+    let framed = sealed(
+        session,
+        held,
+        token,
+        (attempt, mode, ahead),
+        journal,
+        (n, c),
+        given_up,
+    )?;
+    held.made(resume_digest(&framed.0).map_err(failed(HealFailure::Local))?);
+    Ok(framed)
+}
+
+/// A resume over link `n`, `c` that names `given_up`, signed with `held`'s key and sealed under
+/// the session's latest ratchet, which it returns.
+pub(crate) fn sealed<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    held: &ClientResume,
+    token: &ResumeToken,
+    (attempt, mode, ahead): (u64, ResumeMode, bool),
+    journal: &crate::proto::link::journal::resume::ClientJournal,
+    (n, c): (u64, Challenge),
+    given_up: GivenUp,
+) -> Result<(Resume, R), Failure> {
     let link = session
         .session_key()
         .ok_or_else(|| local("a resuming session has no device"))?
         .into();
-    let resume = session.link.resume();
-    let held = resume
-        .as_ref()
-        .ok_or_else(|| local("the session holds no resumption"))?;
     EndpointCryptoAccessor::C2S(session.state_container.clone())
         .borrow_hr(None, |ratchet, _| {
             let binding = ResumeBinding {
@@ -107,6 +140,7 @@ pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
                     journal.sent + 1
                 },
                 sig_scheme: held.scheme,
+                given_up,
             };
             let proof = seal_proof(ratchet, &held.server, &binding, token, &c)?;
             let sig = sign(&held.signing, &binding, &proof)?;
@@ -121,6 +155,20 @@ pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
         })
         .map_err(failed(HealFailure::Local))?
         .map_err(failed(HealFailure::Local))
+}
+
+/// The confirmation of `b` was sent: the chain moves to `next`, as the server's does once it reads
+/// it. Nothing else may move the chain between [`answered_link`] and this; if something did, the
+/// ends hold different links and the next resume is refused, so it is logged as an error.
+pub(crate) fn moves_on<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    b: &ResumeBinding,
+    next: Challenge,
+) {
+    let mut held = session.link.resume();
+    if !held.as_mut().is_some_and(|held| held.advance(b, next)) {
+        log::error!(target: "citadel", "{}: the chain moved while resume {} was confirmed; its next resume will be refused", b.link, b.attempt);
+    }
 }
 
 pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: PlatformOps>(
@@ -182,9 +230,7 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
         .and_then(|sealed| encode_confirm(&sealed))
         .map_err(failed(HealFailure::Local))?;
     write_frame(&mut stream, &confirm).await.map_err(broke)?;
-    if let Some(held) = session.link.resume().as_mut() {
-        held.advance(&b, next);
-    }
+    moves_on(session, &b, next);
     log::info!(target: "citadel", "{} resumed at ratchet version {}; its chain is at link {}", b.link, resumed.latest_version, b.epoch + 1);
     Ok(Attempt::Reattached(stream))
 }

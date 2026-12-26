@@ -4,10 +4,11 @@
 
 use super::keys::{IssuerKeys, LinkRatchets};
 use super::link::P2pLink;
-use crate::proto::link::reattach::v3::admission::{ResumeHolds, ResumeKey};
+use crate::proto::link::reattach::v3::admission::{FirstUnknown, ResumeHolds, ResumeKey};
 use crate::proto::link::reattach::v3::bucket::ResumeRate;
 use crate::proto::link::reattach::v3::chain::{exported_for_pair, Challenge};
 use crate::proto::link::reattach::v3::client::ClientResume;
+use crate::proto::link::reattach::v3::given_up::GivenUp;
 use crate::proto::link::reattach::v3::heal::SUPERSEDED;
 use crate::proto::link::reattach::v3::transcript::{seal_proof, sign, SigningKey};
 use crate::proto::link::reattach::v3::wire::{
@@ -93,7 +94,10 @@ impl LinkEnd {
         let issued = ResumeHolds::new(terms.grace, terms.rate, terms.seal_deadline);
         let mut issued = issued.with_lookahead(lookahead);
         let peers = link.chain(side.other());
-        issued.issue(peers, terms.token, terms.c0, terms.latest, terms.now);
+        // A peer names no resume it gave up on, and none is excused: as on every link before
+        // `GIVEN_UP_SINCE`, an unknown valid proof over a consumed link ends it.
+        let first = FirstUnknown::Theft;
+        issued.issue(peers, terms.token, terms.c0, terms.latest, terms.now, first);
         let offer = P2pResumeOffer {
             c0: terms.c0.0,
             token: terms.token.to_bytes(),
@@ -165,6 +169,7 @@ impl LinkEnd {
             rekey_abandoned: path.rekey_abandoned,
             resend_from: path.resend_from,
             sig_scheme: state.scheme,
+            given_up: GivenUp::default(),
         };
         let proof = seal_proof(ratchet, &state.server, &binding, &resuming.token, &answers)?;
         let sig = sign(&state.signing, &binding, &proof)?;

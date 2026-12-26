@@ -1,11 +1,11 @@
 //! The admission rule and the commit.
 
-use super::{Held, Link, LinkKeys, Pending, ResumeHolds, ResumeKey, Tentative};
+use super::consumed::digest;
+use super::{Held, Link, LinkKeys, Pending, ResumeHolds, ResumeKey, ResumeTally, Tentative};
 use crate::proto::link::reattach::v3::chain::Challenge;
+use crate::proto::link::reattach::v3::excuses::same;
 use crate::proto::link::reattach::v3::wire::{LinkName, Resume, ResumeMode, ResumeRefusal};
 use crate::proto::link::Millis;
-use citadel_user::serialization::SyncIO;
-use sha3::{Digest, Sha3_256};
 use std::time::Duration;
 
 /// What a resume names, once the cheap checks have placed it.
@@ -14,16 +14,6 @@ enum Named {
     Live(Link),
     /// A link before those: reuse if its proof opens and verifies.
     Old,
-}
-
-fn digest(frame: &Resume) -> [u8; 32] {
-    let bytes = frame.serialize_to_vector().unwrap_or_default();
-    Sha3_256::digest(bytes).into()
-}
-
-/// Constant-time equality.
-fn same(a: &[u8; 32], b: &[u8; 32]) -> bool {
-    a.iter().zip(b).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
 }
 
 fn named(held: &Held, n: u64) -> Option<Named> {
@@ -52,6 +42,7 @@ impl ResumeHolds {
         let b = frame.binding;
         let session = b.link;
         let (grace, rate, freeze, window) = (self.grace, self.rate, self.freeze, self.lookahead);
+        let tally = &mut self.tally;
         let held = self.held.get_mut(&session).ok_or(ResumeRefusal::NotHeld)?;
         if !held.bucket.take(rate, now) {
             held.refusals += 1;
@@ -68,15 +59,21 @@ impl ResumeHolds {
         }) {
             held.tentative = None;
         }
+        // What was sealed under a version the session holds no more is refused `OutsideWindow`
+        // before it is looked up, so it need not be kept.
+        let (oldest, latest) = (keys.oldest(), keys.latest());
+        held.committed.keep_held(oldest, latest);
+        held.given_up.keep_held(oldest, latest);
         let ahead = remembered(held, b.epoch, window);
         let verdict = match ahead {
             Some(link) => {
                 Self::judge_live(held, frame, keys, link).map_err(|_| ResumeRefusal::UnknownEpoch)
             }
-            None => Self::judge(held, frame, keys),
+            None => Self::judge(held, frame, keys, tally),
         };
+        let verdict = verdict.and_then(|link| Ok((link, digest(frame)?)));
         match verdict {
-            Ok(link) => {
+            Ok((link, digest)) => {
                 let Some(pending) = prepare(&link.c, link.n) else {
                     held.refusals += 1;
                     return Err(ResumeRefusal::OutsideWindow);
@@ -84,7 +81,7 @@ impl ResumeHolds {
                 // Proof over the remembered link: the answered attempt commits, as if its
                 // confirmation had arrived, and the link it answered is consumed.
                 if let Some(answered) = ahead.and_then(|_| held.tentative.take()) {
-                    let _ = install(held, answered);
+                    let _ = install(held, answered, tally);
                 }
                 held.last_attempt = Some(b.attempt);
                 held.tentative = Some(Tentative {
@@ -94,7 +91,9 @@ impl ResumeHolds {
                     abandoned: false,
                     next_n: link.n + 1,
                     pending,
-                    frame: digest(frame),
+                    frame: digest,
+                    version: b.ratchet_version,
+                    given_up: b.given_up,
                 });
                 Ok(link.n)
             }
@@ -109,24 +108,17 @@ impl ResumeHolds {
         }
     }
 
-    fn judge(held: &Held, frame: &Resume, keys: &mut impl LinkKeys) -> Result<Link, ResumeRefusal> {
+    fn judge(
+        held: &mut Held,
+        frame: &Resume,
+        keys: &mut impl LinkKeys,
+        tally: &mut ResumeTally,
+    ) -> Result<Link, ResumeRefusal> {
         let b = frame.binding;
         let named = named(held, b.epoch).ok_or(ResumeRefusal::UnknownEpoch)?;
         match named {
             Named::Live(link) => Self::judge_live(held, frame, keys, link),
-            Named::Old => {
-                let key = scheme_key(held, frame)?;
-                if held.committed.contains(&digest(frame)) {
-                    return Err(ResumeRefusal::StaleAttempt);
-                }
-                if !keys.holds(b.ratchet_version) {
-                    return Err(ResumeRefusal::OutsideWindow);
-                }
-                if keys.opens(None) && keys.verifies(key) {
-                    return Err(ResumeRefusal::TheftSuspected);
-                }
-                Err(ResumeRefusal::UnknownEpoch)
-            }
+            Named::Old => Self::judge_consumed(held, frame, keys, tally),
         }
     }
 
@@ -173,7 +165,7 @@ impl ResumeHolds {
             return None;
         }
         let tentative = held.tentative.take()?;
-        Some(install(held, tentative))
+        Some(install(held, tentative, &mut self.tally))
     }
 
     /// `attempt`'s path did not confirm within the seal deadline: nothing consumed, and no
@@ -196,7 +188,10 @@ impl ResumeHolds {
     }
 }
 
-fn scheme_key<'a>(held: &'a Held, frame: &Resume) -> Result<&'a ResumeKey, ResumeRefusal> {
+pub(super) fn scheme_key<'a>(
+    held: &'a Held,
+    frame: &Resume,
+) -> Result<&'a ResumeKey, ResumeRefusal> {
     held.key
         .as_ref()
         .filter(|key| key.scheme == frame.binding.sig_scheme)
@@ -218,8 +213,9 @@ fn remembered(held: &Held, n: u64, window: Option<Duration>) -> Option<Link> {
     })
 }
 
-/// `tentative` commits: the link it answered is consumed and its successor becomes current.
-fn install(held: &mut Held, tentative: Tentative) -> u64 {
+/// `tentative` commits: the link it answered is consumed and its successor becomes current. Its
+/// frame is known from here on, and so is every resume it names.
+fn install(held: &mut Held, tentative: Tentative, tally: &mut ResumeTally) -> u64 {
     let n = tentative.next_n;
     held.current = Link {
         n,
@@ -227,7 +223,8 @@ fn install(held: &mut Held, tentative: Tentative) -> u64 {
         issued_at: tentative.pending.latest,
     };
     held.previous = None;
-    let _ = held.committed.insert(tentative.frame);
+    let _ = held.committed.add(tentative.frame, tentative.version, None);
+    tally.evicted += held.names(&tentative.given_up, tentative.version);
     held.dropped_at = None;
     n
 }

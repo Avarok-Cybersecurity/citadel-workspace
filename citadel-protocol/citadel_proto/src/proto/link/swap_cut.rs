@@ -8,7 +8,7 @@
 
 use super::merge::{Committed, MergeLink, NewPath};
 use super::reattach::v3::chain::Challenge;
-use super::reattach::v3::heal::{answered_link, SUPERSEDED};
+use super::reattach::v3::heal::{answered_link, moves_on, SUPERSEDED};
 use super::reattach::v3::swap_frame::{seal_swap, SwapBinding, SwapFrame};
 use super::reattach::v3::wire::ResumeBinding;
 use super::writer_task::WriterTask;
@@ -161,9 +161,7 @@ impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
         let mut done = Some(done);
         let moved = self.client_moves_to(stream, &b, confirm, &mut done).await;
         if moved.is_ok() {
-            if let Some(held) = self.session.link.resume().as_mut() {
-                held.advance(&b, next);
-            }
+            moves_on(self.session, &b, next);
             log::info!(target: "citadel", "{} migrated; its chain is at link {}", b.link, b.epoch + 1);
         }
         if let (Err(err), Some(done)) = (&moved, done) {

@@ -35,10 +35,10 @@ use lazy_static::lazy_static;
 //
 // The version a node announces in its handshake. A node takes part only with a node at or above
 // `version_gate::OLDEST_PEER_PROTOCOL_VERSION`, and refuses anything else by name. Each
-// `*_SINCE` constant below records the release a feature arrived in. Since 0.12.18
-// (`PQ_TRANSPORT_SINCE`) every one is at or below the oldest admitted version, so each always
-// holds for a node this node takes part with; the older-node paths their gates still have are
-// dead, and go in their own change.
+// `*_SINCE` constant below records the release a feature arrived in. Every one up to 0.12.18
+// (`PQ_TRANSPORT_SINCE`) is at or below the oldest admitted version, so each always holds for a
+// node this node takes part with; the older-node paths their gates still have are dead, and go
+// in their own change. `GIVEN_UP_SINCE` (0.12.19) is above it: its gate decides.
 pub const MAJOR_VERSION: u8 = 0;
 // 9 -> 10: the per-message nonce KDF moved from SHA3-256 to a BLAKE3 keyed-hash PRF.
 // 10 -> 11: the hole-punch coordination stream carries attempt-numbered frames; key-exchange
@@ -87,9 +87,10 @@ pub const MINOR_VERSION: u8 = 12;
 // post-quantum group, so this is also the oldest admitted version. 18 is also the version that
 // opens volunteer relaying and WebRTC standby (`PEER_RELAY_SINCE`, `WEBRTC_STANDBY_SINCE`), which
 // 0.15.36 shipped behind it.
-// 18 -> 19: two ends that both carry a link settle on one resume of it (`PEER_RESUME_SAFE_SINCE`),
-// and a server keeps a pair's routes for the exchange accepted last
-// (`LATER_EXCHANGE_ROUTES_KEPT_SINCE`).
+// 18 -> 19: two ends that both carry a link settle on one resume of it (`PEER_RESUME_SAFE_SINCE`);
+// a server keeps a pair's routes for the exchange accepted last
+// (`LATER_EXCHANGE_ROUTES_KEPT_SINCE`); a resume names the resumes its client gave up on, and so
+// does the acknowledgement of a link a rekey sent (`GIVEN_UP_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
 pub const PATCH_VERSION: u8 = 19;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).

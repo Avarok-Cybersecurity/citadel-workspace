@@ -4,6 +4,11 @@
 //! and `sig = FN-DSA-512(sk, "citadel/resume/v3/sig" ‖ enc(binding) ‖ proof)`. Every byte the
 //! server acts on is under both; the proof does not depend on the signature, so the server opens
 //! the AEAD first and verifies only a proof that opened.
+//!
+//! A resume that names resumes its sender gave up on has transcripts of its own: the list, its
+//! count first, ends the proof's digest and follows `enc(binding)` in the signed message, each
+//! under a domain no other transcript has. So no resume with a list and no resume without one
+//! share a proof or a signature, wherever the list's bytes are put.
 
 use super::admission::ResumeKey;
 use super::chain::Challenge;
@@ -18,6 +23,16 @@ use zeroize::Zeroizing;
 
 const PROOF_DOMAIN: &[u8] = b"citadel/resume/v3";
 const SIG_DOMAIN: &[u8] = b"citadel/resume/v3/sig";
+const PROOF_DOMAIN_GIVEN_UP: &[u8] = b"citadel/resume-given-up/v3";
+const SIG_DOMAIN_GIVEN_UP: &[u8] = b"citadel/resume-given-up/v3/sig";
+
+/// The proof's and the signature's domains for `binding`: by whether it names any resume.
+fn domains(binding: &ResumeBinding) -> (&'static [u8], &'static [u8]) {
+    match binding.given_up.is_empty() {
+        true => (PROOF_DOMAIN, SIG_DOMAIN),
+        false => (PROOF_DOMAIN_GIVEN_UP, SIG_DOMAIN_GIVEN_UP),
+    }
+}
 
 pub(crate) use crate::proto::link::ResponderId;
 
@@ -50,11 +65,12 @@ pub(crate) fn proof_digest(
     link: &Challenge,
 ) -> Result<[u8; 32], NetworkError> {
     Ok(Sha3_256::new()
-        .chain_update(PROOF_DOMAIN)
+        .chain_update(domains(binding).0)
         .chain_update(responder.as_bytes())
         .chain_update(encoded(binding)?)
         .chain_update(token.to_bytes())
         .chain_update(link.answer())
+        .chain_update(binding.given_up.encoded())
         .finalize()
         .into())
 }
@@ -99,8 +115,9 @@ pub(crate) fn proof_opens<R: Ratchet>(
 }
 
 fn sig_message(binding: &ResumeBinding, proof: &[u8]) -> Result<Vec<u8>, NetworkError> {
-    let mut message = SIG_DOMAIN.to_vec();
+    let mut message = domains(binding).1.to_vec();
     message.extend_from_slice(&encoded(binding)?);
+    message.extend_from_slice(&binding.given_up.encoded());
     message.extend_from_slice(proof);
     Ok(message)
 }

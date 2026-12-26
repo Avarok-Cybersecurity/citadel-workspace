@@ -219,10 +219,17 @@ const _: () = {
 };
 
 /// A server leaves a pair's routes when a refusal names one exchange accepted over them while
-/// another accepted over them is open (`state_container::relay_route::record`). An end refuses an exchange that
-/// ended on its side alone only through a server from this release on
+/// another accepted over them is open (`state_container::relay_route::record`). An end
+/// refuses an exchange that ended on its side alone only through a server from this release on
 /// (`peer::negotiation::ended_exchange`).
 pub const LATER_EXCHANGE_ROUTES_KEPT_SINCE: (u8, u8, u8) = (0, 12, 19);
+
+/// A v3 resume names the resumes its client gave up on over the same link, and a client's
+/// acknowledgement of a link a rekey sent names them too (`link::reattach::v3::given_up`). A
+/// server reads them only from a client that signed in at this release or later, and a client
+/// sends them only to such a server: an older one would read the frame as one whose proof does
+/// not open.
+pub const GIVEN_UP_SINCE: (u8, u8, u8) = (0, 12, 19);
 
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.

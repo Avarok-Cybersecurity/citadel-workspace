@@ -8,8 +8,10 @@
 //! Control: let `ClientResume::answered` ignore the attempt and the link's index: the three orders
 //! whose migrate was superseded end in a refused heal.
 
+use super::admission::FirstUnknown;
 use super::chain::Challenge;
 use super::frame::MAGIC_V3;
+use super::given_up::GivenUp;
 use super::migrate_freeze_e2e_tests::{agree, chain, migrate, migrated, settled, settles};
 use super::rig::{event, Rig, PATIENCE};
 use super::rig_gate::{Gate, GateProxy, HoldAt};
@@ -22,9 +24,9 @@ use futures::StreamExt;
 const NEVER: HoldAt = HoldAt::Nothing;
 const RESUME: HoldAt = HoldAt::Prefix(MAGIC_V3);
 
-/// The client's next heal reattached, whatever attempts it retried before.
-async fn heals(rig: &mut Rig) {
-    let end = event(&mut rig.client, |e| match e {
+/// How the client's next heal ended, whatever attempts it retried before.
+pub(super) async fn heal_ended(rig: &mut Rig) -> HealStep {
+    event(&mut rig.client, |e| match e {
         NodeResult::LinkHeal(heal) => match heal.step {
             HealStep::Failed {
                 next_retry_in: Some(_),
@@ -34,18 +36,21 @@ async fn heals(rig: &mut Rig) {
         },
         _ => None,
     })
-    .await;
-    assert_eq!(end, HealStep::Reattached);
+    .await
 }
 
-async fn holding(gate: &Gate, what: &str) {
+pub(super) async fn heals(rig: &mut Rig) {
+    assert_eq!(heal_ended(rig).await, HealStep::Reattached);
+}
+
+pub(super) async fn holding(gate: &Gate, what: &str) {
     tokio::time::timeout(PATIENCE, gate.holding())
         .await
         .unwrap_or_else(|_| panic!("never sent: {what}"));
 }
 
 /// A migrate the server answered, its answer held by the returned gate.
-async fn answered_migrate(rig: &Rig) -> GateProxy {
+pub(super) async fn answered_migrate(rig: &Rig) -> GateProxy {
     let gate = GateProxy::start(rig.server_addr, NEVER, RESUME).await;
     migrate(rig, &gate).await;
     holding(&gate.down, "the migrate's answer").await;
@@ -53,7 +58,7 @@ async fn answered_migrate(rig: &Rig) -> GateProxy {
 }
 
 /// The chains agree on `n`, a message crosses each way, and the session heals once more.
-async fn lives(mut rig: Rig, n: u64) {
+pub(super) async fn lives(mut rig: Rig, n: u64) {
     rig.until("both ends agree on the link", |rig| {
         chain(rig).0 == n && agree(rig)
     })
@@ -174,11 +179,12 @@ async fn a_migrate_goes_out_after_a_v2_reattach() {
     let (mut rig, n) = settled().await;
     let token = rig.client.manager.resume_token(rig.cid).unwrap();
     let key = rig.key().into();
+    let first = FirstUnknown::Theft;
     if let Some(holds) = inner_mut!(rig.server.manager).resume_holds.as_mut() {
-        holds.issue(key, token, Challenge([0; 32]), 0, Millis(0));
+        holds.issue(key, token, Challenge([0; 32]), 0, Millis(0), first);
         for n in 1..=n {
             let _ = holds.rotate(&key, &token, (0, Millis(0)), |_, c| *c);
-            holds.acknowledged(&key, &token, n);
+            holds.acknowledged(&key, &token, n, (&GivenUp::default(), 0));
         }
     }
     rig.proxy.cut();

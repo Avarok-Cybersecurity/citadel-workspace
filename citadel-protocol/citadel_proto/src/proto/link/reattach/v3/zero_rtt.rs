@@ -8,7 +8,7 @@
 
 use super::answer::{open_resumed, seal_confirm, ResumeAnswer};
 use super::frame::{decode_answer, decode_confirm, encode_confirm};
-use super::heal::{answered_link, SUPERSEDED};
+use super::heal::{answered_link, moves_on, SUPERSEDED};
 use super::wire::ResumeBinding;
 use crate::constants::{protocol_version_at_least, SWAP_SINCE};
 use crate::proto::link::reattach::frame::read_frame;
@@ -141,9 +141,7 @@ where
         .ok_or_else(|| failed(HealFailure::Local, "the session has no outbound queue"))?
         .send_raw_frame(confirm)
         .map_err(|err| failed(HealFailure::Local, err.to_string()))?;
-    if let Some(held) = session.link.resume().as_mut() {
-        held.advance(b, next);
-    }
+    moves_on(session, b, next);
     Ok(())
 }
 

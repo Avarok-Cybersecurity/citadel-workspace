@@ -42,6 +42,9 @@ mod held_account;
 #[path = "identity_support/mod.rs"]
 mod identity;
 #[allow(dead_code)]
+#[path = "late_resume_support/mod.rs"]
+mod late_resume;
+#[allow(dead_code)]
 mod mailbox_support;
 #[allow(dead_code)]
 mod many_accounts_support;
@@ -112,6 +115,7 @@ mod a_held_session_stays_held_by_an_agent_that_keeps_its_sessions;
 mod a_held_sessions_token_is_as_good_as_its_window;
 mod a_key_protected_session_resumes_after_its_server_restarts;
 mod a_large_file_kept_for_a_peer_opens_after_an_update;
+mod a_late_resume_leaves_its_session_up;
 mod a_left_group_can_be_joined_again;
 mod a_leftover_copy_is_paired_again;
 mod a_leftover_copy_is_refused_without_a_key_prompt;

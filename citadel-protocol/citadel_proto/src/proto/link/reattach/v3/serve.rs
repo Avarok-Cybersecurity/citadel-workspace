@@ -6,11 +6,11 @@
 use super::admit_session::{Refused, Tentative};
 use super::answer::{open_confirm, ResumeAnswer};
 use super::frame::{encode_answer, read_confirm};
+use super::linger::lingers;
 use super::serve_migrate::serve_migrate;
 use super::theft::{stolen, TheftSink};
 use super::wire::{Resume, ResumeMode};
 use super::zero_rtt::{server_reads_confirm, server_skips_known, zero_rtt_with};
-use crate::proto::link::drain::DRAIN_DEADLINE;
 use crate::proto::link::journal::resume::server_resends;
 use crate::proto::link::reattach::frame::Preface;
 use crate::proto::link::reattach::frame::{write_frame, write_last_frame};
@@ -35,13 +35,8 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
             if let (Some(session), Some(key)) = (stolen, b.link.c2s()) {
                 stolen_session(&session, key.cid, key.device).await;
             }
-            // Its client may have sent ahead of this answer, and go on sending until it reads it,
-            // within its seal deadline: this end's is the bound. A node that no longer manages
-            // links has none, and waits only the drain's.
-            let linger = session_manager
-                .link_mode()
-                .managed()
-                .map_or(DRAIN_DEADLINE, |links| links.policy().seal_deadline);
+            let node = session_manager.link_mode();
+            let (linger, _claim) = lingers(node.managed(), b.mode, reason);
             let answer = encode_answer(&ResumeAnswer::Refused(reason))?;
             return write_last_frame(&mut stream, &answer, linger)
                 .await

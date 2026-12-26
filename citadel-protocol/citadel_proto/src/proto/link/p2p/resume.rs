@@ -53,6 +53,13 @@ impl<R: Ratchet> LinkRatchets<R> for Held<R> {
             .unwrap_or_default()
     }
 
+    fn oldest(&self) -> u32 {
+        inner_state!(self.state)
+            .get_virtual_connection_crypto(self.peer_cid)
+            .map(|crypto| crypto.toolset().read().get_oldest_ratchet_version())
+            .unwrap_or_default()
+    }
+
     fn at(&self, v: u32) -> Option<R> {
         EndpointCryptoAccessor::P2P(self.peer_cid, self.state.clone())
             .borrow_hr(Some(v), |ratchet, _| ratchet.clone())

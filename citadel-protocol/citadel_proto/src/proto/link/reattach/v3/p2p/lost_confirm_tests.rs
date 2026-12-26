@@ -111,7 +111,8 @@ fn the_remembered_link_expires() {
 }
 
 /// Once the proof over the remembered link committed, its replay is only stale, and a new valid
-/// proof over link 0, consumed there, is theft, as for any consumed link. Controls: drop the
+/// proof over link 0, consumed there, is refused as theft, as for any consumed link. Here that
+/// proof is the initiator's own, made before and arriving late: the responder cannot tell. Controls: drop the
 /// `committed` insert from `admit::install` (the replay reads as theft); skip the `install` of
 /// the remembered attempt (the proof over link 0 reads as stale).
 #[test]

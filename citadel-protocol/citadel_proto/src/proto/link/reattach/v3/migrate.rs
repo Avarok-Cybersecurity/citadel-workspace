@@ -6,7 +6,7 @@
 
 use super::answer::{open_resumed, seal_confirm, ResumeAnswer};
 use super::frame::{decode_answer, encode_confirm, encode_resume};
-use super::heal::resume_frame_over;
+use super::heal::{answered_link, resume_frame_over, SUPERSEDED};
 use super::wire::ResumeMode;
 use super::zero_rtt::zero_rtt_with;
 use crate::proto::link::journal::resume::client_journal_live;
@@ -107,6 +107,11 @@ async fn answered<R: Ratchet, T: PlatformOps>(
     let (frame, ratchet) = made.map_err(|failure| failure.err)?;
     let b = frame.binding;
     let mut stream = dialer.dial().await?;
+    // The dial can outlast a heal. A resume it superseded is not sent: the server may have moved
+    // past the link it answers. A heal can still commit while this one is on its way.
+    if answered_link(session, &b).is_none() {
+        return Err(refused(SUPERSEDED));
+    }
     let broke = |err: std::io::Error| NetworkError::generic(err.to_string());
     write_frame(&mut stream, &encode_resume(&frame)?)
         .await

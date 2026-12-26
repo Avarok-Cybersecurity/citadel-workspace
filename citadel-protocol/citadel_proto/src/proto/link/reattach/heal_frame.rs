@@ -84,6 +84,7 @@ pub(super) async fn reattach_once<R: Ratchet, T: PlatformOps>(
                     if let Some(held) = session.link.resume().as_mut() {
                         held.reattached();
                     }
+                    super::v3::rotation::client_applies_deferred(session);
                     Attempt::Reattached(stream)
                 }
                 Err(reason) => Attempt::Refused(reason),

@@ -3,6 +3,7 @@
 //! with the process, as the session's ratchet is.
 
 use super::chain::Challenge;
+use super::given_up::{FrameDigest, GivenUp};
 use super::transcript::SigningKey;
 use super::wire::{ResumeBinding, ResumeMode, ResumeSigScheme};
 use crate::proto::link::ResponderId;
@@ -14,11 +15,18 @@ pub(crate) struct ClientResume {
     pub(crate) link: Challenge,
     pub(crate) scheme: ResumeSigScheme,
     pub(crate) signing: SigningKey,
-    /// A link a rotation sent while this client's Migrate was in flight, applied once it ended
-    /// (`rotation::client_migrate_ended`).
+    /// A link a rotation sent while a resume over this client's own was in flight, applied once
+    /// none is (`rotation::client_applies_deferred`) unless the resume moved the chain past it.
     pub(crate) deferred: Option<DeferredLink>,
     /// The last resume sent over `link`: only its answer moves the chain.
     asked: Option<Asked>,
+    /// Every resume made over `link`, by its frame's digest: the next one over it names them, and
+    /// so does the acknowledgement of a link a rotation sent.
+    made: GivenUp,
+    /// Those made over the links rotations moved this client from, since a resume was last
+    /// answered. A link's acknowledgement may never be read, so resumes over the link that
+    /// followed name them too. Emptied when a resume is answered.
+    earlier: GivenUp,
 }
 
 /// A resume whose answer is waited for.
@@ -51,6 +59,8 @@ impl ClientResume {
             signing,
             deferred: None,
             asked: None,
+            made: GivenUp::default(),
+            earlier: GivenUp::default(),
         }
     }
 
@@ -67,7 +77,8 @@ impl ClientResume {
     }
 
     /// Whether a redial waits for its answer: a C2S session then has no other path, and a Migrate
-    /// would supersede the heal it depends on.
+    /// would supersede the heal it depends on. Peer links have no such rule: a peer's Migrate does
+    /// not depend on the path the heal is for.
     pub(crate) fn redialling(&self) -> bool {
         self.asked
             .is_some_and(|asked| asked.mode == ResumeMode::Redial)
@@ -90,11 +101,52 @@ impl ClientResume {
         answered
     }
 
-    /// Link `n`, which a rotation sent, follows the client's own.
-    pub(crate) fn follow(&mut self, n: u64, link: Challenge) {
+    /// What a resume over link `n` names, while it is the client's own: the resumes made over
+    /// it so far, and before them those made over the links rotations moved the client from.
+    /// `None` once the chain left it.
+    pub(crate) fn made_over(&self, n: u64) -> Option<GivenUp> {
+        (self.n == n).then(|| self.named())
+    }
+
+    fn named(&self) -> GivenUp {
+        let mut named = self.earlier;
+        self.made
+            .digests()
+            .iter()
+            .for_each(|made| named.push(*made));
+        named
+    }
+
+    /// A resume over the client's own link was made, its frame's digest `frame`.
+    pub(crate) fn made(&mut self, frame: FrameDigest) {
+        self.made.push(frame);
+    }
+
+    /// Link `n`, which a rotation sent, follows the client's own. What was made so far goes on
+    /// being named over it.
+    pub(crate) fn rotated(&mut self, n: u64, link: Challenge) {
+        let named = self.named();
+        self.follow(n, link);
+        self.earlier = named;
+    }
+
+    /// Link `n` follows the client's own, with nothing left to name.
+    fn follow(&mut self, n: u64, link: Challenge) {
         self.n = n;
         self.link = link;
+        self.made = GivenUp::default();
+        self.earlier = GivenUp::default();
         self.asked = None;
+        self.deferred = self.deferred.filter(|deferred| deferred.n > n);
+    }
+
+    /// The link a rotation sent meanwhile, once no redial waits for its answer: applied before
+    /// that, it would take the place of the one the server commits.
+    pub(crate) fn take_deferred(&mut self) -> Option<DeferredLink> {
+        match self.redialling() {
+            true => None,
+            false => self.deferred.take(),
+        }
     }
 
     /// The session reattached without this chain (a v2 reattach): no answer is waited for.

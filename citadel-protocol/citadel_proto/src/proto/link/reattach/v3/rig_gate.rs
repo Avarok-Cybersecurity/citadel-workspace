@@ -20,6 +20,8 @@ pub(super) enum HoldAt {
     Index(usize),
     /// The first frame whose body starts with these bytes.
     Prefix(&'static [u8]),
+    /// One frame only: the first whose body starts with these bytes. Later ones pass.
+    Once(&'static [u8]),
 }
 
 #[derive(Clone)]
@@ -64,6 +66,11 @@ impl Gate {
         }
     }
 
+    /// Holds the next frame whose body starts with `prefix`, and only that one.
+    pub(super) fn hold_once(&self, prefix: &'static [u8]) {
+        *self.at.lock().unwrap() = HoldAt::Once(prefix);
+    }
+
     /// Waits until a frame is held here.
     pub(super) async fn holding(&self) {
         let mut held = self.held.subscribe();
@@ -76,10 +83,18 @@ impl Gate {
     }
 
     fn holds(&self, index: usize, body: &[u8]) -> bool {
-        match *self.at.lock().unwrap() {
+        let mut at = self.at.lock().unwrap();
+        match *at {
             HoldAt::Nothing => false,
             HoldAt::Index(at) => index == at,
             HoldAt::Prefix(prefix) => body.starts_with(prefix),
+            HoldAt::Once(prefix) => {
+                let first = body.starts_with(prefix);
+                if first {
+                    *at = HoldAt::Nothing;
+                }
+                first
+            }
         }
     }
 
@@ -95,7 +110,7 @@ impl Gate {
                 return;
             }
             self.tampers(&mut frame);
-            if self.holds(index, &frame[4..]) && !*self.open.borrow() {
+            if !*self.open.borrow() && self.holds(index, &frame[4..]) {
                 self.held.send_replace(true);
                 let _ = self.open.subscribe().wait_for(|open| *open).await;
             }

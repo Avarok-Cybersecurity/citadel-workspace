@@ -28,7 +28,7 @@ pub(super) fn chain(rig: &Rig) -> (u64, Option<u64>, bool) {
         .expect("the server holds no chain")
 }
 
-fn deferred(rig: &Rig) -> bool {
+pub(super) fn deferred(rig: &Rig) -> bool {
     let session = rig.client_session();
     let resume = session.link.resume();
     resume
