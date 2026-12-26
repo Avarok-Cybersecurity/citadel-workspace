@@ -49,6 +49,8 @@ PAGE="$(free_port)"; mkdir "$SHARED/page"; echo '<!doctype html><title>page</tit
 python3 -m http.server "$PAGE" --bind 127.0.0.1 --directory "$SHARED/page" >/dev/null 2>&1 & started+=($!)
 ORIGIN="http://localhost:$PAGE"
 
+# Whether something holds the port, without a connection: the agent would log one that leaves at once.
+is_taken() { ! python3 -c 'import socket,sys; socket.socket().bind(("127.0.0.1",int(sys.argv[1])))' "$1" 2>/dev/null; }
 # start_agent <name> [extra arguments]: sets PORT and LINK.
 start_agent() {
   local name="$1"; shift; PORT="$(free_port)"; local data="$SHARED/$name"; mkdir -m 700 "$data"
@@ -58,7 +60,7 @@ start_agent() {
   INTERNAL_SERVICE_DIRECT_PATH="probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000" \
     "$AGENT" --bind "127.0.0.1:$PORT" --backend filesystem --data-dir "$data" "$@" > "$OUT/agent-$name.log" 2>&1 &
   started+=($!); LINK="$data/loopback-wt/link"
-  for _ in $(seq 60); do nc -z 127.0.0.1 "$PORT" 2>/dev/null && [ -f "$LINK" ] && return 0; sleep 1; done
+  for _ in $(seq 60); do [ -f "$LINK" ] && is_taken "$PORT" && return 0; sleep 1; done
   say "FAIL the $name agent did not start"; tail -20 "$OUT/agent-$name.log"; exit 1
 }
 # with_driver <first|second> <chrome|firefox|safari>: sets DRIVER.
