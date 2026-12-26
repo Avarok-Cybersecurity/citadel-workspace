@@ -5,6 +5,7 @@
  * that goes by itself, comes back for an arrival, and jumps to the newest.
  */
 import { strict as assert } from 'node:assert';
+import { inItsTypeface } from './checks-controls.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
 
 const REGION = 'Messages with Engine room';
@@ -28,6 +29,7 @@ export async function openChat(page, url, scenario, { hold = false } = {}) {
   await page.goto(url(scenario), { waitUntil: 'domcontentloaded' });
   await page.locator('[data-message-id="m29"]').waitFor({ state: 'attached', timeout: 20_000 });
   if (scenario === 'chat-ux-unread') await page.getByTestId('unread-divider').waitFor({ state: 'visible', timeout: 10_000 });
+  await inItsTypeface(page);
   await frames(page);
   return release;
 }
