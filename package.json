@@ -8,7 +8,7 @@
   ],
   "dependencies": {
     "uuid": "^13.0.0",
-    "ws": "^8.18.3"
+    "ws": "^8.23.1"
   },
   "optionalDependencies": {
     "@rollup/rollup-darwin-arm64": "^4.55.1"
