@@ -9,7 +9,8 @@
 import { fromBase64Url } from '@/lib/passkey/bytes';
 import { notifyEach } from '@/lib/notify-listeners';
 import type { IdentityOutcome } from 'citadel-internal-service-wasm-client';
-import { allowlistedClient, parseSignInLink, type LinkCheck, type SignInLink } from './link';
+import { allowlistedClient, isCodePage, type LinkCheck, type SignInLink } from './link';
+import { readLink, type ReadLink } from './short-link';
 import { matchWords } from './match-phrase';
 import { ANSWERABLE_IN_DIALOG, RESTARTABLE, type Accepted, type SignInState } from './flow-state';
 import { phraseChecks, phraseMatches } from './phrase-check';
@@ -37,20 +38,22 @@ export class SignInFlow {
     return (): void => { this.listeners.delete(listener); };
   }
 
-  /** Validate the link in `search`; nothing reaches the agent or the issuer's attempt store before it passes. */
-  async start(search: string): Promise<void> {
+  /** Validate the link in `search`, or the short one in `hash`; nothing reaches the agent or the issuer's attempt store before it passes. */
+  async start(search: string, hash: string): Promise<void> {
     // Once per flow: a second start (React's development double effect) would begin a second attempt.
     if (this.started) return;
     this.started = true;
-    const parsed: LinkCheck<SignInLink> = parseSignInLink(search);
-    if (!parsed.ok) return this.set({ step: 'refused', reason: parsed.reason });
+    const read: LinkCheck<ReadLink> = readLink(search, hash);
+    if (!read.ok) return this.set({ step: 'refused', reason: read.reason });
     const allowlist: Awaited<ReturnType<SignInPorts['issuer']['allowlist']>> = await this.ports.issuer.allowlist();
     if (!allowlist.ok) return this.set({ step: 'unavailable', code: allowlist.code });
-    const client: LinkCheck<AllowlistedClient> = allowlistedClient(parsed.value, allowlist.value satisfies ReturnAllowlist);
+    const link: LinkCheck<SignInLink> = read.value.resolve(allowlist.value);
+    if (!link.ok) return this.set({ step: 'refused', reason: link.reason });
+    const client: LinkCheck<AllowlistedClient> = allowlistedClient(link.value, allowlist.value satisfies ReturnAllowlist);
     if (!client.ok) return this.set({ step: 'refused', reason: client.reason });
-    const challenge: Uint8Array | null = fromBase64Url(parsed.value.challenge);
+    const challenge: Uint8Array | null = fromBase64Url(link.value.challenge);
     if (challenge === null) return this.set({ step: 'refused', reason: 'malformed_link' });
-    await this.probe({ link: parsed.value, client: client.value, words: matchWords(challenge) });
+    await this.probe({ link: link.value, client: client.value, words: matchWords(challenge), machine: read.value.machine });
   }
 
   /** "Retry" on the no-agent screen, or the agent's socket coming up while it shows. */
@@ -108,6 +111,8 @@ export class SignInFlow {
     if (!proven.ok) return this.fail(proven.code);
     // The issuer echoes the link's return and state; anything else is not this attempt's, and is never posted.
     if (proven.value.return !== state.link.return || proven.value.state !== state.link.state) return this.fail('return_mismatch');
+    // The issuer's own code page is this site: show the code here, where the words and the machine are known.
+    if (isCodePage(proven.value.return, state.begun.issuer)) return this.set({ step: 'code', ...this.accepted(), code: proven.value.code });
     this.set({ step: 'returning', ...this.accepted(), action: proven.value.return });
     this.ports.returner.post(proven.value.return, { code: proven.value.code, state: proven.value.state });
   }
@@ -170,7 +175,7 @@ export class SignInFlow {
   private accepted(): Accepted {
     const state: SignInState = this.current;
     if (!('link' in state)) throw new Error(`no accepted link in step ${state.step}`);
-    return { link: state.link, client: state.client, words: state.words };
+    return { link: state.link, client: state.client, words: state.words, machine: state.machine };
   }
 
   private set(next: SignInState): void {

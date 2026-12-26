@@ -204,3 +204,24 @@ IdentityRefusal::{ NoIdentity, WrongPassword, NoBrowserOrigin, RateLimited, BadF
   the words match what <display_name> printed", a `type=password` unlock field, Approve (disabled
   while the field is empty) and Cancel. New users first run `IdentityCreate` and the recovery-phrase
   confirmation (the I5 identity screens), then the same dialog.
+
+## 9. The short terminal link, and the code shown in place
+
+Added 2026-12-25. It adds a second spelling of the link in §1; the four-parameter link, the issuer's
+endpoints, the proof, the code and every check of them are unchanged.
+
+- **Link.** `https://work.avarok.net/s#<challenge>` or `https://work.avarok.net/s#<challenge>.<machine>`,
+  where `<machine>` is the device slug of §6. It is 70 characters and the name, so it fits a line of
+  an 80-column terminal when the name has at most nine. The page reads it as the `SignInLink`
+  `{client: "sw-mcp", challenge, state, return}`: `return` is the one return the allowlist (§2) lists
+  for `sw-mcp`, and `state` is the first 22 characters of `challenge`. A client whose person types the
+  code never receives a `state`, so nothing was checked by it; `challenge` still binds the code to the
+  verifier (§1 step 4). Any other shape is refused as `malformed_link`.
+- **It holds no secret:** the hash of the verifier, and a name the person gave the machine. Both are
+  in the fragment, so no server receives them with the page. The name is shown as the link's word
+  only; the three match words (§3) are what tells the person that the link is their terminal's.
+- **The code** (§1 step 3) is shown by the page itself when `return` is the issuer's own
+  `/sign-in/code`, with a Copy button, the match words and the machine's name. It is not posted.
+  `/sign-in/code` stays for pages loaded before this addition.
+- **On a computer without the identity** the page says to open the same link on the one that holds it,
+  and offers the link for copying.
