@@ -37,13 +37,19 @@ pub async fn make_contacts(page: &mut Window, a: u64, b: u64) -> Tested {
     )
     .await?;
     page.send(register(b, a)).await?;
-    for (cid, peer) in [(a, b), (b, a)] {
-        until(
-            page,
-            "the new contact",
-            |r| matches!(r, Response::PeerRegisterSuccess(n) if (n.cid, n.peer_cid) == (cid, peer)),
-        )
-        .await?;
+    // Each side is told on its own, in either order.
+    let mut waiting = HashSet::from([(a, b), (b, a)]);
+    while !waiting.is_empty() {
+        let next = page.next().await;
+        if let Response::PeerRegisterSuccess(n) =
+            next.map_err(|e| format!("the new contact: {e}"))?
+        {
+            let told = (n.cid, n.peer_cid);
+            assert!(
+                waiting.remove(&told),
+                "{told:?} is told twice, or was not asked for"
+            );
+        }
     }
     Ok(())
 }
