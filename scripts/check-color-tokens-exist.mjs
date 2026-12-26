@@ -53,7 +53,7 @@ const KEYWORD = new Set(['xs', 'sm', 'base', 'md', 'lg', 'xl', '2xl', '3xl', '4x
   '7xl', '8xl', '9xl', 'collapse', 'separate', 'no-repeat', 'repeat', 'repeat-x', 'repeat-y',
   'to-r', 'to-l', 'to-t', 'to-b', 'to-tr', 'to-tl', 'to-br', 'to-bl', 'mode-forwards',
   'mode-backwards', 'mode-both', 'mode-none', 'wrap', 'nowrap', 'balance', 'pretty', 'clip',
-  'ellipsis', 'left', 'right', 'center', 'justify', 'start', 'end', 'contain', 'cover', 'text', 'clip-text', 'clip-border', 'clip-padding', 'clip-content', 'auto', 'fixed', 'local', 'scroll']);
+  'ellipsis', 'left', 'right', 'center', 'justify', 'start', 'end', 'contain', 'cover', 'text', 'clip-text', 'clip-border', 'clip-padding', 'clip-content', 'auto', 'fixed', 'local', 'scroll', 'inset']);
 
 function tokensIn(classString) {
   const out = [];

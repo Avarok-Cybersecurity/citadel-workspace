@@ -47,7 +47,7 @@ const NAT_TONE: Record<TagTone, string> = {
   plain: 'text-muted-foreground border-border',
 };
 
-const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
+const TAG: string = 'absolute top-[-16px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
 
 /** The relay's WebTransport edge by its state: ready is green, being measured plain, unreachable red. */
 const WT_TONE: Readonly<Record<NonNullable<GraphNode['webTransport']>['state'], string>> = {
@@ -62,7 +62,7 @@ function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> 
   const words: string = WT_STATE_COPY[wt.state];
   return (
     <span role="img" aria-label={`WebTransport: ${words}`} title={`WebTransport edge: ${words}`} data-testid="np-wt-badge" data-state={wt.state}
-      className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
+      className={cn(TAG, 'bottom-[-16px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
       WT · {words}
     </span>
   );

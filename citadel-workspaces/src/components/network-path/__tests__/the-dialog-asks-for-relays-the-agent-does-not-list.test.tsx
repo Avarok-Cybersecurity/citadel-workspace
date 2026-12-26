@@ -27,7 +27,7 @@ type RecordingAgent = NetworkPathAgent & { askRelays: ReturnType<typeof vi.fn> }
 
 function agentThatRecords(cid: bigint, count: number): RecordingAgent {
   return {
-    follow: () => () => undefined,
+    follow: () => () => undefined, refresh: async () => undefined,
     send: vi.fn(async () => undefined),
     askRelays: vi.fn(async (asked: bigint): Promise<void> => { relayLookups.record(asked, { kind: 'given', count, atMs: Date.now() }); }),
   };

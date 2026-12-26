@@ -3,6 +3,8 @@
  * sentence as the page draws them (section-panels.tsx), and the shipped NetworkSettings over the
  * TURN servers port's contract fake (src/test/turn-servers-fake.ts) with the mockup's rows.
  *
+ * The map above them waits here (no agent); scenarios-network-map draws it.
+ *
  *   network-settings          Office TURN and a branch pair to rotate, Citadel's three relays, two measured
  *   network-settings-empty    no TURN servers yet
  *   network-settings-refused  the list refused for want of ManageNetwork: asks the admins
@@ -25,12 +27,12 @@ import { SettingsWorld } from './scenarios-settings.jsx';
 
 const OWNER = { signedIn: true, isAdmin: true, adminAnswered: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true };
 /** @type {import('@/lib/turn-servers/citadel-relays').CitadelRelayView[]} */
-const RELAYS = [
+export const RELAYS = [
   { label: 'Avarok relay 1', region: 'EU-West', operator: 'citadel', priority: 0 },
   { label: 'Avarok relay 2', region: 'US-East', operator: 'citadel', priority: 0 },
   { label: 'Cloudflare TURN', region: null, operator: 'third_party', priority: 10 },
 ];
-const RTTS = new Map([['Avarok relay 1', 31], ['Avarok relay 2', 88], ['Cloudflare TURN', 34]]);
+export const RTTS = new Map([['Avarok relay 1', 31], ['Avarok relay 2', 88], ['Cloudflare TURN', 34]]);
 
 /** @type {import('@/test/turn-servers-fake').FakeFailure} */
 const NO_PERMISSION = { refusal: 'Permission', reason: 'Permission denied: managing TURN servers needs ManageNetwork' };
@@ -56,6 +58,11 @@ function NetworkPage({ rows, refuseList = null, refuseAdd = null, limits = SERVE
     fake.nextTest = testAnswer;
     return fake;
   }, [rows, refuseList, refuseAdd, limits, testAnswer]);
+  return <NetworkFrame><NetworkSettings relays={RELAYS} rtts={RTTS} whyNone={null} api={api} map={null} /></NetworkFrame>;
+}
+
+/** The Settings page round the section, as the app draws it (scenarios-network-map uses it too). */
+export function NetworkFrame({ children }) {
   return (
     <SettingsWorld as="owner" route="/settings/network">
       <div className="grid h-dvh min-h-0 grid-cols-1 bg-background md:grid-cols-[232px_minmax(0,1fr)]" data-testid="settings-page">
@@ -64,7 +71,7 @@ function NetworkPage({ rows, refuseList = null, refuseAdd = null, limits = SERVE
           <div className="flex max-w-[860px] flex-col">
             <h1 id="settings-section-title" className="text-[20px] font-bold leading-tight tracking-tight text-foreground">Network</h1>
             <p className="mb-[10px] mt-[4px] text-[14px] text-muted-foreground">{sectionSummary('network', 'Tidewater Labs')}</p>
-            <NetworkSettings relays={RELAYS} rtts={RTTS} whyNone={null} api={api} />
+            {children}
           </div>
         </section>
       </div>

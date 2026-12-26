@@ -58,6 +58,18 @@ function bodyOf<K extends 'NetworkTopologyNotification' | 'PathSelectionNotifica
   return typeof v === 'object' && v !== null ? (v as Variant<K>) : undefined;
 }
 
+/** The session's network as the agent holds it now: its snapshot and every current selection. */
+function askNetwork(sessionCid: bigint): Promise<Variant<'GetNetworkTopologySuccess'>> {
+  const requestId: string = crypto.randomUUID();
+  return ask({ GetNetworkTopology: { request_id: requestId, cid: sessionCid } }, requestId, 'GetNetworkTopologySuccess', 'GetNetworkTopologyFailure',
+    (a: Record<string, unknown>): Variant<'GetNetworkTopologySuccess'> => a as Variant<'GetNetworkTopologySuccess'>);
+}
+
+async function refresh(sessionCid: bigint): Promise<void> {
+  const answer: Variant<'GetNetworkTopologySuccess'> = await askNetwork(sessionCid);
+  networkPathStore.ingestAnswer(sessionCid, answer.topology, answer.selections);
+}
+
 /** Feeds the store for one session until the returned function is called. */
 function follow(sessionCid: bigint): () => void {
   const onMessage = (message: Record<string, unknown>): void => {
@@ -67,20 +79,13 @@ function follow(sessionCid: bigint): () => void {
     if (selection !== undefined && selection.cid === sessionCid) networkPathStore.ingestSelection(sessionCid, selection.selection);
   };
   eventEmitter.on('websocket-message', onMessage);
-  const requestId: string = crypto.randomUUID();
-  ask({ GetNetworkTopology: { request_id: requestId, cid: sessionCid } }, requestId, 'GetNetworkTopologySuccess', 'GetNetworkTopologyFailure',
-    (a: Record<string, unknown>): Variant<'GetNetworkTopologySuccess'> => a as Variant<'GetNetworkTopologySuccess'>)
-    .then((answer): void => { networkPathStore.ingestAnswer(sessionCid, answer.topology, answer.selections); })
-    .catch((error: unknown): void => { warnLog('NetworkPath', 'the agent sent no network map; the dialog says so', error); });
+  refresh(sessionCid).catch((error: unknown): void => { warnLog('NetworkPath', 'the agent sent no network map; the dialog says so', error); });
   return (): void => { eventEmitter.off('websocket-message', onMessage); };
 }
 
 /** The agent's current selections for a session, asked once (the chat header's missing route). */
 export async function currentSelections(sessionCid: bigint): Promise<Variant<'GetNetworkTopologySuccess'>['selections']> {
-  const requestId: string = crypto.randomUUID();
-  const answer: Variant<'GetNetworkTopologySuccess'> = await ask({ GetNetworkTopology: { request_id: requestId, cid: sessionCid } }, requestId,
-    'GetNetworkTopologySuccess', 'GetNetworkTopologyFailure', (a: Record<string, unknown>): Variant<'GetNetworkTopologySuccess'> => a as Variant<'GetNetworkTopologySuccess'>);
-  return answer.selections;
+  return (await askNetwork(sessionCid)).selections;
 }
 
 /**
@@ -92,4 +97,4 @@ async function askRelays(sessionCid: bigint): Promise<void> {
   await callRelayFor(sessionCid);
 }
 
-export const networkPathAgent: NetworkPathAgent = { follow, send, askRelays };
+export const networkPathAgent: NetworkPathAgent = { follow, refresh, send, askRelays };

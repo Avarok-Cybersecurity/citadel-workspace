@@ -11,6 +11,8 @@ import type { PathCommand } from './selection';
 export interface NetworkPathAgent {
   /** Feeds the store with this session's network until the returned function is called. */
   follow(sessionCid: bigint): () => void;
+  /** Asks for the session's network again, for a page that shows figures as they move; rejects when it was not answered. */
+  refresh(sessionCid: bigint): Promise<void>;
   /** Resolves when the agent has accepted the request; rejects when it could not be sent or was refused. */
   send(sessionCid: bigint, command: PathCommand): Promise<void>;
   /** Asks the workspace for this session's relays; the answer is recorded in the relay lookup log. */
