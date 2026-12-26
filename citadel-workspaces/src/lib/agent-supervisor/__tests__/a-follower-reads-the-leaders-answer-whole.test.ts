@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { askLeaderForCapabilities } from '@/lib/websocket-service/module-init';
 import { instanceChannel } from '@/lib/multi-instance';
+import { AGENT_NOT_CONNECTED, AgentNotConnectedError } from '@/lib/agent-conversations/agent-not-connected';
 
 function leaderSays(data: unknown, status: 'processed' | 'error' = 'processed'): void {
   vi.spyOn(instanceChannel, 'sendToLeader').mockResolvedValue({ status, data, error: 'no leader' } as never);
@@ -76,5 +77,10 @@ describe('the follower\'s reading of the leader\'s ack', () => {
   it('fails when the leader could not answer', async (): Promise<void> => {
     leaderSays(undefined, 'error');
     await expect(askLeaderForCapabilities()).rejects.toThrow('could not say');
+  });
+
+  it('says the agent is not connected when the leader said so, for the caller to show', async (): Promise<void> => {
+    leaderSays({ code: AGENT_NOT_CONNECTED }, 'error');
+    await expect(askLeaderForCapabilities()).rejects.toBeInstanceOf(AgentNotConnectedError);
   });
 });
