@@ -10,6 +10,7 @@ SECURITY = {"security_level": "Standard", "secrecy_mode": "BestEffort",
             "header_obfuscator_settings": "Disabled"}
 SERVER = os.environ["SERVER"]
 WORK = Path(os.environ["WORK"])
+EXIT = {"name": "exit", "port": 9360, "origin": "http://127.0.0.1:9360", "netns": "cvft-X"}
 ADMIN = {"name": "ada", "port": 9360, "origin": "http://127.0.0.1:9360", "netns": "cvft-P"}
 
 
@@ -58,6 +59,18 @@ class Person:
         """A VPN request; the view the agent then holds."""
         return self.window.ask(name, ["VpnSettings"], cid=self.cid, **fields)[1]
 
+    def connect(self, peer):
+        """Registers to `peer`'s account and connects to it with UDP, which the VPN's datagrams
+        need: the requests an unattended client sends (kernel/vpn/unattended/peers.rs)."""
+        try:
+            self.window.ask("PeerRegister", ["PeerRegisterSuccess"], cid=self.cid, peer_cid=peer, session_security_settings=SECURITY,
+                            connect_after_register=False, peer_session_password=None)
+        except Failed as why:
+            if "already registered" not in str(why):
+                raise
+        self.window.ask("PeerConnect", ["PeerConnectSuccess"], cid=self.cid, peer_cid=peer, udp_mode="Enabled",
+                        session_security_settings=SECURITY, peer_session_password=None, turn=None)
+
     def vpn_until(self, what, holds, seconds):
         """The first view `holds` is true of. Asked again each second: what the page is told
         between two answers is the same view."""
@@ -67,8 +80,8 @@ class Person:
             if holds(view):
                 return view
             if time.monotonic() > until:
-                seen = {k: view[k] for k in ("support", "offered", "workspace_agreed")}
-                raise Failed(f"not {what} after {seconds} s: state {view['status']['state']}, {seen}")
+                seen = {k: view[k] for k in ("support", "offered", "workspace_agreed", "status")}
+                raise Failed(f"not {what} after {seconds} s: {seen}")
             time.sleep(1)
 
 

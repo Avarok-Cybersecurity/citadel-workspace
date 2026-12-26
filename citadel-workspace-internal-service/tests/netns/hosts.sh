@@ -107,7 +107,7 @@ put_up() {
 
 # What crosses the router from A, outside every process of A: the agent's own traffic, named one
 # destination at a time, and everything else, which is a leak. DNS to D is judged by the names D
-# was asked for (dns_leaks): the agent may look its own server up there (docs/plans/vpn/06 §6.4).
+# was asked for (names_asked): none, by any program, once a full tunnel's rules are there.
 watch_wire() {
   local c
   echo "table inet watch {"
@@ -135,5 +135,27 @@ EOF
 }
 # Packets counted under <name> on the router so far.
 wire() { ip netns exec "$(ns R)" nft list counter inet watch "$1" | sed -n 's/.*packets \([0-9]*\).*/\1/p'; }
-# Questions D was asked, after line <n> of its log, that were not for the server's name.
-dns_leaks() { tail -n "+$(($1 + 1))" "$WORK/net-D.log" | awk -v name="$SERVER_NAME" '/ port 53 / && $NF != name { n++ } END { print n + 0 }'; }
+# Which program on A asks D: the source ports of the agent's own questions, by the user that owns
+# the socket. The agent has a user of its own there.
+watch_who_asks() {
+  ip netns exec "$(ns A)" nft -f - <<EOF
+table inet asks {
+  set agent { type inet_service; size 65535; flags dynamic; }
+  chain out {
+    type filter hook output priority -300; policy accept;
+    ip daddr $(v4 D) udp dport 53 meta skuid $AGENT_UID add @agent { udp sport }
+  }
+}
+EOF
+}
+agents_ports() { ip netns exec "$(ns A)" nft list set inet asks agent | sed -n '/elements/,/}/p' | tr -cs '0-9' ' '; }
+# `names_asked <n> <agent|others> <D's log> <A's address> <the agent's ports>`: the names A asked D
+# for after line <n>, by the agent or by any other program.
+names_asked() {
+  tail -n "+$(($1 + 1))" "$3" | awk -v from="::ffff:$4" -v ports=" $5 " -v whose="$2" \
+    '$2 == "port" && $3 == 53 && $5 == from && (index(ports, " " $6 " ") > 0) == (whose == "agent") { print ($7 == "" ? "(not a question)" : $7) }'
+}
+# `asked_of_d <n> <agent|others>`: the same, on this run's log.
+asked_of_d() { names_asked "$1" "$2" "$WORK/net-D.log" "$(v4 A)" "$(agents_ports)"; }
+# `lines_before <seconds since the epoch> <log>`: how many lines the log had by then.
+lines_before() { awk -v at="$1" '$2 == "port" && $1 + 0 >= at + 0 { exit } { n++ } END { print n + 0 }' "$2"; }

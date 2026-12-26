@@ -75,6 +75,7 @@ there is judged as sampled and named.
 | `check-agent-certificate-is-verified.mjs` | Every agent build verifies the certificate it compiles in, against an explicit floor: 30 days for a published build, 0 (valid now) for a dry run or a PR's agent legs. |
 | `check-agent-docs-name-real-things.mjs` | The agent instructions in CLAUDE.md and .claude/agents/ are executed, not read. |
 | `check-agent-docs-name-real-ui.mjs` | A UI-testing agent must not be told to click something that does not exist. |
+| `check-agent-has-no-test-features.mjs` | The agent about to be built carries no feature that is a test's alone: cargo's own answer for this target and these features. |
 | `check-agent-readme-names-the-data-dir.mjs` | The agent README must name the directory the agent really writes to. |
 | `check-agent-tls-matches-its-proxies.mjs` | The agent's transport, and the transport everything that fronts it dials, must be the same one. |
 | `check-agent-wasm-matches-its-source.mjs` | The committed in-page agent (citadel-workspace-client-ts/agent-pkg) was built from this checkout's citadel-internal-service/, and is the build that stamped it. |

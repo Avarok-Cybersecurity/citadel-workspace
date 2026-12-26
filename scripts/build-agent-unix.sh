@@ -52,6 +52,7 @@ case "$target" in
     ;;
 esac
 
+node scripts/check-agent-has-no-test-features.mjs "$target" "$features"
 cargo build --release --target "$target" -p citadel-workspace-internal-service \
   --bin citadel-workspace-internal-service --features "$features"
 

@@ -15,8 +15,9 @@ const BOTH = [
   "reconnects-to-the-server-by-name", "traffic-after-the-reconnect", "agents-own-traffic-stays-outside", "leak-check-sees-a-planted-leak",
 ];
 export const CASES = {
-  split: BOTH,
-  full: [...BOTH, "nothing-else-leaves", "nothing-else-reaches-the-servers-address", "traffic-over-a-relay-and-back-to-direct"],
+  split: [...BOTH, "a-peer-that-restarted-connects-again"],
+  full: [...BOTH, "nothing-else-leaves", "an-ordinary-lookup-goes-through-the-tunnel", "the-agent-asks-the-old-resolver-nothing", "nothing-else-reaches-the-servers-address",
+    "no-lookup-leaves-while-the-server-is-out-of-reach", "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-agent-starts-again", "traffic-over-a-relay-and-back-to-direct"],
 };
 
 export function readResults(text) {

@@ -16,7 +16,8 @@ start_network() {
   start net-S S python3 "$WORK/bin/net.py" serve "$WORK/net-S.log" "${STUN_PORTS[@]/#/--stun=}"
   within 10 test -s "$WORK/net-D.log" && within 10 test -s "$WORK/net-T.log" && within 10 test -s "$WORK/net-S.log" || stuck "the network's own services never started"
 }
-stun_list() { local p; for p in "${STUN_PORTS[@]}"; do printf '%s:%s\n' "$(v4 S)" "$p"; done; }
+# The agent and the server each take three; a test may have the network answer on more.
+stun_list() { local p; for p in "${STUN_PORTS[@]:0:3}"; do printf '%s:%s\n' "$(v4 S)" "$p"; done; }
 
 # The shipped image's own configuration, with this network's name, STUN servers and paths, reached
 # as a self-hosted server is: its WebSocket behind the operator's own TLS (kernel web_listener.rs).
@@ -125,10 +126,10 @@ EOF
   start_agent X 0 --vpn-startup "$WORK/agent-X/startup.toml"
 }
 
-# `start_client <host> <send_through> <its exit's account>`
+# `start_client <host> <send_through> <its exit's account> [P's own account]`
 start_client() {
-  local account=vpn-e2e-client accept='"vpn-e2e-exit", "vpn-e2e-peer"'
-  if [ "$1" = P ]; then account=vpn-e2e-peer accept='"vpn-e2e-client"'; fi
+  local account=vpn-e2e-client accept='"vpn-e2e-exit", "vpn-e2e-peer", "vpn-e2e-peer-2"'
+  if [ "$1" = P ]; then account="$4" accept='"vpn-e2e-client"'; fi
   agent_files "$1" "$account" "$(accepts "$accept")" "$AGENT_UID"
   cat >> "$WORK/agent-$1/startup.toml" <<EOF
 

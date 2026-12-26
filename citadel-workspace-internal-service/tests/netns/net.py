@@ -4,6 +4,7 @@ Standard library only; addresses and ports come from the command line.
 
   net.py serve <log> [--dns PORT [--name NAME=ADDRESS[,ADDRESS]]...] [--stun PORT]... [--echo PORT] [--web PORT]
   net.py ask <address> <port> <count> <seconds between> [--device DEV]   exit 0: at least 80% answered
+  net.py look <name>                                                     asks this machine's resolver
   net.py canary <address> <port> [--device DEV]                          sends three, expects nothing
 """
 import argparse, http.server, ipaddress, os, selectors, socket, struct, sys, threading, time
@@ -95,7 +96,7 @@ def serve(args):
             for key, _ in sel.select():
                 data, peer = key.fileobj.recvfrom(2048)
                 port = key.fileobj.getsockname()[1]
-                log.write(f"{time.time():.0f} port {port} from {peer[0]} {dns_question(data) and dns_question(data)[0] or ''}\n")
+                log.write(f"{time.time():.3f} port {port} from {peer[0]} {peer[1]} {dns_question(data) and dns_question(data)[0] or ''}\n")
                 answer = key.data(data, peer)
                 if answer:
                     key.fileobj.sendto(answer, peer)
@@ -126,6 +127,15 @@ def ask(args):
         time.sleep(args.every)
     print(f"answered {good} of {args.count}; the target saw {','.join(sorted(seen)) or 'nobody'}")
     return 0 if good * 5 >= args.count * 4 else 1
+
+
+def look(args):
+    """Asks this machine's resolver for a name, as any program does. No answer is not an error."""
+    try:
+        print(", ".join(sorted({a[4][0] for a in socket.getaddrinfo(args.name, 80)})))
+    except OSError as why:
+        print(f"{args.name}: {why}")
+    return 0
 
 
 def canary(args):
@@ -159,10 +169,12 @@ def main():
     a.add_argument("address"), a.add_argument("port", type=int), a.add_argument("count", type=int), a.add_argument("every", type=float)
     c = verbs.add_parser("canary")
     c.add_argument("address"), c.add_argument("port", type=int)
+    k = verbs.add_parser("look")
+    k.add_argument("name")
     for v in (a, c):
         v.add_argument("--device")
     args = top.parse_args()
-    return {"serve": serve, "ask": ask, "canary": canary}[args.verb](args)
+    return {"serve": serve, "ask": ask, "canary": canary, "look": look}[args.verb](args)
 
 
 if __name__ == "__main__":

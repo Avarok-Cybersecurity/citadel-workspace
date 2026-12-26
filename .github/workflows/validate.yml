@@ -835,7 +835,7 @@ jobs:
         run: node --test scripts/lib/vpn-builds-agree.test.mjs && node scripts/check-vpn-builds-agree.mjs
       - name: No released build has the VPN in it
         # Only vpn-linux.yml builds the agent, the package and the page with it, and it publishes nothing.
-        run: node --test scripts/lib/releases-have-no-vpn.test.mjs && node scripts/check-releases-have-no-vpn.mjs
+        run: node --test scripts/lib/agent-test-features.test.mjs scripts/lib/releases-have-no-vpn.test.mjs && node scripts/check-releases-have-no-vpn.mjs
       - name: The VPN is not released with known failures
         # Refuses the queue, master and a pull request into master that is not a draft while
         # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.
@@ -849,6 +849,10 @@ jobs:
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
+      - name: The released Linux agent carries no feature that is a test's alone
+        # The scripts that build the agent ask this for their own target and features before they build.
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node scripts/check-agent-has-no-test-features.mjs x86_64-unknown-linux-gnu vendored,self-update,native-dialogs
       - name: Run Type Check - citadel-workspaces
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # Run from root for bundler moduleResolution (needs hoisted react)
@@ -2454,12 +2458,14 @@ jobs:
           shared-key: root-tests
           save-if: false
       - name: Cargo Test - citadel-workspace-server-kernel (vpn)
-        run: cargo test -p citadel-workspace-server-kernel --features vpn
+        # Every binary, whichever is red: one failure must not keep the rest from being run.
+        run: cargo test -p citadel-workspace-server-kernel --features vpn --no-fail-fast
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
       # Built as the runner user; only the test binary runs as root, so nothing under target/ becomes
       # root's. Its alarm (perl's) kills it if it hangs.
       - name: An exit run from a start-up file is offered in the page (root)
+        if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: |
           set -euo pipefail

@@ -21,6 +21,8 @@ foreach ($mode in @($null, '--cflags', '--cxxflags')) {
 }
 
 $features = 'vendored,self-update,native-dialogs'
+node scripts/check-agent-has-no-test-features.mjs $Target $features
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 cargo build --release --target $Target -p citadel-workspace-internal-service --bin citadel-workspace-internal-service --features $features
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

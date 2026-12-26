@@ -85,7 +85,7 @@ class Window:
         try:
             while True:
                 answer = self._message().get("Response")
-                if isinstance(answer, dict):
+                if isinstance(answer, dict) and all(isinstance(body, dict) for body in answer.values()):
                     with self.arrived:
                         self.inbox.append(next(iter(answer.items())))
                         self.arrived.notify_all()
