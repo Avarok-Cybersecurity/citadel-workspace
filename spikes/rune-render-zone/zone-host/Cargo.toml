@@ -1,0 +1,29 @@
+[package]
+name = "zone-host"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SPIKE host: validates a sandboxed app's UI tree and renders it with Rune (pinned rev)."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "zone-snap"
+path = "src/main.rs"
+
+[dependencies]
+ui-tree = { path = "../ui-tree" }
+
+# Web: WEB.md's all-browsers set. `jspi` (a default) is OFF: it emits WebAssembly.Suspending and
+# exnref, which Safari lacks. `cpu-boot` is the CPU fallback when WebGPU is missing.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "adaf72c0c38e92a4091b012e5a41cd6fbfb092d8", default-features = false, features = ["a11y-tree", "cpu-boot", "embedded-fonts", "partial-damage", "retained-paint", "text-edit", "web-browser", "css-grid"] }
+wasm-bindgen = "=0.2.129"
+js-sys = "0.3"
+
+# Native: only for the headless PNG / element-tree snapshot (`zone-snap --snap out.png`).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "adaf72c0c38e92a4091b012e5a41cd6fbfb092d8", default-features = true }
+calendar-app = { path = "../calendar-app" }
