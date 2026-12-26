@@ -27,6 +27,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # A fetch that stalls ends after a minute, so the checkout tries again: one hung for a job's whole 19 minutes.
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: full
   # 40 MiB stack
