@@ -70,7 +70,6 @@ describe('the MDX editor buffer', () => {
       </ConfirmDialogProvider>
     );
 
-    await user.click(await screen.findByTestId('office-more'));
     await user.click(await screen.findByTestId('office-edit-content'));
 
     const textarea: HTMLElement = await screen.findByRole('textbox');

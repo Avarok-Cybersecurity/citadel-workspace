@@ -24,6 +24,7 @@ import type { ActionGate } from '@/hooks/use-permission-result';
 import WorkspaceService from "@/lib/workspace-service";
 import { NodePane } from "./tabs/NodePane";
 import { usePermission } from '@/hooks/use-permission';
+import { useRoleDisplay } from '@/hooks/use-workspace-roles';
 import { debugLog } from '@/lib/debug-config';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { useDomainMembers, type DomainMembers } from '@/hooks/use-domain-members';
@@ -81,6 +82,8 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
     domainId,
     'EditMdx'
   );
+
+  const role: ReturnType<typeof useRoleDisplay> = useRoleDisplay({ roleId: state.currentUser?.roleId, role: state.currentUser?.role });
 
   const { isDirty } = useUnsavedMdxGuard({ isEditing, content, ownerId: nodeId ?? WORKSPACE_ROOT_ID });
   const confirm: ReturnType<typeof useConfirm> = useConfirm();
@@ -160,7 +163,7 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
   }
 
   // Enabled on a known yes only; see edit-gate.ts for why "not answered" is not yes here.
-  const gate: ActionGate = editGate(nodeId, state.loading.nodes, edit);
+  const gate: ActionGate = editGate(nodeId, state.loading.nodes, edit, role?.name ?? null);
 
   // Get current user info from workspace state OR connection manager
   // State first, tab identity second — see `readerIdentity`.

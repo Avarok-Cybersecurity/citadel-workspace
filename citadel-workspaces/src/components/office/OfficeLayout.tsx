@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Pencil, Settings, Share2 } from "lucide-react";
+import { Settings, Share2 } from "lucide-react";
 import { requestSettings } from "@/lib/settings-request";
 import { OfficeBreadcrumbs } from './OfficeBreadcrumbs';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
@@ -49,21 +49,21 @@ export const OfficeLayout = ({
     (): OfficeHeaderSlot | null => (headerSlot === null || room === null ? null : { element: headerSlot, room: room.tabs }),
     [headerSlot, room],
   );
-  // Everything but the page's own Cancel and Save is in the one "⋯" (OfficeMoreMenu); the open tab adds its rows.
+  // Edit Page is in the tab row (EditPageButton). Everything else but the page's Cancel and Save is in the one "⋯" (OfficeMoreMenu); the open tab adds its rows.
   // Direct messages are not a space's: they are in the sidebar, and "Open Messages" in search.
   const [callsSlot, setCallsSlot] = useState<HTMLElement | null>(null);
   const [tabActions, setTabActions] = useState<readonly (readonly MoreAction[])[]>([]);
   const [appsSlot, setAppsSlot] = useState<HTMLElement | null>(null);
   const [appActions, setAppActions] = useState<readonly MoreAction[]>([]);
-  const bar: OfficeBar = useMemo((): OfficeBar => ({ calls: callsSlot, setTabActions, apps: appsSlot, setAppActions }), [callsSlot, appsSlot]);
-  const editAction: MoreAction = {
-    key: 'edit', label: 'Edit', icon: Pencil, run: onEditToggle, address: { 'data-testid': 'office-edit-content' },
-    ...(canEdit ? {} : { blocked: editDeniedReason || "You don't have permission to edit this content" }),
-  };
+  const blocked: string | null = canEdit ? null : editDeniedReason || "You don't have permission to edit this content";
+  const bar: OfficeBar = useMemo(
+    (): OfficeBar => ({ calls: callsSlot, setTabActions, apps: appsSlot, setAppActions, edit: { start: onEditToggle, blocked, editing: isEditing } }),
+    [callsSlot, appsSlot, onEditToggle, blocked, isEditing],
+  );
   const shareAction: MoreAction | null = nodeId === null ? null
     : { key: 'share', label: `Share ${title}`, icon: Share2, run: (): void => share.open({ kind: 'node', nodeId, name: title }) };
   const settingsAction: MoreAction = { key: 'settings', label: 'Settings', icon: Settings, run: (): void => requestSettings('profile') };
-  const own: readonly MoreAction[] = [...(isEditing ? [] : [editAction]), ...(shareAction === null ? [] : [shareAction]), settingsAction];
+  const own: readonly MoreAction[] = [...(shareAction === null ? [] : [shareAction]), settingsAction];
 
   return (
     // The height the shell gives the page, not one worked out from the window: the shell knows about
