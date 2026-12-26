@@ -2,6 +2,8 @@
 //! `Hello` on their lane, and the admin's and a member's reads of what the server says back.
 #![allow(dead_code)]
 
+pub(crate) mod agents;
+
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
 use citadel_sdk::prefabs::client::single_connection::SingleClientServerConnectionKernel;
@@ -61,6 +63,7 @@ pub(crate) fn hello(roles: VpnRoles, label: Option<&str>) -> Hello {
         advertised: None,
         asks: None,
         verdicts: None,
+        server_key: None,
     };
     hello
         .with_vpn_roles(roles)

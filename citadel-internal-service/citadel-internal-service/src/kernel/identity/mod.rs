@@ -16,6 +16,7 @@ pub(crate) mod record;
 pub(crate) mod seal;
 mod sign_challenge;
 mod sign_gate;
+pub(crate) mod signed_up_here;
 pub(crate) mod store;
 #[cfg(test)]
 pub(crate) mod test_ports;

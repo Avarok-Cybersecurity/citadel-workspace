@@ -106,6 +106,7 @@ mod a_peer_the_agent_dials_can_carry_a_call;
 mod a_policy_change_reaches_every_device;
 mod a_pulled_file_can_be_sent_on;
 mod a_pulled_file_is_read_into_the_page;
+mod a_reconnect_meets_only_the_pinned_server;
 mod a_reconnect_takes_the_servers_current_policy;
 mod a_recovery_is_admitted_twice;
 mod a_registration_needs_a_recovery_phrase;

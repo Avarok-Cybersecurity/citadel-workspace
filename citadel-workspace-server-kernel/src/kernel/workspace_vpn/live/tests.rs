@@ -100,6 +100,7 @@ fn the_accounts_a_node_names_are_kept_while_its_lane_is_open() {
         advertised: None,
         asks: Some(vec![11, 12]),
         verdicts: None,
+        server_key: None,
     };
     let hello = Hello::new(1, Vec::new())
         .with_vpn_roles(EXIT)

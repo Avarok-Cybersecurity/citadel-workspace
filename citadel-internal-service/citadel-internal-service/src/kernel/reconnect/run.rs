@@ -3,6 +3,7 @@
 
 use super::attempt;
 use super::link::put_link;
+use super::pinned_server::another_server;
 use super::policy::{self, FailureKind, GiveUp, Next};
 use super::progress;
 use super::report::{fail, logged, notify};
@@ -10,7 +11,7 @@ use super::sign_in;
 use super::{Credentials, Handoff, LOG_TARGET};
 use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::SupervisorState;
+use citadel_internal_service_types::{FailureReason, SupervisorState};
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{CitadelClientServerConnection, ProtocolRemoteTargetExt, Ratchet};
 use parking_lot::RwLock;
@@ -62,6 +63,12 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
         let reauth = credentials.reauth.clone();
         let failure = match attempt::once(this, &policy, auth, credentials).await {
             Ok(connected) if connected.cid == cid => {
+                if let Some(why) = another_server(this, cid, connected.server_id).await {
+                    let closed = connected.remote.disconnect().await;
+                    logged(cid, "closing a link to another server", closed);
+                    let code = FailureReason::ServerIdentityMismatch;
+                    return fail(this, cid, generation, why, Some(code));
+                }
                 return install(
                     this,
                     cid,

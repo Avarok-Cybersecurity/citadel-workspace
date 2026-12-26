@@ -21,6 +21,7 @@
 //! - `connect.rs` → `remote.connect()` → Connects to EXISTING account, SAME CID
 
 use crate::kernel::account_server::Refusal;
+use crate::kernel::identity::signed_up_here;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::session_route::deliver;
 use crate::kernel::CitadelWorkspaceService;
@@ -38,10 +39,20 @@ pub(crate) const NO_PHRASE: &str = "The server registered the account but issued
      phrase. This agent registers only on servers that recover accounts with a phrase; update \
      the server, then register again under another username";
 
-pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
+/// Who a registration is made for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignUp {
+    /// A window's or a start-up file's `Register`.
+    Plain,
+    /// `RegisterIdentity`, which pins the server's key itself.
+    Identity,
+}
+
+pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
+    sign_up: SignUp,
 ) -> Option<HandledRequestResult> {
     let InternalServiceRequest::Register {
         request_id,
@@ -186,6 +197,11 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 "[Register] Registered {} but could not record its server host {}: {}",
                 res.cid, server_host, err
             );
+        }
+        if sign_up == SignUp::Plain {
+            if let Err(err) = signed_up_here::store(remote.account_manager(), res.cid).await {
+                citadel_sdk::logging::warn!(target: "citadel", "[Register] {} registered, but that it signed up here was not recorded: {err}", res.cid);
+            }
         }
     }
 

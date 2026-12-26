@@ -6,6 +6,7 @@ pub(crate) mod advertised;
 pub(crate) mod advertised_watch;
 pub(crate) mod consents;
 pub(crate) mod drive;
+pub(crate) mod list_key;
 pub(crate) mod respond;
 pub(crate) mod start;
 pub(crate) mod startup;

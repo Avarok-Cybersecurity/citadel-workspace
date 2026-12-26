@@ -29,6 +29,7 @@ pub(crate) fn exit_hello(roles: VpnRoles, label: &str) -> Hello {
         advertised: None,
         asks: None,
         verdicts: None,
+        server_key: None,
     };
     Hello::new(*citadel_proto::constants::PROTOCOL_VERSION, Vec::new())
         .with_vpn_roles(roles)

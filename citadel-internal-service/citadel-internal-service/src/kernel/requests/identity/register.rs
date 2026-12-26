@@ -6,6 +6,7 @@
 use super::host;
 use crate::kernel::identity::pin::{self, Pin};
 use crate::kernel::identity::plan::{self, Discovery, Plan, PlanError};
+use crate::kernel::requests::register;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::session_route::deliver;
 use crate::kernel::CitadelWorkspaceService;
@@ -185,7 +186,7 @@ pub(crate) async fn register<T: IOInterface + Sync, R: Ratchet>(
     }
 
     let password = identity.derive_password(&plan.domain, &plan.username);
-    let register = InternalServiceRequest::Register {
+    let request = InternalServiceRequest::Register {
         resume_lifetime_s: None,
         request_id,
         server_addr: plan.dial.clone(),
@@ -197,7 +198,7 @@ pub(crate) async fn register<T: IOInterface + Sync, R: Ratchet>(
         server_password: server_password.clone(),
         admission_token,
     };
-    let registered = crate::kernel::requests::register::handle(this, uuid, register).await?;
+    let registered = register::handle(this, uuid, request, register::SignUp::Identity).await?;
     let InternalServiceResponse::RegisterSuccess(mut success) = registered.response else {
         return Some(registered);
     };

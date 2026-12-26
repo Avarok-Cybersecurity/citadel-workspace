@@ -2,7 +2,7 @@
 //! each change it goes through.
 
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::vpn::VpnSettings;
+use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings};
 use citadel_sdk::prelude::Ratchet;
 
 use crate::kernel::CitadelWorkspaceService;
@@ -53,7 +53,11 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     let core = Tunnel::new(want, choices, block);
     let ends = Vetted {
         ends: TapEnds(taps),
-        vet: vet(this.server_connection_map.clone(), cid),
+        vet: vet(
+            this.server_connection_map.clone(),
+            cid,
+            listed_only(&settings),
+        ),
     };
     let (asks, status) =
         super::tunnel::shell::start(core, want, helper, ends, Machine { carriers });
@@ -69,6 +73,15 @@ pub(crate) async fn start<T: IOInterface + Sync, R: Ratchet>(
     super::drive::install(this, cid, TunnelHandle::new(settings, asks, status));
 }
 
+/// Whether the account chose among its workspace's servers, which only the signed list names.
+#[cfg(unix)]
+fn listed_only(settings: &VpnSettings) -> bool {
+    match settings.server {
+        VpnServerChoice::Automatic | VpnServerChoice::WorkspaceServer { .. } => true,
+        VpnServerChoice::Person { .. } => false,
+    }
+}
+
 /// The check session `cid` makes before it uses a server: the list and what the node said and
 /// proved, as the session holds them when the tunnel opens toward it.
 #[cfg(unix)]
@@ -77,6 +90,7 @@ fn vet<R: Ratchet>(
         parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
     >,
     cid: u64,
+    listed_only: bool,
 ) -> Box<dyn Fn(u64) -> Result<(), super::tunnel::ports::NotTaken> + Send> {
     use super::tunnel::ports::NotTaken;
     Box::new(move |server| {
@@ -84,6 +98,7 @@ fn vet<R: Ratchet>(
         let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
         super::usable::vet(
             conn.vpn_list.as_ref(),
+            listed_only,
             server,
             conn.hellos.heard_from(server),
         )

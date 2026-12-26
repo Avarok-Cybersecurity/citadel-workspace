@@ -18,14 +18,20 @@ pub(crate) struct Heard<'a> {
     pub(crate) hello: Option<&'a Hello>,
 }
 
-/// Whether `server` may be used. One the list does not name is not this check's to refuse.
+/// Whether `server` may be used. A workspace's own (`listed_only`) must be on the list the session
+/// holds now, and is waited for until it is; a person's that the list does not name is not this
+/// check's to refuse.
 pub(crate) fn vet(
     list: Option<&AdvertisedList>,
+    listed_only: bool,
     server: u64,
     heard: Heard<'_>,
 ) -> Result<(), NotTaken> {
     let Some(entry) = list.and_then(|list| list.entries.iter().find(|e| e.cid == server)) else {
-        return Ok(());
+        return match listed_only {
+            true => Err(NotTaken::NotYet),
+            false => Ok(()),
+        };
     };
     let hello = heard.hello.ok_or(NotTaken::NotYet)?;
     let proved = heard

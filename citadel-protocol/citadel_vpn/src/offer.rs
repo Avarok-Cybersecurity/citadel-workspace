@@ -80,6 +80,10 @@ pub struct VpnHelloBody {
     /// The workspace server to a node that asked: its verdicts.
     #[serde(default, deserialize_with = "crate::member_query::appended")]
     pub verdicts: Option<crate::member_query::Verdicts>,
+    /// The workspace server's identity key, which signed `advertised`; only beside a list. A
+    /// member that pinned no key checks it against the id the server named at sign-in.
+    #[serde(default, deserialize_with = "crate::member_query::appended")]
+    pub server_key: Option<Vec<u8>>,
 }
 
 impl VpnHelloBody {
@@ -122,6 +126,7 @@ mod tests {
             advertised: None,
             asks: None,
             verdicts: None,
+            server_key: None,
         };
         assert_eq!(VpnHelloBody::decode(&body.encode()), Ok(body));
         assert!(VpnHelloBody::decode(&[0xff; 7]).is_err());
