@@ -1,7 +1,7 @@
 //! The resumes a client says it gave up on, as its session comes to know them.
 
 #[cfg(test)]
-use super::{FirstUnknown, ResumeTally};
+use super::ResumeTally;
 use super::{Held, ResumeHolds};
 use crate::proto::link::reattach::v3::given_up::GivenUp;
 use crate::proto::link::reattach::v3::wire::LinkName;
@@ -34,8 +34,13 @@ impl ResumeHolds {
     }
 
     /// `key`'s session, as one whose client signed in as `first_unknown` says.
-    #[cfg(test)]
-    pub(crate) fn signed_in_as(&mut self, key: &LinkName, first_unknown: FirstUnknown) {
+    #[cfg(all(
+        test,
+        feature = "localhost-testing",
+        feature = "multi-threaded",
+        not(target_family = "wasm")
+    ))]
+    pub(crate) fn signed_in_as(&mut self, key: &LinkName, first_unknown: super::FirstUnknown) {
         if let Some(held) = self.held.get_mut(key) {
             held.first_unknown = first_unknown;
         }
