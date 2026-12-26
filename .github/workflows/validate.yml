@@ -964,6 +964,10 @@ jobs:
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock queues its waiters, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
+      # Temporary, with .github/workflows/vpn-proof-env.yml (its header).
+      - name: The VPN proof environment's tool removes only what it recorded, and never production's or staging's
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test deploy/vpn-proof-env/test/delete.test.mjs deploy/vpn-proof-env/test/guard.test.mjs deploy/vpn-proof-env/test/record.test.mjs deploy/vpn-proof-env/test/ways-out.test.mjs
       - name: The flaky-spec report counts only attempts that failed
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/retry-passes.test.mjs
