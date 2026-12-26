@@ -7,6 +7,7 @@
  * Each check takes `{ page, url }` and throws with what it measured. Real Safari is the other half
  * of the proof: scripts/ios-driver/typing-first*.plan.json (docs/TESTING.md).
  */
+import { aChatsMenusOpenByTouch } from './checks-chat-menus.mjs';
 import assert from 'node:assert/strict';
 import { installDrivenViewport } from './mobile-fit-probe.mjs';
 
@@ -138,5 +139,5 @@ export async function aMouseWindowKeepsEveryRow({ page, url }) {
   await page.evaluate(() => window.__keyboard(null, 0));
 }
 
-export const TYPING_PHONE_CHECKS = { aSpaceChatComesFirstWhileTyping, aDirectChatComesFirstWhileTyping, anotherFieldKeepsThePage };
+export const TYPING_PHONE_CHECKS = { aChatsMenusOpenByTouch, aSpaceChatComesFirstWhileTyping, aDirectChatComesFirstWhileTyping, anotherFieldKeepsThePage };
 export const TYPING_MOUSE_CHECKS = { aMouseWindowKeepsEveryRow };

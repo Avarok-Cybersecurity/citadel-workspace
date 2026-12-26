@@ -8,6 +8,7 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getUserInitials } from '@/lib/workspace-metadata-service';
 import { useAvatarUrl } from '@/hooks/use-avatar-url';
+import { useDeviceOnline } from '@/lib/device-online';
 import { cn } from '@/lib/utils';
 import { personAvatarSwatch, type AvatarSwatch } from '@/lib/avatar-color';
 
@@ -26,6 +27,8 @@ interface MemberAvatarProps {
 
 export function MemberAvatar({ username, name, className, online, renderInitials, signedOut = false }: MemberAvatarProps): JSX.Element {
   const avatarUrl: string | undefined = useAvatarUrl(username);
+  // This device offline: nobody is known to be online.
+  const here: boolean = useDeviceOnline();
   // The person's own colours (lib/avatar-color.ts), the same their document cursor wears.
   const swatch: AvatarSwatch = personAvatarSwatch(username);
   const avatar: JSX.Element = (
@@ -38,7 +41,7 @@ export function MemberAvatar({ username, name, className, online, renderInitials
       </AvatarFallback>
     </Avatar>
   );
-  if (!online) return avatar;
+  if (!online || !here) return avatar;
   return (
     <span className="relative inline-flex shrink-0">
       {avatar}

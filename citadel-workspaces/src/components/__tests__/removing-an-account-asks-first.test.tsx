@@ -85,7 +85,7 @@ describe('removing one saved account', () => {
     await open();
     await userEvent.click(await screen.findByLabelText(/Remove ada on wss:\/\/one/i));
     const dialog: HTMLElement = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('This deletes the account ada from wss://one and from this device. It can\u2019t be undone.'.replace('\u2019', "'"));
+    expect(dialog).toHaveTextContent('This removes ada on wss://one from this device only.');
     expect(screen.getByTestId('remove-account-cancel')).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Remove account' })).toBeInTheDocument();
     expect(removed).toEqual([]);

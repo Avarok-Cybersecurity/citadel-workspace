@@ -53,6 +53,9 @@ export function coturnRange(cidr) {
   return `${text(first)}-${text(last)}`;
 }
 
+/** Linux's own default hop limit. */
+const HOPS = 64;
+
 const isV4 = (cidr) => !cidr.includes(":");
 
 /** /etc/turn/turnserver.conf, without the secret. */
@@ -138,6 +141,10 @@ ${webtransport ? `    udp dport ${PORTS.tls} accept\n` : ""}    ct state establi
     udp sport ${relay} ip daddr @relays4 udp dport != ${relay} counter drop
     udp sport ${relay} ip6 daddr @relays6 udp dport != ${relay} counter drop
     tcp flags & (syn | ack) == syn counter drop
+    # coturn gives what it sends the hops left on the packet it relays, and a TCP or TLS client's whole
+    # connection keeps them: a caller further away than that heard nothing more, resends included.
+    ip ttl set ${HOPS}
+    ip6 hoplimit set ${HOPS}
   }
 }
 `;

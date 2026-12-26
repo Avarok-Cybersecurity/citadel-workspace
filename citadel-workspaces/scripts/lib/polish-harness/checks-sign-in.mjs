@@ -53,7 +53,34 @@ const theConsentDialogFits = (scenario) => async ({ page, url, viewport }) => {
   assert.equal(blocking.length, 0, blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join('; '));
 };
 
+/** The code screen: the code on one line inside the viewport and at least 32px, and Copy at least 44px high for a thumb. */
+const theCodeScreenFits = (scenario) => async ({ page, url, viewport }) => {
+  await page.goto(url(scenario));
+  const screen = page.getByTestId('sign-in-code-screen');
+  await screen.waitFor({ state: 'visible' });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`);
+  const code = await screen.getByTestId('sign-in-code').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return { px: parseFloat(getComputedStyle(el).fontSize), lines: range.getClientRects().length, ...range.getBoundingClientRect().toJSON() };
+  });
+  assert.ok(code.px >= 32, `the code is ${code.px}px`);
+  assert.equal(code.lines, 1, 'the code is on one line');
+  for (const id of ['sign-in-code-where', 'sign-in-code-words', 'sign-in-code-copy']) {
+    const box = await screen.getByTestId(id).boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= viewport.width + 0.5, `${id} ${JSON.stringify(box)} leaves the ${viewport.width}px viewport`);
+  }
+  assert.ok(code.x >= 0 && code.x + code.width <= viewport.width + 0.5, `the code ${JSON.stringify(code)} leaves the ${viewport.width}px viewport`);
+  assert.ok((await screen.getByTestId('sign-in-code-copy').boundingBox()).height >= 44, 'Copy is a 44px target');
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="sign-in-code-screen"]').withTags(WCAG).analyze();
+  const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  assert.equal(blocking.length, 0, blocking.map((v) => v.id).join('; '));
+};
+
 export const SIGN_IN_CHECKS = {
+  theSignInCodeScreenFits: theCodeScreenFits('sign-in-code'),
+  theSignInCodeScreenFitsAtItsWidest: theCodeScreenFits('sign-in-code-widest'),
   theSignInConsentDialogFits: theConsentDialogFits('sign-in-consent'),
   theSignInConsentDialogFitsAtItsWidest: theConsentDialogFits('sign-in-consent-widest'),
 };

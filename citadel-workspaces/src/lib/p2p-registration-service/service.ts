@@ -13,14 +13,14 @@
 import { peerRecord } from './peer-record';
 import { isPlaceholderName } from '@/lib/peer-display';
 import { eventEmitter } from '../event-emitter';
-import { instanceManager } from '../multi-instance';
 import { getCurrentCid } from '../p2p/current-cid';
 import { narrowWebSocketMessage } from '@/lib/ws-message-boundary';
-import type { BroadcastStateSyncData, WebSocketMessage } from '@/types/ws-message-types';
+import type { WebSocketMessage } from '@/types/ws-message-types';
 import { debugLog } from '@/lib/debug-config';
 import type { Peer, PeerInformation, PeerRegistrationOptions, PendingRequestEntry } from './types';
 import { POLLING_INTERVAL } from './constants';
 import { startPeerPoll, type PeerPoll } from './peer-poll';
+import { followRegisteredPeers, type RegisteredHere } from './follower-sync';
 import { followReconnect } from './reconnect-pause';
 import { connectionManager } from '../connection';
 import {
@@ -50,6 +50,8 @@ export class P2PRegistrationService {
   private isRunning: boolean = false;
   private registeredPeers: Map<bigint, Peer> = new Map<bigint, Peer>();
   private allPeers: Map<bigint, Peer> = new Map<bigint, Peer>();
+  /** A round has answered since start(): before it, a peer missing from `registeredPeers` may still be a contact (isContact). */
+  private listed: boolean = false;
   private poll: PeerPoll | null = null;
   private pendingRequests: Map<string, PendingRequestEntry> = new Map<string, PendingRequestEntry>();
   private outgoingRegistrations: Set<bigint> = new Set<bigint>();
@@ -72,7 +74,7 @@ export class P2PRegistrationService {
         outgoingRegistrations: this.outgoingRegistrations,
         incomingRegistrations: this.incomingRegistrations,
         handleIncomingRegistration: (notificationCid, peerCid, peerUsername) =>
-          doHandleIncomingRegistration(notificationCid, peerCid, peerUsername, this.pendingRequests, this.registeredPeers),
+          doHandleIncomingRegistration(notificationCid, peerCid, peerUsername, this.pendingRequests, (peer: bigint): boolean | null => this.isContact(peer)),
       });
       if (this.poll) void followReconnect(this.poll, raw, getCurrentCid);
     });
@@ -84,22 +86,7 @@ export class P2PRegistrationService {
       await this.poll?.runNow();
     });
 
-    eventEmitter.on('broadcast-state-sync', (raw: unknown) => {
-      const data: BroadcastStateSyncData = raw as BroadcastStateSyncData;
-      if (data?.type === 'registered-peer-update' && !instanceManager.isLeader) {
-        const peerCid: string | undefined = data.peerCid as string | undefined;
-        const peerUsername: string | undefined = data.peerUsername as string | undefined;
-        const isOutgoing: boolean | undefined = data.isOutgoing as boolean | undefined;
-        const isIncoming: boolean | undefined = data.isIncoming as boolean | undefined;
-        if (peerCid !== undefined) {
-          const peerCidBigInt: bigint = BigInt(peerCid);
-          debugLog('P2PRegistrationService', `[P2P-SYNC] Follower received registeredPeers update: ${peerCidBigInt.toString().slice(0, 8)}... (${peerUsername ?? ''})`);
-          this.setPeerRegisteredLocal(peerCidBigInt, peerUsername || '', isOutgoing, isIncoming);
-          const peer: Peer = peerRecord(peerCidBigInt, peerUsername, true);
-          eventEmitter.emit('p2p:peer-registered', { peer, isOutgoing, isIncoming, fromBroadcast: true });
-        }
-      }
-    });
+    followRegisteredPeers((...peer: Parameters<RegisteredHere>): void => this.setPeerRegisteredLocal(...peer));
   }
 
   private setPeerRegisteredLocal(peerCid: bigint, peerUsername: string, isOutgoing?: boolean, isIncoming?: boolean): void {
@@ -164,6 +151,7 @@ export class P2PRegistrationService {
     this.isRunning = false;
     this.poll?.stop();
     this.poll = null;
+    this.listed = false;
     debugLog('P2PRegistrationService', 'Stopped P2P Registration Service');
     eventEmitter.emit('p2p:registration-service-stopped');
   }
@@ -173,6 +161,7 @@ export class P2PRegistrationService {
     const allPeers: PeerInformation[] = await doListAllPeers(this.pendingRequests);
     const registeredPeers: PeerInformation[] = await doListRegisteredPeersWithRetry(this.pendingRequests);
     updatePeerMaps(this.allPeers, this.registeredPeers, allPeers, registeredPeers);
+    this.listed = true;
     if (options.autoRegisterAll) {
       await doRegisterUnregisteredPeers(this.allPeers, this.pendingRequests);
     }
@@ -215,6 +204,12 @@ export class P2PRegistrationService {
 
   public isPeerRegistered(peerCid: bigint): boolean {
     return this.registeredPeers.has(peerCid);
+  }
+
+  /** Whether `peerCid` is a contact, or null until the agent's list has been read: a list not loaded yet is never a "no". */
+  public isContact(peerCid: bigint): boolean | null {
+    if (this.registeredPeers.has(peerCid)) return true;
+    return this.listed ? false : null;
   }
 
   public hasOutgoingRegistration(peerCid: bigint): boolean {

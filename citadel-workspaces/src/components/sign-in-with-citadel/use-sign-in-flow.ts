@@ -23,13 +23,13 @@ export function browserPorts(): SignInPorts {
   return { issuer: httpIssuer((input, init) => fetch(input, init)), agent: socketAgent(), returner: formReturner(document), randomIndex };
 }
 
-export function useSignInFlow(search: string, ports: () => SignInPorts): { state: SignInState; flow: SignInFlow } {
+export function useSignInFlow(search: string, hash: string, ports: () => SignInPorts): { state: SignInState; flow: SignInFlow } {
   const flow: SignInFlow = useMemo(() => new SignInFlow(ports()), [ports]);
   const state: SignInState = useSyncExternalStore(
     (notify: () => void) => flow.subscribe(notify),
     () => flow.state,
   );
-  useEffect(() => { void flow.start(search); }, [flow, search]);
+  useEffect(() => { void flow.start(search, hash); }, [flow, search, hash]);
   // An agent that comes up while "install it" shows is found without a click.
   useEffect(() => {
     if (state.step !== 'no-agent') return undefined;

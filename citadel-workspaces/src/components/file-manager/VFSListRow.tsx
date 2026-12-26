@@ -32,7 +32,7 @@ export function VFSListRow(props: VFSItemViewProps): JSX.Element {
         tabIndex={0}
         aria-pressed={isSelected}
         data-testid={`vfs-item-${node.name}`}
-        data-vfs-item=""
+        data-vfs-item={node.path}
         title={openTitle(node, opensOnActivation(node))}
         onClick={act.onClick}
         onDoubleClick={act.onDoubleClick}

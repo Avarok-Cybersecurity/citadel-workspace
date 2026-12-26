@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { connectionManager } from '@/lib/connection/service';
+import { networkPathAgent } from '@/lib/network-path/wiring';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
 import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
 import { whyNoRelays } from '@/lib/network-path/relay-availability';
@@ -47,5 +48,7 @@ export function NetworkSection(): JSX.Element {
   const cid: bigint | null = useSessionCid();
   const api: TurnServersApi | null = useMemo((): TurnServersApi | null => (cid === null ? null : workspaceTurnServersApi(cid)), [cid]);
   const lookup: RelayLookup | null = useRelayLookup(cid);
+  // The round trips come with the agent's network graph, which it sends only to a page that follows it.
+  useEffect((): (() => void) | undefined => (cid === null ? undefined : networkPathAgent.follow(cid)), [cid]);
   return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} />;
 }

@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { MediaUploader } from './MediaUploader';
 import { MDXToolbar } from './MDXToolbar';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 interface MDXEditorProps {
   value: string;
@@ -19,6 +20,7 @@ export const MDXEditor: React.FC<MDXEditorProps> = ({
   const [selectionStart, setSelectionStart] = useState(0);
   const [selectionEnd, setSelectionEnd] = useState(0);
   const [mediaUploaderOpen, setMediaUploaderOpen] = useState(false);
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
 
   // Track selection changes
   const handleSelectionChange = (): void => {
@@ -178,6 +180,7 @@ export const MDXEditor: React.FC<MDXEditorProps> = ({
       />
 
       <textarea
+        {...optOut}
         ref={textAreaRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}

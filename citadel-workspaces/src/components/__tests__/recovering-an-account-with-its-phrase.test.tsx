@@ -225,6 +225,8 @@ describe('the recovery console', () => {
     fireEvent.click(screen.getByTestId('recovery-console-begin'));
     fireEvent.click(screen.getByTestId('recovery-task-phrase'));
     fireEvent.click(screen.getByTestId('console-phrase-make'));
+    fireEvent.click(await screen.findByTestId('new-phrase-kept'));
+    fireEvent.click(screen.getByTestId('new-phrase-make'));
     const shown: string[] = (await screen.findAllByTestId('recovery-phrase-word')).map((li) => li.lastElementChild?.textContent ?? '');
     expect(shown).toEqual(alice.phrase);
     expect(shown.join(' ')).not.toBe(old);

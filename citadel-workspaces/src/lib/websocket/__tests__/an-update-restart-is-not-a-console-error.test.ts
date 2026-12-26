@@ -1,7 +1,8 @@
 /**
  * A failed open while an update restarts the agent is expected, so it is not logged as an error
  * (the owner saw "[Error initializing WorkspaceClient:] InstalledAgentUnreachableError" in the
- * console during an update). Any other failure still is.
+ * console during an update). Nor is waiting for the person to allow access in Chrome, which logged
+ * the same line at every retry until they did. Any other failure still is.
  */
 import { describe, it, expect } from 'vitest';
 import { logLeaderOpenFailure, type FailureLog } from '../leader-open-failure';
@@ -19,7 +20,12 @@ describe('a failed open of the leader socket', () => {
     expect(recorded(new AgentRestartingError())).toEqual({ errors: 0, debugs: 1 });
   });
 
+  it('is a debug line while Chrome has still to be asked for access', () => {
+    expect(recorded(new InstalledAgentUnreachableError('permission-not-asked'))).toEqual({ errors: 0, debugs: 1 });
+  });
+
   it.each<[string, unknown]>([
+    ['access Chrome refused', new InstalledAgentUnreachableError('blocked-by-browser')],
     ['an unreachable installed agent', new InstalledAgentUnreachableError('silent')],
     ['any other failure', new Error('the worker exited')],
   ])('is still an error for %s', (_: string, error: unknown) => {

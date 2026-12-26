@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from './publish-validation-decision.mjs';
+import { readFileSync } from 'node:fs';
+import { decide, DISPATCH_ONLY } from './publish-validation-decision.mjs';
 
 const REPO = 'Avarok-Cybersecurity/citadel-workspace';
 const SHA = 'a'.repeat(40);
@@ -153,4 +154,27 @@ test("a record whose event is not its run's event validates", () => {
 test('a merge queue run with a job not green validates', () => {
   const jobs = [...green, { name: 'Integration Tests - batch 1/4', conclusion: 'skipped' }];
   assert.equal(decide(queued(qrun(7), qrecord(7), jobs)).validated, false);
+});
+
+test('a job no validation ever runs may be skipped, and may not fail', () => {
+  for (const name of Object.keys(DISPATCH_ONLY)) {
+    const withJob = (conclusion) => decide(queued(qrun(7), qrecord(7), [...green, { name, conclusion }])).validated;
+    assert.equal(withJob('skipped'), true);
+    for (const conclusion of ['failure', 'cancelled', null]) assert.equal(withJob(conclusion), false, String(conclusion));
+  }
+});
+
+test('each such job runs only on an input that validate.yml never passes', () => {
+  const read = (name) => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8');
+  const validate = read('validate.yml');
+  for (const [name, only] of Object.entries(DISPATCH_ONLY)) {
+    const workflow = read(only.workflow);
+    assert.match(workflow, new RegExp(`\\n  ${only.job}:\\n(    #.*\\n)*    if: ${only.if.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`), name);
+    // Called with no inputs declared, `inputs.upload` is empty in every validation.
+    assert.match(workflow, /\n  workflow_call:\n(\s*#.*\n)*  workflow_dispatch:\n/, name);
+    const [caller] = name.split(' / ');
+    const job = validate.split(new RegExp(`\\n  ${caller}:\\n`))[1]?.split(/\n  [\w-]+:\n/)[0] ?? '';
+    assert.match(job, new RegExp(`uses: \\./\\.github/workflows/${only.workflow}`), name);
+    assert.doesNotMatch(job, /\n    with:/, name);
+  }
 });

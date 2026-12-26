@@ -39,6 +39,7 @@ import { OfflineBanner } from '../OfflineBanner';
 import { ServerReconnectWatcher } from '@/components/ServerReconnectWatcher';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { clearDeployNoticeForTests, offerDeployNotice } from '@/lib/pwa/deploy-notice';
+import { UPDATE_IDLE, updateProgress } from '@/lib/pwa/update-progress';
 import { reconnectingTo } from '@/lib/reconnect/server-reconnect';
 import { saveDraft, clearAllDraftsForTests } from '@/lib/chat/draft-store';
 import { DRAFT_HANDOFF_KEY } from '@/lib/chat/draft-handoff';
@@ -67,6 +68,7 @@ const wire: (message: unknown) => Promise<void> = async (message: unknown): Prom
 beforeEach(() => {
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   clearDeployNoticeForTests();
+  updateProgress.set(UPDATE_IDLE);
   reconnectingTo.set(null);
   clearAllDraftsForTests();
   window.sessionStorage.clear();

@@ -56,7 +56,7 @@ describe('Settings → Network', () => {
     expect(notice.textContent).toContain('Office TURN was not deleted');
     expect(within(notice).getByTestId('recovery-control-report-bug')).toBeTruthy();
     fireEvent.click(within(notice).getByTestId('recovery-control-retry'));
-    expect((await screen.findByTestId('network-turn-empty')).textContent).toContain('No TURN servers yet');
+    expect((await screen.findByTestId('network-turn-empty')).textContent).toContain('No TURN servers of your own');
   });
 
   it('with no list answered has no limits, so no Add and no form: only the load error, and Try again reads it', async () => {
@@ -83,8 +83,9 @@ describe('Settings → Network', () => {
     expect(screen.queryByTestId('network-turn-confirm')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Delete Office TURN' }));
     fireEvent.click(screen.getByTestId('network-turn-confirm-delete'));
-    expect((await screen.findByTestId('network-turn-empty')).textContent).toContain('No TURN servers yet');
+    expect((await screen.findByTestId('network-turn-empty')).textContent).toContain('No TURN servers of your own');
     expect(screen.queryByTestId('network-turn-row')).toBeNull();
+    expect(screen.getByTestId('network-turn-empty').textContent).toContain('already uses Avarok relay 1 and Cloudflare TURN, provided by Citadel');
   });
 
   it('asks nothing until this tab knows its session, and says so', () => {
@@ -97,8 +98,8 @@ describe('Settings → Network', () => {
     show(null);
     const relays: HTMLElement = screen.getByTestId('network-citadel-relays');
     const rows: HTMLElement[] = within(relays).getAllByTestId('network-citadel-relay');
-    expect(rows.map((r: HTMLElement): string => within(r).getByTestId('network-relay-health').textContent ?? '')).toEqual(['Healthy · 31 ms', 'Not measured yet']);
-    expect(rows[0].textContent).toContain('EU-West · Transformer VPS');
+    expect(rows.map((r: HTMLElement): string => within(r).getByTestId('network-relay-health').textContent ?? '')).toEqual(['Healthy · 31 ms', 'Measured once in use']);
+    expect(rows[0].textContent).toContain('EU-West · TURN server');
     expect(within(relays).queryAllByRole('button')).toHaveLength(0);
     expect(within(relays).queryAllByRole('switch')).toHaveLength(0);
     expect(screen.getByTestId('network-admins-only').textContent).toBe('Admins only');

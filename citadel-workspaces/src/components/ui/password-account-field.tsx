@@ -1,3 +1,5 @@
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
+
 /** The name the identity's unlock password is kept under: one identity per computer, and it has no username. */
 export const IDENTITY_PASSWORD_ACCOUNT: string = 'Citadel identity on this computer';
 
@@ -9,5 +11,5 @@ export const IDENTITY_PASSWORD_ACCOUNT: string = 'Citadel identity on this compu
  * a username, or what the password opens where no username is asked for.
  */
 export function PasswordAccountField({ account }: { account: string }): JSX.Element {
-  return <input type="text" name="username" autoComplete="username" value={account} readOnly hidden tabIndex={-1} data-testid="password-account" />;
+  return <input {...WRITING_ASSISTANT_OPT_OUT} type="text" name="username" autoComplete="username" value={account} readOnly hidden tabIndex={-1} data-testid="password-account" />;
 }

@@ -11,7 +11,7 @@ import { requestSettings } from '@/lib/settings-request';
 import { usePermission } from '@/hooks/use-permission';
 import { confirms, gateOnKnownAnswer, permits, type ActionGate, type UsePermissionResult } from '@/hooks/use-permission-result';
 import { useTabIdentity } from '@/hooks/use-tab-identity';
-import { useDomainMembers } from '@/hooks/use-domain-members';
+import { useDomainMembers, type DomainMembers } from '@/hooks/use-domain-members';
 import { useRoleTable } from '@/hooks/use-workspace-roles';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { secureLinksApi } from '@/lib/share/secure-links-api';
@@ -21,7 +21,7 @@ import { SecureLinkPanel } from './SecureLinkPanel';
 import { ShareLinkDialogView } from './ShareLinkDialogView';
 import type { ShareMode } from './ShareModeChoice';
 import { useShareLinkFlow, type ShareLinkFlow } from './use-share-link-flow';
-import type { RoleOption } from './GrantBuilder';
+import type { RoleOption, RosterState } from './GrantBuilder';
 
 export const SHARE_COPY: { noPermission: string; oneAtATime: string; noServer: string } = {
   noPermission: "Your role can't make secure links. An admin can grant “Share secure links”.",
@@ -43,12 +43,18 @@ function viewerOf(identity: TabIdentity | null): ShareViewer | null {
   return identity?.cid !== undefined && identity.username ? { cid: identity.cid, username: identity.username } : null;
 }
 
+function rosterStateOf(roster: DomainMembers): RosterState {
+  if (roster.isLoadingMembers) return 'loading';
+  return roster.membersUnavailable ? 'failed' : 'loaded';
+}
+
 function SecureShare({ target, server, me, onManageLinks }: { target: ShareTarget; server: string; me: string; onManageLinks: () => void }): JSX.Element {
   const flow: ShareLinkFlow = useShareLinkFlow(target, { api: secureLinksApi, origin: window.location.origin, server });
-  const members: string[] = useDomainMembers(WORKSPACE_ROOT_ID).members.map((m) => m.username).filter((u: string) => u !== me);
+  const roster: DomainMembers = useDomainMembers(WORKSPACE_ROOT_ID);
+  const members: string[] = roster.members.map((m) => m.username).filter((u: string) => u !== me);
   const roles: RoleOption[] = (useRoleTable()?.roles ?? []).map((r: RoleDefinition) => ({ id: r.id, name: r.name }));
   const isAdmin: boolean = confirms(usePermission(WORKSPACE_ROOT_ID, 'ManageRoles'));
-  return <SecureLinkPanel flow={flow} target={target} members={members} roles={roles} isAdmin={isAdmin} onManageLinks={onManageLinks} />;
+  return <SecureLinkPanel flow={flow} target={target} members={members} rosterState={rosterStateOf(roster)} roles={roles} isAdmin={isAdmin} onManageLinks={onManageLinks} />;
 }
 
 /** Why Secure cannot be chosen here, or null when it can. */

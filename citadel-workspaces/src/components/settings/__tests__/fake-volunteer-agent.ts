@@ -4,7 +4,7 @@
  * socket is replaced (registerConversationSender is the seam the app itself installs).
  */
 import type { VolunteerLimits, VolunteerSettings } from 'citadel-internal-service-wasm-client';
-import { registerConversationSender } from '@/lib/agent-conversations/sender';
+import { conversationSender, registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
 
 export type Asked = Array<[string, Record<string, unknown>]>;
@@ -49,6 +49,11 @@ export function fakeAgent(opts: FakeAgent): Asked {
     queueMicrotask((): void => { eventEmitter.emit('websocket-message', answer); });
   });
   return asked;
+}
+
+/** Changes what the agent holds from outside this window, as the menu-bar switch does. */
+export async function changeElsewhere(settings: VolunteerSettings): Promise<void> {
+  await conversationSender()?.({ SetVolunteerSettings: { cid: ALICE, request_id: 'menu-bar', settings } });
 }
 
 /** The settings the last SetVolunteerSettings carried. */

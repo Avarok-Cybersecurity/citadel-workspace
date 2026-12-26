@@ -6,6 +6,7 @@ import { startCameraScan, type CameraScan } from '@/lib/device-pairing/camera/ca
 import type { QrDecoder } from '@/lib/device-pairing/camera/qr-decoder';
 import { PAIRING_COPY } from '@/lib/device-pairing/pairing-copy';
 import type { PairingPorts } from './pairing-ports';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 type Camera = { state: 'starting' } | { state: 'live'; decoder: QrDecoder['kind'] } | { state: 'unavailable' };
 
@@ -66,7 +67,7 @@ export function QrScanner({ ports, onCode }: { ports: PairingPorts; onCode: (tex
       ) : (
         <form className="space-y-2" onSubmit={(e) => { void submit(e); }}>
           <Label htmlFor="pairing-paste" className="text-sm font-medium">{PAIRING_COPY.pasteLabel}</Label>
-          <Textarea id="pairing-paste" value={pasted} rows={3} spellCheck={false} autoComplete="off"
+          <Textarea {...WRITING_ASSISTANT_OPT_OUT} id="pairing-paste" value={pasted} rows={3} spellCheck={false} autoComplete="off"
             aria-invalid={pasteError !== null} aria-describedby={pasteError ? 'pairing-paste-error' : undefined}
             onChange={(e) => setPasted(e.target.value)} data-testid="pairing-paste" />
           {pasteError && <p id="pairing-paste-error" className="text-sm text-destructive">{pasteError}</p>}

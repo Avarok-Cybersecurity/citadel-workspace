@@ -148,7 +148,7 @@ describe('joining', () => {
     refused(await request('GroupRespondRequest'));
     await aliceOwns([inv.groupId]);
     await done;
-    expect(state(inv)).toMatchObject({ state: 'failed', answer: 'join' });
+    expect(state(inv)).toMatchObject({ state: 'failed', answer: 'join', message: expect.stringMatching(/ask them to invite you again\.$/) });
     expect(pending(inv)).toBe(true);
     expect(inGroup(inv)).toBe(false);
     expect(h.toasts, 'the invitation itself says it, once').toEqual([]);

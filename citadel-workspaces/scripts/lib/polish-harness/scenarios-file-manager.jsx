@@ -4,6 +4,7 @@
  * list, grid, one item inspected, several selected, transfers open, an empty folder, a deep path.
  * The services behind FileManagerContent are not here; nothing here replaces a component.
  */
+import { useState } from 'react';
 import { openersOfNode } from '@/components/file-manager/file-openers';
 import { BUILT_IN_OPENERS } from '@/lib/citadel-apps/openers/built-in-openers';
 import { FileManagerTopBar } from '@/components/file-manager/FileManagerTopBar';
@@ -64,9 +65,10 @@ const TRANSFERS = [
  * `recent` replaces the address bar and folder (Recently opened); `above` sits over the folder.
  * @param {{ path?: string, view?: 'list' | 'grid', selected?: string[], transfers?: boolean, filter?: string,
  *   storage?: { kind: 'server' } | { kind: 'peer', cid: bigint }, recent?: import('react').ReactNode | null,
+ *   onSelect?: (path: string) => void, onOpen?: (path: string) => void,
  *   above?: import('react').ReactNode, state?: import('@/contexts/WorkspaceContext').WorkspaceState }} props
  */
-export function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID }, recent = null, above = null, state = undefined }) {
+export function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID }, recent = null, above = null, state = undefined, onSelect = NOTHING, onOpen = NOTHING }) {
   const isPeer = storage.kind === 'peer';
   const storageLabel = isPeer ? ADA.displayName : 'Server';
   const storageName = isPeer ? `Shared with ${ADA.displayName}` : 'Server storage';
@@ -75,11 +77,11 @@ export function Screen({ path = '/', view = 'list', selected = [], transfers = f
   const fm = {
     storageMode: isPeer ? TreeScope.Peer : TreeScope.Server, storageLabel, storageName, currentPath: path, missingItem: null,
     pendingPaths: new Set(isPeer ? ['/README'] : []), cutItemPaths: new Set(), hasPasteItems: false, selectedPaths,
-    selectItem: NOTHING, handleSelectAll: NOTHING, clearSelection: NOTHING, sortField: 'name', sortDirection: 'asc',
+    selectItem: onSelect, handleSelectAll: NOTHING, clearSelection: NOTHING, sortField: 'name', sortDirection: 'asc',
     filterText: filter, setFilterText: NOTHING, storageOffer: { kind: 'offered' },
   };
   const v = {
-    view, actions: NO_ACTIONS, panel: selectionPanel(TREE, selectedPaths),
+    view, actions: { ...NO_ACTIONS, openFolder: onOpen }, panel: selectionPanel(TREE, selectedPaths),
     nameOf: (cid) => (cid === ME ? 'You' : ADA.displayName),
   };
   const footer = (
@@ -110,11 +112,20 @@ export function Screen({ path = '/', view = 'list', selected = [], transfers = f
   );
 }
 
+/** Selecting works, so the inspector arrives on the first click; what was opened is on the page. */
+function Clickable({ view }) {
+  const [selected, setSelected] = useState(/** @type {string[]} */ ([]));
+  const [opened, setOpened] = useState(/** @type {string[]} */ ([]));
+  return <><Screen view={view} selected={selected} onSelect={(path) => setSelected([path])} onOpen={(path) => setOpened((all) => [...all, path])} /><output hidden data-testid="opened">{opened.join(',')}</output></>;
+}
+
 const PDF = '/analytical-engine-notes-final-v3-with-the-long-appendix.pdf';
 
 export const FILE_MANAGER_SCENARIOS = {
   'file-manager': () => <Screen />,
   'file-manager-grid': () => <Screen view="grid" />,
+  'file-manager-clicks': () => <Clickable view="list" />,
+  'file-manager-clicks-grid': () => <Clickable view="grid" />,
   'file-manager-inspector': () => <Screen selected={[PDF]} />,
   'file-manager-bulk': () => <Screen selected={[PDF, '/budget.xlsx', '/Designs']} />,
   'file-manager-transfers': () => <Screen transfers />,

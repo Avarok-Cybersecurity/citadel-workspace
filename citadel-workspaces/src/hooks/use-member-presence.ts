@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useSelfName } from '@/hooks/use-self-name';
+import { deviceOnline } from '@/lib/device-online';
 import { eventEmitter } from '@/lib/event-emitter';
 import { isMemberOnline, ownPresence } from '@/lib/presence';
 import { websocketService } from '@/lib/websocket-service';
@@ -18,7 +19,9 @@ export function useMemberPresence(): MemberPresence {
     const bump: () => void = (): void => setHeard((n: number): number => n + 1);
     eventEmitter.on('p2p:peers-updated', bump);
     eventEmitter.on('websocket-disconnected', bump);
+    const unfollow: () => void = deviceOnline.subscribe(bump);
     return (): void => {
+      unfollow();
       eventEmitter.off('p2p:peers-updated', bump);
       eventEmitter.off('websocket-disconnected', bump);
     };

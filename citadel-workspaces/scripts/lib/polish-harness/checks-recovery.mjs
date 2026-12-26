@@ -129,6 +129,72 @@ async function theUncheckedReminderFits({ page, url, viewport }) {
   await axe(page);
 }
 
+/** What is held back before a new phrase, in each state a person moves it through. */
+async function theBlockedPhraseFits({ page, url, viewport }) {
+  await open(page, url, 'new-phrase-risk-several', 'new-phrase-risk');
+  await fits(page, viewport, ['new-phrase-stolen', 'new-phrase-cancel']);
+  for (const width of viewport.width < 768 ? [viewport.width, 320] : [viewport.width]) {
+    await page.setViewportSize({ width, height: viewport.height });
+    const gap = await page.getByTestId('new-phrase-stolen').evaluate((b) => {
+      const text = document.createRange();
+      text.selectNodeContents(b);
+      const [box, words] = [b.getBoundingClientRect(), text.getBoundingClientRect()];
+      return Math.min(words.top - box.top, box.bottom - words.bottom);
+    });
+    assert.ok(gap >= 6, `at ${width}px the button leaves ${gap}px beside its text`);
+  }
+  await page.setViewportSize(viewport);
+  await axe(page);
+}
+
+async function thePhraseRiskFits({ page, url, viewport }) {
+  await open(page, url, 'new-phrase-risk-unsure', 'new-phrase-risk');
+  assert.ok(await page.getByTestId('new-phrase-make').isDisabled(), 'the phrase can be made before the person has answered');
+  await page.getByTestId('new-phrase-not-kept').check();
+  await page.getByTestId('new-phrase-not-kept-detail').waitFor();
+  const rows = await page.getByTestId('new-phrase-risk').locator('label').evaluateAll((l) => l.map((e) => e.getBoundingClientRect().height));
+  assert.ok(rows.every((height) => height >= 44), `an answer is ${rows.join('/')}px tall, under 44px`);
+  await page.getByTestId('new-phrase-make').scrollIntoViewIfNeeded();
+  await axe(page);
+}
+
+async function theHeldAccountFits({ page, url, viewport }) {
+  await open(page, url, 'held-account', 'held-account-question');
+  await fits(page, viewport, ['held-account-same', 'held-account-another']);
+  await axe(page);
+  await page.getByTestId('held-account-same').click();
+  await fits(page, viewport, ['held-account-back']);
+  await axe(page);
+}
+
+/** A button that goes away, or waits, hands the keyboard on: never to the page itself. */
+async function theKeyboardIsKept({ page, url }) {
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
+  await open(page, url, 'held-account', 'held-account-question');
+  await page.getByTestId('held-account-another').press('Enter');
+  await page.getByTestId('pairing-device-label').waitFor();
+  assert.equal(await focused(), 'pairing-device-label', 'after "No, never"');
+  const fix = 'recovery-phrase-unchecked-fix';
+  await open(page, url, 'settings-phrase-unchecked', fix);
+  await page.getByTestId(fix).press('Enter');
+  await page.locator(`[data-testid="${fix}"][aria-disabled="true"]`).waitFor();
+  assert.equal(await focused(), fix, 'while the devices are asked about');
+  await page.getByTestId('step-up-cancel').press('Enter');
+  await page.getByTestId('step-up').waitFor({ state: 'detached' });
+  assert.equal(await focused(), fix, 'after the password was not given');
+}
+
+async function theDeviceRemovalFits({ page, url, viewport }) {
+  await open(page, url, 'remove-device', 'revoke-device');
+  await page.getByTestId('revoke-device').click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.waitFor();
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  assert.ok(inside(await dialog.boundingBox(), { x: 0, y: 0, ...viewport }), 'the dialog leaves the screen');
+  assert.equal(await dialog.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, 'the dialog is clipped');
+  await axe(page);
+}
+
 const theConsoleFits = (scenario, view, primary) => async ({ page, url, viewport }) => {
   await open(page, url, scenario, 'recovery-console');
   await page.locator(`[data-testid="recovery-console"][data-view="${view}"]`).waitFor();
@@ -145,6 +211,11 @@ export const RECOVERY_CHECKS = {
   theRecoveryPhraseFits: thePhraseFits,
   theRecoveryPhraseCheckFits: thePhraseCheckFits,
   theUncheckedPhraseReminderFits: theUncheckedReminderFits,
+  theBlockedPhraseFits,
+  thePhraseRiskFits,
+  theHeldAccountFits,
+  theKeyboardIsKept,
+  theDeviceRemovalFits,
   theRecoverAccountFormFits: theRecoverFormFits,
   theRecoverAccountFormCheckFits: theRecoverFormCheckFits,
   theRecoveryConsoleWelcomeFits: theConsoleFits('recovery-console-welcome', 'welcome', ['recovery-console-begin', 'recovery-console-sign-out']),
