@@ -62,7 +62,7 @@ mod vault_drop;
 
 use citadel_internal_service_types::{HandoverRefusal, LeaseHolder};
 
-pub(crate) use lend_rules::{refused_export, with_a_lasting_lease, OWNER_CHECKED};
+pub(crate) use lend_rules::{refused_export, with_a_lasting_lease};
 #[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) use manifest_store::ManifestStore;
 pub(crate) use ports::accounts_of_this_device;

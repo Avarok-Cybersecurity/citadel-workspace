@@ -25,6 +25,8 @@ pub struct BrowserInterface {
     websocket: Option<WebSocketInterface>,
     webtransport: Option<WebTransportInterface>,
     incoming: Option<UnboundedReceiver<(BrowserSink, BrowserStream)>>,
+    /// Settled here: the members leave this struct when accepting starts.
+    serves_only_its_user: bool,
 }
 
 impl BrowserInterface {
@@ -39,7 +41,14 @@ impl BrowserInterface {
                 "a browser interface needs at least one transport",
             ));
         }
+        let serves_only_its_user = websocket
+            .as_ref()
+            .is_none_or(IOInterface::serves_only_its_user)
+            && webtransport
+                .as_ref()
+                .is_none_or(IOInterface::serves_only_its_user);
         Ok(Self {
+            serves_only_its_user,
             websocket,
             webtransport,
             incoming: None,
@@ -77,6 +86,11 @@ impl IOInterface for BrowserInterface {
     type Sink = BrowserSink;
     type Stream = BrowserStream;
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
+
+    /// Only where each member does.
+    fn serves_only_its_user(&self) -> bool {
+        self.serves_only_its_user
+    }
 
     fn handshake_origin(sink: &Self::Sink) -> Option<&str> {
         match sink {

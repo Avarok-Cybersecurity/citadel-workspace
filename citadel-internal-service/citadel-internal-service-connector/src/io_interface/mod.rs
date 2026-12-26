@@ -62,4 +62,12 @@ pub trait IOInterface: Sized + Send + 'static {
     /// the user chose through a picker, and `ByteContents` for one the user
     /// chose through the page.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool;
+
+    /// Whether every connection this interface gives is known to come from a program of the
+    /// person running this process. The agent lends account records only where it is, and says
+    /// it in its greeting (`connection_owner_checked`).
+    fn serves_only_its_user(&self) -> bool;
 }
+
+#[cfg(all(test, feature = "webtransport"))]
+mod serves_only_its_user_tests;

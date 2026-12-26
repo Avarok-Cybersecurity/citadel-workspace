@@ -40,6 +40,7 @@ pub trait IOInterfaceExt: IOInterface {
         supervises_p2p: bool,
         browser_console: bool,
         link_previews: bool,
+        connection_owner_checked: bool,
     ) {
         crate::rt::spawn(async move {
             let write_task = async {
@@ -49,6 +50,7 @@ pub trait IOInterfaceExt: IOInterface {
                     cfg!(feature = "native-dialogs"),
                     browser_console,
                     link_previews,
+                    connection_owner_checked,
                 );
 
                 if let Err(err) = sink_send_payload::<Self>(response, &mut sink).await {

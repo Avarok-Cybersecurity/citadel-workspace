@@ -7,10 +7,6 @@ use citadel_internal_service_types::{
     HandoverRefusalDetail, InternalServiceRequest, LeaseHolder, LeaseIntent,
 };
 
-/// Whether this system lets the agent tell that a connection is this user's own program. Where it
-/// cannot, another user of the computer could ask for the records.
-pub(crate) const OWNER_CHECKED: bool = !cfg!(windows);
-
 /// `request` as the installed agent answers it: the asker does not end its lease, nor keep it going
 /// for ever (lease.rs `lasting`).
 pub(crate) fn with_a_lasting_lease(mut request: InternalServiceRequest) -> InternalServiceRequest {
@@ -29,6 +25,7 @@ pub(crate) fn with_a_lasting_lease(mut request: InternalServiceRequest) -> Inter
 }
 
 /// Why agent `me` does not answer the export `request`; `None` when it does, and for any other.
+/// `owner_checked`: whether its connections are known to be its own user's. It lends only then.
 pub(crate) fn refused_export(
     me: LeaseHolder,
     owner_checked: bool,
@@ -48,8 +45,8 @@ pub(crate) fn refused_export(
     let (detail, message) = if !owner_checked {
         (
             HandoverRefusalDetail::NotOnThisSystem,
-            "the agent keeps its accounts to itself on this system: it cannot tell yet which user \
-             a connection comes from",
+            "the agent keeps its accounts to itself here: it does not check which user a \
+             connection comes from",
         )
     } else if renew_lease_for_ms.is_none() {
         (

@@ -71,6 +71,11 @@ impl IOInterface for ScriptedInterface {
     }
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
 
+    /// It has no connections.
+    fn serves_only_its_user(&self) -> bool {
+        false
+    }
+
     fn handshake_origin(_sink: &Self::Sink) -> Option<&str> {
         None
     }

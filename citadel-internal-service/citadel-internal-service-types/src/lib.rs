@@ -484,14 +484,15 @@ pub struct ServiceConnectionAccepted {
 impl ServiceConnectionAccepted {
     /// What this agent says first on every socket: it stages browser uploads, supervises
     /// peer connections when `supervises_p2p`, offers a native file dialog when
-    /// `native_picker`, takes console lines when `browser_console`, and fetches link previews
-    /// when `link_previews`.
+    /// `native_picker`, takes console lines when `browser_console`, fetches link previews when
+    /// `link_previews`, and answers only its own user's programs when `connection_owner_checked`.
     pub fn greeting(
         connection: Uuid,
         supervises_p2p: bool,
         native_picker: bool,
         browser_console: bool,
         link_previews: bool,
+        connection_owner_checked: bool,
     ) -> InternalServiceResponse {
         InternalServiceResponse::ServiceConnectionAccepted(Self {
             cid: 0,
@@ -509,7 +510,7 @@ impl ServiceConnectionAccepted {
             takes_page_values: true,
             lends_file_keys: cfg!(not(target_arch = "wasm32")),
             lists_record_copies: cfg!(not(target_arch = "wasm32")),
-            connection_owner_checked: false,
+            connection_owner_checked,
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
         })
     }

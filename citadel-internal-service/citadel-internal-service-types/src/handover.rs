@@ -160,7 +160,8 @@ pub enum HandoverRefusalDetail {
     /// An account this agent holds has another signing key, server or sign-in there, or this
     /// agent never stopped being its writer.
     AccountDiffers,
-    /// This agent does not lend its records on this operating system.
+    /// This agent does not check which user a connection comes from, on this system or as it
+    /// was started, so it lends its records to none.
     NotOnThisSystem,
 }
 

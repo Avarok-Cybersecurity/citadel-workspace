@@ -235,6 +235,11 @@ impl IOInterface for WebSocketInterface {
     /// user actually made.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
 
+    /// As the check it was given (local_owner).
+    fn serves_only_its_user(&self) -> bool {
+        self.owners.asks_the_system()
+    }
+
     fn handshake_origin(sink: &Self::Sink) -> Option<&str> {
         sink.origin.as_deref()
     }

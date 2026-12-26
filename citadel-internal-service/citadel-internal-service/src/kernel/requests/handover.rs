@@ -4,9 +4,7 @@
 //! client has no browser store to hand over to, and is refused.
 
 use crate::kernel::account_proof::{self, ledger::Earned};
-use crate::kernel::handover::{
-    failure, refused_export, respond, with_a_lasting_lease, Reach, OWNER_CHECKED,
-};
+use crate::kernel::handover::{failure, refused_export, respond, with_a_lasting_lease, Reach};
 use crate::kernel::kept_files;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::kernel::kept_files::accounts::Accounts;
@@ -127,7 +125,8 @@ async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
     };
     // Before anything is read, or stopped for it.
     if let InternalServiceRequest::ExportAccountRecords { request_id, .. } = &request {
-        let refused = refused_export(giver(this), OWNER_CHECKED, &request).filter(|_| from_a_page);
+        let refused = refused_export(giver(this), this.connection_owner_checked, &request)
+            .filter(|_| from_a_page);
         if let Some(refused) = refused {
             return Some(failure(*request_id, "export", refused));
         }

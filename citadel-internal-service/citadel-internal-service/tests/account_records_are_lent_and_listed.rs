@@ -2,13 +2,19 @@
 //! agent's list says of it (docs/AGENT-HANDOVER.md), over a real connection.
 
 use crate::handover::{agent_process, reached, Done, Sink};
+use crate::supervised::spawn_agent_for;
 use crate::support::{expect, register, spawn_server, temp_store, username, Stream};
+use citadel_internal_service::AGENT_SUPERVISOR;
+use citadel_internal_service_connector::connector::wrap_tcp_conn;
 use citadel_internal_service_test_common as common;
+use citadel_internal_service_test_common::browser_caller::{BindableInterface, PageTcp};
 use citadel_internal_service_types::{
-    AccountRecordKey, HandoverRefusalDetail, InternalServiceRequest, InternalServiceResponse,
-    LeaseIntent, RecordCopy, RecordCopyOutcome,
+    AccountRecordKey, HandoverRefusalDetail, InternalServicePayload, InternalServiceRequest,
+    InternalServiceResponse, LeaseIntent, RecordCopy, RecordCopyOutcome,
 };
+use futures::StreamExt;
 use std::error::Error;
+use std::net::SocketAddr;
 use uuid::Uuid;
 
 type Page = (Sink, Stream);
@@ -107,5 +113,37 @@ async fn a_page_is_lent_the_accounts_without_the_vault_and_everything_asked_is_l
     };
     let after = listed(&mut page).await?;
     assert_eq!(rows(&after), rows(&list), "it outlives the agent's process");
+    Ok(())
+}
+
+/// What the agent greets a connection with: whether it checks whose connections it takes.
+async fn greets_as_checking(agent: SocketAddr) -> Result<bool, Box<dyn Error>> {
+    let mut conn = wrap_tcp_conn(tokio::net::TcpStream::connect(agent).await?);
+    match conn.next().await.ok_or("no greeting")?? {
+        InternalServicePayload::Response(InternalServiceResponse::ServiceConnectionAccepted(
+            greeting,
+        )) => Ok(greeting.connection_owner_checked),
+        other => Err(format!("not a greeting: {other:?}").into()),
+    }
+}
+
+/// An agent whose callers are pages, on a store of its own: what it greets with, and what it
+/// answers a page that asks for a copy.
+async fn greeting_and_answer<I: BindableInterface>() -> Result<(bool, Answered), Box<dyn Error>> {
+    let (agent, _node) = spawn_agent_for::<I>(&temp_store(), Some(AGENT_SUPERVISOR)).await?;
+    let mut page = reached(agent).await?;
+    let answer = asks(&mut page, Some(15_000), true).await?;
+    Ok((greets_as_checking(agent).await?, answer))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_lends_and_says_it_checks_only_where_it_checks_its_connections() -> Done {
+    common::setup_log();
+    let (says_it_checks, lent) = greeting_and_answer::<PageTcp<true>>().await?;
+    assert!(says_it_checks);
+    assert!(lent.is_ok(), "{lent:?}");
+    let (says_it_checks, refused) = greeting_and_answer::<PageTcp<false>>().await?;
+    assert!(!says_it_checks);
+    assert_eq!(refused, Err(Some(HandoverRefusalDetail::NotOnThisSystem)));
     Ok(())
 }

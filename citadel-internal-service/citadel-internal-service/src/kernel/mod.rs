@@ -226,6 +226,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What every connection this service makes to a workspace server demands of the server's
     /// certificate. The binary states it (each build has one value); there is no default.
     pub(crate) server_certificate: CertVerification,
+    /// Whether every localhost connection is known to be this user's own program's, as the
+    /// interface it came in by says (`IOInterface::serves_only_its_user`).
+    pub(crate) connection_owner_checked: bool,
     /// The domain hosted workspaces live one label under (tenant_host.rs), which a typed
     /// address is classified by. The binary states it; there is no default.
     pub(crate) tenant_hosts: TenantHostSuffix,
@@ -336,6 +339,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             gathering: self.gathering.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
+            connection_owner_checked: self.connection_owner_checked,
             tenant_hosts: self.tenant_hosts.clone(),
             server_frames: self.server_frames.clone(),
             telemetry: self.telemetry.clone(),
@@ -380,6 +384,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     ) -> Self {
         let clients: Clients = Arc::new(RwLock::new(Default::default()));
         CitadelWorkspaceService {
+            connection_owner_checked: io.serves_only_its_user(),
             remote: None,
             server_connection_map: Arc::new(RwLock::new(Default::default())),
             notices: Arc::new(notices::NoticeHub::new(None, clients.clone(), Vec::new())),
@@ -1149,6 +1154,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                         .as_ref()
                         .is_some_and(|uplink| uplink.takes_browser_console()),
                     self.link_previews.is_some(),
+                    self.connection_owner_checked,
                 );
             }
             Ok(())
