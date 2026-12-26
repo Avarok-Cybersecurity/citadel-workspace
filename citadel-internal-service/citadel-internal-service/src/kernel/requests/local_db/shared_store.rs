@@ -6,7 +6,9 @@
 //! it may write. The agent's own reads and writes (requests/agent_own.rs) do not come this way.
 
 use super::key_scope::{accounts_named_in, key_scope, shape_of, window_may, Answer, Use};
-use super::{clear_all_kv, delete_kv, get_all_kv, get_kv, hide_reserved_keys, set_kv};
+use super::{
+    clear_all_kv, delete_kv, get_all_kv, get_kv, hide_reserved_keys, saved_accounts, set_kv,
+};
 use crate::kernel::requests::{refusal_response, HandledRequestResult, REFUSED};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -123,6 +125,7 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
             return refusal_response(&command, connection, REFUSED);
         }
     };
+    let command = saved_accounts::as_stored(command);
     let refuse = |key: &str, this_use: Use| {
         window.log_refused(key, this_use);
         refusal_response(&command, connection, REFUSED)
@@ -139,7 +142,7 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 {
                     refuse(key, Use::Read)
                 }
-                _ => Some(handled),
+                _ => Some(served(handled)),
             }
         }
         InternalServiceRequest::LocalDBSetKV { key, .. }
@@ -159,6 +162,7 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 .await
                 .map(hide_reserved_keys)
                 .map(|listed| shown_to(&window, listed))
+                .map(served)
         }
         InternalServiceRequest::LocalDBClearAllKV { .. } => {
             let may_clear = |key: &str| window.writes(key) && !this.hosts_conversation_at(key);
@@ -166,6 +170,12 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
         _ => unreachable!("only a LocalDB request for the shared store is routed here"),
     }
+}
+
+/// An answer as a window is given it (`saved_accounts::as_served`).
+fn served(mut handled: HandledRequestResult) -> HandledRequestResult {
+    handled.response = saved_accounts::as_served(handled.response);
+    handled
 }
 
 /// A list of the shared store, with the keys `window` may read.

@@ -3,6 +3,7 @@
 
 use super::side::HandoverSide;
 use super::Refusal;
+use crate::kernel::requests::local_db::saved_accounts;
 use citadel_internal_service_types::{
     AccountRecordKey, AccountRecordsExported, AccountRecordsImported, HandoverFailure,
     InternalServiceRequest, InternalServiceResponse, WriterLeaseState,
@@ -46,6 +47,13 @@ async fn answer(
             records
                 .records
                 .retain(|record| with_page_values || record.key != AccountRecordKey::PageValues);
+            for record in &mut records.records {
+                let page_values = record.key == AccountRecordKey::PageValues;
+                let kept = record.bytes.as_deref().filter(|_| page_values);
+                if let Some(kept) = kept.and_then(saved_accounts::in_page_values) {
+                    record.bytes = Some(kept);
+                }
+            }
             InternalServiceResponse::AccountRecordsExported(Box::new(AccountRecordsExported {
                 cid: 0,
                 records,

@@ -13,6 +13,7 @@ pub mod delete_kv;
 pub mod get_all_kv;
 pub mod get_kv;
 pub(crate) mod key_scope;
+pub(crate) mod saved_accounts;
 pub mod set_kv;
 pub(crate) mod shared_store;
 

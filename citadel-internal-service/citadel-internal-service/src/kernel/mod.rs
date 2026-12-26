@@ -1077,6 +1077,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
 
     async fn on_start(&self) -> Result<(), NetworkError> {
         self.was_away().await;
+        self.note_saved_fields_not_kept().await;
         let this = self.clone();
         let remote = self.remote.clone().ok_or_else(|| {
             NetworkError::msg("Kernel remote not initialized when on_start called")

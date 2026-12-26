@@ -15,7 +15,7 @@ use uuid::Uuid;
 const REFUSED: &str = "Session unavailable to this connection";
 const SAVED_ACCOUNTS: &str = "citadel_sessions";
 
-type Window<'a> = (
+pub(crate) type Window<'a> = (
     &'a UnboundedSender<InternalServiceRequest>,
     &'a mut UnboundedReceiver<InternalServiceResponse>,
 );
@@ -24,7 +24,7 @@ fn id() -> Uuid {
     Uuid::new_v4()
 }
 
-async fn get(window: Window<'_>, key: &str) -> Result<Vec<u8>, String> {
+pub(crate) async fn get(window: Window<'_>, key: &str) -> Result<Vec<u8>, String> {
     let request = InternalServiceRequest::LocalDBGetKV {
         request_id: id(),
         cid: 0,
@@ -38,7 +38,7 @@ async fn get(window: Window<'_>, key: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-async fn set(window: Window<'_>, key: &str, value: &[u8]) -> Result<(), String> {
+pub(crate) async fn set(window: Window<'_>, key: &str, value: &[u8]) -> Result<(), String> {
     let request = InternalServiceRequest::LocalDBSetKV {
         request_id: id(),
         cid: 0,
