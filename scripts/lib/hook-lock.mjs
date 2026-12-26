@@ -14,27 +14,14 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
-import { foreignLockHolds, lockVerdict, parseOwner, queueTurn, ticketLive, ticketName, timesRow } from './hook-lock-rules.mjs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileTicket, processStart, waitersAhead } from './hook-lock-queue.mjs';
+import { foreignLockHolds, lockVerdict, parseOwner, timesRow } from './hook-lock-rules.mjs';
+
+export { processStart };
 
 const SAY_EVERY_MS = 60 * 1000;
-
-/** The start time of a running process as the OS reports it; null when no such process; '' where ps cannot say. */
-export function processStart(pid) {
-  try {
-    process.kill(pid, 0);
-  } catch (error) {
-    if (error.code === 'ESRCH') return null;
-    // EPERM: it exists and belongs to someone else.
-  }
-  try {
-    return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch (error) {
-    // ps exits 1 for a PID that is gone between the two reads; anything else (no ps) cannot say.
-    return error.status === 1 ? null : '';
-  }
-}
 
 const readOr = (path, absent) => {
   try {
@@ -126,36 +113,16 @@ function breakIfStillStale(lock) {
   }
 }
 
-/** Files this waiter's ticket, written whole (a temporary name, then rename), named by arrival. */
-function fileTicket(queue, token) {
-  mkdirSync(queue, { recursive: true });
-  const name = ticketName(Date.now(), token);
-  const temporary = join(queue, `.${name}.tmp`);
-  writeFileSync(temporary, JSON.stringify({ pid: process.pid, start: processStart(process.pid) ?? '' }));
-  renameSync(temporary, join(queue, name));
-  return join(queue, name);
-}
-
-function readTicket(path) {
+/** Makes the lock directory, the atomic step, and writes its owner. @returns {boolean} false when it is held */
+function take(lock, { token, what }) {
   try {
-    const t = JSON.parse(readFileSync(path, 'utf8'));
-    return Number.isInteger(t.pid) && typeof t.start === 'string' ? t : null;
-  } catch {
-    return null;
+    mkdirSync(lock);
+  } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
   }
-}
-
-/** How many live waiters are ahead of `mine` (0: its turn); clears the tickets of waiters that are gone. */
-function waitersAhead(queue, mine) {
-  const names = readdirSync(queue).filter((n) => n.endsWith('.json') && !n.startsWith('.'));
-  const tickets = names.map((name) => {
-    const t = readTicket(join(queue, name));
-    return { name, live: ticketLive(t, t === null ? null : processStart(t.pid)) };
-  });
-  const { first, dead } = queueTurn(tickets);
-  for (const name of dead) rmSync(join(queue, name), { force: true });
-  if (first === basename(mine)) return 0;
-  return tickets.filter((t) => t.live && t.name < basename(mine)).length;
+  writeFileSync(join(lock, 'owner.json'), JSON.stringify({ token, pid: process.pid, start: processStart(process.pid) ?? '', what, since: Date.now() }));
+  return true;
 }
 
 /**
@@ -164,14 +131,20 @@ function waitersAhead(queue, mine) {
  * @param {{ lock: string, what: string, say: (line: string) => void, waitMs: number, deadline: number, honour: string|null }} input
  * @returns {Promise<(() => void) & { waitedMs: number } | null>} release, or null when the deadline passed first
  */
-export async function acquire({ lock, what, say, waitMs, deadline, honour }) {
+export const acquire = ({ lock, ...rest }) => acquireOneOf({ locks: [lock], queue: `${lock}.queue`, ...rest });
+
+/**
+ * Takes the first free lock of several (hook-slots.mjs): one line in front of them all, and each lock
+ * held, judged and broken exactly as one alone is.
+ * @param {{ locks: string[], queue: string, what: string, say: (line: string) => void, waitMs: number, deadline: number, honour: string|null }} input
+ */
+export async function acquireOneOf({ locks, queue, what, say, waitMs, deadline, honour }) {
   if (!Number.isFinite(waitMs) || waitMs <= 0) throw new Error('acquire: waitMs must be a positive number');
   if (typeof deadline !== 'number' || Number.isNaN(deadline)) throw new Error('acquire: deadline must be a time or Infinity');
   if (honour !== null && typeof honour !== 'string') throw new Error('acquire: honour must be a directory or null');
-  mkdirSync(dirname(lock), { recursive: true });
+  mkdirSync(dirname(queue), { recursive: true });
   const token = randomUUID();
   const started = Date.now();
-  const queue = `${lock}.queue`;
   let ticket = fileTicket(queue, token);
   const dropTicket = () => {
     rmSync(ticket, { force: true });
@@ -179,6 +152,7 @@ export async function acquire({ lock, what, say, waitMs, deadline, honour }) {
   };
   process.on('exit', dropTicket);
   let said = -SAY_EVERY_MS;
+  let lock = null;
   for (;;) {
     if (honour !== null && foreignHolds(honour)) {
       if (Date.now() - said >= SAY_EVERY_MS) {
@@ -204,21 +178,14 @@ export async function acquire({ lock, what, say, waitMs, deadline, honour }) {
       await new Promise((resolve) => setTimeout(resolve, waitMs));
       continue;
     }
-    try {
-      mkdirSync(lock);
-      const start = processStart(process.pid) ?? '';
-      writeFileSync(join(lock, 'owner.json'), JSON.stringify({ token, pid: process.pid, start, what, since: Date.now() }));
-      dropTicket();
-      break;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
+    lock = locks.find((candidate) => take(candidate, { token, what })) ?? null;
+    if (lock !== null) { dropTicket(); break; }
+    for (const held of locks) {
+      const { verdict } = judge(held);
+      if (verdict.stale) say(`hook lock: ${breakIfStillStale(held)}`);
+      else if (Date.now() - said >= SAY_EVERY_MS) say(`hook lock: waiting, ${verdict.why} (${held})`);
     }
-    const { verdict } = judge(lock);
-    if (verdict.stale) say(`hook lock: ${breakIfStillStale(lock)}`);
-    else if (Date.now() - said >= SAY_EVERY_MS) {
-      say(`hook lock: waiting, ${verdict.why} (${lock})`);
-      said = Date.now();
-    }
+    if (Date.now() - said >= SAY_EVERY_MS) said = Date.now();
     if (Date.now() + waitMs > deadline) { dropTicket(); return null; }
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }

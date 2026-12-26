@@ -4,6 +4,7 @@ import { CI_ONLY, CODEC_CHECK, leaveToCi } from './preflight-ci-only.mjs';
 import { selectChecks } from './change-tiers.mjs';
 import { readsPath } from './ui-test-reads.mjs';
 import { wasmChecks } from './preflight-wasm-checks.mjs';
+import { parallelSafe } from './preflight-run.mjs';
 
 const check = (cmd, args, extra = {}) => ({ name: [cmd, ...args].join(' '), cmd, args, cwd: '.', env: {}, tiers: new Set(['ui']), ...extra });
 const isCiOnly = (c) => leaveToCi(c).tiers.has(CI_ONLY);
@@ -71,4 +72,13 @@ test('a change to the protocol builds it for wasm32 before the push, not the com
   assert.ok(picked('pre-push', ['citadel-protocol/citadel_proto/src/proto/link/reattach/v3/key.rs']));
   assert.equal(picked('pre-commit', ['citadel-protocol/citadel_proto/src/lib.rs']), false);
   assert.equal(picked('pre-push', ['citadel-workspaces/src/App.tsx']), false);
+});
+
+test('eslint shares the pool while it only reads; what writes, or builds, does not', () => {
+  const npx = (...args) => parallelSafe({ cmd: 'npx', args });
+  assert.equal(npx('--no-install', 'eslint', '.', '--max-warnings', '0'), true);
+  assert.equal(npx('eslint', '--fix', '.'), false);
+  assert.equal(npx('eslint', '--cache', '.'), false);
+  assert.equal(npx('tsc', '-p', 'eslint'), false);
+  assert.equal(parallelSafe({ cmd: 'node', args: ['x.mjs'], serial: true }), false);
 });

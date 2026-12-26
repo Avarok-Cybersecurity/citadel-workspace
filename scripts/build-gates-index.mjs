@@ -108,9 +108,11 @@ push in flight, then push; the hook passes in seconds, or fails at once naming w
 Every check passed is stamped over its exact inputs (every file, the installs, the toolchain, the
 environment; \`scripts/lib/preflight-stamp.mjs\`), so a retried push or a second tier run over the
 same tree is instant, and any changed input runs that check again. Variables are inputs: run the
-tier and the push with the same \`CARGO_*\`, \`RUSTFLAGS\`, \`NODE_OPTIONS\`. Heavy runs on one machine
-queue on one lock (\`~/.cache/citadel-preflight/hook.lock\`, times in \`hook-times.tsv\` beside it),
-first come first served: a later arrival never takes it ahead of a waiter.
+tier and the push with the same \`CARGO_*\`, \`RUSTFLAGS\`, \`NODE_OPTIONS\`. A pass also holds over
+just what the check read (\`scripts/lib/read-trace.mjs\` hears its reads), in any checkout on the machine:
+a page-only commit does not run the cargo checks again. Hooks share a few slots
+(\`scripts/lib/hook-slots.mjs\`); a build or a compile waits for \`~/.cache/citadel-preflight/hook.lock\` and
+runs alone. First come first served in both; times are in \`hook-times.tsv\` beside it.
 
 The only bypass is git's own, \`--no-verify\`, for one commit or push.
 

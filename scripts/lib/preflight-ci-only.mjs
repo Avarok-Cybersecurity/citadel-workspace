@@ -36,7 +36,7 @@ export function leaveToCi(check) {
  * The codec's vendored module and binary against its source (CI: app-sdk). Run as CI runs it, so
  * check-preflight-runs-what-ci-runs compares the two; selected only when what the codec is built
  * from changed: it embeds citadel-workspace-types, which is how bot/types-bump kept going red.
- * `serial`: it builds with cargo, so it takes the hook lock rather than a slot in the node pool.
+ * `serial`: it builds with cargo, so it runs alone (hook-slots.mjs) rather than in the node pool.
  * @param {string} root
  */
 export const CODEC_CHECK = (root) => ({

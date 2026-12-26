@@ -810,7 +810,7 @@ jobs:
         # Every TLS connection is post-quantum on aws-lc-rs (docs/plans/aws-lc-rs.md). A default
         # feature of quinn, reqwest, ureq, rcgen or wtransport brings ring back without a line of
         # ours naming it; this judges what each lock compiles per release target.
-        run: node --test scripts/lib/tls-provider.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
+        run: node --test scripts/lib/tls-provider.test.mjs scripts/lib/side-by-side.test.mjs && node scripts/check-tls-provider-is-aws-lc.mjs
       - name: The WASM stamps and the agent's release check name every crate cargo compiles
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/path-crates.test.mjs && node scripts/check-wasm-source-lists-are-complete.mjs
@@ -960,7 +960,7 @@ jobs:
         run: node --test scripts/lib/ci-commands.test.mjs
       - name: A hook skips a gate only on a pass stamped over identical inputs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs
+        run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs scripts/lib/read-trace.test.mjs scripts/lib/read-trace-spawn.test.mjs
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock queues its waiters, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
@@ -2845,7 +2845,7 @@ jobs:
         working-directory: citadel-workspaces
       - name: The hook lock is never broken while held
         if: ${{ matrix.shard == 'b' && !cancelled() }}
-        run: node --test scripts/lib/hook-lock.test.mjs
+        run: node --test scripts/lib/hook-lock.test.mjs scripts/lib/hook-slots.test.mjs
       - name: Upload the scroll pass's frames
         if: ${{ matrix.shard == 'b' && always() && steps.scroll-frames.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
