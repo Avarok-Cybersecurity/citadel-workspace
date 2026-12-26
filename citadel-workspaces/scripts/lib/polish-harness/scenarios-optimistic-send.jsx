@@ -6,7 +6,9 @@
  * channel. `send-<kind>-slow` stores and answers late, in the order the agent does (the request's
  * `p2p:message-sent`, the announcement, then the answer); `send-<kind>-refused` refuses outright.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { toast } from 'sonner';
+import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { ChatPane } from '@/components/chat/pane/ChatPane';
@@ -125,12 +127,18 @@ function SendScenario({ make }) {
   );
 }
 
+/** A direct chat with a notice up, as after signing in: the toast stays, so where it lies can be measured. */
+function SendUnderAToast() {
+  useEffect(() => { const id = toast.success('Connected!', { description: 'Now viewing auditowner', duration: Infinity }); return () => { toast.dismiss(id); }; }, []);
+  return <><SendScenario make={directTransport} /><Toaster /></>;
+}
+
 const MAKERS = {
   dm: directTransport, group: groupTransport, channel: channelTransport,
 };
 export const SEND_KINDS = Object.keys(MAKERS);
-export const SEND_SCENARIOS = Object.fromEntries(Object.entries(MAKERS).flatMap(([kind, make]) => {
+export const SEND_SCENARIOS = { 'send-dm-under-a-toast': SendUnderAToast, ...Object.fromEntries(Object.entries(MAKERS).flatMap(([kind, make]) => {
   const slow = () => make(false);
   const refused = () => make(true);
   return [[`send-${kind}-slow`, () => <SendScenario make={slow} />], [`send-${kind}-refused`, () => <SendScenario make={refused} />]];
-}));
+})) };
