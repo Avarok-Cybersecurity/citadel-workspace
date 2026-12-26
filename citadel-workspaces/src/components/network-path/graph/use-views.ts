@@ -4,7 +4,7 @@
  * `fitView` waits for its next change of cards, which on a quiet graph may be seconds away.
  */
 import { useCallback, useRef } from 'react';
-import { getViewportForBounds, useReactFlow, type ReactFlowInstance } from '@xyflow/react';
+import { getViewportForBounds, useReactFlow, type ReactFlowInstance, type Rect } from '@xyflow/react';
 import type { ZoomRange } from '@/lib/network-path/finger-view';
 import type { Point, Size } from '@/lib/network-path/layout';
 import type { TopologyGraph } from '@/lib/network-path/model';
@@ -29,16 +29,16 @@ export function useViews({ graph, nodes, margins, zoom, readable }: ViewOptions)
   // Read when a view is set, not a reason to set one: a new snapshot must not move what someone panned.
   const latest: { current: { graph: TopologyGraph; nodes: readonly TopologyFlowNode[] } } = useRef({ graph, nodes });
   latest.current = { graph, nodes };
-  const fit = useCallback((width: number, height: number): void => {
+  const fit: Views['fit'] = useCallback((width: number, height: number): void => {
     const cards: readonly TopologyFlowNode[] = latest.current.nodes;
     if (cards.length === 0 || width === 0) return;
     const x: number = Math.min(...cards.map((n) => n.position.x));
     const y: number = Math.min(...cards.map((n) => n.position.y));
-    const bounds = { x, y, width: Math.max(...cards.map((n) => n.position.x + (n.width ?? 0))) - x, height: Math.max(...cards.map((n) => n.position.y + (n.height ?? 0))) - y };
+    const bounds: Rect = { x, y, width: Math.max(...cards.map((n) => n.position.x + (n.width ?? 0))) - x, height: Math.max(...cards.map((n) => n.position.y + (n.height ?? 0))) - y };
     const padding = { top: `${margins.top}px`, right: `${margins.right}px`, bottom: `${margins.bottom}px`, left: `${margins.left}px` } as const;
     void flow.setViewport(getViewportForBounds(bounds, width, height, zoom.min, zoom.max, padding));
   }, [flow, margins, zoom]);
-  const open = useCallback((width: number, height: number): boolean => {
+  const open: Views['open'] = useCallback((width: number, height: number): boolean => {
     if (!flow.viewportInitialized || width === 0) return false;
     const [me, ...others] = inUseByMe(latest.current.graph)
       .map((id: string): TopologyFlowNode | undefined => latest.current.nodes.find((n: TopologyFlowNode): boolean => n.id === id))

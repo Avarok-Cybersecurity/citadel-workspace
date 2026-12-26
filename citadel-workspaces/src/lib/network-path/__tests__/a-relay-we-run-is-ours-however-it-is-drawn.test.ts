@@ -12,7 +12,7 @@ describe('a path over a relay', () => {
   it('is ours or a third party\'s by who runs the relay', () => {
     fakeMapAgent({ counts: true, now: Date.now }).follow(MAP_CID);
     const { graph, choices } = networkPathStore.get(MAP_CID);
-    const rows = panelView(graph as TopologyGraph, choices, coordinateKey(SPEC.sam.p), 'messaging').rows;
+    const rows: ReturnType<typeof panelView>['rows'] = panelView(graph as TopologyGraph, choices, coordinateKey(SPEC.sam.p), 'messaging').rows;
     const over = (label: string): string | undefined => rows.find((r) => r.hops.some((h) => h.label === label))?.category;
     expect(over('Avarok relay 1')).toBe('owned_relay');
     expect(over('Cloudflare TURN')).toBe('cloudflare_turn');

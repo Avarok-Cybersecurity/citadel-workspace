@@ -1,10 +1,10 @@
 /** A finger or two on the map: what lies between them stays there, within the zoom allowed. */
 import { describe, expect, it } from 'vitest';
-import { followFingers, gripOf } from '../finger-view';
+import { followFingers, gripOf, type Grip, type ZoomRange } from '../finger-view';
 import type { View } from '../start-view';
 
 const VIEW: View = { x: 10, y: 20, zoom: 1 };
-const RANGE = { min: 0.25, max: 2.5 };
+const RANGE: ZoomRange = { min: 0.25, max: 2.5 };
 const under = (v: View, [x, y]: [number, number]): [number, number] => [(x - v.x) / v.zoom, (y - v.y) / v.zoom];
 
 describe('fingers on the map', () => {
@@ -13,8 +13,8 @@ describe('fingers on the map', () => {
   });
 
   it('zooms with two about the point between them, wherever they take it', () => {
-    const from = gripOf([[80, 100], [120, 100]]);
-    const to = gripOf([[70, 130], [150, 130]]);
+    const from: Grip = gripOf([[80, 100], [120, 100]]);
+    const to: Grip = gripOf([[70, 130], [150, 130]]);
     const after: View = followFingers(VIEW, from, to, RANGE);
     expect(after.zoom).toBe(2);
     expect(under(after, [110, 130])).toEqual(under(VIEW, [100, 100]));
