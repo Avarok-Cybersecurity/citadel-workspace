@@ -1,7 +1,7 @@
 /**
  * The one double in the app-page harness: the member's local agent, at its socket (AgentLink), as
  * a script that plays a `citadel.session` transcript recorded from the real synchronized.work node
- * (fixtures/joined.json). What the page sends is recorded by variant; an `AppSessionOpen` is
+ * (fixtures/). What the page sends is recorded by variant; an `AppSessionOpen` is
  * answered `connected` with the transcript's `server_cid`, each `AppSessionSend` must carry exactly
  * the next `expect` step's bytes, and after it the `deliver` steps up to the next `expect` arrive
  * as `AppSessionMessage`s, as the node's answers would. The first open plays the transcript from
@@ -22,11 +22,6 @@ export interface Transcript {
   readonly session: { readonly cid: string };
   readonly steps: readonly TranscriptStep[];
   readonly tail: readonly TranscriptStep[];
-  readonly expected: {
-    readonly labels_after_catch_up: readonly string[];
-    readonly labels_after_join: readonly string[];
-    readonly notification: { readonly title: string; readonly body: string };
-  };
 }
 
 /** One `AppSessionOpen` as the agent received it, and what it answered. */
