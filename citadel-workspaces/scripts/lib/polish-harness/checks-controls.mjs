@@ -5,6 +5,17 @@ import { newParityContext } from '../ci-parity.mjs';
 export const settled = (page) => page.waitForFunction(() => document.getAnimations().every((a) =>
   a.effect?.getComputedTiming().iterations === Infinity || a.playState === 'finished' || a.playState === 'idle'), undefined, { timeout: 5000 });
 
+/**
+ * Resolves once the page is drawn in the typeface it keeps. For a check that does not wait for `load` and
+ * compares two moments: the harness draws before its faces are in, where the app draws only once its typeface
+ * is decided (lib/theme/material/browser-fonts.ts), and a fallback wider than Inter wraps a title until then.
+ */
+export async function inItsTypeface(page) {
+  await page.waitForFunction(() => document.documentElement.dataset.typeface !== undefined, undefined, { timeout: 10_000 });
+  // Laid out in it, so a face only this text needs has been asked for; then that one is in too.
+  await page.evaluate(async () => { document.body.getBoundingClientRect(); await document.fonts.ready; });
+}
+
 /** WCAG 2.2 target size minimum, in CSS px. */
 const MIN_TARGET = 24;
 
