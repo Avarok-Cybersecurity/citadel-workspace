@@ -6,7 +6,7 @@
  * page-only commit re-ran the cargo gates. Nothing here is declared by hand: a gate that starts to
  * read a new file is keyed on it from its next run.
  *
- *   <stamps>/traced/reads/<id>.json        a list of dependencies, stored once
+ *   <stamps>/traced/reads/<id>.json.gz     a list of dependencies, stored once
  *   <stamps>/traced/<gate>/<id>-<digest>.json   a pass over those dependencies' values
  */
 import { createHash } from 'node:crypto';
@@ -14,11 +14,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { STAMP_MAX_AGE_MS, blobId, envInKey, stampRecord, parseStamp } from './preflight-stamp.mjs';
 import { dependencies, lookup } from './read-trace-deps.mjs';
 
 /** Bumped whenever what is noted, or what a note means, changes. */
-export const TRACE_FORMAT = 1;
+export const TRACE_FORMAT = 2;
+/** A gate that lists files has another list each time one is added somewhere; older ones rarely match. */
+const LISTS_TRIED = 8;
 const PRELOAD = pathToFileURL(join(import.meta.dirname, 'read-trace-preload.mjs')).href;
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -69,9 +72,9 @@ function onPath(env) {
 /** A checkout's lookups, for storing and finding traced passes. */
 export const readsOf = (root, world, env) => lookup(world.entries, onDisk(root), onPath(env));
 
-function writeWhole(path, text) {
+function writeWhole(path, content) {
   const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, text);
+  writeFileSync(temporary, content);
   renameSync(temporary, path);
 }
 
@@ -82,14 +85,33 @@ export function storeTraced({ dir, identity, deps, digestOf, name, hook, now, ms
   mkdirSync(gate, { recursive: true });
   mkdirSync(reads, { recursive: true });
   // Rewritten each time: its age says when a pass last used it.
-  writeWhole(join(reads, `${id}.json`), JSON.stringify(deps));
+  writeWhole(join(reads, `${id}.json.gz`), gzipSync(JSON.stringify(deps)));
   const key = `${id}-${digestOf(deps)}`;
   writeWhole(join(gate, `${key}.json`), `${JSON.stringify(stampRecord(key, name, hook, now, ms))}\n`);
-  for (const old of readdirSync(gate)) {
-    try {
-      if (now - statSync(join(gate, old)).mtimeMs > STAMP_MAX_AGE_MS) rmSync(join(gate, old), { force: true });
-    } catch { /* another run cleared it */ }
+}
+
+/** Clears what no lookup would use any more. A list of reads is rewritten with each pass over it, so its age is theirs. */
+export function pruneTraced(dir, now) {
+  const traced = join(dir, 'traced');
+  if (!existsSync(traced)) return;
+  for (const gate of readdirSync(traced)) {
+    for (const name of readdirSync(join(traced, gate))) {
+      const path = join(traced, gate, name);
+      try {
+        if (now - statSync(path).mtimeMs > STAMP_MAX_AGE_MS) rmSync(path, { force: true });
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error; // another run cleared it
+      }
+    }
   }
+}
+
+/** Several gates read the same list; unpacking it is most of a lookup. */
+const unpacked = new Map();
+function readsIn(dir, id) {
+  const path = join(dir, 'traced', 'reads', `${id}.json.gz`);
+  if (!unpacked.has(path)) unpacked.set(path, JSON.parse(gunzipSync(readFileSync(path)).toString('utf8')));
+  return unpacked.get(path);
 }
 
 /** The newest traced pass of a gate that holds here, or null. An unreadable one is no pass. */
@@ -97,10 +119,13 @@ export function findTraced({ dir, identity, digestOf, now }) {
   const gate = join(dir, 'traced', identity);
   if (!existsSync(gate)) return null;
   const files = readdirSync(gate).filter((name) => name.endsWith('.json'));
+  const age = (name) => { try { return statSync(join(gate, name)).mtimeMs; } catch { return 0; } };
+  const newest = [...files].sort((a, b) => age(b) - age(a));
+  const ids = [...new Set(newest.map((name) => name.split('-')[0]))].slice(0, LISTS_TRIED);
   let best = null;
-  for (const id of new Set(files.map((name) => name.split('-')[0]))) {
+  for (const id of ids) {
     try {
-      const key = `${id}-${digestOf(JSON.parse(readFileSync(join(dir, 'traced', 'reads', `${id}.json`), 'utf8')))}`;
+      const key = `${id}-${digestOf(readsIn(dir, id))}`;
       if (!files.includes(`${key}.json`)) continue;
       const record = parseStamp(readFileSync(join(gate, `${key}.json`), 'utf8'), key, key);
       const holds = record !== null && record.passedAt <= now && now - record.passedAt <= STAMP_MAX_AGE_MS;

@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const KINDS = new Set(['content', 'listing', 'exists', 'tree', 'tree-listing', 'names', 'matching', 'cargo', 'which']);
+/** Node reads a package.json near each module natively, unheard: every one is every gate's. */
+const ALWAYS = JSON.stringify(['matching', ['package.json', '*/package.json']]);
 const INSTALLED = /(^|\/)node_modules(\/|$)/;
 
 /**
@@ -14,7 +16,7 @@ const INSTALLED = /(^|\/)node_modules(\/|$)/;
  * @returns {{ reads: string[] } | { anything: string }} sorted dependencies, or why the gate may have read anything
  */
 export function dependencies(logs) {
-  const out = new Set();
+  const out = new Set([ALWAYS]);
   let processes = 0;
   for (const text of logs) {
     const rows = text.split('\n').filter(Boolean).map((line) => JSON.parse(line));

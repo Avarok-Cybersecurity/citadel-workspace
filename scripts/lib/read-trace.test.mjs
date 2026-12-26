@@ -10,6 +10,8 @@ import fs, { appendFileSync, chmodSync, cpSync, rmSync, symlinkSync } from 'node
 import { dirname, join } from 'node:path';
 import { runChecks } from './preflight-run.mjs';
 import { planStamps, recordPasses } from './preflight-stamp-io.mjs';
+import { STAMP_MAX_AGE_MS } from './preflight-stamp.mjs';
+import { pruneTraced } from './read-trace.mjs';
 import { NOT_READS, READS } from './read-trace-fs.mjs';
 import { ENV, fixture, put, sh } from './preflight-stamp-fixture.mjs';
 
@@ -63,6 +65,7 @@ const ROUTES = [
   ['a file that is absent', "existsSync('data/z.txt');", add('data/z.txt')],
   ['a file that is there', "existsSync('data/a.txt');", remove('data/a.txt')],
   ['a module it imports', "await import('./extra.mjs');", edit('scripts/extra.mjs')],
+  ['the package.json its modules resolve under', '', (root) => put(join(root, 'package.json'), '{"name":"parent","type":"commonjs","devDependencies":{"playwright":"*"}}')],
   ['its own source', '', edit('scripts/gate.mjs')],
   ['a node child', "execFileSync('node', ['-e', \"fs.readFileSync('data/a.txt')\"]);", edit('data/a.txt')],
   ['a node child of a shell', "execSync('node scripts/extra.mjs && node scripts/extra.mjs');", edit('scripts/extra.mjs')],
@@ -148,6 +151,19 @@ test('the environment, the toolchain and the command are inputs; PATH and compil
     assert.equal(under({}, gateIn(f.root, { args: ['scripts/gate.mjs', '--check'] })), true);
     put(join(f.root, 'node_modules', 'playwright', 'package.json'), '{"version":"9.9.9"}');
     assert.equal(under({}), true);
+  } finally { f.done(); }
+});
+
+test('a pass older than any lookup would use is cleared, with its list of reads; a fresh one is kept', async () => {
+  const f = checkout(FS);
+  try {
+    await pass(f);
+    const traced = join(f.base, 'stamps', 'traced');
+    const stored = () => fs.readdirSync(traced).flatMap((d) => fs.readdirSync(join(traced, d))).length;
+    pruneTraced(join(f.base, 'stamps'), Date.now());
+    assert.equal(stored(), 2);
+    pruneTraced(join(f.base, 'stamps'), Date.now() + STAMP_MAX_AGE_MS + 60_000);
+    assert.equal(stored(), 0);
   } finally { f.done(); }
 });
 

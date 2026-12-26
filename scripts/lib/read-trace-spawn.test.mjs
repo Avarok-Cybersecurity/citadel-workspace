@@ -43,5 +43,5 @@ test('no trace at all, or one cut short, is no knowledge of what was read', () =
   assert.ok(dependencies(['["start"]\n["content","a"]\n']).anything);
   assert.ok(dependencies(['["start"]\n["content",".git/HEAD"]\n["end"]\n']).anything);
   assert.ok(dependencies(['["start"]\n["something new","a"]\n["end"]\n']).anything);
-  assert.deepEqual(dependencies(['["start"]\n["content","a"]\n["content","node_modules/x/y.js"]\n["end"]\n']), { reads: ['["content","a"]'] });
+  assert.deepEqual(dependencies(['["start"]\n["content","a"]\n["content","node_modules/x/y.js"]\n["end"]\n']), { reads: ['["content","a"]', '["matching",["package.json","*/package.json"]]'] });
 });

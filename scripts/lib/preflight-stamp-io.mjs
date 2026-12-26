@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { decide, drivesABrowser, localImports, parseStamp, stampKey, stampRecord, stampScope, stampsOff } from './preflight-stamp.mjs';
 import { readWorld } from './preflight-world-io.mjs';
 import { readsDist } from './preflight-build-first.mjs';
-import { findTraced, gateIdentity, readsOf, storeTraced } from './read-trace.mjs';
+import { findTraced, gateIdentity, pruneTraced, readsOf, storeTraced } from './read-trace.mjs';
 
 /** Where this box keeps its stamps: outside every git tree, so no checkout or clean can carry one. */
 export const STAMP_DIR = join(homedir(), '.cache', 'citadel-preflight', 'stamps');
@@ -154,6 +154,7 @@ export function recordPasses({ root, env, dir, world, hook, passes, now }) {
     writeStamp(dir, stampRecord(key, name, hook, now, ms));
     if (reads) storeTraced({ dir, identity: identityOf(root, check, after, env), deps: reads, digestOf, name, hook, now, ms });
   }
+  pruneTraced(dir, now);
   mkdirSync(dirname(worldFile(dir, root)), { recursive: true });
   writeFileSync(worldFile(dir, root), JSON.stringify(world.entries));
   return `${passes.length} pass(es) stamped in ${dir}`;
