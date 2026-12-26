@@ -1,6 +1,8 @@
 //! Helpers for `accounts_come_back_to_the_installed_agent.rs`: a user whose account two agents run
 //! in turn, each on a store of its own, and what they say and hear.
 
+pub mod following;
+
 use crate::agent_process::AgentProcess;
 use crate::supervised::{interest, spawn_agent_as, spawn_agent_for, Window};
 use crate::support::{expect, open, sign_in_after_restart, temp_store, Stream};

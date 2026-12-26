@@ -78,6 +78,7 @@ mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
 mod a_claimed_window_signs_in_before_it_adds_a_device;
 mod a_crossed_open_after_registering_keeps_its_channel;
+mod a_damaged_account_stays_with_the_browser;
 mod a_deleted_account_takes_its_conversations_with_it;
 mod a_device_joins_a_human_check_workspace;
 mod a_device_joins_by_pairing;

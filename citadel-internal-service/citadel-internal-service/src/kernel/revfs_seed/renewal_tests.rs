@@ -18,12 +18,15 @@ use zeroize::Zeroizing;
 const ACCOUNTS: [u64; 3] = [7, 8, 9];
 const OLD: u8 = 4;
 
+/// A record, and the bytes it had.
+type Written = ((u64, Entry), Vec<u8>);
+
 #[derive(Default)]
 struct Disk {
     vault: Mutex<Option<Vec<u8>>>,
     records: Mutex<HashMap<(u64, Entry), Vec<u8>>>,
     /// Account writes since the start: what a power loss may take back, with the form before.
-    unsynced: Mutex<Vec<((u64, Entry), Vec<u8>)>>,
+    unsynced: Mutex<Vec<Written>>,
     writes_left: Mutex<Option<usize>>,
 }
 
