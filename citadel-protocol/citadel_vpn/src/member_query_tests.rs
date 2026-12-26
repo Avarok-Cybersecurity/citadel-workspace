@@ -54,7 +54,10 @@ fn a_body_from_before_the_query_reads_as_asking_nothing() {
     let bytes = bincode::serialize(&earlier).unwrap();
     let body = VpnHelloBody::decode(&bytes).unwrap();
     assert_eq!(body.offer, Some(sample_offer()));
-    assert_eq!((body.asks, body.verdicts, body.server_key), (None, None, None));
+    assert_eq!(
+        (body.asks, body.verdicts, body.server_key),
+        (None, None, None)
+    );
 }
 
 #[test]
