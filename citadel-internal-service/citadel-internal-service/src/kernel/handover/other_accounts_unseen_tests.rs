@@ -1,7 +1,7 @@
 //! A page that cannot show the agent's account gets no copy of it, so its browser has not seen what
 //! the agent has under that number. What the agent then says of the number, over real stores.
 
-use super::super::roots_support::{Agent, TTL};
+use super::super::roots_support::{agent, Agent, TTL};
 use super::super::takeover::{NO_PEER, VALUES};
 use super::super::unsent::tests::said;
 use super::super::unsent_apart::unsent_in;
@@ -12,7 +12,7 @@ use crate::kernel::conversations::store::own_prefix;
 use crate::kernel::handover::Reach;
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_messages::give::AGENT;
-use citadel_internal_service_types::LeaseHolder::InPageAgent;
+use citadel_internal_service_types::LeaseHolder::{InPageAgent, InstalledAgent};
 
 /// The next copy for a page of this `reach`, as the browser takes it in.
 async fn mirror(
@@ -63,4 +63,22 @@ async fn its_removal_leaves_all_of_the_browsers_own() {
     );
     assert_eq!(key_of(&browser, ALICE).await, own);
     assert_eq!(left, BTreeSet::from([ALICE]));
+}
+
+#[tokio::test]
+async fn one_the_agent_gave_is_not_replaced_by_another_servers() {
+    let (installed, browser) = (agent(InstalledAgent).await, agent(InPageAgent).await);
+    installed.has(ALICE, &[1]).await;
+    installed.takes_the_lease(1).await;
+    let book = book();
+    let every = (&book, &Reach::Every);
+    assert!(mirror(&installed, &browser, every, 2).await.is_empty());
+    let own = key_of(&browser, ALICE).await;
+    installed.side.remove_account(ALICE).await.unwrap();
+    installed.has(ALICE, &[9]).await;
+    let moved = crate::kernel::server_host::store_in(&installed.accounts, ALICE, "other.example");
+    moved.await.unwrap();
+    let left = mirror(&installed, &browser, every, 4).await;
+    assert_eq!(left, BTreeSet::from([ALICE]));
+    assert_eq!(key_of(&browser, ALICE).await, own);
 }

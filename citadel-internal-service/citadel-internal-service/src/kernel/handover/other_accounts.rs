@@ -87,7 +87,8 @@ async fn others<R: Ratchet>(
         };
         let how = own.as_ref().map(|own| differs::<R>(own, theirs, me));
         let other = match how {
-            Some(Ok(Some(Differs::Server | Differs::Key))) => {
+            Some(Ok(Some(Differs::Server))) => true,
+            Some(Ok(Some(Differs::Key))) => {
                 let own = own.and_then(|own| given(cid, &own));
                 !own.is_some_and(|own| book.given.contains(&own))
             }

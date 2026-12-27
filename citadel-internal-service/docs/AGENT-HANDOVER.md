@@ -280,7 +280,8 @@ signing key of its own. A device can come to have two such versions, one with ea
   before the rest is weighed, so every other account goes over as if it had not been there. The
   two are of one account where they hold the same key and lead to the same server. Where neither
   names its server, another key makes it another account.
-- One change of key a browser does follow: from a key it had from the installed agent.
+- One change of key a browser does follow: from a key it had from the installed agent, at the same
+  server.
 - An installed agent whose record has no key yet, from before accounts had them, takes the one the
   browser drew, from a page that shows a secret of the account (recognised.rs
   `gave_one_without_a_key`). A key that does not read, or is remembered, is not "no key".
