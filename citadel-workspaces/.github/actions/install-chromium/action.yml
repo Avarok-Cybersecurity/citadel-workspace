@@ -88,6 +88,18 @@ runs:
         DEBS_DIR: ${{ steps.keys.outputs.debs-dir }}
         BROWSERS: ${{ inputs.browsers }}
 
+    # Chromium adds these two to its own environment at startup, which on Ubuntu 24.04's glibc can
+    # crash it at launch (integration-tests/src/lib/chromium-env.ts). Set here, every browser a
+    # later step of the job starts has them already. An existing bus address is kept.
+    - name: The environment Chromium starts with
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        {
+          echo "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-disabled:}"
+          echo "FC_FONTATIONS=1"
+        } >>"$GITHUB_ENV"
+
     - name: Save the browser
       if: runner.os == 'Linux' && steps.browsers.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4

@@ -80,3 +80,15 @@ describe('launch sites', () => {
     expect(missing.map(({ site }) => site)).toEqual([]);
   });
 });
+
+describe('the CI browser install', () => {
+  const action = readFileSync(join(SUITE_ROOT, '..', '.github', 'actions', 'install-chromium', 'action.yml'), 'utf8');
+
+  it('gives every later step the same two variables, for the gates that launch without this helper', () => {
+    const { DBUS_SESSION_BUS_ADDRESS: bus, FC_FONTATIONS: fontations } = CHROMIUM_STARTUP_ENV;
+    const written = `          echo "DBUS_SESSION_BUS_ADDRESS=\${DBUS_SESSION_BUS_ADDRESS:-${bus}}"
+          echo "FC_FONTATIONS=${fontations}"
+        } >>"$GITHUB_ENV"`;
+    expect(action).toContain(written);
+  });
+});
