@@ -84,7 +84,7 @@ describe('a held session that no connection has', () => {
   });
 
   it('is offered for sign-in to a browser that kept no token, and nothing is sent', async () => {
-    expect(await claimSessionForThisTab(7n)).toEqual({ status: 'held-by-another-connection' });
+    expect(await claimSessionForThisTab(7n)).toEqual({ status: 'needs-sign-in' });
     expect(h.commands).toEqual([]);
   });
 

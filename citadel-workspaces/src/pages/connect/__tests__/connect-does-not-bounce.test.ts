@@ -115,6 +115,17 @@ describe('connectToServer', () => {
     expect(claimSession).not.toHaveBeenCalled();
   });
 
+  it('does not open a session the agent gives this browser only for a sign-in', async () => {
+    h.activeSessions = [{ cid: 9n, username: 'alice', server_address: SERVER }];
+    claimSession.mockRejectedValueOnce(new Error('Session 9 is held, and this browser kept no token for it'));
+
+    const outcome: ConnectOutcome = await connectToServer(SERVER);
+
+    expect(outcome).toEqual({ kind: 'needs-sign-in', reason: "alice is still signed in, and this browser has to confirm it's you." });
+    expect(setSelectedUser).not.toHaveBeenCalled();
+    expect(postAuthSetup).not.toHaveBeenCalled();
+  });
+
   it('treats "not orphaned" as already ours', async () => {
     h.activeSessions = [{ cid: 9n, username: 'alice', server_address: SERVER }];
     claimSession.mockRejectedValueOnce(new Error('session is not orphaned'));

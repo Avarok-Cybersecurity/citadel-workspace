@@ -13,6 +13,7 @@ import { useDetachedWindow } from './use-detached-window';
 import { useLeaveEndedSession, type LeaveEndedSession } from '@/components/use-leave-ended-session';
 import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
+import { accountLinkPath } from '@/lib/onboarding/account-link';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { leaveKeepingDestination } from '@/lib/destinations/leave';
 import { browserSessionStorage } from '@/lib/chat/draft-handoff';
@@ -73,6 +74,9 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     toast({ title: 'Signed out', description: signIn.message, variant: 'destructive' });
     leaveForSignIn(signIn.path);
   }, [leaveForSignIn, toast]);
+  // The account's own link: it finds the session still open, says so, and asks for its sign-in.
+  const onNeedsSignIn: (username: string, server: string) => void = useCallback((username: string, server: string): void =>
+    leaveForSignIn(accountLinkPath({ username, server })), [leaveForSignIn]);
   // Where the agent on this computer is started or installed (app-routes.tsx).
   const onAgentUnreachable: () => void = useCallback((): void => leaveForSignIn('/agent'), [leaveForSignIn]);
 
@@ -99,6 +103,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
     setIsAutoClaimingSession,
     autoClaimAttempted,
     onHeldElsewhere: heldElsewhere.offer,
+    onNeedsSignIn,
     onSessionEnded,
     onAgentUnreachable,
     onNotBack,
@@ -148,8 +153,8 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   };
   // Let go of mid-session, when another window took it over: offered back over the workspace,
   // and left for the landing page if the user does not take it.
-  const detached: JSX.Element | null = useDetachedWindow(!isLoading, (name: string): void => {
-    leave('/', `${name} is open in another window now.`).catch((e: unknown): void => debugLog('WorkspaceLoader', 'Leaving failed', e));
+  const detached: JSX.Element | null = useDetachedWindow(!isLoading, (name: string, elsewhere: boolean): void => {
+    leave('/', elsewhere ? `${name} is open in another window now.` : `${name} is still signed in. Choose it to open it again.`).catch((e: unknown): void => debugLog('WorkspaceLoader', 'Leaving failed', e));
   });
   const leaveForConnect: boolean = detached === null && shouldLeaveForConnect(inputs);
 

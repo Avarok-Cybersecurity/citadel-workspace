@@ -19,9 +19,10 @@ export type ClaimOutcome =
   | { status: 'claimed' }
   /** Live on this connection — safe to select. */
   | { status: 'already-active' }
+  /** Held, on no connection, and this browser has no token for it: a sign-in opens that same session. */
+  | { status: 'needs-sign-in' }
   /**
-   * Not this connection's to take: held for a token this browser does not have, or
-   * live on ANOTHER localhost connection: another browser window, or one the
+   * Not this connection's to take: live on ANOTHER localhost connection: another browser window, or one the
    * agent still holds after it dropped. This tab's socket does not carry it, so
    * selecting it here showed a workspace that never answered. The agent refuses
    * an unauthenticated takeover (`ClaimSession { only_if_orphaned: false }` is
@@ -106,7 +107,7 @@ export async function claimSessionForThisTab(cid: bigint): Promise<ClaimOutcome>
     if (isHeldForItsToken(error)) {
       // The claim presented this browser's token (held-session.ts) and it has none: a sign-in opens it.
       debugLog('ClaimSession', `${cid} is held, and this browser kept no token for it`);
-      return { status: 'held-by-another-connection' };
+      return { status: 'needs-sign-in' };
     }
     if (!isOwnedByALiveConnection(error)) {
       throw error;

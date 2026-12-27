@@ -55,6 +55,19 @@ async function aDetachedWindowSaysSo({ page, url, viewport }) {
   await buttonsFit(notice, box);
 }
 
+/** No window has the session: the notice asks for the proof at once, names no other window, and fits. */
+async function anUnheldSessionAsksAtOnce({ page, url, viewport }) {
+  await page.goto(url('detached-unheld'));
+  const notice = page.getByTestId('detached-notice');
+  await notice.getByTestId('open-here-too-password').waitFor({ state: 'visible' });
+  await settled(page);
+  const box = await notice.boundingBox();
+  assert.ok(inside(box, { x: 0, y: 0, ...viewport }), 'the notice leaves the screen');
+  assert.doesNotMatch(await notice.innerText(), /another (browser )?window/i);
+  await buttonsFit(notice, box);
+  if (process.env.CONNECTION_SHOTS) await page.screenshot({ path: `${process.env.CONNECTION_SHOTS}/detached-unheld-${viewport.width}.png` });
+}
+
 /** The joining form and its three ways on fit the screen, and the hidden account field takes no focus. */
 async function openHereTooFits({ page, url, viewport }) {
   await page.goto(url('open-here-too'));
@@ -88,4 +101,4 @@ async function aRefusedDeviceIsOfferedAnother({ page, url, viewport }) {
   assert.ok(at.height >= 44 && inside(at, form) && inside(at, { x: 0, y: 0, ...viewport }), `the other way in ${JSON.stringify(at)} is not a 44px target in view`);
 }
 
-export const DETACHED_CHECKS = { aDetachedWindowSaysSo, openHereTooFits, aRefusedDeviceIsOfferedAnother };
+export const DETACHED_CHECKS = { aDetachedWindowSaysSo, anUnheldSessionAsksAtOnce, openHereTooFits, aRefusedDeviceIsOfferedAnother };

@@ -21,7 +21,7 @@ vi.mock('@/lib/tab-context', () => ({ setSelectedUser: vi.fn(async (): Promise<v
 vi.mock('@/lib/post-auth-setup', () => ({ postAuthSetup: vi.fn(async (): Promise<void> => {}) }));
 
 import { switchToSession, type SwitchCallbacks, type SwitchTarget } from '../switch-to-session';
-import type { SignedOutSignIn } from '../sign-in-request';
+import type { DirectSignIn } from '../sign-in-request';
 import type { ToastOptions } from '@/hooks/use-toast';
 
 const CID: bigint = 14197768845630597388n;
@@ -29,7 +29,7 @@ const target: SwitchTarget = {
   cid: CID, username: 'alice', server_address: 'wss://bench.work.avarok.net/', workspaceName: 'Bench', storedSessionIndex: -1,
 };
 
-interface Seen { toasts: ToastOptions[]; signIns: SignedOutSignIn[]; navigated: string[] }
+interface Seen { toasts: ToastOptions[]; signIns: DirectSignIn[]; navigated: string[] }
 
 async function switchWith(refusal: string): Promise<Seen> {
   h.refusal = refusal;
@@ -39,7 +39,7 @@ async function switchWith(refusal: string): Promise<Seen> {
     toast: (opts: ToastOptions): void => { seen.toasts.push(opts); },
     confirm: async (): Promise<boolean> => false,
     signInAs: (): void => {},
-    signInAgain: (request: SignedOutSignIn): void => { seen.signIns.push(request); },
+    signInAgain: (request: DirectSignIn): void => { seen.signIns.push(request); },
   };
   await switchToSession(target, callbacks);
   return seen;
@@ -68,7 +68,7 @@ describe('switching to an account the agent does not hold', () => {
 
   it('treats a session the agent ended while answering the same way', async () => {
     const seen: Seen = await switchWith(`Session ${CID} is not claimable: no SDK session`);
-    expect(seen.signIns.map((r: SignedOutSignIn) => r.username)).toEqual(['alice']);
+    expect(seen.signIns.map((r: DirectSignIn) => r.username)).toEqual(['alice']);
   });
 
   it('still reports any other failure as a failure, with no sign-in', async () => {
