@@ -33,6 +33,7 @@
  * and treating one as unknown would be a fifth version of the same bug.
  */
 
+import { deviceOnline } from '@/lib/device-online';
 import { type Peer } from './p2p-registration-service';
 import { workspacePeerNamed, workspacePeerWithCid } from './workspace-peers';
 import { p2pAutoConnectService } from './p2p-auto-connect-service';
@@ -74,6 +75,8 @@ export function ownPresence(sessionCid: bigint | undefined, agentReachable: bool
 
 /** `presenceAsShown` for a member known by username, CID, or both. */
 export function shownPresence(username: string | undefined, peerCid: bigint | null, presence: boolean | null): boolean | null {
+  // Offline here: what the registry last heard of anyone is not known to be true now.
+  if (!deviceOnline.get()) return null;
   const name: string | undefined = username ?? (peerCid === null ? undefined : listedPeerUsername(peerCid));
   return presenceAsShown(presence, publishedPresenceChoice(name), (): boolean => {
     const sessionCid: bigint | null = instanceManager.cid;

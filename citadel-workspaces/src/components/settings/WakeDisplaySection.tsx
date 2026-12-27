@@ -28,7 +28,7 @@ export function WakeDisplaySection({ io, server, account, people }: SectionProps
   const reset: RefObject<HTMLButtonElement> = useRef<HTMLButtonElement>(null);
   return (
     <section aria-labelledby="settings-notify-display" className="space-y-3 rounded-lg border border-border bg-card/40 p-3 sm:p-4" data-testid="settings-wake-display">
-      <h4 id="settings-notify-display" className="text-sm font-semibold text-foreground">What a notification shows</h4>
+      <h3 id="settings-notify-display" className="text-sm font-semibold text-foreground">What a notification shows</h3>
       <p className="text-sm text-muted-foreground">For notifications from people in this workspace while the app is closed. Kept on this browser for this account only: set them on each browser you use.</p>
       <p className="text-xs text-muted-foreground" data-testid="wake-display-web-note">{WEB_LIMIT_NOTE}</p>
       {view.status === 'loading' && <p role="status" className="text-sm text-muted-foreground">Loading…</p>}

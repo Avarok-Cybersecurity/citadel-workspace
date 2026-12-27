@@ -5,10 +5,12 @@
  */
 import type { ReactNode } from 'react';
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { useDeviceOnline } from '@/lib/device-online';
 import { cn } from '@/lib/utils';
 import type { StoragePeer } from './storage-peers';
 
-function presence(peer: StoragePeer): { dot: string; label: string } {
+function presence(peer: StoragePeer, online: boolean): { dot: string; label: string } {
+  if (!online) return { dot: 'bg-muted-foreground', label: 'Status unknown' };
   if (peer.isConnected === true) return { dot: 'bg-success', label: 'Connected' };
   if (peer.isOnline === true) return { dot: 'bg-warning', label: 'Online' };
   return { dot: 'bg-muted-foreground', label: peer.isOnline === false ? 'Offline' : 'Status unknown' };
@@ -17,6 +19,7 @@ function presence(peer: StoragePeer): { dot: string; label: string } {
 export function StoragePeerMenuItems({ peers, loading, selected, onChoose }: {
   peers: readonly StoragePeer[]; loading: boolean; selected: bigint | null; onChoose: (cid: bigint) => void;
 }): JSX.Element {
+  const online: boolean = useDeviceOnline();
   let body: ReactNode;
   if (peers.length === 0) {
     body = (
@@ -26,7 +29,7 @@ export function StoragePeerMenuItems({ peers, loading, selected, onChoose }: {
     );
   } else {
     body = peers.map((peer: StoragePeer) => {
-      const shown: { dot: string; label: string } = presence(peer);
+      const shown: { dot: string; label: string } = presence(peer, online);
       return (
         <DropdownMenuItem
           key={peer.cid.toString()}

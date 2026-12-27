@@ -9,7 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { bookingIncomplete, grantsOf } from '@/lib/share/grant-draft';
 import { LIMIT_COPY } from '@/lib/share/link-lifetime';
 import type { ShareTarget } from '@/lib/share/share-target';
-import { GrantBuilder, type RoleOption } from './GrantBuilder';
+import { GrantBuilder, type RoleOption, type RosterState } from './GrantBuilder';
 import { LifetimeSelect } from './LifetimeSelect';
 import { LinkField } from './LinkField';
 import { QuotaMeter } from './QuotaMeter';
@@ -29,6 +29,7 @@ interface SecureLinkPanelProps {
   flow: ShareLinkFlow;
   target: ShareTarget;
   members: readonly string[];
+  rosterState: RosterState;
   roles: readonly RoleOption[];
   /** Whether the reader may manage the workspace's subscription, to say where packs are bought. */
   isAdmin: boolean;
@@ -56,7 +57,7 @@ export function SecureLinkPanel(props: SecureLinkPanelProps): JSX.Element {
   );
 }
 
-function SecureLinkBody({ flow, target, members, roles, isAdmin, onManageLinks }: SecureLinkPanelProps): JSX.Element {
+function SecureLinkBody({ flow, target, members, rosterState, roles, isAdmin, onManageLinks }: SecureLinkPanelProps): JSX.Element {
   const { phase, quota } = flow;
   const busy: boolean = phase.kind === 'creating';
   const empty: boolean = grantsOf(flow.draft).length === 0;
@@ -75,7 +76,7 @@ function SecureLinkBody({ flow, target, members, roles, isAdmin, onManageLinks }
 
   return (
     <div className="space-y-4" data-testid="share-secure-panel">
-      <GrantBuilder draft={flow.draft} onChange={flow.setDraft} members={members} roles={roles} target={target} disabled={busy} />
+      <GrantBuilder draft={flow.draft} onChange={flow.setDraft} members={members} rosterState={rosterState} roles={roles} target={target} disabled={busy} />
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <div className="space-y-1">
           <Label htmlFor="share-expires" className="text-sm font-medium">Expires after</Label>

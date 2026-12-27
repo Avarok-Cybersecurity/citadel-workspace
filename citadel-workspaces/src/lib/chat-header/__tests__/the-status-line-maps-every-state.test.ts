@@ -41,8 +41,8 @@ describe('presence on the status line', () => {
   });
 
   it('puts your pause ahead of anything the peer said, in amber', () => {
-    expect(statusLineOf(true, of(MessagingLayerType.Online), true, true)).toMatchObject({ text: 'Paused', color: 'bg-warning', textColor: 'text-warning-emphasis' });
-    expect(statusLineOf(false, of(MessagingLayerType.Away), false, true)?.text).toBe('Away');
+    expect(statusLineOf({ paused: true, deviceOnline: true, presence: of(MessagingLayerType.Online), connected: true, registered: true })).toMatchObject({ text: 'Paused', color: 'bg-warning', textColor: 'text-warning-emphasis' });
+    expect(statusLineOf({ paused: false, deviceOnline: true, presence: of(MessagingLayerType.Away), connected: false, registered: true })?.text).toBe('Away');
   });
 });
 

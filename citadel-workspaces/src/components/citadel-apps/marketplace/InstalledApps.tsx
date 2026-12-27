@@ -10,7 +10,7 @@ import { findListedApp, type ListedApp } from '@/lib/citadel-apps/listing-model'
 import { scopeSentence } from '@/lib/citadel-apps/scope-sentence';
 import { updateOffer } from '@/lib/citadel-apps/listing-offer';
 import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
-import { checkForUpdate, setDisabledForMe, uninstallApp, type AppsResult, type UpdateOutcome } from '@/lib/workspace-service/apps-operations';
+import { checkForUpdate, setDisabledForMe, uninstallApp, type AppsFailure, type AppsResult, type UpdateOutcome } from '@/lib/workspace-service/apps-operations';
 import { recordDisabledForMe, useDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 import { InstalledPeerConsent } from './InstalledPeerConsent';
 import { UninstallConfirm, uninstallWords } from './UninstallConfirm';
@@ -18,6 +18,9 @@ import { mayUninstall } from '@/lib/citadel-apps/app-fault';
 import type { MarketplaceDeps, MarketplaceViewer } from './marketplace-types';
 
 interface InstalledAppsProps {
+  /** The server has not answered yet, or refused: either way `installs` says nothing. */
+  loading: boolean;
+  problem: AppsFailure | null;
   installs: readonly AppInstall[];
   apps: readonly ListedApp[];
   deps: MarketplaceDeps;
@@ -37,7 +40,7 @@ export function stateCopy(install: AppInstall, name: string): string | null {
   return `Turned off by an admin: ${s.Suspended.reason}`;
 }
 
-export function InstalledApps({ installs, apps, deps, viewer, onChanged, onRemoved }: InstalledAppsProps): JSX.Element {
+export function InstalledApps({ loading, problem, installs, apps, deps, viewer, onChanged, onRemoved }: InstalledAppsProps): JSX.Element {
   const disabled: ReadonlySet<string> = useDisabledForMe();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -57,6 +60,9 @@ export function InstalledApps({ installs, apps, deps, viewer, onChanged, onRemov
     return offer === null ? Promise.resolve({ ok: false, refusal: 'Unavailable' }) : checkForUpdate(deps.transport, install.id, offer);
   };
 
+  // An empty list says nothing until the server has answered.
+  if (installs.length === 0 && loading) return <p role="status" className="py-[12px] text-sm text-muted-foreground">Loading your apps…</p>;
+  if (installs.length === 0 && problem !== null) return <p className="py-[12px] text-sm text-muted-foreground" data-testid="apps-installed-failed">Your apps could not be loaded. {refusalCopy(problem)}</p>;
   if (installs.length === 0) return <p className="py-[32px] text-sm text-muted-foreground" data-testid="apps-installed-empty">No apps are installed for you yet.</p>;
 
   return (

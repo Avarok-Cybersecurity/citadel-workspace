@@ -19,9 +19,10 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { Peer } from '@/components/p2p/usePeerDiscovery';
 
-const { send, discovered, toast } = vi.hoisted(() => ({
+const { send, discovered, toast, contacts } = vi.hoisted(() => ({
   send: vi.fn(async (): Promise<{ requestId: string; recorded: boolean }> => ({ requestId: 'request-1', recorded: true })),
   toast: vi.fn(),
+  contacts: { isLoading: false },
   discovered: { current: [] as Array<{ cid: string; username: string; is_online: boolean }> },
 }));
 
@@ -29,7 +30,7 @@ vi.mock('@/lib/p2p/send-peer-registration', () => ({ sendPeerRegistration: send 
 vi.mock('@/hooks/use-toast', () => ({ useToast: (): { toast: typeof toast } => ({ toast }), toast }));
 vi.mock('@/components/layout/AppLayout', () => ({ AppLayout: ({ children }: { children: ReactNode }): JSX.Element => <>{children}</> }));
 vi.mock('@/lib/workspace-service', () => ({ default: { listMembers: async (): Promise<void> => {} } }));
-vi.mock('@/hooks', () => ({ useRegisteredPeers: (): { registeredPeers: never[] } => ({ registeredPeers: [] }) }));
+vi.mock('@/hooks', () => ({ useRegisteredPeers: (): { registeredPeers: never[]; isLoading: boolean } => ({ registeredPeers: [], isLoading: contacts.isLoading }) }));
 vi.mock('@/contexts/WorkspaceContext', () => ({
   useWorkspace: (): { state: Record<string, unknown> } => ({
     state: {
@@ -82,6 +83,7 @@ beforeEach((): void => {
   send.mockClear();
   send.mockImplementation(async (): Promise<{ requestId: string; recorded: boolean }> => ({ requestId: 'request-1', recorded: true }));
   toast.mockClear();
+  contacts.isLoading = false;
   discovered.current = [{ cid: '2', username: 'bob', is_online: true }];
 });
 
@@ -135,6 +137,17 @@ describe('a connection request from the directory', () => {
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Online' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Online' }));
     await waitFor((): void => { expect(screen.getByText(/1 online members/i)).toBeInTheDocument(); });
+  });
+
+  // Live audit 2026-12-26: contacts not read yet were shown as people who are not contacts.
+  it('offers no request while the contacts are still being read', async () => {
+    contacts.isLoading = true;
+    render(<MemoryRouter><UserDirectory /></MemoryRouter>);
+    fireEvent.click((await screen.findAllByText('Bob'))[0]);
+    expect(await screen.findByText('Checking your contacts…')).toBeInTheDocument();
+    expect(screen.queryByText('Not a contact yet')).toBeNull();
+    expect(screen.queryByLabelText('Send a connection request to Bob')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send connection request' })).toBeNull();
   });
 
   it('offers no message box the wire cannot carry', async () => {

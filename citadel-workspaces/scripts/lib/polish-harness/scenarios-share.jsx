@@ -25,7 +25,7 @@ const flowIn = (phase, draft = DRAFT) => ({
 function ShareDialog({ phase, target = TARGET, draft = DRAFT }) {
   return (
     <ShareLinkDialogView open onClose={NOOP} targets={[target]} plainLinks={[]} plainNote="" mode="secure" onMode={NOOP} secureUnavailable={null}
-      secure={<SecureLinkPanel flow={flowIn(phase, draft)} target={target} members={['bob', 'dave']} roles={[{ id: 'member', name: 'Member' }]} isAdmin onManageLinks={NOOP} />} />
+      secure={<SecureLinkPanel flow={flowIn(phase, draft)} target={target} members={['bob', 'dave']} rosterState="loaded" roles={[{ id: 'member', name: 'Member' }]} isAdmin onManageLinks={NOOP} />} />
   );
 }
 

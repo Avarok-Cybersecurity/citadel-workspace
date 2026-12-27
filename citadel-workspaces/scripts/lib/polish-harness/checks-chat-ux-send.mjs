@@ -7,6 +7,7 @@
  * not put back in the composer.
  */
 import { strict as assert } from 'node:assert';
+import { settled } from './checks-controls.mjs';
 
 const SLOW_MS = 2000; // ANSWER_MS in scenarios-optimistic-send.jsx
 const BOX = '[data-testid="chat-composer"] textarea';
@@ -99,7 +100,29 @@ function aRefusedSendStaysWithRetry(kind) {
 
 const named = (prefix, make) => Object.fromEntries(KINDS.map((kind) => [`${prefix}_${kind}`, Object.assign(make(kind), { colourBlind: true })]));
 
+/**
+ * A toast never lies on the composer, and Send takes the click while one is up. In a browser because
+ * the toaster's place comes from two layers, Sonner's inline variables and index.css over them: an
+ * offset given to Sonner alone read right in jsdom and moved nothing.
+ */
+async function aToastNeverCoversTheComposer({ page, url }) {
+  await openSend(page, url, 'send-dm-under-a-toast');
+  await page.locator('[data-sonner-toast][data-mounted="true"]').waitFor();
+  await page.locator(BOX).fill('sent under a toast');
+  await settled(page);
+  const { toast, composer } = await page.evaluate(() => {
+    const box = (selector) => { const b = document.querySelector(selector).getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
+    return { toast: box('[data-sonner-toast]'), composer: box('[data-testid="chat-composer"]') };
+  });
+  const apart = toast.bottom <= composer.top || toast.top >= composer.bottom || toast.right <= composer.left || toast.left >= composer.right;
+  assert.ok(apart, `the toast lies on the composer: ${JSON.stringify({ toast, composer })}`);
+  await page.getByRole('button', { name: 'Send message' }).click({ timeout: 3_000 });
+  await page.locator('[data-message-id]', { hasText: 'sent under a toast' }).waitFor({ timeout: 5_000 });
+}
+aToastNeverCoversTheComposer.colourBlind = true;
+
 export const CHAT_UX_SEND_CHECKS = {
+  aToastNeverCoversTheComposer,
   ...named('aSentMessageIsInTheChatInTheNextFrameAndSettlesInPlace', sendsAppearAtOnceAndSettleInPlace),
   ...named('aRefusedSendStaysWhereItWasWithRetry', aRefusedSendStaysWithRetry),
 };

@@ -7,12 +7,15 @@ import type { ReactNode } from 'react';
 import type { RevfsNode } from '@/types/revfs-types';
 import { TreeScope } from '@/types/revfs-types';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { findNodeByPath } from '@/lib/revfs/tree-operations';
 import { useMotionTier } from '@/hooks/use-motion-tier';
 import { cn } from '@/lib/utils';
 import { uploadAvailability } from './upload-refusal';
 import { VFSContentGrid } from './VFSContentGrid';
 import { VFSBulkBar } from './VFSBulkBar';
 import { VFSInspector, VFSInspectorSheet, type VFSInspectorProps } from './VFSInspector';
+import { openItem } from './useItemActivation';
+import { useDoubleClickOrigin, type DoubleClickOrigin } from './use-double-click-origin';
 import { formatModified } from './item-format';
 import type { UseFileManagerContentResult } from './useFileManagerContent';
 import type { FileManagerView } from './useFileManagerView';
@@ -32,6 +35,10 @@ export function FileManagerBrowser({ fm, v, tree, footer }: FileManagerBrowserPr
   const now: number = Date.now();
   const isP2P: boolean = fm.storageMode === TreeScope.Peer;
   const { panel } = v;
+  const pair: DoubleClickOrigin = useDoubleClickOrigin((path: string): void => {
+    const node: RevfsNode | null = findNodeByPath(tree, path);
+    if (node !== null) openItem(node, v.actions);
+  });
 
   const inspected: VFSInspectorProps | null = panel.kind !== 'inspector' ? null : {
     node: panel.node, actions: v.actions,
@@ -42,7 +49,7 @@ export function FileManagerBrowser({ fm, v, tree, footer }: FileManagerBrowserPr
   };
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1" {...pair}>
       <div className="flex min-w-0 flex-1 flex-col">
         {panel.kind === 'bulk' && <VFSBulkBar nodes={panel.nodes} actions={v.actions} onClear={fm.clearSelection} />}
         {fm.missingItem !== null && (

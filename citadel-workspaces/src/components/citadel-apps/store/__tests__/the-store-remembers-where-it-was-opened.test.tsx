@@ -4,7 +4,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { CloseMobileSidebarOnPageChange } from '@/components/layout/close-mobile-sidebar-on-page-change';
+import { SidebarProvider, useSidebar } from '@/components/ui/sidebar';
 import { closeAppStore, openAppStore, useStoreVisit, type StoreVisit } from '@/lib/citadel-apps/app-store-request';
 import { AppStoreHost } from '../AppStoreHost';
 
@@ -36,5 +38,29 @@ describe('opening the store', () => {
     act(() => openAppStore({ kind: 'browse' }));
     expect(screen.getByTestId('where').textContent).toBe('/workspace?section=apps');
     expect(screen.getByTestId('visit').textContent).toBe('browse|/settings/apps|no space');
+  });
+
+  it('asked for while it is already shown, uncovers the page on a phone and leaves Back where it was', async () => {
+    const at: { open?: (open: boolean) => void; go?: NavigateFunction } = {};
+    function Drawer(): JSX.Element {
+      const { openMobile, setOpenMobile } = useSidebar();
+      at.open = setOpenMobile;
+      at.go = useNavigate();
+      return <output data-testid="drawer">{openMobile ? 'open' : 'closed'}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/workspace?nodeId=n-1']}>
+        <SidebarProvider><CloseMobileSidebarOnPageChange /><AppStoreHost /><Drawer /><Where /></SidebarProvider>
+      </MemoryRouter>,
+    );
+    act(() => openAppStore({ kind: 'browse' }));
+    act(() => at.open?.(true));
+    expect(screen.getByTestId('drawer').textContent).toBe('open');
+
+    act(() => openAppStore({ kind: 'browse' }));
+    expect(screen.getByTestId('drawer').textContent).toBe('closed');
+    expect(screen.getByTestId('where').textContent).toBe('/workspace?section=apps');
+    await act(async (): Promise<void> => { void at.go?.(-1); });
+    expect(screen.getByTestId('where').textContent).toBe('/workspace?nodeId=n-1');
   });
 });
