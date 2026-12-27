@@ -96,6 +96,8 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     this.supervisors.signal(cid, Signal::Link(LinkStatus::Up));
     #[cfg(feature = "vpn")]
     crate::kernel::vpn::advertised_watch::watch(this, cid);
+    #[cfg(all(feature = "vpn", unix))]
+    crate::kernel::vpn::server_addresses::signed_in(this, cid).await;
     let windows = crate::kernel::membership::windows_of(this, cid);
     crate::kernel::peer_sync::sync_after_connect(this.remote(), cid, windows);
     // Consent may have changed while the link was down, from another device.

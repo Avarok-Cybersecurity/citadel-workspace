@@ -672,15 +672,17 @@ mod native {
         };
 
         let ip_info_future = async move {
-            // A web page asked from inside the tunnel would name the tunnel's own way out.
-            if citadel_io::egress::restricted() {
-                return Ok(local_ip_info().await);
-            }
             let lookup = async {
                 let client = crate::standard::external_ip::lookup_client()?;
                 async_ip::get_all_multi_concurrent(Some(client)).await
             };
-            match citadel_io::time::timeout(async_ip::EXTERNAL_IP_LOOKUP_TIMEOUT, lookup).await {
+            let lookup = citadel_io::time::timeout(async_ip::EXTERNAL_IP_LOOKUP_TIMEOUT, lookup);
+            // Behind a tunnel or a block no web page is asked: it would name the tunnel's own way
+            // out, if anyone.
+            let Some(found) = citadel_io::egress::while_outside(lookup).await else {
+                return Ok(local_ip_info().await);
+            };
+            match found {
                 Ok(Ok(ip_info)) => Ok(Some(ip_info)),
                 Ok(Err(err)) => Err(err),
                 // Only the external IPv6 lookup needs the network; the internal IP is a

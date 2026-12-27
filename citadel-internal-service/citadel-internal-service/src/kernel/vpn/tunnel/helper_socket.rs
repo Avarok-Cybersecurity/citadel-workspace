@@ -1,7 +1,7 @@
 //! The helper behind its socket (06 §6.1): a plan goes over, the device it opens comes back as a
 //! descriptor, and the agent adopts it. Unix only: Windows' helper is phase 2.
 
-use citadel_sdk::vpn::citadel_vpn::{Plan, Step};
+use citadel_sdk::vpn::citadel_vpn::Plan;
 use citadel_sdk::vpn::os::{get_from_os, DeviceSource, Offload, OsPackets, Performance};
 use citadel_vpn_helper_client::wire::Workspace;
 use citadel_vpn_helper_client::{Applied, HelperClient, HelperError, Refusal};
@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use super::core::TurnedOnBy;
 use super::machine::unix_ms;
-use super::ports::{Device, Helper, HelperFailure, InPlace, News};
-use crate::kernel::vpn::own_connections::OwnConnections;
+use super::ports::{device_mtu, Device, Helper, HelperFailure, InPlace, News};
+use crate::kernel::vpn::own_connections::{as_the_helper_counts, OwnConnections};
 
 #[path = "helper_news.rs"]
 mod news;
@@ -138,14 +138,6 @@ fn may_be_in_force(answered: &Result<Applied, HelperFailure>) -> bool {
     }
 }
 
-/// The MTU the plan opens its device at.
-fn device_mtu(plan: &Plan) -> Option<u16> {
-    plan.steps.iter().find_map(|step| match step {
-        Step::OpenDevice { mtu } => Some(*mtu),
-        _ => None,
-    })
-}
-
 impl Helper for HelperSocket {
     fn apply(
         &mut self,
@@ -163,7 +155,7 @@ impl Helper for HelperSocket {
         let applied = self.apply_plan(plan, carriers, hold);
         self.applied |= may_be_in_force(&applied);
         if !self.applied {
-            self.own.let_go();
+            self.own.tunnel_refused();
         }
         let applied = applied?;
         let (source, sink, guard) = get_from_os(OsPackets {
@@ -184,6 +176,9 @@ impl Helper for HelperSocket {
         self.client()?;
         self.news_first()?;
         let held = self.client()?.hold(workspace);
+        if let Ok(left) = &held {
+            self.own.blocked(left.map(as_the_helper_counts));
+        }
         self.in_place(held)
     }
 
@@ -245,3 +240,7 @@ impl Helper for HelperSocket {
         Some(News::Gone)
     }
 }
+
+#[cfg(test)]
+#[path = "helper_socket_tests.rs"]
+mod tests;

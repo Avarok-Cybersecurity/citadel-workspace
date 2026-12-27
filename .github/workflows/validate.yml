@@ -4781,7 +4781,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            tests: linux_root linux_lan linux_split linux_service linux_turn_off linux_callers linux_appimage linux_own_sockets linux_package
+            tests: linux_root linux_lan linux_split linux_service linux_turn_off linux_callers linux_appimage linux_own_sockets linux_restarted_agent linux_package
           - os: macos-15
             tests: macos_root macos_lan macos_split
     defaults:

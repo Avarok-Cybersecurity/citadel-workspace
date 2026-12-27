@@ -218,16 +218,20 @@ pub(crate) fn watch_what_is_left<T: IOInterface + Sync, R: Ratchet>(
             let status = crate::kernel::requests::vpn_helper_now(&this).await;
             match of_helper(&status, 0) {
                 Ok(OPEN) => {
+                    #[cfg(unix)]
+                    super::server_addresses::block_is_over(&this);
                     this.vpn_block.forget();
                     // Not saved: the next sign-in asks again, and says so.
                     let _unsaved = ended::hear(&this, ended::told_by(&status)).await;
                     return;
                 }
-                Ok(_) if !seen => {
-                    seen = true;
-                    log::warn!(target: "citadel", "[VPN] an earlier run's kill switch still blocks this computer");
+                Ok(_) => {
+                    #[cfg(unix)]
+                    super::server_addresses::block_is_on(&this, &status);
+                    if !std::mem::replace(&mut seen, true) {
+                        log::warn!(target: "citadel", "[VPN] an earlier run's kill switch still blocks this computer; {} turns the VPN off", citadel_vpn_helper_client::TURN_VPN_OFF);
+                    }
                 }
-                Ok(_) => {}
                 // No helper this agent can use: there is nothing to wait for.
                 Err(_) if !seen && !may_answer_later(&status) => return,
                 Err(_) => {}

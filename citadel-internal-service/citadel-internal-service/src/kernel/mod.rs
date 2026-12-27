@@ -244,6 +244,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// Citadel's relays as the agent asks for them itself (kernel/citadel_relays); `None` dials
     /// with a window's relays alone.
     pub(crate) citadel_relays: Option<Arc<citadel_relays::CitadelRelays>>,
+    /// Whether a `wss://` server's address is kept over a restart (vpn/server_addresses.rs).
+    #[cfg(all(feature = "vpn", unix))]
+    pub(crate) saves_server_addresses: bool,
     /// The unattended VPN start-up file's account and role, when the binary was given one.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_startup: Option<Arc<vpn::unattended::Unattended>>,
@@ -351,6 +354,8 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
             citadel_relays: self.citadel_relays.clone(),
+            #[cfg(all(feature = "vpn", unix))]
+            saves_server_addresses: self.saves_server_addresses,
             #[cfg(feature = "vpn")]
             vpn_startup: self.vpn_startup.clone(),
             #[cfg(feature = "vpn")]
@@ -440,6 +445,8 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             identity: None,
             workspace_relays: None,
             citadel_relays: None,
+            #[cfg(all(feature = "vpn", unix))]
+            saves_server_addresses: false,
             #[cfg(feature = "vpn")]
             vpn_startup: None,
             #[cfg(feature = "vpn")]
@@ -1150,6 +1157,8 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
 
     async fn on_start(&self) -> Result<(), NetworkError> {
         self.was_away().await;
+        #[cfg(all(feature = "vpn", unix))]
+        vpn::server_addresses::before_sign_in(self).await;
         #[cfg(feature = "vpn")]
         {
             vpn::block::watch_what_is_left(self);

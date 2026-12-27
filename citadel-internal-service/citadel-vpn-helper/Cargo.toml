@@ -37,5 +37,9 @@ core-foundation = "0.10.1"
 [dev-dependencies]
 proptest = { version = "1.5", default-features = false, features = ["std"] }
 
+# The agent's way out (tests/linux_restarted_agent.rs): what the block lets out is the agent's.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+citadel_io = { workspace = true, features = ["std"] }
+
 [lints.rust]
 unsafe_code = "forbid"

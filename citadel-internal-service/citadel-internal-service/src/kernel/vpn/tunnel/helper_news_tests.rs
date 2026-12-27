@@ -18,6 +18,8 @@ impl OwnConnections for LetGo {
     fn keep_outside(&self) -> Result<(), String> {
         Ok(())
     }
+    fn tunnel_refused(&self) {}
+    fn blocked(&self, _left: Option<Duration>) {}
     fn let_go(&self) {
         self.0.fetch_add(1, Ordering::SeqCst);
     }

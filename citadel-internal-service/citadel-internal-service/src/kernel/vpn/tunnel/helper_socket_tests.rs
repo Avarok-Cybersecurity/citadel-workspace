@@ -1,0 +1,105 @@
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::{Arc, Mutex};
+
+use citadel_sdk::vpn::citadel_vpn::{self, ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
+use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
+use citadel_vpn_helper_client::wire::{decode, encode, Request, Response};
+
+use super::*;
+
+/// This process's own settings are the machine's, so what would change them is written down here.
+#[derive(Clone, Default)]
+struct Told(Arc<Mutex<Vec<String>>>);
+
+impl Told {
+    fn is(&self, what: &str) {
+        self.0.lock().unwrap().push(what.into());
+    }
+}
+
+impl OwnConnections for Told {
+    fn keep_outside(&self) -> Result<(), String> {
+        self.is("outside");
+        Ok(())
+    }
+    fn tunnel_refused(&self) {
+        self.is("refused");
+    }
+    fn blocked(&self, left: Option<Duration>) {
+        self.is(&format!("blocked {left:?}"));
+    }
+    fn let_go(&self) {
+        self.is("let go");
+    }
+}
+
+/// A helper that greets, and gives each request after that the next of `answers`.
+fn helper(name: &str, answers: Vec<Response>) -> (HelperSocket, Told) {
+    let file = format!("cis-own-{name}-{}.sock", std::process::id());
+    let path = std::env::temp_dir().join(file);
+    let _left = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).unwrap();
+    std::thread::spawn(move || {
+        let (agent, _) = listener.accept().unwrap();
+        let asked = |agent: &UnixStream| decode::<Request>(&read_frame(agent).unwrap().0).unwrap();
+        let Request::Hello { protocol } = asked(&agent) else {
+            panic!("not a greeting");
+        };
+        let welcome = Response::Welcome {
+            protocol,
+            hold_left_secs: None,
+            ended: None,
+        };
+        for answer in std::iter::once(welcome).chain(answers) {
+            write_frame(&agent, &encode(&answer), None).unwrap();
+            // The last one waits for the agent to go.
+            if read_frame(&agent).is_err() {
+                return;
+            }
+        }
+    });
+    let own = Told::default();
+    let wait = Duration::from_secs(10);
+    let boxed = Box::new(own.clone());
+    let person = TurnedOnBy::Person;
+    let helper = HelperSocket::new(path, wait, Performance::Balanced, boxed, person);
+    (helper, own)
+}
+
+fn everything() -> Plan {
+    let grant = Grant {
+        v4: Some(("10.77.0.9".parse().unwrap(), 16)),
+        v6: None,
+        routes: vec![IpNet::new("0.0.0.0".parse().unwrap(), 0).unwrap()],
+        resolvers: vec!["10.77.0.1".parse().unwrap()],
+        mtu: citadel_vpn::VPN_MTU,
+    };
+    let choices = ClientChoices {
+        send_through: SendThrough::All,
+        local_network: false,
+        on_agent_gone: OnAgentGone::Hold,
+        accept_overlap: false,
+    };
+    citadel_vpn::plan(&grant, &choices, &[]).unwrap()
+}
+
+/// The agent's own lookups know for how long the machine is blocked.
+#[test]
+fn a_block_is_told_to_the_agents_own_connections_with_its_clock() {
+    let held = |left_secs| Response::Held { left_secs };
+    let (mut helper, own) = helper("block", vec![held(Some(90)), held(None)]);
+    let away = Workspace::Away { for_secs: 510 };
+    assert!(helper.hold(away).is_ok() && helper.hold(Workspace::There).is_ok());
+    let said = own.0.lock().unwrap().clone();
+    assert_eq!(said, ["blocked Some(91s)", "blocked None"]);
+}
+
+/// A tunnel that is refused may have been to replace a block, which is on again.
+#[test]
+fn a_refused_tunnel_lets_go_of_the_tunnel_only() {
+    let refused = Response::Refused(Refusal::Failed { step: 0 });
+    let (mut helper, own) = helper("refused", vec![refused]);
+    let applied = helper.apply(&everything(), Vec::new(), 600);
+    assert!(matches!(applied, Err(HelperFailure::Refused(_))));
+    assert_eq!(*own.0.lock().unwrap(), ["outside", "refused"]);
+}

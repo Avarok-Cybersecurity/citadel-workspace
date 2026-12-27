@@ -96,6 +96,27 @@ One line under the kill switch speaks for both, and its number comes with the se
 never written into the page, because a person whose Citadel has stopped should not have to
 guess when the internet returns.
 
+**An agent that starts again behind a block knows where its server was.** The block drops DNS, so
+each account keeps the addresses its `wss://` server last had, in the account's own file:
+
+- They are saved at a sign-in, from a lookup made with no tunnel and no block in the way.
+- They are used while a tunnel or a block is on, before the resolver's answer, and otherwise only
+  when nobody answers for the name. They say where to dial: the server's certificate and its
+  pinned identity decide who it is.
+- An agent run with `--dangerous` neither uses nor writes them, and a server reached without a
+  certificate has none. A removed account takes its own along.
+- One that is missing or cannot be read opens nothing: the block stays, the clock runs on, and
+  the log says why.
+
+**While blocking is on, no website is asked for this computer's address.** Outside it, setting up
+a direct connection asks a few websites for the public IPv6 address; STUN tells the IPv4 one.
+From before the first rule of a tunnel until the last rule of a tunnel or a block is gone, the
+question is not asked, and one already asked is dropped. The states with no tunnel count too:
+reconnecting, an agent that has just started again, a lost exit. The cost is that two people who
+could connect directly only over IPv6 use the relay while the VPN is on. Help text: "While the VPN
+is on, some direct connections go through a relay instead. Your messages stay encrypted end to
+end." Linux today; macOS with its other work on the agent's own connections (milestone 3).
+
 ## 12.4 Bounds
 
 | Thing | Bound | When full |

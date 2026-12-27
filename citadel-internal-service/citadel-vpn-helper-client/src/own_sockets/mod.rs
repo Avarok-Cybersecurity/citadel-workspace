@@ -12,8 +12,8 @@ pub mod links;
 use std::collections::HashSet;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use nix::fcntl::{fcntl, FcntlArg};
 use nix::sys::socket::sockopt::{BindToDevice, Ipv6V6Only};
@@ -22,11 +22,12 @@ use nix::sys::socket::{
 };
 
 use crate::agent_group::holding;
+use crate::restriction::{Block, Restriction};
 
-/// This process's own sockets, and whether a tunnel is on.
+/// This process's own sockets, and what is on around them.
 #[derive(Default)]
 pub struct OwnSockets {
-    on: AtomicBool,
+    restriction: Mutex<Restriction>,
     /// The kernel's number for each, which no later socket ever gets.
     made: Mutex<HashSet<u64>>,
 }
@@ -35,8 +36,14 @@ pub struct OwnSockets {
 const SWEEP_AT: usize = 512;
 
 impl OwnSockets {
-    pub fn is_on(&self) -> bool {
-        self.on.load(Ordering::SeqCst)
+    /// A block is on with no tunnel, so a socket needs only the group.
+    pub fn blocked(&self, block: Block) {
+        self.restriction().blocked(block);
+    }
+
+    /// Whether the network answers these sockets alone, or a tunnel does everyone else.
+    pub fn restricted(&self) -> bool {
+        self.restriction().is_on(Instant::now())
     }
 
     /// Runs `make`, which makes a socket of the agent's own.
@@ -60,7 +67,7 @@ impl OwnSockets {
         }
         made.insert(cookie(socket).ok_or_else(io::Error::last_os_error)?);
         // Under the lock: `turn_on` either finds it in the list or is seen here.
-        if self.is_on() {
+        if self.restriction().has_tunnel() {
             place(socket)?;
         }
         Ok(())
@@ -71,7 +78,7 @@ impl OwnSockets {
     /// the tunnel, never past it.
     pub fn turn_on(&self) -> io::Result<Vec<io::Error>> {
         let made = self.list();
-        self.on.store(true, Ordering::SeqCst);
+        self.restriction().tunnel_begins();
         let open = open_sockets()?;
         let own = |s: &&OwnedFd| cookie(s.as_fd()).is_some_and(|c| made.contains(&c));
         Ok(open
@@ -81,9 +88,20 @@ impl OwnSockets {
             .collect())
     }
 
-    /// Once nothing of the tunnel's is left. A socket already bound stays so.
+    /// The helper refused the tunnel this was turned on for.
+    pub fn tunnel_refused(&self) {
+        self.restriction().tunnel_refused();
+    }
+
+    /// Once nothing of a tunnel's or a block's is left. A socket already bound stays so.
     pub fn turn_off(&self) {
-        self.on.store(false, Ordering::SeqCst);
+        self.restriction().over();
+    }
+
+    fn restriction(&self) -> MutexGuard<'_, Restriction> {
+        self.restriction
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn list(&self) -> MutexGuard<'_, HashSet<u64>> {

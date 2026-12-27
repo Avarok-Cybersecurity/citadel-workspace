@@ -99,8 +99,10 @@ Otherwise the tunnel's carrier is routed into the tunnel and everything stops.
 - Routing by address would be wrong here: the hosted server is reached at shared addresses, and an
   exception for those would let other sites on the same addresses bypass the tunnel.
 - **Names.** With the tunnel's resolver in force and the tunnel down, the agent could not look up
-  its own server to reconnect. It keeps the last addresses of its servers and relays, and
-  refreshes them through its bound sockets using the resolvers the physical network gave.
+  its own server to reconnect. It keeps the last addresses of its servers and relays, and asks
+  only the tunnel's resolver for newer ones. While the tunnel is down it uses the kept ones.
+  The physical network's resolver is asked in three cases only: before the VPN is turned on, in
+  the moment until the DNS rule is in place, and while only chosen networks go through the VPN.
 - Consequence, stated in the UI's help: Citadel's own traffic does not go through the VPN. It is
   already sealed end to end. The people you connect to directly, for chat, files or calls, still
   see your real address, and no setting changes that today.

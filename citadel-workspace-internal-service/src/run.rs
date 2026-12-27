@@ -239,7 +239,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
 
     let service = operator_key::applied(identity_setup::applied(service, identity), operator);
     let service = web_transport_route::configured(notice_token::applied(service), web_transport);
-    let service = crate::vpn_startup_setup::applied(service, vpn_startup);
+    let service = crate::vpn_startup_setup::applied(service, vpn_startup, skips_verification);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;
     // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.

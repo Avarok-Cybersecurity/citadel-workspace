@@ -132,3 +132,12 @@ pub(crate) trait Surroundings: Send + 'static {
     /// restart: whether the helper may forget it.
     fn save_end(&self, end: Known) -> BoxFuture<'static, bool>;
 }
+
+/// The MTU the plan opens its device at.
+#[cfg(unix)]
+pub(super) fn device_mtu(plan: &Plan) -> Option<u16> {
+    plan.steps.iter().find_map(|step| match step {
+        citadel_sdk::vpn::citadel_vpn::Step::OpenDevice { mtu } => Some(*mtu),
+        _ => None,
+    })
+}

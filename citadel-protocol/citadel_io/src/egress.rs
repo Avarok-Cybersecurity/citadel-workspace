@@ -6,6 +6,7 @@
 //! With none installed, everything here is what tokio and the operating system do on their own.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
 #[cfg(unix)]
@@ -31,16 +32,21 @@ pub trait Egress: Send + Sync + 'static {
 }
 
 /// How long the system may take over a name when what it said earlier will do. Its question goes
-/// into the tunnel, which answers nobody while it is down.
-const SYSTEM_LOOKUP: Duration = Duration::from_secs(2);
+/// into the tunnel, which answers nobody while it is down. Short: a dial's four seconds
+/// (`TRANSPORT_CONNECT_TIMEOUT`) hold this wait and the connection after it.
+const SYSTEM_LOOKUP: Duration = Duration::from_secs(1);
 /// The names of a person's own servers, relays and peers' relays: tens.
 const NAMES_KEPT: usize = 256;
+/// How soon a question already asked ends once a tunnel or a block comes up.
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
 struct Door {
     #[cfg(unix)]
     egress: Option<Box<dyn Egress>>,
     /// What each name resolved to while the machine's own resolver answered it.
     known: Mutex<HashMap<String, Vec<SocketAddr>>>,
+    /// What an earlier run of the program saved.
+    saved: Mutex<HashMap<String, Vec<SocketAddr>>>,
 }
 
 static DOOR: OnceLock<Door> = OnceLock::new();
@@ -70,6 +76,12 @@ fn door() -> &'static Door {
 /// would learn about this computer's own network would be about another.
 pub fn restricted() -> bool {
     door().restricted()
+}
+
+/// `asking`, which is about this computer's own network, for as long as nothing restricts it:
+/// `None`, and dropped, once something does.
+pub async fn while_outside<T>(asking: impl Future<Output = T>) -> Option<T> {
+    door().while_outside(asking).await
 }
 
 /// One socket of the program's own, made by `make`.
@@ -110,6 +122,22 @@ pub fn is_near(at: &SocketAddr) -> bool {
     at.ip().to_canonical().is_loopback()
 }
 
+/// What `host` resolved to in an earlier run, for when nobody answers for it in this one: behind
+/// a block, or with the resolver down. It says only where to connect. Whoever saves an address
+/// has a server that proves its name there.
+pub fn remember(host: &str, port: u16, found: Vec<SocketAddr>) {
+    door().remember(&name_of(host, port), found);
+}
+
+/// What `host` last resolved to in this run with nothing in the way: what is worth saving.
+pub fn outside(host: &str, port: u16) -> Option<Vec<SocketAddr>> {
+    door().outside(&name_of(host, port))
+}
+
+fn name_of(host: &str, port: u16) -> String {
+    format!("{host}:{port}")
+}
+
 /// The addresses of `name`, a `host:port`.
 pub async fn lookup_host(name: &str) -> io::Result<Vec<SocketAddr>> {
     door()
@@ -121,7 +149,7 @@ pub async fn lookup_host(name: &str) -> io::Result<Vec<SocketAddr>> {
 pub async fn lookup_host_port(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
     door()
         .look_up(
-            format!("{host}:{port}"),
+            name_of(host, port),
             crate::tokio::net::lookup_host((host, port)),
         )
         .await
@@ -133,6 +161,7 @@ impl Door {
             #[cfg(unix)]
             egress,
             known: Mutex::new(HashMap::new()),
+            saved: Mutex::new(HashMap::new()),
         }
     }
 
@@ -141,6 +170,19 @@ impl Door {
         return self.egress.as_ref().is_some_and(|e| e.restricted());
         #[cfg(not(unix))]
         return false;
+    }
+
+    async fn while_outside<T>(&self, asking: impl Future<Output = T>) -> Option<T> {
+        let restricted = async {
+            while !self.restricted() {
+                crate::time::sleep(LOOK_AGAIN).await;
+            }
+        };
+        crate::tokio::select! {
+            biased;
+            () = restricted => None,
+            answer = asking => (!self.restricted()).then_some(answer),
+        }
     }
 
     #[cfg(unix)]
@@ -155,22 +197,36 @@ impl Door {
         Ok(socket)
     }
 
+    fn remember(&self, name: &str, found: Vec<SocketAddr>) {
+        let _earlier = self.saved.lock().insert(name.to_owned(), found);
+    }
+
+    fn outside(&self, name: &str) -> Option<Vec<SocketAddr>> {
+        self.known.lock().get(name).cloned()
+    }
+
     /// In the tunnel a name may mean an address only the tunnel reaches, so what it meant outside
     /// comes first, and the tunnel's answer after it.
     async fn look_up(
         &self,
         name: String,
-        system: impl std::future::Future<Output = io::Result<impl Iterator<Item = SocketAddr>>>,
+        system: impl Future<Output = io::Result<impl Iterator<Item = SocketAddr>>>,
     ) -> io::Result<Vec<SocketAddr>> {
+        let saved = || self.saved.lock().get(&name).cloned();
         if !self.restricted() {
-            let found: Vec<_> = system.await?.collect();
+            let found: Vec<_> = match system.await {
+                Ok(found) => found.collect(),
+                Err(why) => return saved().ok_or(why),
+            };
+            // A tunnel that came up meanwhile may have given this answer.
             let mut known = self.known.lock();
-            if !found.is_empty() && (known.len() < NAMES_KEPT || known.contains_key(&name)) {
+            let room = known.len() < NAMES_KEPT || known.contains_key(&name);
+            if !found.is_empty() && room && !self.restricted() {
                 known.insert(name, found.clone());
             }
             return Ok(found);
         }
-        let Some(mut found) = self.known.lock().get(&name).cloned() else {
+        let Some(mut found) = self.outside(&name).or_else(saved) else {
             return Ok(system.await?.collect());
         };
         if let Ok(Ok(now)) = crate::time::timeout(SYSTEM_LOOKUP, system).await {

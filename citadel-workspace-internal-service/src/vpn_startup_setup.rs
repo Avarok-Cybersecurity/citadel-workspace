@@ -120,12 +120,21 @@ pub(crate) fn resolve(opts: &crate::Options) -> Result<Option<Unattended>, Box<d
 pub(crate) fn applied<T, R>(
     service: citadel_internal_service::kernel::CitadelWorkspaceService<T, R>,
     unattended: Option<Unattended>,
+    any_certificate: bool,
 ) -> citadel_internal_service::kernel::CitadelWorkspaceService<T, R>
 where
     T: citadel_internal_service_connector::io_interface::IOInterface + Sync,
     R: citadel_sdk::prelude::Ratchet,
 {
     let service = crate::server_certificate::with_vpn_lists(service);
+    // An agent that takes any certificate has nothing to tell an old address's new owner by.
+    #[cfg(unix)]
+    let service = match any_certificate {
+        true => service,
+        false => service.with_saved_server_addresses(),
+    };
+    #[cfg(not(unix))]
+    let _ = any_certificate;
     match unattended {
         Some(unattended) => service.with_vpn_startup(unattended),
         None => service,
@@ -133,7 +142,7 @@ where
 }
 
 #[cfg(not(feature = "vpn"))]
-pub(crate) fn applied<S>(service: S, unattended: Option<Unattended>) -> S {
+pub(crate) fn applied<S>(service: S, unattended: Option<Unattended>, _: bool) -> S {
     match unattended {
         Some(never) => match never {},
         None => service,

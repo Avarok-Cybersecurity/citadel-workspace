@@ -144,6 +144,8 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         crate::kernel::vpn::advertised_watch::watch(this, cid);
         crate::kernel::vpn::signed_in::on_sign_in(this, cid);
     }
+    #[cfg(all(feature = "vpn", unix))]
+    crate::kernel::vpn::server_addresses::signed_in(this, cid).await;
     let response =
         InternalServiceResponse::ConnectSuccess(citadel_internal_service_types::ConnectSuccess {
             cid,

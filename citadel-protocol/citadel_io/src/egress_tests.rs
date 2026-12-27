@@ -137,3 +137,85 @@ async fn in_the_tunnel_a_name_means_what_it_meant_outside_it() {
     let new = door.look_up("other:1".into(), says(&["10.0.0.2:1"])).await;
     assert_eq!(new.unwrap(), [at("10.0.0.2:1")], "all there is to go by");
 }
+
+async fn fails() -> Answer {
+    Err(io::ErrorKind::HostUnreachable.into())
+}
+
+/// What an earlier run saved is all a program that starts behind a block has to go by.
+#[tokio::test]
+async fn a_name_from_an_earlier_run_is_found_when_nobody_answers_for_it() {
+    let (_told, door) = told();
+    door.remember("server:443", vec![at("192.0.2.1:443")]);
+    let down = door.look_up("server:443".into(), fails()).await.unwrap();
+    assert_eq!(down, [at("192.0.2.1:443")]);
+    let live = door.look_up("server:443".into(), says(&["192.0.2.9:443"]));
+    let live = live.await.unwrap();
+    assert_eq!(live, [at("192.0.2.9:443")], "an answer is enough by itself");
+
+    let other = door.look_up("other:443".into(), fails()).await;
+    assert!(other.is_err(), "nothing was saved for it");
+}
+
+#[tokio::test]
+async fn behind_a_block_the_saved_address_comes_first_and_then_the_answer() {
+    const SOON: Duration = Duration::from_secs(5);
+    let (told, door) = told();
+    told.on.store(true, SeqCst);
+    door.remember("server:443", vec![at("192.0.2.1:443")]);
+    let quiet = tokio::time::timeout(SOON, door.look_up("server:443".into(), silent()));
+    let quiet = quiet.await.expect("it waits for nobody").unwrap();
+    assert_eq!(quiet, [at("192.0.2.1:443")]);
+    let up = door
+        .look_up("server:443".into(), says(&["192.0.2.9:443"]))
+        .await;
+    assert_eq!(up.unwrap(), [at("192.0.2.1:443"), at("192.0.2.9:443")]);
+}
+
+/// Only what this run learned with nothing in the way is worth saving.
+#[tokio::test]
+async fn an_answer_given_in_the_tunnel_or_as_it_came_up_is_not_one_to_save() {
+    let (told, door) = told();
+    door.remember("server:443", vec![at("192.0.2.1:443")]);
+    assert_eq!(door.outside("server:443"), None, "it is saved already");
+
+    let coming_up = async {
+        told.on.store(true, SeqCst);
+        says(&["10.0.0.1:443"]).await
+    };
+    let _ = door.look_up("server:443".into(), coming_up).await.unwrap();
+    assert_eq!(door.outside("server:443"), None, "as it came up");
+    let _ = door
+        .look_up("server:443".into(), says(&["10.0.0.1:443"]))
+        .await;
+    assert_eq!(door.outside("server:443"), None, "in it");
+
+    told.on.store(false, SeqCst);
+    let _ = door
+        .look_up("server:443".into(), says(&["192.0.2.9:443"]))
+        .await;
+    assert_eq!(door.outside("server:443"), Some(vec![at("192.0.2.9:443")]));
+}
+
+#[tokio::test]
+async fn what_is_asked_about_this_network_ends_when_a_tunnel_or_a_block_begins() {
+    const SOON: Duration = Duration::from_secs(5);
+    let (told, door) = told();
+    assert_eq!(door.while_outside(async { 7 }).await, Some(7));
+
+    let (asking, asked) = tokio::sync::oneshot::channel::<()>();
+    let coming_up = door.while_outside(async {
+        let _asking = asking;
+        told.on.store(true, SeqCst);
+        std::future::pending::<()>().await
+    });
+    let ended = tokio::time::timeout(SOON, coming_up).await;
+    assert_eq!(ended.expect("it does not wait for the answer"), None);
+    assert!(asked.await.is_err(), "and the question is dropped");
+
+    told.on.store(false, SeqCst);
+    let late = door.while_outside(async { told.on.store(true, SeqCst) });
+    assert_eq!(late.await, None, "an answer given as it came up");
+    let never = door.while_outside(async { panic!("nothing is asked") });
+    assert_eq!(never.await, None::<()>, "while it is on");
+}

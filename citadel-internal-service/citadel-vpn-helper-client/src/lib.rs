@@ -22,6 +22,8 @@ pub mod fdpass;
 mod once;
 #[cfg(target_os = "linux")]
 pub mod own_sockets;
+#[cfg(any(target_os = "linux", test))]
+pub mod restriction;
 /// Their pure half is read by the tests of every platform.
 #[cfg(all(test, not(target_os = "linux")))]
 mod own_sockets {

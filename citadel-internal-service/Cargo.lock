@@ -1242,6 +1242,7 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "citadel-vpn-helper-client",
+ "citadel_io",
  "citadel_tun",
  "citadel_vpn",
  "core-foundation 0.10.1",
