@@ -7,6 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { debugLog } from '@/lib/debug-config';
 import { activateOnKey } from '@/lib/a11y';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 interface MediaUploaderProps {
   open: boolean;
@@ -22,6 +23,7 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
   const [dragActive, setDragActive] = useState(false);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [altText, setAltText] = useState('');
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const [uploading, setUploading] = useState(false);
   const fileInputRef: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -174,6 +176,7 @@ export const MediaUploader: React.FC<MediaUploaderProps> = ({
                   Alt Text (Accessibility)
                 </label>
                 <input
+                  {...optOut}
                   id="alt-text"
                   type="text"
                   value={altText}

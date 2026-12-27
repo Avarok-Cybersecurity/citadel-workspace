@@ -8,6 +8,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 import { explain } from '@/lib/sign-in-with-citadel/messages';
 
 /** Below this an unlock password is refused here: it is all that guards the identity's sealed seed on this computer. */
@@ -86,7 +87,7 @@ export function ConfirmPhrase({ phrase, checks, error, onConfirm, onCancel }: {
       {checks.map((position: number, i: number) => (
         <div key={position} className="grid gap-1">
           <Label htmlFor={`sign-in-phrase-word-${position}`}>Word {position + 1}</Label>
-          <Input id={`sign-in-phrase-word-${position}`} autoComplete="off" autoCapitalize="none" spellCheck={false} value={answers[i]}
+          <Input {...WRITING_ASSISTANT_OPT_OUT} id={`sign-in-phrase-word-${position}`} autoComplete="off" autoCapitalize="none" spellCheck={false} value={answers[i]}
             onChange={(e): void => setAnswers((prev: string[]) => prev.map((a: string, j: number) => (j === i ? e.target.value : a)))} />
         </div>
       ))}

@@ -28,7 +28,13 @@ for doc in "${DOCS[@]}"; do
   # underscore. The underscore requirement drops prose like `IMPORTANT`.
   vars=$(grep -oE '`[A-Z][A-Z0-9]*(_[A-Z0-9]+)+' "$doc" | tr -d '`' | sort -u || true)
 
+  # One pass over the tracked files answers for nearly every name; a grep of the whole tree per name
+  # took half a minute. A hit holds the names inside it (WORKSPACE_BIND in WORKSPACE_BIND_ADDR).
+  # shellcheck disable=SC2046 # one -e per name; names are [A-Z0-9_]
+  hits=$([ -z "$vars" ] || git grep -ohIF $(printf -- '-e %s ' $vars) -- . ':(exclude,glob)**/docs/**' ':(exclude)*.md' | sort -u || true)
+
   for var in $vars; do
+    case "$hits" in *"$var"*) continue ;; esac
     if ! grep -rqI --exclude-dir=docs --exclude-dir=.git --exclude-dir=node_modules \
                    --exclude-dir=target --exclude='*.md' "$var" . 2>/dev/null; then
       echo "  $doc names \`$var\` but nothing in the repo reads it."
