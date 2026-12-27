@@ -9,7 +9,7 @@
  *
  * Drawing only: which accounts there are and what the buttons start is the page's (pages/Landing).
  */
-import { useRef, type MouseEvent, type RefObject } from 'react';
+import { lazy, Suspense, useRef, type LazyExoticComponent, type MouseEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Shield } from 'lucide-react';
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
@@ -27,6 +27,9 @@ import { firstScreenLayout, REDRAW_TAP_GUARD_MS, useRedrawTapGuard, type FirstSc
 import { useCardWait, type CardWait } from './first-screen-wait';
 import { useFirstScreenVoice } from './use-first-screen-voice';
 import { FirstScreenCard } from './FirstScreenCard';
+
+/** Why signing in may not work: the kill switch of an earlier tunnel. Its own chunk, in a build with the VPN alone. */
+const VpnBlockNotice: LazyExoticComponent<() => JSX.Element | null> | null = __VPN__ ? lazy(() => import('@/components/vpn-block/VpnBlockNotice')) : null;
 
 interface FirstScreenProps {
   accounts: FirstScreenAccounts;
@@ -91,6 +94,7 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
         </p>
 
         <div className="flex w-full flex-col gap-[16px] lg:[grid-area:card]">
+          {VpnBlockNotice !== null && <Suspense fallback={null}><VpnBlockNotice /></Suspense>}
           <SignedOutNotice store={BROWSER_ONBOARDING_STORE} onCards={signedOutOnCards(accounts)} />
           <FirstScreenCard layout={layout} wait={wait} computer={computer} accounts={accounts} signIn={signIn} formOpen={formOpen}
             onSignIn={onSignIn} onSignInAs={onSignInAs} onCreateAccount={onCreateAccount} />

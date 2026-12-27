@@ -60,6 +60,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['VolunteerVpnLimitsHeld', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnLimits in a build with __VPN__, rendered on the Network tab'],
   ['VpnServersCard', 'admin/workspace-settings/network/NetworkSection.tsx lazy-imports it as VpnServers in a build with __VPN__'],
   ['VpnSection', 'settings/page/section-panels.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> by SectionPanel'],
+  ['VpnBlockNotice', 'first-screen/FirstScreen.tsx lazy-imports it in a build with __VPN__, rendered as <VpnBlockNotice />'],
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.
   ['MobileOnboardingHost', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as Host, rendered as <Host> in Landing'],
   ['MobilePostSignInSteps', 'mobile-onboarding/MobileOnboardingGate.tsx lazy-imports it as PostSignIn, rendered in WorkspaceShell'],

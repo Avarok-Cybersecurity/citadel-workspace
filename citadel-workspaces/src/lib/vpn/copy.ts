@@ -3,6 +3,7 @@
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
 import type { VpnStuck, VpnFailureReason } from 'citadel-internal-service-wasm-client';
+import { BLOCK_COPY } from './block-copy';
 
 export const VPN_COPY = {
   section: 'VPN',
@@ -117,6 +118,7 @@ export const STATE_COPY = {
   blockedWhy: 'Internet is blocked until the VPN reconnects.',
   /** Said around the command the agent reports for this system (VpnView.turn_off_command). */
   withoutTheAgent: { before: 'If Citadel does not respond, search your apps for "Turn off Citadel VPN", or run ', after: ' in a terminal.' },
+  mayComeBack: BLOCK_COPY.mayComeBack,
   paused: (left: string): string => `Paused ${left}`,
   pausedWhy: 'VPN and blocking are paused.',
   off: 'Off',

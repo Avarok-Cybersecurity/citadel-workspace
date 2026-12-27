@@ -19,8 +19,9 @@ async function givenUp(action: VpnAction, ms: number): Promise<boolean> {
   return over;
 }
 
-it('the prompt has five minutes, any other action five seconds', async () => {
+it('the prompt has five minutes, any other action ten seconds', async () => {
   expect(await givenUp('PrepareHelper', 299_000)).toBe(false);
   expect(await givenUp('PrepareHelper', 301_000)).toBe(true);
-  expect(await givenUp('Resume', 6_000)).toBe(true);
+  expect(await givenUp('Resume', 9_000)).toBe(false);
+  expect(await givenUp('Resume', 11_000)).toBe(true);
 });

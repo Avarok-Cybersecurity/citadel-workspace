@@ -118,6 +118,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
           {command !== null && line.pill === STATE_COPY.blocked && (
             <p className="break-words text-xs text-muted-foreground" data-testid="vpn-off-without-agent">{STATE_COPY.withoutTheAgent.before}<code>{command}</code>{STATE_COPY.withoutTheAgent.after}</p>
           )}
+          {view.may_come_back === true && <p className="text-sm text-foreground" data-testid="vpn-may-come-back">{STATE_COPY.mayComeBack}</p>}
           {held.pathNote !== null && path.shown === 'path' && <p className="text-xs text-muted-foreground" data-testid="vpn-path-note">{changedTo(graph, held.pathNote)}</p>}
           {blocked !== null && blocked.sentence !== line.sentence && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} onAskAgain={serverVpn.askAgain} />}
           {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}

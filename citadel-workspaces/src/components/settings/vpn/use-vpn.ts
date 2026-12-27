@@ -99,6 +99,8 @@ export function useVpn(
     return (): void => clearTimeout(timer);
   }, [pathNote]);
 
+  const reread: () => void = useCallback((): void => setReads((n: number): number => n + 1), []);
+
   const update: (next: VpnSettings) => void = useCallback((next: VpnSettings): void => {
     const before: VpnView | null = latest.current;
     if (cid === null || before === null) return;
@@ -112,9 +114,14 @@ export function useVpn(
         setRefusal(answer.reason);
         onFailed(answer.reason, null, retry);
       },
-      (e: unknown): void => { show(before); onFailed(null, describeFailure(e, VPN_COPY.failed), retry); },
+      (e: unknown): void => {
+        // No answer to a turn-off says neither on nor off: the agent is asked what it holds.
+        if (!next.enabled) { reread(); return; }
+        show(before);
+        onFailed(null, describeFailure(e, VPN_COPY.failed), retry);
+      },
     ).finally((): void => setSaving(false));
-  }, [cid, show, take, onFailed]);
+  }, [cid, show, take, onFailed, reread]);
 
   const act: (action: VpnAction, settled: ((ok: boolean) => void) | null) => void = useCallback((action: VpnAction, settled: ((ok: boolean) => void) | null): void => {
     if (cid === null) { settled?.(false); return; }
@@ -132,6 +139,5 @@ export function useVpn(
     );
   }, [cid, take, onFailed]);
 
-  const reread: () => void = useCallback((): void => setReads((n: number): number => n + 1), []);
   return { view, receivedAtMs, refusal, saving, error, pathNote, update, act, reread };
 }

@@ -40,17 +40,17 @@ function ask(variant: 'GetVpnSettings' | 'SetVpnSettings' | 'VpnAct', body: Reco
 }
 
 export function readVpn(cid: bigint): Promise<VpnAnswer> {
-  return ask('GetVpnSettings', { cid }, TIMEOUT.LOCALDB_REQUEST_MS);
+  return ask('GetVpnSettings', { cid }, TIMEOUT.VPN_REQUEST_MS);
 }
 
 /** Saves and applies `settings` at once; resolves with the view the agent then holds. */
 export function saveVpn(cid: bigint, settings: VpnSettings): Promise<VpnAnswer> {
-  return ask('SetVpnSettings', { cid, settings }, TIMEOUT.LOCALDB_REQUEST_MS);
+  return ask('SetVpnSettings', { cid, settings }, TIMEOUT.VPN_OFF_MS);
 }
 
 /** One action; resolves with the view the agent then holds. */
 export function actVpn(cid: bigint, action: VpnAction): Promise<VpnAnswer> {
-  return ask('VpnAct', { cid, action }, action === 'PrepareHelper' ? TIMEOUT.ADMIN_PROMPT_MS : TIMEOUT.LOCALDB_REQUEST_MS);
+  return ask('VpnAct', { cid, action }, action === 'PrepareHelper' ? TIMEOUT.ADMIN_PROMPT_MS : TIMEOUT.VPN_REQUEST_MS);
 }
 
 /** The view a `VpnNotification` carries for session `cid` (CID-routed); null for anything else. */
