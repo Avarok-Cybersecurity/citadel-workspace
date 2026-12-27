@@ -5,6 +5,7 @@
  * Extracted from InstanceChannel for file size management.
  */
 
+import { claimInTurn } from './tab-locks';
 import { eventEmitter } from '../event-emitter';
 import { instanceManager } from './instance-manager';
 import { debugLog } from '@/lib/debug-config';
@@ -135,6 +136,7 @@ export function handleLeaderHeartbeat(state: LeaderElectionState, message: Chann
 export function startLeaderElection(state: LeaderElectionState): void {
   const INITIAL_WAIT_MS: number = HEARTBEAT_INTERVAL_MS + 500;
   state.initTime = Date.now();
+  state.stopped = false;
 
   state.leaderCheckInterval = setInterval(() => {
     const now: number = Date.now();
@@ -166,6 +168,7 @@ export function stopLeaderElection(state: LeaderElectionState): void {
   if (state.leaderCheckInterval) clearInterval(state.leaderCheckInterval);
   if (state.heartbeatInterval) clearInterval(state.heartbeatInterval);
   clearTimeout(state.initialWait);
+  state.stopped = true;
   withdrawChallenge(state);
   state.leaderCheckInterval = null;
   state.heartbeatInterval = null;
@@ -200,15 +203,22 @@ export function tryBecomeLeader(state: LeaderElectionState): void {
   }
   if (state.challenge !== null) return;
   const myId: bigint = instanceManager.instanceIdAsBigInt;
-  const heardALeader: boolean = state.lastLeaderHeartbeat > 0;
-  state.send({
+  const claim = (): void => state.send({
     type: 'leader-election',
     targetInstanceId: '*',
     senderInstanceId: instanceManager.instanceId,
     timestamp: Date.now(),
     payload: { isLeader: true, instanceIdBigInt: myId.toString() },
   });
-  if (!heardALeader) return lead(state, myId);
+  if (state.lastLeaderHeartbeat === 0) {
+    void claimInTurn(navigator.locks, (): void => {
+      if (state.stopped || instanceManager.isLeader || refusesToLead() || state.lastLeaderHeartbeat > 0) return;
+      claim();
+      lead(state, myId);
+    });
+    return;
+  }
+  claim();
   state.challenge = setTimeout((): void => {
     state.challenge = null;
     if (!instanceManager.isLeader && !refusesToLead()) lead(state, myId);
