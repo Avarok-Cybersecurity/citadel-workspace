@@ -36,7 +36,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(__dirname, '..', 'dist');
 /** How long the install is held after the press: long enough that a plain reload would show. */
 const HELD_AFTER_PRESS_MS = 4_000;
-/** Each wait on the browser. The app's own install wait (SW_INSTALL_MS) is longer, but the hold is released well inside this. */
+/** Each wait on the browser. The app waits for as long as the install moves; the hold is released well inside this. */
 const STEP_TIMEOUT_MS = 30_000;
 
 /** Where the app keeps unsent drafts across a reload it starts itself (lib/chat/draft-handoff.ts). */

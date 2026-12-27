@@ -264,7 +264,24 @@ async function aNarrowBarStillNamesThePlace({ page, url, viewport }) {
   }
 }
 
+/**
+ * A double-click opens the folder it began on, wherever on the row it lands. The first click selects, the inspector
+ * arrives beside the list, and the second click used to land on it (or, in the grid, on the tile that moved there):
+ * nothing opened (live audit, 2026-12-26). Clicks are 120ms apart, a person's pace.
+ */
+async function aDoubleClickOpensWhatItBeganOn({ page, url, viewport }) {
+  for (const scene of ['file-manager-clicks', 'file-manager-clicks-grid']) for (const at of [0.1, 0.5, 0.95]) {
+    await openScene(page, url, scene);
+    const item = page.locator('[data-vfs-item]').filter({ hasText: 'Designs' }).first();
+    const box = await item.boundingBox();
+    await page.mouse.move(box.x + box.width * at, box.y + box.height / 2);
+    for (const clickCount of [1, 2]) { await page.mouse.down({ clickCount }); await page.mouse.up({ clickCount }); await page.waitForTimeout(clickCount === 1 ? 120 : 200); }
+    assert.equal(await page.getByTestId('opened').textContent(), '/Designs', `${scene} at ${viewport.width}px, ${at * 100}% along the item`);
+  }
+}
+
 export const FILE_MANAGER_CHECKS = {
+  aDoubleClickOpensWhatItBeganOn,
   aNarrowBarStillNamesThePlace,
   aNarrowListStillNamesItsFiles,
   thePhonesFilesStartHigh,

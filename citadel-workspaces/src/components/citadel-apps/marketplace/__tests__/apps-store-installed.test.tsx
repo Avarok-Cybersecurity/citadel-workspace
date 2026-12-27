@@ -29,6 +29,19 @@ describe('installed apps', () => {
     expect((await screen.findByTestId('apps-installed-empty')).textContent).toBe('No apps are installed for you yet.');
   });
 
+  it('nothing is said to be missing before the server has answered', async () => {
+    const h: Harness = harness({}, catalogueText([]));
+    let answer: () => void = () => undefined;
+    const asked: Promise<void> = new Promise<void>((resolve: () => void) => { answer = resolve; });
+    const real: Harness['deps']['fetchText'] = h.deps.fetchText;
+    openStore({ ...h, deps: { ...h.deps, fetchText: async (...args) => { await asked; return real(...args); } } }, viewerHolding(new Set()));
+    fireEvent.mouseDown(screen.getByTestId('apps-tab-installed'));
+    expect(await screen.findByText('Loading your apps…')).toBeTruthy();
+    expect(screen.queryByTestId('apps-installed-empty')).toBeNull();
+    answer();
+    expect(await screen.findByTestId('apps-installed-empty')).toBeTruthy();
+  });
+
   it('uninstall cannot be confirmed until the data question is answered; control: answered, it sends that answer', async () => {
     const h: Harness = harness({ visible: [KANBAN], installs: [MINE] }, catalogueText([]));
     await installedTab(h);

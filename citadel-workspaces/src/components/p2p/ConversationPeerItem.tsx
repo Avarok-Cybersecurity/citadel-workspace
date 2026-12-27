@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Circle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { ConversationPeerRow } from './P2PPeerListHelpers';
+import { usePresenceFromHere } from '@/lib/device-online';
 import { formatListStamp } from '@/lib/format-time';
 import { formatUnreadCount } from '@/lib/format-unread';
 
@@ -18,6 +19,7 @@ interface ConversationPeerItemProps {
 }
 
 export function ConversationPeerItem({ peer, isSelected, onSelect }: ConversationPeerItemProps): JSX.Element {
+  const connected: boolean | null = usePresenceFromHere(peer.isConnected);
   return (
     <Button
       variant="ghost"
@@ -32,12 +34,12 @@ export function ConversationPeerItem({ peer, isSelected, onSelect }: Conversatio
           <Circle
             aria-hidden="true"
             className={`absolute bottom-0 right-0 h-3 w-3 ${
-              peer.isConnected ? 'fill-success text-success-emphasis' : 'fill-muted-foreground text-muted-foreground'
+              connected ? 'fill-success text-success-emphasis' : 'fill-muted-foreground text-muted-foreground'
             }`}
           />
           {/* Colour alone would carry the meaning, which fails WCAG 1.4.1.
               Same pairing as PeerListRow, where this was already fixed. */}
-          <span className="sr-only">{peer.isConnected ? 'Online' : 'Offline'}</span>
+          <span className="sr-only">{connected === null ? 'Presence not known yet' : connected ? 'Online' : 'Offline'}</span>
         </div>
 
         <div className="flex-1 text-left min-w-0">

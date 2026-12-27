@@ -25,7 +25,7 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
   const [selectedUser, setSelectedUser] = useState<UserData | null>(null);
   const [tab, setTab] = useState('all');
   const [sendingRequest, setSendingRequest] = useState(false);
-  const { registeredPeers } = useRegisteredPeers();
+  const { registeredPeers, isLoading: loadingContacts } = useRegisteredPeers();
   // The only source that carries a username AND a cid, which registration needs --
   // and the discovery dialog's own send, so both surfaces share one request path.
   const { peers: discoveredPeers, registerWithPeer } = usePeerDiscovery(true);
@@ -45,8 +45,10 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
   const presenceOf: MemberPresence = useMemberPresence();
 
   // One answer to "is this person a contact", for the rows and the card alike.
+  // While the contacts are still being read nobody is offered a request: they may be one already.
+  const contactsUnknown: boolean = loadingContacts && registeredPeers.length === 0;
   const isUserConnected = (username: string): boolean =>
-    registeredPeers.some((peer) => peer.username === username);
+    contactsUnknown || registeredPeers.some((peer) => peer.username === username);
 
   const allMembers: MemberDisplay[] = useMemo(() => Object.values(state.members || {}).map(member => ({
     id: member.id,
@@ -64,8 +66,8 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
     isContact: isUserConnected(member.id),
     // Undefined, not 0: nothing tracks last-seen, and 0 rendered as 1970.
     lastActive: undefined,
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- isUserConnected reads registeredPeers
-  })), [state.members, registeredPeers, presenceOf, selfUsername]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- isUserConnected reads registeredPeers and contactsUnknown
+  })), [state.members, registeredPeers, contactsUnknown, presenceOf, selfUsername]);
 
   // Only an EMPTY list is unknown while the reply is in flight; one already in hand is shown as it is.
   const awaitingMembers: boolean = isLoadingMembers && allMembers.length === 0;
@@ -200,7 +202,7 @@ export const UserDirectory: () => JSX.Element = (): JSX.Element => {
           <UserProfileCard
             selectedUser={selectedUser}
             isSelf={selectedUser?.id === selfUsername}
-            isConnected={selectedUser ? isUserConnected(selectedUser.id) : false}
+            isConnected={contactsUnknown ? null : selectedUser !== null && isUserConnected(selectedUser.id)}
             onClose={() => setSelectedUser(null)}
             onSendMessage={handleSendMessage}
             onInvite={handleInviteUser}

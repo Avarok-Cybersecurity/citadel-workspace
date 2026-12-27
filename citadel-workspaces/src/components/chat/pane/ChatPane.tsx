@@ -8,7 +8,8 @@
  * between kinds (a peer's connection header, a channel's roster), and the caller supplies it.
  */
 import { SeenByContext } from '@/components/chat/seen-by/seen-by-context';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { countOpenChat } from '@/lib/chat/open-chats';
 import type { PeerPresence } from '@/lib/p2p';
 import { restrictionText } from '@/components/chat/group-restriction';
 import { NewMessagesPill } from '@/components/chat/NewMessagesPill';
@@ -83,6 +84,7 @@ interface ChatPaneProps {
  */
 export function ChatPane(props: ChatPaneProps): JSX.Element {
   const reader: string = props.transport.self?.cid.toString() ?? 'no-reader';
+  useLayoutEffect(countOpenChat, []);
   return <ConversationApps place={props.apps}><ConversationWithPanel place={props.apps}><ConversationPane key={reader} {...props} /></ConversationWithPanel></ConversationApps>;
 }
 

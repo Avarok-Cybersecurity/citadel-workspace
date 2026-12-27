@@ -107,7 +107,7 @@ export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX
         <TabsContent value="featured"><FeaturedView data={data} onOpen={setOpened} onCategory={byCategory} onBrowse={(): void => setTab('browse')} /></TabsContent>
         <TabsContent value="browse"><BrowseView data={data} filter={filter} onFilter={setFilter} onOpen={setOpened} tab={tabBrowse} /></TabsContent>
         <TabsContent value="installed">
-          <InstalledApps installs={data.installs} apps={data.apps} deps={deps} viewer={viewer} onChanged={data.recordInstall} onRemoved={data.forgetInstall} />
+          <InstalledApps loading={data.loading} problem={data.serverProblem} installs={data.installs} apps={data.apps} deps={deps} viewer={viewer} onChanged={data.recordInstall} onRemoved={data.forgetInstall} />
         </TabsContent>
         {requests && (
           <TabsContent value="requests">

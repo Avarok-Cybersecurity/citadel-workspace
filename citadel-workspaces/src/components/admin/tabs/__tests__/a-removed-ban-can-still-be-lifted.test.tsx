@@ -32,7 +32,7 @@ describe('the Banned section', () => {
     render(<BannedSection allowed onUnban={onUnban} />);
     expect(listBanned).toHaveBeenCalledTimes(1);
     reply([banned('mal', 'Mallory')]);
-    expect(screen.getByRole('heading', { name: 'Banned' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Banned' })).toBeTruthy();
     expect(screen.getByTestId('banned-mal').textContent).toContain('Mallory');
     await userEvent.click(screen.getByRole('button', { name: 'Unban mal' }));
     expect(onUnban).toHaveBeenCalledWith(expect.objectContaining({ userId: 'mal', username: 'mal', banned: true }));

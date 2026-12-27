@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useDeviceOnline } from '@/lib/device-online';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -33,6 +34,7 @@ export function PeerPickerPopover({
   emptyMessage = 'No more peers available',
   'data-testid': testId = 'peer-picker',
 }: PeerPickerPopoverProps): JSX.Element {
+  const online: boolean = useDeviceOnline();
   const [open, setOpen] = useState(false);
 
   return (
@@ -70,7 +72,7 @@ export function PeerPickerPopover({
                 >
                   <MemberAvatar username={peerHandleName(peer)} name={peerDisplayName(peer)} />
                   <span className="text-sm text-foreground flex-1 truncate">{peerDisplayName(peer)}</span>
-                  {peer.isOnline && (
+                  {online && peer.isOnline && (
                     <span className="w-2 h-2 rounded-full bg-success" aria-label="Online" />
                   )}
                 </button>

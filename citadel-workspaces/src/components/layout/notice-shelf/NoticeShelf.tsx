@@ -2,15 +2,21 @@
  * The shelf above the page: what needs the person's answer, over every page of the workspace until
  * it has one. Group invitations first, then the notifications question.
  *
+ * The notifications question waits its turn: it is not shown under another notice (pwa/OfflineBanner.tsx),
+ * nor on a phone above an open chat, where the bell still holds it.
+ *
  * It takes its own room, so the page below shrinks and nothing covers the composer; past 45% of
  * the window it scrolls. It never takes the focus. A screen reader hears each new item from one
  * region that is there before anything is in it. While a phone's keyboard is up for the page it
  * steps aside (use-typing-on-touch.ts).
  */
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { GroupInviteCards, useInviteCards } from '@/components/group-invites/GroupInviteCards';
 import { NotificationAskCard } from '@/components/notification-ask/NotificationAskCard';
 import { useNotificationAsk, type NotificationAsk } from '@/components/notification-ask/use-notification-ask';
+import { useTopNotice } from '@/components/pwa/use-top-notice';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { openChats } from '@/lib/chat/open-chats';
 import { inviteTarget } from '@/hooks/use-group-state-invite';
 import type { PendingInvite } from '@/lib/group-conversations/group-invites';
 import { ASK, CANNOT_ASK, REMINDER } from '@/lib/notification-ask/copy';
@@ -26,10 +32,18 @@ function sayAsk(step: AskStep): string {
   return step.size === 'reminder' ? REMINDER : step.show === 'ask' ? `${ASK.heading} ${ASK.body}` : CANNOT_ASK[step.show];
 }
 
+const NO_INVITES: PendingInvite[] = [];
+
 export function NoticeShelf(): JSX.Element {
   const shelf: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const invites: PendingInvite[] = useInviteCards();
-  const { step, turnOn, notNow }: NotificationAsk = useNotificationAsk();
+  const { step: asked, turnOn, notNow }: NotificationAsk = useNotificationAsk();
+  const underNotice: boolean = useTopNotice().kind !== 'none';
+  const phone: boolean = useIsMobile();
+  // A phone has room for one row above the page; the bell and the sidebar hold the invitations meanwhile.
+  const waiting: PendingInvite[] = useInviteCards();
+  const invites: PendingInvite[] = phone && underNotice ? NO_INVITES : waiting;
+  const overChat: boolean = useSyncExternalStore(openChats.subscribe, openChats.get) > 0 && phone;
+  const step: AskStep = underNotice || overChat ? { show: 'nothing' } : asked;
   const aside: boolean = useTypingOnTouch(shelf);
   // The workspace is open: this account's push registration is brought up to date (lib/push/lifecycle.ts).
   useEffect((): (() => void) => startPushReconcile(), []);
