@@ -3,6 +3,7 @@
  * given its geometry and how it is drawn now (on the chosen peer's path for this tab, draining
  * after a switch, dimmed beside the path).
  */
+import { carriedAnotherWay } from '@/lib/network-path/detour';
 import { CLASS_COPY, KIND_COPY, reachCopy } from '@/lib/network-path/copy';
 import { CARD, clearSpot, edgeGeometry, placeNodes, type Drawn, type EdgeGeometry, type GraphFrame, type Point, type Size } from '@/lib/network-path/layout';
 import type { GraphNode, TopologyGraph, TrafficClass } from '@/lib/network-path/model';
@@ -70,10 +71,12 @@ export function flowElements(input: FlowInput): { nodes: TopologyFlowNode[]; edg
     const others: Point[] = list.filter((n: GraphNode): boolean => n.id !== e.source && n.id !== e.target).map((n: GraphNode): Point => at.get(n.id) as Point);
     return [e.id, edgeGeometry(a, b, others, size)];
   }));
+  // One on the chosen path is what that path waits on, whatever else would work.
+  const detoured: ReadonlySet<string> = new Set([...graph.edges.values()].filter((e): boolean => !pathEdges.has(e.id) && carriedAnotherWay(graph, e)).map((e): string => e.id));
   // Crosses are always drawn, so they take their places before the captions.
   const marks: Map<string, Point> = new Map();
   for (const e of graph.edges.values()) {
-    if (e.state !== 'failed') continue;
+    if (e.state !== 'failed' || detoured.has(e.id)) continue;
     const geometry: EdgeGeometry = geometries.get(e.id) as EdgeGeometry;
     const spot: Point = clearSpot(geometry.along, MARK, drawn) ?? geometry.mid;
     drawn.push({ at: spot, size: MARK });
@@ -87,7 +90,7 @@ export function flowElements(input: FlowInput): { nodes: TopologyFlowNode[]; edg
       zIndex: onPath ? 1 : 0,
       data: {
         edge: e, geometry, onPath, draining: draining.has(e.id),
-        offPath: chosenId !== null && e.state === 'active' && !onPath, moving, labelled: !phone, caption: captionOn(e.id, geometry), mark: marks.get(e.id) ?? null,
+        offPath: chosenId !== null && e.state === 'active' && !onPath, moving, labelled: !phone, caption: captionOn(e.id, geometry), mark: marks.get(e.id) ?? null, detoured: detoured.has(e.id),
       },
     };
   });

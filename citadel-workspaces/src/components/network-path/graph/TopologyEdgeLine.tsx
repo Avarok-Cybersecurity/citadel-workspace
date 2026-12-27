@@ -31,7 +31,9 @@ export interface TopologyEdgeData extends Record<string, unknown> {
   labelled: boolean;
   /** What to say on the line while it is not on the chosen path; null for nothing, or where nothing would fit. */
   caption: EdgeCaption | null;
-  /** Where a failed link's cross stands; null for a link that has not failed. */
+  /** Did not open, and its traffic goes another way (lib/network-path/detour): drawn quietly, with no cross. */
+  detoured: boolean;
+  /** Where a failed link's cross stands; null for a link that has not failed, or is `detoured`. */
   mark: Point | null;
 }
 
@@ -45,15 +47,15 @@ function dotCount(e: GraphEdge, onPath: boolean, shownActive: boolean): number {
 
 function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.Element | null {
   if (data === undefined) return null;
-  const { edge: e, geometry: g, onPath, draining, offPath, moving, labelled, caption, mark } = data;
+  const { edge: e, geometry: g, onPath, draining, offPath, moving, labelled, caption, mark, detoured } = data;
   const q: string = e.state === 'degraded' ? 'poor' : 'good';
-  const state: string = draining && e.state !== 'active' && e.state !== 'degraded' ? 'active' : e.state === 'degraded' ? 'active' : e.state;
+  const state: string = detoured ? 'detoured' : draining && e.state !== 'active' && e.state !== 'degraded' ? 'active' : e.state === 'degraded' ? 'active' : e.state;
   const shownActive: boolean = state === 'active';
   const lineLength: number = Math.hypot(g.end[0] - g.start[0], g.end[1] - g.start[1]) * 1.2;
   const lap: number = lineLength / dotSpeed(e.metrics.throughputKbps);
   const dots: number = moving ? dotCount(e, onPath, shownActive) : 0;
   return (
-    <g data-testid="np-edge" data-state={e.state} data-on-path={onPath}>
+    <g data-testid="np-edge" data-state={e.state} data-detoured={detoured} data-on-path={onPath}>
       <path d={g.d} className={cn('np-glow', q, onPath && 'on-path')} />
       <BaseEdge
         id={id}

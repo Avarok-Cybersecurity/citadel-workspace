@@ -8,7 +8,7 @@ import { Lock, ShieldCheck } from 'lucide-react';
 import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { countryName } from '@/lib/country/country-flag';
-import { COST_COPY, KIND_COPY, ms, NAT_COPY, PLATFORM_COPY, reachCopy, throughput, TRANSPORT_COPY, USAGE_COPY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
+import { COST_COPY, KIND_COPY, ms, NAT_COPY, DETOUR_COPY, noConnectionLine, PLATFORM_COPY, reachCopy, throughput, TRANSPORT_COPY, USAGE_COPY, WT_STATE_COPY, type TagCopy } from '@/lib/network-path/copy';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
 
 export type TipTarget = { kind: 'node'; id: string } | { kind: 'edge'; id: string };
@@ -50,7 +50,7 @@ function NodeTip({ graph, node }: { graph: TopologyGraph; node: GraphNode }): JS
   );
 }
 
-function EdgeTip({ graph, edge }: { graph: TopologyGraph; edge: GraphEdge }): JSX.Element {
+function EdgeTip({ graph, edge, detoured }: { graph: TopologyGraph; edge: GraphEdge; detoured: boolean }): JSX.Element {
   const a: GraphNode | undefined = graph.nodes.get(edge.source);
   const b: GraphNode | undefined = graph.nodes.get(edge.target);
   if (a === undefined || b === undefined) return <b>Link</b>;
@@ -59,8 +59,8 @@ function EdgeTip({ graph, edge }: { graph: TopologyGraph; edge: GraphEdge }): JS
   return (
     <>
       <b className="mb-[4px] block text-[13px]">{a.kind === 'me' ? 'You' : a.label} → {b.label}</b>
-      <div className="mb-[4px] flex gap-[4px]"><span className={PILL}>{TRANSPORT_COPY[edge.transport]}</span><span className={PILL}>{edge.state}</span></div>
-      {edge.state === 'failed' ? (
+      <div className="mb-[4px] flex gap-[4px]"><span className={PILL}>{TRANSPORT_COPY[edge.transport]}</span><span className={PILL}>{detoured ? 'not available here' : edge.state}</span></div>
+      {detoured ? <p>{edge.pathKind === 'c2s' ? 'No connection' : noConnectionLine(edge.failure)}. {DETOUR_COPY}</p> : edge.state === 'failed' ? (
         <p>Attempt failed{edge.failure === null ? '' : ` (${edge.failure})`}{hard ? `; ${NAT_COPY[b.nat_behaviour].label} on the far side` : ''}.</p>
       ) : (
         <div className={KV}>
@@ -73,7 +73,7 @@ function EdgeTip({ graph, edge }: { graph: TopologyGraph; edge: GraphEdge }): JS
         </div>
       )}
       {edge.inUseBy.length > 0 && <div className="my-[6px] flex flex-wrap gap-[4px]">{edge.inUseBy.map((c) => <span key={c} className={PILL}>{USAGE_COPY[c]}</span>)}</div>}
-      {edge.encrypted && (
+      {edge.encrypted && !detoured && (
         <div className="mt-[6px] flex items-center gap-[5px] text-success-emphasis">
           <Lock className="h-[12px] w-[12px]" aria-hidden="true" />Encrypted end to end{a.kind === 'me' && b.kind === 'peer' ? '' : ' · relay sees ciphertext'}
         </div>
@@ -82,7 +82,8 @@ function EdgeTip({ graph, edge }: { graph: TopologyGraph; edge: GraphEdge }): JS
   );
 }
 
-export function GraphTooltip({ graph, tip, width, height }: { graph: TopologyGraph; tip: TipPlacement; width: number; height: number }): JSX.Element | null {
+/** `detoured`: the link in `tip` did not open and its traffic goes another way. */
+export function GraphTooltip({ graph, tip, detoured, width, height }: { graph: TopologyGraph; tip: TipPlacement; detoured: boolean; width: number; height: number }): JSX.Element | null {
   const node: GraphNode | undefined = tip.target.kind === 'node' ? graph.nodes.get(tip.target.id) : undefined;
   const edge: GraphEdge | undefined = tip.target.kind === 'edge' ? graph.edges.get(tip.target.id) : undefined;
   if (node === undefined && edge === undefined) return null;
@@ -93,7 +94,7 @@ export function GraphTooltip({ graph, tip, width, height }: { graph: TopologyGra
     <div role="tooltip" data-testid="np-tooltip" data-pinned={tip.pinned}
       className="pointer-events-none absolute z-[5] w-[240px] rounded-[10px] border border-border bg-card px-[12px] py-[10px] text-[12px] text-foreground shadow-lg"
       style={above ? { left, bottom: Math.max(8, height - tip.y + 12) } : { left, top: Math.min(height - 8, tip.y + 16) }}>
-      {node !== undefined ? <NodeTip graph={graph} node={node} /> : edge !== undefined && <EdgeTip graph={graph} edge={edge} />}
+      {node !== undefined ? <NodeTip graph={graph} node={node} /> : edge !== undefined && <EdgeTip graph={graph} edge={edge} detoured={detoured} />}
     </div>
   );
 }

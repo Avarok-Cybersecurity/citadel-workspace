@@ -138,7 +138,7 @@ function Canvas({ graph, cls, chosenId, path, phone, moving, acts, captions, scr
         {frame === 'dialog' && corner !== null && <MiniMap pannable ariaLabel={null} className="np-minimap" position={corner} style={MINIMAP} nodeClassName={(n: TopologyFlowNode): string => (n.data.onPath ? 'np-mm-on' : 'np-mm')} nodeBorderRadius={2} />}
       </ReactFlow>
       <GraphControls phone={phone} onZoomIn={(): void => { void flow.zoomIn(); }} onZoomOut={(): void => { void flow.zoomOut(); }} onFit={fit} />
-      {tip !== null && <GraphTooltip graph={graph} tip={tip} width={width} height={height} />}
+      {tip !== null && <GraphTooltip graph={graph} tip={tip} detoured={edges.some((e: TopologyFlowEdge): boolean => e.id === tip.target.id && e.data?.detoured === true)} width={width} height={height} />}
     </div>
   );
 }
