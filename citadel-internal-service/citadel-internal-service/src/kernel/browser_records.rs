@@ -201,3 +201,7 @@ impl SessionShelf for BrowserShelf {
         self.0.remove(&format!("{cid}{SESSION_SUFFIX}")).await
     }
 }
+
+#[cfg(test)]
+#[path = "opfs_store_tests.rs"]
+pub(crate) mod opfs_store;
