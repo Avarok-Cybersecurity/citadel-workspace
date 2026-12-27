@@ -23,7 +23,9 @@ const channel = /channel = "(.*)"/.exec(pin)?.[1] ?? 'default';
 const busy = join(home, 'installing-' + channel);
 try { mkdirSync(busy); } catch { appendFileSync(join(home, 'overlaps'), channel + '\\n'); console.error("could not rename 'component' file"); process.exit(1); }
 appendFileSync(join(home, 'installs'), channel + '\\n');
-setTimeout(() => { writeFileSync(mark, ''); rmdirSync(busy); }, 150);
+const finish = () => { writeFileSync(mark, ''); rmdirSync(busy); };
+if (!process.env.FAKE_INSTALL_UNTIL_MET) setTimeout(finish, 150);
+else { const look = setInterval(() => { if (existsSync(join(home, 'overlaps'))) { clearInterval(look); finish(); } }, 20); }
 `;
 const PINS = { a: 'channel = "1.99.0"', b: 'channel = "1.99.0"', c: 'channel = "1.99.0"\ncomponents = ["clippy"]', d: 'channel = "1.100.0"' };
 
@@ -44,8 +46,10 @@ const DIRS = ['a', 'a/inner', 'b', 'c', 'd', '.'];
 test('control: cargo fanned out with nothing installed meets itself installing', async () => {
   const m = machine();
   try {
-    await sideBySide(DIRS, (dir) => runAny('cargo', ['tree'], { cwd: join(m.root, dir), env: m.env }), 6);
-    assert.notDeepEqual(m.overlaps(), []);
+    // The one installing goes on until the other has met it: for a set time, a busy machine started them too far apart.
+    const env = { ...m.env, FAKE_INSTALL_UNTIL_MET: '1' };
+    await sideBySide(['a', 'b'], (dir) => runAny('cargo', ['tree'], { cwd: join(m.root, dir), env }), 2);
+    assert.deepEqual(m.overlaps(), ['1.99.0']);
   } finally { m.done(); }
 });
 

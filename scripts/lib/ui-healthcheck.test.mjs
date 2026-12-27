@@ -42,7 +42,11 @@ async function freePort() {
   return port;
 }
 
-/** Vite on `port` with `config` (a file body); resolves when it exits or `ready()` holds. */
+/**
+ * Vite on `port` with `config` (a file body), until it exits or `ready()` holds; `held`: whether it did.
+ * What `ready()` found is the answer: the first page request sets Vite transforming the whole app in the
+ * thread that answers, so asking again took over the probe's 10 seconds on a busy Mac.
+ */
 async function vite(t, config, port, ready) {
   const file = join(mkdtempSync(join(SCRATCH, 'cfg-')), 'vite.config.mjs');
   writeFileSync(file, config);
@@ -51,8 +55,9 @@ async function vite(t, config, port, ready) {
   let exited = false;
   child.on('exit', () => { exited = true; });
   const deadline = Date.now() + 60_000;
-  while (!exited && !(await ready()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
-  return { exited };
+  let held = false;
+  while (!exited && !(held = await ready()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
+  return { exited, held };
 }
 
 test('nothing listening on the port is unhealthy', async () => {
@@ -68,9 +73,7 @@ test('a vite.config that throws makes the container unhealthy', async (t) => {
 
 test('Vite serving the UI shell is healthy', async (t) => {
   const port = await freePort();
-  const { exited } = await vite(t, `export default { root: ${JSON.stringify(UI)}, logLevel: 'silent' };\n`, port, () => healthy(port));
-  assert.equal(exited, false);
-  assert.equal(await healthy(port), true);
+  assert.deepEqual(await vite(t, `export default { root: ${JSON.stringify(UI)}, logLevel: 'silent' };\n`, port, () => healthy(port)), { exited: false, held: true });
 });
 
 test('something else answering 200 on the port is not Vite serving the app: unhealthy', async (t) => {
