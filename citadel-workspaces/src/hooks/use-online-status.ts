@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { deviceOnline, useDeviceOnline } from '@/lib/device-online';
 
 export interface OnlineStatus {
   isOnline: boolean;
@@ -28,28 +29,10 @@ export const RECONNECTED_NOTICE_MS: number = 3000;
  * separately by the connection layer.
  */
 export function useOnlineStatus(): OnlineStatus {
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine,
-  );
+  const isOnline: boolean = useDeviceOnline();
   const [justReconnected, setJustReconnected] = useState(false);
 
-  useEffect(() => {
-    const handleOnline = (): void => {
-      setIsOnline(true);
-      setJustReconnected(true);
-    };
-    const handleOffline = (): void => {
-      setIsOnline(false);
-      setJustReconnected(false);
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return (): void => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
+  useEffect(() => deviceOnline.subscribe((): void => setJustReconnected(deviceOnline.get())), []);
 
   useEffect(() => {
     if (!justReconnected) return;

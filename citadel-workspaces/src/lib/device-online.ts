@@ -6,17 +6,13 @@
  * contact's presence asks here first.
  */
 import { useSyncExternalStore } from 'react';
+import { networkOnline, type BooleanSignal } from '@/lib/browser-signals';
+
+const network: BooleanSignal = networkOnline(window);
 
 export const deviceOnline: { readonly get: () => boolean; readonly subscribe: (changed: () => void) => () => void } = {
-  get: (): boolean => navigator.onLine,
-  subscribe: (changed: () => void): (() => void) => {
-    window.addEventListener('online', changed);
-    window.addEventListener('offline', changed);
-    return (): void => {
-      window.removeEventListener('online', changed);
-      window.removeEventListener('offline', changed);
-    };
-  },
+  get: network.read,
+  subscribe: network.subscribe,
 };
 
 export function useDeviceOnline(): boolean {
