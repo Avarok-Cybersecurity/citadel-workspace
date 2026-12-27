@@ -77,7 +77,9 @@ export function nextUpdate(p: UpdateProgress, e: UpdateEvent): UpdateProgress {
     case 'bytes': {
       if (p.kind !== 'running' || p.step !== 'download') return p;
       if (!Number.isFinite(e.received) || !Number.isFinite(e.total) || e.total <= 0 || e.received < 0) return p;
-      const bytes: UpdateBytes = { received: Math.min(e.received, e.total), total: e.total };
+      // A second try downloads only what the first did not keep: what was kept counts as received.
+      const kept: number = p.bytes !== null && p.bytes.total > e.total ? p.bytes.total - e.total : 0;
+      const bytes: UpdateBytes = { received: kept + Math.min(e.received, e.total), total: kept + e.total };
       // Every byte in: the download is done, and what is left of installing is the worker's.
       return bytes.received >= bytes.total ? { ...p, step: 'install', bytes } : { ...p, bytes };
     }
