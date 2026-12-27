@@ -13,6 +13,8 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { FirstScreen } from '@/components/first-screen/FirstScreen';
 import { MirrorStatusNotice } from '@/components/agent-setup/MirrorStatusNotice';
+import { UnsentApartNotice } from '@/components/agent-setup/UnsentApartNotice';
+import { createValueStore } from '@/lib/value-store';
 import { Login } from '@/components/Login';
 import { createMirrorStatus } from '@/lib/mobile-onboarding/mirror-status';
 import { restartPhase } from '@/lib/agent-update/restart-phase';
@@ -45,8 +47,27 @@ function AfterAnUpdate() {
   );
 }
 
+/** A long name and a long host, whose messages go out only from this browser. */
+const ONLY_HERE = [{ cid: 7n, account: 'alexandria.featherstonehaugh', workspace: 'tidewater-laboratories.tenants.example.com' }];
+const unsent = createValueStore('harness-unsent', []);
+
+function MessagesOnlyHere() {
+  // A copy says it, once the page is up.
+  useEffect(() => unsent.set(ONLY_HERE), []);
+  const computer = new URLSearchParams(location.search).get('phone') !== '1';
+  return (
+    <>
+      <FirstScreen accounts={allSignedOut()} computer={computer} signIn={<Login onNext={NOTHING} initialUsername={undefined} />} formOpen={false}
+        onSignIn={NOTHING} onSignInAs={NOTHING} onCreateAccount={NOTHING} />
+      <UnsentApartNotice unsent={unsent} />
+      <Toaster />
+    </>
+  );
+}
+
+const inTheApp = (screen) => <MemoryRouter><ConfirmDialogProvider><TooltipProvider>{screen}</TooltipProvider></ConfirmDialogProvider></MemoryRouter>;
+
 export const FIRST_SCREEN_NOTICE_SCENARIOS = {
-  'first-screen-notices': () => (
-    <MemoryRouter><ConfirmDialogProvider><TooltipProvider><AfterAnUpdate /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>
-  ),
+  'first-screen-notices': () => inTheApp(<AfterAnUpdate />),
+  'unsent-apart-notice': () => inTheApp(<MessagesOnlyHere />),
 };
