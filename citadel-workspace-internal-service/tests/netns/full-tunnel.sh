@@ -16,29 +16,8 @@ set -euo pipefail
 [ $# = 6 ] && [ "$(id -u)" = 0 ] || { echo "usage, as root: full-tunnel.sh split|full <agent> <server> <helper> <caddy> <results directory>" >&2; exit 2; }
 MODE="$1" OUT="$6"
 case "$MODE" in split | full) ;; *) echo "split or full, not '$MODE'" >&2; exit 2 ;; esac
-HERE="$(cd "$(dirname "$0")" && pwd)"
-REPO="$(cd "$HERE/../../.." && pwd)"
-WORK="$(mktemp -d /tmp/cvft.XXXXXX)"
-mkdir -p "$OUT" "$WORK/bin"
-chmod 755 "$WORK" "$WORK/bin"
-install -m 755 "$3" "$WORK/bin/server"
-install -m 755 "$4" "$WORK/bin/helper"
-install -m 755 "$5" "$WORK/bin/caddy"
-install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/window.py" "$WORK/bin/"
-# shellcheck source=hosts.sh
-. "$HERE/hosts.sh"
-# shellcheck source=nodes.sh
-. "$HERE/nodes.sh"
-install_agent "$2"
-trap 'cp "$WORK"/net-*.log "$OUT/" 2>/dev/null || true; take_down' EXIT
-: > "$OUT/results.tsv"
-say() { printf '== %s\n' "$*"; }
-result() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$OUT/results.tsv"; say "$1: $2: $3"; }
-stuck() { echo "::error::$MODE: not set up: $*" >&2; tail -n 25 "$OUT"/*.log >&2 || true; exit 1; }
-# `within <seconds> <command...>`: does it succeed by then?
-within() { local until=$((SECONDS + $1)); shift; until "$@"; do [ "$SECONDS" -lt "$until" ] || return 1; sleep 1; done; }
-person() { on A setpriv --reuid "$PERSON_UID" --regid "$PERSON_UID" --clear-groups python3 "$WORK/bin/net.py" "$@"; }
-tunnel_dev() { ip -n "$(ns A)" -o link show type tun | sed -n 's/^[0-9]*: \([^:@]*\).*/\1/p' | sed -n 1p; }
+# shellcheck source=lab.sh
+. "$(dirname "$0")/lab.sh"
 through_tunnel() { local dev; dev="$(tunnel_dev)"; [ -n "$dev" ] && grep -q " dev $dev " <<<"$(ip -n "$(ns A)" route get "$(v4 T)")"; }
 LOOKED_UP="a-person-looks-this-up.citadel.test"
 exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
@@ -48,7 +27,8 @@ put_up
 start_network
 start_server
 within 60 server_answers || stuck "the server never listened"
-start_exit "$(accepts '"vpn-e2e-client"')"
+EXIT_ACCEPTS="$(accepts '"vpn-e2e-client", "vpn-e2e-client-2", "vpn-e2e-client-3"')"
+start_exit "$EXIT_ACCEPTS"
 within 120 exit_up || stuck "the exit's agent never opened its device"
 start_relay
 OFFER="$(offer_relay || true)"

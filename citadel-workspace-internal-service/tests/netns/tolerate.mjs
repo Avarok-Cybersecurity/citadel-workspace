@@ -1,5 +1,5 @@
 /**
- * TEMPORARY. The whole tolerance of the full-tunnel test: the `full` cases expected.json names may
+ * TEMPORARY. The whole tolerance of the full-tunnel test: the cases expected.json names may
  * fail, prove nothing or wait without making the run red, printed as what they are and never as a pass.
  *
  * The change that makes the last of them pass ends it, in one commit:
@@ -31,12 +31,13 @@ export function headline(expected) {
 
 /** Changes `report` in place: the verdicts of the cases `expected` names, and the headline. */
 export function tolerate(mode, report, expected = readExpected()) {
-  if (mode !== "full") return;
   const found = new Map(report.verdicts.map((v) => [v.name, v]));
-  for (const [name, { is, why }] of Object.entries(expected)) {
+  for (const [name, { run = "full", is, why }] of Object.entries(expected)) {
     if (!["known-failure", "unproven", "waiting"].includes(is) || !why) throw new Error(`expected.json: ${name} is not a known failure, unproven or waiting, with its reason`);
+    if (!["full", "split", "restarts"].includes(run)) throw new Error(`expected.json: ${name} is in no run ${run}`);
+    if (run !== mode) continue;
     const v = found.get(name);
-    if (!v) throw new Error(`expected.json names ${name}, which is no case of verdict.mjs`);
+    if (!v) throw new Error(`expected.json names ${name}, which is no case of verdict.mjs's ${run} run`);
     if (is === "known-failure" && v.label === "FAIL") Object.assign(v, { label: "KNOWN FAILURE, blocks the release", seen: `${v.seen} [${why}]`, red: false });
     else if ((is === "waiting" && v.label.startsWith("WAITING")) || (is === "unproven" && v.label === "PROVES NOTHING YET")) Object.assign(v, { seen: `${v.seen} [${why}]`, red: false });
     else if (v.label === "PASS") Object.assign(v, { label: "PASSES NOW", seen: `${v.seen}: delete its line in expected.json so it can never fail again`, red: true });

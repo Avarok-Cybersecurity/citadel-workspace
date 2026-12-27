@@ -19,7 +19,7 @@ const all = (mode, change = {}) => new Map(CASES[mode].map((name) => [name, { re
 const red = (mode, results) => judge(mode, results).filter((v) => v.red).map((v) => `${v.label} ${v.name}`);
 
 test("with nothing tolerated, any failure, an unproven, a waiting, a missing and an unknown one are red", () => {
-  for (const mode of ["split", "full"]) {
+  for (const mode of Object.keys(CASES)) {
     assert.deepEqual(red(mode, all(mode)), []);
     for (const name of CASES[mode]) {
       assert.deepEqual(red(mode, all(mode, { [name]: "fail" })), [`FAIL ${name}`]);
@@ -36,9 +36,42 @@ test("with nothing tolerated, any failure, an unproven, a waiting, a missing and
 });
 
 test("the script reports exactly the cases verdict.mjs names", () => {
-  const script = read("full-tunnel.sh") + read("relay-case.sh") + read("blocked-cases.sh");
-  const named = new Set([...script.matchAll(/(?:result|reads_target|blocked_state|name=)\s*([a-z][a-z0-9]*(?:-[a-z0-9]+)+)/g)].map((m) => m[1]));
+  const script = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh"].map(read).join("");
+  const named = new Set([...script.matchAll(/(?:result|reads_target|blocked_state|exit_goes_under \S+|name=)\s*([a-z][a-z0-9]*(?:-[a-z0-9]+)+)/g)].map((m) => m[1]));
   assert.deepEqual([...named].sort(), [...new Set([...CASES.split, ...CASES.full])].sort());
+
+  // Those of the restarted agent end with how its client was started.
+  const restarts = [...read("restarted-cases.sh").matchAll(/(?:result|name=) ?"?([a-z][a-z0-9-]*[a-z0-9])(-\$\(by "\$host"\))?"?[ ;\n]/g)];
+  const reported = restarts.flatMap(([whole, name, by]) => (by || whole.startsWith("name=") ? [`${name}-with-a-start-up-file`, `${name}-from-the-page`] : [name]));
+  assert.deepEqual([...new Set(reported)].sort(), [...CASES.restarts].sort());
+});
+
+test("a block's time is right only at the limit, with nothing left while it was there", () => {
+  const judge = /^judge_limit\(\).*$/m.exec(read("restarted-cases.sh"))[0];
+  const [limits] = /^LIMIT=.*$/m.exec(read("restarted-cases.sh"));
+  const wire = readFileSync(join(here, "../../../citadel-internal-service/citadel-vpn-helper-client/src/wire.rs"), "utf8");
+  assert.match(wire, /KILL_SWITCH_HOLD_SECS: u32 = 10 \* 60;/);
+  assert.match(limits, /^LIMIT=600 /);
+  const of = (...args) => spawnSync("bash", ["-euc", `${limits}\n${judge}\njudge_limit "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
+  assert.deepEqual([of("600", "0"), of("595", "0"), of("655", "0")], ["pass", "pass", "pass"]);
+  for (const bad of [["590", "0"], ["661", "0"], ["never", "0"], ["600", "1"]]) assert.equal(of(...bad), "fail");
+});
+
+test("the notices awaited are the agent's own words, and which one follows from what is back", () => {
+  const script = read("restarted-cases.sh");
+  const parts = [/^TOLD=.*$/m, /^REASON=.*$/m, /^must_be_told\(\) \{[\s\S]*?^\}$/m].map((part) => part.exec(script)[0]).join("\n");
+  const of = (back) => spawnSync("bash", ["-euc", `${parts}\nmust_be_told "$1"`, "told", back], { encoding: "utf8" }).stdout.trim();
+  assert.match(of("nothing"), /Blocking has ended: traffic leaves without the VPN\.$/);
+  assert.match(of("vpn"), /The VPN is on again\.$/);
+  assert.match(of("block"), /Blocking is on again\.$/);
+  const agent = readFileSync(join(here, "../../../citadel-internal-service/citadel-internal-service/src/kernel/vpn/ended_notice.rs"), "utf8").replace(/\\\n\s*/g, "");
+  for (const words of ["Citadel did not respond for {minutes} minutes", "Blocking ended for a while because", "Traffic could leave without the VPN.", "The VPN is on again.", "Blocking is on again."]) assert.ok(agent.includes(words), words);
+});
+
+test("what must all hold is a pass only when all of it does", () => {
+  const all = /^all_yes\(\).*$/m.exec(read("restarted-cases.sh"))[0];
+  const of = (...args) => spawnSync("bash", ["-euc", `${all}\nall_yes "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
+  assert.deepEqual([of("yes", "yes"), of("yes", "no"), of("yes", ""), of("fail", "yes")], ["pass", "fail", "fail", "fail"]);
 });
 
 test("the shipped server configuration has the lines the test sets", () => {
@@ -122,4 +155,7 @@ test("a blocked state passes only with the block there, nothing left, and both t
   assert.equal(of("yes", "0", "0", "yes", "yes"), "pass");
   for (const bad of [["no", "0", "0"], ["yes", "1", "0"], ["yes", "0", "1"]]) assert.equal(of(...bad, "yes", "yes"), "fail");
   for (const blind of [["no", "yes"], ["yes", "no"]]) assert.equal(of("yes", "0", "0", ...blind), "unproven");
+  const found = /^judge_found\(\).*$/m.exec(read("blocked-cases.sh"))[0];
+  const foundOf = (...args) => spawnSync("bash", ["-euc", `${found}\njudge_found "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
+  assert.deepEqual([foundOf("yes", "yes"), foundOf("yes", "no"), foundOf("no", "yes")], ["pass", "fail", "unproven"]);
 });

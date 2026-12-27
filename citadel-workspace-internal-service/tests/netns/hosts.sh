@@ -32,13 +32,15 @@ ns() { echo "cvft-$1"; }
 PIDS=()
 
 # `on <host> <command...>`: in the host's namespace, with its own /etc and no systemd-resolved, as
-# citadel-vpn-helper/tests/common does, so the helper's DNS change stays in here.
+# citadel-vpn-helper/tests/common does, so the helper's DNS change stays in here. Its own helper's
+# socket is where the package puts it, the only place `citadel-agent --turn-vpn-off` looks.
 on() {
   local host="$1"; shift
   # shellcheck disable=SC2016,SC2086 # expanded by the inner shell; RUN is empty or `exec`
   ${RUN:-} ip netns exec "$(ns "$host")" unshare --mount --propagation private sh -c \
-    'mount --bind "$0" /etc && { mount -t tmpfs tmpfs /run/systemd/resolve 2>/dev/null || true; } && exec "$@"' \
-    "$WORK/etc-$host" "$@"
+    'mount --bind "$0" /etc && { mount -t tmpfs tmpfs /run/systemd/resolve 2>/dev/null || true; } &&
+     { [ ! -d "$1" ] || { mkdir -p /run/citadel-vpn-helper && mount --bind "$1" /run/citadel-vpn-helper; }; } && shift && exec "$@"' \
+    "$WORK/etc-$host" "$WORK/helper-$host" "$@"
 }
 
 # `start <name> <host> <command...>`: in the background, its output in $OUT/<name>.log. Its

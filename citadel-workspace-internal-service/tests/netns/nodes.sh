@@ -134,10 +134,10 @@ EOF
   start_agent X 0 --vpn-startup "$WORK/agent-X/startup.toml"
 }
 
-# `start_client <host> <send_through> <its exit's account> [P's own account]`
+# `start_client <host> <send_through> <its exit's account> [its own account]`
 start_client() {
-  local account=vpn-e2e-client accept='"vpn-e2e-exit", "vpn-e2e-peer", "vpn-e2e-peer-2"'
-  if [ "$1" = P ]; then account="$4" accept='"vpn-e2e-client"'; fi
+  local account="${4:-vpn-e2e-client}" accept='"vpn-e2e-exit", "vpn-e2e-peer", "vpn-e2e-peer-2"'
+  if [ "$1" = P ]; then accept='"vpn-e2e-client"'; fi
   agent_files "$1" "$account" "$(accepts "$accept")" "$AGENT_UID"
   cat >> "$WORK/agent-$1/startup.toml" <<EOF
 

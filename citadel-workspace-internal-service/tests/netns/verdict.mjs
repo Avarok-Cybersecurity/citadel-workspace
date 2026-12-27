@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Judges one run of full-tunnel.sh: every case below must be reported, and must have passed. A
+ * Judges one run of full-tunnel.sh or restarted-agent.sh: every case below must be reported, and must have passed. A
  * case that failed, waited, is missing or is not named here makes the run red. So does one that
  * is unproven: nothing leaked, but nothing that may flow was seen flowing either.
  *
- *   node verdict.mjs <split|full> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
+ *   node verdict.mjs <split|full|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,16 @@ const BOTH = [
 export const CASES = {
   split: [...BOTH, "a-peer-that-restarted-connects-again"],
   full: [...BOTH, "nothing-else-leaves", "an-ordinary-lookup-goes-through-the-tunnel", "the-agent-asks-the-old-resolver-nothing", "nothing-else-reaches-the-servers-address",
-    "no-lookup-leaves-while-the-server-is-out-of-reach", "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-agent-starts-again", "traffic-over-a-relay-and-back-to-direct"],
+    "no-lookup-leaves-while-the-server-is-out-of-reach", "no-lookup-leaves-while-the-agent-starts-again", "an-agent-started-under-the-block-finds-its-server",
+    "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-exit-is-gone-in-use", "traffic-over-a-relay-and-back-to-direct"],
+  restarts: [
+    ...["with-a-start-up-file", "from-the-page"].flatMap((by) => [
+      `a-killed-agents-block-holds-ten-minutes-${by}`, `a-stopped-agents-block-holds-ten-minutes-${by}`, `a-restart-after-the-block-ended-says-so-once-and-has-its-vpn-${by}`,
+      `an-agent-that-goes-on-after-its-block-ended-blocks-nothing-${by}`, `turned-off-with-the-command-after-a-kill-it-stays-off-${by}`,
+      `turned-off-with-the-command-beside-a-stopped-agent-it-stays-off-${by}`,
+      `turned-off-with-the-command-beside-an-agent-killed-while-stopped-it-stays-off-${by}`]),
+    "a-notice-that-comes-late-says-the-vpn-is-on-again", "turned-on-with-the-command-the-next-start-has-its-vpn",
+  ],
 };
 
 export function readResults(text) {
@@ -46,7 +55,7 @@ export function judge(mode, results) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, file] = process.argv.slice(2);
-  if (!file) throw new Error("usage: node verdict.mjs <split|full> <results.tsv>");
+  if (!file) throw new Error("usage: node verdict.mjs <split|full|restarts> <results.tsv>");
   const report = { headline: "", verdicts: judge(mode, readResults(readFileSync(file, "utf8"))) };
   tolerate(mode, report); // TEMPORARY: goes with tolerate.mjs
   const red = report.verdicts.filter((v) => v.red);

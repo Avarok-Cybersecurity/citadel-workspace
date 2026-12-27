@@ -33,7 +33,7 @@ jobs:
   full-tunnel:
     name: The agent's own traffic stays outside a full tunnel (known failures are listed in the log)
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 170
     env:
       NETNS: citadel-workspace-internal-service/tests/netns
     steps:
@@ -79,6 +79,17 @@ jobs:
           node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
         env:
           MODE: full
+      # Ten of its minutes are the kill switch's own limit, which no setting shortens.
+      - name: Agents killed, stopped and started again beside the helper they left
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: |
+          set -euo pipefail
+          sudo "$NETNS/restarted-agent.sh" "$MODE" target/release/citadel-workspace-internal-service \
+            target/release/citadel-workspace-server-kernel citadel-internal-service/target/release/citadel-vpn-helper "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/$MODE"
+          node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
+        env:
+          MODE: restarts
       # The logs hold addresses of the namespaces and one-off accounts only.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -87,4 +98,5 @@ jobs:
           path: |
             ${{ runner.temp }}/split
             ${{ runner.temp }}/full
+            ${{ runner.temp }}/restarts
           if-no-files-found: warn
