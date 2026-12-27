@@ -9,7 +9,7 @@ import { settled } from './checks-controls.mjs';
  * On a phone, with the tabs on their own row, the list keeps at least half the screen.
  *
  * The space has one "⋯", in its bar, with the call buttons beside it; the row under it is only tabs
- * and "+", so on a phone every tab is whole. Edit and the open tab's own actions are rows of that menu.
+ * and "+", so on a phone every tab is whole. The open tab's own actions are rows of that menu; Edit Page is at the row's end (checks-edit-page).
  */
 const MIN_LIST_PX = { 1280: 500, 390: 422 };
 const ONE_LINE_PX = 60;
@@ -65,7 +65,8 @@ async function theSpaceHasOneMenu({ page, url, viewport }) {
   assert.deepEqual(c.cutTabs, [], `these tabs are cut off: ${c.cutTabs.join(', ')}`);
   await page.getByTestId('office-more').click();
   const rows = await page.getByRole('menuitem').allTextContents();
-  assert.equal(rows[0], 'Edit', `the menu starts with ${rows[0]}, not Edit`);
+  assert.equal(rows[0], 'Share Platform reliability', `the menu starts with ${rows[0]}, not Share`);
+  assert.ok(!rows.includes('Edit'), 'Edit is in the menu as well as at the end of the tab row');
   assert.ok(rows.some((r) => /^Move Calendar left/.test(r)), `the open tab's actions are not in the menu: ${rows.join(' | ')}`);
 }
 

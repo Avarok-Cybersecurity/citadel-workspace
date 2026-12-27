@@ -1,6 +1,6 @@
 /**
- * The body of a node's page: its tabs when it has more than the page to show, or anything for
- * this person to do about them, otherwise the page alone. The page's app zones, its app tabs and
+ * The body of a node's page: its tabs when it stands in a space's bar, has more than the page to
+ * show, or anything for this person to do about them, otherwise the page alone. The page's app zones, its app tabs and
  * the tab row share one zone environment (AppZonePage), so they read the node's installs once,
  * and an app tab is shown only while an install of its app reaches this person here.
  */
@@ -25,6 +25,7 @@ import { PlaceWithPanel } from '@/components/citadel-apps/surfaces/PlaceWithPane
 import { TopBarApps } from '@/components/citadel-apps/surfaces/TopBarApps';
 import { pageZoneRuntime } from '../app-zone/lazy-runtime';
 import { AppTabPane } from '../app-zone/AppTabPane';
+import { OfficeBarContext } from '../office-header-slot';
 import type { ChatSurface } from '../chat-surface';
 import { NodeTabs } from './NodeTabs';
 import { useNodeTabs, type NodeTabsModel, type NodeTabsWriter } from './use-node-tabs';
@@ -83,7 +84,9 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
   });
   const reaching: readonly AppInstall[] = here.kind === 'known' ? here.installs.filter((i: AppInstall): boolean => covers(i.scope, here.me, here.nodeId, here.ancestors)) : NO_INSTALLS;
   const surfaces: PlaceSurfaces = usePlaceSurfaces(reaching, here.kind === 'known' ? here.chosen : NO_CHOICES);
-  const body: ReactNode = !showsTabRow(model) ? contentView : (
+  // In a space's bar the row always stands: Edit Page is in it.
+  const inBar: boolean = useContext(OfficeBarContext) !== null;
+  const body: ReactNode = !inBar && !showsTabRow(model) ? contentView : (
     <NodeTabs
       model={model}
       contentView={contentView}

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { decide, drivesABrowser, localImports, parseStamp, stampKey, stampRecord, stampScope, stampsOff } from './preflight-stamp.mjs';
 import { readWorld } from './preflight-world-io.mjs';
 import { readsDist } from './preflight-build-first.mjs';
+import { findTraced, gateIdentity, pruneTraced, readsOf, storeTraced } from './read-trace.mjs';
 
 /** Where this box keeps its stamps: outside every git tree, so no checkout or clean can carry one. */
 export const STAMP_DIR = join(homedir(), '.cache', 'citadel-preflight', 'stamps');
@@ -104,6 +105,8 @@ export function lastWorld(dir, root) {
   }
 }
 
+const identityOf = (root, check, world, env) => gateIdentity({ ...check, cwd: relative(root, check.cwd) }, world.entries, env);
+
 /**
  * Decides every selected check: run it, or skip it on a pass stamped over the same key.
  * @returns {{ off: string|null, world: object|null, browser: boolean, plan: { check: object, key: string|null, decision: ReturnType<typeof decide> }[] }}
@@ -119,13 +122,17 @@ export function planStamps({ root, checks, tier, env, dir, now }) {
   assertOutsideGit(dir);
   const world = readWorld(root, env);
   if ('unkeyable' in world) return runAll(`this tree cannot be keyed (${world.unkeyable})`);
+  const digestOf = readsOf(root, world, env);
   const plan = checks.map((check) => {
     const cwd = relative(root, check.cwd);
     const scope = stampScope(check, cwd);
     if (scope === null) return unstamped(check);
     const over = scope === 'agent' ? world.agentDigest : readsTheBuild(check) ? world.digest : world.buildDigest;
     const key = stampKey(over, { cmd: check.cmd, args: check.args, cwd, env: check.env });
-    return { check, key, decision: decide({ stampable: true, ...storedStamp(dir, key), now }) };
+    const decision = decide({ stampable: true, ...storedStamp(dir, key), now });
+    // No pass over this whole tree: one over just what the gate reads, from any checkout, will do.
+    const traced = decision.run ? findTraced({ dir, identity: identityOf(root, check, world, env), digestOf, now }) : null;
+    return { check, key, decision: traced ? { run: false, record: traced } : decision };
   });
   return { off: null, world, browser, plan };
 }
@@ -134,14 +141,20 @@ export function planStamps({ root, checks, tier, env, dir, now }) {
  * Records the passes, but only if the world is still the one their keys describe: a gate that
  * wrote into the tree while it ran passed over inputs that no longer exist.
  * @param {{ root: string, env: Record<string, string|undefined>, dir: string, world: { digest: string, entries: [string, string][] }, hook: string,
- *   passes: { key: string, name: string, ms: number }[], now: number }} input
+ *   passes: { key: string, name: string, ms: number, check?: object, reads?: string[]|null }[], now: number }} input
+ *   reads: what the gate read (read-trace.mjs), or null when that is not known
  * @returns {string} what was recorded, for the log
  */
 export function recordPasses({ root, env, dir, world, hook, passes, now }) {
   if (passes.length === 0) return 'no stampable gate passed; nothing recorded';
   const after = readWorld(root, env);
   if ('unkeyable' in after || after.digest !== world.digest) return `stamps NOT recorded: the tree changed while the gates ran`;
-  for (const { key, name, ms } of passes) writeStamp(dir, stampRecord(key, name, hook, now, ms));
+  const digestOf = readsOf(root, after, env);
+  for (const { key, name, ms, check, reads } of passes) {
+    writeStamp(dir, stampRecord(key, name, hook, now, ms));
+    if (reads) storeTraced({ dir, identity: identityOf(root, check, after, env), deps: reads, digestOf, name, hook, now, ms });
+  }
+  pruneTraced(dir, now);
   mkdirSync(dirname(worldFile(dir, root)), { recursive: true });
   writeFileSync(worldFile(dir, root), JSON.stringify(world.entries));
   return `${passes.length} pass(es) stamped in ${dir}`;

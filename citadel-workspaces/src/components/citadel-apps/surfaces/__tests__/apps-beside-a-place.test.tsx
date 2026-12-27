@@ -28,7 +28,7 @@ const INSTALLS: AppInstall[] = [installOf('com.acme.notes', 'Workspace'), instal
 function Place({ chosen, rows }: { chosen: SurfaceChoices; rows: (actions: readonly MoreAction[]) => void }): JSX.Element {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const surfaces: PlaceSurfaces = usePlaceSurfaces(INSTALLS, chosen);
-  const bar: OfficeBar = { calls: null, setTabActions: () => undefined, apps: slot, setAppActions: rows };
+  const bar: OfficeBar = { calls: null, setTabActions: () => undefined, apps: slot, setAppActions: rows, edit: { start: () => undefined, blocked: null, editing: false } };
   return (
     <OfficeBarContext.Provider value={bar}>
       <div ref={setSlot} data-testid="bar" />

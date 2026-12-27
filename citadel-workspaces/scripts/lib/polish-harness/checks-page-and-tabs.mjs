@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
+import { EDIT_PAGE_CHECKS } from './checks-edit-page.mjs';
 
 /**
  * A space's page and its tab row, as they are drawn in the real shell (scenarios-space-day).
@@ -82,4 +83,4 @@ async function theSelectedTabIsAPill({ page, url }) {
   assert.ok(!m.rule, 'a rule stands between the title and its tabs');
 }
 
-export const PAGE_AND_TAB_CHECKS = { thePageIsOneReadingColumn, theSelectedTabIsAPill };
+export const PAGE_AND_TAB_CHECKS = { thePageIsOneReadingColumn, theSelectedTabIsAPill, ...EDIT_PAGE_CHECKS };

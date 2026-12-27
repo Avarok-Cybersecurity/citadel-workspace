@@ -54,7 +54,6 @@ async function editSomething(user: UserEvent): Promise<HTMLElement> {
       </MemoryRouter>
     </ConfirmDialogProvider>,
   );
-  await user.click(await screen.findByTestId('office-more'));
   await user.click(await screen.findByTestId('office-edit-content'));
   const textarea: HTMLElement = await screen.findByRole('textbox');
   await user.type(textarea, ' and unsaved work');

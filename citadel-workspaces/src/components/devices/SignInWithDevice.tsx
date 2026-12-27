@@ -12,6 +12,7 @@ import { QrCodeCanvas } from './QrCodeCanvas';
 import { ShortCodeCompare } from './ShortCodeCompare';
 import { useJoinFlow, type JoinView } from './use-join-flow';
 import type { PairingPorts } from './pairing-ports';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 const Busy = ({ text }: { text: string }): JSX.Element => (
   <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{text}</p>
@@ -21,7 +22,7 @@ function CodeAsText({ text }: { text: string }): JSX.Element {
   const [copied, setCopied] = useState<boolean>(false);
   return (
     <div className="flex gap-2">
-      <Input readOnly value={text} aria-label={PAIRING_COPY.joinCopyText} className="font-mono text-xs min-h-[44px]" data-testid="pairing-code-text" />
+      <Input {...WRITING_ASSISTANT_OPT_OUT} readOnly value={text} aria-label={PAIRING_COPY.joinCopyText} className="font-mono text-xs min-h-[44px]" data-testid="pairing-code-text" />
       <Button type="button" variant="outline" className="min-h-[44px] shrink-0"
         onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(() => setCopied(false)); }}>
         {copied ? PAIRING_COPY.joinCopied : PAIRING_COPY.joinCopy}

@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import type { Found, FoundGroup } from '@/lib/search/find-everything';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 interface SearchDialogProps {
   open: boolean;
@@ -25,6 +26,7 @@ const PANEL: string = 'flex flex-col gap-0 overflow-hidden p-0 max-w-xl translat
 export function SearchDialog({ open, onOpenChange, find, onPick }: SearchDialogProps): JSX.Element {
   const [query, setQuery] = useState<string>('');
   const [at, setAt] = useState<number>(0);
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const id: string = useId();
   const groups: FoundGroup[] = useMemo((): FoundGroup[] => (open ? find(query) : []), [open, find, query]);
   const rows: Found[] = useMemo((): Found[] => groups.flatMap((group: FoundGroup): Found[] => group.rows), [groups]);
@@ -55,6 +57,7 @@ export function SearchDialog({ open, onOpenChange, find, onPick }: SearchDialogP
         <div className="flex min-h-[56px] shrink-0 items-center gap-3 border-b border-border pl-4 pr-14">
           <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
+            {...optOut}
             // 16px, so iOS does not zoom the page when the field takes focus.
             className="h-[44px] min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
             role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-autocomplete="list"
