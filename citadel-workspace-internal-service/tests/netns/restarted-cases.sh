@@ -43,6 +43,8 @@ seen_as() { person_on "$1" ask "$(v4 T)" "$ECHO_PORT" 5 0.2 2>/dev/null | sed -n
 carries() { [ "$(seen_as "$1")" = "$(v4 X)" ]; }
 is_itself() { [ "$(seen_as "$1")" = "$(v4 "$1")" ]; }
 is_off() { ! has_block "$1" && [ -z "$(tunnel_dev "$1")" ]; }
+# Beside a stopped agent, whose descriptor keeps the empty device there: traffic leaves as itself.
+goes_out() { ! has_block "$1" && is_itself "$1"; }
 # `stays_off <host> <seconds>`: no tunnel and no block at any look, and traffic leaves as itself.
 stays_off() {
   local until=$((SECONDS + $2))
@@ -193,7 +195,7 @@ turned_off_beside_a_stopped() {
   began=$SECONDS
   printed="$(command_line "$host" --turn-vpn-off || true)"
   took=$((SECONDS - began))
-  off=$(yes_if within 5 is_off "$host")
+  off=$(yes_if within 5 goes_out "$host")
   if [ "$then" = goes-on ]; then
     kill -CONT "$(running "agent-$host")"
     went_on=$(yes_if stays_off "$host" 20)
