@@ -125,13 +125,12 @@ async fn handle_request(
 
             // Return a generic error response
             InternalServicePayload::Response(InternalServiceResponse::ConnectFailure(
-                citadel_internal_service_types::ConnectFailure {
-                    cid: 0,
-                    message: "Unhandled request type".to_string(),
-                    request_id: None,
-                    reason_code: None,
-                    admission_challenge: None,
-                },
+                citadel_internal_service_types::ConnectFailure::new(
+                    0,
+                    None,
+                    "Unhandled request type".to_string(),
+                    false,
+                ),
             ))
         }
     }
