@@ -76,7 +76,7 @@ const whatEachServerKeepsIsReadable = async ({ page, url, viewport }) => {
 };
 
 const theStateIsAWord = async ({ page, url, viewport }) => {
-  for (const [scene, word] of [['vpn-off', 'Off'], ['vpn-direct', 'Connected'], ['vpn-blocked', 'Blocked']]) {
+  for (const [scene, word] of [['vpn-off', 'Off'], ['vpn-direct', 'Connected'], ['vpn-blocked', 'Blocked'], ['vpn-stopped', 'Stopped']]) {
     await page.goto(url(scene));
     const pill = page.getByTestId('vpn-pill');
     await pill.waitFor({ state: 'visible' });
@@ -89,6 +89,20 @@ const theStateIsAWord = async ({ page, url, viewport }) => {
   assert.equal(await page.getByTestId('vpn-link').count(), 0, 'a path is drawn while the internet is blocked');
 };
 
+const aStopKeepsItsWaysOn = async ({ page, url, viewport }) => {
+  await open(page, url, viewport, 'vpn-stopped');
+  assert.equal(await page.getByTestId('vpn-link').count(), 0, 'a path is drawn while the VPN is stopped');
+  const boxes = [];
+  for (const name of ['Turn VPN off', 'Choose another']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.scrollIntoViewIfNeeded();
+    assert.ok(await button.evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }), `a click on "${name}" does not reach it`);
+    boxes.push(await button.evaluate((b) => { const r = b.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY }; }));
+  }
+  const [a, b] = boxes;
+  assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'the two buttons overlap');
+};
+
 export const VPN_CHECKS = {
   vpnPathOff: theCardHoldsItsPath('vpn-off', 3),
   vpnPathDirect: theCardHoldsItsPath('vpn-direct', 3),
@@ -96,4 +110,5 @@ export const VPN_CHECKS = {
   vpnPathThroughARelay: theCardHoldsItsPath('vpn-relay', 4),
   whatEachServerKeepsIsReadable,
   theVpnStateIsAWord: theStateIsAWord,
+  aStoppedVpnKeepsItsWaysOn: aStopKeepsItsWaysOn,
 };

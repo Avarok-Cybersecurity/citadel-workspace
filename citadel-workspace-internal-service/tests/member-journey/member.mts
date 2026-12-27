@@ -1,12 +1,13 @@
 /** One person in the page of page.spec.mts: what they click, what the page tells them, and what the outside website saw. */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { chromium } from 'playwright';
+import { chromium, errors } from 'playwright';
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { createAccount } from '../../../citadel-workspaces/integration-tests/src/lib/account.js';
 import { chromiumLaunchEnv } from '../../../citadel-workspaces/integration-tests/src/lib/chromium-env.js';
 import { forwardConsole } from '../../../citadel-workspaces/integration-tests/src/lib/forward-console.js';
 import { allowLoopback } from '../../../citadel-workspaces/integration-tests/src/lib/loopback-permission.js';
+import { AGENT_GRACE_MS } from '../../../citadel-workspaces/src/lib/reconnect/agent-grace.js';
 import { openSettings } from '../../../citadel-workspaces/integration-tests/src/lib/settings-page.js';
 import { openContext } from '../../../citadel-workspaces/integration-tests/src/lib/test-context.js';
 
@@ -75,7 +76,7 @@ export class Member {
     await this.page.screenshot({ path: `${SHOTS}/${this.name}-${state}.png` });
   }
 
-  /** The state in the page's words: its pill, or what a screen reader is told where there is none. */
+  /** The state in the page's words: its pill, or what a screen reader is told while there is none. */
   async says(): Promise<string> {
     // Both in one look: a pill can go between two.
     return this.row.evaluate((row: Element): string => (row.querySelector('[data-testid="vpn-pill"]') ?? row.querySelector('[role="status"]'))?.textContent?.trim() ?? 'nothing');
@@ -119,9 +120,25 @@ export class Member {
   async switchesOff(): Promise<void> {
     if (await this.switch.isChecked()) await this.switch.click();
     await expect(this.switch).not.toBeChecked({ timeout: 30_000 });
-    await expect.poll(() => this.says(), { timeout: 30_000, message: 'the page says Off' }).toBe('VPN: Off');
-    this.seen = 'the switch is off; "VPN: Off"';
+    await expect.poll(() => this.says(), { timeout: 30_000, message: 'the page says Off' }).toBe('Off');
+    this.seen = 'the switch is off; "Off"';
     await this.shoot('off');
+  }
+
+  /**
+   * The page and the agent were built from the same wire types. A page that finds they were not says
+   * so once it has looked for a newer page for AGENT_GRACE_MS, and keeps saying it: so this looks for
+   * that row for longer than the grace. Needs a page built with the client package of the agent's types.
+   */
+  async matchesItsAgent(): Promise<void> {
+    await expect(this.row, 'the page is open').toBeVisible();
+    const row: Locator = this.page.getByTestId('update-incompatible');
+    const said: string = await row.waitFor({ state: 'visible', timeout: AGENT_GRACE_MS + 5_000 }).then(
+      (): Promise<string> => row.innerText(),
+      (why: unknown): string => { if (why instanceof errors.TimeoutError) return ''; throw why; },
+    );
+    this.seen = said === '' ? 'no word of a mismatch' : said;
+    expect(said, 'the page and the agent are of one build').toBe('');
   }
 
   /** The address the outside website saw, read from its page in a tab of its own. */

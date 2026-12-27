@@ -7,7 +7,7 @@
  * lose the server: one while connected, one before the first switch-on. In both, "Blocked" on the
  * page and an answer from the website never go together.
  *
- * Off is the switch and the sentence a screen reader hears ("VPN: Off"): the page draws no pill for it.
+ * Off is the switch and the word beside the title.
  */
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -95,4 +95,5 @@ journey(control, () => {
   });
   test('control: the switch turns it off', () => control.switchesOff());
   test('control: the website sees the computer itself', () => control.isSeenAs(COMPUTER, 'after'));
+  test('control: the page and the agent match', () => control.matchesItsAgent());
 });

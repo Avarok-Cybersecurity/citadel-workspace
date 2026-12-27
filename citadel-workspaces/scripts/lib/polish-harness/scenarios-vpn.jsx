@@ -25,6 +25,8 @@ const VIEWS = {
   'vpn-long-name': { ...through('Direct'), offered: [GATEWAY, ...offered.slice(1)] },
   'vpn-relay': through({ Relay: { name: null } }),
   'vpn-blocked': { ...up({ state: 'Blocked', blocking: true }), turn_off_command: 'citadel-agent --turn-vpn-off' },
+  // The longest a stop is said: why, that a block may remain, and both ways on.
+  'vpn-stopped': { ...up({ state: { Stopped: 'RelayRuleClosed' }, blocking: null }), offered: [GATEWAY, ...offered.slice(1)], turn_off_command: 'citadel-agent --turn-vpn-off' },
 };
 
 const signedIn = async () => SESSION;
