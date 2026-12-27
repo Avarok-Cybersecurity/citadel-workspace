@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,23 +15,27 @@ import { queueTurn, ticketLive, ticketName } from './hook-lock-rules.mjs';
 
 const LOCK_MODULE = fileURLToPath(new URL('./hook-lock.mjs', import.meta.url));
 
-/** A real waiter: takes the lock polling every `waitMs`, writes its name and time, holds it `holdMs`. */
-function waiter(lock, log, name, waitMs, holdMs) {
+/**
+ * A real waiter: takes the lock polling every `waitMs`, writes its name, and holds it until `release()`.
+ * Never for a set time: on a busy machine the next waiter started after that, and never had to wait.
+ */
+function waiter(lock, log, name, waitMs) {
+  const go = `${log}-release-${name}`;
   const code = `
-    import { appendFileSync } from 'node:fs';
+    import { appendFileSync, existsSync } from 'node:fs';
     import { acquire } from ${JSON.stringify(LOCK_MODULE)};
-    const release = await acquire({ lock: ${JSON.stringify(lock)}, what: ${JSON.stringify(name)}, say: (l) => console.log(l), waitMs: ${waitMs}, deadline: Date.now() + 60000, honour: null });
+    const release = await acquire({ lock: ${JSON.stringify(lock)}, what: ${JSON.stringify(name)}, say: (l) => console.log(l), waitMs: ${waitMs}, deadline: Infinity, honour: null });
     appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(name)} + '\\n');
-    await new Promise((r) => setTimeout(r, ${holdMs}));
+    while (!existsSync(${JSON.stringify(go)})) await new Promise((r) => setTimeout(r, 20));
     release();`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
-  return { child, output: () => out, exited: new Promise((r) => child.on('exit', r)) };
+  return { output: () => out, release: () => writeFileSync(go, ''), kill: () => child.kill(), exited: new Promise((r) => child.on('exit', r)) };
 }
 
 const until = async (ok, what) => {
-  for (const end = Date.now() + 20000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) if (ok()) return;
+  for (const end = Date.now() + 60_000; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) if (ok()) return;
   throw new Error(`timed out waiting until ${what}`);
 };
 
@@ -39,16 +43,19 @@ test('a later arrival that polls thirty times as often still waits for the earli
   const base = mkdtempSync(join(tmpdir(), 'lock-fifo-'));
   const lock = join(base, 'hook.lock');
   const log = join(base, 'order');
+  const waiters = [];
+  const start = (...args) => { waiters.push(waiter(lock, log, ...args)); return waiters.at(-1); };
   try {
-    const holder = waiter(lock, log, 'holder', 20, 1500);
-    await until(() => { try { return readFileSync(log, 'utf8').includes('holder'); } catch { return false; } }, 'the holder has it');
-    const earlier = waiter(lock, log, 'earlier', 300, 50);
+    const holder = start('holder', 20);
+    await until(() => existsSync(log), 'the holder has it');
+    const earlier = start('earlier', 300);
     await until(() => earlier.output().includes('hook lock: waiting'), 'the earlier waiter is waiting');
-    const later = waiter(lock, log, 'later', 10, 50);
+    const later = start('later', 10);
     await until(() => later.output().includes('hook lock: waiting'), 'the later waiter is waiting');
-    await Promise.all([holder.exited, earlier.exited, later.exited]);
+    waiters.forEach((w) => w.release());
+    await Promise.all(waiters.map((w) => w.exited));
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['holder', 'earlier', 'later']);
-  } finally { rmSync(base, { recursive: true, force: true }); }
+  } finally { waiters.forEach((w) => w.kill()); rmSync(base, { recursive: true, force: true }); }
 });
 
 test("the earliest live ticket has the turn; a gone waiter's ticket is cleared, never waited for", () => {

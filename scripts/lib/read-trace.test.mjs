@@ -130,7 +130,7 @@ test('an ignored file a gate read is an input too', async () => {
 });
 
 test('a gate that was killed, or left a process behind, is keyed on the whole tree', async () => {
-  const f = checkout(`${FS}const c = spawn('node', ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 500)); c.kill('SIGKILL'); await new Promise((r) => c.on('exit', r));`);
+  const f = checkout(`${FS}const c = spawn('node', ['-e', 'console.log(1); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] }); await new Promise((r) => c.stdout.once('data', r)); c.kill('SIGKILL'); await new Promise((r) => c.on('exit', r));`);
   try {
     assert.match(await pass(f) ?? '', /killed/);
     edit('other/c.txt')(f.root);
