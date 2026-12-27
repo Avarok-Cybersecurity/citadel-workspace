@@ -288,9 +288,10 @@ signing key of its own. A device can come to have two such versions, one with ea
 - What the browser's version still has to send goes out only from the browser. The answer to each
   copy says how many messages that is (`AccountRecordsImported.unsent_apart`), and the page says so
   until it is loaded again (`UnsentApartNotice.tsx`).
-- When the installed agent's version is removed, the browser's stays.
+- When the installed agent's version is removed, the browser's goes with it only where its key is
+  one it had from that agent.
 - Proof: `an_account_that_differs_is_left_out_alone.rs`, `other_accounts_tests.rs`,
-  `no_key_here_tests.rs`, `same_account_tests.rs`.
+  `other_accounts_unseen_tests.rs`, `no_key_here_tests.rs`, `same_account_tests.rs`.
 
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,

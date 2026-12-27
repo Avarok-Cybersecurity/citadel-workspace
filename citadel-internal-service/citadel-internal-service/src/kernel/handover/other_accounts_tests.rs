@@ -7,14 +7,14 @@ use citadel_internal_service_types::LeaseHolder::{InPageAgent, InstalledAgent};
 use citadel_internal_service_types::RecordGeneration;
 use citadel_sdk::prelude::BackendType;
 
-const ALICE: u64 = 7;
+pub(super) const ALICE: u64 = 7;
 const BOB: u64 = 8;
 
 fn account(cid: u64) -> AccountRecordKey {
     AccountRecordKey::Account { cid }
 }
 
-fn book() -> RemovedAccounts {
+pub(super) fn book() -> RemovedAccounts {
     opened(&BackendType::InMemory)
 }
 
@@ -46,13 +46,13 @@ async fn given_by(agent: &Agent, now: u64) -> AccountRecords {
     given.unwrap().records
 }
 
-async fn key_of(agent: &Agent, cid: u64) -> Vec<u8> {
+pub(super) async fn key_of(agent: &Agent, cid: u64) -> Vec<u8> {
     let account = agent.accounts.get_cnac_by_cid(cid).await.unwrap().unwrap();
     account.p2p_signing_key().unwrap().public_key()
 }
 
 /// Both have `ALICE`, each with its own key, and the browser has `BOB` besides.
-async fn apart() -> (Agent, Agent) {
+pub(super) async fn apart() -> (Agent, Agent) {
     let (installed, browser) = (agent(InstalledAgent).await, agent(InPageAgent).await);
     installed.has(ALICE, &[1]).await;
     browser.has(ALICE, &[2]).await;

@@ -48,6 +48,13 @@ fn session_in(record: &AccountRecord) -> Option<(u64, Mark)> {
     }
 }
 
+/// Whether the installed agent gave this browser `own`, by its key.
+fn was_given<R: Ratchet>(book: &Book, cid: u64, own: &[u8]) -> bool {
+    let key = signing_key::<R>(own).ok().flatten();
+    let own = key.map(|key| (cid, key_digest(&key)));
+    own.is_some_and(|own| book.given.iter().any(|one| (one.0, one.1) == own))
+}
+
 /// The one place that says which records are of another account. What does not read, on either
 /// side, is for the import to judge.
 async fn others<R: Ratchet>(
@@ -68,12 +75,12 @@ async fn others<R: Ratchet>(
         };
         let own = accounts.stored_account_record(cid).await.ok().flatten();
         let Some(theirs) = &record.bytes else {
-            // The agent's was removed. A browser's own beside it was not.
-            let own = own.and_then(|own| signing_key::<R>(&own).ok().flatten());
-            let own = own.map(|key| (cid, key_digest(&key)));
-            let was_given =
-                own.is_some_and(|own| book.given.iter().any(|one| (one.0, one.1) == own));
-            if own.is_some() && !was_given && book.marks.contains(&(cid, Mark::Account)) {
+            // The agent's was removed. A browser's goes with it only where it is that one.
+            let another = |own: Vec<u8>| match me {
+                LeaseHolder::InPageAgent => !was_given::<R>(book, cid, &own),
+                LeaseHolder::InstalledAgent => book.marks.contains(&(cid, Mark::Account)),
+            };
+            if own.is_some_and(another) {
                 let _new = others.insert(cid);
             }
             continue;
@@ -189,3 +196,7 @@ impl HandoverSide {
 #[cfg(test)]
 #[path = "other_accounts_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "other_accounts_unseen_tests.rs"]
+mod unseen_tests;
