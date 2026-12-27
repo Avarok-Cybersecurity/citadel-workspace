@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { eventEmitter } from '@/lib/event-emitter';
+import { p2pRegistrationService } from '@/lib/p2p-registration-service';
 import { listsRegistered, peerStatus } from '../peer-status';
 import type { P2PMessengerManager } from '@/lib/p2p/p2p-messenger-manager';
 import type { AcceptancePort } from '../chat-transport';
@@ -31,7 +32,7 @@ describe('acceptance learned from the registry refresh', () => {
 
   it('clears the wait when a refresh lists the peer as registered', () => {
     let accepted: number = 0;
-    const stop: () => void = acceptance().onAccepted((): void => { accepted += 1; });
+    const stop: () => void = acceptance().onChange((yes: boolean): void => { if (yes) accepted += 1; });
     eventEmitter.emit('p2p:peers-updated', { allPeers: [], registeredPeers: [{ cid: 3003n }] });
     expect(accepted).toBe(0);
     eventEmitter.emit('p2p:peers-updated', { allPeers: [], registeredPeers: [{ cid: 2002n }] });
@@ -39,5 +40,17 @@ describe('acceptance learned from the registry refresh', () => {
     stop();
     eventEmitter.emit('p2p:peers-updated', { allPeers: [], registeredPeers: [{ cid: 2002n }] });
     expect(accepted).toBe(1);
+  });
+
+  // Live audit 2026-12-26: a contact's chat, opened before the contacts were read, said "You aren't connected with …".
+  it('denies nothing until the contacts are read, and then only what they do not list', () => {
+    expect(p2pRegistrationService.isContact(PEER.cid)).toBeNull();
+    expect(acceptance().accepted()).toBe(true);
+    const heard: boolean[] = [];
+    const stop: () => void = acceptance().onChange((yes: boolean): void => { heard.push(yes); });
+    eventEmitter.emit('p2p:peers-updated', { allPeers: [], registeredPeers: [] });
+    eventEmitter.emit('p2p:peers-updated', { allPeers: [], registeredPeers: [] });
+    expect(heard).toEqual([false]);
+    stop();
   });
 });

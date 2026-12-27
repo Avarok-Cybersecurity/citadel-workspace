@@ -57,8 +57,10 @@ export function PermissionsSettingsTab(): JSX.Element {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
         <Building2 className="h-12 w-12 mb-4 opacity-50" />
-        <p>No workspace loaded</p>
-        <p className="text-sm text-muted-foreground mt-1">Join a workspace to see your permissions.</p>
+        {state.loading.workspace ? <p role="status">Loading your permissions…</p> : <>
+          <p>No workspace loaded</p>
+          <p className="text-sm text-muted-foreground mt-1">Join a workspace to see your permissions.</p>
+        </>}
       </div>
     );
   }
@@ -136,7 +138,9 @@ export function PermissionsSettingsTab(): JSX.Element {
               )}
 
               {nodesWithChildren.length === 0 && (
-                <p className="text-sm text-muted-foreground italic pl-2">No spaces in this workspace yet</p>
+                <p className="text-sm text-muted-foreground italic pl-2" data-testid="permissions-spaces-empty">
+                  {state.loading.nodes ? 'Loading spaces…' : state.nodesUnavailable ? 'The spaces did not load. Reload the page to try again.' : 'No spaces in this workspace yet'}
+                </p>
               )}
             </div>
           </AccordionContent>

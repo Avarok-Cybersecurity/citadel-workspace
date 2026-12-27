@@ -95,7 +95,7 @@ export function WakeSenderRules({ people, rules, maxSenders, save }: SenderRules
 
   return (
     <div ref={list} className="space-y-3" data-testid="wake-senders">
-      <h5 className="text-sm font-medium text-foreground">For particular people</h5>
+      <h4 className="text-sm font-medium text-foreground">For particular people</h4>
       {ruled.length === 0 && <p className="text-xs text-muted-foreground">Nobody has a rule of their own: everyone&rsquo;s notifications follow their kind.</p>}
       {ruled.length > 0 && (
         <ul className="space-y-2">

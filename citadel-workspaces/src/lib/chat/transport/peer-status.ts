@@ -17,6 +17,10 @@ export function listsRegistered(update: { registeredPeers?: readonly { cid: bigi
 }
 
 /**
+ * Until the contacts have been read, `accepted` is not known and is not denied: a contact's chat
+ * opened just after a load said "You aren't connected with …" and offered a request (live audit,
+ * 2026-12-26). The first refresh says which it is.
+ *
  * Acceptance arrives two ways. A registration this tab sees happen emits 'p2p:peer-registered';
  * one it never saw (accepted while the chat was closed, in another window, or before the
  * registry had loaded) shows up only in the periodic refresh, 'p2p:peers-updated'. Hearing only
@@ -25,16 +29,20 @@ export function listsRegistered(update: { registeredPeers?: readonly { cid: bigi
  */
 function peerAcceptance(peer: ChatPeer): AcceptancePort {
   return {
-    accepted: (): boolean => p2pRegistrationService.isPeerRegistered(peer.cid),
-    onAccepted: (listener: () => void): (() => void) => {
+    accepted: (): boolean => p2pRegistrationService.isContact(peer.cid) !== false,
+    onChange: (listener: (accepted: boolean) => void): (() => void) => {
+      let unknown: boolean = p2pRegistrationService.isContact(peer.cid) === null;
       const stops: (() => void)[] = [
         eventEmitter.on('p2p:peer-registered', ({ peer: registered }: { peer: { cid: bigint } }): void => {
           if (registered.cid !== peer.cid) return;
+          unknown = false;
           p2pAutoConnectService.poll();
-          listener();
+          listener(true);
         }),
         eventEmitter.on('p2p:peers-updated', (update: { registeredPeers?: readonly { cid: bigint }[] }): void => {
-          if (listsRegistered(update, peer.cid)) listener();
+          if (listsRegistered(update, peer.cid)) listener(true);
+          else if (unknown) listener(false);
+          unknown = false;
         }),
       ];
       return (): void => { for (const stop of stops) stop(); };

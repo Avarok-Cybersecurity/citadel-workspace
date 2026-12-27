@@ -5,6 +5,7 @@
  * cannot come to disagree about what a colour means. Render it inside a `relative` avatar box.
  */
 import type { P2pPathReport } from 'citadel-workspace-client-ts';
+import { deviceOnline, useDeviceOnline } from '@/lib/device-online';
 import { connectionPathLabel } from '@/lib/ice-servers/path-copy';
 import { PAUSE_COPY } from '@/lib/p2p-pause/pause-copy';
 
@@ -20,6 +21,11 @@ export interface PeerPresence {
 }
 
 interface ShownPresence { readonly color: string; readonly label: string; readonly path: string | null }
+
+/** With this device offline, nothing is known of the contact but the reader's own pause. */
+function known(presence: PeerPresence, online: boolean): PeerPresence {
+  return online ? presence : { ...presence, isOnline: null, isConnected: null, connectionPath: null };
+}
 
 function shown({ isOnline, isConnected, connectionPath, paused }: PeerPresence): ShownPresence {
   const color: string = paused ? 'bg-muted-foreground'
@@ -37,27 +43,33 @@ function shown({ isOnline, isConnected, connectionPath, paused }: PeerPresence):
   return { color, label, path };
 }
 
-/** The presence in words: "Connected, via relay", "Offline". For a label that has to carry it too. */
-export function presenceWords(presence: PeerPresence): string {
+function inWords(presence: PeerPresence): string {
   const { label, path }: ShownPresence = shown(presence);
   return path === null ? label : `${label}, ${path}`;
 }
 
+/** The presence in words: "Connected, via relay", "Offline". For a label that has to carry it too. */
+export function presenceWords(presence: PeerPresence): string {
+  return inWords(known(presence, deviceOnline.get()));
+}
+
 /** The presence in words, for a screen reader: where the row's reading order wants it. */
 export function PresenceWords(presence: PeerPresence): JSX.Element {
+  const online: boolean = useDeviceOnline();
   // Colour alone would carry the meaning, which fails WCAG 1.4.1.
-  return <span className="sr-only">{presenceWords(presence)}</span>;
+  return <span className="sr-only">{inWords(known(presence, online))}</span>;
 }
 
 /** The dot; `announce` also puts the words beside it, for a row that reads them first. */
 export function PeerPresenceDot(props: PeerPresence & { readonly announce: boolean }): JSX.Element {
-  const { color, label, path }: ShownPresence = shown(props);
+  const presence: PeerPresence = known(props, useDeviceOnline());
+  const { color, label, path }: ShownPresence = shown(presence);
   return (
     <>
       <div
         className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-surface ${color}`}
         title={path === null ? label : `${label} · ${path}`}
-        data-connection-path={props.isConnected === true ? props.connectionPath ?? undefined : undefined}
+        data-connection-path={presence.isConnected === true ? presence.connectionPath ?? undefined : undefined}
         data-testid="peer-presence-dot"
       />
       {props.announce && <PresenceWords {...props} />}

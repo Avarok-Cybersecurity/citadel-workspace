@@ -41,7 +41,8 @@ import { REPORT_A_BUG_PHONE_CHECKS } from './lib/polish-harness/checks-report-a-
 import { gateShard } from './lib/polish-harness/gate-shard.mjs';
 import { QUIET_MS, failQuiet, watchQuiet } from './lib/quiet-limit.mjs';
 import { TYPING_MOUSE_CHECKS, TYPING_PHONE_CHECKS } from './lib/polish-harness/checks-typing-first.mjs';
-import { aFingerReachesEverySwitch, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget } from './lib/polish-harness/checks-tap-reach.mjs';
+import { headingsLeadThroughAPage } from './lib/polish-harness/checks-headings.mjs';
+import { aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget } from './lib/polish-harness/checks-tap-reach.mjs';
 
 const PROFILES = { webkit: [webkit, devices['iPhone 15']], chromium: [chromium, devices['Pixel 7']] };
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',').map((name) => {
@@ -106,7 +107,7 @@ const asChecks = (checks, label, theme, input) => Object.entries(checks).map(([n
 }));
 
 const chat = (label, viewport, touch) => {
-  const withAFinger = { aRingingCallCanBeAnswered, aFingerReachesEverySwitch, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
+  const withAFinger = { aRingingCallCanBeAnswered, aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, headingsLeadThroughAPage, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
   const withAMouse = { aReadChatReopensOnItsLastMessage: MOBILE_CHAT_CHECKS.aReadChatReopensOnItsLastMessage, messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
   return asChecks(touch ? withAFinger : withAMouse, label, 'dark', { viewport, touch });
 };

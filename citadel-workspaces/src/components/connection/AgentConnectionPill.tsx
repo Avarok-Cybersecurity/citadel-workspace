@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Check, Loader2, ShieldAlert, X } from 'lucide-react';
 import { blockedPillDismissed, permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
-import { useOnlineStatus } from '@/hooks/use-online-status';
+import { useDeviceOnline } from '@/lib/device-online';
 import { useServiceHealth } from '@/hooks/use-service-health';
 import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { useAgentLossNotice } from '@/hooks/use-agent-restarting';
@@ -81,7 +81,7 @@ const PRESS: { readonly [K in Exclude<AgentPill, null>]: (() => void) | null } =
  */
 export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: Navigator; pageHost: string }): JSX.Element | null {
   const notice: AgentLossNotice = useAgentLossNotice();
-  const { isOnline } = useOnlineStatus();
+  const isOnline: boolean = useDeviceOnline();
   const { isHealthy } = useServiceHealth();
   // Not on a page that works without the agent (creating a workspace), nor while the page waits on
   // this browser's own store: that agent answered, and its notice offers the way on.

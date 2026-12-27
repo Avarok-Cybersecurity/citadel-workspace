@@ -14,6 +14,9 @@ import { addPendingInvite } from '@/lib/group-conversations/group-invites';
 import { INVITE_NOT_CONFIRMED } from '@/lib/group-conversations/respond-to-invite';
 import { setInviteAnswer } from '@/lib/group-conversations/invite-answers';
 import { bindInviteNotices } from '@/lib/group-conversations/invite-notice';
+import { OfflineBanner } from '@/components/pwa/OfflineBanner';
+import { offerDeployNotice } from '@/lib/pwa/deploy-notice';
+import { NO_RETRIES, retryProgress } from '@/lib/reconnect/retry-progress';
 import { InApp, DmWithAda } from './scenarios-mobile-app.jsx';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -51,7 +54,9 @@ function Workspace({ prepare }) {
     termsStep.set('clear');
     prepare();
   }
-  return <InApp><DmWithAda /></InApp>;
+  // `open=page`: a page with no chat on it, where a phone may ask the notifications question.
+  const chat = new URLSearchParams(location.search).get('open') !== 'page';
+  return <><OfflineBanner /><InApp>{chat ? <DmWithAda /> : <h1 data-testid="plain-page" className="p-4 text-xl">Home</h1>}</InApp></>;
 }
 
 /**
@@ -70,6 +75,13 @@ const invitations = (list, then = () => {}) => () => {
   for (const i of list) addPendingInvite(i);
   then();
 };
+/** Everything that can stand above the page, at once: an update, the server link being retried, an invitation and the question. */
+const everything = () => {
+  invitations([DESIGN])();
+  ask('default')();
+  offerDeployNotice({ reason: 'stale', accept: () => {} });
+  if (new URLSearchParams(location.search).has('retrying')) retryProgress.set({ ...NO_RETRIES, ServerLink: { target: 'ServerLink', attempt: 5, nextAt: Date.now() + 16_000 } });
+};
 const DESIGN = invite(1, 'Design review', 'ada', CREW.slice(0, 2));
 const LONG = invite(2, 'Quarterly infrastructure planning, migrations and everything that did not fit in last week’s meeting', 'a-very-long-username-indeed-2026', CREW);
 
@@ -84,5 +96,6 @@ export const NOTICE_SCENARIOS = {
   'notices-invite-joining': () => <Workspace prepare={invitations([DESIGN], () => setInviteAnswer('11:1', { state: 'answering', answer: 'join' }))} />,
   'notices-invite-failed': () => <Workspace prepare={invitations([DESIGN], () => setInviteAnswer('11:1', { state: 'failed', answer: 'join', message: INVITE_NOT_CONFIRMED.join }))} />,
   'notices-invites': () => <Workspace prepare={invitations([DESIGN, invite(3, 'Launch', 'grace', CREW.slice(1, 4)), invite(4, '', 'katherine', undefined), invite(5, 'On call', 'dorothy', CREW.slice(3)), LONG])} />,
+  'notices-everything': () => <Workspace prepare={everything} />,
   'notices-both': () => <Workspace prepare={() => { invitations([DESIGN])(); ask('default')(); }} />,
 };
