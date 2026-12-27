@@ -49,6 +49,7 @@ pub(crate) mod set_by;
 mod side;
 mod side_import;
 mod side_restart;
+mod side_sessions;
 mod side_superseded;
 mod side_take;
 mod single_port;

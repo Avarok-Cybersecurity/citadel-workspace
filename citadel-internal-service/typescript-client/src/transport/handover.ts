@@ -59,9 +59,14 @@ export async function exportAccountRecords(port: HandoverPort, renewLeaseForMs: 
     return (await lent(port, renewLeaseForMs)).records;
 }
 
-async function lent(port: HandoverPort, renewLeaseForMs: bigint | null): Promise<AccountRecordsExported> {
+/** The kept sessions alone, of the page's own agent, whatever became of its other records. */
+export async function exportKeptSessions(standby: HandoverPort): Promise<AccountRecords> {
+    return (await lent(standby, null, true)).records;
+}
+
+async function lent(port: HandoverPort, renewLeaseForMs: bigint | null, onlyKeptSessions = false): Promise<AccountRecordsExported> {
     const response = await port.request({
-        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true, with_file_keys: true },
+        ExportAccountRecords: { request_id: crypto.randomUUID(), renew_lease_for_ms: renewLeaseForMs, with_page_values: true, with_file_keys: true, only_kept_sessions: onlyKeptSessions },
     });
     const given = answer(response, 'AccountRecordsExported') as AccountRecordsExported;
     return { ...given, records: { ...given.records, lease: leaseOf(given.records.lease) } };

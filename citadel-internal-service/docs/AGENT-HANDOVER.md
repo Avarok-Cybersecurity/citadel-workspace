@@ -199,6 +199,15 @@ A repeated hand-back (the page closed before the first mirror) carries the gener
 what that agent changed since; only a kept session, which the installed agent has in memory alone,
 is written again after it restarted.
 
+To an agent that restarted, a page gives the kept sessions alone (`only_kept_sessions`), and its
+standby compares only those with their stamps: every other record is that agent's own, on its disk.
+
+**Two versions over one store.** The manifest names only the records version 0.15.39 names: that
+version refuses a manifest with any other name. File keys are only ever added, so they need no
+stamp. A held session's token hashes are in `sessions/<cid>.held`, beside a `sessions/<cid>.session`
+that version reads; hashes beside a session that was written again are not its own, and it is not
+held.
+
 A browser on the same computer that held the accounts and was not opened since has an older
 generation, so what it gives back is not written. If its agent worked again in between without the
 installed one, the records of the later lease win whole.

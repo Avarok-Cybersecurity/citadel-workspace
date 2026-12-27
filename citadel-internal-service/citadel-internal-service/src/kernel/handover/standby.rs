@@ -199,7 +199,7 @@ fn store_port(
 }
 
 /// Kept sessions as the shelf holds them: what the in-page agent signs in from at its start.
-struct Shelf(Arc<dyn SessionShelf>);
+pub(super) struct Shelf(pub(super) Arc<dyn SessionShelf>);
 
 #[async_trait]
 impl RecordPort for Shelf {

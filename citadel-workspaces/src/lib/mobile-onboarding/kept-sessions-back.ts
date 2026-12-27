@@ -5,14 +5,14 @@
  * standby's mirrored copy is the only one left. Given back, the agent signs each in again with its
  * credential (kernel/handover/kernel_side.rs), as after a handover.
  *
- * Only kept sessions are given: every other record the standby holds is the agent's own, mirrored,
- * and the agent keeps those on its disk. An import takes a kept session only where the agent holds
+ * Only kept sessions are asked of the standby and given: every other record it holds is the agent's
+ * own, mirrored, and the agent keeps those on its disk. An import takes a kept session only where the agent holds
  * none (kernel/handover/manifest.rs `newer`), so giving back when nothing was lost writes nothing.
  *
  * Pure over its ports and clock (SBIO).
  */
 import {
-  exportAccountRecords, importAccountRecords,
+  exportKeptSessions, importAccountRecords,
   type AccountRecord, type AccountRecordKey, type AccountRecords, type AccountRecordsImported, type HandoverPort, type InternalServiceResponse, type WriterLease,
 } from 'citadel-internal-service-wasm-client';
 import type { Clock } from './installed-agent-writer';
@@ -85,7 +85,7 @@ export interface KeptSessionsGiven {
 export async function giveKeptSessionsBack(
   standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint, clock: Clock, signInWithinMs: number,
 ): Promise<KeptSessionsGiven> {
-  const copy: AccountRecords = await exportAccountRecords(standby, null);
+  const copy: AccountRecords = await exportKeptSessions(standby);
   const kept: AccountRecord[] = copy.records.filter((r: AccountRecord): boolean => movedSessions([r.key]).length > 0 && r.bytes !== null);
   if (kept.length === 0) return { lease: null, back: { kind: 'given-back', given: [], settled: { held: [], signedOut: [], late: [] } } };
   const taken: AccountRecordsImported = await importAccountRecords(installed, { lease: copy.lease, records: kept }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');

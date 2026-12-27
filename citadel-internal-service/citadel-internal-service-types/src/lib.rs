@@ -2927,6 +2927,11 @@ pub enum InternalServiceRequest {
         /// open, so the installed agent refuses it whole (`HandoverRefusalDetail::PageOutdated`).
         #[serde(default)]
         with_file_keys: bool,
+        /// The kept sessions alone: what a browser gives an installed agent that restarted, and
+        /// the only records it compares with their stamps. Asked of a page's own agent; an
+        /// installed one does not read it.
+        #[serde(default)]
+        only_kept_sessions: bool,
     },
     /// Merge `records` newest-wins and take or follow the lease. Answered with
     /// `AccountRecordsImported` or `HandoverFailure`.

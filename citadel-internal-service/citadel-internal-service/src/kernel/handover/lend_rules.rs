@@ -71,6 +71,7 @@ mod tests {
             renew_lease_for_ms,
             with_page_values: true,
             with_file_keys,
+            only_kept_sessions: false,
         };
         refused_export(me, &request).and_then(|refused| refused.detail)
     }
@@ -97,6 +98,7 @@ mod tests {
             renew_lease_for_ms: Some(1),
             with_page_values: false,
             with_file_keys: true,
+            only_kept_sessions: false,
         };
         let InternalServiceRequest::ExportAccountRecords {
             renew_lease_for_ms: renewed,

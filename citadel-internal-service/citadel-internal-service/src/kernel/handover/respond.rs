@@ -46,8 +46,12 @@ async fn answer(
             renew_lease_for_ms,
             with_page_values,
             with_file_keys,
+            only_kept_sessions,
         } => {
-            let given = side.give(renew_lease_for_ms, now_ms, reach).await?;
+            let given = match only_kept_sessions {
+                true => side.give_kept_sessions(now_ms, reach).await?,
+                false => side.give(renew_lease_for_ms, now_ms, reach).await?,
+            };
             let mut records = given.records;
             // An asker from before them would refuse the whole set over a kind it cannot read.
             records.records.retain(|record| match record.key {

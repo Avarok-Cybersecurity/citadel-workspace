@@ -232,6 +232,7 @@ async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
         renew_lease_for_ms: None,
         with_page_values: true,
         with_file_keys: true,
+        only_kept_sessions: false,
     };
     common::send(&mut alice.sink, export).await?;
     tokio::time::timeout(NOTICED, recording.stopped()).await?;

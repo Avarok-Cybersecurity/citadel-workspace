@@ -26,15 +26,18 @@ interface Script {
   giveBackFails: boolean;
   imported: AccountRecord[];
   intents: unknown[];
+  /** Whether each export asked for kept sessions alone. */
+  sessionsOnly: boolean[];
 }
 const script = (over: Partial<Script> = {}): Script => ({
-  log: [], copy: [kept(ALICE, new Uint8Array([1])), kept(BOB, new Uint8Array([2]))], signsIn: [ALICE, BOB], refuses: [], giveBackFails: false, imported: [], intents: [], ...over,
+  log: [], copy: [kept(ALICE, new Uint8Array([1])), kept(BOB, new Uint8Array([2]))], signsIn: [ALICE, BOB], refuses: [], giveBackFails: false, imported: [], intents: [], sessionsOnly: [], ...over,
 });
 
 function port(name: 'standby' | 'installed', s: Script): HandoverPort {
   return {
     request: async (r: InternalServiceRequest): Promise<InternalServiceResponse> => {
       s.log.push(`${name} ${Object.keys(r)[0]}`);
+      if ('ExportAccountRecords' in r) s.sessionsOnly.push(r.ExportAccountRecords.only_kept_sessions);
       if ('ExportAccountRecords' in r) return { AccountRecordsExported: { cid: 0n, records: { lease: LEASE, records: name === 'standby' ? s.copy : [] }, request_id: null } };
       if ('ImportAccountRecords' in r) {
         if (name === 'installed') {
@@ -153,6 +156,8 @@ describe('giving the kept sessions back', () => {
     const s: Script = script({ copy: [...others, kept(ALICE, new Uint8Array([1]))] });
     await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 5_000);
     expect(s.imported.map((r: AccountRecord) => r.key)).toEqual([{ KeptSession: { cid: ALICE } }]);
+    // Asked of the standby alone, which then compares no other record it holds.
+    expect(s.sessionsOnly).toEqual([true]);
   });
 
   it('takes a lease above the one the standby follows, and waits only for what the agent took', async () => {

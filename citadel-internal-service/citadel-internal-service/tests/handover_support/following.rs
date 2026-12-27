@@ -35,6 +35,7 @@ pub fn export(renew_lease_for_ms: Option<u64>) -> InternalServiceRequest {
         renew_lease_for_ms,
         with_page_values: true,
         with_file_keys: true,
+        only_kept_sessions: false,
     }
 }
 

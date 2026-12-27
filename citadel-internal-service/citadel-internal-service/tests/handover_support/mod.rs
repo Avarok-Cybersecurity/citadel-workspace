@@ -189,6 +189,7 @@ pub async fn records_of(browsers: &Path) -> Result<AccountRecords, Box<dyn Error
         renew_lease_for_ms: None,
         with_page_values: true,
         with_file_keys: true,
+        only_kept_sessions: false,
     };
     match standby.answer(export).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => Ok(done.records),

@@ -19,6 +19,7 @@ export type { InPageAgent, InPageAgentSettings } from './transport/in-page-agent
 export type { AgentLivenessPolicy } from './transport/agent-liveness.js';
 export {
     exportAccountRecords,
+    exportKeptSessions,
     importAccountRecords,
     writerLease,
     leaseLapsesInMs,

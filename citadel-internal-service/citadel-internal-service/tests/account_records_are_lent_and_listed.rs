@@ -30,6 +30,7 @@ async fn asks(
         renew_lease_for_ms,
         with_page_values: true,
         with_file_keys,
+        only_kept_sessions: false,
     };
     common::send(&mut page.0, request).await?;
     expect(&mut page.1, |r| match r {
