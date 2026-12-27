@@ -146,8 +146,6 @@ mod tests {
         assert_eq!(never, VolunteerSettings::UNCHOSEN);
     }
 
-    /// Controls: start on a restart alone, and a changed key has its tunnel back; start on the
-    /// known key alone, and it is back without one.
     #[test]
     fn after_another_key_it_takes_a_restart_and_the_known_key() {
         let asks = |doubt, changed, first| {
@@ -166,7 +164,6 @@ mod tests {
         assert!(!after_key_change(None, Err(()), true).starts);
     }
 
-    /// Control: read any end as a turn-off, and a machine whose block ran out never has VPN again.
     #[test]
     fn a_start_whose_file_asks_for_vpn_names_the_turn_off_and_the_way_back() {
         use citadel_vpn_helper_client::wire::Why;

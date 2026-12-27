@@ -74,7 +74,6 @@ async fn a_running_tunnel_is_what_the_view_says() {
     );
 }
 
-/// Control: leave the check out, and a second account's tunnel takes the helper from the first.
 #[tokio::test]
 async fn it_is_not_turned_on_while_another_account_here_has_it() {
     let store = MemoryKv::default();

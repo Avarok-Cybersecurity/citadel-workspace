@@ -77,7 +77,6 @@ fn kind(ending: &Ending) -> u8 {
     }
 }
 
-/// Control: put any one ending back with `put_back` and its row fails.
 #[test]
 fn no_ending_lifts_the_block() {
     let mut kinds: Vec<u8> = endings().iter().map(|(ending, _)| kind(ending)).collect();
@@ -113,8 +112,6 @@ fn without_the_kill_switch_every_ending_puts_everything_back() {
     }
 }
 
-/// Control: count an ending of a tunnel that never was up as one that was, and a computer whose
-/// first start failed has no internet.
 #[test]
 fn a_first_start_that_fails_blocks_nothing() {
     for (ending, _) in endings() {

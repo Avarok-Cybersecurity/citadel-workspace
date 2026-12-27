@@ -1,9 +1,6 @@
 //! The kill switch's block with nobody signed in, as after the computer restarted (docs/plans/vpn/24): a page that knows no account sees the block and ends it, and a block that ends by its
 //! own clock is told to the person. The agent is the installed one with an empty store; its
 //! helper is the shipped service over a recorded machine, left blocking by an agent that went.
-//!
-//! Controls: answer `EndVpnBlock` without asking the helper (kernel/vpn/block.rs) → the rules are
-//! still in force after it; drop `watch_what_is_left` from the agent's start → no notice comes.
 #![cfg(all(feature = "vpn", unix))]
 
 mod vpn_members;

@@ -54,7 +54,6 @@ fn held_at_1000(world: &World) -> E {
     e
 }
 
-/// Control: say none once the time is up, and a caller hears "not blocked" over rules in force.
 #[test]
 fn a_hold_whose_time_is_up_is_said_until_it_is_put_back() {
     let world = World::new();

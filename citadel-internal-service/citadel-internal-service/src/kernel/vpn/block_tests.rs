@@ -46,8 +46,6 @@ fn the_helpers_clock_is_the_blocks_end() {
     assert_eq!(of_helper(&free, 1_000), Ok(OPEN));
 }
 
-/// Control: read any of these as "nothing is blocked", and a page says so of a computer whose
-/// internet is blocked.
 #[test]
 fn a_helper_that_does_not_say_leaves_the_block_unknown() {
     let outdated = HelperStatus::NeedsUpdate {

@@ -86,7 +86,6 @@ mod tests {
         route_of(on(path, false), false, facts).map(|route| route.carrier)
     }
 
-    /// Control: answer `Direct` for any path that is not a relay's, and each of these fails.
     #[test]
     fn each_path_is_named_as_what_it_is_and_never_as_direct_by_default() {
         let nothing = RouteFacts::default;

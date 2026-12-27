@@ -9,7 +9,6 @@ fn turning_off(because: Option<VpnTurnOffWait>) -> VpnState {
     VpnState::TurningOff { because }
 }
 
-/// Control: say `Off` as the person asks, and the page says so while the helper still blocks.
 #[test]
 fn it_is_off_once_the_helper_put_everything_back() {
     let mut t = connected(true);
@@ -22,7 +21,6 @@ fn it_is_off_once_the_helper_put_everything_back() {
     assert_eq!(t.state(), VpnState::Off);
 }
 
-/// Control: ask once, and a helper that was down for a moment leaves the computer blocked.
 #[test]
 fn a_turn_off_the_helper_did_not_answer_is_asked_again_until_it_does() {
     let mut t = connected(true);
@@ -56,9 +54,7 @@ fn turning_on_while_turning_off_starts_over_what_is_there() {
 }
 
 /// The page says that nothing is blocked once the switch is off, so the helper has to let go: no
-/// tunnel is made before the session is back. Controls: hold only what blocks in `anew`, and the
-/// computer stays blocked up to the helper's limit; say `Some(false)` before the helper has let
-/// go, and the page is wrong for as long as it does not answer.
+/// tunnel is made before the session is back.
 #[test]
 fn the_kill_switch_turned_off_while_the_workspace_is_away_lets_go_at_once() {
     let mut t = connected(true);
@@ -84,7 +80,6 @@ fn the_kill_switch_turned_off_while_the_workspace_is_away_lets_go_at_once() {
 }
 
 /// A plan is on its way to the helper when the person turns the VPN off.
-/// Control: count a plan as in force only once it is confirmed, and its rules outlive the VPN.
 #[test]
 fn turning_off_while_a_plan_is_applied_undoes_it() {
     let mut t = tunnel(true);
@@ -103,8 +98,7 @@ fn pause(now_ms: u64) -> Event {
     }
 }
 
-/// 24 §24.1. Control: open without the block, and a tunnel that does not come back after the
-/// pause leaves the computer open.
+/// 24 §24.1.
 #[test]
 fn a_pause_is_capped_and_after_it_the_block_is_back_before_the_tunnel() {
     let mut t = connected(true);

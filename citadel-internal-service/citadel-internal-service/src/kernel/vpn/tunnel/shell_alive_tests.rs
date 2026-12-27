@@ -16,7 +16,6 @@ fn words(r: &Rig) -> usize {
     r.machine.lock().heard.len()
 }
 
-/// Control: say it only with a tunnel up, and a block is taken for one whose agent hangs.
 #[tokio::test(start_paused = true)]
 async fn it_is_said_with_a_tunnel_up_and_with_a_block_and_not_once_it_is_off() {
     let mut r = rig(true);
@@ -37,7 +36,6 @@ async fn it_is_said_with_a_tunnel_up_and_with_a_block_and_not_once_it_is_off() {
     assert_eq!(words(&r), off, "nothing of it is in force");
 }
 
-/// Control: always say that the workspace is there, and its absence never ends the block.
 #[tokio::test(start_paused = true)]
 async fn the_word_says_how_long_the_workspace_has_been_away() {
     let mut r = rig(true);
@@ -57,7 +55,6 @@ async fn the_word_says_how_long_the_workspace_has_been_away() {
 }
 
 /// The loop stands still in the test's hands, everything else of the agent running.
-/// Control: say it from a task of its own, and the words go on.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_that_hangs_goes_silent_and_speaks_again_once_it_runs() {
     let mut r = rig(true);
@@ -97,7 +94,6 @@ async fn a_loop_that_hangs_goes_silent_and_speaks_again_once_it_runs() {
 }
 
 /// Turned off by the person outside this agent, or ended by the helper's clock.
-/// Control: take either for a lost connection, and the block is back.
 #[tokio::test(start_paused = true)]
 async fn what_the_helper_ended_is_never_blocked_again() {
     let ended = VpnState::Stopped(VpnStopReason::AgentSilent);
@@ -128,7 +124,6 @@ async fn what_the_helper_ended_is_never_blocked_again() {
 }
 
 /// An agent that was stopped and runs again finds everything that waited for it at once.
-/// Control: take what woke the loop first, and the helper is asked to block again.
 #[tokio::test(start_paused = true)]
 async fn an_agent_that_wakes_hears_what_the_helper_did_before_it_does_anything() {
     let mut r = rig(true);
@@ -151,7 +146,6 @@ async fn an_agent_that_wakes_hears_what_the_helper_did_before_it_does_anything()
 /// The person turned the VPN off while the agent hung in its tries. It wakes with everything that
 /// came meanwhile at once: a try that is due, a session that left and is back, and an exit that
 /// would grant. For a person's tunnel and a start-up file's alike.
-/// Control: act on what woke the loop and drop the turn-off, and the tunnel is asked for again.
 #[tokio::test(start_paused = true)]
 async fn an_agent_that_wakes_after_a_turn_off_by_hand_asks_for_nothing_until_a_person_does() {
     for by in [TurnedOnBy::Person, TurnedOnBy::StartUpFile] {
@@ -185,8 +179,6 @@ async fn an_agent_that_wakes_after_a_turn_off_by_hand_asks_for_nothing_until_a_p
     }
 }
 
-/// Control: say that it is known before it is saved, and an agent that ends in between has the VPN
-/// on again at its next start.
 #[tokio::test(start_paused = true)]
 async fn a_turn_off_from_outside_is_known_here_only_once_it_is_saved() {
     for (fails, heard) in [(false, 1), (true, 0)] {

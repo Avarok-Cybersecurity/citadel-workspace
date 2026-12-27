@@ -19,8 +19,6 @@ fn the_kill_switch_holds_the_rules_and_off_restores_them() {
     );
 }
 
-/// Controls: compare the settings only, and "Try again" on a stopped tunnel does nothing; count
-/// the server only, and another account's tunnel takes the helper from under a block.
 #[test]
 fn a_tunnel_that_ended_by_itself_does_not_count_as_running_and_its_block_holds_the_helper() {
     use citadel_internal_service_types::vpn::{VpnState, VpnStopReason};
@@ -68,8 +66,6 @@ fn chosen_networks_become_the_plans() {
     );
 }
 
-/// Control: drop the network that is not one (`.ok()`) and the tunnel starts sending through
-/// fewer networks than were chosen, or through none.
 #[test]
 fn a_chosen_network_that_is_not_one_refuses_the_tunnel_rather_than_shrinking_it() {
     let chosen = |networks: Vec<VpnNetwork>| VpnSettings {

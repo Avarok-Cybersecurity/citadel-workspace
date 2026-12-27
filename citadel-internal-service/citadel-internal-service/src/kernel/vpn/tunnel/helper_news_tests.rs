@@ -31,7 +31,6 @@ fn end(tunnel: u64) -> Ended {
     }
 }
 
-/// Control: hear an end whatever its number, and the block of the plan in force is given up.
 #[test]
 fn an_end_of_an_older_plan_leaves_the_one_in_force_alone() {
     let let_go = Arc::new(AtomicUsize::new(0));
@@ -58,8 +57,7 @@ fn an_end_of_an_older_plan_leaves_the_one_in_force_alone() {
 }
 
 /// A pause has nothing in force, so the turn-off meanwhile is first heard in the greeting of the
-/// connection the resume opens. Control: listen only while something is applied, and the tunnel
-/// the person turned off is made again.
+/// connection the resume opens.
 #[test]
 fn a_turn_off_during_a_pause_is_heard_before_anything_is_made() {
     let path = std::env::temp_dir().join(format!("cis-paused-{}.sock", std::process::id()));
@@ -95,9 +93,6 @@ fn a_turn_off_during_a_pause_is_heard_before_anything_is_made() {
     assert!(there.join().unwrap(), "nothing was asked of the helper");
 }
 
-/// Controls: ask for a plan of this tunnel's own, and one that only took over the block of an
-/// earlier agent does not hear that the person turned it off; ask a start-up file's tunnel for
-/// anything, and it is made again against the person's word.
 #[test]
 fn a_turn_off_in_a_greeting_counts_for_a_block_taken_over_and_always_for_a_start_up_file() {
     let concerns = |by, applied, why| {
@@ -121,9 +116,7 @@ fn a_turn_off_in_a_greeting_counts_for_a_block_taken_over_and_always_for_a_start
     assert!(!concerns(StartUpFile, false, Why::AgentSilent));
 }
 
-/// The tunnel is still looking for its exit and has asked nothing of the helper. Controls: hear
-/// only what a plan of its own was in force for, and the VPN comes on after the person turned it
-/// off; hear one from before they turned it on too, and it never comes on.
+/// The tunnel is still looking for its exit and has asked nothing of the helper.
 #[test]
 fn a_turn_off_counts_from_the_moment_the_vpn_was_turned_on_whatever_was_applied() {
     let own = Box::new(LetGo(Arc::default()));
@@ -146,9 +139,7 @@ fn a_turn_off_counts_from_the_moment_the_vpn_was_turned_on_whatever_was_applied(
 }
 
 /// Off, on again, and the helper tells the old turn-off once more, as it does until it hears that
-/// it is saved. Controls: keep the time of the first turn-on, or hear whatever its last plan was
-/// ended by, and the VPN goes off by itself;
-/// count whole seconds of the time between, and a turn-off right after a turn-on is lost.
+/// it is saved.
 #[test]
 fn a_turn_off_from_before_the_vpn_was_turned_on_again_is_over() {
     let own = Box::new(LetGo(Arc::default()));

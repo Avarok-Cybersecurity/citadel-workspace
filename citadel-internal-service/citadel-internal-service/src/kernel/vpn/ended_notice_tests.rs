@@ -21,7 +21,6 @@ fn the_limit_is_said_with_the_workspace_and_the_ten_minutes() {
     assert_eq!(notice.target.open, "settings:vpn");
 }
 
-/// Control: say every end alike, and a changed key reads as an outage.
 #[test]
 fn a_changed_key_and_a_missing_one_are_told_from_an_outage_and_each_says_that_traffic_leaves() {
     let body = |why| about(Some("acme.example")).notice(why).body;

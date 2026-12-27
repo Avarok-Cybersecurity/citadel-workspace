@@ -86,8 +86,6 @@ impl Helper for SlowHelper {
     }
 }
 
-/// Controls: make the helper's calls without waiting for the one before, and a stop undoes the
-/// tunnel after it; lend the datagrams unemptied, and a tunnel reads the last one's.
 #[tokio::test(flavor = "multi_thread")]
 async fn turned_off_and_on_many_times_each_tunnel_is_whole_and_leaves_nothing() {
     let ((source, sink), exit) = pair();

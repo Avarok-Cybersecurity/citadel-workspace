@@ -9,7 +9,6 @@ fn lost(attempt: u32, ms: u32) -> VpnState {
     reconnecting(attempt, ms, Some(VpnRetryReason::HelperLost))
 }
 
-/// Control: ignore `HelperGone`, and the page says Connected over a computer nothing protects.
 #[test]
 fn a_tunnel_whose_helper_went_is_not_connected_and_comes_back_over_the_block() {
     let mut t = connected(true);
@@ -22,7 +21,6 @@ fn a_tunnel_whose_helper_went_is_not_connected_and_comes_back_over_the_block() {
     comes_up(&mut t);
 }
 
-/// Control: hold with the switch off, and the block the helper keeps from its journal stays.
 #[test]
 fn without_the_kill_switch_the_helpers_own_block_is_put_back_first() {
     let mut t = connected(false);
@@ -80,7 +78,6 @@ fn applying(t: &mut Tunnel, failed: ApplyFailed) -> Vec<Command> {
 }
 
 /// What a plan that fails leaves: nothing of a first start, the block of one that was up.
-/// Control: put everything back on any failure, and the second half lifts the block.
 #[test]
 fn a_plan_that_fails_leaves_what_was_there_before_it() {
     let refused = VpnState::Stopped(VpnStopReason::HelperRefused);

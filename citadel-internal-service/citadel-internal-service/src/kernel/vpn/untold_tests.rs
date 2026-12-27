@@ -31,7 +31,6 @@ fn heard(app: &mut UnboundedReceiver<InternalServiceResponse>) -> usize {
     std::iter::from_fn(|| app.try_recv().ok()).count()
 }
 
-/// Control: send it to nobody and count it as told, and the app that comes later never shows it.
 #[test]
 fn an_end_with_no_listener_is_told_to_the_first_that_comes_and_once() {
     let (hub, clients) = hub();
@@ -58,7 +57,6 @@ fn a_listener_that_is_there_is_told_at_once() {
     assert_eq!(heard(&mut app), 1);
 }
 
-/// Control: drop it, and the person never learns of the time without protection.
 #[test]
 fn one_told_after_the_tunnel_is_back_says_so_and_once() {
     let (hub, clients) = hub();
@@ -78,7 +76,6 @@ fn one_told_after_the_tunnel_is_back_says_so_and_once() {
 }
 
 /// The agent ends and starts again before a listener comes, and a new tunnel is up by then.
-/// Control: keep it in memory alone, and nobody learns of it.
 #[tokio::test]
 async fn what_waits_outlasts_a_restart() {
     let agent = MemoryKv::default();

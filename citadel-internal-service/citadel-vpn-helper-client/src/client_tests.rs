@@ -80,7 +80,6 @@ fn is_seen_to_go(client: &HelperClient) -> bool {
     !client.is_open()
 }
 
-/// Control: peek at the socket for the end and the unread notice hides that the helper went.
 #[test]
 fn a_helper_that_went_after_a_notice_is_seen_to_have_gone() {
     let (sock, helper) = UnixStream::pair().unwrap();
@@ -100,8 +99,7 @@ fn a_helper_that_went_after_a_notice_is_seen_to_have_gone() {
     assert!(matches!(kept, Notice::DefaultRouteChanged), "{kept:?}");
 }
 
-/// The person's word and the end of the connection arrive together. Control: ask only whether the
-/// connection is open, and the word is never heard.
+/// The person's word and the end of the connection arrive together.
 #[test]
 fn a_notice_is_taken_without_waiting_and_also_after_the_helper_closed() {
     let (sock, helper) = UnixStream::pair().unwrap();

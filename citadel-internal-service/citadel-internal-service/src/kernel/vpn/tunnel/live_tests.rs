@@ -42,7 +42,6 @@ impl Looked {
     }
 }
 
-/// Control: report on a change only, and the page takes a quiet tunnel's report for out of date.
 #[tokio::test]
 async fn a_path_that_stays_is_reported_every_five_seconds_and_within_the_time_it_says() {
     let mut looked = Looked::start();
@@ -54,8 +53,6 @@ async fn a_path_that_stays_is_reported_every_five_seconds_and_within_the_time_it
     assert_eq!(looked.live().since_utc_ms, Some(0));
 }
 
-/// Controls: keep the first carrier, and the second look fails; count every move as another
-/// carrier, and the relay's time starts anew.
 #[tokio::test]
 async fn a_move_is_reported_at_once_and_another_relay_is_the_same_carrier() {
     let mut looked = Looked::start();

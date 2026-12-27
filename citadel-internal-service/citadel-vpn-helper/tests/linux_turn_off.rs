@@ -89,7 +89,7 @@ fn a_person_turns_it_off_when_the_agent_was_killed_or_does_not_answer() {
             signal(&agent, how);
             std::thread::sleep(Duration::from_millis(500));
             assert!(blocked(), "{role}, {how}");
-            // The controls: another person who may use the VPN, and another program.
+            // Refused: another person who may use the VPN, and another program.
             assert_eq!(said(&words(OTHER_USER, AGENT, "off")), ["refused"]);
             assert_eq!(said(&words(USER, PLAIN, "off")), ["refused"]);
             assert!(blocked(), "{role}, {how}: refused");

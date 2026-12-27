@@ -11,7 +11,6 @@ fn ready(why: Why) -> HelperStatus {
     }
 }
 
-/// Control: give the person's own turn-off a reason too, and they are told that their VPN failed.
 #[test]
 fn only_the_persons_own_turn_off_needs_no_notice() {
     for (why, said) in [

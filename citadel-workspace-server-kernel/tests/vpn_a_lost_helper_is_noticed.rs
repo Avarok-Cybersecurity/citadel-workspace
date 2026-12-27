@@ -3,9 +3,6 @@
 //! itself. Turned off while no helper answers, the VPN is not said to be off until one put
 //! everything back. The helper is the shipped service in a process of its own, over a recorded
 //! machine, killed with SIGKILL; its journal is on disk, so the next one finds what was in force.
-//!
-//! Control: have `has_gone` say false (kernel/vpn/tunnel/helper_socket.rs) and the page goes on
-//! saying Connected.
 #![cfg(all(feature = "vpn", unix))]
 
 mod vpn_members;

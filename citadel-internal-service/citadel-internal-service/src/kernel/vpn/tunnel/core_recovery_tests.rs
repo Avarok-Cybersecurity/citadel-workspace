@@ -15,7 +15,6 @@ fn over() -> VpnState {
     VpnState::Stopped(VpnStopReason::WorkspaceAway)
 }
 
-/// Control: treat it as a person's, and a server in a cupboard stays without its VPN.
 #[test]
 fn it_goes_off_at_the_limit_and_comes_back_with_its_session() {
     let mut t = unwatched(true);
@@ -63,7 +62,6 @@ fn turned_off_after_the_limit_it_stays_off() {
 }
 
 /// Its first sign-in after a start may come before its exit's.
-/// Control: say blocked by the number of tries alone, and it is said of a computer that is open.
 #[test]
 fn its_first_start_is_tried_without_end() {
     let mut t = Tunnel::new(asked(true), TurnedOnBy::StartUpFile).after_an_outage();
@@ -78,7 +76,6 @@ fn its_first_start_is_tried_without_end() {
 }
 
 /// The agent restarted while the helper blocks for the tunnel its last run had.
-/// Control: count nothing as in force, and the first failed try gives the block up.
 #[test]
 fn a_tunnel_made_again_after_a_restart_keeps_the_block_it_found() {
     let mut t = tunnel(true).resumed(true);
@@ -100,7 +97,6 @@ fn a_tunnel_made_again_after_a_restart_keeps_the_block_it_found() {
 /// The tunnel is made while the workspace is not there: its session ended meanwhile, or the server
 /// is not confirmed. A word that it is there ends the block's clock, and an agent that starts again
 /// and again would keep the computer blocked without end.
-/// Control: ask for the tunnel first, and its first word is that the workspace is there.
 #[test]
 fn a_tunnel_made_while_the_workspace_is_away_never_says_that_it_is_there() {
     use crate::kernel::reconnect::LinkState::*;

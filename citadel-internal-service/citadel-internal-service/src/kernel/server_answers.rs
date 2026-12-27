@@ -44,8 +44,6 @@ fn answered(code: ErrorCode, message: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Control: count every failure as no answer, and a wrong password reads as an unreachable
-    /// workspace.
     #[test]
     fn a_refusal_is_an_answer_and_a_timeout_is_none() {
         let refused = citadel_io::error!(ErrorCode::PqSignInFailed);

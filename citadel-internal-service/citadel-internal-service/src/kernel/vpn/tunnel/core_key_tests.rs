@@ -41,8 +41,6 @@ fn said(doubt: KeyDoubt) -> (VpnState, VpnStopReason) {
 
 const EACH: [KeyDoubt; 3] = [KeyDoubt::NotNamed, KeyDoubt::Unreadable, KeyDoubt::Another];
 
-/// Controls: start the clock at each answer, and the block never ends; say every end alike, and
-/// a changed key reads as an outage.
 #[test]
 fn the_block_ends_once_after_ten_minutes_however_often_it_answers_and_the_notice_says_why() {
     for doubt in EACH {
@@ -65,7 +63,6 @@ fn the_block_ends_once_after_ten_minutes_however_often_it_answers_and_the_notice
     }
 }
 
-/// Control: leave the phase alone, and the tunnel goes on through a session not confirmed.
 #[test]
 fn a_running_tunnel_ends_at_once_and_opens_only_for_a_server_that_is_confirmed() {
     let mut t = connected(true);
@@ -111,7 +108,6 @@ fn turning_it_off_works_at_any_time() {
     }
 }
 
-/// Control: leave the clock of the absence before it running, and the block ends by itself.
 #[test]
 fn under_the_other_rule_only_the_person_ends_the_block() {
     for doubt in EACH {

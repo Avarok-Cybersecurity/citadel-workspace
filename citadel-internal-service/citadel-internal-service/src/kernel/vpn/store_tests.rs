@@ -95,7 +95,6 @@ async fn an_unreadable_stored_value_is_an_error_not_a_default() {
     assert!(matches!(load(&store).await, Err(StoreError::Io(_))));
 }
 
-/// Control: save it as a new choice, and the server and the networks chosen are gone with it.
 #[tokio::test]
 async fn turned_off_from_outside_every_other_choice_is_kept() {
     let store = MemoryKv::default();
@@ -128,8 +127,6 @@ async fn the_note_for_all_accounts_stands_until_a_person_turns_vpn_on() {
 }
 
 /// The helper was not told that it is known, and says it again to the next start.
-/// Controls: compare nothing, and it is announced twice; compare the number alone, and a turn-off
-/// after a block that ran out is lost.
 #[tokio::test]
 async fn an_end_is_known_after_a_restart_and_only_that_one() {
     let (agent, account) = (MemoryKv::default(), MemoryKv::default());
@@ -165,8 +162,7 @@ async fn after_another_key_the_account_waits_for_the_person_also_after_a_restart
 }
 
 /// The agent ends between hearing of the turn-off and an account's sign-in: only the stores are
-/// left. Control: read the note without saving the choice, and the account is on again once
-/// another account turns VPN on.
+/// left.
 #[tokio::test]
 async fn an_account_that_signs_in_after_a_restart_is_off_until_a_person_turns_it_on() {
     let (agent, account) = (MemoryKv::default(), MemoryKv::default());
@@ -188,7 +184,6 @@ async fn an_account_that_signs_in_after_a_restart_is_off_until_a_person_turns_it
     assert!(!load(&account).await.unwrap().enabled);
 }
 
-/// Control: name one without the prefix, and a window may clear it, or read who was away.
 #[test]
 fn no_window_may_read_or_write_what_is_noted_here() {
     for key in [VPN_KEY, OFF_FOR_ALL, LAST_END, UNTOLD, KEY_CHANGED] {

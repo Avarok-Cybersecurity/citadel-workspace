@@ -115,7 +115,6 @@ async fn a_server_whose_entry_does_not_hold_is_not_used() {
 }
 
 /// The helper crashed, or was replaced, under a tunnel that carries.
-/// Control: never look at its connection, and the page goes on saying Connected.
 #[tokio::test(start_paused = true)]
 async fn a_helper_that_goes_away_is_noticed_and_the_tunnel_comes_back_over_its_block() {
     for block in [true, false] {
@@ -142,7 +141,6 @@ async fn a_helper_that_goes_away_is_noticed_and_the_tunnel_comes_back_over_its_b
     }
 }
 
-/// Control: report `Off` without the helper's word, and the computer stays blocked under it.
 #[tokio::test(start_paused = true)]
 async fn turning_off_while_the_helper_is_down_says_so_and_is_delivered_once_it_is_back() {
     let mut r = rig(true);
@@ -160,9 +158,6 @@ async fn turning_off_while_the_helper_is_down_says_so_and_is_delivered_once_it_i
     assert!(!r.machine.lock().in_force);
 }
 
-/// Control: tell it only as the tunnel is made, and a turn-off from before the last turn-on ends
-/// what the person turned on since; tell it at every change, and a turn-off the agent has not
-/// heard yet is over by a change of settings.
 #[tokio::test]
 async fn the_helpers_side_knows_when_the_vpn_was_last_turned_on() {
     let mut r = rig(true);

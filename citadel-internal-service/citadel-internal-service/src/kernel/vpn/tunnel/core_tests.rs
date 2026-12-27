@@ -131,8 +131,6 @@ fn an_overlap_changes_nothing_until_the_person_continues() {
     assert_eq!(t.state(), VpnState::Connecting);
 }
 
-/// Controls: end the retries with the listed waits, and the exit's return after them is never
-/// noticed; say `Blocked` at the first loss, and a short gap reads as an outage.
 #[test]
 fn a_tunnel_that_was_up_is_tried_again_without_end_and_blocked_after_its_usual_tries() {
     let mut t = connected(true);
@@ -156,7 +154,6 @@ fn a_tunnel_that_was_up_is_tried_again_without_end_and_blocked_after_its_usual_t
     assert_eq!(t.on(LOST), hold_and_wait, "its count starts over");
 }
 
-/// Control: hold with the kill switch off, and a person who chose no block gets one.
 #[test]
 fn without_the_kill_switch_traffic_flows_while_the_tunnel_is_tried_again() {
     let mut t = connected(false);
@@ -170,7 +167,7 @@ fn without_the_kill_switch_traffic_flows_while_the_tunnel_is_tried_again() {
     comes_up(&mut t);
 }
 
-/// 24 §24.3. Control: stop before the new tunnel opens, and traffic leaves outside in between.
+/// 24 §24.3.
 #[test]
 fn another_server_or_setting_is_opened_over_the_block() {
     let mut t = connected(true);

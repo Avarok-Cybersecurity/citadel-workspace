@@ -46,8 +46,6 @@ fn the_block_holds_while_away_and_the_return_ends_its_clock_and_opens_again() {
     assert_eq!((t.block_ends_ms(), t.blocking()), (None, Some(true)));
 }
 
-/// Controls: tell nobody, and traffic goes out unprotected with no sign of it; block again, and
-/// the end the helper gave it is undone.
 #[test]
 fn once_the_helper_ended_the_block_the_person_is_told_and_nothing_blocks_again() {
     let mut t = connected(true);
@@ -99,7 +97,6 @@ fn an_end_while_the_workspace_is_there_is_not_called_an_outage() {
     assert_eq!(t.state(), VpnState::Stopped(silent));
 }
 
-/// Control: keep the absence across the return, and the block ends with the workspace up.
 #[test]
 fn a_real_return_ends_the_absence_and_the_next_one_gets_its_own() {
     let mut t = connected(true);
@@ -116,7 +113,6 @@ fn a_real_return_ends_the_absence_and_the_next_one_gets_its_own() {
 }
 
 /// Said again and again, as each failed sign-in does.
-/// Control: take each word for a new absence, and the block never ends.
 #[test]
 fn one_absence_is_counted_from_its_beginning_however_often_it_is_said() {
     let mut t = connected(true);
@@ -129,8 +125,6 @@ fn one_absence_is_counted_from_its_beginning_however_often_it_is_said() {
 
 /// The link dies before the session is known to be gone, which the healing of it bounds; a
 /// tunnel that was down for longer was blocked for another reason.
-/// Controls: count from `SessionAway`, and the limit is late; count from an old loss, and the
-/// block ends the moment the session does.
 #[test]
 fn the_absence_counts_from_when_the_link_died() {
     let heals = crate::kernel::vpn::link_heals_for_ms();
@@ -144,7 +138,6 @@ fn the_absence_counts_from_when_the_link_died() {
 }
 
 /// Refused by its exit, so only blocking, when the workspace goes too: 24 §24.1 has one limit.
-/// Control: leave the helper with the block it was asked for first, and it has no clock.
 #[test]
 fn a_stopped_tunnels_block_ends_with_an_absence_and_not_before() {
     let mut t = connected(true);
@@ -213,7 +206,6 @@ fn an_end_named_twice_is_shown_once() {
 }
 
 /// Nothing blocks, and nothing carries either: the rules the tunnel ran on are gone.
-/// Control: take it for no concern of a tunnel that blocks nothing, and the page says Connected.
 #[test]
 fn without_the_kill_switch_a_tunnel_the_helper_put_back_is_made_again() {
     let mut t = connected(false);

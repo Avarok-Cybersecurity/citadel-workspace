@@ -39,8 +39,6 @@ impl Rig {
     }
 }
 
-/// Controls: read the path once, as the tunnel opens, and the page goes on saying `Direct`; wait
-/// for the look each second, and the move is told late.
 #[tokio::test(start_paused = true)]
 async fn direct_then_a_relay_then_direct_again_is_told_each_time_at_once() {
     let mut r = rig(true);
@@ -55,7 +53,6 @@ async fn direct_then_a_relay_then_direct_again_is_told_each_time_at_once() {
     assert_eq!(r.calls_so_far(), [], "the helper has nothing to do with it");
 }
 
-/// Control: leave the path out of the state, and a tunnel that carries nothing says `Connected`.
 #[tokio::test(start_paused = true)]
 async fn a_tunnel_waiting_for_a_path_is_not_connected_and_goes_on_by_itself_once_there_is_one() {
     let mut r = rig(true);
@@ -70,7 +67,6 @@ async fn a_tunnel_waiting_for_a_path_is_not_connected_and_goes_on_by_itself_once
     assert_eq!(unframe(next(&mut exit.came).await), out, "the same tunnel");
 }
 
-/// Control: count at neither end, and the rates stay at nothing.
 #[tokio::test(start_paused = true)]
 async fn what_crosses_the_tunnel_is_measured_and_told_every_five_seconds() {
     let mut r = rig(true);

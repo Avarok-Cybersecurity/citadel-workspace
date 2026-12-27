@@ -180,7 +180,6 @@ async fn start_again<T: IOInterface + Sync, R: Ratchet>(
 mod tests {
     use super::*;
 
-    /// Control: ask only who answers now, and a restart brings the tunnel back after another key.
     #[test]
     fn after_another_key_the_known_one_does_not_bring_the_tunnel_back() {
         let another = Some(KeyDoubt::Another);

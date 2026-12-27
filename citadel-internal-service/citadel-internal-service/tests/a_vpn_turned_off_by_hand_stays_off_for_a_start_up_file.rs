@@ -4,8 +4,6 @@
 //! its tunnel.
 //!
 //! Each start is a process of its own, whose log is read: the tests of one process share a log.
-//!
-//! Control: leave the check of `turned_off` out of `unattended::run`, and the tunnel is made.
 
 use crate::common::unattended::{agent_of, cid_of, password, register, WAIT};
 use crate::common::{

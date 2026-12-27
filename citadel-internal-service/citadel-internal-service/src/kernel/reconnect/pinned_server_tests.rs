@@ -18,8 +18,6 @@ fn named(key: &ServerKey) -> Option<ServerId> {
     Some(ServerId::new(server_id(key.public_key())))
 }
 
-/// Controls: take a server that names no key for the pinned one, and the second fails; tell the
-/// two others apart by nothing, and an outage reads as a changed key.
 #[test]
 fn only_the_pinned_key_holds_and_no_key_is_not_another_key() {
     let (ours, theirs) = (
@@ -36,8 +34,6 @@ fn only_the_pinned_key_holds_and_no_key_is_not_another_key() {
     assert_eq!(of(None, named(&theirs)), Standing::Holds, "pinned nothing");
 }
 
-/// Control: wait for a key from every server, and an account of a server that never named one is
-/// reconnected for good.
 #[test]
 fn only_a_server_that_named_a_key_before_is_waited_for() {
     assert!(stopped_naming(&Standing::NamesNoKey, true));

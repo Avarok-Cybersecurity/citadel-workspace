@@ -2,10 +2,6 @@
 //! session up before the ten minutes are over: the block stays, its end time with it, and nobody
 //! is told that it ended (docs/plans/vpn/24 §24.3). A page with no account ends it then, and not
 //! while the account is signed in here.
-//!
-//! Control: drop the tunnel with its session (`vpn_tunnels` cleared in reconnect/report.rs) and
-//! it is not there after the give-up; and leave the signed-in check out of `block::end`
-//! (kernel/vpn/block.rs) and the first page's ask lifts it.
 #![cfg(feature = "vpn")]
 
 use crate::reconnect::Proxy;
@@ -92,7 +88,6 @@ async fn a_give_up_leaves_a_persons_block_and_its_end() -> Result<(), Box<dyn Er
 
 /// Where the agent admits a connection without knowing whose it is, another person of the computer
 /// may be behind it: the block stays, the page is told why, and it may still see that it is there.
-/// Control: leave the check out of `requests/vpn_block.rs`, and the block is ended or asked for.
 #[tokio::test]
 async fn a_connection_of_an_unknown_user_ends_no_block() -> Result<(), Box<dyn Error>> {
     common::setup_log();

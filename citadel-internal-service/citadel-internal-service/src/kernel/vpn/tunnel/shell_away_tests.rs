@@ -47,7 +47,6 @@ async fn the_block_holds_while_the_session_is_away_and_the_tunnel_returns_on_a_n
 }
 
 /// The server still holds the dropped session, so the agent keeps trying: the block ends anyway.
-/// Control: take no news of the helper, and the page goes on saying that it blocks.
 #[tokio::test(start_paused = true)]
 async fn the_block_ends_at_ten_minutes_and_the_person_is_told() {
     let mut r = rig(true);
@@ -72,7 +71,6 @@ async fn the_block_ends_at_ten_minutes_and_the_person_is_told() {
 
 /// The owner's rule: with the workspace up, no time ends the block. The exit returns after an
 /// hour, and the tunnel with it.
-/// Control: end the tries, or start the clock without an absence, and it fails.
 #[tokio::test(start_paused = true)]
 async fn an_exit_gone_for_an_hour_is_blocked_all_along_and_found_again() {
     let mut r = rig(true);
@@ -92,7 +90,6 @@ async fn an_exit_gone_for_an_hour_is_blocked_all_along_and_found_again() {
 
 /// The person's first switch-on with the kill switch on, and the server never answers: at no
 /// moment is it said to be blocked, the helper is asked for nothing, and it ends by saying why.
-/// Control: never give up, and it goes on trying without a word of why.
 #[tokio::test(start_paused = true)]
 async fn a_first_start_no_server_answers_is_never_blocked_and_says_why_it_stopped() {
     let mut r = rig(true);
@@ -121,7 +118,6 @@ async fn a_first_start_no_server_answers_is_never_blocked_and_says_why_it_stoppe
 }
 
 /// The agent ends: its connection closes and the helper's hold is what is left.
-/// Control: turn off as the asks end, and an update of the agent opens the computer.
 #[tokio::test]
 async fn an_agent_that_ends_leaves_the_block_to_the_helper() {
     let mut r = rig(true);
