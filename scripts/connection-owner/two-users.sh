@@ -100,13 +100,21 @@ with_driver() {
   if [ "$1" = second ]; then as_second "${cmd[@]}" > "$OUT/driver-$1-$2.log" 2>&1 &
   else "${cmd[@]}" > "$OUT/driver-$1-$2.log" 2>&1 & fi
   DRIVER_PID=$!; started+=("$DRIVER_PID")
-  for _ in $(seq 30); do nc -z 127.0.0.1 "$p" 2>/dev/null && return 0; sleep 1; done; return 1
+  for _ in $(seq 30); do nc -z 127.0.0.1 "$p" 2>/dev/null && return 0; sleep 1; done
+  say "note $2's driver has no port after 30 s. The drivers running:"
+  pgrep -fl 'chromedriver|geckodriver|safaridriver' | cut -c1-200 | sed 's/^/     /' | tee -a "$OUT/summary.txt"; return 1
+}
+# The next browser's driver starts once this one is gone, so no two of one browser's run side by side.
+end_driver() {
+  kill "$DRIVER_PID" 2>/dev/null
+  for _ in $(seq 20); do kill -0 "$DRIVER_PID" 2>/dev/null || return 0; sleep 1; done
+  say "note the driver $DRIVER_PID did not end in 20 s and was killed"; kill -9 "$DRIVER_PID" 2>/dev/null; wait "$DRIVER_PID" 2>/dev/null
 }
 # browse <first|second> <browser> [ways|page]: sets SEEN to the page's own account of each way in.
 browse() {
   SEEN=""; with_driver "$1" "$2" || { say "FAIL $2's driver did not start for the $1 user"; failed=1; return; }
   SEEN="$(node "$HERE/browse.mjs" "${3:-ways}" "$DRIVER" "$2" "$ORIGIN/" "$PORT" "$LINK" 2>"$OUT/browse-$1-$2-${3:-ways}.err")"
-  echo "$1 $SEEN" >> "$OUT/browsers.jsonl"; kill "$DRIVER_PID" 2>/dev/null
+  echo "$1 $SEEN" >> "$OUT/browsers.jsonl"; end_driver
   [ -n "$SEEN" ] || said_nothing "$1" "$2" "${3:-ways}"
 }
 # What the browser and its driver printed, for a browser that gave no result.
@@ -164,7 +172,7 @@ want "the agent's log on the second user's WebTransport" "$NOT_THEIRS" "$(owner_
 # For the record, never a check: what a browser agrees with the hosted page's own site.
 trace_of() {
   local seen=""; with_driver first "$1" && seen="$(node "$HERE/browse.mjs" trace "$DRIVER" "$1" https://work.avarok.net/cdn-cgi/trace 2>/dev/null)"
-  kill "$DRIVER_PID" 2>/dev/null
+  end_driver
   if [ -n "$seen" ]; then say "note $1 with work.avarok.net: kex=$(field "$seen" kex) tls=$(field "$seen" tls)"
   else say "note $1 with work.avarok.net: not reached"; fi
 }
