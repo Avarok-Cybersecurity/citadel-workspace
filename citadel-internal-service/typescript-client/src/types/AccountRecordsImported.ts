@@ -21,7 +21,6 @@ holds?: Array<bigint> | null,
  */
 kept_own?: Array<bigint> | null, 
 /**
- * Messages in a browser's own version of an account that the installed agent has another of
- * under that number. They go out only from this browser. Absent from an older agent.
+ * What only this browser can send. Absent from an older agent.
  */
 unsent_apart?: Array<UnsentApart> | null, };
