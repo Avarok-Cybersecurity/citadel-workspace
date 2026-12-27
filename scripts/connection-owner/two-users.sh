@@ -107,6 +107,12 @@ browse() {
   SEEN=""; with_driver "$1" "$2" || { say "FAIL $2's driver did not start for the $1 user"; failed=1; return; }
   SEEN="$(node "$HERE/browse.mjs" "${3:-ways}" "$DRIVER" "$2" "$ORIGIN/" "$PORT" "$LINK" 2>"$OUT/browse-$1-$2-${3:-ways}.err")"
   echo "$1 $SEEN" >> "$OUT/browsers.jsonl"; kill "$DRIVER_PID" 2>/dev/null
+  [ -n "$SEEN" ] || said_nothing "$1" "$2" "${3:-ways}"
+}
+# What the browser and its driver printed, for a browser that gave no result.
+said_nothing() {
+  say "note $2 gave the $1 user no result ($3). It and its driver said:"
+  grep -h . "$OUT/browse-$1-$2-$3.err" "$OUT/driver-$1-$2.log" | cut -c1-300 | tail -n 30 | sed 's/^/     /' | tee -a "$OUT/summary.txt"
 }
 
 # Safari's key exchange is the system's: on macOS 15 it offers none that is post-quantum.
