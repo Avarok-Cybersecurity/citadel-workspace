@@ -77,7 +77,7 @@ pub(super) async fn once<T: IOInterface + Sync, R: Ratchet>(
         this.server_certificate,
     );
     match citadel_io::time::timeout(policy.attempt_timeout, connect).await {
-        Ok(result) => result,
-        Err(_) => Err(NetworkError::timeout(policy.attempt_timeout.as_secs())),
+        Ok(result) => this.server_dialled(result),
+        Err(_) => this.server_dialled(Err(NetworkError::timeout(policy.attempt_timeout.as_secs()))),
     }
 }

@@ -4,11 +4,12 @@
 use std::num::NonZeroU64;
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{Refusal, Request, Response, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{Refusal, Request, Response, Workspace, HELPER_PROTOCOL};
 
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, World};
 use crate::service::Service;
+use crate::service_time::Gone;
 use crate::test_plan::{apply, plan_with};
 
 /// Any explicit period: nothing here leaves a restore unfinished.
@@ -31,7 +32,7 @@ fn held(world: &World) -> Service<FakeOs, FakeJournal> {
     let up = s.handle(a, true, 900);
     assert!(matches!(up.response, Response::Applied { .. }));
     drop(up);
-    s.agent_gone(1000);
+    s.agent_gone(Gone::Closed, 1000);
     s
 }
 
@@ -42,6 +43,7 @@ fn the_greeting_says_a_hold_is_in_force_and_for_how_long() {
     let none = Response::Welcome {
         protocol: HELPER_PROTOCOL,
         hold_left_secs: None,
+        ended: None,
     };
     assert_eq!(s.handle(hello(HELPER_PROTOCOL), false, 900).response, none);
     let mut s = held(&world);
@@ -51,6 +53,7 @@ fn the_greeting_says_a_hold_is_in_force_and_for_how_long() {
         Response::Welcome {
             protocol: HELPER_PROTOCOL,
             hold_left_secs: Some(200),
+            ended: None,
         }
     );
     assert!(answer.greeted);
@@ -103,12 +106,12 @@ fn turning_it_off_ends_a_block_that_was_asked_for() {
     drop(s.handle(restores, true, 900));
     s.handle(
         Request::Hold {
-            session_back: false,
+            workspace: Workspace::There,
         },
         true,
         1000,
     );
-    s.agent_gone(1001);
+    s.agent_gone(Gone::Closed, 1001);
     // The agent let go, so the person's "off" comes on a connection of its own.
     assert_eq!(
         s.handle(Request::Stop, false, 1010).response,
@@ -125,7 +128,7 @@ fn with_nothing_up_or_no_greeting_there_is_nothing_to_hold() {
     assert_eq!(
         s.handle(
             Request::Hold {
-                session_back: false
+                workspace: Workspace::There,
             },
             false,
             900
@@ -136,7 +139,7 @@ fn with_nothing_up_or_no_greeting_there_is_nothing_to_hold() {
     assert_eq!(
         s.handle(
             Request::Hold {
-                session_back: false
+                workspace: Workspace::There,
             },
             true,
             900

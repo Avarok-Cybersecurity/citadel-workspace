@@ -72,6 +72,17 @@ pub(crate) async fn refuse_server<T: IOInterface + Sync, R: Ratchet>(
     mismatch: &Mismatch,
 ) {
     warn!(target: "citadel", "[ConnectIdentity] {cid}: {} failed its identity challenge ({}); disconnecting", pin.domain, mismatch.why);
+    #[cfg(feature = "vpn")]
+    {
+        use crate::kernel::vpn::{drive, KeyDoubt};
+        // One that did not prove any key named none.
+        let doubt = match mismatch.offered_fp.is_empty() {
+            true => KeyDoubt::NotNamed,
+            false => KeyDoubt::Another,
+        };
+        drive::agent_ends_session(this, cid, true);
+        drive::doubt_server(this, cid, doubt);
+    }
     let disconnect = InternalServiceRequest::Disconnect {
         request_id: Uuid::new_v4(),
         cid,
@@ -79,6 +90,8 @@ pub(crate) async fn refuse_server<T: IOInterface + Sync, R: Ratchet>(
     if let Some(done) = crate::kernel::requests::disconnect::handle(this, uuid, disconnect).await {
         let _ = deliver(&this.tx_to_localhost_clients, &[done.uuid], done.response);
     }
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::drive::agent_ends_session(this, cid, false);
     if let Some(host) = &this.identity {
         host.forget_session(cid);
     }

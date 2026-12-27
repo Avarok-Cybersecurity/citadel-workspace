@@ -18,18 +18,25 @@ first start that fails leaves the machine as it was, and the page says that the 
 |---|---|---|
 | The person turns the VPN off | at once; the machine is put back | they did it |
 | The person pauses it | for five minutes at most; then the tunnel is back, or the block is | the pill counts down |
-| The ten-minute limit passes | the workspace has been out of reach for ten minutes without a break ([21](21-without-the-workspace-server.md), section 21.3), or Citadel itself stopped ten minutes ago ([12](12-robustness.md), section 12.3) | the state says why, and a native notice is raised; an unattended machine's log says it |
+| The ten-minute limit passes | the workspace has been out of reach for ten minutes without a break ([21](21-without-the-workspace-server.md), section 21.3), or Citadel itself stopped or hung ten minutes ago ([12](12-robustness.md), section 12.3, and section 24.6) | the state says why, and a native notice is raised; an unattended machine's log says it |
 
 - **No limit while the workspace can be reached.** Decided by the owner on 2026-12-25: when
   only the VPN server cannot be reached, blocking stays on until the VPN is back or the person
-  turns it off. The ten minutes are for the workspace out of reach and for Citadel itself
-  stopping, and for nothing else.
+  turns it off. The ten minutes are for the workspace out of reach and for Citadel stopping or
+  hanging, and for nothing else.
 - **One number.** Both limits are one value, written once, and the page reads it from the
   settings view ([12](12-robustness.md), section 12.3).
 - **A lift the person did not click raises a native notice.** Traffic now leaves unprotected,
   and nobody may be looking at the page.
+- **Turning the kill switch off while it blocks** lets go at once, also while the workspace is
+  out of reach and no tunnel can be made. Until the helper has confirmed it, the page claims
+  neither that something is blocked nor that nothing is.
+- **A page with no signed-in account** can see the block, and end it where the agent admits only
+  connections of its own user. Where it does not check that, another person of the computer may
+  be asking: the agent refuses and names the command that turns the VPN off.
 - **With the kill switch off** none of this applies. When the tunnel stops, the rules and routes
-  are removed and traffic flows normally, as the page says.
+  are removed and traffic flows normally, as the page says. **Open:** what the helper does
+  when the kill switch is off and a connected agent falls silent. Nothing here settles it.
 
 ## 24.2 Every other ending keeps the block
 
@@ -62,6 +69,11 @@ someone has placed it. Today's endings: refused when asked (not offered, not for
 limit, closing, could not check); closed by the exit (stopped, no longer offered, path too
 narrow, over the limit, not for you, could not check); the grant changed; the path too narrow;
 the path refused; lost; retry; unusable. None of them lifts.
+
+**One list of what may lift.** What may lift a block is written once, as one list: the VPN was
+turned off; it was paused; the limit passed; or a first start never made a tunnel, where
+nothing was blocked yet (section 24.1). Everything else keeps the block, and a reason the list
+does not know keeps it too.
 
 ## 24.3 What is not a turn-off
 
@@ -113,8 +125,16 @@ Keys in `[client]`. None has a default, and they replace `on_agent_gone`.
 
 ## 24.6 The helper's part
 
-- **While the agent is connected,** a block it asked for has no clock in the helper. The
-  agent's rules above decide when it lifts.
+- **While the agent is connected,** it reports to the helper how long the workspace has been
+  out of reach. The helper counts the ten minutes and lifts the block itself, so the limit
+  holds when the agent is gone or hangs.
+- **A connected agent that falls silent starts the clock too.** The agent reports every 5
+  seconds, from the tunnel's own loop. After 30 seconds without a report the helper starts its
+  clock, counted from the last report and not from the thirtieth second. Time the machine was
+  asleep does not count towards the 30 seconds. A later report ends this clock only if it says
+  the workspace is in reach. This holds on every machine, an unattended one with
+  `when_agent_stops = "restore"` included: that key covers only the agent stopping (section
+  24.5).
 - **When the agent's connection closes,** `when_agent_stops` decides. With `"hold"`, which is
   what the page always means, the helper's ten minutes start. With `"restore"` it restores at
   once.
@@ -127,6 +147,24 @@ Keys in `[client]`. None has a default, and they replace `on_agent_gone`.
 - **A helper that restarts** blocks for the whole ten minutes, whatever the setting. A clock
   that was already running goes on with the time left.
 - **"Turn VPN off" is honoured in every state,** and from every version of the agent.
+- **The person can always turn the block off without the agent,** when it is dead or hangs,
+  with one documented command. On every system it is the installed agent's own program, run
+  by hand, so the helper's caller check admits it as it admits the agent
+  ([06](06-client-os.md), section 6.1). The helper keeps, with the block, the user who turned
+  the VPN on. It takes the command from that user and from an administrator, and refuses every
+  other user of the computer. It is never answered "busy", also while a hung agent holds its
+  connection. The command only lifts: it cannot start or change anything. A VPN turned off by
+  the command stays off after an agent restart. The documentation names the command, and on
+  Linux so does the text of the Blocked state ([10](10-ui-ux.md), section 10.4).
+- **The helper says when it lifts.** It tells a connected agent, which shows the state and
+  raises the notice. Where the agent cannot take the message, the helper's log says so. An
+  agent that returns, started again or answering again, asks the helper for the state before
+  anything else. So the page never says "Blocked" when nothing is blocked, nor the reverse, and
+  one notice says why the block ended.
+- **The notice that a block ended is kept until a listener takes it, and is given once.** If
+  the VPN or a block is back by then, it is titled "VPN was off for a while" and reads
+  "Blocking ended for a while because {reason}. Traffic could leave without the VPN. The VPN
+  is on again.", or, where a block is back, with "Blocking is on again." as its last sentence.
 
 ## 24.7 Two proofs before the release
 
@@ -144,13 +182,21 @@ physical side, outside the client's namespace.
 | A real return clears the deadline | the workspace lost, back, and lost again: the second absence gets its full limit |
 | No end time while the workspace is up | the exit stopped for longer than the limit, the workspace reachable: still blocked, and the tunnel returns when the exit does |
 | The helper's clock | an agent that starts again and again during a hold does not move its end; the report of a session that is back ends it |
+| An agent that hangs | the agent stopped with SIGSTOP, its connection open: the helper's clock starts after the silence of section 24.6, counted from the last report; the canary is seen again at that limit and not before |
+| An agent that is killed | the helper holds from the moment the connection closed: the canary is seen again at the limit and not before |
+| An agent back after the helper lifted | a stopped agent continued, and a killed one started again: each asks the helper for the state first; its state says the block ended and why, never "Blocked"; one notice is raised, not two |
+| Turning off with a hung agent | the documented command, from the user who turned the VPN on, while the agent is stopped: the canary is seen again at once, and the helper does not answer "busy"; with nothing blocked the command changes nothing |
+| Turning off as a second user | the same command from another user of the machine is refused, and the block stays; an administrator's is taken |
 | The notice | each lift the person did not click raises it; an unattended client logs it |
 | Chosen networks | section 24.4: the chosen network waits, another destination and a name lookup still leave |
 
 Controls, each shown red once: the hold turned into a restore; a catch-all that lifts for an
 ending nobody placed; a restore between two tunnels; a deadline kept across a real return; a
 clock that a greeting or a new request for the block sets back; the limit applied while the
-workspace is up.
+workspace is up; a helper with no clock for a silent agent; a clock counted from the end of the
+silence instead of the last report; an agent that returns without asking the helper for the
+state; a command answered "busy" while an agent holds the connection; a command taken from any
+user.
 
 **2. On a real desktop, by hand, recorded.** No automated test covers a real sleep and wake, a
 real change of network, or the first-run approval, so this run is their only proof, and it is

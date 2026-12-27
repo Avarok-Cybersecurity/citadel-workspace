@@ -219,13 +219,13 @@ impl Os for SocketOs {
 /// until it fails. Any caller running as this user is admitted.
 pub fn serve(socket: &Path, journal_dir: &Path, machine: &FakeMachine) -> io::Result<()> {
     let engine = Engine::new(SocketOs::new(machine), FileJournal::open(journal_dir)?);
-    let retry = NonZeroU64::new(30).expect("not zero");
-    let mut service = Service::start(engine, retry, now());
+    let mut service = Service::start(engine, NonZeroU64::new(30).expect("not zero"), now());
     let listener = listen::listener(socket)?;
     let me = nix::unistd::geteuid().as_raw();
     let admit = move |sock: &std::os::unix::net::UnixStream| {
         let uid = peer_uid(sock)?;
         Ok(Ruling {
+            person: uid,
             who: format!("uid {uid}"),
             refused: (uid != me).then(|| ("it runs as another user".into(), None)),
         })

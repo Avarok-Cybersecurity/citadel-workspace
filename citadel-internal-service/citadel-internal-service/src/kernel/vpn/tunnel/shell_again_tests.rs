@@ -1,12 +1,14 @@
-//! The VPN turned off and on over one connection that stays up: each tunnel waits for the one
-//! before it to put everything back, reads nothing that came for it, and leaves nothing behind.
+//! The VPN turned off and on over one connection that stays up: each time the machine is put back
+//! first, nothing that came for the last tunnel is read, and nothing is left behind.
 
 use super::fakes::*;
+use super::here::Here;
 use super::*;
 use crate::kernel::vpn::tap_udp::{LentSource, TappedSource};
 use crate::kernel::vpn::tunnel::core::TurnedOnBy;
-use crate::kernel::vpn::tunnel::ports::NotTaken;
-use citadel_sdk::vpn::citadel_vpn::{ClientChoices, Frame, OnAgentGone, Plan, SendThrough};
+use crate::kernel::vpn::tunnel::ports::{News, NotTaken};
+use citadel_sdk::vpn::citadel_vpn::{Frame, Plan};
+use citadel_vpn_helper_client::wire::Workspace;
 use futures::StreamExt;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -50,10 +52,8 @@ struct SlowHelper {
 }
 
 impl Helper for SlowHelper {
-    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>, _: u32) -> Result<Device, String> {
-        if self.left.rules.fetch_add(1, Ordering::SeqCst) > 0 {
-            return Err("the last tunnel's rules are still in force".into());
-        }
+    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>, _: u32) -> Result<Device, HelperFailure> {
+        self.left.rules.store(1, Ordering::SeqCst);
         self.left.devices.fetch_add(1, Ordering::SeqCst);
         let ((source, sink), far) = pair();
         let _ = self.applied.send(far);
@@ -63,71 +63,83 @@ impl Helper for SlowHelper {
             held: Box::new(OpenDevice(self.left.devices.clone())),
         })
     }
-    fn stop(&mut self) -> Result<(), String> {
+    fn hold(&mut self, _: Workspace) -> Result<InPlace, HelperFailure> {
+        Ok(match self.left.rules.load(Ordering::SeqCst) {
+            0 => InPlace::Nothing,
+            _ => InPlace::Rules { left: None },
+        })
+    }
+    fn alive(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
+        self.hold(workspace)
+    }
+    fn stop(&mut self) -> Result<(), HelperFailure> {
         std::thread::sleep(Duration::from_millis(20));
         self.left.rules.store(0, Ordering::SeqCst);
         Ok(())
     }
+    fn turned_on(&mut self, _: u64) {}
+    fn end_heard(&mut self) -> Result<(), HelperFailure> {
+        Ok(())
+    }
+    fn news(&mut self) -> Option<News> {
+        None
+    }
 }
 
-/// Controls: drop the wait for the turn in `Shell::run` and a tunnel meets the last one's rules;
-/// drop the awaits at its end and rules outlive the turn.
+/// Controls: make the helper's calls without waiting for the one before, and a stop undoes the
+/// tunnel after it; lend the datagrams unemptied, and a tunnel reads the last one's.
 #[tokio::test(flavor = "multi_thread")]
 async fn turned_off_and_on_many_times_each_tunnel_is_whole_and_leaves_nothing() {
     let ((source, sink), exit) = pair();
     let ends = Lasting(TappedSource::new(source), sink);
-    let (to_member, mut asked) = (exit.send, exit.came);
+    let (to_member, mut asked_of_it) = (exit.send, exit.came);
     let answers = to_member.clone();
     let _exit = tokio::spawn(async move {
-        while let Some(packet) = asked.next().await {
+        while let Some(packet) = asked_of_it.next().await {
             if let Frame::Ask(_) = unframe(packet) {
                 let _ = answers.unbounded_send(frame(&Frame::Grant(grant())));
             }
         }
     });
-    let (here, left) = (Here::default(), Left::default());
-    let tasks = || {
-        tokio::runtime::Handle::current()
-            .metrics()
-            .num_alive_tasks()
+    let left = Left::default();
+    let (applied, mut devices) = mpsc::unbounded_channel();
+    let helper = SlowHelper {
+        left: left.clone(),
+        applied,
     };
-    let before = tasks();
+    let core = Tunnel::new(asked(true), TurnedOnBy::Person);
+    let (asks, mut status) = start(core, helper, ends.clone(), Here::default());
+    let mut reaches = async |state: VpnState| {
+        let reached = tokio::time::timeout(WAIT, status.wait_for(|s| s.state == state)).await;
+        assert!(matches!(reached, Ok(Ok(_))), "never {state:?}");
+    };
     for round in 0..50u8 {
-        let (applied, mut devices) = mpsc::unbounded_channel();
-        let helper = SlowHelper {
-            left: left.clone(),
-            applied,
-        };
-        let choices = ClientChoices {
-            send_through: SendThrough::All,
-            local_network: true,
-            on_agent_gone: OnAgentGone::Hold,
-            accept_overlap: false,
-        };
-        let core = Tunnel::new(Want::Everything, choices, true, TurnedOnBy::Person);
-        let (asks, mut status) = start(core, Want::Everything, helper, ends.clone(), here.clone());
         asks.send(Ask::TurnOn { server: EXIT }).unwrap();
-        let up = status.wait_for(|s| s.state == VpnState::Connected);
-        let up = tokio::time::timeout(WAIT, up).await.map(|s| s.is_ok());
-        assert_eq!(up, Ok(true), "round {round}: {:?}", status.borrow().state);
+        reaches(VpnState::Connected).await;
         let mut device = devices.recv().await.expect("applied");
+        assert_eq!(left.rules.load(Ordering::SeqCst), 1, "round {round}");
         let mine = v4([93, 184, 216, round], ME);
-        to_member
-            .unbounded_send(frame(&Frame::Packet(mine.0.clone().freeze())))
-            .unwrap();
+        let packet = || frame(&Frame::Packet(mine.0.clone().freeze()));
+        to_member.unbounded_send(packet()).unwrap();
         let first = tokio::time::timeout(WAIT, device.came.next()).await;
         assert_eq!(first, Ok(Some(mine.clone())), "round {round}: not its own");
-        drop(asks);
+        asks.send(Ask::TurnOff).unwrap();
+        // Half the rounds turn it on again before the helper is done.
+        if round % 2 == 0 {
+            reaches(VpnState::Off).await;
+            assert_eq!(left.rules.load(Ordering::SeqCst), 0, "round {round}");
+        }
         // Too late for this tunnel, and not the next one's.
         for _ in 0..20 {
-            let late = frame(&Frame::Packet(mine.0.clone().freeze()));
-            to_member.unbounded_send(late).unwrap();
+            to_member.unbounded_send(packet()).unwrap();
         }
     }
-    let _over = here.3.lock().await;
-    assert_eq!(left.rules.load(Ordering::SeqCst), 0, "rules in force");
-    assert_eq!(left.devices.load(Ordering::SeqCst), 0, "a device open");
-    assert!(ends.0.lend().is_ok(), "its datagrams still held");
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(tasks(), before, "a task left running");
+    reaches(VpnState::Off).await;
+    let closed = async {
+        while left.devices.load(Ordering::SeqCst) > 0 || ends.0.lend().is_err() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let closed = tokio::time::timeout(WAIT, closed).await;
+    assert_eq!(closed, Ok(()), "a device open, or its datagrams still held");
 }

@@ -9,10 +9,12 @@ use std::path::{Path, PathBuf};
 use nix::fcntl::OFlag;
 
 use crate::core::journal::Journal;
+use crate::core::record::Record;
 use crate::os::tool::trusted;
 use crate::ports::JournalStore;
 
 const NAME: &str = "journal";
+const RECORD: &str = "record";
 const LIMIT: u64 = 64 * 1024;
 
 pub struct FileJournal {
@@ -42,14 +44,12 @@ impl FileJournal {
     fn sync_dir(&self) -> io::Result<()> {
         File::open(&self.dir)?.sync_all()
     }
-}
 
-impl JournalStore for FileJournal {
-    fn load(&mut self) -> io::Result<Option<Vec<u8>>> {
+    fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(no_follow())
-            .open(self.dir.join(NAME));
+            .open(self.dir.join(name));
         let file = match file {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             other => other?,
@@ -57,16 +57,14 @@ impl JournalStore for FileJournal {
         let mut bytes = Vec::new();
         file.take(LIMIT + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > LIMIT {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "journal too long",
-            ));
+            let why = format!("{name} too long");
+            return Err(io::Error::new(io::ErrorKind::InvalidData, why));
         }
         Ok(Some(bytes))
     }
 
-    fn save(&mut self, journal: &Journal) -> io::Result<()> {
-        let tmp = self.dir.join(format!("{NAME}.tmp"));
+    fn replace(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let tmp = self.dir.join(format!("{name}.tmp"));
         let _ = fs::remove_file(&tmp);
         let mut file = OpenOptions::new()
             .write(true)
@@ -74,10 +72,20 @@ impl JournalStore for FileJournal {
             .mode(0o600)
             .custom_flags(no_follow())
             .open(&tmp)?;
-        file.write_all(&journal.encode())?;
+        file.write_all(bytes)?;
         file.sync_all()?;
-        fs::rename(&tmp, self.dir.join(NAME))?;
+        fs::rename(&tmp, self.dir.join(name))?;
         self.sync_dir()
+    }
+}
+
+impl JournalStore for FileJournal {
+    fn load(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.read(NAME)
+    }
+
+    fn save(&mut self, journal: &Journal) -> io::Result<()> {
+        self.replace(NAME, &journal.encode())
     }
 
     fn clear(&mut self) -> io::Result<()> {
@@ -86,6 +94,14 @@ impl JournalStore for FileJournal {
             _ => {}
         }
         self.sync_dir()
+    }
+
+    fn record(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.read(RECORD)
+    }
+
+    fn keep(&mut self, record: &Record) -> io::Result<()> {
+        self.replace(RECORD, &record.encode())
     }
 }
 
@@ -117,6 +133,20 @@ mod tests {
         j.clear().unwrap();
         j.clear().unwrap();
         assert_eq!(j.load().unwrap(), None);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn the_record_outlives_the_journal() {
+        let d = dir("record");
+        let mut j = FileJournal::open(&d).unwrap();
+        assert_eq!(j.record().unwrap(), None);
+        let mut record = Record::default();
+        record.tunnel = 9;
+        j.keep(&record).unwrap();
+        j.clear().unwrap();
+        let mut j = FileJournal::open(&d).unwrap();
+        assert_eq!(Record::decode(&j.record().unwrap().unwrap()), Ok(record));
         fs::remove_dir_all(&d).unwrap();
     }
 

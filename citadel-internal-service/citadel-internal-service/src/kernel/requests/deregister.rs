@@ -109,6 +109,8 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             // Its ILM records what arrives in the account's conversations: done before they go.
             this.ilm_hosts.stop_and_let_go(cid).await;
             this.prune_cid_scoped_state(cid, None);
+            #[cfg(feature = "vpn")]
+            crate::kernel::vpn::drive::signed_out(this, cid);
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
             }

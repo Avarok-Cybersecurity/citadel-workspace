@@ -2,6 +2,7 @@ use citadel_internal_service_types::vpn::{
     VpnAction, VpnFailureReason, VpnServerChoice, VpnState, VpnStuck,
 };
 use citadel_internal_service_types::{VpnSettings, VpnSupport};
+use citadel_vpn_helper_client::TURN_VPN_OFF;
 
 use super::test_support::{act, cx, get, on, refusal, set, view, ALICE, SERVER};
 use super::Context;
@@ -191,3 +192,12 @@ async fn a_new_server_is_acknowledged_only_under_an_agreement() {
 mod offered;
 #[path = "respond_tunnel_tests.rs"]
 mod tunnel;
+
+/// The page names the command from here, so it never names one this agent does not have.
+#[tokio::test]
+async fn linux_names_the_command_that_turns_it_off_and_no_other_system_does() {
+    let store = MemoryKv::default();
+    let said = view(cx(&store, VpnSupport::Ready), get()).await;
+    let there = cfg!(target_os = "linux").then(|| TURN_VPN_OFF.to_owned());
+    assert_eq!(said.turn_off_command, there);
+}

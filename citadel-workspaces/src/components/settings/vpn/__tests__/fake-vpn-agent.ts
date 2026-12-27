@@ -9,6 +9,7 @@ import type { VpnAction, VpnFailureReason, VpnOfferedServer, VpnSettings, VpnVie
 import { act } from '@testing-library/react';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
+import { asTheClientGives } from '@/lib/vpn/__tests__/client-shape';
 import { SESSION } from '@/lib/vpn/__tests__/vpn-view-fixtures';
 
 export type Asked = Array<[string, Record<string, unknown>]>;
@@ -55,7 +56,7 @@ export function fakeVpnAgent(opts: FakeVpnAgent): Asked {
       held = opts.onSet ? opts.onSet(settings, held) : { ...held, settings };
       answer = { VpnSettings: { ...held, request_id: body.request_id } };
     }
-    queueMicrotask((): void => { eventEmitter.emit('websocket-message', answer); });
+    queueMicrotask((): void => { eventEmitter.emit('websocket-message', asTheClientGives(answer)); });
   });
   return asked;
 }
@@ -72,7 +73,7 @@ export function acts(asked: Asked): VpnAction[] {
 
 /** The agent tells every window of the session that the tunnel changed. */
 export function notify(view: VpnView): void {
-  act((): void => { eventEmitter.emit('websocket-message', { VpnNotification: { ...view, request_id: null } }); });
+  act((): void => { eventEmitter.emit('websocket-message', asTheClientGives({ VpnNotification: { ...view, request_id: null } })); });
 }
 
 export const signedIn = async (): Promise<bigint | null> => SESSION;

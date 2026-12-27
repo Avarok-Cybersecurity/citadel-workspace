@@ -182,5 +182,6 @@ pub fn plan(gone: OnAgentGone) -> Apply {
         plan,
         carriers: vec![CARRIER.parse::<IpAddr>().unwrap()],
         hold_limit_secs: 30,
+        tunnel: 7,
     }
 }

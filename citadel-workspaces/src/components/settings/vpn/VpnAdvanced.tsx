@@ -10,13 +10,15 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import type { TopologyGraph } from '@/lib/network-path/model';
-import { relayLabel } from '@/lib/vpn/path';
+import { contactLabel } from '@/lib/vpn/path';
+import type { LivePath } from '@/lib/vpn/live';
 import { VPN_COPY } from '@/lib/vpn/copy';
 import { SETTING_BLOCK } from '../setting-row';
 
 interface Props {
   view: VpnView;
   graph: TopologyGraph | null;
+  path: LivePath;
   saving: boolean;
   onChange: (next: Partial<VpnSettings>) => void;
 }
@@ -31,11 +33,12 @@ function pathOf(value: string): VpnPath {
   return value.startsWith('relay:') ? { ThroughRelay: { cid: BigInt(value.slice('relay:'.length)) } } : value === 'DirectOnly' ? 'DirectOnly' : 'Automatic';
 }
 
-export function VpnAdvanced({ view, graph, saving, onChange }: Props): JSX.Element {
+export function VpnAdvanced({ view, graph, path, saving, onChange }: Props): JSX.Element {
   const [open, setOpen] = useState<boolean>(false);
   const { settings } = view;
   // The relay offered by name is the one in use, or the one already chosen: what the relay system can do today.
-  const relay: bigint | null = typeof settings.path === 'object' ? settings.path.ThroughRelay.cid : view.status.relay;
+  const inUse: bigint | null = path.shown === 'path' && path.carrier.kind === 'contact' ? path.carrier.cid : null;
+  const relay: bigint | null = typeof settings.path === 'object' ? settings.path.ThroughRelay.cid : inUse;
   return (
     <div className={SETTING_BLOCK} data-testid="vpn-advanced">
       <button type="button" aria-expanded={open} aria-controls="vpn-advanced-body" onClick={(): void => setOpen(!open)}
@@ -50,7 +53,7 @@ export function VpnAdvanced({ view, graph, saving, onChange }: Props): JSX.Eleme
             <RadioGroup aria-labelledby="vpn-path-label" value={pathValue(settings.path)} disabled={saving} onValueChange={(v: string): void => onChange({ path: pathOf(v) })}>
               <Label className={OPTION}><RadioGroupItem value="Automatic" />{VPN_COPY.pathAutomatic}</Label>
               <Label className={OPTION}><RadioGroupItem value="DirectOnly" />{VPN_COPY.pathDirect}</Label>
-              {relay !== null && <Label className={OPTION}><RadioGroupItem value={`relay:${relay}`} />{VPN_COPY.pathThrough(relayLabel(graph, relay))}</Label>}
+              {relay !== null && <Label className={OPTION}><RadioGroupItem value={`relay:${relay}`} />{VPN_COPY.pathThrough(contactLabel(graph, relay))}</Label>}
             </RadioGroup>
           </div>
           <div className="space-y-[4px]">

@@ -5,10 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { VpnView } from 'citadel-internal-service-wasm-client';
 import { MemoryRouter } from 'react-router-dom';
 import { VpnPanel } from '../VpnPanel';
 import { KNOWN } from './fake-policy-api';
 import { connectedView, FRANKFURT, offView, SESSION } from '@/lib/vpn/__tests__/vpn-view-fixtures';
+import { reported, withLive } from '@/lib/vpn/__tests__/live-path-fixtures';
 import { fakeVpnAgent, lastSet, notify, signedIn, type Asked } from './fake-vpn-agent';
 
 const panel = (managesNetwork: boolean = false): void => {
@@ -24,11 +26,13 @@ describe('Settings → VPN', () => {
     expect(vpnSwitch()).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('switch', { name: 'Block internet if the VPN drops' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('switch', { name: 'Reach devices on my local network' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('vpn-pill')).toHaveTextContent(/^Off$/);
+    expect(screen.getByRole('status')).toHaveTextContent(/^VPN: Off$/);
     expect(document.body.textContent).not.toMatch(/anonymous|exit node|\bhop\b/i);
   });
 
   it('turning it on is saved for the signed-in session, and the answer\'s state is shown', async () => {
-    const asked: Asked = fakeVpnAgent({ holds: offView(), onSet: () => connectedView() });
+    const asked: Asked = fakeVpnAgent({ holds: offView(), onSet: () => withLive(connectedView(), reported('Direct', Date.now())) });
     panel();
     await waitFor((): void => expect(vpnSwitch()).not.toBeDisabled());
     fireEvent.click(vpnSwitch());
@@ -61,6 +65,15 @@ describe('Settings → VPN', () => {
     expect(screen.getByRole('button', { name: 'Pause for 5 minutes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Turn VPN off' }));
     await waitFor((): void => expect(lastSet(asked)?.enabled).toBe(false));
+  });
+
+  it('a VPN that ended by itself is Stopped, with the switch still on', async () => {
+    const on: VpnView = connectedView({ state: { Stopped: 'ExitUnreachable' }, blocking: false });
+    fakeVpnAgent({ holds: { ...on, settings: { ...on.settings, enabled: true } } });
+    panel();
+    await waitFor((): void => expect(screen.getByTestId('vpn-pill')).toHaveTextContent(/^Stopped$/));
+    expect(vpnSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('an in-page agent disables the switch with one sentence and a way to get the app', async () => {
@@ -96,6 +109,20 @@ describe('Settings → VPN', () => {
     expect(within(select).getByRole('group', { name: 'People who share their connection with you' })).toBeInTheDocument();
     fireEvent.change(select, { target: { value: `w:${FRANKFURT.cid}` } });
     await waitFor((): void => expect(lastSet(asked)?.server).toEqual({ WorkspaceServer: { cid: FRANKFURT.cid } }));
+  });
+
+  it('what each server keeps is said in full before one is chosen, and an absent region leaves no gap', async () => {
+    fakeVpnAgent({ holds: offView() });
+    panel();
+    const kept: HTMLElement = await screen.findByTestId('vpn-servers-kept');
+    expect(within(kept).getAllByRole('listitem').map((li: HTMLElement): string | null => li.textContent)).toEqual([
+      'Frankfurt · Germany · Keeps only how much data you use each day',
+      'Lisbon · Keeps connection records for 7 days · offline',
+      'Mira Okafor · Keeps only how much data you use each day',
+    ]);
+    const select: HTMLElement = screen.getByRole('combobox', { name: 'Handled by' });
+    expect(within(select).getAllByRole('option').map((o: HTMLElement): string | null => o.textContent)).toEqual(['Automatic', 'Frankfurt · Germany', 'Lisbon · offline', 'Mira Okafor']);
+    expect(select).toHaveAccessibleDescription(/Lisbon · Keeps connection records for 7 days/);
   });
 
   it('Performance is under Advanced, Balanced by default', async () => {

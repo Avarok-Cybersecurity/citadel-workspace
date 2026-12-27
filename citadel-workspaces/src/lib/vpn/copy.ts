@@ -2,7 +2,7 @@
  * The VPN's words, one copy each (docs/plans/vpn/10-ui-ux.md). It says "server" and "relay", never
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
-import type { VpnStuck, VpnFailureReason, VpnStopReason, VpnRetryReason } from 'citadel-internal-service-wasm-client';
+import type { VpnStuck, VpnFailureReason } from 'citadel-internal-service-wasm-client';
 
 export const VPN_COPY = {
   section: 'VPN',
@@ -97,40 +97,36 @@ export const STATE_COPY = {
   through: (server: string, rttMs: number | null): string => (rttMs === null ? `Through ${server}.` : `Through ${server}. ${rttMs} ms.`),
   nowThrough: (relay: string): string => `Now through ${relay}.`,
   nowDirect: 'Now direct.',
+  noPath: {
+    down: 'The path is shown once the VPN is connected.',
+    unknown: 'Finding out which path the VPN is using.',
+    unreported: "This version of the Citadel agent doesn't say which path the VPN is using.",
+    stopped: "The agent has stopped reporting the path, so it isn't shown.",
+  },
   reconnecting: 'Reconnecting…',
-  healing: (attempt: number, seconds: number): string => `Reconnecting (attempt ${attempt}, next try in ${seconds}s). Internet is paused.`,
+  healing: (attempt: number, seconds: number): string => `Reconnecting (attempt ${attempt}, next try in ${seconds}s).`,
+  internetPaused: 'Internet is paused.',
+  nothingBlocked: 'Nothing is blocked meanwhile.',
+  blockedUntilOff: 'Internet is blocked until you turn the VPN off.',
+  maybeBlocked: 'Internet may still be blocked. Turn the VPN off to end that.',
+  turningOff: 'Turning off…',
+  turningOffWhy: 'Putting your network settings back.',
+  helperSilent: 'VPN support is not answering, so the VPN is not off yet. Citadel keeps trying.',
   changing: (server: string, next: string | null): string => `${server} stopped. Trying ${next ?? 'another server'}.`,
   blocked: 'Blocked',
   blockedWhy: 'Internet is blocked until the VPN reconnects.',
+  /** Said around the command the agent reports for this system (VpnView.turn_off_command). */
+  withoutTheAgent: { before: 'If Citadel does not respond, search your apps for "Turn off Citadel VPN", or run ', after: ' in a terminal.' },
   paused: (left: string): string => `Paused ${left}`,
   pausedWhy: 'VPN and blocking are paused.',
   off: 'Off',
+  stopped: 'Stopped',
   limited: 'Limited',
   limitedWhy: (server: string): string => `You have reached ${server}'s limit.`,
   signIn: 'This network needs you to sign in first.',
   overlap: (server: string): string => `${server}'s addresses overlap with your local network. Some local devices may be unreachable.`,
   announce: (pill: string, sentence: string | null): string => (sentence === null ? `VPN: ${pill}` : `VPN: ${pill}. ${sentence}`),
 } as const;
-
-export const STOP_COPY: Readonly<Record<VpnStopReason, (server: string, workspace: string) => string>> = {
-  NoLongerOffered: (server: string): string => `${server} is not available right now.`,
-  NoDatagramPath: (): string => 'This network blocks the kind of connection the VPN needs.',
-  PathTooNarrow: (): string => 'This network cannot carry the VPN\'s packets whole.',
-  NotForYou: (_server: string, workspace: string): string => `${workspace} no longer gives your role VPN access.`,
-  RelayRuleClosed: (server: string, workspace: string): string => `Only a relay reaches ${server}, and ${workspace} does not send VPN through relays.`,
-  WorkspaceAway: (_server: string, workspace: string): string => `${workspace} could not be reached for too long, so the VPN turned off. Your traffic goes out without it.`,
-  ExitUnreachable: (server: string): string => `${server} could not be reached for too long, so the VPN turned off. Your traffic goes out without it.`,
-  ServerHasNoVpn: (_server: string, workspace: string): string => `${workspace}'s server has no VPN.`,
-  ServerChanged: (): string => 'This server\'s details changed. Ask your workspace admin.',
-};
-
-/** Why a tunnel that is retrying waits, beyond a lost connection (VpnState::Reconnecting.because). */
-export const RETRY_COPY: Readonly<Record<VpnRetryReason, (server: string) => string>> = {
-  RelayMayNotCarry: (server: string): string => `The relay that reaches ${server} right now cannot carry VPN.`,
-  CouldNotCheck: (server: string): string => `${server} could not check your access right now.`,
-  VolunteerNotRelaying: (server: string): string => `The member relaying to ${server} has turned VPN relay off.`,
-  ServerAway: (): string => 'Reconnecting to your workspace. The VPN comes back on its own.',
-};
 
 /** The actions a state offers. Each is a button only where a request carries it (state.ts). */
 export const ACTION_COPY = {

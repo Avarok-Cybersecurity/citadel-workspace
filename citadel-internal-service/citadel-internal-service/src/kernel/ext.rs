@@ -38,6 +38,7 @@ pub trait IOInterfaceExt: IOInterface {
         supervises_p2p: bool,
         browser_console: bool,
         link_previews: bool,
+        #[cfg(feature = "vpn")] vpn_tunnels: crate::kernel::vpn::drive::Tunnels,
     ) {
         crate::rt::spawn(async move {
             let write_task = async {
@@ -47,7 +48,11 @@ pub trait IOInterfaceExt: IOInterface {
                     cfg!(feature = "native-dialogs"),
                     browser_console,
                     link_previews,
-                    super::requests::vpn_greeting_support(&server_connection_map).await,
+                    super::requests::vpn_greeting_support(
+                        #[cfg(feature = "vpn")]
+                        &vpn_tunnels,
+                    )
+                    .await,
                 );
 
                 if let Err(err) = sink_send_payload::<Self>(response, &mut sink).await {

@@ -1,5 +1,5 @@
 use citadel_vpn::{OnAgentGone, PlanRole};
-use citadel_vpn_helper_client::wire::Refusal;
+use citadel_vpn_helper_client::wire::{Refusal, KILL_SWITCH_HOLD_SECS};
 
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, Machine, World};
@@ -186,7 +186,7 @@ fn every_refusal_changes_nothing() {
         ),
         (Box::new(|a| a.hold_limit_secs = 0), Refusal::HoldLimit),
         (
-            Box::new(|a| a.hold_limit_secs = 24 * 3600 + 1),
+            Box::new(|a| a.hold_limit_secs = KILL_SWITCH_HOLD_SECS + 1),
             Refusal::HoldLimit,
         ),
         (

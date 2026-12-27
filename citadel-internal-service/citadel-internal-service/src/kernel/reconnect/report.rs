@@ -50,8 +50,6 @@ pub(super) fn fail<T: IOInterface + Sync, R: Ratchet>(
         removed.subscribers.clone(),
         this.tx_to_localhost_clients.clone(),
     );
-    #[cfg(feature = "vpn")]
-    crate::kernel::vpn::ended_notice::on_give_up(this, cid, &removed);
     drop(removed);
     warn!(target: LOG_TARGET, "[Reconnect] gave up on {cid}: {reason}");
     for response in [

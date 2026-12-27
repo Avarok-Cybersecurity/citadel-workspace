@@ -10,13 +10,14 @@ import type { VpnAction, VpnFailureReason, VpnSettings, VpnView } from 'citadel-
 import { requestResponse } from '../websocket/request-response';
 import { answerTo, conversationSender, type RequestSender } from '../agent-conversations/sender';
 import { TIMEOUT } from '../timeout-constants';
+import { vpnViewFrom } from './from-client';
 
 export type VpnAnswer = { ok: true; view: VpnView } | { ok: false; reason: VpnFailureReason };
 
 /** The answer `message` carries to `requestId`, if it is one. */
 export function vpnAnswerTo(message: Record<string, unknown>, requestId: string): VpnAnswer | undefined {
   const view: Record<string, unknown> | undefined = answerTo(message, 'VpnSettings', requestId);
-  if (view !== undefined) return { ok: true, view: view as unknown as VpnView };
+  if (view !== undefined) return { ok: true, view: vpnViewFrom(view) };
   const failed: Record<string, unknown> | undefined = answerTo(message, 'VpnSettingsFailure', requestId);
   return failed === undefined ? undefined : { ok: false, reason: failed.reason as VpnFailureReason };
 }
@@ -57,5 +58,5 @@ export function vpnNotificationFor(message: Record<string, unknown>, cid: bigint
   const outer: Record<string, unknown> = (message.Response as Record<string, unknown> | undefined) ?? message;
   const body: unknown = outer.VpnNotification;
   if (typeof body !== 'object' || body === null) return null;
-  return (body as { cid?: unknown }).cid === cid ? (body as VpnView) : null;
+  return (body as { cid?: unknown }).cid === cid ? vpnViewFrom(body) : null;
 }

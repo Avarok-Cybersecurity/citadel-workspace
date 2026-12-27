@@ -1,130 +1,129 @@
-//! Recovering from an outage of the workspace: how long the tunnel tries once the session is
-//! back, and what a machine nobody watches does past the limit.
+//! A machine nobody watches: past the limit its traffic goes out, its log says so, and the
+//! session's return turns the VPN on again.
 
-use super::away::*;
 use super::*;
 
-/// The first retries after a return, all failing: what each is answered with.
-fn fails(t: &mut Tunnel, times: usize) -> Vec<u32> {
-    let retry = |_| match t.on(Event::Ended(Ending::Lost))[..] {
-        [Command::RetryIn { ms }] => {
-            assert!(matches!(t.on(Event::RetryDue)[0], Command::Open { .. }));
-            ms
-        }
-        ref other => panic!("not tried again: {other:?}"),
-    };
-    (0..times).map(retry).collect()
+fn unwatched(block: bool) -> Tunnel {
+    connected_of(TurnedOnBy::StartUpFile, block)
 }
 
-/// The exit's agent signs in again on its own schedule: half a minute between its tries.
-/// Control: let `delay_ms` end with the delays and the sixth failure blocks for good.
-#[test]
-fn an_exit_back_minutes_after_the_session_is_reached_by_itself() {
-    for block in [true, false] {
-        let mut t = connected(block);
-        let _away = t.on(AWAY_AT);
-        let opened = if block { reopened() } else { tried_from(1) };
-        assert_eq!(t.on(back(1)), opened);
-        let waits = fails(&mut t, 30);
-        assert_eq!(waits[..5], REOPEN_DELAYS_MS);
-        assert!(waits[5..].iter().all(|ms| *ms == 16_000));
-        assert!(matches!(t.on(granted(vec![]))[..], [Command::Apply(_)]));
-        assert_eq!(t.on(Event::Applied), vec![Command::Read]);
-        assert_eq!(t.state(), VpnState::Connected);
-    }
+fn unprotected() -> Vec<Command> {
+    vec![Command::Quiet, Command::Unprotected]
 }
 
-#[test]
-fn an_exit_that_never_returns_ends_a_persons_tunnel_at_the_limit() {
-    let why = VpnStopReason::ExitUnreachable;
-    for (block, ended) in [(true, let_go(why)), (false, vec![Command::Stop])] {
-        let mut t = connected(block);
-        let _away = t.on(AWAY_AT);
-        let _open = t.on(back(1));
-        let _waits = fails(&mut t, 9);
-        assert_eq!(t.on(Event::AwayTooLong), ended);
-        assert_eq!(t.state(), VpnState::Stopped(why));
-    }
+fn over() -> VpnState {
+    VpnState::Stopped(VpnStopReason::WorkspaceAway)
 }
 
+/// Control: treat it as a person's, and a server in a cupboard stays without its VPN.
 #[test]
-fn a_tunnel_up_again_has_its_usual_tries_and_no_limit() {
-    let mut t = connected(true);
-    let _away = t.on(AWAY_AT);
-    let _open = t.on(back(1));
-    let _applied = (t.on(granted(vec![])), t.on(Event::Applied));
-    assert!(t.on(Event::AwayTooLong).is_empty(), "that outage is over");
-    let _waits = fails(&mut t, REOPEN_DELAYS_MS.len());
-    assert_eq!(t.on(Event::Ended(Ending::Lost)), vec![Command::Hold]);
-    assert_eq!(t.state(), VpnState::Blocked);
-}
-
-const PUT_BACK: [Command; 2] = [Command::Stop, Command::Unprotected];
-
-/// Control: swap the two `TurnedOnBy` arms and both this and the tests above fail.
-#[test]
-fn a_machine_nobody_watches_goes_off_at_the_limit_and_comes_back_with_its_session() {
-    let mut t = connected_of(TurnedOnBy::StartUpFile, true);
-    assert_eq!(t.on(AWAY_AT), held());
-    assert_eq!(t.on(Event::AwayTooLong), PUT_BACK);
-    assert_eq!(t.state(), TOO_LONG);
-    assert_eq!(t.on(back(3_000_000)), open());
-    let again = Event::SessionAway {
-        now_ms: LEFT_MS + 3_001_000,
-    };
-    assert_eq!(t.on(again), vec![Command::Stop], "said once, never blocked");
-    assert_eq!(t.state(), TOO_LONG);
-    assert_eq!(t.on(back(4_000_000)), open());
-    let _waits = fails(&mut t, 200);
-    assert!(matches!(t.on(granted(vec![]))[..], [Command::Apply(_)]));
-    let up = vec![Command::Read, Command::ProtectedAgain];
-    assert_eq!(t.on(Event::Applied), up);
-}
-
-#[test]
-fn a_machine_nobody_watches_whose_exit_is_late_is_unblocked_at_the_limit_and_goes_on_trying() {
-    let mut t = connected_of(TurnedOnBy::StartUpFile, true);
-    let _held = t.on(AWAY_AT);
-    assert_eq!(t.on(back(1)), reopened());
-    let _waits = fails(&mut t, 9);
-    let again = Command::RetryIn { ms: 16_000 };
+fn it_goes_off_at_the_limit_and_comes_back_with_its_session() {
+    let mut t = unwatched(true);
+    after(&mut t, Event::SessionAway { now_ms: 0 });
     assert_eq!(
-        t.on(Event::AwayTooLong),
-        [PUT_BACK.to_vec(), vec![again]].concat()
+        t.on(Event::BlockEnded(Because::WorkspaceAway)),
+        unprotected()
     );
-    assert_eq!(t.on(Event::RetryDue), open());
+    assert_eq!(t.state(), over());
+    assert_eq!(t.on(Event::SessionBack), vec![open(EXIT)]);
+    let again = Event::SessionAway { now_ms: 9 };
+    assert_eq!(t.on(again), vec![Command::Quiet], "said once");
+    assert_eq!(t.on(Event::SessionBack), vec![open(EXIT)]);
+    for _ in 0..200 {
+        t.on(LOST);
+        assert_eq!(t.on(Event::RetryDue), vec![open(EXIT)]);
+    }
+    assert!(comes_up(&mut t).contains(&Command::ProtectedAgain));
 }
 
 #[test]
-fn a_machine_nobody_watches_without_the_kill_switch_is_unprotected_from_the_start() {
-    let mut t = connected_of(TurnedOnBy::StartUpFile, false);
-    assert_eq!(t.on(AWAY_AT), PUT_BACK);
-    assert_eq!(t.on(back(3_000_000)), open());
-    let _waits = fails(&mut t, 200);
+fn one_whose_block_ended_as_its_session_came_back_opens_at_once() {
+    let mut t = unwatched(true);
+    after(&mut t, Event::SessionAway { now_ms: 0 });
+    after(&mut t, Event::SessionBack);
+    let commands = t.on(Event::BlockEnded(Because::WorkspaceAway));
+    assert_eq!(commands, [unprotected(), vec![open(EXIT)]].concat());
 }
 
 #[test]
-fn a_machine_nobody_watches_that_slept_past_the_limit_opens_at_once() {
-    let mut t = connected_of(TurnedOnBy::StartUpFile, true);
-    let _held = t.on(AWAY_AT);
-    let at_once = [PUT_BACK.to_vec(), open()].concat();
-    assert_eq!(t.on(back(3_000_000)), at_once);
+fn without_the_kill_switch_it_is_unprotected_from_the_start() {
+    let mut t = unwatched(false);
+    let away = Event::SessionAway { now_ms: 0 };
+    let put_back = vec![Command::Quiet, Command::Stop, Command::Unprotected];
+    assert_eq!(after(&mut t, away), put_back);
 }
 
 #[test]
-fn a_tunnel_started_after_an_outage_took_the_last_one_tries_with_no_end() {
-    let mut t = tunnel_of(TurnedOnBy::StartUpFile, true).after_an_outage();
-    assert_eq!(t.on(Event::TurnOn { server: EXIT }), open());
-    let _waits = fails(&mut t, 200);
-    assert!(matches!(t.on(granted(vec![]))[..], [Command::Apply(_)]));
-    assert!(t.on(Event::Applied).contains(&Command::ProtectedAgain));
+fn turned_off_after_the_limit_it_stays_off() {
+    let mut t = unwatched(true);
+    after(&mut t, Event::SessionAway { now_ms: 0 });
+    t.on(Event::BlockEnded(Because::WorkspaceAway));
+    assert_eq!(t.on(Event::TurnOff), vec![Command::Quiet]);
+    assert!(t.on(Event::SessionBack).is_empty());
 }
 
+/// Its first sign-in after a start may come before its exit's.
+/// Control: say blocked by the number of tries alone, and it is said of a computer that is open.
 #[test]
-fn a_machine_turned_off_after_the_limit_stays_off() {
-    let mut t = connected_of(TurnedOnBy::StartUpFile, true);
-    let _held = t.on(AWAY_AT);
-    let _off = t.on(Event::AwayTooLong);
-    assert!(t.on(Event::TurnOff).is_empty(), "already put back");
-    assert!(t.on(back(3_000_000)).is_empty());
+fn its_first_start_is_tried_without_end() {
+    let mut t = Tunnel::new(asked(true), TurnedOnBy::StartUpFile).after_an_outage();
+    t.on(Event::TurnOn { server: EXIT });
+    for _ in 0..200 {
+        t.on(LOST);
+        assert_eq!(t.on(Event::RetryDue), vec![open(EXIT)]);
+        assert_ne!(t.state(), VpnState::Blocked, "nothing is in force");
+        assert_eq!(t.blocking(), Some(false));
+    }
+    assert!(comes_up(&mut t).contains(&Command::ProtectedAgain));
+}
+
+/// The agent restarted while the helper blocks for the tunnel its last run had.
+/// Control: count nothing as in force, and the first failed try gives the block up.
+#[test]
+fn a_tunnel_made_again_after_a_restart_keeps_the_block_it_found() {
+    let mut t = tunnel(true).resumed(true);
+    assert_eq!(t.blocking(), Some(true));
+    let on = t.on(Event::TurnOn { server: EXIT });
+    assert_eq!(on, vec![Command::Quiet, HOLD, open(EXIT)]);
+    t.on(BLOCKS);
+    for _ in 0..=2 * TRIES {
+        after(&mut t, LOST);
+        assert_eq!(t.blocking(), Some(true));
+        t.on(Event::RetryDue);
+    }
+    assert_eq!(t.state(), VpnState::Blocked);
+    let mut t = tunnel(true).resumed(true);
+    let off = t.on(Event::TurnOff);
+    assert_eq!(off, vec![Command::Quiet, Command::Stop]);
+}
+
+/// The tunnel is made while the workspace is not there: its session ended meanwhile, or the server
+/// is not confirmed. A word that it is there ends the block's clock, and an agent that starts again
+/// and again would keep the computer blocked without end.
+/// Control: ask for the tunnel first, and its first word is that the workspace is there.
+#[test]
+fn a_tunnel_made_while_the_workspace_is_away_never_says_that_it_is_there() {
+    use crate::kernel::reconnect::LinkState::*;
+    use crate::kernel::vpn::{drive::first_asks, KeyDoubt};
+    let there = |doubt, link| {
+        let mut t = tunnel(true).resumed(true);
+        let asks = first_asks(EXIT, doubt, link).into_iter();
+        let said: Vec<_> = asks
+            .flat_map(|ask| t.on(ask.event(5_000)))
+            .filter_map(|command| match command {
+                Command::Hold { away_since_ms } => Some(away_since_ms.is_none()),
+                Command::Open { .. } => panic!("opened over {doubt:?}, {link:?}"),
+                _ => None,
+            })
+            .collect();
+        assert!(!said.is_empty(), "it blocks: {doubt:?}, {link:?}");
+        said.contains(&true)
+    };
+    for link in [Some(Reconnecting), Some(SigningIn), Some(Ending), None] {
+        assert!(!there(None, link), "{link:?}");
+    }
+    for doubt in [KeyDoubt::NotNamed, KeyDoubt::Unreadable, KeyDoubt::Another] {
+        assert!(!there(Some(doubt), Some(Up)), "{doubt:?}");
+    }
+    assert_eq!(first_asks(EXIT, None, Some(Up)).len(), 1);
 }

@@ -9,8 +9,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
-use citadel_vpn_helper_client::wire::{decode, encode, Notice, Refusal, Request, Response};
+use citadel_vpn_helper_client::wire::Notice;
 use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 
@@ -18,22 +17,19 @@ use crate::engine::Engine;
 use crate::os::journal_file::FileJournal;
 use crate::os::watch::Watch;
 use crate::ports::{JournalStore, Os};
+use crate::server::beside::Beside;
+use crate::server::caller::{how, newcomer, Admit, Caller};
 use crate::server::ear::Ear;
 use crate::server::hangup::hung_up;
 use crate::server::{listen, now, peer, stop_file};
 use crate::service::Service;
+use crate::service_time::Gone;
 
 /// Between two looks at the clock: a hold's end, a restore to try again.
 const TICK_EVERY: Duration = Duration::from_secs(2);
 /// The least time between two looks: a link that comes up says so many times.
 const LOOK_APART: Duration = Duration::from_millis(250);
-const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 const AFTER_A_FAILURE: Duration = Duration::from_millis(100);
-
-struct Agent {
-    sock: UnixStream,
-    greeted: bool,
-}
 
 #[cfg(target_os = "linux")]
 fn machine(callers: &Path) -> io::Result<crate::os::linux::LinuxOs> {
@@ -68,36 +64,6 @@ pub fn serve(
     run(&mut service, &listener, &admit, journal_dir)
 }
 
-/// What a connection's caller is, ruled on before a byte is read.
-pub(crate) type Admit<'a> = &'a dyn Fn(&UnixStream) -> io::Result<peer::Ruling>;
-
-fn send(
-    sock: &UnixStream,
-    r: &Response,
-    fd: Option<std::os::fd::BorrowedFd<'_>>,
-) -> io::Result<()> {
-    write_frame(sock, &encode(r), fd)
-}
-
-/// The next caller, if it is the installed agent. A caller that is not is told at most why
-/// and closed; nothing it sends is read.
-fn newcomer(listener: &UnixListener, admit: Admit<'_>) -> io::Result<Option<UnixStream>> {
-    let (sock, _) = listener.accept()?;
-    let ruling = admit(&sock)?;
-    if let Some((why, told)) = ruling.refused {
-        log::warn!("VPN helper: refused {}: {why}", ruling.who);
-        if let Some(told) = told {
-            sock.set_write_timeout(Some(ANSWER_WITHIN))?;
-            let _ = send(&sock, &Response::Refused(told), None);
-        }
-        return Ok(None);
-    }
-    log::info!("VPN helper: admitted {}", ruling.who);
-    sock.set_read_timeout(Some(ANSWER_WITHIN))?;
-    sock.set_write_timeout(Some(ANSWER_WITHIN))?;
-    Ok(Some(sock))
-}
-
 pub(crate) fn run<O, J>(
     service: &mut Service<O, J>,
     listener: &UnixListener,
@@ -108,11 +74,12 @@ where
     O: Os<Handover = std::os::fd::OwnedFd>,
     J: JournalStore,
 {
-    let mut agent: Option<Agent> = None;
+    let mut agent: Option<Caller> = None;
+    let mut beside = Beside::default();
     let mut ear = Ear::new(Watch::new);
     let (mut looked, mut ticked, mut told) = (Instant::now(), Instant::now(), false);
     loop {
-        let (new, mut readable, network) = {
+        let (new, mut readable, network, spoke) = {
             let mut fds = vec![PollFd::new(listener.as_fd(), PollFlags::POLLIN)];
             fds.extend(
                 agent
@@ -123,6 +90,8 @@ where
                 ear.watch()
                     .map(|w| PollFd::new(w.as_fd(), PollFlags::POLLIN)),
             );
+            let others = fds.len();
+            fds.extend(beside.sockets().map(|s| PollFd::new(s, PollFlags::POLLIN)));
             match poll(
                 &mut fds,
                 PollTimeout::from(if told { 250u16 } else { 1000 }),
@@ -134,27 +103,22 @@ where
             (
                 ready(&fds[0]),
                 agent.is_some() && ready(&fds[1]),
-                ear.watch().is_some() && fds.last().is_some_and(ready),
+                ear.watch().is_some() && ready(&fds[others - 1]),
+                fds[others..].iter().map(ready).collect::<Vec<_>>(),
             )
         };
+        let mut arrived = None;
         if new {
             let caller = newcomer(listener, admit);
             // The agent's end is what made it readable: read here, it is not read again below.
             if agent.as_ref().is_some_and(|a| hung_up(&a.sock)) {
                 agent = None;
                 readable = false;
-                service.agent_gone(now());
+                service.agent_gone(Gone::Closed, now());
             }
             match (caller, &agent) {
-                (Ok(Some(sock)), None) => {
-                    agent = Some(Agent {
-                        sock,
-                        greeted: false,
-                    })
-                }
-                (Ok(Some(sock)), Some(_)) => {
-                    let _ = send(&sock, &Response::Refused(Refusal::Busy), None);
-                }
+                (Ok(Some(new)), None) => agent = Some(new),
+                (Ok(Some(new)), Some(_)) => arrived = Some(new),
                 (Ok(None), _) => {}
                 (Err(e), _) => {
                     log::error!("VPN helper: a caller could not be checked: {e}");
@@ -165,21 +129,35 @@ where
         }
         if readable {
             let a = agent.as_mut().expect("polled");
-            if handle(service, a).is_err() {
+            if let Err(e) = a.handle(service) {
                 agent = None;
-                service.agent_gone(now());
+                service.agent_gone(how(&e), now());
             }
+        }
+        beside.hear(&spoke, service, &mut agent);
+        if let Some(new) = arrived {
+            beside.add(new);
         }
         if network {
             told |= ear.heard();
         }
         if ticked.elapsed() >= TICK_EVERY {
             ticked = Instant::now();
-            service.tick(now());
+            let silent = agent.as_ref().map(|a| a.heard.elapsed());
+            let ended = service.tick(now())
+                || silent.is_some_and(|silent| service.heard_nothing(silent, now()));
+            match &agent {
+                Some(a) if ended => a.tell_end(service),
+                None if ended => log::info!("VPN helper: no agent is there to hear that it ended"),
+                _ => {}
+            }
             ear.mend();
-            if stop_file::asked(journal_dir) && service.stop().is_ok() {
+            service.asked_by(Some(0)); // Only root can leave that word.
+            if stop_file::asked(journal_dir) && service.stop_outside(now()).is_ok() {
                 log::warn!("VPN helper: an administrator turned the VPN off");
-                agent = None;
+                if let Some(a) = agent.take() {
+                    a.tell_end(service);
+                }
                 stop_file::done(journal_dir);
             }
         }
@@ -192,34 +170,9 @@ where
             (looked, told) = (Instant::now(), false);
             if service.look() {
                 if let Some(a) = listening {
-                    let moved = Response::Notice(Notice::DefaultRouteChanged);
-                    let _ = send(&a.sock, &moved, None);
+                    a.tell(Notice::DefaultRouteChanged);
                 }
             }
         }
     }
-}
-
-/// One request. An error ends the agent's connection.
-fn handle<O, J>(service: &mut Service<O, J>, a: &mut Agent) -> io::Result<()>
-where
-    O: Os<Handover = std::os::fd::OwnedFd>,
-    J: JournalStore,
-{
-    let (body, fds) = read_frame(&a.sock)?;
-    if !fds.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "the agent sends no descriptors",
-        ));
-    }
-    let request: Request =
-        decode(&body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{e:?}")))?;
-    let answer = service.handle(request, a.greeted, now());
-    a.greeted = answer.greeted;
-    send(
-        &a.sock,
-        &answer.response,
-        answer.handover.as_ref().map(|h| h.as_fd()),
-    )
 }

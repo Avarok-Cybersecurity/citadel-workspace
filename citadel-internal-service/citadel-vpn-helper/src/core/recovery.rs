@@ -10,7 +10,8 @@ use crate::core::journal::{Journal, State};
 pub enum Recovery {
     /// No journal: nothing was changed.
     Clean,
-    /// A journal that cannot be read: remove what is ours by name (the table, the anchor).
+    /// A journal that cannot be read: a block that is there stays for a bounded time, then what is
+    /// ours is removed by name (the table, the anchor).
     Unreadable,
     /// Keep the blocking rules for this long more, then restore.
     Hold(Duration),
@@ -36,22 +37,26 @@ pub fn recovery(journal: Result<Option<Journal>, String>, now: u64) -> Recovery 
     };
     if let Some(held) = &journal.over {
         // A block its agent kept starts its clock now: that agent went with the helper.
-        let since = held.held_since().unwrap_or(now);
+        let since = held.clock().map_or(now, |(since, _)| since);
         return match hold_left(since, held.apply.hold_limit_secs, now) {
             Some(left) => Recovery::BackToHold(left),
             None => Recovery::Restore,
         };
     }
     let limit = journal.apply.hold_limit_secs;
-    match (&journal.state, journal.apply.plan.on_agent_gone) {
-        (State::Holding { since_unix }, _) => match hold_left(*since_unix, limit, now) {
+    if let Some((since, _)) = journal.clock() {
+        return match hold_left(since, limit, now) {
             Some(left) => Recovery::Hold(left),
             None => Recovery::Restore,
-        },
+        };
+    }
+    match (&journal.state, journal.apply.plan.on_agent_gone) {
         (State::Stopping, _) => Recovery::Restore,
         // The agent may be alive and about to connect again, so its setting for its own end is
         // not asked: a helper that restarts never opens the network by itself.
-        (State::Blocked, _) => Recovery::Hold(Duration::from_secs(u64::from(limit))),
+        (State::Blocked | State::Holding { .. }, _) => {
+            Recovery::Hold(Duration::from_secs(u64::from(limit)))
+        }
         // The helper died while the tunnel was up or being built: the agent's connection died
         // with it, so the Plan's choice for a vanished agent applies, from now.
         (_, OnAgentGone::Hold) => Recovery::Hold(Duration::from_secs(u64::from(limit))),
@@ -63,7 +68,7 @@ pub fn recovery(journal: Result<Option<Journal>, String>, now: u64) -> Recovery 
 mod tests {
     use super::*;
     use crate::core::route::Gateways;
-    use citadel_vpn_helper_client::wire::Apply;
+    use citadel_vpn_helper_client::wire::{Apply, Why};
 
     fn journal(gone: OnAgentGone, state: State) -> Journal {
         let mut plan = crate::test_plan::plan();
@@ -72,6 +77,7 @@ mod tests {
             plan,
             carriers: vec![],
             hold_limit_secs: 300,
+            tunnel: 7,
         };
         Journal {
             state,
@@ -98,7 +104,10 @@ mod tests {
         let held = |since| {
             Ok(Some(journal(
                 OnAgentGone::Hold,
-                State::Holding { since_unix: since },
+                State::Holding {
+                    since_unix: since,
+                    why: Why::AgentGone,
+                },
             )))
         };
         assert_eq!(
@@ -111,6 +120,14 @@ mod tests {
             Recovery::Restore,
             "clock went back"
         );
+        let silent = |since| {
+            let mut up = journal(OnAgentGone::Hold, State::Up);
+            up.silent_since = Some(since);
+            Ok(Some(up))
+        };
+        let left = Recovery::Hold(Duration::from_secs(200));
+        assert_eq!(recovery(silent(1000), 1100), left, "up, its agent silent");
+        assert_eq!(recovery(silent(1000), 1300), Recovery::Restore, "ran out");
     }
 
     #[test]

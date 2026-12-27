@@ -54,6 +54,19 @@ fn held_at_1000(world: &World) -> E {
     e
 }
 
+/// Control: say none once the time is up, and a caller hears "not blocked" over rules in force.
+#[test]
+fn a_hold_whose_time_is_up_is_said_until_it_is_put_back() {
+    let world = World::new();
+    let mut e = held_at_1000(&world);
+    assert_eq!(e.hold_left(1299), Some(Duration::from_secs(1)));
+    assert_eq!(e.hold_left(1300), Some(Duration::ZERO));
+    assert_held(&world, "nobody put it back yet");
+    assert_eq!(e.tick(1300).unwrap(), None);
+    assert_eq!(e.hold_left(1300), None);
+    assert_eq!(machine(&world).rules, None);
+}
+
 #[test]
 fn a_new_plan_over_a_tunnel_with_the_kill_switch_never_opens_a_gap() {
     for fails in [None, Some("add_route")] {

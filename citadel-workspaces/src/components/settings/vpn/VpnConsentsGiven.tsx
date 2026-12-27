@@ -24,7 +24,7 @@ export function VpnConsentsGiven({ given, busy, onWithdraw }: Props): JSX.Elemen
       <div className="flex flex-wrap gap-[8px]">
         {given.map((s: ConsentSubject): JSX.Element => (
           <Button key={s.kind === 'workspace' ? 'workspace' : s.cid.toString()} type="button" variant="outline" size="sm"
-            className="min-h-[44px] md:min-h-[32px]" disabled={busy} onClick={(): void => onWithdraw(s)}>{label(s)}</Button>
+            className="h-auto min-h-[44px] max-w-full whitespace-normal break-words py-[6px] text-left md:min-h-[32px]" disabled={busy} onClick={(): void => onWithdraw(s)}>{label(s)}</Button>
         ))}
       </div>
     </div>

@@ -38,6 +38,8 @@ pub fn load(path: &Path) -> io::Result<Callers> {
 
 /// What was found of one caller, for the log and for the answer.
 pub struct Ruling {
+    /// The user it runs as.
+    pub person: u32,
     /// Escaped: a program chooses its own name.
     pub who: String,
     /// Why it is refused, for the log, and what it is told, if anything.
@@ -58,6 +60,10 @@ pub fn ruling(sock: &UnixStream, callers: &Callers) -> io::Result<Ruling> {
     let refused =
         (!signed(sock, callers)?).then(|| ("it is not signed as the agent".to_owned(), None));
     Ok(Ruling {
+        person: nix::unistd::getpeereid(sock)
+            .map_err(io::Error::from)?
+            .0
+            .as_raw(),
         who: format!("process {pid}"),
         refused,
     })
@@ -91,8 +97,12 @@ fn signed(sock: &UnixStream, callers: &Callers) -> io::Result<bool> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-pub fn ruling(_sock: &UnixStream, _callers: &Callers) -> io::Result<Ruling> {
+pub fn ruling(sock: &UnixStream, _callers: &Callers) -> io::Result<Ruling> {
     Ok(Ruling {
+        person: nix::unistd::getpeereid(sock)
+            .map_err(io::Error::from)?
+            .0
+            .as_raw(),
         who: "a caller".into(),
         refused: Some(("this system has no caller check".into(), None)),
     })

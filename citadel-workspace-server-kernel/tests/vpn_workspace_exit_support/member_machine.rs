@@ -100,6 +100,12 @@ impl Watch {
         watch
     }
 
+    /// Samples session `cid`'s tunnel on `member` alone, until the test ends.
+    pub fn states(member: TestService, cid: u64) -> Self {
+        // A machine nothing is recorded of says nothing of what is in force.
+        Self::start(member, cid, FakeMachine::default())
+    }
+
     /// Waits until the states seen since `from` match `seen`, or panics with them after `within`.
     pub async fn until(
         &self,

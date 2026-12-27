@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use citadel_vpn_helper_client::approval::ask;
-use citadel_vpn_helper_client::{socket_path, status, HelperStatus, LINUX_CALLERS};
+use citadel_vpn_helper_client::{socket_path, status, HelperStatus, LINUX_CALLERS, TURN_VPN_OFF};
 
 use common::agent::{said, words, OTHER_USER};
 use common::sh;
@@ -104,6 +104,26 @@ fn the_package_lets_whoever_installed_it_use_the_vpn() {
     sh(&format!("install -m 0755 {AGENT} {}", copy.display()));
     let copied = said(&words(installer, copy.to_str().unwrap(), "ask"));
     assert_eq!(copied, ["NotTheAgent"]);
+}
+
+/// What a person without internet finds in the apps menu runs the installed agent.
+#[test]
+#[ignore]
+fn the_apps_menu_offers_to_turn_the_vpn_off() {
+    let _removed = install();
+    let entry = "/usr/share/applications/citadel-vpn-off.desktop";
+    let entry = std::fs::read_to_string(entry).unwrap();
+    let (program, flag) = TURN_VPN_OFF.split_once(' ').unwrap();
+    assert!(entry.contains(&format!("{AGENT} {flag}")), "{entry}");
+    for line in ["Name=Turn off Citadel VPN", "Terminal=true"] {
+        assert!(entry.lines().any(|l| l == line), "{line}: {entry}");
+    }
+    // The page names the command alone: an ordinary person's new terminal finds it.
+    let found = sh(&format!(
+        "setpriv --reuid {OTHER_USER} --regid {OTHER_USER} --clear-groups \
+         env -i HOME=/tmp sh -lc 'command -v {program}'"
+    ));
+    assert_eq!(found.trim(), AGENT);
 }
 
 #[test]

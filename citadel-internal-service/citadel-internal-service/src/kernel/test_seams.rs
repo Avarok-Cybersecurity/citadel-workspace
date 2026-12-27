@@ -211,15 +211,25 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
 
     /// Session `cid`'s VPN turned on with the workspace's server `server`, as its page does once
     /// the person agreed to it.
-    pub async fn turn_vpn_on(&self, cid: u64, server: u64) {
+    pub async fn turn_vpn_on(&self, cid: u64, server: u64, block_when_dropped: bool) {
         let settings = VpnSettings {
             enabled: true,
             server: VpnServerChoice::WorkspaceServer { cid: server },
+            block_when_dropped,
             ..VpnSettings::unchosen()
         };
         let this = self.with_remote_of(cid);
-        let ready = citadel_internal_service_types::VpnSupport::Ready;
-        crate::kernel::vpn::drive::set(&this, cid, &settings, Some(server), ready).await;
+        crate::kernel::vpn::drive::set(&this, cid, &settings, Some(server), false).await;
+    }
+
+    /// Session `cid`'s VPN turned off, as its page does.
+    pub async fn turn_vpn_off(&self, cid: u64) {
+        let off = VpnSettings {
+            enabled: false,
+            ..VpnSettings::unchosen()
+        };
+        let this = self.with_remote_of(cid);
+        crate::kernel::vpn::drive::set(&this, cid, &off, None, false).await;
     }
 
     /// Session `cid`'s VPN turned off, then on again with the same settings, `times` in a row, as
@@ -228,42 +238,35 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         use crate::kernel::vpn::drive;
         let this = self.with_remote_of(cid);
         let (settings, server) = {
-            let sessions = self.server_connection_map.read();
-            let conn = sessions.get(&cid).expect("signed in");
-            let tunnel = conn.vpn_tunnel.as_ref().expect("a tunnel runs");
+            let tunnels = self.vpn_tunnels.lock();
+            let tunnel = tunnels.get(&cid).expect("a tunnel runs");
             let server = tunnel.status.borrow().server;
             (tunnel.settings.clone(), server)
         };
-        let ready = citadel_internal_service_types::VpnSupport::Ready;
         for enabled in [false, true].repeat(times) {
             let settings = VpnSettings {
                 enabled,
                 ..settings.clone()
             };
-            drive::set(&this, cid, &settings, server, ready).await;
+            drive::set(&this, cid, &settings, server, false).await;
         }
     }
 
     /// Session `cid`'s tunnel paused for `seconds`, as its page asks.
     pub fn pause_vpn_tunnel(&self, cid: u64, seconds: u32) {
-        let sessions = self.server_connection_map.read();
-        let tunnel = sessions.get(&cid).and_then(|conn| conn.vpn_tunnel.as_ref());
         let pause = crate::kernel::vpn::tunnel::ask::Ask::Pause { seconds };
-        tunnel.expect("a tunnel runs").ask(pause);
+        crate::kernel::vpn::drive::ask_of(self, cid, pause);
     }
 
-    /// Session `cid` given a tunnel that is down with its kill switch on, as one waiting for its
-    /// workspace is: no helper and no exit are needed to see what its end says.
-    pub fn block_with_a_vpn_tunnel(&self, cid: u64) -> bool {
-        use crate::kernel::vpn::{drive, tunnel::ask::TunnelStatus, tunnel::handle::TunnelHandle};
-        use citadel_internal_service_types::vpn::VpnState;
-        let (asks, _) = tokio::sync::mpsc::unbounded_channel();
-        let (_, status) = tokio::sync::watch::channel(TunnelStatus {
-            state: VpnState::Blocked,
-            server: None,
-            resolvers: Vec::new(),
-        });
-        let tunnel = TunnelHandle::new(VpnSettings::unchosen(), asks, status);
-        drive::install(self, cid, tunnel)
+    /// Whether account `cid`'s tunnel says the helper blocks, and when that ends.
+    pub fn vpn_block_of(&self, cid: u64) -> Option<(Option<bool>, Option<u64>)> {
+        let status = crate::kernel::vpn::drive::tunnel_status(self, cid)?;
+        Some((status.blocking, status.block_ends_utc_ms))
+    }
+
+    /// Account `cid`'s tunnel up and then down with the kill switch on, over a helper that does
+    /// what it is asked: no machine and no exit are needed to see what a lost session leaves.
+    pub async fn block_with_a_vpn_tunnel(&self, cid: u64) {
+        crate::kernel::vpn::tunnel::seam::block(self, cid).await;
     }
 }

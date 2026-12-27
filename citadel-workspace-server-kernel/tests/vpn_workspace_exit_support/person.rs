@@ -23,7 +23,11 @@ pub struct Person {
 
 /// The member's agent on its own store, its helper `ground`'s, signed in by a window.
 pub async fn signed_in(ground: &Ground, names: &Names) -> Person {
-    let socket = ground.helper.socket.clone();
+    signed_in_over(ground, names, ground.helper.socket.clone()).await
+}
+
+/// As [`signed_in`], its helper the one on `socket`.
+pub async fn signed_in_over(ground: &Ground, names: &Names, socket: std::path::PathBuf) -> Person {
     let configure = |agent: TestService| {
         agent
             .with_supervisor(AGENT_SUPERVISOR)

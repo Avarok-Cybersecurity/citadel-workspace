@@ -38,7 +38,12 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             None => None,
             Some((State::Up, true, _)) => return self.in_place(apply),
             Some((State::Up, false, OnAgentGone::Hold)) => {
-                self.block().map_err(unfinished)?;
+                match self.clock() {
+                    // A clock that runs is not lost with an apply that does not finish.
+                    Some((since, why)) => self.hold(since, why),
+                    None => self.block(),
+                }
+                .map_err(unfinished)?;
                 Some(self.release_held()?)
             }
             Some((State::Holding { .. } | State::Blocked, _, _)) => Some(self.release_held()?),
@@ -55,6 +60,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             Some(h) => Journal::over_hold(apply, gateways, h),
             None => Journal::new(apply, gateways),
         });
+        self.is_the_callers();
         let steps = self.journal().apply.plan.steps.clone();
         let mut handover = None;
         for (i, step) in steps.iter().enumerate() {

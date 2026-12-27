@@ -14,6 +14,7 @@ fn reading(approval_helps: bool) -> Reading {
     Reading {
         support: VpnSupport::NeedsHelper,
         held: false,
+        ended: None,
         approval_helps,
         unfit: None,
     }

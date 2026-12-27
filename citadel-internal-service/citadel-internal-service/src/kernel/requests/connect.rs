@@ -275,6 +275,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 citadel_sdk::logging::info!(target: "citadel", "[Connect] Clearing stale session {} for user {} (SDK session disconnected)", cid, username);
                 this.server_connection_map.write().remove(&cid);
                 this.prune_cid_scoped_state(cid, None);
+                #[cfg(feature = "vpn")]
+                crate::kernel::vpn::drive::session_away(this, cid);
                 // Allow SDK protocol layer to stabilize after stale session cleanup
                 citadel_io::time::sleep(std::time::Duration::from_millis(200)).await;
             }
@@ -327,7 +329,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let _dialing = this.revfs_dialing.publish(dialled_cid, revfs_key.clone());
 
     // Proceed with new connection (no existing session or stale session was cleaned)
-    match remote
+    let connected = remote
         .connect(
             AuthenticationRequest::sign_in(username, factors),
             connect_mode,
@@ -337,8 +339,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             server_password.clone(),
             this.server_certificate,
         )
-        .await
-    {
+        .await;
+    match this.server_dialled(connected) {
         Ok(conn_success) => {
             let cid = conn_success.cid;
             citadel_sdk::logging::info!(target: "citadel", "[Connect] SUCCESS: cid={}", cid);

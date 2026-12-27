@@ -115,6 +115,9 @@ The kill switch has a proof of its own over every ending of a tunnel
   does not move either. Report the session back: the clock ends. Restart it with the machine
   set to restore: it blocks for the whole limit; restart it during a hold: the time left
   stands.
+- Stop the agent with its connection open; kill it; bring each back after the helper lifted;
+  turn the block off with the agent stopped; try that as a second user. These are the five
+  proofs of [24](24-when-blocking-lifts.md), section 24.7, and they run in the namespace job.
 - Kill the agent mid-transfer with the kill switch on, then off.
 - Restart the exit; restart the workspace server; restart the relay.
 - Flip a relay's VPN relay setting ten times a second for a minute.
@@ -160,6 +163,9 @@ guards, and the removal is then verified reverted.
 | Only three things lift a block | add a catch-all that lifts for an ending nobody placed |
 | No gap between two tunnels | restore before a new `Plan` instead of holding |
 | The hold's bound | restart its clock whenever a connection closes |
+| A silent agent ends the block | give the helper no clock for an agent that stops reporting; and count from the end of the silence instead of the last report |
+| A returning agent says what is true | let it show its last state without asking the helper |
+| Turning off without the agent | answer "busy" while an agent holds the connection; and take the command from any user |
 | Off is never a block | install the hold form when an undo fails |
 | A restart ends a stuck undo | leave a start that failed unmarked, so the next start holds it |
 | Forged source dropped | skip `admit` |

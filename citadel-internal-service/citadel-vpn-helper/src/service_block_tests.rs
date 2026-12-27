@@ -5,32 +5,36 @@ use std::num::NonZeroU64;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use citadel_vpn::OnAgentGone::{self, Hold, Restore};
-use citadel_vpn_helper_client::wire::{Request, Response, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{Request, Response, Workspace, HELPER_PROTOCOL};
 
 use crate::core::journal::{Journal, State};
 use crate::core::packet::{nft_lets_out, Out};
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, World};
 use crate::service::Service;
+use crate::service_time::Gone;
 use crate::test_plan::{apply, plan_with};
 
-type S = Service<FakeOs, FakeJournal>;
+pub(crate) type S = Service<FakeOs, FakeJournal>;
+pub(crate) type Does = fn(&mut S);
 
 /// The Plan's limit in `test_plan::apply`, in seconds, and the moment every block here is asked.
-const LIMIT: u64 = 300;
-const ASKED: u64 = 1000;
+pub(crate) const LIMIT: u64 = 300;
+pub(crate) const ASKED: u64 = 1000;
 
-const AWAY: Request = Request::Hold {
-    session_back: false,
+pub(crate) const AWAY: Request = Request::Hold {
+    workspace: Workspace::Away { for_secs: 0 },
 };
-const BACK: Request = Request::Hold { session_back: true };
+pub(crate) const BACK: Request = Request::Hold {
+    workspace: Workspace::There,
+};
 
-fn start(world: &World, now: u64) -> S {
+pub(crate) fn start(world: &World, now: u64) -> S {
     let engine = Engine::new(FakeOs::new(world), FakeJournal(world.clone()));
     Service::start(engine, NonZeroU64::new(30).unwrap(), now)
 }
 
-fn leaves(world: &World) -> bool {
+pub(crate) fn leaves(world: &World) -> bool {
     let out = Out {
         dev: "eth0",
         to: "8.8.8.8".parse().unwrap(),
@@ -44,18 +48,18 @@ fn leaves(world: &World) -> bool {
     }
 }
 
-fn plan_request(gone: OnAgentGone, v6: bool) -> Request {
+pub(crate) fn plan_request(gone: OnAgentGone, v6: bool) -> Request {
     Request::Apply(apply(plan_with(gone, v6)))
 }
 
-fn blocked_by_its_agent(world: &World, gone: OnAgentGone) -> S {
+pub(crate) fn blocked_by_its_agent(world: &World, gone: OnAgentGone) -> S {
     let mut s = start(world, 900);
     let hello = Request::Hello {
         protocol: HELPER_PROTOCOL,
     };
     s.handle(hello, false, 900);
     drop(s.handle(plan_request(gone, false), true, 900));
-    let answer = s.handle(AWAY, true, ASKED).response;
+    let answer = s.handle(BACK, true, ASKED).response;
     assert_eq!(answer, Response::Held { left_secs: None });
     s
 }
@@ -78,7 +82,7 @@ fn once_the_agent_goes_its_own_setting_decides() {
     let world = World::new();
     let mut s = blocked_by_its_agent(&world, Hold);
     let went = ASKED + 5_000;
-    s.agent_gone(went);
+    s.agent_gone(Gone::Closed, went);
     s.tick(went + LIMIT - 1);
     assert!(!leaves(&world), "the clock began when the agent went");
     s.tick(went + LIMIT);
@@ -86,7 +90,7 @@ fn once_the_agent_goes_its_own_setting_decides() {
 
     let world = World::new();
     let mut s = blocked_by_its_agent(&world, Restore);
-    s.agent_gone(went);
+    s.agent_gone(Gone::Closed, went);
     assert!(leaves(&world), "an agent that stops, set to restore");
 }
 
@@ -153,7 +157,7 @@ fn a_returning_agent_keeps_the_clock_until_its_session_is_back() {
 fn an_agent_in_a_restart_loop_does_not_make_the_block_last() {
     let world = World::new();
     let mut s = blocked_by_its_agent(&world, Hold);
-    s.agent_gone(ASKED);
+    s.agent_gone(Gone::Closed, ASKED);
     let hello = || Request::Hello {
         protocol: HELPER_PROTOCOL,
     };
@@ -162,7 +166,7 @@ fn an_agent_in_a_restart_loop_does_not_make_the_block_last() {
         s.handle(AWAY, true, again);
         s.tick(again);
         assert!(!leaves(&world), "{}s in", again - ASKED);
-        s.agent_gone(again + 5);
+        s.agent_gone(Gone::Closed, again + 5);
     }
     s.tick(ASKED + LIMIT);
     assert!(leaves(&world), "it ends its limit after it began");
@@ -217,9 +221,9 @@ fn a_block_that_did_not_finish_is_finished_without_opening() {
     s.handle(hello, false, 900);
     drop(s.handle(plan_request(Restore, false), true, 900));
     *world.fail_on.borrow_mut() = Some("save");
-    let first = s.handle(AWAY, true, ASKED).response;
+    let first = s.handle(BACK, true, ASKED).response;
     assert!(matches!(first, Response::Refused(_)), "{first:?}");
-    let again = s.handle(AWAY, true, ASKED + 1).response;
+    let again = s.handle(BACK, true, ASKED + 1).response;
     assert!(matches!(again, Response::Refused(_)), "never said twice");
     *world.fail_on.borrow_mut() = None;
     s.tick(ASKED + 60);
@@ -227,24 +231,7 @@ fn a_block_that_did_not_finish_is_finished_without_opening() {
     s.tick(ASKED + 10 * LIMIT);
     assert!(!leaves(&world));
     assert_eq!(
-        s.handle(AWAY, true, ASKED + 10 * LIMIT).response,
+        s.handle(BACK, true, ASKED + 10 * LIMIT).response,
         Response::Held { left_secs: None }
     );
-}
-
-/// Changing servers with the kill switch on: a Plan that fails over a tunnel that was up leaves
-/// a block that lasts as long as its agent, not one that runs out.
-#[test]
-fn a_plan_that_fails_over_a_tunnel_blocks_for_as_long_as_the_agent_is_there() {
-    let world = World::new();
-    let mut s = start(&world, 900);
-    drop(s.handle(plan_request(Hold, false), true, 900));
-    *world.fail_on.borrow_mut() = Some("add_route");
-    let failed = s.handle(plan_request(Hold, true), true, ASKED);
-    assert!(matches!(failed.response, Response::Refused(_)));
-    s.tick(ASKED + 10 * LIMIT);
-    assert!(!leaves(&world));
-    s.agent_gone(ASKED + 5_000);
-    s.tick(ASKED + 5_000 + LIMIT);
-    assert!(leaves(&world), "its clock began when the agent went");
 }

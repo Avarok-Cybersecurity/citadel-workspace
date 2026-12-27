@@ -10,7 +10,7 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{encode, Refusal, Request, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{encode, Refusal, Request, Workspace, HELPER_PROTOCOL};
 use citadel_vpn_helper_client::{status, HelperClient, HelperError, HelperStatus};
 
 use common::agent::*;
@@ -29,14 +29,20 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     assert_eq!(
         status(&socket(), WAIT),
         HelperStatus::Ready {
-            hold_left_secs: None
+            hold_left_secs: None,
+            ended: None,
         }
     );
 
     let apply = plan(OnAgentGone::Hold);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
     let up = client
-        .apply(&apply.plan, apply.carriers.clone(), Duration::from_secs(30))
+        .apply(
+            7,
+            &apply.plan,
+            apply.carriers.clone(),
+            Duration::from_secs(30),
+        )
         .unwrap();
     assert_eq!(up.device, "citvpn0");
     let second = HelperClient::connect(&socket(), WAIT);
@@ -55,7 +61,8 @@ fn the_installed_agent_drives_the_service_end_to_end() {
         matches!(
             greeting,
             HelperStatus::Ready {
-                hold_left_secs: Some(1..=30)
+                hold_left_secs: Some(1..=30),
+                ..
             }
         ),
         "the greeting says it holds: {greeting:?}"
@@ -75,7 +82,12 @@ fn the_installed_agent_drives_the_service_end_to_end() {
 
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
     let up = client
-        .apply(&apply.plan, apply.carriers.clone(), Duration::from_secs(30))
+        .apply(
+            7,
+            &apply.plan,
+            apply.carriers.clone(),
+            Duration::from_secs(30),
+        )
         .unwrap();
     client.stop().unwrap();
     drop(up);
@@ -98,9 +110,10 @@ fn a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides() {
     let apply = plan(OnAgentGone::Restore);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
     let limit = Duration::from_secs(3);
-    let up = |client: &mut HelperClient| client.apply(&apply.plan, apply.carriers.clone(), limit);
+    let up =
+        |client: &mut HelperClient| client.apply(7, &apply.plan, apply.carriers.clone(), limit);
     let device = up(&mut client).unwrap();
-    assert_eq!(client.hold(false).unwrap(), None);
+    assert_eq!(client.hold(Workspace::There).unwrap(), None);
     drop(device);
     std::thread::sleep(limit * 3);
     assert_eq!(canary(), (0, 1), "the agent is there: it blocks");
@@ -128,7 +141,7 @@ fn an_administrator_turns_it_off_while_an_agent_is_connected() {
     let limit = Duration::from_secs(30);
     let up = || {
         let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
-        let device = client.apply(&apply.plan, apply.carriers.clone(), limit);
+        let device = client.apply(7, &apply.plan, apply.carriers.clone(), limit);
         (client, device.unwrap())
     };
     let (_client, device) = up();

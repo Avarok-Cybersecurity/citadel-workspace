@@ -51,11 +51,6 @@ pub(crate) fn begin<R: Ratchet>(
         DropAction::Remove => Began::Remove,
         DropAction::Reconnect => {
             conn.link = LinkState::Reconnecting;
-            #[cfg(feature = "vpn")]
-            crate::kernel::vpn::drive::session(
-                conn,
-                crate::kernel::vpn::tunnel::ask::Ask::SessionAway,
-            );
             conn.handoff.next_generation();
             let lost_peers = lost_peers::take(&mut conn.peers);
             // Only the send halves live here, and dropping a channel sends nothing: the
@@ -77,6 +72,8 @@ pub(crate) fn spawn<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     lost_peers: &[u64],
 ) -> Result<(), NetworkError> {
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::drive::session_away(this, cid);
     notify(
         this,
         cid,

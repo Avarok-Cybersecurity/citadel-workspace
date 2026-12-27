@@ -12,29 +12,10 @@ use std::time::Duration;
 
 use citadel_vpn::Plan;
 
+use crate::client_error::{refused, unexpected, HelperError};
 use crate::fdpass::{read_frame, write_frame};
 use crate::status::{judge, HelperStatus};
 use crate::wire::*;
-
-#[derive(Debug)]
-pub enum HelperError {
-    /// Nothing listening, or the connection closed: the helper is missing or was restarted.
-    Unreachable(io::Error),
-    /// The helper speaks another version.
-    NeedsUpdate {
-        helper: u16,
-        agent: u16,
-    },
-    Refused(Refusal),
-    /// The helper could not put the machine back after a crash, and applies nothing until it can.
-    RecoveryFailed {
-        at: Stuck,
-    },
-    /// An answer that is not one of the answers to what was asked.
-    Unexpected(Response),
-    /// `Applied` came without the device's descriptor.
-    NoDevice,
-}
 
 /// The device the helper opened, now the agent's (`citadel_tun::DeviceSource::Adopt`).
 #[derive(Debug)]
@@ -51,30 +32,8 @@ pub struct HelperClient {
     queued: Vec<Notice>,
     /// What the greeting said of a hold in force.
     hold_left: Option<Duration>,
-}
-
-/// The helper's status, for the agent's greeting: one connection, one `Hello`, closed again.
-pub fn status(socket: &Path, deadline: Duration) -> HelperStatus {
-    match HelperClient::connect(socket, deadline) {
-        Ok(c) => HelperStatus::Ready {
-            hold_left_secs: c
-                .hold_left
-                .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX)),
-        },
-        Err(e) => status_of(e),
-    }
-}
-
-/// What a greeting that failed says of the helper.
-fn status_of(e: HelperError) -> HelperStatus {
-    match e {
-        HelperError::NeedsUpdate { helper, agent } => HelperStatus::NeedsUpdate { helper, agent },
-        HelperError::RecoveryFailed { at } => HelperStatus::RecoveryFailed { at },
-        HelperError::Refused(Refusal::Busy) => HelperStatus::Busy,
-        HelperError::Refused(Refusal::NotTheAgent) => HelperStatus::NotTheAgent,
-        HelperError::Refused(Refusal::NotAuthorised) => HelperStatus::NotAuthorised,
-        _ => HelperStatus::Missing,
-    }
+    /// What it said of an end the person was not told of.
+    ended: Option<Ended>,
 }
 
 /// The helper judges a caller by what it was at this moment.
@@ -102,7 +61,11 @@ impl HelperClient {
             (answer, _) => answer?,
         };
         match judge(&reply) {
-            HelperStatus::Ready { hold_left_secs } => {
+            HelperStatus::Ready {
+                hold_left_secs,
+                ended,
+            } => {
+                self.ended = ended;
                 self.hold_left = hold_left_secs.map(|s| Duration::from_secs(u64::from(s)));
                 Ok(self)
             }
@@ -128,7 +91,12 @@ impl HelperClient {
         self.hold_left
     }
 
-    fn open(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
+    /// The end the greeting told of.
+    pub fn ended(&self) -> Option<Ended> {
+        self.ended
+    }
+
+    pub(crate) fn open(socket: &Path, deadline: Duration) -> Result<Self, HelperError> {
         let sock = connect(socket).map_err(HelperError::Unreachable)?;
         sock.set_read_timeout(Some(deadline))
             .and_then(|_| sock.set_write_timeout(Some(deadline)))
@@ -137,6 +105,7 @@ impl HelperClient {
             sock,
             queued: Vec::new(),
             hold_left: None,
+            ended: None,
         })
     }
 
@@ -144,6 +113,7 @@ impl HelperClient {
     /// and the answer then carries a new descriptor of the same device.
     pub fn apply(
         &mut self,
+        tunnel: u64,
         plan: &Plan,
         carriers: Vec<IpAddr>,
         hold_limit: Duration,
@@ -153,6 +123,7 @@ impl HelperClient {
             plan: plan.clone(),
             carriers,
             hold_limit_secs,
+            tunnel,
         }))?;
         match self.answer()? {
             (Response::Applied { device }, mut fds) if fds.len() == 1 => Ok(Applied {
@@ -173,15 +144,22 @@ impl HelperClient {
         }
     }
 
-    /// Ends the tunnel and blocks for as long as this connection is open: keep the client, and
-    /// `apply` or `stop` with it. Dropping it is the agent going away. A hold an earlier agent
-    /// left keeps its clock, and what it has left is returned, unless `session_back`.
-    pub fn hold(&mut self, session_back: bool) -> Result<Option<Duration>, HelperError> {
-        self.send(&Request::Hold { session_back })?;
+    /// Ends the tunnel and blocks: keep the client, and `apply` or `stop` with it. Dropping it is
+    /// the agent going away. Returns what the block's clock has left, if it has one.
+    pub fn hold(&mut self, workspace: Workspace) -> Result<Option<Duration>, HelperError> {
+        self.send(&Request::Hold { workspace })?;
         match self.answer()? {
-            (Response::Held { left_secs }, _) => {
-                Ok(left_secs.map(|s| Duration::from_secs(s.into())))
-            }
+            (Response::Held { left_secs }, _) => Ok(time(left_secs)),
+            (other, _) => Err(unexpected(other)),
+        }
+    }
+
+    /// Says the agent is there, every `wire::ALIVE_EVERY_SECS`. `NothingToHold`: nothing of a
+    /// tunnel is in force any more.
+    pub fn alive(&mut self, workspace: Workspace) -> Result<Option<Duration>, HelperError> {
+        self.send(&Request::Alive { workspace })?;
+        match self.answer()? {
+            (Response::Heard { left_secs }, _) => Ok(time(left_secs)),
             (other, _) => Err(unexpected(other)),
         }
     }
@@ -197,7 +175,30 @@ impl HelperClient {
         }
     }
 
-    fn send(&self, request: &Request) -> Result<(), HelperError> {
+    pub fn end_heard(&mut self, tunnel: u64) -> Result<(), HelperError> {
+        self.send(&Request::EndHeard { tunnel })?;
+        match self.answer()? {
+            (Response::Heard { .. }, _) => Ok(()),
+            (other, _) => Err(unexpected(other)),
+        }
+    }
+
+    /// A notice that has already come, without waiting for one. One the helper sent before it
+    /// closed is still found.
+    pub fn take_notice(&mut self) -> Result<Option<Notice>, HelperError> {
+        if self.queued.is_empty() && !crate::socket_end::has_words(&self.sock) {
+            return Ok(None);
+        }
+        self.next_notice().map(Some)
+    }
+
+    /// Whether the helper still has this connection open. Reads nothing: an answer or a notice
+    /// that waits stays, and does not hide that the helper went after it.
+    pub fn is_open(&self) -> bool {
+        crate::socket_end::is_open(&self.sock)
+    }
+
+    pub(crate) fn send(&self, request: &Request) -> Result<(), HelperError> {
         write_frame(&self.sock, &encode(request), None).map_err(HelperError::Unreachable)
     }
 
@@ -210,7 +211,7 @@ impl HelperClient {
     }
 
     /// The answer to the request just sent; notices on the way are kept for `next_notice`.
-    fn answer(&mut self) -> Result<(Response, Vec<OwnedFd>), HelperError> {
+    pub(crate) fn answer(&mut self) -> Result<(Response, Vec<OwnedFd>), HelperError> {
         loop {
             match self.read()? {
                 (Response::Notice(n), _) => self.queued.push(n),
@@ -221,19 +222,8 @@ impl HelperClient {
     }
 }
 
-fn unexpected(reply: Response) -> HelperError {
-    match reply {
-        Response::Refused(r) => refused(r),
-        other => HelperError::Unexpected(other),
-    }
-}
-
-/// A refusal; an unfinished restore is its own error, whatever was asked.
-fn refused(r: Refusal) -> HelperError {
-    match r {
-        Refusal::RecoveryFailed { at } => HelperError::RecoveryFailed { at },
-        other => HelperError::Refused(other),
-    }
+fn time(left_secs: Option<u32>) -> Option<Duration> {
+    left_secs.map(|s| Duration::from_secs(s.into()))
 }
 
 #[cfg(test)]

@@ -57,7 +57,7 @@ fn a_plan_is_in_force_with_a_working_device_until_it_is_stopped() {
         })
         .expect("the helper answers");
     let carrier = "203.0.113.7".parse().unwrap();
-    let applied = client.apply(&plan(), vec![carrier], WAIT).unwrap();
+    let applied = client.apply(7, &plan(), vec![carrier], WAIT).unwrap();
     let recorded = machine.recorded();
     assert!(recorded.rules.is_some(), "the plan's rules are in force");
     assert_eq!(

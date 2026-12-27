@@ -28,7 +28,7 @@ jobs:
         env:
           PACKAGE: citadel-vpn-helper
           FEATURES: ""
-          TESTS: linux_own_sockets linux_package linux_callers linux_appimage linux_service linux_root linux_lan linux_split
+          TESTS: linux_own_sockets linux_package linux_callers linux_appimage linux_service linux_turn_off linux_root linux_lan linux_split
           PER_TEST_SECS: 300
   agent:
     name: The agent's own group, built with VPN and without

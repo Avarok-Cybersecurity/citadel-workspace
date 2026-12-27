@@ -15,16 +15,16 @@ export const UNCHOSEN: VpnSettings = {
   path: 'Automatic', profile: 'Balanced',
 };
 
-const IDLE: VpnStatus = { state: 'Off', server: null, relay: null, rtt_ms: null, sent_bps: 0n, received_bps: 0n, resolvers: [] };
+const IDLE: VpnStatus = { state: 'Off', server: null, resolvers: [] };
 
 export function offView(over: Partial<VpnView> = {}): VpnView {
-  return { cid: SESSION, request_id: null, settings: UNCHOSEN, status: IDLE, support: 'Ready', offered: [FRANKFURT, LISBON, MIRA], workspace_agreed: true, families: null, kill_switch_hold_secs: 600, ...over };
+  return { cid: SESSION, request_id: null, settings: UNCHOSEN, status: IDLE, support: 'Ready', offered: [FRANKFURT, LISBON, MIRA], workspace_agreed: true, families: null, kill_switch_hold_secs: 600, turn_off_command: null, ...over };
 }
 
 export function connectedView(over: Partial<VpnStatus> = {}): VpnView {
   return offView({
     settings: { ...UNCHOSEN, enabled: true },
     families: 'Both',
-    status: { state: 'Connected', server: FRANKFURT.cid, relay: null, rtt_ms: 23, sent_bps: 1_200_000n, received_bps: 18_400_000n, resolvers: ['9.9.9.9', '2620:fe::fe'], ...over },
+    status: { state: 'Connected', server: FRANKFURT.cid, resolvers: ['9.9.9.9', '2620:fe::fe'], ...over },
   });
 }

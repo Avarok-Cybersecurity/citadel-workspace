@@ -73,11 +73,6 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.server_policy = server_policy;
                 names_server(cid, conn, server);
                 conn.link = LinkState::Up;
-                #[cfg(feature = "vpn")]
-                crate::kernel::vpn::drive::session(
-                    conn,
-                    crate::kernel::vpn::tunnel::ask::Ask::SessionBack,
-                );
                 conn.heal.installed();
                 conn.subscribers.clone()
             }),
@@ -89,6 +84,8 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
         logged(cid, "closing an unowned link", remote.disconnect().await);
         return false;
     };
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::signed_in::on_sign_in(this, cid);
     c2s_reader::spawn(
         SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone()),
         cid,

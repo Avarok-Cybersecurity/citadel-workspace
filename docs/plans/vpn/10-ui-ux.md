@@ -22,7 +22,7 @@ pill, the recovery notice for errors.
 | Row | Control | Notes |
 |---|---|---|
 | **VPN** — "Send this computer's internet traffic through {server}." | the switch | the first row; a state pill beside the title |
-| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label, region if stated, and what it would keep of this member: "Keeps only how much data you use each day", or "Keeps a record of where you connect, for {days} days" ([20](20-connection-records-in-use.md), section 20.1) |
+| Handled by | a select of servers | "Servers from {workspace}", then "People who share their connection with you". Each shows label and region if stated. Under the select, in full, what each server would keep of this member: "Keeps only how much data you use each day", or "Keeps a record of where you connect, for {days} days" ([20](20-connection-records-in-use.md), section 20.1) |
 | The path, live | a card with the graph | section 10.5 |
 | *Routing* | | |
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
@@ -71,32 +71,37 @@ already uses.
 | Path changed | Connected | a quiet line for a few seconds: "Now through {relay}", or "Now direct". No reason is given: the status says which path, not why | |
 | Healing | Reconnecting… | "Reconnecting (attempt 3, next try in 8s). Internet is paused." | Turn VPN off |
 | Changing server | Reconnecting… | "{server} stopped. Trying {next}." | Turn VPN off |
-| Blocked | Blocked | "Internet is blocked until the VPN reconnects." | Turn VPN off · Pause for 5 minutes |
+| Blocked | Blocked | "Internet is blocked until the VPN reconnects." On Linux, and only where the agent reports the command, a second sentence follows: "If Citadel does not respond, search your apps for "Turn off Citadel VPN", or run `citadel-agent --turn-vpn-off` in a terminal." The command is printed as the agent reports it; macOS and Windows show no such sentence | Turn VPN off · Pause for 5 minutes |
 | Paused | Paused 4:12 | "VPN and blocking are paused." | Resume now |
-| The server left the list | Blocked, or Off | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
+| The server left the list | Blocked, or Stopped | "{server} is not available right now." The list names the servers offering now, so this is said whether the server is offline, switched off or no longer advertised: the agent cannot tell which, and the sentence claims none | Choose another |
 | Over a limit | Limited | "You have reached {server}'s limit." | Choose another |
 | Access removed | Blocked | "{workspace} no longer gives your role VPN access." Reconnecting would not help, so nothing is retried | Turn VPN off |
 | The server could not check access | Reconnecting… | "{server} could not check your access right now." | Turn VPN off |
 | The server could not write its records | Blocked | "{server} couldn't write its connection records, so it ended your connection." Nothing is retried: the server refuses until it can write again. Under *Automatic* the next server is tried ([19](19-connection-records.md), section 19.8) | Turn records off for me · Choose another · Turn VPN off |
-| The workspace could not be reached | Off | "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." The limit's number comes with the view ([21](21-without-the-workspace-server.md), section 21.3) | Try again |
+| The workspace could not be reached | Stopped | "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." The limit's number comes with the view ([21](21-without-the-workspace-server.md), section 21.3) | Try again |
+| Citadel did not respond | Stopped | "The Citadel Agent did not respond for {minutes} minutes, so blocking ended and the VPN stopped. Your traffic leaves without the VPN." With "Only these networks" the last sentence is "Traffic for the networks you chose leaves without the VPN." The helper ended the block ([24](24-when-blocking-lifts.md), section 24.6) | Try again · Turn VPN off |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
-| No datagram path | Blocked, or Off | "This network blocks the kind of connection the VPN needs." | Try again |
+| No datagram path | Blocked, or Stopped | "This network blocks the kind of connection the VPN needs." | Try again |
 | Only a path that cannot carry VPN is left | Reconnecting… | "Only a relay reaches {server} right now, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first. It is a wait, not a refusal: VPN resumes by itself when a path that carries it stands | Choose another · Turn VPN off |
 | The route's relay cannot carry VPN | Reconnecting… | "The relay that reaches {server} right now cannot carry VPN." Said of a third party's relay and of a volunteer who does not relay VPN alike. The connection is making its route again on one that can, and VPN resumes when that stands ([08](08-relay-and-paths.md), section 8.3) | Turn VPN off |
 | The pinned relay cannot carry VPN | Reconnecting… | "{relay} does not carry VPN, and Path is set to go through it." Nothing is moved off a path the person pinned; VPN resumes if {relay} starts carrying it | Switch to Automatic · Turn VPN off |
 | Address overlap | (before connecting) | "{server}'s addresses overlap with your local network. Some local devices may be unreachable." | Continue · Cancel |
-| The first start failed | Off | the reason, then "The VPN is off. You are not protected." Nothing is blocked: no rules were in force yet | Try again |
+| The first start failed | Stopped | the reason, then "The VPN is off. You are not protected." Nothing is blocked: no rules were in force yet | Try again |
+| The VPN is over, and the helper did not say whether it still blocks | Stopped, or Limited | the reason, then "Internet may still be blocked. Turn the VPN off to end that." The page never says then where the traffic goes | Turn VPN off · the state's own action |
 
 **A tunnel that stopped is blocked, not off.** With the kill switch on, once a tunnel's rules
-were in force, no state above in which the tunnel is not carrying shows *Off*. One that is
-tried again by itself shows *Reconnecting…*. One that needs the person shows *Blocked*, and
-the menu bar panel says "VPN stopped. Blocking internet", or "Blocking your chosen networks"
-with "Only these networks". Each sentence ends "Internet is blocked.", and *Turn VPN off* and
-*Pause for 5 minutes* stand beside the state's own action.
-*Off* is shown only when the person turned
-the VPN off, when the kill switch is off, when the first start failed, and when the ten-minute
-limit ended the block. That last one also raises a native notice
-([24](24-when-blocking-lifts.md)).
+were in force, no state above in which the tunnel is not carrying shows *Off* or *Stopped*
+while the block is on. One that is tried again by itself shows *Reconnecting…*. One that
+needs the person shows *Blocked*, and the menu bar panel says "VPN stopped. Blocking
+internet", or "Blocking your chosen networks" with "Only these networks". Each sentence ends
+"Internet is blocked.", and *Turn VPN off* and *Pause for 5 minutes* stand beside the state's
+own action. *Stopped* is shown where nothing is blocked and the setting is still on: after
+every end by the limit, when a tunnel stops with the kill switch off, and when the first
+start failed. *Off* is only for a VPN the person turned off. An end by the limit also raises
+a native notice, kept until it can be given ([24](24-when-blocking-lifts.md), section 24.6).
+
+**Approved by the lead on 26 December 2026:** the Linux sentence of *Blocked*, and the row
+*Citadel did not respond* with both forms of its last sentence.
 
 **Every action has a request behind it, or it is not shown.**
 
@@ -140,7 +145,7 @@ The topology graph that exists, filtered to the VPN connection and laid out left
 |---|---|
 | macOS | our row turns into a step: "Allow Citadel to manage VPN connections", with *Open System Settings*. The system shows its own "background item added" notice; in Login Items they turn Citadel Agent on and confirm with Touch ID or their password. The row notices and continues by itself |
 | Linux, `.deb` | the desktop's own password dialog, once: "Authentication is required to let Citadel manage VPN connections". An administrator answers it; the person who installed the package is not asked |
-| Linux, AppImage | no dialog: "On Linux, VPN needs the installed Citadel package (.deb).", with *Get the app* ([06](06-client-os.md), section 6.7) |
+| Linux, AppImage | no dialog: "On Linux, VPN needs the installed Citadel package (.deb).", with *Get the app* ([06](06-client-os.md), section 6.9) |
 | Windows | nothing: the installer already placed the service. If the installed version predates it: "Update the Citadel app to use VPN" |
 
 We never show a prompt that the system will not follow with its own, and never tell someone to

@@ -18,6 +18,7 @@ pub(super) fn cx(store: &MemoryKv, support: VpnSupport) -> Context<'_> {
         support,
         unfit: None,
         held: false,
+        elsewhere: None,
         server: Some(SERVER),
         workspace_servers: &[5],
         tunnel: None,

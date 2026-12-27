@@ -12,6 +12,8 @@ use crate::fake::Machine;
 pub struct World {
     pub machine: Rc<RefCell<Machine>>,
     pub journal: Rc<RefCell<Option<Vec<u8>>>>,
+    /// What the helper remembers beside it.
+    pub record: Rc<RefCell<Option<Vec<u8>>>>,
     /// Mutations left before the process is killed (a panic the test catches).
     pub budget: Rc<Cell<Option<usize>>>,
     pub events: Rc<RefCell<Vec<String>>>,

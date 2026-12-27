@@ -4,11 +4,14 @@
 //! default). Pure over the ports; `server` does the socket.
 
 use std::num::NonZeroU64;
+use std::time::Duration;
 
-use citadel_vpn_helper_client::wire::{Apply, Refusal, Request, Response, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{
+    Apply, Refusal, Request, Response, Why, Workspace, HELPER_PROTOCOL,
+};
 
 use crate::core::route::Gateways;
-use crate::engine::{Engine, Up};
+use crate::engine::{Engine, Unrestored, Up};
 use crate::ports::{JournalStore, Os};
 
 /// What one request gets: the answer, the device's descriptor with it, and whether the connection
@@ -27,7 +30,7 @@ pub struct Service<O: Os, J: JournalStore> {
     pub(crate) gateways: Option<Gateways>,
 }
 
-fn secs(d: std::time::Duration) -> u32 {
+fn secs(d: Duration) -> u32 {
     u32::try_from(d.as_secs()).unwrap_or(u32::MAX)
 }
 
@@ -44,7 +47,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
         s
     }
 
-    fn try_recover(&mut self, now: u64) {
+    pub(crate) fn try_recover(&mut self, now: u64) {
         self.last_try = now;
         match self.engine.again(now) {
             Ok(Some(left)) => {
@@ -62,6 +65,13 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             handover: None,
             greeted,
         };
+        let changes = matches!(
+            request,
+            Request::Apply(_) | Request::Hold { .. } | Request::Alive { .. } | Request::Stop
+        );
+        if changes && !self.engine.is_the_callers_to_change() {
+            return only(Response::Refused(Refusal::AnotherPersons));
+        }
         match (request, greeted) {
             // An agent in another version is told so and kept: it may still turn the VPN off.
             (Request::Hello { protocol }, false) => {
@@ -74,14 +84,28 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 }
             }
             // The caller check is what Stop needs, whatever the greeting said, or none.
-            (Request::Stop, _) => only(match self.stop() {
+            (Request::Stop, _) => only(match self.stop_asked(greeted, now) {
                 Ok(()) => Response::Stopped,
                 Err(r) => Response::Refused(r),
             }),
-            (Request::Hello { .. }, true) | (Request::Apply(_) | Request::Hold { .. }, false) => {
-                only(Response::Refused(Refusal::NotGreeted))
+            (Request::Hello { .. }, true)
+            | (
+                Request::Apply(_)
+                | Request::Hold { .. }
+                | Request::Alive { .. }
+                | Request::EndHeard { .. },
+                false,
+            ) => only(Response::Refused(Refusal::NotGreeted)),
+            (Request::EndHeard { tunnel }, true) => {
+                self.engine.forget_end(|end| end.tunnel == tunnel);
+                only(Response::Heard { left_secs: None })
             }
-            (Request::Hold { session_back }, true) => only(self.hold(session_back, now)),
+            (Request::AllowOn, _) => {
+                self.engine.forget_end(|end| end.why == Why::TurnedOff);
+                only(Response::Heard { left_secs: None })
+            }
+            (Request::Hold { workspace }, true) => only(self.hold(workspace, now)),
+            (Request::Alive { workspace }, true) => only(self.alive(workspace, now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {
                 Ok(up) => Answer {
                     response: Response::Applied { device: up.device },
@@ -113,6 +137,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             None => Response::Welcome {
                 protocol,
                 hold_left_secs: self.engine.hold_left(now).map(secs),
+                ended: self.engine.untold(now),
             },
         }
     }
@@ -120,8 +145,33 @@ impl<O: Os, J: JournalStore> Service<O, J> {
     pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
         self.retry(now);
         let up = self.engine.apply(apply)?;
+        self.engine.agents_clock = false; // Up: a block's clock is over.
+        self.engine.forget_own_end();
         self.gateways = None; // The next look compares with what this apply read.
         Ok(up)
+    }
+
+    /// Whose requests come next (a user number), if known.
+    pub fn asked_by(&mut self, person: Option<u32>) {
+        self.engine.caller = person;
+    }
+
+    /// A `Stop`. The agent's own, on a greeted connection, is its own business; any other is the
+    /// person's outside it, and told to the agent.
+    fn stop_asked(&mut self, greeted: bool, now: u64) -> Result<(), Refusal> {
+        match greeted {
+            true => self.stop(),
+            false => self.stop_outside(now),
+        }
+    }
+
+    /// A person turns the VPN off outside the agent. Also remembered with nothing in force, as in a
+    /// pause: the agent would otherwise turn it on again.
+    pub fn stop_outside(&mut self, now: u64) -> Result<(), Refusal> {
+        if !self.engine.is_off() || self.engine.was_the_callers() {
+            self.engine.remember_end(Why::TurnedOff, now);
+        }
+        self.stop()
     }
 
     pub fn stop(&mut self) -> Result<(), Refusal> {
@@ -131,49 +181,40 @@ impl<O: Os, J: JournalStore> Service<O, J> {
         })
     }
 
-    fn hold(&mut self, session_back: bool, now: u64) -> Response {
+    fn hold(&mut self, workspace: Workspace, now: u64) -> Response {
+        self.over_a_block(now, |s| {
+            let held = s.engine.agent_blocks(workspace, now)?;
+            let left_secs = s.engine.hold_left(now).map(secs);
+            log::info!("VPN helper: blocking for the agent; the clock has {left_secs:?}s left");
+            Ok(held.then_some(Response::Held { left_secs }))
+        })
+    }
+
+    fn alive(&mut self, workspace: Workspace, now: u64) -> Response {
+        self.over_a_block(now, |s| {
+            let there = s.engine.agent_says(workspace, now)?;
+            let left_secs = s.engine.hold_left(now).map(secs);
+            Ok(there.then_some(Response::Heard { left_secs }))
+        })
+    }
+
+    /// `ask`'s answer; none is that nothing is in force.
+    fn over_a_block(
+        &mut self,
+        now: u64,
+        ask: impl FnOnce(&mut Self) -> Result<Option<Response>, Unrestored>,
+    ) -> Response {
         self.retry(now);
         if let Some(at) = self.engine.stuck() {
             return Response::Refused(Refusal::RecoveryFailed { at });
         }
-        match self.engine.agent_blocks(session_back) {
-            Ok(true) => {
-                let left_secs = self.engine.hold_left(now).map(secs);
-                log::info!("VPN helper: blocking for the agent; the clock has {left_secs:?}s left");
-                Response::Held { left_secs }
-            }
-            Ok(false) => Response::Refused(Refusal::NothingToHold),
+        match ask(self) {
+            Ok(Some(answer)) => answer,
+            Ok(None) => Response::Refused(Refusal::NothingToHold),
             Err(u) => {
                 log::error!("VPN helper: blocking failed: {u}");
                 Response::Refused(Refusal::RecoveryFailed { at: u.at })
             }
-        }
-    }
-
-    /// The agent's connection closed without a stop.
-    pub fn agent_gone(&mut self, now: u64) {
-        match self.engine.agent_gone(now) {
-            Ok(Some(left)) => {
-                log::info!(
-                    "VPN helper: the agent went; holding for {}s",
-                    left.as_secs()
-                )
-            }
-            Ok(None) => {}
-            Err(u) => log::error!("VPN helper: restoring after the agent went failed: {u}"),
-        }
-    }
-
-    /// The schedule: a due try of an unfinished restore, otherwise the end of a hold.
-    pub fn tick(&mut self, now: u64) {
-        if self.engine.stuck().is_some() {
-            if self.due(now) {
-                self.try_recover(now);
-            }
-            return;
-        }
-        if let Err(u) = self.engine.tick(now) {
-            log::error!("VPN helper: ending the hold failed: {u}");
         }
     }
 

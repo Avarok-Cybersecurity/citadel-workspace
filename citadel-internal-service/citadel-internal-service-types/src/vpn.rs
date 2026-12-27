@@ -16,7 +16,10 @@ use uuid::Uuid;
 use ts_rs::TS;
 
 pub use crate::vpn_act::{VpnAction, VpnFamilies};
-pub use crate::vpn_status::{VpnFailureReason, VpnRetryReason, VpnState, VpnStatus, VpnStopReason};
+pub use crate::vpn_live::{VpnCarrier, VpnLive};
+pub use crate::vpn_status::{
+    VpnFailureReason, VpnRetryReason, VpnState, VpnStatus, VpnStopReason, VpnTurnOffWait,
+};
 
 /// What this agent's VPN support is: the greeting's field. Absent (`None`) means the agent was
 /// built without VPN.
@@ -218,6 +221,10 @@ pub struct VpnView {
     /// With the kill switch on, how long the internet stays blocked after Citadel itself stops,
     /// before the helper restores it: what the agent sends with every tunnel.
     pub kill_switch_hold_secs: u32,
+    /// The command that turns the VPN off without this agent, where the system has one. An older
+    /// agent says nothing of it.
+    #[serde(default)]
+    pub turn_off_command: Option<String>,
 }
 
 /// The failure answer to any of the three requests.

@@ -1,7 +1,7 @@
 //! What the agent's greeting says about VPN support (06 §6.1, "Versions"): the helper is
 //! missing, speaks another version, cannot finish putting the machine back, or is ready. The agent's VpnSupport field is this, mapped.
 
-use crate::wire::{Refusal, Response, Stuck, HELPER_PROTOCOL};
+use crate::wire::{Ended, Refusal, Response, Stuck, HELPER_PROTOCOL};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum HelperStatus {
@@ -19,8 +19,12 @@ pub enum HelperStatus {
     NotTheAgent,
     /// It runs, and an administrator has not allowed this person.
     NotAuthorised,
-    /// Ready, and whether a hold is in force with the seconds it has left.
-    Ready { hold_left_secs: Option<u32> },
+    /// Ready, whether a hold is in force with the seconds it has left, and an end the person was not
+    /// told of.
+    Ready {
+        hold_left_secs: Option<u32>,
+        ended: Option<Ended>,
+    },
 }
 
 /// The status a reply to our `Hello` means. A reply that is neither greeting is a helper that
@@ -30,8 +34,10 @@ pub fn judge(reply: &Response) -> HelperStatus {
         Response::Welcome {
             protocol,
             hold_left_secs,
+            ended,
         } if *protocol == HELPER_PROTOCOL => HelperStatus::Ready {
             hold_left_secs: *hold_left_secs,
+            ended: *ended,
         },
         Response::Welcome { protocol, .. } | Response::Update { helper: protocol } => {
             HelperStatus::NeedsUpdate {
@@ -56,8 +62,13 @@ mod tests {
             let ours = Response::Welcome {
                 protocol: HELPER_PROTOCOL,
                 hold_left_secs,
+                ended: None,
             };
-            assert_eq!(judge(&ours), HelperStatus::Ready { hold_left_secs });
+            let ready = HelperStatus::Ready {
+                hold_left_secs,
+                ended: None,
+            };
+            assert_eq!(judge(&ours), ready);
         }
         let newer = HELPER_PROTOCOL + 1;
         let drifted = HelperStatus::NeedsUpdate {
@@ -68,6 +79,7 @@ mod tests {
         let newer_welcome = Response::Welcome {
             protocol: newer,
             hold_left_secs: None,
+            ended: None,
         };
         assert_eq!(judge(&newer_welcome), drifted);
         assert_eq!(

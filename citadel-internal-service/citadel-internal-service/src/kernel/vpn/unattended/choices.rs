@@ -1,5 +1,6 @@
 //! The unattended roles' choices as the agent's own records: the client's as the settings a
-//! window would save, the relay switch as the volunteer choice. Pure.
+//! window would save, the relay switch as the volunteer choice. And what is
+//! logged where the person's turn-off goes before the file. Pure.
 
 use citadel_internal_service_types::vpn::{
     VpnNetwork, VpnSendThrough, VpnServerChoice, VpnSettings,
@@ -7,7 +8,11 @@ use citadel_internal_service_types::vpn::{
 use citadel_internal_service_types::VolunteerSettings;
 use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
 
+use super::super::ended::turned_off;
 use super::super::startup::ClientRole;
+use super::super::KeyDoubt;
+use citadel_vpn_helper_client::wire::Ended;
+use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON};
 
 /// The settings that ask the tunnel for `client`'s choices, through the exit `exit`.
 pub(super) fn client_settings(client: &ClientRole, exit: u64) -> VpnSettings {
@@ -42,10 +47,58 @@ pub(super) fn with_vpn_relay(stored: VolunteerSettings, on: bool) -> VolunteerSe
     settings
 }
 
+/// Whether the start-up file's tunnel is asked for, and what is logged of another server key.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Asks {
+    pub(super) starts: bool,
+    pub(super) line: Option<&'static str>,
+}
+
+const ANOTHER_KEY: &str = "[VPN] unattended: the workspace's server presented another key than \
+    the known one: no tunnel is made until the known key is back and this agent is restarted";
+const KNOWN_KEY_WAITS: &str = "[VPN] unattended: the workspace's known key is back: the tunnel is \
+    made once this agent is restarted";
+const KNOWN_KEY_BACK: &str =
+    "[VPN] unattended: the workspace's known key is back after a restart: \
+    the tunnel is made again";
+const KEY_UNREAD: &str =
+    "[VPN] unattended: whether the workspace changed its key is unreadable: no \
+    tunnel is made";
+
+/// `doubt`: of the server that answers now. `changed_before`: another key was presented since the
+/// tunnel last ran. `first`: this agent's first sign-in, as whoever runs the machine restarted it.
+pub(super) fn after_key_change<E>(
+    doubt: Option<KeyDoubt>,
+    changed_before: Result<bool, E>,
+    first: bool,
+) -> Asks {
+    let (starts, line) = match (doubt, changed_before) {
+        (Some(KeyDoubt::Another), _) => (false, Some(ANOTHER_KEY)),
+        (_, Err(_)) => (false, Some(KEY_UNREAD)),
+        // The tunnel itself waits for a server that is confirmed.
+        (_, Ok(false)) => (true, None),
+        (None, Ok(true)) if first => (true, Some(KNOWN_KEY_BACK)),
+        (None, Ok(true)) => (false, Some(KNOWN_KEY_WAITS)),
+        (Some(KeyDoubt::NotNamed | KeyDoubt::Unreadable), Ok(true)) => (false, Some(ANOTHER_KEY)),
+    };
+    Asks { starts, line }
+}
+
+/// The line for a start whose file asks for VPN that the person turned off, by what the helper says
+/// `ended` last: the turn-off wins, and only the command it names ends it.
+pub(super) fn stays_off(asks_for_vpn: bool, ended: Option<Ended>) -> Option<String> {
+    (asks_for_vpn && turned_off(ended)).then(|| {
+        format!(
+            "[VPN] unattended: VPN stays off: it was turned off with `{TURN_VPN_OFF}`. The start-up \
+             file asks for it on; turn it on again with `{TURN_VPN_ON}`"
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::vpn::tunnel::handle::{chosen_server, tunnel_choices};
+    use crate::kernel::vpn::tunnel::handle::{asked_of, chosen_server};
     use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
     use citadel_sdk::vpn::citadel_vpn::{ClientChoices, IpNet};
 
@@ -77,9 +130,9 @@ mod tests {
             let client = client(send_through, gone);
             let settings = client_settings(&client, 42);
             assert_eq!(chosen_server(settings.server), Some(42));
-            let (_, choices, block) = tunnel_choices(&settings).unwrap();
-            assert_eq!(choices, client.choices);
-            assert_eq!(block, gone == OnAgentGone::Hold);
+            let asked = asked_of(&settings).unwrap();
+            assert_eq!(asked.choices, client.choices);
+            assert_eq!(asked.block_when_dropped, gone == OnAgentGone::Hold);
         }
     }
 
@@ -91,5 +144,44 @@ mod tests {
         assert!(off.mode.enabled && !off.mode.vpn_relay);
         let never = with_vpn_relay(VolunteerSettings::UNCHOSEN, false);
         assert_eq!(never, VolunteerSettings::UNCHOSEN);
+    }
+
+    /// Controls: start on a restart alone, and a changed key has its tunnel back; start on the
+    /// known key alone, and it is back without one.
+    #[test]
+    fn after_another_key_it_takes_a_restart_and_the_known_key() {
+        let asks = |doubt, changed, first| {
+            let asks = after_key_change(doubt, Ok::<_, ()>(changed), first);
+            (asks.starts, asks.line)
+        };
+        let another = Some(KeyDoubt::Another);
+        assert_eq!(asks(None, false, true), (true, None));
+        assert_eq!(asks(another, false, false), (false, Some(ANOTHER_KEY)));
+        assert_eq!(asks(another, true, true), (false, Some(ANOTHER_KEY)));
+        assert_eq!(asks(None, true, false), (false, Some(KNOWN_KEY_WAITS)));
+        assert_eq!(asks(None, true, true), (true, Some(KNOWN_KEY_BACK)));
+        let not_named = Some(KeyDoubt::NotNamed);
+        assert_eq!(asks(not_named, true, true), (false, Some(ANOTHER_KEY)));
+        assert_eq!(asks(not_named, false, true), (true, None), "it waits");
+        assert!(!after_key_change(None, Err(()), true).starts);
+    }
+
+    /// Control: read any end as a turn-off, and a machine whose block ran out never has VPN again.
+    #[test]
+    fn a_start_whose_file_asks_for_vpn_names_the_turn_off_and_the_way_back() {
+        use citadel_vpn_helper_client::wire::Why;
+        let ended = |why| {
+            Some(Ended {
+                tunnel: 1,
+                why,
+                secs_ago: 5,
+            })
+        };
+        let line = stays_off(true, ended(Why::TurnedOff)).unwrap();
+        assert!(line.contains(TURN_VPN_OFF) && line.contains(TURN_VPN_ON));
+        assert_eq!(stays_off(false, ended(Why::TurnedOff)), None);
+        assert_eq!(stays_off(true, ended(Why::AgentSilent)), None);
+        assert_eq!(stays_off(true, ended(Why::WorkspaceAway)), None);
+        assert_eq!(stays_off(true, None), None);
     }
 }

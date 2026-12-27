@@ -1,17 +1,18 @@
-//! The in-memory ends and the recording helper the shell's tests run against.
+//! The in-memory ends the shell's tests run against.
 
 use super::*;
-use crate::kernel::vpn::protection::Protection;
-use crate::kernel::vpn::tunnel::ports::{Carried, Device, NotTaken};
+use crate::kernel::vpn::tunnel::core::Asked;
+use crate::kernel::vpn::tunnel::ports::{Carried, NotTaken};
 use bytes::BytesMut;
-use citadel_sdk::vpn::citadel_vpn::{Frame, IpNet, Packet, Plan};
+use citadel_sdk::vpn::citadel_vpn::{
+    ClientChoices, Frame, Grant, IpNet, OnAgentGone, Packet, SendThrough, Want,
+};
 use citadel_sdk::vpn::Budget;
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::Sink;
 use std::io;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::Ipv4Addr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -68,16 +69,26 @@ pub(super) fn pair() -> ((Source, MemSink), Far) {
     ((source, MemSink(out)), Far { send, came })
 }
 
-/// One connection to the exit; the test gets its far end.
-pub(super) struct OneExit(pub(super) Option<(Source, MemSink)>);
+/// The connection to the exit the session holds now, if any: the test makes each.
+#[derive(Clone, Default)]
+pub(super) struct Current(pub(super) Arc<Mutex<Option<(Source, MemSink)>>>);
 
-impl CitadelEnds for OneExit {
+impl Current {
+    /// The session's new connection, and its far end.
+    pub(super) fn connects(&self) -> Far {
+        let (citadel, exit) = pair();
+        *self.0.lock() = Some(citadel);
+        exit
+    }
+}
+
+impl CitadelEnds for Current {
     type Source = Source;
     type Sink = MemSink;
     type Want = NeverCarried;
     fn take(&mut self, server: u64) -> Result<(Source, MemSink), NotTaken> {
         assert_eq!(server, EXIT);
-        self.0.take().ok_or(NotTaken::NotYet)
+        self.0.lock().take().ok_or(NotTaken::NotYet)
     }
     fn want(_: &MemSink) -> NeverCarried {
         NeverCarried
@@ -90,78 +101,6 @@ pub(super) struct NeverCarried;
 impl Carried for NeverCarried {
     fn carried(&mut self) -> futures::future::BoxFuture<'_, ()> {
         Box::pin(std::future::pending())
-    }
-}
-
-#[derive(Debug, PartialEq)]
-pub(super) enum Call {
-    Apply {
-        hold_limit_secs: u32,
-        carriers: Vec<IpAddr>,
-    },
-    Stop,
-}
-
-/// Records each call; the device it opens is the test's far end.
-pub(super) struct Recorder {
-    pub(super) calls: UnboundedSender<Call>,
-    pub(super) device: Option<(Source, MemSink)>,
-}
-
-impl Helper for Recorder {
-    fn apply(
-        &mut self,
-        _: &Plan,
-        carriers: Vec<IpAddr>,
-        hold_limit_secs: u32,
-    ) -> Result<Device, String> {
-        let _ = self.calls.unbounded_send(Call::Apply {
-            hold_limit_secs,
-            carriers,
-        });
-        let (source, sink) = self.device.take().ok_or("one device")?;
-        Ok(Device {
-            source: Box::new(source),
-            sink: Box::new(sink),
-            held: Box::new(()),
-        })
-    }
-    fn stop(&mut self) -> Result<(), String> {
-        let _ = self.calls.unbounded_send(Call::Stop);
-        Ok(())
-    }
-}
-
-/// This machine: whether the shell said its protection was lost, what a person was told, and how
-/// far its clock went on.
-#[derive(Clone, Default)]
-pub(super) struct Here(
-    pub(super) Protection,
-    pub(super) Told,
-    pub(super) Arc<AtomicU64>,
-    pub(super) Arc<tokio::sync::Mutex<()>>,
-);
-
-pub(super) type Told = Arc<Mutex<Vec<VpnStopReason>>>;
-
-impl Surroundings for Here {
-    fn protection(&self) -> &Protection {
-        &self.0
-    }
-    fn turn(&self) -> Arc<tokio::sync::Mutex<()>> {
-        self.3.clone()
-    }
-    fn blocking_ended(&self, why: VpnStopReason) {
-        self.1.lock().push(why);
-    }
-    fn local_networks(&self) -> Vec<IpNet> {
-        vec![IpNet::new("192.168.1.0".parse().unwrap(), 24).unwrap()]
-    }
-    fn carriers(&self) -> Vec<IpAddr> {
-        vec!["203.0.113.7".parse().unwrap()]
-    }
-    fn now_ms(&self) -> u64 {
-        1_000 + self.2.load(Ordering::Relaxed)
     }
 }
 
@@ -190,4 +129,17 @@ pub(super) fn frame(f: &Frame) -> io::Result<Packet> {
 
 pub(super) fn unframe(p: Packet) -> Frame {
     Frame::decode(p.0.freeze()).expect("a frame")
+}
+
+pub(super) fn asked(block_when_dropped: bool) -> Asked {
+    Asked {
+        want: Want::Everything,
+        choices: ClientChoices {
+            send_through: SendThrough::All,
+            local_network: true,
+            on_agent_gone: OnAgentGone::Hold,
+            accept_overlap: false,
+        },
+        block_when_dropped,
+    }
 }

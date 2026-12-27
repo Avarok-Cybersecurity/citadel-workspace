@@ -1,6 +1,5 @@
 use super::*;
-use citadel_internal_service_types::vpn::VpnRetryReason;
-use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
+use citadel_sdk::vpn::citadel_vpn::{CloseReason, OnAgentGone, RefuseReason, SendThrough};
 use std::net::Ipv4Addr;
 
 const EXIT: u64 = 9;
@@ -20,18 +19,21 @@ fn grant() -> Grant {
     }
 }
 
-fn tunnel(block_when_dropped: bool) -> Tunnel {
-    tunnel_of(TurnedOnBy::Person, block_when_dropped)
+fn asked(block_when_dropped: bool) -> Asked {
+    Asked {
+        want: Want::Everything,
+        choices: ClientChoices {
+            send_through: SendThrough::All,
+            local_network: true,
+            on_agent_gone: OnAgentGone::Hold,
+            accept_overlap: false,
+        },
+        block_when_dropped,
+    }
 }
 
-fn tunnel_of(turned_on_by: TurnedOnBy, block_when_dropped: bool) -> Tunnel {
-    let choices = ClientChoices {
-        send_through: SendThrough::All,
-        local_network: true,
-        on_agent_gone: OnAgentGone::Hold,
-        accept_overlap: false,
-    };
-    Tunnel::new(Want::Everything, choices, block_when_dropped, turned_on_by)
+fn tunnel(block_when_dropped: bool) -> Tunnel {
+    Tunnel::new(asked(block_when_dropped), TurnedOnBy::Person)
 }
 
 fn granted(local: Vec<IpNet>) -> Event {
@@ -41,33 +43,81 @@ fn granted(local: Vec<IpNet>) -> Event {
     }
 }
 
-/// On, granted and applied: the tunnel carries packets.
+fn open(server: u64) -> Command {
+    Command::Open {
+        server,
+        want: Want::Everything,
+    }
+}
+
+const HOLD: Command = Command::Hold {
+    away_since_ms: None,
+};
+const BLOCKS: Event = Event::Held {
+    blocks: true,
+    ends_ms: None,
+};
+const BLOCKS_NOTHING: Event = Event::Held {
+    blocks: false,
+    ends_ms: None,
+};
+const LOST: Event = Event::Ended(Ending::Lost);
+
+/// Granted and applied: the tunnel carries packets.
+fn comes_up(t: &mut Tunnel) -> Vec<Command> {
+    assert!(matches!(t.on(granted(vec![]))[..], [Command::Apply(_)]));
+    let commands = t.on(Event::Applied);
+    assert_eq!(commands.first(), Some(&Command::Read));
+    assert_eq!(t.state(), VpnState::Connected);
+    commands
+}
+
 fn connected(block_when_dropped: bool) -> Tunnel {
     connected_of(TurnedOnBy::Person, block_when_dropped)
 }
 
 fn connected_of(turned_on_by: TurnedOnBy, block_when_dropped: bool) -> Tunnel {
-    let mut t = tunnel_of(turned_on_by, block_when_dropped);
+    let mut t = Tunnel::new(asked(block_when_dropped), turned_on_by);
     t.on(Event::TurnOn { server: EXIT });
-    assert!(matches!(t.on(granted(vec![]))[..], [Command::Apply(_)]));
-    assert_eq!(t.on(Event::Applied), vec![Command::Read]);
+    comes_up(&mut t);
     t
+}
+
+/// The helper's answers to what `commands` asked of it, all of them yes.
+fn answered(t: &mut Tunnel, commands: &[Command]) {
+    for command in commands {
+        let answer = match command {
+            Command::Hold { .. } | Command::Block(_) => BLOCKS,
+            Command::Stop => Event::PutBack,
+            _ => continue,
+        };
+        t.on(answer);
+    }
+}
+
+/// `t` after `event`, the helper having done what was asked.
+fn after(t: &mut Tunnel, event: Event) -> Vec<Command> {
+    let commands = t.on(event);
+    answered(t, &commands);
+    commands
+}
+
+fn reconnecting(attempt: u32, next_try_ms: u32, because: Option<VpnRetryReason>) -> VpnState {
+    VpnState::Reconnecting {
+        attempt,
+        next_try_ms,
+        because,
+    }
 }
 
 #[test]
 fn turning_on_asks_the_server_then_applies_then_reads() {
     let mut t = tunnel(true);
-    let open = t.on(Event::TurnOn { server: EXIT });
-    assert_eq!(
-        open,
-        vec![Command::Open {
-            server: EXIT,
-            want: Want::Everything
-        }]
-    );
+    assert_eq!(t.on(Event::TurnOn { server: EXIT }), vec![open(EXIT)]);
     assert_eq!(t.state(), VpnState::Connecting);
-    let t = connected(true);
-    assert_eq!((t.state(), t.server()), (VpnState::Connected, Some(EXIT)));
+    comes_up(&mut t);
+    assert_eq!(t.server(), Some(EXIT));
+    assert_eq!(t.on(Event::TurnOn { server: EXIT }), vec![], "already");
 }
 
 #[test]
@@ -76,202 +126,78 @@ fn an_overlap_changes_nothing_until_the_person_continues() {
     t.on(Event::TurnOn { server: EXIT });
     assert_eq!(t.on(granted(vec![net("10.77.0.0", 24)])), vec![]);
     assert_eq!(t.state(), VpnState::AddressOverlap);
+    assert_eq!(t.blocking(), Some(false));
     assert!(matches!(t.on(Event::Continue)[..], [Command::Apply(_)]));
     assert_eq!(t.state(), VpnState::Connecting);
 }
 
+/// Controls: end the retries with the listed waits, and the exit's return after them is never
+/// noticed; say `Blocked` at the first loss, and a short gap reads as an outage.
 #[test]
-fn a_lost_tunnel_is_tried_again_with_growing_waits_then_the_kill_switch_decides() {
-    for (block, last, end) in [
-        (true, Command::Hold, VpnState::Blocked),
-        (false, Command::Stop, VpnState::Off),
-    ] {
-        let mut t = connected(block);
-        for (attempt, &ms) in REOPEN_DELAYS_MS.iter().enumerate() {
-            assert_eq!(
-                t.on(Event::Ended(Ending::Lost)),
-                vec![Command::RetryIn { ms }]
-            );
-            let attempt = attempt as u32 + 1;
-            assert_eq!(
-                t.state(),
-                VpnState::Reconnecting {
-                    attempt,
-                    next_try_ms: ms,
-                    because: None,
-                }
-            );
-            assert!(matches!(t.on(Event::RetryDue)[..], [Command::Open { .. }]));
-        }
-        assert_eq!(t.on(Event::Ended(Ending::Lost)), vec![last]);
-        assert_eq!(t.state(), end);
-    }
-}
-
-/// No answer is not a no: an exit that could not ask its workspace server is asked again.
-#[test]
-fn an_exit_that_could_not_check_is_asked_again() {
-    for ending in [
-        Ending::Refused(RefuseReason::CouldNotCheck),
-        Ending::Closed(CloseReason::CouldNotCheck),
-    ] {
-        let mut t = connected(true);
-        let ms = REOPEN_DELAYS_MS[0];
-        assert_eq!(t.on(Event::Ended(ending)), vec![Command::RetryIn { ms }]);
-        assert_eq!(
-            t.state(),
-            VpnState::Reconnecting {
-                attempt: 1,
-                next_try_ms: ms,
-                because: Some(VpnRetryReason::CouldNotCheck),
-            },
-            "the wait says the server could not check"
-        );
-    }
-}
-
-#[test]
-fn a_tunnel_that_works_again_starts_its_count_over() {
+fn a_tunnel_that_was_up_is_tried_again_without_end_and_blocked_after_its_usual_tries() {
     let mut t = connected(true);
-    t.on(Event::Ended(Ending::Lost));
+    let first = REOPEN_DELAYS_MS[0];
+    let hold_and_wait = vec![Command::Quiet, HOLD, Command::RetryIn { ms: first }];
+    assert_eq!(t.on(LOST), hold_and_wait);
+    assert_eq!(t.state(), reconnecting(1, first, None));
     t.on(Event::RetryDue);
-    t.on(granted(vec![]));
-    t.on(Event::Applied);
-    assert_eq!(
-        t.on(Event::Ended(Ending::Lost)),
-        vec![Command::RetryIn {
-            ms: REOPEN_DELAYS_MS[0]
-        }]
-    );
-}
-
-#[test]
-fn the_servers_refusals_and_closes_stop_with_their_reason() {
-    let cases = [
-        (
-            Ending::Refused(RefuseReason::NotForYou),
-            VpnState::Stopped(VpnStopReason::NotForYou),
-        ),
-        (
-            Ending::Refused(RefuseReason::NotOffered),
-            VpnState::Stopped(VpnStopReason::NoLongerOffered),
-        ),
-        (
-            Ending::Closed(CloseReason::NoLongerOffered),
-            VpnState::Stopped(VpnStopReason::NoLongerOffered),
-        ),
-        (Ending::Refused(RefuseReason::OverLimit), VpnState::Limited),
-        (
-            Ending::PathTooNarrow,
-            VpnState::Stopped(VpnStopReason::PathTooNarrow),
-        ),
-        (
-            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
-                path: citadel_sdk::types::proto::PathKind::ServerRelay,
-            }),
-            VpnState::Stopped(VpnStopReason::RelayRuleClosed),
-        ),
-        (
-            Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
-                path: citadel_sdk::types::proto::PathKind::Direct,
-            }),
-            VpnState::Stopped(VpnStopReason::ServerHasNoVpn),
-        ),
-        (Ending::Closed(CloseReason::Stopped), VpnState::Off),
-        (
-            Ending::Closed(CloseReason::NotForYou),
-            VpnState::Stopped(VpnStopReason::NotForYou),
-        ),
-        (
-            Ending::Unusable(VpnStopReason::ServerChanged),
-            VpnState::Stopped(VpnStopReason::ServerChanged),
-        ),
-        (
-            Ending::Unusable(VpnStopReason::NoLongerOffered),
-            VpnState::Stopped(VpnStopReason::NoLongerOffered),
-        ),
-    ];
-    for (ending, state) in cases {
-        let mut t = connected(true);
-        assert_eq!(t.on(Event::Ended(ending)), vec![Command::Stop]);
-        assert_eq!(t.state(), state);
-        assert_eq!(t.server(), None);
+    for tried in 1..50 {
+        let ms = delay_ms(tried);
+        let waits = vec![Command::Quiet, Command::RetryIn { ms }];
+        assert_eq!(t.on(LOST), waits, "asked to block once");
+        t.on(BLOCKS);
+        let blocked = tried >= TRIES;
+        assert_eq!(t.state() == VpnState::Blocked, blocked, "try {tried}");
+        assert_eq!(t.blocking(), Some(true));
+        assert_eq!(t.on(Event::RetryDue), vec![open(EXIT)]);
+        assert_eq!(t.state() == VpnState::Blocked, blocked, "still, as it asks");
     }
+    comes_up(&mut t);
+    assert_eq!(t.on(LOST), hold_and_wait, "its count starts over");
 }
 
+/// Control: hold with the kill switch off, and a person who chose no block gets one.
 #[test]
-fn a_pause_is_capped_puts_everything_back_and_resumes_on_the_same_server() {
-    let mut t = connected(true);
-    let commands = t.on(Event::Pause {
-        seconds: 3_600,
-        now_ms: 1_000,
-    });
-    let until_ms = 1_000 + u64::from(MAX_PAUSE_SECS) * 1_000;
-    assert_eq!(
-        commands,
-        vec![Command::Stop, Command::ResumeAt { ms: until_ms }]
-    );
-    assert_eq!(t.state(), VpnState::Paused { until_ms });
-    assert_eq!(
-        t.on(Event::Resume),
-        vec![Command::Open {
-            server: EXIT,
-            want: Want::Everything
-        }]
-    );
+fn without_the_kill_switch_traffic_flows_while_the_tunnel_is_tried_again() {
+    let mut t = connected(false);
+    for tried in 0..20 {
+        let commands = after(&mut t, LOST);
+        assert_eq!(commands.contains(&Command::Stop), tried == 0);
+        assert_eq!(t.blocking(), Some(false));
+        assert!(matches!(t.state(), VpnState::Reconnecting { .. }));
+        assert_eq!(t.on(Event::RetryDue), vec![open(EXIT)]);
+    }
+    comes_up(&mut t);
 }
 
+/// 24 §24.3. Control: stop before the new tunnel opens, and traffic leaves outside in between.
 #[test]
-fn turning_off_puts_everything_back_and_late_news_changes_nothing() {
+fn another_server_or_setting_is_opened_over_the_block() {
     let mut t = connected(true);
-    assert_eq!(t.on(Event::TurnOff), vec![Command::Stop]);
-    assert_eq!(t.state(), VpnState::Off);
-    assert_eq!(t.on(Event::Applied), vec![]);
-    assert_eq!(t.on(Event::Ended(Ending::Lost)), vec![]);
-    assert_eq!(t.on(Event::TurnOff), vec![], "nothing to put back");
-}
-
-#[test]
-fn another_server_ends_the_tunnel_before_asking_it() {
+    let other = t.on(Event::TurnOn { server: OTHER });
+    assert_eq!(other, vec![Command::Quiet, HOLD, open(OTHER)]);
     let mut t = connected(true);
-    assert_eq!(
-        t.on(Event::TurnOn { server: EXIT }),
-        vec![],
-        "already on it"
-    );
-    assert_eq!(
-        t.on(Event::TurnOn { server: OTHER }),
-        vec![
-            Command::Stop,
-            Command::Open {
-                server: OTHER,
-                want: Want::Everything
-            }
-        ]
-    );
+    let mut narrower = asked(true);
+    narrower.choices.send_through = SendThrough::OnlyNetworks(vec![net("10.1.0.0", 16)]);
+    let change = Event::Change {
+        server: EXIT,
+        asked: narrower,
+    };
+    assert_eq!(t.on(change), vec![Command::Quiet, HOLD, open(EXIT)]);
+    assert_eq!(t.server(), Some(EXIT));
+    let commands = t.on(granted(vec![]));
+    assert!(matches!(commands[..], [Command::Apply(_)]));
 }
-
-#[test]
-fn a_changed_grant_is_asked_for_again_while_the_rules_hold() {
-    let mut t = connected(true);
-    assert_eq!(
-        t.on(Event::Ended(Ending::GrantChanged(grant()))),
-        vec![
-            Command::Hold,
-            Command::Open {
-                server: EXIT,
-                want: Want::Everything
-            }
-        ]
-    );
-    assert_eq!(t.state(), VpnState::Connecting);
-}
-
-#[path = "core_retry_tests.rs"]
-mod retry;
 
 #[path = "core_away_tests.rs"]
 mod away;
-
+#[path = "core_ending_tests.rs"]
+mod ending;
+#[path = "core_helper_tests.rs"]
+mod helper;
+#[path = "core_key_tests.rs"]
+mod key;
+#[path = "core_off_tests.rs"]
+mod off;
 #[path = "core_recovery_tests.rs"]
 mod recovery;

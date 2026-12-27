@@ -94,6 +94,8 @@ Description: The local agent Citadel Workspaces connects to
  browser talks to it over a WebSocket on 127.0.0.1; it starts when you log in.
 EOF
 if [ -n "$VPN_HELPER" ]; then
+  # For a person without internet, whose agent may not answer: found in the apps menu.
+  install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-off.desktop" "$deb/usr/share/applications/citadel-vpn-off.desktop"
   install -Dm0644 "$ROOT/packaging/linux/citadel-vpn-helper.service" "$deb/lib/systemd/system/citadel-vpn-helper.service"
   # The helper answers only a process that had the agent's own group when it connected, which only
   # this file, set-group-id to it, gives. The group is made here, so the bit is set here too; until

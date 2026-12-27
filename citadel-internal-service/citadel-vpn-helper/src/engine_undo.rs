@@ -4,7 +4,7 @@
 use std::io;
 
 use citadel_vpn::Step;
-use citadel_vpn_helper_client::wire::Stuck;
+use citadel_vpn_helper_client::wire::{Stuck, Why};
 
 use crate::core::journal::{stuck_at, Journal, State};
 use crate::core::route::route_for;
@@ -112,9 +112,9 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     }
 
     /// The kill switch: everything but the rules comes off (the device goes, and its routes with
-    /// it), the rules are rendered without the device, and the journal says since when.
-    pub(crate) fn hold(&mut self, since_unix: u64) -> Result<(), Unrestored> {
-        let r = self.only_rules(State::Holding { since_unix });
+    /// it), the rules are rendered without the device, and the journal says since when and why.
+    pub(crate) fn hold(&mut self, since_unix: u64, why: Why) -> Result<(), Unrestored> {
+        let r = self.only_rules(State::Holding { since_unix, why });
         self.settle(r)
     }
 
@@ -128,7 +128,8 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         let Some(j) = self.journal.clone() else {
             return Ok(());
         };
-        self.journal_mut().state = state;
+        let saved = self.journal_mut();
+        (saved.state, saved.silent_since) = (state, None);
         self.save().map_err(Unrestored::journal)?;
         // A release that fails is logged and owed: an apply over this hold finishes it first.
         let _ = self.undo_all(&j, false);

@@ -15,10 +15,12 @@ import { recovery } from '@/lib/recovery-route/recovery';
 import type { TopologyGraph } from '@/lib/network-path/model';
 import { failureSentence, VPN_COPY } from '@/lib/vpn/copy';
 import { agreeAction, consentDue, consentsGiven, serversToAnnounce, withdrawAction, type ConsentSubject } from '@/lib/vpn/consent';
+import { livePath, standsForMs, type LivePath } from '@/lib/vpn/live';
 import { serverLabel } from '@/lib/vpn/state';
 import { SETTING_BLOCK } from '../setting-row';
 import type { VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { useServerVpn, type ServerVpnHeld } from './use-server-vpn';
+import { useReportStanding } from './use-report-standing';
 import { useVpn, type VpnFailed, type VpnHeld } from './use-vpn';
 import { VpnSwitchRow } from './VpnSwitchRow';
 import { VpnServerSelect } from './VpnServerSelect';
@@ -52,6 +54,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, policyApi, hos
   }, []);
   const held: VpnHeld = useVpn(resolveCid, onFailed);
   const serverVpn: ServerVpnHeld = useServerVpn(policyApi);
+  const standing: boolean = useReportStanding(held.receivedAtMs, held.view === null ? null : standsForMs(held.view.status));
   const serverSelect: React.RefObject<HTMLSelectElement> = useRef<HTMLSelectElement>(null);
   const [asking, setAsking] = useState<{ subject: ConsentSubject; next: VpnSettings } | null>(null);
 
@@ -63,6 +66,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, policyApi, hos
     return <p className={SETTING_BLOCK + ' text-sm text-muted-foreground'} data-testid="vpn-refused">{failureSentence(held.refusal, workspace)}</p>;
   }
   const view: VpnView = held.view;
+  const path: LivePath = livePath(view.status, standing);
   const set = (change: Partial<VpnSettings>): void => {
     const next: VpnSettings = { ...view.settings, ...change };
     const subject: ConsentSubject | null = consentDue(view, next, workspace);
@@ -75,17 +79,17 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, policyApi, hos
   };
   return (
     <div className="min-w-0" data-testid="vpn-panel">
-      <VpnSwitchRow view={view} held={held} workspace={workspace} managesNetwork={managesNetwork} serverVpn={serverVpn} hosted={hosted} graph={graph}
+      <VpnSwitchRow view={view} held={held} workspace={workspace} managesNetwork={managesNetwork} serverVpn={serverVpn} hosted={hosted} graph={graph} path={path}
         onEnabled={(enabled: boolean): void => set({ enabled })} onChooseAnother={(): void => serverSelect.current?.focus()}
         onAct={(action): void => held.act(action, null)} />
       <VpnNewServerNotice servers={serversToAnnounce(view)} busy={held.saving} onAllow={(cid: bigint): void => held.act({ AcknowledgeNewServer: { cid } }, null)} />
       <VpnServerSelect ref={serverSelect} view={view} workspace={workspace} disabled={held.saving} onChoose={(server): void => set({ server })} />
       <VpnConsentsGiven given={consentsGiven(view, workspace)} busy={held.saving} onWithdraw={(subject: ConsentSubject): void => held.act(withdrawAction(subject), null)} />
-      <VpnPathCard view={view} graph={graph} />
+      <VpnPathCard view={view} graph={graph} path={path} />
       <VpnRoutingRows settings={view.settings} saving={held.saving} onChange={set} />
       <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families} holdSecs={view.kill_switch_hold_secs}
         server={serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer} saving={held.saving} onChange={set} />
-      <VpnAdvanced view={view} graph={graph} saving={held.saving} onChange={set} />
+      <VpnAdvanced view={view} graph={graph} path={path} saving={held.saving} onChange={set} />
       <VpnConsentDialog subject={asking?.subject ?? null} agreeing={held.saving} onAgree={agree} onCancel={(): void => setAsking(null)} />
     </div>
   );
