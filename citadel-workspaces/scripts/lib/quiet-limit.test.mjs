@@ -22,14 +22,18 @@ test('a run that keeps reporting never ends, however long; one that goes quiet d
 
 test('time the machine slept is not quiet time', async () => {
   // Stopped and continued, a process sees what a sleeping laptop does: the clock moved on, and it did not run.
+  // It stops itself, with its exit timer running and nothing counted, so waking makes one count and then ends it,
+  // however fast either process is. Stopped from here, it could stop before that timer was set, and count on awake.
   const child = spawn(process.execPath, ['--input-type=module', '-e', `
     import { watchQuiet } from ${JSON.stringify(new URL('./quiet-limit.mjs', import.meta.url).href)};
     watchQuiet({ limitMs: 3000, onQuiet: () => { console.log('quiet'); process.exit(1); } }).heard('a check');
-    console.log('started');
-    setTimeout(() => process.exit(0), 4000);`], { stdio: ['ignore', 'pipe', 'inherit'] });
+    setTimeout(() => process.exit(0), 4000);
+    console.log('asleep');
+    process.kill(process.pid, 'SIGSTOP');`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const closed = once(child, 'close');
   await once(child.stdout, 'data');
-  child.kill('SIGSTOP');
   await new Promise((done) => setTimeout(done, 5000));
-  child.kill('SIGCONT');
-  assert.deepEqual(await once(child, 'close'), [0, null]);
+  // Again until it ends: a first one sent before a slow child had stopped would wake nothing.
+  const wake = setInterval(() => child.kill('SIGCONT'), 200);
+  try { assert.deepEqual(await closed, [0, null]); } finally { clearInterval(wake); }
 });
