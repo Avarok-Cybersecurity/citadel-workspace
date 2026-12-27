@@ -6,7 +6,7 @@ use crate::handover::Done;
 use crate::held_account::{agent, held, lent_to, OTHER_PASSWORD};
 use crate::pairing::{grant, join};
 use crate::restart::{listener, stop, Host};
-use crate::support::temp_store;
+use crate::support::{data_files, temp_store};
 use citadel_internal_service_test_common as common;
 use citadel_internal_service_test_common::browser_caller::PageTcp;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
@@ -21,23 +21,8 @@ use uuid::Uuid;
 
 const HELD: &str = "This computer already has an account named";
 
-/// Every file under `dir`.
-fn files(dir: &Path) -> std::io::Result<BTreeMap<PathBuf, Vec<u8>>> {
-    let mut found = BTreeMap::new();
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        match path.is_dir() {
-            true => found.extend(files(&path)?),
-            false => {
-                let _first = found.insert(path.clone(), std::fs::read(&path)?);
-            }
-        }
-    }
-    Ok(found)
-}
-
 fn same_files(before: &BTreeMap<PathBuf, Vec<u8>>, dir: &Path) -> Done {
-    let after = files(dir)?;
+    let after = data_files(dir)?;
     let changed: Vec<_> = before
         .keys()
         .chain(after.keys())
@@ -79,7 +64,7 @@ async fn refusal(
 async fn registering_its_name_is_refused_and_leaves_every_file_as_it_was() -> Done {
     let held = held().await?;
     let mut page = Window::open(held.agent).await?;
-    let before = files(&held.store)?;
+    let before = data_files(&held.store)?;
     // The other server has no account of that name spelled so: it would accept each of these.
     let free = format!(" {} ", held.name);
     for name in [held.name.clone(), free, format!("\t{}\n", held.name)] {
@@ -98,7 +83,7 @@ async fn joining_it_by_pairing_is_refused_and_leaves_every_file_as_it_was() -> D
     let mut offer = password_offer();
     offer.password = Some(OTHER_PASSWORD.into());
     let theirs = held.others.sign_in(held.at, &held.name, &offer).await??;
-    let before = files(&held.store)?;
+    let before = data_files(&held.store)?;
     let (_others, granted) = grant(held.others, theirs, held.agent).await?;
     let refused = join(granted).await?.err().ok_or("it was joined")?;
     assert!(refused.contains(HELD), "{refused}");
@@ -117,7 +102,7 @@ async fn no_spelling_of_the_name_or_the_address_reaches_a_server() -> Done {
     let name = username("spelled");
     let cid = page.register(at, &name, PASSWORD).await??.cid;
     stop(own).await;
-    let before = files(&store)?;
+    let before = data_files(&store)?;
 
     let answering = TcpListener::bind(at)?;
     answering.set_nonblocking(true)?;
