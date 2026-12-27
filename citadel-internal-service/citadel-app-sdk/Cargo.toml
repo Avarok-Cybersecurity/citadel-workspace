@@ -14,6 +14,15 @@ description = "The guest SDK for Citadel apps: the citadel_app_abi_1 exports, th
 [lib]
 doctest = false
 
+[features]
+# No `default` here, not even an empty one: it would be an active feature, cargo hashes those
+# into every symbol, and each app's committed module would change.
+# `fs`: std::fs-like files, private, personal and shared; and `task`, to await host calls.
+fs = ["dep:citadel-app-data"]
+# `lattice`: LatticeDB over them.
+lattice = ["fs", "citadel-app-data/lattice"]
+
 [dependencies]
+citadel-app-data = { path = "../citadel-app-data", optional = true }
 citadel-app-sdk-types = { path = "../citadel-app-sdk-types" }
 serde = { version = "1.0.219", default-features = false, features = ["alloc"] }

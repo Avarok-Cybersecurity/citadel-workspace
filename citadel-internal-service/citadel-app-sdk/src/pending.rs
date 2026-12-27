@@ -211,3 +211,7 @@ pub(crate) fn now<O: HostOp>(raw: &impl RawAbi, op: &O) -> Result<O::Reply, Refu
 #[cfg(test)]
 #[path = "pending_tests.rs"]
 mod tests;
+
+// Last in the file: a line added above moves the panic locations in every app's module.
+#[cfg(feature = "fs")]
+mod reply;

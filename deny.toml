@@ -58,6 +58,7 @@ ignore = [
     { id = "RUSTSEC-2025-0134", reason = "Reviewed 2026-12-12. rustls-pemfile is unmaintained, with no known vulnerability; citadel-internal-service-connector's `websockets` feature reads the agent's TLS certificate chain and key with it. Its successor is rustls-pki-types' PemObject, a code change of its own." },
     { id = "RUSTSEC-2026-0370", reason = "Reviewed 2026-12-12. zvariant is unmaintained, with no known vulnerability. It arrives only through rfd -> ashpd -> zbus, the Linux file dialog of the agent's `native-dialogs` feature (on in released agents), which talks D-Bus to the user's own desktop portal." },
     { id = "RUSTSEC-2026-0371", reason = "Reviewed 2026-12-12. zbus_names is unmaintained, with no known vulnerability; as zvariant, only through rfd's Linux D-Bus portal under the agent's `native-dialogs` feature." },
+    { id = "RUSTSEC-2026-0724", reason = "Reviewed 2026-12-27. Expires 2027-01-10. zbus 5.13.2 stops reading from the bus after a header field it does not know. It arrives only through rfd 0.15 -> ashpd, the Linux file dialog of the agent's `native-dialogs` feature: a client on the person's own session bus, so the effect is that this dialog stops opening until the agent restarts; no data is read or changed, and the agent offers no service there. rfd 0.18 no longer uses zbus and ships with the next agent release, which removes this entry." },
     { id = "RUSTSEC-2026-0372", reason = "Reviewed 2026-12-12. zvariant_derive is unmaintained, with no known vulnerability; a proc macro, as zvariant, only through rfd's Linux D-Bus portal under the agent's `native-dialogs` feature." },
     { id = "RUSTSEC-2022-0104", reason = "Reviewed 2026-12-12. structopt is in maintenance mode, with no known vulnerability. Only the agent's standalone service binary (citadel-internal-service/service) parses its command line with it; moving to clap's derive is a code change of its own." },
     { id = "RUSTSEC-2021-0139", reason = "Reviewed 2026-12-12. ansi_term is unmaintained, with no known vulnerability; only through clap 2 under structopt, in the agent's standalone service binary. Goes with structopt." },
@@ -90,6 +91,8 @@ exceptions = [
     { allow = ["MPL-2.0"], name = "runloop", version = "*" },
     # Reviewed 2026-12-14. Zlib is permissive (no attribution in binaries required); zlib-rs is flate2's pure-Rust backend in citadel-docs (the .docx/.odt packages and PNG images).
     { allow = ["Zlib"], name = "zlib-rs", version = "*" },
+    # Reviewed 2026-12-27. Apache-2.0 with the LLVM exception, which only grants more than Apache-2.0 (no attribution in compiled output). A build-time dependency: psm's build script, under pest, LatticeDB's query parser (citadel-app-data's `lattice`).
+    { allow = ["Apache-2.0 WITH LLVM-exception"], name = "ar_archive_writer", version = "*" },
     # Reviewed 2026-12-12. minicbor (citadel-multipath's frames, and the tenant proof frames) is BlueOak-1.0.0, the Blue Oak Model License: permissive, OSI-approved, with an express patent grant, and compatible with this repository's AGPL-3.0-or-later. Allowed for these two crates only.
     { allow = ["BlueOak-1.0.0"], name = "minicbor", version = "*" },
     # Reviewed 2026-12-12. minicbor's derive macros, from the same repository and under the same licence as minicbor above.
