@@ -2,10 +2,11 @@
 import type { ClassPolicy, CostClass, EdgeTransport, GraphNode, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
 import type { NodeReach } from './reach';
 import type { PathStatus } from './paths';
+import type { RowStatus } from './selection';
 import type { ServerPathStatus } from './server-paths';
 import type { WtShownState } from './browser-webtransport';
 
-export type TagTone = 'ok' | 'hard' | 'plain';
+export type TagTone = 'ok' | 'plain';
 
 export interface TagCopy { label: string; tone: TagTone; detail: string }
 
@@ -13,7 +14,7 @@ export interface TagCopy { label: string; tone: TagTone; detail: string }
 export const NAT_COPY: Readonly<{ [K in NatBehaviour]: TagCopy }> = {
   public: { label: 'No NAT', tone: 'ok', detail: 'Measured: its own address is its public one, so nothing translates it.' },
   cone: { label: 'Cone NAT', tone: 'plain', detail: 'The same outside port for every destination: hole-punching usually works.' },
-  symmetric: { label: 'Symmetric NAT', tone: 'hard', detail: 'A new outside port per destination: direct paths rarely open.' },
+  symmetric: { label: 'Symmetric NAT', tone: 'plain', detail: 'A new outside port per destination, as on most mobile networks: relays usually carry the traffic.' },
   unknown: { label: 'Not reported yet', tone: 'plain', detail: '' },
 };
 
@@ -59,8 +60,8 @@ export const CATEGORY_COPY: Readonly<{ [K in PathCategory]: string }> = {
   direct: 'Direct', volunteer: 'Volunteer', owned_relay: 'Our relays (VPS)', cloudflare_turn: 'Cloudflare TURN', server_relay: 'Server relay',
 };
 
-export const STATUS_COPY: Readonly<{ [K in PathStatus | 'use']: string }> = {
-  use: 'In use', ok: 'Standby', candidate: 'Candidate', failed: 'Failed', floor: 'Below quality floor',
+export const STATUS_COPY: Readonly<{ [K in RowStatus | 'use']: string }> = {
+  use: 'In use', ok: 'Standby', candidate: 'Candidate', failed: 'Failed', floor: 'Below quality floor', detour: 'Not available here',
 };
 
 /** A relay's WebTransport edge, as its card's badge says it. */
@@ -161,6 +162,9 @@ export function noConnectionLine(failure: string | null): string {
   const why: string | undefined = failure === null ? undefined : STAGE_FAILURE_COPY[failure];
   return why === undefined ? 'No connection' : `No connection: ${why}`;
 }
+
+/** What else is said of a link that did not open while another way carries its traffic (detour.ts). */
+export const DETOUR_COPY: string = 'Traffic goes another way, which is normal on mobile and company networks.';
 
 /**
  * Why a measured WebTransport path to the workspace failed, in words, by the agent's probe stage

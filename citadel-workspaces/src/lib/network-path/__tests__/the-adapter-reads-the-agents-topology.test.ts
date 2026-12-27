@@ -60,12 +60,14 @@ describe('toGraph', () => {
 
   it('carries a relay\'s country, address and resolved IPs, and reads a node without them (an older agent) as none', () => {
     const t: WireTopology = sampleTopology(1n, 1_000);
-    t.nodes[0].country = 'US';
-    t.nodes[0].relay_address = 'turn1.example.net';
-    t.nodes[0].relay_ips = ['203.0.113.7', '2001:db8::7'];
-    t.nodes[1].country = undefined;
+    const listed: WireNode = t.nodes.find((n) => n.kind === 'transformer') as WireNode;
+    listed.country = 'US';
+    listed.relay_address = 'turn1.example.net';
+    listed.relay_ips = ['203.0.113.7', '2001:db8::7'];
+    const older: WireNode = t.nodes.find((n) => n.kind === 'turn_relay') as WireNode;
+    older.country = undefined;
     const g: TopologyGraph = toGraph(t);
-    const [relay, other] = [t.nodes[0], t.nodes[1]].map((n) => g.nodes.get(coordinateKey(n)));
+    const [relay, other] = [listed, older].map((n) => g.nodes.get(coordinateKey(n)));
     expect([relay?.country, relay?.address, relay?.ips]).toEqual(['US', 'turn1.example.net', ['203.0.113.7', '2001:db8::7']]);
     expect([other?.country, other?.address, other?.ips]).toEqual([null, null, null]);
   });

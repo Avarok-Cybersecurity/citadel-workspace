@@ -19,6 +19,8 @@ import type { StoredSession } from '@/types/session-types';
 import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
 import { workspaceVpnPolicyApi } from '@/lib/vpn/advertise-wire';
 import type { VpnPolicyApi } from '@/lib/vpn/advertise-port';
+import { useOpenConversation } from '@/components/layout/sidebar/use-open-conversation';
+import type { NetworkMapSource } from './map/NetworkMapCard';
 import { NetworkSettings } from './NetworkSettings';
 
 // Loaded by import(), and only in a build with VPN: a build without it holds none of its words.
@@ -58,11 +60,15 @@ export function NetworkSection(): JSX.Element {
   const vpn: VpnPolicyApi | null = useMemo((): VpnPolicyApi | null => (!__VPN__ || cid === null ? null : workspaceVpnPolicyApi(cid)), [cid]);
   const hosted: boolean | null = useWorkspaceIsHosted();
   const lookup: RelayLookup | null = useRelayLookup(cid);
-  // The round trips come with the agent's network graph, which it sends only to a page that follows it.
-  useEffect((): (() => void) | undefined => (cid === null ? undefined : networkPathAgent.follow(cid)), [cid]);
+  const openConversation: (cid: string, username: string) => Promise<void> = useOpenConversation();
+  // The map follows the agent's network graph, which also carries the round trips to the relays.
+  const map: NetworkMapSource | null = cid === null ? null : {
+    cid, agent: networkPathAgent,
+    openChat: (peer): void => { void openConversation(peer.cid.toString(), peer.username); },
+  };
   return (
     <div className="grid gap-[16px]">
-      <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} />
+      <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} map={map} />
       {vpn !== null && VpnServers !== null && <Suspense fallback={null}><VpnServers api={vpn} hosted={hosted} /></Suspense>}
     </div>
   );

@@ -56,7 +56,7 @@ describe('an in-page agent in Chrome or Edge', () => {
   it('says it in the tooltip, with why', () => {
     here('worker', 'refused');
     const g: TopologyGraph = graphIn('unreachable');
-    render(<GraphTooltip graph={g} tip={{ target: { kind: 'node', id: relayIn(g).id }, x: 100, y: 100, pinned: true }} width={600} height={400} />);
+    render(<GraphTooltip graph={g} tip={{ target: { kind: 'node', id: relayIn(g).id }, x: 100, y: 100, pinned: true }} detoured={false} width={600} height={400} />);
     expect(screen.getByTestId('np-tip-wt').textContent).toBe('Not used in this browser');
     expect(screen.getByTestId('np-tip-wt-why').textContent).toBe(WHY);
   });

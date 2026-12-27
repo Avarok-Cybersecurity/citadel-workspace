@@ -1,0 +1,33 @@
+/*
+ * What only Settings → Network's map uses. Here rather than in Tailwind classes, whose one
+ * stylesheet every visitor loads before the first page.
+ */
+.map-tall { height: 500px; }
+/* The icon beside it keeps its place; everything after goes under. */
+.turn-row-stacked { flex-basis: calc(100% - 46px); }
+.rate-down { stroke: hsl(var(--primary-accent)); }
+.rate-up { stroke: hsl(var(--success-emphasis)); }
+.rate-base { stroke: hsl(var(--border)); }
+.rate-read { stroke: hsl(var(--muted-foreground)); }
+
+/*
+ * A card's details as a sheet on the bottom edge of a phone. The doubled class outranks the
+ * dialog's own utilities whichever file loads first.
+ */
+@media not all and (min-width: 768px) {
+  .node-sheet.node-sheet {
+    left: 0;
+    top: calc(var(--app-top, 0px) + var(--app-height, 100dvh));
+    width: 100%;
+    max-width: none;
+    max-height: calc(var(--app-height, 100dvh) * 0.92);
+    transform: translateY(-100%);
+    --tw-translate-x: 0px;
+    --tw-translate-y: -100%;
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  .node-sheet.node-sheet[data-state='open'] { --tw-enter-translate-x: 0px; --tw-enter-translate-y: 0px; }
+  .node-sheet.node-sheet[data-state='closed'] { --tw-exit-translate-x: 0px; --tw-exit-translate-y: 0px; }
+}

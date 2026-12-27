@@ -45,18 +45,17 @@ const TILE: Record<GraphNode['kind'], string> = {
 
 const NAT_TONE: Record<TagTone, string> = {
   ok: 'text-success-emphasis border-success-emphasis/45',
-  hard: 'text-warning-emphasis border-warning-emphasis/50',
   plain: 'text-muted-foreground border-border',
 };
 
-const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
+const TAG: string = 'absolute top-[-16px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
 
-/** The relay's WebTransport edge by its state: ready is green, being measured plain, unreachable red. */
+/** The relay's WebTransport edge by its state: ready is green, being measured or not reachable from this network plain: the session is on another path. */
 const WT_TONE: Readonly<Record<WtShownState, string>> = {
   active: 'border-transparent bg-success-emphasis text-background',
   standby: 'text-success-emphasis border-success-emphasis/45 bg-card',
   probing: 'text-muted-foreground border-border bg-card',
-  unreachable: 'text-destructive-emphasis border-destructive/50 bg-card',
+  unreachable: 'text-muted-foreground border-border bg-card',
   not_in_browser: 'text-muted-foreground border-border bg-card',
 };
 
@@ -67,7 +66,7 @@ function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> 
   const why: string = state === 'not_in_browser' ? `. ${WT_NOT_IN_BROWSER_WHY}` : '';
   return (
     <span role="img" aria-label={`WebTransport: ${words}${why}`} title={`WebTransport edge: ${words}${why}`} data-testid="np-wt-badge" data-state={state}
-      className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[state])}>
+      className={cn(TAG, 'bottom-[-16px] right-[8px] top-auto font-semibold', WT_TONE[state])}>
       WT · {words}
     </span>
   );
