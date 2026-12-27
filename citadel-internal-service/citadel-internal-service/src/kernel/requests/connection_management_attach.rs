@@ -56,6 +56,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
             format!("Session {session_cid} not found"),
         )
     };
+    let showing = this.account_proofs.showing();
     // Judged with no lock held: the server may be asked, and it may ask for a key.
     let token = match proof {
         AttachProof::Token(token) => Some(token),
@@ -85,8 +86,10 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
 
     let (subscribers, token, earned, displaced) = {
         let mut map = this.server_connection_map.write();
-        // Removed during the await (logout or deregister landed first).
-        let Some(conn) = map.get_mut(&session_cid) else {
+        // Removed during the await (logout or deregister landed first), or another account began
+        // under its name.
+        let held = map.get_mut(&session_cid);
+        let Some(conn) = held.filter(|_| !showing.was_removed(session_cid)) else {
             return Some(not_found());
         };
         let (token, earned) = match token {
@@ -119,7 +122,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
     };
 
     if let Some(earned) = earned {
-        this.account_proofs.earned(conn_id, session_cid, earned);
+        showing.earned(conn_id, session_cid, earned);
     }
     // Kept, as a claim keeps it, so a later drop of this connection preserves sessions.
     this.orphan_sessions.write().insert(conn_id, true);

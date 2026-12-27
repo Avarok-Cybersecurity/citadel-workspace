@@ -34,6 +34,9 @@ mod fakes;
 #[path = "handover_support/mod.rs"]
 mod handover;
 #[allow(dead_code)]
+#[path = "held_account_support/mod.rs"]
+mod held_account;
+#[allow(dead_code)]
 #[path = "identity_support/mod.rs"]
 mod identity;
 #[allow(dead_code)]
@@ -118,14 +121,18 @@ mod a_recovery_is_admitted_twice;
 mod a_registration_needs_a_recovery_phrase;
 mod a_registration_never_overwrites_another_servers_account;
 mod a_relayed_peers_sign_out_reaches_the_other_side;
+mod a_reloaded_page_pairs_over_its_copy;
 mod a_removed_account_is_gone_from_this_agent;
+mod a_removed_account_leaves_nothing_to_the_next;
 mod a_request_to_someone_offline_waits_for_them;
+mod a_restarted_agent_is_given_its_sessions_back;
 mod a_revfs_key_is_derived_for_an_ipv6_server;
 mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
 mod a_server_link_heals_before_the_agent_signs_in_again;
 mod a_session_lists_the_groups_it_is_in;
 mod a_session_upgrades_onto_webtransport;
+mod a_shown_account_is_shown_until_it_ends;
 mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_in_window_pairs_and_withdraws;
@@ -135,6 +142,7 @@ mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
 mod a_takeover_leaves_word_in_each_account;
 mod account_records_are_lent_and_listed;
+mod account_records_go_to_who_shows_the_account;
 mod account_server_host;
 mod accounts_come_back_to_the_installed_agent;
 mod agent_conversation_store;
@@ -142,6 +150,7 @@ mod agent_hosted_ilm;
 mod an_accepted_chat_file_is_read_into_the_page;
 mod an_acceptor_can_join_a_group;
 mod an_account_begun_again_on_a_device;
+mod an_account_held_here_is_not_begun_again;
 mod an_account_reports_the_level_it_can_sign_in_at;
 mod an_account_signs_in_after_its_server_restarts;
 mod an_account_with_no_window_is_reachable;
@@ -155,6 +164,7 @@ mod browser_uploads_use_their_configured_root;
 mod connect_names_its_server;
 mod connection_supervisor;
 mod each_reconnect_attempt_is_told;
+mod each_way_to_show_an_account;
 mod every_account_signs_its_p2p_exchanges;
 mod every_device_of_an_account_receives_a_message;
 mod every_gated_request_gets_an_answer;
@@ -173,6 +183,7 @@ mod multi_window_fan_out;
 mod native_notices;
 mod one_agent_serves_many_accounts_at_once;
 mod only_the_agent_writes_conversation_records;
+mod opening_an_identity_shows_no_account;
 mod orphan_sessions;
 mod over_websocket_endpoint;
 mod peer_list;

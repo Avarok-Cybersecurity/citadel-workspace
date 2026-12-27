@@ -3,7 +3,7 @@
 
 use super::guard_tests::{dial, Outcome};
 use super::*;
-use crate::io_interface::local_owner::{ConnectionOwners, Lookup};
+use crate::io_interface::local_owner::{ConnectionOwners, Lookup, LookupError};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::StatusCode;
 
@@ -73,6 +73,28 @@ async fn an_admitted_page_of_another_user_is_told_one_code_and_nothing_else() {
             assert_eq!(u16::from(told.code), NOT_YOUR_AGENT);
             assert_eq!(told.reason, "");
         }
+        other => panic!("told {other:?}"),
+    }
+    nothing_reached(reached).await;
+}
+
+/// The system gave no answer: that is no caller of this user's either.
+#[tokio::test]
+async fn a_connection_whose_lookup_failed_is_not_served() {
+    struct Unanswered;
+    impl ConnectionOwners for Unanswered {
+        fn owners(&mut self, asked: &[Connection]) -> Vec<Lookup> {
+            asked.iter().map(|_| Err(LookupError::Changing)).collect()
+        }
+    }
+    let (bound, reached) = proxied(OwnerCheck::asking(Unanswered, 501).unwrap()).await;
+    let mut request = format!("ws://{bound}/").into_client_request().unwrap();
+    let origin = HOSTED.parse().unwrap();
+    request.headers_mut().insert("origin", origin);
+    let tcp = TcpStream::connect(bound).await.unwrap();
+    let (mut page, _) = tokio_tungstenite::client_async(request, tcp).await.unwrap();
+    match page.next().await {
+        Some(Ok(Message::Close(Some(told)))) => assert_eq!(u16::from(told.code), NOT_YOUR_AGENT),
         other => panic!("told {other:?}"),
     }
     nothing_reached(reached).await;

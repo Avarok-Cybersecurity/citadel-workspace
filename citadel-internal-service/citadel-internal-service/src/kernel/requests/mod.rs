@@ -245,15 +245,17 @@ where
         }
         InternalServiceRequest::Connect { .. } => {
             let offered = sign_ins::offers_a_secret(&command);
+            let showing = this.account_proofs.showing();
             let answered = connect::handle(this, uuid, command).await?;
             if offered {
-                sign_ins::note(&this.account_proofs, uuid, &answered.response);
+                sign_ins::note(&showing, uuid, &answered.response);
             }
             Some(answered)
         }
         InternalServiceRequest::Register { .. } => {
+            let showing = this.account_proofs.showing();
             let answered = register::handle(this, uuid, command).await?;
-            sign_ins::note_registered(&this.account_proofs, uuid, &answered.response);
+            sign_ins::note_registered(&showing, uuid, &answered.response);
             Some(answered)
         }
         InternalServiceRequest::RecoverAccount { .. } => {

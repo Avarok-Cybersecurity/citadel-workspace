@@ -94,6 +94,10 @@ impl PinBook {
         changed
     }
 
+    pub(crate) fn forget(&mut self, local: u64) {
+        self.pins.retain(|(of, _), _| *of != local);
+    }
+
     /// The accounts of this device it has a pin of.
     pub(crate) fn accounts(&self) -> BTreeSet<u64> {
         self.pins.keys().map(|(local, _)| *local).collect()

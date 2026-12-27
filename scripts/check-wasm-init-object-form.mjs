@@ -14,7 +14,7 @@ import { ROOT } from './lib/remap-paths.mjs';
 
 const SOURCE = /\.(?:[cm]?js|tsx?)$/;
 const GENERATED = /(?:^|\/)(?:node_modules|pkg|vendor|public|dist|target)\/|\.d\.ts$/;
-const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
   .split('\0')
   // Its own test holds the deprecated shapes as fixtures.
   .filter((f) => SOURCE.test(f) && !GENERATED.test(f) && f !== 'scripts/lib/wasm-init-shape.test.mjs');

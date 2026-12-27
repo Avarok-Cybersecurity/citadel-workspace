@@ -161,7 +161,8 @@ impl HandoverSide {
             self.may_be_behind().await?;
         }
         let (records, mut not_proved) = narrowed(records, &held, reach)?;
-        not_proved.retain(|cid| !left_out.contains(cid));
+        not_proved.retain(|cid| !left_out.contains(cid) && reach.may_name(*cid));
+        left_out.retain(|cid| reach.may_name(*cid));
         Ok(Given {
             records: AccountRecords {
                 lease: manifest.lease,

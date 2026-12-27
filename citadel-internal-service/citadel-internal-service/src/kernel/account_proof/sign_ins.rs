@@ -2,7 +2,8 @@
 //! its own: never what the agent signs in with by itself (an enrolled device key, a kept session,
 //! a resume credential), nor being attached already. Pure.
 
-use super::ledger::{AccountProofs, Earned};
+use super::begins::Showing;
+use super::ledger::Earned;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use uuid::Uuid;
 
@@ -27,20 +28,20 @@ fn opened(response: &InternalServiceResponse) -> Option<u64> {
 }
 
 /// `response` answers a sign-in on `connection`, for which the caller gave a secret.
-pub(crate) fn note(proofs: &AccountProofs, connection: Uuid, response: &InternalServiceResponse) {
+pub(crate) fn note(showing: &Showing, connection: Uuid, response: &InternalServiceResponse) {
     if let Some(cid) = opened(response) {
-        proofs.earned(connection, cid, Earned::Secret);
+        showing.earned(connection, cid, Earned::Secret);
     }
 }
 
 /// `response` answers a registration on `connection`, which chose the account's password.
 pub(crate) fn note_registered(
-    proofs: &AccountProofs,
+    showing: &Showing,
     connection: Uuid,
     response: &InternalServiceResponse,
 ) {
     if let InternalServiceResponse::RegisterSuccess(registered) = response {
-        proofs.earned(connection, registered.cid, Earned::Secret);
+        showing.earned(connection, registered.cid, Earned::Secret);
     }
 }
 

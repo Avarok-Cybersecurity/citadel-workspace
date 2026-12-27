@@ -20,6 +20,7 @@
 //! - `register.rs` (this file) → `remote.register()` → Creates NEW account with NEW CID
 //! - `connect.rs` → `remote.connect()` → Connects to EXISTING account, SAME CID
 
+use crate::kernel::account_proof::begins::Way;
 use crate::kernel::account_server::Refusal;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::session_route::deliver;
@@ -128,6 +129,11 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
     };
 
+    let begins = match this.begins(&username, Way::Named).await {
+        Ok(begins) => begins,
+        Err(message) => return refuse(message),
+    };
+
     #[cfg(target_arch = "wasm32")]
     let address = match crate::kernel::requests::in_page::as_dialled(address).await {
         Ok(address) => address,
@@ -193,6 +199,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
     }
 
+    drop(begins);
     match registered {
         Ok(res) => {
             // The phrase exists only here: the SDK drew it on this client, and the server keeps

@@ -14,14 +14,44 @@ pub(crate) enum Reach {
     /// The page's own agent, whose only client is the page.
     Every,
     Shown(BTreeSet<u64>),
+    /// The same on an agent that does not know whose program asks. What is of every account at once
+    /// needs more there: with no account held, showing every one of them shows nothing.
+    ShownByAnyone {
+        cids: BTreeSet<u64>,
+        /// The identity was opened with its passphrase on this connection.
+        opened_the_identity: bool,
+    },
 }
 
 impl Reach {
     pub(super) fn has(&self, cid: u64) -> bool {
         match self {
             Self::Every => true,
-            Self::Shown(cids) => cids.contains(&cid),
+            Self::Shown(cids) | Self::ShownByAnyone { cids, .. } => cids.contains(&cid),
         }
+    }
+
+    /// Whether an answer may name account `cid` as one it does not carry.
+    pub(super) fn may_name(&self, cid: u64) -> bool {
+        match self {
+            Self::Every | Self::Shown(_) => true,
+            Self::ShownByAnyone { .. } => self.has(cid),
+        }
+    }
+
+    /// Whether `key`, a record of every account in `held` at once, is lent.
+    fn has_what_is_of_all(&self, key: AccountRecordKey, held: &BTreeSet<u64>) -> bool {
+        held.iter().all(|cid| self.has(*cid))
+            && match self {
+                Self::Every | Self::Shown(_) => true,
+                Self::ShownByAnyone {
+                    opened_the_identity,
+                    ..
+                } => match key {
+                    AccountRecordKey::Identity => *opened_the_identity,
+                    _ => !held.is_empty(),
+                },
+            }
     }
 }
 
@@ -53,10 +83,9 @@ pub(super) fn narrowed(
                     false => continue,
                 }
             }
-            // Of every account at once, so only with every account.
             AccountRecordKey::RevfsVault
             | AccountRecordKey::Identity
-            | AccountRecordKey::PageValues => match kept_back.is_empty() {
+            | AccountRecordKey::PageValues => match reach.has_what_is_of_all(record.key, held) {
                 true => record.bytes,
                 false => continue,
             },

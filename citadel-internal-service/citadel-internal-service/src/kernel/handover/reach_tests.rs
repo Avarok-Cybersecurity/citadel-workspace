@@ -7,6 +7,7 @@ use citadel_sdk::prelude::RevfsKey;
 use zeroize::Zeroizing;
 use AccountRecordKey::{
     Account, DeviceStandings, FileKeys as Keys, Identity, KeptSession, MailboxKey, PageValues,
+    RevfsVault,
 };
 
 const ALICE: u64 = 7;
@@ -25,6 +26,7 @@ fn everything() -> Vec<AccountRecord> {
     let mut all = vec![
         (Identity, Some(b"person".to_vec())),
         (PageValues, Some(b"values".to_vec())),
+        (RevfsVault, Some(b"vault".to_vec())),
         (Keys, Some(keys(&[ALICE, BOB]))),
         (
             DeviceStandings,
@@ -102,4 +104,65 @@ fn a_book_with_nothing_kept_here_is_followed_byte_for_byte() {
     let named = BTreeSet::from([ALICE]);
     let followed = followed(DeviceStandings, Some(&book), &book, &named);
     assert_eq!(followed, Ok(book));
+}
+
+/// The kinds lent out of what an agent holding `held` has, by one that does not know who asks.
+fn lent_to_anyone(held: &[u64], shown: &[u64], opened_the_identity: bool) -> Vec<AccountRecord> {
+    let reach = Reach::ShownByAnyone {
+        cids: shown.iter().copied().collect(),
+        opened_the_identity,
+    };
+    let held: BTreeSet<u64> = held.iter().copied().collect();
+    let mut records = everything();
+    records.retain(|one| match one.key {
+        Account { cid } | MailboxKey { cid } | KeptSession { cid } => held.contains(&cid),
+        _ => true,
+    });
+    narrowed(records, &held, &reach).unwrap().0
+}
+
+fn of_all(records: &[AccountRecord]) -> BTreeSet<AccountRecordKey> {
+    let of_all = |key: &AccountRecordKey| matches!(key, Identity | PageValues | RevfsVault);
+    records.iter().map(|one| one.key).filter(of_all).collect()
+}
+
+#[test]
+fn an_agent_that_does_not_know_who_asks_lends_the_shown_accounts_alone() {
+    for opened in [false, true] {
+        assert_eq!(
+            lent_to_anyone(&[ALICE, BOB], &[ALICE], opened),
+            lent(&[ALICE]).0
+        );
+        assert_eq!(lent_to_anyone(&[ALICE, BOB], &[], opened), lent(&[]).0);
+    }
+    let all = [ALICE, BOB];
+    assert_eq!(lent_to_anyone(&all, &all, true), everything());
+}
+
+#[test]
+fn it_lends_the_identity_only_where_its_passphrase_was_given() {
+    let all = [ALICE, BOB];
+    let without = of_all(&lent_to_anyone(&all, &all, false));
+    assert_eq!(without, BTreeSet::from([PageValues, RevfsVault]));
+    let with = of_all(&lent_to_anyone(&all, &all, true));
+    assert_eq!(with, BTreeSet::from([Identity, PageValues, RevfsVault]));
+}
+
+/// Of no account, every one is shown by anybody.
+#[test]
+fn with_no_account_it_lends_nothing_to_who_did_not_open_the_identity() {
+    assert_eq!(of_all(&lent_to_anyone(&[], &[], false)), BTreeSet::new());
+    let opened = of_all(&lent_to_anyone(&[], &[], true));
+    assert_eq!(opened, BTreeSet::from([Identity]));
+}
+
+#[test]
+fn it_names_no_account_that_was_not_shown() {
+    let shown = BTreeSet::from([ALICE]);
+    let anyone = Reach::ShownByAnyone {
+        cids: shown.clone(),
+        opened_the_identity: true,
+    };
+    assert!(anyone.may_name(ALICE) && !anyone.may_name(BOB));
+    assert!(Reach::Shown(shown).may_name(BOB));
 }

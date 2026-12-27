@@ -2,6 +2,7 @@
 //! connection and the account last. Being attached to a session, claiming one, naming an account
 //! or its page's address shows nothing.
 
+use super::begins::{Changes, Showing};
 use super::statement::{holds, DRAWN};
 use citadel_internal_service_types::{AccountCopySignature, AccountProofChallenge};
 use parking_lot::Mutex;
@@ -55,6 +56,7 @@ pub(crate) struct AccountProofs {
     /// Drawn at the start; `None` where the system gave no randomness, and then nobody is asked.
     run: Option<[u8; DRAWN]>,
     open: Mutex<HashMap<Uuid, Shown>>,
+    pub(super) changes: Changes,
 }
 
 impl Default for AccountProofs {
@@ -62,6 +64,7 @@ impl Default for AccountProofs {
         Self {
             run: drawn(),
             open: Mutex::default(),
+            changes: Changes::default(),
         }
     }
 }
@@ -81,8 +84,8 @@ impl AccountProofs {
         }
     }
 
-    /// What it was shown by before stays when that was more.
-    pub(crate) fn earned(&self, connection: Uuid, cid: u64, by: Earned) {
+    /// What it was shown by before stays when that was more. For `Showing::earned`.
+    pub(super) fn earned(&self, connection: Uuid, cid: u64, by: Earned) {
         if let Some(shown) = self.open.lock().get_mut(&connection) {
             let held = shown.accounts.entry(cid).or_insert(by);
             *held = by.max(*held);
@@ -184,6 +187,7 @@ impl AccountProofs {
         spent: &AccountProofChallenge,
         shown: &[AccountCopySignature],
         keys: &HashMap<u64, Vec<u8>>,
+        showing: &Showing,
     ) {
         let mut seen = HashSet::new();
         for one in shown.iter().filter(|one| seen.insert(one.cid)) {
@@ -191,7 +195,7 @@ impl AccountProofs {
                 continue;
             };
             match holds(key, spent, one.cid, &one.signature) {
-                true => self.earned(spent.connection, one.cid, Earned::Copy),
+                true => showing.earned(spent.connection, one.cid, Earned::Copy),
                 false => {
                     if let Some(shown) = self.open.lock().get_mut(&spent.connection) {
                         shown.wrong += 1;

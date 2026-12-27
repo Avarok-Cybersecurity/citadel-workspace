@@ -37,6 +37,7 @@ fn a_signature_shows_one_account_and_opens_only_what_a_copy_holds() {
         &spent,
         &[signed(1, &asked, A), signed(1, &asked, B)],
         &known(),
+        &proofs.showing(),
     );
     assert!(proofs.may(me, A, Level::HasCopy));
     assert!(!proofs.may(me, A, Level::SignedIn));
@@ -61,10 +62,10 @@ fn a_signature_is_good_for_its_own_connection_number_run_and_account() {
         another_accounts,
     ];
     for one in shown {
-        proofs.check(&asked, &[one], &known());
+        proofs.check(&asked, &[one], &known(), &proofs.showing());
         assert!(proofs.accounts(me).is_empty());
     }
-    proofs.check(&asked, &[signed(1, &asked, A)], &known());
+    proofs.check(&asked, &[signed(1, &asked, A)], &known(), &proofs.showing());
     assert_eq!(proofs.accounts(me), [A]);
 }
 
@@ -97,11 +98,16 @@ fn wrong_signatures_run_out_and_an_account_not_here_is_no_wrong_one() {
     let (proofs, me, _entry) = one();
     for _ in 0..WRONG_ANSWERS {
         let asked = proofs.ask(me, NOW).unwrap();
-        proofs.check(&asked, &[signed(9, &asked, 99)], &known());
+        proofs.check(
+            &asked,
+            &[signed(9, &asked, 99)],
+            &known(),
+            &proofs.showing(),
+        );
     }
     for _ in 0..WRONG_ANSWERS {
         let asked = proofs.ask(me, NOW).unwrap();
-        proofs.check(&asked, &[signed(9, &asked, A)], &known());
+        proofs.check(&asked, &[signed(9, &asked, A)], &known(), &proofs.showing());
     }
     assert!(proofs.ask(me, NOW).is_err());
 }

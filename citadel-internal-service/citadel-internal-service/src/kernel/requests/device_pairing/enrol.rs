@@ -2,6 +2,8 @@
 //! A leftover copy of the same account is replaced (leftover.rs), and what it kept is carried over.
 
 use super::leftover::{self, NameHeld};
+use crate::kernel::account_proof::begins::Way;
+use crate::kernel::account_proof::ledger::Earned;
 use crate::kernel::p2p_kex::standing::{DeviceSignInSecret, Standing};
 use crate::kernel::pairing::codec::AccountBlob;
 use crate::kernel::pairing::join::Opened;
@@ -13,6 +15,7 @@ use citadel_sdk::prelude::{
     DeviceEnrolment, DeviceEnrolmentExt, EnrolSuccess, PreSharedKey, Ratchet,
     SessionSecuritySettings,
 };
+use uuid::Uuid;
 
 #[derive(Clone)]
 pub(super) struct Dial {
@@ -26,7 +29,8 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     opened: &Opened,
     dial: Dial,
-) -> Result<(u64, String), String> {
+    asker: Uuid,
+) -> Result<(u64, String, Earned), String> {
     let account: &AccountBlob = &opened.account;
     let remote = this.remote();
     let address =
@@ -34,6 +38,7 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
     let server_host = crate::kernel::server_host::from_typed(&address)?;
     let accounts = remote.account_manager().get_persistence_handler();
     let cid = accounts.get_cid_by_username(&account.username);
+    let begins = this.begins(&account.username, Way::Paired(asker)).await?;
     let _name = NameHeld::take(&this.connecting_usernames, &account.username)?;
     leftover::check(this, cid, &account.username, &server_host).await?;
     let window = matches!(opened.standing, Standing::SignInWindow(_));
@@ -77,7 +82,8 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
             .await?;
     }
     citadel_sdk::logging::info!(target: "citadel", "[Devices] {cid}: this device joined {} (primary: {})", account.username, opened.primary());
-    Ok((cid, server_host))
+    let shows = begins.map_or(Earned::Secret, |begins| begins.shows());
+    Ok((cid, server_host, shows))
 }
 
 /// The enrolment, dialled.

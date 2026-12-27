@@ -1,5 +1,5 @@
 use super::*;
-use crate::kernel::account_proof::ledger::Level;
+use crate::kernel::account_proof::ledger::{AccountProofs, Level};
 use citadel_internal_service_types::{ConnectFailure, SessionAlreadyActive};
 use citadel_sdk::prelude::{ConnectMode, SecBuffer};
 use std::sync::Arc;
@@ -45,7 +45,7 @@ fn only_a_sign_in_that_opened_an_account_shows_it() {
         reason_code: None,
         admission_challenge: None,
     });
-    note(&proofs, me, &refused);
+    note(&proofs.showing(), me, &refused);
     assert!(proofs.accounts(me).is_empty());
     let open_already = InternalServiceResponse::SessionAlreadyActive(SessionAlreadyActive {
         cid: CID,
@@ -53,6 +53,6 @@ fn only_a_sign_in_that_opened_an_account_shows_it() {
         message: String::new(),
         request_id: None,
     });
-    note(&proofs, me, &open_already);
+    note(&proofs.showing(), me, &open_already);
     assert!(proofs.may(me, CID, Level::SignedIn));
 }

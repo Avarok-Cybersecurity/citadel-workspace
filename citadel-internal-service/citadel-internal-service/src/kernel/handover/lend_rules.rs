@@ -25,12 +25,8 @@ pub(crate) fn with_a_lasting_lease(mut request: InternalServiceRequest) -> Inter
 }
 
 /// Why agent `me` does not answer the export `request`; `None` when it does, and for any other.
-/// `owner_checked`: whether its connections are known to be its own user's. It lends only then.
-pub(crate) fn refused_export(
-    me: LeaseHolder,
-    owner_checked: bool,
-    request: &InternalServiceRequest,
-) -> Option<Refused> {
+/// Which accounts an answer carries is reach.rs.
+pub(crate) fn refused_export(me: LeaseHolder, request: &InternalServiceRequest) -> Option<Refused> {
     let InternalServiceRequest::ExportAccountRecords {
         renew_lease_for_ms,
         with_file_keys,
@@ -42,13 +38,7 @@ pub(crate) fn refused_export(
     if me != LeaseHolder::InstalledAgent {
         return None;
     }
-    let (detail, message) = if !owner_checked {
-        (
-            HandoverRefusalDetail::NotOnThisSystem,
-            "the agent keeps its accounts to itself here: it does not check which user a \
-             connection comes from",
-        )
-    } else if renew_lease_for_ms.is_none() {
+    let (detail, message) = if renew_lease_for_ms.is_none() {
         (
             HandoverRefusalDetail::LendsOnly,
             "the installed agent lends its accounts and does not give them away",
@@ -68,12 +58,11 @@ pub(crate) fn refused_export(
 mod tests {
     use super::*;
     use uuid::Uuid;
-    use HandoverRefusalDetail::{LendsOnly, NotOnThisSystem, PageOutdated};
+    use HandoverRefusalDetail::{LendsOnly, PageOutdated};
     use LeaseHolder::{InPageAgent, InstalledAgent};
 
     fn asked(
         me: LeaseHolder,
-        owner_checked: bool,
         renew_lease_for_ms: Option<u64>,
         with_file_keys: bool,
     ) -> Option<HandoverRefusalDetail> {
@@ -83,34 +72,21 @@ mod tests {
             with_page_values: true,
             with_file_keys,
         };
-        refused_export(me, owner_checked, &request).and_then(|refused| refused.detail)
+        refused_export(me, &request).and_then(|refused| refused.detail)
     }
 
     #[test]
     fn the_installed_agent_only_lends_and_only_to_a_page_that_takes_file_keys() {
-        assert_eq!(asked(InstalledAgent, true, Some(1), true), None);
-        assert_eq!(
-            asked(InstalledAgent, true, Some(1), false),
-            Some(PageOutdated)
-        );
-        assert_eq!(asked(InstalledAgent, true, None, true), Some(LendsOnly));
-        assert_eq!(asked(InstalledAgent, true, None, false), Some(LendsOnly));
-    }
-
-    #[test]
-    fn where_the_user_of_a_connection_is_not_known_nothing_is_sent() {
-        for renew in [None, Some(1)] {
-            assert_eq!(
-                asked(InstalledAgent, false, renew, true),
-                Some(NotOnThisSystem)
-            );
-        }
+        assert_eq!(asked(InstalledAgent, Some(1), true), None);
+        assert_eq!(asked(InstalledAgent, Some(1), false), Some(PageOutdated));
+        assert_eq!(asked(InstalledAgent, None, true), Some(LendsOnly));
+        assert_eq!(asked(InstalledAgent, None, false), Some(LendsOnly));
     }
 
     #[test]
     fn a_browser_gives_its_own_records_as_before() {
         for renew in [None, Some(1)] {
-            assert_eq!(asked(InPageAgent, false, renew, false), None);
+            assert_eq!(asked(InPageAgent, renew, false), None);
         }
     }
 
@@ -137,6 +113,6 @@ mod tests {
         let request = InternalServiceRequest::GetWriterLease {
             request_id: Uuid::nil(),
         };
-        assert!(refused_export(InstalledAgent, false, &request).is_none());
+        assert!(refused_export(InstalledAgent, &request).is_none());
     }
 }

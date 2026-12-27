@@ -137,13 +137,14 @@ async fn greeting_and_answer<I: BindableInterface>() -> Result<(bool, Answered),
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_lends_and_says_it_checks_only_where_it_checks_its_connections() -> Done {
+async fn an_agent_answers_everywhere_and_says_it_checks_only_where_it_checks_its_connections(
+) -> Done {
     common::setup_log();
     let (says_it_checks, lent) = greeting_and_answer::<PageTcp<true>>().await?;
     assert!(says_it_checks);
     assert!(lent.is_ok(), "{lent:?}");
-    let (says_it_checks, refused) = greeting_and_answer::<PageTcp<false>>().await?;
+    let (says_it_checks, lent) = greeting_and_answer::<PageTcp<false>>().await?;
     assert!(!says_it_checks);
-    assert_eq!(refused, Err(Some(HandoverRefusalDetail::NotOnThisSystem)));
+    assert!(lent.is_ok(), "{lent:?}");
     Ok(())
 }

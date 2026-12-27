@@ -143,3 +143,12 @@ fn another_agents_peer_keys_are_added_and_never_take_the_place_of_a_pin() {
         "of an account that is not taken"
     );
 }
+
+#[test]
+fn an_account_that_is_gone_takes_its_own_pins_and_no_others() {
+    let mut book = PinBook::default();
+    assert!(book.save(ALICE, BOB, &first(key(1))));
+    assert!(book.save(BOB, ALICE, &first(key(2))));
+    book.forget(ALICE);
+    assert_eq!(book.accounts(), BTreeSet::from([BOB]));
+}

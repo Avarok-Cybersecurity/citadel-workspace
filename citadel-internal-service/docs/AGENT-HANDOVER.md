@@ -301,6 +301,13 @@ browser's conversations follow, by one request, `KeptMessages` (kernel/kept_mess
   Origin the agent's `OriginPolicy` admitted (kernel/control_origin.rs), and on the in-page
   agent's own port. A native client without an Origin is refused: it has no browser store to
   hand over to.
+- A page is lent the accounts it has shown on that connection: by a signature with the account's
+  key, by a join token, or by a sign-in with a secret it gave (kernel/account_proof). What is of
+  every account at once (`Identity`, `PageValues`, `RevfsVault`) goes with all of them shown.
+- An agent that does not know which user connects (no lookup on its system, or
+  `--connection-owner any-user`) lends by the same rule and asks for more: `Identity` goes to a
+  page that opened the identity with its passphrase on that connection, and `PageValues` and
+  `RevfsVault` stay here while the agent holds no account (kernel/handover/reach.rs).
 - The material is what each side already holds at rest: account files bound to the device key
   as the SDK binds them, resume credentials the in-page agent already keeps. The installed
   agent still writes no resume credential to disk; imported ones live in its memory.
