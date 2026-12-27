@@ -25,7 +25,8 @@
  * standalone, emulated); WebKit has no way to emulate it. A real iOS keyboard cannot be opened from
  * Playwright: the visual viewport is driven the way the keyboard drives it (mobile-fit-probe.mjs).
  * POLISH_ENGINES picks engines (CI installs Chromium only). MOBILE_FIT_ONLY=chat, =sweep, =group or
- * =bar runs only that part; MOBILE_FIT_SCENARIOS=a,b sweeps only those scenarios (for a local rerun).
+ * =bar runs only that part; UI_SWEEP_SHARD one of the parts CI splits it into (lib/polish-harness/gate-shard.mjs);
+ * MOBILE_FIT_SCENARIOS=a,b sweeps only those scenarios (for a local rerun).
  */
 import { chromium, webkit, devices } from 'playwright';
 import { serveHarness } from './lib/polish-harness/serve.mjs';
@@ -34,6 +35,8 @@ import { MOBILE_CHAT_CHECKS } from './lib/polish-harness/checks-mobile-chat.mjs'
 import { AVATAR_GROUP_GEOMETRY } from './lib/polish-harness/checks-avatar-group.mjs';
 import { NODE_BAR_CHECKS } from './lib/polish-harness/checks-node-bar.mjs';
 import { REPORT_A_BUG_PHONE_CHECKS } from './lib/polish-harness/checks-report-a-bug.mjs';
+import { gateShard } from './lib/polish-harness/gate-shard.mjs';
+import { QUIET_MS, failQuiet, watchQuiet } from './lib/quiet-limit.mjs';
 import { TYPING_MOUSE_CHECKS, TYPING_PHONE_CHECKS } from './lib/polish-harness/checks-typing-first.mjs';
 import { headingsLeadThroughAPage } from './lib/polish-harness/checks-headings.mjs';
 import { aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, aTabletSearchIsATouchTarget } from './lib/polish-harness/checks-tap-reach.mjs';
@@ -77,72 +80,95 @@ async function newPhone(browser, engine, width, standalone) {
   return { context, page };
 }
 
-async function sweep(page, origin, label) {
+/** Fits every scenario; `heard` hears each, since together they take minutes. */
+async function sweep(page, origin, heard) {
   await page.goto(`${origin}/`);
   const named = process.env.MOBILE_FIT_SCENARIOS?.split(',');
   const scenarios = (await page.evaluate(() => window.harnessScenarios)).filter((s) => named === undefined || named.includes(s));
   const problems = [];
   for (const s of scenarios) {
+    heard(s);
     await page.goto(`${origin}/?s=${s}&theme=dark&motion=reduced`);
     await page.waitForTimeout(250);
     for (const p of [...await page.evaluate(fitProblems, MIN_FONT_PX), ...await page.evaluate(dialogProblems, ABOVE_THE_KEYBOARD)]) problems.push(`${s}: ${p}`);
   }
-  report(`every scenario fits [${label}] (${scenarios.length} scenarios)`, problems);
+  return { problems, note: ` (${scenarios.length} scenarios)` };
 }
 
-async function chat(page, origin, label, viewport, touch) {
+/** Named checks as this gate's: `{ label, run(page, origin, heard) }`. */
+const asChecks = (checks, label, theme, input) => Object.entries(checks).map(([name, check]) => ({
+  label: `${name} [${label}]`,
+  run: async (page, origin) => {
+    try { await check({ page, url: (s) => `${origin}/?s=${s}&theme=${theme}&motion=reduced`, ...input }); return { problems: [] }; } catch (e) { return { problems: [e.message] }; }
+  },
+}));
+
+const chat = (label, viewport, touch) => {
   const withAFinger = { aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, headingsLeadThroughAPage, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
   const withAMouse = { aReadChatReopensOnItsLastMessage: MOBILE_CHAT_CHECKS.aReadChatReopensOnItsLastMessage, messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
-  for (const [name, check] of Object.entries(touch ? withAFinger : withAMouse)) {
-    const url = (s) => `${origin}/?s=${s}&theme=dark&motion=reduced`;
-    try { await check({ page, url, viewport, touch }); report(`${name} [${label}]`, []); } catch (e) { report(`${name} [${label}]`, [e.message]); }
-  }
-}
+  return asChecks(touch ? withAFinger : withAMouse, label, 'dark', { viewport, touch });
+};
+const group = (label, viewport) => asChecks(AVATAR_GROUP_GEOMETRY, label, 'dark', { viewport });
+const bar = (label, viewport) => ['light', 'dark'].flatMap((theme) => asChecks(NODE_BAR_CHECKS, `${label} ${theme}`, theme, { viewport }));
 
-async function group(page, origin, label, viewport) {
-  const url = (s) => `${origin}/?s=${s}&theme=dark&motion=reduced`;
-  for (const [name, check] of Object.entries(AVATAR_GROUP_GEOMETRY)) {
-    try { await check({ page, url, viewport }); report(`${name} [${label}]`, []); } catch (e) { report(`${name} [${label}]`, [e.message]); }
-  }
-}
-
-async function bar(page, origin, label, viewport) {
-  for (const theme of ['light', 'dark']) {
-    const url = (s) => `${origin}/?s=${s}&theme=${theme}&motion=reduced`;
-    for (const [name, check] of Object.entries(NODE_BAR_CHECKS)) {
-      try { await check({ page, url, viewport }); report(`${name} [${label} ${theme}]`, []); } catch (e) { report(`${name} [${label} ${theme}]`, [e.message]); }
+/** Each device this engine stands in for, and what is measured on it: `{ open(browser), checks }`. */
+function devicesOf(engine) {
+  const found = [];
+  for (const width of WIDTHS) {
+    for (const standalone of engine === 'chromium' ? [false, true] : [false]) {
+      const label = `${engine} ${width}px${standalone ? ' standalone' : ''}`;
+      const viewport = { width, height: 844 };
+      found.push({ open: (browser) => newPhone(browser, engine, width, standalone), checks: [
+        ...(runs('sweep') ? [{ label: `every scenario fits [${label}]`, run: sweep }] : []),
+        ...(runs('chat') ? chat(label, viewport, true) : []),
+        ...(runs('group') && width === GROUP_PHONE_WIDTH ? group(label, viewport) : []),
+        ...(runs('bar') ? bar(label, viewport) : []),
+      ] });
     }
   }
+  const mouse = (width, checks) => found.push({ checks, open: async (browser) => {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
+    return { context, page: await context.newPage() };
+  } });
+  if (runs('chat')) mouse(1280, chat(`${engine} 1280px mouse`, { width: 1280, height: 800 }, false));
+  for (const width of BAR_WIDE_WIDTHS) {
+    const label = `${engine} ${width}px mouse`;
+    if (runs('group') && GROUP_WIDE_WIDTHS.includes(width)) mouse(width, group(label, { width, height: 800 }));
+    if (runs('bar')) mouse(width, bar(label, { width, height: 800 }));
+  }
+  return found;
 }
 
+const plan = engines.map((engine) => [engine, devicesOf(engine)]);
+const labels = plan.flatMap(([, those]) => those.flatMap(({ checks }) => checks.map((c) => c.label)));
+const shard = gateShard({ gate: 'phone-fit', names: labels, labels });
+const quiet = watchQuiet({ limitMs: QUIET_MS, onQuiet: failQuiet });
+quiet.heard('the harness build');
 const harness = await serveHarness();
 try {
-  for (const engine of engines) {
-    const [launcher] = PROFILES[engine];
-    const browser = await launcher.launch();
-    for (const width of WIDTHS) {
-      for (const standalone of engine === 'chromium' ? [false, true] : [false]) {
-        const label = `${engine} ${width}px${standalone ? ' standalone' : ''}`;
-        const { context, page } = await newPhone(browser, engine, width, standalone);
-        if (runs('sweep')) await sweep(page, harness.origin, label);
-        if (runs('chat')) await chat(page, harness.origin, label, { width, height: 844 }, true);
-        if (runs('group') && width === GROUP_PHONE_WIDTH) await group(page, harness.origin, label, { width, height: 844 });
-        if (runs('bar')) await bar(page, harness.origin, label, { width, height: 844 });
+  for (const [engine, those] of plan) {
+    for (const { open, checks } of those) {
+      const mine = checks.filter((c) => shard.mine.has(c.label));
+      if (mine.length === 0) continue;
+      // A browser per device: WebKit stops answering at about the 64th page one browser makes (run-checks.mjs).
+      const browser = await PROFILES[engine][0].launch();
+      for (const { label, run } of mine) {
+        quiet.heard(label);
+        const started = Date.now();
+        // A page of its own, so nothing a check leaves reaches the next: the shards change who follows whom.
+        const { context, page } = await open(browser);
+        const { problems, note = '' } = await run(page, harness.origin, (at) => quiet.heard(`${label}: ${at}`));
         await context.close();
+        report(`${label}${note}`, problems);
+        shard.ran(label, Date.now() - started);
       }
+      await browser.close();
     }
-    const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
-    if (runs('chat')) await chat(await desktop.newPage(), harness.origin, `${engine} 1280px mouse`, { width: 1280, height: 800 }, false);
-    await desktop.close();
-    for (const width of runs('group') || runs('bar') ? BAR_WIDE_WIDTHS : []) {
-      const wide = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
-      if (runs('group') && GROUP_WIDE_WIDTHS.includes(width)) await group(await wide.newPage(), harness.origin, `${engine} ${width}px mouse`, { width, height: 800 });
-      if (runs('bar')) await bar(await wide.newPage(), harness.origin, `${engine} ${width}px mouse`, { width, height: 800 });
-      await wide.close();
-    }
-    await browser.close();
   }
+  quiet.heard('closing the harness');
 } finally {
   await harness.close();
+  quiet.stop();
 }
+shard.record();
 process.exit(failures === 0 ? 0 : 1);
