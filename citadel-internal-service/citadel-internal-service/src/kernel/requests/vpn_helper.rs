@@ -73,6 +73,37 @@ pub(crate) async fn helper_stops<T: IOInterface + Sync, R: Ratchet>(
     }
 }
 
+/// Asks this agent's helper to keep, for the agent that starts next, that the person turned the
+/// VPN off: whether it has that on disk.
+#[cfg(unix)]
+pub(crate) async fn keep_off<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+) -> bool {
+    let Some(socket) = crate::kernel::vpn::start::helper_socket(this) else {
+        return false;
+    };
+    let keep = move || citadel_vpn_helper_client::keep_off(&socket, HELPER_STATUS_DEADLINE);
+    match crate::rt::spawn_blocking(keep).await {
+        Ok(Ok(on_disk)) => on_disk,
+        Ok(Err(why)) => {
+            log::warn!(target: "citadel", "[VPN] the helper does not keep the turn-off: {why:?}");
+            false
+        }
+        Err(why) => {
+            log::warn!(target: "citadel", "[VPN] asking the helper to keep the turn-off did not finish: {why}");
+            false
+        }
+    }
+}
+
+/// No helper serves this platform yet (Windows is phase 2).
+#[cfg(not(unix))]
+pub(crate) async fn keep_off<T: IOInterface + Sync, R: Ratchet>(
+    _this: &CitadelWorkspaceService<T, R>,
+) -> bool {
+    false
+}
+
 /// Tells this agent's helper that the end of `tunnel` is known here: whether it heard.
 #[cfg(unix)]
 pub(crate) async fn end_heard<T: IOInterface + Sync, R: Ratchet>(

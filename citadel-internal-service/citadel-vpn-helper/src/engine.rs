@@ -37,6 +37,8 @@ pub struct Engine<O: Os, J: JournalStore> {
     pub(crate) unread: Option<u64>,
     /// What outlives the journal, once read (engine_end.rs).
     pub(crate) record: Option<Record>,
+    /// The record holds what is not on disk.
+    pub(crate) unwritten: bool,
     /// The person asking (a user number), if known.
     pub(crate) caller: Option<u32>,
 }
@@ -60,6 +62,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             agents_clock: false,
             unread: None,
             record: None,
+            unwritten: false,
             caller: None,
         }
     }

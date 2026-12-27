@@ -28,4 +28,8 @@ kill_switch_hold_secs: number,
  * The command that turns the VPN off without this agent, where the system has one. An older
  * agent says nothing of it.
  */
-turn_off_command: string | null, };
+turn_off_command: string | null, 
+/**
+ * The VPN was turned off and that is on no disk: it may be on again once the agent restarts.
+ */
+may_come_back: boolean, };

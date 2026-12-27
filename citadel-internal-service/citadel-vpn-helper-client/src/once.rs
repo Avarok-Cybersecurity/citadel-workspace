@@ -35,3 +35,14 @@ pub fn allow_on(socket: &Path, deadline: Duration) -> Result<(), HelperError> {
         (other, _) => Err(unexpected(other)),
     }
 }
+
+/// Has the helper keep that this person turned the VPN off. Whether that is on disk: if not, a
+/// restart of the computer may lose it.
+pub fn keep_off(socket: &Path, deadline: Duration) -> Result<bool, HelperError> {
+    let mut client = HelperClient::open(socket, deadline)?;
+    client.send(&Request::KeepOff)?;
+    match client.answer()? {
+        (Response::Kept { on_disk }, _) => Ok(on_disk),
+        (other, _) => Err(unexpected(other)),
+    }
+}

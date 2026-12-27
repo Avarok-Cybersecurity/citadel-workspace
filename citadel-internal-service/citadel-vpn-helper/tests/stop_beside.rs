@@ -10,7 +10,7 @@ use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
 use citadel_vpn_helper::server::fake_os::{serve, FakeMachine};
 use citadel_vpn_helper_client::wire::Workspace;
 use citadel_vpn_helper_client::{
-    allow_on, end_heard, HelperClient, HelperError, Notice, Refusal, Why,
+    allow_on, end_heard, keep_off, HelperClient, HelperError, Notice, Refusal, Why,
 };
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -146,4 +146,30 @@ fn a_silent_caller_does_not_hold_up_the_one_that_turns_it_off() {
     HelperClient::stop_any_version(&helper.socket(), WAIT).unwrap();
     assert_eq!(helper.machine.recorded().rules, None);
     drop(silent);
+}
+
+/// The file the helper writes the note through cannot be made: the VPN is off, and the answer says a
+/// restart would not know. Asked beside an agent that is connected.
+#[test]
+fn a_note_that_cannot_be_written_is_said_not_to_be_on_disk_until_it_is() {
+    let helper = helper("note");
+    let (agent, socket) = (helper.blocked(), helper.socket());
+    let refused = keep_off(&socket, WAIT);
+    assert!(
+        matches!(refused, Err(HelperError::Refused(Refusal::StillOn))),
+        "{refused:?}"
+    );
+    let in_its_place = helper.dir.join("journal/record.tmp");
+    std::fs::create_dir(&in_its_place).unwrap();
+    HelperClient::stop_any_version(&socket, WAIT).unwrap();
+    assert_eq!(helper.machine.recorded().rules, None);
+    drop(agent);
+    assert!(!keep_off(&socket, WAIT).unwrap());
+    let back = connect(&socket);
+    let ended = back.ended().unwrap();
+    assert_eq!((ended.why, ended.on_disk), (Why::TurnedOff, false));
+    std::fs::remove_dir(&in_its_place).unwrap();
+    assert!(keep_off(&socket, WAIT).unwrap());
+    drop(back);
+    assert!(connect(&socket).ended().unwrap().on_disk);
 }

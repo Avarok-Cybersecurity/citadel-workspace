@@ -1,8 +1,10 @@
 //! What the helper remembers of tunnels that ended (core/record.rs): whose they were, and the last
-//! end each person was not told of. Not being able to keep it is logged and stops nothing.
+//! end each person was not told of. Not being able to write it is logged,
+//! told with the end, and tried again; it stops nothing.
 
 use citadel_vpn_helper_client::wire::{Ended, Why};
 
+use crate::core::journal::State;
 use crate::core::record::{may, End, Record};
 use crate::engine::{Engine, Unrestored};
 use crate::ports::{JournalStore, Os};
@@ -24,10 +26,24 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
 
     pub(crate) fn remember(&mut self, change: impl FnOnce(&mut Record)) {
         change(self.record());
+        self.write_record();
+    }
+
+    fn write_record(&mut self) {
         let record = self.record().clone();
-        if let Err(err) = self.store.keep(&record) {
-            log::error!(target: "citadel", "VPN helper: remembering failed: {err}");
+        let written = self.store.keep(&record);
+        if let (Err(err), false) = (&written, self.unwritten) {
+            log::error!(target: "citadel", "VPN helper: writing what it remembers failed, trying again: {err}");
         }
+        self.unwritten = written.is_err();
+    }
+
+    /// Tries again what could not be written. Whether everything is on disk.
+    pub(crate) fn is_on_disk(&mut self) -> bool {
+        if self.unwritten {
+            self.write_record();
+        }
+        !self.unwritten
     }
 
     /// The journal just begun is the tunnel of whoever asks.
@@ -59,6 +75,10 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
 
     pub(crate) fn remember_end(&mut self, why: Why, now: u64) {
         let (owner, tunnel) = self.whose();
+        self.remember_one(owner, tunnel, why, now);
+    }
+
+    fn remember_one(&mut self, owner: Option<u32>, tunnel: u64, why: Why, now: u64) {
         self.remember(|r| {
             r.ends.retain(|end| end.owner != owner);
             r.ends.push(End {
@@ -76,17 +96,35 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         self.restore()
     }
 
+    /// Keeps that whoever asks turned the VPN off, once. Whether that is on disk, or none while a
+    /// tunnel or block of theirs is in force. One that is being put back is off already.
+    pub(crate) fn keep_off(&mut self, now: u64) -> Option<bool> {
+        let stopping = self.state() == Some(&State::Stopping);
+        if !self.is_off() && !stopping && self.is_the_callers_to_change() {
+            return None;
+        }
+        let owner = self.caller;
+        let kept = |end: &End| end.owner == owner && end.why == Why::TurnedOff;
+        if !self.record().ends.iter().any(kept) {
+            let last = self.record();
+            let tunnel = if last.owner == owner { last.tunnel } else { 0 };
+            self.remember_one(owner, tunnel, Why::TurnedOff, now);
+        }
+        Some(self.is_on_disk())
+    }
+
     /// The end whoever asks was not told of.
     pub(crate) fn untold(&mut self, now: u64) -> Option<Ended> {
-        let caller = self.caller;
+        let (caller, on_disk) = (self.caller, self.is_on_disk());
         let ends = self.record().ends.iter().rev();
-        ends.filter_map(|end| end.told_to(caller, now)).next()
+        ends.filter_map(|end| end.told_to(caller, now, on_disk))
+            .next()
     }
 
     /// Forgets the ends whoever asks is told of, if `which` says so.
     pub(crate) fn forget_end(&mut self, which: impl Fn(&Ended) -> bool) {
         let caller = self.caller;
-        self.forget(|end| end.told_to(caller, 0).as_ref().is_some_and(&which));
+        self.forget(|end| end.told_to(caller, 0, false).as_ref().is_some_and(&which));
     }
 
     /// Whoever asks has a new tunnel: what ended theirs is over. Another person's stays, also

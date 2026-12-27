@@ -4,6 +4,7 @@
 
 pub mod admin;
 pub mod member_machine;
+pub mod not_saved;
 pub mod outage;
 pub mod person;
 

@@ -155,6 +155,7 @@ async fn starts(how: &str) -> Result<(), Box<dyn Error>> {
         tunnel: 7,
         why,
         secs_ago: 60,
+        on_disk: true,
     });
     let socket = base.join("h.sock");
     let asked = helper(&socket, ended, busy_at);

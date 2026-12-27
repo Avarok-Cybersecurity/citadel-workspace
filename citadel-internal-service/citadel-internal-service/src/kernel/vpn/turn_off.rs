@@ -6,7 +6,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use citadel_vpn_helper_client::{status, HelperClient, HelperError, HelperStatus, Refusal, Stuck};
+use citadel_vpn_helper_client::{
+    keep_off, status, HelperClient, HelperError, HelperStatus, Refusal, Stuck,
+};
 
 /// Longer than one restore, and than another request that is being carried out.
 const WITHIN: Duration = Duration::from_secs(30);
@@ -19,6 +21,13 @@ const ON: &str =
 const UNREAD: &str =
     "Its saved state could not be read, so network settings it had changed may be \
                       left. If pages do not load, restart this computer.";
+
+const NOT_SAVED: &str =
+    "It could not be saved that you turned it off; the disk may be full. After a restart of this \
+     computer the VPN may turn on again. Free some space, then run this command again.";
+const NOT_CHECKED: &str =
+    "Whether it stays off after a restart of this computer could not be checked. Run this command \
+     again to check.";
 
 /// Turns it off. What to tell the person, and as an error if it is not off.
 pub fn turn_off() -> Result<String, String> {
@@ -43,7 +52,24 @@ pub fn allow_on() -> Result<String, String> {
 
 fn turn_off_at(socket: &Path) -> Result<String, String> {
     let before = status(socket, WITHIN);
-    said(before, HelperClient::stop_any_version(socket, WITHIN))
+    let told = said(before, HelperClient::stop_any_version(socket, WITHIN))?;
+    let kept = keep_off(socket, WITHIN);
+    if let Err(why) = &kept {
+        log::warn!(target: "citadel", "[VPN] whether the turn-off is saved is not known: {why:?}");
+    }
+    Ok(match unsaved(&kept) {
+        Some(more) => format!("{told}\n{more}"),
+        None => told,
+    })
+}
+
+/// What to add when a restart of the computer may turn it on again.
+fn unsaved(kept: &Result<bool, HelperError>) -> Option<&'static str> {
+    match kept {
+        Ok(true) => None,
+        Ok(false) => Some(NOT_SAVED),
+        Err(_) => Some(NOT_CHECKED),
+    }
 }
 
 fn said(before: HelperStatus, stopped: Result<(), HelperError>) -> Result<String, String> {
@@ -126,6 +152,16 @@ mod tests {
         let at = Stuck::Route;
         let partly = said(READY, Err(HelperError::RecoveryFailed { at })).unwrap_err();
         assert!(partly.contains("could not be put back"), "{partly}");
+    }
+
+    #[test]
+    fn it_says_when_a_restart_may_turn_it_on_again() {
+        assert_eq!(unsaved(&Ok(true)), None);
+        assert_eq!(unsaved(&Ok(false)), Some(NOT_SAVED));
+        let other_version = HelperError::Unreachable(std::io::ErrorKind::UnexpectedEof.into());
+        for unknown in [other_version, HelperError::Refused(Refusal::StillOn)] {
+            assert_eq!(unsaved(&Err(unknown)), Some(NOT_CHECKED));
+        }
     }
 
     #[test]

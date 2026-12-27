@@ -6,19 +6,69 @@ use super::*;
 use citadel_internal_service::{AGENT_SUPERVISOR, SERVER_RECONNECT};
 use citadel_internal_service_test_common::open_localhost_connection;
 use citadel_internal_service_test_common::stored_agent::stored_agent_reconnecting;
-use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
+use citadel_internal_service_types::{
+    InternalServiceRequest, InternalServiceResponse, VpnBlock, VpnView,
+};
 use citadel_sdk::prelude::{default_session_security_settings, ConnectMode, UdpMode};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
-/// A signed-in person's agent, and the window that stays open.
+/// A person's agent, and the window that stays open. `cid` is 0 until an account is signed in.
 pub struct Person {
     pub agent: TestService,
     pub cid: u64,
-    _window: (
+    node: tokio::task::JoinHandle<()>,
+    window: (
         mpsc::UnboundedSender<InternalServiceRequest>,
         mpsc::UnboundedReceiver<InternalServiceResponse>,
     ),
+}
+
+impl Person {
+    /// What the window is answered to `ask` about the VPN.
+    pub async fn vpn(&mut self, ask: impl FnOnce(uuid::Uuid) -> InternalServiceRequest) -> VpnView {
+        let id = uuid::Uuid::new_v4();
+        self.window.0.send(ask(id)).unwrap();
+        self.answer(|response| match response {
+            InternalServiceResponse::VpnSettings(view) if view.request_id == Some(id) => Some(view),
+            InternalServiceResponse::VpnSettingsFailure(why) => panic!("refused: {why:?}"),
+            _ => None,
+        })
+        .await
+    }
+
+    /// The window ends the kill switch's block.
+    pub async fn ends_the_block(&mut self) -> VpnBlock {
+        let request_id = uuid::Uuid::new_v4();
+        let end = InternalServiceRequest::EndVpnBlock { request_id };
+        self.window.0.send(end).unwrap();
+        self.answer(|response| match response {
+            InternalServiceResponse::VpnBlock(block) => Some(block),
+            InternalServiceResponse::VpnBlockFailure(why) => panic!("refused: {why:?}"),
+            _ => None,
+        })
+        .await
+    }
+
+    async fn answer<A>(&mut self, is: impl Fn(InternalServiceResponse) -> Option<A>) -> A {
+        let answered = async {
+            loop {
+                let response = self.window.1.recv().await.expect("the window stays open");
+                if let Some(answer) = is(response) {
+                    return answer;
+                }
+            }
+        };
+        timeout(crate::vpn_members::WITHIN, answered)
+            .await
+            .expect("answered")
+    }
+
+    /// The agent ends.
+    pub async fn leaves(self) {
+        self.node.abort();
+        let _ended = self.node.await;
+    }
 }
 
 /// The member's agent on its own store, its helper `ground`'s, signed in by a window.
@@ -26,19 +76,30 @@ pub async fn signed_in(ground: &Ground, names: &Names) -> Person {
     signed_in_over(ground, names, ground.helper.socket.clone()).await
 }
 
-/// As [`signed_in`], its helper the one on `socket`.
-pub async fn signed_in_over(ground: &Ground, names: &Names, socket: std::path::PathBuf) -> Person {
+/// An agent on `store` with nobody signed in, its helper the one on `socket`, and its window.
+pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBuf) -> Person {
     let configure = |agent: TestService| {
         agent
             .with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_helper(socket)
+            .with_connections_checked_for_their_user(true)
             .with_lists_from_uncertified_servers()
     };
-    let store = ground.stores.1.path();
-    let (addr, agent, _running) = stored_agent_reconnecting(store, SERVER_RECONNECT, configure)
+    let (addr, agent, node) = stored_agent_reconnecting(store, SERVER_RECONNECT, configure)
         .await
         .unwrap();
-    let (tx, mut rx) = open_localhost_connection(addr).await.unwrap();
+    let window = open_localhost_connection(addr).await.unwrap();
+    Person {
+        agent,
+        cid: 0,
+        node,
+        window,
+    }
+}
+
+/// As [`signed_in`], its helper the one on `socket`.
+pub async fn signed_in_over(ground: &Ground, names: &Names, socket: std::path::PathBuf) -> Person {
+    let mut person = nobody_signed_in(ground.stores.1.path(), socket).await;
     let connect = InternalServiceRequest::Connect {
         request_id: uuid::Uuid::new_v4(),
         username: names.member.into(),
@@ -54,22 +115,13 @@ pub async fn signed_in_over(ground: &Ground, names: &Names, socket: std::path::P
         session_security_settings: default_session_security_settings(),
         server_password: None,
     };
-    tx.send(connect).unwrap();
-    let cid = timeout(crate::vpn_members::WITHIN, async {
-        loop {
-            match rx.recv().await.expect("the window stays open") {
-                InternalServiceResponse::ConnectSuccess(success) => return success.cid,
-                InternalServiceResponse::ConnectFailure(why) => panic!("not signed in: {why:?}"),
-                _ => {}
-            }
-        }
-    })
-    .await
-    .expect("signed in");
-    let _window = (tx, rx);
-    Person {
-        agent,
-        cid,
-        _window,
-    }
+    person.window.0.send(connect).unwrap();
+    person.cid = person
+        .answer(|response| match response {
+            InternalServiceResponse::ConnectSuccess(success) => Some(success.cid),
+            InternalServiceResponse::ConnectFailure(why) => panic!("not signed in: {why:?}"),
+            _ => None,
+        })
+        .await;
+    person
 }

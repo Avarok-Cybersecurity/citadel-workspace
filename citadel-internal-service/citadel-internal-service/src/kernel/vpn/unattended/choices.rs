@@ -172,6 +172,7 @@ mod tests {
                 tunnel: 1,
                 why,
                 secs_ago: 5,
+                on_disk: true,
             })
         };
         let line = stays_off(true, ended(Why::TurnedOff)).unwrap();

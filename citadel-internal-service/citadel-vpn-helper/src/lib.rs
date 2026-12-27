@@ -53,6 +53,8 @@ mod service_look;
 #[cfg(test)]
 mod service_look_tests;
 #[cfg(test)]
+mod service_note_tests;
+#[cfg(test)]
 mod service_person_tests;
 #[cfg(test)]
 mod service_silence_tests;

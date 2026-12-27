@@ -2,6 +2,7 @@
 //! format both ends use ([`wire`]), what the greeting means for the agent's VPN support
 //! ([`status`]), and, on Unix, the agent's end of the socket ([`HelperClient`]).
 
+mod ended;
 #[cfg(unix)]
 mod socket_end;
 pub mod status;
@@ -41,7 +42,7 @@ pub use client::{Applied, HelperClient};
 #[cfg(unix)]
 pub use client_error::HelperError;
 #[cfg(unix)]
-pub use once::{allow_on, end_heard, status};
+pub use once::{allow_on, end_heard, keep_off, status};
 
 /// Where the helper listens. Fixed by the install (the launch daemon's plist, the systemd socket
 /// unit); the agent never takes another path from anyone.

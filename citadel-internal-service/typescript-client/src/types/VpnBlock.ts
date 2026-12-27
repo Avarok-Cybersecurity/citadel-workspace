@@ -24,4 +24,8 @@ ends_utc_ms: bigint | null,
 /**
  * As in `VpnView`: what turns the VPN off without a page; absent where there is no command.
  */
-turn_off_command: string | null, };
+turn_off_command: string | null, 
+/**
+ * The VPN was turned off and that is on no disk: it may be on again once the agent restarts.
+ */
+may_come_back: boolean, };

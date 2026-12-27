@@ -103,7 +103,7 @@ async fn turned_off_from_outside_every_other_choice_is_kept() {
         ..only(vec![net("10.1.0.0", 16)])
     };
     save(&store, &on, &Consents::default()).await.unwrap();
-    turn_off(&store).await.unwrap();
+    turn_off(&store, OffThere::IsSaved).await.unwrap();
     let off = VpnSettings {
         enabled: false,
         ..on

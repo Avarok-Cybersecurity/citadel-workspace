@@ -55,6 +55,7 @@ fn every_request_round_trips_and_trailing_bytes_are_refused() {
         },
         Request::EndHeard { tunnel: 7 },
         Request::AllowOn,
+        Request::KeepOff,
     ];
     for request in all {
         let frame = encode(&request);

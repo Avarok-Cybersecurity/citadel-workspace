@@ -11,6 +11,7 @@ use citadel_vpn_helper_client::TURN_VPN_OFF;
 use uuid::Uuid;
 
 use super::consents::{self, Consents};
+use super::off::Lasts;
 use super::store::{self, StoreError};
 use super::tunnel::ask::TunnelStatus;
 use super::{act, KILL_SWITCH_HOLD_SECS};
@@ -34,6 +35,8 @@ pub(crate) struct Context<'a> {
     pub(crate) tunnel: Option<TunnelStatus>,
     /// The workspace server's signed list those come from, as the agent accepted it.
     pub(crate) advertised: Option<&'a citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
+    /// The person turned the VPN off and that is not saved: how long it lasts.
+    pub(crate) unsaved: Option<Lasts>,
 }
 
 /// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
@@ -162,7 +165,7 @@ async fn settle(
     }
 }
 
-fn view(
+pub(super) fn view(
     cx: &Context<'_>,
     cid: u64,
     request_id: Option<Uuid>,
@@ -172,7 +175,10 @@ fn view(
     VpnView {
         cid,
         request_id,
-        settings,
+        settings: VpnSettings {
+            enabled: settings.enabled && cx.unsaved.is_none(),
+            ..settings
+        },
         status: status(cx),
         support: cx.support,
         offered: cx
@@ -185,6 +191,7 @@ fn view(
         families: None,
         kill_switch_hold_secs: KILL_SWITCH_HOLD_SECS,
         turn_off_command: turn_off_command(),
+        may_come_back: cx.unsaved == Some(Lasts::WhileThisAgentRuns),
     }
 }
 
@@ -219,6 +226,10 @@ mod tests;
 #[cfg(test)]
 #[path = "respond_test_support.rs"]
 mod test_support;
+
+#[cfg(test)]
+#[path = "respond_off_tests.rs"]
+mod off_tests;
 
 #[cfg(test)]
 #[path = "respond_reach_tests.rs"]

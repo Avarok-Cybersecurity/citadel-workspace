@@ -56,9 +56,14 @@ fn the_view_round_trips_as_the_page_reads_it() {
         families: Some(VpnFamilies::Ipv4WithIpv6Blocked),
         kill_switch_hold_secs: 600,
         turn_off_command: Some("citadel-agent --turn-vpn-off".into()),
+        may_come_back: true,
     };
     let json = serde_json::to_string(&view).unwrap();
     assert_eq!(serde_json::from_str::<VpnView>(&json).unwrap(), view);
+    let without = json.replace(",\"may_come_back\":true", "");
+    assert_ne!(without, json);
+    let older: VpnView = serde_json::from_str(&without).unwrap();
+    assert!(!older.may_come_back, "an agent that does not say so");
 }
 
 #[test]

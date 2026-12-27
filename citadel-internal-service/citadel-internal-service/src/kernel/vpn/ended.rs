@@ -9,6 +9,7 @@ use citadel_vpn_helper_client::wire::{Ended, Why};
 use citadel_vpn_helper_client::HelperStatus;
 
 use super::ended_notice::About;
+use super::off::{lasts, Lasts};
 use super::store::{self, Known, StoreError};
 use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::CitadelWorkspaceService;
@@ -48,11 +49,20 @@ pub(crate) async fn settle<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     ended: Option<Ended>,
 ) -> bool {
+    let unsaved = &this.vpn_block.unsaved;
     if hear(this, ended).await.is_err() {
+        unsaved.note(cid, lasts(ended.is_some_and(|ended| ended.on_disk)));
         return true;
     }
     if this.vpn_startup.is_some() {
         return turned_off(ended);
+    }
+    if turned_off(ended) {
+        // Heard, it is on disk for every account.
+        unsaved.forget(cid);
+    } else if unsaved.of(cid).is_some() {
+        let _saved = save_off(this, cid).await;
+        return true;
     }
     let agent = HostKv::global(this.host_io());
     let account = HostKv::account(this.host_io(), cid);
@@ -74,11 +84,9 @@ pub(crate) async fn hear<T: IOInterface + Sync, R: Ratchet>(
     let Some(ended) = ended else {
         return Ok(());
     };
-    // One at a time: whoever comes second finds it known.
-    let _one = this.vpn_block.heard.lock().await;
+    let mut unsaved = this.vpn_block.heard.lock().await;
     let turned_off = ended.why == Why::TurnedOff;
-    // The start-up file asks for VPN at every start, so the helper goes on saying that it is off:
-    // only the command that turns it on ends that.
+    // The file asks for VPN at every start: only the command that turns it on ends the helper's word.
     if turned_off && this.vpn_startup.is_some() {
         turn_tunnels_off(this);
         return Ok(());
@@ -92,9 +100,10 @@ pub(crate) async fn hear<T: IOInterface + Sync, R: Ratchet>(
         return Ok(());
     }
     match store::is_known(&agent, known).await {
-        Ok(true) => {}
-        Ok(false) => {
+        Ok(true) if *unsaved != Some(known) => {}
+        Ok(seen) => {
             match reason(ended.why) {
+                _ if seen => {}
                 Some(why) => {
                     log::warn!(target: "citadel", "[VPN] what was in force ended {}s ago: {why:?}", ended.secs_ago);
                     let what = (About::nobody(), why);
@@ -111,7 +120,9 @@ pub(crate) async fn hear<T: IOInterface + Sync, R: Ratchet>(
                     log::info!(target: "citadel", "[VPN] VPN was turned off outside this agent, and stays off");
                 }
             }
-            if let Err(why) = store::know(&agent, known, turned_off).await {
+            let saved = store::know(&agent, known, turned_off).await;
+            *unsaved = saved.is_err().then_some(known);
+            if let Err(why) = saved {
                 log::error!(target: "citadel", "[VPN] the last end is not saved, and is asked again: {why:?}");
                 return if turned_off { Err(why) } else { Ok(()) };
             }
@@ -215,9 +226,19 @@ pub(crate) async fn save_off<T: IOInterface + Sync, R: Ratchet>(
     if this.vpn_startup.is_some() {
         return false;
     }
-    match store::turn_off(&HostKv::account(this.host_io(), cid)).await {
-        Ok(()) => true,
+    let unsaved = &this.vpn_block.unsaved;
+    let before = unsaved.of(cid);
+    let there = match before {
+        None => store::OffThere::IsSaved,
+        Some(_) => store::OffThere::MayNotBeSaved,
+    };
+    match store::turn_off(&HostKv::account(this.host_io(), cid), there).await {
+        Ok(()) => {
+            unsaved.forget(cid);
+            true
+        }
         Err(why) => {
+            unsaved.note(cid, before.unwrap_or(Lasts::WhileThisAgentRuns));
             log::error!(target: "citadel", "[VPN] {cid}'s VPN is off, and that is not saved: {why:?}");
             false
         }

@@ -30,6 +30,7 @@ fn end(tunnel: u64) -> Ended {
         tunnel,
         why: Why::WorkspaceAway,
         secs_ago: 0,
+        on_disk: true,
     }
 }
 
@@ -107,6 +108,7 @@ fn a_turn_off_in_a_greeting_counts_for_a_block_taken_over_and_always_for_a_start
         helper.concerns(&Ended {
             why,
             secs_ago,
+            on_disk: true,
             ..end(8)
         })
     };
@@ -129,6 +131,7 @@ fn a_turn_off_counts_from_the_moment_the_vpn_was_turned_on_whatever_was_applied(
     let off = |secs_ago| Ended {
         why: Why::TurnedOff,
         secs_ago,
+        on_disk: true,
         ..end(8)
     };
     assert!(!helper.concerns(&off(60)), "they turned it on since");
@@ -153,6 +156,7 @@ fn a_turn_off_from_before_the_vpn_was_turned_on_again_is_over() {
     let off = Ended {
         why: Why::TurnedOff,
         secs_ago: 60,
+        on_disk: true,
         ..end(8)
     };
     helper.turned_on(now - 100_000);

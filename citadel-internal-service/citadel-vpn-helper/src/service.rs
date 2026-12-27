@@ -104,6 +104,10 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 self.engine.forget_end(|end| end.why == Why::TurnedOff);
                 only(Response::Heard { left_secs: None })
             }
+            (Request::KeepOff, _) => only(match self.engine.keep_off(now) {
+                Some(on_disk) => Response::Kept { on_disk },
+                None => Response::Refused(Refusal::StillOn),
+            }),
             (Request::Hold { workspace }, true) => only(self.hold(workspace, now)),
             (Request::Alive { workspace }, true) => only(self.alive(workspace, now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {

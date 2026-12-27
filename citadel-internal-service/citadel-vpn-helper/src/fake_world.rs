@@ -44,6 +44,13 @@ impl World {
             }
             self.budget.set(Some(n - 1));
         }
+        self.fails(&what)?;
+        self.events.borrow_mut().push(what);
+        Ok(())
+    }
+
+    /// Whether the test has `what` fail now.
+    pub(crate) fn fails(&self, what: &str) -> io::Result<()> {
         // `a|b` fails either; `norun:` fails as a tool that could not be started.
         let fail = self.fail_on.borrow().and_then(|f| {
             f.split('|')
@@ -51,13 +58,9 @@ impl World {
                 .find(|(_, p)| what.starts_with(p))
         });
         match fail {
-            Some((true, _)) => {
-                return Err(crate::ports::did_not_run(&what, io::ErrorKind::NotFound))
-            }
-            Some((false, _)) => return Err(io::Error::other(format!("{what} failed"))),
-            None => {}
+            Some((true, _)) => Err(crate::ports::did_not_run(what, io::ErrorKind::NotFound)),
+            Some((false, _)) => Err(io::Error::other(format!("{what} failed"))),
+            None => Ok(()),
         }
-        self.events.borrow_mut().push(what);
-        Ok(())
     }
 }

@@ -13,6 +13,7 @@ use tokio::sync::watch;
 
 use super::drive::holder;
 use super::ended;
+use super::off::{self, Lasts, Unsaved};
 use super::tunnel::ask::TunnelStatus;
 use super::untold::Untold;
 use crate::kernel::CitadelWorkspaceService;
@@ -26,9 +27,11 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Default)]
 pub(crate) struct BlockNotes {
     said: Arc<Mutex<Notes>>,
-    /// Held while an end the helper told of is acted on.
-    pub(super) heard: Arc<citadel_io::tokio::sync::Mutex<()>>,
+    /// Held while an end the helper told of is acted on: whoever comes second finds it known. It
+    /// holds the end that could not be written, which the store reads back all the same.
+    pub(super) heard: Arc<citadel_io::tokio::sync::Mutex<Option<super::store::Known>>>,
     pub(super) untold: Arc<Untold>,
+    pub(crate) unsaved: Arc<Unsaved>,
     /// Whether each connection was held to the agent's own user as it was admitted.
     pub(crate) users_checked: bool,
 }
@@ -125,10 +128,10 @@ pub(crate) async fn now<T: IOInterface + Sync, R: Ratchet>(
 }
 
 /// Ends the block for a page with no signed-in account, and saves that VPN is off, so that it
-/// stays off after a restart.
+/// stays off after a restart; with it, how long that lasts if it is not saved.
 pub(crate) async fn end<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
-) -> Said {
+) -> Result<(Block, Option<Lasts>), VpnBlockFailureReason> {
     let (mut status, whose) = {
         let mut tunnels = this.vpn_tunnels.lock();
         let signed_in = this.server_connection_map.read();
@@ -156,33 +159,28 @@ pub(crate) async fn end<T: IOInterface + Sync, R: Ratchet>(
         (held, whose)
     };
     let ended = match &mut status {
-        Some(status) => turned_off(status).await,
+        Some(status) => turned_off(status, ENDS_WITHIN).await,
         None => crate::kernel::requests::vpn_helper_stops(this).await,
     };
     if !ended {
         return Err(VpnBlockFailureReason::HelperNotAnswering);
     }
-    let mut saved = true;
-    for cid in whose {
-        saved &= ended::save_off(this, cid).await;
-    }
     // With no tunnel of this agent's the helper keeps the word until it is saved here.
-    let status = crate::kernel::requests::vpn_helper_now(this).await;
-    saved &= ended::hear(this, ended::told_by(&status)).await.is_ok();
-    if !saved {
-        log::error!(target: "citadel", "[VPN] the block is ended, and VPN may be on again after a restart");
-    }
+    let lasts = off::save(this, &whose).await;
     this.vpn_block.forget();
     log::info!(target: "citadel", "[VPN] the block was ended from a page with no signed-in account");
-    Ok(OPEN)
+    Ok((OPEN, lasts))
 }
 
-/// Whether the helper put everything back in time. The tunnel goes on asking it when not.
-async fn turned_off(status: &mut watch::Receiver<TunnelStatus>) -> bool {
+/// Whether the helper put everything back `within` that time. The tunnel goes on asking it when not.
+pub(super) async fn turned_off(
+    status: &mut watch::Receiver<TunnelStatus>,
+    within: Duration,
+) -> bool {
     use citadel_internal_service_types::vpn::VpnState;
     let off = status.wait_for(|status| status.state == VpnState::Off);
     matches!(
-        citadel_io::tokio::time::timeout(ENDS_WITHIN, off).await,
+        citadel_io::tokio::time::timeout(within, off).await,
         Ok(Ok(_))
     )
 }

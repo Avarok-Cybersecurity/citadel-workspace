@@ -56,11 +56,12 @@ impl Record {
 impl End {
     /// As it is told to `person`; nobody else is told. An end whose person is not known is told
     /// to whoever comes.
-    pub fn told_to(&self, person: Option<u32>, now: u64) -> Option<Ended> {
+    pub fn told_to(&self, person: Option<u32>, now: u64, on_disk: bool) -> Option<Ended> {
         may(self.owner, person).then(|| Ended {
             tunnel: self.tunnel,
             why: self.why,
             secs_ago: u32::try_from(now.saturating_sub(self.at_unix)).unwrap_or(u32::MAX),
+            on_disk,
         })
     }
 }

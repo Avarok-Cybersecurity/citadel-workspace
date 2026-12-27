@@ -225,6 +225,9 @@ pub struct VpnView {
     /// agent says nothing of it.
     #[serde(default)]
     pub turn_off_command: Option<String>,
+    /// The VPN was turned off and that is on no disk: it may be on again once the agent restarts.
+    #[serde(default)]
+    pub may_come_back: bool,
 }
 
 /// The failure answer to any of the three requests.

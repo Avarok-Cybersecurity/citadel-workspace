@@ -74,10 +74,21 @@ pub(crate) async fn save(
     store.set(VPN_KEY, bytes).await.map_err(StoreError::Io)
 }
 
+/// Whether an "off" that is there already is written again. A store that failed to write keeps
+/// what it was given in memory, and reads it back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OffThere {
+    IsSaved,
+    MayNotBeSaved,
+}
+
 /// Saves that the person turned VPN off, the rest of their choices kept. Never refused.
-pub(crate) async fn turn_off(store: &dyn ConversationKv) -> Result<(), StoreError> {
+pub(crate) async fn turn_off(
+    store: &dyn ConversationKv,
+    there: OffThere,
+) -> Result<(), StoreError> {
     let settings = load(store).await?;
-    if !settings.enabled {
+    if !settings.enabled && there == OffThere::IsSaved {
         return Ok(());
     }
     let off = VpnSettings {
@@ -162,7 +173,7 @@ pub(crate) async fn keep_off(
 ) -> Result<bool, StoreError> {
     let off = is_off_for_all(agent).await?;
     if off {
-        turn_off(account).await?;
+        turn_off(account, OffThere::IsSaved).await?;
     }
     Ok(off)
 }

@@ -73,6 +73,7 @@ pub(crate) use vpn::reading_now as vpn_reading_now;
 #[cfg(feature = "vpn")]
 pub(crate) use vpn_helper::{
     end_heard as vpn_end_heard, helper_now as vpn_helper_now, helper_stops as vpn_helper_stops,
+    keep_off as vpn_keep_off,
 };
 
 mod connection_management;

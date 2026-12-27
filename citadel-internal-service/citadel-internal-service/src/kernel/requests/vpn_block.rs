@@ -66,10 +66,10 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     if end && !this.vpn_block.users_checked {
         return Err(VpnBlockFailureReason::UserNotChecked);
     }
-    let said = match end {
-        true => block::end(this).await,
-        false => block::now(this).await,
-    }?;
+    let (said, lasts) = match end {
+        true => block::end(this).await?,
+        false => (block::now(this).await?, None),
+    };
     let answered = this.vpn_block.workspace_answered();
     Ok(InternalServiceResponse::VpnBlock(
         citadel_internal_service_types::VpnBlock {
@@ -79,6 +79,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
             workspace_answered: answered.filter(|_| said.blocked),
             ends_utc_ms: said.ends_utc_ms,
             turn_off_command: turn_off_command(),
+            may_come_back: lasts == Some(crate::kernel::vpn::off::Lasts::WhileThisAgentRuns),
         },
     ))
 }

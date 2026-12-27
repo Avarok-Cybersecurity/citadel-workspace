@@ -30,7 +30,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     use crate::kernel::vpn::respond::{respond, Context};
     let (cid, request_id) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
-    use crate::kernel::vpn::drive;
+    use crate::kernel::vpn::{drive, off};
     let (server, advertised) = this
         .server_connection_map
         .read()
@@ -50,7 +50,9 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     }
     // Before it is answered: a turn-off from before this request is not of what it asks for.
     let _stays_off = crate::kernel::vpn::ended::settle(this, cid, reading.ended).await;
-    let cx = Context {
+    let turns_off = off::turns_it_off(this, cid, &request, reading.held).await;
+    let turns_on = matches!(&request, InternalServiceRequest::SetVpnSettings { settings, .. } if settings.enabled);
+    let cx = || Context {
         store: &store,
         support: reading.support,
         unfit: reading.unfit,
@@ -60,8 +62,19 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         workspace_servers: &workspace_servers,
         tunnel: drive::tunnel_status(this, cid),
         advertised: advertised.as_ref(),
+        // Turned on, it is saved over.
+        unsaved: this.vpn_block.unsaved.of(cid).filter(|_| !turns_on),
     };
-    let answer = respond(cx, request.clone()).await;
+    let answer = respond(cx(), request.clone()).await;
+    if let InternalServiceRequest::SetVpnSettings { settings, .. } = &request {
+        if off::refused(&answer) && turns_off {
+            off::all_the_same(this, cid, &request, reading.held).await;
+            return off::answer(cx(), cid, request_id, settings).await;
+        }
+        if !off::refused(&answer) {
+            this.vpn_block.unsaved.forget(cid);
+        }
+    }
     drive::after(this, cid, &request, &answer, reading.held).await;
     answer
 }

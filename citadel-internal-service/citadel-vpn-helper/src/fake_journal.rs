@@ -32,6 +32,7 @@ impl JournalStore for FakeJournal {
     }
 
     fn keep(&mut self, record: &Record) -> io::Result<()> {
+        self.0.fails("keep")?;
         *self.0.record.borrow_mut() = Some(record.encode());
         Ok(())
     }

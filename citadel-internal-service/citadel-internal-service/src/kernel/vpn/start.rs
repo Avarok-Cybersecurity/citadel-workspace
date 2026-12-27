@@ -225,8 +225,7 @@ async fn tell_windows<T: IOInterface + Sync, R: Ratchet>(
         let workspace_servers = super::advertised::listed(advertised.as_ref());
         let cx = Context {
             store: &store,
-            // A tunnel runs only on an agent whose helper was ready.
-            support: VpnSupport::Ready,
+            support: VpnSupport::Ready, // A tunnel runs only over a helper that was ready.
             unfit: None,
             held: false,
             elsewhere: None,
@@ -234,6 +233,7 @@ async fn tell_windows<T: IOInterface + Sync, R: Ratchet>(
             workspace_servers: &workspace_servers,
             tunnel: Some(tunnel),
             advertised: advertised.as_ref(),
+            unsaved: this.vpn_block.unsaved.of(cid),
         };
         let route = SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone());
         match current(cx, cid).await {

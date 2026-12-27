@@ -13,6 +13,7 @@ pub(crate) mod ended_notice;
 pub(crate) mod helper_approval;
 pub(crate) mod list_key;
 pub(crate) mod meet;
+pub(crate) mod off;
 #[cfg(unix)]
 pub(crate) mod own_connections;
 pub(crate) mod protection;

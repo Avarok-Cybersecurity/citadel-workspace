@@ -7,8 +7,10 @@ use citadel_vpn::Plan;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
+pub use crate::ended::{Ended, Notice, Why};
+
 /// The version the two greet each other with. A helper that differs refuses with `Update`.
-pub const HELPER_PROTOCOL: u16 = 2;
+pub const HELPER_PROTOCOL: u16 = 3;
 /// The most addresses the agent may keep reachable outside the tunnel.
 pub const MAX_CARRIERS: usize = 32;
 
@@ -74,6 +76,9 @@ pub enum Request {
     /// The person allows the VPN on again after `TurnedOff`: forgets that end, and starts nothing.
     /// Taken like `Stop`: without a greeting, and while another is connected.
     AllowOn,
+    /// The person turned the VPN off through the agent, and the agent could not save that: the helper
+    /// keeps a `TurnedOff` for them. It turns nothing off. Taken like `AllowOn`.
+    KeepOff,
 }
 
 /// A Plan, and what the helper needs beside it.
@@ -128,6 +133,10 @@ pub enum Response {
     Heard {
         left_secs: Option<u32>,
     },
+    /// The answer to `KeepOff`: kept, and whether it is on disk (`Ended::on_disk`).
+    Kept {
+        on_disk: bool,
+    },
 }
 
 /// What a restore could not undo, by kind: the agent names it to the person (10.3), which a
@@ -178,40 +187,8 @@ pub enum Refusal {
     },
     /// Another person of this computer turned the VPN on: they, or an administrator, turn it off.
     AnotherPersons,
-}
-
-/// The end of a tunnel or a block that its agent did not ask for. Told to the connected agent, and
-/// in every greeting of the person whose it was until `EndHeard`, or until a new tunnel is up.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Ended {
-    /// The `Apply` that began it.
-    pub tunnel: u64,
-    pub why: Why,
-    pub secs_ago: u32,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Why {
-    /// The block's time was up, with the workspace away.
-    WorkspaceAway,
-    /// The same, with an agent connected that said nothing.
-    AgentSilent,
-    /// The same, after the agent had gone.
-    AgentGone,
-    /// The same, for a block whose saved state could not be read.
-    Unread,
-    /// The person turned the VPN off outside the agent.
-    TurnedOff,
-}
-
-/// What the helper tells the agent unasked.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Notice {
-    /// The default route moved: rebind the sockets (06 §6.7).
-    DefaultRouteChanged,
-    /// Everything is put back and traffic leaves outside the VPN. After `TurnedOff` this connection
-    /// closes, and the agent blocks nothing again by itself; otherwise it stays open.
-    Ended(Ended),
+    /// `KeepOff` while the asker's own tunnel or block is in force.
+    StillOn,
 }
 
 /// Why a frame could not be read.

@@ -1,6 +1,6 @@
 //! Callers that arrive while an agent is connected. One of them may turn the VPN off, whatever the
 //! connected agent does or does not: an agent that hangs has no say in it. The same goes for
-//! allowing it on again. Anything else such a caller asks is answered `Busy`.
+//! allowing it on again, and for keeping that it was turned off. Anything else such a caller asks is answered `Busy`.
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::Duration;
@@ -72,8 +72,8 @@ impl Beside {
                         }
                     }
                 }
-                (Request::AllowOn, true) => {
-                    let _ = caller.asks(Request::AllowOn, service);
+                (request @ (Request::AllowOn | Request::KeepOff), true) => {
+                    let _ = caller.asks(request, service);
                 }
                 (_, true) => busy(&caller),
                 (request, false) => {

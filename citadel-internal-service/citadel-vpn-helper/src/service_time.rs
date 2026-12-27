@@ -59,6 +59,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
     /// The schedule: a due try of an unfinished restore, otherwise the end of a hold. Whether a
     /// hold ended.
     pub fn tick(&mut self, now: u64) -> bool {
+        self.engine.is_on_disk(); // Tries again what could not be written.
         let held = self.engine.clock().is_some() || self.engine.unread.is_some();
         if self.engine.stuck().is_some() {
             if self.due(now) || self.engine.unread_is_over(now) {

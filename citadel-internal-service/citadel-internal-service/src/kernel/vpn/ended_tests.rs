@@ -7,6 +7,7 @@ fn ready(why: Why) -> HelperStatus {
             tunnel: 7,
             why,
             secs_ago: 90,
+            on_disk: true,
         }),
     }
 }

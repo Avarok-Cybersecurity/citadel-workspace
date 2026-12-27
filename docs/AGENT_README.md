@@ -93,7 +93,8 @@ Citadel and without a password:
   `sudo /usr/libexec/citadel-agent/citadel-vpn-helper stop --journal-dir /var/lib/citadel-vpn-helper`.
 
 Both say "The VPN is off. Your traffic leaves without the VPN." It then stays off,
-also after a restart, until you turn it on in Citadel. An agent that starts its VPN
+also after a restart, until you turn it on in Citadel; `citadel-agent --turn-vpn-off`
+says so if that could not be saved. An agent that starts its VPN
 from a file (`--vpn-startup`) needs `citadel-agent --turn-vpn-on` first, and then a
 restart of the agent.
 

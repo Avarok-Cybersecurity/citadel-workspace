@@ -26,6 +26,9 @@ pub struct VpnBlock {
     /// As in `VpnView`: what turns the VPN off without a page; absent where there is no command.
     #[serde(default)]
     pub turn_off_command: Option<String>,
+    /// The VPN was turned off and that is on no disk: it may be on again once the agent restarts.
+    #[serde(default)]
+    pub may_come_back: bool,
 }
 
 /// `GetVpnBlock` or `EndVpnBlock` was not done. A refused `EndVpnBlock` leaves the block on.

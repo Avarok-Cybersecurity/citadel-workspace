@@ -116,6 +116,7 @@ fn a_notice_is_taken_without_waiting_and_also_after_the_helper_closed() {
         tunnel: 3,
         why: Why::TurnedOff,
         secs_ago: 0,
+        on_disk: true,
     });
     let off = encode(&Response::Notice(end));
     write_frame(&helper, &off, None).unwrap();
