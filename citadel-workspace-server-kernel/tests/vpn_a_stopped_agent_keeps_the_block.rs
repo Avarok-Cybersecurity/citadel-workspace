@@ -137,7 +137,8 @@ async fn an_ordinary_stop_of_the_agent_leaves_the_machine_blocked() {
         matches!(
             held,
             HelperStatus::Ready {
-                hold_left_secs: Some(_)
+                hold_left_secs: Some(_),
+                ..
             }
         ),
         "the helper holds, its clock running: {held:?}"

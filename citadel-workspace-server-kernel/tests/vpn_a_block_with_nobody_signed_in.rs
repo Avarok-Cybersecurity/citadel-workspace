@@ -29,6 +29,8 @@ use vpn_workspace_exit_support::member_machine::{helper, Helper};
 const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
 /// Longer than the agent waits between two looks at the helper.
 const LOOKS_WITHIN: Duration = Duration::from_secs(8);
+/// The number of the tunnel the agent that went away had.
+const TUNNEL: u64 = 1;
 
 fn full_tunnel() -> Plan {
     let everything = IpNet::new("0.0.0.0".parse().unwrap(), 0).unwrap();
@@ -52,7 +54,7 @@ fn full_tunnel() -> Plan {
 fn blocked_for(limit: Duration) -> Helper {
     let helper = helper();
     let mut client = HelperClient::connect(&helper.socket, ANSWERS_WITHIN).unwrap();
-    client.apply(&full_tunnel(), vec![], limit).unwrap();
+    client.apply(TUNNEL, &full_tunnel(), vec![], limit).unwrap();
     drop(client);
     assert!(helper.machine.recorded().rules.is_some(), "it blocks");
     helper
@@ -72,6 +74,7 @@ impl Page {
         let (addr, _, _) = stored_agent(store.path(), |agent| {
             agent
                 .with_vpn_helper(socket)
+                .with_connections_checked_for_their_user(true)
                 .with_notice_token(test_notice_token())
         })
         .await
@@ -166,6 +169,7 @@ async fn a_block_that_ends_by_its_clock_after_a_restart_is_told_and_names_no_acc
     let notice = timeout(ANSWERS_WITHIN, page.notice()).await.expect("told");
     assert_eq!((notice.cid, notice.kind), (0, NoticeKind::VpnTurnedOff));
     assert_eq!(notice.target.account, "");
-    assert!(notice.body.ends_with("Blocking has ended."), "{notice:?}");
+    let told = "Blocking has ended: traffic leaves without the VPN.";
+    assert!(notice.body.ends_with(told), "{notice:?}");
     assert_eq!(helper.machine.recorded().rules, None);
 }
