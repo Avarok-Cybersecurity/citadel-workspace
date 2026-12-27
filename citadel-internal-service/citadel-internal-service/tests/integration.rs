@@ -36,6 +36,7 @@ mod handover;
 #[allow(dead_code)]
 #[path = "held_account_support/mod.rs"]
 mod held_account;
+#[allow(dead_code)]
 #[path = "identity_support/mod.rs"]
 mod identity;
 #[allow(dead_code)]
