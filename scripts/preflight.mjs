@@ -44,7 +44,7 @@ import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
 import { printFailures, runChecks } from './lib/preflight-run.mjs';
 import { CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
-import { afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
+import { afterBuild, afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
 import { judgePush } from './lib/preflight-push-io.mjs';
@@ -227,12 +227,14 @@ const inTurns = (checks) => runInTurns({ checks, tier: `${tier}${mode ? `/${mode
   run: (turn, workers) => runChecks(turn, onPass, world ? ROOT : null, workers), say: (line) => console.log(`  ${line}`), machine: { cores: availableParallelism(), memoryBytes: totalmem() } });
 const failed = build === null ? [] : await inTurns([build]);
 // What runs after a build judges the dist/ it wrote: key it, and record against, that world.
+let left = rest;
 if (build !== null && failed.length === 0 && world) {
-  const rekeyed = planStamps({ root: ROOT, checks: rest, tier, env: process.env, dir: stampDir, now: started });
+  const rekeyed = planStamps({ root: ROOT, checks: selected.filter((c) => c !== build), tier, env: process.env, dir: stampDir, now: started });
   keyOf = new Map([...keyOf].filter(([c]) => c === build).concat([...keysIn(rekeyed.plan)]));
   world = rekeyed.world;
+  left = afterBuild({ rest, replanned: rekeyed.plan });
 }
-failed.push(...await inTurns(failed.length > 0 ? afterFailedBuild(rest) : rest));
+failed.push(...await inTurns(failed.length > 0 ? afterFailedBuild(rest) : left));
 if (world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world, hook: tier, passes, now: Date.now() })})`);
 const total = selected.length + ENVIRONMENT.length;
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;

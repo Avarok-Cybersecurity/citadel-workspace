@@ -6,10 +6,11 @@
  * only made a returning visitor press Reload on every page. So each deploy notice is routed here
  * (deploy-notice.ts) and:
  * - someone is signed in (or it cannot be told): the banner, exactly as before;
- * - nobody is: the update is applied in the background, once the page is quiet -- nothing typed into
+ * - nobody is: the update is downloaded, then applied in the background, once the page is quiet -- nothing typed into
  *   a field, no download running, nothing holding a reload (reload-safety.ts). A page that is not
  *   quiet is asked again whenever it may have become so: a navigation empties its form.
- * Sign-in is asked again just before applying, so a sign-in in another tab meanwhile gets the banner.
+ * Sign-in and quiet are asked again after the download, which may take minutes, just before
+ * applying: someone who signed in meanwhile gets the banner, not a reload.
  *
  * Pure: the session reading, the page's quiet and the two outcomes are the edges' (silent-update-page.ts).
  */
@@ -42,6 +43,8 @@ export interface SilentUpdateIO {
   readonly busy: () => boolean;
   /** Runs `run` whenever the page may have become quiet; the result stops it. */
   readonly whenMaybeQuiet: (run: () => void) => () => void;
+  /** Download and install the newer build, taking nothing over; false if it could not be. */
+  readonly install: () => Promise<boolean>;
   /** Raise the banner (the deploy notice store). */
   readonly show: (notice: DeployNotice) => void;
   /**
@@ -55,6 +58,7 @@ export interface SilentUpdateIO {
 export function createSilentUpdater(io: SilentUpdateIO): (notice: DeployNotice) => void {
   let pending: DeployNotice | null = null;
   let bannerShown: boolean = false;
+  let installed: boolean = false;
   let applied: boolean = false;
   let deciding: boolean = false;
   let again: boolean = false;
@@ -79,6 +83,12 @@ export function createSilentUpdater(io: SilentUpdateIO): (notice: DeployNotice) 
       const signedOut: boolean = await io.signedOut().catch((): boolean => false);
       if (pending !== notice && pending !== null) { again = true; return; }
       if (!signedOut) { toBanner(notice); return; }
+      if (!installed) {
+        installed = await io.install().catch((): boolean => false);
+        if (installed) again = true;
+        else toBanner(pending ?? notice);
+        return;
+      }
       if (io.busy()) {
         stopWatching ??= io.whenMaybeQuiet((): void => { void decide(); });
         return;

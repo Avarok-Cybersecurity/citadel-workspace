@@ -6,9 +6,9 @@
 import { createHash } from 'node:crypto';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
-const KINDS = new Set(['content', 'listing', 'exists', 'tree', 'tree-listing', 'names', 'matching', 'cargo', 'which']);
+const KINDS = new Set(['content', 'listing', 'exists', 'tree', 'tree-listing', 'names', 'matching', 'near', 'cargo', 'which']);
 /** Node reads a package.json near each module natively, unheard: every one is every gate's. */
-const ALWAYS = JSON.stringify(['matching', ['package.json', '*/package.json']]);
+const ALWAYS = JSON.stringify(['near', ['package.json', '*/package.json']]);
 const INSTALLED = /(^|\/)node_modules(\/|$)/;
 
 /**
@@ -62,6 +62,8 @@ const CARGO_FILE = /(^|\/)(Cargo\.(toml|lock)|rust-toolchain(\.toml)?|\.?(deny|c
  */
 export function lookup(entries, disk, which) {
   const files = new Map();
+  /** What git ignores (a build's output, a local .env): `git ls-files` and `git grep` never see it. */
+  const ignored = new Set();
   /** What git lists differently from the disk: untracked paths, and tracked ones deleted from it. */
   const unlike = [];
   const dirs = new Map();
@@ -71,6 +73,7 @@ export function lookup(entries, disk, which) {
     if (m && id === 'deleted') unlike.push([m[1], id]);
     if (!m || id === 'absent' || id === 'deleted') continue;
     files.set(m[1], id);
+    if (!label.startsWith('file:')) ignored.add(m[1]);
     const parts = m[1].split('/');
     for (let i = parts.length - 1; i >= 0; i--) {
       const dir = parts.slice(0, i).join('/');
@@ -92,7 +95,7 @@ export function lookup(entries, disk, which) {
     if (kind === 'which') return which(arg);
     if (kind === 'cargo') return `${contents(all.filter(([p]) => CARGO_FILE.test(p)))} ${names(all.filter(([p]) => p.endsWith('.rs')))}`;
     const match = specMatcher(arg);
-    const rows = all.filter(([p]) => match(p));
+    const rows = all.filter(([p]) => (kind === 'near' || !ignored.has(p)) && match(p));
     const git = names(unlike.filter(([p]) => match(p)).sort(([a], [b]) => (a < b ? -1 : 1)));
     return `${kind === 'names' ? names(rows) : contents(rows)} ${git}`;
   };

@@ -8,7 +8,7 @@ use crate::handover::shows::asks;
 use crate::handover::Done;
 use crate::held_account::{agent, OTHER_PASSWORD};
 use crate::pairing::paired;
-use crate::support::temp_store;
+use crate::support::{data_files, temp_store};
 use citadel_internal_service_test_common::browser_caller::PageTcp;
 use citadel_internal_service_test_common::group::{peered, recv_until};
 use citadel_internal_service_test_common::group_rejoin::sign_out;
@@ -51,17 +51,7 @@ async fn copy_of(page: &mut PeerHandle) -> Result<Copy, Box<dyn Error>> {
 
 /// Whether a file under `dir` has `what` in it.
 fn on_disk(dir: &Path, what: &[u8]) -> std::io::Result<bool> {
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        let found = match path.is_dir() {
-            true => on_disk(&path, what)?,
-            false => has(&std::fs::read(&path)?, what),
-        };
-        if found {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    Ok(data_files(dir)?.values().any(|bytes| has(bytes, what)))
 }
 
 fn has(bytes: &[u8], what: &[u8]) -> bool {
