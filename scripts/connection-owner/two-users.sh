@@ -7,6 +7,9 @@
 # For a disposable CI machine: it makes a second user at the start and removes it at the end. The
 # runner's user runs the agent, on ports picked here. At the end the same second user is served by an
 # agent told to take any user's connections, so a refusal is the rule's and not the test's.
+#
+# A refusal counts only as the agent gives it: the close code or status the client was sent, or the
+# agent's own log line for that way in. A client that did not start or could not speak is a failure.
 set -uo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "two-users.sh makes a user: run it on a CI machine"; exit 2; }
 AGENT="$1"; export RELEASED_PAGE="$2"; OUT="$3"; HERE="$(cd "$(dirname "$0")" && pwd)"; mkdir -p "$OUT"
@@ -14,9 +17,10 @@ SECOND=citadel-second
 MAC=false; [ "$(uname)" = Darwin ] && MAC=true
 failed=0; checked=0; started=()
 say() { echo "$*" | tee -a "$OUT/summary.txt"; }
-want() { # want <what> <served|refused|...> <actual>
+want() { # want <what> <the answer's beginning, as a pattern> <actual>
   checked=$((checked + 1))
-  case "$3" in "$2"*) say "ok   $1: $3" ;; *) say "FAIL $1: wanted $2, got ${3:-nothing}"; failed=1 ;; esac
+  # shellcheck disable=SC2254 # the pattern is meant
+  case "$3" in $2*) say "ok   $1: $3" ;; *) say "FAIL $1: wanted $2, got ${3:-nothing}"; failed=1 ;; esac
 }
 field() { python3 -c 'import json,sys; v=json.loads(sys.argv[1]); [v:=v.get(k,"") for k in sys.argv[2:]]; print(v)' "$@" 2>/dev/null; }
 free_port() { python3 - <<'P'
@@ -29,7 +33,15 @@ while True:
     if p!=12345: print(p); break
 P
 }
+# owner_refusal <agent> <WebSocket|WebTransport>: why the agent refused that way in, from its log.
+owner_refusal() {
+  local line; line="$(grep -aoE "Local $2 connection REFUSED: [^.]*" "$OUT/agent-$1.log" | sed -n 1p)"; echo "${line:-none}"
+}
+NOT_THEIRS="Local * connection REFUSED: it "; PAGE_TOLD="refused in * ms: close 4410"
+# shellcheck source=scripts/lib/pq-handshake.sh
+. "$HERE/../lib/pq-handshake.sh"
 as_second() { (cd / && sudo -n -u "$SECOND" -H "$@"); }
+ways_as_second() { as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" "$1" "$SHARED/pq-handshake"; }
 make_second() {
   if $MAC; then sudo sysadminctl -addUser "$SECOND" -password "$(uuidgen)" -home "/Users/$SECOND" && sudo createhomedir -c -u "$SECOND" >/dev/null
   else sudo useradd --create-home "$SECOND"; fi
@@ -44,7 +56,10 @@ trap clean_up EXIT
 
 make_second || { say "FAIL could not make a second user"; exit 1; }
 [ "$(as_second id -u)" != "$(id -u)" ] || { say "FAIL the second user is the first"; exit 1; }
-SHARED="$(mktemp -d)"; chmod 755 "$SHARED"; cp "$HERE"/*.py "$SHARED"; chmod 644 "$SHARED"/*
+# Under /tmp: macOS's own temporary directory is closed to every other user.
+SHARED="$(mktemp -d /tmp/two-users.XXXXXX)"; chmod 755 "$SHARED"
+install -m 644 "$HERE/ways.py" "$SHARED/ways.py"; install -m 755 "$PQ_HANDSHAKE" "$SHARED/pq-handshake"
+ways() { "$WAYS_PY" "$SHARED/ways.py" "$PORT" "$1" "$SHARED/pq-handshake"; }
 PAGE="$(free_port)"; mkdir "$SHARED/page"; echo '<!doctype html><title>page</title>' > "$SHARED/page/index.html"
 python3 -m http.server "$PAGE" --bind 127.0.0.1 --directory "$SHARED/page" >/dev/null 2>&1 & started+=($!)
 ORIGIN="http://localhost:$PAGE"
@@ -88,7 +103,7 @@ $MAC && WAYS_PY=/usr/bin/python3 || WAYS_PY="$(command -v python3)"
 
 say "== $(uname -sr)"
 start_agent ships
-first="$(python3 "$HERE/ways.py" "$PORT" "$ORIGIN")"
+first="$(ways "$ORIGIN")"
 for way in native bridge; do want "first user, $way" served "$(field "$first" $way)"; done
 for b in "${BROWSERS[@]}"; do
   browse first "$b"; v="$(field "$SEEN" version)"
@@ -100,32 +115,42 @@ for b in "${BROWSERS[@]}"; do
   browse first "$b" page
   want "first user, $b, the page connects" installed-agent "$(field "$SEEN" result winner)"
 done
-want "refusals while only the first user connected" none "$(grep -aq REFUSED "$OUT/agent-ships.log" && echo some || echo none)"
+# browse.mjs also dials the native path from its page, which the agent refuses to every page by its
+# Origin and logs as a handshake. That line is not this rule's; the page's own code never dials it.
+for way in WebSocket WebTransport; do
+  want "the owner rule's $way refusals while only the first user connected" none "$(owner_refusal ships $way)"
+done
 
-second="$(as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" "$ORIGIN")"
-for way in native bridge; do want "second user, $way" refused "$(field "$second" $way)"; done
+second="$(ways_as_second "$ORIGIN")"
+want "second user, native" "refused: closed" "$(field "$second" native)"
+want "second user, bridge" "refused: close 4410" "$(field "$second" bridge)"
+want "the agent's log on the second user's WebSocket" "$NOT_THEIRS" "$(owner_refusal ships WebSocket)"
+want "the owner rule's WebTransport refusals before the second user's browser" none "$(owner_refusal ships WebTransport)"
 browse second firefox
-for way in webtransport bridge; do want "second user, firefox, $way" refused "$(field "$SEEN" result $way)"; done
-want "refusals once the second user connected" some "$(grep -aq REFUSED "$OUT/agent-ships.log" && echo some || echo none)"
+want "second user, firefox, bridge" "$PAGE_TOLD" "$(field "$SEEN" result bridge)"
+want "second user, firefox, webtransport" "refused in " "$(field "$SEEN" result webtransport)"
+want "the agent's log on the second user's WebTransport" "$NOT_THEIRS" "$(owner_refusal ships WebTransport)"
 
 say "== the first user asks for the strict rule"
 start_agent strict --connection-owner same-user-strict
 browse first firefox
 want "strict, first user, firefox, bridge" served "$(field "$SEEN" result bridge)"
-$MAC && wt=refused || wt=served
+if $MAC; then wt="refused in "; why="$NOT_THEIRS"; else wt=served; why=none; fi
 want "strict, first user, firefox, webtransport" "$wt" "$(field "$SEEN" result webtransport)"
+want "strict, the agent's log on it" "$why" "$(owner_refusal strict WebTransport)"
 
 say "== an agent told to take any user's connections"
 start_agent any-user --connection-owner any-user
-second="$(as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" "$ORIGIN")"
+second="$(ways_as_second "$ORIGIN")"
 for way in native bridge; do want "any-user, second user, $way" served "$(field "$second" $way)"; done
 browse second firefox
 for way in webtransport bridge; do want "any-user, second user, firefox, $way" served "$(field "$SEEN" result $way)"; done
-wrong="$(as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" https://elsewhere.example)"
-want "any-user still refuses another origin" refused "$(field "$wrong" bridge)"
+# The client that was just served, from another page.
+wrong="$(ways_as_second https://elsewhere.example)"
+want "any-user still refuses another origin" "refused: HTTP/1.1 403" "$(field "$wrong" bridge)"
 
 # Safari, on macOS only, is three of them. A check that did not run is a failure.
-expected=$($MAC && echo 23 || echo 20)
+expected=$($MAC && echo 27 || echo 24)
 [ "$checked" -eq "$expected" ] || { say "FAIL $checked checks ran, not $expected"; failed=1; }
 say "$checked checks, failed: $failed"
 exit $failed

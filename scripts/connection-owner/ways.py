@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
 """One connection to a local agent on each way in that needs no browser.
 
-  ways.py <port> <allowed origin>      prints one JSON object: way -> "served" | "refused: ..."
+  ways.py <port> <allowed origin> <pq-handshake>   prints one JSON object: way -> "served" | "refused: ..."
 
-"served" means the agent's first message arrived. Standard library only, so any user can run it.
+"served" means the agent's first message arrived. "native" is plain, with the standard library.
+"bridge" is TLS through tools/pq-handshake: the agent takes a post-quantum key exchange alone, and
+Python's ssl offers none on the runners.
 """
-import base64, json, os, socket, ssl, sys
+import base64, json, os, socket, subprocess, sys
 
 BRIDGE = "local.avarok.net"
 
-def attempt(port, host, origin, tls):
+def native(port):
     try:
         s = socket.create_connection(("127.0.0.1", port), 5)
         s.settimeout(5)
-        if tls:
-            c = ssl.create_default_context()
-            c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
-            s = c.wrap_socket(s, server_hostname=host)
-        lines = ["GET / HTTP/1.1", f"Host: {host}:{port}", "Upgrade: websocket", "Connection: Upgrade",
+        lines = ["GET / HTTP/1.1", f"Host: 127.0.0.1:{port}", "Upgrade: websocket", "Connection: Upgrade",
                  "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: " + base64.b64encode(os.urandom(16)).decode()]
-        if origin:
-            lines.append("Origin: " + origin)
         s.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
         f = s.makefile("rb")
         status = f.readline().decode(errors="replace").strip()
@@ -40,11 +36,14 @@ def attempt(port, host, origin, tls):
         if head[0] & 15 == 8:
             return f"refused: close {int.from_bytes(body[:2], 'big')}, reason {body[2:]!r}"
         return "served"
-    except (OSError, ssl.SSLError) as e:
-        return f"refused: {type(e).__name__}"
+    except (ConnectionResetError, BrokenPipeError):
+        return "refused: closed"
+    except OSError as e:
+        return f"failed: {type(e).__name__}"
 
-port, origin = int(sys.argv[1]), sys.argv[2]
-print(json.dumps({
-    "native": attempt(port, "127.0.0.1", None, False),
-    "bridge": attempt(port, BRIDGE, origin, True),
-}))
+def bridge(tool, port, origin):
+    ran = subprocess.run([tool, "first", BRIDGE, str(port), origin], capture_output=True, text=True, timeout=30)
+    return ran.stdout.strip() or f"failed: exit {ran.returncode}, {ran.stderr.strip()[-200:]}"
+
+port, origin, tool = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+print(json.dumps({"native": native(port), "bridge": bridge(tool, port, origin)}))

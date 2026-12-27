@@ -21,7 +21,9 @@ const CAPABILITIES = {
   safari: { browserName: 'safari' },
 };
 const call = async (method, path, body) => {
-  const r = await fetch(`${driver}${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+  // geckodriver answers a body of any other type with an error; chromedriver takes it.
+  const headers = { 'content-type': 'application/json' };
+  const r = await fetch(`${driver}${path}`, { method, headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
   const { value } = await r.json();
   if (!r.ok) throw new Error(`${method} ${path}: ${value.error}: ${value.message}`);
   return value;
