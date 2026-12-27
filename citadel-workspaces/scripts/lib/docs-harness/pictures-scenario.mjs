@@ -34,7 +34,7 @@ async function measure(page) {
   const canvas = page.locator('canvas[data-layer="page"]').first();
   const box = await canvas.boundingBox();
   const png = await canvas.screenshot({ scale: 'css' });
-  return page.evaluate(async ({ b64, box, magenta }) => {
+  const { rgba, ...measured } = await page.evaluate(async ({ b64, box, magenta }) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;
     await img.decode();
@@ -49,8 +49,12 @@ async function measure(page) {
       const i = 4 * (y * img.width + x);
       if (d[i] > magenta.minRed && d[i + 1] < magenta.maxGreen && d[i + 2] > magenta.minBlue) { n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     }
-    return { n, canvas: { width: img.width, height: img.height }, at: n === 0 ? null : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }, page: box, rgba: Array.from(d), stride: img.width };
+    // As one string: the pixels as an array of numbers took half a minute to cross to node, at every measurement.
+    let s = '';
+    for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode(...d.subarray(i, i + 0x8000));
+    return { n, canvas: { width: img.width, height: img.height }, at: n === 0 ? null : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }, page: box, rgba: btoa(s), stride: img.width };
   }, { b64: png.toString('base64'), box, magenta: MAGENTA });
+  return { ...measured, rgba: Buffer.from(rgba, 'base64') };
 }
 
 /** How many distinct colours the region `at` of a measurement holds: a drawn box has more than the bare page's one. */
