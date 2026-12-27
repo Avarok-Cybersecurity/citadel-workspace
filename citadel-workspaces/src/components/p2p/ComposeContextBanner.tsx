@@ -1,11 +1,12 @@
 import { X, Reply, Pencil, type LucideIcon } from 'lucide-react';
+import type { EditedMessage } from '@/lib/chat/unfinished-edits';
 import type { PaneMessage } from '@/lib/chat/transport/chat-transport';
 import { ChatExcerpt } from '@/components/chat/shared/chat-text/ChatExcerpt';
 import { formatOf } from '@/components/chat/shared/chat-text/chat-format';
 
 interface ComposeContextBannerProps {
   replyingTo: PaneMessage | null;
-  editingMessage: PaneMessage | null;
+  editingMessage: EditedMessage | null;
   onCancel: () => void;
 }
 
@@ -16,7 +17,7 @@ interface ComposeContextBannerProps {
  * way to back out.
  */
 export function ComposeContextBanner({ replyingTo, editingMessage, onCancel }: ComposeContextBannerProps): JSX.Element | null {
-  const active: PaneMessage | null = editingMessage ?? replyingTo;
+  const active: PaneMessage | EditedMessage | null = editingMessage ?? replyingTo;
   if (!active) return null;
 
   const isEditing: boolean = editingMessage !== null;

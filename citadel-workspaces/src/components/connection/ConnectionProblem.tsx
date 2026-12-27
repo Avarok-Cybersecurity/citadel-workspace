@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import type { AgentPlatform } from '@/lib/agent-download';
 import { resolveConnectionState, type ConnectionStateEntry, type ProblemSignals } from '@/lib/connection-states/connection-states';
@@ -8,6 +8,7 @@ import type { PrimaryActionHandlers } from './ConnectionPrimaryAction';
 import { useProblemSignals } from './use-problem-signals';
 import { requestBugReport } from '@/lib/bug-report/request';
 import { chooseTheBrowser } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 
 /** The surface a report from this dialog names (the reporter's `surface`, lib/bug-report/request.ts). */
 export const CONNECTION_REPORT_SURFACE: string = 'agent-connection';
@@ -28,18 +29,17 @@ export interface ConnectionProblemProps {
  * when the dialog first opens.
  */
 export const ConnectionProblem: React.FC<ConnectionProblemProps> = ({ onClose, navigatorRef, failure, busy, retry }) => {
-  const reload: () => void = useCallback((): void => window.location.reload(), []);
   const { signals, candidates }: { signals: ProblemSignals; candidates: AgentPlatform[] } = useProblemSignals({
     navigatorRef,
     failure,
-    onLoopbackGranted: reload,
+    onLoopbackGranted: reloadPage,
   });
   const entry: ConnectionStateEntry = resolveConnectionState(signals);
 
   const { copy }: { copy: (text: string) => Promise<boolean> } = useCopyToClipboard();
   const handlers: PrimaryActionHandlers = {
     retry,
-    reload,
+    reload: reloadPage,
     // Put away, as a dismissal: the pill says "Updating Citadel Agent…" for the update's grace, and
     // an agent that does not come back leaves the "Can't reach" pill, which reopens this.
     // The update's one press (lib/update/start-update.ts): a newer page build waiting here goes with it.

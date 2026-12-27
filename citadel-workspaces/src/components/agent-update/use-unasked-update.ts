@@ -5,7 +5,7 @@
  * (lib/update/update-surface.ts); this is the edge that acts on it.
  */
 import { useEffect } from 'react';
-import { browserSessionStorage } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadKeepsText } from '@/lib/chat/draft-handoff';
 import { BUILD_SEQ } from '@/lib/multi-instance/build-identity';
 import { onReloadSafe, reloadIsSafe } from '@/lib/pwa/reload-safety';
 import { checkForNewerBuild } from '@/lib/pwa/watch-deployed-version';
@@ -27,7 +27,7 @@ export function useUnaskedUpdate(): void {
   const surface: UpdateSurface = useUpdateSurface();
   useEffect(() => {
     const take = (): void => {
-      if (takeUnasked({ surface, reloadIsSafe: reloadIsSafe(), runningSeq: BUILD_SEQ, storage: browserSessionStorage() })) startUpdate();
+      if (takeUnasked({ surface, reloadIsSafe: reloadIsSafe() && reloadKeepsText(browserSessionStorage()), runningSeq: BUILD_SEQ, storage: browserSessionStorage() })) startUpdate();
     };
     take();
     return onReloadSafe(take);

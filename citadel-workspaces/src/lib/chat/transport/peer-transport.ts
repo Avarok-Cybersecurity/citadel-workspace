@@ -18,6 +18,8 @@ import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-
 import { createValueStore } from '@/lib/value-store';
 import type { GroupRestriction } from '@/components/chat/group-restriction';
 import { agentLinkPreviews } from '@/lib/agent-conversations/link-previews';
+import { unsentPlace } from '@/lib/chat/unsent-place';
+import type { UnsentPlace } from '@/lib/chat/unsent-messages';
 import { chatFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { authored, peerHistory } from './peer-history';
@@ -53,10 +55,11 @@ export interface LocalSendIds {
 }
 
 /** A conversation with `peer` over the messenger: its sends shown at once, its history with them in it. */
-export function peerConversation(messenger: P2PMessengerManager, peer: ChatPeer, self: ChatSelf | null, local: LocalSendIds): PeerLocalSends {
+export function peerConversation(messenger: P2PMessengerManager, peer: ChatPeer, self: ChatSelf | null, local: LocalSendIds, place: ChatPlace): PeerLocalSends {
   return peerLocalSends(peerHistory(messenger, peer, self), {
     peerCid: peer.cid,
     self,
+    place: (): UnsentPlace | null => unsentPlace(self, conversationKeyOf(place), peer.name),
     send: (recipient: bigint, content: string, options: SendMessageOptions): Promise<P2PMessage> => messenger.sendMessage(recipient, content, options),
     onSent: (listener: (sent: MessageSent) => void): (() => void) => eventEmitter.on<MessageSent>('p2p:message-sent', listener),
     stamp: (message: P2PMessage): ChatMessage => authored(message, self, peer),
@@ -132,7 +135,8 @@ export interface PeerTransportParams {
 
 export function createPeerTransport({ peer, self, opening, recent, tabMemory, local }: PeerTransportParams): ChatTransport {
   const messenger: P2PMessengerManager = P2PMessengerManager.getInstance();
-  const conversation: PeerLocalSends = peerConversation(messenger, peer, self, local);
+  const place: ChatPlace = { kind: 'peer', cid: peer.cid };
+  const conversation: PeerLocalSends = peerConversation(messenger, peer, self, local, place);
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
     send: conversation.send,
     status: peerStatus(messenger, peer),
@@ -140,7 +144,6 @@ export function createPeerTransport({ peer, self, opening, recent, tabMemory, lo
     documents: peerDocuments(messenger, peer, opening),
     settings: { key: peer.cid.toString() },
   };
-  const place: ChatPlace = { kind: 'peer', cid: peer.cid };
   return {
     kind: 'peer',
     conversationKey: conversationKeyOf(place),

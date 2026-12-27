@@ -15,7 +15,7 @@ import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { leaveKeepingDestination } from '@/lib/destinations/leave';
-import { browserSessionStorage } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadPage } from '@/lib/chat/draft-handoff';
 import { loaderView, shouldLeaveForConnect, stillLoading, type LoaderInputs, type LoaderView } from './workspace-loader-state';
 import WorkspaceService from '@/lib/workspace-service';
 import { loadKeptTree, useKeptTree, type KeptTree } from '@/hooks/use-kept-tree';
@@ -56,7 +56,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   // A gone session's Retry is its sign-in (unsaved editor text asked about first); otherwise the page again.
   const retry: () => void = useCallback((): void => {
     const signIn: Outage['signIn'] = outage.get()?.signIn ?? null;
-    if (signIn === null) return window.location.reload();
+    if (signIn === null) return reloadPage();
     outage.set(null);
     leave(signIn.path, signIn.message).catch((e: unknown): void => debugLog('WorkspaceLoader', 'Leaving failed', e));
   }, [leave]);
