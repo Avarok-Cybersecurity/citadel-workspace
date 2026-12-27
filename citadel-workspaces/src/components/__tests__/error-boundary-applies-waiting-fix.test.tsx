@@ -26,7 +26,7 @@ describe('AppErrorBoundary recovery', () => {
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
       value: {
-        getRegistration: () => Promise.resolve({ waiting: { postMessage } }),
+        getRegistration: () => Promise.resolve({ waiting: { state: 'installed', postMessage, addEventListener: () => {}, removeEventListener: () => {} } }),
         addEventListener: () => {},
         removeEventListener: () => {},
       },

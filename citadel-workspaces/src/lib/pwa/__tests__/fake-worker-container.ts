@@ -22,11 +22,15 @@ export interface FakeContainer {
   readonly update: Mock<() => Promise<void>>;
   /** What happened, in order: 'update', 'skip-waiting', 'controllerchange'. */
   readonly log: string[];
+  /** The line to the site; while it is down, update() is not answered with a new worker but fails. */
+  readonly line: { down: boolean };
+  /** How long the browser takes to hand control over after SKIP_WAITING; 0 until a test says. */
+  readonly handOver: { afterMs: number };
   /** A new build appears on the next update(): installing, until the test finishes it. */
   deployNewBuild: () => FakeWorker;
   /** The installing worker finishes installing and becomes `waiting`. */
   finishInstall: () => void;
-  /** The installing worker's install fails: it becomes `redundant`, as after a failed precache fetch. */
+  /** The installing worker's install fails: it becomes `redundant`, as after a failed precache fetch. The build is still out: update() finds it again. */
   failInstall: () => void;
   /** A message from a worker to this page, as `client.postMessage` delivers it to the container. */
   postFromWorker: (data: unknown) => void;
@@ -52,6 +56,8 @@ function fakeWorker(state: ServiceWorkerState, onMessage: (message: unknown) => 
 export function fakeContainer(): FakeContainer {
   const target: EventTarget = new EventTarget();
   const log: string[] = [];
+  const line: FakeContainer['line'] = { down: false };
+  const handOver: FakeContainer['handOver'] = { afterMs: 0 };
   const registration: FakeContainer['registration'] = { installing: null, waiting: null };
   let next: FakeWorker | null = null;
   let current: FakeWorker | null = null;
@@ -66,11 +72,12 @@ export function fakeContainer(): FakeContainer {
       activating.become('activated');
       log.push('controllerchange');
       target.dispatchEvent(new Event('controllerchange'));
-    }, 0);
+    }, handOver.afterMs);
   };
 
   const update: Mock<() => Promise<void>> = vi.fn(async (): Promise<void> => {
     log.push('update');
+    if (line.down) throw new TypeError('Failed to update a ServiceWorker');
     if (next === null) return;
     // As the spec's Install algorithm: `installing` is set before update() resolves.
     current = next;
@@ -95,6 +102,8 @@ export function fakeContainer(): FakeContainer {
     registration,
     update,
     log,
+    handOver,
+    line,
     deployNewBuild: (): FakeWorker => {
       next = fakeWorker('installing', onMessage);
       return next;
@@ -108,8 +117,10 @@ export function fakeContainer(): FakeContainer {
     failInstall: (): void => {
       if (current === null) throw new Error('nothing is installing');
       registration.installing = null;
-      current.become('redundant');
+      const discarded: FakeWorker = current;
       current = null;
+      next = fakeWorker('installing', onMessage);
+      discarded.become('redundant');
     },
     postFromWorker: (data: unknown): void => { target.dispatchEvent(new MessageEvent('message', { data })); },
   };

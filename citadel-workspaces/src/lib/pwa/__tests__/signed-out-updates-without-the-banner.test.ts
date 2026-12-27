@@ -15,6 +15,8 @@ interface Page {
   signedOut: boolean | 'cannot-tell';
   busy: boolean;
   applied: DeployNotice[];
+  /** What downloading the newer build comes to; a test holds it to do things meanwhile. */
+  install: Promise<boolean>;
   /** Says the last applied update could not be installed, as the edge does. */
   fail: (() => void) | null;
   /** What the page's quiet watch would run, while one is armed. */
@@ -22,7 +24,7 @@ interface Page {
 }
 
 function page(signedOut: Page['signedOut'], busy: boolean): Page {
-  const p: Page = { signedOut, busy, applied: [], fail: null, quiet: null };
+  const p: Page = { signedOut, busy, applied: [], install: Promise.resolve(true), fail: null, quiet: null };
   const route: (notice: DeployNotice) => void = createSilentUpdater({
     signedOut: async (): Promise<boolean> => {
       if (p.signedOut === 'cannot-tell') throw new Error('the agent did not answer');
@@ -30,6 +32,7 @@ function page(signedOut: Page['signedOut'], busy: boolean): Page {
     },
     busy: (): boolean => p.busy,
     whenMaybeQuiet: (run: () => void): (() => void) => { p.quiet = run; return (): void => { p.quiet = null; }; },
+    install: (): Promise<boolean> => p.install,
     show: (notice: DeployNotice): void => { routedShow?.(notice); },
     apply: (notice: DeployNotice, failed: () => void): void => { p.applied.push(notice); p.fail = failed; },
   });
@@ -68,6 +71,29 @@ describe('a newer build', () => {
     await settle();
     expect(getDeployNotice()?.reason).toBe('waiting');
     expect(p.applied).toEqual([stale]);
+  });
+
+  it('someone signing in while it downloads gets the banner, not a reload', async () => {
+    const p: Page = page(true, false);
+    let downloaded: (ok: boolean) => void = (): void => undefined;
+    p.install = new Promise<boolean>((resolve: (ok: boolean) => void): void => { downloaded = resolve; });
+    offerDeployNotice(stale);
+    await settle();
+    expect(p.applied, 'nothing is applied before it is here').toEqual([]);
+    p.signedOut = false;
+    downloaded(true);
+    await settle();
+    expect(p.applied).toEqual([]);
+    expect(getDeployNotice()?.reason).toBe('stale');
+  });
+
+  it('that cannot be downloaded is the banner', async () => {
+    const p: Page = page(true, false);
+    p.install = Promise.resolve(false);
+    offerDeployNotice(stale);
+    await settle();
+    expect(p.applied).toEqual([]);
+    expect(getDeployNotice()?.reason).toBe('stale');
   });
 
   it('signed in: is the banner, and nothing is applied', async () => {

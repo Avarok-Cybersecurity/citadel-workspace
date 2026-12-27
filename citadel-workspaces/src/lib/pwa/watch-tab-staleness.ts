@@ -1,5 +1,5 @@
 import { offerDeployNotice } from './deploy-notice';
-import { reloadIntoTheNewWorker } from './apply-waiting-update';
+import { installNewWorker, reloadIntoTheNewWorker } from './apply-waiting-update';
 import { reloadAfterUpdate } from './reload-after-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { startStaleAutoReload } from './stale-auto-reload';
@@ -50,6 +50,7 @@ export function watchTabStaleness(): () => void {
       const id: number = window.setTimeout(fn, ms);
       return (): void => window.clearTimeout(id);
     },
+    install: (): Promise<boolean> => installNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined),
     reload: (): void => reloadKeepingDrafts(browserSessionStorage(), reloadIntoTheNewBuild),
   });
   return (): void => { stopBanner(); stopReload(); };

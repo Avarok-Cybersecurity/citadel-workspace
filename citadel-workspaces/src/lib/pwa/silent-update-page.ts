@@ -10,6 +10,7 @@ import { instanceManager } from '@/lib/multi-instance/instance-manager';
 import type { InstanceInfo } from '@/lib/multi-instance/instance-manager-types';
 import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-download';
 import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
+import { installNewWorker } from './apply-waiting-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { createSilentUpdater, nobodySignedIn, type SilentUpdateIO } from './silent-update';
 import type { DeployNotice } from './deploy-notice';
@@ -67,6 +68,7 @@ function pageIO(show: (notice: DeployNotice) => void): SilentUpdateIO {
         for (const s of stops) s();
       };
     },
+    install: (): Promise<boolean> => installNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined),
     show,
     // As the banner's press does (DeployBanner): drafts are carried, though a signed-out page has none.
     apply: (notice: DeployNotice, failed: () => void): void => {
