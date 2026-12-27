@@ -165,10 +165,8 @@ async function everyActionIsInReach({ page, url, viewport }) {
 }
 
 /** On a tablet a space's faces gave way to nothing and its name lost its end: "Platform reliabil…". */
-async function aTabletShowsTheWholeName({ page: shared, url, viewport }) {
+async function aTabletShowsTheWholeName({ page, url, viewport }) {
   if (viewport.width < PHONE_PX) return;
-  // A page of its own: the size and the font stay with a page, and the mobile-fit gate runs every check on one.
-  const page = await shared.context().newPage();
   await page.setViewportSize({ width: 768, height: 1024 });
   // The app's own root font (14px); at this harness's 16px the name is wider than the bar.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '14px'; }));
@@ -179,7 +177,6 @@ async function aTabletShowsTheWholeName({ page: shared, url, viewport }) {
     text.selectNodeContents(el);
     return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
   });
-  await page.close();
   assert.ok(cut <= 0, `at 768px the name is ${cut.toFixed(2)}px short of its text, so its end is an ellipsis`);
 }
 
