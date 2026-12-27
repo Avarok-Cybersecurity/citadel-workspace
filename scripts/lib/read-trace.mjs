@@ -19,7 +19,7 @@ import { STAMP_MAX_AGE_MS, blobId, envInKey, stampRecord, parseStamp } from './p
 import { dependencies, lookup } from './read-trace-deps.mjs';
 
 /** Bumped whenever what is noted, or what a note means, changes. */
-export const TRACE_FORMAT = 2;
+export const TRACE_FORMAT = 3;
 /** A gate that lists files has another list each time one is added somewhere; older ones rarely match. */
 const LISTS_TRIED = 8;
 const PRELOAD = pathToFileURL(join(import.meta.dirname, 'read-trace-preload.mjs')).href;

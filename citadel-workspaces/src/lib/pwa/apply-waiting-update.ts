@@ -1,11 +1,10 @@
 import { TIMEOUT } from '@/lib/timeout-constants';
 import { debugLog } from '@/lib/debug-config';
-import { tellUpdateProgress } from './update-progress';
-
-/** What public/precache-progress-sw.js posts while a new worker downloads its precache. */
-export const PRECACHE_PROGRESS_MESSAGE: string = 'CITADEL_PRECACHE_PROGRESS';
-/** Asked of an installing worker: its count so far, which it posted before anyone listened. */
-export const PRECACHE_PROGRESS_QUERY: string = 'CITADEL_PRECACHE_PROGRESS_QUERY';
+import { whenItCanGoOn, type Failure } from './carry-on';
+import { followInstall, type Install } from './follow-install';
+import { onReloadSafe, reloadIsSafe } from './reload-safety';
+import { settleWithin } from './settle-within';
+import { tellUpdateProgress, updateProgress, type UpdateProgress } from './update-progress';
 
 /**
  * Hand control to a service worker that is sitting in `waiting`, if there is one.
@@ -33,148 +32,203 @@ export async function applyWaitingUpdate(): Promise<boolean> {
   if (!waiting) return false;
   // Downloaded and installed before the banner showed: both ticked at once.
   tellUpdateProgress({ kind: 'step', step: 'apply' });
-  const tookControl: boolean = await handControlTo(container, waiting);
+  const tookControl: boolean = await handControlTo(container, waiting, TIMEOUT.SW_TAKEOVER_MS);
   if (tookControl) tellUpdateProgress({ kind: 'step', step: 'reload' });
   return tookControl;
 }
 
-/** The worker's byte counts, told to the banner's progress while `listen` lasts. */
-function countDownloadedBytes(container: ServiceWorkerContainer): () => void {
-  const onMessage = (event: MessageEvent<unknown>): void => {
-    const data: unknown = event.data;
-    if (typeof data !== 'object' || data === null) return;
-    const { type, received, total } = data as { type?: unknown; received?: unknown; total?: unknown };
-    if (type !== PRECACHE_PROGRESS_MESSAGE || typeof received !== 'number' || typeof total !== 'number') return;
-    tellUpdateProgress({ kind: 'bytes', received, total });
-  };
-  container.addEventListener('message', onMessage);
-  return (): void => container.removeEventListener('message', onMessage);
-}
+/** The new worker is the one the next load gets: a load made while it activates waits for it. */
+const inControl = (worker: ServiceWorker): boolean => worker.state === 'activating' || worker.state === 'activated';
 
-/** Resolves with what `listen` settles first, or `fallback` after `ms`; stops listening either way. */
-function settleWithin<T>(ms: number, fallback: T, listen: (settle: (value: T) => void) => () => void): Promise<T> {
-  return new Promise<T>((resolve) => {
-    let settled: boolean = false;
-    let stop: (() => void) | null = null;
-    const settle = (value: T): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      stop?.();
-      resolve(value);
-    };
-    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => settle(fallback), ms);
-    stop = listen(settle);
-    if (settled) stop();
-  });
-}
-
-/** SKIP_WAITING to `waiting`, then true once it controls the page (false after SW_ACTIVATION_MS). */
-function handControlTo(container: ServiceWorkerContainer, waiting: ServiceWorker): Promise<boolean> {
-  const tookControl: Promise<boolean> = settleWithin(TIMEOUT.SW_ACTIVATION_MS, false, (settle) => {
+/**
+ * SKIP_WAITING to `worker`, then true once it takes over, false after `ms`. A page no worker controls
+ * (a first visit) hears no controllerchange: the worker's own state is the outcome there.
+ */
+function handControlTo(container: ServiceWorkerContainer, worker: ServiceWorker, ms: number): Promise<boolean> {
+  if (inControl(worker)) return Promise.resolve(true);
+  const tookControl: Promise<boolean> = settleWithin<boolean>(ms, false, (settle: (value: boolean) => void): (() => void) => {
     const onControllerChange = (): void => settle(true);
+    const onState = (): void => { if (inControl(worker)) settle(true); else if (worker.state === 'redundant') settle(false); };
     container.addEventListener('controllerchange', onControllerChange);
-    return (): void => container.removeEventListener('controllerchange', onControllerChange);
+    worker.addEventListener('statechange', onState);
+    return (): void => {
+      container.removeEventListener('controllerchange', onControllerChange);
+      worker.removeEventListener('statechange', onState);
+    };
   });
-  waiting.postMessage({ type: 'SKIP_WAITING' });
+  worker.postMessage({ type: 'SKIP_WAITING' });
   return tookControl;
 }
 
-/** Until `worker` leaves `installing`: true once installed, false if it was discarded. */
-function finishesInstalling(worker: ServiceWorker): Promise<boolean> {
-  return settleWithin(TIMEOUT.SW_INSTALL_MS, false, (settle) => {
-    const check = (): void => {
-      if (worker.state === 'redundant') settle(false);
-      else if (worker.state !== 'parsed' && worker.state !== 'installing') settle(true);
-    };
-    worker.addEventListener('statechange', check);
-    check();
-    return (): void => worker.removeEventListener('statechange', check);
+/** What asking for the newer build came to. */
+type NewWorker =
+  | { readonly kind: 'installed'; readonly worker: ServiceWorker }
+  | { readonly kind: 'none-newer' }
+  | Failure;
+
+const UNREACHABLE: NewWorker = { kind: 'failed', why: 'unreachable' };
+const BROKEN: NewWorker = { kind: 'failed', why: 'broken' };
+
+/** The site's answer, or a rejection once it has had SW_UPDATE_CHECK_MS. */
+async function answered<T>(asked: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late: Promise<never> = new Promise<never>((_: (v: never) => void, reject: (why: Error) => void): void => {
+    timer = setTimeout((): void => reject(new Error('the update check was not answered')), TIMEOUT.SW_UPDATE_CHECK_MS);
   });
+  try {
+    return await Promise.race([asked, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * The newer build's worker once it is installed and waiting, or null if there is none.
+ * The newer build's worker once it is installed and waiting.
  *
  * update() is asked only when nothing is installing or waiting yet. It resolves after the
  * registration's `installing` is set (the Install algorithm sets it before resolving the job),
  * so an `installing` still null afterwards means the deployed worker is the one running.
+ *
+ * One file that did not come discards the whole worker, so the update is asked for once more by
+ * itself: what the first one stored is kept, and only the rest is downloaded. And again for as long
+ * as each stores something the one before it did not, as on a line that keeps dropping: what is
+ * missing only shrinks, so that ends.
  */
-async function installedNewWorker(container: ServiceWorkerContainer): Promise<ServiceWorker | NoNewWorker> {
-  const registration: ServiceWorkerRegistration | undefined = await container.getRegistration();
-  if (!registration) return 'none-newer';
-  if (!registration.installing && !registration.waiting) await registration.update();
-  const installing: ServiceWorker | null = registration.installing;
-  if (installing) {
-    const stopCounting: () => void = countDownloadedBytes(container);
-    installing.postMessage({ type: PRECACHE_PROGRESS_QUERY });
-    const installed: boolean = await finishesInstalling(installing).finally(stopCounting);
-    if (!installed) return 'failed';
+async function installedNewWorker(container: ServiceWorkerContainer): Promise<NewWorker> {
+  const registration: ServiceWorkerRegistration | undefined = await answered(container.getRegistration());
+  if (!registration) return { kind: 'none-newer' };
+  if (!registration.installing && !registration.waiting) await answered(registration.update());
+  let missing: number | null = null;
+  for (let first: boolean = true; registration.installing; first = false) {
+    const installing: ServiceWorker = registration.installing;
+    const { end, total }: Install = await followInstall(container, installing);
+    if (end === 'installed') break;
+    if (end === 'stalled') return { kind: 'failed', why: 'stopped', worker: installing };
+    if (!navigator.onLine) return UNREACHABLE;
+    const gained: boolean = missing !== null && total !== null && total < missing;
+    if (!first && !gained) return BROKEN;
+    missing = total;
+    debugLog('PWA', 'The new service worker was discarded; asking for it again');
+    await answered(registration.update());
   }
-  if (!registration.waiting) return 'none-newer';
-  tellUpdateProgress({ kind: 'step', step: 'apply' });
-  return registration.waiting;
+  return registration.waiting ? { kind: 'installed', worker: registration.waiting } : { kind: 'none-newer' };
 }
 
-type NoNewWorker = 'none-newer' | 'failed';
-/** What reloading into the newest build came to: its worker in control, none newer, or a failed install or hand-over. */
-export type NewWorkerOutcome = 'took-control' | NoNewWorker;
+const findNewWorker = (container: ServiceWorkerContainer): Promise<NewWorker> =>
+  installedNewWorker(container).catch((error: unknown): NewWorker => {
+    debugLog('PWA', 'Could not get the new service worker', error);
+    return UNREACHABLE;
+  });
+
+/** Downloads and installs the newer build, taking nothing over: false if it could not be. */
+export async function installNewWorker(container: ServiceWorkerContainer | undefined): Promise<boolean> {
+  return !container || (await findNewWorker(container)).kind !== 'failed';
+}
 
 /**
- * Get the newer build's worker in control of this page: the one waiting, the one still
- * installing once it finishes, or the one update() finds. Resolves `true` only if it took
- * control; every wait is bounded (SW_INSTALL_MS, then SW_ACTIVATION_MS).
+ * Get the newer build's worker in control of this page: the one waiting, the one still installing
+ * once it finishes, or the one update() finds. The worker, once it has control; otherwise why not.
  */
+async function newWorkerInControl(container: ServiceWorkerContainer, takeoverMs: number, mayTakeOver: () => Promise<void>): Promise<NewWorker> {
+  const found: NewWorker = await findNewWorker(container);
+  if (found.kind !== 'installed') return found;
+  await mayTakeOver();
+  tellUpdateProgress({ kind: 'step', step: 'apply' });
+  try {
+    return (await handControlTo(container, found.worker, takeoverMs)) ? found : { kind: 'failed', why: 'stopped', worker: found.worker };
+  } catch (error: unknown) {
+    debugLog('PWA', 'The new service worker could not be handed control', error);
+    return BROKEN;
+  }
+}
+
+/** Resolves `true` only if a newer build's worker took control; it is waited for as long as it moves. */
 export async function activateNewWorker(container: ServiceWorkerContainer | undefined): Promise<boolean> {
-  return (await newWorkerInControl(container)) === 'took-control';
+  if (!container) return false;
+  return (await newWorkerInControl(container, TIMEOUT.SW_TAKEOVER_MS, async (): Promise<void> => undefined)).kind === 'installed';
 }
 
-/** activateNewWorker, saying why not: no newer worker, or one that failed to install or take control. */
-export async function newWorkerInControl(container: ServiceWorkerContainer | undefined): Promise<NewWorkerOutcome> {
-  if (!container) return 'none-newer';
-  const found: ServiceWorker | NoNewWorker = await settleWithin<ServiceWorker | NoNewWorker>(TIMEOUT.SW_INSTALL_MS, 'failed', (settle) => {
-    installedNewWorker(container).then(settle, (error: unknown): void => {
-      debugLog('PWA', 'Could not get the new service worker', error);
-      settle('failed');
-    });
-    return (): void => undefined;
+/** Until no call, upload or unsaved edit would be lost to a reload. */
+function reloadSafe(): Promise<void> {
+  if (reloadIsSafe()) return Promise.resolve();
+  return new Promise<void>((resolve: () => void): void => {
+    const stop: () => void = onReloadSafe((): void => { stop(); resolve(); });
   });
-  if (found === 'none-newer' || found === 'failed') return found;
-  // A page no worker controls (a first visit) hears no controllerchange: the new worker active is
-  // the outcome there, and the reload is what it controls.
-  const active: boolean = (await handControlTo(container, found)) || found.state === 'activating' || found.state === 'activated';
-  if (!active) return 'failed';
-  tellUpdateProgress({ kind: 'step', step: 'reload' });
-  return 'took-control';
 }
 
-let attempt: Promise<void> | null = null;
+type WhenItFails = 'reload' | 'report';
+
+/** By what a failure calls for: a crashed page's press does not wait on the banner's longer one. */
+const attempts: Map<WhenItFails, Promise<void>> = new Map<WhenItFails, Promise<void>>();
 
 /**
  * Reload into the newest build: activate its worker first, since a reload under the old one
  * serves the old build again, then reload. Asked again while an attempt is pending (a second
  * press, the auto-reload), it joins that attempt rather than starting another.
  *
- * `whenItFails`: what a failed install or hand-over calls for. `reload` (the crashed build's
- * boundary, which has nothing else to offer): reload anyway, the person is owed an outcome.
- * `report` (the update banner): say so on the banner, whose Try again goes on from there; a reload
- * under the old worker would only serve the old build again. With no newer worker, it reloads.
+ * `whenItFails`: what a failed install or hand-over calls for.
+ * `reload` (the crashed build's boundary, which has nothing else to offer): reload anyway, and
+ * within SW_INSTALL_MS however the download is going: nothing on that screen shows it.
+ * `report` (the update banner): wait for as long as the download moves, and otherwise say so on the
+ * banner, whose Try again goes on from there; a reload under the old worker would only serve the
+ * old build again. Once the line is back it goes on without a press (carry-on.ts). A call begun, or
+ * an edit left unsaved, since the press is waited for. With no newer worker, it reloads.
  */
-export function reloadIntoTheNewWorker(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: 'reload' | 'report'): Promise<void> {
-  attempt ??= (async (): Promise<void> => {
-    let outcome: NewWorkerOutcome = 'failed';
+export function reloadIntoTheNewWorker(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: WhenItFails): Promise<void> {
+  return reloadInto(container, reload, whenItFails, !reloadIsSafe());
+}
+
+/** `evenInACall`: pressed during a call (an upload, an unsaved edit), it reloads: that was the choice. */
+function reloadInto(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: WhenItFails, evenInACall: boolean): Promise<void> {
+  const pending: Promise<void> | undefined = attempts.get(whenItFails);
+  if (pending !== undefined) return pending;
+  const attempt: Promise<void> = (async (): Promise<void> => {
+    let found: NewWorker = { kind: 'none-newer' };
     try {
-      outcome = await newWorkerInControl(container);
-      if (outcome !== 'took-control') debugLog('PWA', `No new service worker took control (${outcome})`);
+      if (container) found = whenItFails === 'reload' ? await hurried(container) : await patient(container, evenInACall);
+      if (found.kind !== 'installed') debugLog('PWA', `No new service worker took control (${found.kind})`);
     } finally {
-      attempt = null;
-      if (outcome === 'failed' && whenItFails === 'report') {
-        tellUpdateProgress({ kind: 'failed' });
-      } else {
-        tellUpdateProgress({ kind: 'step', step: 'reload' });
-        reload();
-      }
+      attempts.delete(whenItFails);
     }
+    if (found.kind === 'failed' && whenItFails === 'report') {
+      tellUpdateProgress({ kind: 'failed' });
+      if (container) goOnByItself(container, found, reload);
+      return;
+    }
+    tellUpdateProgress({ kind: 'step', step: 'reload' });
+    reload();
   })();
+  attempts.set(whenItFails, attempt);
   return attempt;
+}
+
+function hurried(container: ServiceWorkerContainer): Promise<NewWorker> {
+  return settleWithin<NewWorker>(TIMEOUT.SW_INSTALL_MS, BROKEN, (settle: (value: NewWorker) => void): (() => void) => {
+    void newWorkerInControl(container, TIMEOUT.SW_ACTIVATION_MS, async (): Promise<void> => undefined).then(settle);
+    return (): void => undefined;
+  });
+}
+
+function patient(container: ServiceWorkerContainer, evenInACall: boolean): Promise<NewWorker> {
+  return newWorkerInControl(container, TIMEOUT.SW_TAKEOVER_MS, evenInACall ? async (): Promise<void> => undefined : reloadSafe);
+}
+
+/** The banner says it did not finish, and then it can: taken as if Try again had been pressed. */
+function goOnByItself(container: ServiceWorkerContainer, failure: Failure, reload: () => void): void {
+  // Pressed again meanwhile, put away, or failing for the agent's own reason: not this one's to take.
+  const stillSaid = (): boolean => {
+    const p: UpdateProgress = updateProgress.get();
+    return p.kind === 'failed' && p.why === undefined;
+  };
+  if (!stillSaid()) return;
+  const stop: () => void = whenItCanGoOn(container, failure, (): void => {
+    unwatch();
+    tellUpdateProgress({ kind: 'pressed' });
+    void reloadInto(container, reload, 'report', false);
+  });
+  const unwatch: () => void = updateProgress.subscribe((): void => {
+    if (stillSaid()) return;
+    unwatch();
+    stop();
+  });
 }
