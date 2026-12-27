@@ -114,6 +114,9 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
         if let Some(line) = choices::stays_off(asks_for_vpn, super::ended::told_by(&status)) {
             log::warn!(target: "citadel", "{line}");
         }
+        // The helper answers one at a time: `block::watch_what_is_left`, which asks now too, may be
+        // told that it is busy, and by its next look a new tunnel is there.
+        let _unsaved = super::ended::hear(&this, super::ended::told_by(&status)).await;
         let ended = match unattended.then {
             Then::Run => Err(keep_running(&this, &unattended).await),
             Then::Deregister => deregister(&this, &unattended).await,
