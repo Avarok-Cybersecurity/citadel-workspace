@@ -1,4 +1,5 @@
 //! LatticeDB over folders: kept, asked, cut off, contended and shared.
+#![allow(clippy::unwrap_used)] // a test fails where it unwraps
 #![cfg(feature = "lattice")]
 
 mod support;

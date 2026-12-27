@@ -101,6 +101,10 @@ const NAMED = [
   { path: 'citadel-internal-service/citadel-internal-service-wasm-agent/e2e' },
   { glob: 'citadel-internal-service/citadel-internal-service/tests/*.rs' },
   { glob: 'citadel-internal-service/citadel-internal-service/tests/*_support/**' },
+  // What apps are written with, each a cargo workspace of its own: apps run it, no agent links it.
+  // The types they share with the agent (citadel-app-sdk-types) stay an input.
+  { path: 'citadel-internal-service/citadel-app-sdk' },
+  { path: 'citadel-internal-service/citadel-app-data' },
   { path: 'citadel-internal-service/ci/Dockerfile.websocket-server' },
   { path: 'citadel-internal-service/ci/docker-compose.test.yml' },
 ];

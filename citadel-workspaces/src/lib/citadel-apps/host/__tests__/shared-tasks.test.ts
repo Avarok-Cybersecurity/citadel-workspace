@@ -31,7 +31,7 @@ class Topic {
   portOf(username: string): TopicPort {
     return {
       TopicOpen: ({ name }) => ({ ok: { name, members: [] } }),
-      TopicPublish: ({ name, body }) => {
+      TopicPublish: ({ name, body }): PortAnswer<null> => {
         const event: TopicEvent = { message: { from: { username, cid: 1n, app_id: 'net.avarok.fixture', install_id: 'install-1', via: 'group' }, body } };
         for (const [who, hear] of this.heard) if (who !== username) hear({ name, event });
         return { ok: null };
@@ -49,9 +49,9 @@ function localStore(kv: Map<string, Uint8Array>): StoragePort {
   const no: PortAnswer<never> = { refused: { unavailable: 'not in this test' } };
   return {
     KvGet: ({ key }) => ({ ok: { value: kv.get(key) ?? null } }),
-    KvSet: ({ key, value }) => { kv.set(key, value.slice()); return { ok: null }; },
-    KvDelete: ({ key }) => { kv.delete(key); return { ok: null }; },
-    KvList: ({ prefix, cursor }) => {
+    KvSet: ({ key, value }): PortAnswer<null> => { kv.set(key, value.slice()); return { ok: null }; },
+    KvDelete: ({ key }): PortAnswer<null> => { kv.delete(key); return { ok: null }; },
+    KvList: ({ prefix, cursor }): ReturnType<StoragePort['KvList']> => {
       const keys: string[] = [...kv.keys()].filter((k: string) => k.startsWith(prefix) && (cursor === null || k > cursor)).sort();
       return { ok: { keys: keys.slice(0, 100), next: keys.length > 100 ? keys[99] : null } };
     },
@@ -73,7 +73,7 @@ class Member {
   static async open(username: string, topic: Topic): Promise<Member> {
     const wasm: Uint8Array = new Uint8Array(readFileSync(join(FIXTURES.path, 'wasm', 'shared-tasks.wasm')));
     const granted: ReadonlySet<Capability> = new Set<Capability>(GRANTED);
-    const policy = STANDARD_HOST_POLICY;
+    const policy: typeof STANDARD_HOST_POLICY = STANDARD_HOST_POLICY;
     const v: LoadVerdict = await inspectArtifact(wasm, granted, policy.memoryMaxPages);
     if (!v.ok) throw new Error(`refused: ${v.reasons.join(', ')}`);
     const log: string[] = [];

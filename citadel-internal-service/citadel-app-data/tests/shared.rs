@@ -1,4 +1,5 @@
 //! Several members' copies of one shared folder, talking as over a topic.
+#![allow(clippy::unwrap_used)] // a test fails where it unwraps
 
 mod support;
 
@@ -128,7 +129,8 @@ async fn a_large_file_goes_in_pieces_and_lost_messages_are_made_good() {
     lost.0.lock().unwrap().clear();
     // Nobody is told of the loss; the ids are said again.
     ann.files.tick(&lost, 300_000).await.unwrap();
-    for message in std::mem::take(&mut *lost.0.lock().unwrap()) {
+    let kept = std::mem::take(&mut *lost.0.lock().unwrap());
+    for message in kept {
         bob.files.receive("ann", &message).await.unwrap();
     }
     let took = talk(&mut [&mut ann, &mut bob], 60).await;

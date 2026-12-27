@@ -1,4 +1,5 @@
 //! One suite, run on every kind of folder: the same calls behave the same.
+#![allow(clippy::unwrap_used)] // a test fails where it unwraps
 
 mod support;
 
