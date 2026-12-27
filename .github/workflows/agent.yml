@@ -213,10 +213,13 @@ jobs:
         working-directory: .
         shell: bash
         run: node scripts/check-agent-wasm-matches-its-source.mjs && node scripts/check-wasm-matches-its-source.mjs
-      - name: Build the E2E server and the agent, and lay out the page with the committed wasm
+      # pwsh: vendored OpenSSL needs the image's Strawberry perl, and Git's bash puts its own first.
+      - name: Build the E2E server and the agent
+        shell: pwsh
+        run: cargo build --release -p citadel-internal-service-wasm-agent --features citadel_sdk/vendored --example e2e_server --example e2e_agent
+      - name: Lay out the page with the committed wasm
         shell: bash
         run: |
-          cargo build --release -p citadel-internal-service-wasm-agent --features citadel_sdk/vendored --example e2e_server --example e2e_agent
           (cd typescript-client && npm run build)
           citadel-internal-service-wasm-agent/e2e/assemble.sh "$RUNNER_TEMP/root" \
             ../citadel-workspace-client-ts/agent-pkg ../citadel-workspace-client-ts/pkg
