@@ -36,14 +36,15 @@ pub(crate) use records::{InRecord, SeedRecords};
 pub(crate) mod rooted;
 pub(crate) use dialing::Dialing;
 pub(crate) use node::resume;
+#[cfg(test)]
+pub(crate) use records::Entry;
 pub(crate) use renewal::{hold_every_root, renew_and_reseal, seal_under_the_current};
 pub(crate) use root_state::{needs_root, root_state};
+pub(crate) use roots::Roots;
 pub(crate) use session_key::{phrase_key, seed_of_words, session_key};
 pub(crate) use usage::UseToken;
 /// Why a store, pull or delete is refused while the account is re-keyed: try again after.
 pub use usage::REKEYING;
-#[cfg(test)]
-pub(crate) use {records::Entry, roots::Roots};
 
 /// Why a pull of an object still sealed under a replaced phrase's root is refused for now (a
 /// re-key is started): try again after.

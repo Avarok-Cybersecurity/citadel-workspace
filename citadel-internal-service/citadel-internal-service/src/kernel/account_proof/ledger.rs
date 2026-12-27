@@ -46,6 +46,8 @@ const WRONG_ANSWERS: u32 = 8;
 #[derive(Default)]
 struct Shown {
     accounts: HashMap<u64, Earned>,
+    /// Those whose key the connection holds, whatever else it showed them by.
+    copies: HashSet<u64>,
     number: Option<(Vec<u8>, u64)>,
     wrong: u32,
     /// The identity was opened with its passphrase here.
@@ -89,6 +91,9 @@ impl AccountProofs {
         if let Some(shown) = self.open.lock().get_mut(&connection) {
             let held = shown.accounts.entry(cid).or_insert(by);
             *held = by.max(*held);
+            if by == Earned::Copy {
+                let _new = shown.copies.insert(cid);
+            }
         }
     }
 
@@ -96,6 +101,14 @@ impl AccountProofs {
         let open = self.open.lock();
         let earned = open.get(&connection).and_then(|s| s.accounts.get(&cid));
         earned.is_some_and(|earned| earned.level() >= level)
+    }
+
+    /// Whether `connection` holds the account's key: a secret says who asks, and not that what they
+    /// have under that number is of this account.
+    pub(crate) fn has_a_copy(&self, connection: Uuid, cid: u64) -> bool {
+        let open = self.open.lock();
+        open.get(&connection)
+            .is_some_and(|s| s.copies.contains(&cid))
     }
 
     /// Every account `connection` has shown, in order.
@@ -113,6 +126,7 @@ impl AccountProofs {
     pub(crate) fn forget(&self, cid: u64) {
         for shown in self.open.lock().values_mut() {
             let _gone = shown.accounts.remove(&cid);
+            let _copy = shown.copies.remove(&cid);
         }
     }
 

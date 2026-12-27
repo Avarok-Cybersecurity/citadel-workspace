@@ -36,6 +36,7 @@ fn choose(
         stored: &stored,
         unreadable: &BTreeSet::new(),
         shown: &BTreeSet::from([HELD]),
+        went_on: &BTreeSet::new(),
         wrote: &BTreeSet::new(),
         lease,
         now_ms: NOW,
@@ -68,16 +69,15 @@ fn an_account_held_here_is_taken_only_once_this_agent_stopped_running_it() {
 }
 
 #[test]
-fn an_account_with_another_key_server_or_sign_in_refuses_the_whole_handover() {
+fn an_account_with_another_key_server_or_sign_in_stays_and_the_others_are_taken() {
     let theirs = [
         sent(Account { cid: NEW }, Some(b"new")),
         sent(Account { cid: HELD }, Some(b"theirs")),
     ];
-    let refused = choose(lease(InstalledAgent, NOW), &theirs, false);
-    assert_eq!(refused, Err(HandoverRefusalDetail::AccountDiffers));
-    // While this agent runs it, its own is simply newer: no page can have it refuse for good.
-    let kept = choose(lease(InstalledAgent, NOW + 1), &theirs, false).unwrap();
-    assert_eq!(kept, (vec![theirs[0].key], vec![theirs[1].key]));
+    for ends in [NOW, NOW + 1] {
+        let kept = choose(lease(InstalledAgent, ends), &theirs, false).unwrap();
+        assert_eq!(kept, (vec![theirs[0].key], vec![theirs[1].key]));
+    }
 }
 
 #[test]
@@ -121,6 +121,7 @@ fn an_account_that_cannot_be_read_here_is_kept_and_named() {
         stored: &Stored::new(),
         unreadable: &BTreeSet::from([HELD]),
         shown: &BTreeSet::new(),
+        went_on: &BTreeSet::new(),
         wrote: &BTreeSet::new(),
         lease: lease(InstalledAgent, NOW),
         now_ms: NOW,
@@ -137,6 +138,7 @@ fn choose_unshown(records: &[AccountRecord]) -> (Vec<AccountRecordKey>, Vec<Acco
         stored: &Stored::from([(Account { cid: HELD }, b"own".to_vec())]),
         unreadable: &BTreeSet::new(),
         shown: &BTreeSet::new(),
+        went_on: &BTreeSet::new(),
         wrote: &BTreeSet::new(),
         lease: lease(InstalledAgent, NOW + 1),
         now_ms: NOW,
@@ -188,6 +190,7 @@ mod identity {
             stored: &stored,
             unreadable: &BTreeSet::new(),
             shown: &BTreeSet::from([HELD]),
+            went_on: &BTreeSet::new(),
             wrote: &BTreeSet::new(),
             lease: None,
             now_ms: NOW,

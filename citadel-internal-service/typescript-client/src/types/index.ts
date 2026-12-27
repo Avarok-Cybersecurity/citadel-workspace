@@ -391,6 +391,7 @@ export * from './TurnTestResponse.js';
 export * from './TurnTestTransport.js';
 export * from './UnpinPathFailure.js';
 export * from './UnpinPathSuccess.js';
+export * from './UnsentApart.js';
 export * from './UpdateAvailable.js';
 export * from './UpdateInstall.js';
 export * from './UpdateStatus.js';

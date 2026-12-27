@@ -49,6 +49,9 @@ pub(crate) struct Here<'a> {
     pub unreadable: &'a BTreeSet<u64>,
     /// The accounts the asker has shown it has: before, or by the records themselves.
     pub shown: &'a BTreeSet<u64>,
+    /// Those that have no signing key here and were given to the asker, whose agent drew one
+    /// (recognised.rs).
+    pub went_on: &'a BTreeSet<u64>,
     /// What it changed or ended since any copy was made (side_take.rs `wrote_since`).
     pub wrote: &'a BTreeSet<AccountRecordKey>,
     pub lease: Option<WriterLease>,
@@ -176,14 +179,8 @@ fn may_take(here: &Here, cid: u64, theirs: Option<&[u8]>, same: &Same) -> Result
     if !here.stopped_writing() {
         return Ok(false);
     }
-    // Refused whole rather than passed over: the other record may be the only one with that key.
-    match same(cid, own, theirs)? {
-        true => Ok(!wrote),
-        false => Err(Refused::about(
-            HandoverRefusalDetail::AccountDiffers,
-            format!("account {cid} here has another signing key, server or sign-in"),
-        )),
-    }
+    // One with another key, server or sign-in stays as while this agent runs it: the others go on.
+    Ok(!wrote && (here.went_on.contains(&cid) || same(cid, own, theirs)?))
 }
 
 fn takes_identity(own: Option<&[u8]>, theirs: Option<&[u8]>) -> Result<bool, Refused> {

@@ -3,7 +3,6 @@
 
 use super::super::roots_support::{agent, Agent, TTL};
 use super::*;
-use citadel_internal_service_types::HandoverRefusalDetail;
 use citadel_internal_service_types::LeaseHolder::{InPageAgent, InstalledAgent};
 
 const ALICE: u64 = 7;
@@ -59,25 +58,18 @@ async fn what_the_browser_did_while_the_agent_was_away_is_taken() {
 }
 
 #[tokio::test]
-async fn an_account_made_up_under_the_same_number_refuses_all_and_changes_nothing() {
+async fn an_account_made_up_under_the_same_number_is_not_taken_and_the_others_are() {
     let (installed, browser) = lent().await;
     let before = installed.signing_key(ALICE).await;
     browser.has(ALICE, &[9]).await;
     browser.has(BOB, &[9]).await;
     let given = browser.went_on(ALICE).await;
-    let take = LeaseIntent::TakeLease { ttl_ms: TTL };
-    let refused = installed
-        .side
-        .take_in(given, take, LAPSED + 2, &Reach::Every)
-        .await
-        .unwrap_err();
-    assert_eq!(refused.detail, Some(HandoverRefusalDetail::AccountDiffers));
+    let taken = installed.takes(given, LAPSED + 2).await;
+    assert!(!taken.written.contains(&KEY), "{:?}", taken.written);
     assert_eq!(installed.signing_key(ALICE).await, before);
-    assert!(!installed.accounts.cid_is_registered(BOB).await.unwrap());
-    let lease = installed.side.lease().await.unwrap().unwrap();
-    assert!(
-        lease.expires_at_ms < LAPSED,
-        "the browser goes on running them"
+    assert_eq!(
+        installed.signing_key(BOB).await,
+        browser.signing_key(BOB).await
     );
 }
 
@@ -209,6 +201,9 @@ async fn what_is_lent_grows_with_what_is_shown_and_nothing_goes_missing() {
 
 #[path = "several_accounts_tests.rs"]
 mod several_accounts;
+
+#[path = "no_key_here_tests.rs"]
+mod no_key_here;
 
 #[path = "own_key_tests.rs"]
 mod own_key;

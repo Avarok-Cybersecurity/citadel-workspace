@@ -107,3 +107,65 @@ fn argon(name: &str) -> DeclaredAuthenticationMode {
         ),
     }
 }
+
+/// `record` as one from before accounts had keys, which are the last thing in it.
+fn without_its_key(record: &[u8]) -> Vec<u8> {
+    let key = read::<R>(record).unwrap().p2p_signing_key();
+    let key = key.serialize_to_vector().unwrap();
+    let at = record.windows(key.len()).rposition(|part| part == key);
+    let record = record[..at.unwrap()].to_vec();
+    assert!(read::<R>(&record).unwrap().p2p_signing_key().is_none());
+    record
+}
+
+#[tokio::test]
+async fn only_one_whose_key_or_server_another_would_replace_is_another() {
+    use LeaseHolder::{InPageAgent, InstalledAgent};
+    const HERE: Option<&str> = Some("acme.example");
+    let auth = || post_quantum("alice");
+    let (one, two) = (
+        account(auth(), "127.0.0.1:1").await,
+        account(auth(), "127.0.0.1:1").await,
+    );
+    let (own, theirs) = (record(&one, HERE), record(&two, HERE));
+    let none = without_its_key(&own);
+    let elsewhere = record(&one, Some("other.example"));
+    let (unnamed, unnamed_too) = (record(&one, None), record(&two, None));
+    let unnamed_keyless = without_its_key(&unnamed);
+    let (server, key) = (Some(Differs::Server), Some(Differs::Key));
+    for (what, own, theirs, here, in_page) in [
+        ("the same", &own, &own, None, None),
+        ("another key", &own, &theirs, key, key),
+        ("another server", &own, &elsewhere, server, server),
+        (
+            "its server is not named",
+            &unnamed,
+            &unnamed_too,
+            server,
+            server,
+        ),
+        ("the same key, and no name", &unnamed, &unnamed, None, None),
+        ("no key here", &none, &own, None, None),
+        (
+            "no key and no name here",
+            &unnamed_keyless,
+            &unnamed,
+            server,
+            None,
+        ),
+        ("no key there", &own, &none, None, key),
+        (
+            "no key and no name there",
+            &unnamed,
+            &unnamed_keyless,
+            None,
+            server,
+        ),
+        ("no key at all", &none, &none, None, None),
+    ] {
+        for (me, wanted) in [(InstalledAgent, here), (InPageAgent, in_page)] {
+            let how = differs::<R>(own, theirs, me).unwrap();
+            assert_eq!(how, wanted, "{what}, {me:?}");
+        }
+    }
+}

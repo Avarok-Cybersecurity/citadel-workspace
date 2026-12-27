@@ -65,7 +65,7 @@ pub async fn writes(from: &mut PeerHandle, peer: u64, text: &str) -> Result<(), 
 }
 
 /// The peer's device said it has the message: nothing of it is under way any more.
-async fn acknowledged(by: &mut PeerHandle) {
+pub async fn acknowledged(by: &mut PeerHandle) {
     recv_until(&mut by.1, "the delivery receipt", |r| {
         matches!(r, InternalServiceResponse::ConversationEvent(e)
             if e.message.as_ref().is_some_and(|m| m.status == MessageStatus::Delivered))

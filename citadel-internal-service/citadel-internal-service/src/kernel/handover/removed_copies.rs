@@ -21,7 +21,7 @@ pub(crate) fn of(key: AccountRecordKey) -> Option<u64> {
     }
 }
 
-fn held_in(records: &AccountRecords, key: AccountRecordKey) -> Option<&[u8]> {
+pub(super) fn held_in(records: &AccountRecords, key: AccountRecordKey) -> Option<&[u8]> {
     let record = records.records.iter().find(|record| record.key == key)?;
     record.bytes.as_deref()
 }

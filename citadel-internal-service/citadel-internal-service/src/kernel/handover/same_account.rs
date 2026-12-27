@@ -2,8 +2,9 @@
 //! server, and the same sign-in.
 
 use super::ports::store_error;
-use super::same_server::same_server;
+use super::same_server::{is_placed, same_server};
 use super::Refusal;
+use citadel_internal_service_types::LeaseHolder;
 use citadel_sdk::prelude::Ratchet;
 use citadel_user::auth::{DeclaredAuthenticationMode, PqAuthSide};
 use citadel_user::client_account::ClientNetworkAccount;
@@ -34,6 +35,51 @@ pub(super) fn same_account<R: Ratchet>(own: &[u8], theirs: &[u8]) -> Result<bool
         && at_the_same_server(&own, &theirs)
         && same_sign_in(&own.auth_store(), &theirs.auth_store())?;
     Ok(same)
+}
+
+/// How two records under one number are not of one account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Differs {
+    /// Another server's, or nothing says whose; or filed under another number.
+    Server,
+    /// The same server's, with a signing key of its own.
+    Key,
+}
+
+/// `me`: the agent that has `own`. It is another account only where taking `theirs` would replace a
+/// key: one that has none yet, from before accounts had keys, has nothing to lose by it.
+pub(super) fn differs<R: Ratchet>(
+    own: &[u8],
+    theirs: &[u8],
+    me: LeaseHolder,
+) -> Result<Option<Differs>, Refusal> {
+    let (own, theirs) = (read::<R>(own)?, read::<R>(theirs)?);
+    if own.get_cid() != theirs.get_cid() || !at_the_same_server(&own, &theirs) {
+        return Ok(Some(Differs::Server));
+    }
+    let placed = is_placed(&own.read().byte_map);
+    let has_one = |account: &Account<R>| account.p2p_signing_key().is_some();
+    Ok(match (has_one(&own), has_one(&theirs)) {
+        _ if same_key(&own, &theirs) => None,
+        // Of two agents only the installed one is asked to take what a page says is the account.
+        (false, true) => (me == LeaseHolder::InstalledAgent && !placed).then_some(Differs::Server),
+        (false, false) => None,
+        (true, false) if me == LeaseHolder::InstalledAgent => None,
+        (true, _) if placed => Some(Differs::Key),
+        (true, _) => Some(Differs::Server),
+    })
+}
+
+/// Whether `theirs` may be `own` as another agent went on with it: `own` is from before accounts had
+/// keys and none was drawn for it here, and one was there. All but the key is the same.
+pub(super) fn drew_its_key_there<R: Ratchet>(own: &[u8], theirs: &[u8]) -> Result<bool, Refusal> {
+    let (own, theirs) = (read::<R>(own)?, read::<R>(theirs)?);
+    Ok(own.get_cid() == theirs.get_cid()
+        && own.p2p_signing_key().is_none()
+        && theirs.p2p_signing_key().is_some()
+        && is_placed(&own.read().byte_map)
+        && at_the_same_server(&own, &theirs)
+        && same_sign_in(&own.auth_store(), &theirs.auth_store())?)
 }
 
 /// Whether the two sign in at the same server (same_server.rs).

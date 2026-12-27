@@ -87,6 +87,11 @@ pub(crate) trait RecordPort: Send + Sync {
     fn same_account(&self, _own: &[u8], _theirs: &[u8]) -> Result<bool, Refusal> {
         Err(store_error("no accounts are compared here"))
     }
+    /// Whether account `cid`, which has no signing key here, was given to who sends `records`
+    /// (roots_kept.rs).
+    async fn gave_it(&self, _cid: u64, _records: &[AccountRecord]) -> Result<bool, Refusal> {
+        Ok(false)
+    }
     /// Whether both hold the account's signing key (same_account.rs).
     fn same_key(&self, _own: &[u8], _theirs: &[u8]) -> bool {
         false
@@ -108,9 +113,9 @@ pub(crate) trait RecordPort: Send + Sync {
     async fn page_value_digests(&self) -> Result<Option<Digests>, Refusal> {
         Ok(None)
     }
-    /// A mirror has been taken in.
-    async fn taken_in(&self, _copy: &Copy) -> Result<(), Refusal> {
-        Ok(())
+    /// A mirror has been taken in. Whether this browser has no vault after it.
+    async fn taken_in(&self, _copy: &Copy) -> Result<bool, Refusal> {
+        Ok(false)
     }
     /// `bytes`, the other agent's copy of `key`, is older than this one's and is not written.
     async fn superseded(&self, _key: AccountRecordKey, _bytes: Vec<u8>) -> Result<(), Refusal> {

@@ -24,6 +24,11 @@ pub(super) fn same_server(own: Record, theirs: Record) -> bool {
         && same_pin(own, theirs)
 }
 
+/// Whether the record names its server by more than an address, which another may answer at.
+pub(super) fn is_placed(record: &ByteMap) -> bool {
+    server_host::in_record(record).is_some() || server_recorded_in(record).url.is_some()
+}
+
 /// The URL it registered at; or, for one that registered at an address, the name its server's
 /// certificate must carry, which an agent from before that name was kept takes from the host.
 fn same_dialled(host: Option<&[u8]>, own: RecordedServer, theirs: RecordedServer) -> bool {

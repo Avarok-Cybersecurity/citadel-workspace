@@ -18,7 +18,7 @@ import { Toaster, toast } from 'sonner';
 import { MIRROR_NOTICE_GRACE_MS, MirrorStatusNotice, UPDATE_LANDING_FOR_MS } from '../MirrorStatusNotice';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 40_000n };
-const LANDED: MirrorResult = { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [] };
+const LANDED: MirrorResult = { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], unsentApart: [] };
 const UPDATE: string = "A live update is about to land; your work won't be interrupted. Speed ahead!";
 const PLAIN: string = 'Changes made through the Citadel Agent are not being copied to this browser right now. Citadel keeps trying.';
 

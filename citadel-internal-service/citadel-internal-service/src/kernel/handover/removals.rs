@@ -3,16 +3,19 @@
 //! which key, it removed for one, so that an older copy in another browser does not bring it back.
 
 use super::known_accounts::key_digest;
+use super::other_accounts::{Given, Mark};
 use super::removal_note::lasts;
+use super::unsent_apart::unsent_in;
 use crate::kernel::p2p_kex::pins::{record_store_for, PeerKeyStore};
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, RemovalNote, SettledRemoval,
+    InternalServiceRequest, InternalServiceResponse, LeaseHolder, RemovalNote, SettledRemoval,
+    UnsentApart,
 };
 use citadel_sdk::logging::warn;
-use citadel_sdk::prelude::{BackendType, Ratchet};
+use citadel_sdk::prelude::{BackendType, PersistenceHandler, Ratchet};
 use parking_lot::Mutex as Now;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -24,13 +27,19 @@ const AT_MOST: usize = 64;
 const ANSWERS: usize = 4 * AT_MOST;
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-struct Book {
+pub(super) struct Book {
     /// In the order they were made.
     notes: Vec<RemovalNote>,
     /// By the account and the digest of its key, when it was removed.
     removed: BTreeMap<(u64, [u8; 32]), u64>,
+    /// Of accounts that are others than the ones here (other_accounts.rs).
+    pub(super) marks: Vec<(u64, Mark)>,
+    /// The accounts a browser was given by the installed agent.
+    pub(super) given: BTreeSet<Given>,
 }
 
+/// One for each store: a standby and a running agent hold the store's lock in turn, each with its
+/// own, so neither has read what the other changes later.
 #[derive(Default)]
 pub(crate) struct RemovedAccounts {
     store: OnceLock<Arc<dyn PeerKeyStore>>,
@@ -68,7 +77,7 @@ impl RemovedAccounts {
         Ok(book)
     }
 
-    async fn change(&self, change: impl FnOnce(&mut Book)) -> Result<(), String> {
+    pub(super) async fn change(&self, change: impl FnOnce(&mut Book)) -> Result<(), String> {
         let mut held = self.book.lock().await;
         let before = self.read(&mut held).await?;
         let mut after = before.clone();
@@ -109,10 +118,15 @@ impl RemovedAccounts {
     }
 
     /// The browser's agent takes in a copy, which says what the installed one needs no more. An
-    /// account it still has a note of is not taken from it.
-    pub(crate) async fn hears<R: Ratchet>(&self, request: &mut InternalServiceRequest) {
+    /// account it still has a note of is not taken from it. The answer: what it has to send of the
+    /// accounts it keeps a version of its own of.
+    pub(crate) async fn hears<R: Ratchet>(
+        &self,
+        accounts: &PersistenceHandler<R, R>,
+        request: &mut InternalServiceRequest,
+    ) -> Vec<UnsentApart> {
         let InternalServiceRequest::ImportAccountRecords { records, .. } = request else {
-            return;
+            return Vec::new();
         };
         if let Err(why) = self
             .settled(records.settled.as_deref().unwrap_or(&[]))
@@ -121,6 +135,9 @@ impl RemovedAccounts {
             warn!(target: "citadel", "[HANDOVER] the notes of deleted accounts are kept: {why}");
         }
         self.leave_out::<R>(records).await;
+        let me = LeaseHolder::InPageAgent;
+        let others = self.keep_apart(accounts, records, me).await;
+        unsent_in(accounts, &others).await
     }
 
     /// The browser's agent gives its accounts, and its notes with them.
@@ -160,6 +177,11 @@ impl RemovedAccounts {
         let mut noted = book.notes.iter();
         Ok(book.removed.keys().any(|(one, key)| is(*one, key))
             || noted.any(|note| is(note.cid, &key_digest(&note.public_key))))
+    }
+
+    pub(super) async fn kept(&self) -> Result<Book, String> {
+        let mut held = self.book.lock().await;
+        self.read(&mut held).await
     }
 
     /// Whether an account of that number was removed for a note, under any key.

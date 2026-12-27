@@ -272,6 +272,26 @@ else.
 - Proof: `a_removal_made_while_the_agent_was_off.rs`, `a_deletion_in_the_browser_is_noted.rs`,
   `typescript-client handover-notes.test.ts`.
 
+**Another account under the same number.** An account's number is made of its user name, so two
+workspaces' accounts of one name have one number, and an account that began in the browser has a
+signing key of its own. A device can come to have two such versions, one with each agent.
+
+- Neither agent takes the other's (kernel/handover/other_accounts.rs). Its records are taken out
+  before the rest is weighed, so every other account goes over as if it had not been there. The
+  two are of one account where they hold the same key and lead to the same server. Where neither
+  names its server, another key makes it another account.
+- One change of key a browser does follow: from a key it had from the installed agent.
+- An installed agent whose record has no key yet, from before accounts had them, takes the one the
+  browser drew, from a page that shows a secret of the account (recognised.rs
+  `gave_one_without_a_key`). A key that does not read, or is remembered, is not "no key".
+- A record with the same key and another server or sign-in setting stays as it is too.
+- What the browser's version still has to send goes out only from the browser. The answer to each
+  copy says how many messages that is (`AccountRecordsImported.unsent_apart`), and the page says so
+  until it is loaded again (`UnsentApartNotice.tsx`).
+- When the installed agent's version is removed, the browser's stays.
+- Proof: `an_account_that_differs_is_left_out_alone.rs`, `other_accounts_tests.rs`,
+  `no_key_here_tests.rs`, `same_account_tests.rs`.
+
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
 `moveKeptFiles` in `transport/kept-files.ts`).

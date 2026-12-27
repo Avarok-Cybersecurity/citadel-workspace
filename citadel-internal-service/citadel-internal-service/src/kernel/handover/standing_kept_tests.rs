@@ -52,12 +52,8 @@ async fn an_earlier_accounts_standing_does_not_come_back_while_the_agent_runs_th
 async fn nor_once_its_lease_ran_out() {
     let (installed, browser, standings) = begun_again().await;
     let given = browser.went_on(ALICE).await;
-    let taken = installed
-        .side
-        .take_in(given, TAKE, LAPSED + 2, &Reach::Every)
-        .await;
-    let refused = taken.unwrap_err();
-    assert_eq!(refused.detail, Some(HandoverRefusalDetail::AccountDiffers));
+    let taken = installed.takes(given, LAPSED + 2).await;
+    assert!(!taken.written.contains(&KEY), "{:?}", taken.written);
     assert_eq!(standings.get(ALICE), None);
 }
 
@@ -72,5 +68,3 @@ async fn nor_for_an_account_that_was_removed() {
     assert!(!taken.written.contains(&KEY), "{:?}", taken.written);
     assert_eq!(standings.get(ALICE), None);
 }
-
-const TAKE: LeaseIntent = LeaseIntent::TakeLease { ttl_ms: TTL };

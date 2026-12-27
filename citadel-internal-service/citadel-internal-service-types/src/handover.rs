@@ -4,7 +4,7 @@
 //! Records are typed: a request names a kind of record and, for an account's own, its CID. It
 //! never names a path. None of these belongs to a session: `cid` is always 0.
 
-use crate::{secret_debug_fmt, RemovalNote, SettledRemoval};
+use crate::{secret_debug_fmt, RemovalNote, SettledRemoval, UnsentApart};
 use custom_debug::Debug as SecretDebug;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -167,9 +167,6 @@ pub enum HandoverRefusalDetail {
     Resealing,
     /// The browser's accounts belong to another identity than this agent's.
     AnotherIdentity,
-    /// An account this agent holds has another signing key, server or sign-in there, or this
-    /// agent never stopped being its writer.
-    AccountDiffers,
     /// This agent does not check which user a connection comes from, on this system or as it
     /// was started, so it lends its records to none.
     NotOnThisSystem,
@@ -217,6 +214,10 @@ pub struct AccountRecordsImported {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(type = "Array<bigint> | null", optional = nullable))]
     pub kept_own: Option<Vec<u64>>,
+    /// What only this browser can send. Absent from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub unsent_apart: Option<Vec<UnsentApart>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

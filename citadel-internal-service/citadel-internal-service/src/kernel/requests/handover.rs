@@ -94,9 +94,10 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     uuid: Uuid,
 ) -> Option<InternalServiceResponse> {
     let asked = Asked::of(&request);
-    if from_a_page {
-        handover_removed::before(this, uuid, &mut request, &reach(this, uuid)).await;
-    }
+    let others = match from_a_page {
+        true => handover_removed::before(this, uuid, &mut request, &reach(this, uuid)).await,
+        false => Default::default(),
+    };
     let reach = reach(this, uuid);
     let showing = this.account_proofs.showing();
     let _begins = match this.begins_from(&request) {
@@ -104,7 +105,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         Err((id, why)) => return Some(failure(id, "import", (HandoverRefusal::Store, why).into())),
     };
     let mut response = answer_unlisted(this, request, from_a_page, &reach).await?;
-    handover_removed::after(this, uuid, &mut response).await;
+    handover_removed::after(this, uuid, &mut response, &others).await;
     // Taken only from someone who has the account (kernel/handover/side_take.rs `shown`).
     if let InternalServiceResponse::AccountRecordsImported(imported) = &response {
         for key in &imported.written {

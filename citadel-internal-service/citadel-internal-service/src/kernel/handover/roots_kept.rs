@@ -7,7 +7,7 @@ use super::roots_port::RootsPort;
 use super::vault_drop::all_held_there;
 use crate::kernel::recovery_domain;
 use crate::kernel::revfs_seed::rooted::{keys_of, openable, openable_with, put_together};
-use crate::kernel::revfs_seed::{FileKeys, SeedRecords};
+use crate::kernel::revfs_seed::{FileKeys, Roots, SeedRecords};
 use citadel_internal_service_types::{AccountRecord, AccountRecordKey, LeaseHolder};
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::Ratchet;
@@ -55,6 +55,33 @@ impl RootsPort {
         Ok(Some(
             kept.iter().all(|key| theirs.iter().any(|one| one.is(key))),
         ))
+    }
+
+    /// Whether what came with `records` has a secret of `cid` that is here: `incoming` opens a
+    /// recovery root of it, or a file key made from one is among the keys sent.
+    pub(super) async fn shares_a_root<R: Ratchet>(
+        &self,
+        cid: u64,
+        incoming: &RootsInRecord<R>,
+        records: &[AccountRecord],
+    ) -> Result<bool, String> {
+        let vault = self.vault()?;
+        let own: &dyn SeedRecords = self.accounts.as_ref();
+        let Some(own) = openable(vault, own, cid).await? else {
+            return Ok(false);
+        };
+        if let Some(keys) = sent(records, AccountRecordKey::FileKeys) {
+            let theirs = FileKeys::decode(keys)?;
+            let domain = self.accounts.domain(cid).await?;
+            let mut mine = keys_of(&own, &domain, cid)?.into_iter();
+            if mine.any(|key| theirs.of(cid).iter().any(|one| one.is(&key))) {
+                return Ok(true);
+            }
+        }
+        let ring = sent(records, AccountRecordKey::RevfsVault);
+        let theirs = openable_with(vault, ring, &incoming.entries, cid).await?;
+        let shares = |roots: &Roots| roots.all().any(|root| own.holds(root));
+        Ok(theirs.iter().any(shares))
     }
 
     async fn unreadable_here(&self, cid: u64) -> Option<String> {

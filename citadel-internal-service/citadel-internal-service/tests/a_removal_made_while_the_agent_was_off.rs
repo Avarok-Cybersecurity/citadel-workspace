@@ -103,11 +103,12 @@ async fn another_of_its_name_takes_its_place<const CHECKED: bool>() -> Done {
     let new_key = key_of(held.cid, &again)?.public_key();
     let given = newer(&again);
     let mut page = Window::open(held.agent).await?;
-    let refused = asks(&mut page, gives(given.clone(), None)).await?;
-    assert!(
-        matches!(refused, InternalServiceResponse::HandoverFailure(_)),
-        "{refused:?}"
-    );
+    let left = asks(&mut page, gives(given.clone(), None)).await?;
+    let InternalServiceResponse::AccountRecordsImported(left) = left else {
+        return Err(format!("the others are not taken: {left:?}").into());
+    };
+    let its = AccountRecordKey::Account { cid: held.cid };
+    assert!(!left.written.contains(&its), "without the note: {left:?}");
 
     let note = held.note();
     let settled = handed_over(&mut page, given, vec![note.clone()]).await?;

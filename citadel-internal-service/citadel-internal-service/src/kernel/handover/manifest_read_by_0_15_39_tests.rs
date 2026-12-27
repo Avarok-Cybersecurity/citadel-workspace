@@ -50,3 +50,25 @@ async fn what_either_agent_stores_reads_and_is_written_again_byte_for_byte() {
         assert_eq!(serde_json::to_vec(&list).unwrap(), stored);
     }
 }
+
+/// That version gives nothing back from a browser that is not the writer where a stamp names
+/// something that is gone, unless it is a session.
+#[tokio::test]
+async fn a_browser_that_let_its_vault_go_has_no_stamp_of_it() {
+    let (installed, browser) = (agent(InstalledAgent).await, agent(InPageAgent).await);
+    browser.has(7, &[1]).await;
+    let _lease = browser.side.claim(1, 1).await.unwrap();
+    let given = browser.side.give(None, 2, &Reach::Every).await.unwrap();
+    let vault = AccountRecordKey::RevfsVault;
+    assert!(browser.side.manifest().await.unwrap().has(vault));
+    installed.takes(given.records, 3).await;
+    let (lent, _) = installed.lend(4).await.unwrap();
+    browser.follows(lent, 5).await.unwrap();
+    assert!(!browser.has_a_vault().await);
+    let manifest = browser.side.manifest().await.unwrap();
+    assert!(!manifest.has(vault));
+    // It knows the file keys by no name, so it does not miss them.
+    let mut gone = manifest.changed(&browser.side.stored().await.unwrap());
+    gone.remove(&AccountRecordKey::FileKeys);
+    assert_eq!(gone.into_iter().collect::<Vec<_>>(), []);
+}

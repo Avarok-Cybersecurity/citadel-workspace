@@ -10,7 +10,8 @@ use crate::kernel::resume::wall_clock_ms;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, LeaseHolder, RemovalNote, SettledRemoval,
+    AccountRecordKey, InternalServiceRequest, InternalServiceResponse, LeaseHolder, RemovalNote,
+    SettledRemoval,
 };
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::Ratchet;
@@ -22,18 +23,22 @@ use uuid::Uuid;
 /// More are not looked at, in one hand-over.
 const AT_MOST: usize = 64;
 
-/// Before a page's `request` is answered.
+/// Before a page's `request` is answered. The numbers it says are those of other
+/// accounts than the ones here, which are left out of it (kernel/handover/other_accounts.rs).
 pub(super) async fn before<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     connection: Uuid,
     request: &mut InternalServiceRequest,
     reach: &Reach,
-) {
+) -> BTreeSet<u64> {
+    let accounts = this.remote().account_manager().get_persistence_handler();
     if giver(this) == LeaseHolder::InPageAgent {
-        return this.removals.hears::<R>(request).await;
+        // Only a browser's agent that follows says it to the page (kernel/handover/standby.rs).
+        let _unsent = this.removals.hears(accounts, request).await;
+        return BTreeSet::new();
     }
     let InternalServiceRequest::ImportAccountRecords { records, .. } = request else {
-        return;
+        return BTreeSet::new();
     };
     let notes = records.removed.take().unwrap_or_default();
     let (now, mut seen, mut gone) = (wall_clock_ms(), BTreeSet::new(), BTreeSet::new());
@@ -57,13 +62,37 @@ pub(super) async fn before<T: IOInterface + Sync, R: Ratchet>(
     (records.records).retain(|record| record.bytes.is_some() || !theirs(record.key));
     // A browser may still have an older copy of one removed here before.
     this.removals.leave_out::<R>(records).await;
+    for record in &records.records {
+        let AccountRecordKey::Account { cid } = record.key else {
+            continue;
+        };
+        if record.bytes.is_some() && gone.contains(&cid) {
+            make_way(this, cid).await;
+        }
+    }
+    let me = LeaseHolder::InstalledAgent;
+    this.removals.keep_apart(accounts, records, me).await
+}
+
+async fn make_way<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) {
+    let made = match this.handover_side() {
+        Ok(side) => side.makes_way(cid).await,
+        Err(why) => Err(why),
+    };
+    if let Err((_, why)) = made {
+        warn!(target: "citadel", "[HANDOVER] the account that has the number of the removed {cid} is not taken yet: {why}");
+    }
 }
 
 /// After it was answered.
-pub(super) async fn after<T: IOInterface, R: Ratchet>(
+pub(super) async fn after<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     connection: Uuid,
     answer: &mut InternalServiceResponse,
+    others: &BTreeSet<u64>,
 ) {
     if giver(this) == LeaseHolder::InPageAgent {
         return this.removals.tells(answer, wall_clock_ms()).await;
@@ -71,17 +100,29 @@ pub(super) async fn after<T: IOInterface, R: Ratchet>(
     if let InternalServiceResponse::AccountRecordsExported(given) = answer {
         given.records.settled = Some(this.removals.told(connection));
     }
+    let taken = matches!(answer, InternalServiceResponse::AccountRecordsImported(_));
+    if taken && !others.is_empty() {
+        let stamped = match this.handover_side() {
+            Ok(side) => side.stamp_anew(others).await,
+            Err(why) => Err(why),
+        };
+        if let Err((_, why)) = stamped {
+            warn!(target: "citadel", "[HANDOVER] {others:?} are not stamped as the newest: {why}");
+        }
+    }
 }
 
-/// Whether `connection` brings something said or received in an account of that number that was
-/// removed: another account may have the number since.
+/// Whether `connection` brings something said in an account of that number that was removed, or in
+/// another account than the one that has the number here.
 pub(super) async fn is_of_a_removed_one<T, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     connection: Uuid,
     cid: u64,
 ) -> Result<bool, String> {
     let has = this.account_proofs.accounts(connection).contains(&cid);
-    Ok(!has && this.removals.knows(cid).await?)
+    let holds_its_key = this.account_proofs.has_a_copy(connection, cid);
+    Ok(!has && this.removals.knows(cid).await?
+        || !holds_its_key && this.removals.has_another(cid).await?)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

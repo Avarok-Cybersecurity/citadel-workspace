@@ -153,9 +153,12 @@ impl Standby {
             return Some(InternalServiceResponse::KeptMessages(answer));
         }
         let now = crate::kernel::resume::wall_clock_ms();
-        self.removals.hears::<StackedRatchet>(&mut request).await;
+        let unsent = self.removals.hears(&self.signers, &mut request).await;
         let mut answer = super::respond(Ok(self.side()), request, now, &Reach::Every).await?;
         self.removals.tells(&mut answer, now).await;
+        if let InternalServiceResponse::AccountRecordsImported(taken) = &mut answer {
+            taken.unsent_apart = Some(unsent);
+        }
         Some(answer)
     }
 

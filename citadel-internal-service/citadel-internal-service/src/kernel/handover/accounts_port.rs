@@ -117,6 +117,10 @@ impl<R: Ratchet> RecordPort for AccountsPort<R> {
         super::same_account::same_account::<R>(own, theirs)
     }
 
+    async fn gave_it(&self, cid: u64, records: &[AccountRecord]) -> Result<bool, Refusal> {
+        self.gave_one_without_a_key(cid, records).await
+    }
+
     fn same_key(&self, own: &[u8], theirs: &[u8]) -> bool {
         super::same_account::with_the_same_key::<R>(own, theirs).unwrap_or(false)
     }

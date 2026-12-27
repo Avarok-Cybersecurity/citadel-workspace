@@ -25,6 +25,7 @@ fn always_added(key: AccountRecordKey) -> bool {
 pub(super) struct Known {
     unread: BTreeSet<u64>,
     pub(super) shown: BTreeSet<u64>,
+    went_on: BTreeSet<u64>,
     pub(super) wrote: BTreeSet<AccountRecordKey>,
 }
 
@@ -41,10 +42,28 @@ impl HandoverSide {
             LeaseHolder::InPageAgent => BTreeSet::new(),
         };
         let wrote = self.wrote_since(manifest, stored);
-        let shown = self.shown(reach, records, stored, &unread, &wrote);
+        let mut shown = self.shown(reach, records, stored, &unread, &wrote);
+        let mut went_on = BTreeSet::new();
+        for record in records {
+            let AccountRecordKey::Account { cid } = record.key else {
+                continue;
+            };
+            let Some(port) = self.port(record.key) else {
+                continue;
+            };
+            match port.gave_it(cid, records).await {
+                Ok(true) => drop(went_on.insert(cid)),
+                Ok(false) => {}
+                Err((_, why)) => {
+                    warn!(target: "citadel", "[HANDOVER] account {cid}: whether the browser was given it is not known: {why}")
+                }
+            }
+        }
+        shown.extend(&went_on);
         Ok(Known {
             unread,
             shown,
+            went_on,
             wrote,
         })
     }
@@ -165,6 +184,7 @@ impl HandoverSide {
             stored,
             unreadable: &known.unread,
             shown: &known.shown,
+            went_on: &known.went_on,
             wrote: &known.wrote,
             lease: manifest.lease,
             now_ms,

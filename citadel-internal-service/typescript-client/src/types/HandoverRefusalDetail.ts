@@ -4,4 +4,4 @@
  * What a refusal is about, where its reason alone does not say. Beside the reason, never a new
  * one: a page from before a reason could not read the answer that carries it.
  */
-export type HandoverRefusalDetail = "PageOutdated" | "LendsOnly" | "Resealing" | "AnotherIdentity" | "AccountDiffers" | "NotOnThisSystem";
+export type HandoverRefusalDetail = "PageOutdated" | "LendsOnly" | "Resealing" | "AnotherIdentity" | "NotOnThisSystem";

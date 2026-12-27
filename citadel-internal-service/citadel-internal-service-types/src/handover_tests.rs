@@ -71,3 +71,40 @@ fn records_with_notes_read_where_notes_are_not_known_and_the_other_way() {
     let same: super::AccountRecords = serde_json::from_str(&sent).unwrap();
     assert_eq!(same, given);
 }
+
+/// As an agent and a page that know nothing of messages left beside read and write it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WithoutUnsentApart {
+    cid: u64,
+    lease: super::WriterLease,
+    written: Vec<super::AccountRecordKey>,
+    request_id: Option<uuid::Uuid>,
+}
+
+#[test]
+fn an_answer_with_messages_left_beside_reads_where_they_are_not_known_and_the_other_way() {
+    let given = super::AccountRecordsImported {
+        cid: 0,
+        lease: super::WriterLease {
+            holder: super::LeaseHolder::InstalledAgent,
+            generation: 1,
+            expires_at_ms: 2,
+        },
+        written: Vec::new(),
+        request_id: None,
+        holds: None,
+        kept_own: None,
+        unsent_apart: Some(vec![super::UnsentApart {
+            cid: 7,
+            server: "acme.example".to_string(),
+            messages: 2,
+        }]),
+    };
+    let sent = serde_json::to_string(&given).unwrap();
+    let same: super::AccountRecordsImported = serde_json::from_str(&sent).unwrap();
+    assert_eq!(same, given);
+    let read: WithoutUnsentApart = serde_json::from_str(&sent).unwrap();
+    let back: super::AccountRecordsImported =
+        serde_json::from_str(&serde_json::to_string(&read).unwrap()).unwrap();
+    assert_eq!(back.unsent_apart, None);
+}

@@ -48,6 +48,11 @@ impl<R: Ratchet> RootsInRecord<R> {
         }
     }
 
+    /// The address its server was reached at when it registered.
+    pub(super) fn address(&self) -> String {
+        self.account.get_connect_info().addr.to_string()
+    }
+
     /// The account's own values: what `LocalDB*` reads and writes.
     pub(super) fn values(&self) -> HashMap<String, Vec<u8>> {
         self.entries.edit(|map| {

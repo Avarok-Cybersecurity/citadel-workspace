@@ -15,6 +15,7 @@ import type { HandoverRefusalDetail } from '../types/HandoverRefusalDetail.js';
 import type { InternalServiceRequest } from '../types/InternalServiceRequest.js';
 import type { InternalServiceResponse } from '../types/InternalServiceResponse.js';
 import type { LeaseIntent } from '../types/LeaseIntent.js';
+import type { UnsentApart } from '../types/UnsentApart.js';
 import type { WriterLease } from '../types/WriterLease.js';
 
 /** An agent the page can ask the three handover requests of. */
@@ -187,6 +188,8 @@ export interface Mirrored {
     readonly holds: readonly bigint[] | null;
     /** Accounts the browser kept its own copy of: it has a recovery root the installed agent lacks. */
     readonly keptOwn: readonly bigint[];
+    /** Messages that go out only from this browser: the installed agent has another account of that number. */
+    readonly unsentApart: readonly UnsentApart[];
 }
 
 /**
@@ -205,6 +208,6 @@ export async function mirrorInstalledAgent(
         await importAccountRecords(installed, { lease: null, records: [] }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');
         copy = await lent(installed, leaseTtlMs);
     }
-    const { lease, holds, kept_own } = await importAccountRecords(standby, copy.records, 'FollowLease', 'lends-file-keys');
-    return { lease, leftOut: copy.left_out ?? [], notProved: copy.not_proved ?? [], holds: holds ?? null, keptOwn: kept_own ?? [] };
+    const { lease, holds, kept_own, unsent_apart } = await importAccountRecords(standby, copy.records, 'FollowLease', 'lends-file-keys');
+    return { lease, leftOut: copy.left_out ?? [], notProved: copy.not_proved ?? [], holds: holds ?? null, keptOwn: kept_own ?? [], unsentApart: unsent_apart ?? [] };
 }

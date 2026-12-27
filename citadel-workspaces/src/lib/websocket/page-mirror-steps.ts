@@ -23,6 +23,7 @@ import { LEADER_WIRE_EVENT } from './leader-inbound-handler';
 import { eventEmitter } from '../event-emitter';
 import { connectionManager } from '../connection';
 import { leftOutSayer } from '../mobile-onboarding/accounts-left-out';
+import { unsentApart, unsentHere } from '../mobile-onboarding/unsent-apart';
 
 /** The installed agent signs each moved session in with its resume credential: a server round trip each. */
 const HANDOVER_SIGN_IN_MS: number = 20_000;
@@ -52,9 +53,13 @@ export function watchSignIns(signedIn: () => void): () => void {
   });
 }
 
-/** Once a page for each account; the account's name is on this browser's list, since it had a copy. */
+/** On this browser's list, since it had a copy. */
+const accountName = (cid: bigint): string | null =>
+  connectionManager.getStoredSessionsArray().find((s: StoredSession): boolean => s.cid === cid)?.username ?? null;
+
+/** Once a page for each account. */
 const saysLeftOut: (mirrored: Mirrored) => void = leftOutSayer(
-  (cid: bigint): string | null => connectionManager.getStoredSessionsArray().find((s: StoredSession): boolean => s.cid === cid)?.username ?? null,
+  accountName,
   (text: string): void => { toast.warning(text, { duration: LEFT_OUT_SHOWN_MS }); },
 );
 
@@ -71,6 +76,7 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
     if ('lease' in result) {
       accountsNoLongerGiven();
       traceConnectionChange('mirror', mirroredToken(result));
+      unsentApart.set(unsentHere(result.unsentApart, accountName));
       return saysLeftOut(result);
     }
     // At error, so it is in every report: a mirror that keeps failing is what lets this browser's copy go stale.
@@ -100,7 +106,11 @@ export const PAGE_MIRROR_STEPS: MirrorSteps & SignInSteps = {
     if (outcome.kind === 'failed') console.error('[handover] the browser’s own copies could not be given:', outcome.error);
     traceConnection('mirror', outcome.kind === 'given' ? `own-copies-given:${outcome.written}` : `own-copies-failed:${mirrorFailureToken(outcome.error)}`);
   },
-  mirroringStopped: (): void => mirrorStatus.stopped(),
+  mirroringStopped: (): void => {
+    mirrorStatus.stopped();
+    // The browser's own agent may send them: what the last copy said is not known to be so.
+    unsentApart.set([]);
+  },
   watchBinding,
   watchSignIns,
   notSignedIn: (cids: readonly bigint[]): void => console.warn(`The Citadel Agent had not signed ${cids.length} moved session(s) in within ${HANDOVER_SIGN_IN_MS} ms.`),

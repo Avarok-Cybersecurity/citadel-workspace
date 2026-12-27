@@ -11,7 +11,7 @@ import type { InternalServiceResponse } from '../types/InternalServiceResponse.j
 import type { WriterLease } from '../types/WriterLease.js';
 
 const LEASE: WriterLease = { holder: 'InstalledAgent', generation: 2n, expires_at_ms: 10_000n };
-const LANDED: MirrorResult = { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [] };
+const LANDED: MirrorResult = { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], unsentApart: [] };
 const SCHEDULE = { firstAfterMs: 5_000, intervalMs: 5_000, leaseTtlMs: 15_000n };
 
 /** A timer the test fires by hand: what is pending, and at what delay. */

@@ -1,6 +1,7 @@
 //! What one side takes of the other's records, and the lease it takes or follows with them.
 
 use super::following::following;
+use super::manifest::Manifest;
 use super::ports::RecordPort;
 use super::reach::Reach;
 use super::side::HandoverSide;
@@ -163,7 +164,7 @@ impl HandoverSide {
                 accounts: accounts_in(&incoming.records),
             };
             manifest.note_kept(&stored);
-            self.follow_up(&copy).await?;
+            self.follow_up(&copy, &mut manifest).await?;
         }
         self.save(&manifest).await?;
         if let Some((key, reason, why)) = unwritten.first() {
@@ -189,10 +190,13 @@ impl HandoverSide {
         })
     }
 
-    /// Lets the vault go where that is safe.
-    async fn follow_up(&self, copy: &Copy) -> Result<(), Refusal> {
+    /// Lets the vault go where that is safe. No stamp of it stays: an agent of version 0.15.39 that
+    /// opens this store would take it for one that changed here, and give nothing back.
+    async fn follow_up(&self, copy: &Copy, manifest: &mut Manifest) -> Result<(), Refusal> {
         for port in &self.ports {
-            port.taken_in(copy).await?;
+            if port.taken_in(copy).await? {
+                manifest.forget(AccountRecordKey::RevfsVault);
+            }
         }
         Ok(())
     }

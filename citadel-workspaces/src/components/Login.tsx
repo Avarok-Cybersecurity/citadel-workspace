@@ -25,6 +25,7 @@ import { SIGN_IN_WITH_DEVICE } from "@/lib/device-pairing/entry-copy";
 import { RECOVER_COPY } from "@/lib/recovery/copy";
 import { SignInAside, signInAside, type SignInAsideKind } from "./sign-in/SignInAside";
 import type { SignInFrame } from "./sign-in/SignInDialog";
+import { useLeaveWhenBack } from "./sign-in/use-leave-when-back";
 import { SIGN_IN_INPUT, SIGN_IN_LABEL, SIGN_IN_LINK, SIGN_IN_PRIMARY, SignInSlot, SignInTitle } from "./first-screen/SignInCardParts";
 
 interface LoginProps {
@@ -43,11 +44,13 @@ interface LoginProps {
   moveHere?: boolean;
   /** The page's own sign-in: a recovery that a reload closed opens in it. */
   resumeRecovery?: boolean;
+  /** The account this was opened for is signed in after all (use-leave-when-back.ts). */
+  isBack?: boolean;
   /** What holds the form where the host has no card for it (SignInDialog); absent, the host's layout does. */
   Frame?: SignInFrame;
 }
 
-export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, resumeRecovery = false, Frame }: LoginProps): JSX.Element {
+export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, resumeRecovery = false, isBack = false, Frame }: LoginProps): JSX.Element {
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [withDevice, setWithDevice] = useState<boolean>(false);
@@ -98,6 +101,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
   }, [initialUsername, focusOnOpen]);
 
   const aside: SignInAsideKind | null = signInAside(recovery, h, withDevice);
+  useLeaveWhenBack(isBack, aside === null && !loading && h.password === '' && username === (initialUsername ?? ''), onCancel);
   if (aside !== null) {
     return <SignInAside kind={aside} h={h} recovery={recovery} scope={scope.server ?? knownServer ?? null} onNext={onNext} closeDevice={() => setWithDevice(false)} />;
   }

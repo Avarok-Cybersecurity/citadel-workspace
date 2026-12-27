@@ -21,7 +21,7 @@ const NO_LIVE: UseOrphanSessionsResult = {
 export const MARA: SavedAccountCard = { username: 'mara', server: 'tidewater.example', person: 'Mara Lindqvist', workspace: null, state: 'out' };
 
 export function accountsOf(saved: SavedAccountCard[], settled: boolean): FirstScreenAccounts {
-  return { live: NO_LIVE, saved, personOf: (): string => '', workspaceOf: (): string | null => null, unreadable: false, count: saved.length, settled };
+  return { live: NO_LIVE, saved, personOf: (): string => '', workspaceOf: (): string | null => null, isLive: (): boolean => false, unreadable: false, count: saved.length, settled };
 }
 
 /**

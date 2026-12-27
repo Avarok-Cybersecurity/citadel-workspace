@@ -87,6 +87,7 @@ async fn answer(
                 request_id: Some(request_id),
                 holds: Some(taken.holds),
                 kept_own: Some(taken.kept_own),
+                unsent_apart: None,
             })
         }
         InternalServiceRequest::GetWriterLease { request_id } => {

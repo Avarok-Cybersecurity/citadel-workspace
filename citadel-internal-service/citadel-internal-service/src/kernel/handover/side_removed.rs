@@ -50,4 +50,14 @@ impl HandoverSide {
         manifest.ended(self.me, &own_records(cid));
         self.save(&manifest).await
     }
+
+    /// The records about to be weighed have another account of the number of one that was removed
+    /// for a note: it is taken, also from a browser that had it before this agent's last lease.
+    pub(crate) async fn makes_way(&self, cid: u64) -> Result<(), Refusal> {
+        let mut manifest = self.manifest().await?;
+        for key in own_records(cid) {
+            manifest.forget(key);
+        }
+        self.save(&manifest).await
+    }
 }

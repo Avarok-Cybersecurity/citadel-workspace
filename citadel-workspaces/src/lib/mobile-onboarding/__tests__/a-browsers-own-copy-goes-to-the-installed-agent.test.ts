@@ -116,7 +116,7 @@ describe('an account signed in to in this browser', () => {
 });
 
 describe('an account the installed agent could not read', () => {
-  const mirrored = (over: Partial<Mirrored>): Mirrored => ({ lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], ...over });
+  const mirrored = (over: Partial<Mirrored>): Mirrored => ({ lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], unsentApart: [], ...over });
   const NOT_COPIED: string = "alice could not be copied to this browser, because the Citadel Agent can't read its data.";
 
   it('is said once a page, never as removed, and says an earlier copy is kept only where there is one', () => {

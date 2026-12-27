@@ -35,7 +35,7 @@ function accounts(over: Partial<UseOrphanSessionsResult>, unread: number = 0): F
     live,
     saved: [{ username: 'mara.lindqvist', server: 'harbor.example', person: 'mara.lindqvist', workspace: null, state: 'out' }],
     personOf: (): string => 'Mara Lindqvist',
-    workspaceOf: (): string | null => null,
+    workspaceOf: (): string | null => null, isLive: (): boolean => false,
     unreadable: false,
     count: 2,
     settled: true,

@@ -139,12 +139,12 @@ describe('handover', () => {
         }));
         const standby = port('standby', [], (r) => {
             given.push(r);
-            return { AccountRecordsImported: { cid: 0n, lease: LEASE, written: [], request_id: null, holds: [3n, 5n], kept_own: [5n] } };
+            return { AccountRecordsImported: { cid: 0n, lease: LEASE, written: [], request_id: null, holds: [3n, 5n], kept_own: [5n], unsent_apart: [{ cid: 6n, server: 'acme.example', messages: 2 }] } };
         });
-        assert.deepEqual(await mirrorInstalledAgent(installed, standby, 1n), { lease: LEASE, leftOut: [3n], notProved: [4n], holds: [3n, 5n], keptOwn: [5n] });
+        assert.deepEqual(await mirrorInstalledAgent(installed, standby, 1n), { lease: LEASE, leftOut: [3n], notProved: [4n], holds: [3n, 5n], keptOwn: [5n], unsentApart: [{ cid: 6n, server: 'acme.example', messages: 2 }] });
         assert.deepEqual((given[0] as { ImportAccountRecords: { records: unknown } }).ImportAccountRecords.records, RECORDS);
         // An older agent names none of these.
-        assert.deepEqual(await mirrorInstalledAgent(port('installed', [], byKind), port('standby', [], byKind), 1n), { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [] });
+        assert.deepEqual(await mirrorInstalledAgent(port('installed', [], byKind), port('standby', [], byKind), 1n), { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], unsentApart: [] });
     });
 
     it('says how long until the installed agent lapses, and nothing for the in-page agent', () => {

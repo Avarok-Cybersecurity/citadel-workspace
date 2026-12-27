@@ -218,23 +218,23 @@ impl RecordPort for RootsPort {
         Ok(Some(unopened))
     }
 
-    async fn taken_in(&self, copy: &Copy) -> Result<(), Refusal> {
+    async fn taken_in(&self, copy: &Copy) -> Result<bool, Refusal> {
+        if self.me != LeaseHolder::InPageAgent {
+            return Ok(false);
+        }
         let vault = self.vault().map_err(store_error)?;
-        if self.me != LeaseHolder::InPageAgent
-            || vault.stored().await.map_err(store_error)?.is_none()
-        {
-            return Ok(());
+        if vault.stored().await.map_err(store_error)?.is_none() {
+            return Ok(true);
         }
         let held = self.held().await.map_err(store_error)?;
-        match may_drop(copy, &held) {
-            Ok(()) => {
-                vault.drop_keys().await.map_err(store_error)?;
-                info!(target: "citadel", "[HANDOVER] this browser's copy no longer holds the vault: the installed agent holds every recovery root in it");
-                *self.said.lock() = None;
-            }
-            Err(stays) => self.say(stays),
+        if let Err(stays) = may_drop(copy, &held) {
+            self.say(stays);
+            return Ok(false);
         }
-        Ok(())
+        vault.drop_keys().await.map_err(store_error)?;
+        info!(target: "citadel", "[HANDOVER] this browser's copy no longer holds the vault: the installed agent holds every recovery root in it");
+        *self.said.lock() = None;
+        Ok(true)
     }
 }
 

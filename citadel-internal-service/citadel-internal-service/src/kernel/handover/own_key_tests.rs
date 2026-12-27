@@ -101,18 +101,8 @@ async fn neither_side_loses_anything_and_the_account_is_named() {
             .side
             .take_in(given, TAKE, LAPSED + 2, &NOBODY)
             .await;
-        match taken {
-            Ok(taken) => {
-                assert!(!taken.written.contains(&KEY), "{lease:?}");
-                assert_eq!(log.naming("is not taken"), 1, "{lease:?}");
-            }
-            Err(refused) => {
-                assert_eq!(lease, Lease::RanOut);
-                let differs = Some(HandoverRefusalDetail::AccountDiffers);
-                assert_eq!(refused.detail, differs);
-                assert!(refused.refusal.1.contains(&format!("account {ALICE}")));
-            }
-        }
+        assert!(!taken.unwrap().written.contains(&KEY), "{lease:?}");
+        assert_eq!(log.naming("is not taken"), 1, "{lease:?}");
         as_they_were(&installed, &second, &keys, "after the hand-over").await;
 
         installed.takes_the_lease(LAPSED + 3).await;

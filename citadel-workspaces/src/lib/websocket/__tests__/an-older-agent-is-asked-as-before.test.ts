@@ -36,7 +36,7 @@ describe('an agent from before file keys and proofs', () => {
   it('is copied from with the one request it knows', async () => {
     const mirrored: Mirrored = await mirrorInstalledAgent(showingAccounts(agent, PAGE_PROOFS)(agent), agent, 30_000n);
     expect(kinds()).toEqual(['ExportAccountRecords', 'ImportAccountRecords']);
-    expect(mirrored).toEqual({ lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [] });
+    expect(mirrored).toEqual({ lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], unsentApart: [] });
   });
 
   it('is given the browser’s records without the kind it cannot read', async () => {

@@ -13,6 +13,8 @@
 //! - accounts_port.rs, accounts_taken.rs: the account files; following.rs: what a browser takes.
 //! - roots_port.rs, roots_kept.rs, roots_in_record.rs: the vault, the file keys, and the recovery
 //!   roots no record takes the place of; set_by.rs: a version of an account kept beside it.
+//! - other_accounts.rs: another account than this agent's under the same number, which is not taken.
+//! - unsent_apart.rs: what a browser's own version of such an account still has to send.
 //! - removal_note.rs, removals.rs, removed_copies.rs: accounts deleted while the installed agent was away.
 //! - vault_drop.rs: when the browser may let its vault go, pure.
 //! - The files follow the records, by kernel/kept_files.
@@ -32,6 +34,7 @@ mod lend_rules;
 mod manifest;
 mod manifest_store;
 mod manifest_weigh;
+mod other_accounts;
 mod page_records;
 mod page_values;
 mod ports;
@@ -64,6 +67,7 @@ mod take_rules;
 mod takeover;
 mod unreadable;
 mod unsent;
+mod unsent_apart;
 mod unsent_superseded;
 mod vault_drop;
 
