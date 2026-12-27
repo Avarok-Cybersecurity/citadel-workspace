@@ -16,6 +16,9 @@ fn is_session(key: AccountRecordKey) -> bool {
 impl HandoverSide {
     /// Each kept session as it was stamped, with the lease. A browser that is the writer has
     /// changes the agent lacks and gives as in a full hand-over, sessions alone.
+    ///
+    /// The browser that follows gives every session it has: its agent serves this page alone, whose
+    /// reach is `Every` (requests/handover.rs). A narrower reach would have to be applied here.
     pub(crate) async fn give_kept_sessions(
         &self,
         now_ms: u64,
