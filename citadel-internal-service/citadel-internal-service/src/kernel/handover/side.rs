@@ -5,7 +5,7 @@
 use super::lease;
 use super::manifest::Manifest;
 use super::manifest_store::ManifestStore;
-use super::ports::{store_error, RecordPort, Stored};
+use super::ports::{RecordPort, Stored};
 use super::reach::{narrowed, Reach};
 use super::Refusal;
 #[cfg(test)]
@@ -65,22 +65,6 @@ impl HandoverSide {
             }
         }
         Ok(())
-    }
-
-    pub(super) async fn manifest(&self) -> Result<Manifest, Refusal> {
-        match self.manifest.load().await.map_err(store_error)? {
-            Some(bytes) => serde_json::from_slice(&bytes).map_err(store_error),
-            None => Ok(Manifest::default()),
-        }
-    }
-
-    /// Without a stamp of the file keys: version 0.15.39 reads no list that names them, and one it
-    /// wrote says nothing of them. They are only ever added, so none is needed (`note_file_keys`).
-    pub(super) async fn save(&self, manifest: &Manifest) -> Result<(), Refusal> {
-        let mut kept = manifest.clone();
-        kept.forget(AccountRecordKey::FileKeys);
-        let bytes = serde_json::to_vec(&kept).map_err(store_error)?;
-        self.manifest.save(bytes).await.map_err(store_error)
     }
 
     pub(super) async fn stored(&self) -> Result<Stored, Refusal> {

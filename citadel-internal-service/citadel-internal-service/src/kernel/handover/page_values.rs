@@ -9,7 +9,7 @@
 //! are listed again by the agent that takes them.
 
 use super::manifest::{digest, RecordDigest};
-use super::ports::{store_error, RecordPort, Stored};
+use super::ports::{store_error, Digests, RecordPort, Stored};
 use super::Refusal;
 use crate::kernel::conversations::store::PAGINATED_PREFIX;
 use crate::kernel::requests::local_db::reserved_key;
@@ -45,12 +45,20 @@ pub(crate) struct PageValuesPort<R: Ratchet> {
 
 impl<R: Ratchet> PageValuesPort<R> {
     async fn values(&self) -> Result<Values, Refusal> {
+        let mut values = self.values_and_notes().await?;
+        values.retain(|key, _| carried(key));
+        Ok(values)
+    }
+
+    /// With the delivery notes among them, as version 0.15.39 reads them.
+    async fn values_and_notes(&self) -> Result<Values, Refusal> {
         let all: HashMap<String, Vec<u8>> = self
             .backend
             .get_byte_map_values_by_key(AGENT, NO_PEER, DATA_MAP_KEY)
             .await
             .map_err(store_error)?;
-        Ok(all.into_iter().filter(|(key, _)| carried(key)).collect())
+        let kept = |key: &str| carried(key) || key.starts_with(DELIVERY_PREFIX);
+        Ok(all.into_iter().filter(|(key, _)| kept(key)).collect())
     }
 
     fn encode(values: &Values) -> Result<Option<Vec<u8>>, Refusal> {
@@ -72,6 +80,15 @@ impl<R: Ratchet> RecordPort for PageValuesPort<R> {
             .map(|bytes| (AccountRecordKey::PageValues, bytes))
             .into_iter()
             .collect())
+    }
+
+    async fn page_value_digests(&self) -> Result<Option<Digests>, Refusal> {
+        let here = Self::encode(&self.values().await?)?;
+        let older = Self::encode(&self.values_and_notes().await?)?;
+        Ok(Some(Digests {
+            here: digest(here.as_deref()),
+            in_0_15_39: digest(older.as_deref()),
+        }))
     }
 
     /// Replaces the window's values with the record's, in one write; the agent's own stay.

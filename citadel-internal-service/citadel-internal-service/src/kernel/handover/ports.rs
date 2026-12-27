@@ -20,6 +20,12 @@ pub(crate) fn store_error(err: impl std::fmt::Display) -> Refusal {
     (HandoverRefusal::Store, err.to_string())
 }
 
+/// One stored record's digest as this agent reads it, and as an agent of version 0.15.39 does.
+pub(crate) struct Digests {
+    pub here: RecordDigest,
+    pub in_0_15_39: RecordDigest,
+}
+
 #[async_trait]
 pub(crate) trait RecordPort: Send + Sync {
     fn owns(&self, key: AccountRecordKey) -> bool;
@@ -96,6 +102,10 @@ pub(crate) trait RecordPort: Send + Sync {
         &self,
         _vault_left: bool,
     ) -> Result<Option<BTreeMap<u64, String>>, Refusal> {
+        Ok(None)
+    }
+    /// The digests of the page values stored here; `None` where there are none, or from another port.
+    async fn page_value_digests(&self) -> Result<Option<Digests>, Refusal> {
         Ok(None)
     }
     /// A mirror has been taken in.
