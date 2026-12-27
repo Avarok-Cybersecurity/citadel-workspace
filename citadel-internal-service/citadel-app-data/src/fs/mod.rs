@@ -25,6 +25,7 @@ mod filesystem;
 mod functions;
 pub(crate) mod kv;
 mod kvfs;
+mod kvfs_clear;
 mod kvfs_record;
 mod meta;
 mod options;

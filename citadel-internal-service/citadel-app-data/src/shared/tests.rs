@@ -76,3 +76,45 @@ fn the_longest_messages_fit_the_least_topic() {
         assert_eq!(unpack(&bytes), Some(message));
     }
 }
+
+/// What `from` has to say, said to `to`.
+async fn tell(from: &Volume<MemKv>, name: &str, to: &Volume<MemKv>) {
+    struct Said(std::sync::Mutex<Vec<Vec<u8>>>);
+    impl super::Link for Said {
+        fn publish(&self, message: Vec<u8>) -> std::io::Result<()> {
+            self.0.lock().unwrap().push(message);
+            Ok(())
+        }
+    }
+    let said = Said(Default::default());
+    for _ in 0..5 {
+        from.tick(&said, 1000).await.unwrap();
+    }
+    for message in said.0.into_inner().unwrap() {
+        to.receive(name, &message).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_file_said_to_have_been_changed_too_often_can_still_be_changed() {
+    for depth in [u32::MAX - 1, u32::MAX] {
+        let limits = Limits::for_topic(16_384, 4);
+        let ann = Volume::open(MemKv::default(), "team", "ann", limits);
+        let bob = Volume::open(MemKv::default(), "team", "bob", limits);
+        let (ann, bob) = (ann.await.unwrap(), bob.await.unwrap());
+        let mut version = Version::after(&[], "f", Kind::Gone, "mallory");
+        let sha = Bytes(crate::blob::sha(b"x").to_vec());
+        (version.kind, version.depth) = (Kind::File { len: 1, sha }, depth);
+        let data = Some(Bytes(b"x".to_vec()));
+        let hostile = pack(&Wire::Put { version, data });
+        ann.receive("mallory", &hostile).await.unwrap();
+        bob.receive("mallory", &hostile).await.unwrap();
+        assert_eq!(bob.read_to_string("f").await.unwrap(), "x");
+        for edit in ["one", "two"] {
+            ann.write("f", edit).await.unwrap();
+            tell(&ann, "ann", &bob).await;
+            assert_eq!(bob.read_to_string("f").await.unwrap(), edit);
+            assert_eq!(bob.read_dir("").await.unwrap().count(), 1);
+        }
+    }
+}

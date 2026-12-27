@@ -9,22 +9,20 @@
 use super::backend::{Backend, Create};
 use super::kv::{all_keys, Kv};
 use super::kvfs_record::{
-    chunk_id, dir_key, file_key, is_root, Body, Record, CHUNKS, ENTRIES, INLINE_BYTES,
-    MAX_KEY_BYTES,
+    chunk_id, dir_key, file_key, is_root, Body, Record, ENTRIES, INLINE_BYTES, MAX_KEY_BYTES,
 };
 use super::meta::{FileType, Metadata};
 use super::path::sandboxed;
 use super::tree::fail;
 use crate::blob::{self, Sha};
 use citadel_app_sdk_types::{decode, encode, Bytes};
-use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::{ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Default)]
 pub struct KvFs<K> {
-    kv: K,
+    pub(super) kv: K,
 }
 
 impl<K: Kv> KvFs<K> {
@@ -32,7 +30,7 @@ impl<K: Kv> KvFs<K> {
         KvFs { kv }
     }
 
-    async fn record(&self, path: &Path) -> Result<Option<Record>> {
+    pub(super) async fn record(&self, path: &Path) -> Result<Option<Record>> {
         if is_root(path) {
             return Ok(None);
         }
@@ -74,41 +72,6 @@ impl<K: Kv> KvFs<K> {
                 blob::get(&self.kv, id, record.len as usize, &hash).await
             }
         }
-    }
-
-    async fn drop_body(&self, record: &Record) -> Result<()> {
-        match &record.body {
-            Body::Inline(_) => Ok(()),
-            Body::Chunks { id } => blob::delete(&self.kv, id, record.len as usize).await,
-        }
-    }
-
-    /// Removes what writes cut off part-way left behind; answers how many pieces. Call it when
-    /// nothing else is writing: a write in progress has pieces nothing names yet.
-    pub async fn reclaim(&self) -> Result<usize> {
-        let mut named = BTreeSet::new();
-        for key in all_keys(&self.kv, ENTRIES).await? {
-            if key.ends_with('/') {
-                continue;
-            }
-            let record = self
-                .kv
-                .get(&key)
-                .await?
-                .and_then(|b| decode::<Record>(&b).ok());
-            if let Some(Body::Chunks { id }) = record.map(|r| r.body) {
-                named.insert(id);
-            }
-        }
-        let mut removed = 0;
-        for key in all_keys(&self.kv, CHUNKS).await? {
-            let id = key.rsplit_once('/').map_or(key.as_str(), |(id, _)| id);
-            if !named.contains(id) {
-                self.kv.delete(&key).await?;
-                removed += 1;
-            }
-        }
-        Ok(removed)
     }
 }
 
@@ -171,7 +134,10 @@ impl<K: Kv> Backend for KvFs<K> {
             Body::Inline(Bytes(bytes.to_vec()))
         } else {
             let id = chunk_id(path, &hash, replaced.as_ref());
-            blob::put(&self.kv, &id, bytes).await?;
+            if let Err(refused) = blob::put(&self.kv, &id, bytes).await {
+                self.drop_chunks(path, &id, bytes.len()).await?;
+                return Err(refused);
+            }
             Body::Chunks { id }
         };
         let record = Record {
@@ -180,11 +146,20 @@ impl<K: Kv> Backend for KvFs<K> {
             body,
         };
         if let Err(refused) = self.kv.set(&file_key(path), encode(&record)).await {
-            self.drop_body(&record).await?;
+            self.drop_body(path, &record).await?;
             return Err(refused);
         }
+        if let Body::Chunks { id } = &record.body {
+            if let Err(refused) = blob::settle(&self.kv, id, bytes).await {
+                match &replaced {
+                    Some(old) => self.kv.set(&file_key(path), encode(old)).await?,
+                    None => self.kv.delete(&file_key(path)).await?,
+                }
+                return Err(refused);
+            }
+        }
         match replaced {
-            Some(old) => self.drop_body(&old).await,
+            Some(old) => self.drop_body(path, &old).await,
             None => Ok(()),
         }
     }
@@ -221,7 +196,7 @@ impl<K: Kv> Backend for KvFs<K> {
             return Err(self.missing(path).await);
         };
         self.kv.delete(&file_key(path)).await?;
-        self.drop_body(&record).await
+        self.drop_body(path, &record).await
     }
 
     async fn unlink_dir(&self, path: &Path) -> Result<()> {

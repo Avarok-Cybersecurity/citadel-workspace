@@ -97,6 +97,7 @@ pub(crate) struct Version {
     pub kind: Kind,
     /// Who made it, as the member who passed it on says.
     pub author: String,
+    /// How many changes led here, no more than `u32::MAX`: a member may say any number.
     pub depth: u32,
     pub past: Past,
 }
@@ -108,7 +109,11 @@ impl Version {
             path: path.into(),
             kind,
             author: author.into(),
-            depth: old.iter().map(|v| v.depth + 1).max().unwrap_or(0),
+            depth: old
+                .iter()
+                .map(|v| v.depth.saturating_add(1))
+                .max()
+                .unwrap_or(0),
             past: Past::of(old),
         }
     }
@@ -136,10 +141,7 @@ impl Version {
             Kind::File { len, sha } => sha.0.len() == 32 && *len as usize <= max_file_bytes,
             Kind::Dir | Kind::Gone => true,
         };
-        path && kind
-            && self.past.is_sound()
-            && self.author.len() <= MAX_AUTHOR_BYTES
-            && self.depth < u32::MAX
+        path && kind && self.past.is_sound() && self.author.len() <= MAX_AUTHOR_BYTES
     }
 }
 

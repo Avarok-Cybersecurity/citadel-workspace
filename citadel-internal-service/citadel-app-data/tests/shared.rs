@@ -159,7 +159,11 @@ async fn a_program_cut_off_anywhere_keeps_the_old_file_or_the_new_one() {
             now == large || (!done && now == vec![b'o'; 250_000]),
             "after {writes}"
         );
-        // One record, and the chunks of the version that stands: nothing is left over.
+        // One record, and the chunks of the version that stands: nothing is left over for long.
+        again
+            .tick(&support::Outbox::default(), 60_000)
+            .await
+            .unwrap();
         assert_eq!(
             kv.keys().len(),
             if now == large { 4 } else { 3 },

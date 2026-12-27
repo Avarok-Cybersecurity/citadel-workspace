@@ -7,7 +7,7 @@ use super::version::{Id, Tree, Version};
 use super::view::{view, Shown};
 use super::wire::{unpack, MIN_MESSAGE_BYTES};
 use crate::fs::Kv;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Error, ErrorKind, Result};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -34,6 +34,9 @@ pub(super) struct State {
     /// Messages this second, and how much of it is over.
     pub sent: u32,
     pub second_ms: u32,
+    /// Contents that had no record when this window opened, and how long ago that was.
+    pub unnamed: Vec<String>,
+    pub unnamed_ms: u32,
 }
 
 /// A shared folder; cloning it names the same copy. See the [module](super).
@@ -62,10 +65,16 @@ impl<K: Kv> Volume<K> {
         }
         let replica = Replica::new(kv, name);
         let mut tree = Tree::default();
-        for version in replica.read_into(&tree).await? {
-            tree.insert(version);
+        let found = replica.read_into(&tree).await?;
+        for version in &found {
+            tree.insert(version.clone());
         }
-        replica.sweep(&tree).await?;
+        // Only what a version in the store has replaced goes now.
+        let standing: BTreeSet<Id> = tree.all().map(|(id, _)| *id).collect();
+        for old in found.iter().filter(|v| !standing.contains(&v.id())) {
+            replica.remove(old).await?;
+        }
+        let unnamed = replica.unnamed().await?;
         let mut exchange = Exchange::default();
         exchange.greet(&tree, limits.max_message_bytes);
         let state = State {
@@ -73,6 +82,8 @@ impl<K: Kv> Volume<K> {
             exchange,
             sent: 0,
             second_ms: 0,
+            unnamed,
+            unnamed_ms: 0,
         };
         Ok(Volume {
             replica,
@@ -149,18 +160,11 @@ impl<K: Kv> Volume<K> {
         version: Version,
         contents: Option<&[u8]>,
     ) -> Result<Vec<Event>> {
-        let id = version.id();
         if self.state().tree.knows(&version) {
             return Ok(Vec::new());
         }
         self.check_room(&version)?;
-        if let Some(bytes) = contents {
-            self.replica.put_contents(&id, bytes).await?;
-        }
-        if let Err(refused) = self.replica.commit(&version).await {
-            self.replica.drop_contents(&version).await?;
-            return Err(refused);
-        }
+        self.replica.add(&version, contents).await?;
         let (replaced, events) = {
             let mut state = self.state();
             let before = view(&state.tree);

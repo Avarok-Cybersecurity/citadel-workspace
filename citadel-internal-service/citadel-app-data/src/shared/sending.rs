@@ -15,6 +15,10 @@ pub trait Link: MaybeSend + MaybeSync {
     fn publish(&self, message: Vec<u8>) -> Result<()>;
 }
 
+/// Contents without a record this long after a window opened are a cut-off's. Another window's
+/// may be slower: it writes them again if so, see [`crate::blob`].
+const CLEAR_AFTER_MS: u32 = 60_000;
+
 impl<K: Kv> Volume<K> {
     /// Time passed: sends what the topic's rate allows. Call it from the app's `frame`.
     pub async fn tick(&self, link: &impl Link, dt_ms: u32) -> Result<()> {
@@ -40,6 +44,22 @@ impl<K: Kv> Volume<K> {
             if refused {
                 break;
             }
+        }
+        self.clear(dt_ms).await
+    }
+
+    /// Removes what writes cut off before this window opened left behind.
+    async fn clear(&self, dt_ms: u32) -> Result<()> {
+        let unnamed = {
+            let mut state = self.state();
+            state.unnamed_ms = state.unnamed_ms.saturating_add(dt_ms);
+            if state.unnamed_ms < CLEAR_AFTER_MS {
+                return Ok(());
+            }
+            std::mem::take(&mut state.unnamed)
+        };
+        for id in unnamed {
+            self.replica.clear(&id).await?;
         }
         Ok(())
     }
