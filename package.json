@@ -25,7 +25,7 @@
   "scripts": {
     "preflight": "node scripts/preflight.mjs",
     "check:stack": "node scripts/check-stack-reachable.mjs",
-    "prepare": "if git rev-parse --git-dir >/dev/null 2>&1; then git config core.hooksPath .githooks; else echo 'prepare: not a git checkout, so there are no hooks to install'; fi"
+    "prepare": "node -e \"const git=a=>require('child_process').spawnSync('git',a).status===0;if(git(['rev-parse','--git-dir']))process.exit(git(['config','core.hooksPath','.githooks'])?0:1);console.log('prepare: not a git checkout, so there are no hooks to install')\""
   },
   "overrides": {
     "@tailwindcss/typography": {
