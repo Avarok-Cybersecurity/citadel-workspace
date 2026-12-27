@@ -1,6 +1,7 @@
 //! Whole-tree operations over a [`Backend`]'s single steps.
 
 use super::backend::{Backend, Create};
+use super::path::within;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,7 @@ async fn beneath(fs: &impl Backend, dir: &Path) -> Result<Vec<(PathBuf, bool)>> 
     let mut open = vec![dir.to_path_buf()];
     while let Some(dir) = open.pop() {
         for (name, kind) in fs.children(&dir).await? {
-            let path = dir.join(name);
+            let path = within(&dir, name);
             if kind.is_dir() {
                 open.push(path.clone());
             }
@@ -87,7 +88,7 @@ pub(super) async fn relocate(fs: &impl Backend, from: &Path, to: &Path) -> Resul
     }
     for (path, is_dir) in beneath(fs, from).await? {
         let rest = path.strip_prefix(from).unwrap_or(&path);
-        let target = to.join(rest);
+        let target = within(to, rest);
         if is_dir {
             fs.make_dir(&target).await?;
         } else {

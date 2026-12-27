@@ -4,6 +4,7 @@
 //! values under keys the host files under the install and the member, so no spelling of a path
 //! addresses anything else, whether or not it passed here.
 
+use std::ffi::OsStr;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
@@ -72,9 +73,29 @@ pub fn sandboxed(path: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(clean))
 }
 
+/// `rest` in `dir`, joined by `/` on every system. `Path::join` writes `\` on Windows, which a
+/// folder's paths may not have.
+pub(crate) fn within(dir: &Path, rest: impl AsRef<OsStr>) -> PathBuf {
+    let mut path = dir.as_os_str().to_owned();
+    if !path.is_empty() && !path.as_encoded_bytes().ends_with(b"/") {
+        path.push("/");
+    }
+    path.push(rest);
+    PathBuf::from(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_put_in_a_folder_with_a_slash_on_every_system() {
+        let text = |dir: &str| within(Path::new(dir), "x").to_str().unwrap().to_owned();
+        assert_eq!(text(""), "x");
+        assert_eq!(text("a/b"), "a/b/x");
+        assert_eq!(text("/"), "/x");
+        assert!(sandboxed(&within(Path::new("a"), "x")).is_ok());
+    }
 
     fn kind(path: &str) -> ErrorKind {
         sandboxed(Path::new(path)).unwrap_err().kind()

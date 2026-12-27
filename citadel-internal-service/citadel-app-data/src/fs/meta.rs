@@ -1,5 +1,6 @@
 //! What a filesystem says about an entry, with `std::fs`'s method names.
 
+use super::path::within;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -105,7 +106,7 @@ pub struct ReadDir(std::vec::IntoIter<DirEntry>);
 impl ReadDir {
     pub(crate) fn new(dir: &Path, mut children: Vec<(OsString, FileType)>) -> ReadDir {
         children.sort_by(|a, b| a.0.cmp(&b.0));
-        let entry = |(name, kind): (OsString, FileType)| DirEntry::new(dir.join(name), kind);
+        let entry = |(name, kind): (OsString, FileType)| DirEntry::new(within(dir, name), kind);
         let entries: Vec<DirEntry> = children.into_iter().map(entry).collect();
         ReadDir(entries.into_iter())
     }

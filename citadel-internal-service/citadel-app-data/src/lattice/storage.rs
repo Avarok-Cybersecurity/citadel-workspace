@@ -1,7 +1,7 @@
 //! LatticeDB's storage as files of a folder: one file per page and per metadata value. A file is
 //! replaced whole or not at all, which is what the write-ahead log needs to survive a cut-off.
 
-use crate::fs::{Backend, Filesystem};
+use crate::fs::{within, Backend, Filesystem};
 use lattice_core::storage::{LatticeStorage, Page, StorageError, StorageResult};
 use lattice_core::wal::WAL_HEADER_KEY;
 use std::io::{self, ErrorKind};
@@ -53,12 +53,11 @@ impl<F: Backend> FolderStorage<F> {
     }
 
     fn meta(&self, key: &str) -> PathBuf {
-        self.dir
-            .join(format!("m-{}", crate::blob::hex(key.as_bytes())))
+        within(&self.dir, format!("m-{}", crate::blob::hex(key.as_bytes())))
     }
 
     fn page(&self, id: u64) -> PathBuf {
-        self.dir.join(format!("p-{id:016x}"))
+        within(&self.dir, format!("p-{id:016x}"))
     }
 
     fn header(&self) -> MutexGuard<'_, Option<Vec<u8>>> {

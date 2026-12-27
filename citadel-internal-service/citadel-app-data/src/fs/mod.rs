@@ -41,6 +41,7 @@ pub use kv::{Kv, KvPage, MemKv};
 pub use kvfs::KvFs;
 pub use meta::{DirEntry, FileType, Metadata, ReadDir};
 pub use options::OpenOptions;
+pub(crate) use path::within;
 pub use path::{sandboxed, MAX_NAME_BYTES};
 pub(crate) use tree::fail;
 
