@@ -55,7 +55,7 @@ export function DetachedNotice({ username, elsewhere, reopen, join, leave }: Det
 
   return (
     <AlertDialog open>
-      <AlertDialogContent className="max-h-full overflow-y-auto" data-testid="detached-notice"
+      <AlertDialogContent data-testid="detached-notice"
         onEscapeKeyDown={(e: KeyboardEvent) => e.preventDefault()}
         // An alert dialog starts on its Cancel; this one has the one thing to do.
         onOpenAutoFocus={(e: Event) => { e.preventDefault(); main.current?.focus(); }}>

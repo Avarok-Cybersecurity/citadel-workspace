@@ -63,7 +63,7 @@ describe('offline banner layering', () => {
   it('stays under what the person opens: the drawer, sheets, dialogs, popovers, tooltips and menus', () => {
     // A strip over an open drawer or a just-tapped tooltip hid the thing tapped (the phone, 2026-12).
     const opened: Record<string, RegExp> = {
-      'ui/sheet.tsx': /"fixed z-\S+ gap-4/, 'ui/dialog.tsx': /"fixed left-\[50%\] top-\[\S+\] z-\S+/, 'ui/alert-dialog.tsx': /"fixed left-\[50%\] top-\[50%\] z-\S+/,
+      'ui/sheet.tsx': /"fixed z-\S+ gap-4/, 'ui/dialog.tsx': /"z-\S+ grid/, 'ui/alert-dialog.tsx': /"z-\S+ grid/,
       'ui/popover.tsx': /"z-\S+ w-72/, 'ui/tooltip.tsx': /"z-\S+ overflow-hidden/, 'ui/dropdown-menu.tsx': /"z-\S+ [^"]*rounded-md border border-border/,
     };
     for (const [file, pattern] of Object.entries(opened)) {

@@ -1,5 +1,9 @@
-/** The "Sign in with Citadel" consent dialog, as the page opens it: a short name, and the widest the allowlist allows. */
+/**
+ * The "Sign in with Citadel" consent dialog, as the page opens it: a short name, and the widest the
+ * allowlist allows; and the password asked for before a change to how the account signs in.
+ */
 import { CodeScreen } from '@/components/sign-in-with-citadel/CodeScreen';
+import { StepUpDialog } from '@/components/sign-in/StepUpDialog';
 import { ConsentDialog } from '@/components/sign-in-with-citadel/ConsentDialog';
 
 const NOOP = () => {};
@@ -12,6 +16,7 @@ function Consent({ displayName, clientId, error, machine }) {
 }
 
 export const SIGN_IN_SCENARIOS = {
+  'step-up': () => <StepUpDialog open username="margaret.hamilton.apollo" keyAvailable onConfirm={NOOP} onCancel={NOOP} />,
   'sign-in-consent': () => <Consent displayName="synchronized.work" clientId="synchronized.work" error={null} machine={null} />,
   // 64 characters, the schema's display_name maximum, and a 64-character client id with no break in it.
   'sign-in-consent-widest': () => (
