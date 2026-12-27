@@ -222,6 +222,8 @@ impl Agent {
         let nothing = AccountRecords {
             lease: None,
             records: Vec::new(),
+            removed: None,
+            settled: None,
         };
         let _taken = self.takes(nothing, now).await;
     }

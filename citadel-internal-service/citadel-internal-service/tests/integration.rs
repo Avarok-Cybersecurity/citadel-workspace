@@ -53,6 +53,9 @@ mod peer_file;
 #[path = "reconnect_support/mod.rs"]
 mod reconnect;
 #[allow(dead_code)]
+#[path = "removal_support/mod.rs"]
+mod removal;
+#[allow(dead_code)]
 #[path = "server_restart_support/mod.rs"]
 mod restart;
 #[allow(dead_code)]
@@ -85,6 +88,8 @@ mod a_claimed_window_signs_in_before_it_adds_a_device;
 mod a_crossed_open_after_registering_keeps_its_channel;
 mod a_damaged_account_stays_with_the_browser;
 mod a_deleted_account_takes_its_conversations_with_it;
+mod a_deletion_in_the_browser_is_noted;
+mod a_deletion_note_waits_for_an_account_in_use;
 mod a_device_joins_a_human_check_workspace;
 mod a_device_joins_by_pairing;
 mod a_device_offline_receives_its_mailbox;
@@ -122,6 +127,7 @@ mod a_registration_needs_a_recovery_phrase;
 mod a_registration_never_overwrites_another_servers_account;
 mod a_relayed_peers_sign_out_reaches_the_other_side;
 mod a_reloaded_page_pairs_over_its_copy;
+mod a_removal_made_while_the_agent_was_off;
 mod a_removed_account_is_gone_from_this_agent;
 mod a_removed_account_leaves_nothing_to_the_next;
 mod a_request_to_someone_offline_waits_for_them;

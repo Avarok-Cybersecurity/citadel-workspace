@@ -69,6 +69,8 @@ async fn a_page_is_lent_the_accounts_without_the_vault_and_everything_asked_is_l
         records: citadel_internal_service_types::AccountRecords {
             lease: None,
             records: Vec::new(),
+            removed: None,
+            settled: None,
         },
         lease: LeaseIntent::TakeLease { ttl_ms: 15_000 },
     };

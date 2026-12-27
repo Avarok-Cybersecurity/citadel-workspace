@@ -11,6 +11,9 @@ pub(crate) mod ledger;
 pub(crate) mod sign_ins;
 mod statement;
 
+#[cfg(test)]
+pub(crate) use statement::sign as copy_signature;
+
 use crate::kernel::handover::accounts_of_this_device;
 use citadel_internal_service_types::{
     AccountCopySignature, AccountProof, AccountProofAnswer, AccountProofStep,

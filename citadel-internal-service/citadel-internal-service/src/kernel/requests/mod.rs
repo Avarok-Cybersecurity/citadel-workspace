@@ -41,6 +41,8 @@ mod get_account_information;
 mod get_sessions;
 mod handover;
 mod handover_listed;
+mod handover_reach;
+mod handover_removed;
 mod identity;
 pub(crate) mod in_page;
 mod link_preview;

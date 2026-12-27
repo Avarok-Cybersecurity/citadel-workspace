@@ -3,7 +3,7 @@
 //!
 //! - lease.rs, manifest.rs: the rules, pure.
 //! - ports.rs, manifest_store.rs: where records and the manifest are stored, behind seams.
-//! - side.rs, side_import.rs, side_take.rs: one agent's export, import and claim over those.
+//! - side.rs, side_import.rs, side_take.rs, side_removed.rs: one agent's export, import and claim over those.
 //! - lend_rules.rs: what the installed agent does not send, pure.
 //! - take_rules.rs, same_account.rs, books.rs: what it takes of a browser's records, pure.
 //! - kernel_side.rs: the ports of a running agent; standby.rs: of the in-page agent's store-only
@@ -13,6 +13,7 @@
 //! - accounts_port.rs, accounts_taken.rs: the account files; following.rs: what a browser takes.
 //! - roots_port.rs, roots_kept.rs, roots_in_record.rs: the vault, the file keys, and the recovery
 //!   roots no record takes the place of; set_by.rs: a version of an account kept beside it.
+//! - removal_note.rs, removals.rs, removed_copies.rs: accounts deleted while the installed agent was away.
 //! - vault_drop.rs: when the browser may let its vault go, pure.
 //! - The files follow the records, by kernel/kept_files.
 
@@ -36,6 +37,9 @@ mod page_values;
 mod ports;
 mod reach;
 mod recognised;
+pub(crate) mod removal_note;
+pub(crate) mod removals;
+pub(crate) mod removed_copies;
 mod respond;
 mod roots_in_record;
 mod roots_kept;
@@ -48,6 +52,7 @@ mod servers_word;
 pub(crate) mod set_by;
 mod side;
 mod side_import;
+mod side_removed;
 mod side_restart;
 mod side_sessions;
 mod side_stored;

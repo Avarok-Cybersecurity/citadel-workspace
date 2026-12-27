@@ -8,6 +8,7 @@ use super::manifest::{digest, RecordDigest};
 use super::manifest_store::{manifest_store_for, ManifestStore};
 use super::ports::{store_error, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored};
 use super::reach::Reach;
+use super::removals::RemovedAccounts;
 use super::roots_port::{HeldVault, RootsPort};
 use super::side::HandoverSide;
 use super::Refusal;
@@ -37,6 +38,7 @@ const ME: LeaseHolder = LeaseHolder::InPageAgent;
 pub struct Standby {
     ports: Vec<Arc<dyn RecordPort>>,
     manifest: Arc<dyn ManifestStore>,
+    removals: RemovedAccounts,
     /// The accounts' files; `None` for a store that keeps none.
     keep: Option<Keep>,
     /// The accounts, whose conversations are given from their store.
@@ -70,6 +72,8 @@ impl Standby {
         });
         let vault: HeldVault = Arc::new(std::sync::OnceLock::new());
         let _first = vault.set(Vault::new(vault_for(&backend)?));
+        let removals = RemovedAccounts::default();
+        removals.open(&backend)?;
         let roots = Arc::new(RootsPort::new(ME, vault, Arc::new(handler.clone())));
         Ok(Self {
             ports: vec![
@@ -111,6 +115,7 @@ impl Standby {
                 roots,
             ],
             manifest: manifest_store_for(&backend)?,
+            removals,
             keep,
             accounts: held,
             signers: accounts.get_persistence_handler().clone(),
@@ -126,7 +131,10 @@ impl Standby {
     }
 
     /// The answer to a handover request, `None` for any other: a standby does nothing else.
-    pub async fn answer(&self, request: InternalServiceRequest) -> Option<InternalServiceResponse> {
+    pub async fn answer(
+        &self,
+        mut request: InternalServiceRequest,
+    ) -> Option<InternalServiceResponse> {
         if let InternalServiceRequest::KeptFiles { request_id, step } = request {
             let done = match &self.keep {
                 Some(keep) => keep.give(step).await,
@@ -144,13 +152,11 @@ impl Standby {
             let answer = kept_messages::answer(request_id, done);
             return Some(InternalServiceResponse::KeptMessages(answer));
         }
-        super::respond(
-            Ok(self.side()),
-            request,
-            crate::kernel::resume::wall_clock_ms(),
-            &Reach::Every,
-        )
-        .await
+        let now = crate::kernel::resume::wall_clock_ms();
+        self.removals.hears::<StackedRatchet>(&mut request).await;
+        let mut answer = super::respond(Ok(self.side()), request, now, &Reach::Every).await?;
+        self.removals.tells(&mut answer, now).await;
+        Some(answer)
     }
 
     /// The in-page agent becomes the writer: refused while the installed agent's lease is

@@ -156,6 +156,8 @@ async fn a_vault_ring_of_both_sides_keys_keeps_no_session_back() {
             generation: RecordGeneration { lease: 1, seq: 2 },
             bytes: Some(ring.to_vec()),
         }],
+        removed: None,
+        settled: None,
     };
     let taken = pair.browser.follows(copy, 2).await.unwrap();
     assert_eq!(taken.written, [AccountRecordKey::RevfsVault]);
