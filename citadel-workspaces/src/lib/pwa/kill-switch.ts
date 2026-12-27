@@ -5,7 +5,7 @@
  * For a defect that cannot be left running in open tabs until people happen to reload them.
  * The reload first asks the service worker for the new build and hands it control, since a
  * plain reload under the old worker would serve the old build again. If it still comes back
- * on the old build (the new worker did not finish installing in time), it does not reload a second time
+ * on the old build (the new worker could not be installed), it does not reload a second time
  * for that build: that would be a loop. It shows the reload banner instead.
  */
 import { reloadKeepingDrafts, type HandoffStorage } from '@/lib/chat/draft-handoff';
