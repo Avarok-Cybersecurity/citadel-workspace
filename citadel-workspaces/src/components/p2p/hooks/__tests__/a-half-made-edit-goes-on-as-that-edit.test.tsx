@@ -4,7 +4,7 @@
  * handoff, jsdom's sessionStorage; the transport is the suite's double. A chosen file is told of here too.
  */
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { peerTransportFor } from '@/components/p2p/__tests__/doubles/peer-transport';
 import { EDIT_HANDOFF_KEY } from '@/lib/chat/chat-carry';
 import { reloadKeepsText, restoreHandedOffDrafts, stashForReload } from '@/lib/chat/draft-handoff';
@@ -20,7 +20,7 @@ type Composer = ReturnType<typeof useP2PCompose>;
 const transport: ChatTransport = peerTransportFor({ cid: 42n, name: 'Bob' }, null);
 const KEY: string = transport.conversationKey;
 const sent: ChatMessage = { id: 'm1', content: 'see you at 5', timestamp: 1, index: 1, status: 'sent', message_type: 'text', author: { own: true, name: 'Me', username: null }, share: null };
-const editMessage = vi.fn(async (): Promise<void> => undefined);
+const editMessage: Mock<(id: string, text: string) => Promise<void>> = vi.fn(async (): Promise<void> => undefined);
 const composer = (messages: ChatMessage[]): RenderHookResult<Composer, unknown> =>
   renderHook((): Composer => useP2PCompose({ transport, messages, editMessage, createDocument: vi.fn() }));
 
@@ -63,7 +63,7 @@ describe('a half-made edit', () => {
   });
 
   it('keeps the page where storage refuses it, and is over once cancelled', () => {
-    const { result } = composer([sent]);
+    const { result }: RenderHookResult<Composer, unknown> = composer([sent]);
     act((): void => result.current.handleStartEdit('m1', sent.content));
     expect(reloadKeepsText(null)).toBe(false);
     act((): void => result.current.cancelComposeContext());

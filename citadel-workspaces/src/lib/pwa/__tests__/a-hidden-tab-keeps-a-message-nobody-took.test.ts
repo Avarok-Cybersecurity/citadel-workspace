@@ -36,8 +36,8 @@ let stop: () => void;
 function aStaleHiddenTab(): void {
   reloads = 0;
   stop = startStaleAutoReload({
-    hiddenForMs: MINUTE, now: (): number => Date.now(), isHidden: (): boolean => true, onVisibilityChange: () => () => undefined,
-    isStale: (): boolean => true, onStaleChange: () => () => undefined, reloadIsSafe, onReloadSafe,
+    hiddenForMs: MINUTE, now: (): number => Date.now(), isHidden: (): boolean => true, onVisibilityChange: (): (() => void) => (): void => undefined,
+    isStale: (): boolean => true, onStaleChange: (): (() => void) => (): void => undefined, reloadIsSafe, onReloadSafe,
     schedule: (fn: () => void, ms: number): (() => void) => { const t: ReturnType<typeof setTimeout> = setTimeout(fn, ms); return (): void => clearTimeout(t); },
     install: async (): Promise<boolean> => true, reload: (): void => { reloads += 1; },
   });
