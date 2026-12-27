@@ -13,6 +13,7 @@ import { useDetachedWindow } from './use-detached-window';
 import { useLeaveEndedSession, type LeaveEndedSession } from '@/components/use-leave-ended-session';
 import type { NavigateFunction } from 'react-router';
 import { reconnectingTo, signInAfterLoss, type SignInAfterLoss } from '@/lib/reconnect/server-reconnect';
+import { agentRefusesThisPage } from '@/lib/mobile-onboarding/agent-refusal';
 import { accountLinkPath } from '@/lib/onboarding/account-link';
 import { resolvePendingRedirect } from '@/lib/share/resolve-here';
 import { leaveKeepingDestination } from '@/lib/destinations/leave';
@@ -77,8 +78,8 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   // The account's own link: it finds the session still open, says so, and asks for its sign-in.
   const onNeedsSignIn: (username: string, server: string) => void = useCallback((username: string, server: string): void =>
     leaveForSignIn(accountLinkPath({ username, server })), [leaveForSignIn]);
-  // Where the agent on this computer is started or installed (app-routes.tsx).
-  const onAgentUnreachable: () => void = useCallback((): void => leaveForSignIn('/agent'), [leaveForSignIn]);
+  // Where the agent on this computer is started or installed (app-routes.tsx); no help with one that refuses this page.
+  const onAgentUnreachable: () => void = useCallback((): void => leaveForSignIn(agentRefusesThisPage.get() ? '/' : '/agent'), [leaveForSignIn]);
 
   // The in-page agent is up without this tab's session: said on the page, with a way to try again.
   const [notBack, setNotBack] = useState(false);

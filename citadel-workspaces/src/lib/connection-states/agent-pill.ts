@@ -23,6 +23,16 @@ export type AgentPill = 'reconnecting' | 'updating' | 'connected' | 'down' | 'pr
 export const NOT_REACHABLE_TITLE: string = 'Can’t reach Citadel Agent';
 export const NOT_REACHABLE_SENTENCE: string = 'Open Citadel Agent on this computer, then try again.';
 
+/**
+ * An agent on this computer turned this page away (mobile-onboarding/agent-refusal.ts). It may be
+ * another user's, or this person's own that could not tell whose the page is: neither is claimed.
+ */
+export const REFUSED_TITLE: string = 'This Citadel Agent isn’t available to you';
+export const REFUSED_SENTENCE: string = 'It couldn’t confirm that this page is yours, so it didn’t connect. If another user of this computer started it, ask them to quit Citadel Agent, then open yours. If you started it, restart it.';
+
+/** What "down" is called: the pill, and the first screen's card in its place. */
+export const downTitle = (recovery: RecoveryState): string => (recovery === 'refused' ? REFUSED_TITLE : NOT_REACHABLE_TITLE);
+
 /** The pill's words, as approved. Here rather than with the dialog's states: the pill is on every page. */
 export const AGENT_PILL_COPY = {
   reconnecting: 'Reconnecting…',

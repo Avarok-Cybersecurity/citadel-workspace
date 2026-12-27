@@ -9,6 +9,7 @@ import { websocketService } from '@/lib/websocket-service';
 import { AgentInAnotherTabNotice } from './AgentInAnotherTabNotice';
 import { AgentInBrowserNotice } from './AgentInBrowserNotice';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { agentRefusesThisPage } from '@/lib/mobile-onboarding/agent-refusal';
 import { detectDeviceProfile, readDeviceSignals } from '@/lib/mobile-onboarding/device-profile';
 import { indexedDbAnsweredRecord } from '@/lib/loopback-wt/idb-hash-store';
 import { MirrorStatusNotice } from './MirrorStatusNotice';
@@ -22,7 +23,7 @@ export function AgentNotices({ readiness }: { readiness: TransportReadinessSourc
   return (
     <>
       <AgentInAnotherTabNotice readiness={readiness} />
-      <AgentInBrowserNotice mode={agentMode} computer={computer} installedKnownHere={installedKnownHere} />
+      <AgentInBrowserNotice mode={agentMode} refuses={agentRefusesThisPage} computer={computer} installedKnownHere={installedKnownHere} />
       <MirrorStatusNotice status={mirrorStatus} />
       <UnreadBrowserStoreNotice store={unreadBrowserStore} reconnect={reconnect} />
     </>

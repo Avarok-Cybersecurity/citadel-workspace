@@ -8,6 +8,7 @@ import type { ConnectionIcon, ConnectionStateEntry, ConnectionTone, ProblemSigna
 import { staleCopyWarning } from '@/lib/mobile-onboarding/claim-guard-words';
 import { browserCopyAge } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { ConnectionDisclosure, TechnicalDetails } from './ConnectionDisclosure';
+import { IfItKeepsHappening } from './IfItKeepsHappening';
 import { ConnectionPrimaryAction, type PrimaryActionHandlers } from './ConnectionPrimaryAction';
 
 const ICONS: Readonly<Record<ConnectionIcon, LucideIcon>> = {
@@ -54,6 +55,7 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
   // Beside the take-over button (recoverAgent.useBrowser): what taking over from an old copy would cost (claim-guard.ts).
   const staleCopy: string | null = staleCopyWarning(useSyncExternalStore(browserCopyAge.subscribe, browserCopyAge.get));
   const cost: string = useId();
+  const before: string = useId();
   return (
     <Dialog open={open} onOpenChange={(next: boolean): void => { if (!next) onClose(); }}>
       <DialogContent className={SHEET} data-testid="connection-retry-modal" data-state-kind={entry.kind}>
@@ -90,7 +92,8 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
             )}
             {entry.collapsed !== undefined && (
               <ConnectionDisclosure label={entry.collapsed.disclosure} testId="connection-other-options">
-                <button type="button" className={OTHER_OPTION} onClick={handlers.useBrowser} aria-describedby={cost} data-testid="connection-use-browser">{entry.collapsed.label}</button>
+                {entry.collapsed.first !== undefined && <p id={before} className="mb-1.5 text-[12px] leading-[17px] text-foreground">{entry.collapsed.first}</p>}
+                <button type="button" className={OTHER_OPTION} onClick={handlers.useBrowser} aria-describedby={entry.collapsed.first === undefined ? cost : `${before} ${cost}`} data-testid="connection-use-browser">{entry.collapsed.label}</button>
                 <div id={cost} className="space-y-1.5 text-[12px] leading-[17px]">
                   <p className="text-muted-foreground">{entry.collapsed.consequence}</p>
                   {staleCopy !== null && <p role="note" className="text-warning-emphasis" data-testid="connection-stale-copy">{staleCopy}</p>}
@@ -103,6 +106,9 @@ export const ConnectionStateDialog: React.FC<ConnectionStateDialogProps> = ({ op
               </ConnectionDisclosure>
             )}
           </div>
+          {entry.askForHelp === true && (
+            <p className="mt-2.5 text-[13px] leading-[19px] text-muted-foreground max-sm:text-[14px]"><IfItKeepsHappening onReport={onReport} /></p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

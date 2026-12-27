@@ -31,7 +31,7 @@ function sessionFor(served: string | 'none' | 'hangs', pinned: readonly string[]
 }
 
 function bridgeSocket(answers: boolean): ProbeSocket {
-  const s: { -readonly [K in 'onopen' | 'onerror' | 'onclose' | 'readyState' | 'close']: ProbeSocket[K] } = { onopen: null, onerror: null, onclose: null, readyState: 0, close(): void {} };
+  const s: { -readonly [K in 'onopen' | 'onmessage' | 'onerror' | 'onclose' | 'readyState' | 'close']: ProbeSocket[K] } = { onopen: null, onmessage: null, onerror: null, onclose: null, readyState: 0, close(): void {} };
   setTimeout((): void => {
     if (answers) { s.readyState = 1; (s.onopen as (() => void) | null)?.(); return; }
     s.readyState = 3; (s.onerror as (() => void) | null)?.(); (s.onclose as (() => void) | null)?.();

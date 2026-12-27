@@ -11,7 +11,8 @@ import { useSyncExternalStore } from 'react';
 import { User, Lock } from 'lucide-react';
 import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-download';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
-import { NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
+import { downTitle } from '@/lib/connection-states/agent-pill';
+import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import type { AskView } from '@/lib/loopback-ask/loopback-ask';
 import { useAllowAccessView } from '@/components/connection/AllowAccess';
 import type { CardWait } from './first-screen-wait';
@@ -45,6 +46,7 @@ function AgentDownloadBytes(): JSX.Element | null {
 }
 
 function WaitLine({ wait, computer, needsChrome }: { wait: CardWait; computer: boolean; needsChrome: boolean }): JSX.Element | null {
+  const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
   if (needsChrome) return <span className="text-center text-muted-foreground" data-testid="first-screen-wait-line">{CARD_ASKED_LINE}</span>;
   if (wait === 'still') return null;
   if (wait === 'connecting') {
@@ -58,7 +60,7 @@ function WaitLine({ wait, computer, needsChrome }: { wait: CardWait; computer: b
   return (
     <span className="flex flex-wrap items-center justify-center gap-x-[10px] text-muted-foreground" data-testid="first-screen-wait-line">
       <i className="h-[8px] w-[8px] shrink-0 rounded-full bg-warning" aria-hidden="true" />
-      {NOT_REACHABLE_TITLE}
+      {downTitle(recovery)}
       <button type="button" onClick={askWhyTheAgentIsUnreachable} className={SIGN_IN_LINK} data-testid="first-screen-try-again">Try again</button>
     </span>
   );

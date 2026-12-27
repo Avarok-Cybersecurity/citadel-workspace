@@ -26,6 +26,11 @@ const STATES = {
   'conn-in-page-stopped': { title: 'Citadel stopped in this tab', sentence: 'Reload the page to start it again.', primary: 'Reload' },
   'conn-menu-bar-recovery': { title: 'Open Citadel from the menu bar', sentence: 'Click the Citadel icon in your menu bar or system tray, then choose Open Citadel Workspaces.', primary: 'Try again' },
   'conn-agent-away': { title: 'Can’t reach Citadel Agent', sentence: 'Open Citadel Agent on this computer, then try again.', primary: 'Try again' },
+  'conn-agent-refused': {
+    title: 'This Citadel Agent isn’t available to you',
+    sentence: 'It couldn’t confirm that this page is yours, so it didn’t connect. If another user of this computer started it, ask them to quit Citadel Agent, then open yours. If you started it, restart it.',
+    primary: 'Try again',
+  },
   'conn-no-agent-device': { title: 'Open Citadel on a computer', sentence: 'Citadel Agent runs on Mac, Windows and Linux; there’s nothing to install on a phone.', primary: 'Copy link' },
 };
 
@@ -212,6 +217,41 @@ const otherOptionsCheck = async ({ page, url, viewport }) => {
 };
 Object.defineProperty(otherOptionsCheck, 'name', { value: 'dialog conn-agent-away opened' });
 
+/** An agent that turned this page away: where to turn is in plain sight, and no install is offered. */
+const refusedCheck = (scenario, root) => {
+  const check = async ({ page, url, viewport }) => {
+    await page.goto(url(scenario));
+    const box = page.locator(root);
+    await box.waitFor({ state: 'visible' });
+    await settled(page);
+    await page.evaluate(() => document.fonts.ready);
+    const text = (await box.innerText()).replace(/\s+/g, ' ');
+    assert.match(text, /If this keeps happening, contact support ?\./);
+    assert.doesNotMatch(text, /install|download/i, 'an install is offered');
+    const phone = viewport.width < 640;
+    assert.ok(await box.getByTestId('agent-refused-report').evaluate((el) => el !== document.activeElement), 'it opens with the focus on contact support');
+    const support = await box.getByTestId('agent-refused-report').boundingBox();
+    assert.ok(support.height >= (phone ? 44 : 24), `contact support is ${support.height}px tall`);
+    const outer = await box.boundingBox();
+    assert.ok(outer.x >= 0 && outer.x + outer.width <= viewport.width && outer.y + outer.height <= viewport.height, `it leaves the page: ${JSON.stringify(outer)}`);
+    assert.deepEqual(await page.evaluate(clippedUnder, root), [], 'text is clipped');
+    assert.deepEqual(await page.evaluate(textOutside, root), [], 'text runs outside');
+    await shoot(page, `${scenario}-help`, viewport);
+    if (root !== DIALOG) return;
+    await box.getByText('Other options').click();
+    const use = box.getByTestId('connection-use-browser');
+    await use.waitFor({ state: 'visible' });
+    await settled(page);
+    const first = await box.getByText(/^First quit the Citadel Agent/).boundingBox();
+    assert.ok(first.y + first.height <= (await use.boundingBox()).y + 0.5, 'quitting the agent is not said above the choice');
+    assert.deepEqual(await page.evaluate(clippedUnder, root), [], 'text is clipped with the options open');
+    assert.deepEqual(await page.evaluate(textOutside, root), [], 'text runs outside with the options open');
+    await shoot(page, `${scenario}-options`, viewport);
+  };
+  Object.defineProperty(check, 'name', { value: `refused ${scenario}` });
+  return check;
+};
+
 /** The ×s on the working prompt and blocked pills: inside the pill, a real target, and each puts its pill away. */
 const dismissCheck = (scenario, pillId, xId) => {
   const check = async ({ page, url }) => {
@@ -234,6 +274,8 @@ const dismissCheck = (scenario, pillId, xId) => {
 export const CONNECTION_CHECKS = {
   'dialog conn-report': reportCheck,
   'dialog conn-agent-away opened': otherOptionsCheck,
+  'refused dialog': refusedCheck('conn-agent-refused', DIALOG),
+  'refused notice': refusedCheck('notice-agent-refused', '[data-testid="agent-in-browser"]'),
   'pill pill-prompt-working dismissed': dismissCheck('pill-prompt-working', 'agent-prompt-pill', 'agent-prompt-dismiss'),
   'pill pill-blocked dismissed': dismissCheck('pill-blocked', 'agent-blocked-pill', 'agent-blocked-dismiss'),
   ...Object.fromEntries(Object.entries(STATES).map(([s, want]) => [`dialog ${s}`, dialogCheck(s, want)])),

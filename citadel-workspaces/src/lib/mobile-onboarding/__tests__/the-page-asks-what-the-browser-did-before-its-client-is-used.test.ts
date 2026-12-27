@@ -22,7 +22,10 @@ vi.mock('@/components/recovery-route/recovery-toast', () => ({ recoveryToast: (_
 
 class AnsweringSocket {
   onopen: (() => void) | null = null;
-  constructor() { queueMicrotask((): void => this.onopen?.()); }
+  onmessage: ((event: { data: string }) => void) | null = null;
+  constructor() {
+    queueMicrotask((): void => { this.onopen?.(); this.onmessage?.({ data: '{"ServiceConnectionAccepted":{}}' }); });
+  }
   close(): void { /* nothing to release */ }
 }
 

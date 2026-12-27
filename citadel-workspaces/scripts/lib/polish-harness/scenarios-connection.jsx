@@ -7,11 +7,13 @@
  * the window's stores, a navigator, an `onRetry` -- never the component.
  */
 import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
+import { AgentInBrowserNotice } from '@/components/agent-setup/AgentInBrowserNotice';
 import { AgentConnectionPill } from '@/components/connection/AgentConnectionPill';
 import { BugReportHost } from '@/components/bug-report/BugReportHost';
 import { installConnectionTrace, traceConnection } from '@/lib/bug-report/connection-trace';
 import { agentSeen } from '@/lib/connection-states/agent-seen';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { agentRefusesThisPage } from '@/lib/mobile-onboarding/agent-refusal';
 import { browserCopyAge, installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { agentFacts } from '@/lib/agent-update/agent-facts';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
@@ -118,7 +120,16 @@ function Pill({ notice, permissions, mode = 'loopback' }) {
   return <Frame><AgentConnectionPill navigatorRef={here({ permissions })} pageHost={HOSTED} /></Frame>;
 }
 
+/** A computer running Citadel in this browser beside an agent that turned the page away. */
+function RefusedNotice() {
+  agentMode.set('worker');
+  agentRefusesThisPage.set(true);
+  return <Frame><AgentInBrowserNotice mode={agentMode} refuses={agentRefusesThisPage} computer installedKnownHere={async () => false} /></Frame>;
+}
+
 export const CONNECTION_SCENARIOS = {
+  'notice-agent-refused': () => <RefusedNotice />,
+  'conn-agent-refused': () => <Dialog seen="seen" recovery="refused" />,
   'conn-not-reachable': () => <Dialog seen="seen" />,
   'conn-reconnecting': () => <Dialog seen="seen" onRetry={never} />,
   'conn-not-installed': () => <Dialog seen="never" />,

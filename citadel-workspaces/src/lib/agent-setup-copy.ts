@@ -55,6 +55,8 @@ export const AGENT_SETUP_COPY = {
   inBrowser: {
     notice: 'Your Citadel agent isn’t running. You’re using Citadel in this browser.',
     link: 'Start or install the agent',
+    /** An agent runs here and turned this page away (mobile-onboarding/agent-refusal.ts). */
+    refused: 'The Citadel Agent on this computer didn’t accept this browser. Another user of this computer may have started it. You’re using Citadel in this browser.',
     dismissLabel: 'Hide this notice',
   },
   /** When another tab's in-page agent holds this browser's store, so this tab follows that one. */
@@ -80,6 +82,8 @@ export const AGENT_SETUP_COPY = {
     trying: 'Trying…',
     useBrowser: 'Use this browser instead',
     useBrowserWhy: 'Citadel then runs inside this tab and takes your accounts over from the agent.',
+    /** Where an agent runs here and turned this page away (mobile-onboarding/agent-refusal.ts). */
+    quitTheAgentFirst: 'First quit the Citadel Agent on this computer, or ask the person who started it to quit it. It may still have your accounts open.',
     otherOptions: 'Other options',
   },
   /**

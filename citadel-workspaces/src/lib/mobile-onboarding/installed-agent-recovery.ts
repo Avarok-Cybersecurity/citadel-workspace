@@ -7,7 +7,7 @@
  * for good (given-copy.ts): the next choice starts the in-page agent.
  */
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
-import { NOT_REACHABLE_SENTENCE, NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
+import { NOT_REACHABLE_SENTENCE, NOT_REACHABLE_TITLE, REFUSED_SENTENCE, REFUSED_TITLE } from '@/lib/connection-states/agent-pill';
 import { createValueStore, type ValueStore } from '@/lib/value-store';
 import { tellLoopbackAsk } from '@/lib/loopback-ask/loopback-ask';
 import type { BrowserCopy } from './claim-guard';
@@ -15,9 +15,10 @@ import type { LoopbackProbe } from './transport-choice';
 
 /**
  * `needed`: the browser refused the dial, so the agent may well run. `waiting`: it is away, and this
- * browser's copy is not to go on by itself (given-copy.ts); the page keeps dialling.
+ * browser's copy is not to go on by itself (given-copy.ts); the page keeps dialling. `refused`: an
+ * agent runs here and turned this page away (agent-refusal.ts); the page keeps dialling.
  */
-export type RecoveryState = 'none' | 'needed' | 'waiting';
+export type RecoveryState = 'none' | 'needed' | 'waiting' | 'refused';
 
 export const installedAgentRecovery: ValueStore<RecoveryState> = createValueStore<RecoveryState>('installed-agent-recovery', 'none');
 
@@ -54,6 +55,8 @@ function wayOn(probe: LoopbackProbe): string {
       return `${AGENT_SETUP_COPY.loopback.deniedHeading}: ${AGENT_SETUP_COPY.loopback.deniedBody}`;
     case 'silent':
       return `${NOT_REACHABLE_TITLE}: ${NOT_REACHABLE_SENTENCE}`;
+    case 'not-yours':
+      return `${REFUSED_TITLE}: ${REFUSED_SENTENCE}`;
     case 'not-probed':
     case 'answers':
     case 'not-allowed-here':
@@ -87,5 +90,6 @@ export class AgentRestartingError extends Error {
  */
 export function recoveryNeeded(error: InstalledAgentUnreachableError): void {
   if (error.probe === 'permission-not-asked') tellLoopbackAsk({ kind: 'not-asked' });
-  installedAgentRecovery.set(error.probe === 'silent' ? 'waiting' : 'needed');
+  if (error.probe === 'silent') installedAgentRecovery.set('waiting');
+  else installedAgentRecovery.set(error.probe === 'not-yours' ? 'refused' : 'needed');
 }
