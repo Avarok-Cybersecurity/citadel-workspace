@@ -121,18 +121,21 @@ export class P2PRegistrationService {
       throw new Error('No active connection. Please connect first.');
     }
     debugLog('P2PRegistrationService', 'Starting P2P Registration Service');
-    this.poll = startPeerPoll({
-      check: () => this.checkAndRegisterPeers(options),
+    // Stopped, or stopped and started for another account: what this run hears then is about nobody here.
+    const current = (): boolean => this.poll === run;
+    const run: PeerPoll = startPeerPoll({
+      check: () => this.checkAndRegisterPeers(options, current),
       currentCid: getCurrentCid, mayAsk: mayPoll,
       activeSessions: () => { connectionManager.invalidateSessionCache(); return connectionManager.getActiveSessionsResult(); },
-      onSessionGone: (cid: bigint) => this.sessionGone(cid),
+      onSessionGone: (cid: bigint) => { if (current()) this.sessionGone(cid); },
       onError: (error: unknown) => {
         if (!/CID 0|No active/.test(String(error))) debugLog('P2PRegistrationService', 'Error checking and registering peers:', error);
       },
     }, POLLING_INTERVAL);
-    await this.poll.runNow();
+    this.poll = run;
+    await run.runNow();
     // Stopped meanwhile, or the first round found the session gone from the agent.
-    if (!this.isRunning) return;
+    if (!current()) return;
     eventEmitter.emit('p2p:registration-service-started');
   }
 
@@ -143,6 +146,7 @@ export class P2PRegistrationService {
   private sessionGone(cid: bigint): void {
     this.isRunning = false;
     this.poll = null;
+    this.listed = false;
     eventEmitter.emit('p2p:session-gone-from-agent', { cid });
   }
 
@@ -157,9 +161,10 @@ export class P2PRegistrationService {
   }
 
   /** One poll round; failures propagate to the poll (see peer-poll.ts). */
-  private async checkAndRegisterPeers(options: PeerRegistrationOptions): Promise<void> {
+  private async checkAndRegisterPeers(options: PeerRegistrationOptions, current: () => boolean): Promise<void> {
     const allPeers: PeerInformation[] = await doListAllPeers(this.pendingRequests);
     const registeredPeers: PeerInformation[] = await doListRegisteredPeersWithRetry(this.pendingRequests);
+    if (!current()) return;
     updatePeerMaps(this.allPeers, this.registeredPeers, allPeers, registeredPeers);
     this.listed = true;
     if (options.autoRegisterAll) {
