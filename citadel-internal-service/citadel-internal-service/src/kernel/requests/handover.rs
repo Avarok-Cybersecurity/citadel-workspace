@@ -12,6 +12,8 @@ use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::Keep;
 use crate::kernel::kept_messages;
 use crate::kernel::requests::handover_listed::{listed, note, Asked};
+use crate::kernel::requests::handover_reach::reach;
+use crate::kernel::requests::handover_removed;
 use crate::kernel::requests::signed_in::giver;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
@@ -46,7 +48,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     }
     if let InternalServiceRequest::KeptMessages { request_id, step } = request {
         let done = match from_a_page {
-            true => gather(this, step).await,
+            true => gather(this, uuid, step).await,
             false => Err(FOR_PAGES.to_string()),
         };
         let response =
@@ -87,30 +89,22 @@ async fn prove<T: IOInterface + Sync, R: Ratchet>(
 /// An export, an import or a lease, listed once it is answered (handover_listed.rs).
 async fn answer<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
-    request: InternalServiceRequest,
+    mut request: InternalServiceRequest,
     from_a_page: bool,
     uuid: Uuid,
 ) -> Option<InternalServiceResponse> {
     let asked = Asked::of(&request);
-    let reach = match giver(this) {
-        LeaseHolder::InstalledAgent => {
-            let cids = this.account_proofs.accounts(uuid).into_iter().collect();
-            match this.connection_owner_checked {
-                true => Reach::Shown(cids),
-                false => Reach::ShownByAnyone {
-                    cids,
-                    opened_the_identity: this.account_proofs.opened_the_identity(uuid),
-                },
-            }
-        }
-        LeaseHolder::InPageAgent => Reach::Every,
-    };
+    if from_a_page {
+        handover_removed::before(this, uuid, &mut request, &reach(this, uuid)).await;
+    }
+    let reach = reach(this, uuid);
     let showing = this.account_proofs.showing();
     let _begins = match this.begins_from(&request) {
         Ok(begins) => begins,
         Err((id, why)) => return Some(failure(id, "import", (HandoverRefusal::Store, why).into())),
     };
-    let response = answer_unlisted(this, request, from_a_page, &reach).await?;
+    let mut response = answer_unlisted(this, request, from_a_page, &reach).await?;
+    handover_removed::after(this, uuid, &mut response).await;
     // Taken only from someone who has the account (kernel/handover/side_take.rs `shown`).
     if let InternalServiceResponse::AccountRecordsImported(imported) = &response {
         for key in &imported.written {
@@ -221,6 +215,7 @@ async fn take<T: IOInterface + Sync, R: Ratchet>(
 #[cfg(not(target_arch = "wasm32"))]
 async fn gather<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
+    uuid: Uuid,
     step: KeptMessagesStep,
 ) -> Result<KeptMessagesAnswer, String> {
     let KeptMessagesStep::Take {
@@ -233,7 +228,9 @@ async fn gather<T: IOInterface + Sync, R: Ratchet>(
         return Err("a running agent gives no conversations".into());
     };
     let accounts = this.remote().account_manager().get_persistence_handler();
-    if !accounts.own().await?.contains(&conversation.cid) {
+    if !accounts.own().await?.contains(&conversation.cid)
+        || handover_removed::is_of_a_removed_one(this, uuid, conversation.cid).await?
+    {
         return Ok(KeptMessagesAnswer::Taken(KeptMessagesTaken::Unknown));
     }
     let (slot, engine) = (&this.gathering, &this.conversations);
@@ -244,6 +241,7 @@ async fn gather<T: IOInterface + Sync, R: Ratchet>(
 #[cfg(target_arch = "wasm32")]
 async fn gather<T: IOInterface + Sync, R: Ratchet>(
     _this: &CitadelWorkspaceService<T, R>,
+    _uuid: Uuid,
     _step: KeptMessagesStep,
 ) -> Result<KeptMessagesAnswer, String> {
     Err("conversations are moved to the installed agent, not to this one".into())

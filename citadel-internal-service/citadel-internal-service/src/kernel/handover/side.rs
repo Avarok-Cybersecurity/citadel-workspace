@@ -50,23 +50,6 @@ pub(crate) struct HandoverSide {
 }
 
 impl HandoverSide {
-    /// Removes every record of account `cid` this side's ports hold, as importing its removal
-    /// does: its account file (with what it received and what was said in it), its mailbox key and
-    /// its kept session. The next mirror stamps the removal, so a standby removes it too.
-    pub(crate) async fn remove_account(&self, cid: u64) -> Result<(), Refusal> {
-        let keys = [
-            AccountRecordKey::Account { cid },
-            AccountRecordKey::MailboxKey { cid },
-            AccountRecordKey::KeptSession { cid },
-        ];
-        for key in keys {
-            for port in self.ports.iter().filter(|port| port.owns(key)) {
-                let _left = port.write(key, None).await?;
-            }
-        }
-        Ok(())
-    }
-
     pub(super) async fn stored(&self) -> Result<Stored, Refusal> {
         let mut all = Stored::new();
         for port in &self.ports {
@@ -153,6 +136,8 @@ impl HandoverSide {
             records: AccountRecords {
                 lease: manifest.lease,
                 records,
+                removed: None,
+                settled: None,
             },
             left_out: left_out.into_iter().collect(),
             not_proved,

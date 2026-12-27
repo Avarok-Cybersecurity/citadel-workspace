@@ -15,6 +15,12 @@ fn read<R: Ratchet>(record: &[u8]) -> Result<Account<R>, Refusal> {
     Account::<R>::deserialize_from_owned_vector(record.to_vec()).map_err(store_error)
 }
 
+/// The public signing key of the account in `record`, if it holds one.
+pub(crate) fn signing_key<R: Ratchet>(record: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+    let key = read::<R>(record)?.p2p_signing_key();
+    Ok(key.map(|key| key.public_key()))
+}
+
 /// Whether the two are of one account and hold the same signing key.
 pub(super) fn with_the_same_key<R: Ratchet>(own: &[u8], theirs: &[u8]) -> Result<bool, Refusal> {
     let (own, theirs) = (read::<R>(own)?, read::<R>(theirs)?);

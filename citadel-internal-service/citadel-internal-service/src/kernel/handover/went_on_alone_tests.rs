@@ -19,6 +19,8 @@ fn nothing_known() -> AccountRecords {
             expires_at_ms: 0,
         }),
         records: vec![],
+        removed: None,
+        settled: None,
     }
 }
 

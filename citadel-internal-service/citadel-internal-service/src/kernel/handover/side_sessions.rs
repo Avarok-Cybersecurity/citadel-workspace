@@ -1,6 +1,7 @@
 //! What a browser gives an installed agent that restarted: the kept sessions, which that agent has
 //! in memory alone. It signs each in with its own account record, from its own disk, so nothing
-//! else the browser holds is sent, read or compared.
+//! else the browser holds is sent, read or compared. Its notes of deleted accounts go beside them
+//! (removals.rs).
 
 use super::manifest::digest;
 use super::ports::Stored;
@@ -59,6 +60,8 @@ impl HandoverSide {
             records: AccountRecords {
                 lease: manifest.lease,
                 records,
+                removed: None,
+                settled: None,
             },
             left_out: Vec::new(),
             not_proved: Vec::new(),

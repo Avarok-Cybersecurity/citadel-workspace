@@ -250,6 +250,28 @@ agent lists the account as not signed in, with no reason. Carrying it needs the 
 (the standby has no kernel to hold it in memory), a record kind with its own capability flag, and
 a rule for clearing it on the other side when the account signs in again.
 
+**Accounts deleted meanwhile.** The installed agent takes no account's removal from a browser's
+records. An account the server deleted while the browser had it is told by a note of its own
+(`AccountRecords.removed`), signed with the account's signing key under a label used for nothing
+else.
+
+- The browser's agent signs it before it asks the server, keeps it once the server has confirmed
+  the deletion (kernel/requests/deregister.rs, kernel/handover/removals.rs), and gives it with
+  every export. A deletion that is refused or not answered leaves no note.
+- The installed agent looks at the notes before it takes any record
+  (kernel/requests/handover_removed.rs). One whose signature does not hold, or that is older than
+  90 days or ahead of the clock, is passed over. One signed by the key of the account it holds
+  removes that account as `RemoveLocalAccount` does, unless it is signed in or signing in there.
+  An account under that number with another key stays.
+- It says with the next copy which notes it needs no more (`AccountRecords.settled`), and the
+  browser forgets those. Any other is given again at the next handover, for 90 days.
+- It remembers the number and key of each account it removed this way. An older copy in another
+  browser is not taken, nor are its file keys (kernel/handover/removed_copies.rs), also when
+  another account has the number since, and a conversation is taken for that number only from a
+  page that has shown the account. A browser takes neither back while it has the note.
+- Proof: `a_removal_made_while_the_agent_was_off.rs`, `a_deletion_in_the_browser_is_noted.rs`,
+  `typescript-client handover-notes.test.ts`.
+
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
 `moveKeptFiles` in `transport/kept-files.ts`).

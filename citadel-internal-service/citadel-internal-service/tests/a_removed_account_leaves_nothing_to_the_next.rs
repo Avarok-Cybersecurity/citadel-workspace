@@ -50,7 +50,7 @@ async fn copy_of(page: &mut PeerHandle) -> Result<Copy, Box<dyn Error>> {
 }
 
 /// Whether a file under `dir` has `what` in it.
-fn on_disk(dir: &Path, what: &[u8]) -> std::io::Result<bool> {
+pub fn on_disk(dir: &Path, what: &[u8]) -> std::io::Result<bool> {
     Ok(data_files(dir)?.values().any(|bytes| has(bytes, what)))
 }
 
@@ -60,7 +60,7 @@ fn has(bytes: &[u8], what: &[u8]) -> bool {
 
 /// The 32 bytes of the first key in a `FileKeys` record of one account: after its version, the
 /// number of accounts, the account and the number of its keys (revfs_seed/file_keys.rs).
-fn first_file_key(record: &[u8], of: u64) -> Result<&[u8], Box<dyn Error>> {
+pub fn first_file_key(record: &[u8], of: u64) -> Result<&[u8], Box<dyn Error>> {
     assert_eq!(record.get(9..17), Some(of.to_le_bytes().as_slice()));
     Ok(record.get(25..57).ok_or("no file key in it")?)
 }

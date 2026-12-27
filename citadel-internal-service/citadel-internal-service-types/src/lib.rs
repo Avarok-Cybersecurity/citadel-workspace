@@ -71,7 +71,9 @@ pub use account_proof::{
 mod record_copies;
 pub use record_copies::{RecordCopies, RecordCopy, RecordCopyOutcome};
 mod recovery_root;
+mod removal_note;
 pub use recovery_root::{RecoveryRoot, RecoveryRootState};
+pub use removal_note::{RemovalAct, RemovalNote, SettledRemoval};
 mod resume;
 mod server_link;
 mod sign_in;

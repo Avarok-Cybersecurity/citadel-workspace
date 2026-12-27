@@ -24,7 +24,7 @@ fn is_removed(copy: &AccountRecords, cid: u64) -> bool {
 }
 
 /// Overwrites the files `store` keeps account `cid` in.
-fn damaged(store: &Path, cid: u64) -> Done {
+pub fn damaged(store: &Path, cid: u64) -> Done {
     fn files(dir: &Path, stem: &str, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
         for entry in std::fs::read_dir(dir)? {
             let path = entry?.path();
@@ -77,6 +77,8 @@ async fn copied() -> Result<(Copied, Page, crate::agent_process::AgentProcess), 
     let nothing = AccountRecords {
         lease: None,
         records: Vec::new(),
+        removed: None,
+        settled: None,
     };
     let take = import(nothing, LeaseIntent::TakeLease { ttl_ms: TTL_MS });
     common::send(&mut page.0, take).await?;

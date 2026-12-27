@@ -42,8 +42,6 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         match remove(this, cid).await {
             Err(message) => failure(message),
             Ok(()) => {
-                this.account_removed(cid);
-                let _pruned = this.prune_cid_scoped_state(cid, None);
                 info!(target: "citadel", "Removed account {cid} from this agent's store");
                 InternalServiceResponse::RemoveLocalAccountSuccess(RemoveLocalAccountSuccess {
                     cid,
@@ -58,7 +56,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
 /// Removes the account's records, then its standing and device sign-in: the same username
 /// registered or recovered here has the same number and another identity. In that order: a
 /// certified device that holds its account and no standing signs as the account's identity.
-async fn remove<T: IOInterface + Sync, R: Ratchet>(
+pub(super) async fn remove<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
 ) -> Result<(), String> {
@@ -66,8 +64,10 @@ async fn remove<T: IOInterface + Sync, R: Ratchet>(
     side.remove_account(cid)
         .await
         .map_err(|(_, message)| message)?;
-    match this.device_standings() {
-        Ok(standings) => standings.forget(cid).await,
-        Err(_keeps_none) => Ok(()),
+    if let Ok(standings) = this.device_standings() {
+        standings.forget(cid).await?;
     }
+    this.account_removed(cid);
+    let _pruned = this.prune_cid_scoped_state(cid, None);
+    Ok(())
 }

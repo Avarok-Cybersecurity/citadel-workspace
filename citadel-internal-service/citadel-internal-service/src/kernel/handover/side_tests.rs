@@ -132,6 +132,8 @@ async fn after_the_agent_lapses_the_browser_continues_and_its_newer_records_win(
             AccountRecords {
                 lease: None,
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::TakeLease { ttl_ms: TTL },
             0,
@@ -174,6 +176,8 @@ async fn an_older_generation_never_overwrites_a_newer_one() {
         AccountRecords {
             lease: None,
             records: vec![],
+            removed: None,
+            settled: None,
         },
         LeaseIntent::TakeLease { ttl_ms: TTL },
         0,
@@ -196,6 +200,8 @@ async fn a_follower_that_changed_a_record_reports_two_writers_and_exports_nothin
             AccountRecords {
                 lease: None,
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::TakeLease { ttl_ms: TTL },
             0,
@@ -225,6 +231,8 @@ async fn a_refused_lease_writes_nothing() {
             AccountRecords {
                 lease: None,
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::TakeLease { ttl_ms: TTL },
             0,

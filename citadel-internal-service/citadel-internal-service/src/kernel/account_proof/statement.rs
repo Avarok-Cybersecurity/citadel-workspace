@@ -24,7 +24,7 @@ fn statement(challenge: &AccountProofChallenge, cid: u64) -> Option<Vec<u8>> {
 }
 
 /// `None` for a challenge no agent gives.
-pub(super) fn sign(
+pub(crate) fn sign(
     key: &AccountSigningKey,
     challenge: &AccountProofChallenge,
     cid: u64,

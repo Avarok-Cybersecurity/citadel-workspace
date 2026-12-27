@@ -32,7 +32,7 @@ impl Reach {
     }
 
     /// Whether an answer may name account `cid` as one it does not carry.
-    pub(super) fn may_name(&self, cid: u64) -> bool {
+    pub(crate) fn may_name(&self, cid: u64) -> bool {
         match self {
             Self::Every | Self::Shown(_) => true,
             Self::ShownByAnyone { .. } => self.has(cid),

@@ -51,6 +51,9 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         if let Err(why) = self.known_accounts.open(backend) {
             error!(target: "citadel", "[HANDOVER] the accounts' signing keys cannot be remembered beside them: {why}");
         }
+        if let Err(why) = self.removals.open(backend) {
+            error!(target: "citadel", "[HANDOVER] the list of removed accounts could not be opened: {why}");
+        }
         if let Err(why) = self.record_copies.open(backend, now_ms).await {
             error!(target: "citadel", "[RECORDS] the list of copies could not be opened: {why}");
         }
