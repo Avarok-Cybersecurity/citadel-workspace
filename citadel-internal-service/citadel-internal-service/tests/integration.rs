@@ -25,6 +25,8 @@ mod agent_process;
 mod app;
 #[allow(dead_code)]
 mod c2s_route_support;
+#[path = "carried_contact_support/mod.rs"]
+mod carried;
 #[allow(dead_code)]
 mod device_mailbox_support;
 #[allow(dead_code)]
@@ -85,6 +87,7 @@ mod a_call_starts_over_the_relay_when_no_direct_path_forms;
 mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
 mod a_claimed_window_signs_in_before_it_adds_a_device;
+mod a_contact_whose_link_resumed_is_listed_again;
 mod a_crossed_open_after_registering_keeps_its_channel;
 mod a_damaged_account_stays_with_the_browser;
 mod a_deleted_account_takes_its_conversations_with_it;

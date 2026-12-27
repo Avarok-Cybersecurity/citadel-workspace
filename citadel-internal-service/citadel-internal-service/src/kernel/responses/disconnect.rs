@@ -75,7 +75,10 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         );
 
         let reported = disconnect.disconnect_token.map(|token| token.connection_id);
-        match task::begin(&this.server_connection_map, cid, reported) {
+        // The links the SDK parked for this session's next sign-in.
+        let is_carried =
+            crate::kernel::reconnect::carried::carried_by_the_sdk(&this.peer_paths, cid);
+        match task::begin(&this.server_connection_map, cid, reported, is_carried) {
             Began::NotTracked => {}
             Began::NotThisLink => {
                 citadel_sdk::logging::info!(target: LOG_TARGET, "[Disconnect Response] {cid}: the report is of a session this link replaced ({reported:?}); ignoring it");

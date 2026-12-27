@@ -77,6 +77,20 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
         intent,
         request_id,
     } = request;
+    // A contact whose link the SDK is resuming is not dialled across the resume, nor one
+    // whose carried link is still to be ended for a release; after a fixed wait it is dialled.
+    // A dial that does meet a pending resume is answered "already connected" by the SDK, which
+    // holds the link, and the resume goes on; if the resume then fails, the link's end is
+    // reported and the supervisor dials again.
+    {
+        use crate::kernel::reconnect::{carried, carried_release};
+        let until = tokio::time::Instant::now() + carried::A_DIAL_WAITS;
+        let waited = carried::settled(this, cid, peer_cid, carried::A_DIAL_WAITS).await;
+        carried_release::finished(this, cid, peer_cid, until).await;
+        if waited == carried::Carried::Parked {
+            info!(target: "citadel", "[PeerConnect] The link with {peer_cid} is still parked; dialling");
+        }
+    }
     let remote = this.remote();
     info!(target: "citadel", "[PeerConnect] Got remote, checking boundary conditions...");
 

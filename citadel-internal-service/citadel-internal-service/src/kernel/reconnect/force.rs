@@ -16,8 +16,12 @@ pub(crate) fn restart<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
 ) {
     // The abandon ended whichever instance the entry's link was: no other to name.
-    let Began::Reconnecting { lost_peers } = task::begin(&this.server_connection_map, cid, None)
-    else {
+    let Began::Reconnecting { lost_peers } = task::begin(
+        &this.server_connection_map,
+        cid,
+        None,
+        super::carried::carried_by_the_sdk(&this.peer_paths, cid),
+    ) else {
         info!(target: LOG_TARGET, "[Reconnect] {cid}: already reconnecting, or not a live link");
         return;
     };
