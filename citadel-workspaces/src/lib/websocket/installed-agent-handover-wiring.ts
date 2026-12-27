@@ -60,6 +60,8 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
     if (error instanceof HandoverUnmirroredError) {
       // The installed agent holds the accounts and the lease: stay with it.
       pinTransport(null);
+      // Kept after the toast: the agent's words name the kind of record.
+      console.error('[handover]', error);
       toast.warning(error.message);
       return;
     }

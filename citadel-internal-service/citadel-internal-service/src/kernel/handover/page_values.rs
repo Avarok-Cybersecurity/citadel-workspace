@@ -84,6 +84,8 @@ impl<R: Ratchet> RecordPort for PageValuesPort<R> {
             Some(bytes) => bincode2::deserialize(&bytes).map_err(store_error)?,
             None => Values::new(),
         };
+        // What another agent's delivery keeps says nothing here.
+        incoming.retain(|key, _| !key.starts_with(DELIVERY_PREFIX));
         if incoming.keys().any(|key| !carried(key)) {
             return Err(store_error(
                 "a page value names a key only the agent writes",

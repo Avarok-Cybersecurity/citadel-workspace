@@ -143,7 +143,7 @@ impl HandoverSide {
                     written.push(record.key);
                 }
                 // A hand-over is all or nothing: cut short, it is made again.
-                Err(refused) if !mirror => return Err(refused.into()),
+                Err(refused) if !mirror => return Err(Refused::of(record.key, refused)),
                 Err((reason, why)) => unwritten.push((record.key, reason, why)),
             }
         }

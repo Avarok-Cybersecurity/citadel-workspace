@@ -26,6 +26,11 @@ impl Refused {
             detail: Some(detail),
         }
     }
+
+    /// `why`, naming the record.
+    pub(crate) fn of(key: AccountRecordKey, (reason, why): Refusal) -> Self {
+        (reason, format!("{key:?}: {why}")).into()
+    }
 }
 
 impl From<Refusal> for Refused {

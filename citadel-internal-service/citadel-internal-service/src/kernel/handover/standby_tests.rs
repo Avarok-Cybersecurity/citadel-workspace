@@ -162,6 +162,9 @@ mod standings;
 #[path = "standby_page_values_tests.rs"]
 mod page_values;
 
+#[path = "standby_recorded_copy_tests.rs"]
+mod recorded_copy;
+
 /// A held session on the shelf leaves in the layout a session that is not held has: an agent
 /// from before held sessions refuses a record with a field it does not know, and with that
 /// record the whole hand-over.
