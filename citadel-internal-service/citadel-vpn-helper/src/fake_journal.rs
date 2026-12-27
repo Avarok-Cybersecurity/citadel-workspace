@@ -3,6 +3,7 @@
 use std::io;
 
 use crate::core::journal::Journal;
+use crate::core::record::Record;
 use crate::fake::World;
 use crate::ports::JournalStore;
 
@@ -23,6 +24,15 @@ impl JournalStore for FakeJournal {
     fn clear(&mut self) -> io::Result<()> {
         self.0.spend("clear".into())?;
         *self.0.journal.borrow_mut() = None;
+        Ok(())
+    }
+
+    fn record(&mut self) -> io::Result<Option<Vec<u8>>> {
+        Ok(self.0.record.borrow().clone())
+    }
+
+    fn keep(&mut self, record: &Record) -> io::Result<()> {
+        *self.0.record.borrow_mut() = Some(record.encode());
         Ok(())
     }
 }

@@ -45,6 +45,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 Err((_, message)) => failure(message),
                 Ok(()) => {
                     let _pruned = this.prune_cid_scoped_state(cid, None);
+                    #[cfg(feature = "vpn")]
+                    crate::kernel::vpn::drive::signed_out(this, cid);
                     info!(target: "citadel", "Removed account {cid} from this agent's store");
                     InternalServiceResponse::RemoveLocalAccountSuccess(RemoveLocalAccountSuccess {
                         cid,

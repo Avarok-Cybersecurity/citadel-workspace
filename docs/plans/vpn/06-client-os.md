@@ -13,7 +13,7 @@ One Rust program for all three desktop systems. It is new, and it is the only pr
 | opens the device and hands it over | speak the Citadel protocol or touch the network itself |
 | applies a `Plan`: addresses, routes, DNS, firewall rules | run a command or path it was sent; a `Plan` is typed data, checked before use |
 | writes each change to a journal **before** making it | keep any key or account data |
-| watches the default route and reports changes | accept a connection from anything but the installed agent |
+| watches the default route and reports changes | accept a connection from anything but the installed agent's own program, whether it runs as the agent or a person runs it by hand to turn a block off ([24](24-when-blocking-lifts.md), section 24.6) |
 | undoes everything when the agent's connection closes | |
 
 **The `Plan` is computed by a pure function** in the agent (`plan`, section 2.3) from the exit's
@@ -27,18 +27,26 @@ below, and the bypass list must be inside its bounds ([22](22-bypass-list.md), s
 
 | OS | Channel | Peer check |
 |---|---|---|
-| macOS | Unix socket | the caller's code signature: our team, the agent's identifier, read from the connection's audit token |
+| macOS | Unix socket | the caller's code signature: our team, the agent's identifier, read from the connection's audit token; and the user it runs as, from the same token |
 | Linux | Unix socket, started on demand by systemd | three things, all required: the caller had the reserved group that only the `.deb`'s agent is given, its program is that installed file, and its user is one an administrator authorised through polkit |
 | Windows | named pipe | the caller's user, and that its image is the installed, signed agent |
+
+So the check is of the program and of the user, on every system. The program is the installed
+agent's whether it runs as the agent or a person started it by hand, which is how a block is
+turned off when the agent does not answer ([24](24-when-blocking-lifts.md), section 24.6). The
+helper keeps the user who turned the VPN on. It takes a turn-off from that user and from an
+administrator, and refuses it from every other user.
 
 **Versions.** The helper ships inside the agent's package and is replaced with it. The two greet
 each other with a protocol number; on a mismatch the agent offers one action, "Update VPN support",
 which re-registers the helper. The switch stays off until they agree.
 
 Two things hold in every version, so that a block can always be seen and always be lifted. The
-helper's greeting says whether it is holding a block and for how long. And a stop is honoured from
-the installed agent whatever version it greeted with: an agent update is exactly when the helper
-holds, and the new agent may speak a later version.
+helper's greeting says whether it is holding a block and for how long. After one ended it also
+says that it ended, which block by its number, why, and whether the person turned it off
+([24](24-when-blocking-lifts.md), section 24.6). And a stop is honoured from the installed
+agent whatever version it greeted with: an agent update is exactly when the helper holds, and
+the new agent may speak a later version.
 
 ## 6.2 Per OS
 
@@ -49,7 +57,7 @@ holds, and the new agent may speak a later version.
 | Routes | routing socket | rtnetlink | IP Helper |
 | DNS | a resolver entry in the system configuration store | systemd-resolved over D-Bus, else resolvconf, else the resolver file with a journalled copy | the adapter's DNS plus a name-resolution policy rule for all names |
 | Firewall | a `pf` anchor | an `nftables` table | Windows Filtering Platform filters in a dynamic session |
-| First-run approval | one system prompt: allow the background item, with Touch ID or password | `.deb`: one polkit password prompt per user, none for the person who installed it. AppImage: no VPN yet (section 6.7) | none at first use: the MSI installed it elevated |
+| First-run approval | one system prompt: allow the background item, with Touch ID or password | `.deb`: one polkit password prompt per user, none for the person who installed it. AppImage: no VPN yet (section 6.9) | none at first use: the MSI installed it elevated |
 | Signing, notarisation | Developer ID and notarisation as today; **no new entitlement** | none | needs code signing turned on; Wintun's DLL and driver are signed by their vendor |
 
 - **Why a launch daemon and not a NetworkExtension on macOS.** It uses tun-rs as asked, shares the
@@ -218,7 +226,7 @@ on Android. tun-rs adopts the descriptor either gives. That waits for native she
 platform trait the owner asked to be designed before any mobile code. `get_from_os()` with
 `Adopt(fd)` is already the shape they need.
 
-## 6.7 Open: VPN from an AppImage
+## 6.9 Open: VPN from an AppImage
 
 On Linux the helper answers only the agent the `.deb` installed. An AppImage's agent is refused
 as "not the installed agent", and the page says that VPN needs the package.

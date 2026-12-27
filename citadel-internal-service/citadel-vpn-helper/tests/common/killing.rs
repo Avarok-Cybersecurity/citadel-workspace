@@ -9,6 +9,7 @@ use std::net::IpAddr;
 use std::rc::Rc;
 
 use citadel_vpn_helper::core::journal::{DnsBefore, Journal};
+use citadel_vpn_helper::core::record::Record;
 use citadel_vpn_helper::core::route::{Gateways, Route, Row};
 use citadel_vpn_helper::core::rules::Rules;
 use citadel_vpn_helper::ports::{JournalStore, Opened, Os};
@@ -114,6 +115,13 @@ impl<J> KillingJournal<J> {
 impl<J: JournalStore> JournalStore for KillingJournal<J> {
     fn load(&mut self) -> io::Result<Option<Vec<u8>>> {
         self.j.load()
+    }
+
+    fn record(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.j.record()
+    }
+    fn keep(&mut self, record: &Record) -> io::Result<()> {
+        self.j.keep(record)
     }
     fn save(&mut self, journal: &Journal) -> io::Result<()> {
         spend(&self.b);

@@ -33,6 +33,7 @@ fn the_helpers_answer_decides_a_native_agents_support() {
         (
             HelperStatus::Ready {
                 hold_left_secs: None,
+                ended: None,
             },
             VpnSupport::Ready,
         ),
@@ -43,6 +44,7 @@ fn the_helpers_answer_decides_a_native_agents_support() {
             Reading {
                 support: expected,
                 held: false,
+                ended: None,
                 approval_helps: false,
                 unfit: None,
             }
@@ -54,6 +56,7 @@ fn the_helpers_answer_decides_a_native_agents_support() {
 fn a_hold_in_force_reads_as_blocked() {
     let held = helper(HelperStatus::Ready {
         hold_left_secs: Some(120),
+        ended: None,
     });
     assert_eq!((held.support, held.held), (VpnSupport::Ready, true));
 }

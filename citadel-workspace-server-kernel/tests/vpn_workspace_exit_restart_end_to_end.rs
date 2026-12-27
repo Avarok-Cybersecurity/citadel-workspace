@@ -11,10 +11,10 @@
 //!    member on a fresh yes, and the tunnel is connected again. No window takes part.
 //! 3. A packet from the machine leaves by the exit again.
 //! 4. The server comes back without its accounts and refuses the session: the agent gives it up,
-//!    and the machine is put back whole though the kill switch is on.
+//!    and the block stays, to end ten minutes after the server was lost.
 //!
 //! Controls: make `SessionBack` reopen nothing (tunnel/core_away.rs) → step 2 times out still
-//! waiting; make `SessionAway` stop instead of hold → the block is lifted during the gap; take the
+//! waiting; make `SessionAway` stop where it holds → the block is lifted during the gap; take the
 //! tunnel's ends with `TapEnds` (vpn/start.rs) → the paused tunnel never connects again.
 #![cfg(all(feature = "vpn", unix))]
 
@@ -48,6 +48,16 @@ fn away(state: &VpnState) -> bool {
     )
 }
 
+/// A try that failed with no reason known. The exit may lose the server before the member does,
+/// and then says that it could not check.
+fn spent(state: &VpnState) -> bool {
+    matches!(
+        state,
+        VpnState::Reconnecting { attempt, because, .. }
+            if *attempt > 0 && *because != Some(VpnRetryReason::CouldNotCheck)
+    )
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_by_itself() {
     citadel_logging::setup_log();
@@ -66,7 +76,7 @@ async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_
         .await;
     w.leaves_by_the_exit().await;
 
-    // Off and on, fast: each tunnel waits for the last to put everything back.
+    // Off and on, fast: the last tunnel is put back before the next is applied.
     let before = w.watch.seen();
     w.member.turn_vpn_off_and_on(member, 5).await;
     w.watch
@@ -86,9 +96,7 @@ async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_
         .await;
     let first_away = states.iter().position(away).expect("waited for the server");
     assert!(
-        states[..first_away]
-            .iter()
-            .all(|s| !matches!(s, VpnState::Reconnecting { attempt, .. } if *attempt > 0)),
+        states[..first_away].iter().all(|s| !spent(s)),
         "tries were spent before the server was known to be away: {states:?}"
     );
     assert_eq!(
@@ -100,27 +108,29 @@ async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_
     // 3. Admitted again: the machine's traffic leaves by the exit.
     w.leaves_by_the_exit().await;
 
-    // 4. The session is given up, and with it the tunnel: nothing of it is left on the machine.
+    // 4. The session is given up: the block stays, and ends ten minutes after the server went.
     w.server.kill();
+    let killed = now_ms();
     std::fs::remove_dir_all(w.data.path()).unwrap();
     std::fs::create_dir(w.data.path()).unwrap();
     w.server.restart();
-    let put_back = async {
-        while cid_of(&w.member, NAMES.member).is_some()
-            || w.helper.machine.recorded().rules.is_some()
-        {
+    let given_up = async {
+        while cid_of(&w.member, NAMES.member).is_some() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     };
-    let given_up = timeout(COMES_BACK_WITHIN, put_back).await;
+    let given_up = timeout(COMES_BACK_WITHIN, given_up).await;
+    assert!(given_up.is_ok(), "still signed in");
     let left = w.helper.machine.recorded();
-    assert!(
-        given_up.is_ok(),
-        "still signed in, or still blocked: {left:?}"
-    );
-    assert_eq!(
-        (left.device, left.routes),
-        (None, vec![]),
-        "left on the machine"
-    );
+    assert!(left.rules.is_some(), "the block went with the session");
+    let (blocking, ends) = w.member.vpn_block_of(member).expect("the tunnel is there");
+    assert_eq!(blocking, Some(true));
+    let ends = ends.expect("the workspace is away");
+    let limit = killed + 600_000;
+    assert!(ends.abs_diff(limit) < 90_000, "{ends}, not about {limit}");
+}
+
+fn now_ms() -> u64 {
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap();
+    since.as_millis() as u64
 }

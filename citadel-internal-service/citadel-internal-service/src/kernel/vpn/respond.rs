@@ -7,6 +7,7 @@ use citadel_internal_service_types::vpn::{VpnFailureReason, VpnServerChoice, Vpn
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, VpnFailure, VpnSettings, VpnSupport, VpnView,
 };
+use citadel_vpn_helper_client::TURN_VPN_OFF;
 use uuid::Uuid;
 
 use super::consents::{self, Consents};
@@ -23,6 +24,8 @@ pub(crate) struct Context<'a> {
     pub(crate) unfit: Option<VpnFailureReason>,
     /// A kill-switch hold left by a tunnel that ended blocks the internet now.
     pub(crate) held: bool,
+    /// The other account of this agent whose tunnel has the helper now.
+    pub(crate) elsewhere: Option<u64>,
     /// The workspace server's identity as the agent holds it; `None` when it holds none.
     pub(crate) server: Option<&'a str>,
     /// The VPN servers this session's workspace offers it now.
@@ -35,19 +38,24 @@ pub(crate) struct Context<'a> {
 
 /// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
 fn status(cx: &Context<'_>) -> VpnStatus {
-    let (state, server, resolvers) = match &cx.tunnel {
-        Some(tunnel) => (tunnel.state, tunnel.server, tunnel.resolvers.clone()),
-        None if cx.held => (VpnState::Blocked, None, Vec::new()),
-        None => (VpnState::Off, None, Vec::new()),
-    };
+    let tunnel = cx.tunnel.clone().unwrap_or(TunnelStatus {
+        state: match cx.held {
+            true => VpnState::Blocked,
+            false => VpnState::Off,
+        },
+        server: None,
+        resolvers: Vec::new(),
+        live: None,
+        block_ends_utc_ms: None,
+        blocking: Some(cx.held),
+    });
     VpnStatus {
-        state,
-        server,
-        resolvers,
-        relay: None,
-        rtt_ms: None,
-        sent_bps: 0,
-        received_bps: 0,
+        state: tunnel.state,
+        server: tunnel.server,
+        resolvers: tunnel.resolvers,
+        live: tunnel.live,
+        block_ends_utc_ms: tunnel.block_ends_utc_ms,
+        blocking: tunnel.blocking,
     }
 }
 
@@ -135,6 +143,9 @@ async fn settle(
     match request {
         InternalServiceRequest::SetVpnSettings { settings, .. } => {
             if settings.enabled {
+                if let Some(cid) = cx.elsewhere {
+                    return Err(StoreError::Refused(VpnFailureReason::OnElsewhere { cid }));
+                }
                 if let Some(reason) = cannot_enable(cx.support).or(cx.unfit) {
                     return Err(StoreError::Refused(reason));
                 }
@@ -173,7 +184,13 @@ fn view(
             .is_some_and(|server| consents.workspace_for(server).is_some()),
         families: None,
         kill_switch_hold_secs: KILL_SWITCH_HOLD_SECS,
+        turn_off_command: turn_off_command(),
     }
+}
+
+/// The command that turns the VPN off without a page, where the agent's package puts it on the PATH.
+pub(crate) fn turn_off_command() -> Option<String> {
+    cfg!(target_os = "linux").then(|| TURN_VPN_OFF.to_owned())
 }
 
 /// The view a `VpnNotification` carries: what the account chose now, answering no request.

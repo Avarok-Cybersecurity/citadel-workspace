@@ -60,6 +60,9 @@ pub enum RetryReason {
     Refused,
     /// The server still held the session's previous link.
     ServerBusy,
+    /// A server answered without naming the key the account's server is known by: it is asked
+    /// again until one does.
+    ServerNotConfirmed,
     /// This device could not make the attempt.
     Local,
     /// Only the relayed route is open so far.

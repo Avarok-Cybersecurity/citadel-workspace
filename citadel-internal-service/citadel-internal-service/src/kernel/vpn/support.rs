@@ -4,6 +4,7 @@
 
 use citadel_internal_service_types::vpn::{VpnFailureReason, VpnStuck};
 use citadel_internal_service_types::VpnSupport;
+use citadel_vpn_helper_client::wire::Ended;
 use citadel_vpn_helper_client::{HelperStatus, Stuck};
 
 /// Where this build would get its packet device from.
@@ -20,6 +21,8 @@ pub(crate) struct Reading {
     pub(crate) support: VpnSupport,
     /// A hold left by a tunnel that ended keeps the internet blocked (`VpnState::Blocked`).
     pub(crate) held: bool,
+    /// What the helper ended last, while no agent has said that it knows.
+    pub(crate) ended: Option<Ended>,
     /// An administrator's approval is all that is missing.
     pub(crate) approval_helps: bool,
     /// Why this system cannot run a tunnel, whatever the helper says.
@@ -36,6 +39,7 @@ pub(crate) fn read(
     let unheld = |support| Reading {
         support,
         held: false,
+        ended: None,
         approval_helps: false,
         unfit: None,
     };
@@ -56,8 +60,12 @@ pub(crate) fn read(
             HelperStatus::RecoveryFailed { at } => {
                 unheld(VpnSupport::HelperRecoveryFailed { at: stuck(at) })
             }
-            HelperStatus::Ready { hold_left_secs } => Reading {
+            HelperStatus::Ready {
+                hold_left_secs,
+                ended,
+            } => Reading {
                 held: hold_left_secs.is_some(),
+                ended,
                 ..unheld(VpnSupport::Ready)
             },
         },

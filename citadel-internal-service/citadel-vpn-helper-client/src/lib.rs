@@ -2,6 +2,8 @@
 //! format both ends use ([`wire`]), what the greeting means for the agent's VPN support
 //! ([`status`]), and, on Unix, the agent's end of the socket ([`HelperClient`]).
 
+#[cfg(unix)]
+mod socket_end;
 pub mod status;
 pub mod wire;
 
@@ -13,7 +15,11 @@ pub mod approval;
 #[cfg(unix)]
 mod client;
 #[cfg(unix)]
+mod client_error;
+#[cfg(unix)]
 pub mod fdpass;
+#[cfg(unix)]
+mod once;
 #[cfg(target_os = "linux")]
 pub mod own_sockets;
 /// Their pure half is read by the tests of every platform.
@@ -24,10 +30,16 @@ mod own_sockets {
 }
 
 pub use status::{judge, HelperStatus};
-pub use wire::{Apply, Notice, Refusal, Request, Response, Stuck, HELPER_PROTOCOL};
+pub use wire::{
+    Apply, Ended, Notice, Refusal, Request, Response, Stuck, Why, Workspace, HELPER_PROTOCOL,
+};
 
 #[cfg(unix)]
-pub use client::{status, Applied, HelperClient, HelperError};
+pub use client::{Applied, HelperClient};
+#[cfg(unix)]
+pub use client_error::HelperError;
+#[cfg(unix)]
+pub use once::{allow_on, end_heard, status};
 
 /// Where the helper listens. Fixed by the install (the launch daemon's plist, the systemd socket
 /// unit); the agent never takes another path from anyone.
@@ -41,6 +53,11 @@ pub fn socket_path() -> Option<&'static std::path::Path> {
     };
     Some(std::path::Path::new(path))
 }
+
+/// What a person runs to turn the VPN off without the page or a running agent, and to allow it on
+/// again. The documents, the page and the log name these.
+pub const TURN_VPN_OFF: &str = "citadel-agent --turn-vpn-off";
+pub const TURN_VPN_ON: &str = "citadel-agent --turn-vpn-on";
 
 /// The people and programs the helper answers on Linux. The package writes it and only
 /// `authorize-user` adds to it: it takes no other path, so an approval reaches no other file.

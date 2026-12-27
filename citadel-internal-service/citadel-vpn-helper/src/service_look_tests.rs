@@ -4,11 +4,12 @@ use std::num::NonZeroU64;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{Request, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{Request, Workspace, HELPER_PROTOCOL};
 
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, World};
 use crate::service::Service;
+use crate::service_time::Gone;
 use crate::test_plan::{apply, plan_with};
 
 type S = Service<FakeOs, FakeJournal>;
@@ -31,7 +32,7 @@ fn up(world: &World) -> S {
 }
 
 const HOLD: Request = Request::Hold {
-    session_back: false,
+    workspace: Workspace::There,
 };
 
 #[test]
@@ -73,7 +74,7 @@ fn a_blocked_agent_is_told_of_a_new_network_and_an_absent_one_is_not_looked_for(
     world.moved.set(true);
     assert!(s.look() && !s.look(), "said once");
     assert_eq!(world.asked.get() - before, 3, "the defaults alone");
-    s.agent_gone(1100);
+    s.agent_gone(Gone::Closed, 1100);
     assert_eq!(s.look_every(false), None, "nobody to tell");
     assert!(s.look_every(true).is_some(), "an agent that is back");
 }

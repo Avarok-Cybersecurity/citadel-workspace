@@ -54,8 +54,10 @@ pub type KeptAgent = CitadelWorkspaceService<TcpIOInterface, StackedRatchet>;
 pub async fn spawn_agent_healing_once_kept(
     store: &Path,
     policy: ReconnectPolicy,
+    users_checked: bool,
 ) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent), Box<dyn Error>> {
-    spawn_agent_kept(store, policy, Some(common::node_settings::heal_once())).await
+    let links = Some(common::node_settings::heal_once());
+    spawn_agent_kept(store, policy, links, users_checked).await
 }
 
 async fn spawn_agent_linked(
@@ -63,7 +65,7 @@ async fn spawn_agent_linked(
     policy: ReconnectPolicy,
     links: Option<LinkManagerMode>,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    let (bind, handle, _) = spawn_agent_kept(store, policy, links).await?;
+    let (bind, handle, _) = spawn_agent_kept(store, policy, links, false).await?;
     Ok((bind, handle))
 }
 
@@ -71,6 +73,7 @@ async fn spawn_agent_kept(
     store: &Path,
     policy: ReconnectPolicy,
     links: Option<LinkManagerMode>,
+    users_checked: bool,
 ) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
     let kernel = CitadelWorkspaceService::<_, StackedRatchet>::new_tcp(
@@ -83,6 +86,10 @@ async fn spawn_agent_kept(
     )
     .await?
     .with_notice_token(common::test_notice_token());
+    #[cfg(feature = "vpn")]
+    let kernel = kernel.with_connections_checked_for_their_user(users_checked);
+    #[cfg(not(feature = "vpn"))]
+    let _ = users_checked;
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
     hold_store(&backend)?;
     let mut builder = NodeBuilder::<StackedRatchet>::default();

@@ -85,6 +85,8 @@ mod volunteer;
 /// VPN: this account's choices, the tunnel's state, and this agent's support.
 pub mod vpn;
 mod vpn_act;
+mod vpn_block;
+mod vpn_live;
 mod vpn_status;
 #[cfg(test)]
 mod vpn_wire_tests;
@@ -183,6 +185,7 @@ pub use volunteer::{
     VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent, VolunteerTunnelNotification,
 };
 pub use vpn::{VpnFailure, VpnSettings, VpnSupport, VpnView};
+pub use vpn_block::{VpnBlock, VpnBlockFailure, VpnBlockFailureReason};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -1573,6 +1576,9 @@ pub enum InternalServiceResponse {
     VpnSettingsFailure(VpnFailure),
     /// The tunnel changed: the same view, `request_id` `None`, routed by `cid`.
     VpnNotification(VpnView),
+    /// The answer to `GetVpnBlock` and `EndVpnBlock`.
+    VpnBlock(VpnBlock),
+    VpnBlockFailure(VpnBlockFailure),
     AppNoticeAccepted(AppNoticeAccepted),
     AppNoticeFailure(AppNoticeFailure),
     AppNoticeNotification(Box<AppNoticeNotification>),
@@ -2521,6 +2527,16 @@ pub enum InternalServiceRequest {
         cid: u64,
         action: vpn::VpnAction,
     },
+    /// Whether the kill switch blocks this computer, for a page with no signed-in account;
+    /// answered with `VpnBlock` or `VpnBlockFailure`.
+    GetVpnBlock {
+        request_id: Uuid,
+    },
+    /// Ends that block, unless an account signed in on this agent has it; answered as
+    /// `GetVpnBlock` is.
+    EndVpnBlock {
+        request_id: Uuid,
+    },
     /// Show an app's notice natively now (kernel/reminders); answered with `AppNoticeAccepted`,
     /// or `AppNoticeFailure` (`Unheard`: the page shows it itself).
     AppNoticePost {
@@ -3390,6 +3406,10 @@ impl InternalServiceRequest {
             //                            session yet (kernel/identity).
             //   OperatorStats          — the agent's own operator key, no session's;
             //                            read-only counts (kernel/operator.rs).
+            //   GetVpnBlock /
+            //   EndVpnBlock            — the computer is blocked and nobody can sign in:
+            //                            names no account, and refused while one signed
+            //                            in here has the block (kernel/vpn/block.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3428,6 +3448,8 @@ impl InternalServiceRequest {
             | Self::UpdateInstallResult { .. }
             | Self::SecurityKeyAnswer { .. }
             | Self::SecurityKeyDecline { .. }
+            | Self::GetVpnBlock { .. }
+            | Self::EndVpnBlock { .. }
             | Self::OperatorStats { .. } => None,
         }
     }

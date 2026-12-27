@@ -2,7 +2,7 @@ use citadel_internal_service_types::vpn::{
     VpnFailureReason, VpnNetwork, VpnSendThrough, VpnServerChoice, VpnSettings,
 };
 
-use super::{check, load, save, StoreError, VPN_KEY};
+use super::*;
 use crate::kernel::apps::settings::AGENT_KEY_PREFIX;
 use crate::kernel::conversations::kv::{ConversationKv, MemoryKv};
 use crate::kernel::vpn::consents::{agree_person, Consents};
@@ -93,4 +93,105 @@ async fn an_unreadable_stored_value_is_an_error_not_a_default() {
     let store = MemoryKv::default();
     store.set(VPN_KEY, b"not json".to_vec()).await.unwrap();
     assert!(matches!(load(&store).await, Err(StoreError::Io(_))));
+}
+
+/// Control: save it as a new choice, and the server and the networks chosen are gone with it.
+#[tokio::test]
+async fn turned_off_from_outside_every_other_choice_is_kept() {
+    let store = MemoryKv::default();
+    let on = VpnSettings {
+        enabled: true,
+        ..only(vec![net("10.1.0.0", 16)])
+    };
+    save(&store, &on, &Consents::default()).await.unwrap();
+    turn_off(&store).await.unwrap();
+    let off = VpnSettings {
+        enabled: false,
+        ..on
+    };
+    assert_eq!(load(&store).await, Ok(off));
+}
+
+const TURNED_OFF: Known = Known {
+    tunnel: 7,
+    turned_off: true,
+};
+
+#[tokio::test]
+async fn the_note_for_all_accounts_stands_until_a_person_turns_vpn_on() {
+    let (agent, account) = (MemoryKv::default(), MemoryKv::default());
+    assert_eq!(is_off_for_all(&agent).await, Ok(false));
+    know(&agent, TURNED_OFF, true).await.unwrap();
+    assert_eq!(is_off_for_all(&agent).await, Ok(true));
+    turned_on(&agent, &account).await.unwrap();
+    assert_eq!(is_off_for_all(&agent).await, Ok(false));
+}
+
+/// The helper was not told that it is known, and says it again to the next start.
+/// Controls: compare nothing, and it is announced twice; compare the number alone, and a turn-off
+/// after a block that ran out is lost.
+#[tokio::test]
+async fn an_end_is_known_after_a_restart_and_only_that_one() {
+    let (agent, account) = (MemoryKv::default(), MemoryKv::default());
+    let ran_out = Known {
+        turned_off: false,
+        ..TURNED_OFF
+    };
+    assert_eq!(is_known(&agent, ran_out).await, Ok(false));
+    know(&agent, ran_out, false).await.unwrap();
+    assert_eq!(is_known(&agent, ran_out).await, Ok(true));
+    assert_eq!(
+        is_known(&agent, TURNED_OFF).await,
+        Ok(false),
+        "the person's"
+    );
+    let newer = Known {
+        tunnel: 8,
+        ..ran_out
+    };
+    assert_eq!(is_known(&agent, newer).await, Ok(false));
+    turned_on(&agent, &account).await.unwrap();
+    assert_eq!(is_known(&agent, ran_out).await, Ok(false));
+}
+
+#[tokio::test]
+async fn after_another_key_the_account_waits_for_the_person_also_after_a_restart() {
+    let (agent, account) = (MemoryKv::default(), MemoryKv::default());
+    assert_eq!(is_key_changed(&account).await, Ok(false));
+    key_changed(&account).await.unwrap();
+    assert_eq!(is_key_changed(&account).await, Ok(true));
+    turned_on(&agent, &account).await.unwrap();
+    assert_eq!(is_key_changed(&account).await, Ok(false));
+}
+
+/// The agent ends between hearing of the turn-off and an account's sign-in: only the stores are
+/// left. Control: read the note without saving the choice, and the account is on again once
+/// another account turns VPN on.
+#[tokio::test]
+async fn an_account_that_signs_in_after_a_restart_is_off_until_a_person_turns_it_on() {
+    let (agent, account) = (MemoryKv::default(), MemoryKv::default());
+    let on = VpnSettings {
+        enabled: true,
+        ..only(vec![net("10.1.0.0", 16)])
+    };
+    save(&account, &on, &Consents::default()).await.unwrap();
+    assert_eq!(keep_off(&agent, &account).await, Ok(false));
+    assert!(
+        load(&account).await.unwrap().enabled,
+        "nothing was turned off"
+    );
+
+    know(&agent, TURNED_OFF, true).await.unwrap();
+    assert_eq!(keep_off(&agent, &account).await, Ok(true));
+    turned_on(&agent, &MemoryKv::default()).await.unwrap();
+    assert_eq!(keep_off(&agent, &account).await, Ok(false));
+    assert!(!load(&account).await.unwrap().enabled);
+}
+
+/// Control: name one without the prefix, and a window may clear it, or read who was away.
+#[test]
+fn no_window_may_read_or_write_what_is_noted_here() {
+    for key in [VPN_KEY, OFF_FOR_ALL, LAST_END, UNTOLD, KEY_CHANGED] {
+        assert!(key.starts_with(AGENT_KEY_PREFIX), "{key}");
+    }
 }

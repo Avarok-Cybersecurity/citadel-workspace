@@ -9,11 +9,14 @@
 pub mod core;
 pub mod engine;
 mod engine_apply;
+mod engine_end;
 mod engine_follow;
 mod engine_hold;
 mod engine_undo;
+mod engine_unread;
 pub mod ports;
 pub mod service;
+pub mod service_time;
 
 #[cfg(unix)]
 pub mod os;
@@ -33,6 +36,8 @@ mod engine_stuck_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
+mod engine_unread_tests;
+#[cfg(test)]
 mod fake;
 #[cfg(test)]
 mod fake_journal;
@@ -48,6 +53,12 @@ mod service_look;
 #[cfg(test)]
 mod service_look_tests;
 #[cfg(test)]
+mod service_person_tests;
+#[cfg(test)]
+mod service_silence_tests;
+#[cfg(test)]
 mod service_tests;
+#[cfg(test)]
+mod service_time_tests;
 #[cfg(test)]
 pub(crate) mod test_plan;

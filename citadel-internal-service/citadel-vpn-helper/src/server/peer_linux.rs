@@ -34,6 +34,7 @@ pub fn ruling(sock: &UnixStream, callers: &Callers) -> io::Result<Ruling> {
         process.still_there()
     });
     Ok(Ruling {
+        person: cred.uid(),
         who,
         refused: verdict.err().map(|r| (r.to_string(), r.answer())),
     })

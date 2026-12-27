@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use citadel_vpn::{FirewallRule, OnAgentGone};
 
+use citadel_vpn_helper_client::wire::Why;
+
 use crate::core::journal::{Journal, State};
 use crate::core::recovery::{recovery, Recovery};
 use crate::core::route::Gateways;
@@ -15,7 +17,10 @@ fn held(since: u64) -> Journal {
     let a = apply(plan_with(OnAgentGone::Hold, false));
     let begun = a.plan.steps.len();
     Journal {
-        state: State::Holding { since_unix: since },
+        state: State::Holding {
+            since_unix: since,
+            why: Why::AgentGone,
+        },
         begun,
         ..Journal::new(a, Gateways::default())
     }
@@ -84,6 +89,6 @@ fn only_one_hold_under_an_apply_decodes() {
     let mut nested = j.clone();
     nested.over.as_mut().unwrap().over = Some(Box::new(held(900)));
     assert!(Journal::decode(&nested.encode()).is_err());
-    assert_eq!(j.held_since(), Some(1000));
-    assert_eq!(held(5).held_since(), Some(5));
+    assert_eq!(j.clock(), Some((1000, Why::AgentGone)));
+    assert_eq!(held(5).clock(), Some((5, Why::AgentGone)));
 }

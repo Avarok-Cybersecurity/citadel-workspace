@@ -29,11 +29,17 @@ fn the_view_round_trips_as_the_page_reads_it() {
                 because: Some(VpnRetryReason::RelayMayNotCarry),
             },
             server: Some(5),
-            relay: None,
-            rtt_ms: None,
-            sent_bps: 0,
-            received_bps: 0,
+            live: Some(VpnLive {
+                carrier: Some(VpnCarrier::Contact { cid: Some(7) }),
+                since_utc_ms: Some(2),
+                rtt_ms: Some(23),
+                sent_bps: Some(1_200_000),
+                received_bps: None,
+                again_within_ms: 6_000,
+            }),
             resolvers: vec!["9.9.9.9".parse().unwrap()],
+            block_ends_utc_ms: Some(1),
+            blocking: Some(true),
         },
         support: VpnSupport::NeedsHelper,
         offered: vec![VpnOfferedServer {
@@ -49,6 +55,7 @@ fn the_view_round_trips_as_the_page_reads_it() {
         workspace_agreed: true,
         families: Some(VpnFamilies::Ipv4WithIpv6Blocked),
         kill_switch_hold_secs: 600,
+        turn_off_command: Some("citadel-agent --turn-vpn-off".into()),
     };
     let json = serde_json::to_string(&view).unwrap();
     assert_eq!(serde_json::from_str::<VpnView>(&json).unwrap(), view);

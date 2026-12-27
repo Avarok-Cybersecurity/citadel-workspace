@@ -10,6 +10,7 @@ mod egress;
 mod exit;
 mod follow;
 mod held;
+mod key;
 mod peers;
 mod route;
 mod served;
@@ -108,6 +109,11 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
     drop(crate::rt::spawn(async move {
         let account = &unattended.startup.account;
         log::info!(target: "citadel", "[VPN] unattended: {} on {} ({:?})", account.username, account.server, unattended.then);
+        let asks_for_vpn = matches!(unattended.startup.role, Role::Client(_));
+        let status = crate::kernel::requests::vpn_helper_now(&this).await;
+        if let Some(line) = choices::stays_off(asks_for_vpn, super::ended::told_by(&status)) {
+            log::warn!(target: "citadel", "{line}");
+        }
         let ended = match unattended.then {
             Then::Run => Err(keep_running(&this, &unattended).await),
             Then::Deregister => deregister(&this, &unattended).await,
@@ -131,7 +137,8 @@ async fn keep_running<T: IOInterface + Sync, R: Ratchet>(
 ) -> String {
     let runs_client = matches!(unattended.startup.role, Role::Client(_));
     let lost = |why: &str, after: std::time::Duration| {
-        if runs_client {
+        // A tunnel says for itself what becomes of its block.
+        if runs_client && this.vpn_tunnels.lock().is_empty() {
             let _said = unattended.protection.lost();
         }
         log::warn!(target: "citadel", "[VPN] unattended: {why}; signing in again in {after:?}");
@@ -178,10 +185,14 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
                 ))
             })?;
             peers::reach(&mut route, me, exit, settings).await?;
-            let support = crate::kernel::requests::vpn_support_now(this).await;
-            let wanted = choices::client_settings(client, exit);
-            super::drive::set(this, me, &wanted, Some(exit), support).await;
-            log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({support:?})");
+            let reading = crate::kernel::requests::vpn_reading_now(this, me).await;
+            if super::ended::turned_off(reading.ended) {
+                log::info!(target: "citadel", "[VPN] unattended: no tunnel is made: VPN was turned off");
+            } else if key::may_start(this, me, !resuming).await {
+                let wanted = choices::client_settings(client, exit);
+                super::drive::set(this, me, &wanted, Some(exit), reading.held).await;
+                log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({:?})", reading.support);
+            }
             None
         }
         Role::Exit(exit) => {

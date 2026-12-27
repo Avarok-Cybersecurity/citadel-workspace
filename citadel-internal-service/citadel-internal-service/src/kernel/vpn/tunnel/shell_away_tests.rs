@@ -1,236 +1,134 @@
-//! The workspace server lost and back, through the shell: while away the kill switch's block
-//! stays applied (no stop reaches the helper), and once the session is back the tunnel asks the
-//! account's dialer for its server and opens on the new connection by itself.
+//! The workspace server lost and back, through the shell: while away the helper blocks, and once
+//! the session is back the tunnel asks the account's dialer for its server and opens on the new
+//! connection by itself.
 
+use super::fake_helper::*;
 use super::fakes::*;
+use super::rig::*;
 use super::*;
 use crate::kernel::vpn::tunnel::agent_ports::Reaching;
-use crate::kernel::vpn::tunnel::ask::{Ask, TunnelStatus};
-use crate::kernel::vpn::tunnel::core::{TurnedOnBy, LOOK_EVERY_MS};
-use crate::kernel::vpn::tunnel::ports::NotTaken;
 use citadel_internal_service_types::vpn::VpnRetryReason;
-use citadel_sdk::vpn::citadel_vpn::{ClientChoices, Frame, OnAgentGone, Plan, SendThrough};
-use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
-use futures::{FutureExt, StreamExt};
-use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
-type Pair = (Source, MemSink);
-
-/// The connection to the exit the session holds now, if any: the test makes a new one.
-#[derive(Clone, Default)]
-struct Current(Arc<Mutex<Option<Pair>>>);
-
-impl CitadelEnds for Current {
-    type Source = Source;
-    type Sink = MemSink;
-    type Want = NeverCarried;
-    fn take(&mut self, server: u64) -> Result<Pair, NotTaken> {
-        assert_eq!(server, EXIT);
-        self.0.lock().unwrap().take().ok_or(NotTaken::NotYet)
-    }
-    fn want(_: &MemSink) -> NeverCarried {
-        NeverCarried
-    }
-}
-
-/// A device for every plan applied, each call recorded.
-struct Devices {
-    calls: UnboundedSender<&'static str>,
-    devices: Vec<Pair>,
-}
-
-impl Helper for Devices {
-    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>, _: u32) -> Result<Device, String> {
-        let _ = self.calls.unbounded_send("apply");
-        let (source, sink) = self.devices.pop().ok_or("no device left")?;
-        Ok(Device {
-            source: Box::new(source),
-            sink: Box::new(sink),
-            held: Box::new(()),
-        })
-    }
-    fn stop(&mut self) -> Result<(), String> {
-        let _ = self.calls.unbounded_send("stop");
-        Ok(())
-    }
-}
-
-async fn next<T>(rx: &mut UnboundedReceiver<T>) -> T {
-    tokio::time::timeout(WAIT, rx.next())
-        .await
-        .expect("in time")
-        .expect("open")
-}
-
-async fn reaches(status: &mut watch::Receiver<TunnelStatus>, state: VpnState) {
-    let reached = tokio::time::timeout(WAIT, status.wait_for(|s| s.state == state))
-        .await
-        .map(|running| running.map(|_| ()));
-    if reached.is_err() {
-        panic!("never {state:?}: {:?}", status.borrow());
-    }
-}
-
-async fn granted(exit: &mut Far) {
-    assert_eq!(
-        unframe(next(&mut exit.came).await),
-        Frame::Ask(Want::Everything)
-    );
-    exit.send
-        .unbounded_send(frame(&Frame::Grant(grant())))
-        .unwrap();
-}
-
-/// A tunnel that is up with the kill switch on, and everything around it the test holds.
-struct Up {
-    asks: mpsc::UnboundedSender<Ask>,
-    status: watch::Receiver<TunnelStatus>,
-    current: Current,
-    calls: UnboundedReceiver<&'static str>,
-    reached: UnboundedReceiver<u64>,
-    exit: Far,
-    told: Told,
-    clock: Arc<AtomicU64>,
-    _devices: [Far; 2],
-}
-
-async fn up() -> Up {
-    let current = Current::default();
-    let (citadel, mut exit) = pair();
-    *current.0.lock().unwrap() = Some(citadel);
-    let (calls_tx, mut calls) = unbounded();
-    let ((first, first_far), (second, second_far)) = (pair(), pair());
-    let (reach_tx, reached) = unbounded();
-    let ends = Reaching {
-        ends: current.clone(),
-        reach: Box::new(move |server| {
-            let _ = reach_tx.unbounded_send(server);
-        }),
-    };
-    let helper = Devices {
-        calls: calls_tx,
-        devices: vec![second, first],
-    };
-    let choices = ClientChoices {
-        send_through: SendThrough::All,
-        local_network: true,
-        on_agent_gone: OnAgentGone::Hold,
-        accept_overlap: false,
-    };
-    let core = Tunnel::new(Want::Everything, choices, true, TurnedOnBy::Person);
-    let here = Here::default();
-    let (told, clock) = (here.1.clone(), here.2.clone());
-    let (asks, mut status) = start(core, Want::Everything, helper, ends, here);
-    asks.send(Ask::TurnOn { server: EXIT }).unwrap();
-    granted(&mut exit).await;
-    reaches(&mut status, VpnState::Connected).await;
-    assert_eq!(next(&mut calls).await, "apply");
-    Up {
-        asks,
-        status,
-        current,
-        calls,
-        reached,
-        exit,
-        told,
-        clock,
-        _devices: [first_far, second_far],
-    }
-}
+use citadel_vpn_helper_client::wire::Workspace;
+use futures::channel::mpsc::unbounded;
 
 const AWAY: VpnState = VpnState::Reconnecting {
     attempt: 0,
     next_try_ms: 0,
     because: Some(VpnRetryReason::ServerAway),
 };
+const HELD: Made = Made::Hold(Workspace::Away { for_secs: 0 });
 
 #[tokio::test]
 async fn the_block_holds_while_the_session_is_away_and_the_tunnel_returns_on_a_new_connection() {
-    let mut up = up().await;
-    up.asks.send(Ask::SessionAway).unwrap();
-    reaches(&mut up.status, AWAY).await;
-    drop(up.exit);
-    up.asks.send(Ask::SessionBack).unwrap();
-    assert_eq!(
-        next(&mut up.reached).await,
-        EXIT,
-        "the dialer is asked for the exit"
-    );
-    let (citadel, mut exit) = pair();
-    *up.current.0.lock().unwrap() = Some(citadel);
-    granted(&mut exit).await;
-    reaches(&mut up.status, VpnState::Connected).await;
-    assert_eq!(
-        next(&mut up.calls).await,
-        "apply",
-        "nothing was put back in the gap"
-    );
+    let (reach, mut reached) = unbounded();
+    let current = Current::default();
+    let ends = Reaching {
+        ends: current.clone(),
+        reach: Box::new(move |server| {
+            let _ = reach.unbounded_send(server);
+        }),
+    };
+    let mut r = rig_with(true, current, ends);
+    let up = r.connected().await;
+    r.ask(Ask::SessionAway);
+    r.reaches(AWAY).await;
+    r.until("blocking", |s| s.blocking == Some(true)).await;
+    r.until("its end", |s| s.block_ends_utc_ms == Some(601_000))
+        .await;
+    drop(up);
+    assert!(reached.try_recv().is_err(), "nobody dialled while away");
+    r.ask(Ask::SessionBack);
+    assert_eq!(next(&mut reached).await, EXIT, "its dialer is asked");
+    let _again = r.exit_grants().await;
+    assert_eq!(next(&mut r.calls).await, HELD);
+    assert_eq!(next(&mut r.calls).await, Made::Hold(Workspace::There));
+    assert!(matches!(next(&mut r.calls).await, Made::Apply { .. }));
+    assert!(r.machine.lock().in_force);
 }
 
 /// The server still holds the dropped session, so the agent keeps trying: the block ends anyway.
-/// Control: leave `recovering` unset in `Tunnel::away` and the helper is never told to stop.
-#[tokio::test]
-async fn the_block_ends_at_ten_minutes_while_the_agent_is_still_trying() {
-    let mut up = up().await;
-    up.asks.send(Ask::SessionAway).unwrap();
-    reaches(&mut up.status, AWAY).await;
-    tokio::time::pause();
-    tokio::time::sleep(Duration::from_millis(599_000)).await;
-    assert_eq!(up.status.borrow().state, AWAY, "just under");
-    assert!(
-        up.calls.next().now_or_never().is_none(),
-        "nothing put back yet"
+/// Control: take no news of the helper, and the page goes on saying that it blocks.
+#[tokio::test(start_paused = true)]
+async fn the_block_ends_at_ten_minutes_and_the_person_is_told() {
+    let mut r = rig(true);
+    let _ends = r.connected().await;
+    r.ask(Ask::SessionAway);
+    r.reaches(AWAY).await;
+    r.pass(598).await;
+    assert_eq!(r.status.borrow().state, AWAY, "just under");
+    assert_eq!(r.calls_so_far(), [HELD]);
+    assert!(r.told.lock().is_empty());
+    r.pass(3).await;
+    r.reaches(VpnState::Stopped(VpnStopReason::WorkspaceAway))
+        .await;
+    r.until("open again", |s| s.blocking == Some(false)).await;
+    assert_eq!(
+        r.calls_so_far(),
+        [],
+        "the helper did it, and nothing blocks again"
     );
-    assert!(up.told.lock().is_empty());
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
-    let too_long = VpnState::Stopped(VpnStopReason::WorkspaceAway);
-    reaches(&mut up.status, too_long).await;
-    assert_eq!(next(&mut up.calls).await, "stop");
-    assert_eq!(*up.told.lock(), [VpnStopReason::WorkspaceAway]);
+    assert_eq!(*r.told.lock(), [VpnStopReason::WorkspaceAway]);
 }
 
-/// Control: do not feed `StoppedCarrying` and the block ends 62 seconds late.
-#[tokio::test]
-async fn a_link_that_died_before_the_session_starts_the_ten_minutes() {
-    let mut up = up().await;
-    drop(up.exit);
-    let retrying = up
-        .status
-        .wait_for(|s| matches!(s.state, VpnState::Reconnecting { attempt: 1, .. }));
-    let _lost = tokio::time::timeout(WAIT, retrying)
-        .await
-        .expect("in time")
-        .expect("running")
-        .state;
-    up.clock.store(62_000, Ordering::Relaxed);
-    up.asks.send(Ask::SessionAway).unwrap();
-    reaches(&mut up.status, AWAY).await;
-    tokio::time::pause();
-    tokio::time::sleep(Duration::from_millis(537_000)).await;
-    assert_eq!(up.status.borrow().state, AWAY, "just under");
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
-    reaches(
-        &mut up.status,
-        VpnState::Stopped(VpnStopReason::WorkspaceAway),
-    )
-    .await;
+/// The owner's rule: with the workspace up, no time ends the block. The exit returns after an
+/// hour, and the tunnel with it.
+/// Control: end the tries, or start the clock without an absence, and it fails.
+#[tokio::test(start_paused = true)]
+async fn an_exit_gone_for_an_hour_is_blocked_all_along_and_found_again() {
+    let mut r = rig(true);
+    drop(r.connected().await);
+    r.pass(120).await;
+    r.reaches(VpnState::Blocked).await;
+    r.pass(3_600).await;
+    assert_eq!(r.status.borrow().state, VpnState::Blocked);
+    assert_eq!(r.status.borrow().block_ends_utc_ms, None);
+    assert_eq!(r.calls_so_far(), [Made::Hold(Workspace::There)]);
+    let mut exit = r.current.connects();
+    // Longer than the longest wait between two tries.
+    r.pass(21).await;
+    r.grants(&mut exit).await;
+    r.reaches(VpnState::Connected).await;
 }
 
-/// Control: set no timer on `Hold` and the tunnel stays blocked though its exit is back.
+/// The person's first switch-on with the kill switch on, and the server never answers: at no
+/// moment is it said to be blocked, the helper is asked for nothing, and it ends by saying why.
+/// Control: never give up, and it goes on trying without a word of why.
+#[tokio::test(start_paused = true)]
+async fn a_first_start_no_server_answers_is_never_blocked_and_says_why_it_stopped() {
+    let mut r = rig(true);
+    let mut seen = r.status.clone();
+    let watching = tokio::spawn(async move {
+        let mut all = vec![];
+        while seen.changed().await.is_ok() {
+            let now = seen.borrow_and_update().clone();
+            all.push((now.state, now.blocking));
+        }
+        all
+    });
+    r.ask(Ask::TurnOn { server: EXIT });
+    r.pass(120).await;
+    let could_not = VpnState::Stopped(VpnStopReason::CouldNotStart);
+    assert_eq!(r.status.borrow().state, could_not);
+    assert_eq!(r.calls_so_far(), [], "nothing was asked of the helper");
+    assert!(!r.machine.lock().in_force);
+    drop(r.asks);
+    let all = watching.await.unwrap();
+    assert!(all.len() > 5, "every try was seen: {all:?}");
+    for said in all {
+        let open = said.0 != VpnState::Blocked && said.1 == Some(false);
+        assert!(open, "{said:?}");
+    }
+}
+
+/// The agent ends: its connection closes and the helper's hold is what is left.
+/// Control: turn off as the asks end, and an update of the agent opens the computer.
 #[tokio::test]
-async fn a_blocked_tunnel_finds_its_exit_again_by_itself() {
-    let mut up = up().await;
-    tokio::time::pause();
-    drop(up.exit);
-    tokio::time::sleep(Duration::from_secs(120)).await;
-    reaches(&mut up.status, VpnState::Blocked).await;
-    let (citadel, mut exit) = pair();
-    *up.current.0.lock().unwrap() = Some(citadel);
-    tokio::time::sleep(Duration::from_millis(LOOK_EVERY_MS.into())).await;
-    granted(&mut exit).await;
-    reaches(&mut up.status, VpnState::Connected).await;
-    assert_eq!(next(&mut up.calls).await, "apply", "never put back");
+async fn an_agent_that_ends_leaves_the_block_to_the_helper() {
+    let mut r = rig(true);
+    let _ends = r.connected().await;
+    drop(r.asks);
+    let ended = async { while r.status.changed().await.is_ok() {} };
+    tokio::time::timeout(WAIT, ended).await.expect("it ends");
+    assert!(r.machine.lock().in_force);
+    assert!(r.calls.try_recv().is_err());
 }

@@ -1,0 +1,99 @@
+import { strict as assert } from 'node:assert';
+import { fits } from './checks-volunteer.mjs';
+
+/**
+ * Settings → VPN at 390px and on a desktop: no word of the path card is broken in two and nothing on it
+ * overlaps; what each server keeps is on the page in full; the chosen server's name is not cut off in
+ * the select; and the state is a word beside the title, "Off" included.
+ */
+async function open(page, url, viewport, scene) {
+  await page.goto(url(scene));
+  await page.getByTestId('vpn-path-card').waitFor({ state: 'visible' });
+  await page.evaluate(() => document.fonts.ready);
+  await fits(page, viewport);
+  // The page clips what overhangs it instead of scrolling, so every control and sentence is measured too.
+  const over = await page.getByTestId('vpn-panel').evaluate((panel) => [...panel.querySelectorAll('button, select, input, p, li, label')].filter((n) => n.checkVisibility() && !n.closest('.sr-only') && (n.getBoundingClientRect().right > panel.getBoundingClientRect().right + 0.5 || (n.tagName === 'BUTTON' && n.scrollWidth > n.clientWidth + 1))).map((n) => n.textContent));
+  assert.deepEqual(over, [], `past the panel's right edge, or their own, at ${viewport.width}px`);
+  if (process.env.VPN_SHOTS) await page.screenshot({ path: `${process.env.VPN_SHOTS}/${scene}-${viewport.width}.png`, fullPage: true });
+}
+
+/** The words under `testid` that a line break splits: each word's own range, in one box or more. */
+const brokenWords = (page, testid) => page.getByTestId(testid).evaluateAll((nodes) => nodes.filter((n) => n.checkVisibility()).flatMap((n) => {
+  const broken = [];
+  const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+    for (const word of text.data.matchAll(/[^\s-]+/g)) {
+      const range = document.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) broken.push(word[0]);
+    }
+  }
+  return broken;
+}));
+
+const theCardHoldsItsPath = (scene, hops) => async ({ page, url, viewport }) => {
+  await open(page, url, viewport, scene);
+  const card = await page.getByTestId('vpn-path-card').boundingBox();
+  assert.equal(await page.getByTestId('vpn-hop').count(), hops);
+  assert.deepEqual(await brokenWords(page, 'vpn-hop'), [], 'words broken in the path card');
+  const boxes = await page.locator('[data-testid="vpn-hop"], [data-testid="vpn-link"] > span').evaluateAll((nodes) => nodes.filter((n) => n.checkVisibility()).map((n) => ({ text: n.textContent, wide: n.scrollWidth > n.clientWidth + 1, ...n.getBoundingClientRect().toJSON() })));
+  for (const b of boxes) {
+    assert.ok(b.left >= card.x - 0.5 && b.right <= card.x + card.width + 0.5, `"${b.text}" leaves the card`);
+    assert.ok(!b.wide, `"${b.text}" runs out of its box`);
+  }
+  for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) {
+    assert.ok(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, `"${a.text}" and "${b.text}" overlap`);
+  }
+  const pills = await page.locator('[data-testid="vpn-link"] > span').evaluateAll((nodes) => nodes.filter((n) => n.checkVisibility()).map((n) => ({ text: n.textContent, lines: new Set([...(() => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects(); })()].map((r) => Math.round(r.top))).size })));
+  for (const p of pills) assert.equal(p.lines, 1, `"${p.text}" takes ${p.lines} lines on its link`);
+};
+
+const whatEachServerKeepsIsReadable = async ({ page, url, viewport }) => {
+  await open(page, url, viewport, 'vpn-off');
+  const lines = await page.getByTestId('vpn-servers-kept').getByRole('listitem').evaluateAll((nodes) => nodes.map((n) => {
+    const r = n.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(n);
+    const drawn = text.getBoundingClientRect();
+    return { text: n.textContent, shown: n.checkVisibility(), whole: drawn.left >= r.left - 0.5 && drawn.right <= r.right + 0.5 && drawn.bottom <= r.bottom + 0.5, right: r.right, cut: getComputedStyle(n).textOverflow === 'ellipsis' };
+  }));
+  assert.equal(lines.length, 4);
+  for (const l of lines) {
+    assert.ok(l.shown && l.whole && !l.cut && l.right <= viewport.width, `"${l.text}" is not readable in full`);
+    assert.match(l.text, /Keeps /);
+  }
+  const { text, room } = await page.locator('#vpn-server').evaluate((select) => {
+    const style = getComputedStyle(select);
+    const canvas = document.createElement('canvas').getContext('2d');
+    canvas.font = style.font;
+    // The arrow stands in the select's own right end: 20px in both engines.
+    const inner = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20;
+    const name = select.selectedOptions[0].textContent;
+    return { text: name, room: inner - canvas.measureText(name).width };
+  });
+  assert.ok(room >= 0, `"${text}" is ${-room}px too long for the select`);
+};
+
+const theStateIsAWord = async ({ page, url, viewport }) => {
+  for (const [scene, word] of [['vpn-off', 'Off'], ['vpn-direct', 'Connected'], ['vpn-blocked', 'Blocked']]) {
+    await page.goto(url(scene));
+    const pill = page.getByTestId('vpn-pill');
+    await pill.waitFor({ state: 'visible' });
+    assert.equal(await pill.textContent(), word);
+    const title = await page.locator('label[for="vpn-switch"]').boundingBox();
+    const at = await pill.boundingBox();
+    assert.ok(Math.abs(at.y + at.height / 2 - (title.y + title.height / 2)) < 3 && at.x > title.x + title.width, `"${word}" is not beside the title`);
+  }
+  await open(page, url, viewport, 'vpn-blocked');
+  assert.equal(await page.getByTestId('vpn-link').count(), 0, 'a path is drawn while the internet is blocked');
+};
+
+export const VPN_CHECKS = {
+  vpnPathOff: theCardHoldsItsPath('vpn-off', 3),
+  vpnPathDirect: theCardHoldsItsPath('vpn-direct', 3),
+  vpnPathLongName: theCardHoldsItsPath('vpn-long-name', 3),
+  vpnPathThroughARelay: theCardHoldsItsPath('vpn-relay', 4),
+  whatEachServerKeepsIsReadable,
+  theVpnStateIsAWord: theStateIsAWord,
+};

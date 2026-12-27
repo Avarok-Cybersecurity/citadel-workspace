@@ -63,10 +63,17 @@ mod update;
 mod update;
 mod volunteer;
 mod vpn;
+mod vpn_block;
+#[cfg(feature = "vpn")]
+mod vpn_helper;
 pub(crate) use agent_own::{answer_local_db, send_message};
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
 #[cfg(feature = "vpn")]
-pub(crate) use vpn::support_now as vpn_support_now;
+pub(crate) use vpn::reading_now as vpn_reading_now;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn_helper::{
+    end_heard as vpn_end_heard, helper_now as vpn_helper_now, helper_stops as vpn_helper_stops,
+};
 
 mod connection_management;
 mod connection_management_attach;
@@ -520,6 +527,9 @@ where
         InternalServiceRequest::GetVpnSettings { .. }
         | InternalServiceRequest::SetVpnSettings { .. }
         | InternalServiceRequest::VpnAct { .. } => vpn::handle(this, uuid, command).await,
+        InternalServiceRequest::GetVpnBlock { .. } | InternalServiceRequest::EndVpnBlock { .. } => {
+            vpn_block::handle(this, uuid, command).await
+        }
         InternalServiceRequest::AppNoticePost { .. }
         | InternalServiceRequest::AppRemindersSync { .. } => {
             app_notices::handle(this, uuid, command).await

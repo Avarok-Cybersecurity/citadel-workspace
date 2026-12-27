@@ -42,7 +42,7 @@ async fn a_member_that_never_met_the_exit_turns_the_vpn_on_and_its_traffic_leave
     let (member, me) = (&person.agent, person.cid);
 
     // 1. Turned on by the person, and the exit is reached.
-    member.turn_vpn_on(me, exit).await;
+    member.turn_vpn_on(me, exit, true).await;
     let watch = Watch::start(member.clone(), me, ground.helper.machine.clone());
     watch.until(0, WITHIN, connected).await;
     leaves_by_the_exit(&ground.helper, &ground.egress).await;

@@ -52,6 +52,7 @@ fn apply(gone: OnAgentGone) -> Apply {
         plan: citadel_vpn::plan(&grant, &choices, &[]).unwrap(),
         carriers: vec![],
         hold_limit_secs: HOLD_SECS,
+        tunnel: 7,
     }
 }
 

@@ -1,14 +1,15 @@
 /**
- * The live path card's content (10 §10.5): the session's topology graph (lib/network-path, the
- * store that exists) filtered to the VPN connection, left to right: You, the relay if there is
- * one, the server, the internet. Pure.
+ * The path card's drawing (10 §10.5), left to right: You, the contact or relay the agent reported
+ * if there is one, the server, the internet. Pure; which path it is comes from live.ts.
  *
- * A relay is named by its node in the snapshot and nowhere else; with no node it is "a relay". The
- * server is named by the offered list. A link's figure is shown only when it was measured.
+ * A contact is named by its node in the session's topology graph (lib/network-path) and nowhere
+ * else; with no node it is "a contact". The server is named by the offered list. A figure is shown
+ * only when it was measured.
  */
-import type { VpnOfferedServer, VpnStatus } from 'citadel-internal-service-wasm-client';
+import type { VpnOfferedServer } from 'citadel-internal-service-wasm-client';
 import type { GraphEdge, GraphNode, TopologyGraph } from '@/lib/network-path/model';
 import { serverLabel } from './state';
+import type { Carrier, ReportedPath } from './live';
 import { STATE_COPY } from './copy';
 
 export type HopKind = 'me' | 'relay' | 'server' | 'internet';
@@ -31,7 +32,7 @@ export interface VpnPathView {
   hops: readonly PathHop[];
   /** links[i] joins hops[i] and hops[i + 1]. */
   links: readonly PathLink[];
-  /** Under the graph, in tabular figures; null while off. */
+  /** Under the graph, in tabular figures; null where they were not measured. */
   rates: string | null;
   /** The card's text equivalent, always in the page. */
   spoken: string;
@@ -40,16 +41,17 @@ export interface VpnPathView {
 export const PATH_COPY = {
   you: 'You',
   aRelay: 'a relay',
+  aContact: 'a contact',
   aServer: 'a server',
   internet: 'Internet',
   direct: 'Direct',
   rates: (up: string, down: string): string => `↑ ${up}  ↓ ${down}`,
+  directly: 'Connected directly',
+  goesThrough: (name: string): string => `Goes through ${name}`,
 } as const;
 
-/** Bits per second as Mbit/s with one decimal. u64 arrives as a BigInt: converted first. */
-export function mbits(bps: bigint | number): string {
-  return `${(Number(bps) / 1_000_000).toFixed(1)} Mbit/s`;
-}
+/** Bits per second as megabits, with one decimal. */
+const megabits = (bps: number): string => (bps / 1_000_000).toFixed(1);
 
 function nodeByCid(graph: TopologyGraph | null, cid: bigint | null): GraphNode | null {
   if (graph === null || cid === null) return null;
@@ -57,14 +59,20 @@ function nodeByCid(graph: TopologyGraph | null, cid: bigint | null): GraphNode |
   return null;
 }
 
-/** The quiet line after the route changed: the relay named by its node, or "a relay", or direct. Says no reason. */
-export function relayName(graph: TopologyGraph | null, relay: bigint | null): string {
-  return relay === null ? STATE_COPY.nowDirect : STATE_COPY.nowThrough(relayLabel(graph, relay));
+/** Who carries the tunnel, in words; null when nobody stands between. */
+export function carrierLabel(graph: TopologyGraph | null, carrier: Carrier): string | null {
+  if (carrier.kind === 'direct') return null;
+  return carrier.kind === 'relay' ? PATH_COPY.aRelay : contactLabel(graph, carrier.cid);
 }
 
-/** A relay's name from its node in the snapshot; "a relay" when the snapshot has none. */
-export function relayLabel(graph: TopologyGraph | null, relay: bigint): string {
-  return nodeByCid(graph, relay)?.label ?? PATH_COPY.aRelay;
+export function contactLabel(graph: TopologyGraph | null, cid: bigint | null): string {
+  return nodeByCid(graph, cid)?.label ?? PATH_COPY.aContact;
+}
+
+/** The quiet line after the agent reported another path. Says no reason. */
+export function changedTo(graph: TopologyGraph | null, carrier: Carrier): string {
+  const through: string | null = carrierLabel(graph, carrier);
+  return through === null ? STATE_COPY.nowDirect : STATE_COPY.nowThrough(through);
 }
 
 function edgeBetween(graph: TopologyGraph | null, a: GraphNode | null, b: GraphNode | null): GraphEdge | null {
@@ -75,43 +83,39 @@ function edgeBetween(graph: TopologyGraph | null, a: GraphNode | null, b: GraphN
   return null;
 }
 
-function linkOf(edge: GraphEdge | null, direct: boolean, live: boolean): PathLink {
-  const quality: LinkQuality = !live ? 'candidate' : edge?.state === 'failed' ? 'failed' : edge?.state === 'degraded' ? 'poor' : 'good';
-  const rtt: number | null = edge?.metrics.rttMs ?? null;
-  const figure: string | null = rtt === null ? null : `${Math.round(rtt)} ms`;
-  const pill: string | null = direct ? (figure === null ? PATH_COPY.direct : `${PATH_COPY.direct} · ${figure}`) : figure;
-  return { pill: live ? pill : null, quality };
+const quality = (edge: GraphEdge | null): LinkQuality => (edge?.state === 'failed' ? 'failed' : edge?.state === 'degraded' ? 'poor' : 'good');
+const figure = (rttMs: number | null): string | null => (rttMs === null ? null : `${Math.round(rttMs)} ms`);
+
+const YOU: PathHop = { kind: 'me', label: PATH_COPY.you, volunteer: false };
+const INTERNET: PathHop = { kind: 'internet', label: PATH_COPY.internet, volunteer: false };
+const serverHop = (offered: readonly VpnOfferedServer[], cid: bigint | null): PathHop => ({ kind: 'server', label: serverLabel(offered, cid) ?? PATH_COPY.aServer, volunteer: false });
+
+/** The server that would be used: no path, no figure. */
+export function previewPath(offered: readonly VpnOfferedServer[], candidate: bigint | null): VpnPathView {
+  const hops: PathHop[] = [YOU, serverHop(offered, candidate), INTERNET];
+  const link: PathLink = { pill: null, quality: 'candidate' };
+  return { hops, links: [link, link], rates: null, spoken: `If turned on: ${route(hops)}` };
 }
 
-/** What the card draws for `status`. While off it draws the path that would be used, as candidates. */
-export function vpnPath(graph: TopologyGraph | null, status: VpnStatus, offered: readonly VpnOfferedServer[], candidate: bigint | null): VpnPathView {
-  const live: boolean = status.state !== 'Off' && status.server !== null;
-  const serverCid: bigint | null = live ? status.server : candidate;
+export function reportedPath(graph: TopologyGraph | null, path: ReportedPath, server: bigint | null, offered: readonly VpnOfferedServer[]): VpnPathView {
   const me: GraphNode | null = graph?.nodes.get(graph.meId) ?? null;
-  const relayNode: GraphNode | null = live ? nodeByCid(graph, status.relay) : null;
-  const serverNode: GraphNode | null = nodeByCid(graph, serverCid);
-  const hops: PathHop[] = [{ kind: 'me', label: PATH_COPY.you, volunteer: false }];
-  const links: PathLink[] = [];
-  if (live && status.relay !== null) {
-    hops.push({ kind: 'relay', label: relayNode?.label ?? PATH_COPY.aRelay, volunteer: relayNode?.kind === 'volunteer' });
-    links.push(linkOf(edgeBetween(graph, me, relayNode), false, live));
-    links.push(linkOf(edgeBetween(graph, relayNode, serverNode), false, live));
-  } else {
-    links.push(linkOf(edgeBetween(graph, me, serverNode), true, live));
-  }
-  hops.push({ kind: 'server', label: serverLabel(offered, serverCid) ?? PATH_COPY.aServer, volunteer: false }, { kind: 'internet', label: PATH_COPY.internet, volunteer: false });
-  links.push({ pill: null, quality: live ? 'good' : 'candidate' });
-  const rates: string | null = live ? PATH_COPY.rates(mbits(status.sent_bps), mbits(status.received_bps)) : null;
-  return { hops, links, rates, spoken: spoken(hops, links, status, live) };
+  const serverNode: GraphNode | null = nodeByCid(graph, server);
+  const contact: GraphNode | null = path.carrier.kind === 'contact' ? nodeByCid(graph, path.carrier.cid) : null;
+  const through: string | null = carrierLabel(graph, path.carrier);
+  const between: PathHop[] = through === null ? [] : [{ kind: 'relay', label: through, volunteer: contact?.kind === 'volunteer' }];
+  const hops: PathHop[] = [YOU, ...between, serverHop(offered, server), INTERNET];
+  const measured: string | null = figure(path.rttMs);
+  const leg = (edge: GraphEdge | null): PathLink => ({ pill: figure(edge?.metrics.rttMs ?? null), quality: quality(edge) });
+  const carried: PathLink[] = through === null
+    ? [{ pill: measured === null ? PATH_COPY.direct : `${PATH_COPY.direct} · ${measured}`, quality: quality(edgeBetween(graph, me, serverNode)) }]
+    : [leg(edgeBetween(graph, me, contact)), leg(edgeBetween(graph, contact, serverNode))];
+  const rates: string | null = path.rates === null ? null : PATH_COPY.rates(`${megabits(path.rates.sentBps)} Mbit/s`, `${megabits(path.rates.receivedBps)} Mbit/s`);
+  const said: string = path.rates === null ? '' : ` Sending ${megabits(path.rates.sentBps)}, receiving ${megabits(path.rates.receivedBps)} megabits per second.`;
+  const delay: string = path.rttMs === null ? '' : ` ${Math.round(path.rttMs)} milliseconds to the server.`;
+  return { hops, links: [...carried, { pill: null, quality: 'good' }], rates, spoken: `${route(hops)}${delay}${said}` };
 }
 
-function spoken(hops: readonly PathHop[], links: readonly PathLink[], status: VpnStatus, live: boolean): string {
-  const names: string[] = hops.map((h: PathHop): string => (h.kind === 'me' ? 'You' : h.kind === 'relay' ? `${h.label} as relay` : h.kind === 'internet' ? 'the internet' : h.label));
-  const route: string = `${names[0]}, then ${names.slice(1).join(', then ')}.`;
-  if (!live) return `If turned on: ${route}`;
-  const first: string | null = links[0]?.pill?.match(/(\d+) ms/)?.[1] ?? null;
-  const to: string = hops[1].kind === 'relay' ? 'the relay' : 'the server';
-  const rtt: string = first === null ? '' : ` ${first} milliseconds to ${to}.`;
-  const rate = (bps: bigint): string => (Number(bps) / 1_000_000).toFixed(1);
-  return `${route}${rtt} Sending ${rate(status.sent_bps)}, receiving ${rate(status.received_bps)} megabits per second.`;
+function route(hops: readonly PathHop[]): string {
+  const names: string[] = hops.map((h: PathHop): string => (h.kind === 'relay' ? `${h.label} as relay` : h.kind === 'internet' ? 'the internet' : h.label));
+  return `${names.join(', then ')}.`;
 }

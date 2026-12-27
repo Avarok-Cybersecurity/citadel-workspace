@@ -51,6 +51,7 @@ fn split() -> Apply {
         plan: citadel_vpn::plan(&grant, &choices, &[]).unwrap(),
         carriers: vec![],
         hold_limit_secs: 30,
+        tunnel: 7,
     }
 }
 
@@ -224,11 +225,11 @@ fn only_the_named_signature_is_answered() {
     assert_eq!(
         status(&sock, Duration::from_secs(5)),
         HelperStatus::Ready {
-            hold_left_secs: None
+            hold_left_secs: None,
+            ended: None,
         }
     );
-    let client = HelperClient::connect(&sock, Duration::from_secs(5)).unwrap();
-    drop(client);
+    drop(HelperClient::connect(&sock, Duration::from_secs(5)).unwrap());
     std::thread::sleep(Duration::from_millis(300));
     // The negative control: Apple's nc is validly signed, but not as the agent.
     let frame = encode(&Request::Hello {

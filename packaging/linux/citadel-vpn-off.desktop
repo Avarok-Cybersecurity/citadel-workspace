@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Turn off Citadel VPN
+Comment=If the internet is blocked: your traffic then leaves without the VPN
+Exec=sh -c "/usr/bin/citadel-agent --turn-vpn-off; echo; echo 'Press Enter to close this window.'; read -r _"
+Icon=citadel-agent
+Terminal=true
+Categories=Network;
+Keywords=VPN;internet;blocked;kill switch;

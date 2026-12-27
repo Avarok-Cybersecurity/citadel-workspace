@@ -1,18 +1,22 @@
 //! What a window asks of a tunnel and what it is told, and how a pipeline's end reads to the
 //! decisions.
 
-use citadel_internal_service_types::vpn::{VpnRetryReason, VpnState};
-use citadel_sdk::types::proto::vpn::VpnPathRefusal;
+use citadel_internal_service_types::vpn::{VpnLive, VpnState};
 use citadel_sdk::vpn::Ended;
 use std::net::IpAddr;
 
-use super::core::Ending;
+use super::core::{Asked, Ending, Event, KeyDoubt};
 
 /// What a window asks of the tunnel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ask {
     TurnOn {
         server: u64,
+    },
+    /// The settings changed: the tunnel is made again as they ask.
+    Change {
+        server: u64,
+        asked: Asked,
     },
     TurnOff,
     Pause {
@@ -23,6 +27,26 @@ pub(crate) enum Ask {
     /// Not a window's: the agent's reconnect, as the session leaves and comes back.
     SessionAway,
     SessionBack,
+    ServerKey {
+        doubt: KeyDoubt,
+    },
+}
+
+impl Ask {
+    /// What it is to the tunnel, asked at `now_ms`.
+    pub(crate) fn event(self, now_ms: u64) -> Event {
+        match self {
+            Self::TurnOn { server } => Event::TurnOn { server },
+            Self::Change { server, asked } => Event::Change { server, asked },
+            Self::TurnOff => Event::TurnOff,
+            Self::Pause { seconds } => Event::Pause { seconds, now_ms },
+            Self::Resume => Event::Resume { now_ms },
+            Self::Continue => Event::Continue,
+            Self::SessionAway => Event::SessionAway { now_ms },
+            Self::SessionBack => Event::SessionBack,
+            Self::ServerKey { doubt } => Event::ServerKey { doubt, now_ms },
+        }
+    }
 }
 
 /// What the page is told of the tunnel.
@@ -31,6 +55,12 @@ pub(crate) struct TunnelStatus {
     pub(crate) state: VpnState,
     pub(crate) server: Option<u64>,
     pub(crate) resolvers: Vec<IpAddr>,
+    /// The path it takes and what crosses it, while it is connected.
+    pub(crate) live: Option<VpnLive>,
+    /// When the block ends by itself, while a clock runs for it.
+    pub(crate) block_ends_utc_ms: Option<u64>,
+    /// Whether the kill switch blocks, as the helper last confirmed; `None` when it never did.
+    pub(crate) blocking: Option<bool>,
 }
 
 pub(crate) fn ending(ended: Ended) -> Ending {
@@ -39,42 +69,7 @@ pub(crate) fn ending(ended: Ended) -> Ending {
         Ended::Closed(reason) => Ending::Closed(reason),
         Ended::GrantChanged(grant) => Ending::GrantChanged(grant),
         Ended::PathTooNarrow { .. } => Ending::PathTooNarrow,
-        // The connection makes the route again on a relay that may carry VPN; the shell reopens
-        // as soon as it does (`VpnWant::carried`), or at the next wait.
-        Ended::PathRefused(VpnPathRefusal::RelayNotOurs { .. }) => {
-            Ending::Retry(VpnRetryReason::RelayMayNotCarry)
-        }
-        Ended::PathRefused(VpnPathRefusal::VolunteerNotRelaying { .. }) => {
-            Ending::Retry(VpnRetryReason::VolunteerNotRelaying)
-        }
-        Ended::PathRefused(refusal @ VpnPathRefusal::RelayNotAllowed { .. }) => {
-            Ending::PathRefused(refusal)
-        }
+        Ended::PathRefused(refusal) => Ending::PathRefused(refusal),
         Ended::OsEnded | Ended::CitadelEnded | Ended::ServeEnded | Ended::Io(_) => Ending::Lost,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use citadel_sdk::types::proto::PathKind;
-
-    #[test]
-    fn relays_that_may_not_carry_now_are_waited_out_and_a_closed_rule_stops() {
-        let path = PathKind::Turn;
-        let not_ours = ending(Ended::PathRefused(VpnPathRefusal::RelayNotOurs { path }));
-        assert!(matches!(
-            not_ours,
-            Ending::Retry(VpnRetryReason::RelayMayNotCarry)
-        ));
-        let off = ending(Ended::PathRefused(VpnPathRefusal::VolunteerNotRelaying {
-            path,
-        }));
-        assert!(matches!(
-            off,
-            Ending::Retry(VpnRetryReason::VolunteerNotRelaying)
-        ));
-        let closed = ending(Ended::PathRefused(VpnPathRefusal::RelayNotAllowed { path }));
-        assert!(matches!(closed, Ending::PathRefused(_)));
     }
 }

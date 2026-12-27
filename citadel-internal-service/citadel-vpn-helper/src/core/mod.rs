@@ -9,6 +9,7 @@ pub mod gone;
 pub mod journal;
 pub mod nft;
 pub mod pf;
+pub mod record;
 pub mod recovery;
 pub mod route;
 pub mod rules;

@@ -28,14 +28,14 @@ pub fn ask(journal_dir: &Path) -> io::Result<()> {
     let asked = Instant::now();
     while asked.elapsed() < DONE_WITHIN {
         if !file.exists() {
-            println!("the VPN is off");
+            println!("The VPN is off. Your traffic leaves without the VPN.");
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
     }
     // It stays: a service that starts later still does it.
     Err(io::Error::other(
-        "the helper has not turned the VPN off; is its service running?",
+        "the helper has not turned the VPN off; it does so once its service runs (systemctl restart citadel-vpn-helper), and a restart of this computer starts that too",
     ))
 }
 

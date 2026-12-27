@@ -5,6 +5,7 @@ use std::io;
 use std::net::IpAddr;
 
 use crate::core::journal::{DnsBefore, Journal};
+use crate::core::record::Record;
 use crate::core::route::{Gateways, Route, Row};
 use crate::core::rules::Rules;
 
@@ -70,4 +71,7 @@ pub trait JournalStore {
     fn load(&mut self) -> io::Result<Option<Vec<u8>>>;
     fn save(&mut self, journal: &Journal) -> io::Result<()>;
     fn clear(&mut self) -> io::Result<()>;
+    /// The record beside the journal (core/record.rs), which `clear` leaves.
+    fn record(&mut self) -> io::Result<Option<Vec<u8>>>;
+    fn keep(&mut self, record: &Record) -> io::Result<()>;
 }

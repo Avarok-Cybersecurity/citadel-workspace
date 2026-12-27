@@ -64,7 +64,10 @@ The only code that runs with privilege, so it gets its own rules.
 
 - **Who may call.** Checked before a byte is read: code signature on macOS, authorised user on
   Linux, user and signed image on Windows. On Linux the program must also have
-  the group that only the package gives. A connection that fails is told at most why, and closed.
+  the group that only the package gives. The command a person runs by hand to turn a block off
+  is the installed agent's own program, so the same check admits it on every system. The helper
+  keeps the user who turned the VPN on, and refuses a turn-off from any other user who is not
+  an administrator. A connection that fails is told at most why, and closed.
 - **What it accepts.** One typed message format with a version. A `Plan` is data: addresses,
   routes, resolver addresses, a choice among fixed firewall shapes. There is no field that is a
   path, a command, an interface name chosen by the caller, or free text.

@@ -72,13 +72,14 @@ Every step is safe to repeat. The kill-between-steps test proves it.
 Four rules keep "never blocked for ever" true:
 
 - **The hold's clock starts when a tunnel that was up loses its agent,** or when the helper
-  restarts over one. While an agent is connected and no clock is running, a block it asked for
-  has none: the agent's own rules decide ([24](24-when-blocking-lifts.md)). A running clock is
-  not stopped or set back by a connection that opens and closes (the agent's own status check
-  is one), by a greeting in this version or another, by an agent that asks for the block
-  again, or by a start that failed, which returns to the hold with the clock it had. An agent
-  that starts again inherits the time left. The clock ends early only when the agent reports
-  that the workspace session is really back, when a new tunnel is applied, or on a turn-off.
+  restarts over one. While an agent is connected, the helper counts from the agent's reports,
+  and starts the clock itself if they stop ([24](24-when-blocking-lifts.md), section 24.6). A
+  running clock is not stopped or set back by a connection that opens and closes (the agent's
+  own status check is one), by a greeting in this version or another, by an agent that asks for
+  the block again, or by a start that failed, which returns to the hold with the clock it had.
+  An agent that starts again inherits the time left. The clock ends early only when the agent
+  reports that the workspace session is really back, when a new tunnel is applied, or on a
+  turn-off.
 - **A failed undo never adds a block.** The rules follow why the helper is undoing
   ([06](06-client-os.md), section 6.6).
 - **The helper does not exit over a failure.** It keeps listening, names what is stuck when the

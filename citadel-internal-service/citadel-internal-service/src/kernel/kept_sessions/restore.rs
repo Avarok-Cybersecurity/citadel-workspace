@@ -131,7 +131,7 @@ async fn restore_claimed<T: IOInterface + Sync, R: Ratchet>(
                 this.server_certificate,
             )
             .await;
-        let err = match connected {
+        let err = match this.server_dialled(connected) {
             Ok(connected) => {
                 let resume_max_lifetime_s = connected
                     .resume_max_lifetime_s

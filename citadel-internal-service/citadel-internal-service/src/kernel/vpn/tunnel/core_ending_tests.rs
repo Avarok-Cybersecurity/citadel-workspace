@@ -1,0 +1,181 @@
+//! Every way a tunnel ends by itself (docs/plans/vpn/24 §24.2): each keeps the block where the
+//! kill switch is on, and puts everything back where it is off.
+
+use super::*;
+use citadel_sdk::types::proto::PathKind;
+
+/// Every ending, and what is said of it. The match below does not compile without a new one.
+fn endings() -> Vec<(Ending, VpnState)> {
+    use VpnRetryReason::*;
+    use VpnStopReason::*;
+    let stopped = VpnState::Stopped;
+    let waits = |why| reconnecting(1, REOPEN_DELAYS_MS[0], why);
+    let turn = PathKind::Turn;
+    let not_allowed = |path| Ending::PathRefused(VpnPathRefusal::RelayNotAllowed { path });
+    vec![
+        (Ending::Refused(RefuseReason::NotForYou), stopped(NotForYou)),
+        (
+            Ending::Refused(RefuseReason::NotOffered),
+            stopped(NoLongerOffered),
+        ),
+        (
+            Ending::Refused(RefuseReason::Closing),
+            stopped(NoLongerOffered),
+        ),
+        (Ending::Refused(RefuseReason::OverLimit), VpnState::Limited),
+        (
+            Ending::Refused(RefuseReason::CouldNotCheck),
+            waits(Some(CouldNotCheck)),
+        ),
+        (Ending::Closed(CloseReason::NotForYou), stopped(NotForYou)),
+        (
+            Ending::Closed(CloseReason::NoLongerOffered),
+            stopped(NoLongerOffered),
+        ),
+        (Ending::Closed(CloseReason::OverLimit), VpnState::Limited),
+        (
+            Ending::Closed(CloseReason::PathTooNarrow),
+            stopped(PathTooNarrow),
+        ),
+        (Ending::Closed(CloseReason::Stopped), stopped(ExitStopped)),
+        (
+            Ending::Closed(CloseReason::CouldNotCheck),
+            waits(Some(CouldNotCheck)),
+        ),
+        (Ending::GrantChanged(grant()), VpnState::Connecting),
+        (Ending::PathTooNarrow, stopped(PathTooNarrow)),
+        (not_allowed(PathKind::Direct), stopped(ServerHasNoVpn)),
+        (not_allowed(PathKind::Turn), stopped(RelayRuleClosed)),
+        (not_allowed(PathKind::PeerRelay), stopped(RelayRuleClosed)),
+        (
+            not_allowed(PathKind::ServerRelay),
+            waits(Some(RelayMayNotCarry)),
+        ),
+        (Ending::Lost, waits(None)),
+        (
+            Ending::PathRefused(VpnPathRefusal::RelayNotOurs { path: turn }),
+            waits(Some(RelayMayNotCarry)),
+        ),
+        (
+            Ending::PathRefused(VpnPathRefusal::VolunteerNotRelaying { path: turn }),
+            waits(Some(VolunteerNotRelaying)),
+        ),
+        (Ending::Unusable(ServerChanged), stopped(ServerChanged)),
+    ]
+}
+
+/// Which kinds of ending the list above holds.
+fn kind(ending: &Ending) -> u8 {
+    match ending {
+        Ending::Refused(_) => 0,
+        Ending::Closed(_) => 1,
+        Ending::GrantChanged(_) => 2,
+        Ending::PathTooNarrow => 3,
+        Ending::PathRefused(_) => 4,
+        Ending::Lost => 5,
+        Ending::Unusable(_) => 6,
+    }
+}
+
+/// Control: put any one ending back with `put_back` and its row fails.
+#[test]
+fn no_ending_lifts_the_block() {
+    let mut kinds: Vec<u8> = endings().iter().map(|(ending, _)| kind(ending)).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    assert_eq!(kinds.len(), 7, "a kind of ending has no row");
+    for (ending, state) in endings() {
+        let mut t = connected(true);
+        let commands = after(&mut t, Event::Ended(ending.clone()));
+        assert_eq!(commands[..2], [Command::Quiet, HOLD], "{ending:?}");
+        assert!(!commands.contains(&Command::Stop), "{ending:?} lifts");
+        assert_eq!((t.state(), t.blocking()), (state, Some(true)), "{ending:?}");
+        assert_eq!(t.block_ends_ms(), None, "{ending:?} has no end time");
+        // And the person can always end it.
+        assert_eq!(t.on(Event::TurnOff), vec![Command::Quiet, Command::Stop]);
+    }
+}
+
+#[test]
+fn without_the_kill_switch_every_ending_puts_everything_back() {
+    for (ending, state) in endings() {
+        if matches!(ending, Ending::GrantChanged(_)) {
+            continue; // Opened again at once: the next plan replaces this one.
+        }
+        let mut t = connected(false);
+        let commands = after(&mut t, Event::Ended(ending.clone()));
+        assert_eq!(commands[..2], [Command::Quiet, Command::Stop], "{ending:?}");
+        assert_eq!(
+            (t.state(), t.blocking()),
+            (state, Some(false)),
+            "{ending:?}"
+        );
+    }
+}
+
+/// Control: count an ending of a tunnel that never was up as one that was, and a computer whose
+/// first start failed has no internet.
+#[test]
+fn a_first_start_that_fails_blocks_nothing() {
+    for (ending, _) in endings() {
+        let mut t = tunnel(true);
+        t.on(Event::TurnOn { server: EXIT });
+        for _ in 0..=TRIES {
+            let commands = t.on(Event::Ended(ending.clone()));
+            let asks = |c: &Command| matches!(c, Command::Hold { .. } | Command::Stop);
+            assert!(!commands.iter().any(asks), "{ending:?}: {commands:?}");
+            assert_eq!(t.blocking(), Some(false), "{ending:?}");
+            t.on(Event::RetryDue);
+        }
+    }
+}
+
+#[test]
+fn a_first_start_nothing_answers_is_given_up_after_the_usual_tries() {
+    let mut t = tunnel(true);
+    t.on(Event::TurnOn { server: EXIT });
+    for ms in REOPEN_DELAYS_MS {
+        assert_eq!(t.on(LOST), vec![Command::Quiet, Command::RetryIn { ms }]);
+        assert_eq!(t.blocking(), Some(false));
+        t.on(Event::RetryDue);
+    }
+    assert_eq!(t.on(LOST), vec![Command::Quiet]);
+    assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::CouldNotStart));
+}
+
+#[test]
+fn a_grant_that_cannot_be_planned_keeps_the_block() {
+    let unroutable = Grant {
+        v4: None,
+        v6: None,
+        ..grant()
+    };
+    let mut t = connected(true);
+    after(&mut t, Event::Ended(Ending::GrantChanged(grant())));
+    let commands = after(
+        &mut t,
+        Event::Granted {
+            grant: unroutable,
+            local: vec![],
+        },
+    );
+    assert!(matches!(
+        commands[..],
+        [Command::Quiet, Command::NotPlanned(_)]
+    ));
+    assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::GrantUnusable));
+    assert_eq!(t.blocking(), Some(true));
+}
+
+/// 08 §8.3: VPN resumes when a route that carries it stands. The workspace's rule on relays ends
+/// the tunnel here until the route's return is told apart from the rule's: this mark fails then.
+#[test]
+#[should_panic(expected = "waited out")]
+fn a_relay_the_workspaces_rule_keeps_vpn_off_is_waited_out() {
+    let mut t = connected(true);
+    let path = PathKind::Turn;
+    let refusal = VpnPathRefusal::RelayNotAllowed { path };
+    after(&mut t, Event::Ended(Ending::PathRefused(refusal)));
+    let waits = matches!(t.state(), VpnState::Reconnecting { .. });
+    assert!(waits, "waited out");
+}

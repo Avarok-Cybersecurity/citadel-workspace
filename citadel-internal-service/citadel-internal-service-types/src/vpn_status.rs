@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
+use crate::vpn_live::VpnLive;
+
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
@@ -30,9 +32,30 @@ pub enum VpnStopReason {
     /// The workspace stayed away longer than the kill switch may block: everything was put back,
     /// and the tunnel stays off until the person turns it on.
     WorkspaceAway,
+    /// A server answered for the workspace with another key than the account knows it by: the
+    /// session was refused. The block ends as for `WorkspaceAway`; the tunnel stays off until
+    /// the person turns it on.
+    WorkspaceKeyChanged,
+    /// A server answered for the workspace and named no key, for as long as the kill switch may
+    /// block: as for `WorkspaceAway`.
+    WorkspaceNotConfirmed,
+    /// The key this account knows its workspace's server by could not be read on this device, for
+    /// as long as the kill switch may block: as for `WorkspaceAway`.
+    WorkspaceKeyUnreadable,
+    /// The agent did not answer the helper for as long as the kill switch may block, its computer
+    /// awake and the workspace there: as for `WorkspaceAway`.
+    AgentSilent,
     /// The session was back, and the server stayed out of reach for as long as the agent tries:
     /// it stays off as for `WorkspaceAway`.
     ExitUnreachable,
+    /// Turned on, and the server never answered: nothing was changed on this computer.
+    CouldNotStart,
+    /// The server's owner stopped it.
+    ExitStopped,
+    /// The helper refused the tunnel's plan.
+    HelperRefused,
+    /// What the server granted cannot be used on this computer.
+    GrantUnusable,
 }
 
 /// Why a tunnel that is retrying waits, beyond a lost connection.
@@ -51,6 +74,22 @@ pub enum VpnRetryReason {
     /// The agent is signing the account in to its workspace server again; the tunnel opens once
     /// it is back, and spends no tries meanwhile.
     ServerAway,
+    /// A server answers for the account's workspace and does not name the key it is known by: the
+    /// tunnel opens once it does.
+    ServerNotConfirmed,
+    /// The key this account knows that server by could not be read on this device.
+    ServerKeyUnreadable,
+    /// The helper went away; the tunnel is made again once one answers.
+    HelperLost,
+}
+
+/// Why turning the VPN off is not done yet.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum VpnTurnOffWait {
+    /// The helper has not confirmed that it put everything back; it is asked again.
+    HelperNotAnswering,
 }
 
 /// One pill, one sentence, one action.
@@ -93,6 +132,12 @@ pub enum VpnState {
     NetworkNeedsSignIn,
     /// The granted addresses overlap the local network; nothing was changed. Continue or cancel.
     AddressOverlap,
+    /// Turned off by the person, and the helper has not put everything back yet: what blocked
+    /// may still block. It is tried again until it is done.
+    TurningOff {
+        /// Absent on the first try.
+        because: Option<VpnTurnOffWait>,
+    },
 }
 
 /// The tunnel now.
@@ -104,18 +149,23 @@ pub struct VpnStatus {
     /// The server in use.
     #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
     pub server: Option<u64>,
-    /// The relay in use, when the route has one.
-    #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
-    pub relay: Option<u64>,
-    /// Round trip to the first hop, when measured. Never a guess.
-    pub rtt_ms: Option<u32>,
-    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
-    pub sent_bps: u64,
-    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
-    pub received_bps: u64,
+    /// The path it takes and what crosses it; absent unless it is connected, and from an older
+    /// agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub live: Option<VpnLive>,
     /// The resolvers the server granted.
     #[cfg_attr(feature = "typescript", ts(type = "Array<string>"))]
     pub resolvers: Vec<IpAddr>,
+    /// When the block ends by itself, in Unix milliseconds: only while the workspace is away.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable, type = "bigint | null"))]
+    pub block_ends_utc_ms: Option<u64>,
+    /// Whether the kill switch blocks now, as the helper last confirmed. `None`: nobody
+    /// confirmed either, or an older agent. The page claims protection from nothing else.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub blocking: Option<bool>,
 }
 
 /// Why `GetVpnSettings` or `SetVpnSettings` failed.

@@ -62,6 +62,7 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
                     conn.vpn_verdicts.send_replace(Some(verdicts));
                 }
             }
+            super::signed_in::turn_on_again(&this, cid);
         }
     }));
 }

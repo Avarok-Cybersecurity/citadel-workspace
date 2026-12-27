@@ -3,7 +3,7 @@
 //! come off even then (failing closed is the hold's).
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{Refusal, Stuck};
+use citadel_vpn_helper_client::wire::{Refusal, Stuck, KILL_SWITCH_HOLD_SECS};
 
 use crate::core::journal::{Journal, State};
 use crate::engine::Engine;
@@ -88,10 +88,12 @@ fn a_journal_that_cannot_be_cleared_or_rules_that_cannot_go_are_named() {
     *world.journal.borrow_mut() = Some(b"not a journal".to_vec());
     *world.fail_on.borrow_mut() = Some("remove_rules");
     let mut e = engine(&world);
-    assert_eq!(e.recover(NOW).unwrap_err().at, Stuck::Rules);
+    assert_eq!(e.recover(NOW).unwrap_err().at, Stuck::Journal);
+    let over = NOW + u64::from(KILL_SWITCH_HOLD_SECS);
+    assert_eq!(e.recover(over).unwrap_err().at, Stuck::Rules);
     assert_eq!(e.stuck(), Some(Stuck::Rules));
     *world.fail_on.borrow_mut() = None;
-    assert_eq!(e.recover(NOW).unwrap(), None);
+    assert_eq!(e.recover(over).unwrap(), None);
     assert_eq!(e.stuck(), None);
 }
 

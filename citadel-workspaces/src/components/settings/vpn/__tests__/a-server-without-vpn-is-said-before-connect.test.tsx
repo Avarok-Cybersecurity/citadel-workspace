@@ -23,24 +23,24 @@ describe("a workspace's server without VPN", () => {
   it('is said to a member before connecting, with the switch off and disabled', async () => {
     fakeVpnAgent({ holds: offView({ offered: [] }) });
     panel(OLDER);
-    await waitFor(async (): Promise<void> => expect(await blockedText()).toBe(MEMBER));
+    await waitFor((): void => expect(screen.getByTestId('vpn-blocked').textContent).toBe(MEMBER));
     expect(vpnSwitch()).toBeDisabled();
   });
 
   it('names the update to someone who manages a self-hosted network, and asks nobody on a hosted one', async () => {
     fakeVpnAgent({ holds: offView({ offered: [] }) });
     panel(OLDER, { managesNetwork: true });
-    await waitFor(async (): Promise<void> => expect(await blockedText()).toBe("This workspace's server doesn't allow VPN. Update the workspace server to use it."));
+    await waitFor((): void => expect(screen.getByTestId('vpn-blocked').textContent).toBe("This workspace's server doesn't allow VPN. Update the workspace server to use it."));
   });
 
   it('on a hosted workspace says only that VPN is not available yet', async () => {
     fakeVpnAgent({ holds: offView({ offered: [] }) });
     panel(OLDER, { managesNetwork: true, hosted: true });
-    await waitFor(async (): Promise<void> => expect(await blockedText()).toBe("VPN isn't available on this workspace yet."));
+    await waitFor((): void => expect(screen.getByTestId('vpn-blocked').textContent).toBe("VPN isn't available on this workspace yet."));
   });
 
   it('a refused connect says the same, once, and it can still be turned off', async () => {
-    const asked: Asked = fakeVpnAgent({ holds: connectedView({ state: { Stopped: 'RelayRuleClosed' } }) });
+    const asked: Asked = fakeVpnAgent({ holds: connectedView({ state: { Stopped: 'RelayRuleClosed' }, blocking: false }) });
     panel(OLDER);
     await waitFor((): void => expect(screen.getByTestId('vpn-sentence').textContent).toBe(MEMBER));
     expect(screen.getAllByText(MEMBER)).toHaveLength(1);
@@ -50,7 +50,7 @@ describe("a workspace's server without VPN", () => {
   });
 
   it('a relay refused by a server that has VPN keeps its own message', async () => {
-    fakeVpnAgent({ holds: connectedView({ state: { Stopped: 'RelayRuleClosed' } }) });
+    fakeVpnAgent({ holds: connectedView({ state: { Stopped: 'RelayRuleClosed' }, blocking: false }) });
     panel(KNOWN);
     await waitFor((): void => expect(screen.getByTestId('vpn-sentence').textContent).toBe('Only a relay reaches Frankfurt, and Tidewater Labs does not send VPN through relays.'));
   });

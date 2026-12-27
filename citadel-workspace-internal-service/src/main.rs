@@ -43,6 +43,8 @@ mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
 mod vpn_startup_setup;
+#[cfg(all(feature = "vpn", unix))]
+mod vpn_turn_off;
 mod web_transport_route;
 #[cfg(test)]
 mod web_transport_route_tests;
@@ -56,6 +58,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Before anything is read or started, and before the runtime's threads.
     #[cfg(target_os = "linux")]
     own_group::give_back()?;
+    #[cfg(all(feature = "vpn", unix))]
+    vpn_turn_off::run_if_requested();
     serve()
 }
 
@@ -106,6 +110,10 @@ fn parse_options() -> Options {
     name = "citadel-agent",
     version = env!("CARGO_PKG_VERSION"),
     about = "Used for running a local service for citadel applications"
+)]
+#[cfg_attr(
+    all(feature = "vpn", unix),
+    command(after_help = "If the internet is blocked: citadel-agent --turn-vpn-off")
 )]
 struct Options {
     #[arg(short, long)]

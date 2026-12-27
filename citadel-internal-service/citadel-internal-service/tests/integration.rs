@@ -87,8 +87,8 @@ mod a_dial_after_an_accept_still_connects;
 mod a_dialled_peer_is_reported_before_its_path_changes;
 mod a_dropped_link_tells_its_windows_its_peers_are_gone;
 mod a_frame_waiting_for_a_window_survives_a_switch;
+mod a_give_up_leaves_the_vpns_block;
 mod a_give_up_nobody_heard_is_reported;
-mod a_give_up_that_ends_a_block_is_noticed;
 mod a_group_invite_waits_for_a_closed_tab;
 mod a_group_passes_on_and_holds_mail;
 mod a_handed_over_account_is_sealed_again_here;
@@ -131,6 +131,8 @@ mod a_sign_out_works_with_the_server_unreachable;
 mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
 mod a_takeover_leaves_word_in_each_account;
+#[cfg(all(unix, feature = "vpn"))]
+mod a_vpn_turned_off_by_hand_stays_off_for_a_start_up_file;
 mod account_server_host;
 mod accounts_come_back_to_the_installed_agent;
 mod agent_conversation_store;

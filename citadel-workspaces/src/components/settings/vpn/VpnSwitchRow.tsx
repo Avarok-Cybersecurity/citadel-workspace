@@ -18,7 +18,8 @@ import type { TopologyGraph } from '@/lib/network-path/model';
 import { whyBlocked, type Blocked, type BlockedAction } from '@/lib/vpn/availability';
 import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from '@/lib/vpn/copy';
 import { agentActionFor, describeState, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
-import { relayName } from '@/lib/vpn/path';
+import { changedTo } from '@/lib/vpn/path';
+import type { LivePath } from '@/lib/vpn/live';
 import { SETTING_BLOCK } from '../setting-row';
 import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
 import type { VpnHeld } from './use-vpn';
@@ -32,6 +33,7 @@ interface Props {
   serverVpn: ServerVpnHeld;
   hosted: boolean | null;
   graph: TopologyGraph | null;
+  path: LivePath;
   onEnabled: (enabled: boolean) => void;
   onChooseAnother: () => void;
   onAct: (action: VpnAction) => void;
@@ -82,19 +84,21 @@ const ACTION_LABEL: Readonly<Record<StateAction, string>> = {
   pause: ACTION_COPY.pause, resume: ACTION_COPY.resume, continue: ACTION_COPY.continue, 'open-system-settings': ACTION_COPY.openSystemSettings,
 };
 
-export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn, hosted, graph, onEnabled, onChooseAnother, onAct }: Props): JSX.Element {
+export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn, hosted, graph, path, onEnabled, onChooseAnother, onAct }: Props): JSX.Element {
   const { state } = view.status;
+  // Absent from an older agent, null where the system has no such command.
+  const command: string | null = view.turn_off_command ?? null;
   const counting: boolean = typeof state === 'object' && ('Reconnecting' in state || 'Paused' in state);
   const nowMs: number = useNow(counting);
   const line: StateLine = describeState(view.status, view.offered, {
-    workspace, nowMs, receivedAtMs: held.receivedAtMs, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
+    workspace, holdSecs: view.kill_switch_hold_secs, onlyNetworks: view.settings.send_through !== 'All', nowMs, receivedAtMs: held.receivedAtMs, rttMs: path.shown === 'path' ? path.rttMs : null, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
   });
   const blocked: Blocked | null = whyBlocked({ support: view.support, offeredCount: view.offered.length, serverVpn: serverVpn.server, hosted, workspace, managesNetwork, refusal: held.refusal });
   const refusal: string | null = held.refusal !== null && blocked === null ? failureSentence(held.refusal, workspace) : null;
   const on: boolean = view.settings.enabled;
   const server: string = serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer;
   // Announced once per state, without the ticking figures.
-  const announced: string = line.pill === null ? STATE_COPY.announce(STATE_COPY.off, null) : STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
+  const announced: string = STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
   const act = (action: StateAction): void => {
     const agent: VpnAction | null = agentActionFor(action);
     if (agent !== null) onAct(agent);
@@ -107,11 +111,14 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
         <div className="min-w-0 space-y-[4px]">
           <div className="flex flex-wrap items-center gap-[8px]">
             <Label htmlFor="vpn-switch" className="cursor-pointer font-medium text-foreground">{VPN_COPY.title}</Label>
-            {line.pill !== null && <span data-testid="vpn-pill" className={cn('rounded-full px-[8px] py-[1px] text-xs font-medium tabular-nums', TONE[line.tone])}>{line.pill}</span>}
+            <span data-testid="vpn-pill" className={cn('rounded-full px-[8px] py-[1px] text-xs font-medium tabular-nums', TONE[line.tone])}>{line.pill}</span>
           </div>
           <p className="text-xs text-muted-foreground">{VPN_COPY.what(server)}</p>
           {line.sentence !== null && <p className="text-sm text-foreground" data-testid="vpn-sentence">{line.sentence}</p>}
-          {held.pathNote !== null && <p className="text-xs text-muted-foreground" data-testid="vpn-path-note">{relayName(graph, held.pathNote.relay)}</p>}
+          {command !== null && line.pill === STATE_COPY.blocked && (
+            <p className="break-words text-xs text-muted-foreground" data-testid="vpn-off-without-agent">{STATE_COPY.withoutTheAgent.before}<code>{command}</code>{STATE_COPY.withoutTheAgent.after}</p>
+          )}
+          {held.pathNote !== null && path.shown === 'path' && <p className="text-xs text-muted-foreground" data-testid="vpn-path-note">{changedTo(graph, held.pathNote)}</p>}
           {blocked !== null && blocked.sentence !== line.sentence && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} onAskAgain={serverVpn.askAgain} />}
           {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}
         </div>

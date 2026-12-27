@@ -35,8 +35,8 @@ reach ([24](24-when-blocking-lifts.md), section 24.1).
 ## 21.3 Blocking ends after ten minutes
 
 With the kill switch on, the block is in force from the moment the tunnel stops carrying. The
-agent is alive and holds it. The helper's own hold is for an agent that is gone, and does not
-run here.
+agent reports how long the workspace has been out of reach; the helper counts, and lifts at the
+limit ([24](24-when-blocking-lifts.md), section 24.6).
 
 - **The block ends when the workspace has been out of reach for ten minutes without a break.**
   Inside them the tunnel comes back by itself. At the limit the tunnel goes off, the machine is

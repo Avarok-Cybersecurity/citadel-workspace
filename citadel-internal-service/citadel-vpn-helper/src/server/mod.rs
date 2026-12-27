@@ -3,6 +3,8 @@
 
 pub mod args;
 mod authorize;
+mod beside;
+mod caller;
 mod ear;
 #[cfg(feature = "fake-os")]
 pub mod fake_os;

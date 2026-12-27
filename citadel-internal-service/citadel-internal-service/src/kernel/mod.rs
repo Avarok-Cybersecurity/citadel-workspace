@@ -114,6 +114,7 @@ pub(crate) mod revfs_correlation;
 pub mod revfs_seed;
 pub(crate) mod send_correlation;
 pub(crate) mod server_address;
+mod server_answers;
 pub(crate) mod server_host;
 pub mod server_link;
 pub(crate) mod session_route;
@@ -250,6 +251,12 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// nobody verified (kernel/vpn/list_key.rs).
     #[cfg(feature = "vpn")]
     pub(crate) takes_uncertified_lists: bool,
+    /// Each account's tunnel, which its session does not take along (kernel/vpn/drive.rs).
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_tunnels: vpn::drive::Tunnels,
+    /// What is known of the kill switch's block, for a page with no account (kernel/vpn/block.rs).
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_block: vpn::block::BlockNotes,
     /// The network view's relay addresses, resolved by the system resolver (kernel/topology).
     pub(crate) relay_ips: Arc<topology::relay_ip_cache::RelayIpCache>,
     /// Each session's measured WebTransport standby path (kernel/web_transport), when the binary
@@ -348,6 +355,10 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             vpn_startup: self.vpn_startup.clone(),
             #[cfg(feature = "vpn")]
             takes_uncertified_lists: self.takes_uncertified_lists,
+            #[cfg(feature = "vpn")]
+            vpn_tunnels: self.vpn_tunnels.clone(),
+            #[cfg(feature = "vpn")]
+            vpn_block: self.vpn_block.clone(),
             relay_ips: self.relay_ips.clone(),
             web_transport: self.web_transport.clone(),
             datagram_pairs: self.datagram_pairs.clone(),
@@ -433,6 +444,10 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             vpn_startup: None,
             #[cfg(feature = "vpn")]
             takes_uncertified_lists: false,
+            #[cfg(feature = "vpn")]
+            vpn_tunnels: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_block: Default::default(),
             relay_ips: Arc::new(topology::relay_ip_cache::RelayIpCache::new(
                 Arc::new(topology::relay_ips::SystemResolver),
                 topology::relay_ips::RELAY_IP_TIMING,
@@ -801,12 +816,6 @@ pub struct Connection<R: Ratchet> {
     /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
-    /// The account's tunnel, while one runs. Dropped with the session, it puts everything back.
-    #[cfg(feature = "vpn")]
-    pub(crate) vpn_tunnel: Option<vpn::tunnel::handle::TunnelHandle>,
-    /// Held by the account's tunnel until it has put everything back, so the next waits for it.
-    #[cfg(feature = "vpn")]
-    pub(crate) vpn_turn: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[allow(dead_code)]
@@ -917,10 +926,6 @@ impl<R: Ratchet> Connection<R> {
             vpn_verdicts: tokio::sync::watch::Sender::new(None),
             #[cfg(feature = "vpn")]
             vpn_taps: Default::default(),
-            #[cfg(feature = "vpn")]
-            vpn_tunnel: None,
-            #[cfg(feature = "vpn")]
-            vpn_turn: Default::default(),
         }
     }
 
@@ -1146,7 +1151,10 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
     async fn on_start(&self) -> Result<(), NetworkError> {
         self.was_away().await;
         #[cfg(feature = "vpn")]
-        vpn::unattended::start(self);
+        {
+            vpn::block::watch_what_is_left(self);
+            vpn::unattended::start(self);
+        }
         let this = self.clone();
         let remote = self.remote.clone().ok_or_else(|| {
             NetworkError::msg("Kernel remote not initialized when on_start called")
@@ -1191,6 +1199,8 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                         .as_ref()
                         .is_some_and(|uplink| uplink.takes_browser_console()),
                     self.link_previews.is_some(),
+                    #[cfg(feature = "vpn")]
+                    self.vpn_tunnels.clone(),
                 );
             }
             Ok(())
