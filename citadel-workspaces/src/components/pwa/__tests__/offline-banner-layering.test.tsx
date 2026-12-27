@@ -70,7 +70,7 @@ describe('offline banner layering', () => {
       expect(zIndexIn(`components/${file}`, pattern), file).toBeGreaterThan(bannerZ);
     }
     // A ringing call stays answerable over anything open.
-    const call: number = zIndexIn('components/call/IncomingCallCard.tsx', /fixed inset-x-3 top-16 z-\S+/);
+    const call: number = zIndexIn('components/call/IncomingCallCard.tsx', /fixed inset-x-3 top-\S+ z-\S+/);
     expect(call).toBeGreaterThan(zIndex('z-overlay'));
   });
 
