@@ -67,11 +67,12 @@ in_browser() {
     setpriv --reuid "$user" --regid "$(id -g "$user")" --init-groups env "HOME=$(getent passwd "$user" | cut -d: -f6)" "$@"
 }
 
-# The page can stop no program of another computer: its test asks here, by a file.
-stops_the_server_when_asked() {
-  until [ -e "$WORK/ask/stop-the-server" ]; do sleep 0.2; done
-  stop agent-X
-  touch "$WORK/ask/the-server-has-stopped"
+# The page can stop or start no program of another computer: its test asks here, by a file.
+does_what_is_asked() {
+  while sleep 0.2; do
+    if [ -e "$WORK/ask/stop" ]; then rm "$WORK/ask/stop"; stop agent-X; touch "$WORK/ask/stop-done"; fi
+    if [ -e "$WORK/ask/start" ]; then rm "$WORK/ask/start"; stop agent-X; start_exit "$(accepts_its_workspace)"; touch "$WORK/ask/start-done"; fi
+  done
 }
 
 # `page_journey <node> <user>`: page.spec.mts; its results as a table where the run's reader looks.
@@ -80,10 +81,12 @@ page_journey() {
   install -d -o "$user" "$OUT/page" "$WORK/ask"
   # Where the suite's helpers open the page (integration-tests/src/lib/config.ts).
   printf '{"baseUrl":"%s"}\n' "$PAGE_ORIGIN" > "$OUT/page/test.config.json"
-  stops_the_server_when_asked & PIDS+=("$!")
+  does_what_is_asked & PIDS+=("$!")
   (cd "$OUT/page" && in_browser "$user" env "PAGE_URL=$PAGE_ORIGIN" "PAGE_KEY=$(page_key)" "SERVER=wss://$SERVER_NAME/" "SITE=http://$SITE_NAME/" \
     "MEMBER_ADDRESSES=$(v4 A) $(v6 A)" "EXIT_ADDRESSES=$(v4 X) $(v6 X)" "EXIT_LABEL=$EXIT_LABEL" "ASK=$WORK/ask" CI=true \
     "$node" "$REPO/node_modules/@playwright/test/cli.js" test --config "$HERE/page.config.mts") 2>&1 | tee "$OUT/page.log" || status=1
+  # Started by the function above, so not among this shell's own.
+  stop agent-X
   touch "$OUT/page/results.tsv"
   { printf '### A person turns the VPN on in the page, server: %s\n\nThe kill switch is not proved by this run.\n\n| Step | Result | Seen |\n|---|---|---|\n' "$KIND"
     awk -F '\t' '{ gsub(/\|/, "/"); print "| " $1 " | " $2 " | " $3 " |" }' "$OUT/page/results.tsv"
