@@ -3,7 +3,7 @@
 //! them to stored records in the order that keeps a refused step from writing anything.
 
 use super::lease;
-use super::manifest::{Manifest, TwoWriters};
+use super::manifest::Manifest;
 use super::manifest_store::ManifestStore;
 use super::ports::{store_error, RecordPort, Stored};
 use super::reach::{narrowed, Reach};
@@ -74,8 +74,12 @@ impl HandoverSide {
         }
     }
 
+    /// Without a stamp of the file keys: version 0.15.39 reads no list that names them, and one it
+    /// wrote says nothing of them. They are only ever added, so none is needed (`note_file_keys`).
     pub(super) async fn save(&self, manifest: &Manifest) -> Result<(), Refusal> {
-        let bytes = serde_json::to_vec(manifest).map_err(store_error)?;
+        let mut kept = manifest.clone();
+        kept.forget(AccountRecordKey::FileKeys);
+        let bytes = serde_json::to_vec(&kept).map_err(store_error)?;
         self.manifest.save(bytes).await.map_err(store_error)
     }
 
@@ -141,20 +145,12 @@ impl HandoverSide {
             .chain(running)
             .collect();
         stored.retain(|key, _| account_of(*key).is_none_or(|cid| !left_out.contains(&cid)));
-        manifest.note_keys_of_own_vault(self.me, &stored);
+        manifest.note_file_keys(self.me, &stored);
         let has_page_values = stored.contains_key(&AccountRecordKey::PageValues);
         let lost = |key: AccountRecordKey| {
             account_of(key).is_some_and(|cid| left_out.contains(&cid)) || self.lost(key)
         };
-        let records =
-            manifest
-                .stamp_for_export(self.me, stored, &lost)
-                .map_err(|TwoWriters(key)| {
-                    (
-                        HandoverRefusal::TwoWriters,
-                        format!("{key:?} changed on an agent that does not hold the writer lease"),
-                    )
-                })?;
+        let records = manifest.stamp_for_export(self.me, stored, &lost)?;
         self.save(&manifest).await?;
         let given = |key| records.iter().any(|record| record.key == key);
         if has_page_values && !given(AccountRecordKey::PageValues) {
@@ -244,3 +240,7 @@ mod restart_tests;
 #[cfg(test)]
 #[path = "poisoned_record_tests.rs"]
 mod poisoned_record_tests;
+
+#[cfg(test)]
+#[path = "manifest_read_by_0_15_39_tests.rs"]
+mod read_by_0_15_39;

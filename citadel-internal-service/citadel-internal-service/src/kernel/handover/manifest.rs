@@ -5,7 +5,7 @@
 use super::lease::writing_generation;
 use super::ports::Stored;
 use citadel_internal_service_types::{
-    AccountRecord, AccountRecordKey, LeaseHolder, RecordGeneration, WriterLease,
+    AccountRecord, AccountRecordKey, HandoverRefusal, LeaseHolder, RecordGeneration, WriterLease,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -36,6 +36,15 @@ pub(crate) struct Manifest {
 /// never its contents.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct TwoWriters(pub AccountRecordKey);
+
+impl From<TwoWriters> for super::Refusal {
+    fn from(TwoWriters(key): TwoWriters) -> Self {
+        (
+            HandoverRefusal::TwoWriters,
+            format!("{key:?} changed on an agent that does not hold the writer lease"),
+        )
+    }
+}
 
 impl Manifest {
     pub(super) fn stamps(&self) -> BTreeMap<AccountRecordKey, Stamp> {
@@ -157,20 +166,16 @@ impl Manifest {
         self.set_stamps(stamps);
     }
 
-    /// The file keys a browser reads from its own vault (roots_port.rs `stored`), where it is not
-    /// the writer and never stamped them: kept, as above. A browser of version 0.15.39 has a vault
-    /// and no such stamp, and what it has goes back with them.
-    pub(crate) fn note_keys_of_own_vault(
+    /// The file keys of a browser that is not the writer: kept, as above. No stored list has a
+    /// stamp of them (side.rs `save`), and an agent they are given to adds the ones it lacks.
+    pub(crate) fn note_file_keys(
         &mut self,
         me: LeaseHolder,
         stored: &BTreeMap<AccountRecordKey, Vec<u8>>,
     ) {
-        let writes = self.lease.is_some_and(|held| held.holder == me);
-        if writes || !stored.contains_key(&AccountRecordKey::RevfsVault) {
-            return;
-        }
         let key = AccountRecordKey::FileKeys;
-        if let Some(bytes) = stored.get(&key) {
+        let writes = self.lease.is_some_and(|held| held.holder == me);
+        if let Some(bytes) = stored.get(&key).filter(|_| !writes) {
             self.note_kept(&BTreeMap::from([(key, bytes.clone())]));
         }
     }
@@ -210,14 +215,6 @@ impl Manifest {
 
     pub(crate) fn forget(&mut self, key: AccountRecordKey) {
         self.stamps.retain(|(stamped, _)| *stamped != key);
-    }
-
-    /// What this agent holds for `key` now is what the record of its generation left here, though
-    /// other bytes were sent: a follower merged them, and changed nothing itself.
-    pub(crate) fn settle(&mut self, key: AccountRecordKey, stored: RecordDigest) {
-        for (_, stamp) in self.stamps.iter_mut().filter(|(one, _)| *one == key) {
-            stamp.digest = stored;
-        }
     }
 
     /// `key` now holds what was written for `generation`; `stored` is the digest of the bytes as

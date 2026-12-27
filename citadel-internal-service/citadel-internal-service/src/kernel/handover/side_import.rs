@@ -1,7 +1,6 @@
 //! What one side takes of the other's records, and the lease it takes or follows with them.
 
 use super::following::following;
-use super::manifest::{digest, Manifest};
 use super::ports::RecordPort;
 use super::reach::Reach;
 use super::side::HandoverSide;
@@ -164,7 +163,7 @@ impl HandoverSide {
                 accounts: accounts_in(&incoming.records),
             };
             manifest.note_kept(&stored);
-            self.follow_up(&mut manifest, &copy).await?;
+            self.follow_up(&copy).await?;
         }
         self.save(&manifest).await?;
         if let Some((key, reason, why)) = unwritten.first() {
@@ -190,16 +189,10 @@ impl HandoverSide {
         })
     }
 
-    /// Lets the vault go where that is safe, and settles the file keys, which a follower merges:
-    /// left as they were sent, the difference would pass for a change made here.
-    async fn follow_up(&self, manifest: &mut Manifest, copy: &Copy) -> Result<(), Refusal> {
+    /// Lets the vault go where that is safe.
+    async fn follow_up(&self, copy: &Copy) -> Result<(), Refusal> {
         for port in &self.ports {
             port.taken_in(copy).await?;
-        }
-        if let Some(port) = self.port(AccountRecordKey::FileKeys) {
-            let held = port.stored().await?;
-            let bytes = held.get(&AccountRecordKey::FileKeys);
-            manifest.settle(AccountRecordKey::FileKeys, digest(bytes.map(Vec::as_slice)));
         }
         Ok(())
     }

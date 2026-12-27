@@ -61,13 +61,13 @@ async fn a_file_key_only_the_browser_has_is_added_to_the_agents() {
     }
 }
 
-/// Once stamped, file keys that change under the installed agent's lease have two writers.
+/// File keys are only ever added, and are no second writer's; the account they are of is.
 #[tokio::test]
-async fn file_keys_that_change_after_that_are_refused() {
+async fn an_account_whose_roots_change_after_that_is_refused() {
     let (_installed, browser) = left_by_0_15_39(&[1], &[1]).await;
     gives(&browser, 2).await.unwrap();
     browser.set_roots(ALICE, &[4]).await;
     let (reason, why) = gives(&browser, 3 + TTL).await.unwrap_err();
     assert_eq!(reason, HandoverRefusal::TwoWriters);
-    assert!(why.starts_with("FileKeys"), "{why}");
+    assert!(why.starts_with("Account"), "{why}");
 }

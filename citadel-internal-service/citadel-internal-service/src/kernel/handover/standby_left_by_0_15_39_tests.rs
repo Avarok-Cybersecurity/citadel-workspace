@@ -39,7 +39,7 @@ async fn left_by_0_15_39() -> (Standby, AccountRecords) {
             for (key, value) in &values {
                 keep(&browser, key, value).await;
             }
-            manifest.settle(record.key, digest(bytes));
+            manifest.written(record.key, record.generation, digest(bytes));
         }
     }
     side.save(&manifest).await.unwrap();
