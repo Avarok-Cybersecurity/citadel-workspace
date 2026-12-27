@@ -4,7 +4,7 @@
  * through the object's own `setEntitlements` RPC, the way the control plane sets them.
  */
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { freeTenant, objectStats, openSocket, unfinishedFrame, until } from "./helpers.mjs";
 import { METERING } from "../control/plans.mjs";
 import { LINKS_PURGE_INTERVAL_MS } from "../control/tenant-links.mjs";
@@ -16,6 +16,8 @@ async function limit(slug, object, overrides) {
 
 const rows = (object) => runInDurableObject(object, (_i, state) => [...state.storage.sql.exec("SELECT * FROM quota_usage ORDER BY period_start")]);
 const openCount = async (slug) => (await objectStats(slug)).connections.length;
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("connection cap", () => {
   it("refuses the socket past the cap with 503 connection-limit, and a released one frees its place", async () => {
@@ -100,15 +102,18 @@ describe("flush and rollover", () => {
   it("a billing period that ends closes its row and opens the next, once", async () => {
     const { slug, object } = await freeTenant("ro");
     const now = Math.floor(Date.now() / 1000);
-    const ending = { period_start: now - 100, period_end: now + 2 };
+    const ending = { period_start: now - 100, period_end: now + 3600 };
     await limit(slug, object, ending);
     const s = await openSocket(slug);
     s.ws.send(unfinishedFrame(300));
     await until("300 bytes in", async () => (await objectStats(slug)).usage.bytes_in === 300);
-    await until("the period to end", async () => Date.now() / 1000 > ending.period_end + 0.2, 4000);
+    // The clock is moved past the end, never raced to it: a period that had already ended when the
+    // object heard of it would open the next one at once, and there would be no row to close.
+    const real = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => real() + 3_601_000);
 
     expect(await runDurableObjectAlarm(object)).toBe(true);
-    const next = { period_start: ending.period_end, period_end: ending.period_end + 102 };
+    const next = { period_start: ending.period_end, period_end: ending.period_end + 3700 };
     const byStart = (all) => Object.fromEntries(all.map((r) => [r.period_start, r]));
     const after = byStart(await rows(object));
     expect(after[ending.period_start]).toMatchObject({ period_end: ending.period_end, bytes_in: 300 });

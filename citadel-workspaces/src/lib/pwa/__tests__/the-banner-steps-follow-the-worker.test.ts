@@ -8,7 +8,8 @@
  * The service worker container is a stand-in (fake-worker-container.ts): jsdom has none.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyWaitingUpdate, PRECACHE_PROGRESS_MESSAGE, reloadIntoTheNewWorker } from '../apply-waiting-update';
+import { applyWaitingUpdate, reloadIntoTheNewWorker } from '../apply-waiting-update';
+import { PRECACHE_PROGRESS_MESSAGE } from '../precache-count';
 import { tellUpdateProgress, updateProgress, updateView, UPDATE_IDLE, type UpdateView } from '../update-progress';
 import { fakeContainer, type FakeContainer } from './fake-worker-container';
 
@@ -70,6 +71,8 @@ describe('the update banner’s steps', () => {
     await vi.advanceTimersByTimeAsync(0);
     f.postFromWorker({ type: PRECACHE_PROGRESS_MESSAGE, received: 3, total: 10 });
     f.failInstall();
+    await vi.advanceTimersByTimeAsync(0); // asked for once more by itself
+    f.failInstall();
     await vi.advanceTimersByTimeAsync(0);
     await done;
     expect(shown()).toMatchObject({ failed: true, fraction: 0.3 });
@@ -80,6 +83,8 @@ describe('the update banner’s steps', () => {
     f.deployNewBuild();
     const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(0);
+    f.failInstall();
+    await vi.advanceTimersByTimeAsync(0); // asked for once more by itself
     f.failInstall();
     await vi.advanceTimersByTimeAsync(0);
     await done;

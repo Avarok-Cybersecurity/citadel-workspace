@@ -48,6 +48,8 @@ function git(root, args, cwd) {
   if (command === 'ls-files') {
     const flags = before.filter((a) => a.startsWith('-'));
     if (!flags.every((f) => LS_FILES_NAMES.test(f))) return [WORLD];
+    // Untracked files without this flag include the ignored ones, which `names` leaves out.
+    if (flags.some((f) => f === '-o' || f === '--others') && !flags.includes('--exclude-standard')) return [WORLD];
     const specs = pathspecs(root, where, [...before.filter((a) => !a.startsWith('-')), ...after]);
     return specs === null ? [WORLD] : [{ kind: 'names', specs }];
   }
@@ -106,11 +108,12 @@ export function dependenciesOf({ root, file, args, cwd, traced, isNode }) {
   // Its version is in the key with the toolchain; without a file it compiles nothing.
   if (name === 'rustc' && (args[0] === '--print' || args[0] === '-vV') && args.length <= 2) return [{ kind: 'which', path: 'rustc' }];
   if (name === 'find') return find(args, cwd) ?? [WORLD];
-  // It reads the project it is pointed at (deploy/ports/portolan.rev, read by whoever starts it, says which build).
+  // It reads the project it is pointed at, less what portolan.toml excludes, which is every build output a key
+  // can hold (preflight-build-traced.test.mjs). deploy/ports/portolan.rev, read by whoever starts it, says which build.
   if (name === 'portolan') {
     const project = args.indexOf('--root') < 0 ? null : resolve(cwd, args[args.indexOf('--root') + 1]);
     if (project === null || args[0] !== 'check') return [WORLD];
-    return inside(root, project) ? [{ kind: 'tree', path: project }] : [];
+    return inside(root, project) ? [{ kind: 'matching', specs: [relative(root, project)] }] : [];
   }
   if (name === 'cargo') {
     const command = args[0]?.startsWith('+') ? args[1] : args[0];
