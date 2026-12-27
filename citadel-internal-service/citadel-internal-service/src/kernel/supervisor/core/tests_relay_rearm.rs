@@ -2,7 +2,9 @@
 //! server link is up and a peer is connected on the relay, a re-arm is scheduled within the
 //! slower of the two cadences, and reaching it re-arms a relayed peer.
 
-use super::super::types::{Command, DialOutcome, Input, LinkStatus, Millis, ProbeOutcome};
+use super::super::types::{
+    Command, DialOutcome, Input, LinkStatus, Millis, NetworkChange, ProbeOutcome,
+};
 use super::tests::TEST_POLICY;
 use super::Core;
 use citadel_internal_service_types::P2pPathReport;
@@ -55,7 +57,10 @@ fn input(seq: &mut Seq, now: Millis) -> Input {
             link: None,
         },
         3 => Input::PeerPath { now, peer, path },
-        4 => Input::NetworkChanged { now },
+        4 => Input::NetworkChanged {
+            change: NetworkChange::Lost,
+            now,
+        },
         5 => Input::ServerProbe {
             now,
             outcome: [

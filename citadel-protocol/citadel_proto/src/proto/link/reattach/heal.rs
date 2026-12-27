@@ -2,13 +2,14 @@
 //! reattach the session over the new path, on the link policy's heal schedule, until the
 //! reattach grace runs out.
 //!
-//! [`next_attempt`] is the schedule, pure; [`client_heal`] runs it against the network. A refusal
+//! The schedule is [`super::heal_schedule`]; [`client_heal`] runs it against the network. A refusal
 //! ends the heal at once: the server no longer holds the session, so the session ends as a dropped
 //! one always did and its application signs in again. Every step is reported to the kernel
 //! ([`super::heal_event`]).
 
 pub(super) use super::heal_event::report;
 use super::heal_event::{wait_until, HealFailure, HealStep};
+use super::heal_schedule::Planned;
 use super::ReattachRefusal;
 use crate::proto::link::{ManagedLinks, Millis};
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -17,7 +18,6 @@ use crate::proto::session_resume::ResumeToken;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::{CertVerification, NetworkError, WebSocketEndpoint};
-use citadel_link::{LinkPolicy, Role};
 use std::sync::atomic::Ordering;
 
 /// How a client dialled its server, to dial it again the same way.
@@ -27,33 +27,12 @@ pub(crate) struct HealDial {
     pub(crate) endpoint: Option<WebSocketEndpoint>,
 }
 
-/// When heal attempt `attempt` (1-based) may start, the previous one having ended at `now`, for a
-/// link that dropped at `dropped`; `None` once the policy gives up: past its attempt cap, or at a
-/// start no earlier than the reattach grace (or `give_up_after`, if sooner) after the drop.
-pub(crate) fn next_attempt(
-    policy: &LinkPolicy,
-    dropped: Millis,
-    now: Millis,
-    attempt: u32,
-) -> Option<Millis> {
-    if policy.heal.max_attempts.is_some_and(|max| attempt > max) {
-        return None;
-    }
-    let limit = policy
-        .heal
-        .give_up_after
-        .map_or(policy.reattach_grace, |after| {
-            after.min(policy.reattach_grace)
-        });
-    let at = now.after(policy.heal_wait(attempt, Role::Leader));
-    (at < dropped.after(limit)).then_some(at)
-}
-
 /// Where a heal stands: carried over a resume sent ahead until its answer is read.
 #[derive(Clone, Copy)]
 pub(crate) struct HealProgress {
     dropped: Millis,
     pub(crate) attempt: u32,
+    step: u32,
     refused_unsealed: bool,
 }
 
@@ -92,25 +71,31 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
 ) -> Option<T::Stream> {
     let dial = session.link.dial()?.clone();
     let clock = links.clock().clone();
+    let (policy, wakes) = (links.policy(), session.link.wakes());
     // A heal whose last attempt sent its resume ahead carries on from that attempt's answer.
     let mut carried = session.link.unanswered().take();
     let HealProgress {
         dropped,
         mut attempt,
+        mut step,
         mut refused_unsealed,
     } = carried.as_ref().map_or(
         HealProgress {
             dropped: clock.now(),
             attempt: 0,
+            step: 0,
             refused_unsealed: false,
         },
         |unanswered| unanswered.progress,
     );
     let mut due = match carried {
-        Some(_) => Some(clock.now()),
-        None => next_attempt(links.policy(), dropped, dropped, 1),
+        Some(_) => Some(Planned::carried(step, clock.now())),
+        None => {
+            wakes.forget();
+            wakes.plan(policy, dropped, dropped, 1)
+        }
     };
-    while let Some(at) = due {
+    while let Some(plan) = due {
         let answered = carried.take().map(|unanswered| unanswered.outcome);
         // A resume sent ahead and refused `SchemeMismatch` goes on as v2 at once (`no_key_yet`).
         // One whose answer could not be read does not: the server may have refused it, never
@@ -124,11 +109,11 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             if !no_key {
                 attempt += 1;
                 citadel_io::tokio::select! {
-                    () = clock.sleep_until(at) => {}
+                    ran = wakes.due(policy, &*clock, dropped, plan) => step = ran.step,
                     _ = stopper.recv() => return None,
                 }
             }
-            let deadline = clock.now().after(links.policy().seal_deadline);
+            let deadline = clock.now().after(policy.seal_deadline);
             let attempted = async {
                 match no_key {
                     true => no_key_yet(session, &dial, cid, &token).await,
@@ -159,6 +144,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                 let progress = HealProgress {
                     dropped,
                     attempt,
+                    step,
                     refused_unsealed,
                 };
                 let pending = super::v3::zero_rtt::PendingResume { binding, progress };
@@ -178,8 +164,8 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             Err(Failure { reason, err }) => {
                 log::warn!(target: "citadel", "C2S session {cid}: reattach attempt {attempt} failed ({reason:?}): {err}");
                 let now = clock.now();
-                due = next_attempt(links.policy(), dropped, now, attempt + 1);
-                let next_retry_in = due.map(|at| wait_until(now, at));
+                due = wakes.plan(policy, dropped, now, step + 1);
+                let next_retry_in = due.map(|plan| wait_until(now, plan.at));
                 let detail = err.into_string();
                 let step = HealStep::Failed {
                     reason,
@@ -231,7 +217,3 @@ async fn no_key_yet<R: Ratchet, T: PlatformOps>(
     log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
     super::heal_frame::reattach_once(session, dial, cid, token).await
 }
-
-#[cfg(test)]
-#[path = "heal_tests.rs"]
-mod tests;

@@ -1,6 +1,6 @@
 //! The round trip an answered probe measures is kept, smoothed, instead of discarded.
 
-use super::super::types::{Input, ProbeOutcome};
+use super::super::types::{Input, NetworkChange, ProbeOutcome};
 use super::tests::{core, secs, tick, TEST_POLICY};
 use std::time::Duration;
 
@@ -31,6 +31,9 @@ fn a_network_change_starts_the_round_trip_again() {
     let mut core = core(TEST_POLICY);
     tick(&mut core, 15);
     answered(&mut core, 16, 40);
-    let _ = core.step(Input::NetworkChanged { now: secs(20) });
+    let _ = core.step(Input::NetworkChanged {
+        change: NetworkChange::Lost,
+        now: secs(20),
+    });
     assert_eq!(core.server_rtt(), None);
 }

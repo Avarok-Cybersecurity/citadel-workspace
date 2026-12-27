@@ -7,7 +7,7 @@
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
-    use crate::common::heal_steps::Observed;
+    use crate::common::heal_steps::{server_lets_go, Observed};
     use crate::common::link_kill::KillableProxy;
     use citadel_io::tokio;
     use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
@@ -25,6 +25,9 @@ mod tests {
     enum Script {
         /// Two attempts refused by the network, then the dial goes through.
         RetryThenReattach,
+        /// One attempt refused; then the network is back, and the application says so. The clock
+        /// stands still, so only the wake can start the next attempt.
+        WokenBeforeItsTime,
         /// Every attempt refused, under a cap of two.
         GiveUpAtTheCap,
         /// One attempt refused; meanwhile the server's grace ends, and it refuses the next.
@@ -106,6 +109,7 @@ mod tests {
                     &server_clock,
                     grace,
                     &server_ended,
+                    (&conn.remote, conn.cid),
                 )
                 .await;
                 if script == Script::RetryThenReattach {
@@ -158,6 +162,7 @@ mod tests {
         server_clock: &ManualClock,
         grace: Duration,
         server_ended: &Notify,
+        (remote, cid): (&(impl ProtocolRemoteExt<StackedRatchet> + Sync), u64),
     ) -> Vec<String> {
         let mut seen = Vec::new();
         loop {
@@ -181,29 +186,15 @@ mod tests {
                     server_lets_go(server_clock, grace, server_ended).await;
                     proxy.refuse(false);
                 }
+                Script::WokenBeforeItsTime => {
+                    proxy.refuse(false);
+                    remote.wake_heal(cid).await.expect("the node stopped");
+                    continue;
+                }
                 _ => {}
             }
             client_clock.advance(wait);
         }
-    }
-
-    /// Moves the server's clock past the grace until the server's application ends.
-    ///
-    /// The server's grace starts when it notices the cut (it reads its clock then), and the
-    /// client's first attempt can fail before that, since the proxy refuses it at once. A single
-    /// advance made before the hold began is not crossed by the deadline set after it, and the
-    /// server then held the session for ever (merge queue, job 148974841633). So the clock is
-    /// moved again, a grace at a time, until the server has let the session go.
-    async fn server_lets_go(server_clock: &ManualClock, grace: Duration, server_ended: &Notify) {
-        let mut ended = std::pin::pin!(server_ended.notified());
-        for _ in 0..150 {
-            server_clock.advance(grace + Duration::from_secs(1));
-            let wait = tokio::time::timeout(Duration::from_millis(200), ended.as_mut());
-            if wait.await.is_ok() {
-                return;
-            }
-        }
-        panic!("the server never let the session go, however far its clock moved");
     }
 
     /// The proxy closes a refused dial before the session's path handshake ends: no path opened.
@@ -221,6 +212,14 @@ mod tests {
                 failed(2, Some(4)),
                 "3: Reattached".into()
             ]
+        );
+    }
+
+    #[citadel_io::tokio::test(flavor = "multi_thread")]
+    async fn a_wake_runs_the_next_attempt_without_the_clock_moving() {
+        assert_eq!(
+            heal(Script::WokenBeforeItsTime).await,
+            vec![failed(1, Some(2)), "2: Reattached".into()]
         );
     }
 

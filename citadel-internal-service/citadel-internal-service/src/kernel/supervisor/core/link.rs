@@ -1,12 +1,12 @@
 //! The server link: probing it, the network changing under it, and it dropping or ending.
 
 use super::super::types::{
-    Cid, Command, HealCause, LinkStatus, Millis, ProbeOutcome, SupervisorEvent,
+    Cid, Command, HealCause, LinkStatus, Millis, NetworkChange, ProbeOutcome, SupervisorEvent,
 };
 use super::Core;
 
 impl Core {
-    pub(super) fn network_changed(&mut self) -> Vec<Command> {
+    pub(super) fn network_changed(&mut self, change: NetworkChange) -> Vec<Command> {
         self.probe.missed = 0;
         // Another network is another path to the server: its round trip starts again.
         self.server_rtt = Default::default();
@@ -19,6 +19,11 @@ impl Core {
                 self.probe.in_flight = true;
                 commands.push(Command::ProbeServer);
             }
+        }
+        // Whatever this core thinks of the link: the protocol's heal starts before the first
+        // failed attempt is reported here, and a link that is up ignores the wake.
+        if change == NetworkChange::MaybeBack && self.link != LinkStatus::Ended {
+            commands.push(Command::WakeHeal);
         }
         commands
     }

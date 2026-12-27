@@ -61,6 +61,7 @@ pub(super) const POLICY: SupervisorPolicy = SupervisorPolicy {
 pub(super) enum Call {
     Probe,
     Force,
+    Wake,
     Rebind,
     Dial(Cid),
     Upgrade(Cid, bool),
@@ -99,6 +100,11 @@ impl ServerLink for Doubles {
         let _ = self.log.send(Call::Force);
         let ended = self.force_ends_link.load(Ordering::SeqCst);
         async move { ended.then_some(()).ok_or_else(|| "no".to_string()) }.boxed()
+    }
+
+    fn wake_heal(&self) -> BoxFuture<'static, Result<(), String>> {
+        let _ = self.log.send(Call::Wake);
+        async { Ok(()) }.boxed()
     }
 }
 
@@ -222,7 +228,7 @@ impl Rig {
         );
     }
 
-    /// The OS reports a change to whichever network watch is open.
+    /// The OS reports an address gone to whichever network watch is open.
     pub(super) fn change(&self) {
         self.network
             .send(WatchEvent::Change)

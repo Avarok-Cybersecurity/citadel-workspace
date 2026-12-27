@@ -1,6 +1,7 @@
 //! The OS's word that an interface or address changed, from the `if-watch` crate.
 
 use crate::kernel::supervisor::ports::{NetworkWatch, NetworkWatchSource};
+use crate::kernel::supervisor::types::NetworkChange;
 use citadel_sdk::logging::warn;
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt};
@@ -28,15 +29,28 @@ fn is_route(event: &IfEvent) -> bool {
         && !matches!(net.addr(), IpAddr::V6(a) if a.is_loopback())
 }
 
+/// An address that came may be a way to the server; one that went is not.
+fn change_of(event: &IfEvent) -> NetworkChange {
+    match event {
+        IfEvent::Up(_) => NetworkChange::MaybeBack,
+        IfEvent::Down(_) => NetworkChange::Lost,
+    }
+}
+
 impl NetworkWatch for IfWatch {
-    fn next_change(&mut self) -> BoxFuture<'_, Option<()>> {
+    fn next_change(&mut self) -> BoxFuture<'_, Option<NetworkChange>> {
         async move {
             loop {
                 match self.0.next().await? {
                     Ok(event) if is_route(&event) => {
                         // A switch of networks arrives as a burst; it is one change.
-                        while let Some(Some(Ok(_))) = self.0.next().now_or_never() {}
-                        return Some(());
+                        let mut change = change_of(&event);
+                        while let Some(Some(Ok(more))) = self.0.next().now_or_never() {
+                            if is_route(&more) {
+                                change = change.and(change_of(&more));
+                            }
+                        }
+                        return Some(change);
                     }
                     Ok(_) => {}
                     Err(err) => {
@@ -63,6 +77,13 @@ mod tests {
     fn loopback_is_not_a_route() {
         assert!(!is_route(&IfEvent::Up(net("127.0.0.1/8"))));
         assert!(!is_route(&IfEvent::Down(net("::1/128"))));
+    }
+
+    #[test]
+    fn only_an_address_that_came_may_bring_the_server_back() {
+        let lan = net("192.168.1.20/24");
+        assert_eq!(change_of(&IfEvent::Up(lan)), NetworkChange::MaybeBack);
+        assert_eq!(change_of(&IfEvent::Down(lan)), NetworkChange::Lost);
     }
 
     #[test]

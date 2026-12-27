@@ -818,6 +818,14 @@ pub trait ProtocolRemoteExt<R: Ratchet>: Remote<R> {
         crate::server_probe::repath_session(self, cid).await
     }
 
+    /// The network may be back: if session `cid`'s link is down, tries to heal it now instead of
+    /// waiting for the next attempt. Safe to call for every hint a host hears: woken attempts are
+    /// spaced, and stay under the server's rate of resumes. `Err` only when this node has stopped.
+    async fn wake_heal(&self, cid: u64) -> Result<(), NetworkError> {
+        let request = NodeRequest::WakeHeal(WakeHeal { session_cid: cid });
+        self.send(request).await.map(drop)
+    }
+
     /// Gives session `cid` its volunteer-relaying settings, or new ones at runtime. Until a
     /// session has them it takes no part: it neither forwards for its peers nor asks a peer to
     /// carry it. `trusted_node` tells whether a peer belongs to a trusted node, for a

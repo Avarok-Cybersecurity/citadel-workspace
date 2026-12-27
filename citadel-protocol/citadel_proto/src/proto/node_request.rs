@@ -175,6 +175,7 @@ pub struct RepathSession {
 pub use crate::proto::session_migrate::{
     MigrateFailure, MigratePath, MigrateResult, WebTransportPath, WebTransportPathTrust,
 };
+pub use crate::proto::session_repath::WakeHeal;
 
 /// Moves the C2S session `session_cid` onto a new path to its server, make-before-break: the old
 /// path carries its traffic until the new one is answered, then the session cuts over at a frame
@@ -232,6 +233,8 @@ pub enum NodeRequest {
     AbandonSession(AbandonSession),
     /// Heals a C2S session's path found dead, over a new one
     RepathSession(RepathSession),
+    /// Ends the wait before a C2S session's next heal attempt
+    WakeHeal(WakeHeal),
     /// Moves a C2S session onto a new path, make-before-break
     MigrateSession(MigrateSession),
     /// Aborts an in-flight connect by the ticket that requested it

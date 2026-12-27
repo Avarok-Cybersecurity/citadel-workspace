@@ -103,7 +103,7 @@ impl Core {
         }
         let now = match input {
             Input::Tick { now }
-            | Input::NetworkChanged { now }
+            | Input::NetworkChanged { now, .. }
             | Input::ServerProbe { now, .. }
             | Input::ServerLink { now, .. }
             | Input::ForceFailed { now }

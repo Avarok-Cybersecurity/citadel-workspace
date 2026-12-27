@@ -5,6 +5,7 @@ use super::journal::LinkLedger;
 use super::path_record::PathRecord;
 use super::reattach::frame::Preface;
 use super::reattach::heal::HealDial;
+use super::reattach::heal_schedule::HealWakes;
 use super::reattach::v3::client::ClientResume;
 use super::reattach::v3::zero_rtt::{PendingResume, Unanswered};
 use super::swap_cut::MigrateHandoff;
@@ -27,6 +28,8 @@ pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     dial: Option<HealDial>,
     /// Ends the stream the session runs on as though it dropped ([`SessionLink::repath`]).
     pub(super) repath: Notify,
+    /// Client side: ends the wait before the next heal attempt (`reattach::heal_schedule`).
+    wakes: HealWakes,
     /// A managed session's journal and count (`super::journal`); `None` on a legacy node.
     ledger: Option<Arc<LinkLedger>>,
     /// Client side: the session's v3 resumption, once its server issued one (`reattach::v3`).
@@ -63,6 +66,7 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
             attempts: AtomicU64::new(0),
             dial,
             repath: Notify::new(),
+            wakes: HealWakes::default(),
             ledger: ledger.map(Arc::new),
             resume: citadel_io::Mutex::new(None),
             pending: citadel_io::Mutex::new(None),
@@ -152,6 +156,10 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
 
     pub(crate) fn path(&self) -> &PathRecord {
         &self.path
+    }
+
+    pub(crate) fn wakes(&self) -> &HealWakes {
+        &self.wakes
     }
 
     pub(crate) fn dial(&self) -> Option<&HealDial> {

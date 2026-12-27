@@ -40,3 +40,4 @@ pub use policy::{Backoff, SupervisorPolicy, AGENT_SUPERVISOR};
 pub(crate) use registry::Supervisors;
 pub(crate) use shell::Signal;
 pub(crate) use types::LinkStatus;
+pub use types::NetworkChange;

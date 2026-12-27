@@ -1,7 +1,7 @@
 //! What the supervisor needs from the world. The core knows none of it; the shell calls
 //! these and feeds the answers back as inputs. Production ends are in `adapters`.
 
-use super::types::{Cid, DialOutcome, Millis, ProbeOutcome, SupervisorEvent};
+use super::types::{Cid, DialOutcome, Millis, NetworkChange, ProbeOutcome, SupervisorEvent};
 use futures::future::BoxFuture;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -15,7 +15,7 @@ pub(crate) trait Clock: Send + Sync + 'static {
 /// A stream of "the set of interfaces or addresses changed".
 pub(crate) trait NetworkWatch: Send + 'static {
     /// `None` when the watch has ended and no change will ever come.
-    fn next_change(&mut self) -> BoxFuture<'_, Option<()>>;
+    fn next_change(&mut self) -> BoxFuture<'_, Option<NetworkChange>>;
 }
 
 /// Opens network watches: asked again whenever the last one ended or would not open.
@@ -29,6 +29,8 @@ pub(crate) trait ServerLink: Send + Sync + 'static {
     /// End the link now (no server ack) and reconnect it as a recovered drop is. `Err` says
     /// why it could not be ended, and leaves it as it was.
     fn force_reconnect(&self) -> BoxFuture<'static, Result<(), String>>;
+    /// End the wait before the next heal attempt, if the link is being healed.
+    fn wake_heal(&self) -> BoxFuture<'static, Result<(), String>>;
 }
 
 pub(crate) trait PeerDialer: Send + Sync + 'static {

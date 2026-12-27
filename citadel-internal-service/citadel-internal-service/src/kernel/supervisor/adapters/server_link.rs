@@ -96,6 +96,17 @@ impl<T: IOInterface + Sync, R: Ratchet> ServerLink for KernelLink<T, R> {
         }
         .boxed()
     }
+
+    fn wake_heal(&self) -> BoxFuture<'static, Result<(), String>> {
+        let (this, cid) = (self.this.clone(), self.cid);
+        async move {
+            this.remote()
+                .wake_heal(cid)
+                .await
+                .map_err(|err| format!("{err:?}"))
+        }
+        .boxed()
+    }
 }
 
 /// Whether the SDK's answer to a repath leaves the link to its heal. Anything else (legacy links,

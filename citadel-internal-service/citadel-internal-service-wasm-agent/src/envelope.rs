@@ -4,6 +4,7 @@
 //! typescript-client/src/transport/agent-envelope.ts.
 
 use crate::config::AgentConfig;
+use citadel_internal_service::NetworkChange;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use serde::{Deserialize, Serialize};
 
@@ -29,8 +30,7 @@ pub enum PageToAgent {
     },
 }
 
-/// Why the page thinks the network may have changed. Each is only a hint: the agent answers
-/// every one the same way, and the reason is for its log.
+/// Why the page thinks the network may have changed. Each is only a hint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NetworkHintReason {
@@ -43,6 +43,16 @@ pub enum NetworkHintReason {
     /// The page became visible again: a phone may have changed networks while it was hidden
     /// and the worker frozen, with no event delivered.
     Shown,
+}
+
+impl NetworkHintReason {
+    /// Only `offline` says there is no network to try.
+    pub fn change(self) -> NetworkChange {
+        match self {
+            Self::Offline => NetworkChange::Lost,
+            Self::Online | Self::ConnectionChanged | Self::Shown => NetworkChange::MaybeBack,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +122,15 @@ mod tests {
             "tenant_host_suffix": ".work.avarok.net"}}))
         .unwrap();
         assert!(matches!(start, PageToAgent::Start { .. }));
+    }
+
+    #[test]
+    fn only_offline_says_there_is_no_network_to_try() {
+        use NetworkHintReason::*;
+        assert_eq!(Offline.change(), NetworkChange::Lost);
+        for reason in [Online, ConnectionChanged, Shown] {
+            assert_eq!(reason.change(), NetworkChange::MaybeBack, "{reason:?}");
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ impl Core {
     pub(super) fn handle(&mut self, input: Input, now: Millis) -> Vec<Command> {
         match input {
             Input::Tick { .. } => self.settle(now),
-            Input::NetworkChanged { .. } => return self.network_changed(),
+            Input::NetworkChanged { change, .. } => return self.network_changed(change),
             Input::ServerProbe { outcome, .. } => return self.probed(outcome),
             Input::ServerLink { state, .. } => return self.link_changed(state, now),
             Input::ForceFailed { .. } => return self.force_failed(now),

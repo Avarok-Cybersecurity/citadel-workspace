@@ -2,7 +2,7 @@
 
 use super::super::policy::{Backoff, SupervisorPolicy};
 use super::super::types::{
-    Command, HealCause, Input, LinkStatus, Millis, ProbeOutcome, SupervisorEvent,
+    Command, HealCause, Input, LinkStatus, Millis, NetworkChange, ProbeOutcome, SupervisorEvent,
 };
 use super::Core;
 use std::time::Duration;
@@ -148,7 +148,10 @@ fn a_probe_that_could_not_be_made_is_not_a_miss() {
 fn a_network_change_rebinds_then_probes_at_once() {
     let mut core = core(TEST_POLICY);
     assert_eq!(
-        core.step(Input::NetworkChanged { now: secs(3) }),
+        core.step(Input::NetworkChanged {
+            change: NetworkChange::Lost,
+            now: secs(3)
+        }),
         vec![Command::RebindTransports, Command::ProbeServer]
     );
 }
@@ -156,7 +159,10 @@ fn a_network_change_rebinds_then_probes_at_once() {
 #[test]
 fn a_dead_path_after_a_network_change_ends_the_link_within_two_timeouts() {
     let mut core = core(TEST_POLICY);
-    core.step(Input::NetworkChanged { now: secs(3) });
+    core.step(Input::NetworkChanged {
+        change: NetworkChange::Lost,
+        now: secs(3),
+    });
     assert_eq!(timeout(&mut core, 8), vec![Command::ProbeServer]);
     assert!(timeout(&mut core, 13).contains(&Command::ForceReconnect));
 }
@@ -166,7 +172,10 @@ fn a_network_change_during_a_probe_probes_again_whatever_the_old_one_says() {
     let mut core = core(TEST_POLICY);
     tick(&mut core, 15);
     assert_eq!(
-        core.step(Input::NetworkChanged { now: secs(16) }),
+        core.step(Input::NetworkChanged {
+            change: NetworkChange::Lost,
+            now: secs(16)
+        }),
         vec![Command::RebindTransports]
     );
     let again = timeout(&mut core, 20);
@@ -177,7 +186,10 @@ fn a_network_change_during_a_probe_probes_again_whatever_the_old_one_says() {
 #[test]
 fn a_network_change_does_not_alarm_the_windows_by_itself() {
     let mut core = core(TEST_POLICY);
-    let told = core.step(Input::NetworkChanged { now: secs(3) });
+    let told = core.step(Input::NetworkChanged {
+        change: NetworkChange::Lost,
+        now: secs(3),
+    });
     assert!(
         !told.iter().any(|c| matches!(c, Command::Report(_))),
         "{told:?}"
@@ -218,7 +230,12 @@ fn an_ended_session_is_inert_for_good() {
         now: secs(1),
         state: LinkStatus::Ended,
     });
-    assert!(core.step(Input::NetworkChanged { now: secs(2) }).is_empty());
+    assert!(core
+        .step(Input::NetworkChanged {
+            change: NetworkChange::MaybeBack,
+            now: secs(2)
+        })
+        .is_empty());
     assert!(tick(&mut core, 500).is_empty());
     assert_eq!(core.next_wake(), None);
 }

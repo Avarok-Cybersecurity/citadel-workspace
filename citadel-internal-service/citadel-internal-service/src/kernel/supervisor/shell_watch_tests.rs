@@ -67,6 +67,7 @@ async fn die_and_reopen(rig: &mut Rig, wait_millis: u64) {
         "reopened {wait_millis} ms on"
     );
     assert_eq!(rig.next().await, Call::Probe);
+    assert_eq!(rig.next().await, Call::Wake, "a network may have come");
     assert_eq!(
         rig.next().await,
         Call::Report(SupervisorEvent::WatchRestored { attempt: 1 })
@@ -138,6 +139,7 @@ async fn a_watch_that_will_not_open_is_tried_again() {
         "opened at last: a change may have been missed"
     );
     assert_eq!(rig.next().await, Call::Probe);
+    assert_eq!(rig.next().await, Call::Wake, "a network may have come");
     assert_eq!(
         rig.next().await,
         Call::Report(SupervisorEvent::WatchRestored { attempt: 2 }),

@@ -199,6 +199,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelNode<R, T> {
                     ctx.repath_session(request, ticket_id, request_cid)?
                 }
 
+                NodeRequest::WakeHeal(request) => session_manager.wake_heal(request.session_cid),
+
                 NodeRequest::MigrateSession(request) => {
                     ctx.migrate_session(request, ticket_id, request_cid)?
                 }

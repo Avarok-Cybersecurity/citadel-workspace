@@ -100,7 +100,7 @@ impl Agent {
             }
             Ok(PageToAgent::NetworkHint { reason }) => {
                 citadel_sdk::logging::info!(target: "citadel::supervisor", "the page reports a possible network change: {reason:?}");
-                self.hints.notify();
+                self.hints.notify(reason.change());
             }
             Err(err) => fatal(format!("a message outside the envelope: {err}")),
         }
