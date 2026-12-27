@@ -8,9 +8,10 @@
  * shard the matrix does not list, would never run, or run twice, and nobody would see it: the job
  * stays green either way. The setup before the install runs in every shard and names none.
  *
- * One gate is itself split: the UI sweep's steps run in every `sweep-<n>` shard
+ * Some gates are themselves split (SHARDED_GATES in sweep-shards.mjs): their steps run in every `sweep-<n>` shard
  * (`startsWith(matrix.shard, 'sweep-')`), which must be sweep-1 to sweep-<of>, `of` being what its
- * UI_SWEEP_SHARD says. scripts/ui-sweep-shards.mjs then proves the parts were the whole.
+ * UI_SWEEP_SHARD says; without that variable a gate would run whole in each.
+ * scripts/ui-sweep-shards.mjs then proves the parts were the whole.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -38,9 +39,10 @@ if (ready < 0) fail([`${JOB} has no browser install step (id: ready), so nothing
 const problems = [];
 const IN_SWEEP = "startsWith(matrix.shard, 'sweep-')";
 const sweep = shards.filter((s) => s.startsWith('sweep-'));
-const of = job.map((line) => /^\s+UI_SWEEP_SHARD: \$\{\{ matrix\.shard \}\}\/(\d+)$/.exec(line)?.[1]).find(Boolean);
+const ofs = [...new Set(job.map((line) => /^\s+UI_SWEEP_SHARD: (.*)$/.exec(line)?.[1]).filter(Boolean))];
+const of = ofs.length === 1 ? /^\$\{\{ matrix\.shard \}\}\/(\d+)$/.exec(ofs[0])?.[1] : undefined;
 if (sweep.length === 0 || sweep.join() !== Array.from({ length: Number(of) }, (_, i) => `sweep-${i + 1}`).join()) {
-  problems.push(`the matrix lists ${sweep.join(', ') || 'no sweep shard'}, but UI_SWEEP_SHARD says there are ${of ?? 'none'}.`);
+  problems.push(`the matrix lists ${sweep.join(', ') || 'no sweep shard'}, but UI_SWEEP_SHARD says ${ofs.join(' and ') || 'nothing'}.`);
 }
 const perShard = new Map(shards.map((s) => [s, 0]));
 starts.forEach((first, k) => {
@@ -49,6 +51,7 @@ starts.forEach((first, k) => {
     ?? block.find((l) => l.trim().startsWith('run:'))?.trim() ?? `step at line ${start + first + 1}`;
   if (block.some((l) => l.includes(IN_SWEEP))) {
     if (block.some((l) => l.includes('matrix.shard == '))) problems.push(`'${label}' names the sweep's shards and another.`);
+    if (block.some((l) => l.includes('npm run ')) && !block.some((l) => l.includes('UI_SWEEP_SHARD: '))) problems.push(`'${label}' runs in every sweep shard without UI_SWEEP_SHARD, so each would run all of it.`);
     for (const shard of sweep) perShard.set(shard, perShard.get(shard) + 1);
     return;
   }

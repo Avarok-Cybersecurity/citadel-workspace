@@ -34,12 +34,12 @@ test('shards that ran everything once between them are whole', () => {
 test('a check missed, run twice or unknown, and a shard absent or of another sweep, are each named', () => {
   assert.deepEqual(unitedProblems([record(1, 'a [x]'), record(2, 'b [x]')]), ['ran in no shard: c [x]']);
   assert.deepEqual(unitedProblems([record(1, 'a [x]', 'b [x]'), record(2, 'b [x]', 'c [x]')]), ['ran 2 times: b [x]']);
-  assert.deepEqual(unitedProblems([record(1, ...all), record(2, 'd [x]')]), ['ran, but is not in the sweep: d [x]']);
+  assert.deepEqual(unitedProblems([record(1, ...all), record(2, 'd [x]')]), ['ran, but is not in the gate: d [x]']);
   assert.deepEqual(unitedProblems([record(1, ...all)]), ['shard 2 of 2 left 0 records']);
   assert.match(unitedProblems([record(1, ...all), { ...record(2), all: ['a [x]'] }]).join(), /do not agree/);
   assert.deepEqual(unitedProblems([]), ['no shard left a record']);
 });
 
 test('the times are per check, over all its legs', () => {
-  assert.deepEqual(secondsPerCheck([{ ran: [{ label: 'b [1]', ms: 1000 }] }, { ran: [{ label: 'a [1]', ms: 400 }, { label: 'b [2]', ms: 550 }] }]), { a: 0.4, b: 1.6 });
+  assert.deepEqual(secondsPerCheck([{ ran: [{ label: 'b [1]', ms: 1000 }] }, { ran: [{ label: 'a [1]', ms: 400 }, { label: 'b [2]', ms: 550 }] }], (label) => label.split(' [')[0]), { a: 0.4, b: 1.6 });
 });

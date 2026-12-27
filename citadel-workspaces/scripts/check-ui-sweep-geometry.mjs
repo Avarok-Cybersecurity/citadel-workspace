@@ -52,10 +52,8 @@
  * UI_SWEEP_SHARD=sweep-2/4 runs one of four parts, split by measured time (lib/polish-harness/sweep-shards.mjs);
  * unset runs it all. UI_SWEEP_RECORDS=<dir> leaves what ran there, for scripts/ui-sweep-shards.mjs to join.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { labelsOf, runChecks } from './lib/polish-harness/run-checks.mjs';
-import { shardFrom, splitByTime } from './lib/polish-harness/sweep-shards.mjs';
+import { gateShard } from './lib/polish-harness/gate-shard.mjs';
 import { PEOPLE_CHECKS } from './lib/polish-harness/checks-people.mjs';
 import { OVERLAY_CHECKS } from './lib/polish-harness/checks-overlays.mjs';
 import { SPACING_CHECKS } from './lib/polish-harness/checks-spacing.mjs';
@@ -136,15 +134,7 @@ import { NEW_FEATURES_CHECKS } from './lib/polish-harness/checks-new-features.mj
 
 const CHECKS = { ...PEOPLE_CHECKS, ...OVERLAY_CHECKS, ...CONTROL_CHECKS, ...SPACING_CHECKS, ...SIDEBAR_CHECKS, ...SIDEBAR_PEOPLE_CHECKS, ...SIDEBAR_MENU_LAYER_CHECKS, ...PERMISSION_CHECKS, ...FILE_MANAGER_CHECKS, ...BREADCRUMB_CHECKS, ...AVATAR_COLOUR_CHECKS, ...AVATAR_LABEL_CHECKS, ...SHARE_CHECKS, ...RIBBON_CHECKS, ...APP_TOOLBAR_CHECKS, ...PEER_CONSENT_CHECKS, ...NODE_TAB_CHECKS, ...SERVER_FILE_CHECKS, ...DIALOG_FOOTER_CHECKS, ...SIGN_IN_CHECKS, ...RECOVERY_CHECKS, ...OUTAGE_CHECKS, ...RECOVERY_ROUTE_CHECKS, ...UPLOAD_TOAST_CHECKS, ...WAKE_LINK_CHECKS, ...APP_SETTINGS_CHECKS, ...BILLING_CHECKS, ...UPGRADE_PLAN_CHECKS, ...FILE_OPENER_CHECKS, ...DEV_MODE_CHECKS, ...AT_REST_CHECKS, ...APP_OVERFLOW_CHECKS, ...REFRESH_CHECKS, ...INSTALL_REFUSED_CHECKS, ...CLAIM_CODE_CHECKS, ...APP_STORE_CHECKS, ...CHAT_APP_TAB_CHECKS, ...APP_REVIEW_CHECKS, ...APP_REQUEST_CHECKS, ...SIDE_PANEL_CHECKS, ...TOP_BAR_APP_CHECKS, ...PUSH_CHECKS, ...WAKE_DISPLAY_CHECKS, ...CLIPPING_CHECKS, ...PHOTO_CHECKS, ...AGENT_CHIP_CHECKS, ...REPORT_A_BUG_CHECKS, ...RECENTLY_OPENED_CHECKS, ...SAVED_FILE_CHECKS, ...SHELL_EDGE_CHECKS, ...LOOK_CHECKS, ...SPACE_CHAT_CHECKS, ...SIDEBAR_RECENT_FILES_CHECKS, ...HOME_CHECKS, ...PAGE_AND_TAB_CHECKS, ...TOP_BAR_CHECKS, ...TOP_BAR_FIT_CHECKS, ...CALL_HEADER_FIT_CHECKS, ...PAGE_NOTICE_CHECKS, ...SIDEBAR_EDGE_CHECKS, ...BUBBLE_LINE_CHECKS, ...DIRECT_CHAT_CHECKS, ...SETTINGS_CHECKS, ...SETTINGS_TABLET_CHECKS, ...NETWORK_SETTINGS_CHECKS, ...NETWORK_PATH_CHECKS, ...NETWORK_PATH_RELAY_IP_CHECKS, ...MEMBERS_CHECKS, ...FIRST_SCREEN_CHECKS, ...FIRST_SCREEN_NOTICE_CHECKS, ...FIRST_SCREEN_ARRIVAL_CHECKS, ...REMOVE_ACCOUNT_CHECKS, ...SEEN_BY_CHECKS, ...DIAGNOSTICS_CHECKS, ...VOLUNTEER_CHECKS, ...VOLUNTEER_PAGE_CHECKS, ...NEW_FEATURES_CHECKS };
 
-const { index, of } = shardFrom(process.env.UI_SWEEP_SHARD);
-const seconds = JSON.parse(readFileSync(new URL('./lib/polish-harness/ui-sweep-times.json', import.meta.url), 'utf8'));
-const mine = splitByTime(Object.keys(CHECKS), seconds, of)[index - 1];
-console.log(`  shard ${index} of ${of}: ${mine.length} of ${Object.keys(CHECKS).length} checks`);
-const ran = [];
-const status = await runChecks(Object.fromEntries(mine.map((name) => [name, CHECKS[name]])), (label, ms) => ran.push({ label, ms }));
-const records = process.env.UI_SWEEP_RECORDS;
-if (records) {
-  mkdirSync(records, { recursive: true });
-  writeFileSync(join(records, `ui-sweep-${index}.json`), JSON.stringify({ index, of, all: labelsOf(CHECKS), ran }));
-}
+const shard = gateShard({ gate: 'ui-sweep', names: Object.keys(CHECKS), labels: labelsOf(CHECKS) });
+const status = await runChecks(Object.fromEntries(Object.entries(CHECKS).filter(([name]) => shard.mine.has(name))), shard.ran);
+shard.record();
 process.exit(status);
