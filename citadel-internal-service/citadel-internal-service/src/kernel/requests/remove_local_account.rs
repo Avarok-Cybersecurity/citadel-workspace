@@ -42,6 +42,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         match remove(this, cid).await {
             Err(message) => failure(message),
             Ok(()) => {
+                this.account_removed(cid);
                 let _pruned = this.prune_cid_scoped_state(cid, None);
                 info!(target: "citadel", "Removed account {cid} from this agent's store");
                 InternalServiceResponse::RemoveLocalAccountSuccess(RemoveLocalAccountSuccess {

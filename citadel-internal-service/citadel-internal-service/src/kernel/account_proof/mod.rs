@@ -3,8 +3,10 @@
 //! - statement.rs: what is signed to show a copy, pure.
 //! - ledger.rs: what each connection has shown, and the two levels it opens, pure over the clock.
 //! - sign_ins.rs: the answers to a request that show an account.
+//! - begins.rs: an account that begins or ends on this device while others are shown.
 
 pub(crate) mod attempts;
+pub(crate) mod begins;
 pub(crate) mod ledger;
 pub(crate) mod sign_ins;
 mod statement;
@@ -17,6 +19,7 @@ use citadel_internal_service_types::{
 use citadel_sdk::prelude::{AccountSigningKey, PersistenceHandler, Ratchet};
 use ledger::AccountProofs;
 use std::collections::HashMap;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// A browser holds a few accounts; more signatures than this are not looked at.
@@ -41,7 +44,7 @@ async fn keys<R: Ratchet>(
 /// A step on the agent that lends: it gives numbers and checks what is shown, and signs nothing,
 /// since a program could have it sign its own number.
 pub(crate) async fn checks<R: Ratchet>(
-    proofs: &AccountProofs,
+    proofs: &Arc<AccountProofs>,
     accounts: &PersistenceHandler<R, R>,
     connection: Uuid,
     step: AccountProofStep,
@@ -57,13 +60,14 @@ pub(crate) async fn checks<R: Ratchet>(
             if shown.len() > AT_MOST {
                 return Err(format!("more than {AT_MOST} accounts at once"));
             }
+            let showing = proofs.showing();
             let keys: HashMap<u64, Vec<u8>> = keys(accounts)
                 .await?
                 .into_iter()
                 .filter(|(cid, _)| shown.iter().any(|one| one.cid == *cid))
                 .map(|(cid, key)| (cid, key.public_key()))
                 .collect();
-            proofs.check(&spent, &shown, &keys);
+            proofs.check(&spent, &shown, &keys, &showing);
             Ok(AccountProofAnswer::Proved {
                 cids: proofs.accounts(connection),
             })

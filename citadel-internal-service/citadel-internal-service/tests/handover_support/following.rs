@@ -48,6 +48,16 @@ pub async fn lent(page: &mut Page) -> Result<AccountRecordsExported, Box<dyn Err
     Ok(*lent.await??)
 }
 
+/// A page binds to its installed agent with nothing of its own to give: the agent writes from
+/// here on, and a copy says so.
+pub fn leads() -> InternalServiceRequest {
+    let nothing = AccountRecords {
+        lease: None,
+        records: Vec::new(),
+    };
+    import(nothing, LeaseIntent::TakeLease { ttl_ms: TTL_MS })
+}
+
 /// The browser's agent beside the page, on a store of its own.
 pub struct Browser {
     pub store: PathBuf,

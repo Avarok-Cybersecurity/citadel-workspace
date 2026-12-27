@@ -42,7 +42,12 @@ async fn copies(from: &Accounts, to: &Accounts, cid: u64) {
 }
 
 /// The accounts `connection` has shown once `browser` signed the agent's number.
-async fn shows(proofs: &AccountProofs, agent: &Accounts, browser: &Accounts, me: Uuid) -> Vec<u64> {
+async fn shows(
+    proofs: &Arc<AccountProofs>,
+    agent: &Accounts,
+    browser: &Accounts,
+    me: Uuid,
+) -> Vec<u64> {
     let asked = checks(proofs, agent, me, AccountProofStep::Ask, NOW).await;
     let Ok(AccountProofAnswer::Challenge(asked)) = asked else {
         panic!("no number: {asked:?}");

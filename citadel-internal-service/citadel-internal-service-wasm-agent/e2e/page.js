@@ -11,7 +11,7 @@ import { keptConversations, moveKeptMessages } from './transport/kept-messages.j
 import { bringAccountsBack } from './transport/handover-return.js';
 import { agentStoreExists, probeAgentStore, storagePersistence } from './transport/agent-store.js';
 import { keptFiles, pageFiles } from './page-files.js';
-import { installedTransport, portOver, readsKinds, shownBy } from './page-installed.js';
+import { giveSessionsBack, installedTransport, keptSessions, portOver, readsKinds, shownBy } from './page-installed.js';
 
 const responses = [];
 const waiters = [];
@@ -187,6 +187,10 @@ window.e2e = {
     },
     /** Copies the installed agent's accounts into the browser; the lease it renewed. */
     mirror: async (leaseTtlMs) => (await mirrorInstalledAgent(installedPort, window.e2e.standby, BigInt(leaseTtlMs))).lease,
+    /** The accounts whose kept session the browser's copy has. */
+    keptSessions: () => keptSessions(window.e2e.standby),
+    /** Gives the installed agent the kept sessions of the browser's copy (production kept-sessions-back.ts). */
+    giveSessionsBack: (leaseTtlMs) => giveSessionsBack(window.e2e.standby, installedPort, leaseTtlMs),
     /** Moves what the browser kept to the installed agent; how many, and why any stayed. */
     async moveFiles(leaseTtlMs) {
         const { moved, left } = await moveKeptFiles({ standby: window.e2e.standby, installed: installedPort,

@@ -94,16 +94,28 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let asked = Asked::of(&request);
     let reach = match giver(this) {
         LeaseHolder::InstalledAgent => {
-            Reach::Shown(this.account_proofs.accounts(uuid).into_iter().collect())
+            let cids = this.account_proofs.accounts(uuid).into_iter().collect();
+            match this.connection_owner_checked {
+                true => Reach::Shown(cids),
+                false => Reach::ShownByAnyone {
+                    cids,
+                    opened_the_identity: this.account_proofs.opened_the_identity(uuid),
+                },
+            }
         }
         LeaseHolder::InPageAgent => Reach::Every,
+    };
+    let showing = this.account_proofs.showing();
+    let _begins = match this.begins_from(&request) {
+        Ok(begins) => begins,
+        Err((id, why)) => return Some(failure(id, "import", (HandoverRefusal::Store, why).into())),
     };
     let response = answer_unlisted(this, request, from_a_page, &reach).await?;
     // Taken only from someone who has the account (kernel/handover/side_take.rs `shown`).
     if let InternalServiceResponse::AccountRecordsImported(imported) = &response {
         for key in &imported.written {
             if let AccountRecordKey::Account { cid } = key {
-                this.account_proofs.earned(uuid, *cid, Earned::Copy);
+                showing.earned(uuid, *cid, Earned::Copy);
             }
         }
     }
@@ -125,8 +137,7 @@ async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
     };
     // Before anything is read, or stopped for it.
     if let InternalServiceRequest::ExportAccountRecords { request_id, .. } = &request {
-        let refused = refused_export(giver(this), this.connection_owner_checked, &request)
-            .filter(|_| from_a_page);
+        let refused = refused_export(giver(this), &request).filter(|_| from_a_page);
         if let Some(refused) = refused {
             return Some(failure(*request_id, "export", refused));
         }

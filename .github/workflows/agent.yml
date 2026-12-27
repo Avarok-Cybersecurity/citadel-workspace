@@ -185,6 +185,61 @@ jobs:
           cd ci
           docker compose -f docker-compose.test.yml down -v --remove-orphans
 
+  # A browser and the agent on Windows: the agent restarts and the page gives its sessions back, with
+  # one account and with two (citadel-internal-service-wasm-agent/e2e/restart.mjs). Chromium, and
+  # this case only: every other one is browser-e2e's, on Linux.
+  browser-restart-windows:
+    name: Sessions come back after a restart (Windows)
+    runs-on: windows-latest
+    # A cold release build with the vendored OpenSSL, always: the repository's caches sit at GitHub's
+    # 10 GiB cap (see the agent-tests key above) and this one would push out one that more jobs read. The
+    # run itself is a few minutes.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - name: Link with rust-lld
+        shell: bash
+        run: echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      - name: The committed wasm was built from this checkout
+        working-directory: .
+        shell: bash
+        run: node scripts/check-agent-wasm-matches-its-source.mjs && node scripts/check-wasm-matches-its-source.mjs
+      - name: Build the E2E server and the agent, and lay out the page with the committed wasm
+        shell: bash
+        run: |
+          cargo build --release -p citadel-internal-service-wasm-agent --features citadel_sdk/vendored --example e2e_server --example e2e_agent
+          (cd typescript-client && npm run build)
+          citadel-internal-service-wasm-agent/e2e/assemble.sh "$RUNNER_TEMP/root" \
+            ../citadel-workspace-client-ts/agent-pkg ../citadel-workspace-client-ts/pkg
+      - name: Install Chromium
+        uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: citadel-workspaces
+          browsers: chromium
+      - name: The agent restarts and its sessions come back
+        shell: bash
+        run: |
+          PLAYWRIGHT_FROM="$GITHUB_WORKSPACE/package.json" node citadel-internal-service-wasm-agent/e2e/restart.mjs \
+            "$RUNNER_TEMP/root" target/release/examples "$RUNNER_TEMP/e2e-logs" chromium
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-restart-windows-logs
+          path: |
+            ${{ runner.temp }}/e2e-logs/*.log
+            ${{ runner.temp }}/e2e-logs/*/*.log
+          retention-days: 7
+
   # The in-page agent in real browsers: persistence, handover both ways (and the typed refusal by a
   # server that advertises no browser URL) and the P2P path, against the release wasm, the E2E
   # server (TCP and WebSocket) and a native installed agent (citadel-internal-service-wasm-agent/

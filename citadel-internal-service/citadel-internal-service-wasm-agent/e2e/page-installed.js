@@ -6,6 +6,7 @@
 import { createAgentTransport } from './transport/agent-transport.js';
 import { openBrowserWebTransport } from './transport/loopback-webtransport.js';
 import { showingAccounts } from './transport/account-proof.js';
+import { exportAccountRecords, importAccountRecords } from './transport/handover.js';
 import { isCertHashHex } from './transport/wt-frames.js';
 
 /** The app's own bound for a WebTransport session to become ready (page-loopback.ts WT_SESSION_READY_MS). */
@@ -57,3 +58,17 @@ export const shownBy = (standby, greeting, installed) => showingAccounts({ reque
     connection: async () => { const said = await greeting(); return said.takes_account_proofs === true ? said : null; },
     notShown: (why) => { throw why; },
 })(installed);
+
+const keptSessionsOf = async (standby) => {
+    const copy = await exportAccountRecords(standby, null);
+    return { ...copy, records: copy.records.filter((r) => typeof r.key === 'object' && 'KeptSession' in r.key && r.bytes !== null) };
+};
+
+/** The accounts whose kept session the browser's copy has. */
+export const keptSessions = async (standby) => (await keptSessionsOf(standby)).records.map((r) => String(r.key.KeptSession.cid));
+
+/** Gives the installed agent the kept sessions of the browser's copy (production kept-sessions-back.ts). */
+export async function giveSessionsBack(standby, installed, leaseTtlMs) {
+    const lease = { TakeLease: { ttl_ms: BigInt(leaseTtlMs) } };
+    await importAccountRecords(installed, await keptSessionsOf(standby), lease, 'predates-page-values');
+}

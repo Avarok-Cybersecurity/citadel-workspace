@@ -2,6 +2,7 @@
 //! in turn, each on a store of its own, and what they say and hear.
 
 pub mod following;
+pub mod shows;
 
 use crate::agent_process::AgentProcess;
 use crate::supervised::{interest, spawn_agent_as, spawn_agent_for, Window};

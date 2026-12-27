@@ -44,13 +44,13 @@ async fn registered(
     Ok((window, cid))
 }
 
-fn handle(window: Window, cid: u64) -> PeerHandle {
+pub fn handle(window: Window, cid: u64) -> PeerHandle {
     let (tx, rx) = window.bridge();
     (tx, rx, cid)
 }
 
 /// Writes `text` in the chat with `peer`; the agent keeps it, and sends it when it can.
-async fn writes(from: &mut PeerHandle, peer: u64, text: &str) -> Result<(), Box<dyn Error>> {
+pub async fn writes(from: &mut PeerHandle, peer: u64, text: &str) -> Result<(), Box<dyn Error>> {
     let (request_id, request) = conversation_send(from.2, peer, text);
     from.0.send(request)?;
     let answer = recv_until(&mut from.1, "the send's answer", |r| {
@@ -73,7 +73,7 @@ async fn acknowledged(by: &mut PeerHandle) {
     .await;
 }
 
-async fn chat(of: &mut PeerHandle, peer_cid: u64) -> Result<Vec<String>, Box<dyn Error>> {
+pub async fn chat(of: &mut PeerHandle, peer_cid: u64) -> Result<Vec<String>, Box<dyn Error>> {
     let request_id = Uuid::new_v4();
     of.0.send(InternalServiceRequest::ConversationPage {
         request_id,

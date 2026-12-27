@@ -25,7 +25,7 @@ use uuid::Uuid;
 /// the user as the sign-out modal spinning forever.
 const DEREGISTER_WAIT: Duration = Duration::from_secs(30);
 
-pub async fn handle<T: IOInterface, R: Ratchet>(
+pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
@@ -108,6 +108,7 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             let removed = this.server_connection_map.write().remove(&cid);
             // Its ILM records what arrives in the account's conversations: done before they go.
             this.ilm_hosts.stop_and_let_go(cid).await;
+            this.account_removed(cid);
             this.prune_cid_scoped_state(cid, None);
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
@@ -124,6 +125,16 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             }
             if let Err(err) = this.known_accounts.forget(cid).await {
                 warn!(target: "citadel", "{cid}: what was remembered of a deleted account was not removed: {err}");
+            }
+            // Its keys too, where the name may be anybody's next.
+            if !this.connection_owner_checked {
+                let kept = match this.handover_side() {
+                    Ok(side) => side.remove_account(cid).await,
+                    Err(refused) => Err(refused),
+                };
+                if let Err((_, err)) = kept {
+                    warn!(target: "citadel", "{cid}: a deleted account's keys were not removed: {err}");
+                }
             }
             // What was said in it was the account's too, and is kept outside its own record.
             let conversations = backend.ledger(AGENT);

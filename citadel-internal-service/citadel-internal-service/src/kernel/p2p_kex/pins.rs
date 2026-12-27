@@ -181,6 +181,11 @@ impl PeerKeyPins {
         Ok(())
     }
 
+    pub(crate) fn forget(&self, local: u64) {
+        self.book.lock().forget(local);
+        self.saved();
+    }
+
     fn saved(&self) {
         self.changed.send_modify(|version| *version += 1);
     }

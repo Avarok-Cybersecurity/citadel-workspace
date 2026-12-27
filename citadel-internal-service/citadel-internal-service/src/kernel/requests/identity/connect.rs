@@ -158,11 +158,12 @@ pub(crate) async fn connect_identity<T: IOInterface + Sync, R: Ratchet>(
         session_security_settings,
         server_password,
     };
+    let showing = this.account_proofs.showing();
     let connected = crate::kernel::requests::connect::handle(this, uuid, connect).await?;
     // Derived by the agent, so it shows something of a window only where the identity was opened.
     let note = |answer: &InternalServiceResponse| {
         if this.account_proofs.opened_the_identity(uuid) {
-            sign_ins::note(&this.account_proofs, uuid, answer);
+            sign_ins::note(&showing, uuid, answer);
         }
     };
     let InternalServiceResponse::ConnectSuccess(mut success) = connected.response else {
