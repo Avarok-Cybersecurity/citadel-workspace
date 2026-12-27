@@ -43,18 +43,17 @@ const TILE: Record<GraphNode['kind'], string> = {
 
 const NAT_TONE: Record<TagTone, string> = {
   ok: 'text-success-emphasis border-success-emphasis/45',
-  hard: 'text-warning-emphasis border-warning-emphasis/50',
   plain: 'text-muted-foreground border-border',
 };
 
-const TAG: string = 'absolute top-[-9px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
+const TAG: string = 'absolute top-[-16px] whitespace-nowrap rounded-full border px-[6px] text-xs leading-[16px]';
 
-/** The relay's WebTransport edge by its state: ready is green, being measured plain, unreachable red. */
+/** The relay's WebTransport edge by its state: ready is green, being measured or not reachable from this network plain: the session is on another path. */
 const WT_TONE: Readonly<Record<NonNullable<GraphNode['webTransport']>['state'], string>> = {
   active: 'border-transparent bg-success-emphasis text-background',
   standby: 'text-success-emphasis border-success-emphasis/45 bg-card',
   probing: 'text-muted-foreground border-border bg-card',
-  unreachable: 'text-destructive-emphasis border-destructive/50 bg-card',
+  unreachable: 'text-muted-foreground border-border bg-card',
 };
 
 /** "WT · Standby" on the card's lower edge, named in full for a screen reader. */
@@ -62,7 +61,7 @@ function WebTransportBadge({ wt }: { wt: NonNullable<GraphNode['webTransport']> 
   const words: string = WT_STATE_COPY[wt.state];
   return (
     <span role="img" aria-label={`WebTransport: ${words}`} title={`WebTransport edge: ${words}`} data-testid="np-wt-badge" data-state={wt.state}
-      className={cn(TAG, 'bottom-[-9px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
+      className={cn(TAG, 'bottom-[-16px] right-[8px] top-auto font-semibold', WT_TONE[wt.state])}>
       WT · {words}
     </span>
   );

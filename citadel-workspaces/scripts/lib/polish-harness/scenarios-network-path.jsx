@@ -58,6 +58,7 @@ const RELAY = { direct: [], volunteer: ['jordan'], owned_relay: ['txe'], cloudfl
  */
 const agentStandIn = {
   follow: () => () => undefined,
+  async refresh() {},
   /** The workspace answers as it did live, three relays, unless the scenario recorded its own lookup. */
   async askRelays(cid) {
     if (relayLookups.get(cid) === null) relayLookups.record(cid, { kind: 'given', count: 3, atMs: Date.now() });
