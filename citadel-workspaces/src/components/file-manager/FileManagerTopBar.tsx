@@ -35,6 +35,8 @@ export interface FileManagerTopBarProps {
     upload: UploadAvailability;
   } | null;
   transfers: TransfersControl;
+  /** A document open here brings the page's title with it; otherwise the page is Files. */
+  documentOpen: boolean;
 }
 
 // 30px for a mouse; under a finger each segment is a 44px target (px: the root font is 14px).
@@ -42,7 +44,7 @@ const SEGMENT: string = 'inline-flex h-[30px] coarse:h-[44px] coarse:min-w-[44px
 const ON: string = 'bg-primary text-primary-foreground';
 const OFF: string = 'text-muted-foreground hover:bg-surface hover:text-foreground';
 
-function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, recent, onOpenRecent }: Omit<FileManagerTopBarProps, 'folder' | 'transfers'>): JSX.Element {
+function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, recent, onOpenRecent }: Omit<FileManagerTopBarProps, 'folder' | 'transfers' | 'documentOpen'>): JSX.Element {
   const isServer: boolean = !recent && storage.kind === 'server';
   const isP2P: boolean = !recent && storage.kind !== 'server';
   const selected: bigint | null = storage.kind === 'peer' ? storage.cid : null;
@@ -91,6 +93,7 @@ export function FileManagerTopBar(props: FileManagerTopBarProps): JSX.Element {
   // Measured by its own width: beside the sidebar a tablet's bar is as narrow as a phone's, and the peer's name went first.
   return (
     <div className="flex flex-wrap items-center gap-x-[12px] [container-type:inline-size] gap-y-[8px] border-b border-border bg-card px-[16px] py-[10px] max-md:flex-nowrap max-md:gap-x-[8px] max-md:border-b-0 max-md:px-[8px] max-md:pb-0 max-md:pt-[8px]">
+      {!props.documentOpen && <h1 className="sr-only">Files</h1>}
       <StorageSwitch storage={props.storage} peers={props.peers} peersLoading={props.peersLoading} peerName={props.peerName} onOpenStorage={props.onOpenStorage} recent={props.recent} onOpenRecent={props.onOpenRecent} />
       {folder && (
         <FolderFilter text={folder.filterText} onChange={folder.onFilterChange} className="max-md:hidden md:ml-auto md:w-[280px] lg:w-[340px]" />

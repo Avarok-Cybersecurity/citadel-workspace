@@ -29,7 +29,7 @@ export function WakePreview({ core, rules, people, account, server }: PreviewPro
 
   return (
     <div className="space-y-2" data-testid="wake-preview">
-      <h5 className="text-sm font-medium text-foreground">Preview</h5>
+      <h4 className="text-sm font-medium text-foreground">Preview</h4>
       <div className="flex flex-wrap gap-2">
         <NativeSelect className="min-w-0 flex-1 basis-40" aria-label="Kind of notification to preview" value={kind} onChange={(e: ChangeEvent<HTMLSelectElement>): void => { const k: WakeKind | undefined = core.KINDS.find((c: WakeKind) => c === e.target.value); if (k) setKind(k); }} data-testid="wake-preview-kind">
           {core.KINDS.map((k: WakeKind) => <option key={k} value={k}>{KIND_LABEL[k].name}</option>)}

@@ -111,7 +111,7 @@ export function subscribeToConversationEvents({
   const stops: (() => void)[] = [
     transport.history.subscribe(onHistory),
     transport.status?.subscribe(onStatus) ?? ((): void => undefined),
-    transport.status?.acceptance?.onAccepted((): void => setIsRegistered(true)) ?? ((): void => undefined),
+    transport.status?.acceptance?.onChange(setIsRegistered) ?? ((): void => undefined),
   ];
   return (): void => { for (const stop of stops) stop(); };
 }

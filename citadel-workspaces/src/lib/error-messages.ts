@@ -1,7 +1,8 @@
 import { describeError } from './describe-error';
 import { agentConnectionErrorText } from './agent-connection-error-text';
 import { readableSdkError } from './sdk-error-text';
-import { SERVER_HOLDS_A_SESSION } from './server-session-copy';
+import { isConnectAlreadyInProgress } from './connection/is-connect-in-progress';
+import { ACCOUNT_STILL_RECONNECTING, SERVER_HOLDS_A_SESSION } from './server-session-copy';
 import { credentialErrorMessage } from './credential-error-messages';
 import { workspaceMasterPasswordError, isWrongMasterPassword, WRONG_MASTER_PASSWORD_TITLE } from './workspace-master-password-error';
 /**
@@ -36,6 +37,7 @@ export function getUserFriendlyErrorMessage(error: unknown): string {
   
   // The workspace server's refusal, not another window here: see server-session-copy.ts.
   if (errorMessage.includes('Session Already Connected') || errorMessage.includes('already connected')) return SERVER_HOLDS_A_SESSION;
+  if (isConnectAlreadyInProgress(errorMessage)) return ACCOUNT_STILL_RECONNECTING;
   
   // Registration specifically. The generic branch below says "check your
   // network", which is wrong for almost every real instance of this: the agent

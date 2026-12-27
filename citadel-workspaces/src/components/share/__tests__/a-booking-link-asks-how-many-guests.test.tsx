@@ -30,7 +30,7 @@ function api(): Pick<SecureLinksApi, 'list' | 'create'> & { created: NewSecureLi
 
 function Panel({ a, target = TARGET }: { a: ReturnType<typeof api>; target?: ShareTarget }): JSX.Element {
   const flow: ShareLinkFlow = useShareLinkFlow(target, { api: a, origin: 'https://app.example', server: 'work.example.com' });
-  return <SecureLinkPanel flow={flow} target={target} members={[]} roles={[]} isAdmin={false} onManageLinks={() => {}} />;
+  return <SecureLinkPanel flow={flow} target={target} members={[]} rosterState="loaded" roles={[]} isAdmin={false} onManageLinks={() => {}} />;
 }
 
 const create = (): HTMLButtonElement => screen.getByTestId('share-create-secure') as HTMLButtonElement;

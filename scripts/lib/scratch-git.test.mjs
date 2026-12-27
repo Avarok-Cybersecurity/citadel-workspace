@@ -77,7 +77,9 @@ function scratchWithDecoy(t) {
 
 test('an outer -c remote.origin.pushurl cannot re-aim a scratch push (and does without the helper)', (t) => {
   const { scratch, decoy, work, refsIn } = scratchWithDecoy(t);
-  const outer = { ...process.env, GIT_CONFIG_PARAMETERS: `'remote.origin.pushurl'='${decoy}'` };
+  // Only the outer option: a worktree's hook also exports GIT_DIR, which aims this push at the real repository.
+  const plain = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const outer = { ...plain, GIT_CONFIG_PARAMETERS: `'remote.origin.pushurl'='${decoy}'` };
   execFileSync('git', ['-c', 'protocol.file.allow=always', 'push', '-q', 'origin', 'main'], { cwd: work, env: outer, stdio: 'ignore' });
   assert.match(refsIn(decoy), /refs\/heads\/main/, 'control: without the helper the outer option DOES aim the push at the decoy');
   execFileSync('git', ['update-ref', '-d', 'refs/heads/main'], { cwd: decoy, env: scratchEnv(process.env) });

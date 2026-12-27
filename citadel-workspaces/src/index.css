@@ -825,13 +825,14 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
-/* Above whatever the page keeps at its bottom (the first screen's legal links publish
-   --page-bottom-room): a toast never covers them. Sonner places a desktop toaster with
-   `bottom: var(--offset-bottom)`, which it sets inline, hence !important. Its own 24px stays the
-   least. A phone's toasts come from the top (ui/sonner.tsx). */
+/* Above whatever the page keeps at its bottom: the first screen's legal links (--page-bottom-room) or a
+   chat's composer (--composer-room, MessageInput). A toast never covers them: at 1024px "Connected!" lay
+   over Send, and a tap on Send landed on the toast. Never two at once, so the taller counts. Sonner
+   places a desktop toaster with `bottom: var(--offset-bottom)`, which it sets inline, hence
+   !important. Its own 24px stays the least. A phone's toasts come from the top (ui/sonner.tsx). */
 @media (min-width: 768px) {
   [data-sonner-toaster][data-y-position='bottom'] {
-    --offset-bottom: calc(var(--page-bottom-room, 0px) + 24px) !important;
+    --offset-bottom: calc(max(var(--page-bottom-room, 0px), var(--composer-room, 0px)) + 24px) !important;
   }
 }
 

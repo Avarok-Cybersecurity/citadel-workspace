@@ -57,8 +57,13 @@ export function getStatusDisplay(
   }
 }
 
-/** The status line's presence, with your own pause ahead of anything the peer said. */
-export function statusLineOf(paused: boolean, presence: PeerPresence | null, connected: boolean, registered: boolean): StatusDisplay | null {
+const HERE_OFFLINE: StatusDisplay = { ...OFFLINE, text: 'You’re offline' };
+
+export interface StatusFacts { readonly paused: boolean; readonly deviceOnline: boolean; readonly presence: PeerPresence | null; readonly connected: boolean; readonly registered: boolean }
+
+/** The status line's presence, with your own pause, then this device being offline, ahead of anything the peer said. */
+export function statusLineOf({ paused, deviceOnline, presence, connected, registered }: StatusFacts): StatusDisplay | null {
   if (paused) return { text: PAUSE_COPY.statusLabel, color: 'bg-warning', textColor: 'text-warning-emphasis' };
+  if (!deviceOnline) return HERE_OFFLINE;
   return getStatusDisplay(presence, connected, registered);
 }

@@ -105,6 +105,7 @@ export const FileManagerContent: () => JSX.Element = (): JSX.Element => {
   return (
     <div className="flex h-full min-w-0 flex-col bg-background">
       <FileManagerTopBar
+        documentOpen={opened !== null}
         storage={fm.storage} peers={fm.registeredPeers} peersLoading={fm.peersLoading} peerName={peerName}
         onOpenStorage={fm.place.openStorage} recent={recent} onOpenRecent={fm.place.openRecent}
         folder={folder === null || recent ? null : {

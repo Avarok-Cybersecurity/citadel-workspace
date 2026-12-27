@@ -62,7 +62,8 @@ async function picture(browser, device, theme, url) {
   for (const [scenario, testid] of Object.entries(SHOT)) {
     const context = await newParityContext(browser, { ...device.options, reducedMotion: 'reduce', ...(scenario === 'notices-iphone-tab' ? { userAgent: devices['iPhone 15'].userAgent } : {}) });
     const page = await context.newPage();
-    await page.goto(url(scenario));
+    // A phone asks the question only where no chat is open.
+    await page.goto(url(testid === 'notification-ask' && page.viewportSize().width < 768 ? `${scenario}&open=page` : scenario));
     await page.getByTestId(testid).first().waitFor({ state: 'visible' });
     await page.screenshot({ path: join(shots, `${scenario}-${device.name.replace(/\s+/g, '-')}-${theme}.png`) });
     await context.close();

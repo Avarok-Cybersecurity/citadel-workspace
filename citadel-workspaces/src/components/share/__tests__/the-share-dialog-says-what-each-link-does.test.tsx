@@ -40,7 +40,7 @@ const FREE: LinkQuota = { live: 3, perMember: 5, pool: 0, poolUsed: 0 };
 
 function Secure({ a, onManage }: { a: Api; onManage: () => void }): JSX.Element {
   const flow: ShareLinkFlow = useShareLinkFlow(TARGET, { api: a, origin: ORIGIN, server: 'work.example.com' });
-  return <SecureLinkPanel flow={flow} target={TARGET} members={['bob', 'carol']} roles={[{ id: 'member', name: 'Member' }]} isAdmin onManageLinks={onManage} />;
+  return <SecureLinkPanel flow={flow} target={TARGET} members={['bob', 'carol']} rosterState="loaded" roles={[{ id: 'member', name: 'Member' }]} isAdmin onManageLinks={onManage} />;
 }
 
 function Dialog({ a, unavailable = null, onManage = vi.fn() }: { a: Api; unavailable?: string | null; onManage?: () => void }): JSX.Element {

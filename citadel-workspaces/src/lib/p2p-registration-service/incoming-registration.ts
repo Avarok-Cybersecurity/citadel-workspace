@@ -11,7 +11,7 @@ import { messagingTrustApi } from '@/lib/messaging-trust/messaging-trust-api';
 import { askPeerTrust } from '@/lib/messaging-trust/peer-trust';
 import type { PeerTrust } from '@/lib/workspace-service/messaging-trust-operations';
 import { debugLog } from '@/lib/debug-config';
-import type { Peer, PendingRequestEntry } from './types';
+import type { PendingRequestEntry } from './types';
 import { acceptRegistrationRequest, getAutoAcceptSetting } from './connection';
 import {
   handleIncomingRegistration,
@@ -27,7 +27,7 @@ export async function handleIncomingRegistrationWithCid(
   peerCid: bigint,
   peerUsername: string | undefined,
   pendingRequests: Map<string, PendingRequestEntry>,
-  registeredPeers: Map<bigint, Peer>,
+  isContact: (peerCid: bigint) => boolean | null,
 ): Promise<void> {
   const action: IncomingRequestAction = await handleIncomingRegistration(
     { recipient_cid: notificationCid, peerCid, peerUsername },
@@ -37,7 +37,7 @@ export async function handleIncomingRegistrationWithCid(
         return answer.trusted;
       },
       acceptsRequestsFromStrangers: (): boolean => getPrivacySettings().acceptRequestsFromStrangers,
-      isContact: (peer: bigint): boolean => registeredPeers.has(peer),
+      isContact,
       weAskedThemFirst: (peer: bigint, cid: bigint): boolean => peerRegistrationStore.hasOutgoingRequestTo(peer, cid),
       readAutoAccept: getAutoAcceptSetting,
       accept: (r: IncomingRegistration): Promise<void> => acceptRegistrationRequest(r.peerCid, r.peerUsername, pendingRequests),

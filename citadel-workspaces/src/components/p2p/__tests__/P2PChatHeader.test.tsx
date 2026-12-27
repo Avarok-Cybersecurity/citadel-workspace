@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import type { ComponentProps } from 'react';
-import { render, screen , type RenderResult } from '@testing-library/react';
+import { act, render, screen , type RenderResult } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { P2PChatHeader } from '../P2PChatHeader';
 import { MessagingLayerType } from '@/types/messaging-layer';
@@ -91,5 +91,24 @@ describe('the shared files row, in the header\'s menu', () => {
     expect(screen.getByTestId('chat-files-button')).toHaveAccessibleName(/available once you are registered peers/);
     // A touch screen never shows the disabled call buttons' tooltip, so the menu says why there is no call.
     expect(screen.getByTestId('chat-call-unavailable')).toHaveTextContent('Calls: Bob is not connected right now.');
+  });
+});
+
+describe('P2PChatHeader while this device is offline', () => {
+  it('says so instead of "Online" and names no live route, until the network is back', () => {
+    const onLine: Mock = vi.spyOn(navigator, 'onLine', 'get') as unknown as Mock;
+    onLine.mockReturnValue(true);
+    renderHeader();
+    const header: HTMLElement = screen.getByTestId('p2p-chat-header');
+    expect(header).toHaveTextContent('Online');
+    const live: string | null = header.textContent;
+
+    act((): void => { onLine.mockReturnValue(false); window.dispatchEvent(new Event('offline')); });
+    expect(header).toHaveTextContent('You’re offline');
+    expect(header).not.toHaveTextContent('Online');
+
+    act((): void => { onLine.mockReturnValue(true); window.dispatchEvent(new Event('online')); });
+    expect(header.textContent).toBe(live);
+    onLine.mockRestore();
   });
 });
