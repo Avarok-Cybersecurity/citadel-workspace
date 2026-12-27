@@ -77,6 +77,15 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      # The client the page fetches as it starts, from its committed package, for a page built
+      # without it; then every file it starts with, by name, before anything slower.
+      - name: The page has every file it starts with
+        if: ${{ matrix.by == 'page' }}
+        run: |
+          set -euo pipefail
+          node --test "$JOURNEY/start-files.test.mjs"
+          [ -e page/wasm/citadel_internal_service_wasm_client_bg.wasm ] || scripts/place-committed-wasm-glue.sh page/wasm
+          node "$JOURNEY/start-files.mjs" page
       - name: The test in the page
         if: ${{ matrix.by == 'page' }}
         timeout-minutes: 15

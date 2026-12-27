@@ -52,6 +52,7 @@ page_answers() {
   ip netns exec "$(ns T)" curl -sf --max-time 5 --cacert "$WORK/ca.crt" --resolve "$PAGE_NAME:443:$(v4 T)" "$PAGE_ORIGIN/" \
     | grep -qF "content=\"wss://$AGENT_NAME:$AGENT_PORT\""
 }
+page_is_whole() { ip netns exec "$(ns T)" "$1" "$HERE/start-files.mjs" "$WORK/page/html" http://127.0.0.1:8080/; }
 # What the browser is told to trust: this website's key and no other. The agent's own certificate
 # is checked as any browser checks it.
 page_key() { openssl x509 -in "$WORK/page-host.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64; }

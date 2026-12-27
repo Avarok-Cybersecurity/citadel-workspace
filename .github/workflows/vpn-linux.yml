@@ -108,7 +108,8 @@ jobs:
       - name: The clients the page imports, from their committed packages
         run: |
           set -euo pipefail
-          scripts/place-committed-wasm-glue.sh
+          # public/wasm/ too: the page fetches its client from there as it starts.
+          scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm
           (cd citadel-internal-service/typescript-client && npm run build)
           (cd citadel-workspace-client-ts && npm run build)
       - name: The page
@@ -118,6 +119,7 @@ jobs:
           set -euo pipefail
           (cd citadel-workspaces && npm run build)
           node scripts/check-vpn-ui-bundle.mjs citadel-workspaces/dist
+          node citadel-workspace-internal-service/tests/member-journey/start-files.mjs citadel-workspaces/dist
       - uses: actions/upload-artifact@v4
         with:
           name: citadel-page-vpn-preview

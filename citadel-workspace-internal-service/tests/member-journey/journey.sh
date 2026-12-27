@@ -69,7 +69,7 @@ put_up
 start_network
 start_server
 comes_up server 60 server_answers || stuck "the server never listened"
-[ -z "$PAGE" ] || { serve_page "$PAGE"; comes_up page 30 page_answers || stuck "the page is not served"; }
+[ -z "$PAGE" ] || { serve_page "$PAGE"; comes_up page 30 page_answers || stuck "the page is not served"; page_is_whole "$NODE" || stuck "the page lacks a file it starts with"; }
 install -d -o "$AGENT_UID" -g "$AGENT_UID" "$WORK/agent-P" "$WORK/agent-P/store"
 start_agent P "$AGENT_UID"
 agent_answers() { grep -q LISTEN <<<"$(ip netns exec "$(ns P)" ss -Hltn "sport = :9360")"; }
