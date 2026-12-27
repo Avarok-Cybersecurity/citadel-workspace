@@ -195,6 +195,10 @@ jobs:
     # 10 GiB cap (see the agent-tests key above) and this one would push out one that more jobs read. The
     # run itself is a few minutes.
     timeout-minutes: 120
+    # The package scripts are sh, and npm runs them in cmd.exe on Windows. The full path: a bare `bash` can
+    # be the one of WSL.
+    env:
+      npm_config_script_shell: C:\Program Files\Git\bin\bash.exe
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
