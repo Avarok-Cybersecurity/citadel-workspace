@@ -37,6 +37,8 @@ P
 owner_refusal() {
   local line; line="$(grep -aoE "Local $2 connection REFUSED: [^.]*" "$OUT/agent-$1.log" | sed -n 1p)"; echo "${line:-none}"
 }
+# no_common_kx <agent>: whether a browser reached it that offers no key exchange the agent takes.
+no_common_kx() { grep -aq NoKxGroupsInCommon "$OUT/agent-$1.log" && echo seen || echo none; }
 NOT_THEIRS="Local * connection REFUSED: it "; PAGE_TOLD="refused in * ms: close 4410"
 # shellcheck source=scripts/lib/pq-handshake.sh
 . "$HERE/../lib/pq-handshake.sh"
@@ -51,6 +53,7 @@ clean_up() {
   for p in "${started[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done
   sudo pkill -u "$SECOND" 2>/dev/null; sleep 1
   if $MAC; then sudo sysadminctl -deleteUser "$SECOND" 2>/dev/null; else sudo userdel --remove "$SECOND" 2>/dev/null; fi
+  [ -n "${SHARED:-}" ] && rm -rf "$SHARED"
 }
 trap clean_up EXIT
 
@@ -98,14 +101,27 @@ browse() {
   echo "$1 $SEEN" >> "$OUT/browsers.jsonl"; kill "$DRIVER_PID" 2>/dev/null
 }
 
+# Safari's key exchange is the system's: on macOS 15 it offers none that is post-quantum.
+CLASSICAL_SAFARI=false; $MAC && [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ] && CLASSICAL_SAFARI=true
 BROWSERS=(chrome firefox); $MAC && BROWSERS+=(safari) && sudo safaridriver --enable
 $MAC && WAYS_PY=/usr/bin/python3 || WAYS_PY="$(command -v python3)"
+
+classical_safari() {
+  want "browsers without a post-quantum key exchange before Safari" none "$(no_common_kx ships)"
+  browse first safari; local v; v="$(field "$SEEN" version)"
+  want "first user, safari $v, bridge" "refused in * ms: close 1006" "$(field "$SEEN" result bridge)"
+  want "first user, safari $v, webtransport" "refused in " "$(field "$SEEN" result webtransport)"
+  want "the agent's log on Safari's key exchange" seen "$(no_common_kx ships)"
+  browse first safari page
+  want "first user, safari, the page connects to nothing" None "$(field "$SEEN" result winner)"
+}
 
 say "== $(uname -sr)"
 start_agent ships
 first="$(ways "$ORIGIN")"
 for way in native bridge; do want "first user, $way" served "$(field "$first" $way)"; done
 for b in "${BROWSERS[@]}"; do
+  if [ "$b" = safari ] && $CLASSICAL_SAFARI; then classical_safari; continue; fi
   browse first "$b"; v="$(field "$SEEN" version)"
   want "first user, $b $v, bridge" served "$(field "$SEEN" result bridge)"
   # The agent takes only a post-quantum key exchange, which Chrome's WebTransport may not offer.
@@ -131,6 +147,15 @@ want "second user, firefox, bridge" "$PAGE_TOLD" "$(field "$SEEN" result bridge)
 want "second user, firefox, webtransport" "refused in " "$(field "$SEEN" result webtransport)"
 want "the agent's log on the second user's WebTransport" "$NOT_THEIRS" "$(owner_refusal ships WebTransport)"
 
+# For the record, never a check: what a browser agrees with the hosted page's own site.
+trace_of() {
+  local seen=""; with_driver first "$1" && seen="$(node "$HERE/browse.mjs" trace "$DRIVER" "$1" https://work.avarok.net/cdn-cgi/trace 2>/dev/null)"
+  kill "$DRIVER_PID" 2>/dev/null
+  if [ -n "$seen" ]; then say "note $1 with work.avarok.net: kex=$(field "$seen" kex) tls=$(field "$seen" tls)"
+  else say "note $1 with work.avarok.net: not reached"; fi
+}
+if $MAC; then for b in chrome safari; do trace_of "$b"; done; fi
+
 say "== the first user asks for the strict rule"
 start_agent strict --connection-owner same-user-strict
 browse first firefox
@@ -149,8 +174,9 @@ for way in webtransport bridge; do want "any-user, second user, firefox, $way" s
 wrong="$(ways_as_second https://elsewhere.example)"
 want "any-user still refuses another origin" "refused: HTTP/1.1 403" "$(field "$wrong" bridge)"
 
-# Safari, on macOS only, is three of them. A check that did not run is a failure.
-expected=$($MAC && echo 27 || echo 24)
+# Safari, on macOS only, is three of them, and five where it is refused. A check that did not run is
+# a failure.
+expected=24; $MAC && expected=27; $CLASSICAL_SAFARI && expected=29
 [ "$checked" -eq "$expected" ] || { say "FAIL $checked checks ran, not $expected"; failed=1; }
 say "$checked checks, failed: $failed"
 exit $failed

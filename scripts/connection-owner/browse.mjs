@@ -9,6 +9,9 @@
  *   browse.mjs page  (as ways)
  *       lets the page's own released code choose (RELEASED_PAGE: released_page.ts, bundled), with
  *       the certificate hash already in its store; prints {winner, chosenAfterMs, first}.
+ *   browse.mjs trace <driver url> <browser> <Cloudflare /cdn-cgi/trace url>
+ *       prints {kex, tls}: what the browser agreed with that site. The two lines are picked inside the
+ *       browser, so the page's other lines (the machine's address is one) never reach this program.
  *
  * "served" means the agent's first message arrived. Node's own fetch, no packages.
  */
@@ -30,6 +33,11 @@ const call = async (method, path, body) => {
 };
 
 const inPage = {
+  trace() {
+    const lines = document.body.innerText.split('\n').map((l) => l.trim());
+    const said = (key) => lines.find((l) => l.startsWith(`${key}=`))?.slice(key.length + 1, key.length + 41) || 'not said';
+    return { kex: said('kex'), tls: said('tls') };
+  },
   page(port, hash, done) {
     window.reach(port, hash).then(done, (e) => done({ failed: String(e) }));
   },
@@ -72,11 +80,18 @@ const { sessionId, capabilities } = await call('POST', '/session', { capabilitie
 try {
   await call('POST', `/session/${sessionId}/timeouts`, { script: 55_000 });
   await call('POST', `/session/${sessionId}/url`, { url: page });
+  if (mode === 'trace') {
+    const script = `return (function ${inPage.trace})();`;
+    console.log(JSON.stringify(await call('POST', `/session/${sessionId}/execute/sync`, { script, args: [] })));
+  } else await connect(sessionId, capabilities);
+} finally {
+  await call('DELETE', `/session/${sessionId}`).catch(() => {});
+}
+
+async function connect(sessionId, capabilities) {
   const hash = readFileSync(link, 'utf8').trim().split('.')[1];
   if (mode === 'page') await call('POST', `/session/${sessionId}/execute/sync`, { script: readFileSync(process.env.RELEASED_PAGE, 'utf8') + ';', args: [] });
   const script = `(${inPage[mode].toString().replace(/^(async )?(\w+)\(/, '$1function $2(')})(...arguments)`;
   const value = await call('POST', `/session/${sessionId}/execute/async`, { script, args: [Number(port), hash] });
   console.log(JSON.stringify({ browser, version: capabilities.browserVersion, result: value }));
-} finally {
-  await call('DELETE', `/session/${sessionId}`).catch(() => {});
 }
