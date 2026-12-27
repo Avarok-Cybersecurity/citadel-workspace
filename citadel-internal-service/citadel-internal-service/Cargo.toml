@@ -16,7 +16,7 @@ websockets = ["citadel-internal-service-connector/websockets"]
 js = ["uuid/js"]
 # Enable native file picker dialog support (for PickFile request)
 # Only enable when building for native desktop (not in Docker/server)
-native-dialogs = ["rfd", "dep:wayland-backend"]
+native-dialogs = ["rfd"]
 # Enable parking_lot deadlock detection for debugging lock contention
 deadlock-detection = []
 # The hooks a test holds the agent at (kernel/test_seams.rs, and its ILM's). Only the test crate
@@ -160,13 +160,6 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 # Win32_UI_*: ShellExecuteW, which opens a received file (requests/file/os_launcher.rs).
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-
-# rfd's Linux portal backend pulls wayland-backend with `client_system`, which links libwayland
-# at BUILD time through pkg-config and at RUN time as a hard dependency -- a build host without
-# the headers fails, and the shipped agent would not start on a machine without the library.
-# `dlopen` loads it on demand instead (feature unification applies it to rfd's copy).
-[target.'cfg(target_os = "linux")'.dependencies]
-wayland-backend = { version = "0.3", features = ["dlopen"], optional = true }
 
 [[test]]
 name = "integration"
