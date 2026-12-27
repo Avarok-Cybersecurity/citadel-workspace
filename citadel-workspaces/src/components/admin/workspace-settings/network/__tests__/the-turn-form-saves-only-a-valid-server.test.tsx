@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { TurnServersCard } from '../TurnServersCard';
+import { TurnServersAlone } from './network-test-kit';
 import { fakeTurnServers, OFFICE_TURN, type FakeTurnServers } from '@/test/turn-servers-fake';
 import type { WorkspaceTurnServer } from 'citadel-workspace-client-ts';
 
@@ -20,7 +20,7 @@ const leave = (id: string): void => { fireEvent.blur(document.getElementById(id)
 const save = (): HTMLButtonElement => screen.getByTestId('turn-save') as HTMLButtonElement;
 
 async function openForm(api: FakeTurnServers): Promise<void> {
-  render(<TurnServersCard api={api} provided={[]} />);
+  render(<TurnServersAlone api={api} />);
   // The list answers first: until then no Add is drawn, and with no rows the empty state's is the one.
   await screen.findByTestId('network-turn-empty');
   fireEvent.click(screen.getByTestId('network-turn-add'));
@@ -157,7 +157,7 @@ describe('the Add TURN server form', () => {
   it('offers no Add once the workspace holds the served max_servers, and says why', async () => {
     const api: FakeTurnServers = fakeTurnServers(Array.from({ length: 3 }, (_: unknown, i: number): WorkspaceTurnServer => ({ ...OFFICE_TURN, id: `t${i}`, label: `Relay ${i}` })));
     api.limits = { ...api.limits, max_servers: 3 };
-    render(<TurnServersCard api={api} provided={[]} />);
+    render(<TurnServersAlone api={api} />);
     expect((await screen.findByTestId('network-turn-full')).textContent).toContain('at most 3 TURN servers');
     expect(screen.queryByTestId('network-turn-add')).toBeNull();
   });
@@ -165,7 +165,7 @@ describe('the Add TURN server form', () => {
   it('points to the limit when another admin filled the last place first, and reading again shows it', async () => {
     const api: FakeTurnServers = fakeTurnServers([OFFICE_TURN]);
     api.limits = { ...api.limits, max_servers: 2 };
-    render(<TurnServersCard api={api} provided={[]} />);
+    render(<TurnServersAlone api={api} />);
     fireEvent.click(await screen.findByTestId('network-turn-add'));
     fillValidStatic();
     await api.add({ label: 'Theirs', urls: ['turn:theirs.example.org'], region: 'EU-West', country: null, priority: 'AfterCitadel', enabled: true, credential_lifetime_secs: null, credentials: { Static: { username: 'u', password: 'password1' } } });

@@ -11,6 +11,8 @@ import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { CREDENTIALS_STORED, credentialText, NO_CREDENTIALS, PRIORITY_COPY, ROTATE_ADVICE, rowStatus, type RowStatus } from '@/lib/turn-servers/copy';
+import { RowName } from './RowName';
+import { TurnUrl } from './TurnUrl';
 import { BUTTON, BUTTON_DANGER, ICON_BUTTON, ICON_TILE, MONO, MUTED, ROW } from './network-styles';
 
 /** What the row has open beneath it. */
@@ -18,7 +20,11 @@ export type RowOpen = 'none' | 'confirm-delete' | 'new-credentials';
 
 interface TurnServerRowProps {
   server: WorkspaceTurnServer;
+  /** Its controls on a line of their own under it, whatever the width. */
+  stacked: boolean;
   busy: boolean;
+  /** Opens its details on the map; null where it is not on it, or in those details. */
+  onDetails: (() => void) | null;
   open: RowOpen;
   onOpen: (open: RowOpen) => void;
   onToggle: (enabled: boolean) => void;
@@ -45,14 +51,14 @@ function CredentialsNotice({ server, onEnter }: { server: WorkspaceTurnServer; o
   );
 }
 
-export function TurnServerRow({ server, busy, open, onOpen, onToggle, onConfirmDelete, onTest, testing, result, children }: TurnServerRowProps): JSX.Element {
+export function TurnServerRow({ server, stacked, busy, onDetails, open, onOpen, onToggle, onConfirmDelete, onTest, testing, result, children }: TurnServerRowProps): JSX.Element {
   const status: RowStatus = rowStatus(server);
   return (
     <div className={ROW} data-testid="network-turn-row" data-id={server.id}>
       <span className={ICON_TILE} aria-hidden="true"><Repeat className="h-[18px] w-[18px]" /></span>
-      <div className="min-w-[180px] flex-1">
-        <b className="block text-[13.5px] font-semibold text-foreground">{server.label}</b>
-        {server.urls.map((url: string): JSX.Element => <code key={url} className={cn(MONO, 'block')}>{url}</code>)}
+      <div className={cn('min-w-[180px] flex-1', stacked && 'turn-row-stacked')}>
+        <RowName name={server.label} onOpen={onDetails} />
+        {server.urls.map((url: string): JSX.Element => <code key={url} className={cn(MONO, 'block')}><TurnUrl url={url} /></code>)}
         <span className={cn(MUTED, 'inline-flex flex-wrap items-center gap-x-[4px]')}>
           <CountryFlag code={server.country} />{server.region !== null && `${server.region} · `}{credentialText(server)} ·
           {server.has_credentials && <span className="inline-flex items-center gap-[3px]"><Lock className="h-[12px] w-[12px]" aria-hidden="true" />{CREDENTIALS_STORED} ·</span>}

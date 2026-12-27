@@ -57,8 +57,9 @@ export function aggregate(edges: readonly GraphEdge[]): PathMetrics {
 export function categoryOf(via: readonly GraphNode[], edges: readonly GraphEdge[]): PathCategory {
   const has = (kind: GraphNode['kind']): boolean => via.some((n: GraphNode): boolean => n.kind === kind);
   if (has('workspace_server') || edges.some((e: GraphEdge): boolean => e.pathKind === 'server_relay')) return 'server_relay';
+  // The agent draws every relay as a TURN relay and says who runs it; ours are ours either way.
+  if (has('transformer') || via.some((n: GraphNode): boolean => n.kind === 'turn_relay' && n.operator === 'avarok')) return 'owned_relay';
   if (has('turn_relay')) return 'cloudflare_turn';
-  if (has('transformer')) return 'owned_relay';
   if (has('volunteer') || edges.some((e: GraphEdge): boolean => e.pathKind === 'peer_relay')) return 'volunteer';
   return 'direct';
 }

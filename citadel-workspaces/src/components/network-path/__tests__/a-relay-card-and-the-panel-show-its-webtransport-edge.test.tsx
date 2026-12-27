@@ -59,11 +59,11 @@ describe("a relay's card", () => {
 
   it('names the edge and its state in the tooltip, and a peer gets neither it nor an address', () => {
     const g: TopologyGraph = graphIn('standby');
-    render(<GraphTooltip graph={g} tip={{ target: { kind: 'node', id: relayIn(g).id }, x: 100, y: 100, pinned: true }} width={600} height={400} />);
+    render(<GraphTooltip graph={g} tip={{ target: { kind: 'node', id: relayIn(g).id }, x: 100, y: 100, pinned: true }} detoured={false} width={600} height={400} />);
     expect(screen.getByTestId('np-tip-wt').textContent).toBe('Standby');
     cleanup();
     const sam: GraphNode = [...g.nodes.values()].find((n) => n.cid === SAMPLE_CIDS.sam) as GraphNode;
-    render(<GraphTooltip graph={g} tip={{ target: { kind: 'node', id: sam.id }, x: 100, y: 100, pinned: true }} width={600} height={400} />);
+    render(<GraphTooltip graph={g} tip={{ target: { kind: 'node', id: sam.id }, x: 100, y: 100, pinned: true }} detoured={false} width={600} height={400} />);
     expect(screen.queryByTestId('np-tip-wt')).toBeNull();
     expect(screen.queryByTestId('np-relay-address')).toBeNull();
   });
@@ -90,6 +90,21 @@ describe('the connection section of the panel', () => {
   it('says WebTransport once the connection runs over it', () => {
     render(<ServerPathsSection graph={graphIn('active')} />);
     expect(screen.getByTestId('np-active-transport').textContent).toBe('Connected over WebTransport.');
+  });
+
+  it('gives an unreachable path no alarm while connected over another, and one once nothing is up', () => {
+    const alarmed = (g: TopologyGraph): boolean[] => {
+      render(<ServerPathsSection graph={g} />);
+      const found: boolean[] = screen.getAllByTestId('np-server-path').filter((r) => r.dataset.status === 'failed').map((r) => r.innerHTML.includes('destructive'));
+      cleanup();
+      return found;
+    };
+    expect(alarmed(graphIn('unreachable'))).toEqual([false]);
+    const down: WireTopology = sampleTopologyWithWebTransport(1n, 0, 'unreachable');
+    for (const e of down.my_node.outbound_edges) if (e.edge_attributes.path_kind === 'c2s') e.edge_attributes.state = 'failed';
+    const all: boolean[] = alarmed(toGraph(down));
+    expect(all.length).toBeGreaterThan(1);
+    expect(all).not.toContain(false);
   });
 
   it('gives an unreachable path no figures', () => {
