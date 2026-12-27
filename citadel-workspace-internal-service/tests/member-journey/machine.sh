@@ -66,7 +66,10 @@ log_in() {
     --setenv=RUST_LOG=citadel=info sh -c "exec $run" >> "$OUT/install.log" 2>&1
 }
 keep_its_logs() {
-  on_computer journalctl --no-pager -u member-login > "$OUT/agent-A.log" 2>&1 || true
+  # The login moves the agent into the person's session, outside the unit: its lines keep the
+  # name of the program the unit started, sh.
+  on_computer journalctl --no-pager _SYSTEMD_UNIT=member-login.service + UNIT=member-login.service + SYSLOG_IDENTIFIER=sh > "$OUT/agent-A.log" 2>&1 || true
+  grep -q 'citadel_' "$OUT/agent-A.log" || echo "::warning::agent-A.log has no line of the member's agent" >&2
   on_computer journalctl --no-pager -u citadel-vpn-helper -u polkit > "$OUT/helper-A.log" 2>&1 || true
 }
 turn_off_computer() { machinectl terminate "$COMPUTER" 2>/dev/null || true; }
