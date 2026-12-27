@@ -30,3 +30,10 @@ export function buildFirst({ toRun, all, stale }) {
 
 /** What still runs when the build failed: nothing that would judge the bundle it did not make. */
 export const afterFailedBuild = (rest) => rest.filter((c) => !readsDist(c));
+
+/**
+ * What runs once dist/ is new: what was to run anyway, and each check that was skipped on a pass over
+ * the dist/ just replaced. Unseen here, such a check would have no pass at the push that follows.
+ * @param {{ rest: object[], replanned: { check: object, decision: { run: boolean } }[] }} input `replanned`: every check but the build, planned over the new dist/
+ */
+export const afterBuild = ({ rest, replanned }) => [...rest, ...replanned.filter((p) => p.decision.run && !rest.includes(p.check)).map((p) => p.check)];
