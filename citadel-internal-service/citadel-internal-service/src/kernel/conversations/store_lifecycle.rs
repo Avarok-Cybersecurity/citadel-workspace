@@ -9,10 +9,12 @@ use super::requeue::{pending_scan_marker, pending_scan_progress, requeue_marker}
 use super::store::{own_prefix, scoped, Store};
 use super::stored;
 use super::unsent::unsent_prefix;
+use citadel_sdk::logging::warn;
 
 impl Store<'_> {
     /// Delete this account's conversation with the peer: no copy another agent has of what was
-    /// in it by `now` comes back either. False if this agent has none of it.
+    /// in it by `now` comes back either, nor one the peer sends again, known by its id. False if
+    /// this agent has none of it.
     pub(crate) async fn delete(&self, peer: u64, now: f64) -> KvResult<bool> {
         let metadata = self.load_metadata(peer).await?;
         let at = scoped(self.own, peer);
@@ -21,14 +23,45 @@ impl Store<'_> {
         if metadata.is_some() {
             writes.push((format!("{at}_metadata"), None));
         }
-        let cleared = Changes {
-            cleared_at: Some(now),
-            ..Changes::default()
-        };
-        writes.push((self.changes_key(peer), Some(changes::encode(&cleared)?)));
+        let mut changes = self.changes_to_clear(peer).await?;
+        changes.cleared_at = Some(now);
+        changes.drop_waiting_contents();
+        for number in 0..pages {
+            for id in self.ids_on(peer, number).await {
+                changes.keep_cleared(id);
+            }
+        }
+        writes.push((self.changes_key(peer), Some(changes::encode(&changes)?)));
         self.kv.change(writes).await?;
         Ok(metadata.is_some())
     }
+
+    /// The changes a clear adds to. A record of them that can't be read is written anew: every
+    /// arrival reads it, so the chat would take in nothing for as long as it stayed.
+    async fn changes_to_clear(&self, peer: u64) -> KvResult<Changes> {
+        let Some(bytes) = self.kv.get(&self.changes_key(peer)).await? else {
+            return Ok(Changes::default());
+        };
+        Ok(changes::decode(&bytes).unwrap_or_else(|e| {
+            warn!(target: "citadel", "[CONVERSATIONS] {}: the changes kept with {peer} can't be read and start anew: {e}", self.own);
+            Changes::default()
+        }))
+    }
+
+    /// The ids on one page. A page that can't be read is deleted all the same and gives none.
+    async fn ids_on(&self, peer: u64, number: u32) -> Vec<String> {
+        match self.load_page(peer, number).await {
+            Ok(page) => {
+                let messages = page.into_iter().flat_map(|page| page.messages);
+                messages.map(|m| m.id).collect()
+            }
+            Err(e) => {
+                warn!(target: "citadel", "[CONVERSATIONS] {}: page {number} with {peer} is deleted unread: {e}", self.own);
+                Vec::new()
+            }
+        }
+    }
+
     /// Remove messages older than `cutoff`; the number removed.
     pub(crate) async fn prune_older_than(
         &self,

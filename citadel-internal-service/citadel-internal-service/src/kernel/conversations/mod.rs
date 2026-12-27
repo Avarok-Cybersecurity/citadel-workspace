@@ -62,6 +62,9 @@ mod engine_tests;
 #[path = "engine_tests_card.rs"]
 mod engine_tests_card;
 #[cfg(test)]
+#[path = "engine_tests_cleared.rs"]
+mod engine_tests_cleared;
+#[cfg(test)]
 #[path = "engine_tests_delivery.rs"]
 mod engine_tests_delivery;
 #[cfg(test)]
