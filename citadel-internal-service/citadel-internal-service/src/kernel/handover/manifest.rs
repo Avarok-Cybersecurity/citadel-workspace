@@ -147,6 +147,24 @@ impl Manifest {
         self.set_stamps(stamps);
     }
 
+    /// The file keys a browser reads from its own vault (roots_port.rs `stored`), where it is not
+    /// the writer and never stamped them: kept, as above. A browser of version 0.15.39 has a vault
+    /// and no such stamp, and what it has goes back with them.
+    pub(crate) fn note_keys_of_own_vault(
+        &mut self,
+        me: LeaseHolder,
+        stored: &BTreeMap<AccountRecordKey, Vec<u8>>,
+    ) {
+        let writes = self.lease.is_some_and(|held| held.holder == me);
+        if writes || !stored.contains_key(&AccountRecordKey::RevfsVault) {
+            return;
+        }
+        let key = AccountRecordKey::FileKeys;
+        if let Some(bytes) = stored.get(&key) {
+            self.note_kept(&BTreeMap::from([(key, bytes.clone())]));
+        }
+    }
+
     /// The records that are not as they were stamped, those that are gone among them.
     pub(super) fn changed(&self, stored: &Stored) -> BTreeSet<AccountRecordKey> {
         let stamps = self.stamps();

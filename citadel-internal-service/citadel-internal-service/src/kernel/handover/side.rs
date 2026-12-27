@@ -141,6 +141,7 @@ impl HandoverSide {
             .chain(running)
             .collect();
         stored.retain(|key, _| account_of(*key).is_none_or(|cid| !left_out.contains(&cid)));
+        manifest.note_keys_of_own_vault(self.me, &stored);
         let lost = |key: AccountRecordKey| {
             account_of(key).is_some_and(|cid| left_out.contains(&cid)) || self.lost(key)
         };

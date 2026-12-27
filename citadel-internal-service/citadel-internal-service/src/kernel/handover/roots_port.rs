@@ -241,3 +241,7 @@ impl RecordPort for RootsPort {
 #[cfg(test)]
 #[path = "roots_port_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "file_keys_unstamped_tests.rs"]
+mod unstamped_tests;
