@@ -1,5 +1,5 @@
 //! The host's entry points for replacing an unclaimed workspace's claim code (kernel
-//! `claim_code`). The object (control/claim-reissue-object.mjs) calls them once the control plane
+//! `claim_code`). The object (control/claim-code-object.mjs) calls them once the control plane
 //! has checked who is asking; neither is reachable from a session.
 
 use crate::TenantServer;

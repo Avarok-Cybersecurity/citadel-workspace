@@ -17,7 +17,7 @@
 /** Each group: the job the `if` gates, and the jobs that only run through it (`needs`). */
 export const GROUPS = {
   agents: ['windows-agent', 'unix-agents'],
-  browser: ['ui-browser-gates'],
+  browser: ['ui-browser-gates', 'ui-sweep-whole'],
   stack: ['integration-stack', 'integration-tests', 'playwright-tests'],
   bundle: ['production-build', 'production-bundle-browser'],
 };

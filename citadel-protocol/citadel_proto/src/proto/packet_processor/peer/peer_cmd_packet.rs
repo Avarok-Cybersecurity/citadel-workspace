@@ -57,6 +57,7 @@ use citadel_user::serialization::SyncIO;
 use netbeam::sync::RelativeNodeType;
 
 use super::server::relay_consent::unconsented_relay;
+use super::server::sender_binding;
 use crate::error::NetworkError;
 use crate::proto::link::p2p::launch::{launch_link, LaunchedPair};
 use crate::proto::link::reattach::v3::p2p::link::P2pLink;
@@ -1816,8 +1817,27 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
     security_level: SecurityLevel,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
     let session = sess_ref;
-    let authenticated_cid = return_if_none!(session.session_cid.get());
-    let signal = super::server::sender_binding::as_sent_by(signal, authenticated_cid);
+    let sender = return_if_none!(sender_binding::Sender::of(session));
+    let authenticated_cid = sender.cid();
+    let signal = match sender_binding::as_sent_by(signal, &sender) {
+        Ok(signal) => signal,
+        Err(sender_binding::SenderUnnamed { peer_cid }) => {
+            let unnamed = citadel_io::error!(
+                citadel_io::ErrorCode::PeerSenderNameUnknown,
+                authenticated_cid
+            )
+            .into_string();
+            log::warn!(target: "citadel", "Refusing a registration: {unnamed}");
+            return reply_to_sender_err(
+                unnamed,
+                &sess_ratchet,
+                ticket,
+                timestamp,
+                security_level,
+                peer_cid,
+            );
+        }
+    };
     if let PeerSignal::SignInManagement { message, .. } = signal {
         let session_cid = return_if_none!(session.session_cid.get());
         let reply = pq_sign_in::manage::on_message(session, message).await;

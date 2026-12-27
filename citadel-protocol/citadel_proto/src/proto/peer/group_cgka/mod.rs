@@ -83,6 +83,13 @@ fn ser_err(context: &'static str) -> NetworkError {
     error!(ErrorCode::ProtoGroupCgkaSerialization, context)
 }
 
+/// The account a published `KeyPackage` names, which is the one a tree files its leaf under.
+/// `None` when it is not a KeyPackage.
+pub(crate) fn key_package_names(key_package: &[u8]) -> Option<u64> {
+    let read = KeyPackage::deserialize_from_vector(key_package).ok()?;
+    Some(read.leaf.cid)
+}
+
 impl GroupCgkaState {
     /// Found a new group as the owner (sole member, epoch 0). In `CommandHierarchy` mode the owner
     /// becomes the hierarchy root (random root secret) and seeds its rank table from `options`.

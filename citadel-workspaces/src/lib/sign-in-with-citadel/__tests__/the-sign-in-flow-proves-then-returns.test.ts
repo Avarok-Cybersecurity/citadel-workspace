@@ -12,7 +12,7 @@ import { BEGUN, ID_FP, LINK, NO_IDENTITY, PROVEN, fakePorts, refusal, search } f
 async function atConsent(overrides: Parameters<typeof fakePorts>[0] = {}): Promise<{ flow: SignInFlow } & ReturnType<typeof fakePorts>> {
   const fake: ReturnType<typeof fakePorts> = fakePorts(overrides);
   const flow: SignInFlow = new SignInFlow(fake.ports);
-  await flow.start(search(LINK));
+  await flow.start(search(LINK), '');
   expect(flow.state.step).toBe('consent');
   return { flow, ...fake };
 }
@@ -25,7 +25,7 @@ describe('a bad link is refused before anything is begun', () => {
   ])('%s', async (_name: string, link: Record<string, string>, reason: string) => {
     const { ports, calls } = fakePorts();
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search(link));
+    await flow.start(search(link), '');
     expect(flow.state).toEqual({ step: 'refused', reason });
     expect(calls.status).toEqual([]);
     expect(calls.begin).toEqual([]);
@@ -34,7 +34,7 @@ describe('a bad link is refused before anything is begun', () => {
   it('a malformed link is refused without even reading the allowlist', async () => {
     const { ports, calls } = fakePorts();
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search({ ...LINK, extra: '1' }));
+    await flow.start(search({ ...LINK, extra: '1' }), '');
     expect(flow.state).toEqual({ step: 'refused', reason: 'malformed_link' });
     expect(calls.allowlist).toBe(0);
   });
@@ -128,7 +128,7 @@ describe('issuer refusals', () => {
   it.each(['unknown_client', 'return_not_allowlisted', 'malformed_link', 'issuer_unavailable'])('begin refused %s stops before consent', async (code: string) => {
     const { ports, calls } = fakePorts({ begin: { ok: false, code } });
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search(LINK));
+    await flow.start(search(LINK), '');
     expect(flow.state).toMatchObject({ step: 'failed', code, restartable: false });
     expect(calls.sign).toEqual([]);
   });
@@ -136,7 +136,7 @@ describe('issuer refusals', () => {
   it('an allowlist that cannot be read leaves the page unavailable, and nothing is begun', async () => {
     const { ports, calls } = fakePorts({ allowlist: { ok: false, code: 'unreachable' } });
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search(LINK));
+    await flow.start(search(LINK), '');
     expect(flow.state).toEqual({ step: 'unavailable', code: 'unreachable' });
     expect(calls.status).toEqual([]);
     expect(calls.begin).toEqual([]);
@@ -147,7 +147,7 @@ describe('no agent', () => {
   it('shows the install screen and creates no server state; retry probes again', async () => {
     const { ports, calls, script } = fakePorts({ status: null });
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search(LINK));
+    await flow.start(search(LINK), '');
     expect(flow.state.step).toBe('no-agent');
     expect(calls.begin).toEqual([]);
     script.status = NO_IDENTITY;
@@ -161,7 +161,7 @@ describe('a new person creates an identity first', () => {
   it('creates, shows the phrase, checks three words, then begins with the new fingerprint', async () => {
     const { ports, calls } = fakePorts({ status: NO_IDENTITY });
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search(LINK));
+    await flow.start(search(LINK), '');
     expect(flow.state.step).toBe('no-identity');
     expect(calls.begin).toEqual([]);
 
@@ -184,7 +184,7 @@ describe('a new person creates an identity first', () => {
     const { ports } = fakePorts({ status: NO_IDENTITY });
     ports.agent.create = async (): Promise<never> => { throw new Error('socket lost'); };
     const flow: SignInFlow = new SignInFlow(ports);
-    await flow.start(search(LINK));
+    await flow.start(search(LINK), '');
     await flow.createIdentity('a long password');
     expect(flow.state).toMatchObject({ step: 'failed', code: 'agent_lost', restartable: true });
   });

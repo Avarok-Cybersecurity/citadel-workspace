@@ -36,8 +36,9 @@ const ICON_BUTTON: string = 'h-[32px] w-[32px] shrink-0';
 export function FileManagerAddressBar(props: FileManagerAddressBarProps): JSX.Element {
   const { tree, path, storageName, onOpenFolder, back, up, countLabel, sortField, sortDirection, view, onViewChange, onRefresh, refreshLabel } = props;
   const sortLabel: string = `Sort by ${SORT_LABELS[sortField]}, ${sortDirection === 'asc' ? 'ascending' : 'descending'}`;
+  // Measured by its own width, as the top bar is: the open folder keeps its name beside the sidebar.
   return (
-    <div className="flex items-center gap-[8px] border-b border-border bg-card px-[16px] py-[8px]" data-testid="vfs-address-bar">
+    <div className="flex items-center gap-[8px] [container-type:inline-size] border-b border-border bg-card px-[16px] py-[8px]" data-testid="vfs-address-bar">
       <div className="flex min-w-0 flex-1 items-center gap-[8px]">
         <Button variant="outline" size="icon" className={ICON_BUTTON} onClick={back ?? undefined} disabled={back === null} aria-label="Back" data-testid="vfs-back">
           <ChevronLeft className="h-[16px] w-[16px]" aria-hidden="true" />
@@ -48,11 +49,11 @@ export function FileManagerAddressBar(props: FileManagerAddressBarProps): JSX.El
         <AddressField tree={tree} path={path} storageName={storageName} onOpenFolder={onOpenFolder} />
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-[8px]">
-        {countLabel !== null && <span className="whitespace-nowrap text-xs text-muted-foreground" data-testid="vfs-folder-count">{countLabel}</span>}
+        {countLabel !== null && <span className="hidden whitespace-nowrap text-xs [@container(min-width:640px)]:inline text-muted-foreground" data-testid="vfs-folder-count">{countLabel}</span>}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-[32px] gap-[6px] px-[10px] text-sm" aria-label={sortLabel}>
-              <ArrowUpDown className="h-[14px] w-[14px]" aria-hidden="true" />{SORT_LABELS[sortField]}
+              <ArrowUpDown className="h-[14px] w-[14px]" aria-hidden="true" /><span className="hidden [@container(min-width:640px)]:inline">{SORT_LABELS[sortField]}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

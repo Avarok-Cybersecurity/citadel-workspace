@@ -6,6 +6,7 @@ import { OnlineStatusRow, ProfileVisibilityRow, StrangerRequestsRow } from './Pr
 import { NotificationPreviewRow } from './NotificationPreviewRow';
 import { AutoConnectRow } from './AutoConnectRow';
 import { DiagnosticsPrivacySection } from './DiagnosticsPrivacySection';
+import { WritingAssistantsRow } from './WritingAssistantsRow';
 import { telemetryApi } from '@/lib/telemetry/telemetry-api';
 import {
   getPrivacySettings,
@@ -84,6 +85,11 @@ export function PrivacySettingsTab(): JSX.Element {
         </div>
 
         <NotificationPreviewRow />
+      </div>
+
+      <div>
+        <h2 className={SETTING_GROUP_HEADING}>What you type</h2>
+        <WritingAssistantsRow allowed={settings.allowWritingAssistants} onChange={(v: boolean) => update('allowWritingAssistants', v)} />
       </div>
 
       {/* Access Control */}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { cellError, enter, PHRASE_WORDS, wordsOf } from '@/lib/recovery/phrase-entry';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 /**
  * The 24 boxes of a recovery phrase. Paste the whole phrase into any box and it fills all 24; a
@@ -39,6 +40,7 @@ export function PhraseEntry({ cells, onChange, describedBy, disabled }: {
               <span className="sr-only">Word </span>{i + 1}
             </label>
             <input
+              {...WRITING_ASSISTANT_OPT_OUT}
               id={`recovery-word-${i}`} value={cell} disabled={disabled}
               autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="text"
               aria-invalid={problem !== null ? true : undefined}

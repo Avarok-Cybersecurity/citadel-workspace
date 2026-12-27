@@ -11,7 +11,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::peer::group_cgka::join_queue::{HeldWelcome, QueuedKeyPackage};
-use crate::proto::peer::group_cgka::GroupCgkaState;
+use crate::proto::peer::group_cgka::{key_package_names, GroupCgkaState};
 use crate::proto::remote::Ticket;
 use crate::proto::state_container::StateContainerInner;
 use bytes::BytesMut;
@@ -150,6 +150,14 @@ pub(super) fn owner_add_member<R: Ratchet, T: PlatformOps>(
     key_package: &[u8],
     ticket: Ticket,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
+    #[cfg(feature = "localhost-testing")]
+    crate::test_hooks::group_join::key_package_handed(session.session_cid.get(), joiner_cid);
+    // The tree files the leaf under the account the KeyPackage names, so that must be the
+    // account the message names.
+    if key_package_names(key_package) != Some(joiner_cid) {
+        log::warn!(target: "citadel", "Ignoring a KeyPackage for {key:?} from {joiner_cid}: it does not name that account");
+        return Ok(PrimaryProcessorResult::Void);
+    }
     let mut state = inner_mut_state!(session.state_container);
     // No state: this owner session has not re-founded the group yet. A member restoring
     // after the same outage can publish before this session's `RestoreOwnership` lands;

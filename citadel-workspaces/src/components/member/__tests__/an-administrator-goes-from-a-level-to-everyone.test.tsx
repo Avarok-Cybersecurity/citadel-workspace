@@ -28,7 +28,7 @@ vi.mock('@/lib/p2p-pause', () => ({ peerPauseStore: { status: async (): Promise<
 vi.mock('@/lib/p2p/current-cid', () => ({ getCurrentCid: async (): Promise<bigint> => 1n }));
 vi.mock('@/lib/connection', () => ({ connectionManager: { getConnectionInfo: (): { cid: bigint } => ({ cid: 1n }) } }));
 vi.mock('@/contexts/WorkspaceContext', () => ({
-  useWorkspace: (): { state: Record<string, unknown> } => ({ state: { nodes: {}, currentUser: { username: 'me' }, workspace: { name: 'Bench' } } }),
+  useWorkspace: (): { state: Record<string, unknown> } => ({ state: { nodes: {}, members: [], currentUser: { username: 'me' }, workspace: { name: 'Bench' } } }),
 }));
 
 import { NodeMembersDialog } from '../NodeMembersDialog';

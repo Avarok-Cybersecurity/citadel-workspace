@@ -32,8 +32,12 @@ pub mod kex;
 #[path = "test_hooks_version.rs"]
 mod version;
 pub use version::*;
+#[path = "test_hooks_claim.rs"]
+pub mod claim;
 #[path = "test_hooks_forge.rs"]
 pub mod forge;
+#[path = "test_hooks_group_join.rs"]
+pub mod group_join;
 #[path = "test_hooks_p2p_resume.rs"]
 pub mod p2p_resume;
 #[path = "test_hooks_slow.rs"]
@@ -41,6 +45,8 @@ mod slow;
 pub use slow::*;
 #[path = "test_hooks_reads.rs"]
 pub mod reads;
+#[path = "test_hooks_recovery.rs"]
+pub mod recovery;
 #[path = "test_hooks_stale_disconnect.rs"]
 pub mod stale_disconnect;
 

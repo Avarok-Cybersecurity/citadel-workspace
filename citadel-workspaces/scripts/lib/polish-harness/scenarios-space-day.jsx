@@ -5,7 +5,7 @@
  * of the space's messages. `?tab=page|chat|calendar`, `?node=<id>|root`, `?empty=1` for a workspace just made.
  * Home (`node=root`) carries what stands above the workspace's page: the catch-up strip over the real unread
  * stores with today's events handed in (the Calendar's read is the app's), or the setup list of a new workspace;
- * `?quiet=1` is a day with nothing waiting. `?files=1` has three recent files under Files, opened through the real
+ * `?quiet=1` is a day with nothing waiting. `?edit=refused`: this person may not edit the page. `?tabs=many`: the most app tabs. `?files=1` has three recent files under Files, opened through the real
  * recent files store: the same name in a peer's storage and in your own on the server, and a long name.
  */
 import { useEffect, useState } from 'react';
@@ -42,6 +42,9 @@ import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
 const CHANNEL = 'space-day-channel';
+const MANY_APPS = [CALENDAR, 'com.acme.kanban', 'com.acme.roadmap-planner', 'org.example.retrospectives', 'com.acme.incident-board', 'io.example.whiteboard', 'com.acme.okr-tracker', 'net.example.standup-notes'];
+/** Why this person may not edit the page (`?edit=refused`); null when they may. */
+const REFUSED = new URLSearchParams(location.search).get('edit') === 'refused' ? "Your role (Member) can't edit this page. Ask an admin for “Edit documents”." : null;
 const TAB_KEYS = { page: 'content', chat: 'chat', calendar: `app:${CALENDAR}` };
 const config = (type, label, plural, icon) => ({ type_name: type, icon, label, plural_label: plural, name_placeholder: '', description_placeholder: '' });
 const SCHEMA = { id: 'default', name: 'Default Schema', max_depth: null, rules: [{ parent_type: 'Workspace', allowed_child_types: ['Space'] }, { parent_type: 'Space', allowed_child_types: ['Space'] }], entity_type_configs: [config('Workspace', 'Workspace', 'Workspaces', 'building-2'), config('Space', 'Space', 'Spaces', 'folder')] };
@@ -145,12 +148,13 @@ const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {
  * No agent answers a permission here; the person on screen is the owner.
  */
 function Tabs(props) {
-  const tabs = useNodeTabs({ nodeId: props.nodeId, chatEnabled: true, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: WRITER, memory: null });
+  const tabs = useNodeTabs({ nodeId: props.nodeId, chatEnabled: true, nodeMetadata: { app_tabs: q('tabs', 'few') === 'many' ? MANY_APPS : [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: WRITER, memory: null });
   return <NodeTabs {...props} model={{ ...tabs, canConfigure: true, canSetDefault: true }} />;
 }
 
 function Day({ tab, node: asked, empty }) {
   const root = asked === 'root';
+  const [editing, setEditing] = useState(false);
   const node = root ? WORKSPACE_ROOT_ID : asked;
   useState(() => { setTreeSchema(SCHEMA); rememberTab(node, TAB_KEYS[tab]); if (q('files', '0') === '1') void seedRecentFiles(); });
   useEffect(() => {
@@ -169,7 +173,7 @@ function Day({ tab, node: asked, empty }) {
     <MemoryRouter initialEntries={[`/workspace?nodeId=${node}`]}>
       <WorkspaceProvider state={state}><PermissionsProvider><ConfirmDialogProvider><TooltipProvider>
         <AppLayout>
-          <OfficeLayout title={name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING }} isEditing={false} onEditToggle={NOTHING} canEdit>
+          <OfficeLayout title={name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING }} isEditing={editing} onEditToggle={() => setEditing((now) => !now)} canEdit={REFUSED === null} editDeniedReason={REFUSED ?? undefined}>
             <Tabs contentView={root ? <><AboveHome empty={empty} />{page}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={name}
               currentUserId="mara" currentUserName="Mara Lindqvist" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => <div className="p-[16px]">The calendar.</div>} />
           </OfficeLayout>
