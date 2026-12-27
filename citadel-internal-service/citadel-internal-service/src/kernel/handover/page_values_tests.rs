@@ -2,7 +2,9 @@
 
 use super::super::roots_support::agent;
 use super::*;
-use citadel_internal_service_types::LeaseHolder::InstalledAgent;
+use citadel_internal_service_types::LeaseHolder::{self, InstalledAgent};
+use citadel_internal_service_types::{AccountRecord, AccountRecords, WriterLease};
+use std::sync::Arc;
 
 /// A list with these entry fields, as a page writes it.
 fn list(entry: serde_json::Value) -> Vec<u8> {
@@ -82,4 +84,35 @@ async fn values_that_name_a_setting_of_the_agent_are_refused_whole() {
     let written = port.write(AccountRecordKey::PageValues, values).await;
     assert!(written.is_err());
     assert_eq!(port.values().await.unwrap(), Values::new());
+}
+
+/// A hand-over that names no page values says nothing of them.
+#[tokio::test]
+async fn a_hand_over_without_page_values_leaves_the_agents_as_they_are() {
+    let mut installed = agent(InstalledAgent).await;
+    let port = Arc::new(PageValuesPort {
+        backend: installed.accounts.clone(),
+    });
+    installed.side.ports.push(port.clone());
+    let own = sent(&[("citadel_sessions", b"{}"), ("another", b"as it is")]);
+    let written = port.write(AccountRecordKey::PageValues, own.clone()).await;
+    assert_eq!(written.unwrap(), digest(own.as_deref()));
+    for now in [1, 2] {
+        let lease = Some(WriterLease {
+            holder: LeaseHolder::InPageAgent,
+            generation: now,
+            expires_at_ms: now,
+        });
+        let nothing = AccountRecords {
+            lease,
+            records: Vec::new(),
+        };
+        let taken = installed.takes(nothing, now).await;
+        assert!(!taken.written.contains(&AccountRecordKey::PageValues));
+        let stored = port.stored().await.unwrap();
+        assert_eq!(stored.get(&AccountRecordKey::PageValues), own.as_ref());
+    }
+    let (lent, _) = installed.lend(3).await.unwrap();
+    let of = |one: &&AccountRecord| one.key == AccountRecordKey::PageValues;
+    assert_eq!(lent.records.iter().find(of).unwrap().bytes, own);
 }

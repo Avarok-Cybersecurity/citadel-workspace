@@ -13,7 +13,7 @@ use citadel_internal_service_types::LeaseIntent;
 use citadel_internal_service_types::{
     AccountRecordKey, AccountRecords, HandoverRefusal, LeaseHolder, WriterLease,
 };
-use citadel_sdk::logging::warn;
+use citadel_sdk::logging::{info, warn};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -142,6 +142,7 @@ impl HandoverSide {
             .collect();
         stored.retain(|key, _| account_of(*key).is_none_or(|cid| !left_out.contains(&cid)));
         manifest.note_keys_of_own_vault(self.me, &stored);
+        let has_page_values = stored.contains_key(&AccountRecordKey::PageValues);
         let lost = |key: AccountRecordKey| {
             account_of(key).is_some_and(|cid| left_out.contains(&cid)) || self.lost(key)
         };
@@ -155,6 +156,10 @@ impl HandoverSide {
                     )
                 })?;
         self.save(&manifest).await?;
+        let given = |key| records.iter().any(|record| record.key == key);
+        if has_page_values && !given(AccountRecordKey::PageValues) {
+            info!(target: "citadel", "[HANDOVER] PageValues are left out: they are not as they were stamped, and this agent is not the writer");
+        }
         // Unrenewed, it is to be taken by the other agent, which goes on from it. Should this one
         // have to go on after all, the other may have begun.
         let handed = renew_for_ms.is_none() && self.me == LeaseHolder::InPageAgent;

@@ -52,6 +52,10 @@ impl Manifest {
     /// One `lost` names (a kept session a restart took, held in memory and never ended in this
     /// process; an account left out) keeps its stamp and is left out: the other agent's copy is
     /// what gives it back. Mirrors `note_own_changes` on the import side.
+    /// A browser that is not the writer leaves out page values that are not as they were stamped,
+    /// and gives the rest: they hold no key and no counter, each agent keeps its own, and the
+    /// writer's next ones are taken. A store of version 0.15.39 has them stamped with the delivery
+    /// notes among them (page_values.rs), which are not read as page values here.
     pub(crate) fn stamp_for_export(
         &mut self,
         me: LeaseHolder,
@@ -77,6 +81,12 @@ impl Manifest {
             let generation = match stamps.get(&key) {
                 Some(stamp) if stamp.digest == now => stamp.generation,
                 Some(stamp) if bytes.is_none() && stamp.digest.is_some() && lost(key) => continue,
+                _ if writing.is_none()
+                    && me == LeaseHolder::InPageAgent
+                    && key == AccountRecordKey::PageValues =>
+                {
+                    continue
+                }
                 _ => {
                     let lease = writing.ok_or(TwoWriters(key))?;
                     let generation = RecordGeneration {

@@ -17,7 +17,7 @@ struct Recorded {
 }
 
 /// The recording, with each record's bytes as base64 rather than a list of numbers.
-fn recorded() -> (u64, AccountRecords) {
+pub(super) fn recorded() -> (u64, AccountRecords) {
     let text = include_str!("../../../tests/fixtures/copies/from-0.15.39.json");
     let mut copy: Recorded = serde_json::from_str(text).unwrap();
     for record in copy.records["records"].as_array_mut().unwrap() {
@@ -32,7 +32,7 @@ fn kind(key: &AccountRecordKey) -> String {
     name.split([' ', '{']).next().unwrap().to_string()
 }
 
-async fn follows(browser: &Standby, records: AccountRecords) -> Vec<AccountRecordKey> {
+pub(super) async fn follows(browser: &Standby, records: AccountRecords) -> Vec<AccountRecordKey> {
     let request = InternalServiceRequest::ImportAccountRecords {
         request_id: Uuid::new_v4(),
         records,
