@@ -114,7 +114,7 @@ export const Landing: () => JSX.Element = (): JSX.Element => {
     <Suspense fallback={<MaskedSignInForm shimmer={false} slot={null} />}>
       <LandingSignIn key={signingIn ? `${linkedUsername ?? ''}@${linkedServer ?? ''}` : 'plain'} onSignedIn={handleLoginNext}
         onCancel={returning ? leaveSignIn : undefined} onLeave={leaveSignIn} focusOnOpen={signingIn}
-        username={signingIn ? linkedUsername : undefined} scope={signingIn ? linkedServer : undefined} isBack={signingIn && accounts.isLive(linkedUsername, linkedServer)} />
+        username={signingIn ? linkedUsername : undefined} scope={signingIn ? linkedServer : undefined} live={accounts.live.sessions} />
     </Suspense>
   );
 

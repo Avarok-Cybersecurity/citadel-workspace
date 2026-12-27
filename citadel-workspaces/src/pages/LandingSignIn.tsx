@@ -7,6 +7,8 @@
  */
 import { Login } from "@/components/Login";
 import { OwnKeyFirst } from "@/components/sign-in/OwnKeyFirst";
+import { sessionIsOnServer } from "@/lib/sessions/same-server";
+import type { OrphanSessionWithWorkspace } from "@/components/useOrphanSessions";
 
 export interface LandingSignInProps {
   onSignedIn: (cid: string) => void;
@@ -18,13 +20,15 @@ export interface LandingSignInProps {
   username: string | undefined;
   /** The server that link or card named: the sign-in is scoped to it. */
   scope: string | undefined;
-  /** That account has a session again (use-leave-when-back.ts). */
-  isBack: boolean;
+  /** The sessions the agent holds now: that account's may come back while the form is open. */
+  live: readonly OrphanSessionWithWorkspace[];
   /** Asked for by a press: the first field takes the keyboard. */
   focusOnOpen: boolean;
 }
 
-export function LandingSignIn({ onSignedIn, onCancel, onLeave, username, scope, isBack, focusOnOpen }: LandingSignInProps): JSX.Element {
+export function LandingSignIn({ onSignedIn, onCancel, onLeave, username, scope, live, focusOnOpen }: LandingSignInProps): JSX.Element {
+  const isBack: boolean = username !== undefined && scope !== undefined
+    && live.some((session: OrphanSessionWithWorkspace): boolean => session.username === username && sessionIsOnServer(session, scope));
   const form = (notice: string | null): JSX.Element => (
     <Login onNext={onSignedIn} onCancel={onCancel} focusOnOpen={focusOnOpen} initialUsername={username} scope={scope} notice={notice ?? undefined} resumeRecovery isBack={isBack} />
   );

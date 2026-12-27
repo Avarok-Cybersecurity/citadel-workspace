@@ -22,7 +22,7 @@ const NO_LIVE: UseOrphanSessionsResult = {
 } as unknown as UseOrphanSessionsResult;
 
 function firstScreen(over: Partial<FirstScreenAccounts>): void {
-  const accounts: FirstScreenAccounts = { live: NO_LIVE, saved: [], personOf: (): string => '', workspaceOf: (): string | null => null, isLive: (): boolean => false, unreadable: false, count: 0, settled: true, ...over };
+  const accounts: FirstScreenAccounts = { live: NO_LIVE, saved: [], personOf: (): string => '', workspaceOf: (): string | null => null, unreadable: false, count: 0, settled: true, ...over };
   render(<MemoryRouter><ConfirmDialogProvider><TooltipProvider><FirstScreen accounts={accounts} computer={true} signIn={SIGN_IN_FORM} formOpen={false} onSignIn={vi.fn()} onSignInAs={vi.fn()} onCreateAccount={vi.fn()} /></TooltipProvider></ConfirmDialogProvider></MemoryRouter>);
 }
 

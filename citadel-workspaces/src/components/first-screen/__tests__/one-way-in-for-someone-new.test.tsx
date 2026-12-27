@@ -22,7 +22,7 @@ import type { FirstScreenAccounts } from '../use-first-screen-accounts';
 import { SIGN_IN_FORM } from './first-screen-fixture';
 
 const NO_LIVE: UseOrphanSessionsResult = { sessions: [], answered: true } as unknown as UseOrphanSessionsResult;
-const ACCOUNTS: FirstScreenAccounts = { live: NO_LIVE, saved: [], personOf: (): string => '', workspaceOf: (): string | null => null, isLive: (): boolean => false, unreadable: false, count: 0, settled: true };
+const ACCOUNTS: FirstScreenAccounts = { live: NO_LIVE, saved: [], personOf: (): string => '', workspaceOf: (): string | null => null, unreadable: false, count: 0, settled: true };
 
 beforeEach(() => {
   const meta: HTMLMetaElement = document.createElement('meta');

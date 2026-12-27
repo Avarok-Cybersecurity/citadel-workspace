@@ -45,14 +45,6 @@ describe('the first screen after the agent comes back', () => {
     expect(loadActiveSessions).toHaveBeenCalledTimes(2);
   });
 
-  it('says which account has a session, by its name and its server', () => {
-    const { result } = renderHook(() => useFirstScreenAccounts());
-    expect(result.current.isLive('mara', 'tidewater.example')).toBe(true);
-    expect(result.current.isLive('mara', 'other.example')).toBe(false);
-    expect(result.current.isLive('ned', 'tidewater.example')).toBe(false);
-    expect(result.current.isLive(undefined, undefined)).toBe(false);
-  });
-
   it('stops asking once the screen is gone', () => {
     const { unmount }: { unmount: () => void } = renderHook(() => useFirstScreenAccounts());
     unmount();

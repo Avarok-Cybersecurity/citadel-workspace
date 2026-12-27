@@ -48,8 +48,9 @@ function AfterAnUpdate() {
 }
 
 /** A long name and a long host, whose messages go out only from this browser. */
+/** @type {readonly import('@/lib/mobile-onboarding/unsent-apart').UnsentHere[]} */
 const ONLY_HERE = [{ cid: 7n, account: 'alexandria.featherstonehaugh', workspace: 'tidewater-laboratories.tenants.example.com' }];
-const unsent = createValueStore('harness-unsent', []);
+const unsent = createValueStore('harness-unsent', /** @type {typeof ONLY_HERE} */ ([]));
 
 function MessagesOnlyHere() {
   // A copy says it, once the page is up.

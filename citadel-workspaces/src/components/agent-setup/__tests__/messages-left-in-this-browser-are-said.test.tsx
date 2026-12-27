@@ -29,7 +29,7 @@ afterEach(() => { act((): void => { toast.dismiss(); vi.advanceTimersByTime(1_00
 
 describe('messages left in this browser', () => {
   it('are said once over many copies, with the account and its workspace', () => {
-    const store = mounted();
+    const store: ValueStore<readonly UnsentHere[]> = mounted();
     expect(notices()).toHaveLength(0);
     copy(store, 7n);
     copy(store, 7n);
@@ -37,7 +37,7 @@ describe('messages left in this browser', () => {
   });
 
   it('are said no more on this page once hidden, and those of another account are', () => {
-    const store = mounted();
+    const store: ValueStore<readonly UnsentHere[]> = mounted();
     copy(store, 7n);
     expect(notices()).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Hide this notice' }));
@@ -49,7 +49,7 @@ describe('messages left in this browser', () => {
   });
 
   it('go from the page once they were sent or deleted', () => {
-    const store = mounted();
+    const store: ValueStore<readonly UnsentHere[]> = mounted();
     copy(store, 7n);
     expect(notices()).toHaveLength(1);
     copy(store);
