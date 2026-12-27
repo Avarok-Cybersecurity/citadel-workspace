@@ -78,6 +78,7 @@ async fn make_way<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
 ) {
+    let _turn = this.manifest_turn.lock().await;
     let made = match this.handover_side() {
         Ok(side) => side.makes_way(cid).await,
         Err(why) => Err(why),
@@ -102,6 +103,7 @@ pub(super) async fn after<T: IOInterface + Sync, R: Ratchet>(
     }
     let taken = matches!(answer, InternalServiceResponse::AccountRecordsImported(_));
     if taken && !others.is_empty() {
+        let _turn = this.manifest_turn.lock().await;
         let stamped = match this.handover_side() {
             Ok(side) => side.stamp_anew(others).await,
             Err(why) => Err(why),
@@ -185,6 +187,7 @@ async fn removed<T: IOInterface + Sync, R: Ratchet>(
     removals.removes(note.cid, &note.public_key, now_ms).await?;
     remove(this, note.cid).await?;
     let side = this.handover_side().map_err(|(_, why)| why)?;
+    let _turn = this.manifest_turn.lock().await;
     let stamped = side.stamp_removal(note.cid).await;
     stamped.map_err(|(_, why)| why)
 }

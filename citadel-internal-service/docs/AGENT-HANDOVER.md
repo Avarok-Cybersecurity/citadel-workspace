@@ -202,6 +202,15 @@ is written again after it restarted.
 To an agent that restarted, a page gives the kept sessions alone (`only_kept_sessions`), and its
 standby compares only those with their stamps: every other record is that agent's own, on its disk.
 
+A session that is taken is stamped as the record it came in until its sign-in completes, so an agent
+that restarts again before it lent another copy takes it again, also from a page of an older version,
+which is lent none. What tells a session a restart lost from one that ended is therefore written down
+as it ends: `Disconnect` and `DisconnectOrphan` stamp it as removed before the server is told and
+before they answer (`save_sign_out`), unless the account has signed in again meanwhile. If that
+cannot be written, the session has ended all the same and the answer is a failure that says so. A
+removed or deregistered account is not here, and no session is taken for one that is not. A
+reconnect that gave up is tried at most once more after a restart, and the server judges it.
+
 **Two versions over one store.** The manifest names only the records version 0.15.39 names: that
 version refuses a manifest with any other name. File keys are only ever added, so they need no
 stamp. A held session's token hashes are in `sessions/<cid>.held`, beside a `sessions/<cid>.session`

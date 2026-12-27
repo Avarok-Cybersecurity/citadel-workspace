@@ -61,6 +61,7 @@ mod side_sessions;
 mod side_stored;
 mod side_superseded;
 mod side_take;
+mod sign_out;
 mod single_port;
 mod standby;
 mod take_rules;

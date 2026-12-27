@@ -186,8 +186,9 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
         expired.then(|| "its resume credential has expired".to_string())
     }
 
-    /// Signs the session in when it is not already; what is stored is the live session's own
-    /// record, which exists once that sign-in completes.
+    /// Signs the session in when it is not already. It is stamped as the record that was taken
+    /// until that sign-in completes: stamped as absent, it would read as signed out, and a restart
+    /// before the next copy would turn the browser's away.
     async fn write(
         &self,
         key: AccountRecordKey,
@@ -196,6 +197,7 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
         let AccountRecordKey::KeptSession { cid } = key else {
             return Err(store_error("not a kept-session record"));
         };
+        let mut taken = None;
         match bytes.map(Zeroizing::new) {
             Some(bytes) if !self.signed_in().contains(&cid) => {
                 let session = record::read(&bytes).map_err(store_error)?;
@@ -207,13 +209,14 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
                 if !is_filed_right(&session, cid, held.as_deref()) {
                     return Err(store_error("a kept session filed under another account"));
                 }
+                taken = digest(Some(&bytes));
                 restore_handed_over(&self.0, session);
             }
             Some(_signed_in) => {}
             // Removed (the account, or the other agent's removal): no restart brings it back.
             None => self.0.ended_sessions.end(cid),
         }
-        Ok(digest(self.current(cid).as_deref().map(Vec::as_slice)))
+        Ok(digest(self.current(cid).as_deref().map(Vec::as_slice)).or(taken))
     }
 
     /// Held in memory alone: one gone that did not end in this process went with a restart.

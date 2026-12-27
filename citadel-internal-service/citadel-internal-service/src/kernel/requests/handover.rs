@@ -142,8 +142,7 @@ async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
     } else {
         Err((HandoverRefusal::NotAPage, FOR_PAGES.to_string()))
     };
-    // Records that are lent (a mirror) come with a lease to renew; these are the other agent's
-    // from here on.
+    // From here on the other agent's, unlike a mirror, which comes with a lease to renew.
     let gives = matches!(
         request,
         InternalServiceRequest::ExportAccountRecords {
@@ -163,7 +162,9 @@ async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
         )),
         _ => side,
     };
+    let turn = this.manifest_turn.lock().await;
     let response = respond(side, request, crate::kernel::resume::wall_clock_ms(), reach).await;
+    drop(turn);
     // A message taken in after the records were read would be acknowledged, and be in none.
     let given = matches!(
         response,

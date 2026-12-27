@@ -18,7 +18,7 @@ use uuid::Uuid;
 /// the owning uuid is no longer in `tx_to_localhost_clients`. Read here, once,
 /// so the authorization decision and the `only_if_orphaned` check cannot drift
 /// apart into disagreeing about the same session.
-pub(super) fn owner_of<T: IOInterface, R: Ratchet>(
+pub(super) fn owner_of<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     session_cid: u64,
 ) -> Option<SessionOwner> {
@@ -226,7 +226,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
 /// The map lock is taken and released BEFORE the SDK work: `disconnect_removed`
 /// awaits, and holding a `parking_lot` write guard across an await would block
 /// every other session's handler on this one.
-async fn disconnect_orphan<T: IOInterface, R: Ratchet>(
+async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     conn_id: Uuid,
     request_id: Uuid,
@@ -302,6 +302,17 @@ async fn disconnect_orphan<T: IOInterface, R: Ratchet>(
         }
     }
 
+    let ended: Vec<u64> = removed
+        .iter()
+        .map(|disconnected| match disconnected {
+            DisconnectedConnection::C2S { cid, .. } | DisconnectedConnection::P2P { cid, .. } => {
+                *cid
+            }
+        })
+        .collect();
+    // Before the server is told, and before anything is answered (kernel/handover/sign_out.rs).
+    let saved = this.save_sign_out(&ended).await;
+
     // Now the SDK, with no lock held.
     //
     // A failure here is reported, not swallowed: the entry is already gone from
@@ -323,7 +334,17 @@ async fn disconnect_orphan<T: IOInterface, R: Ratchet>(
     let count = removed.len();
     let reported_cid = if bulk { 0 } else { session_cid.unwrap_or(0) };
 
-    let response = if failures.is_empty() {
+    let mut errors: Vec<String> = Vec::new();
+    if !failures.is_empty() {
+        errors.push(format!(
+            "Removed {count} orphan session(s), but the protocol disconnect failed for {}: {}",
+            failures.len(),
+            failures.join("; ")
+        ));
+    }
+    errors.extend(saved.err());
+
+    let response = if errors.is_empty() {
         InternalServiceResponse::ConnectionManagementSuccess(ConnectionManagementSuccess {
             cid: reported_cid,
             request_id: Some(request_id),
@@ -337,11 +358,7 @@ async fn disconnect_orphan<T: IOInterface, R: Ratchet>(
         InternalServiceResponse::ConnectionManagementFailure(ConnectionManagementFailure {
             cid: reported_cid,
             request_id: Some(request_id),
-            error: format!(
-                "Removed {count} orphan session(s), but the protocol disconnect failed for {}: {}",
-                failures.len(),
-                failures.join("; ")
-            ),
+            error: errors.join("; "),
         })
     };
 

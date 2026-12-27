@@ -28,9 +28,9 @@ use std::path::Path;
 use std::time::Duration;
 use uuid::Uuid;
 
-const DAY: Duration = Duration::from_secs(86_400);
+pub(crate) const DAY: Duration = Duration::from_secs(86_400);
 
-async fn start<const OWNER_CHECKED: bool>(
+pub(crate) async fn start<const OWNER_CHECKED: bool>(
     store: &Path,
 ) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
     let store = store.to_path_buf();
@@ -41,7 +41,7 @@ async fn start<const OWNER_CHECKED: bool>(
 }
 
 /// The browser takes copies until it has the sessions of `cids` too.
-async fn follows(page: &mut Window, browser: &Browser, cids: &BTreeSet<u64>) -> Done {
+pub(crate) async fn follows(page: &mut Window, browser: &Browser, cids: &BTreeSet<u64>) -> Done {
     let taken = async {
         loop {
             let answer = asks(page, export(Some(TTL_MS))).await?;
@@ -70,7 +70,7 @@ fn sessions_in(records: &AccountRecords) -> BTreeSet<u64> {
 }
 
 /// As the page gives them (kept-sessions-back.ts): the kept sessions and nothing else.
-async fn gives_back(page: &mut Window, browser: &Browser) -> Done {
+pub(crate) async fn gives_back(page: &mut Window, browser: &Browser) -> Done {
     let given = browser.standby.answer(export(None)).await;
     let Some(InternalServiceResponse::AccountRecordsExported(given)) = given else {
         return Err(format!("the browser gave nothing: {given:?}").into());
@@ -86,7 +86,7 @@ async fn gives_back(page: &mut Window, browser: &Browser) -> Done {
     }
 }
 
-async fn signed_in(page: &mut Window) -> Result<BTreeSet<u64>, Box<dyn Error>> {
+pub(crate) async fn signed_in(page: &mut Window) -> Result<BTreeSet<u64>, Box<dyn Error>> {
     let request_id = Uuid::new_v4();
     match asks(page, InternalServiceRequest::GetSessions { request_id }).await? {
         InternalServiceResponse::GetSessionsResponse(listed) => {
@@ -96,7 +96,7 @@ async fn signed_in(page: &mut Window) -> Result<BTreeSet<u64>, Box<dyn Error>> {
     }
 }
 
-async fn come_back(page: &mut Window, cids: &BTreeSet<u64>) -> Done {
+pub(crate) async fn come_back(page: &mut Window, cids: &BTreeSet<u64>) -> Done {
     let back = async {
         while signed_in(page).await? != *cids {
             tokio::time::sleep(Duration::from_millis(200)).await;

@@ -154,6 +154,33 @@ async fn a_mirror_from_a_restarted_agent_keeps_the_browsers_copy_and_a_sign_out_
     assert!(!held(&standby_store, BOB), "a sign-out is a removal");
 }
 
+/// The server refused what was taken, or did not answer until the agent gave up.
+#[tokio::test]
+async fn a_session_that_came_to_nothing_is_not_tried_over_and_over() {
+    let (agent, sessions, standby, _) = restarted().await;
+    assert_eq!(give_back(&standby, &agent, 60_000).await, vec![ALICE, BOB]);
+    sessions.sign_out(ALICE);
+    for now_ms in [61_000, 62_000] {
+        assert!(give_back(&standby, &agent, now_ms).await.is_empty());
+    }
+    assert!(!sessions.live.lock().contains_key(&ALICE));
+
+    let accounts = MapPort::default();
+    super::tests::put(
+        &accounts,
+        AccountRecordKey::Account { cid: 7 },
+        b"the account",
+    );
+    let sessions = Arc::new(LiveSessions::default());
+    let next = HandoverSide {
+        me: InstalledAgent,
+        ports: vec![sessions.clone(), Arc::new(accounts)],
+        manifest: agent.manifest.clone(),
+    };
+    assert!(give_back(&standby, &next, 63_000).await.is_empty());
+    assert!(sessions.live.lock().is_empty());
+}
+
 /// The same, given to an agent whose accounts did not come back with it.
 #[tokio::test]
 async fn an_agent_without_the_accounts_takes_no_session_of_them_and_the_browser_keeps_both() {
