@@ -15,6 +15,7 @@ set -uo pipefail
 AGENT="$1"; export RELEASED_PAGE="$2"; OUT="$3"; HERE="$(cd "$(dirname "$0")" && pwd)"; mkdir -p "$OUT"
 SECOND=citadel-second
 MAC=false; [ "$(uname)" = Darwin ] && MAC=true
+$MAC && SECOND_HOME="/Users/$SECOND" || SECOND_HOME="/home/$SECOND"
 failed=0; checked=0; started=()
 say() { echo "$*" | tee -a "$OUT/summary.txt"; }
 want() { # want <what> <the answer's beginning, as a pattern> <actual>
@@ -42,11 +43,18 @@ no_common_kx() { grep -aq NoKxGroupsInCommon "$OUT/agent-$1.log" && echo seen ||
 NOT_THEIRS="Local * connection REFUSED: it "; PAGE_TOLD="refused in * ms: close 4410"
 # shellcheck source=scripts/lib/pq-handshake.sh
 . "$HERE/../lib/pq-handshake.sh"
-as_second() { (cd / && sudo -n -u "$SECOND" -H "$@"); }
+# With an environment of their own: a CI image's names the first user's folders (XDG_CONFIG_HOME, in
+# /etc/environment), where Firefox finds no profile it may use. On macOS in their own launchd domain
+# too, without which macOS 15's Firefox ends as it starts.
+as_second() {
+  local as=(sudo -n -u "$SECOND" env -i HOME="$SECOND_HOME" USER="$SECOND" PATH="$PATH")
+  $MAC && as=(sudo -n launchctl asuser "$(id -u "$SECOND")" "${as[@]}")
+  (cd / && "${as[@]}" "$@")
+}
 ways_as_second() { as_second "$WAYS_PY" "$SHARED/ways.py" "$PORT" "$1" "$SHARED/pq-handshake"; }
 make_second() {
-  if $MAC; then sudo sysadminctl -addUser "$SECOND" -password "$(uuidgen)" -home "/Users/$SECOND" && sudo createhomedir -c -u "$SECOND" >/dev/null
-  else sudo useradd --create-home "$SECOND"; fi
+  if $MAC; then sudo sysadminctl -addUser "$SECOND" -password "$(uuidgen)" -home "$SECOND_HOME" && sudo createhomedir -c -u "$SECOND" >/dev/null
+  else sudo useradd --create-home --home-dir "$SECOND_HOME" "$SECOND"; fi
 }
 # shellcheck disable=SC2329 # run by the trap below
 clean_up() {
