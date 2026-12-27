@@ -20,7 +20,6 @@ case "$MODE" in split | full) ;; *) echo "split or full, not '$MODE'" >&2; exit 
 . "$(dirname "$0")/lab.sh"
 through_tunnel() { local dev; dev="$(tunnel_dev)"; [ -n "$dev" ] && grep -q " dev $dev " <<<"$(ip -n "$(ns A)" route get "$(v4 T)")"; }
 LOOKED_UP="a-person-looks-this-up.citadel.test"
-exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
 
 say "$MODE: the network, the server and the exit"
 put_up

@@ -105,10 +105,11 @@ exit_goes_under() {
   stop agent-X
   blocked_state "$2" 45 has_its_server
 }
-# The administrator's word ends the block the last case left.
+# The administrator's word ends the block the last case left, and holds until the VPN is allowed on again.
 tunnel_of_a_new_account() {
   stop agent-A
   on A "$WORK/bin/helper" stop --journal-dir "$WORK/helper-A/journal"
+  command_line A --turn-vpn-on
   mv "$OUT/agent-A.log" "$OUT/agent-A.before-$1.log"
   mv "$WORK/agent-A" "$WORK/agent-A.before-$1"
   start_client A '["all"]' vpn-e2e-exit "$1"

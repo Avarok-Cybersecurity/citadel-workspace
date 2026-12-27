@@ -46,6 +46,15 @@ test("the script reports exactly the cases verdict.mjs names", () => {
   assert.deepEqual([...new Set(reported)].sort(), [...CASES.restarts].sort());
 });
 
+test("the restarted agent's scripts use no function that only full-tunnel.sh defines", () => {
+  const defined = (...names) => names.flatMap((name) => [...read(name).matchAll(/^([a-z_]+)\(\)/gm)].map((m) => m[1]));
+  const reached = defined("lab.sh", "hosts.sh", "nodes.sh", "blocked-cases.sh", "restarted-agent.sh", "restarted-cases.sh");
+  const elsewhere = defined("full-tunnel.sh", "relay-case.sh").filter((name) => !reached.includes(name));
+  assert.ok(elsewhere.includes("through_tunnel"));
+  const code = ["restarted-agent.sh", "restarted-cases.sh"].map(read).join("").replace(/^\s*#.*$/gm, "");
+  assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
 test("a block's time is right only at the limit, with nothing left while it was there", () => {
   const judge = /^judge_limit\(\).*$/m.exec(read("restarted-cases.sh"))[0];
   const [limits] = /^LIMIT=.*$/m.exec(read("restarted-cases.sh"));

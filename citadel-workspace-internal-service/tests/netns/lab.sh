@@ -28,3 +28,6 @@ person_on() { local host="$1"; shift; on "$host" setpriv --reuid "$PERSON_UID" -
 person() { person_on A "$@"; }
 # `tunnel_dev [host]`
 tunnel_dev() { ip -n "$(ns "${1:-A}")" -o link show type tun | sed -n 's/^[0-9]*: \([^:@]*\).*/\1/p' | sed -n 1p; }
+exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
+# `command_line <host> <flag>`: the installed agent, run by hand as its own user; the last line it prints.
+command_line() { on "$1" setpriv --reuid "$AGENT_UID" --regid "$AGENT_UID" --clear-groups env "HOME=$WORK/agent-$1" "$WORK/bin/agent" "$2" 2>&1 | tail -n 1; }

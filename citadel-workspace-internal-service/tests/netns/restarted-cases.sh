@@ -34,7 +34,6 @@ start_it() {
 page() { SERVER="wss://$SERVER_NAME/" WORK="$WORK" NOTICE_TOKEN="$NOTICE_TOKEN" python3 "$WORK/bin/page_member.py" "$@" 2>> "$OUT/page.log"; }
 # `kills <host>`: as a crash or a power cut ends it. A stopped agent dies of it too.
 kills() { kill -KILL "$(running "agent-$1")" 2>/dev/null || true; }
-command_line() { on "$1" setpriv --reuid "$AGENT_UID" --regid "$AGENT_UID" --clear-groups env "HOME=$WORK/agent-$1" "$WORK/bin/agent" "$2" 2>&1 | tail -n 1; }
 
 # `said <host> <text>`: how often its agent logged it since it was last started.
 said() { tail -n "+$((FROM[$1] + 1))" "$OUT/agent-$1.log" | grep -cF -- "$2" || true; }
