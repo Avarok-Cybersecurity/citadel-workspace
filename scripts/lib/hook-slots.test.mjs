@@ -51,15 +51,17 @@ function hook(base, name, check) {
     import { appendFileSync, existsSync } from 'node:fs';
     import { runInTurns } from ${JSON.stringify(TURNS)};
     const log = (line) => appendFileSync(${JSON.stringify(join(base, 'log'))}, line + '\\n');
+    const say = (line) => appendFileSync(${JSON.stringify(join(base, `said-${name}`))}, line + '\\n');
     await runInTurns({ lock: ${JSON.stringify(join(base, 'hook.lock'))}, what: 'x', tier: 't', root: '/', honour: null, checks: [${JSON.stringify(check)}],
-      machine: ${JSON.stringify(TWO_SLOTS)}, say: () => {}, run: async () => {
+      machine: ${JSON.stringify(TWO_SLOTS)}, say, run: async () => {
         log('start ${name}');
         while (!existsSync(${JSON.stringify(join(base, `stop-${name}`))})) await new Promise((r) => setTimeout(r, 20));
         log('end ${name}');
         return [];
       } });`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'ignore', 'inherit'] });
-  return { exited: new Promise((r) => child.on('exit', r)), kill: () => child.kill(), stop: () => appendFileSync(join(base, `stop-${name}`), '') };
+  const said = join(base, `said-${name}`);
+  return { waits: () => existsSync(said) && readFileSync(said, 'utf8').includes('hook lock: waiting'), exited: new Promise((r) => child.on('exit', r)), kill: () => child.kill(), stop: () => appendFileSync(join(base, `stop-${name}`), '') };
 }
 const log = (base) => (existsSync(join(base, 'log')) ? readFileSync(join(base, 'log'), 'utf8').trim().split('\n') : []);
 
@@ -70,8 +72,7 @@ test('as many hooks as slots run at once, and the next waits for one to end', as
     for (const name of ['one', 'two']) hooks.push(hook(base, name, light));
     await until(() => log(base).length === 2, 'both run at once');
     hooks.push(hook(base, 'three', light));
-    await until(() => existsSync(join(base, 'hook.slots.queue')) && log(base).length === 2, 'the third is in line');
-    await new Promise((r) => setTimeout(r, 1500)); // more than one poll
+    await until(() => hooks[2].waits(), 'the third is in line');
     assert.equal(log(base).includes('start three'), false);
     hooks[0].stop();
     await until(() => log(base).includes('start three'), 'the third takes the freed slot');
@@ -91,11 +92,12 @@ test('while an older hook holds the lock, ordinary checks run and a build waits'
   try {
     hooks.push(hook(base, 'build', build), hook(base, 'page', light));
     await until(() => log(base).includes('start page'), 'the page hook runs beside it');
-    await until(() => existsSync(`${lock}.queue`), 'the build is in the old line');
-    await new Promise((r) => setTimeout(r, 1500));
+    await until(() => hooks[0].waits(), 'the build is in the old line');
     assert.equal(log(base).includes('start build'), false);
+    appendFileSync(join(base, 'log'), 'the older hook ends\n');
     old();
     await until(() => log(base).includes('start build'), 'the build has its turn');
+    assert.ok(log(base).indexOf('the older hook ends') < log(base).indexOf('start build'));
     // And the other way round: an older hook waits for the build.
     assert.equal(await acquire({ lock, what: 'an older hook', say: quiet, waitMs: 20, deadline: Date.now() + 300, honour: null }), null);
     hooks.forEach((h) => h.stop());
