@@ -2,6 +2,7 @@
 name = "citadel-app-data"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 publish = false
 description = "Files and databases for Citadel apps: std::fs-like functions over a private folder, a synced shared folder or the real disk, and LatticeDB over any of them. Pure over a key-value port; the guest SDK binds it to the host (feature `fs`, `lattice`)."
 
