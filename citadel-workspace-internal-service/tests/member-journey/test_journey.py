@@ -8,6 +8,7 @@ os.environ.setdefault("COMPUTER", "none")
 from built_by import fetch_commit, run_id, why_not  # noqa: E402
 from computer import differences  # noqa: E402
 from report import STEPS, Report  # noqa: E402
+from servers import KINDS, main as servers  # noqa: E402
 from window import Failed  # noqa: E402
 
 
@@ -73,13 +74,33 @@ class Verdict(unittest.TestCase):
                          ["routes: gone: default via a", "firewall: left: table inet x {"])
 
 
+class Servers(unittest.TestCase):
+    def may_run(self, kind):
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            return servers("may-run", kind), said.getvalue()
+
+    def test_only_a_kind_that_is_built_may_run_and_the_others_say_what_they_wait_for(self):
+        self.assertEqual(self.may_run("advertised"), (0, ""))
+        for kind, waits_for in (("member", "J11"), ("workspace", "J19"), ("both", "J11")):
+            status, said = self.may_run(kind)
+            self.assertEqual((status, waits_for in said), (1, True))
+            self.assertRaises(Failed, KINDS[kind].offer, None)
+        self.assertEqual(self.may_run("someone")[0], 2)
+
+    def test_each_kind_asks_for_its_own_agreement(self):
+        view = {"workspace_agreed": True, "offered": [{"cid": 7, "agreed": False}, {"cid": 8, "agreed": True}]}
+        self.assertEqual([KINDS["advertised"].agreed(view, 7), KINDS["member"].agreed(view, 7), KINDS["member"].agreed(view, 8)], [True, False, True])
+        self.assertEqual((KINDS["workspace"].choice(7), KINDS["both"].choice(7)), ({"WorkspaceServer": {"cid": 7}}, {"Person": {"cid": 7}}))
+
+
 class BuiltBy(unittest.TestCase):
     RUN = {"id": 7, "path": ".github/workflows/vpn-linux.yml", "head_sha": "abc", "head_repository": {"full_name": "o/r"}}
 
     def test_tests_and_workflows_may_differ(self):
         self.assertIsNone(why_not(self.RUN, "o/r", []))
         self.assertIsNone(why_not(self.RUN, "o/r", ["citadel-workspace-internal-service/tests/netns/nodes.sh",
-                                                    "citadel-workspace-internal-service/tests/member-journey/journey.py", ".github/workflows/vpn-journey.yml"]))
+                                                    "citadel-workspace-internal-service/tests/member-journey/journey.py", ".github/workflows/vpn-journey.yml",
+                                                    "citadel-workspaces/integration-tests/src/lib/account.ts"]))
 
     def test_any_other_file_refuses_the_programs(self):
         for path in ("citadel-workspace-internal-service/src/main.rs", "citadel-internal-service/citadel-vpn-helper/src/main.rs",

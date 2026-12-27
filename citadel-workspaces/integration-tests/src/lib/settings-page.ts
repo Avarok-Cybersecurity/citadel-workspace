@@ -15,7 +15,7 @@ import { pressAccountMenuItem } from './account-menu.js';
  * `appearance`, Notify is `notifications`, Perms is the lower half of `profile`.
  */
 export type SettingsSectionId =
-  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'security' | 'advanced'
+  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'vpn' | 'security' | 'advanced'
   | 'general' | 'members' | 'apps' | 'billing';
 
 /** The workspace's own sections, each with the row of the workspace menu that leads to it. */

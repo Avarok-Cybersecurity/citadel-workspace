@@ -37,21 +37,27 @@ start_server() {
   start server S env "HOME=$dir" RUST_LOG=citadel=info WORKSPACE_BACKEND=filesystem "WORKSPACE_DATA_DIR=$dir/data/accounts" \
     "WORKSPACE_MASTER_PASSWORD=$(openssl rand -hex 16)" WORKSPACE_ALLOW_FIRST_CONNECT_ADMIN=1 \
     "WORKSPACE_WEB_BIND=127.0.0.1:$WEB_PORT" "WORKSPACE_WEB_ENDPOINT=wss://$SERVER_NAME/" "$WORK/bin/server" --config "$dir/kernel.toml"
+  start_front front S server "$WEB_PORT"
+}
+# `start_front <program's name> <host> <certificate's file> <port>`: TLS on 443 before a port of the
+# host's own.
+start_front() {
+  local dir="$WORK/$1"
   # The operator's TLS. The agent offers post-quantum key exchange alone, which this Ubuntu's own
   # OpenSSL (and so nginx and Python) has none of; Caddy has it built in.
-  mkdir -p "$WORK/front"
-  cat > "$WORK/front/Caddyfile" <<EOF
+  mkdir -p "$dir"
+  cat > "$dir/Caddyfile" <<EOF
 {
 	admin off
 	auto_https off
 	persist_config off
 }
 :$SERVER_PORT {
-	tls $WORK/server.crt $WORK/server.key
-	reverse_proxy 127.0.0.1:$WEB_PORT
+	tls $WORK/$3.crt $WORK/$3.key
+	reverse_proxy 127.0.0.1:$4
 }
 EOF
-  start front S env "HOME=$WORK/front" "$WORK/bin/caddy" run --adapter caddyfile --config "$WORK/front/Caddyfile"
+  start "$1" "$2" env "HOME=$dir" "$WORK/bin/caddy" run --adapter caddyfile --config "$dir/Caddyfile"
 }
 # coturn, given to the workspace the way a self-hosting admin gives it: Workspace settings, Network,
 # by the first account to connect, the exit's here. Prints why when the workspace did not take it.

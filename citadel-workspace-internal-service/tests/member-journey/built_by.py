@@ -12,7 +12,7 @@ import json, os, re, subprocess, sys
 BUILDER = ".github/workflows/vpn-linux.yml"
 # What decides nothing about the programs. docs/GATES.md is the generated list of checks.
 NOT_BUILT = ("citadel-workspace-internal-service/tests/member-journey/", "citadel-workspace-internal-service/tests/netns/",
-             ".github/workflows/")
+             ".github/workflows/", "citadel-workspaces/integration-tests/")
 NOT_BUILT_FILES = ("docs/GATES.md",)
 
 

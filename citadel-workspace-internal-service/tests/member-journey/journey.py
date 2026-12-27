@@ -6,10 +6,11 @@ from pathlib import Path
 from computer import Administrator, asked_of_the_old_resolver, differences, let_the_person_in_by_hand, on_computer, on_wire, run, settings, visit
 from people import ADMIN, EXIT as EXIT_NODE, WORK, Person
 from report import Report
+from servers import KINDS
 from window import Failed
 
 ENV = os.environ
-SITE, CANARY = ENV["SITE"], ENV["CANARY_PORT"]
+SITE, CANARY, SERVER = ENV["SITE"], ENV["CANARY_PORT"], KINDS[ENV["KIND"]]
 MEMBER, EXIT, OUTSIDE = (ENV[k].split() for k in ("MEMBER_ADDRESSES", "EXIT_ADDRESSES", "OUTSIDE_ADDRESSES"))
 admin, member = Person(**ADMIN), Person("mia", 12345, None, "cvft-A")
 
@@ -87,25 +88,10 @@ def allow_by_hand():
     member.vpn_until("ready", lambda v: v["support"] == "Ready", 30)
 
 
-def admin_offers():
+def is_offered():
     global exit_cid
-    admin.open(30)
-    admin.attach()
-    until, found = time.monotonic() + 90, None
-    while found is None:
-        said = admin.window.workspace(admin.cid, {"WorkspaceVpn": "GetPolicy"}, "WorkspaceVpn")
-        if "Refused" in said:
-            raise Failed(f"the workspace refused its admin: {said['Refused']}")
-        found = next((c["cid"] for c in said["Policy"]["candidates"] if c["label"] == ENV["EXIT_LABEL"] and c["online"]), None)
-        if found is None and time.monotonic() > until:
-            raise Failed(f"the VPN server is not on the admin's card after 90 s: {said['Policy']['candidates']}")
-        time.sleep(1)
-    exit_cid = found
-    policy = {"advertised": [exit_cid], "allow_citadel_relays": False}
-    said = admin.window.workspace(admin.cid, {"WorkspaceVpn": {"SetPolicy": {"policy": policy}}}, "WorkspaceVpn")
-    if said.get("Policy", {}).get("policy") != policy:
-        raise Failed(f"the workspace did not take the list: {said}")
-    return "the admin's card shows it online, and it is advertised"
+    exit_cid = SERVER.offer(admin)
+    return f"offered: {SERVER.what}"
 
 
 def ask_the_server_who_it_is():
@@ -132,9 +118,9 @@ def turn_on(server):
 def turns_on():
     global untouched
     untouched = settings()
-    if not member.vpn("VpnAct", action="AgreeWorkspace")["workspace_agreed"]:
+    if not SERVER.agreed(member.vpn("VpnAct", action=SERVER.consent(exit_cid)), exit_cid):
         raise Failed("the member's agreement was not kept")
-    turn_on({"WorkspaceServer": {"cid": exit_cid}})
+    turn_on(SERVER.choice(exit_cid))
     return "the page says Connected"
 
 
@@ -219,12 +205,12 @@ def keep_the_computer(step):
 
 exit_cid = chosen = up = mark = untouched = None
 report = Report(ENV["OUT"], ENV["KIND"], keep_the_computer)
-CAN_TURN_ON = ("signs-up", "may-use-the-helper", "the-admin-offers-the-server")
+CAN_TURN_ON = ("signs-up", "may-use-the-helper", "the-server-is-offered")
 report.step("starts-with-the-vpn-in-it", starts, by_hand=the_page_is_open)
 report.step("signs-up", signs_up, needs=["starts-with-the-vpn-in-it"], by_hand=lambda: member.workspace_answers())
 report.step("may-use-the-helper", may_use_the_helper, needs=["signs-up"], by_hand=allow_by_hand)
-report.step("the-admin-offers-the-server", admin_offers, by_hand=ask_the_server_who_it_is)
-report.step("the-server-is-listed-to-the-member", listed_to_the_member, needs=["signs-up", "the-admin-offers-the-server"])
+report.step("the-server-is-offered", is_offered, by_hand=ask_the_server_who_it_is)
+report.step("the-server-is-listed-to-the-member", listed_to_the_member, needs=["signs-up", "the-server-is-offered"])
 report.step("turns-on", turns_on, needs=CAN_TURN_ON, by_hand=turn_on_by_hand)
 report.step("all-traffic-leaves-from-the-server", all_traffic, needs=["turns-on"])
 report.step("citadel-works-after-a-minute", after_a_minute, needs=["turns-on"])

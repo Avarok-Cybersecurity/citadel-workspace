@@ -26,6 +26,7 @@ import { createAccount } from '../lib/account.js';
 import { chromiumLaunchEnv } from '../lib/chromium-env.js';
 import { config, isCI, isHeaded } from '../lib/config.js';
 import { forwardConsole } from '../lib/forward-console.js';
+import { allowLoopback } from '../lib/loopback-permission.js';
 import { signedInAs } from '../lib/signed-in-as.js';
 import { waitForWorkspaceLoaded } from '../lib/modals.js';
 import { SIGN_IN_FORM } from '../lib/sign-in-form.js';
@@ -90,19 +91,6 @@ async function shoot(page: Page, engine: string, name: string): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
-/**
- * Chromium's loopback permission, granted as by someone who uses the desktop agent: while it is
- * `prompt` the page's watch for the agent never dials. Playwright's grantPermissions has no name for it.
- */
-async function allowLoopback(browser: Browser): Promise<void> {
-  const cdp = await browser.newBrowserCDPSession();
-  // Without a context id the grant lands in Chromium's default context, which no Playwright page is in.
-  const { browserContextIds } = await cdp.send('Target.getBrowserContexts');
-  for (const browserContextId of browserContextIds) {
-    await cdp.send('Browser.setPermission', { permission: { name: 'loopback-network' }, setting: 'granted', origin: new URL(config.BASE_URL).origin, browserContextId });
-  }
-}
-
 async function launch(engine: 'chromium' | 'webkit', edge: TlsEdge): Promise<Browser> {
   const type: BrowserType = engine === 'chromium' ? chromium : webkit;
   const args: string[] = engine === 'chromium'
@@ -129,7 +117,7 @@ for (const engine of ['chromium', 'webkit'] as const) {
       const context: BrowserContext = await openContext(browser, { viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true });
       await blockThePersonsAgent(context);
       await context.addInitScript(recordDesktopSockets);
-      if (engine === 'chromium') await allowLoopback(browser);
+      if (engine === 'chromium') await allowLoopback(browser, new URL(config.BASE_URL).origin);
       const page: Page = await context.newPage();
       forwardConsole(page, engine);
       if (engine === 'chromium') {

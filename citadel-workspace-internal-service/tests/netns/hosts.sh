@@ -69,11 +69,16 @@ take_down() {
 make_certificate() {
   (umask 077
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=full-tunnel test root" -addext basicConstraints=critical,CA:TRUE \
-      -keyout "$WORK/ca.key" -out "$WORK/ca.crt"
-    openssl req -newkey rsa:2048 -nodes -subj "/CN=$SERVER_NAME" -keyout "$WORK/server.key" -out "$WORK/server.csr"
-    printf 'subjectAltName=DNS:%s\nbasicConstraints=CA:FALSE\n' "$SERVER_NAME" > "$WORK/server.ext"
-    openssl x509 -req -in "$WORK/server.csr" -CA "$WORK/ca.crt" -CAkey "$WORK/ca.key" -CAcreateserial -days 2 \
-      -extfile "$WORK/server.ext" -out "$WORK/server.crt") 2>/dev/null
+      -keyout "$WORK/ca.key" -out "$WORK/ca.crt") 2>/dev/null
+  certificate_for "$SERVER_NAME" server
+}
+# `certificate_for <name> <file>`: signed by this run's root, at $WORK/<file>.crt and .key.
+certificate_for() {
+  (umask 077
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=$1" -keyout "$WORK/$2.key" -out "$WORK/$2.csr"
+    printf 'subjectAltName=DNS:%s\nbasicConstraints=CA:FALSE\n' "$1" > "$WORK/$2.ext"
+    openssl x509 -req -in "$WORK/$2.csr" -CA "$WORK/ca.crt" -CAkey "$WORK/ca.key" -CAcreateserial -days 2 \
+      -extfile "$WORK/$2.ext" -out "$WORK/$2.crt") 2>/dev/null
 }
 
 put_up() {

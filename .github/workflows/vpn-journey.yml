@@ -27,9 +27,17 @@ permissions:
 
 jobs:
   journey:
-    name: A member turns the VPN on
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: A member turns the VPN on
+            by: requests
+          - name: A person turns it on in the page
+            by: page
     env:
       JOURNEY: citadel-workspace-internal-service/tests/member-journey
       SERVER_KIND: ${{ inputs.server || 'advertised' }}
@@ -57,6 +65,39 @@ jobs:
           path: dl
           run-id: ${{ steps.programs.outputs.run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: ${{ matrix.by == 'page' }}
+        with:
+          name: citadel-page-vpn-preview
+          path: page
+          run-id: ${{ steps.programs.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        if: ${{ matrix.by == 'page' }}
+        with:
+          node-version: 20
+          cache: npm
+      - name: The test in the page
+        if: ${{ matrix.by == 'page' }}
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsc --noEmit -p "$JOURNEY/tsconfig.json"
+      - name: Its browser
+        if: ${{ matrix.by == 'page' }}
+        timeout-minutes: 15
+        uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: citadel-workspaces
+          browsers: chromium
+      - name: What serves the page
+        if: ${{ matrix.by == 'page' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nginx gettext-base
+          printf 'BY_PAGE=--page %s %s\n' "$PWD/page" "$(command -v node)" >> "$GITHUB_ENV"
       - name: Fetch the pinned Caddy
         uses: ./.github/actions/pinned-caddy
       - name: What the journey runs on
@@ -70,7 +111,8 @@ jobs:
       - name: Every program takes its settings
         timeout-minutes: 5
         run: |
-          sudo "$JOURNEY/journey.sh" --set-up "$SERVER_KIND" dl/citadel-agent-vpn-preview.deb \
+          # shellcheck disable=SC2086 # three words or none
+          sudo "$JOURNEY/journey.sh" ${BY_PAGE:-} --set-up "$SERVER_KIND" dl/citadel-agent-vpn-preview.deb \
             dl/citadel-workspace-server-kernel "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/computer" "$RUNNER_TEMP/person-password" "$RUNNER_TEMP/set-up"
       - name: The member's computer
         run: |
@@ -80,13 +122,14 @@ jobs:
         timeout-minutes: 40
         run: |
           set -euo pipefail
-          sudo --preserve-env=GITHUB_STEP_SUMMARY "$JOURNEY/journey.sh" "$SERVER_KIND" dl/citadel-agent-vpn-preview.deb \
+          # shellcheck disable=SC2086 # three words or none
+          sudo --preserve-env=GITHUB_STEP_SUMMARY "$JOURNEY/journey.sh" ${BY_PAGE:-} "$SERVER_KIND" dl/citadel-agent-vpn-preview.deb \
             dl/citadel-workspace-server-kernel "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/computer" "$RUNNER_TEMP/person-password" "$RUNNER_TEMP/journey"
       # Addresses of the namespaces and accounts of this run only.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: vpn-member-journey-${{ inputs.server || 'advertised' }}
+          name: vpn-member-journey-${{ matrix.by }}-${{ inputs.server || 'advertised' }}
           path: |
             ${{ runner.temp }}/set-up
             ${{ runner.temp }}/journey
