@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "work.synchronized.app",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "sdk": {
     "abi": "citadel-app-abi-1",
     "min": "0.1.0",
@@ -85,8 +85,8 @@
     }
   },
   "artifact": {
-    "sha256": "81f922bd5a8f9982f6d71ed2812b9b92acc62dbf6edf9e7b70b65c80d40abd24",
-    "bytes": 880400,
+    "sha256": "4f027e6c68f47851c912e1cca03402f9c43dab6c47429ac4d27da5bccbf6c48c",
+    "bytes": 883764,
     "locations": [
       {
         "kind": "https",

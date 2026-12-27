@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
-import { settled } from './checks-controls.mjs';
+import { inItsTypeface, settled } from './checks-controls.mjs';
 import { tabKey } from './checks-home.mjs';
 
 /**
@@ -25,6 +25,7 @@ async function open(page, url, scenario, testId, waitUntil = 'load') {
   await page.goto(url(scenario), { waitUntil });
   const dialog = page.getByTestId(testId);
   await dialog.waitFor({ state: 'visible' });
+  if (waitUntil !== 'load') await inItsTypeface(page);
   await settled(page);
   return dialog;
 }
