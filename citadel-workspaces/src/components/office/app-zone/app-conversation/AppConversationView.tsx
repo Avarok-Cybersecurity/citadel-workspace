@@ -46,12 +46,13 @@ export function AppConversationView({ view, shown, store, width, appName }: AppC
       {beside && <div className="w-[240px] shrink-0 overflow-y-auto border-r border-border p-[8px]">{filter}</div>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Always mounted, so a notice that arrives is read out. */}
-        <p role="status" className="shrink-0 border-b border-border bg-surface px-[16px] py-[8px] text-sm text-foreground empty:hidden" data-testid="app-conversation-notice">{view.notice !== null && saidLine(view.notice)}</p>
+        <p role="status" className="shrink-0 border-b border-border bg-surface px-[16px] py-[8px] text-sm leading-[20px] text-foreground empty:hidden" data-testid="app-conversation-notice">{view.notice !== null && saidLine(view.notice)}</p>
         {beside || view.asides.length === 0 ? talk : (
           <Tabs defaultValue="conversation" className="flex min-h-0 flex-1 flex-col">
+            {/* Lines of whole pixels: what is above the notes must not put their words between two. */}
             <TabsList className="h-auto w-full shrink-0 justify-start gap-[4px] rounded-none border-b border-border bg-transparent px-[8px] py-[4px]">
-              <TabsTrigger value="conversation" className="min-h-[44px]">Conversation</TabsTrigger>
-              <TabsTrigger value="lists" className="min-h-[44px] min-w-0"><span className="truncate">{lists}</span></TabsTrigger>
+              <TabsTrigger value="conversation" className="min-h-[44px] leading-[20px]">Conversation</TabsTrigger>
+              <TabsTrigger value="lists" className="min-h-[44px] min-w-0 leading-[20px]"><span className="truncate">{lists}</span></TabsTrigger>
             </TabsList>
             {/* Kept while the other is shown: the place in the notes, and what is half written, stay. */}
             <TabsContent value="conversation" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">{talk}</TabsContent>

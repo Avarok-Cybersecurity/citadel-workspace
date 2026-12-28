@@ -39,13 +39,35 @@ const PAIRS = [
   { what: 'Send', chat: (p) => p.locator('[data-testid="chat-send"]'), app: (p) => p.locator('[data-testid="chat-send"]') },
 ];
 
+/**
+ * Low enough that both lists scroll, as a conversation of any length does. A list that scrolls is a
+ * layer of its own, and where the browser smooths text in colour (Linux) it does not in such a layer:
+ * one list that scrolls beside one that does not would compare two smoothings of the same text.
+ */
+const LOW = 480;
+
+/** Whether the list that holds `locator` scrolls. */
+const scrolls = (locator) => locator.evaluate((el) => {
+  for (let at = el.parentElement; at !== null; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at.scrollHeight > at.clientHeight;
+  return false;
+});
+
 export async function isTheChats(page, open, label, check) {
+  const whole = page.viewportSize();
+  await page.setViewportSize({ width: whole.width, height: LOW });
+  await comparedLow(page, open, label, check);
+  await page.setViewportSize(whole);
+}
+
+async function comparedLow(page, open, label, check) {
   await open('as=chat');
   const chat = [];
+  const chatScrolls = await scrolls(PAIRS[0].chat(page));
   for (const pair of PAIRS) chat.push(await picture(pair.chat(page)));
   const chatBox = await page.locator('[data-composer-frame]').boundingBox();
   const chatInset = chatBox.y - (await page.locator('[data-composer]').boundingBox()).y;
   await open('state=talk');
+  check(chatScrolls && await scrolls(PAIRS[0].app(page)), `${label}: the chat's list and the app's both scroll, so their text is drawn alike`);
   for (const [i, pair] of PAIRS.entries()) {
     const app = await picture(pair.app(page));
     const off = await pixelsApart(page, chat[i].png, app.png);

@@ -1,6 +1,6 @@
 /**
  * A conversation an app shows (`ui.conversation`), as the page draws it, in a real browser at
- * 1440, 768 and 390 px, light and dark (lib/app-conversation-harness: the shipped component and
+ * 1440, 768 (touch and mouse) and 390 px, light and dark (lib/app-conversation-harness: the shipped component and
  * store, a scripted app):
  *
  *  1. nothing runs past the edge or over something else, and axe finds nothing serious;
@@ -26,6 +26,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'app-conver
 const VIEWPORTS = [
   { name: '1440', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, hasTouch: false },
   { name: '768', viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true },
+  // A mouse: rows as low as their words, where a line's odd height would put the notes between pixels.
+  { name: '768 mouse', viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: false },
   { name: '390', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
 ];
 const STATES = ['talk', 'read', 'empty', 'offline', 'hostile', 'signin', 'code', 'signedout'];

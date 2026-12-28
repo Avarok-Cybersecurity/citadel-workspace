@@ -20,7 +20,7 @@ interface PartyFilterProps {
 }
 
 const FOCUS: string = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const ENTRY: string = `flex min-h-[44px] min-w-0 flex-col items-start justify-center rounded-md px-[10px] py-[6px] text-left text-sm hover:bg-foreground/10 ${FOCUS}`;
+const ENTRY: string = `flex min-h-[44px] min-w-0 flex-col items-start justify-center rounded-md px-[10px] py-[6px] text-left text-sm leading-[20px] hover:bg-foreground/10 ${FOCUS}`;
 
 /** Everything `PartyWords` shows, as one name for a control. */
 function partyLabel({ name, state, lines }: ConversationParty): string {
