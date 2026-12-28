@@ -4,11 +4,12 @@
 
 mod agent;
 
+use crate::agent_process::AgentProcess;
 use crate::reconnect::Proxy;
-use crate::support::{expect, open, register, username, Stream};
+use crate::support::{expect, open, register, sign_in_after_restart, temp_store, username, Stream};
 use crate::{common, supervised};
 pub use agent::Heals;
-use agent::{agent, links};
+use agent::{agent, agent_process, links};
 use citadel_internal_service_connector::connector::WrappedSink;
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
@@ -17,6 +18,7 @@ use citadel_sdk::prelude::*;
 use futures::StreamExt;
 use std::error::Error;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -25,6 +27,9 @@ pub type Window = (WrappedSink<TcpIOInterface>, Stream);
 
 /// How long the server keeps a lost session before it tells its peers.
 pub const SERVER_KEEPS: Duration = Duration::from_secs(2);
+
+/// How long `a`'s agent keeps a link of a session it lost.
+const A_HOLDS: Duration = Duration::from_secs(120);
 
 /// Which resumes of a parked link the server routes.
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +42,9 @@ pub enum Routes {
 
 pub struct Pair {
     pub proxy: Proxy,
+    agent_a: Option<AgentProcess>,
+    store_a: PathBuf,
+    name_a: String,
     pub server: SocketAddr,
     pub a: Window,
     pub b: Window,
@@ -65,10 +73,12 @@ pub async fn pair(
     });
     drop(tokio::spawn(server));
     let proxy = Proxy::start(server_addr).await?;
-    let mut a = open(agent(Duration::from_secs(120), a_heals).await?).await?;
-    let mut b = open(agent(b_holds, Heals::AsShipped).await?).await?;
-    let name_b = username();
-    let cid_a = register(&mut a.0, &mut a.1, &proxy.addr.to_string(), &username()).await??;
+    let store_a = temp_store();
+    let (agent_a, process_a) = agent_process(store_a.clone(), A_HOLDS, a_heals).await?;
+    let (agent_b, _node) = agent(temp_store(), b_holds, Heals::AsShipped).await?;
+    let (mut a, mut b) = (open(agent_a).await?, open(agent_b).await?);
+    let (name_a, name_b) = (username(), username());
+    let cid_a = register(&mut a.0, &mut a.1, &proxy.addr.to_string(), &name_a).await??;
     let cid_b = register(&mut b.0, &mut b.1, &server_addr.to_string(), &name_b).await??;
     supervised::peer_register(&mut a, cid_a, &mut b, cid_b).await?;
     dials(&mut a, cid_a, cid_b).await?;
@@ -76,6 +86,9 @@ pub async fn pair(
     tokio::time::sleep(Duration::from_secs(8)).await;
     Ok(Pair {
         proxy,
+        agent_a: Some(process_a),
+        store_a,
+        name_a,
         server: server_addr,
         a,
         b,
@@ -122,6 +135,21 @@ impl Pair {
     /// `a` dials `b` until their link is up.
     pub async fn a_dials_b(&mut self) -> Result<(), Box<dyn Error>> {
         dials(&mut self.a, self.cid_a, self.cid_b).await
+    }
+
+    /// `a`'s agent ends and starts again on its store, and `a` signs in.
+    pub async fn a_s_agent_restarts(&mut self) -> Result<(), Box<dyn Error>> {
+        let agent = self.agent_a.take().ok_or("`a` has an agent")?;
+        agent.exit().await?;
+        let started = agent_process(self.store_a.clone(), A_HOLDS, Heals::AsShipped);
+        let (bind, process) = started.await?;
+        self.agent_a = Some(process);
+        self.a = open(bind).await?;
+        let (sink, stream) = &mut self.a;
+        let server = self.proxy.addr.to_string();
+        let cid = sign_in_after_restart(sink, stream, &server, &self.name_a).await?;
+        assert_eq!(cid, self.cid_a, "the same account");
+        Ok(())
     }
 
     /// `a` cannot reach its server for longer than the server keeps its session, then signs in

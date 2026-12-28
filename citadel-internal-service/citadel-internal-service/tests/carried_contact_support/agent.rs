@@ -1,17 +1,18 @@
 //! A test agent whose links resume by proof, and the link policy its graces come from.
 
-use crate::agent_process::hold_store;
+use crate::agent_process::{hold_store, AgentProcess};
 use crate::common;
-use crate::support::temp_store;
-use citadel_internal_service::kernel::p2p_kex::{KexStores, MemoryPeerKeyStore};
+use citadel_internal_service::kernel::p2p_kex::KexStores;
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{AGENT_SUPERVISOR, SERVER_RECONNECT};
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_sdk::prelude::*;
 use std::error::Error;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::task::JoinHandle;
 
 /// How often a node tries to heal a cut server link before its session ends.
 #[derive(Clone, Copy, Debug)]
@@ -32,8 +33,21 @@ pub(super) fn links(grace: Duration, heals: Heals) -> LinkManagerMode {
     LinkManagerMode::Managed(links.expect("a grace is a policy the SDK accepts"))
 }
 
-/// A supervised agent that signs its key exchanges, so its links resume by proof.
-pub(super) async fn agent(hold: Duration, heals: Heals) -> Result<SocketAddr, Box<dyn Error>> {
+/// As [`agent`], in a process of its own, which can end and start again on its store.
+pub(super) async fn agent_process(
+    store: PathBuf,
+    hold: Duration,
+    heals: Heals,
+) -> Result<(SocketAddr, AgentProcess), Box<dyn Error>> {
+    AgentProcess::start(move || agent(store, hold, heals)).await
+}
+
+/// A supervised agent over `store` that signs its key exchanges, so its links resume by proof.
+pub(super) async fn agent(
+    store: PathBuf,
+    hold: Duration,
+    heals: Heals,
+) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
     let kernel = CitadelWorkspaceService::<_, StackedRatchet>::new_tcp(
         bind,
@@ -45,14 +59,10 @@ pub(super) async fn agent(hold: Duration, heals: Heals) -> Result<SocketAddr, Bo
     )
     .await?
     .with_supervisor(AGENT_SUPERVISOR);
-    let kex = KexStores {
-        pins: Arc::new(MemoryPeerKeyStore::default()),
-        standings: Arc::new(MemoryPeerKeyStore::default()),
-        mailbox_keys: Arc::new(MemoryPeerKeyStore::default()),
-    };
-    let kex_identity = kernel.p2p_kex_identity(kex).await?;
-    let backend = BackendType::Filesystem(temp_store().to_string_lossy().into_owned());
+    let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
     hold_store(&backend)?;
+    let kex = KexStores::for_backend(&backend)?;
+    let kex_identity = kernel.p2p_kex_identity(kex).await?;
     let node = common::test_stun_servers()
         .apply(&mut NodeBuilder::<StackedRatchet>::default())
         .with_direct_path(DirectPathPolicy::CONSERVATIVE)
@@ -63,9 +73,9 @@ pub(super) async fn agent(hold: Duration, heals: Heals) -> Result<SocketAddr, Bo
         .with_link_manager(links(hold, heals))
         .with_p2p_kex_identity(kex_identity)
         .build(kernel)?;
-    drop(tokio::spawn(async move {
+    let node = tokio::spawn(async move {
         let _ = node.await;
-    }));
+    });
     tokio::time::sleep(Duration::from_millis(500)).await;
-    Ok(bind)
+    Ok((bind, node))
 }

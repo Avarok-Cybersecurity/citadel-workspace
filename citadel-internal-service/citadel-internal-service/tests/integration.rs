@@ -140,6 +140,7 @@ mod a_removed_account_is_gone_from_this_agent;
 mod a_removed_account_leaves_nothing_to_the_next;
 mod a_request_to_someone_offline_waits_for_them;
 mod a_restarted_agent_is_given_its_sessions_back;
+mod a_restarted_agent_links_again_at_its_first_dial;
 mod a_revfs_key_is_derived_for_an_ipv6_server;
 mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;

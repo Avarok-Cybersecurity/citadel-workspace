@@ -36,11 +36,23 @@ pub(crate) fn end_if_replaced<R: Ratchet, T: PlatformOps>(
         .get_session_password(peer_cid)
         .cloned();
     log::info!(target: "citadel", "{peer_cid} dials anew: the link held for it ends");
+    not_told(session, peer_cid);
     end(session, peer_cid);
     if let Some(password) = password {
         inner_mut_state!(session.state_container)
             .peer_keys
             .store_password(peer_cid, password);
+    }
+}
+
+/// The peer dialled because it has the held link no more, so it is not told that link ends. Told,
+/// the server would also take down the routes it just forged for the peer's dial: it cannot tell
+/// which connection the notice names when the peer's session is newer than the link.
+fn not_told<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>, peer_cid: u64) {
+    let mut state = inner_mut_state!(session.state_container);
+    let held = state.active_virtual_connections.get_mut(&peer_cid);
+    if let Some(endpoint) = held.and_then(|held| held.endpoint_container.as_mut()) {
+        drop(endpoint.take_p2p_disconnect_notifier());
     }
 }
 
