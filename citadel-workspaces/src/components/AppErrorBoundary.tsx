@@ -2,6 +2,7 @@ import type { ReactNode, ErrorInfo } from 'react';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { reloadIntoTheNewWorker } from '@/lib/pwa/apply-waiting-update';
 import { errorLog } from '@/lib/debug-config';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 
 /**
  * The application's outermost error boundary.
@@ -83,7 +84,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }): JSX.Ele
       fallback={
         <FullPageError
           onReload={() => {
-            void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, () => window.location.reload(), 'reload');
+            void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, reloadPage, 'reload');
           }}
         />
       }

@@ -6,6 +6,7 @@ import { debugLog } from '@/lib/debug-config';
 import { applyWaitingUpdate } from '@/lib/pwa/apply-waiting-update';
 import { offerDeployNotice } from '@/lib/pwa/deploy-notice';
 import { reloadAfterUpdate } from '@/lib/pwa/reload-after-update';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 
 /**
  * Offers a reload when a new build has been downloaded, and confirms when the
@@ -34,9 +35,8 @@ import { reloadAfterUpdate } from '@/lib/pwa/reload-after-update';
  */
 const UPDATE_CHECK_INTERVAL_MS: number = 60 * 60 * 1000;
 
-const reloadNow = (): void => window.location.reload();
 /** Every reload here ends an update: the next page is told, and the banner's last step shown. */
-const reload = (): void => reloadAfterUpdate(reloadNow);
+const reload = (): void => reloadAfterUpdate(reloadPage);
 export function PwaUpdatePrompt(): null {
   const { toast } = useToast();
 

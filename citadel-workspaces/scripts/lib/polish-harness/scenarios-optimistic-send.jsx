@@ -58,7 +58,7 @@ function slowMessenger(refuses, held = /** @type {import('@/lib/p2p').P2PMessage
 }
 
 export function directTransport(refuses, held = /** @type {import('@/lib/p2p').P2PMessage[]} */ ([])) {
-  const conversation = peerConversation(/** @type {never} */ (slowMessenger(refuses, held)), ADA, SELF, browserLocalSendIds);
+  const conversation = peerConversation(/** @type {never} */ (slowMessenger(refuses, held)), ADA, SELF, browserLocalSendIds, { kind: 'peer', cid: ADA.cid });
   const ports = { send: conversation.send, status: null, files: null, documents: null, settings: null };
   return {
     kind: /** @type {const} */ ('peer'), conversationKey: `harness-send-dm-${refuses}`, self: SELF,

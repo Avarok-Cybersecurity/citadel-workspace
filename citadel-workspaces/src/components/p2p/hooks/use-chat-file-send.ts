@@ -27,11 +27,11 @@ export interface ChatFileSend {
  * the composer's Send sends them (owner, 2026-12-03). The entry toasts its own failures, and a
  * file that failed stays staged.
  */
-export function useChatFileSend(params: { files: FilePort | null; recipient: string; viewingDocument: boolean; paused: boolean }): ChatFileSend {
+export function useChatFileSend(params: { conversationKey: string; files: FilePort | null; recipient: string; viewingDocument: boolean; paused: boolean }): ChatFileSend {
   const fileTransfer: FileTransfer = useP2PFileTransfer({ files: params.files, recipient: params.recipient });
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const pickerRef: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
-  const staged: StagedFilesView = useStagedFiles(fileTransfer.handleSendFile);
+  const staged: StagedFilesView = useStagedFiles(params.conversationKey, fileTransfer.handleSendFile);
   return {
     fileTransfer,
     dialogOpen,

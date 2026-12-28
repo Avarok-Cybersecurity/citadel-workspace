@@ -5,6 +5,7 @@
  * Written once for both. They had each declared the same frame and the same action menu, so a
  * change to one (the menu's items, its focus handling) had to be made twice.
  */
+import { MAY_NOT_HAVE_BEEN_SENT } from '@/lib/chat/unsent-copy';
 import type { ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
@@ -43,7 +44,7 @@ export function BubbleFrame({
         {isOwn && isFailed && (
           <div className="flex items-center gap-1 mt-1.5 text-xs text-destructive-emphasis">
             <AlertCircle className="h-3 w-3" />
-            <span>Failed to send</span>
+            <span>{message.unconfirmed === true ? MAY_NOT_HAVE_BEEN_SENT : 'Failed to send'}</span>
           </div>
         )}
       </div>

@@ -5,6 +5,7 @@
  */
 import { networkOnline, pageVisibility } from '@/lib/browser-signals';
 import { pageLoopbackDials, readLoopbackAccess, type LoopbackAccessReading } from '@/lib/loopback-permission';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 import type { InstalledAgentWatchDeps, WatchPermission } from './installed-agent-watch';
 
 // The watch itself, through here: resolve-agent-transport.ts loads this module only where a watch runs.
@@ -32,6 +33,6 @@ export async function pageWatchSignals(): Promise<PageWatchSignals> {
     visible: pageVisibility(document),
     online: networkOnline(window),
     actionOnGrant: () => pageLoopbackDials.actionOnGrant(),
-    reload: (): void => window.location.reload(),
+    reload: reloadPage,
   };
 }
