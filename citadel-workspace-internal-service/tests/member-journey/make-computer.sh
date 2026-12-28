@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The member's computer: an Ubuntu 24.04 in a folder, with what an Ubuntu desktop has that the
 # package and its helper meet: systemd, systemd-resolved, polkit, nftables, and a person who is an
-# administrator. Root, Linux.
+# administrator: the user who runs this with sudo, as whom their browser runs too (page-host.sh), and
+# the agent answers its own user's programs only. Root, Linux.
 #
 #   make-computer.sh <new folder> <file for the person's password>
 set -euo pipefail
@@ -15,7 +16,7 @@ debootstrap --variant=minbase --components=main,universe \
 # Ubuntu has.
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$DIR/etc/resolv.conf"
 echo citadel-computer > "$DIR/etc/hostname"
-chroot "$DIR" useradd --create-home --uid 1000 --groups sudo --shell /bin/bash member
+chroot "$DIR" useradd --create-home --uid "$SUDO_UID" --groups sudo --shell /bin/bash member
 (umask 077; openssl rand -hex 12 > "$PASSWORD_FILE")
 printf 'member:%s\n' "$(cat "$PASSWORD_FILE")" | chroot "$DIR" chpasswd
 chroot "$DIR" systemctl enable systemd-networkd systemd-resolved >/dev/null 2>&1

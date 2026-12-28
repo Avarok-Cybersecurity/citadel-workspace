@@ -33,7 +33,7 @@ def leaks():
 def go_round_the_tunnel(*device):
     """A program of the person's own that asks for the network card itself."""
     for to in (*OUTSIDE, EXIT[0]):
-        run("ip", "netns", "exec", "cvft-A", "setpriv", "--reuid", "1000", "--regid", "1000", "--clear-groups",
+        run("ip", "netns", "exec", "cvft-A", "setpriv", "--reuid", ENV["SUDO_UID"], "--regid", ENV["SUDO_UID"], "--clear-groups",
             "python3", WORK / "bin/net.py", "canary", to, CANARY, *device)
 
 
