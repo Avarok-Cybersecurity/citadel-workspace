@@ -1,4 +1,5 @@
-//! Pins over the simulated network (`path_selector_sim`): never overridden, warned about.
+//! Pins over the simulated network (`path_selector_sim`): held and warned about. What follows a
+//! long outage: `path_selector_pin_outage_tests`.
 
 use super::sim::{reliable_on_direct, Sim};
 use super::*;
@@ -10,7 +11,7 @@ fn a_pinned_path_that_fails_is_kept_with_a_warning() {
     sim.run(1);
     sim.selector.pin(Direct);
     let pinned = sim.run(1);
-    assert!(pinned.changed && pinned.selection.pinned);
+    assert!(pinned.changed && pinned.selection.pinned());
     assert_eq!(pinned.selection.reason, SelectReason::Pinned);
     sim.set(Direct, PathHealth::Failed);
     let step = sim.run(5);
@@ -51,7 +52,7 @@ fn pinning_another_path_moves_the_class_there() {
     assert_eq!(sim.current, CloudflareTurn);
     let step = sim.last.unwrap();
     assert_eq!(
-        (step.selection.reason, step.selection.pinned),
+        (step.selection.reason, step.selection.pinned()),
         (SelectReason::Pinned, true)
     );
     // A pin on a path that does not work asks for it, warns, and is not overridden.
@@ -74,7 +75,7 @@ fn unpinning_returns_to_auto_which_keeps_a_working_path() {
     assert_eq!(sim.current, CloudflareTurn);
     sim.selector.unpin();
     let step = sim.run(1);
-    assert!(step.changed && !step.selection.pinned);
+    assert!(step.changed && !step.selection.pinned());
     assert_eq!(step.selection.reason, SelectReason::Unpinned);
     sim.run(60);
     assert_eq!(sim.current, CloudflareTurn, "Auto stays on a working path");

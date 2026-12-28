@@ -75,18 +75,29 @@ describe('asking the agent', () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
-  it('a failing pin shows the agent\'s warning, and Return to Auto unpins it', async () => {
+  it('a failing pin shows the agent\'s warning, and one press goes back to automatic', async () => {
     const send = vi.fn<(c: PathCommand) => void>();
     const links: Link[] = sampleLinks().map((l): Link => (l[0] === 'me' && l[1] === 'sam' ? [l[0], l[1], DOWN, { ...l[3], state: 'failed' }] : l));
     render(<Harness selections={[sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')]} links={links} send={send} start="messaging" />);
     expect(screen.getByRole('button', { name: 'Manual' })).toHaveAttribute('aria-pressed', 'true');
     const alert: HTMLElement = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Your pinned path is failing. Messaging to Sam may not get through.');
-    expect(screen.getByTestId('np-mode-rule')).toHaveTextContent('stays on the path you pinned, even if it fails');
+    expect(alert).toHaveTextContent('The route you chose is failing. Messaging to Sam may not get through.');
+    expect(screen.getByTestId('np-mode-rule')).toHaveTextContent('Manual: uses the route you chose.');
+    expect(screen.queryByTestId('chosen-route')).toBeNull();
     const pinned: HTMLElement = screen.getAllByTestId('np-path-row').find((r) => r.dataset.pinned === 'true') as HTMLElement;
     expect(within(pinned).queryByRole('button')).toBeNull();
-    await userEvent.click(within(alert).getByRole('button', { name: 'Return to Auto' }));
+    await userEvent.click(within(alert).getByRole('button', { name: 'Back to automatic' }));
     expect(send).toHaveBeenCalledWith({ kind: 'unpin', peerCid: SAMPLE_CIDS.sam, cls: 'messaging' });
+  });
+
+  it('a pin that was left says so once, without the warning of the seconds before', () => {
+    const left = { ...sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true, 'pinned_path_failing', 'failed'), pinned_path: 'direct', overridden: true } as const;
+    render(<Harness selections={[left]} send={vi.fn()} />);
+    expect(screen.getByTestId('chosen-route')).toHaveTextContent('Your chosen route stopped working. Using the best one until it is back.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const chosen: HTMLElement[] = screen.getAllByTestId('np-path-row').filter((r) => r.dataset.pinned === 'true');
+    expect(chosen.map((r) => r.querySelector('b')?.textContent)).toEqual(['Direct']);
+    expect(chosen[0]).toHaveTextContent('chosen by you');
   });
 
   it('marks exactly the figures the agent says breach the floor, on the path in use, and states the floor', () => {

@@ -97,6 +97,7 @@ export function toChoice(selection: WireSelection): { peerId: string; cls: Traff
     choice: {
       nodeIds: selection.hops.map(coordinateKey), category: selection.category, pinned: selection.pinned,
       reason: selection.reason, warning: selection.warning ?? null,
+      pinnedPath: selection.pinned_path ?? null, overridden: selection.overridden ?? null,
     },
   };
 }

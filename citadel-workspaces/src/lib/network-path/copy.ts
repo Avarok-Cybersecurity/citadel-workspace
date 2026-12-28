@@ -93,16 +93,26 @@ export const CLASS_COPY: Readonly<{ [K in TrafficClass]: { label: string; what: 
   media: { label: 'Video/Audio media', what: 'Unreliable + unordered: call audio and video.' },
 };
 
-export const MODE_COPY: Readonly<{ auto: string; manual: string; stays: string }> = {
+export const MODE_COPY: Readonly<{ auto: string; manual: string; manualLost: string; stays: string }> = {
   auto: 'picks the best path and only switches when the current one fails or degrades.',
-  manual: 'stays on the path you pinned, even if it fails.',
+  manual: 'uses the route you chose.',
+  manualLost: 'If it stops working, the best one is used until it is back.',
   stays: 'If it works, it stays: Auto only moves when the path fails or drops below the quality floor.',
 };
 
+/** Said while the server relay is chosen and a route of its own still works: a pin releases none. */
+export const KEPT_ROUTE_COPY: string = `${CATEGORY_COPY.server_relay} is used once this route is no longer needed.`;
+
+/** What the mode in force does; `overridden` is null for an agent that stays on a choice that fails. */
+export function modeRule(mode: 'auto' | 'manual', overridden: boolean | null): string {
+  if (mode === 'auto') return `${MODE_COPY.auto} ${MODE_COPY.stays}`;
+  return overridden === null ? MODE_COPY.manual : `${MODE_COPY.manual} ${MODE_COPY.manualLost}`;
+}
+
 /** The agent's warning, as the panel's alert says it; `{peer}` and `{cls}` are filled in. */
 export const WARNING_COPY: Readonly<{ [K in PathWarning]: string }> = {
-  pinned_path_failing: 'Your pinned path is failing. {cls} to {peer} may not get through.',
-  pinned_path_below_floor: 'Your pinned path is below the quality floor. {cls} to {peer} may stutter or stall.',
+  pinned_path_failing: 'The route you chose is failing. {cls} to {peer} may not get through.',
+  pinned_path_below_floor: 'The route you chose is below the quality floor. {cls} to {peer} may stutter or stall.',
   no_working_alternative: 'This path is in trouble and no other path to {peer} works right now.',
   waiting_for_peer: 'Waiting for {peer} to agree to the volunteer route. {cls} stays on its current path until then.',
 };

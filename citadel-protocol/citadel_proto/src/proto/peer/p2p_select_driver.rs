@@ -5,7 +5,8 @@
 //! Only moves the SDK can make are offered, so a decision is never one nothing can carry out:
 //! - off the server relay, by re-arming the campaign (`PathControl::upgrade`), which then runs
 //!   the plan both peers were stamped with;
-//! - off TURN to the server relay, by releasing the route (`PathControl::release`);
+//! - off TURN to the server relay, by releasing the route (`PathControl::release`), once the route
+//!   must be left: a pin to the server relay does not release a route that works (`PathSelector`);
 //! - sideways between Direct and TURN, and between TURN and a volunteer, both ways,
 //!   make-before-break (`link::p2p::moves`), on a managed pair that agreed a stage order at its
 //!   key exchange (P3b). Media never moves onto the server relay.
@@ -29,8 +30,8 @@ use citadel_types::proto::{
 use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
 pub(crate) use super::p2p_select_paths::{
-    agreed_move, current_path, established_volunteer, reachable, with_volunteer, SelectFacts,
-    VolunteerTrace,
+    agreed_move, current_path, established_volunteer, reachable, with_unreached_pin,
+    with_volunteer, SelectFacts, VolunteerTrace,
 };
 use super::p2p_select_standby::{observe_standby, with_standby};
 use crate::proto::state_container::SharedRtt;
@@ -156,12 +157,15 @@ async fn drive(
                 traffic,
                 movable,
             );
+            let others =
+                with_unreached_pin(others, pin, |leg| cell.move_slot().could_not_reach(leg));
             let step = selector.step(now, &current, &others, &ranking, &cfg);
             let mut selection = step.selection;
             if traffic == governing {
                 wanted = step.move_to;
                 let route = others.iter().find(|v| v.path == RankedPath::Volunteer);
                 let srtt = c2s.lock().get();
+                let pin = pin.filter(|_| !selection.overridden);
                 if wanted.is_none() && established_volunteer(&current, pin, route, srtt, &cfg) {
                     wanted = Some(RankedPath::Volunteer);
                 }

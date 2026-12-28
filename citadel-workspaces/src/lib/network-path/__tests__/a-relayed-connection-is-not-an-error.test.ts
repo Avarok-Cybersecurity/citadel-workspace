@@ -70,7 +70,7 @@ describe('a link nothing stands in for', () => {
     const direct: GraphEdge = failedEdges(g).find((e: GraphEdge): boolean => e.target === sam) as GraphEdge;
     const marks: (boolean | undefined)[] = drawn(g, new Set([direct.id])).filter((e) => e.id === direct.id).map((e) => e.data?.detoured);
     expect(marks).toEqual([false]);
-    const pin: PathChoice = { category: 'direct', pinned: true, reason: 'pinned', nodeIds: [g.meId, sam], warning: null };
+    const pin: PathChoice = { category: 'direct', pinned: true, reason: 'pinned', nodeIds: [g.meId, sam], warning: null, pinnedPath: 'direct', overridden: false };
     expect(directRow(g, new Map([[sam, new Map([['messaging', pin]])]]))?.status).toBe('failed');
   });
 

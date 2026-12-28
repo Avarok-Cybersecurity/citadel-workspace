@@ -103,6 +103,10 @@ export interface ClassPolicy {
 export type PathChoice = Pick<PathSelection, 'category' | 'pinned' | 'reason'> & {
   nodeIds: readonly string[];
   warning: PathWarning | null;
+  /** The path the person chose; null under Auto, and from an agent before 0.15.43. */
+  pinnedPath: PathCategory | null;
+  /** The chosen path stopped working and the agent chooses until it is back; null where it does not say. */
+  overridden: boolean | null;
 };
 
 /** A session's choices: peer node id, then class. */

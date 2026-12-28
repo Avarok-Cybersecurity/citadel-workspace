@@ -15,7 +15,7 @@ import { conversationSender, answerTo, type RequestSender } from '@/lib/agent-co
 import { requestResponse } from '@/lib/websocket/request-response';
 import { TIMEOUT } from '@/lib/timeout-constants';
 import { wireClassOf } from './graph';
-import type { NetworkPathAgent } from './commands';
+import type { NetworkPathAgent, RouteChoiceAgent } from './commands';
 import type { PathCommand } from './selection';
 import { networkPathStore } from './session-network';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
@@ -58,15 +58,15 @@ function bodyOf<K extends 'NetworkTopologyNotification' | 'PathSelectionNotifica
   return typeof v === 'object' && v !== null ? (v as Variant<K>) : undefined;
 }
 
-/** The session's network as the agent holds it now: its snapshot and every current selection. */
-function askNetwork(sessionCid: bigint): Promise<Variant<'GetNetworkTopologySuccess'>> {
+/** The session's network as the agent holds it now. `once`: the agent starts sending no changes for it. */
+function askNetwork(sessionCid: bigint, once: boolean): Promise<Variant<'GetNetworkTopologySuccess'>> {
   const requestId: string = crypto.randomUUID();
-  return ask({ GetNetworkTopology: { request_id: requestId, cid: sessionCid } }, requestId, 'GetNetworkTopologySuccess', 'GetNetworkTopologyFailure',
+  return ask({ GetNetworkTopology: { request_id: requestId, cid: sessionCid, ...(once ? { once } : {}) } }, requestId, 'GetNetworkTopologySuccess', 'GetNetworkTopologyFailure',
     (a: Record<string, unknown>): Variant<'GetNetworkTopologySuccess'> => a as Variant<'GetNetworkTopologySuccess'>);
 }
 
 async function refresh(sessionCid: bigint): Promise<void> {
-  const answer: Variant<'GetNetworkTopologySuccess'> = await askNetwork(sessionCid);
+  const answer: Variant<'GetNetworkTopologySuccess'> = await askNetwork(sessionCid, false);
   networkPathStore.ingestAnswer(sessionCid, answer.topology, answer.selections);
 }
 
@@ -85,7 +85,23 @@ function follow(sessionCid: bigint): () => void {
 
 /** The agent's current selections for a session, asked once (the chat header's missing route). */
 export async function currentSelections(sessionCid: bigint): Promise<Variant<'GetNetworkTopologySuccess'>['selections']> {
-  return (await askNetwork(sessionCid)).selections;
+  return (await askNetwork(sessionCid, true)).selections;
+}
+
+/**
+ * The choices in force, asked once, then each change of one. The agent sends changes for a session
+ * whose network was opened since it began, which is the only place a route is chosen.
+ */
+function followChoices(sessionCid: bigint): () => void {
+  const onMessage = (message: Record<string, unknown>): void => {
+    const selection: Variant<'PathSelectionNotification'> | undefined = bodyOf(message, 'PathSelectionNotification');
+    if (selection !== undefined && selection.cid === sessionCid) networkPathStore.ingestSelection(sessionCid, selection.selection);
+  };
+  eventEmitter.on('websocket-message', onMessage);
+  currentSelections(sessionCid)
+    .then((selections): void => networkPathStore.ingestSelections(sessionCid, selections))
+    .catch((error: unknown): void => { warnLog('NetworkPath', 'the agent did not say which routes were chosen', error); });
+  return (): void => { eventEmitter.off('websocket-message', onMessage); };
 }
 
 /**
@@ -98,3 +114,4 @@ async function askRelays(sessionCid: bigint): Promise<void> {
 }
 
 export const networkPathAgent: NetworkPathAgent = { follow, refresh, send, askRelays };
+export const routeChoiceAgent: RouteChoiceAgent = { followChoices, send };

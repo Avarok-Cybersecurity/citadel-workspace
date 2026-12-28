@@ -25,6 +25,8 @@ import { useStatusSince } from './use-status-since';
 import { useCallControlState, type CallControlState } from './use-call-control-state';
 import { useVideoHiddenByChoice, videoHiddenFor } from './use-call-layout';
 import { CallEndsNotice } from './CallEndsNotice';
+import { ChosenRouteLine } from '@/components/network-path/ChosenRouteLine';
+import type { ChosenRouteView } from '@/components/network-path/use-chosen-route';
 import { CallControls } from './CallControls';
 import { CallStripStatus } from './CallStripStatus';
 import { CallMoreTray } from './CallMoreTray';
@@ -51,6 +53,8 @@ export interface CallHeaderStripProps {
   title: string;
   /** Direct or Relayed for a 1:1 call (the chat header's own label); null where unknown or a group. */
   path: ChatPathLabel | null;
+  /** The route the person chose for a 1:1 call's media; null under automatic, absent for a group. */
+  chosenRoute?: ChosenRouteView | null;
   /** Drawn before the identity, e.g. a phone's back button. */
   leading?: ReactNode;
   /** The conversation's own menu, after a divider; a desktop only (a phone keeps three targets). */
@@ -61,7 +65,7 @@ export interface CallHeaderStripProps {
   onOpenPath?: () => void;
 }
 
-export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSettings, onOpenPath }: CallHeaderStripProps): JSX.Element {
+export function CallHeaderStrip({ call, title, path, chosenRoute = null, leading, trailing, onOpenSettings, onOpenPath }: CallHeaderStripProps): JSX.Element {
   const { qualities, localStream, remoteScreenStreams, screenStream, toggleMic, toggleCamera, toggleScreenShare, leave, accept, decline, videoQuality, setVideoQuality } = useCall();
   const stage: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   // The phone's arrangement: on a phone, or wherever this strip is too narrow for the desktop row.
@@ -149,6 +153,7 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
         </div>
       </div>
       <CallEndsNotice />
+      {live && chosenRoute !== null && <ChosenRouteLine route={chosenRoute.route} onBack={chosenRoute.back} className="border-b border-border bg-card px-4 py-[6px] max-md:px-3" />}
       {phone && trayOpen && phase !== 'incoming' && (
         <CallMoreTray id={trayId} media={call.selfMedia} camera={controls.camera} share={controls.share}
           onToggleCamera={(): void => void toggleCamera()} onToggleScreenShare={(): void => void toggleScreenShare()}

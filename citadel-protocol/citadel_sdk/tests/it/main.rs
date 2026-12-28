@@ -79,6 +79,7 @@ mod a_p2p_key_exchange_is_signed_by_each_identity;
 mod a_parked_link_resumes_on_the_next_sign_in;
 mod a_parked_link_waits_for_its_peer;
 mod a_peer_that_stops_at_once_delivers_what_it_sent;
+mod a_pin_never_costs_a_call_its_route;
 mod a_reattach_altered_in_flight_is_refused;
 mod a_reattach_completes_a_login_whose_ack_was_lost;
 mod a_reconnected_peer_can_send_files_again;

@@ -6,6 +6,8 @@
  *   network-path                  Sam, Video/Audio media, our relay in use (the mockup's first view)
  *   network-path-messaging        Sam, Messaging, direct
  *   network-path-pinned-failing   Sam, Messaging pinned to a direct path that has failed
+ *   network-path-chosen-left      Sam, media chosen onto Direct, left for our relay after it failed
+ *   network-path-chosen-kept      Sam, Messaging chosen onto the server relay while our relay still works
  *   network-path-pinned-floor     Sam, media pinned to our relay while it is below the floor (the mockup's warning)
  *   network-path-floor            Sam, media over a relay that dropped below the media floor
  *   network-path-volunteer        Priya, media through Jordan the volunteer
@@ -177,6 +179,8 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'media', label: 'Relayed' }),
   'network-path-messaging': scenario(() => feed(sampleLinks(), sampleSelections()), { cls: 'messaging', label: 'Direct' }),
   'network-path-pinned-failing': scenario(() => feed(failDirectToSam(), [...sampleSelections(), sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')]), { cls: 'messaging', label: 'Relayed' }),
+  'network-path-chosen-left': scenario(() => feed(failDirectToSam(), [...sampleSelections(), { ...sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true, 'pinned_path_failing', 'failed'), pinned_path: 'direct', overridden: true }]), { cls: 'media', label: 'Relayed' }),
+  'network-path-chosen-kept': scenario(() => feed(sampleLinks(), [...sampleSelections(), { ...sampleSelection('sam', 'reliable', 'owned_relay', ['txe'], true), pinned_path: 'server_relay', overridden: false }]), { cls: 'messaging', label: 'Relayed' }),
   'network-path-pinned-floor': scenario(() => feed(degradeRelay(), [...sampleSelections(), sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true, 'pinned_path_below_floor')], MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections(), MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-slow-relay': scenario(() => feed(slowRelay(false), samOnRelay(), { ...SLOW_BREACH, measured: { sam: SLOW } }), { cls: 'media', label: 'Relayed' }),

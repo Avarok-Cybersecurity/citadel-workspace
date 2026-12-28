@@ -41,10 +41,16 @@ fn answer<T, R: Ratchet>(
 ) -> Result<InternalServiceResponse, &'static str> {
     let topology = &this.peer_paths.topology;
     match *request {
-        InternalServiceRequest::GetNetworkTopology { request_id, cid } => {
+        InternalServiceRequest::GetNetworkTopology {
+            request_id,
+            cid,
+            once,
+        } => {
             let sources = this.topology_sources();
             let (built, selections) = sources.snapshot(cid, unix_ms()).ok_or(NO_SESSION)?;
-            sources.ensure_emitter(cid, &built);
+            if once != Some(true) {
+                sources.ensure_emitter(cid, &built);
+            }
             Ok(InternalServiceResponse::GetNetworkTopologySuccess(
                 GetNetworkTopologySuccess {
                     cid,
@@ -131,13 +137,13 @@ pub(crate) fn pinnable(class: TrafficClassReport, path: PathCategory) -> Result<
 pub fn refusal(request: &InternalServiceRequest, message: &str) -> Option<InternalServiceResponse> {
     let message = message.to_string();
     Some(match *request {
-        InternalServiceRequest::GetNetworkTopology { request_id, cid } => {
-            InternalServiceResponse::GetNetworkTopologyFailure(GetNetworkTopologyFailure {
-                cid,
-                message,
-                request_id: Some(request_id),
-            })
-        }
+        InternalServiceRequest::GetNetworkTopology {
+            request_id, cid, ..
+        } => InternalServiceResponse::GetNetworkTopologyFailure(GetNetworkTopologyFailure {
+            cid,
+            message,
+            request_id: Some(request_id),
+        }),
         InternalServiceRequest::PinPath {
             request_id, cid, ..
         } => InternalServiceResponse::PinPathFailure(PinPathFailure {

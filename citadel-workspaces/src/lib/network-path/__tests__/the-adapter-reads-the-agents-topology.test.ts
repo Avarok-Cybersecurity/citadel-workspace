@@ -87,7 +87,7 @@ describe('toChoice', () => {
     expect(cls).toBe('media');
     expect(peerId).toBe(coordinateKey(SPEC.sam.p));
     expect(choice).toEqual({
-      nodeIds: [coordinateKey(SPEC.me.p), coordinateKey(SPEC.txe.p), peerId], category: 'owned_relay', pinned: true, reason: 'pinned', warning: 'pinned_path_failing',
+      nodeIds: [coordinateKey(SPEC.me.p), coordinateKey(SPEC.txe.p), peerId], category: 'owned_relay', pinned: true, reason: 'pinned', warning: 'pinned_path_failing', pinnedPath: null, overridden: null,
     });
   });
 

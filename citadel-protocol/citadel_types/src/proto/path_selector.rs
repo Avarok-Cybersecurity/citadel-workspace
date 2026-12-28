@@ -2,10 +2,11 @@
 //! [`should_switch`] decides once; this keeps what it needs between decisions: how long the path
 //! in use has been in use, how long it has been below its floor, a pin, and the reason for the
 //! selection the user is shown. Pure: the shell observes the paths, passes the time, and carries
-//! out the move it is asked for. Pins (owner decision, 2026-12-16): per peer and traffic class, held by the caller for the
-//! session. A pinned path is never left for another, even while it fails; the selection then
-//! carries a warning. Unpinning returns to automatic selection, which keeps the path in use while
-//! it works ("if it works, don't fix it").
+//! out the move it is asked for.
+//!
+//! A pin is a preference (`path_selector_pin`), per peer and traffic class, held by the caller for
+//! the session. Unpinning returns to automatic selection, which keeps the path in use while it
+//! works ("if it works, don't fix it").
 
 use std::time::Duration;
 
@@ -28,11 +29,33 @@ pub struct PathSelector {
     intent: Option<(RankedPath, SelectReason)>,
     /// A pin or an unpin not yet reflected in a step.
     pin_event: Option<SelectReason>,
+    /// Since when the pinned path has not worked.
+    pin_out_since: Option<Duration>,
+}
+
+/// What one step looks at.
+struct Look<'a> {
+    now: Duration,
+    current: &'a PathView,
+    others: &'a [PathView],
+    in_use_for: Duration,
+    below_for: Duration,
+    ranking: &'a PathRanking,
+    cfg: &'a PathSwitchConfig,
+}
+
+/// What one step decides.
+#[derive(Clone, Copy, Default)]
+struct Verdict {
+    move_to: Option<RankedPath>,
+    warning: Option<SelectWarning>,
+    overridden: bool,
 }
 
 impl PathSelector {
     pub fn new(traffic: TrafficClass) -> Self {
-        let (pin, published, current, breach_since, intent, pin_event) = Default::default();
+        let (pin, published, current, breach_since, intent, pin_event, pin_out_since) =
+            Default::default();
         Self {
             traffic,
             pin,
@@ -41,6 +64,7 @@ impl PathSelector {
             breach_since,
             intent,
             pin_event,
+            pin_out_since,
         }
     }
 
@@ -52,9 +76,10 @@ impl PathSelector {
         self.pin
     }
 
-    /// Holds `path` for this class until [`Self::unpin`].
+    /// Prefers `path` for this class until [`Self::unpin`].
     pub fn pin(&mut self, path: RankedPath) {
         self.pin = Some(path);
+        self.pin_out_since = None;
         self.pin_event = Some(SelectReason::Pinned);
     }
 
@@ -89,23 +114,36 @@ impl PathSelector {
         let below_for = self
             .breach_since
             .map_or(Duration::ZERO, |since| now - since);
-        let (move_to, warning) = match self.pin {
-            Some(pin) => self.pinned_step(pin, current, others, below_for >= cfg.sustain),
-            None => self.auto_step(current, others, in_use_for, below_for, ranking, cfg),
+        let look = Look {
+            now,
+            current,
+            others,
+            in_use_for,
+            below_for,
+            ranking,
+            cfg,
+        };
+        let verdict = match self.pin {
+            Some(RankedPath::ServerRelay) if current.path != RankedPath::ServerRelay => {
+                self.parked_later_step(&look)
+            }
+            Some(pin) => self.pinned_step(pin, &look),
+            None => self.auto_step(&look),
         };
         let kept = self.published.map_or(SelectReason::Initial, |s| s.reason);
         let selection = Selection {
             path: current.path,
-            pinned: self.pin.is_some(),
+            pin: self.pin,
+            overridden: verdict.overridden,
             reason: reason.unwrap_or(kept),
-            warning,
+            warning: verdict.warning,
         };
         let changed = self.published != Some(selection);
         self.published = Some(selection);
         Step {
             selection,
             changed,
-            move_to,
+            move_to: verdict.move_to,
         }
     }
 
@@ -126,42 +164,7 @@ impl PathSelector {
         })
     }
 
-    fn pinned_step(
-        &mut self,
-        pin: RankedPath,
-        current: &PathView,
-        others: &[PathView],
-        below_floor: bool,
-    ) -> (Option<RankedPath>, Option<SelectWarning>) {
-        self.intent = None;
-        if current.path == pin {
-            let warning = match current.health {
-                PathHealth::Failed => Some(SelectWarning::PinnedPathFailing),
-                _ if below_floor => Some(SelectWarning::PinnedPathBelowFloor),
-                _ => None,
-            };
-            return (None, warning);
-        }
-        let failing = others
-            .iter()
-            .find(|v| v.path == pin)
-            .is_none_or(|v| v.health != PathHealth::Working);
-        self.intent = Some((pin, SelectReason::Pinned));
-        (
-            Some(pin),
-            failing.then_some(SelectWarning::PinnedPathFailing),
-        )
-    }
-
-    fn auto_step(
-        &mut self,
-        current: &PathView,
-        others: &[PathView],
-        in_use_for: Duration,
-        below_for: Duration,
-        ranking: &PathRanking,
-        cfg: &PathSwitchConfig,
-    ) -> (Option<RankedPath>, Option<SelectWarning>) {
+    fn auto_step(&mut self, look: &Look) -> Verdict {
         let state = |v: &PathView, held: Duration| PathState {
             path: Candidate {
                 class: v.path,
@@ -169,33 +172,46 @@ impl PathSelector {
             },
             health: v.health,
         };
-        let candidates: Vec<PathState> = others
+        let candidates: Vec<PathState> = look
+            .others
             .iter()
             .map(|v| state(v, v.measurement.measured_for))
             .collect();
         let held = CurrentPath {
-            state: state(current, below_for),
-            in_use_for,
+            state: state(look.current, look.below_for),
+            in_use_for: look.in_use_for,
         };
-        match should_switch(&held, &candidates, self.traffic, ranking, cfg) {
+        match should_switch(&held, &candidates, self.traffic, look.ranking, look.cfg) {
             Decision::Stay => {
                 self.intent = None;
-                (None, None)
+                Verdict::default()
             }
             Decision::Switch { to, reason } => {
                 self.intent = Some((to, SelectReason::from(reason)));
-                (Some(to), None)
+                Verdict {
+                    move_to: Some(to),
+                    ..Verdict::default()
+                }
             }
             Decision::NoAlternative { .. } => {
                 self.intent = None;
                 // Said only of paths that were tried: one never offered is not one that failed.
-                let tried = others.iter().any(|v| v.health == PathHealth::Failed);
-                (None, tried.then_some(SelectWarning::NoWorkingAlternative))
+                let tried = look.others.iter().any(|v| v.health == PathHealth::Failed);
+                Verdict {
+                    warning: tried.then_some(SelectWarning::NoWorkingAlternative),
+                    ..Verdict::default()
+                }
             }
         }
     }
 }
 
+#[path = "path_selector_pin.rs"]
+mod pin;
+
+#[cfg(test)]
+#[path = "path_selector_pin_outage_tests.rs"]
+mod pin_outage_tests;
 #[cfg(test)]
 #[path = "path_selector_pin_tests.rs"]
 mod pin_tests;

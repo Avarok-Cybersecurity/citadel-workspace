@@ -4,8 +4,8 @@
  * it offers.
  *
  * "If it works, it stays": the agent moves an Auto path only when it fails or drops below its
- * floor, and never overrides a pin; a failing pin is warned about (by the agent), with a way back
- * to Auto. This module only describes what the agent reported; the requests are the caller's
+ * floor. A pin is a preference: it gives up no route that works, and one that stays broken is left
+ * until it works again, so the path in use may not be the pinned one. This module only describes what the agent reported; the requests are the caller's
  * (PathCommand), and a pin names a kind of path (PinPath's `path`), as the agent takes it.
  */
 import { transportLine } from './copy';
@@ -52,6 +52,10 @@ export interface PanelView {
   /** The agent's kind for the path in use, which a pin names. */
   inUseCategory: PathCategory | null;
   warning: PathWarning | null;
+  /** The pinned path was left until it works again; null where the agent does not say. */
+  overridden: boolean | null;
+  /** The pinned path while another is in use; null when it is in use, and under Auto. */
+  chosenElsewhere: PathCategory | null;
   /** Rows follow the class's policy order (the agent stated one); otherwise the agent's route order. */
   ranked: boolean;
   /** The class's floor, as the agent states it; null with no policy, never a default. */
@@ -95,6 +99,8 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
   const paths: PathOption[] = inUse !== null && !routes.some((p) => p.key === inUse.key) ? [...routes, inUse] : routes;
   const pinned: boolean = choice !== null && choice.pinned;
   const inUseCategory: PathCategory | null = choice === null ? null : choice.category;
+  // An agent that does not name the pinned path never leaves it: it is the one in use.
+  const pinnedPath: PathCategory | null = pinned ? choice?.pinnedPath ?? inUseCategory : null;
   const policy: ClassPolicy | null = graph.policy?.get(cls) ?? null;
   const breaches: FloorBreachReport | null = graph.nodes.get(peerId)?.breaches.get(cls) ?? null;
   const categoryOf = (p: PathOption): PathCategory => (inUse !== null && p.key === inUse.key && inUseCategory !== null ? inUseCategory : p.category);
@@ -111,10 +117,11 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
     const isInUse: boolean = inUse !== null && p.key === inUse.key;
     const verdict: PathStatus = statusFor(p, isInUse);
     const status: RowStatus = !isInUse && p.edges.some((e): boolean => carriedAnotherWay(graph, e)) ? 'detour' : verdict;
-    const action: RowAction = isInUse ? (pinned ? null : 'pin') : p.category === inUseCategory ? null : 'use';
+    const isPinned: boolean = categoryOf(p) === pinnedPath && (isInUse || pinnedPath !== inUseCategory);
+    const action: RowAction = isPinned ? null : isInUse ? 'pin' : p.category === inUseCategory ? null : 'use';
     return {
       place: i + 1, key: p.key, category: categoryOf(p), status,
-      inUse: isInUse, pinned: isInUse && pinned, down: verdict === 'failed' || verdict === 'candidate', metrics: isInUse && inUse !== null ? inUse.metrics : p.metrics,
+      inUse: isInUse, pinned: isPinned, down: verdict === 'failed' || verdict === 'candidate', metrics: isInUse && inUse !== null ? inUse.metrics : p.metrics,
       failure: p.edges.find((e): boolean => e.state === 'failed' && e.failure !== null)?.failure ?? null,
       breaches: isInUse ? breaches : null, breach: isInUse ? inUseBreach : null,
       hops: p.nodeIds.map((id: string): GraphNode => graph.nodes.get(id) as GraphNode),
@@ -123,7 +130,8 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
   });
   return {
     mode: pinned ? 'manual' : 'auto', inUse, inUseStatus: inUse === null ? null : statusFor(inUse, true), inUseBreach, inUseCategory,
-    warning: choice?.warning ?? null, ranked: policy !== null, floor, rows,
+    warning: choice?.warning ?? null, overridden: pinned ? choice?.overridden ?? null : null,
+    chosenElsewhere: pinnedPath === inUseCategory ? null : pinnedPath, ranked: policy !== null, floor, rows,
   };
 }
 

@@ -83,7 +83,7 @@ export function PathRowItem({ row, onAct, refusal }: PathRowItemProps): JSX.Elem
         <b className="mr-auto text-[13px] font-semibold text-foreground">{CATEGORY_COPY[row.category]}</b>
         {row.inUse && <span className={cn(BADGE, STATUS_TONE.use)}>{STATUS_COPY.use}</span>}
         {showStatus && <span className={cn(BADGE, row.status === 'floor' && 'whitespace-normal', STATUS_TONE[row.status])}>{STATUS_COPY[row.status]}{row.status === 'floor' && row.breach !== null && `: ${row.breach}`}</span>}
-        {row.pinned && <span className={PILL_MANUAL}><Pin className="h-[12px] w-[12px]" aria-hidden="true" />pinned by you</span>}
+        {row.pinned && <span className={PILL_MANUAL}><Pin className="h-[12px] w-[12px]" aria-hidden="true" />chosen by you</span>}
       </div>
       <div className="flex flex-wrap items-center gap-[4px] text-muted-foreground">
         {row.hops.map((n: GraphNode, i: number) => <Fragment key={n.id}>{i > 0 && <span aria-hidden="true">→</span>}<Hop node={n} /></Fragment>)}

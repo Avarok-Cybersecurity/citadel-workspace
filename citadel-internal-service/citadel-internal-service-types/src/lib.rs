@@ -3007,15 +3007,19 @@ pub enum InternalServiceRequest {
     },
     /// The session's latest network topology and every peer's current path selections.
     /// Answered with `GetNetworkTopologySuccess` or `GetNetworkTopologyFailure`; later changes
-    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`.
+    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`, unless `once`: a
+    /// window that only reads the selections as they are does not start them.
     GetNetworkTopology {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        once: Option<bool>,
     },
     /// Pins `path` for this peer's `traffic_class` on this device until `UnpinPath` or the
-    /// session ends. A pinned path that fails is kept, with a warning, not overridden. Answered
-    /// with `PinPathSuccess` or `PinPathFailure`.
+    /// session ends. A pin gives up no route that works; a pinned path that stays broken is left for
+    /// the outage and taken up again. Answered with `PinPathSuccess` or `PinPathFailure`.
     PinPath {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]

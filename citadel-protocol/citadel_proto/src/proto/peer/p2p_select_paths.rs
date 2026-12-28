@@ -11,6 +11,7 @@ use citadel_types::proto::{
 use super::p2p_outcome::{PathAttemptOutcome, PathStage};
 use super::p2p_path::{P2pPath, P2pPathStatus};
 use super::p2p_plan::{P2pPlan, PlanStep};
+use super::p2p_select_standby::leg_of;
 
 /// What the connection's plan can try, fixed at its key exchange.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +120,22 @@ pub(crate) fn with_volunteer(
         others.extend(route.and_then(|route| volunteer_view(route, plan, traffic)));
     }
     others
+}
+
+/// `views` with the pinned path marked failed when the last move to it could not reach it. Only
+/// the pin reads it, which asks again anyway: automatic selection still tries such a path.
+pub(crate) fn with_unreached_pin(
+    mut views: Vec<PathView>,
+    pin: Option<RankedPath>,
+    could_not_reach: impl Fn(P2pPath) -> bool,
+) -> Vec<PathView> {
+    let unreached = |path: RankedPath| leg_of(path).is_some_and(&could_not_reach);
+    for view in views.iter_mut().filter(|v| Some(v.path) == pin) {
+        if view.health == PathHealth::Working && unreached(view.path) {
+            view.health = PathHealth::Failed;
+        }
+    }
+    views
 }
 
 /// Whether to leave the current path for the held route through a volunteer on its measure alone:
