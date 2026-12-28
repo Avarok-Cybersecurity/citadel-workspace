@@ -77,6 +77,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         peer_connection_type,
         ticket,
         peer_nat_info,
+        connection_id,
         channel_signal,
         hole_punch_compat_stream,
         endpoint_ratchet,
@@ -96,10 +97,6 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
     } = campaign;
     let started = Instant::now();
     let cell = guard.cell().clone();
-    let connection_id = match &channel_signal {
-        NodeResult::PeerChannelCreated(created) => created.channel.connection_id(),
-        _ => None,
-    };
     let outcomes = OutcomeContext::new(
         peer_cid,
         &plan,
@@ -143,7 +140,8 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         }
     };
     let body = async {
-        let release = |signal: NodeResult<R>| {
+        let release = |signal: Option<NodeResult<R>>| {
+            let Some(signal) = signal else { return };
             stage(ConnectStage::ChannelReleased);
             if kernel_tx.unbounded_send(signal).is_err() {
                 log::warn!(target: "citadel", "Kernel gone before the channel to peer {peer_cid} could be delivered");

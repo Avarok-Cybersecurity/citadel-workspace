@@ -195,12 +195,14 @@ async fn resume<R: Ratchet, T: PlatformOps>(
         .move_slot()
         .with_resumption(|end| resumed(end, &ratchet, &frame, &sealed))
         .ok_or_else(|| NetworkError::msg("no chain to resume by"))??;
+    super::resumed_path::prepare(session, peer_cid);
     send(session, peer_cid, P2pResumeStep::Confirm(confirm), ticket)?;
     // What the peer lacks goes before anything new: new sends wait for the unpark.
     inner_state!(session.state_container)
         .resend_from(peer_cid, answer.received)
         .ok_or_else(|| NetworkError::msg("the link ended"))?;
     let _ = path.park_slot().unpark();
+    super::resumed_path::begin(session, peer_cid);
     Ok(Presented::Resumed)
 }
 

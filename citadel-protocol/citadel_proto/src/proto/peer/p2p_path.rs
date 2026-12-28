@@ -1,6 +1,6 @@
 //! Which network path a P2P connection runs over. What each attempt tries is `p2p_plan`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use citadel_io::tokio::sync::watch;
@@ -78,10 +78,11 @@ pub struct P2pPathCell(Arc<PathShared>);
 #[derive(Debug)]
 struct PathShared {
     status: watch::Sender<P2pPathStatus>,
-    /// Whether a campaign task is alive for this connection. Read and written only inside the
-    /// watch's modify closure, so a fall-back and a campaign exit cannot interleave into a stale
+    /// How many campaign tasks are alive for this connection: one, or two while a resumed link's
+    /// new one begins and the one before it ends. Read and written only inside the watch's modify
+    /// closure, so a fall-back and a campaign exit cannot interleave into a stale
     /// `upgrading = true`.
-    campaign_alive: AtomicBool,
+    campaigns: AtomicUsize,
     /// An upgrade the application asked for (`PeerChannel::upgrade`), for the campaign.
     rearm: super::p2p_rearm::RearmSlot,
     /// A release the application asked for, and what holds the route in use (`p2p_release`).
@@ -122,7 +123,7 @@ impl P2pPathCell {
         });
         Self(Arc::new(PathShared {
             status,
-            campaign_alive: AtomicBool::new(false),
+            campaigns: AtomicUsize::new(0),
             rearm: Default::default(),
             release: Default::default(),
             outcomes: watch::channel(None).0,
@@ -220,7 +221,7 @@ pub(crate) struct CampaignEndGuard(P2pPathCell);
 impl CampaignEndGuard {
     pub(crate) fn start(cell: P2pPathCell) -> Self {
         cell.publish(|shared, status| {
-            shared.campaign_alive.store(true, Ordering::Release);
+            shared.campaigns.fetch_add(1, Ordering::AcqRel);
             status.upgrading = !status.closed && !status.is_p2p();
         });
         Self(cell)
@@ -234,8 +235,8 @@ impl CampaignEndGuard {
 impl Drop for CampaignEndGuard {
     fn drop(&mut self) {
         self.0.publish(|shared, status| {
-            shared.campaign_alive.store(false, Ordering::Release);
-            status.upgrading = false;
+            let left = shared.campaigns.fetch_sub(1, Ordering::AcqRel);
+            status.upgrading &= left > 1;
         });
     }
 }

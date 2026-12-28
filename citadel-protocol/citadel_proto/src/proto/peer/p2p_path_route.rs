@@ -163,7 +163,7 @@ impl P2pPathCell {
         self.publish(|shared, status| {
             status.path = P2pPath::ServerRelay;
             status.relayed_both = false;
-            status.upgrading = shared.campaign_alive.load(Ordering::Acquire) && !status.closed;
+            status.upgrading = shared.campaigns.load(Ordering::Acquire) > 0 && !status.closed;
         });
     }
 
@@ -175,7 +175,7 @@ impl P2pPathCell {
     /// The campaign is about to retry after a fall-back.
     pub(crate) fn resume_upgrading(&self) {
         self.publish(|shared, status| {
-            status.upgrading = shared.campaign_alive.load(Ordering::Acquire) && !status.closed;
+            status.upgrading = shared.campaigns.load(Ordering::Acquire) > 0 && !status.closed;
         });
     }
 
@@ -194,7 +194,7 @@ impl P2pPathCell {
     }
 
     pub(crate) fn campaign_alive(&self) -> bool {
-        self.0.campaign_alive.load(Ordering::Acquire)
+        self.0.campaigns.load(Ordering::Acquire) > 0
     }
 
     pub(crate) fn rearm(&self) -> &super::super::p2p_rearm::RearmSlot {

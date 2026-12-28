@@ -135,7 +135,10 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    end was never reported and the application never signed in again (found by looping the cut
    test under load: every failure was a pair that had gone direct;
    `a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`). What the direct route had
-   not delivered is journaled and re-sent after the relayed resume; the pair may go direct again.
+   not delivered is journaled and re-sent after the relayed resume. The path work of both ends
+   ends before the resume commits and begins anew after it, on the coordination endpoint of the
+   sessions the link is on then (`link::p2p::resumed_path`), so the pair goes direct again and its
+   datagram channel comes back (`a_resumed_link_leaves_the_relay_again`).
 
    **Same node only, by design.** `ParkedLinks` is keyed by the account's CID and lives in the
    node's memory: the per-link chains, ratchets and journal it carries are never written to disk

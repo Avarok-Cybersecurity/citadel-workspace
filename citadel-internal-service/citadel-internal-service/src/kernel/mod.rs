@@ -965,7 +965,8 @@ impl<R: Ratchet> Connection<R> {
         channel: UdpChannel<R>,
     ) -> bool {
         let session_cid = self.session_cid();
-        let Some(peer) = self.peers.get_mut(&peer_cid) else {
+        // A link that resumed may have its channel before its contact is listed again.
+        let Some(peer) = self.contact_mut(peer_cid) else {
             return false;
         };
         // A route change stays inside one connection. A channel restored on a connection the
