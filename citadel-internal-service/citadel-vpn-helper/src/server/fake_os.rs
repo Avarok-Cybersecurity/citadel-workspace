@@ -10,6 +10,7 @@ use std::num::NonZeroU64;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::core::journal::DnsBefore;
@@ -39,6 +40,7 @@ pub struct Recorded {
 pub struct FakeMachine {
     recorded: Arc<Mutex<Recorded>>,
     far: Arc<Mutex<Option<UnixDatagram>>>,
+    opened: Arc<AtomicUsize>,
 }
 
 impl FakeMachine {
@@ -53,6 +55,11 @@ impl FakeMachine {
     pub fn device(&self) -> Option<UnixDatagram> {
         let far = self.far.lock().unwrap_or_else(PoisonError::into_inner);
         far.as_ref().and_then(|end| end.try_clone().ok())
+    }
+
+    /// How many devices were opened so far: each tunnel applied opens its own.
+    pub fn opened(&self) -> usize {
+        self.opened.load(Ordering::SeqCst)
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Recorded) -> T) -> T {
@@ -119,6 +126,7 @@ impl Os for SocketOs {
             .unwrap_or_else(PoisonError::into_inner) = Some(machine);
         self.held = Some((name.clone(), agent));
         self.machine.with(|m| m.device = Some(name.clone()));
+        let _ = self.machine.opened.fetch_add(1, Ordering::SeqCst);
         let handover = self.agent_end(&name)?;
         Ok(Opened { name, handover })
     }

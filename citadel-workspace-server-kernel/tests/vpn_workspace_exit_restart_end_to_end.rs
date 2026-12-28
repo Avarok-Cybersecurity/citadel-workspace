@@ -80,11 +80,9 @@ async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_
     w.leaves_by_the_exit().await;
 
     // Off and on, fast: the last tunnel is put back before the next is applied.
-    let before = w.watch.seen();
+    let opened = w.helper.machine.opened();
     w.member.turn_vpn_off_and_on(member, 5).await;
-    w.watch
-        .until(before, WITHIN, |s| s.last() == Some(&VpnState::Connected))
-        .await;
+    w.helper.runs_anew(&w.member, member, opened).await;
     w.leaves_by_the_exit().await;
 
     // 2. The server restarts: the tunnel waits it out, blocked, and comes back by itself.

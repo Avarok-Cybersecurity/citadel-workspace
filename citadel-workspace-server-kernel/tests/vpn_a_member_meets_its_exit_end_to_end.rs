@@ -52,13 +52,9 @@ async fn a_member_that_never_met_the_exit_turns_the_vpn_on_and_its_traffic_leave
 
     // 2. Off and on, and paused, over the same connection.
     for _ in 0..5 {
-        let before = watch.seen();
+        let opened = ground.helper.machine.opened();
         member.turn_vpn_off_and_on(me, 1).await;
-        watch
-            .until(before, WITHIN, |states| {
-                states.len() > 1 && connected(states)
-            })
-            .await;
+        ground.helper.runs_anew(member, me, opened).await;
         leaves_by_the_exit(&ground.helper, &ground.egress).await;
     }
     let before = watch.seen();

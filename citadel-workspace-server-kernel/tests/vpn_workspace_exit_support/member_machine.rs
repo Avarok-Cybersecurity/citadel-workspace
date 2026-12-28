@@ -62,6 +62,21 @@ impl Helper {
             })
     }
 
+    /// Waits until a tunnel applied after the first `opened` runs for session `cid` on `member`.
+    /// Told by the device it opened: a tunnel can end and be up again between two samples.
+    pub async fn runs_anew(&self, member: &StoredAgent, cid: u64, opened: usize) {
+        let runs = async {
+            while self.machine.opened() <= opened
+                || member.vpn_tunnel_state_of(cid) != Some(VpnState::Connected)
+            {
+                tokio::time::sleep(SAMPLE_EVERY).await;
+            }
+        };
+        tokio::time::timeout(crate::vpn_members::WITHIN, runs)
+            .await
+            .expect("the next tunnel runs");
+    }
+
     /// `packet` sent by an application on the machine, into the tunnel's device.
     pub fn send(&self, packet: &[u8]) {
         let device = self.machine.device().expect("a device is open");
