@@ -112,6 +112,11 @@ export function restoreUnsent(carried: readonly UnsentMessage[]): void {
   if (added.length > 0) write([...unsentMessages.get(), ...added]);
 }
 
+/** Forgets the messages of the account `cid`; one still on its way is the transport's to finish. */
+export function dropUnsentOf(cid: bigint): void {
+  write(unsentMessages.get().filter((m: UnsentMessage): boolean => m.place?.cid !== cid));
+}
+
 export function clearUnsentForTests(): void {
   write([]);
 }

@@ -56,6 +56,7 @@ const DEFERRED_ASSETS = [
 const DEFERRED_MODULES = [
   // The landing page has no chat: what one holds unsent registers itself with the reload (chat-carry.ts).
   'src/lib/chat/chat-carry.ts',
+  'src/lib/chat/kept-text/kept-text-page.ts',
   'src/lib/chat/unsent-messages.ts',
   'src/lib/p2p/p2p-messenger-manager.ts',
   'src/lib/agent-supervisor/interest.ts',

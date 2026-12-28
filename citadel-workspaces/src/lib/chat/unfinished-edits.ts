@@ -5,6 +5,7 @@
  * and the composer comes back editing the same message. As a draft they would come back as a new one.
  */
 import type { MessageType } from '@/types/message-protocol';
+import { notifyEach } from '@/lib/notify-listeners';
 import { holdReload } from '@/lib/pwa/reload-safety';
 
 /** The message being changed, as the composer names it. */
@@ -21,6 +22,13 @@ export interface UnfinishedEdit {
 
 const edits: Map<string, UnfinishedEdit> = new Map<string, UnfinishedEdit>();
 let releaseReload: (() => void) | null = null;
+const listeners: Set<() => void> = new Set<() => void>();
+
+/** Calls back when an edit was written or removed here, not when one was put back. */
+export function onEditsChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return (): void => { listeners.delete(listener); };
+}
 
 function hold(): void {
   if (edits.size > 0) { releaseReload ??= holdReload('message edit'); return; }
@@ -30,13 +38,25 @@ function hold(): void {
 
 /** `key`: scopedDraftKey. Null: saved, cancelled or none. */
 export function keepEdit(key: string, edit: UnfinishedEdit | null): void {
+  if (edit === null && !edits.has(key)) return;
   if (edit === null) edits.delete(key);
   else edits.set(key, edit);
   hold();
+  notifyEach(listeners, 'unfinished-edits');
 }
 
 export function editIn(key: string): UnfinishedEdit | null {
   return edits.get(key) ?? null;
+}
+
+export function allEdits(): ReadonlyArray<readonly [string, UnfinishedEdit]> {
+  return [...edits];
+}
+
+/** Forgets every unfinished edit of the account `cid`. */
+export function dropEditsOf(cid: bigint): void {
+  for (const key of [...edits.keys()]) if (key.startsWith(`${cid.toString()}:`)) edits.delete(key);
+  hold();
 }
 
 /** Null when there is none. */

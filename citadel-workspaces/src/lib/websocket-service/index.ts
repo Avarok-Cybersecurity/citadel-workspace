@@ -31,6 +31,8 @@ import { noticesHeard } from '../agent-conversations/capabilities';
 import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
 import type { InstanceInfo } from '../multi-instance/instance-manager-types';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
+import { installTextForgetting } from '../sessions/forget-text-on-sign-out';
+import { LEADER_WIRE_EVENT } from '../websocket/leader-inbound-handler';
 import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
 import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
 import { agentPresence } from '../mobile-onboarding/agent-presence-store';
@@ -75,6 +77,13 @@ installEndedSessionRelease({
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
   heldCid: (): bigint | null => instanceManager.cid,
   release: (): void => instanceManager.setCid(null),
+});
+
+// What an account typed and did not send goes with its sign-out; see forget-text-on-sign-out.ts.
+installTextForgetting({
+  onWire: (heard: (message: unknown) => void): void => { eventEmitter.on(LEADER_WIRE_EVENT, heard); },
+  forget: async (cid: bigint): Promise<void> => (await import('../chat/kept-text/kept-text-page')).forgetTextOf(cid),
+  failed: (error: unknown): void => { errorLog('KeptText', 'what a signed-out account typed could not be removed', error); },
 });
 
 // A claim made here is heard in every tab; see claim-relay.ts.

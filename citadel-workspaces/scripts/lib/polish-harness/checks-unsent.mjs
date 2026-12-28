@@ -8,27 +8,12 @@ import { strict as assert } from 'node:assert';
 import AxeBuilder from '@axe-core/playwright';
 import { fitProblems, smallTargets } from './mobile-fit-probe.mjs';
 import { settled } from './checks-controls.mjs';
+import { KEPT_CHECKS } from './checks-kept-text.mjs';
+import { banner, bubble, composer, DRAFT, open, send } from './unsent-steps.mjs';
 
-const TEXT = 'See you at the lock gate at five';
-const DRAFT = 'and bring the';
 /** ORDINARY_SEND_MS (lib/chat/unsent-messages.ts), with room for the message to be made. */
 const ASKED_AFTER_MS = 3_500;
 const PHONE_BELOW = 768;
-const banner = (page) => page.getByTestId('deploy-banner');
-const composer = (page) => page.getByTestId('chat-composer').getByRole('textbox').first();
-const bubble = (page) => page.getByText(TEXT, { exact: true });
-
-async function open(page, url) {
-  await page.goto(url('notices-update'));
-  await composer(page).waitFor({ state: 'visible' });
-  await banner(page).waitFor({ state: 'visible' });
-}
-
-async function send(page) {
-  await composer(page).fill(TEXT);
-  await page.getByRole('button', { name: 'Send message' }).click();
-  await bubble(page).waitFor({ state: 'visible' });
-}
 
 async function theBannerFits(page) {
   await settled(page);
@@ -107,6 +92,7 @@ async function aCallSaysWhenItEnds({ page, url }) {
 }
 
 export const UNSENT_CHECKS = {
+  ...KEPT_CHECKS,
   'an unsent message comes back after our Reload': ourReloadBringsItBack,
   'closing the page asks about an unsent message only': closingIsAskedAbout,
   'storage that is refused is not promised': refusedStorageIsNotPromised,
