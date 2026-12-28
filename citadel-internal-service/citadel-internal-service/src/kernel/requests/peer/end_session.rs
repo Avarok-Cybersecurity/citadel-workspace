@@ -44,6 +44,7 @@ impl<R: Ratchet> Sessions for NodeRemote<R> {
 /// A session the SDK could not end (the server is unreachable, or did not answer) is ended on this
 /// device, and the outcome says that the server was not told. Its error is not the verdict: a
 /// disconnect can report a failure for a session that is already ending, and so can an abandon.
+/// One the server did answer may be held a moment longer: the abandon waits until it is let go.
 async fn settled(sessions: &dyn Sessions, cid: u64, outcome: SdkDisconnect) -> SdkDisconnect {
     if !outcome.needs_local_end() {
         return outcome;
@@ -73,8 +74,11 @@ pub(crate) async fn end<R: Ratchet>(
     let asked = disconnect_removed(remote, disconnected);
     let outcome = match timeout(SDK_DISCONNECT_TIMEOUT, asked).await {
         Ok(Ok(())) => {
-            info!(target: "citadel", "[Disconnect] SDK disconnect succeeded for CID {cid} peer {peer_cid:?}");
-            SdkDisconnect::Succeeded
+            info!(target: "citadel", "[Disconnect] SDK disconnect answered for CID {cid} peer {peer_cid:?}");
+            match peer_cid {
+                None => SdkDisconnect::Answered,
+                Some(_) => SdkDisconnect::Succeeded,
+            }
         }
         Ok(Err(err)) => {
             warn!(target: "citadel", "[Disconnect] SDK disconnect failed for CID {cid} peer {peer_cid:?}: {err:?}");

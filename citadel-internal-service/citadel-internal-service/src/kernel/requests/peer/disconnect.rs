@@ -214,6 +214,9 @@ pub fn cleanup_reported_peer<R: Ratchet>(
 ///
 /// After this function returns (success or failure), the enum drops and RAII cleanup
 /// is harmless since SDK disconnect has already completed or failed.
+///
+/// `Ok` for a C2S session is the protocol's answer, which can come before it lets go of the
+/// session: `end_session::end` asks for that.
 pub async fn disconnect_removed<R: Ratchet>(
     remote: &NodeRemote<R>,
     disconnected: &DisconnectedConnection<R>,
@@ -226,21 +229,8 @@ pub async fn disconnect_removed<R: Ratchet>(
                 "[disconnect_removed] Calling SDK disconnect on C2S session {} via target-locked ClientServerRemote",
                 cid
             );
-            connection.client_server_remote.disconnect().await?;
-
-            // Sanity check: verify session is no longer in SDK
-            let still_in_protocol = remote
-                .sessions()
-                .await
-                .map(|sessions| sessions.sessions.iter().any(|sess| sess.cid == *cid))?;
-
-            if still_in_protocol {
-                return Err(NetworkError::msg(format!(
-                    "C2S session {} still in protocol after disconnect",
-                    cid
-                )));
-            }
-            Ok(())
+            // Whether it is gone by now is `end_session`'s question.
+            connection.client_server_remote.disconnect().await
         }
         DisconnectedConnection::P2P { cid, peer_cid, .. } => {
             citadel_sdk::logging::info!(
