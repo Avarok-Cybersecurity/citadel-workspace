@@ -1,15 +1,18 @@
 /**
  * The kill switch: `/version.json` names a `minSeq` above this build's seq, so this build must
- * not keep running. It reloads at once, visible or not, keeping drafts.
+ * not keep running. It reloads, visible or not, as soon as that costs nothing and after a minute at
+ * the latest, keeping drafts and unsent messages (last-resort-reload.ts).
  *
  * For a defect that cannot be left running in open tabs until people happen to reload them.
  * The reload first asks the service worker for the new build and hands it control, since a
  * plain reload under the old worker would serve the old build again. If it still comes back
  * on the old build (the new worker could not be installed), it does not reload a second time
- * for that build: that would be a loop. It shows the reload banner instead.
+ * for that build: that would be a loop. It shows the reload banner instead, as it does where
+ * something only this page holds could not be carried.
  */
-import { reloadKeepingDrafts, type HandoffStorage } from '@/lib/chat/draft-handoff';
+import type { HandoffStorage } from '@/lib/chat/draft-handoff';
 import { debugLog } from '@/lib/debug-config';
+import { nothingLeftToLose } from './last-resort-reload';
 
 export const KILL_SWITCH_KEY: string = 'citadel:kill-switch-reloaded';
 
@@ -20,8 +23,9 @@ export interface KillSwitchIO {
   checkWorker: () => Promise<void>;
   /** Waits for the new worker to finish installing, then hands it control (apply-waiting-update.ts). */
   activateNewWorker: () => Promise<boolean>;
+  /** The app's page reload, which carries what is unsent (reloadPage). */
   reload: () => void;
-  /** Already reloaded once for this build, or no storage to remember it: ask instead. */
+  /** Already reloaded once for this build, or something would be lost, or no storage: ask instead. */
   offerReload: () => void;
 }
 
@@ -39,6 +43,11 @@ function firstReloadFor(storage: HandoffStorage | null, mark: string): boolean {
 }
 
 export async function runKillSwitch(io: KillSwitchIO): Promise<void> {
+  if (!(await nothingLeftToLose(io.storage))) {
+    debugLog('PWA', 'Kill switch: a reload would lose something this page holds, so it is offered instead');
+    io.offerReload();
+    return;
+  }
   const mark: string = String(io.runningSeq);
   if (!firstReloadFor(io.storage, mark)) {
     debugLog('PWA', `Kill switch: build ${mark} is below the minimum and was not replaced by reloading`);
@@ -54,5 +63,5 @@ export async function runKillSwitch(io: KillSwitchIO): Promise<void> {
   } catch (error: unknown) {
     debugLog('PWA', 'Kill switch: the service worker could not be updated first', error);
   }
-  reloadKeepingDrafts(io.storage, io.reload);
+  io.reload();
 }

@@ -1,6 +1,7 @@
 /**
  * What waits for the person's answer above the page: the notifications question and group
- * invitations (lib/polish-harness checks-notices.mjs), as a phone and a computer show them: WebKit
+ * invitations (lib/polish-harness checks-notices.mjs), and what the update banner says and does about a
+ * message that has not gone (checks-unsent.mjs), as a phone and a computer show them: WebKit
  * as an iPhone (one new enough for web notifications: iOS 16.4), Chromium at 360, 390 and 1280px, light and dark. POLISH_ENGINES=chromium (CI) runs
  * the Chromium devices only; `--shots <dir>` also saves each scenario's picture.
  */
@@ -10,6 +11,7 @@ import { chromium, devices, webkit } from 'playwright';
 import { serveHarness } from './lib/polish-harness/serve.mjs';
 import { assertParity, newParityContext } from './lib/ci-parity.mjs';
 import { NOTICE_CHECKS } from './lib/polish-harness/checks-notices.mjs';
+import { UNSENT_CHECKS } from './lib/polish-harness/checks-unsent.mjs';
 
 const ENGINES = new Set((process.env.POLISH_ENGINES ?? 'chromium,webkit').split(','));
 const android = (width, height) => ({ ...devices['Pixel 7'], viewport: { width, height } });
@@ -34,7 +36,7 @@ try {
     const browser = await LAUNCH[device.engine].launch();
     for (const theme of ['light', 'dark']) {
       const url = (scenario) => `${harness.origin}/?s=${scenario}&theme=${theme}&motion=full`;
-      for (const [name, check] of Object.entries(NOTICE_CHECKS)) {
+      for (const [name, check] of Object.entries({ ...UNSENT_CHECKS, ...NOTICE_CHECKS })) {
         // A context each: the answers are kept in the browser's storage, and shared by its windows.
         const context = await newParityContext(browser, { ...device.options, reducedMotion: 'reduce' });
         const page = await context.newPage();

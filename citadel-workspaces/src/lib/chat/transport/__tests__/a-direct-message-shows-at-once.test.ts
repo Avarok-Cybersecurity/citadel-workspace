@@ -34,7 +34,7 @@ function world(): { chat: PeerLocalSends; calls: Call[]; list: () => ChatMessage
   };
   const stamp = (m: P2PMessage): ChatMessage => ({ ...m, author: { own: m.sender_cid === ME, name: 'Me', username: null }, share: null });
   const chat: PeerLocalSends = peerLocalSends(base, {
-    peerCid: BOB, self: { cid: ME, username: 'me', displayName: 'Me' },
+    peerCid: BOB, self: { cid: ME, username: 'me', displayName: 'Me' }, place: () => null,
     send: (_to: bigint, content: string, options: SendMessageOptions): Promise<P2PMessage> =>
       new Promise<P2PMessage>((resolve, reject): void => { calls.push({ content, options, resolve, reject }); }),
     onSent: (listener: (s: MessageSent) => void): (() => void) => { sentListeners.add(listener); return (): void => { sentListeners.delete(listener); }; },

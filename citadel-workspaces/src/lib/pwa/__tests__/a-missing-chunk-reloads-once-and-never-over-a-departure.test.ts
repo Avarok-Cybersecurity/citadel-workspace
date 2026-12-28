@@ -15,11 +15,20 @@ import { installChunkRecovery, PRELOAD_ERROR_EVENT } from '../chunk-recovery';
 
 let page: EventTarget;
 let reloads: number;
+let offers: number;
+/** Whether a reload costs nothing now, and what waiting for that comes to. */
+let losesNothing: boolean;
+let waited: (free: boolean) => void;
 
 beforeEach((): void => {
   page = new EventTarget();
   reloads = 0;
-  installChunkRecovery({ target: page, reload: (): void => { reloads += 1; }, warn: (): void => undefined });
+  offers = 0;
+  losesNothing = true;
+  installChunkRecovery({
+    target: page, reload: (): void => { reloads += 1; }, warn: (): void => undefined, losesNothing: (): boolean => losesNothing,
+    nothingLeftToLose: (): Promise<boolean> => new Promise<boolean>((resolve): void => { waited = resolve; }), offerReload: (): void => { offers += 1; },
+  });
 });
 
 /** What Vite's preload helper does: dispatch, then throw unless the event was prevented. */
@@ -70,5 +79,25 @@ describe('an import cancelled by a departure already under way', () => {
     happens('pageshow');
     expect(importFails()).toEqual({ prevented: true });
     expect(reloads).toBe(1);
+  });
+});
+
+describe('while the page holds something a reload would lose', () => {
+  beforeEach((): void => { losesNothing = false; });
+
+  it('the importer sees the real error, and the reload comes once it costs nothing, once', async () => {
+    expect(importFails()).toEqual({ prevented: false });
+    expect(importFails()).toEqual({ prevented: false });
+    expect(reloads).toBe(0);
+    waited(true);
+    await Promise.resolve();
+    expect([reloads, offers]).toEqual([1, 0]);
+  });
+
+  it('and where it would still be lost, the person is asked and nothing reloads', async () => {
+    importFails();
+    waited(false);
+    await Promise.resolve();
+    expect([reloads, offers]).toEqual([0, 1]);
   });
 });

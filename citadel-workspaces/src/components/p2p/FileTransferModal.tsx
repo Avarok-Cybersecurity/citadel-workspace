@@ -1,3 +1,7 @@
+import { useEffect } from 'react';
+import { conversationKeyOf } from '@/lib/chat/recent/chat-place';
+import { fileChosenIn } from '@/lib/chat/chosen-files';
+import { scopedDraftKey } from '@/lib/chat/draft-store';
 import { offlineHoldNote } from '@/lib/file-transfer/send-queue';
 import {
   Dialog,
@@ -50,6 +54,9 @@ export function FileTransferModal({
     handleSendToStorage,
     handleClose,
   } = useFileTransfer({ onClose, onSendFile, peerCid, isOpen });
+
+  const chosen: boolean = selectedFile !== null;
+  useEffect((): (() => void) | undefined => (chosen ? fileChosenIn(scopedDraftKey(conversationKeyOf({ kind: 'peer', cid: BigInt(peerCid) }))) : undefined), [chosen, peerCid]);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>

@@ -24,13 +24,15 @@ import { chatFeatures, type StatedFeatures } from './features';
 import { NO_MESSAGES_YET } from './chat-counterpart';
 import { groupHistory, type GroupHistory } from './group-history';
 import { pendingGroupSends, type EchoFields, type PendingSends } from './pending-group-sends';
-import { optimisticSend, type Outbound } from './optimistic-send';
+import { unsentPlace } from '@/lib/chat/unsent-place';
+import type { UnsentPlace } from '@/lib/chat/unsent-messages';
+import { optimisticSend, type OptimisticSend, type Outbound } from './optimistic-send';
 import type { NodeChatIO } from './node-chat-io';
 import { nodeReact, nodeReadCursor, nodeReceipts, nodeSeenBy, nodeTyping, type Roster } from './node-signals';
 import type { ReadCursor } from './node-read-cursor';
 import { nodeFiles } from './node-files';
 import type { OpeningPorts } from '@/components/p2p/chat-document/chat-document-opening';
-import type { ChatMessage, ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, SendPort, TextSend } from './chat-transport';
+import type { ChatMessage, ChatSelf, ChatTransport, DocumentInvitation, DocumentPort, HistoryPort, SendPort, TextSend } from './chat-transport';
 
 export interface NodeTransportParams {
   readonly channelId: string;
@@ -63,8 +65,10 @@ export const NODE_FEATURES: StatedFeatures = {
   markdown: true, readReceipts: true, securityLevel: false, retention: false, optimistic: true, namesSenders: true, deliveryTicks: true,
 };
 
+interface NodeSends { readonly port: SendPort; readonly history: HistoryPort }
+
 /** `pending` holds the reader's unconfirmed copies; null sends and lets the server's copy appear. */
-function nodeSend(params: NodeTransportParams, history: GroupHistory, pending: PendingSends | null): SendPort {
+function nodeSend(params: NodeTransportParams, history: GroupHistory, pending: PendingSends | null, place: () => UnsentPlace | null): NodeSends {
   const { io, self } = params;
   const stored: Pick<SendPort, 'revise' | 'react' | 'retry'> = {
     revise: { edit: io.edit, remove: io.remove },
@@ -73,16 +77,17 @@ function nodeSend(params: NodeTransportParams, history: GroupHistory, pending: P
     retry: async (): Promise<void> => undefined,
   };
   if (pending === null) {
-    return {
+    return { history: history.port, port: {
       ...stored,
       text: async ({ content, messageType, reply_to, onRecorded }: TextSend): Promise<void> => {
         await io.send(content, messageType, reply_to);
         onRecorded();
       },
-    };
+    } };
   }
-  return optimisticSend({
+  const optimistic: OptimisticSend = optimisticSend({
     pending,
+    place,
     emit: history.emit,
     draft: ({ content, messageType, reply_to }: Outbound): ChatMessage => {
       if (self === null) throw new Error('This tab has not finished signing in, so the message was not sent.');
@@ -97,7 +102,8 @@ function nodeSend(params: NodeTransportParams, history: GroupHistory, pending: P
     wire: { deliver: async (_local: ChatMessage, out: Outbound): Promise<null> => { await io.send(out.content, out.messageType, out.reply_to); return null; } },
     stored,
     refused: 'The server did not take it.',
-  }).port;
+  });
+  return { port: optimistic.port, history: optimistic.withLeftBehind(history.port) };
 }
 
 /** The channel's live documents: shared by a message that names them, kept on the workspace server. */
@@ -128,10 +134,11 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
     focus: io.focus,
     clearNotices: io.clearNotices,
   });
-  const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
-    send: nodeSend(params, history, pending), status: nodeTyping(io, self, roster, clock, report), files: nodeFiles(io, params.nodeId), documents: nodeDocuments(params), settings: null,
-  };
   const place: ChatPlace = { kind: 'node', nodeId: params.nodeId, channelId };
+  const sends: NodeSends = nodeSend(params, history, pending, (): UnsentPlace | null => unsentPlace(self, conversationKeyOf(place), channelName));
+  const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
+    send: sends.port, status: nodeTyping(io, self, roster, clock, report), files: nodeFiles(io, params.nodeId), documents: nodeDocuments(params), settings: null,
+  };
   return {
     kind: 'node',
     conversationKey: conversationKeyOf(place),
@@ -141,7 +148,7 @@ export function createNodeTransport(params: NodeTransportParams): ChatTransport 
     counterpart: { name: channelName, username: null, greeting: `Start the conversation in ${channelName}. Messages are kept on the workspace server.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, NODE_FEATURES),
     sendGate: params.sendGate,
-    history: history.port,
+    history: sends.history,
     ...ports,
     // The server's message has no field for a card, so one written here has nowhere to go.
     previews: null,

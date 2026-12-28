@@ -17,6 +17,7 @@ import type { SendMessageOptions } from '@/lib/p2p/message-sender-types';
 import type { MessageSent } from '@/lib/agent-conversations/conversation-events';
 import { wireCard } from '@/lib/chat/link-card/link-card';
 import { notifyEach } from '@/lib/notify-listeners';
+import type { UnsentPlace } from '@/lib/chat/unsent-messages';
 import { optimisticSend, type OptimisticSend, type OptimisticWire, type Outbound } from './optimistic-send';
 import { pendingGroupSends, type PendingSends } from './pending-group-sends';
 import type { ChatMessage, ChatSelf, HistoryEvent, HistoryPage, HistoryPort, SendPort } from './chat-transport';
@@ -24,6 +25,8 @@ import type { ChatMessage, ChatSelf, HistoryEvent, HistoryPage, HistoryPort, Sen
 export interface PeerSendDeps {
   readonly peerCid: bigint;
   readonly self: ChatSelf | null;
+  /** This chat of this account, for what no agent has taken yet. */
+  readonly place: () => UnsentPlace | null;
   /** The messenger's send: the agent stores the message and sends it. */
   readonly send: (recipient: bigint, content: string, options: SendMessageOptions) => Promise<P2PMessage>;
   /** Every stored send this window is told of, with the request that asked for it. */
@@ -97,6 +100,7 @@ export function peerLocalSends(base: HistoryPort, deps: PeerSendDeps): PeerLocal
   const attempts: Map<string, string> = new Map<string, string>();
   const optimistic: OptimisticSend = optimisticSend({
     pending,
+    place: deps.place,
     emit: (event: HistoryEvent): void => notifyEach(listeners, 'direct chat sends', event),
     draft: draftOf(deps),
     echo: (): null => null,
@@ -109,5 +113,5 @@ export function peerLocalSends(base: HistoryPort, deps: PeerSendDeps): PeerLocal
     const localId: string | undefined = attempts.get(requestId);
     if (localId !== undefined) optimistic.settle(localId, deps.stamp(message));
   });
-  return { send: optimistic.port, history: withLocalCopies(base, pending, listeners, watch) };
+  return { send: optimistic.port, history: optimistic.withLeftBehind(withLocalCopies(base, pending, listeners, watch)) };
 }

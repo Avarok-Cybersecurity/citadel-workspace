@@ -16,6 +16,9 @@ import { NewMessagesPill } from '@/components/chat/NewMessagesPill';
 import { ChatTabBar } from '@/components/p2p/ChatTabBar';
 import { ComposeContextBanner } from '@/components/p2p/ComposeContextBanner';
 import { NotSentNotice } from './NotSentNotice';
+import { ChooseAgainNotice } from './ChooseAgainNotice';
+import '@/lib/chat/chat-carry';
+import '@/components/update/UnsentNote';
 import { ChatDocumentPane } from '@/components/p2p/chat-document/ChatDocumentPane';
 import type { ChatDocumentOpening } from '@/components/p2p/chat-document/chat-document-opening';
 import { LiveDocumentModal } from '@/components/p2p/LiveDocumentModal';
@@ -186,6 +189,7 @@ function ConversationPane({ transport, header, pause, titleBarNote, apps }: Chat
             </div>
             <ServerUploadStatus view={fileSend.fileTransfer.upload} />
             <NotSentNotice reason={compose.inputMessage.trim() === '' ? null : compose.notSent} onRetry={pane.submit} />
+            <ChooseAgainNotice shown={fileSend.staged.chooseAgain} onDismiss={fileSend.staged.dismissChooseAgain} />
             <ComposeContextBanner replyingTo={compose.replyingTo} editingMessage={compose.editingMessage} onCancel={compose.cancelComposeContext} />
             {restricted !== null ? (
               // A role without the permission gets the reason, not a box that silently refuses.
