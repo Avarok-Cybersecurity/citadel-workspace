@@ -1,6 +1,6 @@
 /**
  * On the not-found page, a newer build that is waiting, deployed or already active in another window
- * is taken at once, through the same accept the deploy banner's Reload runs (drafts carried across).
+ * is taken as soon as a reload costs nothing (pwa/reload-safety.ts), through the same accept the deploy banner's Reload runs (drafts carried across).
  * A page left open across a deploy keeps the old precached shell, whose router has never seen a
  * route the new build adds, so the first visit to it renders 404 until the person notices the banner.
  *
@@ -11,7 +11,8 @@
 import { useEffect } from 'react';
 import { useDeployNotice } from '@/components/pwa/DeployBanner';
 import type { DeployNotice, DeployNoticeReason } from '@/lib/pwa/deploy-notice';
-import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadKeepingDrafts, reloadKeepsText } from '@/lib/chat/draft-handoff';
+import { onReloadSafe, reloadIsSafe } from '@/lib/pwa/reload-safety';
 import { sessionGet, sessionSet } from '@/lib/safe-session-storage';
 
 const TAKEN: ReadonlySet<DeployNoticeReason> = new Set<DeployNoticeReason>(['waiting', 'deployed', 'activated-elsewhere']);
@@ -26,7 +27,12 @@ function firstTimeFor(path: string): boolean {
 export function useNewerBuildForUnknownRoute(path: string): void {
   const notice: DeployNotice | null = useDeployNotice();
   useEffect(() => {
-    if (notice === null || !TAKEN.has(notice.reason) || !firstTimeFor(path)) return;
-    reloadKeepingDrafts(browserSessionStorage(), notice.accept);
+    if (notice === null || !TAKEN.has(notice.reason)) return undefined;
+    const take = (): void => {
+      if (!reloadIsSafe() || !reloadKeepsText(browserSessionStorage()) || !firstTimeFor(path)) return;
+      reloadKeepingDrafts(browserSessionStorage(), notice.accept);
+    };
+    take();
+    return onReloadSafe(take);
   }, [notice, path]);
 }

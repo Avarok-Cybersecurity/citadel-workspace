@@ -41,6 +41,6 @@ describe('a superseded build', () => {
   });
 
   it('reloads through the app\'s reload path, because the new build is already the one installed', () => {
-    expect(wiring).toMatch(/reload: \(\): void => reloadKeepingDrafts\(browserSessionStorage\(\), \(\): void => window\.location\.reload\(\)\)/);
+    expect(wiring).toMatch(/^[^}]*reload: reloadPage,/);
   });
 });

@@ -103,7 +103,7 @@ export function useChatPane(given: ChatTransport, pause: PauseView | null): Chat
   // Paused: the link is down on purpose. Messages still send and queue; files need the live link.
   const paused: boolean = pause === 'paused';
   const fileSend: ChatFileSend = useChatFileSend({
-    files: transport.files, recipient: transport.counterpart.name, viewingDocument: !dock.inFront, paused,
+    conversationKey: transport.conversationKey, files: transport.files, recipient: transport.counterpart.name, viewingDocument: !dock.inFront, paused,
   });
 
   const sendGate: GroupRestriction = useSyncExternalStore(transport.sendGate.subscribe, transport.sendGate.get);

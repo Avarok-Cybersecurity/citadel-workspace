@@ -6,6 +6,7 @@ import { AgentSetupAdvanced } from './AgentSetupAdvanced';
 import { runCommandForThisPage } from './run-command';
 import { useLoopbackAccess } from '@/hooks/use-loopback-access';
 import { pageLoopbackDials, type LoopbackAccess } from '@/lib/loopback-permission';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 
 /**
  * - `compact`: inside a dialog that has already said the agent cannot be reached; leads with
@@ -35,7 +36,7 @@ export const AgentSetup: React.FC<AgentSetupProps> = ({ layout, navigatorRef }) 
   // nothing. Granting reloads whatever the ledger says: a connection stuck on the prompt never
   // recovers, and with none stuck this screen has no connection to keep, so a fresh page is how
   // it dials again.
-  const loopback: LoopbackAccess = useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, () => window.location.reload());
+  const loopback: LoopbackAccess = useLoopbackAccess(navigatorRef.permissions, pageLoopbackDials, reloadPage);
   const blockedBy: { heading: string; body: string } | null =
     loopback === 'denied'
       ? { heading: AGENT_SETUP_COPY.loopback.deniedHeading, body: AGENT_SETUP_COPY.loopback.deniedBody }

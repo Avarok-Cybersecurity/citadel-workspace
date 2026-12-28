@@ -12,7 +12,7 @@ import { requestSettings } from '@/lib/settings-request';
 import { signInNeededFor } from '@/lib/sessions/sign-in-needed';
 import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { loadDraft, saveDraft } from '@/lib/chat/draft-store';
-import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 import { requestBugReport } from '@/lib/bug-report/request';
 import type { AskOutcome, RecoveryPorts } from '@/lib/recovery-route/ports';
 import type { PermissionAsk } from '@/lib/recovery-route/permission-how';
@@ -22,7 +22,6 @@ import type { AdminRequestKind, BrowserPermission, Destination } from '@/lib/rec
 
 const PATH: { readonly [K in Exclude<Destination, 'apps-browse'>]: string } = { connect: '/connect', home: '/', agent: '/agent' };
 
-const reload = (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload());
 
 async function prompt(media: 'notifications' | 'camera' | 'microphone'): Promise<void> {
   if (media === 'notifications') {
@@ -47,8 +46,8 @@ export function useRecoveryPorts(): RecoveryPorts {
       else void navigate(PATH[to]);
     };
     return {
-      reload,
-      applyUpdate: reload,
+      reload: reloadPage,
+      applyUpdate: reloadPage,
       openSettings: requestSettings,
       navigate: go,
       signIn: (account: string): void => signInNeededFor.set(account),

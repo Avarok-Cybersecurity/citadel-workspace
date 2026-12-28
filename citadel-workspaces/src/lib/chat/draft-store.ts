@@ -32,7 +32,7 @@ const drafts: Map<string, string> = new Map<string, string>();
  * fallback: a draft typed before any session exists belongs to no account,
  * and silently filing it under one would be worse.
  */
-function scopedDraftKey(conversationKey: string): string {
+export function scopedDraftKey(conversationKey: string): string {
   const own: bigint | null = instanceManager.cid;
   return own ? `${own.toString()}:${conversationKey}` : conversationKey;
 }

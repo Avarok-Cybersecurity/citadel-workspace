@@ -20,8 +20,8 @@ import { useLoopbackState, type LoopbackState } from './connection/use-loopback-
 import { LazyConnectionProblem } from './connection/lazy-connection-problem';
 import { permissionDialogRequested } from '@/lib/connection-states/pill-requests';
 import { firstScreenVoice } from '@/lib/first-screen/card-voice';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 
-const reloadPage = (): void => window.location.reload();
 const ignoreGrant = (): void => undefined;
 
 /**
