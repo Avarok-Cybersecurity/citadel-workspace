@@ -1,0 +1,81 @@
+THE WALL: a workspace's front door, its two high-security ports, and the network behind it
+(monospace, 94 columns; the numbers are the steps of a first call, in order)
+
+  OUTSIDE: the WAN (untrusted)
+  +----------------------------------------------------------------------------------------+
+  |  [Browser visitor]        [Headless client]             [Attacker, scanner, bot]       |
+  |  loads the PWA            a server or script,           sees the site and two ports;   |
+  |                           holds an ML-DSA key           everything else: 404 / drop    |
+  +----------------------------------------------------------------------------------------+
+         ^                |  ^          |  ^                |  ^
+         | (s) site   (1) |  | (3) (1h) |  | (3h)       (4) |  | (11) calls from browsers
+         |                |  |          |  |                |  |      and headless clients
+         |                v  |          v  |                v  |
+  .. FRONT SIDE: the front door (Cloudflare edge): the site and the two doors, NO app code ..
+  : #==============# #=[ pq-oauth DOOR ]======# #=[ I/O DOOR ]============================# :
+  : # PWA / SITE   # # /.citadel/oauth/*      # # /.citadel/io/v1/<op>                    # :
+  : # Avarok shell,# # - fresh PQ sign-in:    # # in order, before anything moves:        # :
+  : # signed SW,   # #   ML-KEM factors,      # #  a. reserved path, size, schema         # :
+  : # SDK pages,   # #   OPAQUE, passkey PRF  # #  b. token hash (SHA3-256), not revoked  # :
+  : # assets.      # # - Sign in with Citadel # #  c. PQ-DPoP proof (ML-DSA-65)           # :
+  : #              # # - client credentials   # #  d. WHITELIST still holds the principal # :
+  : # served by    # #   (ML-DSA assertion)   # #  e. scope = token ∩ entry ∩ op          # :
+  : # WfP; holds   # # - checks WHITELIST (2) # #  f. rate limits    g. idempotency       # :
+  : # no app code  # # - issues DPoP-bound    # # then SEALS the call to the bound node   # :
+  : # and no keys  # #   cwt_, ML-DSA idtoken # # (ML-KEM-1024) and hands it inward (5);  # :
+  : #              # # - forwards no call     # # never executes the operation itself     # :
+  : #              # #                        # #                                         # :
+  : #==============# #========================# #=========================================# :
+  :                       | (2) whitelist read              | (5) sealed    ^ (10) sealed   :
+  ...........................................................................................
+  ================  THE WALL: only the site and these two ports face the WAN  ================
+                          v                                 v               |
+  INSIDE: the workspace network, the BACK SIDE (hidden; no WAN route reaches it)
+  +----------------------------------------------------------------------------------------+
+  |                       |                                 |               |              |
+  |   +----------------------------------------------------------------------------------+ |
+  |   | WORKSPACE SERVER (tenant DO kernel)                     (6) re-checks scope      | |
+  |   | - permissions: deploy-front-door, the door-serve grant  and binding, logs the    | |
+  |   | - WHITELIST, op scopes, BINDINGS (op -> node, app)      call, picks an online    | |
+  |   | - audit log, quotas, kill switch, Refuse / Queue        authorised node          | |
+  |   | - (0) publishes the signed site to the front side                                | |
+  |   | - routes ciphertext only, over members' own sessions                             | |
+  |   +----------------------------------------------------------------------------------+ |
+  |                           | (7) sealed call, over the node's            ^ (10)         |
+  |                           v     own Citadel session                     |              |
+  |   +----------------------------------------------------------------------------------+ |
+  |   | AUTHORISED NODE: a member's agent, bound to this op by the node's owner          | |
+  |   |   +--------------------------------------------------------------------------+   | |
+  |   |   | CITADEL APP, sandbox unchanged: granted imports only, no DOM/GPU/net     |   | |
+  |   |   | (8) the agent opens the envelope -> ihttp request with Via::Door         |   | |
+  |   |   | (9) the app answers; the node seals it to the door and signs it          |   | |
+  |   |   | never faces the WAN; never sees a token or a door key                    |   | |
+  |   |   +--------------------------------------------------------------------------+   | |
+  |   +----------------------------------------------------------------------------------+ |
+  |  Member A    Member B    Agent(s) ...   all P2P, end to end; none faces the WAN        |
+  |  (0) deploy + propose a binding / accept a binding, each over the member's own session |
+  |                                                                                        |
+  +----------------------------------------------------------------------------------------+
+
+  REQUEST FLOW (numbers match the arrows)
+   0  From inside only: a member with deploy-front-door publishes the signed site and
+      proposes a binding (op -> node, app); the node's owner accepts it on that node.
+   s  Anyone may load the PWA / site; it holds no app code and no keys.
+   1  An outsider signs in at the pq-oauth door, or a headless client presents an
+      ML-DSA client assertion (1h).
+   2  The pq-oauth door checks the WHITELIST for that principal and the op's scope.
+   3  It issues a short-lived access token bound to the caller's ML-DSA key (3h alike).
+   4  The caller sends a read or write to the I/O door: token plus a fresh DPoP proof.
+      Checks a to g run; anything failing stops here and nothing crosses the wall.
+   5  The door seals the call to the bound node's ML-KEM-1024 key and hands it inward.
+   6  The workspace server re-checks scope and binding, logs the call, and picks an
+      online authorised node (none online: Refuse with 503, or Queue and answer 202).
+   7  The sealed call travels over that node's own Citadel session.
+   8  The node's agent opens it and hands the bound Citadel App an internal request.
+   9  The app answers; the node seals the answer to the door and signs it (ML-DSA-65).
+  10  The workspace server routes the sealed answer back out to the door.
+  11  The door checks the node's signature, signs the answer itself, and returns it.
+
+  NEVER: a WAN packet to a member, a node, an app or the kernel; a Citadel App on the
+         front side; a door holding a member's keys; a deploy or binding from outside;
+         customer JavaScript; plaintext of P2P, calls, files or DMs.
