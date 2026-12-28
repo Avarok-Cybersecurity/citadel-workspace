@@ -22,6 +22,9 @@ import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
 import { agentRefusesThisPage } from '../mobile-onboarding/agent-refusal';
 import { agentMode } from '../mobile-onboarding/agent-mode';
 import { keptSessionsComingBack } from '../mobile-onboarding/hand-kept-sessions-back';
+import { keepsThisPagesSessions, sessionKeeper } from '../mobile-onboarding/page-session-keeper';
+import type { PageSessions } from '../mobile-onboarding/page-sessions';
+import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
 import { keptHistory, type KeptHistory } from '../agent-conversations/kept-history';
 import { installKeptHistoryRelay } from '../multi-instance/kept-history-relay';
 import { noticesHeard } from '../agent-conversations/capabilities';
@@ -29,7 +32,6 @@ import { installMediaFrameRelay } from '../multi-instance/media-frame-relay';
 import type { InstanceInfo } from '../multi-instance/instance-manager-types';
 import { installEndedSessionRelease } from '../sessions/release-ended-session';
 import { leaderOutboundHandler } from '../multi-instance/leader-outbound-handler';
-import { transportReadiness, type TransportReadiness } from '../mobile-onboarding/transport-readiness';
 import { agentRequestsOf, sendOnTheLeaderClient } from './agent-requests';
 import { agentPresence } from '../mobile-onboarding/agent-presence-store';
 
@@ -88,6 +90,13 @@ installAgentRestartNotice({
   show: agentLossNotice.set,
   updating: agentRestartUnderway,
 });
+
+// The sessions signed in here go back to an agent that restarts, and one that hangs is left; see page-session-keeper.ts.
+keepsThisPagesSessions(sessionKeeper({
+  readiness: transportReadiness,
+  leads: (): boolean => instanceManager.isLeader,
+  open: async (): Promise<PageSessions> => (await import('../websocket/on-the-installed-agent')).pageSessions(),
+}));
 
 // This device has reached an installed agent: install help is not what it needs; see agent-seen.ts.
 installAgentSeenRecord({
