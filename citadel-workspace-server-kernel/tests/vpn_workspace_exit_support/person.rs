@@ -13,11 +13,31 @@ use citadel_sdk::prelude::{default_session_security_settings, ConnectMode, UdpMo
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
+/// What an agent runs on: a process that ends takes its background tasks with it, so none of one
+/// agent's is still at work on the store when the next one opens it.
+struct OwnRuntime(Option<tokio::runtime::Runtime>);
+
+impl OwnRuntime {
+    async fn ends(mut self) {
+        let runtime = self.0.take().expect("it runs until it ends");
+        let end = move || runtime.shutdown_timeout(crate::vpn_members::WITHIN);
+        tokio::task::spawn_blocking(end).await.unwrap();
+    }
+}
+
+impl Drop for OwnRuntime {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
 /// A person's agent, and the window that stays open. `cid` is 0 until an account is signed in.
 pub struct Person {
     pub agent: TestService,
     pub cid: u64,
-    node: tokio::task::JoinHandle<()>,
+    runs_on: OwnRuntime,
     window: (
         mpsc::UnboundedSender<InternalServiceRequest>,
         mpsc::UnboundedReceiver<InternalServiceResponse>,
@@ -66,8 +86,7 @@ impl Person {
 
     /// The agent ends.
     pub async fn leaves(self) {
-        self.node.abort();
-        let _ended = self.node.await;
+        self.runs_on.ends().await;
     }
 }
 
@@ -85,14 +104,18 @@ pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBu
             .with_connections_checked_for_their_user(true)
             .with_lists_from_uncertified_servers()
     };
-    let (addr, agent, node) = stored_agent_reconnecting(store, SERVER_RECONNECT, configure)
-        .await
-        .unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let store = store.to_path_buf();
+    let starts = async move {
+        let started = stored_agent_reconnecting(&store, SERVER_RECONNECT, configure).await;
+        started.map_err(|why| why.to_string())
+    };
+    let (addr, agent, _node) = runtime.spawn(starts).await.unwrap().unwrap();
     let window = open_localhost_connection(addr).await.unwrap();
     Person {
         agent,
         cid: 0,
-        node,
+        runs_on: OwnRuntime(Some(runtime)),
         window,
     }
 }

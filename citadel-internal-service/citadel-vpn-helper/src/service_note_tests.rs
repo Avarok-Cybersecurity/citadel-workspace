@@ -1,15 +1,10 @@
 //! The note that a person turned the VPN off, and whether it is on disk: one that is not is gone when
 //! the computer restarts.
 
-use std::num::NonZeroU64;
-
 use citadel_vpn::OnAgentGone::Hold;
 use citadel_vpn_helper_client::wire::{Ended, Refusal, Request, Response, Why};
 
-use crate::engine::Engine;
-use crate::fake::{FakeOs, World};
-use crate::os::journal_file::FileJournal;
-use crate::service::Service;
+use crate::fake::World;
 use crate::service_block_tests::{leaves, plan_request, start, ASKED, BACK, S};
 
 const PERSON: Option<u32> = Some(1000);
@@ -145,7 +140,11 @@ fn it_is_kept_while_what_was_turned_off_is_still_being_put_back() {
 #[cfg(unix)]
 #[test]
 fn in_a_directory_that_cannot_be_written_it_is_not_on_disk() {
+    use std::num::NonZeroU64;
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+    use crate::{engine::Engine, fake::FakeOs, os::journal_file::FileJournal, service::Service};
+
     if nix::unistd::geteuid().is_root() {
         return;
     }

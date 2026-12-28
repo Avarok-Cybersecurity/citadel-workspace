@@ -33,6 +33,8 @@ cargo build --locked --manifest-path deploy/wt-edge/Cargo.toml --bin citadel-wt-
 
 work="$(mktemp -d)"
 cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then tail -n 60 "$work/edge.log" "$work/server.log" >&2 || true; fi
   for pid in ${server:-} ${edge:-}; do kill "$pid" 2>/dev/null || true; done
   rm -rf "$work"
 }
