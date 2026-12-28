@@ -25,6 +25,7 @@ pub(crate) async fn hosted_kernel(
     billing_portal: kernel::billing::BillingPortalHandle,
     push: kernel::push_targets::HostedPush,
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
+    deploy_io: kernel::deployment::DeployIoHandle,
 ) -> Result<AsyncWorkspaceServerKernel<StackedRatchet>, NetworkError> {
     let mailbox_limits = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     let wake_policy = kernel::wake_notices::config::resolve(config.wake.as_ref())?;
@@ -50,6 +51,7 @@ pub(crate) async fn hosted_kernel(
     kernel.set_support_grant_observer(telemetry.support_grants);
     kernel.set_turn_usage_sink(telemetry.turn_usage);
     kernel.set_billing_portal(billing_portal);
+    kernel.set_deploy_io(deploy_io);
     kernel.set_push_targets(push.targets);
     kernel.set_wake_sender(push.wake);
     kernel.set_wake_policy(wake_policy);

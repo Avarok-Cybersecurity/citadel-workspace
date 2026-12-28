@@ -193,10 +193,11 @@ async fn a_hosted_page_reaches_the_agent_over_webtransport() {
         .to_string()
         .contains("7d0c7e0e-3f7a-4a51-9a51-1f4c4f6c0e01"));
 
-    assert!(
-        dial(port, hash, "https://evil.example").await.is_err(),
-        "an unlisted origin is refused"
-    );
+    // Only the app's own pages: not a stranger's, not a published page's.
+    for origin in ["https://evil.example", "https://acme.published.example"] {
+        assert!(dial(port, hash, origin).await.is_err(), "{origin}");
+        assert_eq!(upgrade_status(port, Some(origin)), "HTTP/1.1 403");
+    }
     assert_eq!(
         upgrade_status(port, None),
         "HTTP/1.1 101",

@@ -111,6 +111,11 @@ adapter = "billing-off"
 criticality = "optional"
 readiness = { state = "provisional", expires = 2027-06-30 }
 
+[ports.published-pages]
+adapter = "no-published-pages"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
 [ports.push]
 adapter = "no-push"
 criticality = "optional"

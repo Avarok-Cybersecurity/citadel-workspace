@@ -233,6 +233,11 @@ pub enum Permission {
     /// Add, edit, disable and delete the workspace's own TURN servers (Workspace settings →
     /// Network) and test them; their credentials are write-only, even to this permission
     ManageNetwork,
+    /// See and save the draft of a space's published page, the one people outside the workspace
+    /// read. Publishes nothing
+    EditPublishPage,
+    /// Publish a space's published page, put an earlier version back, and take it down
+    PublishPage,
 }
 
 impl Permission {
@@ -243,7 +248,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 56] = [
+    pub const ALL_VARIANTS: [Permission; 58] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -300,6 +305,8 @@ impl Permission {
         Self::ManageExternalApps,
         Self::UseExternalApps,
         Self::ManageNetwork,
+        Self::EditPublishPage,
+        Self::PublishPage,
     ];
 
     /// Not called at runtime. Adding a variant to `Permission` fails to compile
@@ -363,6 +370,8 @@ impl Permission {
             Self::ManageExternalApps => (),
             Self::UseExternalApps => (),
             Self::ManageNetwork => (),
+            Self::EditPublishPage => (),
+            Self::PublishPage => (),
         }
     }
 
@@ -700,6 +709,9 @@ impl DomainPermissions {
             Permission::ManageExternalApps | Permission::UseExternalApps => false,
             // Workspace-wide: the workspace's relays serve every member, not one node.
             Permission::ManageNetwork => false,
+            // What the outside world sees is granted by name, by role or on a node: a node's
+            // defaults never hand it to everyone in it.
+            Permission::EditPublishPage | Permission::PublishPage => false,
         }
     }
 }

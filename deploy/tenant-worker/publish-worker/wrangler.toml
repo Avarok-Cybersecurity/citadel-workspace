@@ -1,0 +1,49 @@
+# The Worker published pages run on: `<slug>.<PUBLISHED_DOMAIN>`, a domain that is not the
+# workspaces'. It holds the page each workspace has published now and nothing else, and has no
+# binding to anything of theirs; the workspaces' Worker (../wrangler.toml) can put a page here and
+# take it down, never read one (worker.mjs, PublishIntake). ../publish-separation-rule.mjs holds both
+# configurations to that, in the tests and before every deploy.
+#
+# OFF until PUBLISHED_DOMAIN is set: with "" there is no route, ../deploy.sh does not deploy this
+# Worker, and workspaces keep drafts and publish nothing. To turn it on for a deployment, in one
+# commit (the rule names whichever is missing):
+#   1. PUBLISHED_DOMAIN here and in ../wrangler.toml, the same value;
+#   2. the route `*.<domain>/*` here, on that domain's own zone;
+#   3. the PUBLISHED service binding in ../wrangler.toml, entrypoint PublishIntake.
+name = "citadel-published"
+account_id = "91406fa25a69f484d7e0524644f13ce8"
+main = "worker.mjs"
+compatibility_date = "2026-09-01"
+workers_dev = false
+preview_urls = false
+routes = []
+
+[[durable_objects.bindings]]
+name = "SITE"
+class_name = "PublishedSite"
+
+# Append-only: a deployed tag is never edited or removed.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PublishedSite"]
+
+[vars]
+# The domain pages are served under; "" is off.
+PUBLISHED_DOMAIN = ""
+# The workspaces' domain: `https://<slug>.<this>` is the one page that may frame <slug>'s.
+WORKSPACE_DOMAIN = "work.avarok.net"
+# "on" lets search engines list pages at this address; "off" asks them not to.
+INDEXABLE = "on"
+
+[env.staging]
+name = "citadel-published-staging"
+routes = []
+
+[[env.staging.durable_objects.bindings]]
+name = "SITE"
+class_name = "PublishedSite"
+
+[env.staging.vars]
+PUBLISHED_DOMAIN = ""
+WORKSPACE_DOMAIN = "staging.avarok.net"
+INDEXABLE = "off"

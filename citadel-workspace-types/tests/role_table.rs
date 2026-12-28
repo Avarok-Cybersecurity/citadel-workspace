@@ -21,7 +21,8 @@ fn set(permissions: &[Permission]) -> HashSet<Permission> {
 /// pq-oauth pair, which the Owner holds the same way, of which the Member seed is given only
 /// `UseExternalApps` (signing in to outside apps), never `ManageExternalApps`; and
 /// `ManageNetwork` (the workspace's own TURN servers), which the Owner holds the same way and
-/// no seed below Admin is given.
+/// no seed below Admin is given; and `EditPublishPage` and `PublishPage` (the page people outside
+/// the workspace read), the same.
 #[test]
 fn the_seeds_are_the_roles_every_workspace_had() {
     use Permission::*;
@@ -79,6 +80,8 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         ManageExternalApps,
         UseExternalApps,
         ManageNetwork,
+        EditPublishPage,
+        PublishPage,
         SendWakeNotice,
     ]);
     let expected = [

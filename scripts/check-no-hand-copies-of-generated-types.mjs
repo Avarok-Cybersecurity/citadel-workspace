@@ -64,6 +64,7 @@ const SOURCE = /\.(ts|tsx|mts|cts|mjs|cjs|js)$/;
 
 /** `path#Name` -> why it is not a copy. */
 const ALLOW = new Map(Object.entries({
+  'citadel-workspaces/src/types/cdoc-chat-sync.ts#CdocChatTitleStamp': 'a chat document title as last set (CID and milliseconds); ReleaseSummary is a published page version (username and seconds)',
   // Geometry and UI shapes that share common field names with a generated type by coincidence.
   'citadel-workspaces/src/lib/cdoc/display-list/types.ts#Rect': 'document layout geometry; DrawCommand.fill_rect is a canvas op that happens to share x/y/w/h',
   'citadel-workspaces/src/lib/cdoc/pictures/picture-port.ts#PictureDocument': 'which document a picture belongs to across four stores (page, node chat, direct chat, scratchpad); the wire PictureDocument is the server\'s node_id/chat_doc address for two of them, mapped in server-pictures.ts',

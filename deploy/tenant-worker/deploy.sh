@@ -124,6 +124,9 @@ npx --no-install vitest run
 cargo test --locked -p tenant-storage-compat
 node "$ROOT/scripts/check-preview-csp-matches-production.mjs"
 
+say "published pages: apart from the workspaces"
+node "$HERE/check-publish-separation.mjs" "$DEPLOY_ENV"
+
 # From here on every wrangler command and config read is the deployment's.
 export CLOUDFLARE_ENV="$WRANGLER_ENV"
 # The configuration wrangler will deploy, as wrangler reads it: the section's D1 and hosts.
@@ -131,10 +134,14 @@ DB_NAME="$(plan d1-name)"
 DB_PLACEHOLDER="$(plan d1-placeholder)"
 CONTROL_HOST="$(plan control-host)"
 SMOKE_TENANT_HOST="$(plan smoke-tenant-host)"
+# The published pages' own Worker is deployed only while the deployment has a domain for it.
+PUBLISHED_DOMAIN="$(plan published-domain)"
+PUBLISH_CONFIG="$HERE/publish-worker/wrangler.toml"
 
 if [ "$MODE" = dry-run ]; then
   say "dry run ($DEPLOY_ENV): bundling without uploading"
   CI=1 npx --no-install wrangler deploy --dry-run --outdir "$HERE/.deploy-dry-run"
+  CI=1 npx --no-install wrangler deploy --dry-run --config "$PUBLISH_CONFIG" --outdir "$HERE/.deploy-dry-run/published"
   [ "$DB_PLACEHOLDER" = 0 ] || echo "NOTE: the $DEPLOY_ENV D1 database_id in wrangler.toml is still the placeholder; a real deploy refuses it."
   echo "dry run OK: nothing was sent to Cloudflare"
   exit 0
@@ -184,6 +191,7 @@ cf_retry env CLOUDFLARE_API_TOKEN="$TOKEN" node "$HERE/check-do-bindings.mjs" ./
 
 say "bundle: what wrangler would upload (dry run)"
 cf_retry wr deploy --dry-run --outdir "$HERE/.deploy-dry-run"
+cf_retry wr deploy --dry-run --config "$PUBLISH_CONFIG" --outdir "$HERE/.deploy-dry-run/published"
 
 say "D1: the migrations a deploy would apply (remote, read-only)"
 cf_retry wr d1 migrations list "$DB_NAME" --remote
@@ -196,6 +204,12 @@ fi
 # Not repeated on a 5xx: these two change Cloudflare's state (cf-retry.sh says why).
 say "D1: migrations, remote"
 wr d1 migrations apply "$DB_NAME" --remote
+
+if [ -n "$PUBLISHED_DOMAIN" ]; then
+  # First: the Worker below is bound to it, and Cloudflare refuses a binding to one that is not there.
+  say "deploy: published pages, on $PUBLISHED_DOMAIN"
+  wr deploy --config "$PUBLISH_CONFIG"
+fi
 
 say "deploy"
 wr deploy

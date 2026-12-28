@@ -7,6 +7,7 @@
  * that bills needs the Stripe secrets and the catalogue audit, one that does not needs neither.
  */
 import { deploymentOf, STRIPE_SETTINGS } from "./control/deployment.mjs";
+import { publishedDomain } from "./control/publishing/config.mjs";
 import { STAGING_PROOF_SECRETS } from "./control/staging-proof.mjs";
 
 /** The id wrangler.toml carries until `wrangler d1 create` has printed the real one. */
@@ -73,6 +74,8 @@ export function configPlan(name, config) {
     d1Id,
     d1Placeholder: d1Id === PLACEHOLDER_D1_ID,
     controlHost,
+    // "" while the deployment has no published pages: their Worker is then not deployed.
+    publishedDomain: publishedDomain(vars) ?? "",
     // A tenant host: a plain request to one is answered 426 whether or not the tenant exists.
     smokeTenantHost: `smoke-probe.${controlHost}`,
   };

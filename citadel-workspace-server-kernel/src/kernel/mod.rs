@@ -33,6 +33,8 @@ mod claim_code_tests;
 pub mod command_processor;
 /// Giving the root workspace its default app tabs when it has none.
 mod default_tabs_provisioning;
+/// Anything put at a public address, and the one door it goes through.
+pub mod deployment;
 pub mod display_name;
 /// The Documents relay: configuration and the log's rules.
 pub mod document_pictures;
@@ -58,6 +60,8 @@ pub mod profile_update;
 #[cfg(test)]
 mod profile_update_tests;
 pub mod profile_visibility;
+/// A node's page for people outside the workspace.
+pub mod publishing;
 pub mod push_targets;
 pub mod push_wake_keys;
 #[cfg(test)]

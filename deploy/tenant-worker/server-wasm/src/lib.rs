@@ -18,6 +18,7 @@ mod links;
 mod mailbox;
 mod oauth;
 mod operator;
+mod publishing;
 mod push;
 mod sign_in;
 mod storage;
@@ -107,11 +108,10 @@ impl TenantServer {
     /// Start the node. `config_toml` is a `kernel.toml`; `storage` is the object's SQLite storage
     /// (see `storage::TenantStorage`); `ice` mints relay credentials for `GetIceServers` (see
     /// `ice::IceHost`); `pq` is post-quantum sign-in and `sign_in` the object's sign-in settings
-    /// (see `sign_in`), which also opens the tenant's billing portal (see `billing`).
+    /// (see `sign_in`), which also opens the tenant's billing portal (see `billing`) and puts up its published pages (see `publishing`).
     /// `support_grants` mirrors the support grant (see `support`). `links` gives the secure-link limits (see `links`), `turn_usage` the meter agents' TURN bytes go
     /// to (see `turn`), `usage` the meter apps' egress and relayed iHTTP go to (see `usage`).
-    /// `stun_servers` is the host's comma-separated
-    /// STUN list, required (`citadel_workspace_server_kernel::network`). `path_policy_json` is
+    /// `stun_servers` is the host's comma-separated STUN list, required (`citadel_workspace_server_kernel::network`). `path_policy_json` is
     /// the tenant plan's path policy (control/path-policy.mjs), required, in the shape of
     /// kernel.toml's `[path_policy]` (`citadel_workspace_server_kernel::path_policy`). `on_exit`
     /// is called with a description of how the node ended, which for a server that should run
@@ -176,7 +176,7 @@ impl TenantServer {
             admission: Some(host.admission),
             settings: Some(host.settings),
         };
-        let billing_portal = Some(host.billing_portal);
+        let (billing_portal, deploy_io) = (Some(host.billing_portal), Some(host.deploy_io));
         let push = HostedPush {
             // The same host object: it keeps the subscriptions the notices go to.
             wake: wake::sender(wasm_bindgen::JsCast::unchecked_into(JsValue::clone(&push))),
@@ -214,6 +214,7 @@ impl TenantServer {
                 billing_portal,
                 push,
                 mailbox,
+                deploy_io,
             )
             .await;
             let _ = on_exit.call1(&JsValue::NULL, &format!("{outcome:?}").into());

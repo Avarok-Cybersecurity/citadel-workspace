@@ -5,7 +5,8 @@
  * is that tenant's Durable Object, reached only while the registry says the tenant is active. So
  * is a tenant's custom domain (control/tenant-domains.mjs): any host that is neither, found in the
  * registry. A tenant host answers its WebSocket, `GET /.well-known/citadel` (discovery.mjs), the
- * pairing drop box under `/pair/` (pairing-routes.mjs) and pq-oauth (tenant-oauth.mjs).
+ * pairing drop box under `/pair/` (pairing-routes.mjs) and pq-oauth (tenant-oauth.mjs), and shows
+ * the page the workspace has published (publishing/shell.mjs).
  * The control host answers its own issuer-only document (control-identity.mjs), "Sign in with
  * Citadel" under `/sign-in/` (sign-in-routes.mjs) and the pairing drop box the UI it serves uses,
  * under `/pair/`; CONTROL_SEGMENTS keeps them off the tenants.
@@ -41,6 +42,8 @@ import { TurnHealthStore } from "./turn/health.mjs";
 import { md5, openLink } from "./turn/link.mjs";
 import { oauthRoute, serveOAuth } from "./tenant-oauth.mjs";
 import { receiveTurnUsage, TurnUsageStore } from "./turn/usage.mjs";
+import { PublishedPagesStore } from "./publishing/store.mjs";
+import { publishedPage } from "./publishing/shell.mjs";
 import { receiveEdgeStatus, WtEdgeHealthStore } from "./wt/status.mjs";
 
 /** Creation and portal bodies are a handful of short fields. */
@@ -71,6 +74,7 @@ export function ioFor(env) {
     turnHealth: new TurnHealthStore(env.CONTROL_DB),
     turnUsage: new TurnUsageStore(env.CONTROL_DB),
     wtEdgeHealth: new WtEdgeHealthStore(env.CONTROL_DB),
+    publishedPages: new PublishedPagesStore(env.CONTROL_DB),
     turnLinks: { open: openLink, md5 },
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };
@@ -134,15 +138,16 @@ async function routeOf(io, cfg, url) {
   const host = url.hostname.toLowerCase();
   if (host !== cfg.controlHost && !host.endsWith(`.${cfg.controlHost}`)) {
     const slug = await io.store.slugForDomain(host);
-    if (slug !== null) return { slug, path: url.pathname };
+    if (slug !== null) return { slug, path: url.pathname, custom: true };
   }
   const slug = tenantFor(url, cfg);
   if (slug === null) return null;
   const byPath = !host.endsWith(`.${cfg.controlHost}`);
-  return { slug, path: byPath ? url.pathname.slice(slug.length + 1) || "/" : url.pathname };
+  return { slug, custom: false, path: byPath ? url.pathname.slice(slug.length + 1) || "/" : url.pathname };
 }
 
-async function toTenant(io, cfg, { slug, path }, request, env) {
+async function toTenant(io, cfg, route, request, env) {
+  const { slug, path } = route;
   if (request.method === "GET" && path === WELL_KNOWN_PATH) return wellKnownOf(io, slug);
   if (path.startsWith(PAIR_PREFIX)) return servePairing(cfg, request, path, tenantBox(io, slug));
   // pq-oauth (control/tenant-oauth.mjs): the app-facing endpoints and the consent pop-up, on the
@@ -153,7 +158,10 @@ async function toTenant(io, cfg, { slug, path }, request, env) {
     return serveOAuth(io, slug, request, path, oauth, { reachable, consent, cfg });
   }
   const upgrade = isWebSocketUpgrade(request);
-  // Refused before the registry is read, so a plain request learns nothing, not even existence.
+  // The page the workspace has published, if any, in a shell of ours (publishing/shell.mjs).
+  const page = upgrade ? null : await publishedPage(io, cfg, route, request);
+  if (page !== null) return cfg.deployment.indexable ? page : noindexed(page);
+  // Anything else says nothing, not even whether the workspace exists.
   if (!upgrade && !cfg.diagnostics) return upgradeRequired();
   const { row, refusal } = await reachable(io, slug);
   if (refusal) return refusal;
