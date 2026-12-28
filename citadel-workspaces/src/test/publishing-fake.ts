@@ -4,7 +4,7 @@
  * release per publish, and one page up. For the screen's tests and the polish harness; it is the
  * PublishingApi port, not a mock of the screen.
  */
-import type { PublishContent, PublishDraft, PublishHealth, PublishingState, PublishPlace, PublishRefusal, ReleaseSummary } from 'citadel-workspace-client-ts';
+import type { PublishAction, PublishContent, PublishDraft, PublishEvent, PublishHealth, PublishingState, PublishPlace, PublishRefusal, ReleaseSummary } from 'citadel-workspace-client-ts';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { PublishRefusedError, type PublishingApi } from '@/lib/publishing/types';
 
@@ -31,6 +31,12 @@ export function fakePublishing(place: PublishPlace, me: string): FakePublishing 
   const draftOf = (c: PublishContent, by: string): PublishDraft => ({ content: c, hash: `draft:${JSON.stringify(c)}`, by, at: now() });
   const refuse = (refusal: PublishRefusal, reason: string): never => { throw new PublishRefusedError(refusal, reason); };
   const up = (live: string | null): Pick<PublishingState, 'live' | 'health'> => ({ live, health: (live === null ? 'Down' : 'Up') satisfies PublishHealth });
+  /** The state after `action`, noted with who and when. */
+  const noted = (action: PublishAction, release: ReleaseSummary | undefined, at: bigint): Pick<PublishingState, 'history'> => {
+    const event: PublishEvent = { action, release: release ?? null, by: me, at };
+    return { history: [event, ...fake.state.history] };
+  };
+  const releaseOf = (id: string | null): ReleaseSummary | undefined => fake.state.releases.find((r: ReleaseSummary): boolean => r.id === id);
   const answer = async (change: () => void): Promise<PublishingState> => {
     const refused: FakePublishing['refuseNext'] = fake.refuseNext;
     fake.refuseNext = null;
@@ -40,7 +46,7 @@ export function fakePublishing(place: PublishPlace, me: string): FakePublishing 
   };
   const fake: FakePublishing = {
     state: {
-      node_id: WORKSPACE_ROOT_ID, draft: null, live: null, health: 'Down', releases: [], place,
+      node_id: WORKSPACE_ROOT_ID, draft: null, live: null, health: 'Down', releases: [], history: [], place,
       limits: { max_bytes: 524_288, max_title_chars: 80, max_description_chars: 200, max_releases: 20 },
     },
     refuseNext: null,
@@ -56,13 +62,15 @@ export function fakePublishing(place: PublishPlace, me: string): FakePublishing 
       if (draft.hash !== draftHash) refuse('Changed', 'The draft changed since you read it');
       const release: ReleaseSummary = { id: `release-${releases.length + 1}`, draft_hash: draft.hash, title: draft.content.title, by: me, at: now() };
       kept.set(release.id, draft.content);
-      fake.state = { ...fake.state, releases: [release, ...releases], ...up(release.id) };
+      fake.state = { ...fake.state, releases: [release, ...releases], ...noted('Published', release, release.at), ...up(release.id) };
     }),
     restore: (releaseId: string): Promise<PublishingState> => answer((): void => {
       if (!kept.has(releaseId)) refuse('NotFound', 'That version is no longer kept');
-      fake.state = { ...fake.state, ...up(releaseId) };
+      fake.state = { ...fake.state, ...noted('PutBack', releaseOf(releaseId), now()), ...up(releaseId) };
     }),
-    takeDown: (): Promise<PublishingState> => answer((): void => { fake.state = { ...fake.state, ...up(null) }; }),
+    takeDown: (): Promise<PublishingState> => answer((): void => {
+      fake.state = { ...fake.state, ...noted('TakenDown', releaseOf(fake.state.live), now()), ...up(null) };
+    }),
   };
   return fake;
 }

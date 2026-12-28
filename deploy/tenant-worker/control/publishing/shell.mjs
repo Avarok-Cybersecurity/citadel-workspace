@@ -10,7 +10,7 @@ import { publishedOrigin } from "./config.mjs";
 /** What the framed page may do. Never `allow=`: a permission is something a frame is given. */
 export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation";
 
-/** Where a visitor reports a page. */
+/** Where a visitor reports a page. "Sign in" is the app itself (PUBLIC_ORIGIN), where members' links and an installed app open. */
 export const REPORT_ADDRESS = "security@avarok.net";
 
 const STYLE = `:root{color-scheme:light dark}
@@ -19,9 +19,11 @@ html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;font:13px/1.4 system-ui,sans-serif;background:#fff;color:#33343d}
 .strip{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid #d9d9e0;background:#f4f4f7}
 .strip p{margin:0;padding:6px 0;overflow-wrap:anywhere;min-width:0}
+.strip nav{display:flex;flex-wrap:wrap;gap:0 16px}
 .strip a{color:inherit;display:inline-flex;align-items:center;min-height:32px;text-underline-offset:2px}
 .strip a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 iframe{flex:1;width:100%;min-height:0;border:0;background:Canvas}
+@media (max-width:600px),(pointer:coarse){.strip a{min-height:44px}.strip p{padding-bottom:0}}
 @media (prefers-color-scheme:dark){body{background:#17171c;color:#d6d6de}.strip{background:#202027;border-color:#34343e}}`;
 
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -39,7 +41,7 @@ async function hashSource(text) {
   return `'sha256-${btoa(String.fromCharCode(...digest))}'`;
 }
 
-export async function shell({ title, description, workspace, page, origin, frame }) {
+export async function shell({ title, description, workspace, page, app, origin, frame }) {
   const report = `mailto:${REPORT_ADDRESS}?subject=${encodeURIComponent(`Report a published page: ${page}`)}`;
   const e = escapeHtml;
   const html = `<!DOCTYPE html>
@@ -52,7 +54,7 @@ ${description === "" ? "" : `<meta name="description" content="${e(description)}
 <style>${STYLE}</style>
 </head>
 <body>
-<div class="strip"><p>Published by <b>${e(workspace)}</b> · not the Citadel app</p><a href="${e(report)}">Report this page</a></div>
+<div class="strip"><p>Published by <b>${e(workspace)}</b> · not the Citadel app</p><nav aria-label="Citadel"><a href="${e(app)}">Sign in</a><a href="${e(report)}">Report this page</a></nav></div>
 <iframe src="${e(frame)}" title="${e(title)}" sandbox="${FRAME_SANDBOX}" referrerpolicy="strict-origin"></iframe>
 </body>
 </html>
@@ -87,6 +89,6 @@ export async function publishedPage(io, cfg, { slug, path, custom }, request) {
   const { search } = new URL(request.url);
   if (custom) return new Response(null, { status: 307, headers: { location: `${page}${search}`, "cache-control": "no-store" } });
   const origin = publishedOrigin(cfg.publishedDomain, slug);
-  const answer = await shell({ ...row, page, origin, frame: `${origin}${address}${search}` });
+  const answer = await shell({ ...row, page, app: `${cfg.publicOrigin}/`, origin, frame: `${origin}${address}${search}` });
   return request.method === "HEAD" ? new Response(null, answer) : answer;
 }

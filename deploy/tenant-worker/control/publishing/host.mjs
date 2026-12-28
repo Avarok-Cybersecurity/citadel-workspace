@@ -5,7 +5,8 @@
  * description to the registry, for the shell on the workspace's host.
  *
  * The page is put up before the shell knows of it, and the shell forgets it before it comes down,
- * so a failure between the two never leaves a shell around nothing.
+ * so a failure between the two never leaves a shell around nothing. Which workspace it is goes
+ * with every call: a name can pass to another one, and a page never does (standing.mjs).
  */
 import { publishedOrigin } from "./config.mjs";
 
@@ -27,21 +28,22 @@ export function publishedHost({ domain, intake, store, tenant, nowMs }) {
     async publishPlace(path, placementJson) {
       const { slug, tenantId } = own();
       const placement = JSON.parse(placementJson);
-      await intake.place(slug, path, placement);
+      await store.openSite(tenantId);
+      await intake.place(slug, tenantId, path, placement);
       await store.put(tenantId, path, placement, Math.floor(nowMs() / 1000));
     },
 
     /** `{release}`: the one up in both places, null for none in either, or both named when they differ. */
     async publishedRelease(path) {
       const { slug, tenantId } = own();
-      const [up, known] = await Promise.all([intake.live(slug, path), store.releaseAt(tenantId, path)]);
+      const [up, known] = await Promise.all([intake.live(slug, tenantId, path), store.releaseAt(tenantId, path)]);
       return { release: up === known ? up : `${up} / ${known}` };
     },
 
     async publishRemove(path) {
       const { slug, tenantId } = own();
       await store.remove(tenantId, path);
-      await intake.remove(slug, path);
+      await intake.remove(slug, tenantId, path);
     },
   };
 }

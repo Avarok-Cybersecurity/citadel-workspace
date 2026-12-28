@@ -1,4 +1,7 @@
-/** The published pages a workspace's host knows of, in D1: title and description only. */
+/**
+ * The published pages a workspace's host knows of, in D1: title and description only. And, per
+ * workspace, the site its pages are in: the name it is under and whether it was last told to answer.
+ */
 export class PublishedPagesStore {
   constructor(db) {
     this.db = db;
@@ -30,6 +33,40 @@ export class PublishedPagesStore {
       )
       .bind(tenantId, path, release_id, title, description, now)
       .run();
+  }
+
+  /**
+   * Notes where a workspace's pages are about to be, before any is put there, so a page is never up
+   * where nobody would look for it. An active workspace only: any other is an error.
+   */
+  async openSite(tenantId) {
+    const active = await this.db.prepare("SELECT 1 AS yes FROM tenants WHERE tenant_id = ? AND status = 'active'").bind(tenantId).first();
+    if (active === null) throw new Error("this workspace is not active; nothing of it is published");
+    await this.db
+      .prepare("INSERT INTO published_sites (tenant_id, slug, answering) SELECT tenant_id, slug, 1 FROM tenants WHERE tenant_id = ? ON CONFLICT (tenant_id) DO NOTHING")
+      .bind(tenantId)
+      .run();
+  }
+
+  /** `{tenant_id, slug, status}` of each site that does not stand as its workspace does; `status` null for a workspace that is gone. */
+  async unsettledSites() {
+    const found = await this.db
+      .prepare(
+        `SELECT s.tenant_id AS tenant_id, s.slug AS slug, t.status AS status
+           FROM published_sites s LEFT JOIN tenants t ON t.tenant_id = s.tenant_id
+          WHERE t.tenant_id IS NULL OR s.answering != (t.status = 'active')`,
+      )
+      .all();
+    return found.results;
+  }
+
+  async setAnswering(tenantId, answering) {
+    await this.db.prepare("UPDATE published_sites SET answering = ? WHERE tenant_id = ?").bind(answering ? 1 : 0, tenantId).run();
+  }
+
+  /** Everything here of a workspace that is gone. */
+  async forget(tenantId) {
+    await this.db.batch(["published_pages", "published_sites"].map((table) => this.db.prepare(`DELETE FROM ${table} WHERE tenant_id = ?`).bind(tenantId)));
   }
 
   async remove(tenantId, path) {

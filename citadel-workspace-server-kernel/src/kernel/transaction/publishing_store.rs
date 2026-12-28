@@ -5,7 +5,9 @@
 use super::BackendTransactionManager;
 use crate::kernel::deployment::static_page::PageRelease;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
-use citadel_workspace_types::publishing::{PublishDraft, ReleaseSummary};
+use citadel_workspace_types::publishing::{
+    PublishDraft, PublishEvent, ReleaseSummary, MAX_PUBLISH_EVENTS,
+};
 use serde::{Deserialize, Serialize};
 
 /// Serialises every read-modify-write of a published page.
@@ -18,6 +20,15 @@ pub struct PublishedIndex {
     pub live: Option<String>,
     /// Newest first.
     pub releases: Vec<ReleaseSummary>,
+    /// Newest first. In this record, so a change is kept with who made it or not at all.
+    pub history: Vec<PublishEvent>,
+}
+
+impl PublishedIndex {
+    pub(crate) fn note(&mut self, event: PublishEvent) {
+        self.history.insert(0, event);
+        self.history.truncate(MAX_PUBLISH_EVENTS);
+    }
 }
 
 fn draft_key(node_id: &str) -> String {

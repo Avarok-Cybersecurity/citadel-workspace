@@ -11,3 +11,13 @@ CREATE TABLE published_pages (
   since       INTEGER NOT NULL,
   PRIMARY KEY (tenant_id, path)
 );
+
+-- Where a workspace's published pages are held: under its name, on that other domain, which cannot
+-- read this registry. `answering` is what it was last told (control/publishing/standing.mjs): 1 to
+-- show them, 0 while the workspace is suspended. A row outlives its workspace until the pages are
+-- gone there too; that is why the name is here and not looked up.
+CREATE TABLE published_sites (
+  tenant_id TEXT PRIMARY KEY,
+  slug      TEXT NOT NULL,
+  answering INTEGER NOT NULL
+);

@@ -138,4 +138,16 @@ describe('the published page', () => {
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.getAttribute('srcdoc')).toBe('<script>1</script>');
   });
+
+  it('says who published, put back and took down, newest first', async () => {
+    api.saveElsewhere(content('<h1>One</h1>', 'One'), 'ada');
+    await api.publish(api.state.draft?.hash ?? '');
+    await api.takeDown();
+    await api.takeDown();
+    await api.restore('release-1');
+    await open();
+    const told: string[] = within(screen.getByTestId('publish-history')).getAllByTestId('publish-event')
+      .map((row: HTMLElement): string => row.querySelector('p')?.textContent ?? '');
+    expect(told).toEqual(['ada put back “One”', 'ada took down the page', 'ada took down “One”', 'ada published “One”']);
+  });
 });

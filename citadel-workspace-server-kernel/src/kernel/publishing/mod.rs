@@ -97,9 +97,9 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
             publish::publish(kernel, actor, node_id, &path, draft_hash).await?
         }
         Req::Restore { release_id, .. } => {
-            publish::restore(kernel, node_id, &path, release_id).await?
+            publish::restore(kernel, actor, node_id, &path, release_id).await?
         }
-        Req::TakeDown { .. } => publish::take_down(kernel, node_id, &path).await?,
+        Req::TakeDown { .. } => publish::take_down(kernel, actor, node_id, &path).await?,
     }
     state(kernel, node_id, &path).await
 }
@@ -175,6 +175,7 @@ async fn state<R: Ratchet + Send + Sync + 'static>(
         live: index.live,
         health,
         releases: index.releases,
+        history: index.history,
         place,
         limits: PublishLimits::current(),
     })

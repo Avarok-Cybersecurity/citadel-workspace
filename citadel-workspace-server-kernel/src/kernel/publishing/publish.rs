@@ -10,7 +10,9 @@ use crate::kernel::transaction::publishing_store::{PublishedIndex, PUBLISHING_LO
 use citadel_logging::warn;
 use citadel_sdk::prelude::Ratchet;
 use citadel_workspace_types::public_path::PublicPath;
-use citadel_workspace_types::publishing::{PublishRefusal as Refusal, MAX_KEPT_RELEASES};
+use citadel_workspace_types::publishing::{
+    PublishAction, PublishEvent, PublishRefusal as Refusal, MAX_KEPT_RELEASES,
+};
 use std::sync::Arc;
 
 const NO_ADDRESS: &str = "This workspace's server has no address for published pages yet";
@@ -58,16 +60,23 @@ pub(super) async fn publish<R: Ratchet + Send + Sync + 'static>(
     // Checked again: a draft saved under earlier rules is held to today's.
     let checked = StaticPage::check(draft.content, path)
         .map_err(|why| Stop::Refused(Refusal::Invalid, why.0))?;
-    let release = StaticPage::build(checked, actor, crate::kernel::external_apps::now_s()?);
+    let at = crate::kernel::external_apps::now_s()?;
+    let release = StaticPage::build(checked, actor, at);
+    let event = PublishEvent {
+        action: PublishAction::Published,
+        release: Some(release.summary()),
+        by: actor.to_string(),
+        at,
+    };
     let mut index = backend.published_index(node_id).await?;
     if index.releases.iter().any(|kept| kept.id == release.id) {
         // The same draft, person and second: a repeated request, already kept.
-        return put_up(kernel, node_id, path, io.as_ref(), index, &release).await;
+        return put_up(kernel, node_id, path, io.as_ref(), index, &release, event).await;
     }
     backend.save_page_release(node_id, &release).await?;
     index.releases.insert(0, release.summary());
     let dropped = drop_oldest(&mut index, &release.id);
-    let put = put_up(kernel, node_id, path, io.as_ref(), index, &release).await;
+    let put = put_up(kernel, node_id, path, io.as_ref(), index, &release, event).await;
     let unlisted = match &put {
         Ok(()) => dropped,
         Err(_) => vec![release.id],
@@ -80,6 +89,7 @@ pub(super) async fn publish<R: Ratchet + Send + Sync + 'static>(
 
 pub(super) async fn restore<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
+    actor: &str,
     node_id: &str,
     path: &PublicPath,
     release_id: &str,
@@ -92,27 +102,44 @@ pub(super) async fn restore<R: Ratchet + Send + Sync + 'static>(
     let kept = backend.page_release(node_id, release_id).await?;
     match kept.filter(|_| listed) {
         None => refused(Refusal::NotFound, NO_RELEASE),
-        Some(release) => put_up(kernel, node_id, path, io.as_ref(), index, &release).await,
+        Some(release) => {
+            let event = PublishEvent {
+                action: PublishAction::PutBack,
+                release: Some(release.summary()),
+                by: actor.to_string(),
+                at: crate::kernel::external_apps::now_s()?,
+            };
+            put_up(kernel, node_id, path, io.as_ref(), index, &release, event).await
+        }
     }
 }
 
 pub(super) async fn take_down<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
+    actor: &str,
     node_id: &str,
     path: &PublicPath,
 ) -> Result<(), Stop> {
     let io = outside(kernel, path)?;
     let backend = &kernel.domain_operations.backend_tx_manager;
     let _guard = PUBLISHING_LOCK.lock().await;
+    let at = crate::kernel::external_apps::now_s()?;
     StaticPage::teardown(path, io.as_ref())
         .await
         .map_err(unreachable)?;
     let mut index = backend.published_index(node_id).await?;
-    index.live = None;
+    let live = index.live.take();
+    let release = index.releases.iter().find(|r| Some(&r.id) == live.as_ref());
+    index.note(PublishEvent {
+        action: PublishAction::TakenDown,
+        release: release.cloned(),
+        by: actor.to_string(),
+        at,
+    });
     Ok(backend.save_published_index(node_id, &index).await?)
 }
 
-/// Puts `release` at the node's address, then records it as the one people see.
+/// Puts `release` at the node's address, then records it as the one people see and `event` as why.
 async fn put_up<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     node_id: &str,
@@ -120,11 +147,15 @@ async fn put_up<R: Ratchet + Send + Sync + 'static>(
     io: &dyn DeployIo,
     mut index: PublishedIndex,
     release: &PageRelease,
+    event: PublishEvent,
 ) -> Result<(), Stop> {
     StaticPage::setup(release, path, io)
         .await
         .map_err(unreachable)?;
     index.live = Some(release.id.clone());
+    if index.history.first() != Some(&event) {
+        index.note(event);
+    }
     let backend = &kernel.domain_operations.backend_tx_manager;
     Ok(backend.save_published_index(node_id, &index).await?)
 }

@@ -1,6 +1,7 @@
 /** The versions that have been published, newest first, each put back with one press. */
 import type { PublishingState, ReleaseSummary } from 'citadel-workspace-client-ts';
 import { cn } from '@/lib/utils';
+import { PublishHistory } from './PublishHistory';
 import { releasedAt } from './PublishStatusCard';
 import { BUTTON, CARD, CARD_HEAD, MUTED, PILL_ACCENT, ROW } from './publishing-styles';
 
@@ -38,6 +39,7 @@ export function VersionList({ state, nameOf, canPublish, busy, onRestore }: Vers
           </li>
         ))}
       </ul>
+      <PublishHistory history={state.history} nameOf={nameOf} />
     </section>
   );
 }

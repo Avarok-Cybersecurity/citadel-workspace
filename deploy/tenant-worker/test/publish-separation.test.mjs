@@ -51,8 +51,8 @@ describe("published pages stay apart from the workspaces", () => {
     expect(turnedOn(change).join("\n")).toMatch(says);
   });
 
-  it("the intake can put, take down and name a release, and has no other method", () => {
+  it("the intake can put, take down, hold back, forget and name a release, and has no other method", () => {
     const methods = Object.getOwnPropertyNames(published[INTAKE.entrypoint].prototype).sort();
-    expect(methods).toEqual(["constructor", "live", "place", "remove"]);
+    expect(methods).toEqual(["constructor", "forget", "live", "place", "remove", "setAnswering"]);
   });
 });

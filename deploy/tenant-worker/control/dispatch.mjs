@@ -75,6 +75,7 @@ export function ioFor(env) {
     turnUsage: new TurnUsageStore(env.CONTROL_DB),
     wtEdgeHealth: new WtEdgeHealthStore(env.CONTROL_DB),
     publishedPages: new PublishedPagesStore(env.CONTROL_DB),
+    publishIntake: env.PUBLISHED, // undefined while PUBLISHED_DOMAIN is ""
     turnLinks: { open: openLink, md5 },
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };

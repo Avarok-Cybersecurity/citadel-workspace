@@ -20,6 +20,8 @@ pub const MAX_PUBLISH_TITLE_CHARS: usize = 80;
 pub const MAX_PUBLISH_DESCRIPTION_CHARS: usize = 200;
 /// The releases kept per node, the published one among them.
 pub const MAX_KEPT_RELEASES: usize = 20;
+/// The latest changes to what visitors see that are kept per node.
+pub const MAX_PUBLISH_EVENTS: usize = 50;
 
 /// One text file of a page. `path` is within the page: `index.html`, `css/site.css`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -63,6 +65,29 @@ pub struct ReleaseSummary {
     /// The hash of the draft it was made from.
     pub draft_hash: String,
     pub title: String,
+    pub by: String,
+    /// Unix seconds.
+    #[ts(type = "bigint")]
+    pub at: u64,
+}
+
+/// A change to what visitors see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum PublishAction {
+    Published,
+    /// An earlier release was put back.
+    PutBack,
+    TakenDown,
+}
+
+/// Who changed what visitors see, and when. `release` is the one put up or taken down, whole: it
+/// may no longer be kept. `None` when the page was taken down with nothing published.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PublishEvent {
+    pub action: PublishAction,
+    pub release: Option<ReleaseSummary>,
     pub by: String,
     /// Unix seconds.
     #[ts(type = "bigint")]
@@ -122,6 +147,8 @@ pub struct PublishingState {
     pub health: PublishHealth,
     /// Newest first.
     pub releases: Vec<ReleaseSummary>,
+    /// Newest first: the last `MAX_PUBLISH_EVENTS`.
+    pub history: Vec<PublishEvent>,
     pub place: PublishPlace,
     pub limits: PublishLimits,
 }

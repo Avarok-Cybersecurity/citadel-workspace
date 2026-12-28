@@ -23,19 +23,29 @@ export default {
 
 /**
  * The one way in, for the workspaces' Worker (its PUBLISHED binding): put a page up, take one
- * down, ask which release is up. No method returns a page's bytes.
+ * down, ask which release is up, hold a workspace's pages back or let them answer, forget them.
+ * Each says which workspace it is for: a name can pass to another one, and what this one left
+ * under it does not. No method returns a page's bytes.
  */
 export class PublishIntake extends WorkerEntrypoint {
-  place(slug, mount, placement) {
-    return siteOf(this.env, slug).place(mount, placement);
+  place(slug, tenantId, mount, placement) {
+    return siteOf(this.env, slug).place(tenantId, mount, placement);
   }
 
-  live(slug, mount) {
-    return siteOf(this.env, slug).live(mount);
+  live(slug, tenantId, mount) {
+    return siteOf(this.env, slug).live(tenantId, mount);
   }
 
-  remove(slug, mount) {
-    return siteOf(this.env, slug).remove(mount);
+  remove(slug, tenantId, mount) {
+    return siteOf(this.env, slug).remove(tenantId, mount);
+  }
+
+  setAnswering(slug, tenantId, answering) {
+    return siteOf(this.env, slug).setAnswering(tenantId, answering);
+  }
+
+  forget(slug, tenantId) {
+    return siteOf(this.env, slug).forget(tenantId);
   }
 }
 
@@ -50,15 +60,23 @@ export class PublishedSite extends DurableObject {
     return this.store.at(address);
   }
 
-  place(mount, placement) {
-    this.store.place(mount, placement);
+  place(tenantId, mount, placement) {
+    this.store.place(tenantId, mount, placement);
   }
 
-  live(mount) {
-    return this.store.live(mount);
+  live(tenantId, mount) {
+    return this.store.live(tenantId, mount);
   }
 
-  remove(mount) {
-    this.store.remove(mount);
+  remove(tenantId, mount) {
+    this.store.remove(tenantId, mount);
+  }
+
+  setAnswering(tenantId, answering) {
+    this.store.setAnswering(tenantId, answering);
+  }
+
+  forget(tenantId) {
+    this.store.forget(tenantId);
   }
 }

@@ -50,6 +50,17 @@ async function thePublishedPageFitsInEveryState({ page, url, viewport }) {
   assert.deepEqual(found, [], found.join(' | '));
 }
 
+async function theHistoryOpensInItsCard({ page, url, viewport }) {
+  for (const scenario of ['publishing', 'publishing-long']) {
+    await open(page, url, scenario);
+    await page.getByTestId('publish-history').locator('summary').click();
+    await page.getByTestId('publish-event').first().waitFor();
+    await settled(page);
+    await assertFits(page, viewport, `${scenario}, with its history open`);
+    assert.match(await page.getByTestId('publish-event').first().innerText(), /published “/);
+  }
+}
+
 async function savingIsNotPublishing({ page, url }) {
   await open(page, url, 'publishing-new');
   const status = page.getByTestId('publish-status');
@@ -123,8 +134,25 @@ const extremes = async (page, png) => page.evaluate(async (data) => {
   return { low, high };
 }, png.toString('base64'));
 
-async function aVisitorCanReadThePage({ page }) {
-  const answer = await shell({ title: 'Tides', description: '', workspace: 'Tidewater Labs', page: HOST, origin: FRAMED, frame: `${FRAMED}/` });
+/** What of the strip is cut off, covers something else in it, or is too small to press. */
+const stripProblems = () => {
+  const strip = document.querySelector('.strip').getBoundingClientRect();
+  const parts = [...document.querySelectorAll('.strip p, .strip a')].map((el) => [el.textContent, el.getBoundingClientRect()]);
+  const links = [...document.querySelectorAll('.strip a')];
+  const phone = innerWidth < 600;
+  return [
+    ...(document.documentElement.scrollWidth > innerWidth ? ['the shell scrolls sideways'] : []),
+    ...(links.map((a) => a.textContent).join() === 'Sign in,Report this page' ? [] : ['its links are not Sign in and Report this page']),
+    ...(links[0]?.href === 'https://work.example/' ? [] : ['Sign in does not open the app']),
+    ...parts.filter(([, r]) => r.left < strip.left || r.right > strip.right || r.bottom > strip.bottom + 1).map(([text]) => `${text} is cut off`),
+    ...parts.flatMap(([a, x], i) => parts.slice(i + 1).filter(([, y]) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1).map(([b]) => `${a} covers ${b}`)),
+    ...links.filter((a) => a.getBoundingClientRect().height < (phone ? 44 : 32)).map((a) => `${a.textContent} is ${Math.round(a.getBoundingClientRect().height)}px high`),
+    ...(strip.height > innerHeight / 5 ? [`the strip is ${Math.round(strip.height)}px of ${innerHeight}`] : []),
+  ];
+};
+
+async function aVisitorCanReadThePage({ page, viewport }) {
+  const answer = await shell({ title: 'Tides', description: '', workspace: 'Tidewater Laboratories for Harbour and Estuary Science', page: HOST, app: 'https://work.example/', origin: FRAMED, frame: `${FRAMED}/` });
   const [body, headers] = [await answer.text(), Object.fromEntries(answer.headers)];
   const heads = { 'made for both themes': '<style>:root{color-scheme:light dark}</style>', 'that names no theme': '' };
   for (const colorScheme of ['light', 'dark']) {
@@ -139,7 +167,10 @@ async function aVisitorCanReadThePage({ page }) {
         await framed.locator('body[data-ran="yes"]').waitFor();
         const { low, high } = await extremes(page, await framed.locator('#h').screenshot());
         assert.ok(high - low > 150, `in ${colorScheme}, a page ${what} is painted from ${Math.round(low)} to ${Math.round(high)}: it cannot be read`);
-        assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the shell scrolls sideways');
+        for (const width of [viewport.width, 320]) {
+          await tab.setViewportSize({ width, height: viewport.height });
+          assert.deepEqual(await tab.evaluate(stripProblems), [], `the strip at ${width}px in ${colorScheme}`);
+        }
         await tab.close();
       }
     } finally {
@@ -150,4 +181,4 @@ async function aVisitorCanReadThePage({ page }) {
 // It makes its own visitors, one of each theme.
 aVisitorCanReadThePage.colourBlind = true;
 
-export const PUBLISHING_CHECKS = { aVisitorCanReadThePage, thePublishedPageFitsInEveryState, savingIsNotPublishing, aPublishThatFailsIsSaidWithItsWayOut, thePreviewIsDrawnInItsCard, leavingWithWordsUnsavedAsks };
+export const PUBLISHING_CHECKS = { aVisitorCanReadThePage, thePublishedPageFitsInEveryState, theHistoryOpensInItsCard, savingIsNotPublishing, aPublishThatFailsIsSaidWithItsWayOut, thePreviewIsDrawnInItsCard, leavingWithWordsUnsavedAsks };

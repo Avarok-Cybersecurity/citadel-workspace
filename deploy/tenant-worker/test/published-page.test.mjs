@@ -4,47 +4,11 @@
  */
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { dispatch, ioFor } from "../control/dispatch.mjs";
+import { ioFor } from "../control/dispatch.mjs";
 import { publishedHost } from "../control/publishing/host.mjs";
 import { FRAME_SANDBOX, pageAddress } from "../control/publishing/shell.mjs";
-import { freeTenant, outbound, productionEnv, tenantRow } from "./helpers.mjs";
-
-const DOMAIN = "published.example";
-const PAGE = "<!DOCTYPE html><title>x</title><script>document.title = 'ran'</script>MARKER-IN-THE-PAGE";
-
-const placement = (over = {}) => ({
-  kind: "StaticPage",
-  release_id: "r1",
-  title: 'Stealth "&<b>',
-  description: "What we <make>",
-  files: [
-    { media_type: "text/html; charset=utf-8", text: PAGE },
-    { media_type: "text/css; charset=utf-8", text: "p{}" },
-  ],
-  answers: [
-    { address: "/", file: 0 },
-    { address: "/index.html", file: 0 },
-    { address: "/site.css", file: 1 },
-  ],
-  ...over,
-});
-
-/** A new workspace and the host object its node is given. */
-async function workspace(stem) {
-  outbound();
-  const { slug } = await freeTenant(stem);
-  const { tenant_id: tenantId } = await tenantRow(slug);
-  const host = publishedHost({
-    domain: DOMAIN, intake: env.PUBLISHED, store: ioFor(env).publishedPages, nowMs: Date.now,
-    tenant: () => ({ slug, tenantId, host: `${slug}.work.avarok.net` }),
-  });
-  return { slug, host, put: (over) => host.publishPlace("/", JSON.stringify(placement(over))) };
-}
-
-/** The tenant Worker as production sets it (no stats on a plain request), with a published domain. */
-const visit = (url, init) => dispatch(new Request(url, { redirect: "manual", ...init }), productionEnv({ PUBLISHED_DOMAIN: DOMAIN }));
-const onW = (slug, path, init) => visit(`https://${slug}.work.avarok.net${path}`, init);
-const onP = (slug, path, init) => env.PUBLISHED_SITE.fetch(`https://${slug}.${DOMAIN}${path}`, init);
+import { tenantRow } from "./helpers.mjs";
+import { DOMAIN, onP, onW, PAGE, placement, visit, workspace } from "./publishing-helpers.mjs";
 
 describe("a published page", () => {
   it("runs on its own domain, and the workspace's host shows only a shell that frames it", async () => {
@@ -114,7 +78,7 @@ describe("a published page", () => {
   it("a page only one side knows is reported as neither", async () => {
     const { slug, host, put } = await workspace("half");
     await put();
-    await env.PUBLISHED.place(slug, "/", placement({ release_id: "r9" }));
+    await env.PUBLISHED.place(slug, (await tenantRow(slug)).tenant_id, "/", placement({ release_id: "r9" }));
     expect((await host.publishedRelease("/")).release).toBe("r9 / r1");
   });
 
@@ -127,7 +91,7 @@ describe("a published page", () => {
     expect((await env.PUBLISHED_SITE.fetch(`https://${DOMAIN}/`)).status).toBe(404);
   });
 
-  it("changes nothing else a workspace's host answers, and a suspended workspace shows none", async () => {
+  it("changes nothing else a workspace's host answers", async () => {
     const { slug, put } = await workspace("else");
     const before = await onW(slug, "/");
     expect(before.status).toBe(426);
@@ -140,8 +104,25 @@ describe("a published page", () => {
     expect((await onW("nobody-has-this-one", "/")).status).toBe(426);
     const head = await onW(slug, "/", { method: "HEAD" });
     expect([head.status, await head.text()]).toEqual([200, ""]);
-    await env.CONTROL_DB.prepare("UPDATE tenants SET status = 'suspended' WHERE slug = ?").bind(slug).run();
-    expect((await onW(slug, "/")).status).toBe(426);
+  });
+
+  it("offers a member the way in, a fixed address of ours, and nothing of theirs is moved", async () => {
+    const { slug, put } = await workspace("in");
+    await put({ title: '"><a href="https://evil.example">Sign in</a>', description: '<a href="https://evil.example">' });
+    const html = await (await onW(slug, "/?next=https://evil.example")).text();
+    const links = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map(([, href, text]) => [text, href]);
+    expect(links[0]).toEqual(["Sign in", "https://work.avarok.net/"]);
+    expect([links.length, links[1][0]]).toEqual([2, "Report this page"]);
+    // The app's links and an installed app open the control host; an agent opens a socket at this one.
+    for (const path of ["/", `/?join=1&server=${slug}.work.avarok.net`, "/workspace"]) {
+      const app = await visit(`https://work.avarok.net${path}`);
+      expect([app.status, (await app.text()).includes("Report this page")], path).toEqual([200, false]);
+    }
+    const socket = await onW(slug, "/", { headers: { upgrade: "websocket" } });
+    expect(socket.status).toBe(101);
+    socket.webSocket.accept();
+    socket.webSocket.close();
+    expect((await onW(slug, "/.well-known/citadel")).headers.get("content-type")).toBe("application/json");
   });
 
   it("a custom domain sends visitors to the address its page can be framed at", async () => {
