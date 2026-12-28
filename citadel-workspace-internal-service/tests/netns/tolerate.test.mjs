@@ -25,7 +25,14 @@ test("a full run exactly as expected is not red, and prints no tolerated case as
 
 test("a tolerated case that passes, or fails instead of waiting, is red; so is every other failure", () => {
   const [restarted, eighth] = ["a-peer-that-restarted-connects-again", "traffic-after-60s"];
-  assert.equal(run("split", { [restarted]: "pass" }).of(restarted).red, true);
+  const listed = (result) => {
+    const verdicts = judge("split", new Map(CASES.split.map((name) => [name, { result: name === restarted ? result : "pass", seen: "x" }])));
+    tolerate("split", { verdicts }, { [restarted]: { run: "split", is: "known-failure", why: "an example" } });
+    return verdicts.find((v) => v.name === restarted);
+  };
+  assert.equal(listed("pass").red, true);
+  assert.equal(listed("fail").red, false);
+  assert.equal(run("split", { [restarted]: "fail" }).of(restarted).red, true, "no longer listed");
   assert.equal(run("full", { [eighth]: "fail" }).of(eighth).red, true, "a case that passed once is not tolerated again");
   assert.equal(run("full", { "traffic-over-a-relay-and-back-to-direct": "fail" }).of("traffic-over-a-relay-and-back-to-direct").red, true);
   assert.equal(run("full", { "leak-check-sees-a-planted-leak": "unproven" }).of("leak-check-sees-a-planted-leak").red, true);
