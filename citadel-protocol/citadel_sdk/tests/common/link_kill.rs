@@ -8,6 +8,8 @@
 pub mod link_delay;
 
 use citadel_io::tokio;
+use citadel_io::tokio::io::AsyncWriteExt;
+use citadel_io::tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use citadel_io::tokio::net::{TcpListener, TcpStream};
 use citadel_io::tokio::sync::{watch, Notify};
 use citadel_io::tokio::task::JoinSet;
@@ -122,6 +124,15 @@ impl Held {
     }
 }
 
+/// One way of a link, whose end is passed on as an end and leaves the other way open, as TCP does:
+/// closing both ways at the first end resets a client that is still sending, and a reset end may
+/// discard an answer it had received and not read.
+async fn one_way(from: &mut OwnedReadHalf, to: &mut OwnedWriteHalf, withhold: Withhold) {
+    pump(from, &mut *to, withhold).await;
+    // Refused when that end is gone, which the other way then ends by.
+    let _ = to.shutdown().await;
+}
+
 /// Forwards one link both ways until it ends or vanishes. A link accepted while armed reads its
 /// frames one at a time where a withhold is armed, and lets the tamper see its first frames; any
 /// other link is copied untouched.
@@ -146,9 +157,12 @@ async fn forward(mut client: TcpStream, mut server: TcpStream, vanish: Arc<Notif
             return;
         }
     }
+    let (up, down) = (
+        one_way(&mut client_rx, &mut server_tx, held.up),
+        one_way(&mut server_rx, &mut client_tx, held.down),
+    );
     tokio::select! {
-        () = pump(&mut client_rx, &mut server_tx, held.up) => {}
-        () = pump(&mut server_rx, &mut client_tx, held.down) => {}
+        _ = async { tokio::join!(up, down) } => {}
         () = vanish.notified() => std::mem::forget((server_rx, server_tx)),
     }
 }
