@@ -59,7 +59,7 @@ export function AppComposer(props: AppComposerProps): JSX.Element | null {
   const whyId: string = useId();
   if (view.composer === 'absent') return null;
   const off: string | null = offBecause(props);
-  const why: string | null = off ?? (shown.refused === null ? null : `Not sent. ${visibleLine(shown.refused)}`);
+  const why: string | null = off ?? (shown.refused === null ? null : visibleLine(shown.refused));
   const send = (): void => { if (shown.draft.trim() !== '') store.send(recipientsOf(chosen, view.parties).map((p: ConversationParty): string => p.id)); };
   return (
     <div className="shrink-0 border-t border-border bg-background [&_[data-composer]]:border-t-0" data-surface="over" role="group" aria-label="Write a note" aria-describedby={why === null ? undefined : whyId}>

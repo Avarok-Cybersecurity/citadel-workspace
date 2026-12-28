@@ -36,7 +36,7 @@ export async function writesByKeyboard(page, open, label, check) {
   await page.keyboard.type('again');
   await page.keyboard.press('Enter');
   await until(page, () => document.querySelector('[data-testid="app-conversation-why"]').textContent !== '');
-  check(await page.locator('[data-testid="app-conversation-why"]').textContent() === 'Not sent. dgx signed out a moment ago.' && await box(page).inputValue() === 'again', `${label}: a note the app refuses stays in the box, with why`);
+  check(await page.locator('[data-testid="app-conversation-why"]').textContent() === 'dgx signed out a moment ago.' && await box(page).inputValue() === 'again', `${label}: a note the app refuses stays in the box, with why`);
 }
 
 /** A phone's keyboard takes the lower part of the window: what is left is what a person sees while writing. */

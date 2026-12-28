@@ -140,7 +140,8 @@ abi_types! {
         pub gone: Vec<String>,
     }
 
-    /// What became of a `Send`: taken, or `refused` and why. The page keeps the text until then.
+    /// What became of a `Send`: taken, or `refused` with what to tell the person, shown as it is
+    /// (whether it may have gone is the app's to say). The page keeps the text until then.
     pub struct ConversationAnswer {
         pub send: u32,
         pub refused: Option<String>,
