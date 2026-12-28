@@ -1,6 +1,7 @@
 use super::super::statement;
 use super::*;
 use citadel_sdk::prelude::AccountSigningKey;
+use std::collections::BTreeSet;
 
 const A: u64 = 7;
 const B: u64 = 8;
@@ -152,4 +153,31 @@ fn locking_the_identity_locks_it_everywhere() {
     proofs.identity_opened(me);
     proofs.identity_locked();
     assert!(!proofs.opened_the_identity(me));
+}
+
+/// Told with each copy, so that the browser knows its own under that number is another.
+#[test]
+fn a_signature_with_another_key_says_that_the_accounts_differ() {
+    let (proofs, me, _entry) = one();
+    let shows = |by: u8, cid: u64| {
+        let asked = proofs.ask(me, NOW).unwrap();
+        let signed = [signed(by, &asked, cid)];
+        proofs.check(&asked, &signed, &known(), &proofs.showing());
+        proofs.others(me)
+    };
+    assert_eq!(shows(2, 99), BTreeSet::new(), "not here at all");
+    assert_eq!(shows(2, A), BTreeSet::from([A]));
+    assert_eq!(shows(1, A), BTreeSet::new());
+    let _again = shows(2, A);
+    proofs.forget(A);
+    assert_eq!(proofs.others(me), BTreeSet::new());
+}
+
+#[test]
+fn a_record_left_out_says_it_too_unless_the_key_was_shown() {
+    let (proofs, me, _entry) = one();
+    proofs.showing().earned(me, B, Earned::Copy);
+    proofs.gave_others(me, &BTreeSet::from([A, B]));
+    assert_eq!(proofs.others(me), BTreeSet::from([A]));
+    assert_eq!(proofs.others(Uuid::new_v4()), BTreeSet::new());
 }

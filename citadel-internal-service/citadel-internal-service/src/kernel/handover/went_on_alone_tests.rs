@@ -21,6 +21,7 @@ fn nothing_known() -> AccountRecords {
         records: vec![],
         removed: None,
         settled: None,
+        another: None,
     }
 }
 

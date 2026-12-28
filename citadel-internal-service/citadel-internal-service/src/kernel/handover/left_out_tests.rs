@@ -308,6 +308,7 @@ fn an_entry_of_an_account_that_is_not_here_is_lent_to_nobody_who_has_not_shown_i
             records,
             removed: None,
             settled: None,
+            another: None,
         },
         left_out: Vec::new(),
         not_proved: Vec::new(),

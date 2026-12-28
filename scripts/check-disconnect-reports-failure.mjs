@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 
 const FILE =
-  'citadel-internal-service/citadel-internal-service/src/kernel/requests/peer/disconnect.rs';
+  'citadel-internal-service/citadel-internal-service/src/kernel/requests/peer/end_session.rs';
 const source = readFileSync(FILE, 'utf8');
 const problems = [];
 

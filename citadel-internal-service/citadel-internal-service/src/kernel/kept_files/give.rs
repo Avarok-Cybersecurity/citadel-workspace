@@ -14,10 +14,15 @@ use std::path::{Path, PathBuf};
 const ME: LeaseHolder = LeaseHolder::InPageAgent;
 
 impl Keep {
-    /// Does `step`, one of those the files' present holder answers.
-    pub(crate) async fn give(&self, step: KeptFilesStep) -> Result<KeptFilesAnswer, String> {
+    /// Does `step`, one of those the files' present holder answers. `one_apart`: this browser has
+    /// an account that the installed agent has another of (kernel/handover/other_accounts.rs).
+    pub(crate) async fn give(
+        &self,
+        step: KeptFilesStep,
+        one_apart: bool,
+    ) -> Result<KeptFilesAnswer, String> {
         match step {
-            KeptFilesStep::List => self.kept().await.map(KeptFilesAnswer::Files),
+            KeptFilesStep::List => self.kept(one_apart).await.map(KeptFilesAnswer::Files),
             KeptFilesStep::Read {
                 name,
                 offset,
@@ -33,10 +38,15 @@ impl Keep {
         }
     }
 
-    async fn kept(&self) -> Result<Vec<KeptFile>, String> {
+    async fn kept(&self, one_apart: bool) -> Result<Vec<KeptFile>, String> {
         let mut kept = Vec::new();
         for cid in self.accounts.own().await? {
             kept.extend(self.received_files_of(cid).await?);
+        }
+        // An object names the peer that stored it, not the account it is held in: it may be the one
+        // that stays here.
+        if one_apart {
+            return Ok(kept);
         }
         let held = self.store.held_objects().await;
         for object in held.map_err(|e| e.into_string())? {

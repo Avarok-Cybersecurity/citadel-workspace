@@ -224,6 +224,7 @@ impl Agent {
             records: Vec::new(),
             removed: None,
             settled: None,
+            another: None,
         };
         let _taken = self.takes(nothing, now).await;
     }

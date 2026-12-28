@@ -84,6 +84,7 @@ async fn a_standby_refuses_a_standings_book_it_could_not_load() {
         }],
         removed: None,
         settled: None,
+        another: None,
     };
     let answer = to
         .answer(InternalServiceRequest::ImportAccountRecords {

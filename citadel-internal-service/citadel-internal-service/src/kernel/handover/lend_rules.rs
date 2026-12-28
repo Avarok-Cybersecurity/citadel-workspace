@@ -30,12 +30,14 @@ pub(crate) fn refused_export(me: LeaseHolder, request: &InternalServiceRequest) 
     let InternalServiceRequest::ExportAccountRecords {
         renew_lease_for_ms,
         with_file_keys,
+        only_kept_sessions,
         ..
     } = request
     else {
         return None;
     };
-    if me != LeaseHolder::InstalledAgent {
+    // The sessions stay here: the page keeps them for a restart (side_sessions.rs).
+    if me != LeaseHolder::InstalledAgent || *only_kept_sessions {
         return None;
     }
     let (detail, message) = if renew_lease_for_ms.is_none() {
@@ -82,6 +84,20 @@ mod tests {
         assert_eq!(asked(InstalledAgent, Some(1), false), Some(PageOutdated));
         assert_eq!(asked(InstalledAgent, None, true), Some(LendsOnly));
         assert_eq!(asked(InstalledAgent, None, false), Some(LendsOnly));
+    }
+
+    #[test]
+    fn a_page_is_lent_the_sessions_it_signed_in_however_it_asks() {
+        for (renew_lease_for_ms, with_file_keys) in [(None, false), (Some(1), true)] {
+            let request = InternalServiceRequest::ExportAccountRecords {
+                request_id: Uuid::nil(),
+                renew_lease_for_ms,
+                with_page_values: false,
+                with_file_keys,
+                only_kept_sessions: true,
+            };
+            assert!(refused_export(InstalledAgent, &request).is_none());
+        }
     }
 
     #[test]

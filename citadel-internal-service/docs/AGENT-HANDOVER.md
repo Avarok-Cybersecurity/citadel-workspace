@@ -144,6 +144,14 @@ The e2e drive this step directly (`window.e2e.takeOver()` after the lease lapses
 person's choice would; the decision itself is unit-tested, one row per case
 (`installed-agent-evidence.test.ts`).
 
+**The agent hangs.** Its socket stays open, so nothing says that it is gone. The leading tab counts
+the ticks in which nothing arrives, asks the agent, and then dials it afresh: a busy agent still
+completes a handshake. After two dials that nobody answers (25 to 30 seconds) it treats its socket as
+lost, and goes on as when the agent quits (`installed-agent-silence.ts`). When the agent wakes, the
+page finds it within a minute while the tab is in front and hands the accounts back. Should it stop
+answering in the middle of that, the browser goes on and tries again a minute later; an agent that
+refused is not asked again by that page.
+
 **After the last copy.** An agent that dies may have sent and received messages after the last
 mirror. The other agent's queues are then behind: their next ids are ones the peer has already
 acknowledged, and the peer waits behind ids it has long retired. So an agent whose store may be
@@ -201,6 +209,15 @@ is written again after it restarted.
 
 To an agent that restarted, a page gives the kept sessions alone (`only_kept_sessions`), and its
 standby compares only those with their stamps: every other record is that agent's own, on its disk.
+
+A browser that never ran its own agent has no standby, and one that has another account under the
+same number keeps the agent's account and its session out of its store. So the page also keeps the
+sessions it signed in itself: after each sign-in it asks the installed agent for those alone, which
+lends the ones of the accounts shown on that connection, takes and renews no lease and moves nothing
+(`lend_kept_sessions`). They are sealed in the browser under a key that cannot be read out
+(`page-sessions.ts`, `sealed-secret.ts`), and given back, without a lease, to an agent that no longer
+holds them. The rules are the same: one is taken only for an account that is here and where it did
+not end here, the agent signs in with its own account record, and the server judges the credential.
 
 A session that is taken is stamped as the record it came in until its sign-in completes, so an agent
 that restarts again before it lent another copy takes it again, also from a page of an older version,
@@ -274,6 +291,9 @@ else.
   An account under that number with another key stays.
 - It says with the next copy which notes it needs no more (`AccountRecords.settled`), and the
   browser forgets those. Any other is given again at the next handover, for 90 days.
+- Removing an account takes its preferences out of the page values too. They keep the generation
+  they had, so the browser's newer list of accounts is taken and the deleted card goes; a change a
+  window made here since is kept (kernel/handover/side_removed.rs).
 - It remembers the number and key of each account it removed this way. An older copy in another
   browser is not taken, nor are its file keys (kernel/handover/removed_copies.rs), also when
   another account has the number since, and a conversation is taken for that number only from a
@@ -290,18 +310,27 @@ signing key of its own. A device can come to have two such versions, one with ea
   two are of one account where they hold the same key and lead to the same server. Where neither
   names its server, another key makes it another account.
 - One change of key a browser does follow: from a key it had from the installed agent, at the same
-  server.
+  server. A key in the browser that does not read is not one it had from there.
 - An installed agent whose record has no key yet, from before accounts had them, takes the one the
   browser drew, from a page that shows a secret of the account (recognised.rs
   `gave_one_without_a_key`). A key that does not read, or is remembered, is not "no key".
 - A record with the same key and another server or sign-in setting stays as it is too.
 - What the browser's version still has to send goes out only from the browser. The answer to each
   copy says how many messages that is (`AccountRecordsImported.unsent_apart`), and the page says so
-  until it is loaded again (`UnsentApartNotice.tsx`).
+  until it is loaded again (`UnsentApartNotice.tsx`). A page that never signed in to the agent's
+  version gets no copy of it, so the agent names the numbers whose key was another than the one
+  the page signed with (`AccountRecords.another`).
+- Objects held for peers name the peer and not the account they are held in, so they stay in a
+  browser that has such an account: its agent does not list them, and the installed one does not
+  take them from its page.
+- The installed agent remembers which numbers another account came under (marks.rs), and takes
+  what was said in one only from a page that shows the key. A version with the same key as the one
+  here ends that; a connection that gave another keeps being answered so.
 - When the installed agent's version is removed, the browser's goes with it only where its key is
   one it had from that agent.
 - Proof: `an_account_that_differs_is_left_out_alone.rs`, `other_accounts_tests.rs`,
-  `other_accounts_unseen_tests.rs`, `no_key_here_tests.rs`, `same_account_tests.rs`.
+  `other_accounts_unseen_tests.rs`, `no_key_here_tests.rs`, `same_account_tests.rs`,
+  `standby_held_tests.rs`, `marks_tests.rs`, `what_was_said_in_another_account_stays_out.rs`.
 
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
@@ -372,7 +401,8 @@ browser's conversations follow, by one request, `KeptMessages` (kernel/kept_mess
   `RevfsVault` stay here while the agent holds no account (kernel/handover/reach.rs).
 - The material is what each side already holds at rest: account files bound to the device key
   as the SDK binds them, resume credentials the in-page agent already keeps. The installed
-  agent still writes no resume credential to disk; imported ones live in its memory.
+  agent still writes no resume credential to disk; imported ones live in its memory. A page seals
+  the ones it keeps for that agent, and lets each go when its account signs out.
 - No handover path logs record contents, digests or credentials, only kinds, CIDs and
   generations.
 

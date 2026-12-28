@@ -13,8 +13,8 @@ use citadel_internal_service_types::{AccountRecord, HandoverRefusal, RecordGener
 use parking_lot::Mutex;
 use std::sync::Arc;
 
-const ALICE: u64 = 7;
-const SESSION: AccountRecordKey = AccountRecordKey::KeptSession { cid: ALICE };
+pub(super) const ALICE: u64 = 7;
+pub(super) const SESSION: AccountRecordKey = AccountRecordKey::KeptSession { cid: ALICE };
 
 /// `agent` with one more record, as its store or its memory has it.
 fn with_record(agent: &mut Agent, key: AccountRecordKey) -> Arc<Mutex<Option<Vec<u8>>>> {
@@ -34,13 +34,13 @@ fn with_record(agent: &mut Agent, key: AccountRecordKey) -> Arc<Mutex<Option<Vec
     held
 }
 
-async fn put(shelf: &MemoryShelf, record: &[u8]) {
+pub(super) async fn put(shelf: &MemoryShelf, record: &[u8]) {
     let record = zeroize::Zeroizing::new(record.to_vec());
     shelf.put(ALICE, record).await.unwrap();
 }
 
-struct Pair {
-    installed: Agent,
+pub(super) struct Pair {
+    pub(super) installed: Agent,
     browser: Agent,
     shelf: Arc<MemoryShelf>,
     theirs: Arc<Mutex<Option<Vec<u8>>>>,
@@ -49,7 +49,7 @@ struct Pair {
 
 /// A browser that follows the installed agent, with its session as it was stamped; the agent
 /// restarted and has no session. Its account, vault and page values are not the browser's.
-async fn after_a_restart() -> Pair {
+pub(super) async fn after_a_restart() -> Pair {
     let (mut installed, mut browser) = (agent(InstalledAgent).await, agent(InPageAgent).await);
     let values =
         [&mut installed, &mut browser].map(|side| with_record(side, AccountRecordKey::PageValues));
@@ -81,7 +81,7 @@ async fn gives(pair: &Pair) -> Result<AccountRecords, Refusal> {
     Ok(given.await?.records)
 }
 
-fn keys(records: &AccountRecords) -> Vec<AccountRecordKey> {
+pub(super) fn keys(records: &AccountRecords) -> Vec<AccountRecordKey> {
     records.records.iter().map(|record| record.key).collect()
 }
 
@@ -158,6 +158,7 @@ async fn a_vault_ring_of_both_sides_keys_keeps_no_session_back() {
         }],
         removed: None,
         settled: None,
+        another: None,
     };
     let taken = pair.browser.follows(copy, 2).await.unwrap();
     assert_eq!(taken.written, [AccountRecordKey::RevfsVault]);
