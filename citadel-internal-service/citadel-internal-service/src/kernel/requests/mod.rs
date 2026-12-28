@@ -58,7 +58,7 @@ pub(crate) mod remove_local_account;
 mod security_key;
 mod send_reliable;
 mod sign_in_management;
-mod signed_in;
+pub(crate) mod signed_in;
 pub(crate) mod topology;
 mod tray_network;
 mod turn_test;

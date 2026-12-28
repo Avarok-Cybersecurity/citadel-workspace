@@ -38,7 +38,7 @@ export function leaveASilentAgent(deps: SilentAgentDeps): void {
       dial: deps.dial,
       lost: (): void => {
         traceConnection('socket-down', 'agent-silent');
-        eventEmitter.emit('websocket-disconnected');
+        eventEmitter.emit('websocket-disconnected', { reason: 'agent-silent' });
       },
     });
   };

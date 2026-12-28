@@ -3,6 +3,7 @@
 
 use super::policy::{self, ReconnectPolicy};
 use super::{Credentials, Reauth};
+use crate::kernel::requests::connect_mode::{server_connect_mode, LoginOrigin};
 use crate::kernel::sign_in::KEY_REAUTH;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -63,13 +64,11 @@ pub(super) async fn once<T: IOInterface + Sync, R: Ratchet>(
     policy: &ReconnectPolicy,
     auth: AuthenticationRequest,
     credentials: Credentials,
+    origin: LoginOrigin,
 ) -> Result<CitadelClientServerConnection<R>, NetworkError> {
     let connect = this.remote().connect(
         auth,
-        crate::kernel::requests::connect_mode::server_connect_mode(
-            credentials.connect_mode,
-            crate::kernel::requests::connect_mode::LoginOrigin::AutomaticReconnect,
-        ),
+        server_connect_mode(credentials.connect_mode, origin),
         credentials.udp_mode,
         credentials.keep_alive_timeout,
         credentials.session_security_settings,

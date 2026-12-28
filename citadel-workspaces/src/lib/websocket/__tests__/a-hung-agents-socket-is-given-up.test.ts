@@ -16,6 +16,7 @@ describe('a tab whose installed agent hangs', () => {
   let state: TransportReadiness;
   let changed: () => void;
   let lost: number;
+  let reason: string | null;
   let off: () => void;
   let sent: InternalServiceRequest[];
   let leads: boolean;
@@ -23,8 +24,8 @@ describe('a tab whose installed agent hangs', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    [state, lost, sent, leads, dials] = [{ kind: 'selecting' }, 0, [], true, 0];
-    off = eventEmitter.on('websocket-disconnected', () => { lost += 1; });
+    [state, lost, reason, sent, leads, dials] = [{ kind: 'selecting' }, 0, null, [], true, 0];
+    off = eventEmitter.on('websocket-disconnected', (p: { reason: string }) => { lost += 1; reason = p.reason; });
     leaveASilentAgent({
       readiness: { get: () => state, subscribe: (l) => { changed = l; return (): void => undefined; } },
       client: () => ({ sendDirectToInternalService: async (r: InternalServiceRequest): Promise<void> => { sent.push(r); } }) as never,
@@ -39,6 +40,8 @@ describe('a tab whose installed agent hangs', () => {
     changed();
     await vi.advanceTimersByTimeAsync(LONG);
     expect(lost).toBe(1);
+    // As every lost socket: what stops its polling reads it.
+    expect(reason).toBe('agent-silent');
     expect(sent.map((r) => Object.keys(r)[0])).toEqual(['GetSessions']);
   });
 
