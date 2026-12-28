@@ -11,6 +11,7 @@ use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_connector::connector::{WrappedSink, WrappedStream};
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_test_common as common;
+use citadel_internal_service_test_common::browser_caller::OwnTcp;
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, NoticeKind, VpnBlockFailureReason,
 };
@@ -34,7 +35,7 @@ async fn a_give_up_leaves_a_persons_block_and_its_end() -> Result<(), Box<dyn Er
     tokio::spawn(server);
     let proxy = Proxy::start(server_addr).await?;
     let store = temp_store();
-    let (addr, _node, agent) = spawn_agent_healing_once_kept(&store, QUICK, true).await?;
+    let (addr, _node, agent) = spawn_agent_healing_once_kept::<OwnTcp>(&store, QUICK).await?;
     let (mut app_sink, mut app) = open(addr).await?;
     let subscribe = InternalServiceRequest::NoticeSubscribe {
         request_id: Uuid::new_v4(),
@@ -94,7 +95,8 @@ async fn a_connection_of_an_unknown_user_ends_no_block() -> Result<(), Box<dyn E
     let (server, server_addr) = common::server_info_holding_no_session::<StackedRatchet>();
     tokio::spawn(server);
     let store = temp_store();
-    let (addr, _node, agent) = spawn_agent_healing_once_kept(&store, QUICK, false).await?;
+    let (addr, _node, agent) =
+        spawn_agent_healing_once_kept::<TcpIOInterface>(&store, QUICK).await?;
     let (mut sink, mut stream) = open(addr).await?;
     let (server, name) = (server_addr.to_string(), username());
     let cid = register(&mut sink, &mut stream, &server, &name).await??;

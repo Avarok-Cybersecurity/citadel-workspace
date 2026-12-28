@@ -11,7 +11,7 @@ use uuid::Uuid;
 pub(super) const ALICE: u64 = 7;
 const BOB: u64 = 8;
 
-pub(super) fn said(id: u64, what: &[u8]) -> (String, Vec<u8>) {
+pub(in crate::kernel::handover) fn said(id: u64, what: &[u8]) -> (String, Vec<u8>) {
     let (from, to) = (
         PeerAddress::new(ALICE, FIRST_DEVICE),
         PeerAddress::new(BOB, FIRST_DEVICE),
@@ -31,7 +31,7 @@ pub(super) fn said(id: u64, what: &[u8]) -> (String, Vec<u8>) {
     (key, queue_row::encode(&row).unwrap())
 }
 
-pub(super) fn what(row: &[u8]) -> (u64, Vec<u8>) {
+pub(in crate::kernel::handover) fn what(row: &[u8]) -> (u64, Vec<u8>) {
     let message = queue_row::decode(row).unwrap().message;
     match message.contents() {
         InternalServicePayload::Request(InternalServiceRequest::Message {

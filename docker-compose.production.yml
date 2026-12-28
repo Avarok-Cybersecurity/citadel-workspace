@@ -259,6 +259,10 @@ services:
       - INTERNAL_SERVICE_DIRECT_PATH=${INTERNAL_SERVICE_DIRECT_PATH}
       # Off until the relays' WebTransport edge is live (kernel/web_transport).
       - INTERNAL_SERVICE_WEBTRANSPORT=off
+      # The page's proxy in the `ui` container runs as another user, or on another network, so the
+      # agent is told to take connections from any user of this computer. Without this line it
+      # takes only its own user's, and refuses the page. Origin and Host are checked either way.
+      - INTERNAL_SERVICE_CONNECTION_OWNER=any-user
       # Required: Avarok's hosted workspaces are one label under this suffix
       # (`<slug>.work.avarok.net`), dialled over wss on 443. A fact about Avarok's hosting, not
       # this deployment, so it is stated here rather than asked of every operator's .env.

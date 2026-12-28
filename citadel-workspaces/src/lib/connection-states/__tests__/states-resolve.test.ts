@@ -22,6 +22,7 @@ describe('the dialog state', () => {
     expect(kindOf({ transport: 'worker', loopback: 'denied' })).toBe('permission-denied');
     expect(kindOf({ transport: 'worker' })).toBe('in-page-stopped');
     expect(kindOf({ recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('menu-bar-recovery');
+    expect(kindOf({ recovery: 'waiting', outdated: BEHIND, seen: 'never' })).toBe('agent-away');
     expect(kindOf({ recovery: 'needed', loopback: 'denied' })).toBe('permission-denied');
     expect(kindOf({ browserKex: 'classical', recovery: 'needed', outdated: BEHIND, seen: 'never' })).toBe('browser-too-old');
     expect(kindOf({ browserKex: 'classical', transport: 'worker' })).toBe('in-page-stopped');
@@ -51,6 +52,13 @@ describe('the dialog state', () => {
       label: AGENT_SETUP_COPY.recoverAgent.useBrowser, consequence: AGENT_SETUP_COPY.recoverAgent.useBrowserWhy,
     });
     expect([entry.howToInstall, entry.advanced]).toEqual([false, 'reinstall']);
+  });
+
+  it('for an agent that is away from accounts only it has: what any agent out of reach says, and the takeover behind Other options', () => {
+    const away: ConnectionStateEntry = resolveConnectionState({ ...BASE, recovery: 'waiting' });
+    const { collapsed, ...said }: ConnectionStateEntry = away;
+    expect({ ...said, kind: 'not-reachable', applies: null }).toEqual({ ...resolveConnectionState(BASE), applies: null });
+    expect(collapsed).toEqual(resolveConnectionState({ ...BASE, recovery: 'needed' }).collapsed);
   });
 
   it('offers install help only where no agent was ever seen', () => {

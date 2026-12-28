@@ -38,6 +38,8 @@ pub enum SdkDisconnect {
     /// The server could not be told, so the session was ended on this device alone
     /// (`abandon_session`); carries why the server was not told. Signed out.
     EndedLocally(String),
+    /// Signed out, and this device could not write that down (kernel/handover/sign_out.rs).
+    NotWrittenDown(String),
 }
 
 /// Whether the SDK still holds `cid` as a session that is up. A session whose every connection
@@ -69,7 +71,9 @@ impl SdkDisconnect {
         let why = match &self {
             SdkDisconnect::Failed(err) => format!("SDK disconnect failed: {err}"),
             SdkDisconnect::TimedOut => format!("SDK disconnect timed out after {budget:?}"),
-            SdkDisconnect::Succeeded | SdkDisconnect::EndedLocally(_) => return self,
+            SdkDisconnect::Succeeded
+            | SdkDisconnect::EndedLocally(_)
+            | SdkDisconnect::NotWrittenDown(_) => return self,
         };
         match abandoned {
             Ok(()) => SdkDisconnect::EndedLocally(why),
@@ -82,6 +86,15 @@ impl SdkDisconnect {
     /// Whether the SDK failed in a way the session survived, so it still has to be ended here.
     pub fn needs_local_end(&self) -> bool {
         matches!(self, SdkDisconnect::Failed(_) | SdkDisconnect::TimedOut)
+    }
+
+    /// The outcome once the sign-out was to be written down. A session that did not end says so
+    /// first.
+    pub fn written_down(self, saved: Result<(), String>) -> Self {
+        match (self.needs_local_end(), saved) {
+            (false, Err(why)) => SdkDisconnect::NotWrittenDown(why),
+            _ => self,
+        }
     }
 
     /// The response to send. Success only when the session actually went away.
@@ -109,6 +122,7 @@ impl SdkDisconnect {
                     ended_locally: Some(why),
                 })
             }
+            SdkDisconnect::NotWrittenDown(why) => why,
             SdkDisconnect::Failed(err) => format!("SDK disconnect failed: {err}"),
             SdkDisconnect::TimedOut => {
                 format!("SDK disconnect timed out after {budget:?}")
@@ -273,6 +287,27 @@ mod tests {
             }
             other => panic!("a session that survived is not signed out: {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_sign_out_that_is_not_written_down_is_not_a_success() {
+        let unsaved = || Err("Signed out, but the disk is gone".to_string());
+        for ended in [
+            SdkDisconnect::Succeeded,
+            SdkDisconnect::EndedLocally("x".into()),
+        ] {
+            match response_of(ended.written_down(unsaved())) {
+                InternalServiceResponse::PeerDisconnectFailure(failure) => {
+                    assert_eq!(failure.message, "Signed out, but the disk is gone")
+                }
+                other => panic!("answered as a success: {other:?}"),
+            }
+        }
+        // One that is still up says that.
+        let up = SdkDisconnect::Failed("still up".into()).written_down(unsaved());
+        assert!(matches!(up, SdkDisconnect::Failed(_)));
+        let saved = SdkDisconnect::Succeeded.written_down(Ok(()));
+        assert!(matches!(saved, SdkDisconnect::Succeeded));
     }
 
     #[test]

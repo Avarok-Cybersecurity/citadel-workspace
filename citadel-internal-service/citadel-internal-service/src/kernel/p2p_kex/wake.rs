@@ -123,6 +123,18 @@ pub(crate) fn own_certificate(standing: Option<&Standing>) -> Result<&DeviceCert
     }
 }
 
+/// The root's own certificate, when it vouches for `wake_key` already.
+pub(crate) fn certified<'a>(
+    standing: Option<&'a Standing>,
+    wake_key: &[u8],
+) -> Option<&'a DeviceCertificate> {
+    let Some(Standing::Identity(identity)) = standing else {
+        return None;
+    };
+    let own = identity.own_certificate.as_ref()?;
+    (own.wake_key_digest == Some(wake_key_digest(wake_key))).then_some(own)
+}
+
 pub(crate) fn encode_certificate(certificate: &DeviceCertificate) -> Result<String, String> {
     bincode2::serialize(certificate)
         .map(|bytes| base64url_encode(&bytes))

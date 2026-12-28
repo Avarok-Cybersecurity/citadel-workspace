@@ -13,7 +13,7 @@
 //! `PeerIdentityKeyChangedNotification`, and only `AcceptPeerIdentityKey` re-pins.
 
 pub(crate) mod account_key;
-mod book;
+pub(crate) mod book;
 pub(crate) mod pins;
 pub(crate) mod standing;
 mod standing_book;

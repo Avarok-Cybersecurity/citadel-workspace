@@ -7,8 +7,9 @@
  */
 import { runMatrix } from './lib/polish-harness/run-checks.mjs';
 import { DEVICE_PAIRING_CHECKS } from './lib/polish-harness/checks-device-pairing.mjs';
+import { APPROVER_SIGN_IN_CHECKS } from './lib/polish-harness/checks-approver-sign-in.mjs';
 
 const VIEWPORTS = [{ width: 1280, height: 800 }, { width: 390, height: 844 }];
 const MOTIONS = [{ name: 'reduced', reducedMotion: 'reduce', tier: 'full' }];
 
-process.exit(await runMatrix(DEVICE_PAIRING_CHECKS, { viewports: VIEWPORTS, motions: MOTIONS }));
+process.exit(await runMatrix({ ...DEVICE_PAIRING_CHECKS, ...APPROVER_SIGN_IN_CHECKS }, { viewports: VIEWPORTS, motions: MOTIONS }));

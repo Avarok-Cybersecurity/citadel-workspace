@@ -35,7 +35,7 @@ impl Drop for OwnRuntime {
 
 /// A person's agent, and the window that stays open. `cid` is 0 until an account is signed in.
 pub struct Person {
-    pub agent: TestService,
+    pub agent: StoredAgent,
     pub cid: u64,
     runs_on: OwnRuntime,
     window: (
@@ -97,11 +97,10 @@ pub async fn signed_in(ground: &Ground, names: &Names) -> Person {
 
 /// An agent on `store` with nobody signed in, its helper the one on `socket`, and its window.
 pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBuf) -> Person {
-    let configure = |agent: TestService| {
+    let configure = |agent: StoredAgent| {
         agent
             .with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_helper(socket)
-            .with_connections_checked_for_their_user(true)
             .with_lists_from_uncertified_servers()
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();

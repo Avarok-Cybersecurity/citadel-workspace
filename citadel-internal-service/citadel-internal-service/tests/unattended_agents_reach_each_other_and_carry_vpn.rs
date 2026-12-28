@@ -9,8 +9,9 @@
 
 #[cfg(all(test, feature = "vpn"))]
 mod tests {
+    use crate::common::stored_agent::StoredAgent;
     use crate::common::unattended::{agent_of, cid_of, password, register, verification_of, WAIT};
-    use crate::common::{server_info_skip_cert_verification, setup_log, TestService};
+    use crate::common::{server_info_skip_cert_verification, setup_log};
     use bytes::BytesMut;
     use citadel_internal_service::vpn_startup::{
         Account, ClientRole, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
@@ -53,7 +54,7 @@ mod tests {
 
     /// The pair `service`'s session `me` holds for its one peer connection, once it does.
     async fn pair_of(
-        service: &TestService,
+        service: &StoredAgent,
         me: &str,
     ) -> (
         citadel_sdk::vpn::VpnPacketSource,

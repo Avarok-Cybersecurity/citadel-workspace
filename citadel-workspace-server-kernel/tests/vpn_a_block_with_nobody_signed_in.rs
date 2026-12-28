@@ -71,7 +71,6 @@ impl Page {
         let (addr, _, _) = stored_agent(store.path(), |agent| {
             agent
                 .with_vpn_helper(socket)
-                .with_connections_checked_for_their_user(true)
                 .with_notice_token(test_notice_token())
         })
         .await

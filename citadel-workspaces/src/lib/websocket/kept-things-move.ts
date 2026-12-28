@@ -2,6 +2,7 @@
  * What this browser kept for itself, moved to the installed agent once that is this page's writer,
  * and tried again each time the page is back on it (citadel-internal-service docs/AGENT-HANDOVER.md).
  */
+import { showingAccounts } from 'citadel-internal-service-wasm-client';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import { keptHistory } from '../agent-conversations/kept-history';
 import { agentFacts } from '../agent-update/agent-facts';
@@ -12,6 +13,7 @@ import { filesOnTheMove } from '../received-files/files-on-the-move';
 import { websocketService } from '../websocket-service';
 import { keptFilesMover, reportMoved, type MoveBetween } from './kept-files-move';
 import { keptMessagesMover } from './kept-messages-move';
+import { PAGE_PROOFS } from './installed-page-values';
 import { leaderClientAgent } from './leader-client-agent';
 import { PAGE_MIRROR_STEPS } from './page-mirror-steps';
 
@@ -34,7 +36,7 @@ export function keptThingsMove(): KeptThingsMove {
     },
     toWriter: (writer: InstalledAgentWriter): void => {
       const between: MoveBetween = {
-        installed: leaderClientAgent((): WorkspaceClient | null => websocketService.client, FILE_STEP_MS), standby: writer.standby, leaseTtlMs: IN_PAGE_AGENT.leaseTtlMs,
+        installed: showingAccounts(writer.standby, PAGE_PROOFS)(leaderClientAgent((): WorkspaceClient | null => websocketService.client, FILE_STEP_MS)), standby: writer.standby, leaseTtlMs: IN_PAGE_AGENT.leaseTtlMs,
       };
       const moveMessages: () => Promise<void> = keptMessagesMover({
         ...between, taken: (): boolean => agentFacts.get().takesKeptMessages === true, following: writer.mirroring, settled: keptHistory.set,

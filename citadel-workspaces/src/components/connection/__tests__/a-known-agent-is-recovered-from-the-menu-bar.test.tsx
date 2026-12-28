@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, within, waitFor } from '@testing-librar
 import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { agentSeen } from '@/lib/connection-states/agent-seen';
+import { NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 import { browserCopyAge, installedAgentRecovery, personChoseTheBrowser } from '@/lib/mobile-onboarding/installed-agent-recovery';
 
@@ -62,6 +63,21 @@ describe('a known agent this page could not reach', () => {
     // NEGATIVE CONTROL: the same dialog over a copy mirrored moments ago says nothing of it.
     act(() => browserCopyAge.set({ kind: 'fresh' }));
     expect(within(dialog).queryByTestId('connection-stale-copy')).toBeNull();
+  });
+
+  it('says the agent is out of reach where it only is away, and offers the old copy no louder than that', async () => {
+    installedAgentRecovery.set('waiting');
+    browserCopyAge.set({ kind: 'given', lapsedAgoMs: 3 * 86_400_000 });
+    render(<ConnectionRetryModal isOpen onClose={(): void => undefined} onRetry={onRetry} maxRetries={1} navigatorRef={MAC} />);
+    const dialog: HTMLElement = await screen.findByTestId('connection-retry-modal');
+    await waitFor(() => expect(dialog).toHaveAttribute('data-state-kind', 'agent-away'));
+    expect(within(dialog).getByRole('heading')).toHaveTextContent(NOT_REACHABLE_TITLE);
+    const others: HTMLElement = within(dialog).getByTestId('connection-other-options');
+    expect(within(others).getByRole('button', { name: COPY.useBrowser })).not.toBeVisible();
+    await act(async () => { fireEvent.click(within(others).getByText(COPY.otherOptions)); });
+    expect(within(others).getByTestId('connection-stale-copy')).toBeVisible();
+    expect(within(others).getByTestId('connection-stale-copy')).toHaveTextContent('is from 3 days ago');
+    expect(within(others).getByRole('button', { name: COPY.useBrowser })).toHaveAccessibleDescription(/is from 3 days ago.*can be lost/);
   });
 
   it('keeps the takeover collapsed, and runs it only when the person chooses it', async () => {

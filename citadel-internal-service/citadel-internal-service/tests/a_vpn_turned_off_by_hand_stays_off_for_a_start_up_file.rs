@@ -6,10 +6,9 @@
 //!
 //! Each start is a process of its own, whose log is read: the tests of one process share a log.
 
+use crate::common::stored_agent::StoredAgent;
 use crate::common::unattended::{agent_of, cid_of, password, register, WAIT};
-use crate::common::{
-    server_info_skip_cert_verification, setup_log, TestService, TEST_SERVER_CERTIFICATE,
-};
+use crate::common::{server_info_skip_cert_verification, setup_log, TEST_SERVER_CERTIFICATE};
 use citadel_internal_service::vpn_startup::{
     Account, ClientRole, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
 };
@@ -128,7 +127,7 @@ async fn until(what: &str, holds: impl Fn() -> bool) {
     tokio::time::timeout(WAIT, waits).await.expect(what);
 }
 
-fn has_a_tunnel(client: &TestService) -> bool {
+fn has_a_tunnel(client: &StoredAgent) -> bool {
     cid_of(client, CLIENT).is_some_and(|cid| client.vpn_block_of(cid).is_some())
 }
 

@@ -35,7 +35,7 @@
 #
 # Usage: install-chromium.sh <apt-archive-dir> <browser>...
 #   <apt-archive-dir>: absolute; where apt keeps the packages it downloads. Called only by
-#   .github/actions/install-chromium, which caches it. Unused where there is no apt (macOS).
+#   .github/actions/install-chromium, which caches it. Unused where there is no apt (macOS, Windows).
 #   <browser>: chromium, webkit or firefox, at least one, named by the step (the action's `browsers`);
 #   there is no default, so a job never installs an engine nobody asked for, or misses one.
 # Exits 0 once installed; non-zero, saying why, after ATTEMPTS failures.
@@ -90,7 +90,10 @@ why_it_failed() {
 }
 
 packages=()
-if command -v apt-get >/dev/null 2>&1; then
+HAS_APT=no
+command -v apt-get >/dev/null 2>&1 && HAS_APT=yes
+readonly HAS_APT
+if [ "$HAS_APT" = yes ]; then
   trap release_apt_archive_dir EXIT
   use_apt_archive_dir "$APT_ARCHIVE_DIR"
   list=$(playwright_system_packages "${BROWSERS[@]}") || exit 2
@@ -108,7 +111,9 @@ browser_until() { # <deadline> : the browser download, as the runner user, bound
 
 attempt=1
 while :; do
-  wait_for_apt_locks
+  if [ "$HAS_APT" = yes ]; then
+    wait_for_apt_locks
+  fi
   echo "installing $NAMED with their system packages (attempt $attempt/$ATTEMPTS)"
   deadline=$((SECONDS + ATTEMPT_TIMEOUT_SECONDS))
   status=0

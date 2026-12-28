@@ -8,7 +8,7 @@
 
 use citadel_identity::{canonical_domain, fingerprint, server_id, ServerKey};
 use citadel_internal_service::kernel::identity::{
-    IdentityConfig, MemoryIdentityStore, MonotonicClock, SignLimits,
+    IdentityConfig, IdentityStore, MemoryIdentityStore, MonotonicClock, SignLimits,
 };
 use citadel_internal_service::kernel::p2p_kex::{KexStores, MemoryPeerKeyStore, PeerKeyStore};
 use citadel_internal_service::kernel::CitadelWorkspaceService;
@@ -28,6 +28,10 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
+
+mod agents;
+#[allow(unused_imports)]
+pub use agents::*;
 
 pub use crate::support::{expect, Stream};
 
@@ -165,83 +169,6 @@ pub async fn spawn_challenge_server_with(
         task,
         remote,
     })
-}
-
-/// An agent holding an identity (in memory), its accounts under `store`, its peers' identity
-/// keys pinned in memory.
-pub async fn spawn_identity_agent(
-    store: &std::path::Path,
-) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    spawn_identity_agent_pinning(store, Arc::new(MemoryPeerKeyStore::default())).await
-}
-
-/// `spawn_identity_agent`, its peers' identity keys pinned in `pins`.
-pub async fn spawn_identity_agent_pinning(
-    store: &std::path::Path,
-    pins: Arc<dyn PeerKeyStore>,
-) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    let standings = Arc::new(MemoryPeerKeyStore::default());
-    let mailbox_keys = Arc::new(MemoryPeerKeyStore::default());
-    spawn_identity_agent_with(
-        store,
-        KexStores {
-            pins,
-            standings,
-            mailbox_keys,
-        },
-        None,
-    )
-    .await
-}
-
-/// `spawn_identity_agent`, keeping its pins and device standings in `kex`, running a device
-/// messenger per session when `messenger` is given.
-pub async fn spawn_identity_agent_with(
-    store: &std::path::Path,
-    kex: KexStores,
-    messenger: Option<MessengerConfig>,
-) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
-    let kernel = CitadelWorkspaceService::<_, StackedRatchet>::new_tcp(
-        bind,
-        citadel_internal_service::SERVER_RECONNECT,
-        common::test_transfers(),
-        common::test_launcher(),
-        common::TEST_SERVER_CERTIFICATE,
-        common::test_tenant_hosts(),
-    )
-    .await?
-    .with_identity(IdentityConfig {
-        store: Arc::new(MemoryIdentityStore::default()),
-        well_known: Arc::new(NoFetch),
-        codec: Arc::new(JsonCodec),
-        unlock_idle: Duration::from_secs(3600),
-        sign_limits: SignLimits::PROTOCOL,
-        clock: Arc::new(MonotonicClock),
-    });
-    let kernel = match messenger {
-        Some(config) => kernel.with_messenger(config)?,
-        None => kernel,
-    };
-    let kex_identity = kernel.p2p_kex_identity(kex).await?;
-    // The vault follows the store, as the binary's does, so an agent restarted on it opens
-    // what the last one wrote.
-    let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
-    crate::agent_process::hold_store(&backend)?;
-    let mut builder = NodeBuilder::<StackedRatchet>::default();
-    let node = common::test_stun_servers()
-        .apply(&mut builder)
-        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
-        .with_backend(backend.clone())
-        .with_node_type(NodeType::Peer)
-        .as_restartable_test_agent(&kernel, &backend)
-        .with_p2p_kex_identity(kex_identity)
-        .build(kernel)?;
-    let handle = tokio::spawn(async move {
-        let _ = node.await;
-    });
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    Ok((bind, handle))
 }
 
 pub type Sink = WrappedSink<TcpIOInterface>;

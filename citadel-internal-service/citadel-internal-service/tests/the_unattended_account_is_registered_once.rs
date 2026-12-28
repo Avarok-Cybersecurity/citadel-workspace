@@ -10,10 +10,11 @@
 
 #[cfg(all(test, feature = "vpn"))]
 mod tests {
+    use crate::common::stored_agent::StoredAgent;
     use crate::common::unattended::{agent, cid_of, password, register, WAIT};
     use crate::common::{
         server_info_skip_cert_verification, server_info_skip_cert_verification_with_password,
-        setup_log, TestService,
+        setup_log,
     };
     use citadel_internal_service::vpn_startup::{
         Account, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
@@ -56,7 +57,7 @@ mod tests {
     }
 
     /// The unattended run on `store` signed in, or the reason it ended first.
-    async fn signs_in(store: &Path, server: SocketAddr) -> Result<(TestService, u64), String> {
+    async fn signs_in(store: &Path, server: SocketAddr) -> Result<(StoredAgent, u64), String> {
         let (file, mut ended) = unattended(server, Then::Run);
         let (_, service, _running) = agent(store, |s| s.with_vpn_startup(file))
             .await

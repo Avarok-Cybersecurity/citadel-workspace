@@ -1,7 +1,7 @@
 /**
  * The agent download suggestion, beside the connection indicator, while this tab runs the agent itself
  * (agent-mode.ts says 'worker'). Hidden on the installed agent, and once dismissed on this
- * device: the dismissal is kept in the browser's store, so a reload does not bring it back.
+ * device, and where an agent runs here that turned this page away: the dismissal is kept in the browser's store, so a reload does not bring it back.
  * The explanation is a popover from its own button; the link goes to the agent download page.
  * The link is a HotButton: green until first hovered or focused, then settled. Settled and
  * dismissed are separate states, each kept on this device.
@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { Info, X } from 'lucide-react';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { agentMode, type AgentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { agentRefusesThisPage } from '@/lib/mobile-onboarding/agent-refusal';
 import type { OnboardingStoreIO } from '@/lib/mobile-onboarding/onboarding-store';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { HOT_ATTENTION, HotButton } from '@/components/ui/hot-button';
@@ -35,6 +36,7 @@ type Dismissal = 'unknown' | 'shown' | 'dismissed';
 
 export function AgentDownloadChip({ store, audience, layout }: { store: OnboardingStoreIO; audience: ChipAudience; layout: ChipLayout }): JSX.Element | null {
   const mode: AgentMode = useSyncExternalStore(agentMode.subscribe, agentMode.get);
+  const refused: boolean = useSyncExternalStore(agentRefusesThisPage.subscribe, agentRefusesThisPage.get);
   const [dismissal, setDismissal] = useState<Dismissal>('unknown');
   useEffect(() => {
     let live: boolean = true;
@@ -44,7 +46,7 @@ export function AgentDownloadChip({ store, audience, layout }: { store: Onboardi
     );
     return (): void => { live = false; };
   }, [store]);
-  if (mode !== 'worker' || dismissal !== 'shown') return null;
+  if (mode !== 'worker' || (refused && audience === 'this-device') || dismissal !== 'shown') return null;
   const dismiss = (): void => {
     setDismissal('dismissed');
     store.put(DOWNLOAD_CHIP_DISMISSED_KEY, true).catch((e: unknown): void => console.error('Could not remember dismissing the agent download chip', e));

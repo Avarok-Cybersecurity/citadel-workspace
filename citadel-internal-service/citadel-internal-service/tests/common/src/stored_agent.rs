@@ -2,12 +2,14 @@
 //! from it is the store's, and an agent started again on the store signs in to it by itself
 //! (an unattended start-up file).
 
+use crate::browser_caller::{BindableInterface, OwnTcp};
 use crate::node_settings::TestNode;
 use crate::{
     get_free_port, open_localhost_connection, test_launcher, test_stun_servers, test_tenant_hosts,
-    test_transfers, TestService, TEST_SERVER_CERTIFICATE,
+    test_transfers, TEST_SERVER_CERTIFICATE,
 };
 use citadel_internal_service::kernel::p2p_kex::KexStores;
+use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::prelude::*;
@@ -20,14 +22,17 @@ use uuid::Uuid;
 /// How long a registration may take.
 const REGISTERS_WITHIN: Duration = Duration::from_secs(90);
 
+/// An agent as installed: it serves only the person it runs for.
+pub type StoredAgent = CitadelWorkspaceService<OwnTcp, StackedRatchet>;
+
 /// An agent's address, its service, and the task it runs in.
-pub type Running = (SocketAddr, TestService, tokio::task::JoinHandle<()>);
+pub type Running = (SocketAddr, StoredAgent, tokio::task::JoinHandle<()>);
 
 /// An agent on its own filesystem store at `store`, its device standings kept beside its accounts
 /// as the shipped agent keeps them, configured by `configure`, for a server the test made.
 pub async fn stored_agent(
     store: &Path,
-    configure: impl FnOnce(TestService) -> TestService,
+    configure: impl FnOnce(StoredAgent) -> StoredAgent,
 ) -> Result<Running, Box<dyn Error>> {
     stored_agent_reconnecting(store, SERVER_RECONNECT, configure).await
 }
@@ -36,7 +41,7 @@ pub async fn stored_agent(
 pub async fn stored_agent_reconnecting(
     store: &Path,
     policy: ReconnectPolicy,
-    configure: impl FnOnce(TestService) -> TestService,
+    configure: impl FnOnce(StoredAgent) -> StoredAgent,
 ) -> Result<Running, Box<dyn Error>> {
     stored_agent_taking(store, policy, TEST_SERVER_CERTIFICATE, configure).await
 }
@@ -46,20 +51,17 @@ pub async fn stored_agent_taking(
     store: &Path,
     policy: ReconnectPolicy,
     certificate: CertVerification,
-    configure: impl FnOnce(TestService) -> TestService,
+    configure: impl FnOnce(StoredAgent) -> StoredAgent,
 ) -> Result<Running, Box<dyn Error>> {
     let addr: SocketAddr = format!("127.0.0.1:{}", get_free_port()).parse()?;
-    let service = configure(
-        TestService::new_tcp(
-            addr,
-            policy,
-            test_transfers(),
-            test_launcher(),
-            certificate,
-            test_tenant_hosts(),
-        )
-        .await?,
-    );
+    let service = configure(StoredAgent::new(
+        OwnTcp::bind(addr).await?,
+        policy,
+        test_transfers(),
+        test_launcher(),
+        certificate,
+        test_tenant_hosts(),
+    ));
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
     let mut builder = NodeBuilder::default();
     if !certificate.is_required() {

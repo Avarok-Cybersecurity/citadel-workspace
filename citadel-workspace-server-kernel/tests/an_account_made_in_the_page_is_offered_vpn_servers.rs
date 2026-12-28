@@ -6,8 +6,8 @@
 
 mod vpn_members;
 
+use citadel_internal_service_test_common::stored_agent::StoredAgent as Agent;
 use citadel_internal_service_test_common::unattended::agent;
-use citadel_internal_service_test_common::TestService as Agent;
 use citadel_sdk::prelude::*;
 use citadel_user::account_signing_key::AccountSigningKey;
 use citadel_user::device_cert::RevocationList;

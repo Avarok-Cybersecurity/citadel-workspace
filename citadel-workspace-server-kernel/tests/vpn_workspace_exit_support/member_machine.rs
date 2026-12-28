@@ -2,7 +2,7 @@
 //! `fake-os`), in this process, and a watch over what the member's tunnel says and what the
 //! machine has in force, sampled together.
 
-use citadel_internal_service_test_common::TestService;
+use citadel_internal_service_test_common::stored_agent::StoredAgent;
 use citadel_internal_service_types::vpn::VpnState;
 use citadel_vpn_helper::server::fake_os::{framed, serve, FakeMachine};
 use std::net::{IpAddr, Ipv4Addr};
@@ -79,7 +79,7 @@ pub struct Watch {
 
 impl Watch {
     /// Samples session `cid`'s tunnel on `member` and `machine` until the test ends.
-    pub fn start(member: TestService, cid: u64, machine: FakeMachine) -> Self {
+    pub fn start(member: StoredAgent, cid: u64, machine: FakeMachine) -> Self {
         let watch = Self::default();
         let w = watch.clone();
         tokio::spawn(async move {
@@ -101,7 +101,7 @@ impl Watch {
     }
 
     /// Samples session `cid`'s tunnel on `member` alone, until the test ends.
-    pub fn states(member: TestService, cid: u64) -> Self {
+    pub fn states(member: StoredAgent, cid: u64) -> Self {
         // A machine nothing is recorded of says nothing of what is in force.
         Self::start(member, cid, FakeMachine::default())
     }

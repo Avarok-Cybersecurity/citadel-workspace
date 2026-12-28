@@ -7,6 +7,7 @@
 //! proves the key behind the fingerprint. Never otherwise: a different key is a warning, not a
 //! re-pin.
 
+use crate::kernel::revfs_seed::records::ByteMap;
 use citadel_identity::{canonical_domain, fingerprint, CanonicalDomain, MlDsa65Pk};
 use citadel_internal_service_types::AccountIdentity;
 use citadel_sdk::prelude::{NodeRemote, Ratchet};
@@ -102,6 +103,25 @@ impl Pin {
             issued_at_s: wire.issued_at_s,
             id_fp: wire.id_fp,
         })
+    }
+}
+
+/// The pin in an account record that is not in a store.
+pub(crate) fn in_record(map: &ByteMap) -> Option<Result<Pin, String>> {
+    let entries = map.get(&SELF_PEER_CID)?.get(KEY)?;
+    entries.get(SUB_KEY).map(|bytes| Pin::decode(bytes))
+}
+
+impl Pin {
+    /// Whether `theirs` pins the same server for the same identity. The first challenge adds the
+    /// key behind the fingerprint, on whichever agent signed in first.
+    pub(crate) fn agrees(&self, theirs: &Self) -> bool {
+        let key = |own: &Self| own.server_pk.as_ref().map(MlDsa65Pk::to_base64url);
+        let own = Self {
+            server_pk: theirs.server_pk.clone(),
+            ..self.clone()
+        };
+        own == *theirs && (self.server_pk.is_none() || key(self) == key(theirs))
     }
 }
 

@@ -19,16 +19,21 @@ export type { InPageAgent, InPageAgentSettings } from './transport/in-page-agent
 export type { AgentLivenessPolicy } from './transport/agent-liveness.js';
 export {
     exportAccountRecords,
+    exportKeptSessions,
     importAccountRecords,
     writerLease,
     leaseLapsesInMs,
+    followAfterGiving,
     handOverToInstalledAgent,
+    lendsNothing,
     mirrorInstalledAgent,
     HandoverRefusedError,
 } from './transport/handover.js';
 export { bringAccountsBack, goOnWithoutTheBrowsers } from './transport/handover-return.js';
 export type { BroughtBack } from './transport/handover-return.js';
-export type { HandoverPort, HandOverSteps, HandedOver, PageValuesTaken } from './transport/handover.js';
+export { showingAccounts } from './transport/account-proof.js';
+export type { ProofSteps } from './transport/account-proof.js';
+export type { HandoverPort, HandOverSteps, HandedOver, Mirrored, PageValuesTaken } from './transport/handover.js';
 export { moveKeptFiles } from './transport/kept-files.js';
 export type { KeptFileLeft, KeptFilesMove, KeptFilesMoved } from './transport/kept-files.js';
 export { keptConversations, moveKeptMessages } from './transport/kept-messages.js';

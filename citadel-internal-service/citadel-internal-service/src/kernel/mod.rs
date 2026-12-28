@@ -14,12 +14,8 @@ use citadel_internal_service_connector::connector::{
 use citadel_internal_service_connector::io_interface::in_memory::{
     InMemoryInterface, InMemorySink, InMemoryStream,
 };
-#[cfg(feature = "websockets")]
-use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
 #[cfg(not(target_arch = "wasm32"))]
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
-#[cfg(feature = "websockets")]
-use citadel_internal_service_connector::io_interface::websockets::WebSocketInterface;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::*;
 use citadel_sdk::logging::{error, warn};
@@ -40,6 +36,7 @@ use tokio::sync::oneshot::Receiver as OneshotReceiver;
 use uuid::Uuid;
 use web_time::Instant;
 
+pub(crate) mod account_proof;
 pub mod apps;
 mod apps_io;
 pub(crate) mod c2s_reader;
@@ -75,6 +72,7 @@ pub(crate) mod received_files;
 pub(crate) mod received_reads;
 mod received_record;
 pub(crate) mod reconnect;
+pub mod record_copies;
 pub(crate) mod recovery_domain;
 pub(crate) mod relay_drain;
 pub(crate) mod reminders;
@@ -91,6 +89,8 @@ pub(crate) mod account_server;
 pub(crate) mod attach_tokens;
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod browser_records;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod browser_vault;
 pub mod citadel_relays;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod datagram_pair_io;
@@ -197,6 +197,19 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) client_capabilities: Arc<RwLock<HashMap<Uuid, ClientCapabilities>>>,
     /// The browser `Origin` each localhost connection's handshake carried (kernel/control_origin).
     pub(crate) control_origins: Arc<control_origin::ControlOrigins>,
+    /// Which account each localhost connection has shown it has (kernel/account_proof).
+    pub(crate) account_proofs: Arc<account_proof::ledger::AccountProofs>,
+    /// Wrong passwords this agent judged without the server (kernel/account_proof/attempts.rs).
+    pub(crate) local_attempts: Arc<account_proof::attempts::Attempts>,
+    /// Who was lent this agent's account records or gave it some (kernel/record_copies).
+    pub(crate) record_copies: Arc<record_copies::Copies>,
+    /// Versions of accounts kept beside the ones that run (kernel/handover/set_by.rs).
+    pub(crate) set_by: Arc<handover::set_by::SetBy>,
+    pub(crate) known_accounts: Arc<handover::known_accounts::KnownAccounts>,
+    /// Held by whoever reads the handover manifest to write it back (kernel/handover/sign_out.rs).
+    pub(crate) manifest_turn: Arc<tokio::sync::Mutex<()>>,
+    /// Accounts deleted while the installed agent was away (kernel/handover/removals.rs).
+    pub(crate) removals: Arc<handover::removals::RemovedAccounts>,
     /// Native notices and the menu-bar app's account rows (kernel/notices).
     pub(crate) notices: Arc<notices::NoticeHub>,
     /// Apps' reminders, fired by the agent with no window open (kernel/reminders).
@@ -221,6 +234,9 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     /// What every connection this service makes to a workspace server demands of the server's
     /// certificate. The binary states it (each build has one value); there is no default.
     pub(crate) server_certificate: CertVerification,
+    /// Whether every localhost connection is known to be this user's own program's, as the
+    /// interface it came in by says (`IOInterface::serves_only_its_user`).
+    pub(crate) connection_owner_checked: bool,
     /// The domain hosted workspaces live one label under (tenant_host.rs), which a typed
     /// address is classified by. The binary states it; there is no default.
     pub(crate) tenant_hosts: TenantHostSuffix,
@@ -333,6 +349,13 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             conversations: self.conversations.clone(),
             client_capabilities: self.client_capabilities.clone(),
             control_origins: self.control_origins.clone(),
+            account_proofs: self.account_proofs.clone(),
+            record_copies: self.record_copies.clone(),
+            set_by: self.set_by.clone(),
+            known_accounts: self.known_accounts.clone(),
+            manifest_turn: self.manifest_turn.clone(),
+            removals: self.removals.clone(),
+            local_attempts: self.local_attempts.clone(),
             notices: self.notices.clone(),
             reminders: self.reminders.clone(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -345,6 +368,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             gathering: self.gathering.clone(),
             os_launcher: self.os_launcher.clone(),
             server_certificate: self.server_certificate,
+            connection_owner_checked: self.connection_owner_checked,
             tenant_hosts: self.tenant_hosts.clone(),
             server_frames: self.server_frames.clone(),
             telemetry: self.telemetry.clone(),
@@ -400,6 +424,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
     ) -> Self {
         let clients: Clients = Arc::new(RwLock::new(Default::default()));
         CitadelWorkspaceService {
+            connection_owner_checked: io.serves_only_its_user(),
             remote: None,
             server_connection_map: Arc::new(RwLock::new(Default::default())),
             notices: Arc::new(notices::NoticeHub::new(None, clients.clone(), Vec::new())),
@@ -424,6 +449,13 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             conversations: Default::default(),
             client_capabilities: Default::default(),
             control_origins: Default::default(),
+            account_proofs: Default::default(),
+            record_copies: Default::default(),
+            set_by: Default::default(),
+            known_accounts: Default::default(),
+            manifest_turn: Default::default(),
+            removals: Default::default(),
+            local_attempts: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             updates: Default::default(),
             key_challenges: Default::default(),
@@ -643,30 +675,6 @@ impl<R: Ratchet> CitadelWorkspaceService<TcpIOInterface, R> {
         let io = TcpIOInterface::new(bind_address).await?;
         Ok(CitadelWorkspaceService::new(
             io,
-            reconnect_policy,
-            browser_transfers,
-            os_launcher,
-            server_certificate,
-            tenant_hosts,
-        ))
-    }
-
-    #[cfg(feature = "websockets")]
-    /// `origins` is required, not optional: see
-    /// `io_interface::origin_policy` for why the convenient default is the
-    /// hole this closes.
-    pub async fn new_websocket(
-        bind_address: SocketAddr,
-        origins: OriginPolicy,
-        reconnect_policy: ReconnectPolicy,
-        browser_transfers: BrowserTransferRoot,
-        os_launcher: Arc<dyn OsLauncher>,
-        server_certificate: CertVerification,
-        tenant_hosts: TenantHostSuffix,
-    ) -> std::io::Result<CitadelWorkspaceService<WebSocketInterface, R>> {
-        let ws_server_io = WebSocketInterface::new(bind_address, origins).await?;
-        Ok(CitadelWorkspaceService::new(
-            ws_server_io,
             reconnect_policy,
             browser_transfers,
             os_launcher,
@@ -1157,6 +1165,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
 
     async fn on_start(&self) -> Result<(), NetworkError> {
         self.was_away().await;
+        self.note_saved_fields_not_kept().await;
         #[cfg(all(feature = "vpn", unix))]
         vpn::server_addresses::before_sign_in(self).await;
         #[cfg(feature = "vpn")]
@@ -1187,6 +1196,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                 let (media_tx, media_rx) = media_lane(MEDIA_LANE_CAPACITY);
                 let id = Uuid::new_v4();
                 let origin = self.control_origins.admit(id, T::handshake_origin(&sink));
+                let proofs = self.account_proofs.admit(id);
                 tcp_connection_map.write().insert(id, tx1);
                 media_lanes.write().insert(id, media_tx);
                 io.spawn_connection_handler(
@@ -1196,7 +1206,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                     rx1,
                     media_rx,
                     id,
-                    origin,
+                    (origin, proofs),
                     tcp_connection_map.clone(),
                     media_lanes.clone(),
                     server_connection_map.clone(),
@@ -1208,6 +1218,7 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                         .as_ref()
                         .is_some_and(|uplink| uplink.takes_browser_console()),
                     self.link_previews.is_some(),
+                    self.connection_owner_checked,
                     #[cfg(feature = "vpn")]
                     self.vpn_tunnels.clone(),
                 );

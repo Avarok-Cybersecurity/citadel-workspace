@@ -5,14 +5,17 @@ use citadel_internal_service_test_common as common;
 
 use crate::agent_process::{hold_store, AgentProcess};
 
+use citadel_internal_service::kernel::kept_sessions::SessionShelf;
 use citadel_internal_service::kernel::CitadelWorkspaceService;
 use citadel_internal_service::{ReconnectPolicy, SERVER_RECONNECT};
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
+use citadel_internal_service_test_common::browser_caller::BindableInterface;
 use citadel_internal_service_test_common::node_settings::TestNode;
 use citadel_sdk::prelude::*;
 use std::error::Error;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
@@ -35,7 +38,16 @@ pub async fn spawn_agent_with(
     store: &Path,
     policy: ReconnectPolicy,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    spawn_agent_linked(store, policy, None).await
+    spawn_agent_linked(store, policy, None, None).await
+}
+
+/// As `spawn_agent`, keeping its sessions on `shelf` and signing them in again when it starts,
+/// as the in-page agent does.
+pub async fn spawn_agent_keeping(
+    store: &Path,
+    shelf: Arc<dyn SessionShelf>,
+) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
+    spawn_agent_linked(store, SERVER_RECONNECT, None, Some(shelf)).await
 }
 
 /// As `spawn_agent`, its protocol giving up a heal at its first attempt (`heal_once`): the
@@ -44,52 +56,57 @@ pub async fn spawn_agent_healing_once(
     store: &Path,
     policy: ReconnectPolicy,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    spawn_agent_linked(store, policy, Some(common::node_settings::heal_once())).await
+    spawn_agent_linked(
+        store,
+        policy,
+        Some(common::node_settings::heal_once()),
+        None,
+    )
+    .await
 }
 
 /// The agent a test reads the state of (`test-seams`).
-pub type KeptAgent = CitadelWorkspaceService<TcpIOInterface, StackedRatchet>;
+pub type KeptAgent<I> = CitadelWorkspaceService<I, StackedRatchet>;
 
-/// As `spawn_agent_healing_once`, also returning the agent itself.
-pub async fn spawn_agent_healing_once_kept(
+/// As `spawn_agent_healing_once`, its windows coming in by `I`, also returning the agent itself.
+pub async fn spawn_agent_healing_once_kept<I: BindableInterface>(
     store: &Path,
     policy: ReconnectPolicy,
-    users_checked: bool,
-) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent), Box<dyn Error>> {
+) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent<I>), Box<dyn Error>> {
     let links = Some(common::node_settings::heal_once());
-    spawn_agent_kept(store, policy, links, users_checked).await
+    spawn_agent_kept(store, policy, links, None).await
 }
 
 async fn spawn_agent_linked(
     store: &Path,
     policy: ReconnectPolicy,
     links: Option<LinkManagerMode>,
+    shelf: Option<Arc<dyn SessionShelf>>,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
-    let (bind, handle, _) = spawn_agent_kept(store, policy, links, false).await?;
+    let (bind, handle, _) = spawn_agent_kept::<TcpIOInterface>(store, policy, links, shelf).await?;
     Ok((bind, handle))
 }
 
-async fn spawn_agent_kept(
+async fn spawn_agent_kept<I: BindableInterface>(
     store: &Path,
     policy: ReconnectPolicy,
     links: Option<LinkManagerMode>,
-    users_checked: bool,
-) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent), Box<dyn Error>> {
+    shelf: Option<Arc<dyn SessionShelf>>,
+) -> Result<(SocketAddr, JoinHandle<()>, KeptAgent<I>), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
-    let kernel = CitadelWorkspaceService::<_, StackedRatchet>::new_tcp(
-        bind,
+    let kernel = CitadelWorkspaceService::<_, StackedRatchet>::new(
+        I::bind(bind).await?,
         policy,
         citadel_internal_service_test_common::test_transfers(),
         citadel_internal_service_test_common::test_launcher(),
         citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,
         citadel_internal_service_test_common::test_tenant_hosts(),
     )
-    .await?
     .with_notice_token(common::test_notice_token());
-    #[cfg(feature = "vpn")]
-    let kernel = kernel.with_connections_checked_for_their_user(users_checked);
-    #[cfg(not(feature = "vpn"))]
-    let _ = users_checked;
+    let kernel = match shelf {
+        Some(shelf) => kernel.with_kept_sessions(shelf),
+        None => kernel,
+    };
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
     hold_store(&backend)?;
     let mut builder = NodeBuilder::<StackedRatchet>::default();

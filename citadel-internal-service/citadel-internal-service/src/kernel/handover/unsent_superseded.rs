@@ -30,18 +30,21 @@ pub(super) fn outbound_rows<R: Ratchet>(cid: u64, record: Vec<u8>) -> Result<Row
     if account.get_cid() != cid {
         return Err(store_error("an account record filed under another CID"));
     }
-    let queued = row_prefix(QueueKind::Outbound, cid);
     let state = account.read();
     let values = state
         .byte_map
         .get(&NO_PEER)
         .and_then(|keys| keys.get(VALUES));
     Ok(values
-        .into_iter()
-        .flatten()
-        .filter(|(key, _)| key.starts_with(&queued))
-        .map(|(key, row)| (key.clone(), row.clone()))
-        .collect())
+        .map(|values| outbound(cid, values))
+        .unwrap_or_default())
+}
+
+/// Of an account's `values`, its outbound queue.
+pub(super) fn outbound(cid: u64, values: &Rows) -> Rows {
+    let queued = row_prefix(QueueKind::Outbound, cid);
+    let rows = values.iter().filter(|(key, _)| key.starts_with(&queued));
+    rows.map(|(key, row)| (key.clone(), row.clone())).collect()
 }
 
 /// Of `theirs`, in queue order, each message as many more times as it is there than `here`.

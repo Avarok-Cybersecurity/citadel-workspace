@@ -15,6 +15,7 @@ fn greeting(browser_console: bool) -> ServiceConnectionAccepted {
             false,
             browser_console,
             false,
+            false,
             None,
         )
     else {

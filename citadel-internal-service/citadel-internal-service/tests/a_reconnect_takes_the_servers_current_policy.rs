@@ -11,6 +11,7 @@ use crate::support;
 
 use citadel_internal_service::SERVER_RECONNECT;
 use citadel_internal_service_test_common as common;
+use citadel_internal_service_test_common::browser_caller::OwnTcp;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::prelude::*;
 use reconnect::Proxy;
@@ -25,7 +26,7 @@ async fn a_reconnect_takes_the_servers_current_policy() -> Result<(), Box<dyn Er
     let proxy = Proxy::start(server_addr).await?;
     let store = temp_store();
     let (agent, _node, kept) =
-        support::spawn_agent_healing_once_kept(&store, SERVER_RECONNECT, true).await?;
+        support::spawn_agent_healing_once_kept::<OwnTcp>(&store, SERVER_RECONNECT).await?;
     let (mut sink, mut stream) = open(agent).await?;
     let cid = register(&mut sink, &mut stream, &proxy.addr.to_string(), &username()).await??;
     let sent = kept.server_policy_of(cid);

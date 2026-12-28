@@ -45,5 +45,6 @@ import type { ClaimOutcome } from '@/lib/sessions/claim-session';
 export function signOutRefusal(claim: ClaimOutcome): string | null {
   // The agent refuses a sign-out from any connection but the holder's.
   if (claim.status === 'held-by-another-connection') return 'This account is open in another browser window. Sign out there, or use it here first.';
+  if (claim.status === 'needs-sign-in') return "Open this account here first to confirm it's you, then try again.";
   return null;
 }

@@ -62,6 +62,25 @@ takes_kept_messages: boolean,
  */
 takes_page_values: boolean, 
 /**
+ * This agent lends its accounts' file keys and never its vault
+ * (`ExportAccountRecords::with_file_keys`). False from an agent that does not say.
+ */
+lends_file_keys: boolean, 
+/**
+ * This agent answers `ListRecordCopies`. False from an agent that does not say.
+ */
+lists_record_copies: boolean, 
+/**
+ * This agent answers only programs of the person who runs it, and checks it for every
+ * connection. False where it cannot, or was told not to.
+ */
+connection_owner_checked: boolean, 
+/**
+ * This agent copies an account only to a connection that has shown it has it
+ * (`AccountProof`). False from an agent that does not say.
+ */
+takes_account_proofs: boolean, 
+/**
  * This agent's VPN support. Absent from an agent built without VPN, and from one that does
  * not say: a window shows no VPN section then.
  */

@@ -73,6 +73,12 @@ impl AccountSigningKey {
         citadel_pqcrypto::signature_sign(message, secret.as_slice(), SigAlgorithm::MlDsa65)
             .unwrap_or_else(|_| unreachable!("a key expanded from a seed is a valid ML-DSA-65 key"))
     }
+
+    /// Whether `signature` is what the key of `public_key` signs `message` with.
+    pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+        let alg = SigAlgorithm::MlDsa65;
+        citadel_pqcrypto::signature_verify(message, signature, public_key, alg).is_ok()
+    }
 }
 
 #[cfg(test)]

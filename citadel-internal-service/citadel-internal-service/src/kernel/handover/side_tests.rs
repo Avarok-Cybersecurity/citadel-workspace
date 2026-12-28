@@ -17,7 +17,19 @@ pub(super) const UNREADABLE_VAULT: &[u8] = b"unreadable vault";
 pub(crate) const TTL: u64 = 15_000;
 
 #[derive(Default)]
-pub(crate) struct MapPort(Mutex<Stored>, Mutex<Vec<AccountRecordKey>>);
+pub(crate) struct MapPort(
+    Mutex<Stored>,
+    Mutex<Vec<AccountRecordKey>>,
+    Mutex<BTreeSet<AccountRecordKey>>,
+);
+
+impl MapPort {
+    /// `key` was held in memory and is gone with the process.
+    pub(crate) fn loses(&self, key: AccountRecordKey) {
+        let _gone = self.0.lock().remove(&key);
+        let _new = self.2.lock().insert(key);
+    }
+}
 
 #[async_trait]
 impl RecordPort for MapPort {
@@ -42,6 +54,12 @@ impl RecordPort for MapPort {
             None => drop(self.0.lock().remove(&key)),
         }
         Ok(digest)
+    }
+    fn absent_but_not_removed(&self, key: AccountRecordKey) -> bool {
+        self.2.lock().contains(&key)
+    }
+    fn same_account(&self, _own: &[u8], _theirs: &[u8]) -> Result<bool, Refusal> {
+        Ok(true)
     }
 }
 
@@ -114,6 +132,8 @@ async fn after_the_agent_lapses_the_browser_continues_and_its_newer_records_win(
             AccountRecords {
                 lease: None,
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::TakeLease { ttl_ms: TTL },
             0,
@@ -131,6 +151,7 @@ async fn after_the_agent_lapses_the_browser_continues_and_its_newer_records_win(
     let taken = browser.claim(10 + TTL, TTL).await.unwrap();
     put(&browser_store, ALICE, b"v2 written by the browser");
     put(&agent_store, ALICE, b"v1b written by the lapsed agent");
+    agent.restarted(19_000).await.unwrap();
 
     let newer = browser.export(None, 20_000).await.unwrap();
     agent
@@ -155,6 +176,8 @@ async fn an_older_generation_never_overwrites_a_newer_one() {
         AccountRecords {
             lease: None,
             records: vec![],
+            removed: None,
+            settled: None,
         },
         LeaseIntent::TakeLease { ttl_ms: TTL },
         0,
@@ -177,6 +200,8 @@ async fn a_follower_that_changed_a_record_reports_two_writers_and_exports_nothin
             AccountRecords {
                 lease: None,
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::TakeLease { ttl_ms: TTL },
             0,
@@ -206,6 +231,8 @@ async fn a_refused_lease_writes_nothing() {
             AccountRecords {
                 lease: None,
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::TakeLease { ttl_ms: TTL },
             0,

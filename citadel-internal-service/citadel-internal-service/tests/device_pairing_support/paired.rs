@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 
 /// A pairing both people confirmed: the new device has only to open its grant.
 pub struct Granted {
-    phone: End,
+    pub phone: End,
     join_id: Uuid,
     grant_b64: String,
     pub device_id_hex: String,

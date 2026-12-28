@@ -6,8 +6,8 @@
 mod vpn_members;
 
 use citadel_internal_service::vpn_startup::{parse, MachineExit, Then, UnattendedVpn};
+use citadel_internal_service_test_common::stored_agent::StoredAgent as Agent;
 use citadel_internal_service_test_common::unattended::{agent, password};
-use citadel_internal_service_test_common::TestService as Agent;
 use common::production_server::{
     pinned_identity_toml, sign_in_dir, start_native_server_with_identity, TEST_CANONICAL_DOMAIN,
 };

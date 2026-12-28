@@ -146,6 +146,8 @@ mod apps;
 #[cfg(test)]
 mod decisions;
 #[cfg(test)]
+mod recovery_root;
+#[cfg(test)]
 mod refusals;
 #[cfg(test)]
 mod turn_test;

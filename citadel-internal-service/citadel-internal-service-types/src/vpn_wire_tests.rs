@@ -113,6 +113,7 @@ fn the_greeting_says_what_vpn_support_this_agent_has() {
             false,
             false,
             false,
+            false,
             Some(outdated),
         )
     else {

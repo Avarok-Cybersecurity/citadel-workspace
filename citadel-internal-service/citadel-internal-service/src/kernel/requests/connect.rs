@@ -20,6 +20,8 @@
 //! - `register.rs` → `remote.register()` → Creates NEW account with NEW CID
 //! - `connect.rs` (this file) → `remote.connect()` → Connects to EXISTING account, SAME CID
 
+use crate::kernel::credential_fingerprint;
+use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::reconnect::policy::{classify, FailureKind};
 use crate::kernel::reconnect::sign_in::{self, SignIn};
 use crate::kernel::reconnect::LinkState;
@@ -32,7 +34,7 @@ use crate::kernel::sign_in::proof::{Presented, Verdict, KEY_NEEDED};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    ConnectFailure, InternalServiceRequest, InternalServiceResponse,
+    ConnectFailure, InternalServiceRequest, InternalServiceResponse, LeaseHolder, RecoveryRootState,
 };
 use citadel_sdk::prelude::{
     AuthenticationRequest, ProtocolRemoteExt, Ratchet, SecBuffer, SessionScope,
@@ -92,26 +94,30 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     // nothing, and a refusal after the SDK connect would leave that SDK session behind. A
     // device that holds the account but no root for it takes the phrase's, once the server has
     // accepted the phrase (`unrooted`, stored after the sign-in).
-    let (revfs_key, unrooted) = match crate::kernel::revfs_seed::session_key(
-        this.revfs_vault.get(),
-        this.remote(),
-        &username,
-    )
-    .await
-    {
-        Ok(key) => (key, None),
-        Err(err) => match recovery_phrase
-            .as_ref()
-            .filter(|_| err == revfs_seed::NO_ROOT)
-        {
-            Some(phrase) => match revfs_seed::phrase_key(this.remote(), &username, phrase) {
-                Ok(key) => (key, Some(*phrase.seed().as_bytes())),
+    // An installed agent that signs in with a key a browser gave back takes it too.
+    let vault = this.revfs_vault.get();
+    let rootless = recovery_phrase.is_some() && takes_the_phrase(this, &username).await;
+    let held = revfs_seed::session_key(vault, this.remote(), &username).await;
+    let (revfs_key, unrooted) = match held {
+        Ok(key) if !rootless => (key, None),
+        held => {
+            let no_root = matches!(&held, Err(err) if err == revfs_seed::NO_ROOT);
+            let phrase = recovery_phrase.as_ref().filter(|_| rootless || no_root);
+            let taken = match (phrase, held) {
+                (Some(phrase), _) => revfs_seed::phrase_key(this.remote(), &username, phrase)
+                    .map(|key| (key, Some(*phrase.seed().as_bytes()))),
+                (None, held) => held.map(|key| (key, None)),
+            };
+            match taken {
+                Ok(taken) => taken,
                 Err(err) => return Some(no_revfs_key(&username, err, request_id, uuid)),
-            },
-            None => return Some(no_revfs_key(&username, err, request_id, uuid)),
-        },
+            }
+        }
     };
     let unrooted = unrooted.map(zeroize::Zeroizing::new);
+    let phrase_shown = recovery_phrase
+        .as_ref()
+        .and_then(|phrase| credential_fingerprint::of_phrase(&username, phrase));
     let connect_mode = crate::kernel::requests::connect_mode::server_connect_mode(
         connect_mode,
         crate::kernel::requests::connect_mode::LoginOrigin::UserSignIn,
@@ -208,6 +214,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 let presented = Presented {
                     password: password.clone(),
                     security_key,
+                    phrase: phrase_shown.clone(),
                 };
                 this.judge(cid, uuid, request_id, presented)
                     .await
@@ -240,9 +247,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             }
             SignIn::AlreadyActive => {
                 citadel_sdk::logging::info!(target: "citadel", "[Connect] Session {} already active for user {} - returning SessionAlreadyActive", cid, username);
-                crate::kernel::membership::take_over(this, cid, uuid);
-                this.host_ilm_for(cid).await;
-                let response = connect_open::already_active(cid, &username, request_id);
+                let response =
+                    connect_open::hand_over(this, cid, uuid, &username, request_id).await;
                 cleanup_username(this, &username);
                 return Some(HandledRequestResult { response, uuid });
             }
@@ -382,6 +388,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 super::connect_install::Install {
                     uuid,
                     scope,
+                    attach_tokens: Default::default(),
+                    opened_by: phrase_shown.filter(|_| scope == SessionScope::Recovery),
                     credentials: reconnect_credentials,
                     proved_alone: kept.proved_alone,
                     held: granted,
@@ -414,6 +422,20 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             Some(HandledRequestResult { response, uuid })
         }
     }
+}
+
+/// Whether a phrase typed for `username` becomes the account's root here: on an installed agent
+/// that opens none. A browser keeps the file key only (kernel/handover/roots_port.rs).
+async fn takes_the_phrase<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    username: &str,
+) -> bool {
+    let remote = this.remote();
+    let accounts = remote.account_manager().get_persistence_handler();
+    let cid = accounts.get_cid_by_username(username);
+    let state = revfs_seed::root_state(this.revfs_vault.get(), remote, cid).await;
+    THIS_AGENT == LeaseHolder::InstalledAgent
+        && state == Ok(RecoveryRootState::ElsewhereOnThisDevice)
 }
 
 fn no_revfs_key(username: &str, err: String, request_id: Uuid, uuid: Uuid) -> HandledRequestResult {

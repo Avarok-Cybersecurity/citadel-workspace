@@ -1,3 +1,4 @@
+use crate::kernel::account_proof::sign_ins;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use async_recursion::async_recursion;
@@ -40,6 +41,9 @@ mod disconnect;
 mod get_account_information;
 mod get_sessions;
 mod handover;
+mod handover_listed;
+mod handover_reach;
+mod handover_removed;
 mod identity;
 pub(crate) mod in_page;
 mod link_preview;
@@ -48,11 +52,13 @@ pub(crate) mod message;
 mod notices;
 mod operator_stats;
 pub(crate) mod recover_account;
+mod recovery_root;
 mod register;
 pub(crate) mod remove_local_account;
 mod security_key;
 mod send_reliable;
 mod sign_in_management;
+mod signed_in;
 pub(crate) mod topology;
 mod tray_network;
 mod turn_test;
@@ -81,6 +87,7 @@ mod connection_management_attach;
 pub(crate) mod connection_management_auth;
 mod connection_management_claim;
 mod connection_management_claim_sdk;
+mod connection_management_hold;
 pub(crate) mod file;
 mod group;
 pub(crate) mod local_db;
@@ -239,6 +246,11 @@ where
         return refusal_response(&command, uuid, REFUSED);
     }
 
+    // Each key in the bucket of account 0 is used by its scope.
+    if local_db::shared_store::concerns(&command) {
+        return local_db::shared_store::handle(this, uuid, command).await;
+    }
+
     match &command {
         InternalServiceRequest::GetAccountInformation { .. } => {
             get_account_information::handle(this, uuid, command).await
@@ -246,9 +258,20 @@ where
         InternalServiceRequest::GetSessions { .. } => {
             get_sessions::handle(this, uuid, command).await
         }
-        InternalServiceRequest::Connect { .. } => connect::handle(this, uuid, command).await,
+        InternalServiceRequest::Connect { .. } => {
+            let offered = sign_ins::offers_a_secret(&command);
+            let showing = this.account_proofs.showing();
+            let answered = connect::handle(this, uuid, command).await?;
+            if offered {
+                sign_ins::note(&showing, uuid, &answered.response);
+            }
+            Some(answered)
+        }
         InternalServiceRequest::Register { .. } => {
-            register::handle(this, uuid, command, register::SignUp::Plain).await
+            let showing = this.account_proofs.showing();
+            let answered = register::handle(this, uuid, command, register::SignUp::Plain).await?;
+            sign_ins::note_registered(&showing, uuid, &answered.response);
+            Some(answered)
         }
         InternalServiceRequest::RecoverAccount { .. } => {
             recover_account::handle(this, uuid, command).await
@@ -282,9 +305,14 @@ where
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
         | InternalServiceRequest::GetWriterLease { .. }
+        | InternalServiceRequest::ListRecordCopies { .. }
+        | InternalServiceRequest::AccountProof { .. }
         | InternalServiceRequest::KeptFiles { .. }
         | InternalServiceRequest::KeptMessages { .. } => {
             handover::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::RecoveryRoot { .. } => {
+            recovery_root::handle(this, uuid, command).await
         }
         InternalServiceRequest::UpdateGetStatus { .. }
         | InternalServiceRequest::UpdateCheckNow { .. }
@@ -444,7 +472,7 @@ where
         }
 
         InternalServiceRequest::LocalDBClearAllKV { .. } => {
-            local_db::clear_all_kv::handle(this, uuid, command).await
+            local_db::clear_all_kv::handle(this, uuid, command, &|_| true).await
         }
 
         InternalServiceRequest::GroupCreate { .. } => {
@@ -977,6 +1005,7 @@ fn refusal_response(
                 pairing_id,
                 message: message.to_string(),
                 request_id: Some(request_id),
+                reason: None,
             })
         }
         InternalServiceRequest::GetDeviceStanding { request_id, cid }
@@ -992,6 +1021,7 @@ fn refusal_response(
             cid: *cid,
             message: message.to_string(),
             request_id: Some(*request_id),
+            reason: None,
         }),
         // The two operations this gate exists to protect, and the two it
         // answered with silence.
@@ -1272,6 +1302,14 @@ fn refusal_response(
             request_id: Some(*request_id),
             reason: None,
         }),
+        InternalServiceRequest::RecoveryRoot { request_id, cid } => {
+            InternalServiceResponse::RecoveryRoot(RecoveryRoot {
+                cid: *cid,
+                state: None,
+                message: Some(message.to_string()),
+                request_id: Some(*request_id),
+            })
+        }
         InternalServiceRequest::FetchLinkPreview {
             request_id, cid, ..
         } => link_preview::failure(*cid, *request_id, LinkPreviewRefusal::Session),

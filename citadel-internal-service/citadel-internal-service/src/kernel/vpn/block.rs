@@ -32,8 +32,6 @@ pub(crate) struct BlockNotes {
     pub(super) heard: Arc<citadel_io::tokio::sync::Mutex<Option<super::store::Known>>>,
     pub(super) untold: Arc<Untold>,
     pub(crate) unsaved: Arc<Unsaved>,
-    /// Whether each connection was held to the agent's own user as it was admitted.
-    pub(crate) users_checked: bool,
 }
 
 #[derive(Debug, Default)]

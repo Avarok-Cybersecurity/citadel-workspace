@@ -105,7 +105,22 @@ impl<R: Ratchet, Fcm: Ratchet> BackendConnection<R, Fcm> for FileIOBackend<R, Fc
     }
 
     async fn adopt_account_record(&self, record: Vec<u8>) -> Result<u64, AccountError> {
-        self.adopt_record(record).await
+        self.adopt_record(record, Onto::Any).await
+    }
+
+    async fn insert_account_record(&self, record: Vec<u8>) -> Result<u64, AccountError> {
+        self.adopt_record(record, Onto::Nothing).await
+    }
+
+    async fn mend_account_record(&self, record: Vec<u8>) -> Result<u64, AccountError> {
+        self.adopt_record(record, Onto::NotLoaded).await
+    }
+
+    async fn accounts_not_loaded(&self) -> Result<Vec<u64>, AccountError> {
+        let mut cids = self.kv.accounts_not_loaded();
+        let loaded = self.memory_backend.clients.read();
+        cids.retain(|cid| !loaded.contains_key(cid));
+        Ok(cids)
     }
 
     async fn delete_cnac_by_cid(&self, cid: u64) -> Result<(), AccountError> {
@@ -639,6 +654,7 @@ mod removal;
 
 #[path = "file_io_backend_records.rs"]
 mod records;
+use records::Onto;
 
 #[path = "file_io_backend_kv.rs"]
 mod kv_records;

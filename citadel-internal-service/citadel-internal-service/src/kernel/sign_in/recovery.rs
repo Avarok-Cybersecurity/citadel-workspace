@@ -14,6 +14,8 @@ pub(crate) const RECOVERY_ONLY: &str = "This session signed in to recover the ac
 pub(crate) fn allows(command: &InternalServiceRequest) -> bool {
     match command {
         InternalServiceRequest::Disconnect { .. } => true,
+        // Asked before the console offers a new phrase; answered here, without the server.
+        InternalServiceRequest::RecoveryRoot { .. } => true,
         // The SDK's rule, not a copy of it.
         InternalServiceRequest::SignInManagement { op, .. } => op.allowed_in_recovery(),
         _ => false,
@@ -64,6 +66,11 @@ mod tests {
             cid: 1,
         };
         assert!(allows(&disconnect));
+        let root = InternalServiceRequest::RecoveryRoot {
+            request_id: Uuid::nil(),
+            cid: 1,
+        };
+        assert!(allows(&root));
     }
 
     #[test]

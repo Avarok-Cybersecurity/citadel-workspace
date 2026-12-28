@@ -1,6 +1,7 @@
 /**
  * The hash store's IndexedDB record (hash-store.ts), and whether an installed agent ever answered
- * on this browser (installed-agent-evidence.ts): one database of their own, one store, a key each.
+ * on this browser (installed-agent-evidence.ts), and whether one was given its accounts for good
+ * (given-copy.ts): one database of their own, one store, a key each.
  * Kept apart from the agent's own store so clearing one never takes the other with it.
  */
 import type { HashRecordPort, StoredHashes } from './hash-store';
@@ -10,6 +11,7 @@ const DB: string = ANSWERED_RECORD.db;
 const STORE: string = ANSWERED_RECORD.store;
 const KEY: string = 'installed-agent';
 const ANSWERED_KEY: string = ANSWERED_RECORD.key;
+const GIVEN_KEY: string = 'accounts-given';
 
 function openDb(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -47,5 +49,25 @@ export function indexedDbAnsweredRecord(factory: IDBFactory): AnsweredHerePort {
   return {
     read: async (): Promise<boolean> => (await run<unknown>(factory, 'readonly', (s: IDBObjectStore) => s.get(ANSWERED_KEY))) === true,
     mark: async (): Promise<void> => { await run(factory, 'readwrite', (s: IDBObjectStore) => s.put(true, ANSWERED_KEY)); },
+  };
+}
+
+/** Until when this browser's copy was current, where an installed agent has the accounts and copies nothing back (given-copy.ts). */
+export interface GivenCopyPort {
+  read(): Promise<number | null>;
+  write(currentUntilMs: number): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export function indexedDbGivenCopyRecord(factory: IDBFactory): GivenCopyPort {
+  return {
+    read: async (): Promise<number | null> => {
+      const kept: unknown = await run<unknown>(factory, 'readonly', (s: IDBObjectStore) => s.get(GIVEN_KEY));
+      if (kept === undefined) return null;
+      if (typeof kept !== 'number') throw new Error(`${DB} ${GIVEN_KEY} holds no date`);
+      return kept;
+    },
+    write: async (currentUntilMs: number): Promise<void> => { await run(factory, 'readwrite', (s: IDBObjectStore) => s.put(currentUntilMs, GIVEN_KEY)); },
+    clear: async (): Promise<void> => { await run<undefined>(factory, 'readwrite', (s: IDBObjectStore) => s.delete(GIVEN_KEY)); },
   };
 }

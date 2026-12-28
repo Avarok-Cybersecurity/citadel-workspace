@@ -4,6 +4,7 @@
 //! with both fingerprints, and leaves the account and its pin as they were.
 
 use super::host;
+use crate::kernel::account_proof::sign_ins;
 use crate::kernel::identity::pin::{self, Pin};
 use crate::kernel::identity::{IdentityHost, Refused};
 use crate::kernel::requests::HandledRequestResult;
@@ -153,8 +154,16 @@ pub(crate) async fn connect_identity<T: IOInterface + Sync, R: Ratchet>(
         session_security_settings,
         server_password,
     };
+    let showing = this.account_proofs.showing();
     let connected = crate::kernel::requests::connect::handle(this, uuid, connect).await?;
+    // Derived by the agent, so it shows something of a window only where the identity was opened.
+    let note = |answer: &InternalServiceResponse| {
+        if this.account_proofs.opened_the_identity(uuid) {
+            sign_ins::note(&showing, uuid, answer);
+        }
+    };
     let InternalServiceResponse::ConnectSuccess(mut success) = connected.response else {
+        note(&connected.response);
         return Some(connected);
     };
     match super::post_connect::challenge(this, &host, &pin, cid).await {
@@ -172,10 +181,9 @@ pub(crate) async fn connect_identity<T: IOInterface + Sync, R: Ratchet>(
             let wire = proved.wire();
             host.record_session(cid, wire.clone());
             success.identity = Some(wire);
-            Some(HandledRequestResult {
-                response: InternalServiceResponse::ConnectSuccess(success),
-                uuid,
-            })
+            let response = InternalServiceResponse::ConnectSuccess(success);
+            note(&response);
+            Some(HandledRequestResult { response, uuid })
         }
         Err(mismatch) => {
             super::post_connect::refuse_server(this, uuid, cid, &pin, &mismatch).await;

@@ -57,12 +57,23 @@ impl RecordPort for LiveSessions {
     }
 }
 
-/// The installed agent as one process: its sessions in memory, its manifest on disk.
+/// The installed agent as one process: its sessions in memory, its manifest and accounts on disk.
 fn process(manifest: &Arc<MemoryManifest>) -> (HandoverSide, Arc<LiveSessions>) {
+    let accounts = MapPort::default();
+    for cid in [7, 9] {
+        super::tests::put(&accounts, AccountRecordKey::Account { cid }, b"the account");
+    }
+    process_with(manifest, accounts)
+}
+
+fn process_with(
+    manifest: &Arc<MemoryManifest>,
+    accounts: MapPort,
+) -> (HandoverSide, Arc<LiveSessions>) {
     let sessions = Arc::new(LiveSessions::default());
     let side = HandoverSide {
         me: InstalledAgent,
-        ports: vec![sessions.clone(), Arc::new(MapPort::default())],
+        ports: vec![sessions.clone(), Arc::new(accounts)],
         manifest: manifest.clone(),
     };
     (side, sessions)
@@ -101,6 +112,8 @@ async fn restarted() -> (HandoverSide, Arc<LiveSessions>, HandoverSide, Arc<MapP
     let nothing = AccountRecords {
         lease: None,
         records: vec![],
+        removed: None,
+        settled: None,
     };
     let _taken = agent.import(nothing, TAKE, 1_000).await.unwrap();
     for key in [ALICE, BOB] {
@@ -139,6 +152,44 @@ async fn a_mirror_from_a_restarted_agent_keeps_the_browsers_copy_and_a_sign_out_
     mirror(&agent, &standby, 62_000).await;
     assert!(held(&standby_store, ALICE));
     assert!(!held(&standby_store, BOB), "a sign-out is a removal");
+}
+
+/// The server refused what was taken, or did not answer until the agent gave up.
+#[tokio::test]
+async fn a_session_that_came_to_nothing_is_not_tried_over_and_over() {
+    let (agent, sessions, standby, _) = restarted().await;
+    assert_eq!(give_back(&standby, &agent, 60_000).await, vec![ALICE, BOB]);
+    sessions.sign_out(ALICE);
+    for now_ms in [61_000, 62_000] {
+        assert!(give_back(&standby, &agent, now_ms).await.is_empty());
+    }
+    assert!(!sessions.live.lock().contains_key(&ALICE));
+
+    let accounts = MapPort::default();
+    super::tests::put(
+        &accounts,
+        AccountRecordKey::Account { cid: 7 },
+        b"the account",
+    );
+    let sessions = Arc::new(LiveSessions::default());
+    let next = HandoverSide {
+        me: InstalledAgent,
+        ports: vec![sessions.clone(), Arc::new(accounts)],
+        manifest: agent.manifest.clone(),
+    };
+    assert!(give_back(&standby, &next, 63_000).await.is_empty());
+    assert!(sessions.live.lock().is_empty());
+}
+
+/// The same, given to an agent whose accounts did not come back with it.
+#[tokio::test]
+async fn an_agent_without_the_accounts_takes_no_session_of_them_and_the_browser_keeps_both() {
+    let (_agent, _sessions, standby, standby_store) = restarted().await;
+    let disk = Arc::new(MemoryManifest::default());
+    let (agent, sessions) = process_with(&disk, MapPort::default());
+    assert!(give_back(&standby, &agent, 60_000).await.is_empty());
+    assert!(sessions.live.lock().is_empty());
+    assert!(held(&standby_store, ALICE) && held(&standby_store, BOB));
 }
 
 #[path = "lease_stuck_tests.rs"]

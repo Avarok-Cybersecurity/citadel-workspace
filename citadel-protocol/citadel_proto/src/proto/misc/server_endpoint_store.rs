@@ -15,15 +15,16 @@
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::WebSocketEndpoint;
 use citadel_user::account_manager::AccountManager;
+use std::collections::HashMap;
 
 use crate::error::NetworkError;
 
 /// Reserved for the protocol; distinct from the SDK key-value store's own key, so clearing an
 /// application's key-value data never forgets the server.
-pub(crate) const KEY: &str = "_INTERNAL_SERVER_ENDPOINT";
+pub const KEY: &str = "_INTERNAL_SERVER_ENDPOINT";
 const SUB_KEY: &str = "url";
 /// What the server says browsers reach it at; never dialled by a native node.
-const WEB_SUB_KEY: &str = "web";
+pub const WEB_SUB_KEY: &str = "web";
 /// The account's own entries, as opposed to any peer's.
 pub(crate) const SELF_PEER_CID: u64 = 0;
 
@@ -158,6 +159,28 @@ pub(crate) async fn remember_advertised<R: Ratchet>(
     };
     if let Err(err) = kept {
         log::warn!(target: "citadel", "{cid}: the server's browser URL was not kept: {err}");
+    }
+}
+
+/// The name of a server registered to at an address, which its certificate must carry.
+pub const NAME_SUB_KEY: &str = "name";
+
+/// What an account's record that is in no store says of the server it dials, as it was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordedServer<'a> {
+    pub url: Option<&'a [u8]>,
+    pub name: Option<&'a [u8]>,
+}
+
+/// `byte_map` is the record's own (`AccountState::byte_map`).
+pub fn recorded_in(
+    byte_map: &HashMap<u64, HashMap<String, HashMap<String, Vec<u8>>>>,
+) -> RecordedServer<'_> {
+    let entries = byte_map.get(&SELF_PEER_CID).and_then(|own| own.get(KEY));
+    let entry = |sub_key: &str| entries?.get(sub_key).map(Vec::as_slice);
+    RecordedServer {
+        url: entry(SUB_KEY),
+        name: entry(NAME_SUB_KEY),
     }
 }
 

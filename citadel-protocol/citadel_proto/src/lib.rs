@@ -571,6 +571,10 @@ pub mod prelude {
 
     // Unconditional exports available on all platforms
     pub use crate::proto::misc::server_endpoint_store::load as load_server_endpoint;
+    pub use crate::proto::misc::server_endpoint_store::{
+        recorded_in as server_recorded_in, RecordedServer, KEY as SERVER_ENDPOINT_KEY,
+        NAME_SUB_KEY as SERVER_NAME_SUB_KEY, WEB_SUB_KEY as SERVER_WEB_SUB_KEY,
+    };
     pub use async_trait::async_trait;
     pub use citadel_io::webtransport::*;
     pub use citadel_io::{CertVerification, WebSocketEndpoint, WebTransportEndpoint};

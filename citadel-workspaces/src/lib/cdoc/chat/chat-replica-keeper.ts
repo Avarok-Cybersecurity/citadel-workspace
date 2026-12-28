@@ -123,6 +123,7 @@ export function chatReplicaKeeper<E extends EditorController>(
       show(editor);
       // Anything written between this open's read and its listening.
       void kept.heard();
+      void kept.bringInBeside();
       close = (): Promise<void> => {
         unhear();
         host.bound(null);

@@ -15,6 +15,9 @@ use citadel_internal_service::{
     BrowserTransferRoot, StunServers, AGENT_SUPERVISOR, SERVER_RECONNECT,
 };
 use citadel_internal_service_connector::io_interface::browser::BrowserInterface;
+use citadel_internal_service_connector::io_interface::local_owner::{
+    ConnectionOwner, CONNECTION_OWNER_ENV,
+};
 use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
 use citadel_internal_service_connector::io_interface::webtransport::certs::driver::{
     now_unix, CertDriver,
@@ -48,10 +51,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = PathBuf::from(dir);
     std::fs::create_dir_all(&dir)?;
     let origins = OriginPolicy::parse(origin)?;
+    let whose = std::env::var(CONNECTION_OWNER_ENV).ok();
+    let owners = ConnectionOwner::resolve(whose.as_deref(), None)?.check()?;
     if !webtransport {
         let io =
             citadel_internal_service_connector::io_interface::websockets::WebSocketInterface::new(
-                bind, origins,
+                bind, origins, owners,
             )
             .await?;
         return serve(io, &dir, format!("ws://{bind}")).await;
@@ -64,7 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let hash = hex(&certs.borrow().hashes()[0]);
     drop(tokio::spawn(driver.run()));
-    let wt = WebTransportInterface::bind(bind.port(), origins, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::aws_lc_rs::default_provider()))?;
+    let wt = WebTransportInterface::bind(bind.port(), origins, owners, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::aws_lc_rs::default_provider()))?;
     let io = BrowserInterface::new(None, Some(wt))?;
     serve(io, &dir, format!("wt://{bind} link {}.{hash}", bind.port())).await
 }

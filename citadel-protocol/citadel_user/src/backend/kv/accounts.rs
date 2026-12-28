@@ -33,6 +33,8 @@ pub(crate) struct KvAccounts {
     /// Where the byte map's records are, learnt from the serde names of the first account seen.
     byte_map: parking_lot::RwLock<Option<RecordKey>>,
     pub(super) kept: parking_lot::Mutex<Vec<(u64, String)>>,
+    /// Accounts on disk that this start could not load (not_loaded.rs).
+    pub(super) unloaded: parking_lot::Mutex<HashSet<u64>>,
 }
 
 /// The two slot files of the account whose files are named `stem` (`<dir><cid>`).
@@ -50,6 +52,7 @@ impl KvAccounts {
             legacy: Default::default(),
             byte_map: Default::default(),
             kept: Default::default(),
+            unloaded: Default::default(),
         }
     }
 

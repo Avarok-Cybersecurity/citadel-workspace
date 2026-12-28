@@ -1,8 +1,8 @@
 //! An unattended (start-up file) agent's test pieces: its password, its account registered from
 //! its own store, and the agent started on that store ([`stored_agent`](crate::stored_agent)).
 
-use crate::stored_agent::{register_from_store, stored_agent_taking, Running};
-use crate::{TestService, TEST_SERVER_CERTIFICATE};
+use crate::stored_agent::{register_from_store, stored_agent_taking, Running, StoredAgent};
+use crate::TEST_SERVER_CERTIFICATE;
 use citadel_internal_service::SERVER_RECONNECT;
 use citadel_sdk::prelude::{CertVerification, SecBuffer};
 use std::error::Error;
@@ -36,7 +36,7 @@ pub fn verification_of(server: &str) -> CertVerification {
 pub async fn agent_of(
     store: &Path,
     certificate: CertVerification,
-    configure: impl FnOnce(TestService) -> TestService,
+    configure: impl FnOnce(StoredAgent) -> StoredAgent,
 ) -> Result<Running, Box<dyn Error>> {
     stored_agent_taking(store, SERVER_RECONNECT, certificate, configure).await
 }
@@ -51,7 +51,7 @@ pub async fn register(
 }
 
 /// The cid of `service`'s session signed in as `username`, if it holds one.
-pub fn cid_of(service: &TestService, username: &str) -> Option<u64> {
+pub fn cid_of(service: &StoredAgent, username: &str) -> Option<u64> {
     let sessions = service.server_connection_map.read();
     sessions
         .iter()

@@ -7,7 +7,8 @@
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { Card, CardContent } from '@/components/ui/card';
 import { AddSecurityKeyCard } from './AddSecurityKeyCard';
-import { LoginRecoveryCard, showsRecovery, type AccountRecovery } from '@/components/recovery/LoginRecovery';
+import { LoginRecoveryCard, showsRecovery } from '@/components/recovery/LoginRecovery';
+import type { AccountRecovery } from '@/components/recovery/use-account-recovery';
 import { LazyLoginWithDevice } from '@/components/devices/LazyLoginWithDevice';
 import { mapSecuritySettings } from '@/lib/security-utils';
 import type { LoginHandler } from '@/components/useLoginHandler';

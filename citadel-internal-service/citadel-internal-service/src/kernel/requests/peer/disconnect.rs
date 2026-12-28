@@ -296,7 +296,7 @@ async fn sdk_session_is_live<R: Ratchet>(remote: &NodeRemote<R>, cid: u64) -> Op
     }
 }
 
-pub async fn handle<T: IOInterface, R: Ratchet>(
+pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
@@ -388,6 +388,12 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             }),
             uuid,
         });
+    };
+
+    // Before the server is told, and before anything is answered.
+    let saved = match peer_cid {
+        None => this.save_sign_out(&[cid]).await,
+        Some(_) => Ok(()),
     };
 
     // STEP 2: Call SDK disconnect while holding the struct alive
@@ -491,7 +497,12 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
 
     // Success only when the protocol session actually went away.
     Some(HandledRequestResult {
-        response: outcome.into_response(cid, peer_cid, request_id, SDK_DISCONNECT_TIMEOUT),
+        response: outcome.written_down(saved).into_response(
+            cid,
+            peer_cid,
+            request_id,
+            SDK_DISCONNECT_TIMEOUT,
+        ),
         uuid,
     })
 }

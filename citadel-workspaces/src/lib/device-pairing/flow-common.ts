@@ -47,7 +47,7 @@ export function stopOf(error: unknown): { stop: PairingStop; detail: string } {
   if (error instanceof PairingExpired) return { stop: 'expired', detail };
   if (error instanceof PairingCodeRefusal) return { stop: error.problem, detail };
   if (error instanceof DropBoxRefusal) return { stop: error.problem === 'already-written' ? 'already-used' : error.problem, detail };
-  if (error instanceof AgentRefusal) return { stop: error.kind === 'refused' ? 'agent' : error.kind, detail };
+  if (error instanceof AgentRefusal) return { stop: error.kind === 'refused' || error.kind === 'sign-in-needed' ? 'agent' : error.kind, detail };
   return { stop: 'agent', detail };
 }
 

@@ -19,6 +19,11 @@ pub(crate) struct Install {
     /// The window the session is opened for: its first subscriber.
     pub uuid: Uuid,
     pub scope: SessionScope,
+    /// The tokens the session starts with: none for a sign-in, and a kept session's own
+    /// (kernel/kept_sessions/restore.rs), so that it is held from the moment it is recorded.
+    pub attach_tokens: crate::kernel::attach_tokens::AttachTokens,
+    /// A recovery session's phrase, hashed (sign_in::SessionSignIn).
+    pub opened_by: Option<Vec<u8>>,
     pub credentials: Credentials,
     /// The password, when it alone proved the sign-in (sign_in::Kept).
     pub proved_alone: Option<SecBuffer>,
@@ -56,6 +61,8 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let Install {
         uuid,
         scope,
+        attach_tokens,
+        opened_by,
         credentials,
         proved_alone,
         held,
@@ -124,11 +131,16 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         server_host,
         fingerprint,
         credentials,
-        SessionSignIn { handle, scope },
+        SessionSignIn {
+            handle,
+            scope,
+            opened_by,
+        },
         revfs_key,
         server_hello,
     );
     connection_struct.p2p_kex_signer = p2p_kex_signer;
+    connection_struct.attach_tokens = attach_tokens;
     connection_struct.resumes_under = resumes_under;
     connection_struct.server_policy = server_policy;
     {
@@ -138,6 +150,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
         // lock, as the give-up records it (reconnect/report.rs).
         this.signed_out.clear(cid);
     }
+    this.set_by.signed_in(cid).await;
     crate::kernel::volunteer::apply::on_sign_in(this, cid);
     #[cfg(feature = "vpn")]
     {
@@ -172,7 +185,9 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
             remote,
             cid,
             &seed,
-            revfs_seed::Adopt::IfAbsent,
+            // The server took the phrase, and no root here opened: one that comes to open again
+            // is kept beside it (revfs_seed/putting.rs `put_first`).
+            revfs_seed::Adopt::Replace,
         )
         .await;
         if let Err(err) = adopted {

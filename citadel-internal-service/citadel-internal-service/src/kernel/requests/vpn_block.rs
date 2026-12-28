@@ -36,17 +36,6 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
 }
 
 #[cfg(feature = "vpn")]
-impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
-    /// `checked`: whether whatever accepts this agent's connections admits only those of the
-    /// agent's own user. Without that no connection ends a block: the helper sees the agent's
-    /// user alone, and could not tell another person's page from this one's.
-    pub fn with_connections_checked_for_their_user(mut self, checked: bool) -> Self {
-        self.vpn_block.users_checked = checked;
-        self
-    }
-}
-
-#[cfg(feature = "vpn")]
 fn turn_off_command() -> Option<String> {
     crate::kernel::vpn::respond::turn_off_command()
 }
@@ -63,7 +52,9 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     end: bool,
 ) -> Result<InternalServiceResponse, VpnBlockFailureReason> {
     use crate::kernel::vpn::block;
-    if end && !this.vpn_block.users_checked {
+    // The helper sees the agent's user alone, and could not tell another person's page from this
+    // one's.
+    if end && !this.connection_owner_checked {
         return Err(VpnBlockFailureReason::UserNotChecked);
     }
     let (said, lasts) = match end {

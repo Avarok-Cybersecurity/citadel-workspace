@@ -42,37 +42,46 @@ async function catchUp(cid: bigint): Promise<void> {
   });
 }
 
-/** False when the window has to prove the account first. */
-async function comeBack(cid: bigint): Promise<boolean> {
+/** `elsewhere`: another window has the session. `sign-in`: none has, and the account is proven first. */
+type Return = 'back' | 'elsewhere' | 'sign-in';
+
+async function comeBack(cid: bigint): Promise<Return> {
   const outcome: ClaimOutcome = await claimSessionForThisTab(cid);
-  if (outcome.status === 'held-by-another-connection') return false;
+  if (outcome.status === 'held-by-another-connection') return 'elsewhere';
+  if (outcome.status === 'needs-sign-in') return 'sign-in';
   await catchUp(cid);
-  return true;
+  return 'back';
+}
+
+interface Lost {
+  account: TabAccount;
+  /** Another window has it, as far as this one was told. */
+  elsewhere: boolean;
 }
 
 /**
  * `loaded`: the workspace is up, so a refusal is news. Before that the page has not claimed its
  * session yet, refusals are expected, and the start-up claim has its own answer.
  */
-export function useDetachedWindow(loaded: boolean, leave: (username: string) => void): JSX.Element | null {
-  const [lost, setLost] = useState<TabAccount | null>(null);
+export function useDetachedWindow(loaded: boolean, leave: (username: string, elsewhere: boolean) => void): JSX.Element | null {
+  const [lost, setLost] = useState<Lost | null>(null);
   const returning: React.MutableRefObject<boolean> = useRef<boolean>(false);
   const returnedAt: React.MutableRefObject<number> = useRef<number>(-SETTLED_MS);
 
-  useEffect(() => onThisTabDetached(setLost), []);
+  useEffect(() => onThisTabDetached((account: TabAccount): void => setLost({ account, elsewhere: true })), []);
 
-  const cid: bigint | null = lost?.cid ?? null;
+  const cid: bigint | null = lost?.account.cid ?? null;
   // Its polls stop while it is away (moved-away.ts), and start again when it is back or left.
   useEffect(() => { movedAway.set(cid); return (): void => { movedAway.set(null); }; }, [cid]);
   /** Runs `join`, if any, then attaches; `returning` keeps the notices it causes from doing it twice. */
-  const again: (of: bigint, join?: () => Promise<void>) => Promise<boolean> = useCallback(async (of: bigint, join?: () => Promise<void>): Promise<boolean> => {
+  const again: (of: bigint, join?: () => Promise<void>) => Promise<Return> = useCallback(async (of: bigint, join?: () => Promise<void>): Promise<Return> => {
     returning.current = true;
     try {
       await join?.();
-      if (!(await comeBack(of))) return false;
-      returnedAt.current = performance.now();
-      setLost(null);
-      return true;
+      const how: Return = await comeBack(of);
+      if (how === 'back') returnedAt.current = performance.now();
+      setLost((was: Lost | null): Lost | null => how === 'back' || was === null ? null : { ...was, elsewhere: how === 'elsewhere' });
+      return how;
     } finally {
       returning.current = false;
     }
@@ -93,12 +102,12 @@ export function useDetachedWindow(loaded: boolean, leave: (username: string) => 
     return onThisTabRefused((account: TabAccount): void => {
       if (returning.current || performance.now() - returnedAt.current < SETTLED_MS) return;
       again(account.cid)
-        .then((back: boolean): void => { if (!back) setLost(account); })
+        .then((how: Return): void => { if (how !== 'back') setLost({ account, elsewhere: how === 'elsewhere' }); })
         .catch((e: unknown): void => {
           // Signed out, not elsewhere: no window has it, and what ended it says so (SessionEndedWatcher).
           if (isGoneFromTheAgent(e)) return;
           errorLog('Sessions', 'refused, and could not join the session again', e);
-          setLost(account);
+          setLost({ account, elsewhere: true });
         });
     });
   }, [loaded, cid, again]);
@@ -106,16 +115,17 @@ export function useDetachedWindow(loaded: boolean, leave: (username: string) => 
   if (lost === null) return null;
   return (
     <LazyDetachedNotice
-      username={lost.username}
-      reopen={() => again(lost.cid)}
+      username={lost.account.username}
+      elsewhere={lost.elsewhere}
+      reopen={async (): Promise<boolean> => (await again(lost.account.cid)) === 'back'}
       join={async (proof: JoinProof): Promise<void> => {
-        const back: boolean = await again(lost.cid, async (): Promise<void> => {
+        const how: Return = await again(lost.account.cid, async (): Promise<void> => {
           const { browserAttach, joinWithProof } = await import('@/lib/sessions/attach-session');
-          await joinWithProof(browserAttach, lost.cid, proof);
+          await joinWithProof(browserAttach, lost.account.cid, proof);
         });
-        if (!back) throw new Error(NOT_BACK_COPY);
+        if (how !== 'back') throw new Error(NOT_BACK_COPY);
       }}
-      leave={() => { setLost(null); leave(lost.username); }}
+      leave={() => { setLost(null); leave(lost.account.username, lost.elsewhere); }}
     />
   );
 }

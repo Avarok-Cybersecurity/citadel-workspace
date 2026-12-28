@@ -30,8 +30,8 @@ pub struct Names {
 pub struct Workspace {
     pub server: ServerProcess,
     pub data: tempfile::TempDir,
-    pub exit: TestService,
-    pub member: TestService,
+    pub exit: StoredAgent,
+    pub member: StoredAgent,
     pub helper: Helper,
     pub watch: Watch,
     egress: MemoryEgress,
@@ -76,7 +76,7 @@ pub fn member_file(server: SocketAddr, names: &Names, helper_socket: PathBuf) ->
 pub struct Ground {
     pub server: ServerProcess,
     pub data: tempfile::TempDir,
-    pub exit: TestService,
+    pub exit: StoredAgent,
     pub helper: Helper,
     pub egress: MemoryEgress,
     pub stores: (tempfile::TempDir, tempfile::TempDir),
@@ -162,8 +162,8 @@ impl Workspace {
 }
 
 /// An agent on `store` running `file`, until the test ends.
-async fn running(store: &Path, policy: ReconnectPolicy, file: UnattendedVpn) -> TestService {
-    let configure = |s: TestService| {
+async fn running(store: &Path, policy: ReconnectPolicy, file: UnattendedVpn) -> StoredAgent {
+    let configure = |s: StoredAgent| {
         s.with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_startup(file)
             .with_recorded_machine()

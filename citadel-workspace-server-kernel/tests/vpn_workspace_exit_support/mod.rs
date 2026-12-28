@@ -11,7 +11,7 @@ pub mod person;
 use citadel_internal_service::vpn_startup::{
     parse, ExitEgress, ExitRole, ReadyExit, Role, Then, UnattendedVpn,
 };
-use citadel_internal_service_test_common::TestService;
+use citadel_internal_service_test_common::stored_agent::StoredAgent;
 use citadel_sdk::prelude::SecBuffer;
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, Frame};
 use citadel_sdk::vpn::{exec, Packet, Serve, VpnPacketSink, VpnPacketSource};
@@ -112,7 +112,7 @@ impl MemoryEgress {
 }
 
 /// The session `username` holds on `service`, once it does.
-pub fn cid_of(service: &TestService, username: &str) -> Option<u64> {
+pub fn cid_of(service: &StoredAgent, username: &str) -> Option<u64> {
     let sessions = service.server_connection_map.read();
     sessions
         .iter()
@@ -122,7 +122,7 @@ pub fn cid_of(service: &TestService, username: &str) -> Option<u64> {
 
 /// The VPN ends session `me` holds to `peer`, once it does.
 pub async fn ends_to(
-    service: &TestService,
+    service: &StoredAgent,
     me: &str,
     peer: u64,
 ) -> (VpnPacketSource, VpnPacketSink) {
@@ -137,7 +137,7 @@ pub async fn ends_to(
 }
 
 /// `username`'s session on `service`, waited for.
-pub async fn session_of(service: &TestService, username: &str) -> u64 {
+pub async fn session_of(service: &StoredAgent, username: &str) -> u64 {
     loop {
         if let Some(cid) = cid_of(service, username) {
             return cid;

@@ -1,5 +1,7 @@
 //! A small private record on disk: written whole to a temporary file and renamed over the old
-//! one, so a crash leaves either record and never half of one. The directory is created private
+//! one, so a crash leaves either record and never half of one. On Unix the folder is synced after
+//! the rename, so a write that returned outlasts a power loss; Windows offers no such call, and
+//! there the order of two writes rests on the file system's own journal. The directory is created private
 //! (0700) and the file 0600. Shared by the identity store and the RE-VFS seed vault.
 
 use std::path::Path;
@@ -29,6 +31,25 @@ pub(crate) async fn write(
         .map_err(|err| format!("writing {}: {err}", dir.display()))
 }
 
+/// Removes the record at `dir/file_name`, if there is one.
+pub(crate) async fn remove(dir: &Path, file_name: &'static str) -> Result<(), String> {
+    let owned = dir.to_path_buf();
+    crate::rt::spawn_blocking(move || remove_blocking(&owned, file_name))
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| format!("removing a record of {}: {err}", dir.display()))
+}
+
+fn remove_blocking(dir: &Path, file_name: &str) -> std::io::Result<()> {
+    match std::fs::remove_file(dir.join(file_name)) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        removed => removed?,
+    }
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
 fn write_blocking(
     dir: &Path,
     file_name: &str,
@@ -49,5 +70,8 @@ fn write_blocking(
     let mut file = options.open(&temp)?;
     file.write_all(record)?;
     file.sync_all()?;
-    std::fs::rename(&temp, dir.join(file_name))
+    std::fs::rename(&temp, dir.join(file_name))?;
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    Ok(())
 }

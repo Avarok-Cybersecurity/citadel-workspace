@@ -4,7 +4,7 @@
 //! Records are typed: a request names a kind of record and, for an account's own, its CID. It
 //! never names a path. None of these belongs to a session: `cid` is always 0.
 
-use crate::secret_debug_fmt;
+use crate::{secret_debug_fmt, RemovalNote, SettledRemoval, UnsentApart};
 use custom_debug::Debug as SecretDebug;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -46,36 +46,11 @@ pub enum AccountRecordKey {
     /// (`ExportAccountRecords::with_page_values`), so an agent or page from before it never
     /// receives a kind it cannot read.
     PageValues,
-}
-
-impl AccountRecordKey {
-    /// Where the kind is imported: the vault before the accounts sealed under it, the standings
-    /// before any account (a session that signs in with no standing signs as the identity), an
-    /// account before the session that signs it in. Then by CID.
-    fn import_rank(&self) -> (u8, u64) {
-        match *self {
-            Self::RevfsVault => (0, 0),
-            Self::Identity => (1, 0),
-            Self::PeerPins => (2, 0),
-            Self::DeviceStandings => (3, 0),
-            Self::Account { cid } => (4, cid),
-            Self::MailboxKey { cid } => (5, cid),
-            Self::KeptSession { cid } => (6, cid),
-            Self::PageValues => (7, 0),
-        }
-    }
-}
-
-impl Ord for AccountRecordKey {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.import_rank().cmp(&other.import_rank())
-    }
-}
-
-impl PartialOrd for AccountRecordKey {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
+    /// The file keys of the installed agent's accounts, every one each account ever had here,
+    /// which a browser signs in with. Sent only when the request asks
+    /// (`ExportAccountRecords::with_file_keys`). A browser gives them back too, to an agent that
+    /// greets with `lends_file_keys`: one that lost its data signs in with them.
+    FileKeys,
 }
 
 /// When a record was last written: under which lease, and which write under it. Ordered by
@@ -132,6 +107,16 @@ pub struct WriterLease {
 pub struct AccountRecords {
     pub lease: Option<WriterLease>,
     pub records: Vec<AccountRecord>,
+    /// The accounts deleted in the browser while the installed agent was away. Absent from an older
+    /// page.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub removed: Option<Vec<RemovalNote>>,
+    /// Of the notes this connection brought, those the installed agent needs no more. Absent from
+    /// an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub settled: Option<Vec<SettledRemoval>>,
 }
 
 /// What an import does with the lease.
@@ -168,6 +153,25 @@ pub enum HandoverRefusal {
     Store,
 }
 
+/// What a refusal is about, where its reason alone does not say. Beside the reason, never a new
+/// one: a page from before a reason could not read the answer that carries it.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum HandoverRefusalDetail {
+    /// The page did not ask for file keys: it is older than this agent, and must reload.
+    PageOutdated,
+    /// The installed agent lends its records, and never gives them away.
+    LendsOnly,
+    /// The accounts are being sealed again; the next copy is answered.
+    Resealing,
+    /// The browser's accounts belong to another identity than this agent's.
+    AnotherIdentity,
+    /// This agent does not check which user a connection comes from, on this system or as it
+    /// was started, so it lends its records to none.
+    NotOnThisSystem,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -176,6 +180,16 @@ pub struct AccountRecordsExported {
     pub cid: u64,
     pub records: AccountRecords,
     pub request_id: Option<Uuid>,
+    /// The accounts this copy does not carry because the agent cannot read them now. They are
+    /// not removed: the asker keeps what it has of them. Absent from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint> | null", optional = nullable))]
+    pub left_out: Option<Vec<u64>>,
+    /// The accounts this copy does not carry because this connection has not shown it has them
+    /// (`AccountProof`, or a sign-in on it). Kept as in `left_out`. Absent from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint> | null", optional = nullable))]
+    pub not_proved: Option<Vec<u64>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -189,6 +203,21 @@ pub struct AccountRecordsImported {
     /// their contents.
     pub written: Vec<AccountRecordKey>,
     pub request_id: Option<Uuid>,
+    /// Every account the importer holds after it, so an asker can say of one the copy left out
+    /// whether an earlier copy is still here. Absent from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint> | null", optional = nullable))]
+    pub holds: Option<Vec<u64>>,
+    /// The accounts a browser kept its own copy of, because it holds a recovery root the installed
+    /// agent does not. The asker gives this browser's records to that agent, which adds the root,
+    /// and mirrors again. Absent from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(type = "Array<bigint> | null", optional = nullable))]
+    pub kept_own: Option<Vec<u64>>,
+    /// What only this browser can send. Absent from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub unsent_apart: Option<Vec<UnsentApart>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -210,40 +239,12 @@ pub struct HandoverFailure {
     pub reason: HandoverRefusal,
     pub message: String,
     pub request_id: Option<Uuid>,
+    /// Absent from an older agent, and `None` where the reason says it all.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub detail: Option<HandoverRefusalDetail>,
 }
 
 #[cfg(test)]
-mod tests {
-    use super::AccountRecordKey::*;
-
-    // Control: rank DeviceStandings after the accounts (as its declaration is) → this fails.
-    #[test]
-    fn records_import_in_dependency_order_not_declaration_order() {
-        let mut keys = vec![
-            KeptSession { cid: 7 },
-            DeviceStandings,
-            MailboxKey { cid: 7 },
-            Account { cid: 8 },
-            Account { cid: 7 },
-            PageValues,
-            PeerPins,
-            Identity,
-            RevfsVault,
-        ];
-        keys.sort();
-        assert_eq!(
-            keys,
-            vec![
-                RevfsVault,
-                Identity,
-                PeerPins,
-                DeviceStandings,
-                Account { cid: 7 },
-                Account { cid: 8 },
-                MailboxKey { cid: 7 },
-                KeptSession { cid: 7 },
-                PageValues,
-            ]
-        );
-    }
-}
+#[path = "handover_tests.rs"]
+mod tests;

@@ -16,7 +16,7 @@ impl HandoverSide {
         let Some(held) = held.filter(|_| self.me == LeaseHolder::InstalledAgent) else {
             return Ok(());
         };
-        manifest.note_own_changes(self.me, &self.stored().await?);
+        self.note_own_changes(&mut manifest, &self.stored().await?);
         manifest.lease = Some(lease::restarted(held, self.me, now_ms));
         self.save(&manifest).await
     }

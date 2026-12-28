@@ -1,21 +1,23 @@
 //! A running agent's records, for a handover: its node's account files, its live pin book and
 //! vault, its identity store, and its signed-in sessions' resume credentials.
 
+use super::accounts_port::{AccountsPort, Unsent};
 use super::manifest::{digest, RecordDigest};
 use super::manifest_store::manifest_store_for;
-use super::ports::{
-    store_error, AccountsPort, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored, Unsent,
-};
+use super::ports::{store_error, BoxFuture, MailboxKeysPort, RecordPort, SinglePort, Stored};
+use super::roots_port::RootsPort;
 use super::side::HandoverSide;
 use super::takeover::BehindPort;
 use super::{Refusal, THIS_AGENT};
+use crate::kernel::kept_sessions::record::KeptSession;
 use crate::kernel::kept_sessions::{record, restore_handed_over};
-use crate::kernel::revfs_seed::Vault;
+use crate::kernel::resume::wall_clock_ms;
 use crate::kernel::CitadelWorkspaceService;
 use async_trait::async_trait;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::AccountRecordKey;
 use citadel_sdk::prelude::{Ratchet, SessionScope};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
@@ -27,6 +29,11 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             .ok_or_else(|| store_error("the agent is not running"))?;
         let manager = remote.account_manager();
         let backend = manager.get_backend_type().clone();
+        let roots = Arc::new(RootsPort::new(
+            THIS_AGENT,
+            self.revfs_vault.clone(),
+            Arc::new(manager.get_persistence_handler().clone()),
+        ));
         let mut ports: Vec<Arc<dyn RecordPort>> = vec![
             Arc::new(AccountsPort {
                 backend: manager.get_persistence_handler().clone(),
@@ -34,7 +41,11 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 files: self.files().ok(),
                 unsent: Unsent::Kept,
                 conversations: Some(self.conversations.clone()),
+                roots: roots.clone(),
                 unreadable: Default::default(),
+                said: Default::default(),
+                set_by: Some(self.set_by.clone()),
+                known: Some(self.known_accounts.clone()),
             }),
             Arc::new(BehindPort(manager.get_persistence_handler().clone())),
             Arc::new(super::page_values::PageValuesPort {
@@ -55,7 +66,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             ports.push(Arc::new(MailboxKeysPort(keys)));
         }
         if self.revfs_vault.get().is_some() {
-            ports.push(vault_port(self.revfs_vault.clone()));
+            ports.push(roots);
         }
         Ok(HandoverSide {
             me: THIS_AGENT,
@@ -115,55 +126,9 @@ pub(super) fn standings_port(
     })
 }
 
-/// The vault once the node has it; the handover is answered only after the node is up.
-pub(super) type HeldVault = Arc<std::sync::OnceLock<Vault>>;
-
-fn held(vault: &HeldVault) -> Result<&Vault, Refusal> {
-    vault
-        .get()
-        .ok_or_else(|| store_error("the agent's RE-VFS vault is not set up"))
-}
-
-/// The vault, merged rather than replaced: the importing agent keeps its own key current and adds
-/// the other's (`Vault::adopt`). So the import reports the digest of what was SENT, not of the ring
-/// it stored: the keys it added are its own change, stamped and sent back with its next export.
-/// Reporting the stored ring stamped it as the other agent's write, and it never went back: an
-/// account this agent then sealed again under its own key reached the other one unopenable. A
-/// merge only ever adds keys, so the two rings settle after one exchange each way.
-struct VaultPort(HeldVault);
-
-pub(super) fn vault_port(vault: HeldVault) -> Arc<dyn RecordPort> {
-    Arc::new(VaultPort(vault))
-}
-
-#[async_trait]
-impl RecordPort for VaultPort {
-    fn owns(&self, key: AccountRecordKey) -> bool {
-        key == AccountRecordKey::RevfsVault
-    }
-
-    async fn stored(&self) -> Result<Stored, Refusal> {
-        let stored = held(&self.0)?.stored().await.map_err(store_error)?;
-        Ok(stored
-            .map(|ring: Zeroizing<Vec<u8>>| (AccountRecordKey::RevfsVault, ring.to_vec()))
-            .into_iter()
-            .collect())
-    }
-
-    /// An agent-wide record is replaced, never removed: an agent that held one keeps it.
-    async fn write(
-        &self,
-        _key: AccountRecordKey,
-        bytes: Option<Vec<u8>>,
-    ) -> Result<RecordDigest, Refusal> {
-        let vault = held(&self.0)?;
-        let Some(ring) = bytes.map(Zeroizing::new) else {
-            let kept = vault.stored().await.map_err(store_error)?;
-            return Ok(digest(kept.as_deref().map(Vec::as_slice)));
-        };
-        vault.adopt(&ring).await.map_err(store_error)?;
-        Ok(digest(Some(ring.as_slice())))
-    }
+/// Whether `session`, sent under `cid`, is of the account this agent has under that number.
+fn is_filed_right(session: &KeptSession, cid: u64, held: Option<&str>) -> bool {
+    session.cid == cid && held.is_none_or(|held| held == session.username)
 }
 
 /// Each full session's resume credential, as a kept-session record. A record handed over signs
@@ -175,7 +140,8 @@ impl<T, R: Ratchet> LiveSessions<T, R> {
         let map = self.0.server_connection_map.read();
         let conn = map.get(&cid)?;
         (conn.sign_in.scope == SessionScope::Full)
-            .then(|| record::record(cid, &conn.username, &conn.reconnect))
+            // Without its token hashes, as every agent reads it (`record::handed_over`).
+            .then(|| record::record(cid, &conn.username, &conn.reconnect, None))
             .flatten()
     }
 }
@@ -203,8 +169,26 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
             .collect())
     }
 
-    /// Signs the session in when it is not already; what is stored is the live session's own
-    /// record, which exists once that sign-in completes.
+    fn signed_in(&self) -> BTreeSet<u64> {
+        self.0
+            .server_connection_map
+            .read()
+            .keys()
+            .copied()
+            .collect()
+    }
+
+    /// One whose credential ran out signs nobody in. It is not taken, so the page is not kept
+    /// waiting for it, and the account is not marked signed out on a page's word.
+    async fn keeps_own(&self, _key: AccountRecordKey, bytes: &[u8]) -> Option<String> {
+        let session = record::read(bytes).ok()?;
+        let expired = session.credential.expired_at(wall_clock_ms());
+        expired.then(|| "its resume credential has expired".to_string())
+    }
+
+    /// Signs the session in when it is not already. It is stamped as the record that was taken
+    /// until that sign-in completes: stamped as absent, it would read as signed out, and a restart
+    /// before the next copy would turn the browser's away.
     async fn write(
         &self,
         key: AccountRecordKey,
@@ -213,16 +197,26 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
         let AccountRecordKey::KeptSession { cid } = key else {
             return Err(store_error("not a kept-session record"));
         };
+        let mut taken = None;
         match bytes.map(Zeroizing::new) {
-            Some(bytes) if self.current(cid).is_none() => {
+            Some(bytes) if !self.signed_in().contains(&cid) => {
                 let session = record::read(&bytes).map_err(store_error)?;
+                let accounts = self.0.remote().account_manager().get_persistence_handler();
+                let held = accounts
+                    .get_username_by_cid(cid)
+                    .await
+                    .map_err(store_error)?;
+                if !is_filed_right(&session, cid, held.as_deref()) {
+                    return Err(store_error("a kept session filed under another account"));
+                }
+                taken = digest(Some(&bytes));
                 restore_handed_over(&self.0, session);
             }
             Some(_signed_in) => {}
             // Removed (the account, or the other agent's removal): no restart brings it back.
             None => self.0.ended_sessions.end(cid),
         }
-        Ok(digest(self.current(cid).as_deref().map(Vec::as_slice)))
+        Ok(digest(self.current(cid).as_deref().map(Vec::as_slice)).or(taken))
     }
 
     /// Held in memory alone: one gone that did not end in this process went with a restart.
@@ -232,5 +226,5 @@ impl<T: IOInterface + Sync, R: Ratchet> RecordPort for LiveSessions<T, R> {
 }
 
 #[cfg(test)]
-#[path = "vault_ring_tests.rs"]
-mod vault_ring_tests;
+#[path = "kernel_side_tests.rs"]
+mod tests;

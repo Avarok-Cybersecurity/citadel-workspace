@@ -4,7 +4,7 @@
 // unknown for everyone, peer lists empty, on every password sign-in).
 import type { SessionInformation } from 'citadel-workspace-client-ts';
 import '@/lib/session-startup-service';
-import { claimSessionForThisTab } from '@/lib/sessions/claim-session';
+import { claimSessionForThisTab, type ClaimOutcome } from '@/lib/sessions/claim-session';
 import { sessionSwitchToasts, type SessionSwitchToasts } from '@/lib/sessions/session-switch-toasts';
 import { markLastAccessed } from '@/lib/sessions/last-accessed';
 import { connectionManager } from "@/lib/connection";
@@ -47,7 +47,9 @@ export async function redirectToExistingSession(
 
     markLastAccessed(session.cid);
 
-    await claimSessionForThisTab(session.cid);
+    const claim: ClaimOutcome = await claimSessionForThisTab(session.cid);
+    // This connection does not carry it: a workspace opened on it would never be answered.
+    if (claim.status !== 'claimed' && claim.status !== 'already-active') throw new Error(`not ours: ${claim.status}`);
 
     const storedSessions: StoredSessions = connectionManager.getStoredSessions();
     const storedIndex: number = storedSessions.sessions.findIndex(

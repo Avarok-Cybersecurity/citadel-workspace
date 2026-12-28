@@ -16,6 +16,11 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             | InternalServiceRequest::LocalDBDeleteKV { cid: 0, key, .. } => key,
             _ => return false,
         };
+        self.hosts_conversation_at(key)
+    }
+
+    /// Whether `key` is a conversation record of an account this agent hosts.
+    pub(crate) fn hosts_conversation_at(&self, key: &str) -> bool {
         conversation_owner(key).is_some_and(|owner| self.ilm_hosts.is_hosted(owner))
     }
 }

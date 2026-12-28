@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use citadel_internal_service::kernel::web_transport::{self, WebTransportUpgrade};
+use citadel_internal_service::local_owner::{ConnectionOwner, CONNECTION_OWNER_ENV};
 use citadel_internal_service::tenant_host::{TenantHostSuffix, TENANT_HOST_SUFFIX_ENV};
 use clap::Parser;
 use std::error::Error;
@@ -20,6 +21,8 @@ mod browser_transports;
 mod datagram_pair;
 #[cfg(test)]
 mod datagram_pair_tests;
+#[cfg(feature = "deadlock-detection")]
+mod deadlock_detection;
 mod fresh_start;
 mod identity_setup;
 mod legacy_wss_bridge;
@@ -185,6 +188,12 @@ struct Options {
     /// never registered first), then exit: 0 once the server confirmed, 1 with the reason if not.
     #[arg(long)]
     vpn_deregister: bool,
+    /// Whose local connections are taken. Leave it out for programs of the user running the
+    /// agent only. `same-user-strict`: stricter on macOS, where Firefox and Safari then use the
+    /// wss bridge. `any-user` takes every user's: for an agent in a container behind its own
+    /// page. INTERNAL_SERVICE_CONNECTION_OWNER overrides it.
+    #[arg(long)]
+    connection_owner: Option<String>,
 }
 
 impl Options {
@@ -194,6 +203,14 @@ impl Options {
         TenantHostSuffix::resolve(
             std::env::var(TENANT_HOST_SUFFIX_ENV).ok().as_deref(),
             self.tenant_host_suffix.as_deref(),
+        )
+    }
+
+    /// Whose local connections the agent takes (the connector's local_owner).
+    fn connection_owner(&self) -> Result<ConnectionOwner, String> {
+        ConnectionOwner::resolve(
+            std::env::var(CONNECTION_OWNER_ENV).ok().as_deref(),
+            self.connection_owner.as_deref(),
         )
     }
 
@@ -208,33 +225,4 @@ impl Options {
             self.webtransport.as_deref(),
         )
     }
-}
-
-#[cfg(feature = "deadlock-detection")]
-lazy_static::lazy_static! {
-    static ref DEADLOCK_INIT: () = {
-        let _ = std::thread::spawn(move || {
-            info!(target: "gadget", "Executing deadlock detector ...");
-            use std::thread;
-            use std::time::Duration;
-            use parking_lot::deadlock;
-            use citadel_logging::*;
-            loop {
-                std::thread::sleep(Duration::from_secs(5));
-                let deadlocks = deadlock::check_deadlock();
-                if deadlocks.is_empty() {
-                    continue;
-                }
-
-                error!(target: "citadel", "{} deadlocks detected", deadlocks.len());
-                for (i, threads) in deadlocks.iter().enumerate() {
-                    error!(target: "citadel", "Deadlock #{}", i);
-                    for t in threads {
-                        error!(target: "citadel", "Thread Id {:#?}", t.thread_id());
-                        error!(target: "citadel", "{:#?}", t.backtrace());
-                    }
-                }
-            }
-        });
-    };
 }

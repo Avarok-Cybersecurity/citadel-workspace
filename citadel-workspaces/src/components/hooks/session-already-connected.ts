@@ -52,6 +52,10 @@ return async (event: { cid: string; message: string }): Promise<void> => {
               toast({ title: 'Open in another browser window', description: 'Sign in with your password to move it here.', variant: 'destructive' });
               return;
             }
+            if (outcome.status === 'needs-sign-in') {
+              toast({ title: 'Sign in to continue', description: "That session is still signed in. Sign in to confirm it's you and open it here.", variant: 'default' });
+              return;
+            }
             toast({
               title: "Session restored",
               description: "You are now using the session that was already open.",

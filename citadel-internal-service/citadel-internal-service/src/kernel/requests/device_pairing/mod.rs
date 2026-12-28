@@ -8,14 +8,17 @@ mod handover;
 mod join;
 mod leftover;
 
+use crate::kernel::requests::signed_in::signed_in_here;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    DevicePairingFailure, InternalServiceRequest, InternalServiceResponse,
+    DevicePairingFailure, DevicePairingRefusal, InternalServiceRequest, InternalServiceResponse,
 };
 use citadel_sdk::prelude::Ratchet;
 use uuid::Uuid;
+
+const SIGN_IN_FIRST: &str = "Adding a device gives it this account, so sign in again here first";
 
 pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
@@ -23,6 +26,14 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
     request: InternalServiceRequest,
 ) -> Option<HandledRequestResult> {
     let (cid, pairing_id, request_id) = names(&request)?;
+    if hands_out(&request) && !signed_in_here(this, uuid, cid) {
+        // Before the pairing is touched: it goes on once the person has signed in here.
+        let mut response = failure(cid, pairing_id, SIGN_IN_FIRST.to_string(), request_id);
+        if let InternalServiceResponse::DevicePairingFailure(refused) = &mut response {
+            refused.reason = Some(DevicePairingRefusal::SignInNeeded);
+        }
+        return Some(HandledRequestResult { response, uuid });
+    }
     let answered = match request {
         InternalServiceRequest::DeviceApproveBegin { .. }
         | InternalServiceRequest::DeviceApproveConfirm { .. }
@@ -33,6 +44,19 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
     };
     let response = answered.unwrap_or_else(|message| failure(cid, pairing_id, message, request_id));
     Some(HandledRequestResult { response, uuid })
+}
+
+/// The steps that let another device have the account. Saying that the codes differ ends the
+/// pairing, and anybody who began one may.
+fn hands_out(request: &InternalServiceRequest) -> bool {
+    matches!(
+        request,
+        InternalServiceRequest::DeviceApproveBegin { .. }
+            | InternalServiceRequest::DeviceApproveConfirm {
+                codes_match: true,
+                ..
+            }
+    )
 }
 
 pub(super) fn failure(
@@ -46,6 +70,7 @@ pub(super) fn failure(
         pairing_id,
         message,
         request_id: Some(request_id),
+        reason: None,
     })
 }
 

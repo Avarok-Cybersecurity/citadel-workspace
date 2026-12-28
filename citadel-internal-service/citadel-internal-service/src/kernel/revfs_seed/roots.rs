@@ -1,17 +1,17 @@
 //! An account's RE-VFS roots: the `current` one, which is the seed its recovery phrase encodes,
 //! and the `retired` ones its objects may still be sealed under while a re-key after a phrase
-//! regeneration is unfinished (rekey.rs). Pure: no I/O, no key storage.
+//! regeneration is unfinished (rekey.rs), or for good on another device. Pure: no I/O, no key storage.
 //!
 //! A root is never written in the clear: `encode` is what `seal.rs` seals.
 
 use super::seal::SEED_LEN;
-use citadel_sdk::prelude::RevfsKey;
 use zeroize::Zeroizing;
 
 pub(crate) type Root = Zeroizing<[u8; SEED_LEN]>;
 /// `RevfsKey::id`: names a key on every group sealed under it and reveals nothing about it.
 pub(crate) type KeyId = [u8; 8];
 
+#[derive(Clone)]
 pub(crate) struct Roots {
     pub current: Root,
     pub retired: Vec<Root>,
@@ -59,43 +59,36 @@ impl Roots {
         })
     }
 
-    /// `next` becomes the current root; the one it replaces is retired until no object needs it.
+    /// `next` becomes the current root; the one it replaces is retired, and stays: an object
+    /// another device of the account stored may need it, which this one cannot know.
     pub(crate) fn rotate(&mut self, next: &[u8; SEED_LEN]) {
-        if self.current.as_slice() == next.as_slice() {
-            return;
-        }
-        let previous = std::mem::replace(&mut self.current, Zeroizing::new(*next));
-        if !self.retired.iter().any(|root| **root == *previous) {
-            self.retired.push(previous);
+        let next = Self::new(next);
+        let before = std::mem::replace(self, next);
+        self.add(&before);
+    }
+
+    /// Every root of `others` this holds under neither name is retired here; the current stays.
+    pub(crate) fn add(&mut self, others: &Self) {
+        for root in others.all() {
+            if !self.holds(root) {
+                self.retired.push(root.clone());
+            }
         }
     }
 
-    /// Keeps the retired roots whose key on `domain` for `cid` is in `referenced`; whether any
-    /// was dropped.
-    pub(crate) fn retain_referenced(
-        &mut self,
-        referenced: &[KeyId],
-        key_of: impl Fn(&Root) -> Result<RevfsKey, String>,
-    ) -> Result<bool, String> {
-        let before = self.retired.len();
-        let mut kept = Vec::with_capacity(before);
-        for root in self.retired.drain(..) {
-            if referenced.contains(&key_of(&root)?.id()) {
-                kept.push(root);
-            }
-        }
-        self.retired = kept;
-        Ok(self.retired.len() != before)
+    pub(crate) fn holds(&self, root: &Root) -> bool {
+        self.all().any(|held| **held == **root)
+    }
+
+    /// The current root, then the retired ones.
+    pub(crate) fn all(&self) -> impl Iterator<Item = &Root> {
+        std::iter::once(&self.current).chain(&self.retired)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn key_of(root: &Root) -> Result<RevfsKey, String> {
-        RevfsKey::derive(root, "acme.example", 7).map_err(|err| err.into_string())
-    }
 
     #[test]
     fn roots_round_trip_and_a_partial_root_is_refused() {
@@ -121,15 +114,24 @@ mod tests {
     }
 
     #[test]
-    fn only_referenced_retired_roots_are_kept() {
+    fn roots_from_elsewhere_are_added_once_and_none_goes() {
+        let mut here = Roots::new(&[1; 32]);
+        here.rotate(&[2; 32]);
+        let mut there = Roots::new(&[1; 32]);
+        there.rotate(&[3; 32]);
+        here.add(&there);
+        here.add(&there);
+        let held: Vec<u8> = here.all().map(|root| root[0]).collect();
+        assert_eq!(held, [2, 1, 3]);
+    }
+
+    #[test]
+    fn a_retired_root_can_be_current_again_and_is_held_once() {
         let mut roots = Roots::new(&[1; 32]);
         roots.rotate(&[2; 32]);
-        roots.rotate(&[3; 32]);
-        let still_used = key_of(&Zeroizing::new([2; 32])).unwrap().id();
-        assert!(roots.retain_referenced(&[still_used], key_of).unwrap());
-        assert_eq!(roots.retired.len(), 1);
-        assert_eq!(*roots.retired[0], [2; 32]);
-        assert!(!roots.retain_referenced(&[still_used], key_of).unwrap());
+        roots.rotate(&[1; 32]);
+        let held: Vec<u8> = roots.all().map(|root| root[0]).collect();
+        assert_eq!(held, [1, 2]);
     }
 
     #[test]

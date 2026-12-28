@@ -168,6 +168,8 @@ async fn what_the_installed_agent_still_had_to_send_goes_out() -> Done {
     })
     .await?;
     let records = records_of(&met.browsers).await?;
+    // The browser had its copy under a lease of the installed agent's.
+    lapsed(&met.installed, LeaseHolder::InstalledAgent)?;
     let (agent, _node) = spawn_agent_for::<PageTcp>(&met.installed, Some(AGENT_SUPERVISOR)).await?;
     let mut page = reached(agent).await?;
     takes(&mut page, records).await?;
@@ -217,7 +219,7 @@ async fn accounts_come_back_to_an_agent_that_already_runs_them() -> Done {
 async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
     let mut met = after_the_browser_went_on(Unsent::default()).await?;
     lapsed(&met.browsers, LeaseHolder::InstalledAgent)?;
-    let (mut alice, node) = met.alice.on(&met.browsers).await?;
+    let (mut alice, node) = met.alice.on_the_browsers(&met.browsers).await?;
     opens_chat(&mut alice, met.bob.cid).await?;
     says(&mut alice, met.bob.cid, "a4").await?;
     assert_eq!(hears(&mut met.bob, 1).await?, ["a4"]);
@@ -229,6 +231,8 @@ async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
         with_page_values: true,
+        with_file_keys: true,
+        only_kept_sessions: false,
     };
     common::send(&mut alice.sink, export).await?;
     tokio::time::timeout(NOTICED, recording.stopped()).await?;
@@ -247,6 +251,7 @@ async fn nothing_is_taken_in_by_an_agent_that_gave_its_accounts_away() -> Done {
     tokio::time::sleep(UNNOTICED * 4).await;
     stopped(alice, node).await?;
 
+    lapsed(&met.installed, LeaseHolder::InstalledAgent)?;
     let (agent, _node) = spawn_agent_for::<PageTcp>(&met.installed, Some(AGENT_SUPERVISOR)).await?;
     let mut page = reached(agent).await?;
     takes(&mut page, given).await?;

@@ -181,3 +181,16 @@ fn each_layer_and_object_has_its_own_subkey() {
     assert_ne!(*key.layer_key(OBJECT, 0), *key.layer_key(OBJECT, 1));
     assert_ne!(*key.layer_key(OBJECT, 0), *key.layer_key(OBJECT + 1, 0));
 }
+
+#[test]
+fn a_key_kept_by_the_application_opens_what_the_derived_one_sealed() {
+    let sealed = seal(&key(), OBJECT, 0, SecurityLevel::High, b"x").unwrap();
+    let kept = RevfsKey::from_stored(key().to_stored());
+    assert_eq!(kept.id(), key().id());
+    assert_eq!(opened(&kept, 0, SecurityLevel::High, &sealed), b"x");
+    assert_ne!(
+        *key().to_stored(),
+        ROOT,
+        "the root itself is never handed out"
+    );
+}

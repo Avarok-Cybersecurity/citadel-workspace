@@ -1,12 +1,12 @@
 import Foundation
 
-/// What the panel's network rows show: the rates, and the Volunteer Mode switch's state.
+/// What the panel's foot shows of the network: the rates, and the Volunteer switch's state.
 struct NetworkRow: Equatable {
     let rates: NetworkRates
     /// Accounts signed in: the switch changes theirs, so with none it is disabled.
     let signedIn: Int
-    /// On when any signed-in account volunteers: this Mac is then relaying.
-    let volunteering: Bool
+    /// How many of them volunteer; this Mac relays when any does.
+    let volunteering: Int
 
     static let unknown = NetworkRates(personalUp: nil, personalDown: nil, relayUp: nil, relayDown: nil)
 }
@@ -48,6 +48,6 @@ final class NetworkMeter {
         let sample = NetworkSample(at: now(), usage: usage)
         let rates = last.map { NetworkRate.rates(from: $0, to: sample) } ?? NetworkRow.unknown
         last = sample
-        onRow?(NetworkRow(rates: rates, signedIn: usage.signedIn, volunteering: usage.volunteering > 0))
+        onRow?(NetworkRow(rates: rates, signedIn: usage.signedIn, volunteering: usage.volunteering))
     }
 }

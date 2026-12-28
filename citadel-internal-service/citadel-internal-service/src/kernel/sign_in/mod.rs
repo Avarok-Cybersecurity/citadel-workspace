@@ -36,6 +36,9 @@ pub(crate) struct SessionSignIn<R: Ratchet> {
     /// `manage_sign_in` is defined on it alone.
     pub handle: Arc<CitadelClientServerConnection<R>>,
     pub scope: SessionScope,
+    /// A recovery session's phrase, hashed (`credential_fingerprint::of_phrase`): a window that
+    /// reloads types it again and has the session back.
+    pub opened_by: Option<Vec<u8>>,
 }
 
 impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
