@@ -85,6 +85,7 @@ fn run(granted: &[Capability], seed: Option<(&str, Vec<u8>)>) -> Vec<HostCall> {
         fuel_per_call: FUEL,
         close_grace_fuel: FUEL,
         ihttp_remote: None,
+        calls_per_frame: None,
     };
     let mut inst = Instance::new(&wasm, initial, granted, limits);
     if let Some((key, value)) = seed {

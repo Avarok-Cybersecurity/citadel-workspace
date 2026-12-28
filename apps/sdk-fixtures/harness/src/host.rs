@@ -68,6 +68,9 @@ impl Instance {
             calls: vec![],
             lifecycle: LifecycleState::Created,
             kv: BTreeMap::new(),
+            local: BTreeMap::new(),
+            published: vec![],
+            calls_this_frame: 0,
         };
         let mut store = Store::new(&engine, state);
         store.set_fuel(limits.fuel_per_call).expect("fuel is on");
@@ -193,6 +196,7 @@ impl Instance {
 
     pub fn frame(&mut self, dt_ms: i32) -> Result<(), Trap> {
         self.refuel();
+        self.store.data_mut().calls_this_frame = 0;
         let frame = self.frame.expect("app_frame is exported");
         frame.call(&mut self.store, dt_ms).map_err(trap)
     }
@@ -224,6 +228,20 @@ impl Instance {
     /// `storage.user` as an earlier run of the app left it, before this one starts.
     pub fn seed_user_kv(&mut self, key: &str, value: Vec<u8>) {
         self.store.data_mut().kv.insert(key.into(), value);
+    }
+
+    /// `storage.local`: what stays on the member's machine when the instance ends.
+    pub fn local_kv(&self) -> BTreeMap<String, Vec<u8>> {
+        self.state().local.clone()
+    }
+
+    pub fn seed_local_kv(&mut self, kv: BTreeMap<String, Vec<u8>>) {
+        self.store.data_mut().local = kv;
+    }
+
+    /// What the app published since the last take, for the other members' instances.
+    pub fn take_published(&mut self) -> Vec<(String, Vec<u8>)> {
+        std::mem::take(&mut self.store.data_mut().published)
     }
 
     pub fn memory_pages(&self) -> u64 {

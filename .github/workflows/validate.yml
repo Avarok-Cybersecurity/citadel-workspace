@@ -267,6 +267,18 @@ jobs:
           cargo +1.99.0 clippy --locked --target wasm32-unknown-unknown -- -D warnings
           cargo +1.99.0 clippy --locked --tests -- -D warnings
           cargo +1.99.0 nextest run --locked
+          cargo +1.99.0 clippy --locked --target wasm32-unknown-unknown --features lattice -- -D warnings
+          cargo +1.99.0 clippy --locked --tests --features fs -- -D warnings
+          cargo +1.99.0 nextest run --locked --features fs
+      # Files and databases: what the SDK's `fs` and `lattice` features are made of, native too.
+      # `cargo test`, not nextest: its documentation's examples are tests.
+      - name: App files and databases - fmt, clippy for wasm32 and native, tests
+        working-directory: citadel-internal-service/citadel-app-data
+        run: |
+          cargo +1.99.0 fmt --check
+          cargo +1.99.0 clippy --locked --target wasm32-unknown-unknown --features lattice -- -D warnings
+          cargo +1.99.0 clippy --locked --tests --features lattice -- -D warnings
+          cargo +1.99.0 test --locked --features lattice
       # The bindings are written by the types crate's tests; regenerating them must change
       # nothing, or the committed TypeScript the host builds on is not what the Rust says.
       - name: The committed TS bindings are what citadel-app-sdk-types generates
@@ -281,6 +293,11 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+      - name: The files and database example - fmt and clippy for wasm32
+        working-directory: apps/sdk-fixtures/shared-tasks
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
       - name: The committed fixtures rebuild byte-for-byte from their source
         run: node scripts/build-app-fixtures.mjs --check
       - name: First-party apps - fmt, clippy for wasm32, and their logic's tests

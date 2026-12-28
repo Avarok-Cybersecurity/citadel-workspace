@@ -4,7 +4,7 @@
 use crate::state::State;
 use citadel_app_sdk_types::calls::*;
 use citadel_app_sdk_types::ops::{
-    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, UiOps,
+    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, TopicOps, UiOps,
 };
 use citadel_app_sdk_types::{encode, Bytes, HostCall, HostReply, Refused};
 
@@ -54,16 +54,76 @@ pub fn respond(state: &mut State, call: &HostCall) -> Vec<u8> {
         HostCall::Files(FilesOps::FilesRead(r)) if r.len > state.limits.max_reply_bytes => {
             refused(Refused::Limit("read_len".into()))
         }
-        HostCall::Storage(StorageOps::KvGet(g)) if g.backend == KvBackend::User => ok(KvValue {
-            value: state.kv.get(&g.key).cloned().map(Bytes),
-        }),
-        HostCall::Storage(StorageOps::KvSet(s)) if s.backend == KvBackend::User => {
-            state.kv.insert(s.key.clone(), s.value.0.clone());
-            ok(())
-        }
+        HostCall::Storage(op) => storage(state, op),
+        HostCall::Topic(op) => topic(state, op),
         HostCall::Files(FilesOps::FilesRead(r)) => ok(BytesValue {
             bytes: Bytes(vec![0; r.len as usize]),
         }),
         _ => refused(Refused::Unavailable("no port in the reference host".into())),
+    }
+}
+
+/// The agent's limit on one app's `storage.local`.
+const LOCAL_BYTES: usize = 4 * 1024 * 1024;
+const VALUE_BYTES: usize = 256 * 1024;
+
+fn storage(state: &mut State, op: &StorageOps) -> Vec<u8> {
+    let backend = match op {
+        StorageOps::KvGet(c) => &c.backend,
+        StorageOps::KvSet(c) => &c.backend,
+        StorageOps::KvDelete(c) => &c.backend,
+        StorageOps::KvList(c) => &c.backend,
+        _ => return refused(Refused::Unavailable("no port in the reference host".into())),
+    };
+    let kv = match backend {
+        KvBackend::User => &mut state.kv,
+        KvBackend::Local => &mut state.local,
+        _ => return refused(Refused::Unavailable("no port in the reference host".into())),
+    };
+    match op {
+        StorageOps::KvGet(g) => ok(KvValue {
+            value: kv.get(&g.key).cloned().map(Bytes),
+        }),
+        StorageOps::KvSet(s) if s.key.len() > 256 => refused(Refused::Limit("key".into())),
+        StorageOps::KvSet(s) if s.value.0.len() > VALUE_BYTES => {
+            refused(Refused::Limit("value".into()))
+        }
+        StorageOps::KvSet(s) => {
+            let others = kv.iter().filter(|(k, _)| **k != s.key);
+            let held: usize = others.map(|(k, v)| k.len() + v.len()).sum();
+            if held + s.key.len() + s.value.0.len() > LOCAL_BYTES {
+                return refused(Refused::Limit("quota".into()));
+            }
+            kv.insert(s.key.clone(), s.value.0.clone());
+            ok(())
+        }
+        StorageOps::KvDelete(d) => {
+            kv.remove(&d.key);
+            ok(())
+        }
+        StorageOps::KvList(l) => {
+            let after = |k: &&String| l.cursor.as_ref().is_none_or(|c| *k > c);
+            let matching = kv.keys().filter(|k| k.starts_with(&l.prefix)).filter(after);
+            let mut keys: Vec<String> = matching.take(101).cloned().collect();
+            let more = keys.len() > 100;
+            keys.truncate(100);
+            let next = if more { keys.last().cloned() } else { None };
+            ok(KvPage { keys, next })
+        }
+        _ => unreachable!("answered above"),
+    }
+}
+
+fn topic(state: &mut State, op: &TopicOps) -> Vec<u8> {
+    match op {
+        TopicOps::TopicOpen(t) => ok(TopicOpened {
+            name: t.name.clone(),
+            members: vec![],
+        }),
+        TopicOps::TopicPublish(p) => {
+            state.published.push((p.name.clone(), p.body.0.clone()));
+            ok(())
+        }
+        TopicOps::TopicClose(_) => ok(()),
     }
 }

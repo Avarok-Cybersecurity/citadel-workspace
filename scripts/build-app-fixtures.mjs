@@ -16,6 +16,9 @@
  *    workspace root, so Cargo hashes its identity by a relative path (see that Cargo.toml);
  *  - the build uses its own target directory under target/, never a shared one.
  *
+ * `shared-tasks` is the example of the SDK's `fs` and `lattice` features, and a workspace of its
+ * own: cargo builds one SDK per workspace, so its features would be in every fixture's module.
+ *
  * `linker-start` is hello-canvas linked with ONLY --import-memory (RUSTFLAGS replaces the
  * fixtures' config): wasm-ld then adds a start function, which the ABI refuses. It is the
  * negative control for the link flags in apps/sdk-fixtures/.cargo/config.toml.
@@ -40,8 +43,8 @@ if (names.length < 10) {
   process.exit(1);
 }
 
-function cargo(args, env, label) {
-  const r = spawnSync('cargo', args, { cwd: FIXTURES, stdio: 'inherit', env: { ...process.env, ...env } });
+function cargo(args, env, label, cwd = FIXTURES) {
+  const r = spawnSync('cargo', args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
   if (r.status !== 0) {
     console.error(`build-app-fixtures: ${label} failed (cargo exited ${r.status ?? r.signal}).`);
     process.exit(1);
@@ -67,14 +70,21 @@ const startTarget = join(ROOT, 'target', 'app-fixtures-linker-start');
 const onlyImport = ['-C', 'link-arg=--import-memory=citadel_app_abi_1,memory', ...remaps].join(' ');
 cargo([...build, '-p', 'hello-canvas'], { ...base, CARGO_TARGET_DIR: startTarget, RUSTFLAGS: onlyImport }, 'linker-start');
 
+const EXAMPLES = ['shared-tasks'];
+const exampleTarget = join(ROOT, 'target', 'app-examples');
+for (const name of EXAMPLES) {
+  cargo([...build, '--config', flags], { ...base, CARGO_TARGET_DIR: exampleTarget }, name, join(FIXTURES, name));
+}
+
 const built = (name) => name === 'linker-start'
   ? join(startTarget, TARGET, 'release', 'hello_canvas.wasm')
-  : join(mainTarget, TARGET, 'release', `${name.replaceAll('-', '_')}.wasm`);
+  : join(EXAMPLES.includes(name) ? exampleTarget : mainTarget, TARGET, 'release', `${name.replaceAll('-', '_')}.wasm`);
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 mkdirSync(OUT, { recursive: true });
 const stale = [];
-for (const name of names) {
+const all = [...names, ...EXAMPLES];
+for (const name of all) {
   const from = built(name);
   if (!existsSync(from)) {
     console.error(`build-app-fixtures: ${name} built nothing at ${from}.`);
@@ -88,7 +98,7 @@ for (const name of names) {
   }
   console.log(`${sha(from)}  ${name}.wasm`);
 }
-const extra = readdirSync(OUT).filter((f) => f.endsWith('.wasm') && !names.includes(f.slice(0, -5)));
+const extra = readdirSync(OUT).filter((f) => f.endsWith('.wasm') && !all.includes(f.slice(0, -5)));
 if (extra.length) {
   console.error(`build-app-fixtures: wasm/ holds files no fixture builds: ${extra.join(', ')}`);
   process.exit(1);
@@ -100,4 +110,4 @@ if (stale.length) {
   );
   process.exit(1);
 }
-console.log(check ? 'build-app-fixtures: every committed fixture matches its source.' : `build-app-fixtures: wrote ${names.length} fixtures to apps/sdk-fixtures/wasm/.`);
+console.log(check ? 'build-app-fixtures: every committed fixture matches its source.' : `build-app-fixtures: wrote ${all.length} modules to apps/sdk-fixtures/wasm/.`);
