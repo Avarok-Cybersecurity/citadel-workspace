@@ -49,7 +49,7 @@ pub(crate) fn release<T: IOInterface + Sync, R: Ratchet>(
     drop(crate::telemetry::span::spawn_in_span(
         crate::telemetry::span::session_span(cid),
         async move {
-            let resumed = tokio::time::timeout(LOOKED_FOR, async {
+            let resumed = crate::rt::time::timeout(LOOKED_FOR, async {
                 loop {
                     let link_up = still_due(&this, cid, peer_cid)?;
                     let parked = cell.as_ref().is_some_and(|cell| cell.is_parked());
@@ -58,7 +58,7 @@ pub(crate) fn release<T: IOInterface + Sync, R: Ratchet>(
                         _ => None,
                     };
                     match outcome(link_up, parked, || held) {
-                        Carried::Parked => tokio::time::sleep(LOOK_EVERY).await,
+                        Carried::Parked => crate::rt::time::sleep(LOOK_EVERY).await,
                         settled => return Some(settled == Carried::Listed),
                     }
                 }
@@ -125,14 +125,14 @@ pub(crate) async fn finished<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     peer_cid: u64,
-    until: tokio::time::Instant,
+    until: crate::rt::time::Instant,
 ) {
     let due = || {
         let lock = this.server_connection_map.read();
         lock.get(&cid)
             .is_some_and(|conn| conn.releasing.contains_key(&peer_cid))
     };
-    while due() && tokio::time::Instant::now() < until {
-        tokio::time::sleep(LOOK_EVERY).await;
+    while due() && crate::rt::time::Instant::now() < until {
+        crate::rt::time::sleep(LOOK_EVERY).await;
     }
 }

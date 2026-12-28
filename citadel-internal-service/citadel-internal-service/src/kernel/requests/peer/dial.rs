@@ -90,7 +90,7 @@ pub(super) async fn connect<T: IOInterface + Sync, R: Ratchet>(
     // reported and the supervisor dials again.
     {
         use crate::kernel::reconnect::{carried, carried_release};
-        let until = tokio::time::Instant::now() + carried::A_DIAL_WAITS;
+        let until = crate::rt::time::Instant::now() + carried::A_DIAL_WAITS;
         let waited = carried::settled(this, cid, peer_cid, carried::A_DIAL_WAITS).await;
         carried_release::finished(this, cid, peer_cid, until).await;
         if waited == carried::Carried::Parked {

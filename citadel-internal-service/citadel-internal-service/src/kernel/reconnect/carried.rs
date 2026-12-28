@@ -147,10 +147,10 @@ pub(crate) async fn settled<T: IOInterface + Sync, R: Ratchet>(
     peer_cid: u64,
     within: Duration,
 ) -> Carried {
-    let waited = tokio::time::timeout(within, async {
+    let waited = crate::rt::time::timeout(within, async {
         loop {
             match look(this, cid, peer_cid).await {
-                Carried::Parked => tokio::time::sleep(LOOK_EVERY).await,
+                Carried::Parked => crate::rt::time::sleep(LOOK_EVERY).await,
                 settled => return settled,
             }
         }
