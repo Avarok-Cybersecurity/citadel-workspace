@@ -93,6 +93,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          browsers: chromium
       - name: Text in a list that scrolls and in one that does not
         working-directory: citadel-workspaces
         run: node scripts/zz-probe.mjs
