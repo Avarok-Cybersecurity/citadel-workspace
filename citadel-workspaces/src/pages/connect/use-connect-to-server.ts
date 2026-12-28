@@ -22,7 +22,7 @@
 import '@/lib/session-startup-service';
 import { eventEmitter } from '@/lib/event-emitter';
 import { connectionManager } from '@/lib/connection';
-import { claimSessionForThisTab } from '@/lib/sessions/claim-session';
+import { claimSessionForThisTab, type ClaimOutcome } from '@/lib/sessions/claim-session';
 import { postAuthSetup } from '@/lib/post-auth-setup';
 import { setSelectedUser } from '@/lib/tab-context';
 import { instanceManager, instanceChannel } from '@/lib/multi-instance';
@@ -45,10 +45,13 @@ async function findSessionForServer(serverAddress: string): Promise<SessionInfor
  * Adopt an existing session into this tab. Mirrors the orphan-claim path in
  * `useOrphanSessions` step for step — including `setSelectedUser`, which the
  * Connect page's old claim branch omitted, leaving the tab's identity for the
- * loader to guess at from `activeSessions[0]`.
+ * loader to guess at from `activeSessions[0]`. A session this connection was not given is not
+ * adopted: the reason is returned instead, and null once it is this tab's.
  */
-async function adoptSession(session: SessionInformation): Promise<void> {
-  await claimSessionForThisTab(session.cid);
+async function adoptSession(session: SessionInformation): Promise<string | null> {
+  const claim: ClaimOutcome = await claimSessionForThisTab(session.cid);
+  if (claim.status === 'needs-sign-in') return `${session.username} is still signed in, and this browser has to confirm it's you.`;
+  if (claim.status === 'held-by-another-connection') return `${session.username} is open in another window.`;
   const stored: StoredSession[] = connectionManager.getStoredSessionsArray();
   const index: number = stored.findIndex(
     (s) => s.username === session.username && sessionIsOnServer(session, s.serverAddress),
@@ -69,13 +72,14 @@ async function adoptSession(session: SessionInformation): Promise<void> {
     cid: session.cid.toString(), username: session.username,
     serverAddress: session.server_address, activationType: 'claim',
   });
+  return null;
 }
 
 export async function connectToServer(serverAddress: string): Promise<ConnectOutcome> {
   const live: SessionInformation | null = await findSessionForServer(serverAddress);
   if (live) {
-    await adoptSession(live);
-    return { kind: 'connected', cid: live.cid };
+    const refusal: string | null = await adoptSession(live);
+    return refusal === null ? { kind: 'connected', cid: live.cid } : { kind: 'needs-sign-in', reason: refusal };
   }
 
   const stored: StoredSession | undefined = connectionManager

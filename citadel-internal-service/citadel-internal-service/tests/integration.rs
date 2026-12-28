@@ -34,10 +34,15 @@ mod fakes;
 #[path = "handover_support/mod.rs"]
 mod handover;
 #[allow(dead_code)]
+#[path = "held_account_support/mod.rs"]
+mod held_account;
+#[allow(dead_code)]
 #[path = "identity_support/mod.rs"]
 mod identity;
 #[allow(dead_code)]
 mod mailbox_support;
+#[allow(dead_code)]
+mod many_accounts_support;
 #[allow(dead_code)]
 #[path = "device_pairing_support/mod.rs"]
 mod pairing;
@@ -47,6 +52,9 @@ mod peer_file;
 #[allow(dead_code)]
 #[path = "reconnect_support/mod.rs"]
 mod reconnect;
+#[allow(dead_code)]
+#[path = "removal_support/mod.rs"]
+mod removal;
 #[allow(dead_code)]
 #[path = "server_restart_support/mod.rs"]
 mod restart;
@@ -76,8 +84,12 @@ mod a_call_on_a_link_without_udp_still_starts;
 mod a_call_starts_over_the_relay_when_no_direct_path_forms;
 mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
+mod a_claimed_window_signs_in_before_it_adds_a_device;
 mod a_crossed_open_after_registering_keeps_its_channel;
+mod a_damaged_account_stays_with_the_browser;
 mod a_deleted_account_takes_its_conversations_with_it;
+mod a_deletion_in_the_browser_is_noted;
+mod a_deletion_note_waits_for_an_account_in_use;
 mod a_device_joins_a_human_check_workspace;
 mod a_device_joins_by_pairing;
 mod a_device_offline_receives_its_mailbox;
@@ -91,6 +103,9 @@ mod a_give_up_nobody_heard_is_reported;
 mod a_group_invite_waits_for_a_closed_tab;
 mod a_group_passes_on_and_holds_mail;
 mod a_handed_over_account_is_sealed_again_here;
+mod a_held_session_goes_to_its_token;
+mod a_held_session_stays_held_by_an_agent_that_keeps_its_sessions;
+mod a_held_sessions_token_is_as_good_as_its_window;
 mod a_key_protected_session_resumes_after_its_server_restarts;
 mod a_large_file_kept_for_a_peer_opens_after_an_update;
 mod a_left_group_can_be_joined_again;
@@ -106,44 +121,59 @@ mod a_policy_change_reaches_every_device;
 mod a_pulled_file_can_be_sent_on;
 mod a_pulled_file_is_read_into_the_page;
 mod a_recovered_account_is_the_account;
+mod a_recovery_comes_back_after_a_reload;
 mod a_recovery_is_admitted_twice;
 mod a_registration_needs_a_recovery_phrase;
 mod a_registration_never_overwrites_another_servers_account;
 mod a_relayed_peers_sign_out_reaches_the_other_side;
+mod a_reloaded_page_pairs_over_its_copy;
+mod a_removal_made_while_the_agent_was_off;
 mod a_removed_account_is_gone_from_this_agent;
+mod a_removed_account_leaves_nothing_to_the_next;
 mod a_request_to_someone_offline_waits_for_them;
+mod a_restarted_agent_is_given_its_sessions_back;
 mod a_revfs_key_is_derived_for_an_ipv6_server;
 mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
 mod a_server_link_heals_before_the_agent_signs_in_again;
 mod a_session_lists_the_groups_it_is_in;
 mod a_session_upgrades_onto_webtransport;
+mod a_shown_account_is_shown_until_it_ends;
 mod a_sign_in_after_a_sign_out_mid_message;
 mod a_sign_in_displaces_the_servers_stale_session;
 mod a_sign_in_window_pairs_and_withdraws;
+mod a_sign_out_outlives_a_restart;
 mod a_sign_out_waits_for_its_own_answer;
 mod a_sign_out_works_with_the_server_unreachable;
 mod a_signed_in_device_is_listed_before_any_send;
 mod a_simultaneous_open_keeps_one_channel;
 mod a_takeover_leaves_word_in_each_account;
+mod account_records_are_lent_and_listed;
+mod account_records_go_to_who_shows_the_account;
 mod account_server_host;
 mod accounts_come_back_to_the_installed_agent;
 mod agent_conversation_store;
 mod agent_hosted_ilm;
 mod an_accepted_chat_file_is_read_into_the_page;
 mod an_acceptor_can_join_a_group;
+mod an_account_begun_again_on_a_device;
+mod an_account_held_here_is_not_begun_again;
 mod an_account_reports_the_level_it_can_sign_in_at;
 mod an_account_signs_in_after_its_server_restarts;
+mod an_account_that_differs_is_left_out_alone;
 mod an_account_with_no_window_is_reachable;
+mod an_accounts_records_in_the_shared_store_are_its_own;
 mod an_agent_messenger_reaches_every_device;
 mod an_agent_signs_in_over_webtransport;
 mod an_app_session_reconnects_under_its_cid;
 mod an_identity_account_pins_its_server;
 mod an_invitation_wakes_a_sleeping_member_once;
+mod an_old_page_gives_a_session_back_twice;
 mod browser_uploads_use_their_configured_root;
 mod connect_names_its_server;
 mod connection_supervisor;
 mod each_reconnect_attempt_is_told;
+mod each_way_to_show_an_account;
 mod every_account_signs_its_p2p_exchanges;
 mod every_device_of_an_account_receives_a_message;
 mod every_gated_request_gets_an_answer;
@@ -160,7 +190,9 @@ mod multi_window_attach;
 mod multi_window_deregister;
 mod multi_window_fan_out;
 mod native_notices;
+mod one_agent_serves_many_accounts_at_once;
 mod only_the_agent_writes_conversation_records;
+mod opening_an_identity_shows_no_account;
 mod orphan_sessions;
 mod over_websocket_endpoint;
 mod peer_list;
@@ -190,6 +222,7 @@ mod the_c2s_suites_hold_on_every_route;
 mod the_network_view_shows_peers_and_holds_pins;
 mod the_phrase_recovers_the_files;
 mod the_phrase_recovers_the_groups;
+mod the_saved_accounts_list_keeps_its_own_fields;
 mod the_tray_switch_changes_each_accounts_volunteer_mode;
 mod transfer_ticks_name_their_request;
 mod updater_engine;

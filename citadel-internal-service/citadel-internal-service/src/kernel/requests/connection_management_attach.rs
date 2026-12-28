@@ -17,6 +17,7 @@
 //!
 //! A failed proof changes nothing.
 
+use crate::kernel::account_proof::ledger::Earned;
 use crate::kernel::pending_requests;
 use crate::kernel::requests::connection_management::{live_owner, refusal};
 use crate::kernel::requests::connection_management_auth::SessionOwner;
@@ -55,6 +56,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
             format!("Session {session_cid} not found"),
         )
     };
+    let showing = this.account_proofs.showing();
     // Judged with no lock held: the server may be asked, and it may ask for a key.
     let token = match proof {
         AttachProof::Token(token) => Some(token),
@@ -63,6 +65,7 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
                 // A window with only a key to offer sends an empty password.
                 password: (!password.as_ref().is_empty()).then_some(password),
                 security_key,
+                phrase: None,
             };
             let refuse = match this
                 .judge(session_cid, conn_id, request_id, presented)
@@ -81,20 +84,24 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
         }
     };
 
-    let (subscribers, token, displaced) = {
+    let (subscribers, token, earned, displaced) = {
         let mut map = this.server_connection_map.write();
-        // Removed during the await (logout or deregister landed first).
-        let Some(conn) = map.get_mut(&session_cid) else {
+        // Removed during the await (logout or deregister landed first), or another account began
+        // under its name.
+        let held = map.get_mut(&session_cid);
+        let Some(conn) = held.filter(|_| !showing.was_removed(session_cid)) else {
             return Some(not_found());
         };
-        let token = match token {
-            Some(token) if conn.attach_tokens.admits(&token) => token,
-            Some(_) => {
-                let error = TOKEN_REFUSED.to_string();
-                return Some(refusal(session_cid, request_id, conn_id, error));
-            }
-            None => match conn.attach_tokens.mint() {
-                Some(token) => token,
+        let (token, earned) = match token {
+            Some(token) => match conn.attach_tokens.present(&token) {
+                Some(signed_in) => (token, signed_in.then_some(Earned::Token)),
+                None => {
+                    let error = TOKEN_REFUSED.to_string();
+                    return Some(refusal(session_cid, request_id, conn_id, error));
+                }
+            },
+            None => match conn.attach_tokens.mint(true) {
+                Some(token) => (token, Some(Earned::Secret)),
                 None => {
                     let error = "The agent could not create a session token".to_string();
                     return Some(refusal(session_cid, request_id, conn_id, error));
@@ -111,9 +118,12 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
                 Vec::new()
             }
         };
-        (subscribers, token, displaced)
+        (subscribers, token, earned, displaced)
     };
 
+    if let Some(earned) = earned {
+        showing.earned(conn_id, session_cid, earned);
+    }
     // Kept, as a claim keeps it, so a later drop of this connection preserves sessions.
     this.orphan_sessions.write().insert(conn_id, true);
     if subscribers.members().len() > 1 || !displaced.is_empty() {
@@ -126,6 +136,8 @@ pub(super) async fn attach_session<T: IOInterface + Sync, R: Ratchet>(
     }
     this.host_ilm_for(session_cid).await;
     pending_requests::tell(this, session_cid, conn_id);
+    // What is kept to sign the session in again says whether it is held, and by which tokens.
+    this.keep_session(session_cid);
     let role = if subscribers.primary() == Some(conn_id) {
         SessionRole::Primary
     } else {

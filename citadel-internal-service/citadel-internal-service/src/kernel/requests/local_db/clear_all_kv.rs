@@ -9,10 +9,15 @@ use citadel_sdk::backend_kv_store::BackendHandler;
 use citadel_sdk::prelude::Ratchet;
 use uuid::Uuid;
 
+/// Which keys of a bucket a clear may remove, beyond the reserved ones it never does.
+pub(crate) type MayClear<'a> = &'a (dyn Fn(&str) -> bool + Sync);
+
+/// Clear the bucket `request` names of every key a window clears that `may_clear` allows.
 pub async fn handle<T: IOInterface, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
+    may_clear: MayClear<'_>,
 ) -> Option<HandledRequestResult> {
     let InternalServiceRequest::LocalDBClearAllKV {
         request_id,
@@ -39,7 +44,8 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             return Some(HandledRequestResult { response, uuid });
         }
     };
-    let response = backend_handler_clear_all(&remote, cid, peer_cid, Some(request_id)).await;
+    let response =
+        backend_handler_clear_all(&remote, cid, peer_cid, Some(request_id), may_clear).await;
 
     Some(HandledRequestResult { response, uuid })
 }
@@ -48,10 +54,13 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
 /// this is not `remove_all`. Only a window asks this; the agent never clears a bucket.
 async fn clear_for_window<R: Ratchet>(
     remote: &impl BackendHandler<R>,
+    may_clear: MayClear<'_>,
 ) -> Result<(), citadel_sdk::prelude::NetworkError> {
     let stored = remote.get_all().await?;
     for key in super::keys_a_window_clears(&stored) {
-        remote.remove(&key).await?;
+        if may_clear(&key) {
+            remote.remove(&key).await?;
+        }
     }
     Ok(())
 }
@@ -62,8 +71,9 @@ async fn backend_handler_clear_all<R: Ratchet>(
     cid: u64,
     peer_cid: Option<u64>,
     request_id: Option<Uuid>,
+    may_clear: MayClear<'_>,
 ) -> InternalServiceResponse {
-    match clear_for_window(remote).await {
+    match clear_for_window(remote, may_clear).await {
         Ok(()) => InternalServiceResponse::LocalDBClearAllKVSuccess(LocalDBClearAllKVSuccess {
             cid,
             peer_cid,

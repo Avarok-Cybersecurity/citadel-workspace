@@ -37,7 +37,7 @@ if (port === undefined) {
   process.exit(1);
 }
 
-const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
   .split('\n').filter(Boolean);
 if (!files.some((f) => f.startsWith(`${AGENT}/`))) {
   console.error(`check-tests-never-use-the-agent-port: ${AGENT}/ lists no files; restore it with \`git checkout HEAD -- citadel-internal-service\`.`);

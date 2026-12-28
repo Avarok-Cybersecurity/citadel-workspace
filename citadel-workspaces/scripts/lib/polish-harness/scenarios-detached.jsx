@@ -14,12 +14,12 @@ import { eventEmitter } from '@/lib/event-emitter';
 const NAME = 'margaret.hamilton.apollo';
 const BENCH = 'bench.work.avarok.net';
 
-/** The workspace under the notice, with a field someone was typing in. */
-function Detached() {
+/** The workspace under the notice, with a field someone was typing in. `elsewhere`: another window has the session. */
+function Detached({ elsewhere = true }) {
   return (
     <>
       <main style={{ padding: 16 }}><input data-testid="under-the-notice" defaultValue="half a message" aria-label="Message" /></main>
-      <DetachedNotice username={NAME} reopen={async () => false} leave={() => {}}
+      <DetachedNotice username={NAME} elsewhere={elsewhere} reopen={async () => false} leave={() => {}}
         join={async () => { throw new Error("The server did not accept that sign-in. Check the password; after several wrong tries, wait a minute before the next"); }} />
     </>
   );
@@ -42,4 +42,4 @@ function RefusedDevice() {
   return <MemoryRouter><Login initialUsername={NAME} onNext={() => {}} onCancel={() => {}} /></MemoryRouter>;
 }
 
-export const DETACHED_SCENARIOS = { detached: Detached, 'open-here-too': HereToo, 'sign-in-refused-device': RefusedDevice };
+export const DETACHED_SCENARIOS = { detached: () => <Detached />, 'detached-unheld': () => <Detached elsewhere={false} />, 'open-here-too': HereToo, 'sign-in-refused-device': RefusedDevice };

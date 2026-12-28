@@ -7,12 +7,14 @@
  * the window's stores, a navigator, an `onRetry` -- never the component.
  */
 import { ConnectionRetryModal } from '@/components/ConnectionRetryModal';
+import { AgentInBrowserNotice } from '@/components/agent-setup/AgentInBrowserNotice';
 import { AgentConnectionPill } from '@/components/connection/AgentConnectionPill';
 import { BugReportHost } from '@/components/bug-report/BugReportHost';
 import { installConnectionTrace, traceConnection } from '@/lib/bug-report/connection-trace';
 import { agentSeen } from '@/lib/connection-states/agent-seen';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
-import { installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import { agentRefusesThisPage } from '@/lib/mobile-onboarding/agent-refusal';
+import { browserCopyAge, installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { agentFacts } from '@/lib/agent-update/agent-facts';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
 import { releasedAgent } from '@/lib/agent-update/released-agent';
@@ -86,6 +88,12 @@ function Dialog({ seen, mode, outdated, recovery, nav = here({}), onRetry = fail
   return <Frame><ConnectionRetryModal isOpen onClose={() => undefined} onRetry={onRetry} maxRetries={1} navigatorRef={nav} /></Frame>;
 }
 
+/** An agent that keeps the accounts to itself is away: this browser's copy is three days old. */
+function AgentAway() {
+  browserCopyAge.set({ kind: 'given', lapsedAgoMs: 3 * 86_400_000 });
+  return <Dialog seen="seen" recovery="waiting" />;
+}
+
 /** The dialog with the app's reporter beside it and a trace holding one dropped socket, as main.tsx keeps it. */
 function Report() {
   /** @type {readonly import('@/lib/bug-report/connection-trace').ConnectionEvent[]} */
@@ -112,7 +120,16 @@ function Pill({ notice, permissions, mode = 'loopback' }) {
   return <Frame><AgentConnectionPill navigatorRef={here({ permissions })} pageHost={HOSTED} /></Frame>;
 }
 
+/** A computer running Citadel in this browser beside an agent that turned the page away. */
+function RefusedNotice() {
+  agentMode.set('worker');
+  agentRefusesThisPage.set(true);
+  return <Frame><AgentInBrowserNotice mode={agentMode} refuses={agentRefusesThisPage} computer installedKnownHere={async () => false} /></Frame>;
+}
+
 export const CONNECTION_SCENARIOS = {
+  'notice-agent-refused': () => <RefusedNotice />,
+  'conn-agent-refused': () => <Dialog seen="seen" recovery="refused" />,
   'conn-not-reachable': () => <Dialog seen="seen" />,
   'conn-reconnecting': () => <Dialog seen="seen" onRetry={never} />,
   'conn-not-installed': () => <Dialog seen="never" />,
@@ -121,6 +138,7 @@ export const CONNECTION_SCENARIOS = {
   'conn-in-page-stopped': () => <Dialog seen="never" mode="worker" />,
   'conn-no-agent-device': () => <Dialog seen="never" nav={IPHONE} />,
   'conn-menu-bar-recovery': () => <Dialog seen="seen" recovery="needed" />,
+  'conn-agent-away': () => <AgentAway />,
   'conn-report': () => <Report />,
   'pill-reconnecting': () => <Pill notice={{ kind: 'pill', updating: false }} />,
   'pill-updating': () => <Pill notice={{ kind: 'pill', updating: true }} />,

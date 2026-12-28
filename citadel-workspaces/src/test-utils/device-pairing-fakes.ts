@@ -12,6 +12,7 @@ import { sha3_256 } from '@noble/hashes/sha3';
 import { AgentRefusal } from '@/lib/device-pairing/agent-ask';
 import { DropBoxRefusal, type DropBox, type DropBoxProblem, type PairingSlot } from '@/lib/device-pairing/drop-box';
 import type { ApproveAnswer, ApprovingAgent, Enrolled, JoinOffer, Joined, JoiningAgent, SealedGrant } from '@/lib/device-pairing/pairing-agent';
+import type { SignInHere } from '@/lib/sessions/sign-in-here';
 import { toBase64Url, bytesEqual } from '@/lib/passkey/bytes';
 
 const hex = (b: Uint8Array): string => Array.from(b, (x: number): string => x.toString(16).padStart(2, '0')).join('');
@@ -79,6 +80,12 @@ export function memoryDropBox(): MemoryDropBox {
     },
   };
 }
+
+/** For an agent that never wants a sign-in: being asked for one is a mistake in the flow. */
+export const noSignInHere: SignInHere = {
+  quietly: async (): Promise<never> => { throw new Error('no sign-in was needed'); },
+  withProof: async (): Promise<never> => { throw new Error('no sign-in was needed'); },
+};
 
 export interface FakeJoiningAgent extends JoiningAgent {
   asked: string[];

@@ -93,6 +93,12 @@ describe('resuming at page start', () => {
     expect(a.selected).toEqual([]);
   });
 
+  it('names the account and its server when the agent wants a proof before it opens the session', async () => {
+    const a: Recorded = agent({ claim: { status: 'needs-sign-in' }, sessions: [{ ...ALICE, server_host: 'acme.work.example.net' }] });
+    expect(await claimOnStart(a.io, RETRY, WAIT)).toEqual({ kind: 'needs-sign-in', username: 'alice0924', server: 'acme.work.example.net' });
+    expect(a.selected).toEqual([]);
+  });
+
   it('reports an answered empty list as nothing to claim', async () => {
     expect(await claimOnStart(agent({ sessions: [] }).io, RETRY, WAIT)).toEqual({ kind: 'nothing-to-claim' });
   });

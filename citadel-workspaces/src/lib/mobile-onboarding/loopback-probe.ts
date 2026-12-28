@@ -10,8 +10,13 @@
  * person's answer, since the bound below passes first and the background watch finds the agent
  * once it is allowed.
  *
- * One WebSocket is opened and closed: open is an agent answering; an error, a close or the bound
+ * One WebSocket is opened and closed: a socket that opens is an agent answering; an error, a close or the bound
  * passing first is silence, or the browser in the way when its permission reads denied.
+ *
+ * The exception is one that then closes with `NOT_YOUR_AGENT` before a word: an agent that is not
+ * this person's (agent-refusal.ts). So an open socket is heard out until its first message, whatever
+ * it says, or the bound: every agent greets first, and reading that greeting here would make an
+ * agent whose words this page does not know look like none, and start a second one beside it.
  *
  * Two refusals are told apart from silence, both read from the browser rather than its name:
  * - `not-allowed-here`: the error arrives while the socket still reads CONNECTING. That is the
@@ -23,18 +28,20 @@
  *   first (`whilePrompting: 'wait-to-be-asked'`), so nothing is dialled and no prompt is raised.
  */
 import { readLoopbackAccess, type LoopbackAccessReading, type LoopbackDialLedger } from '@/lib/loopback-permission';
+import { NOT_YOUR_AGENT } from './agent-refusal';
 import type { LoopbackProbe } from './transport-choice';
 import { isLoopbackHost } from '@/lib/websocket-service/resolve-url';
 
 /**
  * The part of a WebSocket the probe uses; a browser `WebSocket` satisfies it. The probe sets
- * the handlers and never reads an event, so they accept any (`never`) event type.
+ * the handlers, each naming the part of its event it reads, so they accept any (`never`) event type.
  */
 type ProbeHandler = ((event: never) => void) | null;
 export interface ProbeSocket {
   onopen: ProbeHandler;
   onerror: ProbeHandler;
   onclose: ProbeHandler;
+  onmessage: ProbeHandler;
   /** 0 is CONNECTING: an error read while still connecting is the browser refusing the dial. */
   readonly readyState: number;
   close(): void;
@@ -76,18 +83,19 @@ export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Loopb
 
   return new Promise((resolve) => {
     let socket: ProbeSocket | null = null;
-    const settle = (result: 'answers' | 'unanswered' | 'not-allowed-here'): void => {
+    let opened: boolean = false;
+    const settle = (result: LoopbackAttempt | 'unanswered'): void => {
       clearTimeout(timer);
       const s: ProbeSocket | null = socket;
       socket = null;
       if (s === null) return;
       // Silenced, not detached: closing a socket still connecting raises an error event of its own.
       const ignore = (): void => undefined;
-      s.onopen = s.onerror = s.onclose = ignore;
+      s.onopen = s.onerror = s.onclose = s.onmessage = ignore;
       try { s.close(); } catch { /* already closed: nothing to release */ }
       resolve(result === 'unanswered' ? unanswered : result);
     };
-    const timer: ReturnType<typeof setTimeout> = setTimeout(() => settle('unanswered'), deps.timeoutMs);
+    const timer: ReturnType<typeof setTimeout> = setTimeout(() => settle(opened ? 'answers' : 'unanswered'), deps.timeoutMs);
     try {
       deps.dials.dialled(access.state);
       socket = deps.openSocket(deps.url);
@@ -97,10 +105,14 @@ export async function probeLoopbackAgent(deps: LoopbackProbeDeps): Promise<Loopb
       resolve(unanswered);
       return;
     }
-    socket.onopen = (): void => settle('answers');
+    socket.onopen = (): void => { opened = true; };
+    socket.onmessage = (): void => settle('answers');
     const dialled: ProbeSocket = socket;
     // Denied outranks it: the permission already says the browser is what is in the way.
-    socket.onerror = (): void => settle(dialled.readyState === CONNECTING && unanswered === 'silent' ? 'not-allowed-here' : 'unanswered');
-    socket.onclose = (): void => settle('unanswered');
+    socket.onerror = (): void => settle(opened ? 'answers' : dialled.readyState === CONNECTING && unanswered === 'silent' ? 'not-allowed-here' : 'unanswered');
+    socket.onclose = (event: { readonly code: number }): void => {
+      if (!opened) settle('unanswered');
+      else settle(event.code === NOT_YOUR_AGENT ? 'not-yours' : 'answers');
+    };
   });
 }

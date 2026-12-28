@@ -9,8 +9,9 @@
  * (connect.rs, sign_in/proof.rs), whose SessionAlreadyActive path then claims and
  * opens the workspace.
  *
- * An account the agent no longer holds has nothing to join or move: it goes
- * straight to that same sign-in form, saying why.
+ * An account the agent no longer holds has nothing to join or move, and one it has open with no
+ * window on it has no other window to speak of: both go straight to that same sign-in form,
+ * saying why. For the second the form joins the session the agent has (join-live-session.ts).
  */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -60,8 +61,8 @@ export function TakeoverSignIn({ request, onClose }: TakeoverSignInProps): JSX.E
   return (
     <Login
       initialUsername={request.username}
-      notice={request.kind === 'signed-out' ? request.notice : undefined}
-      scope={request.kind === 'signed-out' ? request.server ?? undefined : undefined}
+      notice={request.kind === 'held-elsewhere' ? undefined : request.notice}
+      scope={request.kind === 'held-elsewhere' ? undefined : request.server ?? undefined}
       moveHere={request.kind === 'held-elsewhere'}
       onNext={(cid: string) => { void finish(cid); }}
       onCancel={onClose}

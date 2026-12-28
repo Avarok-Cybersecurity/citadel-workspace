@@ -6,7 +6,7 @@
  *
  * Pure over its steps (SBIO); websocket/return-to-installed-agent-wiring.ts hands in the page's.
  */
-import { bringAccountsBack, goOnWithoutTheBrowsers, type BroughtBack, type HandoverPort, type InPageAgent, type PageValuesTaken, type StandbyAgent } from 'citadel-internal-service-wasm-client';
+import { bringAccountsBack, goOnWithoutTheBrowsers, showingAccounts, type BroughtBack, type HandoverPort, type InPageAgent, type PageValuesTaken, type StandbyAgent } from 'citadel-internal-service-wasm-client';
 import { AgentStoreHeldError } from 'citadel-internal-service-wasm-client/agent-errors';
 import { untilSignedIn, type SignInSteps } from './installed-agent-handover';
 import { keepMirrored, type InstalledAgentWriter, type MirrorSteps } from './installed-agent-writer';
@@ -20,8 +20,6 @@ export interface PageReturnSteps extends MirrorSteps, SignInSteps {
   readonly boundAgent: HandoverPort;
   /** Whether the person chose to go on where the browser's store cannot be read. */
   goesOnWithoutIt(): boolean;
-  /** Whether the installed agent reads the window's values, once it has greeted. */
-  installedPageValues(): Promise<PageValuesTaken>;
 }
 
 async function standbyOf(inPage: InPageAgent): Promise<StandbyAgent> {
@@ -47,8 +45,9 @@ export async function returnThisPage(steps: PageReturnSteps): Promise<InstalledA
     await goOnWithoutTheBrowsers(steps.installed, BigInt(steps.leaseTtlMs));
     return null;
   }
+  const shown: (installed: HandoverPort) => HandoverPort = showingAccounts(standby, steps.proofs);
   try {
-    const back: BroughtBack = await bringAccountsBack(standby, steps.installed, BigInt(steps.leaseTtlMs), (): Promise<PageValuesTaken> => steps.installedPageValues());
+    const back: BroughtBack = await bringAccountsBack(standby, shown(steps.installed), BigInt(steps.leaseTtlMs), (): Promise<PageValuesTaken> => steps.installedPageValues());
     if (back.kind === 'never-here') {
       standby.close('the browser’s agent never had an account');
       return null;
@@ -56,7 +55,7 @@ export async function returnThisPage(steps: PageReturnSteps): Promise<InstalledA
     if (back.kind === 'given-back') await untilSignedIn(steps.installed, back.written, steps);
     // The installed agent was the last writer, so the browser has only its copies; but it may have
     // restarted since, losing the sessions it keeps in memory alone: those go back before any mirror.
-    return keepMirrored(steps.boundAgent, standby, back.lease, 0, back.kind === 'given-back' ? 'nothing-owed' : 'owed', steps);
+    return keepMirrored(shown(steps.boundAgent), standby, back.lease, 0, back.kind === 'given-back' ? 'nothing-owed' : 'owed', steps);
   } catch (error: unknown) {
     standby.close('the accounts did not go back');
     throw error;

@@ -7,7 +7,7 @@
 import type { LocalDbPort } from '@/lib/host-ports/agent-local-db';
 
 export interface DbRequest {
-  readonly op: 'get' | 'set';
+  readonly op: 'get' | 'set' | 'delete';
   readonly cid: bigint;
   readonly key: string;
 }
@@ -38,6 +38,10 @@ export class FakeAgentLocalDb {
         const space: Map<string, Uint8Array> = gate(cid);
         if (this.failWrites) throw new Error('LocalDB set failed');
         space.set(key, value.slice());
+      },
+      delete: async (cid: bigint, key: string): Promise<void> => {
+        this.requests.push({ op: 'delete', cid, key });
+        if (!gate(cid).delete(key)) throw new Error('Key not found');
       },
     };
   }

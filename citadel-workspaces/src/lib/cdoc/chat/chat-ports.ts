@@ -34,6 +34,14 @@ export interface ChatIndexEntry {
   readonly title: CdocChatTitleStamp | null;
 }
 
+/** Another version of a document, made elsewhere under the same account, which the agent keeps beside this copy until it is brought in. */
+export interface VersionBeside {
+  /** Names the version by its bytes. */
+  readonly digest: string;
+  readonly base: StoredBase | null;
+  readonly pending: readonly Uint8Array[];
+}
+
 /** This browser's windows (tabs), which share one agent and so one account's copies. */
 export interface ChatTabs {
   /** Runs `step` while no other step under `name` runs in any window of this browser; waits its turn. */
@@ -65,6 +73,12 @@ export interface ChatStoreBackend {
   /** The updates applied since the stored base, in order; empty when none. */
   loadPending(docId: string): Promise<readonly Uint8Array[]>;
   savePending(docId: string, updates: readonly Uint8Array[]): Promise<void>;
+  /** The names of the versions kept beside this copy; one already brought in is still named. */
+  versionsBeside(docId: string): Promise<readonly string[]>;
+  /** One of them; null once it has been brought in. Throws where it is not in a shape this client reads. */
+  loadBeside(docId: string, digest: string): Promise<VersionBeside | null>;
+  /** Removes a version that this copy, as stored, holds everything of. */
+  dropBeside(docId: string, version: VersionBeside): Promise<void>;
   loadEntry(docId: string): Promise<ChatIndexEntry | null>;
   saveEntry(docId: string, entry: ChatIndexEntry): Promise<void>;
 }

@@ -11,6 +11,10 @@
  * the snapshot and the list it writes hold everything that was stored. Hearing another
  * writer's write brings it in the same way, without writing.
  *
+ * A version of the document made elsewhere under the account, which the agent keeps beside the
+ * copy, comes in once: into the replica, then into a new snapshot, and only once that is stored
+ * is the version removed.
+ *
  * The fold is cut where snapshot() was called: everything recorded before then is in the
  * snapshot (a local edit is recorded after its command ran, a peer's after it was applied), so
  * those are dropped, and anything recorded during the call stays. A crash between the two
@@ -19,7 +23,7 @@
 import type { Clock } from '@/lib/host-ports/clock';
 import { readsDocVersion } from '../collab/relay-limits';
 import type { ChatSyncConfig } from './chat-config';
-import type { ChatStoreBackend, StoredBase } from './chat-ports';
+import type { ChatStoreBackend, StoredBase, VersionBeside } from './chat-ports';
 import { ChatSyncError, type ChatSyncProblem } from './chat-problems';
 
 export interface ReplicaStoreHost {
@@ -87,6 +91,59 @@ export class ChatReplicaStore {
     });
   }
 
+  /** Brings in every version kept beside the copy. One that cannot be read or merged stays, and is reported; the document is as it was. */
+  bringInBeside(): Promise<void> {
+    return this.queue(async (): Promise<void> => {
+      try {
+        const digests: readonly string[] = await this.backend.versionsBeside(this.docId);
+        if (digests.length === 0) return;
+        await this.backend.exclusive(this.docId, async (): Promise<void> => {
+          const taken: VersionBeside[] = [];
+          for (const digest of digests) {
+            const version: VersionBeside | null = await this.takeBeside(digest);
+            if (version !== null) taken.push(version);
+          }
+          if (taken.length === 0) return;
+          await this.absorb();
+          await this.fold();
+          await this.backend.savePending(this.docId, this.pending.slice());
+          for (const version of taken) await this.backend.dropBeside(this.docId, version);
+        });
+      } catch (cause: unknown) {
+        this.failed('write', cause);
+        return;
+      }
+      this.backend.wrote(this.docId, this);
+    });
+  }
+
+  /** One of those versions, now in the replica; null when it was brought in before, or cannot be. */
+  private async takeBeside(digest: string): Promise<VersionBeside | null> {
+    try {
+      const version: VersionBeside | null = await this.backend.loadBeside(this.docId, digest);
+      if (version === null) return null;
+      if (version.base !== null) await this.host.absorbSnapshot(this.readable(version.base).snapshot);
+      for (const update of version.pending) await this.host.absorbUpdate(update);
+      return version;
+    } catch (cause: unknown) {
+      this.host.report({ kind: 'versionBesideLeft', cause });
+      return null;
+    }
+  }
+
+  private readable(stored: StoredBase): StoredBase {
+    if (readsDocVersion(stored.docVersion, this.config.docVersion)) return stored;
+    throw new ChatSyncError({ kind: 'docVersionMismatch', expected: this.config.docVersion, received: stored.docVersion, where: 'the stored copy' });
+  }
+
+  private async fold(): Promise<void> {
+    const cut: number = this.pending.length;
+    const snapshot: Uint8Array = await this.host.snapshot();
+    await this.backend.saveBase(this.docId, { docVersion: this.config.docVersion, snapshot });
+    this.base = snapshot;
+    this.pending.splice(0, cut);
+  }
+
   private queue(step: () => Promise<void>): Promise<void> {
     const next: Promise<void> = this.tail.then(step);
     this.tail = next;
@@ -105,10 +162,7 @@ export class ChatReplicaStore {
   private async absorb(): Promise<void> {
     const [stored, pending]: [StoredBase | null, readonly Uint8Array[]] = await Promise.all([this.backend.loadBase(this.docId), this.backend.loadPending(this.docId)]);
     if (stored !== null && (this.base === null || !sameBytes(stored.snapshot, this.base))) {
-      if (!readsDocVersion(stored.docVersion, this.config.docVersion)) {
-        throw new ChatSyncError({ kind: 'docVersionMismatch', expected: this.config.docVersion, received: stored.docVersion, where: 'the stored copy' });
-      }
-      await this.host.absorbSnapshot(stored.snapshot);
+      await this.host.absorbSnapshot(this.readable(stored).snapshot);
       this.base = stored.snapshot;
     }
     for (const update of pending) {
@@ -124,13 +178,7 @@ export class ChatReplicaStore {
     try {
       await this.backend.exclusive(this.docId, async (): Promise<void> => {
         await this.absorb();
-        if (this.base === null || this.pending.length >= this.config.foldAfterUpdates) {
-          const cut: number = this.pending.length;
-          const snapshot: Uint8Array = await this.host.snapshot();
-          await this.backend.saveBase(this.docId, { docVersion: this.config.docVersion, snapshot });
-          this.base = snapshot;
-          this.pending.splice(0, cut);
-        }
+        if (this.base === null || this.pending.length >= this.config.foldAfterUpdates) await this.fold();
         await this.backend.savePending(this.docId, this.pending.slice());
       });
     } catch (cause: unknown) {

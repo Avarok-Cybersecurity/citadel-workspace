@@ -15,6 +15,7 @@ const VERSION: number = 1;
 function isRegistration(value: unknown): value is PushRegistration {
   if (value === null || typeof value !== 'object') return false;
   const r: Record<string, unknown> = value as Record<string, unknown>;
+  if (r.waits !== undefined && r.waits !== 'first' && r.waits !== 'again') return false;
   return typeof r.cid === 'bigint' && (r.endpoint === null || typeof r.endpoint === 'string') && typeof r.leaving === 'boolean';
 }
 

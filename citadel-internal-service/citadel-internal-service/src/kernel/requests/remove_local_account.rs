@@ -39,20 +39,35 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let response = if this.server_connection_map.read().contains_key(&cid) {
         failure(SIGNED_IN.to_string())
     } else {
-        match this.handover_side() {
-            Err((_, message)) => failure(message),
-            Ok(side) => match side.remove_account(cid).await {
-                Err((_, message)) => failure(message),
-                Ok(()) => {
-                    let _pruned = this.prune_cid_scoped_state(cid, None);
-                    info!(target: "citadel", "Removed account {cid} from this agent's store");
-                    InternalServiceResponse::RemoveLocalAccountSuccess(RemoveLocalAccountSuccess {
-                        cid,
-                        request_id: Some(request_id),
-                    })
-                }
-            },
+        match remove(this, cid).await {
+            Err(message) => failure(message),
+            Ok(()) => {
+                info!(target: "citadel", "Removed account {cid} from this agent's store");
+                InternalServiceResponse::RemoveLocalAccountSuccess(RemoveLocalAccountSuccess {
+                    cid,
+                    request_id: Some(request_id),
+                })
+            }
         }
     };
     Some(HandledRequestResult { response, uuid })
+}
+
+/// Removes the account's records, then its standing and device sign-in: the same username
+/// registered or recovered here has the same number and another identity. In that order: a
+/// certified device that holds its account and no standing signs as the account's identity.
+pub(super) async fn remove<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) -> Result<(), String> {
+    let side = this.handover_side().map_err(|(_, message)| message)?;
+    side.remove_account(cid)
+        .await
+        .map_err(|(_, message)| message)?;
+    if let Ok(standings) = this.device_standings() {
+        standings.forget(cid).await?;
+    }
+    this.account_removed(cid);
+    let _pruned = this.prune_cid_scoped_state(cid, None);
+    Ok(())
 }

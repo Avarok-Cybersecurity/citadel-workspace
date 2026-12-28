@@ -8,7 +8,7 @@ import { ApproveFlow, approveStep, type ApproveState } from '../approve-flow';
 import { JoinFlow, type JoinState } from '../join-flow';
 import { AgentRefusal } from '../agent-ask';
 import type { PairingTiming } from '../flow-common';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 
 interface Handover { box: MemoryDropBox; joining: FakeJoiningAgent; approving: FakeApprovingAgent; join: JoinFlow; approve: ApproveFlow }
 
@@ -29,7 +29,7 @@ async function handover(timing: PairingTiming = fakeTiming()): Promise<Handover>
   const joining: FakeJoiningAgent = fakeJoiningAgent('phone', { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: true });
   const approving: FakeApprovingAgent = fakeApprovingAgent('laptop', 'Phone');
   const join: JoinFlow = new JoinFlow({ agent: joining, dropBox: box, timing }, (): void => {});
-  const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: true, seenDigests: new Set(), timing }, (): void => {});
+  const approve: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n), agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: true, seenDigests: new Set(), timing }, (): void => {});
   const started: Promise<void> = join.start('Phone', ORIGIN);
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   const shown: JoinState = join.state;

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
-import { IN_NO_AGENT } from './in-no-agent.mjs';
+import { IN_NO_AGENT, namedTestEntries } from './in-no-agent.mjs';
 import { ROOT } from './remap-paths.mjs';
 import { adoptScratchEnv, scratchGit } from './scratch-git.mjs';
 import { listedPaths } from './source-trees.mjs';
@@ -130,4 +130,15 @@ test('no source takes a file out of the excluded tests', () => {
     .map(([, from, path]) => ({ from, file: join(dirname(from), path) }));
   assert.ok(takes.some((t) => t.file.includes('/tests/fixtures/')), 'the search finds the updater\'s fixtures');
   assert.deepEqual(takes.filter((t) => excluded(t.file) && !excluded(t.from)), []);
+});
+
+test('a tests/ entry that code outside it names is found whatever ends the lines of the checkout', () => {
+  const crate = `${HERE}/a-crate-of-its-own`;
+  const source = ['//! a fixture', 'const F: &[u8] = include_bytes!("../tests/fixtures/one.bin");', ''];
+  for (const end of ['\n', '\r\n']) {
+    // As the checkout has it: git's own copy ends its lines one way.
+    commit(`${crate}/src/lib.rs`, source.join(end));
+    commit(`${crate}/tests/fixtures/one.bin`, `one, ${JSON.stringify(end)}`);
+    assert.deepEqual(namedTestEntries(SCRATCH, [crate]), new Map([[crate, new Set(['fixtures'])]]), JSON.stringify(end));
+  }
 });

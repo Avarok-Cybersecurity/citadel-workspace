@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Commands spelled like a function that are not one. */
-export const EXTERNAL = new Map([]);
+export const EXTERNAL = new Map([['sw_vers', "macOS's own: the system's version"]]);
 
 const FUNCTION_LIKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
 

@@ -35,16 +35,31 @@ impl RevfsKey {
             .ok_or_else(|| citadel_io::error!(ErrorCode::RevfsKeyDomainInvalid))?;
         let mut key = Zeroizing::new([0u8; 32]);
         expand(KEY_SALT, root, &info, &mut key);
+        Ok(Self::of(key))
+    }
+
+    /// The key `to_stored` gave, on a device that was handed the key and not its root.
+    pub fn from_stored(key: Zeroizing<[u8; 32]>) -> Self {
+        Self::of(key)
+    }
+
+    /// The key itself, for the application to keep: it opens the account's objects, and says
+    /// nothing of the root it was derived from.
+    pub fn to_stored(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::clone(&self.key)
+    }
+
+    fn of(key: Zeroizing<[u8; 32]>) -> Self {
         let digest = Sha3_256::new()
             .chain_update(KEY_ID_LABEL)
             .chain_update(key.as_slice())
             .finalize();
         let mut id = [0u8; KEY_ID_LEN];
         id.copy_from_slice(&digest[..KEY_ID_LEN]);
-        Ok(Self {
+        Self {
             key: Arc::new(key),
             id,
-        })
+        }
     }
 
     /// The id every group sealed under this key carries; it reveals nothing about the key.

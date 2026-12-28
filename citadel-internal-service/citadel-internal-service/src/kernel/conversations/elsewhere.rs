@@ -10,6 +10,8 @@ use super::engine::{store, Change};
 use super::io::ConversationIo;
 use super::kv::KvResult;
 #[cfg(not(target_arch = "wasm32"))]
+use super::unsent::mark_unsent;
+#[cfg(not(target_arch = "wasm32"))]
 use citadel_internal_service_types::ConversationEventKind;
 use citadel_internal_service_types::{EarlierMessages, MessagePatch, MessageStatus, Reaction};
 
@@ -86,6 +88,23 @@ impl Engine {
     }
 }
 
+/// The messages of `own`'s the other agent saved and had not seen leave. It may have handed them
+/// over since: a start asks the queue that came with the account, and hands over only what is
+/// not in it (requeue.rs).
+#[cfg(not(target_arch = "wasm32"))]
+fn still_to_send(theirs: &super::merge::Records, own: u64) -> Vec<String> {
+    let messages = theirs.pages.iter().flat_map(|page| &page.messages);
+    messages
+        .filter(|m| {
+            m.sender_cid == own
+                && m.recipient_cid != own
+                && m.transfer_id.is_none()
+                && m.status == MessageStatus::Pending
+        })
+        .map(|m| m.id.clone())
+        .collect()
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
     /// Takes in the records of `cid`'s conversation with `peer` another agent of this computer
@@ -97,8 +116,13 @@ impl Engine {
         peer: u64,
         theirs: super::merge::Records,
     ) -> KvResult<()> {
+        let waiting = still_to_send(&theirs, cid);
         let new = {
             let _held = self.lock(cid, peer).await;
+            // First: cut short, the ids name messages not yet here, which the next start drops.
+            for id in &waiting {
+                mark_unsent(io.kv(), cid, peer, id).await?;
+            }
             store(io, cid).merge(peer, theirs, io.now_ms()).await?
         };
         if new {

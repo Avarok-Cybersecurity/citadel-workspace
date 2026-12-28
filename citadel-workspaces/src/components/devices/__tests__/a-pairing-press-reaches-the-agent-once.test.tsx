@@ -13,7 +13,7 @@ import type { PairingTiming } from '@/lib/device-pairing/flow-common';
 import type { AccountDevice } from '@/lib/device-pairing/account-devices';
 import type { AccountDevices, DeviceRole, DeviceStanding, Revoked } from '@/lib/device-pairing/account-devices';
 import type { Joined } from '@/lib/device-pairing/pairing-agent';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 import { JoinFlow, type JoinState } from '@/lib/device-pairing/join-flow';
 import type { PairingPorts } from '../pairing-ports';
 import { useJoinFlow, type JoinView } from '../use-join-flow';
@@ -49,6 +49,7 @@ const settle: () => Promise<void> = async (): Promise<void> => { for (let i: num
 function ports(box: MemoryDropBox, joining: FakeJoiningAgent, devices: AccountDevices, approving: FakeApprovingAgent | null): PairingPorts {
   return {
     origin: ORIGIN, dropBox: box, timing: TIMING, seenDigests: new Set<string>(), scanIntervalMs: 250, getUserMedia: null,
+    signInHere: noSignInHere,
     approvingAgent: (): FakeApprovingAgent => { if (approving === null) throw new Error('this device only joins'); return approving; },
     joiningAgent: (): FakeJoiningAgent => joining,
     accountDevices: (): AccountDevices => devices,
@@ -76,7 +77,7 @@ describe('a press on the device screens reaches the agent once', () => {
     await act(async (): Promise<void> => { view.result.current.start('Phone'); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
     const shown: JoinState | null = view.result.current.state;
     if (shown?.step !== 'showing') throw new Error(`no code shown: ${shown?.step}`);
-    const laptop: ApproveFlow = new ApproveFlow({ agent: fakeApprovingAgent('laptop', 'Phone'), dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests: new Set<string>(), timing: TIMING }, (): void => undefined);
+    const laptop: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n), agent: fakeApprovingAgent('laptop', 'Phone'), dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests: new Set<string>(), timing: TIMING }, (): void => undefined);
     await act(async (): Promise<void> => { await laptop.scan(shown.qrText); await settle(); });
     expect(view.result.current.state?.step).toBe('comparing');
 

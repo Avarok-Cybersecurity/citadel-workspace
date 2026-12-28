@@ -13,6 +13,8 @@ export type ChatSyncProblem =
   | { readonly kind: 'unreadable'; readonly what: string; readonly cause: unknown }
   /** This device's copy could not be read or written. */
   | { readonly kind: 'storeFailed'; readonly operation: 'read' | 'write'; readonly cause: unknown }
+  /** A version of the document kept beside this device's copy could not be brought in: the document opens without it, and it stays. */
+  | { readonly kind: 'versionBesideLeft'; readonly cause: unknown }
   /** The stored copy belongs to the chat with another peer. */
   | { readonly kind: 'otherChat'; readonly docId: string };
 
@@ -36,6 +38,8 @@ export function describeChatProblem(problem: ChatSyncProblem): string {
       return `${problem.what} could not be read: ${causeOf(problem.cause)}`;
     case 'storeFailed':
       return `The copy of the document on this device could not be ${problem.operation === 'read' ? 'read' : 'saved'}: ${causeOf(problem.cause)}`;
+    case 'versionBesideLeft':
+      return `Some changes made to this document without the Citadel Agent could not be added: ${causeOf(problem.cause).replace(/\.$/, '')}. They are kept on this device`;
     case 'otherChat':
       return `The document ${problem.docId} on this device belongs to another conversation`;
     case 'sendFailed':

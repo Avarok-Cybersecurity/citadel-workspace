@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { JoinFlow, type JoinState } from '@/lib/device-pairing/join-flow';
 import type { PairingTiming } from '@/lib/device-pairing/flow-common';
 import { PAIRING_COPY } from '@/lib/device-pairing/pairing-copy';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 import { AddDeviceDialog } from '../AddDeviceDialog';
 import type { PairingPorts } from '../pairing-ports';
 
@@ -23,6 +23,7 @@ const TIMING: PairingTiming = {
 function portsFor(box: MemoryDropBox, signInWindow: string | null): PairingPorts {
   return {
     origin: ORIGIN, dropBox: box, timing: TIMING, seenDigests: new Set<string>(), scanIntervalMs: 50, getUserMedia: null,
+    signInHere: noSignInHere,
     approvingAgent: () => fakeApprovingAgent('laptop', signInWindow === null ? 'Phone' : `Sign-in for ${signInWindow}`, signInWindow),
     joiningAgent: (): never => { throw new Error('the approver joins nothing'); },
     accountDevices: (): never => { throw new Error('not here'); },
@@ -43,7 +44,7 @@ async function offerShown(box: MemoryDropBox): Promise<string> {
 async function comparing(signInWindow: string | null, handover: boolean): Promise<void> {
   const box: MemoryDropBox = memoryDropBox();
   const code: string = await offerShown(box);
-  render(<AddDeviceDialog ports={portsFor(box, signInWindow)} cid={5n} handover={handover} open onOpenChange={(): void => undefined} />);
+  render(<AddDeviceDialog ports={portsFor(box, signInWindow)} cid={5n} username="alice" handover={handover} open onOpenChange={(): void => undefined} />);
   // No camera here, so the paste form is open from the first.
   fireEvent.change(await screen.findByTestId('pairing-paste'), { target: { value: code } });
   fireEvent.click(screen.getByTestId('pairing-paste-submit'));

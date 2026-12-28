@@ -39,8 +39,10 @@ where
 /// outcomes (`citadel::supervisor`, a handful of lines per lost peer): without them a log could
 /// not say whether a stuck peer was redialled at all. One place for every platform: the Windows
 /// start-at-login entry cannot set environment variables. Owner-approved default, 2026-09-29;
-/// the supervisor added 2026-12-20.
-pub const SHIPPED_LOG_FILTER: &str = "error,citadel::reconnect=info,citadel::supervisor=info";
+/// the supervisor added 2026-12-20, refused local connections 2026-12-25 (at most a line a
+/// minute for each kind) and lent account records (a line for each connection and its outcome).
+pub const SHIPPED_LOG_FILTER: &str = "error,citadel::reconnect=info,citadel::supervisor=info,\
+    citadel::connection_owner=info,citadel::account_records=info";
 
 /// The filter directives to use: `RUST_LOG` when it is set, the shipped filter otherwise.
 /// A `RUST_LOG` that does not parse is an error, not a silent fallback.
@@ -130,6 +132,35 @@ mod tests {
     #[test]
     fn the_shipped_filter_parses() {
         assert!(EnvFilter::try_new(SHIPPED_LOG_FILTER).is_ok());
+    }
+
+    /// The connector logs whose connections are taken through the `log` crate, which reaches
+    /// the printed log over a bridge that is installed once per process. So this runs the test
+    /// below alone in a process of its own, and reads what that printed.
+    #[test]
+    fn the_shipped_filter_prints_whose_connections_are_taken() {
+        let alone = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--nocapture", "--exact"])
+            .arg("log_setup::tests::takes_any_users_connections_with_the_shipped_log")
+            .env_remove("RUST_LOG")
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&alone.stdout);
+        assert!(alone.status.success(), "{alone:?}");
+        assert!(
+            printed.contains("citadel::connection_owner") && printed.contains("any-user"),
+            "{printed}"
+        );
+    }
+
+    #[test]
+    #[ignore = "installs this process's log; the test above runs it"]
+    fn takes_any_users_connections_with_the_shipped_log() {
+        use citadel_internal_service::local_owner::ConnectionOwner;
+        let (telemetry, _) = crate::telemetry::build("0", "test").unwrap();
+        let guard = install(telemetry).unwrap();
+        ConnectionOwner::AnyUser.check().unwrap();
+        drop(guard);
     }
 
     /// A sink whose first write blocks until released: a log reader that stopped draining.

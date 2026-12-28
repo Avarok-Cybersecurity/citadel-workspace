@@ -63,14 +63,14 @@ function learned(caps: PageCapabilities, attempt: CandidateAttempt): PageCapabil
 /** Try `candidates` in order; `only` restricts it to one kind (the installed-agent watch's look). */
 export async function runCandidates(candidates: readonly TransportCandidate[], only: ReadyTransport | 'any'): Promise<CandidateRun> {
   let caps: PageCapabilities = { loopback: 'untried' };
-  // The first refusal names why loopback was not used; silence is what is left when none refused.
+  // The first refusal, the browser's or the agent's, names why; silence is what is left when none refused.
   let installed: CandidateAttempt = 'silent';
   for (const candidate of candidates) {
     if (only !== 'any' && candidate.mode !== only) continue;
     if (!candidate.applies(caps)) continue;
     const attempt: CandidateAttempt = await candidate.attempt();
     if (attempt === 'answers') return { winner: candidate, installed: candidate.mode === 'loopback' ? 'answers' : installed };
-    if (candidate.mode === 'loopback' && isRefusal(attempt) && !isRefusal(installed)) installed = attempt;
+    if (candidate.mode === 'loopback' && attempt !== 'silent' && installed === 'silent') installed = attempt;
     caps = learned(caps, attempt);
   }
   return { winner: null, installed };

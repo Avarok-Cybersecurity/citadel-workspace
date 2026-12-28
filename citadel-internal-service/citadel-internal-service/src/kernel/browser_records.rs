@@ -6,9 +6,9 @@
 //! The store is the one the backend names, so the records persist exactly when the accounts do.
 
 use crate::kernel::identity::IdentityStore;
+use crate::kernel::kept_sessions::record::handed_over;
 use crate::kernel::kept_sessions::SessionShelf;
 use crate::kernel::p2p_kex::PeerKeyStore;
-use crate::kernel::revfs_seed::RevfsVaultStore;
 use async_trait::async_trait;
 #[cfg(target_arch = "wasm32")]
 use citadel_sdk::prelude::BackendType;
@@ -68,7 +68,7 @@ impl BrowserRecords {
             .collect())
     }
 
-    async fn load(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+    pub(crate) async fn load(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         // A store says "absent" in its own words, so presence is read from the listing.
         if !self.names().await?.iter().any(|found| found == name) {
             return Ok(None);
@@ -91,7 +91,7 @@ impl BrowserRecords {
         Ok(Some(bytes))
     }
 
-    async fn save(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+    pub(crate) async fn save(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         self.io
             .create_dir_all(&self.dir)
             .await
@@ -103,7 +103,7 @@ impl BrowserRecords {
             .map_err(|e| e.into_string())
     }
 
-    async fn remove(&self, name: &str) -> Result<(), String> {
+    pub(crate) async fn remove(&self, name: &str) -> Result<(), String> {
         if !self.names().await?.iter().any(|found| found == name) {
             return Ok(());
         }
@@ -133,20 +133,6 @@ impl PeerKeyStore for BrowserRecord {
 }
 
 #[async_trait]
-impl RevfsVaultStore for BrowserRecord {
-    async fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
-        self.records
-            .load(&self.name)
-            .await
-            .map(|key| key.map(Zeroizing::new))
-    }
-
-    async fn save(&self, key: Zeroizing<Vec<u8>>) -> Result<(), String> {
-        self.records.save(&self.name, &key).await
-    }
-}
-
-#[async_trait]
 impl IdentityStore for BrowserRecord {
     async fn load(&self) -> Result<Option<Vec<u8>>, String> {
         self.records.load(&self.name).await
@@ -169,6 +155,26 @@ impl crate::kernel::handover::ManifestStore for BrowserRecord {
 }
 
 const SESSION_SUFFIX: &str = ".session";
+
+/// Beside it, the same record with the token hashes a held session was held by, which version
+/// 0.15.39 refuses to read.
+const HELD_SUFFIX: &str = ".held";
+
+/// The two files `record` is kept in: as every version reads it, and whole beside it when it
+/// carries token hashes.
+fn plain_and_held(record: &[u8]) -> (Zeroizing<Vec<u8>>, Option<&[u8]>) {
+    let plain = handed_over(record);
+    let held = (plain.as_slice() != record).then_some(record);
+    (plain, held)
+}
+
+/// What those two files say: `held` where it is of the session `plain` is of, and else `plain`
+/// alone, which version 0.15.39 wrote since.
+fn of_plain_and_held(plain: Zeroizing<Vec<u8>>, held: Option<Vec<u8>>) -> Zeroizing<Vec<u8>> {
+    held.map(Zeroizing::new)
+        .filter(|held| handed_over(held).as_slice() == plain.as_slice())
+        .unwrap_or(plain)
+}
 
 /// Kept sessions, one file per account: `sessions/<cid>.session`.
 pub struct BrowserShelf(BrowserRecords);
@@ -200,19 +206,34 @@ impl SessionShelf for BrowserShelf {
                 continue;
             };
             if let Some(record) = self.0.load(&name).await? {
-                kept.push((cid, Zeroizing::new(record)));
+                let held = self.0.load(&format!("{cid}{HELD_SUFFIX}")).await?;
+                let record = of_plain_and_held(Zeroizing::new(record), held);
+                kept.push((cid, record));
             }
         }
         Ok(kept)
     }
 
     async fn put(&self, cid: u64, record: Zeroizing<Vec<u8>>) -> Result<(), String> {
-        self.0
-            .save(&format!("{cid}{SESSION_SUFFIX}"), &record)
-            .await
+        let (plain, held) = plain_and_held(&record);
+        let beside = format!("{cid}{HELD_SUFFIX}");
+        match held {
+            Some(held) => self.0.save(&beside, held).await?,
+            None => self.0.remove(&beside).await?,
+        }
+        self.0.save(&format!("{cid}{SESSION_SUFFIX}"), &plain).await
     }
 
     async fn remove(&self, cid: u64) -> Result<(), String> {
+        self.0.remove(&format!("{cid}{HELD_SUFFIX}")).await?;
         self.0.remove(&format!("{cid}{SESSION_SUFFIX}")).await
     }
 }
+
+#[cfg(test)]
+#[path = "opfs_store_tests.rs"]
+pub(crate) mod opfs_store;
+
+#[cfg(test)]
+#[path = "browser_shelf_tests.rs"]
+mod shelf_tests;

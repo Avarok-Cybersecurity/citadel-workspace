@@ -199,6 +199,24 @@ A repeated hand-back (the page closed before the first mirror) carries the gener
 what that agent changed since; only a kept session, which the installed agent has in memory alone,
 is written again after it restarted.
 
+To an agent that restarted, a page gives the kept sessions alone (`only_kept_sessions`), and its
+standby compares only those with their stamps: every other record is that agent's own, on its disk.
+
+A session that is taken is stamped as the record it came in until its sign-in completes, so an agent
+that restarts again before it lent another copy takes it again, also from a page of an older version,
+which is lent none. What tells a session a restart lost from one that ended is therefore written down
+as it ends: `Disconnect` and `DisconnectOrphan` stamp it as removed before the server is told and
+before they answer (`save_sign_out`), unless the account has signed in again meanwhile. If that
+cannot be written, the session has ended all the same and the answer is a failure that says so. A
+removed or deregistered account is not here, and no session is taken for one that is not. A
+reconnect that gave up is tried at most once more after a restart, and the server judges it.
+
+**Two versions over one store.** The manifest names only the records version 0.15.39 names: that
+version refuses a manifest with any other name. File keys are only ever added, so they need no
+stamp. A held session's token hashes are in `sessions/<cid>.held`, beside a `sessions/<cid>.session`
+that version reads; hashes beside a session that was written again are not its own, and it is not
+held.
+
 A browser on the same computer that held the accounts and was not opened since has an older
 generation, so what it gives back is not written. If its agent worked again in between without the
 installed one, the records of the later lease win whole.
@@ -240,6 +258,50 @@ in memory, and only the outcome travels: the kept session's removal. After a swi
 agent lists the account as not signed in, with no reason. Carrying it needs the entry persisted
 (the standby has no kernel to hold it in memory), a record kind with its own capability flag, and
 a rule for clearing it on the other side when the account signs in again.
+
+**Accounts deleted meanwhile.** The installed agent takes no account's removal from a browser's
+records. An account the server deleted while the browser had it is told by a note of its own
+(`AccountRecords.removed`), signed with the account's signing key under a label used for nothing
+else.
+
+- The browser's agent signs it before it asks the server, keeps it once the server has confirmed
+  the deletion (kernel/requests/deregister.rs, kernel/handover/removals.rs), and gives it with
+  every export. A deletion that is refused or not answered leaves no note.
+- The installed agent looks at the notes before it takes any record
+  (kernel/requests/handover_removed.rs). One whose signature does not hold, or that is older than
+  90 days or ahead of the clock, is passed over. One signed by the key of the account it holds
+  removes that account as `RemoveLocalAccount` does, unless it is signed in or signing in there.
+  An account under that number with another key stays.
+- It says with the next copy which notes it needs no more (`AccountRecords.settled`), and the
+  browser forgets those. Any other is given again at the next handover, for 90 days.
+- It remembers the number and key of each account it removed this way. An older copy in another
+  browser is not taken, nor are its file keys (kernel/handover/removed_copies.rs), also when
+  another account has the number since, and a conversation is taken for that number only from a
+  page that has shown the account. A browser takes neither back while it has the note.
+- Proof: `a_removal_made_while_the_agent_was_off.rs`, `a_deletion_in_the_browser_is_noted.rs`,
+  `typescript-client handover-notes.test.ts`.
+
+**Another account under the same number.** An account's number is made of its user name, so two
+workspaces' accounts of one name have one number, and an account that began in the browser has a
+signing key of its own. A device can come to have two such versions, one with each agent.
+
+- Neither agent takes the other's (kernel/handover/other_accounts.rs). Its records are taken out
+  before the rest is weighed, so every other account goes over as if it had not been there. The
+  two are of one account where they hold the same key and lead to the same server. Where neither
+  names its server, another key makes it another account.
+- One change of key a browser does follow: from a key it had from the installed agent, at the same
+  server.
+- An installed agent whose record has no key yet, from before accounts had them, takes the one the
+  browser drew, from a page that shows a secret of the account (recognised.rs
+  `gave_one_without_a_key`). A key that does not read, or is remembered, is not "no key".
+- A record with the same key and another server or sign-in setting stays as it is too.
+- What the browser's version still has to send goes out only from the browser. The answer to each
+  copy says how many messages that is (`AccountRecordsImported.unsent_apart`), and the page says so
+  until it is loaded again (`UnsentApartNotice.tsx`).
+- When the installed agent's version is removed, the browser's goes with it only where its key is
+  one it had from that agent.
+- Proof: `an_account_that_differs_is_left_out_alone.rs`, `other_accounts_tests.rs`,
+  `other_accounts_unseen_tests.rs`, `no_key_here_tests.rs`, `same_account_tests.rs`.
 
 **Files.** Received files and the objects held for peers do not travel with the account records;
 they follow once the accounts have moved, by one request, `KeptFiles` (kernel/kept_files,
@@ -301,6 +363,13 @@ browser's conversations follow, by one request, `KeptMessages` (kernel/kept_mess
   Origin the agent's `OriginPolicy` admitted (kernel/control_origin.rs), and on the in-page
   agent's own port. A native client without an Origin is refused: it has no browser store to
   hand over to.
+- A page is lent the accounts it has shown on that connection: by a signature with the account's
+  key, by a join token, or by a sign-in with a secret it gave (kernel/account_proof). What is of
+  every account at once (`Identity`, `PageValues`, `RevfsVault`) goes with all of them shown.
+- An agent that does not know which user connects (no lookup on its system, or
+  `--connection-owner any-user`) lends by the same rule and asks for more: `Identity` goes to a
+  page that opened the identity with its passphrase on that connection, and `PageValues` and
+  `RevfsVault` stay here while the agent holds no account (kernel/handover/reach.rs).
 - The material is what each side already holds at rest: account files bound to the device key
   as the SDK binds them, resume credentials the in-page agent already keeps. The installed
   agent still writes no resume credential to disk; imported ones live in its memory.

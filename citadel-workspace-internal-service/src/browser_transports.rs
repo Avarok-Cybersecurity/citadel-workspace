@@ -13,6 +13,7 @@ use crate::legacy_wss_bridge;
 use crate::listen_failure::{ListenFailure, Transport};
 use citadel_internal_service_connector::io_interface::browser::BrowserInterface;
 use citadel_internal_service_connector::io_interface::legacy_wss_bridge::LegacyWssBridge;
+use citadel_internal_service_connector::io_interface::local_owner::OwnerCheck;
 use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
 use citadel_internal_service_connector::io_interface::websockets::WebSocketInterface;
 use citadel_internal_service_connector::io_interface::webtransport::certs::driver::{
@@ -33,6 +34,10 @@ use tokio::sync::watch;
 
 /// The directory under the data directory the loopback certificates are kept in.
 pub(crate) const CERT_DIR: &str = "loopback-wt";
+
+/// Whether hosted pages are offered WebTransport; without it nothing listens on UDP and they use
+/// the wss bridge.
+const WEBTRANSPORT_HERE: bool = true;
 
 pub(crate) struct BrowserTransports {
     pub io: BrowserInterface,
@@ -62,16 +67,20 @@ fn cert_store(backend: &BackendType) -> std::io::Result<Arc<dyn CertStore>> {
 /// Opens the two listeners. The seam is where the operating system can refuse a port, so the
 /// startup path is tested against a refusal without one actually happening.
 pub(crate) trait Listeners {
+    /// Whether to open the UDP one at all.
+    fn offers_webtransport(&self) -> bool;
     async fn tcp(
         &self,
         bind: SocketAddr,
         origins: OriginPolicy,
         bridge: Option<LegacyWssBridge>,
+        owners: OwnerCheck,
     ) -> std::io::Result<WebSocketInterface>;
     fn udp(
         &self,
         port: u16,
         origins: OriginPolicy,
+        owners: OwnerCheck,
         certs: watch::Receiver<ServedCerts>,
     ) -> std::io::Result<WebTransportInterface>;
 }
@@ -79,22 +88,28 @@ pub(crate) trait Listeners {
 pub(crate) struct SystemListeners;
 
 impl Listeners for SystemListeners {
+    fn offers_webtransport(&self) -> bool {
+        WEBTRANSPORT_HERE
+    }
+
     async fn tcp(
         &self,
         bind: SocketAddr,
         origins: OriginPolicy,
         bridge: Option<LegacyWssBridge>,
+        owners: OwnerCheck,
     ) -> std::io::Result<WebSocketInterface> {
-        WebSocketInterface::new_loopback(bind, origins, bridge).await
+        WebSocketInterface::new_loopback(bind, origins, bridge, owners).await
     }
 
     fn udp(
         &self,
         port: u16,
         origins: OriginPolicy,
+        owners: OwnerCheck,
         certs: watch::Receiver<ServedCerts>,
     ) -> std::io::Result<WebTransportInterface> {
-        WebTransportInterface::bind(port, origins, certs, crate::agent_tls::loopback())
+        WebTransportInterface::bind(port, origins, owners, certs, crate::agent_tls::loopback())
     }
 }
 
@@ -103,13 +118,14 @@ pub(crate) async fn bind(
     bind: SocketAddr,
     no_tls: bool,
     origins: OriginPolicy,
+    owners: OwnerCheck,
     backend: &BackendType,
 ) -> Result<BrowserTransports, Box<dyn Error>> {
     if no_tls {
         citadel_logging::warn!(target: "citadel",
             "Serving plain ws:// only (--no-tls): for a page on loopback behind a same-origin proxy. \
              Hosted pages cannot reach this agent.");
-        let ws = WebSocketInterface::new(bind, origins)
+        let ws = WebSocketInterface::new(bind, origins, owners)
             .await
             .map_err(|e| ListenFailure::new(Transport::Tcp, bind, e))?;
         return Ok(BrowserTransports {
@@ -118,12 +134,25 @@ pub(crate) async fn bind(
         });
     }
     let tcp = listeners
-        .tcp(bind, origins.clone(), Some(legacy_wss_bridge::bridge()?))
+        .tcp(
+            bind,
+            origins.clone(),
+            Some(legacy_wss_bridge::bridge()?),
+            owners.clone(),
+        )
         .await
         .map_err(|e| ListenFailure::new(Transport::Tcp, bind, e))?;
+    if !listeners.offers_webtransport() {
+        citadel_logging::info!(target: "citadel",
+            "Hosted pages: legacy wss bridge, beside native ws, on tcp {bind}; no WebTransport");
+        return Ok(BrowserTransports {
+            io: BrowserInterface::new(Some(tcp), None)?,
+            driver: None,
+        });
+    }
     let port = tcp.local_addr()?.port();
     let (driver, certs) = CertDriver::start(cert_store(backend)?, PRODUCTION, port, now_unix())?;
-    let wt = listeners.udp(port, origins, certs).map_err(|e| {
+    let wt = listeners.udp(port, origins, owners, certs).map_err(|e| {
         ListenFailure::new(
             Transport::Udp,
             SocketAddr::from((Ipv4Addr::LOCALHOST, port)),

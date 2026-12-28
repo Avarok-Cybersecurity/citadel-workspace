@@ -18,13 +18,17 @@ use std::collections::BTreeSet;
 const MAX_WAITING: usize = 500;
 /// And at most this much edited text among them.
 const MAX_WAITING_TEXT: usize = 1024 * 1024;
+/// The longest id, in bytes, kept of a cleared message. A peer writes the ids of what it sends, at
+/// any length, and the list is kept for good. Citadel's own are UUIDs, at most with a word before.
+const LONGEST_KEPT_ID: usize = 64;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(default)]
 pub(crate) struct Changes {
     /// When the account last cleared the conversation: a copy stored by then is cleared too.
     pub cleared_at: Option<f64>,
-    /// Messages deleted one by one, by id.
+    /// Messages deleted, one by one or with the whole conversation, by id: one that comes again
+    /// is not stored.
     pub deleted: BTreeSet<String>,
     /// In the order they came.
     pub waiting: Vec<Waiting>,
@@ -159,9 +163,32 @@ impl Changes {
         for waiting in other.waiting {
             let _kept = self.keep(&waiting.id, waiting.change);
         }
+        self.drop_waiting_for_deleted();
+        self
+    }
+
+    /// Keeps the id of a message cleared with its conversation.
+    pub(crate) fn keep_cleared(&mut self, id: String) {
+        if id.len() <= LONGEST_KEPT_ID {
+            self.deleted.insert(id);
+        }
+    }
+
+    /// Leaves out the message text and files among `waiting`: after a clear none stays here. What
+    /// is left says that a message was deleted, reacted to, or how far its delivery got.
+    pub(crate) fn drop_waiting_contents(&mut self) {
+        (self.waiting).retain(|w| !matches!(w.change, ChangeTo::Edit { .. }));
+        for waiting in &mut self.waiting {
+            if let ChangeTo::Patch(patch) = &mut waiting.change {
+                patch.virtual_path = None;
+                patch.file_thumbnail = None;
+            }
+        }
+    }
+
+    pub(crate) fn drop_waiting_for_deleted(&mut self) {
         let deleted = &self.deleted;
         self.waiting.retain(|w| !deleted.contains(&w.id));
-        self
     }
 }
 

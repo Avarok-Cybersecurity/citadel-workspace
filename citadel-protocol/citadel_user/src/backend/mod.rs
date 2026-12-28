@@ -315,6 +315,11 @@ impl BackendType {
     }
 }
 
+/// Why a record is not put in as a new account.
+pub(crate) fn already_here(cid: u64) -> String {
+    format!("account {cid} is on this device already")
+}
+
 /// Why a backend refuses to hand an account to another agent: only the file-backed ones
 /// (filesystem, OPFS, IndexedDB) and memory keep a record that can move whole.
 pub const HANDOVER_UNSUPPORTED: &str = "this account backend cannot hand accounts over";
@@ -356,6 +361,20 @@ pub trait BackendConnection<R: Ratchet, Fcm: Ratchet>: Send + Sync {
     /// any with its CID, and returns that CID.
     async fn adopt_account_record(&self, _record: Vec<u8>) -> Result<u64, AccountError> {
         Err(AccountError::msg(HANDOVER_UNSUPPORTED))
+    }
+    /// `adopt_account_record` of an account this backend does not have: refused, in one step with
+    /// the write, when it has it or has files of it that it could not load.
+    async fn insert_account_record(&self, _record: Vec<u8>) -> Result<u64, AccountError> {
+        Err(AccountError::msg(HANDOVER_UNSUPPORTED))
+    }
+    /// `insert_account_record` where files of the account may be here that did not load: they are
+    /// set aside, none is deleted, and it is refused while they cannot be read.
+    async fn mend_account_record(&self, record: Vec<u8>) -> Result<u64, AccountError> {
+        self.insert_account_record(record).await
+    }
+    /// The accounts stored here that could not be loaded: not registered, and not absent.
+    async fn accounts_not_loaded(&self) -> Result<Vec<u64>, AccountError> {
+        Ok(Vec::new())
     }
     /// Determines if a username exists
     async fn username_exists(&self, username: &str) -> Result<bool, AccountError> {

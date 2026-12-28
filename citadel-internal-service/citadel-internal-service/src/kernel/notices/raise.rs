@@ -18,6 +18,11 @@ use citadel_sdk::prelude::Ratchet;
 
 const MUTED_KEY: &str = "agent_account_muted_";
 
+/// Where the account `cid`'s mute is kept.
+pub(crate) fn muted_key(cid: u64) -> String {
+    format!("{MUTED_KEY}{cid}")
+}
+
 /// What, among the notifications a session's windows are sent, deserves a
 /// notice. Messages and calls are raised by the conversation store, which
 /// reads them before any window does.
@@ -121,13 +126,11 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     }
 
     pub(crate) async fn set_muted(&self, cid: u64, muted: bool) -> KvResult<()> {
-        self.kv()
-            .set(&format!("{MUTED_KEY}{cid}"), vec![u8::from(muted)])
-            .await
+        self.kv().set(&muted_key(cid), vec![u8::from(muted)]).await
     }
 
     pub(crate) async fn is_muted(&self, cid: u64) -> bool {
-        match self.kv().get(&format!("{MUTED_KEY}{cid}")).await {
+        match self.kv().get(&muted_key(cid)).await {
             Ok(value) => value.is_some_and(|v| v.first() == Some(&1)),
             Err(e) => {
                 warn!(target: "citadel", "[NOTICES] {cid}: mute unreadable, treated as unmuted: {e}");

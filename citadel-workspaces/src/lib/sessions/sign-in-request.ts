@@ -13,17 +13,29 @@ import { dialledHost } from './same-server';
 export type SignInRequest =
   /** Live on another localhost connection: join it here, or move it with the password. */
   | { readonly kind: 'held-elsewhere'; readonly username: string }
-  /** The agent holds no session for it: only a sign-in brings it back. */
+  /** Straight to the sign-in form, which says why. `signed-out`: the agent holds no session for it. */
   | {
-    readonly kind: 'signed-out'; readonly username: string; readonly notice: string;
+    /** `still-signed-in`: the agent has the session and no window does; this browser cannot show it may open it. */
+    readonly kind: 'signed-out' | 'still-signed-in'; readonly username: string; readonly notice: string;
     /** The server it is on, from the stored record or the agent; null when neither says. The sign-in is scoped to it. */
     readonly server: string | null;
   };
 
-export type SignedOutSignIn = Extract<SignInRequest, { kind: 'signed-out' }>;
+export type DirectSignIn = Extract<SignInRequest, { notice: string }>;
 
 export function heldElsewhereSignIn(username: string): SignInRequest {
   return { kind: 'held-elsewhere', username };
+}
+
+function directSignIn(kind: DirectSignIn['kind'], username: string, serverAddress: string, why: string): DirectSignIn {
+  const server: string | null = serverAddress.trim() === '' ? null : dialledHost(serverAddress);
+  const where: string = server === null ? '' : ` on ${server}`;
+  return { kind, username, server, notice: `${username}${where} ${why}` };
+}
+
+/** Sign-in for a session the agent has open and will give this browser only for a proof of the account. */
+export function stillSignedInSignIn(username: string, serverAddress: string): DirectSignIn {
+  return directSignIn('still-signed-in', username, serverAddress, "is still signed in. Confirm it's you to open it in this browser.");
 }
 
 /**
@@ -31,13 +43,6 @@ export function heldElsewhereSignIn(username: string): SignInRequest {
  * record's or the agent's, never a guess: an empty one (older records) is left out
  * of the notice rather than filled in.
  */
-export function signedOutSignIn(username: string, serverAddress: string): SignedOutSignIn {
-  const server: string | null = serverAddress.trim() === '' ? null : dialledHost(serverAddress);
-  const where: string = server === null ? '' : ` on ${server}`;
-  return {
-    kind: 'signed-out',
-    username,
-    server,
-    notice: `${username}${where} is signed out. Enter the password to sign in again.`,
-  };
+export function signedOutSignIn(username: string, serverAddress: string): DirectSignIn {
+  return directSignIn('signed-out', username, serverAddress, 'is signed out. Enter the password to sign in again.');
 }

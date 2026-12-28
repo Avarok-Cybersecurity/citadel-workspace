@@ -49,6 +49,13 @@ export interface InstalledAgentEvidence {
 
 export type UnansweredDecision = 'start-in-page-agent' | 'ask-the-person';
 
+/**
+ * What the evidence says before the grace (agent-presence.ts). `ask-the-person`: a silent agent is
+ * waited out, then the in-page agent starts. `never-by-itself`: not then either, since this browser's
+ * copy stopped being kept current when it was given away (given-copy.ts).
+ */
+export type UnansweredEvidence = UnansweredDecision | 'never-by-itself';
+
 export function decideWithoutAnInstalledAgent(e: InstalledAgentEvidence): UnansweredDecision {
   if (e.personChoseTheBrowser) return 'start-in-page-agent';
   if (e.answeredHere || e.storedHashes) return 'ask-the-person';

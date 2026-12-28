@@ -14,7 +14,7 @@ function client(sent: InternalServiceRequest[]): WorkspaceClient {
   return { sendDirectToInternalService: async (r: InternalServiceRequest): Promise<void> => { sent.push(r); } } as unknown as WorkspaceClient;
 }
 
-const exportRequest = (id: string): InternalServiceRequest => ({ ExportAccountRecords: { request_id: id, renew_lease_for_ms: null, with_page_values: true } });
+const exportRequest = (id: string): InternalServiceRequest => ({ ExportAccountRecords: { request_id: id, renew_lease_for_ms: null, with_page_values: true, with_file_keys: true, only_kept_sessions: false } });
 const leaseAnswer = (id: string): InternalServiceResponse => ({ WriterLeaseState: { cid: 0n, lease: null, request_id: id } }) as InternalServiceResponse;
 
 describe('a handover step on the leader’s client', () => {

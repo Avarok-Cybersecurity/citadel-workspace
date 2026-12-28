@@ -33,6 +33,13 @@ async fn weeks_ago() -> ((HandoverSide, Arc<MapPort>), (HandoverSide, Arc<MapPor
     ((browser, browser_store), (agent, agent_store))
 }
 
+/// The agent stops and starts: its sessions are in memory alone, so none comes back with it
+/// (`restart_tests.rs` has the same with a port that says so).
+async fn restarts(agent: &HandoverSide, store: &MapPort) {
+    store.loses(SESSION);
+    agent.restarted(BACK).await.unwrap();
+}
+
 #[tokio::test]
 async fn the_sign_in_after_a_restart_outranks_what_the_browser_did_in_the_gap() {
     let ((browser, browser_store), (agent, agent_store)) = weeks_ago().await;
@@ -66,7 +73,7 @@ async fn what_the_browser_did_in_the_gap_to_a_record_the_agent_left_alone_is_tak
         SESSION,
         b"resume credential v2, advanced in the gap",
     );
-    agent.restarted(BACK).await.unwrap();
+    restarts(&agent, &agent_store).await;
 
     let handed = browser.export(None, GIVEN_BACK).await.unwrap();
     let (_, written) = agent.import(handed, TAKE, GIVEN_BACK).await.unwrap();
@@ -92,7 +99,7 @@ async fn what_the_agent_did_before_it_stopped_is_older_than_the_gap() {
     );
     browser.claim(GAP, TTL).await.unwrap();
     put(&browser_store, SESSION, b"resume credential, in the gap");
-    agent.restarted(BACK).await.unwrap();
+    restarts(&agent, &agent_store).await;
 
     let handed = browser.export(None, GIVEN_BACK).await.unwrap();
     let (_, written) = agent.import(handed, TAKE, GIVEN_BACK).await.unwrap();

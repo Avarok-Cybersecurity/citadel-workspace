@@ -67,7 +67,7 @@ async fn a_session_whose_time_ran_out_while_closed_is_reported_signed_out() {
         connect_request_id: Uuid::new_v4(),
     };
     let shelf = Arc::new(MemoryShelf::default());
-    let kept = record::record(held.cid(), "alice", &opened).unwrap();
+    let kept = record::record(held.cid(), "alice", &opened, None).unwrap();
     shelf.put(held.cid(), kept).await.unwrap();
 
     let transfers = tempfile::tempdir().unwrap();

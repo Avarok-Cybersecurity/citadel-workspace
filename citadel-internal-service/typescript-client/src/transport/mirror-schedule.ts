@@ -9,8 +9,7 @@
  * stops it before it closes the standby. Deciding to take over when the lease lapses
  * stays the caller's: this only mirrors and says how each mirror went.
  */
-import { mirrorInstalledAgent, type HandoverPort } from './handover.js';
-import type { WriterLease } from '../types/WriterLease.js';
+import { mirrorInstalledAgent, type HandoverPort, type Mirrored } from './handover.js';
 
 /** All explicit: the interval must be shorter than the lease it renews. */
 export interface MirrorSchedule {
@@ -20,8 +19,8 @@ export interface MirrorSchedule {
     readonly leaseTtlMs: bigint;
 }
 
-/** One mirror: the lease it renewed, or why it failed. */
-export type MirrorResult = { readonly lease: WriterLease } | { readonly error: unknown };
+/** One mirror: the lease it renewed and what it left as it was, or why it failed. */
+export type MirrorResult = Mirrored | { readonly error: unknown };
 
 /** The page's timer (`setTimeout`/`clearTimeout`), passed in so the schedule is testable. */
 export interface MirrorTimer {
@@ -30,6 +29,8 @@ export interface MirrorTimer {
 }
 
 export interface Mirroring {
+    /** The next mirror now, or as soon as the one under way settles. */
+    soon(): void;
     /** No further mirror starts, and one in flight reports nothing. */
     stop(): void;
 }
@@ -58,17 +59,19 @@ export function startMirroring(
     }
     let stopped = false;
     let pending: unknown = null;
+    let again = false;
 
     const mirrorOnce = async (): Promise<void> => {
         pending = null;
+        again = false;
         let result: MirrorResult;
         try {
-            result = { lease: await mirrorInstalledAgent(installed, standby, leaseTtlMs) };
+            result = await mirrorInstalledAgent(installed, standby, leaseTtlMs);
         } catch (error) {
             result = { error };
         }
         if (stopped) return;
-        pending = timer.set(next, intervalMs);
+        pending = timer.set(next, again ? 0 : intervalMs);
         onMirror(result);
     };
     function next(): void {
@@ -80,6 +83,13 @@ export function startMirroring(
 
     pending = timer.set(next, firstAfterMs);
     return {
+        soon() {
+            if (stopped) return;
+            again = true;
+            if (pending === null) return;
+            timer.clear(pending);
+            pending = timer.set(next, 0);
+        },
         stop() {
             stopped = true;
             if (pending !== null) timer.clear(pending);

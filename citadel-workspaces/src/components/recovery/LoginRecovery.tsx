@@ -3,7 +3,7 @@
  * console the phrase sign-in lands in. Both are loaded only when opened: neither, nor the
  * 2048-word list the phrase is checked against, is on the landing path.
  */
-import { lazy, Suspense, useState, type LazyExoticComponent } from 'react';
+import { lazy, Suspense, type LazyExoticComponent } from 'react';
 import type { RecoverAccountForm as RecoverAccountFormComponent } from './RecoverAccountForm';
 import type { RecoveryConsole as RecoveryConsoleComponent } from './RecoveryConsole';
 import { Loader2 } from 'lucide-react';
@@ -15,30 +15,10 @@ import { mapSecuritySettings } from '@/lib/security-utils';
 import { readDefaultWorkspaceServer } from '@/lib/default-workspace-server';
 import { browserAgentPort } from '@/lib/recovery/recovery-ports';
 import type { LoginHandler } from '../useLoginHandler';
-import type { RecoveredAccount } from './RecoverAccountForm';
+import type { AccountRecovery } from './use-account-recovery';
 
 const RecoverAccountForm: LazyExoticComponent<typeof RecoverAccountFormComponent> = lazy(() => import('./RecoverAccountForm').then((m) => ({ default: m.RecoverAccountForm })));
 const RecoveryConsole: LazyExoticComponent<typeof RecoveryConsoleComponent> = lazy(() => import('./RecoveryConsole').then((m) => ({ default: m.RecoveryConsole })));
-
-export interface AccountRecovery {
-  /** The "Recover account" form is open. */
-  recovering: boolean;
-  start: () => void;
-  cancel: () => void;
-  /** A phrase recovery's console session, once the agent has signed it in. */
-  recovered: RecoveredAccount | null;
-  setRecovered: (recovered: RecoveredAccount | null) => void;
-}
-
-export function useAccountRecovery(): AccountRecovery {
-  const [recovering, setRecovering] = useState<boolean>(false);
-  const [recovered, setRecovered] = useState<RecoveredAccount | null>(null);
-  return {
-    recovering, recovered, setRecovered,
-    start: (): void => setRecovering(true),
-    cancel: (): void => { setRecovering(false); setRecovered(null); },
-  };
-}
 
 /** Whether the dialog shows the recovery side instead of the sign-in form. */
 export const showsRecovery = (recovery: AccountRecovery): boolean => recovery.recovering || recovery.recovered !== null;
@@ -73,8 +53,10 @@ export function LoginRecoveryCard({ h, recovery, scope }: { h: LoginHandler; rec
           ) : (
             <RecoverAccountForm
               port={browserAgentPort()}
-              initialUsername={h.username.trim()}
-              initialServer={scope ?? (typeof document === 'undefined' ? undefined : readDefaultWorkspaceServer(document)) ?? ''}
+              key={recovery.interrupted?.username ?? 'new'}
+              interrupted={recovery.interrupted}
+              initialUsername={recovery.interrupted?.username ?? h.username.trim()}
+              initialServer={recovery.interrupted?.serverAddress ?? scope ?? (typeof document === 'undefined' ? undefined : readDefaultWorkspaceServer(document)) ?? ''}
               securitySettings={mapSecuritySettings(h.securitySettings)}
               onRecovered={recovery.setRecovered}
               onCancel={recovery.cancel}

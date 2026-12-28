@@ -27,7 +27,7 @@ import { ROOT } from './lib/remap-paths.mjs';
 const SHIPPED_JS = /^(citadel-workspace-client-ts\/pkg|citadel-workspaces\/vendor|citadel-workspaces\/public)\/.*\.m?js$/;
 
 function trackedArtefacts() {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+  return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
     .filter((f) => f.endsWith('.wasm') || SHIPPED_JS.test(f))
     .map((f) => join(ROOT, f));

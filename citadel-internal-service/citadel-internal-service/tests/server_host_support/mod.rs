@@ -2,6 +2,7 @@
 
 use citadel_internal_service_test_common as common;
 
+use citadel_internal_service::data_format::STORE_LOCK_FILE;
 use citadel_internal_service_connector::connector::{
     InternalServiceConnector, WrappedSink, WrappedStream,
 };
@@ -21,7 +22,10 @@ use uuid::Uuid;
 mod agent;
 // Each test binary that includes this module uses some of them.
 #[allow(unused_imports)]
-pub use agent::{spawn_agent, spawn_agent_healing_once, spawn_agent_with, start_agent_process};
+pub use agent::{
+    spawn_agent, spawn_agent_healing_once, spawn_agent_keeping, spawn_agent_with,
+    start_agent_process,
+};
 
 pub type Stream = WrappedStream<TcpIOInterface>;
 
@@ -90,6 +94,24 @@ pub async fn sign_in_after_restart(
         }
     }
     Err(format!("never reconnected after the restart: {last}").into())
+}
+
+/// Every file an agent keeps under `dir`, but the one it holds locked while it runs: Windows lets
+/// nobody else read that one, and it holds no data.
+pub fn data_files(
+    dir: &std::path::Path,
+) -> std::io::Result<std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>> {
+    let mut found = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            found.extend(data_files(&path)?);
+        } else if path.file_name() != Some(STORE_LOCK_FILE.as_ref()) {
+            let bytes = std::fs::read(&path)?;
+            let _first = found.insert(path, bytes);
+        }
+    }
+    Ok(found)
 }
 
 pub fn temp_store() -> std::path::PathBuf {

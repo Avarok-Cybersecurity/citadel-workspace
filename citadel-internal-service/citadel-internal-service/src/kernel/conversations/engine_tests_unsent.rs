@@ -180,3 +180,24 @@ async fn a_pending_read_cut_short_goes_on_where_it_stopped() {
         .unwrap()
         .is_none());
 }
+
+/// An agent whose list went with both markers: each start's read of every page finds the message.
+#[tokio::test]
+async fn a_pending_message_whose_list_and_markers_are_gone_is_handed_over_once() {
+    let agent = FakeAgent::with_window();
+    let engine = Engine::default();
+    upgraded(&agent).await;
+    saved_only(&agent, "waiting", ME, PEER).await;
+    assert_eq!(unsent(&agent.kv, ME, PEER).await.unwrap(), ["waiting"]);
+    for key in agent.kv.keys().await.unwrap() {
+        if key.starts_with("ilm_") {
+            agent.kv.delete(&key).await.unwrap();
+        }
+    }
+    let held = HashSet::new();
+    assert_eq!(engine.hand_back(&agent, ME, &held).await.unwrap(), 1);
+    assert_eq!(resent_ids(&agent), ["waiting"]);
+    let held = HashSet::from(["waiting".to_string()]);
+    assert_eq!(engine.hand_back(&agent, ME, &held).await.unwrap(), 0);
+    assert_eq!(resent_ids(&agent), ["waiting"]);
+}

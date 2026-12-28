@@ -22,7 +22,7 @@ if (!existsSync(join(ROOT, COPY_WORKFLOW))) {
 const SKIP = /(^|\/)(node_modules|docs?|fixtures|__tests__)\/|\.test\.mjs$|(^|\/)pnpm-lock\.yaml$/;
 const read = (p) => /(^|\/)Dockerfile(\.[^/]+)?$/.test(p) || /\.(ya?ml|sh)$/.test(p);
 const files = Object.fromEntries(
-  execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+  execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 })
     .split('\0')
     .filter((p) => p && read(p) && !SKIP.test(p))
     .map((p) => [p, readFileSync(join(ROOT, p), 'utf8')]),

@@ -10,18 +10,22 @@ use futures::{Sink, SinkExt, Stream, StreamExt};
 use log;
 use std::net::SocketAddr;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use crate::io_interface::handshake_guard::{handshake_check, Arrival, HostPolicy};
 use crate::io_interface::handshake_log::log_handshake_failure;
 use crate::io_interface::legacy_wss_bridge::LegacyWssBridge;
+use crate::io_interface::local_owner::{Connection, OwnerCheck, Protocol, NOT_YOUR_AGENT};
 use crate::io_interface::origin_policy::OriginPolicy;
 use citadel_io::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use citadel_io::tokio::net::{TcpListener, TcpStream};
+use citadel_io::tokio::sync::Semaphore;
 use std::io;
 use tokio_tungstenite::{
     accept_hdr_async,
+    tungstenite::protocol::{frame::coding::CloseCode, CloseFrame},
     tungstenite::{Error as TungsteniteError, Message},
     WebSocketStream,
 };
@@ -84,6 +88,8 @@ pub struct WebSocketInterface {
     hosts: HostPolicy,
     /// Which arrivals this listener serves.
     listening: Listening,
+    /// Whose connections this listener serves (local_owner).
+    owners: OwnerCheck,
     /// Completed handshakes, in the order they finished.
     incoming: Option<UnboundedReceiver<(WebSocketSink, WebSocketStream_)>>,
 }
@@ -95,6 +101,13 @@ pub struct WebSocketInterface {
 /// have no limit at all.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Whether a refused page's handshake is completed, Origin and Host checks included, and closed
+/// with `NOT_YOUR_AGENT`. `false` drops the connection instead.
+const TELL_A_REFUSED_PAGE: bool = true;
+/// How many are being told at once; further ones are dropped.
+const MOST_TOLD_AT_ONCE: usize = 16;
+const TELLING_TIMEOUT: Duration = Duration::from_secs(2);
+
 impl WebSocketInterface {
     /// Bind plain `ws://` for pages behind a same-origin proxy, admitting only handshakes the
     /// guards permit (handshake_guard.rs, `Arrival::Plain`). Only for `--no-tls`, the dev
@@ -103,8 +116,12 @@ impl WebSocketInterface {
     /// The policy is a required argument rather than an option with a default:
     /// the convenient default is `Any`, which is exactly the hole this closes,
     /// and a caller that has not thought about it should be made to.
-    pub async fn new(addr: SocketAddr, origins: OriginPolicy) -> std::io::Result<Self> {
-        Self::bind(addr, origins, Listening::DevProxy).await
+    pub async fn new(
+        addr: SocketAddr,
+        origins: OriginPolicy,
+        owners: OwnerCheck,
+    ) -> std::io::Result<Self> {
+        Self::bind(addr, origins, Listening::DevProxy, owners).await
     }
 
     /// Bind the loopback listener: the native path (plain ws, refused to any request with an
@@ -114,14 +131,16 @@ impl WebSocketInterface {
         addr: SocketAddr,
         origins: OriginPolicy,
         bridge: Option<LegacyWssBridge>,
+        owners: OwnerCheck,
     ) -> std::io::Result<Self> {
-        Self::bind(addr, origins, Listening::Loopback(bridge)).await
+        Self::bind(addr, origins, Listening::Loopback(bridge), owners).await
     }
 
     async fn bind(
         addr: SocketAddr,
         origins: OriginPolicy,
         listening: Listening,
+        owners: OwnerCheck,
     ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
         let port = listener.local_addr()?.port();
@@ -135,6 +154,7 @@ impl WebSocketInterface {
             origins,
             hosts,
             listening,
+            owners,
             incoming: None,
         })
     }
@@ -179,6 +199,14 @@ async fn arrive(stream: TcpStream, listening: &Listening) -> io::Result<(AgentTr
     }
 }
 
+/// Everything a refused page is told.
+fn turned_away() -> CloseFrame<'static> {
+    CloseFrame {
+        code: CloseCode::from(NOT_YOUR_AGENT),
+        reason: "".into(),
+    }
+}
+
 /// The browser interface must never claim its caller can already read local
 /// files: that constant is the whole of the `SendFile` path confinement, and
 /// flipping it re-opens an arbitrary-file-read to page script in one character.
@@ -206,6 +234,11 @@ impl IOInterface for WebSocketInterface {
     /// `PickFileRef` and `ByteContents`, which are both driven by a choice the
     /// user actually made.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
+
+    /// As the check it was given (local_owner).
+    fn serves_only_its_user(&self) -> bool {
+        self.owners.asks_the_system()
+    }
 
     fn handshake_origin(sink: &Self::Sink) -> Option<&str> {
         sink.origin.as_deref()
@@ -239,6 +272,8 @@ impl IOInterface for WebSocketInterface {
             let origins = self.origins.clone();
             let hosts = self.hosts.clone();
             let listening = self.listening.clone();
+            let owners = self.owners.clone();
+            let telling = Arc::new(Semaphore::new(MOST_TOLD_AT_ONCE));
             let (tx, rx) = unbounded_channel();
             self.incoming = Some(rx);
 
@@ -259,23 +294,54 @@ impl IOInterface for WebSocketInterface {
                     let hosts = hosts.clone();
                     let tx = tx.clone();
                     let listening = listening.clone();
+                    let owners = owners.clone();
+                    let telling = telling.clone();
                     drop(citadel_io::tokio::task::spawn(async move {
                         // The bridge's TLS handshake is inside the SAME timeout as the WebSocket
                         // upgrade: a peer that opens a socket and sends nothing is exactly the
                         // stall the timeout was added for.
                         let mut origin = None;
                         let upgrade = async {
-                            let (transport, arrival) = arrive(stream, &listening)
+                            // Whose connection it is, before a byte of it is read.
+                            let agent = stream.local_addr().map_err(TungsteniteError::Io)?;
+                            let asked = Connection::new(Protocol::Tcp, addr, agent);
+                            let verdict = owners.admit(asked).await;
+                            // Held while a refused page is told why; without one it is dropped.
+                            let _telling = match &verdict {
+                                Err(_) if !TELL_A_REFUSED_PAGE => return Ok(None),
+                                Err(_) => match telling.try_acquire() {
+                                    Ok(permit) => Some(permit),
+                                    Err(_) => return Ok(None),
+                                },
+                                Ok(()) => None,
+                            };
+                            let handshake = async {
+                                let (transport, arrival) = arrive(stream, &listening)
+                                    .await
+                                    .map_err(TungsteniteError::Io)?;
+                                accept_hdr_async(
+                                    transport,
+                                    handshake_check(&origins, &hosts, arrival, &mut origin),
+                                )
                                 .await
-                                .map_err(TungsteniteError::Io)?;
-                            accept_hdr_async(
-                                transport,
-                                handshake_check(&origins, &hosts, arrival, &mut origin),
-                            )
-                            .await
+                            };
+                            if verdict.is_ok() {
+                                return handshake.await.map(Some);
+                            }
+                            // The refusal is in the log already; what becomes of telling it is not.
+                            let told = citadel_io::tokio::time::timeout(TELLING_TIMEOUT, handshake);
+                            if let Ok(Ok(mut socket)) = told.await {
+                                // Only a page; anything else is dropped.
+                                if origin.is_some() {
+                                    let _ = socket.send(Message::Close(Some(turned_away()))).await;
+                                }
+                            }
+                            Ok(None)
                         };
                         match citadel_io::tokio::time::timeout(HANDSHAKE_TIMEOUT, upgrade).await {
-                            Ok(Ok(ws_stream)) => {
+                            // Refused: told why, and never handed to the service.
+                            Ok(Ok(None)) => {}
+                            Ok(Ok(Some(ws_stream))) => {
                                 let (sink, stream) = ws_stream.split();
                                 let _ = tx.send((
                                     WebSocketSink {
@@ -504,9 +570,13 @@ mod tests {
     #[tokio::test]
     async fn test_websocket_interface() {
         let addr = "127.0.0.1:0".parse().unwrap();
-        let mut interface = WebSocketInterface::new(addr, OriginPolicy::Any)
-            .await
-            .unwrap();
+        let mut interface = WebSocketInterface::new(
+            addr,
+            OriginPolicy::Any,
+            OwnerCheck::same_user_in_tests().unwrap(),
+        )
+        .await
+        .unwrap();
         let bound_addr = interface.local_addr().unwrap();
 
         // Spawn server task
@@ -604,9 +674,13 @@ mod tests {
     #[tokio::test]
     async fn test_websocket_json_format() {
         let addr = "127.0.0.1:0".parse().unwrap();
-        let mut interface = WebSocketInterface::new(addr, OriginPolicy::Any)
-            .await
-            .unwrap();
+        let mut interface = WebSocketInterface::new(
+            addr,
+            OriginPolicy::Any,
+            OwnerCheck::same_user_in_tests().unwrap(),
+        )
+        .await
+        .unwrap();
         let bound_addr = interface.local_addr().unwrap();
 
         // Spawn server task that echoes JSON
@@ -694,9 +768,13 @@ mod tests {
     #[tokio::test]
     async fn test_websocket_multiple_messages() {
         let addr = "127.0.0.1:0".parse().unwrap();
-        let mut interface = WebSocketInterface::new(addr, OriginPolicy::Any)
-            .await
-            .unwrap();
+        let mut interface = WebSocketInterface::new(
+            addr,
+            OriginPolicy::Any,
+            OwnerCheck::same_user_in_tests().unwrap(),
+        )
+        .await
+        .unwrap();
         let bound_addr = interface.local_addr().unwrap();
 
         // Spawn server task that handles multiple messages
@@ -782,9 +860,13 @@ mod tests {
     #[tokio::test]
     async fn test_websocket_connection_close() {
         let addr = "127.0.0.1:0".parse().unwrap();
-        let mut interface = WebSocketInterface::new(addr, OriginPolicy::Any)
-            .await
-            .unwrap();
+        let mut interface = WebSocketInterface::new(
+            addr,
+            OriginPolicy::Any,
+            OwnerCheck::same_user_in_tests().unwrap(),
+        )
+        .await
+        .unwrap();
         let bound_addr = interface.local_addr().unwrap();
 
         // Spawn server task
@@ -857,10 +939,13 @@ mod tests {
     async fn a_silent_socket_does_not_block_the_next_connection() {
         use citadel_io::tokio::net::TcpStream as RawStream;
 
-        let mut interface =
-            WebSocketInterface::new("127.0.0.1:0".parse().unwrap(), OriginPolicy::Any)
-                .await
-                .expect("bind");
+        let mut interface = WebSocketInterface::new(
+            "127.0.0.1:0".parse().unwrap(),
+            OriginPolicy::Any,
+            OwnerCheck::same_user_in_tests().unwrap(),
+        )
+        .await
+        .expect("bind");
         let addr = interface.local_addr().expect("addr");
 
         // The attacker: connect, send nothing, hold it open for the whole test.
@@ -911,9 +996,13 @@ mod tests {
 
         async fn listener_allowing(spec: &str) -> (WebSocketInterface, SocketAddr) {
             let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
-            let interface = WebSocketInterface::new(addr, OriginPolicy::parse(spec).unwrap())
-                .await
-                .unwrap();
+            let interface = WebSocketInterface::new(
+                addr,
+                OriginPolicy::parse(spec).unwrap(),
+                OwnerCheck::same_user_in_tests().unwrap(),
+            )
+            .await
+            .unwrap();
             let bound = interface.local_addr().unwrap();
             (interface, bound)
         }
@@ -985,3 +1074,7 @@ mod origin_record_tests;
 #[cfg(test)]
 #[path = "websockets_unknown_request_tests.rs"]
 mod unknown_request_tests;
+
+#[cfg(test)]
+#[path = "owner_refusal_tests.rs"]
+pub(super) mod owner_refusal_tests;

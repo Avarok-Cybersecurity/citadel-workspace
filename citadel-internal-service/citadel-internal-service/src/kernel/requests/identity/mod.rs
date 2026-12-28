@@ -70,6 +70,12 @@ pub(crate) async fn lifecycle<T: IOInterface + Sync, R: Ratchet>(
         InternalServiceRequest::IdentityBinding { cid, .. } => *cid,
         _ => 0,
     };
+    let opens = matches!(
+        command,
+        InternalServiceRequest::IdentityCreate { .. }
+            | InternalServiceRequest::IdentityUnlock { .. }
+            | InternalServiceRequest::IdentityImport { .. }
+    );
     let result = match host(this) {
         Err(refused) => Err(refused),
         Ok(host) => match command {
@@ -117,6 +123,11 @@ pub(crate) async fn lifecycle<T: IOInterface + Sync, R: Ratchet>(
             _ => unreachable!("dispatched by requests/mod.rs"),
         },
     };
+    match (&result, opens) {
+        (Ok(IdentityOutcome::Locked), _) => this.account_proofs.identity_locked(),
+        (Ok(_), true) => this.account_proofs.identity_opened(uuid),
+        _ => {}
+    }
     framed(uuid, request_id, cid, result)
 }
 

@@ -26,6 +26,7 @@ for_the_file_backend! {
     mod defaulted;
     mod keys;
     mod migrate;
+    mod not_loaded;
     mod records_de;
     mod records_ser;
     mod sensitive;
