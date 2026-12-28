@@ -5,10 +5,10 @@
 import { AlertTriangle, Check, Info, Plug } from 'lucide-react';
 import { ALLOW_ACCESS_BUTTON as BUTTON, ALLOW_ACCESS_FRAME, ALLOW_ACCESS_HELP as HELP, AllowAccessNext } from './allow-access-parts';
 import type { AskView } from '@/lib/loopback-ask/loopback-ask';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 import { ALLOW_ACCESS_COPY } from './allow-access-copy';
 import { pressAllowAccess } from './press-allow-access';
 
-const reloadPage = (): void => window.location.reload();
 
 function Body({ view }: { view: Exclude<AskView, null> }): JSX.Element {
   const c: typeof ALLOW_ACCESS_COPY = ALLOW_ACCESS_COPY;

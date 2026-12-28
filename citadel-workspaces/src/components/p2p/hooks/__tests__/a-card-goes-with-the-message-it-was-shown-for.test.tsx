@@ -4,7 +4,8 @@
  */
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearAllDraftsForTests } from '@/lib/chat/draft-store';
+import { clearAllDraftsForTests, scopedDraftKey } from '@/lib/chat/draft-store';
+import { keepEdit } from '@/lib/chat/unfinished-edits';
 import type { ChatMessage, ChatTransport, TextSend } from '@/lib/chat/transport/chat-transport';
 import type { LinkCard } from '@/lib/chat/link-card/link-card';
 import { useP2PCompose } from '../useP2PCompose';
@@ -40,7 +41,7 @@ const settle = (): Promise<void> => act(async () => { await vi.advanceTimersByTi
 const answer = (address: string, card: LinkCard | null): Promise<void> => act(async () => { answers.get(address)?.(card); });
 const send = (hook: Hook): Promise<void> => act(async () => { await hook.result.current.handleSendMessage(); });
 
-beforeEach(() => { vi.useFakeTimers(); clearAllDraftsForTests(); sent = []; asked = []; answers = new Map(); });
+beforeEach(() => { vi.useFakeTimers(); clearAllDraftsForTests(); keepEdit(scopedDraftKey('peer:1'), null); sent = []; asked = []; answers = new Map(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the card of a link being written', () => {

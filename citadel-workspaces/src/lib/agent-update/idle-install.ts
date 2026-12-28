@@ -16,7 +16,7 @@
  */
 
 /** Why a window is busy, in words the settings can show. */
-export type BusyReason = 'call' | 'transfer' | 'draft' | 'unsaved';
+export type BusyReason = 'call' | 'transfer' | 'draft' | 'unsaved' | 'unsent';
 
 /** What one window last said about itself. */
 export interface WindowReport {
@@ -34,6 +34,7 @@ const BUSY_WORDS: Readonly<Record<BusyReason, string>> = {
   transfer: 'a file is being uploaded or downloaded',
   draft: 'a message is typed but not sent',
   unsaved: 'an edit is not saved yet',
+  unsent: "a message hasn't been sent yet",
 };
 
 /** The windows still reporting: one silent for longer than `staleMs` is closed or frozen. */

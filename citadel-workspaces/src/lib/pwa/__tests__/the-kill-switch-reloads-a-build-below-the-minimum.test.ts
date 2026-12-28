@@ -1,18 +1,23 @@
 /**
  * `/version.json` can name a minimum build (`minSeq`). A page running an older one reloads at
- * once, whether or not anyone is looking, and keeps what the user was typing; a page at or
+ * once, whether or not anyone is looking, waits up to a minute for what only it holds, and keeps what the user was typing; a page at or
  * above it is left alone.
  *
  * For a defect that must not keep running in tabs left open across the deploy that fixes it.
  * Nothing is mocked: the watch and the kill switch take their I/O as arguments, the drafts
  * are the real draft store, and the storage is jsdom's sessionStorage.
  */
-import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import { startVersionWatch, type VersionWatchIO } from '../version-watch';
 import { KILL_SWITCH_KEY, runKillSwitch, type KillSwitchIO } from '../kill-switch';
 import { checkedMinSeq, manifestForBuild } from '../version-manifest';
 import { MIN_BUILD_SEQ } from '../min-build-seq';
-import { DRAFT_HANDOFF_KEY, takeStashedDrafts } from '@/lib/chat/draft-handoff';
+import { DRAFT_HANDOFF_KEY, stashForReload, takeStashedDrafts } from '@/lib/chat/draft-handoff';
+import { FILE_HANDOFF_KEY, UNSENT_HANDOFF_KEY } from '@/lib/chat/chat-carry';
+import { fileChosenIn } from '@/lib/chat/chosen-files';
+import { clearUnsentForTests, failUnsent, holdUnsent, releaseUnsent } from '@/lib/chat/unsent-messages';
+import { holdReload } from '../reload-safety';
+import { LAST_RESORT_WAIT_MS } from '../last-resort-reload';
 import { clearAllDraftsForTests, saveDraft } from '@/lib/chat/draft-store';
 
 const RUNNING_SEQ: number = 1_700_000_000;
@@ -50,7 +55,7 @@ function killSwitch(storage: Storage | null): Recorded {
       storage,
       checkWorker: async (): Promise<void> => { order.push('check-worker'); },
       activateNewWorker: async (): Promise<boolean> => { order.push('activate-new-worker'); return true; },
-      reload: (): void => { order.push(`reload (drafts stashed: ${storage?.getItem(DRAFT_HANDOFF_KEY) !== null})`); },
+      reload: (): void => { stashForReload(storage); order.push(`reload (drafts stashed: ${storage?.getItem(DRAFT_HANDOFF_KEY) !== null})`); },
       offerReload: (): void => { order.push('offer'); },
     },
   };
@@ -136,5 +141,66 @@ describe('the minimum a build is deployed with', () => {
       '/', { seq: now, minSeq: checkedMinSeq(MIN_BUILD_SEQ, now) }, '0.13.0', 4.4,
     )) as { minSeq?: number; seq: number };
     expect(manifest.minSeq).toBe(MIN_BUILD_SEQ);
+  });
+});
+
+describe('the kill switch, on a page that holds a message no agent has', () => {
+  const hold = (): void => holdUnsent({
+    id: 'u1', timestamp: 1, content: 'hello', messageType: 'text', reply_to: null, card: null,
+    place: { cid: 7n, server: 'one.example', conversationKey: '42', chatName: 'Bob', path: '/messages?channel=42' },
+  });
+  beforeEach((): void => { vi.useFakeTimers(); clearUnsentForTests(); clearAllDraftsForTests(); window.sessionStorage.clear(); });
+  afterEach((): void => { clearUnsentForTests(); vi.useRealTimers(); });
+
+  it('waits for the message to go, then reloads', async () => {
+    hold();
+    const k: Recorded = killSwitch(window.sessionStorage);
+    void runKillSwitch(k.io);
+    await vi.advanceTimersByTimeAsync(LAST_RESORT_WAIT_MS / 2);
+    expect(k.order).toEqual([]);
+    releaseUnsent('u1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(k.order.at(-1)).toMatch(/^reload/);
+    expect(window.sessionStorage.getItem(UNSENT_HANDOFF_KEY)).toBeNull();
+  });
+
+  it('carries a refused one after a minute at the most', async () => {
+    hold();
+    failUnsent('u1', 'refused');
+    const k: Recorded = killSwitch(window.sessionStorage);
+    void runKillSwitch(k.io);
+    await vi.advanceTimersByTimeAsync(LAST_RESORT_WAIT_MS);
+    expect(k.order.at(-1)).toMatch(/^reload/);
+    expect(window.sessionStorage.getItem(UNSENT_HANDOFF_KEY)).toContain('hello');
+  });
+
+  it('does not reload where the tab\'s storage refuses the text: the banner stays', async () => {
+    hold();
+    const full: Storage = Object.assign(Object.create(window.sessionStorage) as Storage, {
+      getItem: (): null => null, removeItem: (): void => undefined, setItem: (): void => { throw new DOMException('full', 'QuotaExceededError'); },
+    });
+    const k: Recorded = killSwitch(full);
+    void runKillSwitch(k.io);
+    await vi.advanceTimersByTimeAsync(LAST_RESORT_WAIT_MS);
+    expect(k.order).toEqual(['offer']);
+  });
+
+  it('does not wait for a chosen file, which its chat asks for again', async () => {
+    const release: () => void = fileChosenIn('7:42');
+    const k: Recorded = killSwitch(window.sessionStorage);
+    void runKillSwitch(k.io);
+    await vi.advanceTimersByTimeAsync(0);
+    release();
+    expect(k.order.at(-1)).toMatch(/^reload/);
+    expect(window.sessionStorage.getItem(FILE_HANDOFF_KEY)).toBe('["7:42"]');
+  });
+
+  it('nor does it reload over an upload only this page can finish', async () => {
+    const release: () => void = holdReload('upload');
+    const k: Recorded = killSwitch(window.sessionStorage);
+    void runKillSwitch(k.io);
+    await vi.advanceTimersByTimeAsync(LAST_RESORT_WAIT_MS);
+    release();
+    expect(k.order).toEqual(['offer']);
   });
 });

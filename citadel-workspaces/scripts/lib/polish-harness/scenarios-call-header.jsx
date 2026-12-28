@@ -2,6 +2,7 @@
  * Collapsed call mode: the direct chat's real header while it is the call, in each state of the
  * approved design, and the navigated-away strip. The call is the input; the components are the app's.
  */
+import { lastResortAt } from '@/lib/pwa/last-resort-reload';
 import { MemoryRouter } from 'react-router-dom';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -176,6 +177,7 @@ function SilentMicrophone() {
   );
 }
 
+const ENDS_AT = Date.now() + 42_000;
 export const CALL_HEADER_SCENARIOS = {
   'call-silent-mic': () => <SilentMicrophone />,
   'call-silent-mic-none': () => <DirectChat live={call({})} below={<CallHealthNotice hints={[]} onFix={NOTHING} onDetails={NOTHING} renderChooser={() => <span />} />} />,
@@ -194,4 +196,7 @@ export const CALL_HEADER_SCENARIOS = {
   'call-header-incoming': () => <DirectChat live={call({ status: 'ringing-in', outgoing: false, caller: 2n }, [person(2n, 'alejandro', { status: 'invited' })])} />,
   'call-header-group': () => <GroupChat />,
   'call-away-strip': () => <NavigatedAway />,
+  // A reload the page cannot do without waits for the call (last-resort-reload.ts).
+  'call-ends-header': () => { lastResortAt.set(ENDS_AT); return <DirectChat live={call({})} />; },
+  'call-ends-strip': () => { lastResortAt.set(ENDS_AT); return <NavigatedAway />; },
 };

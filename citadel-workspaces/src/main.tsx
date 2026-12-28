@@ -49,7 +49,10 @@ import { REJECTION_TAG, WINDOW_ERROR_TAG } from './lib/telemetry/window-error-ta
 import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { watchThisBuild } from '@/lib/pwa/watch-deployed-version';
 import { installChunkRecovery } from '@/lib/pwa/chunk-recovery';
-import { browserSessionStorage, reloadKeepingDrafts, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadKeepsText, reloadPage, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
+import { nothingLeftToLose } from '@/lib/pwa/last-resort-reload';
+import { reloadIsSafe } from '@/lib/pwa/reload-safety';
+import { offerStaleNotice } from '@/lib/pwa/watch-tab-staleness';
 import { captureBootLinks } from '@/lib/boot-links';
 import { lazySessionPort, startPageWake } from '@/lib/push/page-wake';
 import { subscribeToPushFromGesture } from '@/lib/push/onboarding-seam';
@@ -187,7 +190,10 @@ try {
   // navigation already under way (lib/pwa/chunk-recovery.ts).
   installChunkRecovery({
     target: window,
-    reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+    reload: reloadPage,
+    losesNothing: (): boolean => reloadIsSafe() && reloadKeepsText(browserSessionStorage()),
+    nothingLeftToLose: (): Promise<boolean> => nothingLeftToLose(browserSessionStorage()),
+    offerReload: offerStaleNotice,
     warn: (message: string): void => console.warn(message),
   });
 
@@ -230,7 +236,7 @@ function bootFailed(error: unknown): void {
   const rootElement: HTMLElement | null = document.getElementById("root");
   if (rootElement === null) return;
   domFallback(rootElement, 'app.boot-failed', describeFailure(error, 'Something went wrong while the app was starting.'), {
-    reload: (): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload()),
+    reload: reloadPage,
     reportText: (): string => bootReportText(error, { build: __BUILD_SEQ__, console: consoleRingSnapshot(), connection: connectionTraceSnapshot() }),
     copy: (text: string): Promise<void> => navigator.clipboard.writeText(text),
   });

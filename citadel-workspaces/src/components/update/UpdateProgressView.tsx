@@ -1,9 +1,9 @@
 import { AlertTriangle, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { KeptNote } from './KeptNote';
 import { UPDATE_STEPS, type StepMark, type UpdateStep, type UpdateView } from '@/lib/pwa/update-progress';
 
 const STEP_NAME: Readonly<Record<UpdateStep, string>> = { download: 'Download', install: 'Install', apply: 'Apply', reload: 'Reload' };
-export const UPDATE_KEEP_LINE: string = 'You stay signed in. Unsent messages are kept.';
 export const UPDATE_FAILED_LINE: string = 'Check your connection, then try again. Nothing was lost.';
 
 function Steps({ steps }: { steps: UpdateView['steps'] }): JSX.Element {
@@ -55,7 +55,7 @@ export function UpdateProgressView({ view, retry, close }: { view: UpdateView; r
       {view.failed ? <p className="m-0 text-[13px] text-muted-foreground" data-testid="deploy-failed-why">{view.why ?? UPDATE_FAILED_LINE}</p> : (
         <div className="flex flex-wrap items-center justify-between gap-x-[16px] gap-y-[4px]">
           {view.showSteps ? <Steps steps={view.steps} /> : <span className="text-[13px] text-muted-foreground">The agent restarts. This takes about a minute.</span>}
-          <span className="text-[13px] text-muted-foreground max-sm:hidden">{UPDATE_KEEP_LINE}</span>
+          <span className="text-[13px] text-muted-foreground"><KeptNote kept={<>. Unsent messages are kept</>} /></span>
         </div>
       )}
     </div>

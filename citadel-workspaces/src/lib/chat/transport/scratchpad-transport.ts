@@ -117,7 +117,8 @@ export interface ScratchpadTransportParams {
 
 export function createScratchpadTransport({ messenger, self, opening, blobs, readFile, sendGate, recent, tabMemory, local }: ScratchpadTransportParams): ChatTransport {
   const own: ChatPeer = { cid: self.cid, name: SCRATCHPAD_TITLE, username: self.username };
-  const conversation: PeerLocalSends = peerConversation(messenger, own, self, local);
+  const place: ChatPlace = { kind: 'scratchpad', cid: self.cid };
+  const conversation: PeerLocalSends = peerConversation(messenger, own, self, local, place);
   const write: WriteNote = async (content: string, file: SharedFile): Promise<void> => {
     await messenger.sendMessage(self.cid, content, {
       messageType: 'text', attachments: [{ file_id: file.id, file_name: file.name, file_size: file.size, file_type: file.mime }],
@@ -130,7 +131,6 @@ export function createScratchpadTransport({ messenger, self, opening, blobs, rea
     documents: notesDocuments(messenger, own, opening),
     settings: null,
   };
-  const place: ChatPlace = { kind: 'scratchpad', cid: self.cid };
   return {
     kind: 'scratchpad',
     conversationKey: conversationKeyOf(place),

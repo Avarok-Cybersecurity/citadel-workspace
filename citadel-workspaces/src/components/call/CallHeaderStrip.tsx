@@ -24,6 +24,7 @@ import { registerCallStage } from './call-stage-presence';
 import { useStatusSince } from './use-status-since';
 import { useCallControlState, type CallControlState } from './use-call-control-state';
 import { useVideoHiddenByChoice, videoHiddenFor } from './use-call-layout';
+import { CallEndsNotice } from './CallEndsNotice';
 import { CallControls } from './CallControls';
 import { CallStripStatus } from './CallStripStatus';
 import { CallMoreTray } from './CallMoreTray';
@@ -147,6 +148,7 @@ export function CallHeaderStrip({ call, title, path, leading, trailing, onOpenSe
           )}
         </div>
       </div>
+      <CallEndsNotice />
       {phone && trayOpen && phase !== 'incoming' && (
         <CallMoreTray id={trayId} media={call.selfMedia} camera={controls.camera} share={controls.share}
           onToggleCamera={(): void => void toggleCamera()} onToggleScreenShare={(): void => void toggleScreenShare()}

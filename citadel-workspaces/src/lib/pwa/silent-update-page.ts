@@ -9,7 +9,7 @@ import type { ActiveSessionsResult } from '@/lib/connection/queries';
 import { instanceManager } from '@/lib/multi-instance/instance-manager';
 import type { InstanceInfo } from '@/lib/multi-instance/instance-manager-types';
 import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-download';
-import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadKeepingDrafts, reloadKeepsText } from '@/lib/chat/draft-handoff';
 import { installNewWorker } from './apply-waiting-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { createSilentUpdater, nobodySignedIn, type SilentUpdateIO } from './silent-update';
@@ -59,7 +59,8 @@ function pageIO(show: (notice: DeployNotice) => void): SilentUpdateIO {
     busy: (): boolean => Date.now() - lastKeyAt < TYPING_QUIET_MS
       || formHasEdits(document)
       || agentDownloadText(agentDownload.get()) !== null
-      || !reloadIsSafe(),
+      || !reloadIsSafe()
+      || !reloadKeepsText(browserSessionStorage()),
     whenMaybeQuiet: (run: () => void): (() => void) => {
       const poll: number = window.setInterval(run, QUIET_RECHECK_MS);
       const stops: Array<() => void> = [onReloadSafe(run), agentDownload.subscribe(run)];
