@@ -10,7 +10,6 @@ use super::tls::loopback;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use wtransport::endpoint::IncomingSessionFuture;
 use wtransport::quinn;
 use wtransport::ServerConfig;
 
@@ -30,10 +29,9 @@ impl LoopbackEndpoint {
         Ok(Self { quic })
     }
 
-    /// The next session attempt, or `None` once the endpoint has closed.
-    pub async fn accept(&self) -> Option<IncomingSessionFuture> {
-        let incoming = self.quic.accept().await?;
-        Some(IncomingSessionFuture::with_quic_incoming(incoming))
+    /// The next connection attempt, or `None` once the endpoint has closed.
+    pub async fn accept(&self) -> Option<quinn::Incoming> {
+        self.quic.accept().await
     }
 
     /// Serves `config`'s TLS to new sessions; live ones keep theirs.

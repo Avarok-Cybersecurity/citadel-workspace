@@ -8,7 +8,7 @@ import { mirrorNotice, updateInFlight, type MirrorNoticeFacts } from '../mirror-
 
 const GRACE: number = 20_000;
 const WINDOW: number = 120_000;
-const facts = (over: Partial<MirrorNoticeFacts>): MirrorNoticeFacts => ({ failing: true, failingSinceMs: 1_000, updateInFlight: false, updateBannerShown: false, nowMs: 1_000, graceMs: GRACE, updateWindowMs: WINDOW, ...over });
+const facts = (over: Partial<MirrorNoticeFacts>): MirrorNoticeFacts => ({ failing: true, failingSinceMs: 1_000, updateInFlight: false, updateBannerShown: false, pageOutdated: false, nowMs: 1_000, graceMs: GRACE, updateWindowMs: WINDOW, ...over });
 
 describe('a mirror that fails', () => {
   it('while an update is in flight, is said as the update, at once', () => {
@@ -25,6 +25,11 @@ describe('a mirror that fails', () => {
     expect(mirrorNotice(facts({ nowMs: 1_000 + GRACE - 1 }))).toBe('none');
     expect(mirrorNotice(facts({ nowMs: 1_000 + GRACE }))).toBe('not-copying');
     expect(mirrorNotice(facts({ nowMs: 1_000 + GRACE * 100 }))).toBe('not-copying');
+  });
+
+  it('refused because this page is too old, asks for a reload, unless an update is about to do it', () => {
+    expect(mirrorNotice(facts({ pageOutdated: true, nowMs: 1_000 + GRACE }))).toBe('page-outdated');
+    expect(mirrorNotice(facts({ pageOutdated: true, updateInFlight: true, nowMs: 1_000 + GRACE }))).toBe('update-landing');
   });
 
   it('is nothing once a mirror lands, update or not', () => {

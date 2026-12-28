@@ -33,7 +33,7 @@ function card(node: GraphNode): HTMLElement {
 
 function tooltip(node: GraphNode): HTMLElement {
   const graph: TopologyGraph = { ...base, nodes: new Map([...base.nodes, [node.id, node]]) };
-  render(<GraphTooltip graph={graph} tip={{ target: { kind: 'node', id: node.id }, x: 100, y: 100, pinned: true }} width={600} height={400} />);
+  render(<GraphTooltip graph={graph} tip={{ target: { kind: 'node', id: node.id }, x: 100, y: 100, pinned: true }} detoured={false} width={600} height={400} />);
   return screen.getByTestId('np-tooltip');
 }
 

@@ -19,7 +19,7 @@ describe('what may not work afterwards', () => {
       list: async () => ({ role: 'Primary', devices: [{ device_id_hex: 'bb', label: 'Phone', fingerprint: 'fp', certified_at_s: 1n, revoked: false }] }),
       revoke: vi.fn(async () => ({ revocationEpoch: 1n, published: true, notPublished: null })),
     };
-    render(<DevicesSection ports={{ accountDevices: (): AccountDevices => accountDevices } as unknown as PairingPorts} cid={7n} />);
+    render(<DevicesSection username="alice" ports={{ accountDevices: (): AccountDevices => accountDevices } as unknown as PairingPorts} cid={7n} />);
     fireEvent.click(await screen.findByTestId('revoke-device'));
     expect(screen.getByRole('alertdialog')).toHaveTextContent(`${FILES}: before you remove it, save copies of the files stored from it.`);
     fireEvent.click(screen.getByTestId('confirm-revoke-device'));

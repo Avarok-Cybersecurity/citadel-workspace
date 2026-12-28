@@ -54,12 +54,17 @@ function field(message: Record<string, unknown>, variant: string, requestId: str
 }
 
 async function attach(deps: AttachDeps, cid: bigint, requestId: string, proof: AttachProof, securityKey: boolean, timeoutMs: number): Promise<{ role: SessionRole; token: Uint8Array }> {
+  return attached(deps, requestId, { AttachSession: { session_cid: cid, proof, security_key: securityKey } }, 'AttachSession', timeoutMs);
+}
+
+/** A session-management request the agent answers with `SessionAttached`: an attach, or a hold. */
+async function attached(deps: AttachDeps, requestId: string, command: Record<string, unknown>, operationName: string, timeoutMs: number): Promise<{ role: SessionRole; token: Uint8Array }> {
   return requestResponse({
-    request: { ConnectionManagement: { request_id: requestId, management_command: { AttachSession: { session_cid: cid, proof, security_key: securityKey } } } },
+    request: { ConnectionManagement: { request_id: requestId, management_command: command } },
     requestId,
     sendRequest: (request: unknown, id?: string) => deps.send(request as Record<string, unknown>, id ?? requestId),
     timeoutMs,
-    operationName: 'AttachSession',
+    operationName,
     extendedBy: (m) => extensionFor(m, requestId, timeoutMs),
     matcher: {
       matchSuccess: (m) => {
@@ -89,13 +94,34 @@ export async function joinWithProof(deps: AttachDeps, cid: bigint, proof: JoinPr
 }
 
 /**
- * After this window opened the account with `password`, earn the token a join would, so that once
- * the account is moved to another window this one comes back with one click. The agent checks the
- * password against the one the session was opened with; no key is offered, so none is asked for.
- * The sign-in has already succeeded: where the agent says no, this window simply has no token.
+ * This window has `cid`: ask the agent to hold it for this browser's token (`HoldSession`). Once no
+ * window has the session, the agent gives it to a connection presenting the token or to a sign-in,
+ * and to no bare claim. The agent holds the session when the token is presented, and it is
+ * presented once it is stored: a page closed before that left a session that is claimed, never one
+ * only a sign-in opens. `false` when the agent does not: one from before the request refuses it.
  */
-export async function earnOpenerToken(deps: AttachDeps, cid: bigint, password: string): Promise<void> {
+export async function holdSession(deps: AttachDeps, cid: bigint): Promise<boolean> {
   try {
+    const held: { token: Uint8Array } = await attached(deps, crypto.randomUUID(), { HoldSession: { session_cid: cid } }, 'HoldSession', TIMEOUT.SESSION_MANAGEMENT_MS);
+    await rememberJoin(deps.tokens, cid, held.token);
+    await attach(deps, cid, crypto.randomUUID(), { Token: held.token }, false, TIMEOUT.SESSION_MANAGEMENT_MS);
+    return true;
+  } catch (error: unknown) {
+    debugLog('HoldSession', `the agent does not hold ${cid} for a token`, error);
+    return false;
+  }
+}
+
+/**
+ * After this window opened the account, earn its token: the agent holds the session for it
+ * (`holdSession`), so a reload comes back with the token and nothing else takes the session. An
+ * agent from before that gives a token for the `password` the session was opened with, as a join
+ * would; no key is offered, so none is asked for. The sign-in has already succeeded: where the
+ * agent says no, this window simply has no token.
+ */
+export async function earnOpenerToken(deps: AttachDeps, cid: bigint, password: string | null): Promise<void> {
+  try {
+    if ((await holdSession(deps, cid)) || !password) return;
     await joinWithProof(deps, cid, { password, securityKey: false });
   } catch (error: unknown) {
     debugLog('AttachSession', `no session token for ${cid}; moved away, this window will ask for the password`, error);

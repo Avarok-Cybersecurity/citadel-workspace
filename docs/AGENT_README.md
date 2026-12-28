@@ -36,6 +36,13 @@ Every flag matters:
   above; `http://localhost:5291` if you run the UI locally -- and nothing else.
   The agent refuses to start without it. `INTERNAL_SERVICE_ALLOWED_ORIGINS` in
   the environment does the same and takes precedence.
+- **The agent checks which user of this computer a connection comes from**, and refuses
+  one it finds to be another user's. In a container the page's proxy is another user, so
+  there, and only there, set
+  `INTERNAL_SERVICE_CONNECTION_OWNER=any-user` (or `--connection-owner any-user`).
+  `--connection-owner same-user-strict` is a stricter form for macOS. Firefox and Safari then
+  reach the agent at `wss://local.avarok.net:12345` only, which needs that name to resolve
+  and a site that publishes the address.
 - **`--tenant-host-suffix` names where hosted workspaces live**: `.work.avarok.net`,
   so that `acme.work.avarok.net` is reached as a hosted workspace (over `wss://` on
   443) rather than as a server with a port of its own. It is the host of

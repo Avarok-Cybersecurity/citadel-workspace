@@ -5,7 +5,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { handOverToInstalledAgent, HandoverRefusedError, leaseLapsesInMs, mirrorInstalledAgent, type HandoverPort } from './handover.js';
+import { followAfterGiving, handOverToInstalledAgent, HandoverRefusedError, leaseLapsesInMs, mirrorInstalledAgent, type HandoverPort } from './handover.js';
 import type { InternalServiceRequest } from '../types/InternalServiceRequest.js';
 import type { InternalServiceResponse } from '../types/InternalServiceResponse.js';
 import type { WriterLease } from '../types/WriterLease.js';
@@ -35,14 +35,49 @@ describe('handover', () => {
             bindInstalled: async () => port('installed', log, byKind),
             installedPageValues: async () => 'takes-page-values',
             startStandby: async () => port('standby', log, byKind),
+            showing: (_standby, bound) => ({ request: (r) => { log.push('shown'); return bound.request(r); } }),
             leaseTtlMs: 15_000n,
         });
         assert.deepEqual(log, [
             'in-page ExportAccountRecords', 'end in-page', 'installed ImportAccountRecords',
-            'installed ExportAccountRecords', 'standby ImportAccountRecords',
+            'shown', 'installed ExportAccountRecords', 'standby ImportAccountRecords',
         ]);
         assert.deepEqual(done.lease, LEASE);
+        assert.equal(done.lends, true);
         assert.deepEqual(done.written, ['Identity']);
+    });
+
+    /** A browser whose own agent was the writer, or that follows already. */
+    const browser = (holder: WriterLease['holder'], asked: InternalServiceRequest[]) => port('standby', [], (r) => {
+        asked.push(r);
+        return 'GetWriterLease' in r ? { WriterLeaseState: { cid: 0n, lease: { ...LEASE, holder }, request_id: null } } : imported();
+    });
+    const keepsToItself = (detail: 'NotOnThisSystem' | 'Resealing') => port('installed', [], (r) => ('ExportAccountRecords' in r
+        ? { HandoverFailure: { cid: 0n, reason: 'Store', message: 'no', request_id: null, detail } } : imported()));
+    const moving = (detail: 'NotOnThisSystem' | 'Resealing', asked: InternalServiceRequest[]) => handOverToInstalledAgent({
+        inPage: port('in-page', [], byKind), endInPage: async () => {}, bindInstalled: async () => keepsToItself(detail),
+        installedPageValues: async () => 'takes-page-values', startStandby: async () => browser('InPageAgent', asked),
+        showing: (_standby, bound) => bound, leaseTtlMs: 15_000n,
+    });
+
+    it('moves to an agent that copies nothing back, and the browser follows its lease with no records', async () => {
+        const asked: InternalServiceRequest[] = [];
+        const done = await moving('NotOnThisSystem', asked);
+        assert.deepEqual([done.lends, done.written, done.lease], [false, ['Identity'], LEASE]);
+        const last = asked.at(-1);
+        assert.ok(last !== undefined && 'ImportAccountRecords' in last);
+        assert.deepEqual(last.ImportAccountRecords.records, { lease: LEASE, records: [] });
+        assert.equal(last.ImportAccountRecords.lease, 'FollowLease');
+    });
+
+    it('does not take any other refusal of the first copy for that', async () => {
+        await assert.rejects(moving('Resealing', []), (e: unknown) => e instanceof HandoverRefusedError && e.detail === 'Resealing');
+    });
+
+    it('leaves a browser that follows already as it is, so its copy does not look newer', async () => {
+        const asked: InternalServiceRequest[] = [];
+        await followAfterGiving(browser('InstalledAgent', asked), LEASE);
+        assert.deepEqual(asked.map((r) => Object.keys(r)[0]), ['GetWriterLease']);
     });
 
     it('asks the installed agent to take the lease, the standby to follow it, and renews on mirror', async () => {
@@ -67,7 +102,7 @@ describe('handover', () => {
             const lease = leased ? LEASE : (undefined as unknown as null);
             return { AccountRecordsExported: { cid: 0n, records: { ...RECORDS, lease }, request_id: null } };
         });
-        const lease = await mirrorInstalledAgent(installed, port('standby', log, byKind), 15_000n);
+        const { lease } = await mirrorInstalledAgent(installed, port('standby', log, byKind), 15_000n);
         assert.deepEqual(log, [
             'installed ExportAccountRecords', 'installed ImportAccountRecords',
             'installed ExportAccountRecords', 'standby ImportAccountRecords',
@@ -83,6 +118,33 @@ describe('handover', () => {
             mirrorInstalledAgent(port('installed', [], byKind), refusing, 1n),
             (err: unknown) => err instanceof HandoverRefusedError && err.reason === 'TwoWriters',
         );
+    });
+
+    it('carries the finer cause where the agent names one, and none where it does not', async () => {
+        for (const [detail, told] of [['Resealing', 'Resealing'], [undefined, null], [null, null]] as const) {
+            const refusing = port('installed', [], () => ({
+                HandoverFailure: { cid: 0n, reason: 'Store', message: 'not now', request_id: null, detail },
+            }));
+            await assert.rejects(
+                mirrorInstalledAgent(refusing, port('standby', [], byKind), 1n),
+                (err: unknown) => err instanceof HandoverRefusedError && err.detail === told,
+            );
+        }
+    });
+
+    it('says which accounts were not copied, and sends the browser nothing about them', async () => {
+        const given: InternalServiceRequest[] = [];
+        const installed = port('installed', [], () => ({
+            AccountRecordsExported: { cid: 0n, records: RECORDS, request_id: null, left_out: [3n], not_proved: [4n] },
+        }));
+        const standby = port('standby', [], (r) => {
+            given.push(r);
+            return { AccountRecordsImported: { cid: 0n, lease: LEASE, written: [], request_id: null, holds: [3n, 5n], kept_own: [5n], unsent_apart: [{ cid: 6n, server: 'acme.example', messages: 2 }] } };
+        });
+        assert.deepEqual(await mirrorInstalledAgent(installed, standby, 1n), { lease: LEASE, leftOut: [3n], notProved: [4n], holds: [3n, 5n], keptOwn: [5n], unsentApart: [{ cid: 6n, server: 'acme.example', messages: 2 }] });
+        assert.deepEqual((given[0] as { ImportAccountRecords: { records: unknown } }).ImportAccountRecords.records, RECORDS);
+        // An older agent names none of these.
+        assert.deepEqual(await mirrorInstalledAgent(port('installed', [], byKind), port('standby', [], byKind), 1n), { lease: LEASE, leftOut: [], notProved: [], holds: null, keptOwn: [], unsentApart: [] });
     });
 
     it('says how long until the installed agent lapses, and nothing for the in-page agent', () => {

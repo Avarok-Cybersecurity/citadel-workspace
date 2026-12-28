@@ -1,60 +1,94 @@
-//! Each account's RE-VFS roots, kept sealed in the account's own byte map beside
-//! `_AGENT_SERVER_HOST` (server_host.rs). They are persisted and deleted with the account, and
-//! no `LocalDB*` request can reach them. The current root is the seed the account's recovery
-//! phrase encodes: stored when the registration issued the phrase, or when the phrase recovered
-//! the account on this device. Nothing here draws one: an account with no stored root has no
-//! RE-VFS key. A root never leaves the agent but in one way: sealed in a pairing grant to a new
-//! device of the same account, after the person confirmed the pairing's code on both devices
+//! Each account's RE-VFS roots, kept sealed in the account's own record (records.rs). The current
+//! root is the seed the account's recovery phrase encodes: stored when the registration issued
+//! the phrase, or when the phrase recovered the account on this device. Nothing here draws one: an
+//! account with no stored root has no RE-VFS key. No root is ever dropped while the account is
+//! here. A root never leaves the agent but in one way: sealed in a pairing grant to a new device
+//! of the same account, after the person confirmed the pairing's code on both devices
 //! (kernel/pairing). Only the key derived from it reaches the SDK, and neither is logged.
 
 use super::keyring::VaultKeys;
+pub(crate) use super::putting::{adopt, put_first, Adopt};
+pub(crate) use super::records::{Entry, SeedRecords};
 use super::roots::Roots;
 use super::seal::{self, SeedSealError, NONCE_LEN, SEED_LEN};
-use async_trait::async_trait;
-use citadel_sdk::prelude::{NodeRemote, Ratchet, RevfsKey};
-
-const KEY: &str = "_AGENT_REVFS_SEED";
-const SUB_KEY: &str = "roots";
-const SELF_PEER_CID: u64 = 0;
+use super::set_aside;
+use citadel_sdk::prelude::RevfsKey;
 
 /// Why an account has no RE-VFS key on this device: none of its roots was ever stored here.
 pub(crate) const NO_ROOT: &str = "This device holds no recovery-phrase root for the account, so \
      its files cannot be opened here: recover the account on this device with its recovery phrase";
 
-/// Where an account's sealed roots are kept.
-#[async_trait]
-pub(crate) trait SeedRecords: Send + Sync {
-    async fn load(&self, cid: u64) -> Result<Option<Vec<u8>>, String>;
-    async fn store(&self, cid: u64, sealed: Vec<u8>) -> Result<(), String>;
+/// What one entry of the account's record holds.
+enum Found {
+    Nothing,
+    /// No key of this vault opens it: the other agent's.
+    Shut,
+    /// `older`: a key other than the vault's current one opened it.
+    Open {
+        roots: Roots,
+        older: bool,
+    },
 }
 
-#[async_trait]
-impl<R: Ratchet> SeedRecords for NodeRemote<R> {
-    async fn load(&self, cid: u64) -> Result<Option<Vec<u8>>, String> {
-        self.account_manager()
-            .get_persistence_handler()
-            .get_byte_map_value(cid, SELF_PEER_CID, KEY, SUB_KEY)
-            .await
-            .map_err(|err| err.into_string())
-    }
-
-    async fn store(&self, cid: u64, sealed: Vec<u8>) -> Result<(), String> {
-        self.account_manager()
-            .get_persistence_handler()
-            .store_byte_map_value(cid, SELF_PEER_CID, KEY, SUB_KEY, sealed)
-            .await
-            .map(|_previous| ())
-            .map_err(|err| err.into_string())
+async fn find(
+    records: &dyn SeedRecords,
+    keys: &VaultKeys,
+    cid: u64,
+    entry: Entry,
+) -> Result<Found, String> {
+    match records.load(cid, entry).await? {
+        Some(sealed) => open_one(&sealed, keys, cid),
+        None => Ok(Found::Nothing),
     }
 }
 
-/// How a phrase's seed is taken as the account's root.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Adopt {
-    /// The phrase was just issued, or just recovered the account here: it is the root.
-    Replace,
-    /// This device already holds the account: what it stores is kept.
-    IfAbsent,
+fn open_one(sealed: &[u8], keys: &VaultKeys, cid: u64) -> Result<Found, String> {
+    let malformed = || format!("the RE-VFS roots of account {cid} are malformed");
+    for (at, key) in keys.all().enumerate() {
+        match seal::open(sealed, key, cid) {
+            Ok(plain) => {
+                let roots = Roots::decode(&plain).ok_or_else(malformed)?;
+                let older = at > 0;
+                return Ok(Found::Open { roots, older });
+            }
+            Err(SeedSealError::DoesNotOpen) => {}
+            Err(SeedSealError::Malformed) => return Err(malformed()),
+        }
+    }
+    Ok(Found::Shut)
+}
+
+/// The account's roots, both entries together, and whether they are to be written again: sealed
+/// under an older key, or not all of them in the second entry yet.
+async fn open(
+    records: &dyn SeedRecords,
+    keys: &VaultKeys,
+    cid: u64,
+) -> Result<Option<(Roots, bool)>, String> {
+    let (mut roots, older) = match find(records, keys, cid, Entry::Roots).await? {
+        Found::Nothing => return Ok(None),
+        Found::Open { roots, older } => (roots, older),
+        Found::Shut => {
+            return Err(format!(
+                "the RE-VFS roots of account {cid} do not open under this agent's vault keys"
+            ))
+        }
+    };
+    let again = match find(records, keys, cid, Entry::Every).await? {
+        Found::Open {
+            roots: every,
+            older: every_older,
+        } => {
+            let lacking = roots.all().any(|root| !every.holds(root));
+            let dropped = every.all().any(|root| !roots.holds(root));
+            roots.add(&every);
+            older || every_older || lacking || dropped
+        }
+        Found::Nothing => true,
+        // Set aside, and written again without what does not open.
+        Found::Shut => true,
+    };
+    Ok(Some((roots, again)))
 }
 
 pub(crate) async fn load(
@@ -62,41 +96,48 @@ pub(crate) async fn load(
     keys: &VaultKeys,
     cid: u64,
 ) -> Result<Option<Roots>, String> {
-    Ok(open(records, keys, cid).await?.map(|(roots, _older)| roots))
+    Ok(open(records, keys, cid).await?.map(|(roots, _again)| roots))
 }
 
-/// The roots, and whether a key other than the vault's current one opened them: the vault tries
-/// each it holds (keyring.rs), current first.
-async fn open(
+/// The roots any key of this vault opens, from every entry; `None` when none does.
+pub(crate) async fn openable(
     records: &dyn SeedRecords,
     keys: &VaultKeys,
     cid: u64,
-) -> Result<Option<(Roots, bool)>, String> {
-    let Some(sealed) = records.load(cid).await? else {
-        return Ok(None);
-    };
-    for (at, key) in keys.all().enumerate() {
-        match seal::open(&sealed, key, cid) {
-            Ok(plain) => {
-                return Roots::decode(&plain)
-                    .map(|roots| Some((roots, at > 0)))
-                    .ok_or_else(|| malformed(cid))
+) -> Result<Option<Roots>, String> {
+    let mut found = vec![
+        find(records, keys, cid, Entry::Roots).await?,
+        find(records, keys, cid, Entry::Every).await?,
+    ];
+    for sealed in set_aside::all(records, cid).await? {
+        found.push(open_one(&sealed, keys, cid)?);
+    }
+    let mut open: Option<Roots> = None;
+    for one in found {
+        if let Found::Open { roots, .. } = one {
+            match open.as_mut() {
+                Some(held) => held.add(&roots),
+                None => open = Some(roots),
             }
-            Err(SeedSealError::DoesNotOpen) => {}
-            Err(SeedSealError::Malformed) => return Err(malformed(cid)),
         }
     }
-    Err(format!(
-        "the RE-VFS roots of account {cid} do not open under this agent's vault keys"
-    ))
+    Ok(open)
 }
 
-fn malformed(cid: u64) -> String {
-    format!("the RE-VFS roots of account {cid} are malformed")
+/// Whether a key of this vault opens `cid`'s roots; `false` without any, or for the other
+/// agent's.
+pub(crate) async fn opens(
+    records: &dyn SeedRecords,
+    keys: &VaultKeys,
+    cid: u64,
+) -> Result<bool, String> {
+    let found = find(records, keys, cid, Entry::Roots).await?;
+    Ok(matches!(found, Found::Open { .. }))
 }
 
-/// Seals `cid`'s roots again under the vault's current key when an older one opened them (the
-/// other agent's, adopted at a handover); whether it did. Run with the account's records held.
+/// Writes `cid`'s roots again when they are sealed under an older key of the vault (the other
+/// agent's, adopted at a handover, or one a renewal replaced) or are not all in both entries;
+/// whether it did. Run with the account's records held.
 pub(crate) async fn reseal(
     records: &dyn SeedRecords,
     keys: &VaultKeys,
@@ -108,30 +149,54 @@ pub(crate) async fn reseal(
     }
 }
 
+/// `Ok` when every entry `cid` has opens under `keys`; an account with no roots has none.
+pub(crate) async fn sealed_only_under(
+    records: &dyn SeedRecords,
+    keys: &VaultKeys,
+    cid: u64,
+) -> Result<(), String> {
+    for entry in [Entry::Roots, Entry::Every] {
+        if let Found::Shut = find(records, keys, cid, entry).await? {
+            return Err(format!(
+                "the RE-VFS roots of account {cid} are not sealed under this agent's current key"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The second entry first: stopped in between, no root is in neither. What does not open is set
+/// aside before it is written over.
 pub(crate) async fn save(
     records: &dyn SeedRecords,
     keys: &VaultKeys,
     cid: u64,
     roots: &Roots,
 ) -> Result<(), String> {
-    let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce).map_err(|err| format!("no OS randomness for a nonce: {err}"))?;
-    let sealed = seal::seal(&roots.encode(), &keys.current, cid, nonce);
-    records.store(cid, sealed).await
+    let mut every = roots.clone();
+    for entry in [Entry::Roots, Entry::Every] {
+        match find(records, keys, cid, entry).await? {
+            Found::Open { roots: held, .. } => every.add(&held),
+            Found::Nothing => {}
+            Found::Shut => {
+                if let Some(sealed) = records.load(cid, entry).await? {
+                    set_aside::add(records, cid, sealed).await?;
+                }
+            }
+        }
+    }
+    records
+        .store(cid, Entry::Every, sealed(&every, keys, cid)?)
+        .await?;
+    records
+        .store(cid, Entry::Roots, sealed(roots, keys, cid)?)
+        .await
 }
 
-/// Takes `seed` (the phrase's) as the account's current root, as `how` says.
-pub(crate) async fn adopt(
-    records: &dyn SeedRecords,
-    keys: &VaultKeys,
-    cid: u64,
-    seed: &[u8; SEED_LEN],
-    how: Adopt,
-) -> Result<(), String> {
-    if how == Adopt::IfAbsent && load(records, keys, cid).await?.is_some() {
-        return Ok(());
-    }
-    save(records, keys, cid, &Roots::new(seed)).await
+fn sealed(roots: &Roots, keys: &VaultKeys, cid: u64) -> Result<Vec<u8>, String> {
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::fill(&mut nonce).map_err(|err| format!("no OS randomness for a nonce: {err}"))?;
+    Ok(seal::seal(&roots.encode(), &keys.current, cid, nonce))
 }
 
 /// The key of `root` for account `cid` on `domain` (its server, canonicalised).
@@ -154,4 +219,4 @@ pub(crate) async fn establish(
 
 #[cfg(test)]
 #[path = "account_tests.rs"]
-mod tests;
+pub(super) mod tests;

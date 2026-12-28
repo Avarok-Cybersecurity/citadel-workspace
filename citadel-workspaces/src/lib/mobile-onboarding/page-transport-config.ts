@@ -10,10 +10,11 @@ import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
 import { mobileSeam, type InPageAgentSource } from './lane-seams';
 import { inPageConfigOf } from './page-candidates';
 import { answeredHere, answeredInstalledCandidate, candidatesOf, hasStoredHashes } from './page-loopback';
-import { decideWithoutAnInstalledAgent, leaseHolderKnownFrom, type LastStoreWriter, type UnansweredDecision } from './installed-agent-evidence';
+import { decideWithoutAnInstalledAgent, leaseHolderKnownFrom, type LastStoreWriter, type UnansweredEvidence } from './installed-agent-evidence';
 import { agentMode, type AgentMode } from './agent-mode';
 import { browserCopyAge, personChoseTheBrowser } from './installed-agent-recovery';
-import { BROWSER_COPY_STALE_AFTER_MS, browserCopy } from './claim-guard';
+import { BROWSER_COPY_STALE_AFTER_MS, browserCopy, givenBrowserCopy } from './claim-guard';
+import { givenCopyHere } from './given-copy';
 import type { StoreLease } from './installed-lease';
 import type { TransportCandidate } from './transport-candidates';
 import type { ReadyTransport } from './transport-readiness';
@@ -42,6 +43,8 @@ async function readStoreLease(source: InPageAgentSource, decided: boolean): Prom
 /** What the evidence is read from (SBIO). */
 export interface UnansweredReads {
   personChoseTheBrowser(): boolean;
+  /** Until when this browser's copy was current, where it gave the accounts away for good (given-copy.ts); else null. */
+  givenAway(): Promise<number | null>;
   answeredHere(): Promise<boolean>;
   storedHashes(): Promise<boolean>;
   /** Whether this build has the in-page agent. */
@@ -51,10 +54,16 @@ export interface UnansweredReads {
   storeLease(decided: boolean): Promise<StoreLease>;
   /** Given the lease, to date this browser's copy (claim-guard.ts). */
   dated(lease: StoreLease): void;
+  datedAsGiven(currentUntilMs: number): void;
 }
 
-export async function unansweredFrom(reads: UnansweredReads): Promise<UnansweredDecision> {
+export async function unansweredFrom(reads: UnansweredReads): Promise<UnansweredEvidence> {
   if (reads.personChoseTheBrowser()) return 'start-in-page-agent';
+  const givenAway: number | null = await reads.givenAway();
+  if (givenAway !== null) {
+    reads.datedAsGiven(givenAway);
+    return 'never-by-itself';
+  }
   const answered: boolean = await reads.answeredHere();
   const storedHashes: boolean = await reads.storedHashes();
   const decided: boolean = answered || storedHashes;
@@ -69,12 +78,13 @@ export async function unansweredFrom(reads: UnansweredReads): Promise<Unanswered
 }
 
 /** What the page knows of a desktop agent here, read only once none answered (installed-agent-evidence.ts). */
-export function pageUnanswered(endpoints: readonly AgentEndpoint[]): () => Promise<UnansweredDecision> {
-  return (): Promise<UnansweredDecision> => {
+export function pageUnanswered(endpoints: readonly AgentEndpoint[]): () => Promise<UnansweredEvidence> {
+  return (): Promise<UnansweredEvidence> => {
     const wt: AgentEndpoint | undefined = endpoints.find((e: AgentEndpoint): boolean => e.kind === 'webtransport');
     const source: InPageAgentSource | null = mobileSeam('inPageAgent');
     return unansweredFrom({
       personChoseTheBrowser,
+      givenAway: (): Promise<number | null> => givenCopyHere().currentUntilMs(),
       answeredHere: (): Promise<boolean> => answeredHere().read(),
       storedHashes: async (): Promise<boolean> => wt?.kind === 'webtransport' ? hasStoredHashes(wt.port) : false,
       inPageAgent: source !== null,
@@ -85,6 +95,7 @@ export function pageUnanswered(endpoints: readonly AgentEndpoint[]): () => Promi
       dated: (lease: StoreLease): void => {
         browserCopyAge.set(browserCopy({ ...lease, nowMs: Date.now(), staleAfterMs: BROWSER_COPY_STALE_AFTER_MS }));
       },
+      datedAsGiven: (currentUntilMs: number): void => browserCopyAge.set(givenBrowserCopy(currentUntilMs, Date.now())),
     });
   };
 }

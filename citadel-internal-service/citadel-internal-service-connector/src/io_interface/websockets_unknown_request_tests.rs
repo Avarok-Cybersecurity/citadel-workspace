@@ -9,9 +9,13 @@ use uuid::Uuid;
 
 #[tokio::test]
 async fn an_unknown_request_is_one_bad_frame_and_the_socket_reads_on() {
-    let mut interface = WebSocketInterface::new("127.0.0.1:0".parse().unwrap(), OriginPolicy::Any)
-        .await
-        .unwrap();
+    let mut interface = WebSocketInterface::new(
+        "127.0.0.1:0".parse().unwrap(),
+        OriginPolicy::Any,
+        OwnerCheck::same_user_in_tests().unwrap(),
+    )
+    .await
+    .unwrap();
     let bound = interface.local_addr().unwrap();
     let server = tokio::spawn(async move {
         let (_sink, mut stream) = interface.next_connection().await.expect("a connection");

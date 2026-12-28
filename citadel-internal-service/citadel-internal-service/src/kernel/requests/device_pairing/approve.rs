@@ -8,6 +8,7 @@ use crate::kernel::pairing::handover;
 use crate::kernel::pairing::pending::{Pairing, Step};
 use crate::kernel::requests::device_identity_publish::publish_identity;
 use crate::kernel::requests::recover_account::label;
+use crate::kernel::revfs_seed;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_identity::base64url_encode;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -215,6 +216,15 @@ async fn account_for<T: IOInterface + Sync, R: Ratchet>(
     let server_addr = crate::kernel::server_host::load(this.remote(), cid)
         .await?
         .unwrap_or(dialled);
+    // Before the server admits the device: without the roots it could open none of the files.
+    let revfs_roots = match window {
+        true => Vec::new(),
+        false => {
+            let (vault, remote) = (this.revfs_vault.get(), this.remote());
+            revfs_seed::needs_root(vault, remote, cid).await?;
+            revfs_seed::export_roots(vault, remote, cid).await?.to_vec()
+        }
+    };
     let request = EnrolmentRequest {
         device_id: *device_id,
         device_key_digest: device_key_digest(device_key),
@@ -224,14 +234,6 @@ async fn account_for<T: IOInterface + Sync, R: Ratchet>(
         .issue_device_enrolment(request, (identity.device_id, FIRST_DEVICE_LABEL.into()))
         .await
         .map_err(|err| format!("the server issued no enrolment: {}", err.into_string()))?;
-    let revfs_roots = match window {
-        true => Vec::new(),
-        false => {
-            crate::kernel::revfs_seed::export_roots(this.revfs_vault.get(), this.remote(), cid)
-                .await?
-                .to_vec()
-        }
-    };
     Ok(AccountBlob {
         username,
         server_addr,

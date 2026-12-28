@@ -10,7 +10,7 @@
  */
 import { verdictWhenUnanswered, type PresenceTiming, type UnansweredVerdict } from './agent-presence';
 import type { PresenceTracker } from './agent-presence-store';
-import type { UnansweredDecision } from './installed-agent-evidence';
+import type { UnansweredDecision, UnansweredEvidence } from './installed-agent-evidence';
 import { AgentRestartingError } from './installed-agent-recovery';
 import type { Clock } from './installed-agent-writer';
 import { runCandidates, type CandidateRun, type TransportCandidate } from './transport-candidates';
@@ -25,7 +25,7 @@ export interface UnansweredDeps {
   /** Every way this page may reach an agent, in order; tried only on a computer that could run either. */
   readonly candidates: readonly TransportCandidate[];
   /** Asked only when a computer's installed-agent candidates did not answer (installed-agent-evidence.ts). */
-  readonly unanswered: () => Promise<UnansweredDecision>;
+  readonly unanswered: () => Promise<UnansweredEvidence>;
   /** Whether an update this page started is restarting the agent (restart-phase.ts): silence is then expected. */
   readonly agentRestarting: () => boolean;
   /** How long a known installed agent's silence is waited out before the in-page agent starts. */
@@ -44,7 +44,7 @@ export async function settleUnanswered(first: CandidateRun, deps: UnansweredDeps
   let run: CandidateRun = first;
   // Read once: it is this browser's records, which a few seconds of grace do not change, and reading
   // the store's lease while this page's own standby holds it is said as an error each time.
-  let evidence: UnansweredDecision | null = null;
+  let evidence: UnansweredEvidence | null = null;
   for (;;) {
     presence.observe({ kind: 'dialled', result: run.installed, atMs: clock.now() });
     if (run.installed === 'answers') return { run, unanswered: 'start-in-page-agent' };

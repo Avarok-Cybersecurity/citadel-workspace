@@ -8,7 +8,7 @@ use citadel_sdk::prelude::{GroupDelivery, MessageGroupKey};
 use std::error::Error;
 use std::net::SocketAddr;
 use std::time::Duration;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
 
 /// Ends a session, as a user signing out does.
@@ -50,7 +50,8 @@ pub fn signed_out(r: &InternalServiceResponse, cid: u64, request_id: Uuid) -> bo
 }
 
 /// Signs `username` in again on a new localhost connection, to `server` (the address the
-/// account was registered to); it must come back as `cid`.
+/// account was registered to); it must come back as `cid`. The stream it returns starts with
+/// what the agent sent before the answer: a restored group and its held messages may be there.
 pub async fn sign_in_again(
     service_addr: SocketAddr,
     server: SocketAddr,
@@ -64,7 +65,7 @@ pub async fn sign_in_again(
     ),
     Box<dyn Error>,
 > {
-    let (new_tx, mut new_rx) = crate::open_localhost_connection(service_addr).await?;
+    let (new_tx, new_rx) = crate::open_localhost_connection(service_addr).await?;
     let connect_id = Uuid::new_v4();
     new_tx.send(InternalServiceRequest::Connect {
         resume_lifetime_s: None,
@@ -81,7 +82,7 @@ pub async fn sign_in_again(
         server_password: None,
         admission_token: None,
     })?;
-    let connected = recv_until(&mut new_rx, "Connect answer", |r| match r {
+    let (connected, new_rx) = answer_and_the_rest(new_rx, "Connect answer", |r| match r {
         InternalServiceResponse::ConnectSuccess(s) => s.request_id == Some(connect_id),
         InternalServiceResponse::ConnectFailure(f) => f.request_id == Some(connect_id),
         InternalServiceResponse::SessionAlreadyActive(a) => a.request_id == Some(connect_id),
@@ -93,6 +94,36 @@ pub async fn sign_in_again(
     };
     assert_eq!(success.cid, cid, "a CID is permanent per account");
     Ok((new_tx, new_rx))
+}
+
+/// The answer `is_answer` picks from `rx`, and a stream of everything else: what came before the
+/// answer, then what follows it.
+pub(crate) async fn answer_and_the_rest(
+    mut rx: UnboundedReceiver<InternalServiceResponse>,
+    what: &str,
+    is_answer: impl Fn(&InternalServiceResponse) -> bool,
+) -> (
+    InternalServiceResponse,
+    UnboundedReceiver<InternalServiceResponse>,
+) {
+    let (tx, rest) = unbounded_channel();
+    let answer = recv_until(&mut rx, what, |r| {
+        let found = is_answer(r);
+        if !found {
+            let _ = tx.send(r.clone());
+        }
+        found
+    })
+    .await;
+    drop(tokio::spawn(async move {
+        while let Some(next) = tokio::select! {
+            () = tx.closed() => None,
+            next = rx.recv() => next,
+        } {
+            let _ = tx.send(next);
+        }
+    }));
+    (answer, rest)
 }
 
 /// The unsolicited `GroupChannelCreateSuccess` the SDK's rejoin or re-founding opens.
@@ -180,3 +211,7 @@ pub async fn send_until_held_for(
     }
     panic!("the server never held a message for {away}: it still counts it as signed in")
 }
+
+#[cfg(test)]
+#[path = "group_rejoin_tests.rs"]
+mod tests;

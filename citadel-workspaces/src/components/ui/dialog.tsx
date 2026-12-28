@@ -5,6 +5,7 @@ import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { useReturnFocus, type ReturnFocus } from "./return-focus"
+import { DIALOG_PLACE } from "./dialog-place"
 import { FOOTER_LAYOUT } from "./footer-layout"
 
 const Dialog: typeof DialogPrimitive.Root = DialogPrimitive.Root
@@ -57,9 +58,6 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
       // dialogs set their own bound, and SettingsModal's was `sm:max-h-`, which
       // skips exactly the narrow screens that need it most.
       // dvh, not vh: vh ignores mobile browser chrome and still overflows.
-      // Centred on, and bounded by, what is visible (`--app-top`/`--app-height`, lib/pwa/keyboard-inset.ts):
-      // with the iOS keyboard open the layout viewport keeps its full height, so a dialog centred on
-      // it sat half under the keyboard. Unset, the two fall back to the layout viewport.
       // Consumers that manage their own scrolling override this through cn().
       //
       // [&>*:not(.absolute)]:min-w-0 — this is a grid, and a grid item's min-width defaults to
@@ -71,7 +69,8 @@ const DialogContent: React.ForwardRefExoticComponent<React.ComponentPropsWithout
       // label column off screen to the left, leaving a grid of checkmarks with
       // nothing to say which permission each row was. Letting items shrink hands
       // scrolling back to whichever child owns it.
-      "fixed left-[50%] top-[calc(var(--app-top,0px)+var(--app-height,100dvh)/2)] z-overlay grid [&>*:not(.absolute)]:min-w-0 max-h-[calc(var(--app-height,100dvh)-2rem)] w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] rounded-lg",
+      DIALOG_PLACE,
+      "z-overlay grid [&>*:not(.absolute)]:min-w-0 w-[calc(100%-2rem)] max-w-lg gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] rounded-lg",
         className
       )}
       {...props}

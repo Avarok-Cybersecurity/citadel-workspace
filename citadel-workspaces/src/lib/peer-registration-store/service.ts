@@ -60,6 +60,7 @@ class PeerRegistrationStore {
       isInitialized: () => this.isInitializedFlag,
       getPendingKVRequests: () => this.pendingKVRequests,
       readCurrentAccount: async () => { await Promise.all([this.pending.read(), this.outgoing.read()]); },
+      readCurrentAccountOnceAnswerable: async () => { await Promise.all([this.pending.readOnceAnswerable(), this.outgoing.readOnceAnswerable()]); },
     });
   }
 

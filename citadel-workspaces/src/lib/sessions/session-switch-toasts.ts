@@ -19,6 +19,8 @@ export interface SessionSwitchToasts {
   connected: ToastOptions;
   /** The agent no longer holds it: the progress notice must not stay saying "Reconnecting". */
   signedOut: ToastOptions;
+  /** The agent has it open, and gives it to this browser only after a sign-in. */
+  needsSignIn: ToastOptions;
   failed: (description: string) => ToastOptions;
 }
 
@@ -29,6 +31,7 @@ export function sessionSwitchToasts(cid: bigint, label: string): SessionSwitchTo
     progress: { id, title: 'Reconnecting...', description: `Loading ${label}`, variant: 'default' },
     connected: { id, title: 'Connected!', description: `Now viewing ${label}`, variant: 'success' },
     signedOut: { id, title: 'Sign in to continue', description: `Your session for ${label} has ended.`, variant: 'default' },
+    needsSignIn: { id, title: 'Sign in to continue', description: `${label} is still signed in. Confirm it's you to open it in this browser.`, variant: 'default' },
     failed: (description: string): ToastOptions => ({ id, title: 'Connection failed', description, variant: 'destructive' }),
   };
 }

@@ -18,7 +18,7 @@
 // (The mirror's negative control is handover-back.mjs's: here the browser already holds alice's
 // records from step 1, so it continues at 4 with or without a mirror.)
 import { account, DIRECT_PATH, TENANT_HOST_SUFFIX, openAgent, openE2ePage, pair, playwrightFrom, step, stunServers } from './drive.mjs';
-import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
+import { LEASE_TTL_MS, installedAgent, message, signedInAgain } from './handover-steps.mjs';
 
 const [origin, server, engine, profile, agentBin, agentPort, agentDir] = process.argv.slice(2);
 if (!origin || !server || !engine || !profile || !agentBin || !agentPort || !agentDir) {
@@ -33,7 +33,6 @@ const RESUME_LIFETIME_S = 3_600;
 const LOCK_WAIT_MS = 3_000;
 // The installed agent's lease, renewed by a mirror every MIRROR_MS; it lapses LEASE_TTL_MS after
 // the last one, which is how long the browser waits after the agent dies.
-const LEASE_TTL_MS = 8_000;
 const MIRROR_MS = 2_000;
 const stamp = Date.now();
 const installed = installedAgent(agentBin, agentPort, origin, agentDir);

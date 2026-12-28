@@ -155,6 +155,10 @@ const DEFERRED_MODULES = [
   'src/lib/mobile-onboarding/installed-lease.ts',
   'src/components/pwa/PwaUpdatePrompt.tsx',
   'src/components/agent-setup/AgentInAnotherTabNotice.tsx',
+  // What the connection dialog says of an old copy of the accounts loads with it (old-copy-words.ts has the notice's words).
+  'src/lib/mobile-onboarding/claim-guard-words.ts',
+  // The recovery form's and console's sentences load with them; the sign-in's silhouette needs one line (recover-link.ts).
+  'src/lib/recovery/copy.ts',
   // The full download instructions load with the pages that show them; the connection dialog has its own pieces.
   'src/components/agent-setup/AgentSetup.tsx',
   // Draw nothing until this tab follows another, or a mirror into this browser fails.

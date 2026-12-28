@@ -14,6 +14,7 @@
 //! `RecoverAccount` again with a fresh token, which this device, now holding the account,
 //! spends on the sign-in.
 
+use crate::kernel::account_proof::begins::Way;
 use crate::kernel::account_server::Refusal;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::server_address::ServerAddress;
@@ -102,6 +103,10 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         false => None,
     };
     if !held {
+        let _begins = match this.begins(&username, Way::Named).await {
+            Ok(begins) => begins,
+            Err(message) => return refuse(message),
+        };
         let seed = zeroize::Zeroizing::new(*phrase.seed().as_bytes());
         let recovery = AccountRecovery {
             username: username.clone(),
@@ -162,6 +167,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 return Some(HandledRequestResult { response, uuid });
             }
         };
+        this.drop_leftover_standing(cid).await;
         // As a registration does, so the phrase sign-in below names the account's own server.
         if let Err(err) = crate::kernel::server_host::store(remote, cid, &server_host).await {
             warn!(target: "citadel", "[Recover] Recovered {cid} but could not record its server host {server_host}: {err}");

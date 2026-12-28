@@ -19,4 +19,4 @@ export const LABEL: string = 'text-[13px] font-medium text-foreground';
 export const CONTROL: string = `w-full ${TAP} rounded-[8px] border border-control-border bg-card px-[10px] py-[7px] text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-[3px] aria-[invalid=true]:ring-destructive/15`;
 export const OPTION_CARD: string = `flex ${TAP} cursor-pointer items-start gap-[8px] rounded-[9px] border border-border px-[10px] py-[8px] text-[13px] has-[:checked]:border-primary-accent has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring`;
 export const MUTED: string = 'text-[12px] text-muted-foreground';
-export const MONO: string = 'break-all font-mono text-[12px] text-muted-foreground';
+export const MONO: string = '[overflow-wrap:anywhere] font-mono text-[12px] text-muted-foreground';

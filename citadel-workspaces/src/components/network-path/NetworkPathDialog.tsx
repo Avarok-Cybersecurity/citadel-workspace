@@ -3,7 +3,7 @@
  * Centred on a wide screen, a bottom sheet on a phone. Escape or the close button returns focus to
  * the chip that opened it (Radix restores it). Loaded only when a chip is pressed, with React Flow.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Route, X } from 'lucide-react';
 import { DialogOverlay } from '@/components/ui/dialog';
@@ -13,12 +13,13 @@ import { useMotionTier } from '@/hooks/use-motion-tier';
 import { cn } from '@/lib/utils';
 import { warnLog } from '@/lib/debug-config';
 import type { NetworkPathAgent } from '@/lib/network-path/commands';
-import type { TopologyGraph, TrafficClass } from '@/lib/network-path/model';
+import type { GraphNode, TopologyGraph, TrafficClass } from '@/lib/network-path/model';
 import { panelView, peerNodeId, selectablePeers, type PanelView } from '@/lib/network-path/selection';
 import { useRelayLookup, useSessionNetwork } from '@/lib/network-path/session-network';
 import { listsRelays, relayAvailability } from '@/lib/network-path/relay-availability';
 import type { RelayLookup } from '@/lib/ice-servers/relay-lookups';
 import type { SessionNetwork } from '@/lib/network-path/store';
+import type { NodeAct, NodeActs } from './graph/node-acts';
 import { TopologyCanvas } from './graph/TopologyCanvas';
 import { NetworkPathHeader } from './NetworkPathHeader';
 import { PathPanel } from './panel/PathPanel';
@@ -61,6 +62,14 @@ function useAskForMissingRelays(agent: NetworkPathAgent | null, sessionCid: bigi
   }, [agent, sessionCid, missing]);
 }
 
+const NO_CAPTIONS: ReadonlyMap<string, string> = new Map();
+
+/** Here a peer's card chooses whose paths are shown, and every other card only says what it is. */
+const showsAPeersPaths = (choosePeer: (id: string) => void): NodeActs => ({
+  enterTo: 'select a peer',
+  of: (n: GraphNode): NodeAct | null => (n.kind === 'peer' ? { hint: 'show this peer\'s paths', run: (): void => choosePeer(n.id) } : null),
+});
+
 function NoMap(): JSX.Element {
   return (
     <div className="grid place-items-center gap-[6px] p-[28px] text-center" data-testid="np-no-map">
@@ -82,6 +91,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
   const [cls, setCls] = useState<TrafficClass>(initialClass);
   useEffect((): void => { if (open) setCls(initialClass); }, [open, initialClass]);
   useEffect((): (() => void) | undefined => (open && agent !== null && sessionCid !== null ? agent.follow(sessionCid) : undefined), [open, agent, sessionCid]);
+  const acts: NodeActs = useMemo((): NodeActs => showsAPeersPaths(choosePeer), [choosePeer]);
   const { send, refusal, dismissRefusal } = usePathCommands(agent, sessionCid, graph);
   const focus: ReturnFocus = useReturnFocus(undefined);
   const notice: string | null = usePathNotice(graph, choices, peerId);
@@ -110,7 +120,7 @@ export function NetworkPathDialog({ open, onOpenChange, sessionCid, peerCid, ini
           {graph === null || peerId === null ? <NoMap /> : (
             <div className={cn('grid min-h-0', phone ? 'grid-rows-[380px_auto] overflow-auto' : 'grid-cols-[minmax(0,1fr)_390px]')}>
               <div className="relative min-h-0">
-                <TopologyCanvas graph={graph} cls={cls} chosenId={peerId} path={view?.inUse ?? null} phone={phone} moving={moving} onChoosePeer={choosePeer} />
+                <TopologyCanvas graph={graph} cls={cls} chosenId={peerId} path={view?.inUse ?? null} phone={phone} moving={moving} acts={acts} captions={NO_CAPTIONS} scrolls="graph" />
                 <div role="status" aria-live="polite" data-testid="np-notice"
                   className={cn('pointer-events-none absolute left-1/2 top-[10px] z-[6] flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-[8px] rounded-[10px] bg-foreground px-[12px] py-[7px] text-[12.5px] text-background shadow-lg transition-opacity duration-300',
                     notice === null ? 'opacity-0' : 'opacity-100')}>

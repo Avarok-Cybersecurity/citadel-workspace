@@ -1,8 +1,11 @@
 //! Helpers for `accounts_come_back_to_the_installed_agent.rs`: a user whose account two agents run
 //! in turn, each on a store of its own, and what they say and hear.
 
+pub mod following;
+pub mod shows;
+
 use crate::agent_process::AgentProcess;
-use crate::supervised::{interest, spawn_agent_for, Window};
+use crate::supervised::{interest, spawn_agent_as, spawn_agent_for, Window};
 use crate::support::{expect, open, sign_in_after_restart, temp_store, Stream};
 use citadel_internal_service::kernel::handover::Standby;
 use citadel_internal_service::kernel::kept_sessions::MemoryShelf;
@@ -34,7 +37,26 @@ pub struct User {
 impl User {
     /// An agent of theirs on `store`, signed in.
     pub async fn on(&self, store: &Path) -> Result<(Window, AgentProcess), Box<dyn Error>> {
-        let (agent, process) = agent_process(store).await?;
+        self.signed_in(agent_process(store).await?).await
+    }
+
+    /// The same, on an agent that gives its accounts away when asked, as the browser's does.
+    pub async fn on_the_browsers(
+        &self,
+        store: &Path,
+    ) -> Result<(Window, AgentProcess), Box<dyn Error>> {
+        let store = store.to_path_buf();
+        let spawn = move || async move {
+            let policy = Some(AGENT_SUPERVISOR);
+            spawn_agent_as::<PageTcp>(&store, policy, |agent| agent.playing_the_browser()).await
+        };
+        self.signed_in(AgentProcess::start(spawn).await?).await
+    }
+
+    async fn signed_in(
+        &self,
+        (agent, process): (SocketAddr, AgentProcess),
+    ) -> Result<(Window, AgentProcess), Box<dyn Error>> {
         let (mut sink, mut stream) = reached(agent).await?;
         let cid = sign_in_after_restart(&mut sink, &mut stream, &self.server, &self.name).await?;
         Ok((window((sink, stream), cid), process))
@@ -166,6 +188,8 @@ pub async fn records_of(browsers: &Path) -> Result<AccountRecords, Box<dyn Error
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
         with_page_values: true,
+        with_file_keys: true,
+        only_kept_sessions: false,
     };
     match standby.answer(export).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => Ok(done.records),

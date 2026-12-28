@@ -125,6 +125,8 @@ async fn taken_from(
     let records = AccountRecords {
         lease: lease_of(holder, NOW + 1),
         records: Vec::new(),
+        removed: None,
+        settled: None,
     };
     let done = side.import(records, intent, NOW).await.is_ok();
     (done, side.lease().await.unwrap())

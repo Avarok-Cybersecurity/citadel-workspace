@@ -22,6 +22,7 @@ import {
 export type ReconcileOutcome =
   | { status: 'not-registered' | 'current' | 'unregistered' | 'registered-again' }
   | { status: 'blocked' }
+  | { status: 'waits-for-sign-in' }
   | { status: 'unavailable'; reason: string };
 
 export type SignOutPushOutcome = 'not-registered' | 'unregistered' | 'deferred';
@@ -48,8 +49,15 @@ export async function reconcilePush(cid: bigint, io: PushDeviceIO): Promise<Reco
   if (answer.kind !== 'key') throw new Error(`GetPushKey was answered with ${answer.kind}`);
   const outcome: EnableOutcome = await registerDevice(cid, serverPushKey(answer), io);
   if (outcome.status === 'on') return { status: 'registered-again' };
+  if (outcome.status === 'waits-for-sign-in') return { status: 'waits-for-sign-in' };
   if (outcome.status === 'unavailable') return outcome;
   throw new Error(`registering again was answered with ${outcome.status}`);
+}
+
+/** `cid` signed in on this page: what waited for that is finished. Nothing else is looked at. */
+export async function finishAfterSignIn(cid: bigint, io: PushDeviceIO): Promise<ReconcileOutcome> {
+  if (recordOf(await io.lifecycle.update(unchanged), cid)?.waits === undefined) return { status: 'not-registered' };
+  return reconcilePush(cid, io);
 }
 
 export async function signOutPush(cid: bigint, io: PushDeviceIO, report: (error: unknown) => void): Promise<SignOutPushOutcome> {

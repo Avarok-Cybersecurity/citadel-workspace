@@ -38,11 +38,11 @@
 //! session. If the password changed server-side since, this still matches — the
 //! session it admits you to is the one that password opened, which is the
 //! property that matters here. A session whose sign-in proved more than the
-//! password (a security key, the recovery phrase) records no fingerprint at all
-//! (requests/connect.rs). What does not match here is put to the server over the
+//! password (a security key, the recovery phrase) records no password at all
+//! (requests/connect.rs); a recovery session keeps the same hash of its phrase instead, apart. What does not match here is put to the server over the
 //! session itself (sign_in/proof.rs), which is authentication.
 
-use citadel_sdk::prelude::{NodeRemote, Ratchet, SecBuffer};
+use citadel_sdk::prelude::{NodeRemote, Ratchet, RecoveryPhrase, SecBuffer};
 use hmac::{Hmac, Mac};
 use sha3::Sha3_256;
 use std::sync::OnceLock;
@@ -92,6 +92,17 @@ fn keyed_hash(key: &[u8; 32], username: &str, password: &[u8]) -> Option<Vec<u8>
     mac.update(username.as_bytes());
     mac.update(password);
     Some(mac.finalize().into_bytes().to_vec())
+}
+
+/// The keyed hash of a recovery phrase's seed for `username`: what a recovery session was opened
+/// with, however the words are typed the next time. `None` proves nothing, as in `derive`.
+pub fn of_phrase(username: &str, phrase: &RecoveryPhrase) -> Option<Vec<u8>> {
+    of_seed(username, phrase.seed().as_bytes())
+}
+
+/// As `of_phrase`, of the seed its words encode.
+pub fn of_seed(username: &str, seed: &[u8]) -> Option<Vec<u8>> {
+    keyed_hash(process_key()?, username, seed)
 }
 
 /// Whether a freshly derived fingerprint proves knowledge of the recorded one.
@@ -160,6 +171,26 @@ mod tests {
     #[test]
     fn equal_fingerprints_match() {
         assert!(matches(Some(&vec![9, 9, 9]), Some(&vec![9, 9, 9])));
+    }
+
+    #[test]
+    fn a_phrase_is_the_same_however_it_is_typed_and_another_is_not() {
+        let domain = citadel_identity::canonical_domain("acme.example").unwrap();
+        let words = |seed| citadel_sdk::prelude::RecoverySeed::from_bytes(seed).words();
+        let shown = |typed: String| {
+            let typed = citadel_sdk::prelude::SecBuffer::from(typed.as_str());
+            let phrase = crate::kernel::sign_in::phrase::read(&typed, &domain).unwrap();
+            super::of_phrase("alice", &phrase)
+        };
+        let opened = shown(words([9; 32]).join(" "));
+        assert!(matches(
+            opened.as_ref(),
+            shown(words([9; 32]).join("  ").to_uppercase()).as_ref()
+        ));
+        assert!(!matches(
+            opened.as_ref(),
+            shown(words([8; 32]).join(" ")).as_ref()
+        ));
     }
 
     #[test]

@@ -5,6 +5,8 @@
 
 .np-canvas .react-flow__pane { cursor: grab; }
 .np-canvas .react-flow__pane.dragging { cursor: grabbing; }
+/* In a page (Settings), a finger dragged up or down scrolls the page (use-finger-pan.ts). */
+.np-canvas.np-in-page, .np-canvas.np-in-page * { touch-action: pan-y; }
 .np-canvas .react-flow__node { cursor: pointer; }
 .np-canvas .react-flow__node:focus-visible { outline: none; }
 .np-canvas .react-flow__node:focus-visible > div { box-shadow: 0 0 0 2px hsl(var(--background)), 0 0 0 4px hsl(var(--ring)); }
@@ -21,6 +23,7 @@
 .np-edge.standby { stroke: hsl(var(--muted-foreground)); stroke-width: 1.6; stroke-dasharray: 2 6; opacity: 0.55; }
 .np-edge.candidate { stroke: hsl(var(--muted-foreground)); stroke-width: 1.6; stroke-dasharray: 6 6; opacity: 0.5; }
 .np-edge.failed { stroke: hsl(var(--destructive)); stroke-width: 1.8; stroke-dasharray: 5 5; opacity: 0.85; }
+.np-edge.detoured { stroke: hsl(var(--muted-foreground)); stroke-width: 1.4; stroke-dasharray: 2 8; opacity: 0.4; }
 .np-edge.good { stroke: hsl(var(--success-emphasis)); }
 .np-edge.fair { stroke: hsl(var(--warning-emphasis)); }
 .np-edge.poor { stroke: hsl(var(--destructive)); }

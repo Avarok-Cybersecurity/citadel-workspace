@@ -39,7 +39,11 @@ final class NoticeClient {
         return URLSession(configuration: .ephemeral, delegate: nil, delegateQueue: ops)
     }()
     private var task: URLSessionWebSocketTask?
-    private var token: String?
+    /// `task` once the agent has answered on it: what carries the token is sent on this one only.
+    private var opened: URLSessionWebSocketTask?
+    private var access: NoticeAccess?
+    /// Counts the connections tried, so an old one's retry does not run beside a newer one.
+    private var attempt = 0
     var onNotice: ((Notice) -> Void)?
     var onRows: (([UInt64: NoticeRow]) -> Void)?
     /// A newer agent release (agent kernel/updates), from its announcement or a status answer.
@@ -56,38 +60,39 @@ final class NoticeClient {
         self.log = log
     }
 
-    /// Subscribe with `token`; a new agent brings a new token, so this replaces any subscription.
-    func start(token: String) {
+    /// Subscribe with `access`; a new agent brings its own, so this replaces any subscription.
+    func start(_ access: NoticeAccess) {
         queue.async {
             self.task?.cancel(with: .normalClosure, reason: nil)
-            self.token = token
+            self.access = access
             self.connect()
         }
     }
 
     func stop() {
         queue.async {
-            self.token = nil
+            self.access = nil
             self.task?.cancel(with: .normalClosure, reason: nil)
             self.task = nil
+            self.opened = nil
         }
     }
 
     func setMuted(_ cid: UInt64, _ muted: Bool) {
         queue.async {
-            guard let task = self.task, let token = self.token else { return }
+            guard let task = self.opened, let token = self.access?.token else { return }
             NoticeClient.send(task, "NoticeSetMuted", ["token": token, "cid": NSNumber(value: cid), "muted": muted])
         }
     }
 
     func askNetwork() { sendWithToken("NoticeNetworkUsage", [:]) }
 
-    /// The "Network" switch; the agent answers with the counters, through `onNetwork`.
+    /// The Volunteer switch; the agent answers with the counters, through `onNetwork`.
     func setVolunteering(_ enabled: Bool) { sendWithToken("NoticeSetVolunteering", ["enabled": enabled]) }
 
     private func sendWithToken(_ variant: String, _ fields: [String: Any]) {
         queue.async {
-            guard let task = self.task, let token = self.token else { return }
+            guard let task = self.opened, let token = self.access?.token else { return }
             NoticeClient.send(task, variant, NoticeClient.withToken(fields, token))
         }
     }
@@ -96,13 +101,13 @@ final class NoticeClient {
 
     /// "Restart to update": the agent hands the verified image back through `onInstall`.
     func applyUpdate() {
-        queue.async { if let task = self.task { NoticeClient.send(task, "UpdateApply", [:]) } }
+        queue.async { if let task = self.opened { NoticeClient.send(task, "UpdateApply", [:]) } }
     }
 
     func reportInstall(version: String, error: String) {
         queue.async {
             self.pendingReport = ["version": version, "error": error]
-            if let task = self.task, let token = self.token { self.flushReport(task, token) }
+            if let task = self.opened, let token = self.access?.token { self.flushReport(task, token) }
         }
     }
 
@@ -114,28 +119,44 @@ final class NoticeClient {
     }
 
     private func connect() {
-        guard let token else { return }
+        attempt += 1
+        opened = nil
+        guard let access else { return }
+        guard access.agentAnswers() else { retry(); return }
         let task = session.webSocketTask(with: url)
         task.maximumMessageSize = 4 * 1024 * 1024
         self.task = task
         task.resume()
-        receive(task, token)
+        receive(task, access)
     }
 
-    private func receive(_ task: URLSessionWebSocketTask, _ token: String) {
+    /// Subscribe again in a second, unless a newer connection was tried by then.
+    private func retry() {
+        let ended = attempt
+        opened = nil
+        queue.asyncAfter(deadline: .now() + 1) { if self.attempt == ended { self.connect() } }
+    }
+
+    private func receive(_ task: URLSessionWebSocketTask, _ access: NoticeAccess) {
         task.receive { [weak self] result in
             guard let self, self.task === task else { return }
             guard case .success(let message) = result, let (variant, body) = NoticeClient.decode(message) else {
                 // The socket ended while this agent still runs: subscribe again, once a second at most.
                 self.log.write("notice stream ended; subscribing again")
-                self.queue.asyncAfter(deadline: .now() + 1) { if self.task === task { self.connect() } }
+                self.retry()
                 return
             }
             switch variant {
             case "ServiceConnectionAccepted":
-                NoticeClient.send(task, "NoticeSubscribe", ["token": token])
+                guard access.agentAnswers() else {
+                    task.cancel(with: .normalClosure, reason: nil)
+                    self.retry()
+                    return
+                }
+                self.opened = task
+                NoticeClient.send(task, "NoticeSubscribe", ["token": access.token])
                 NoticeClient.send(task, "UpdateGetStatus", [:])
-                self.flushReport(task, token)
+                self.flushReport(task, access.token)
             case "UpdateAvailable":
                 if let update = AgentUpdate(body) { DispatchQueue.main.async { self.onUpdate?(update) } }
             case "UpdateStatus":
@@ -158,7 +179,7 @@ final class NoticeClient {
             default:
                 break
             }
-            self.receive(task, token)
+            self.receive(task, access)
         }
     }
 

@@ -22,7 +22,7 @@ function standingLine(s: DeviceStanding): string {
 }
 
 /** Settings -> Security -> Your devices: this device's part, the others, adding and removing. */
-export function DevicesSection({ ports, cid }: { ports: PairingPorts; cid: bigint }): JSX.Element {
+export function DevicesSection({ ports, cid, username }: { ports: PairingPorts; cid: bigint; username: string }): JSX.Element {
   const d: AccountDevicesView = useAccountDevices(ports, cid);
   const [adding, setAdding] = useState<'add' | 'handover' | null>(null);
   const [removing, setRemoving] = useState<AccountDevice | null>(null);
@@ -63,7 +63,7 @@ export function DevicesSection({ ports, cid }: { ports: PairingPorts; cid: bigin
       )}
       <p role="status" className="text-xs text-muted-foreground" data-testid="account-devices-status">{d.message ?? ''}</p>
       {adding !== null && (
-        <AddDeviceDialog key={adding} ports={ports} cid={cid} handover={adding === 'handover'} open
+        <AddDeviceDialog key={adding} ports={ports} cid={cid} username={username} handover={adding === 'handover'} open
           onOpenChange={(open: boolean) => { if (!open) { setAdding(null); void d.reload(); } }} />
       )}
       <AlertDialog open={removing !== null} onOpenChange={(open: boolean) => { if (!open) setRemoving(null); }}>

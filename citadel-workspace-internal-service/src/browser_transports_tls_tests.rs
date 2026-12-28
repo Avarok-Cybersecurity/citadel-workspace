@@ -25,10 +25,12 @@ async fn at_startup_both_browser_transports_serve_the_agents_post_quantum_provid
     let origins = OriginPolicy::parse(HOSTED).unwrap();
     let bind_at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let transports = bind(
-        &SystemListeners,
+        &tests::BOTH,
         bind_at,
         false,
         origins,
+        // The clients run in this process, which the agent never takes for its caller.
+        OwnerCheck::any_user(),
         &BackendType::InMemory,
     )
     .await
@@ -85,10 +87,12 @@ async fn a_browser_without_ml_kem_is_refused_by_both_browser_transports() {
     let origins = OriginPolicy::parse(HOSTED).unwrap();
     let bind_at = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let transports = bind(
-        &SystemListeners,
+        &tests::BOTH,
         bind_at,
         false,
         origins,
+        // The clients run in this process, which the agent never takes for its caller.
+        OwnerCheck::any_user(),
         &BackendType::InMemory,
     )
     .await

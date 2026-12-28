@@ -13,7 +13,7 @@
 //
 // Usage: PLAYWRIGHT_FROM=... node chat-after-takeover.mjs <origin> <tcp server> <ws server> <engine> <profile dir> <agent bin> <agent ws port> <agent dir>
 import { account, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
-import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
+import { LEASE_TTL_MS, installedAgent, message, signedInAgain } from './handover-steps.mjs';
 import { inPage, openBob, says } from './chat-steps.mjs';
 
 const [origin, tcp, ws, engine, profile, agentBin, agentPort, agentDir] = process.argv.slice(2);
@@ -26,7 +26,6 @@ const playwright = playwrightFrom(process.env.PLAYWRIGHT_FROM);
 const READY_MS = 60_000;
 const STEP_MS = 60_000;
 const RESUME_LIFETIME_S = 3_600;
-const LEASE_TTL_MS = 15_000;
 const stamp = Date.now();
 const installed = installedAgent(agentBin, agentPort, origin, agentDir);
 const context = await playwright[engine].launchPersistentContext(profile, { headless: true });

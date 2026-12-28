@@ -58,10 +58,13 @@ pub(super) async fn handle<T: IOInterface + Sync, R: Ratchet>(
         security: session_security_settings,
         server_password,
     };
-    let (cid, server_host) = match enrol(this, &opened, dial.clone()).await {
+    let showing = this.account_proofs.showing();
+    let (cid, server_host, shows) = match enrol(this, &opened, dial.clone(), uuid).await {
         Ok(enrolled) => enrolled,
         Err(message) => return refused(message),
     };
+    // The window whose codes were compared on both devices.
+    showing.earned(uuid, cid, shows);
     let handover_proof_b64 = match handover_proof(this, cid, &opened, &offer_digest).await {
         Ok(proof) => proof,
         Err(message) => return refused(message),

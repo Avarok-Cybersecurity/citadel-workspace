@@ -16,6 +16,17 @@ impl<T, R: citadel_sdk::prelude::Ratchet> crate::kernel::CitadelWorkspaceService
         })
     }
 
+    /// `cid` begins here with a new identity, recovered or registered on a device that held no
+    /// such account: drops what an earlier one of the same username left (its number is the same).
+    pub(crate) async fn drop_leftover_standing(&self, cid: u64) {
+        let Ok(standings) = self.device_standings() else {
+            return;
+        };
+        if let Err(err) = standings.forget(cid).await {
+            citadel_sdk::logging::error!(target: "citadel", "[Devices] {cid} began here, but what an earlier account of its username left could not be dropped, so its notifications and pairings are refused until it is removed from this device and recovered: {err}");
+        }
+    }
+
     /// The key session `cid`'s account record holds (`Connection::p2p_kex_signer`).
     pub(crate) fn account_key(
         &self,
@@ -92,6 +103,17 @@ impl DeviceStandings {
         self.store.save(next.encode()?).await?;
         *self.book.lock() = next;
         Ok(answer)
+    }
+
+    /// Drops `cid`'s standing and device sign-in: an account recovered on this device has a new
+    /// identity here, and what the earlier one signed does not hold under it.
+    pub(crate) async fn forget(&self, cid: u64) -> Result<(), String> {
+        let _one = self.changing.lock().await;
+        let mut next = self.book.lock().clone();
+        next.remove(cid);
+        self.store.save(next.encode()?).await?;
+        *self.book.lock() = next;
+        Ok(())
     }
 
     /// The book as its store keeps it, for a handover to this device's other agent.

@@ -6,6 +6,9 @@ import Foundation
 //
 //   test-updater [<a signed, notarised Citadel Agent.app to copy> <its version>]
 
+// Copies of this program stand in for the agent and for other programs on its port.
+FakeProgram.runIfAsked(CommandLine.arguments)
+
 func fatal(_ title: String, _ detail: String) { fail("fatal: \(title): \(detail)") }
 
 var failures = 0
@@ -194,5 +197,8 @@ testAgentLink()
 testNotices()
 testNetwork()
 testBusyRetry()
+testPortHolder()
+testNoticeAccess()
+testAgentStart()
 print(failures == 0 ? "all passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

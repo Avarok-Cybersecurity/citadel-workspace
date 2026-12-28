@@ -31,11 +31,13 @@ export function wireClassOf(cls: TrafficClass): TrafficClassReport {
 
 function toNode(n: WireNode): Omit<GraphNode, 'reach'> {
   if (!(n.kind in KINDS)) throw new Error(`a kind this version cannot show: ${String(n.kind)}`);
+  // The agent gives a relay's address only; a device's would be its carrier's, shared with others.
+  const relay: boolean = n.kind === 'transformer' || n.kind === 'turn_relay';
   return {
     id: coordinateKey(n), x: n.x, y: n.y, z: n.z, kind: n.kind, label: n.label, cid: n.cid ?? null,
     nat_behaviour: n.nat_behaviour, presence: n.presence,
     platform: n.platform ?? null, region: n.region ?? null, operator: n.operator ?? null,
-    country: n.country ?? null, address: n.relay_address ?? null, ips: n.relay_ips ?? null, webTransport: webTransportOf(n),
+    country: n.country ?? null, address: relay ? n.relay_address ?? null : null, ips: relay ? n.relay_ips ?? null : null, webTransport: webTransportOf(n),
     breaches: new Map((n.peer_path?.breaches ?? []).map((b) => [CLASS_OF[b.traffic_class], b.breaches])),
   };
 }
@@ -50,6 +52,7 @@ function toEdge(id: string, source: string, target: string, e: WireEdge): GraphE
       rttMs: w.rtt_ms ?? null, jitterMs: w.jitter_ms ?? null, lossPct: w.loss_pct ?? null,
       throughputKbps: w.throughput_kbps ?? null, rank: w.rank ?? null, source: w.source,
     },
+    bytes: a.bytes ?? null,
   };
 }
 

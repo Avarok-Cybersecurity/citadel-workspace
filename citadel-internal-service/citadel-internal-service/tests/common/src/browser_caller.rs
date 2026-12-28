@@ -25,15 +25,20 @@ impl BindableInterface for TcpIOInterface {
 
 /// TCP whose every client is an admitted page, as the WebSocket interface's are: the agent hands
 /// account records to nobody else. `BrowserLikeTcp` is one for file paths only.
-pub struct PageTcp(TcpIOInterface);
+/// `OWNER_CHECKED`: whether it stands for an agent that checks whose connections it takes.
+pub struct PageTcp<const OWNER_CHECKED: bool = true>(TcpIOInterface);
 
-impl IOInterface for PageTcp {
+impl<const OWNER_CHECKED: bool> IOInterface for PageTcp<OWNER_CHECKED> {
     type Sink = <TcpIOInterface as IOInterface>::Sink;
     type Stream = <TcpIOInterface as IOInterface>::Stream;
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
 
     fn handshake_origin(_sink: &Self::Sink) -> Option<&str> {
         Some("https://workspace.test")
+    }
+
+    fn serves_only_its_user(&self) -> bool {
+        OWNER_CHECKED
     }
 
     // As for `BrowserLikeTcp` below.
@@ -48,9 +53,44 @@ impl IOInterface for PageTcp {
     }
 }
 
-impl BindableInterface for PageTcp {
+impl<const OWNER_CHECKED: bool> BindableInterface for PageTcp<OWNER_CHECKED> {
     fn bind(addr: SocketAddr) -> Pin<Box<dyn Future<Output = std::io::Result<Self>> + Send>> {
         Box::pin(async move { TcpIOInterface::new(addr).await.map(PageTcp) })
+    }
+}
+
+/// TCP that stands for an agent that serves only the person it runs for.
+pub struct OwnTcp(TcpIOInterface);
+
+impl IOInterface for OwnTcp {
+    type Sink = <TcpIOInterface as IOInterface>::Sink;
+    type Stream = <TcpIOInterface as IOInterface>::Stream;
+    const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool =
+        TcpIOInterface::CALLER_CAN_ALREADY_READ_LOCAL_FILES;
+
+    fn handshake_origin(sink: &Self::Sink) -> Option<&str> {
+        TcpIOInterface::handshake_origin(sink)
+    }
+
+    fn serves_only_its_user(&self) -> bool {
+        true
+    }
+
+    // As for `BrowserLikeTcp` below.
+    fn next_connection<'a, 'f>(
+        &'a mut self,
+    ) -> Pin<Box<dyn Future<Output = Option<(Self::Sink, Self::Stream)>> + Send + 'f>>
+    where
+        'a: 'f,
+        Self: 'f,
+    {
+        self.0.next_connection()
+    }
+}
+
+impl BindableInterface for OwnTcp {
+    fn bind(addr: SocketAddr) -> Pin<Box<dyn Future<Output = std::io::Result<Self>> + Send>> {
+        Box::pin(async move { TcpIOInterface::new(addr).await.map(OwnTcp) })
     }
 }
 
@@ -64,6 +104,10 @@ impl IOInterface for BrowserLikeTcp {
     /// Browser-like for file paths only: TCP carries no `Origin`.
     fn handshake_origin(sink: &Self::Sink) -> Option<&str> {
         TcpIOInterface::handshake_origin(sink)
+    }
+
+    fn serves_only_its_user(&self) -> bool {
+        self.0.serves_only_its_user()
     }
 
     // The trait is `#[async_trait]`; this is the signature it expands to.

@@ -98,6 +98,8 @@ async fn exported(standby: &Standby, with_page_values: bool) -> AccountRecords {
         request_id: Uuid::new_v4(),
         renew_lease_for_ms: None,
         with_page_values,
+        with_file_keys: true,
+        only_kept_sessions: false,
     };
     match standby.answer(request).await {
         Some(InternalServiceResponse::AccountRecordsExported(done)) => done.records,
@@ -153,7 +155,6 @@ async fn the_agents_own_values_and_conversations_stay_and_a_value_removed_is_rem
     assert_eq!(got, (Some(b"alice".to_vec()), None, None, None));
 }
 
-// Control: drop the `retain` in respond.rs → the record is exported anyway, and this fails.
 #[tokio::test]
 async fn an_asker_from_before_page_values_never_receives_them() {
     let dir = fresh_dir();
@@ -172,4 +173,75 @@ async fn an_asker_from_before_page_values_never_receives_them() {
     };
     assert!(!has(&older), "{older:?}");
     assert!(has(&newer), "{newer:?}");
+}
+
+/// A made-up list with two fields more, and the same list as it is kept.
+const STORED: &str = r#"{"sessions":[{"username":"ada","cid":{"__bigint__":"7"},"password":"made-up-one","serverPassword":"made-up-two"},{"username":"bo"}],"activeSessionIndex":1}"#;
+const KEPT: &str = r#"{"sessions":[{"username":"ada","cid":{"__bigint__":"7"}},{"username":"bo"}],"activeSessionIndex":1}"#;
+
+#[tokio::test]
+async fn a_saved_account_list_moves_without_the_fields_the_agent_does_not_keep() {
+    let (from_dir, to_dir) = (fresh_dir(), fresh_dir());
+    let _old = accounts(&from_dir)
+        .await
+        .get_persistence_handler()
+        .store_byte_map_value(
+            AGENT,
+            NO_PEER,
+            DATA_MAP_KEY,
+            SAVED_ACCOUNTS,
+            STORED.as_bytes().to_vec(),
+        )
+        .await
+        .unwrap();
+    let from = Standby::open(backend(&from_dir), Arc::new(MemoryShelf::default()))
+        .await
+        .unwrap();
+    let to = Standby::open(backend(&to_dir), Arc::new(MemoryShelf::default()))
+        .await
+        .unwrap();
+    // Given twice: the giving side's record keeps its generation, so the second is the same
+    // write to the taking side, and neither is refused.
+    let (first, second) = (export(&from).await, export(&from).await);
+    let generations = |records: &AccountRecords| -> Vec<_> {
+        let records = records.records.iter();
+        records
+            .map(|record| (record.key, record.generation))
+            .collect()
+    };
+    assert_eq!(generations(&first), generations(&second));
+    let mut answers = Vec::new();
+    for records in [first, second] {
+        let request = InternalServiceRequest::ImportAccountRecords {
+            request_id: Uuid::new_v4(),
+            records,
+            lease: LeaseIntent::TakeLease { ttl_ms: 1_000 },
+        };
+        answers.push(to.answer(request).await);
+    }
+    drop((from, to));
+    let (given, taken) = (
+        window_value(&from_dir, SAVED_ACCOUNTS).await,
+        window_value(&to_dir, SAVED_ACCOUNTS).await,
+    );
+    let _ = (
+        std::fs::remove_dir_all(&from_dir),
+        std::fs::remove_dir_all(&to_dir),
+    );
+    for answer in answers {
+        assert!(
+            matches!(
+                answer,
+                Some(InternalServiceResponse::AccountRecordsImported(_))
+            ),
+            "{answer:?}"
+        );
+    }
+    let taken: serde_json::Value = serde_json::from_slice(&taken.expect("the list moved")).unwrap();
+    assert_eq!(
+        taken,
+        serde_json::from_str::<serde_json::Value>(KEPT).unwrap()
+    );
+    // The giving side's stored list is as it was: giving it wrote nothing.
+    assert_eq!(given.as_deref(), Some(STORED.as_bytes()));
 }

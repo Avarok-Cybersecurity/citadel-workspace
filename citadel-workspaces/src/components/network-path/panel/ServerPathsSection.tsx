@@ -18,6 +18,8 @@ const TONE: Readonly<Record<ServerPathStatus, string>> = {
   probing: 'bg-surface text-muted-foreground',
   failed: 'bg-destructive/12 text-destructive-emphasis',
 };
+/** A path the network blocks while the workspace is connected over another is how that network is, not an error. */
+const toneOf = (status: ServerPathStatus, connected: boolean): string => TONE[status === 'failed' && connected ? 'standby' : status];
 const BADGE: string = 'whitespace-nowrap rounded-full px-[6px] text-xs font-semibold leading-[17px]';
 
 function Relay({ node }: { node: GraphNode }): JSX.Element {
@@ -53,13 +55,13 @@ function Figures({ path }: { path: ServerPathView }): JSX.Element {
   return <span data-testid="np-server-figures">{figures.join(' · ')}</span>;
 }
 
-function Row({ path }: { path: ServerPathView }): JSX.Element {
+function Row({ path, connected }: { path: ServerPathView; connected: boolean }): JSX.Element {
   return (
     <li data-testid="np-server-path" data-status={path.status} data-transport={path.transport}
       className={cn('grid gap-[3px] rounded-[10px] border px-[10px] py-[8px] text-[12px]', path.status === 'use' ? 'border-primary-accent bg-primary/5' : 'border-border')}>
       <div className="flex flex-wrap items-center gap-[6px]">
         <b className="mr-auto text-[13px] font-semibold text-foreground">{TRANSPORT_COPY[path.transport]}</b>
-        <span className={cn(BADGE, TONE[path.status])}>{SERVER_PATH_COPY[path.status]}</span>
+        <span className={cn(BADGE, toneOf(path.status, connected))}>{SERVER_PATH_COPY[path.status]}</span>
       </div>
       <div className="flex flex-wrap items-center gap-[4px] text-muted-foreground">
         <span>You</span>
@@ -81,7 +83,7 @@ export function ServerPathsSection({ graph }: { graph: TopologyGraph }): JSX.Ele
         {view.activeTransport === null ? 'Not connected right now.' : `Connected over ${TRANSPORT_COPY[view.activeTransport]}.`}
       </p>
       <ol className="m-0 grid list-none gap-[6px] p-0">
-        {view.paths.map((p: ServerPathView) => <Row key={p.key} path={p} />)}
+        {view.paths.map((p: ServerPathView) => <Row key={p.key} path={p} connected={view.activeTransport !== null} />)}
       </ol>
     </section>
   );

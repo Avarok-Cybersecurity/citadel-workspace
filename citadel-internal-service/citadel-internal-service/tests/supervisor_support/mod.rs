@@ -53,6 +53,17 @@ pub async fn spawn_agent_for<I: BindableInterface>(
     store: &Path,
     policy: Option<SupervisorPolicy>,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
+    spawn_agent_as::<I>(store, policy, |kernel| kernel).await
+}
+
+/// As `spawn_agent_for`, its service set up further by `set_up`.
+pub async fn spawn_agent_as<I: BindableInterface>(
+    store: &Path,
+    policy: Option<SupervisorPolicy>,
+    set_up: impl FnOnce(
+        CitadelWorkspaceService<I, StackedRatchet>,
+    ) -> CitadelWorkspaceService<I, StackedRatchet>,
+) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
     let mut kernel = CitadelWorkspaceService::<_, StackedRatchet>::new(
         I::bind(bind).await?,
@@ -65,6 +76,7 @@ pub async fn spawn_agent_for<I: BindableInterface>(
     if let Some(policy) = policy {
         kernel = kernel.with_supervisor(policy);
     }
+    let kernel = set_up(kernel);
     let backend = BackendType::Filesystem(store.to_string_lossy().into_owned());
     hold_store(&backend)?;
     let node = common::test_stun_servers()

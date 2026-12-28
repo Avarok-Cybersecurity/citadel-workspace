@@ -48,6 +48,7 @@ async fn hosted_listener() -> (
     let mut interface = WebSocketInterface::new(
         "127.0.0.1:0".parse().unwrap(),
         OriginPolicy::parse(HOSTED).unwrap(),
+        OwnerCheck::same_user_in_tests().unwrap(),
     )
     .await
     .unwrap();
