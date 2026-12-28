@@ -1,7 +1,7 @@
 //! `get_tree_structure`: the node tree, built iteratively.
 
 use super::ensure_may_view_workspace;
-use crate::handlers::domain::async_ops::node_views::{enrich_tree, unnamed_root, workspace_root};
+use crate::handlers::domain::async_ops::node_views::{enrich_tree, unnamed_root};
 use crate::handlers::domain::server_ops::async_domain_server_ops::AsyncDomainServerOperations;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::{DomainNode, TreeNode};
@@ -24,23 +24,16 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         // Find the root node
         let root_node = match root_id {
             // The workspace-root sentinel is a workspace record, never a stored node.
-            Some(rid) if rid == crate::WORKSPACE_ROOT_ID => {
-                let workspace = self
-                    .backend_tx_manager
-                    .get_workspace(crate::WORKSPACE_ROOT_ID)
-                    .await?;
-                workspace_root(workspace, &nodes)
-            }
+            Some(rid) if rid == crate::WORKSPACE_ROOT_ID => self.root(&nodes).await?,
             Some(rid) => nodes
                 .get(rid)
                 .ok_or_else(|| NetworkError::msg(format!("Workspace root '{}' not found", rid)))?
                 .clone(),
             // No root_id specified - find workspace root node or create synthetic one
-            None => nodes
-                .values()
-                .find(|n| n.parent_id.is_none())
-                .cloned()
-                .unwrap_or_else(|| unnamed_root(&nodes)),
+            None => match nodes.values().find(|n| n.parent_id.is_none()) {
+                Some(stored) => stored.clone(),
+                None => unnamed_root(&nodes, self.backend_tx_manager.get_home_page().await?),
+            },
         };
 
         Ok(enrich_tree(

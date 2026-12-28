@@ -6,6 +6,7 @@
 //!
 //! The workspace root is a `Workspace` record, never a stored node, so reads synthesise it.
 
+use crate::kernel::transaction::home_page_store::HomePage;
 use citadel_workspace_types::structs::{
     DomainNode, DomainPermissions, NodeEntityType, TreeNode, TreeSchema, Workspace,
 };
@@ -68,6 +69,7 @@ fn root_node(
     owner_id: String,
     members: Vec<String>,
     children: Vec<String>,
+    page: HomePage,
 ) -> DomainNode {
     DomainNode {
         id: String::from(crate::WORKSPACE_ROOT_ID),
@@ -79,8 +81,8 @@ fn root_node(
         owner_id,
         members,
         children,
-        mdx_content: String::new(),
-        mdx_content_hash: citadel_workspace_types::structs::mdx_content_hash(""),
+        mdx_content: page.mdx_content,
+        mdx_content_hash: page.mdx_content_hash,
         rules: None,
         chat_enabled: false,
         chat_channel_id: None,
@@ -89,14 +91,15 @@ fn root_node(
         allowed_child_types: None,
         is_default: true,
         created_at: 0,
-        updated_at: 0,
+        updated_at: page.updated_at,
     }
 }
 
-/// The root as its workspace record describes it.
+/// The root as its workspace record and its stored page describe it.
 pub(super) fn workspace_root(
     workspace: Option<Workspace>,
     nodes: &HashMap<String, DomainNode>,
+    page: HomePage,
 ) -> DomainNode {
     match workspace {
         Some(ws) => root_node(
@@ -105,6 +108,7 @@ pub(super) fn workspace_root(
             ws.owner_id,
             ws.members,
             root_children(nodes),
+            page,
         ),
         None => root_node(
             String::from(defaults::ROOT_NAME),
@@ -112,17 +116,19 @@ pub(super) fn workspace_root(
             String::from(defaults::UNKNOWN_OWNER),
             vec![],
             root_children(nodes),
+            page,
         ),
     }
 }
 
 /// The root of a store that holds no root node and was not asked for one by id.
-pub(super) fn unnamed_root(nodes: &HashMap<String, DomainNode>) -> DomainNode {
+pub(super) fn unnamed_root(nodes: &HashMap<String, DomainNode>, page: HomePage) -> DomainNode {
     root_node(
         String::from(defaults::WORKSPACE_LABEL),
         String::new(),
         String::new(),
         vec![],
         root_children(nodes),
+        page,
     )
 }

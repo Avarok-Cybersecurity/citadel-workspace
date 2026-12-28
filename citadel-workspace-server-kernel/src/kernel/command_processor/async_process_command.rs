@@ -1219,6 +1219,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 max_file_transfer_size_mb: config.max_file_transfer_size_mb,
                 revfs_storage_quota_mb: config.revfs_storage_quota_mb,
                 request_ids: Some(true),
+                stores_home_page: Some(true),
             })
         }
 
@@ -1368,15 +1369,15 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
             is_default,
             metadata,
         } => {
-            if node_id == crate::WORKSPACE_ROOT_ID {
-                let other = mdx_content.is_some()
-                    || crate::handlers::domain::node_ops::update_changes_structure(
-                        name.as_deref(),
-                        description.as_deref(),
-                        rules.as_deref(),
-                        *chat_enabled,
-                        *is_default,
-                    );
+            // The home's page is saved below, as any page is; its tabs are in the workspace record.
+            if node_id == crate::WORKSPACE_ROOT_ID && mdx_content.is_none() {
+                let other = crate::handlers::domain::node_ops::update_changes_structure(
+                    name.as_deref(),
+                    description.as_deref(),
+                    rules.as_deref(),
+                    *chat_enabled,
+                    *is_default,
+                );
                 return super::home_tabs::update_home_tabs(
                     kernel,
                     actor_user_id,
@@ -1437,13 +1438,17 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                         // {office}/{room}/CONTENT.md, and writing it to
                         // {room}/CONTENT.md put the edit where the loader reads
                         // OFFICES from — losing the edit and inventing an office.
-                        let segments = kernel.content_path_segments(node_id).await;
-                        if let Err(e) = kernel.persist_node_content_at(&segments, content).await {
-                            warn!(
-                                target: "citadel",
-                                "[ASYNC_PROCESS_COMMAND] Failed to persist node content: {}",
-                                e
-                            );
+                        // The home has no directory of its own in that layout, so no file.
+                        if node_id != crate::WORKSPACE_ROOT_ID {
+                            let segments = kernel.content_path_segments(node_id).await;
+                            if let Err(e) = kernel.persist_node_content_at(&segments, content).await
+                            {
+                                warn!(
+                                    target: "citadel",
+                                    "[ASYNC_PROCESS_COMMAND] Failed to persist node content: {}",
+                                    e
+                                );
+                            }
                         }
                     }
 
