@@ -1,0 +1,3767 @@
+{
+  "t": 0.0,
+  "anim_t": 0.0,
+  "viewport": [
+    390.0,
+    760.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": false,
+  "elements": [
+    {
+      "path": "zone",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        390.0,
+        760.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#121314ff",
+      "key": "zone",
+      "baseline": 40.0
+    },
+    {
+      "path": "zone/root",
+      "role": "group",
+      "rect": [
+        16.0,
+        16.0,
+        358.0,
+        398.88
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "root",
+      "baseline": 40.0
+    },
+    {
+      "path": "zone/root/header",
+      "role": "group",
+      "rect": [
+        16.0,
+        16.0,
+        358.0,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "header",
+      "baseline": 40.0
+    },
+    {
+      "path": "zone/root/header/prev",
+      "role": "button",
+      "rect": [
+        16.0,
+        16.0,
+        40.0,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "prev",
+      "label": "‹",
+      "baseline": 40.0
+    },
+    {
+      "path": "zone/root/header/prev/#0",
+      "role": "text",
+      "rect": [
+        33.6,
+        28.5,
+        4.8,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "‹",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        4.8,
+        15.0
+      ],
+      "baseline": 40.0,
+      "inkBounds": [
+        33.6,
+        28.5,
+        4.8,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/header/title",
+      "role": "heading",
+      "rect": [
+        64.0,
+        27.88,
+        262.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "title",
+      "text": "December 2026",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "level": 2,
+      "textSize": [
+        101.37,
+        16.25
+      ],
+      "baseline": 40.38,
+      "inkBounds": [
+        64.0,
+        27.88,
+        101.37,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/header/next",
+      "role": "button",
+      "rect": [
+        334.0,
+        16.0,
+        40.0,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "next",
+      "label": "›",
+      "baseline": 40.0
+    },
+    {
+      "path": "zone/root/header/next/#0",
+      "role": "text",
+      "rect": [
+        351.6,
+        28.5,
+        4.8,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "›",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        4.8,
+        15.0
+      ],
+      "baseline": 40.0,
+      "inkBounds": [
+        351.6,
+        28.5,
+        4.8,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid",
+      "role": "group",
+      "rect": [
+        16.0,
+        68.0,
+        358.0,
+        236.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "grid",
+      "label": "December 2026",
+      "baseline": 80.5
+    },
+    {
+      "path": "zone/root/grid/wd:Mon",
+      "role": "text",
+      "rect": [
+        16.0,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Mon",
+      "text": "Mon",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        27.22,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        16.0,
+        68.0,
+        27.22,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/wd:Tue",
+      "role": "text",
+      "rect": [
+        67.71,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Tue",
+      "text": "Tue",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        22.7,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        67.71,
+        68.0,
+        22.7,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/wd:Wed",
+      "role": "text",
+      "rect": [
+        119.43,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Wed",
+      "text": "Wed",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        27.7,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        119.43,
+        68.0,
+        27.69,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/wd:Thu",
+      "role": "text",
+      "rect": [
+        171.14,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Thu",
+      "text": "Thu",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        23.77,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        171.14,
+        68.0,
+        23.77,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/wd:Fri",
+      "role": "text",
+      "rect": [
+        222.86,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Fri",
+      "text": "Fri",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        15.47,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        222.86,
+        68.0,
+        15.46,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/wd:Sat",
+      "role": "text",
+      "rect": [
+        274.57,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Sat",
+      "text": "Sat",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        19.9,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        274.57,
+        68.0,
+        19.89,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/wd:Sun",
+      "role": "text",
+      "rect": [
+        326.29,
+        68.0,
+        47.71,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "wd:Sun",
+      "text": "Sun",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        23.71,
+        16.25
+      ],
+      "baseline": 80.5,
+      "inkBounds": [
+        326.29,
+        68.0,
+        23.71,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/grid/pad:0",
+      "role": "text",
+      "rect": [
+        16.0,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "pad:0",
+      "text": "",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        0.0,
+        16.25
+      ],
+      "baseline": 100.75
+    },
+    {
+      "path": "zone/root/grid/day:1",
+      "role": "button",
+      "rect": [
+        67.71,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:1",
+      "label": "1",
+      "baseline": 112.25
+    },
+    {
+      "path": "zone/root/grid/day:1/#0",
+      "role": "text",
+      "rect": [
+        89.08,
+        100.75,
+        4.98,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "1",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        4.98,
+        15.0
+      ],
+      "baseline": 112.25,
+      "inkBounds": [
+        89.08,
+        100.75,
+        4.98,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:2",
+      "role": "button",
+      "rect": [
+        119.43,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:2",
+      "label": "2",
+      "baseline": 112.25
+    },
+    {
+      "path": "zone/root/grid/day:2/#0",
+      "role": "text",
+      "rect": [
+        139.59,
+        100.75,
+        7.4,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "2",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.4,
+        15.0
+      ],
+      "baseline": 112.25,
+      "inkBounds": [
+        139.59,
+        100.75,
+        7.39,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:3",
+      "role": "button",
+      "rect": [
+        171.14,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:3",
+      "label": "3",
+      "baseline": 112.25
+    },
+    {
+      "path": "zone/root/grid/day:3/#0",
+      "role": "text",
+      "rect": [
+        191.24,
+        100.75,
+        7.52,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "3",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.52,
+        15.0
+      ],
+      "baseline": 112.25,
+      "inkBounds": [
+        191.24,
+        100.75,
+        7.52,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:4",
+      "role": "button",
+      "rect": [
+        222.86,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:4",
+      "label": "4",
+      "baseline": 112.25
+    },
+    {
+      "path": "zone/root/grid/day:4/#0",
+      "role": "text",
+      "rect": [
+        242.77,
+        100.75,
+        7.88,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "4",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.88,
+        15.0
+      ],
+      "baseline": 112.25,
+      "inkBounds": [
+        242.77,
+        100.75,
+        7.88,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:5",
+      "role": "button",
+      "rect": [
+        274.57,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:5",
+      "label": "5",
+      "baseline": 112.25
+    },
+    {
+      "path": "zone/root/grid/day:5/#0",
+      "role": "text",
+      "rect": [
+        294.8,
+        100.75,
+        7.24,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "5",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.24,
+        15.0
+      ],
+      "baseline": 112.25,
+      "inkBounds": [
+        294.8,
+        100.75,
+        7.24,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:6",
+      "role": "button",
+      "rect": [
+        326.29,
+        88.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:6",
+      "label": "6",
+      "baseline": 112.25
+    },
+    {
+      "path": "zone/root/grid/day:6/#0",
+      "role": "text",
+      "rect": [
+        346.36,
+        100.75,
+        7.56,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "6",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.56,
+        15.0
+      ],
+      "baseline": 112.25,
+      "inkBounds": [
+        346.36,
+        100.75,
+        7.56,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:7",
+      "role": "button",
+      "rect": [
+        16.0,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:7",
+      "label": "7",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:7/#0",
+      "role": "text",
+      "rect": [
+        36.43,
+        144.75,
+        6.86,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "7",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        6.86,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        36.43,
+        144.75,
+        6.86,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:8",
+      "role": "button",
+      "rect": [
+        67.71,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:8",
+      "label": "8",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:8/#0",
+      "role": "text",
+      "rect": [
+        87.8,
+        144.75,
+        7.55,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "8",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.55,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        87.8,
+        144.75,
+        7.55,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:9",
+      "role": "button",
+      "rect": [
+        119.43,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:9",
+      "label": "9",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:9/#0",
+      "role": "text",
+      "rect": [
+        139.51,
+        144.75,
+        7.56,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "9",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        7.56,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        139.51,
+        144.75,
+        7.56,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:10",
+      "role": "button",
+      "rect": [
+        171.14,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:10",
+      "label": "10",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:10/#0",
+      "role": "text",
+      "rect": [
+        188.64,
+        144.75,
+        12.73,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "10",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.73,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        188.64,
+        144.75,
+        12.73,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:11",
+      "role": "button",
+      "rect": [
+        222.86,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:11",
+      "label": "11",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:11/#0",
+      "role": "text",
+      "rect": [
+        241.73,
+        144.75,
+        9.96,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "11",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        9.96,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        241.73,
+        144.75,
+        9.96,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:12",
+      "role": "button",
+      "rect": [
+        274.57,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:12",
+      "label": "12",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:12/#0",
+      "role": "text",
+      "rect": [
+        292.24,
+        144.75,
+        12.38,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "12",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.38,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        292.24,
+        144.75,
+        12.38,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:13",
+      "role": "button",
+      "rect": [
+        326.29,
+        132.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:13",
+      "label": "13",
+      "baseline": 156.25
+    },
+    {
+      "path": "zone/root/grid/day:13/#0",
+      "role": "text",
+      "rect": [
+        343.89,
+        144.75,
+        12.51,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "13",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.51,
+        15.0
+      ],
+      "baseline": 156.25,
+      "inkBounds": [
+        343.89,
+        144.75,
+        12.5,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:14",
+      "role": "button",
+      "rect": [
+        16.0,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:14",
+      "label": "14",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:14/#0",
+      "role": "text",
+      "rect": [
+        33.43,
+        188.75,
+        12.86,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "14",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.86,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        33.43,
+        188.75,
+        12.86,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:15",
+      "role": "button",
+      "rect": [
+        67.71,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:15",
+      "label": "15",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:15/#0",
+      "role": "text",
+      "rect": [
+        85.46,
+        188.75,
+        12.22,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "15",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.22,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        85.46,
+        188.75,
+        12.22,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:16",
+      "role": "button",
+      "rect": [
+        119.43,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:16",
+      "label": "16",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:16/#0",
+      "role": "text",
+      "rect": [
+        137.02,
+        188.75,
+        12.54,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "16",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.54,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        137.02,
+        188.75,
+        12.54,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:17",
+      "role": "button",
+      "rect": [
+        171.14,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:17",
+      "label": "17",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:17/#0",
+      "role": "text",
+      "rect": [
+        189.09,
+        188.75,
+        11.84,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "17",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        11.84,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        189.09,
+        188.75,
+        11.84,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:18",
+      "role": "button",
+      "rect": [
+        222.86,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:18",
+      "label": "18",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:18/#0",
+      "role": "text",
+      "rect": [
+        240.45,
+        188.75,
+        12.54,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "18",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.54,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        240.45,
+        188.75,
+        12.53,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:19",
+      "role": "button",
+      "rect": [
+        274.57,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:19",
+      "label": "19",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:19/#0",
+      "role": "text",
+      "rect": [
+        292.16,
+        188.75,
+        12.54,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "19",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.54,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        292.16,
+        188.75,
+        12.54,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:20",
+      "role": "button",
+      "rect": [
+        326.29,
+        176.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:20",
+      "label": "20",
+      "baseline": 200.25
+    },
+    {
+      "path": "zone/root/grid/day:20/#0",
+      "role": "text",
+      "rect": [
+        342.57,
+        188.75,
+        15.14,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "20",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        15.14,
+        15.0
+      ],
+      "baseline": 200.25,
+      "inkBounds": [
+        342.57,
+        188.75,
+        15.14,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:21",
+      "role": "button",
+      "rect": [
+        16.0,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#4392f7ff",
+      "key": "day:21",
+      "label": "21",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:21/#0",
+      "role": "text",
+      "rect": [
+        33.67,
+        232.75,
+        12.38,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "21",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.38,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        33.67,
+        232.75,
+        12.38,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:22",
+      "role": "button",
+      "rect": [
+        67.71,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:22",
+      "label": "22",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:22/#0",
+      "role": "text",
+      "rect": [
+        84.18,
+        232.75,
+        14.79,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "22",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.79,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        84.18,
+        232.75,
+        14.79,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:23",
+      "role": "button",
+      "rect": [
+        119.43,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:23",
+      "label": "23",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:23/#0",
+      "role": "text",
+      "rect": [
+        135.83,
+        232.75,
+        14.92,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "23",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.92,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        135.83,
+        232.75,
+        14.92,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:24",
+      "role": "button",
+      "rect": [
+        171.14,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:24",
+      "label": "24",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:24/#0",
+      "role": "text",
+      "rect": [
+        187.46,
+        232.75,
+        15.09,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "24",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        15.09,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        187.46,
+        232.75,
+        15.08,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:25",
+      "role": "button",
+      "rect": [
+        222.86,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:25",
+      "label": "25",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:25/#0",
+      "role": "text",
+      "rect": [
+        239.4,
+        232.75,
+        14.63,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "25",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.63,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        239.4,
+        232.75,
+        14.63,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:26",
+      "role": "button",
+      "rect": [
+        274.57,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:26",
+      "label": "26",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:26/#0",
+      "role": "text",
+      "rect": [
+        290.95,
+        232.75,
+        14.95,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "26",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.95,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        290.95,
+        232.75,
+        14.95,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:27",
+      "role": "button",
+      "rect": [
+        326.29,
+        220.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:27",
+      "label": "27",
+      "baseline": 244.25
+    },
+    {
+      "path": "zone/root/grid/day:27/#0",
+      "role": "text",
+      "rect": [
+        343.02,
+        232.75,
+        14.25,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "27",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.25,
+        15.0
+      ],
+      "baseline": 244.25,
+      "inkBounds": [
+        343.02,
+        232.75,
+        14.25,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:28",
+      "role": "button",
+      "rect": [
+        16.0,
+        264.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:28",
+      "label": "28",
+      "baseline": 288.25
+    },
+    {
+      "path": "zone/root/grid/day:28/#0",
+      "role": "text",
+      "rect": [
+        32.38,
+        276.75,
+        14.95,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "28",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.95,
+        15.0
+      ],
+      "baseline": 288.25,
+      "inkBounds": [
+        32.38,
+        276.75,
+        14.95,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:29",
+      "role": "button",
+      "rect": [
+        67.71,
+        264.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:29",
+      "label": "29",
+      "baseline": 288.25
+    },
+    {
+      "path": "zone/root/grid/day:29/#0",
+      "role": "text",
+      "rect": [
+        84.09,
+        276.75,
+        14.95,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "29",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        14.95,
+        15.0
+      ],
+      "baseline": 288.25,
+      "inkBounds": [
+        84.09,
+        276.75,
+        14.95,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:30",
+      "role": "button",
+      "rect": [
+        119.43,
+        264.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:30",
+      "label": "30",
+      "baseline": 288.25
+    },
+    {
+      "path": "zone/root/grid/day:30/#0",
+      "role": "text",
+      "rect": [
+        135.65,
+        276.75,
+        15.27,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "30",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        15.27,
+        15.0
+      ],
+      "baseline": 288.25,
+      "inkBounds": [
+        135.65,
+        276.75,
+        15.27,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/grid/day:31",
+      "role": "button",
+      "rect": [
+        171.14,
+        264.25,
+        47.71,
+        40.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "day:31",
+      "label": "31",
+      "baseline": 288.25
+    },
+    {
+      "path": "zone/root/grid/day:31/#0",
+      "role": "text",
+      "rect": [
+        188.75,
+        276.75,
+        12.51,
+        15.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "31",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 12.0,
+        "weight": 500.0,
+        "lineHeight": 15.0,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        12.51,
+        15.0
+      ],
+      "baseline": 288.25,
+      "inkBounds": [
+        188.75,
+        276.75,
+        12.5,
+        15.0
+      ]
+    },
+    {
+      "path": "zone/root/agenda-title",
+      "role": "heading",
+      "rect": [
+        16.0,
+        316.25,
+        358.0,
+        14.38
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "agenda-title",
+      "text": "Monday 21 December",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 11.5,
+        "weight": 600.0,
+        "lineHeight": 14.38,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "level": 3,
+      "textSize": [
+        120.33,
+        14.38
+      ],
+      "baseline": 327.25,
+      "inkBounds": [
+        16.0,
+        316.25,
+        120.32,
+        14.38
+      ]
+    },
+    {
+      "path": "zone/root/agenda",
+      "role": "list",
+      "rect": [
+        16.0,
+        342.63,
+        358.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "agenda",
+      "label": "Events",
+      "baseline": 355.13
+    },
+    {
+      "path": "zone/root/agenda/#!ev:none%2Fli",
+      "role": "listitem",
+      "rect": [
+        16.0,
+        342.63,
+        358.0,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "ev:none/li",
+      "baseline": 355.13
+    },
+    {
+      "path": "zone/root/agenda/#!ev:none%2Fli/ev:none",
+      "role": "text",
+      "rect": [
+        16.0,
+        342.63,
+        61.88,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "key": "ev:none",
+      "text": "No events",
+      "color": "#a2a5aaff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        61.88,
+        16.25
+      ],
+      "baseline": 355.13,
+      "inkBounds": [
+        16.0,
+        342.63,
+        61.87,
+        16.25
+      ]
+    },
+    {
+      "path": "zone/root/new-event",
+      "role": "textbox",
+      "rect": [
+        16.0,
+        370.88,
+        358.0,
+        44.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 8.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#1c1d20ff",
+      "key": "new-event",
+      "label": "New event",
+      "text": "",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 400.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        0.0,
+        16.25
+      ],
+      "baseline": 393.38
+    }
+  ],
+  "warnings": [],
+  "title": "Render zone",
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      390.0,
+      760.0
+    ],
+    "children": [
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          390.0,
+          760.0
+        ],
+        "children": [
+          {
+            "bounds": [
+              16.0,
+              16.0,
+              358.0,
+              398.9
+            ],
+            "children": [
+              {
+                "bounds": [
+                  16.0,
+                  16.0,
+                  358.0,
+                  40.0
+                ],
+                "children": [
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      16.0,
+                      16.0,
+                      40.0,
+                      40.0
+                    ],
+                    "key": "prev",
+                    "name": "‹",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "bounds": [
+                      64.0,
+                      27.9,
+                      262.0,
+                      16.3
+                    ],
+                    "key": "title",
+                    "level": 2,
+                    "name": "December 2026",
+                    "role": "heading"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      334.0,
+                      16.0,
+                      40.0,
+                      40.0
+                    ],
+                    "key": "next",
+                    "name": "›",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  }
+                ],
+                "key": "header",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  68.0,
+                  358.0,
+                  236.3
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      16.0,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Mon",
+                    "name": "Mon",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      67.7,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Tue",
+                    "name": "Tue",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      119.4,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Wed",
+                    "name": "Wed",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      171.2,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Thu",
+                    "name": "Thu",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      222.9,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Fri",
+                    "name": "Fri",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      274.6,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Sat",
+                    "name": "Sat",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      326.3,
+                      68.0,
+                      47.7,
+                      16.3
+                    ],
+                    "key": "wd:Sun",
+                    "name": "Sun",
+                    "role": "label"
+                  },
+                  {
+                    "bounds": [
+                      16.0,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "pad:0",
+                    "name": "",
+                    "role": "label"
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      67.7,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:1",
+                    "name": "1",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      119.4,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:2",
+                    "name": "2",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      171.2,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:3",
+                    "name": "3",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      222.9,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:4",
+                    "name": "4",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      274.6,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:5",
+                    "name": "5",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      326.3,
+                      88.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:6",
+                    "name": "6",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      16.0,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:7",
+                    "name": "7",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      67.7,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:8",
+                    "name": "8",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      119.4,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:9",
+                    "name": "9",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      171.2,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:10",
+                    "name": "10",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      222.9,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:11",
+                    "name": "11",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      274.6,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:12",
+                    "name": "12",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      326.3,
+                      132.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:13",
+                    "name": "13",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      16.0,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:14",
+                    "name": "14",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      67.7,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:15",
+                    "name": "15",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      119.4,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:16",
+                    "name": "16",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      171.2,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:17",
+                    "name": "17",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      222.9,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:18",
+                    "name": "18",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      274.6,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:19",
+                    "name": "19",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      326.3,
+                      176.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:20",
+                    "name": "20",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      16.0,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:21",
+                    "name": "21",
+                    "role": "button",
+                    "states": [
+                      "checked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      67.7,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:22",
+                    "name": "22",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      119.4,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:23",
+                    "name": "23",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      171.2,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:24",
+                    "name": "24",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      222.9,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:25",
+                    "name": "25",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      274.6,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:26",
+                    "name": "26",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      326.3,
+                      220.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:27",
+                    "name": "27",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      16.0,
+                      264.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:28",
+                    "name": "28",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      67.7,
+                      264.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:29",
+                    "name": "29",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      119.4,
+                      264.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:30",
+                    "name": "30",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  },
+                  {
+                    "actions": [
+                      "click",
+                      "focus"
+                    ],
+                    "bounds": [
+                      171.2,
+                      264.3,
+                      47.7,
+                      40.0
+                    ],
+                    "key": "day:31",
+                    "name": "31",
+                    "role": "button",
+                    "states": [
+                      "unchecked"
+                    ]
+                  }
+                ],
+                "key": "grid",
+                "name": "December 2026",
+                "role": "group"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  316.3,
+                  358.0,
+                  14.4
+                ],
+                "key": "agenda-title",
+                "level": 3,
+                "name": "Monday 21 December",
+                "role": "heading"
+              },
+              {
+                "bounds": [
+                  16.0,
+                  342.6,
+                  358.0,
+                  16.3
+                ],
+                "children": [
+                  {
+                    "bounds": [
+                      16.0,
+                      342.6,
+                      358.0,
+                      16.3
+                    ],
+                    "children": [
+                      {
+                        "bounds": [
+                          16.0,
+                          342.6,
+                          61.9,
+                          16.3
+                        ],
+                        "key": "ev:none",
+                        "name": "No events",
+                        "role": "label"
+                      }
+                    ],
+                    "key": "ev:none/li",
+                    "role": "list-item"
+                  }
+                ],
+                "key": "agenda",
+                "name": "Events",
+                "role": "list"
+              },
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "set-value",
+                  "replace-selected-text",
+                  "set-text-selection"
+                ],
+                "bounds": [
+                  16.0,
+                  370.9,
+                  358.0,
+                  44.0
+                ],
+                "key": "new-event",
+                "name": "New event",
+                "placeholder": "Add an event for this day",
+                "role": "multiline-text-input",
+                "selection": [
+                  1,
+                  0,
+                  1,
+                  0
+                ],
+                "value": ""
+              }
+            ],
+            "key": "root",
+            "role": "group"
+          }
+        ],
+        "key": "zone",
+        "role": "group"
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "Render zone",
+    "role": "window"
+  }
+}

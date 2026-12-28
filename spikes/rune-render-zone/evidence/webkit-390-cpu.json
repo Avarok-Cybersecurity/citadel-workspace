@@ -1,0 +1,121 @@
+{
+  "tag": "webkit-390-cpu",
+  "steps": {
+    "firstContent": {
+      "ok": true,
+      "value": {
+        "marks": {
+          "click": 77,
+          "imported": 99,
+          "initialised": 254,
+          "mounted": 267,
+          "firstDrawn": 297,
+          "firstContent": 362
+        },
+        "frames": 2,
+        "applied": 1,
+        "refused": [],
+        "actions": 0,
+        "errors": [],
+        "gpuFallback": null,
+        "cpuOnly": true,
+        "elements": 84
+      }
+    },
+    "markupIsText": {
+      "ok": true,
+      "value": 0
+    },
+    "hostile": {
+      "ok": true,
+      "value": [
+        "Decode(\"Semantic(None, \\\"invalid type: break, expected map\\\")\")",
+        "Decode(\"Io(EndOfFile(()))\")",
+        "Decode(\"1 trailing byte(s)\")",
+        "FrameTooLarge { bytes: 307200 }",
+        "StaleSeq { seq: 1, last: 1 }"
+      ]
+    },
+    "ariaSnapshot": {
+      "ok": true,
+      "value": "- document"
+    },
+    "axe": {
+      "ok": true,
+      "value": {
+        "violations": [],
+        "passes": 14
+      }
+    },
+    "pointerClickDay15": {
+      "ok": true,
+      "value": "Tuesday 15 December"
+    },
+    "tabOrder": {
+      "ok": true,
+      "value": [
+        "CANVAS -> button:16",
+        "CANVAS -> button:17",
+        "CANVAS -> button:18",
+        "CANVAS -> button:19"
+      ]
+    },
+    "keyboardNextMonth": {
+      "ok": true,
+      "value": {
+        "focused": "<button type=\"button\" tabindex=\"-1\" aria-pressed=\"false\" style=\"position: absolute; left: 302px; top: 16px; width: 40px; height: 40px; margin: 0px; padding: 0px",
+        "title": "January 2027"
+      }
+    },
+    "textEntry": {
+      "ok": true,
+      "value": {
+        "method": "insertText-committed",
+        "focused": {
+          "tag": "TEXTAREA",
+          "aria": "New event"
+        },
+        "items": [
+          "日本語 review é"
+        ],
+        "actionsSent": 1
+      }
+    }
+  },
+  "adapter": {
+    "webgpu": false
+  },
+  "runeLoadedBeforeOpen": false,
+  "wallToFirstContentMs": 351,
+  "dom": {
+    "runeCanvas": 1,
+    "cpuCanvas": 1,
+    "a11yMirror": 1,
+    "error": null
+  },
+  "final": {
+    "marks": {
+      "click": 77,
+      "imported": 99,
+      "initialised": 254,
+      "mounted": 267,
+      "firstDrawn": 297,
+      "firstContent": 362
+    },
+    "frames": 18,
+    "applied": 4,
+    "refused": [
+      "Decode(\"Semantic(None, \\\"invalid type: break, expected map\\\")\")",
+      "Decode(\"Io(EndOfFile(()))\")",
+      "Decode(\"1 trailing byte(s)\")",
+      "FrameTooLarge { bytes: 307200 }",
+      "StaleSeq { seq: 1, last: 1 }"
+    ],
+    "actions": 3,
+    "errors": [],
+    "gpuFallback": null,
+    "cpuOnly": true,
+    "elements": 87
+  },
+  "console": []
+}

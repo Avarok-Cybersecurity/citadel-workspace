@@ -1,0 +1,13 @@
+[package]
+name = "calendar-app"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SPIKE guest: a month view sent as a UI tree from a wasm32 module with no imports."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ui-tree = { path = "../ui-tree" }

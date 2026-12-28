@@ -1,0 +1,16 @@
+# SPIKE ONLY (spike/rune-render-zone): never built by CI, never shipped, no SDK API committed.
+# Its own workspace so nothing here joins the root workspace or the production bundle.
+[workspace]
+members = ["ui-tree", "calendar-app", "zone-host"]
+resolver = "3"
+
+[workspace.package]
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
