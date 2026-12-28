@@ -96,7 +96,8 @@ const update = () => {
 };
 /** The same, with the workspace server of the account known, as it is once signed in: what is typed is kept on the device. */
 const keptUpdate = () => {
-  const session = { cid: 1n, username: 'me', fullName: 'Me', lastConnected: 0, serverAddress: 'home.example.com' };
+  // Its security settings are not read here.
+  const session = /** @type {import('@/types/session-types').StoredSession} */ (/** @type {unknown} */ ({ cid: 1n, username: 'me', serverAddress: 'home.example.com' }));
   connectionManager.getStoredSessionsArray = () => [session];
   connectionManager.getTabSelectedSession = async () => session;
   update();
