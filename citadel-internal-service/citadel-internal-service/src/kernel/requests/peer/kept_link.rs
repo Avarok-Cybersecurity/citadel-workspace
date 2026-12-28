@@ -122,9 +122,9 @@ async fn settle<T: IOInterface + Sync, R: Ratchet>(
             )
         })
     };
-    let until = tokio::time::Instant::now() + LISTED_WITHIN;
-    while entry() == (false, false) && tokio::time::Instant::now() < until {
-        tokio::time::sleep(LOOK_EVERY).await;
+    let until = citadel_io::time::Instant::now() + LISTED_WITHIN;
+    while entry() == (false, false) && citadel_io::time::Instant::now() < until {
+        citadel_io::time::sleep(LOOK_EVERY).await;
     }
     if entry().1 {
         // Lists it again if the link resumed meanwhile.
