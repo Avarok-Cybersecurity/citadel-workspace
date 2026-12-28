@@ -1404,6 +1404,13 @@ jobs:
         # that tab; the only trace was a line saying the send failed.
         run: node scripts/check-session-removals-are-documented.mjs
 
+      - name: A contact's connection is never removed without the supervisor hearing
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A call's re-dial took the contact out of the session and said nothing;
+        # when that dial failed the supervisor still counted it as connected, and
+        # nobody dialled it again.
+        run: node scripts/check-peer-removals-are-reported.mjs
+
       - name: Media chooses a channel, a session and a window by identity
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # A peer dialled again left two offers of a UDP channel in one list, and

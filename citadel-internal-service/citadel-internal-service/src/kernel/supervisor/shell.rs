@@ -26,6 +26,11 @@ pub(crate) enum Signal {
     PeerPath(Cid, P2pPathReport),
     /// The connection the SDK names (if it does) ended.
     PeerLost(Cid, Option<Instance>),
+    /// The connection the SDK names ended, and the agent is dialling the peer again itself;
+    /// `Dialled` says how that went.
+    PeerRedialling(Cid, Option<Instance>),
+    /// A dial of the agent's own, begun with `PeerRedialling`, answered.
+    Dialled(Cid, DialOutcome),
     /// The peer asked to connect or to register: it is there to be reached.
     PeerReachable(Cid),
     /// The user ended it on purpose; it is not redialled.
@@ -182,6 +187,8 @@ impl Shell {
             },
             Signal::PeerPath(peer, path) => Input::PeerPath { now, peer, path },
             Signal::PeerLost(peer, link) => Input::PeerLost { now, peer, link },
+            Signal::PeerRedialling(peer, link) => Input::PeerRedialling { now, peer, link },
+            Signal::Dialled(peer, outcome) => Input::DialResult { now, peer, outcome },
             Signal::PeerReachable(peer) => Input::PeerReachable { now, peer },
             Signal::PeerReleased(peer) => Input::PeerReleased { now, peer },
             Signal::Interest { peer, ttl } => Input::Interest {

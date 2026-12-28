@@ -13,8 +13,7 @@
 //! A link being made reaches the SDK a moment before its channel reaches the agent, so an entry is
 //! waited for first.
 
-use super::dial::{connect, Dial, ALREADY_CONNECTED};
-use crate::kernel::peer_path::HeldForward;
+use super::dial::{connect, Along, Dial, ALREADY_CONNECTED};
 use crate::kernel::reconnect::carried::{self, Carried};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -79,12 +78,12 @@ pub(crate) fn refused_as_connected(response: &InternalServiceResponse) -> bool {
 pub(super) async fn answer<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
-    path_changes: &mut Option<HeldForward>,
+    along: &mut Along,
 ) -> InternalServiceResponse {
     let (cid, peer_cid, request_id) = (request.cid, request.peer_cid, request.request_id);
     let kept = settle(this, cid, peer_cid).await;
     if kept == KeptLink::Ended {
-        let response = connect(this, request, path_changes).await;
+        let response = connect(this, request, along).await;
         if !refused_as_connected(&response) {
             return response;
         }
