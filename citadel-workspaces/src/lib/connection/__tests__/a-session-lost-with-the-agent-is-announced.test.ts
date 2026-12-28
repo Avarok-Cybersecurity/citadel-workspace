@@ -34,7 +34,7 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
       refused.push(handler);
       return () => undefined;
     },
-    onSessionHere: (handler: (cid: bigint) => void) => {
+    onSessionHere: (handler: (cid: bigint) => void): (() => void) => {
       here.push(handler);
       return () => undefined;
     },
@@ -59,7 +59,7 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
     for (const h of refused) h(cid);
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
   };
-  return { deps, fire, refuse, notify, back, here: (cid) => { for (const h of here) h(cid); }, ownKey, asked: () => asked };
+  return { deps, fire, refuse, notify, back, here: (cid: bigint): void => { for (const h of here) h(cid); }, ownKey, asked: () => asked };
 }
 
 const session: (cid: bigint) => SessionInformation = (cid: bigint): SessionInformation => ({ cid } as unknown as SessionInformation);
