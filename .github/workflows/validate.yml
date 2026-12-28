@@ -4717,7 +4717,8 @@ jobs:
     # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time. The edge
     # ships for Linux only (wt-edge-release.yml), so its own tests and the pair step run on Linux;
     # the macOS leg runs the browser step in WebKit, where Playwright's build is the one Safari
-    # ships.
+    # ships. macOS 26: the edge takes post-quantum key exchanges alone, and WebKit has the
+    # system's, which macOS 15 lacks.
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -4725,7 +4726,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             engines: chromium firefox
-          - os: macos-15
+          - os: macos-26
             engines: webkit
     steps:
       - uses: actions/checkout@v4

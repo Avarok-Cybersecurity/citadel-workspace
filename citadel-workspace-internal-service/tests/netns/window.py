@@ -1,16 +1,27 @@
 """One window on an agent: JSON over a loopback WebSocket, as the page's frames are, read by a
 thread into an inbox so what arrives while another answer is awaited is kept. Standard library
 only; Python keeps 64-bit account ids whole, which JSON in Node does not."""
-import base64, json, os, socket, struct, threading, time, uuid
+import base64, ctypes, json, os, socket, struct, threading, time, uuid
 
 
 class Failed(Exception):
     pass
 
 
+def runs_as(port):
+    """The user the agent listening on loopback `port` runs as, seen from the calling thread."""
+    with open("/proc/thread-self/net/tcp") as sockets:
+        for line in sockets:
+            fields = line.split()
+            if fields[3] == "0A" and int(fields[1].rpartition(":")[2], 16) == port:
+                return int(fields[7])
+    raise ConnectionRefusedError(f"nothing listens on port {port}")
+
+
 def dial(port, netns):
-    """A connection to loopback, in network namespace `netns` when it is not None. Only the thread
-    that opens it goes there."""
+    """A connection to loopback, in network namespace `netns` when it is not None. It is one of the
+    person's the agent runs for: an agent takes no other user's. Only the thread that opens it goes
+    there and becomes them (setfsuid(2), which the socket's owner is taken from)."""
     held = {}
 
     def go():
@@ -18,6 +29,7 @@ def dial(port, netns):
             if netns is not None:
                 with open(f"/run/netns/{netns}") as there:
                     os.setns(there.fileno(), os.CLONE_NEWNET)
+            ctypes.CDLL(None).setfsuid(runs_as(port))
             held["socket"] = socket.create_connection(("127.0.0.1", port), timeout=30)
         except OSError as why:
             held["why"] = why
