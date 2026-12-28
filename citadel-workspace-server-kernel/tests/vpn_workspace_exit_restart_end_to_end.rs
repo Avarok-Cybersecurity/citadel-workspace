@@ -52,12 +52,13 @@ fn away(state: &VpnState) -> bool {
 }
 
 /// A try that failed with no reason known. The exit may lose the server before the member does,
-/// and then says that it could not check.
+/// and then says that it could not check. A connected tunnel whose own connection is making a path
+/// has no next try to wait for: `next_try_ms` is 0, and nothing was tried again.
 fn spent(state: &VpnState) -> bool {
     matches!(
         state,
-        VpnState::Reconnecting { attempt, because, .. }
-            if *attempt > 0 && *because != Some(VpnRetryReason::CouldNotCheck)
+        VpnState::Reconnecting { next_try_ms, because, .. }
+            if *next_try_ms > 0 && *because != Some(VpnRetryReason::CouldNotCheck)
     )
 }
 
