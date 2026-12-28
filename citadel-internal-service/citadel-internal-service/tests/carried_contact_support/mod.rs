@@ -202,6 +202,12 @@ impl Pair {
         Ok(told)
     }
 
+    /// `b`'s window asks once for a dial of `a`; the answer is not awaited.
+    pub async fn b_asks_for_a_dial_of_a(&mut self) -> Result<(), Box<dyn Error>> {
+        let dial = supervised::peer_connect(self.cid_b, self.cid_a);
+        Ok(common::send(&mut self.b.0, dial).await?)
+    }
+
     /// Whether `a`'s window is told, within `within`, that `b` went.
     pub async fn a_is_told_b_went(&mut self, within: Duration) -> bool {
         told_went(&mut self.a.1, self.cid_b, within).await

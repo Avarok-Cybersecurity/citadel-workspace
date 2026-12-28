@@ -7,6 +7,7 @@ mod disconnect_others;
 pub mod disconnect_outcome;
 pub(crate) mod failure_log;
 pub(crate) mod identity;
+pub(crate) mod kept_link;
 pub mod list_all;
 pub mod list_registered;
 pub(crate) mod pair_heal;

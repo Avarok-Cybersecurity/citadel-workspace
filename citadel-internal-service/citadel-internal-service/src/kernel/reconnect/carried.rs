@@ -86,7 +86,7 @@ pub(crate) async fn look<T: IOInterface + Sync, R: Ratchet>(
 
 /// Whether the SDK holds a link between `cid`'s session and `peer_cid`; `None` when it cannot
 /// be asked.
-pub(super) async fn holds<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) async fn holds<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     peer_cid: u64,
