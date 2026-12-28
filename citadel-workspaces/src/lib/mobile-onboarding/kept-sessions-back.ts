@@ -32,7 +32,7 @@ export type KeptSessionsBack =
   | { readonly kind: 'given-back'; readonly given: readonly bigint[]; readonly settled: SessionsSettled }
   /** Giving back failed (the agent did not answer, or refused): `error`. */
   | { readonly kind: 'failed'; readonly error: unknown }
-  /** This tab keeps no browser copy to give: it does not lead, or the browser never ran an agent. */
+  /** This tab has no copy to give: it does not lead, or this browser kept none. */
   | { readonly kind: 'no-browser-copy' }
   /** The wait the caller set ended before the agent was back and had them. */
   | { readonly kind: 'not-back-in-time' };
@@ -51,16 +51,20 @@ export function movedSessions(written: readonly AccountRecordKey[]): bigint[] {
   return cids;
 }
 
+/** The sessions `agent` holds now, and those it says are signed out. */
+export async function sessionsOf(agent: HandoverPort): Promise<{ readonly live: ReadonlySet<bigint>; readonly out: ReadonlySet<bigint> }> {
+  const response: InternalServiceResponse = await agent.request({ GetSessions: { request_id: crypto.randomUUID() } });
+  if (!('GetSessionsResponse' in response)) throw new Error(`expected GetSessionsResponse, got ${Object.keys(response).join(',')}`);
+  const { sessions, signed_out } = response.GetSessionsResponse;
+  const inSet = (list: readonly { cid: bigint }[]): Set<bigint> => new Set<bigint>(list.map((s: { cid: bigint }): bigint => BigInt(s.cid)));
+  return { live: inSet(sessions), out: inSet(signed_out) };
+}
+
 /** Asks `agent` until each of `cids` is signed in or signed out, or `withinMs` passes. */
 export async function settledSessions(agent: HandoverPort, cids: readonly bigint[], clock: Clock, withinMs: number): Promise<SessionsSettled> {
   const deadline: number = clock.now() + withinMs;
   for (;;) {
-    const response: InternalServiceResponse = await agent.request({ GetSessions: { request_id: crypto.randomUUID() } });
-    if (!('GetSessionsResponse' in response)) throw new Error(`expected GetSessionsResponse, got ${Object.keys(response).join(',')}`);
-    const { sessions, signed_out } = response.GetSessionsResponse;
-    const inSet = (list: readonly { cid: bigint }[]): Set<bigint> => new Set<bigint>(list.map((s: { cid: bigint }): bigint => BigInt(s.cid)));
-    const live: Set<bigint> = inSet(sessions);
-    const out: Set<bigint> = inSet(signed_out);
+    const { live, out } = await sessionsOf(agent);
     const settled: SessionsSettled = {
       held: cids.filter((cid: bigint): boolean => live.has(cid)),
       signedOut: cids.filter((cid: bigint): boolean => !live.has(cid) && out.has(cid)),
@@ -85,7 +89,13 @@ export interface KeptSessionsGiven {
 export async function giveKeptSessionsBack(
   standby: HandoverPort, installed: HandoverPort, leaseTtlMs: bigint, clock: Clock, signInWithinMs: number,
 ): Promise<KeptSessionsGiven> {
-  const copy: AccountRecords = await exportKeptSessions(standby);
+  return giveSessions(await exportKeptSessions(standby), installed, leaseTtlMs, clock, signInWithinMs);
+}
+
+/** The same with the sessions of `copy`, which may name no lease: a page's own (page-sessions.ts). */
+export async function giveSessions(
+  copy: AccountRecords, installed: HandoverPort, leaseTtlMs: bigint, clock: Clock, signInWithinMs: number,
+): Promise<KeptSessionsGiven> {
   const kept: AccountRecord[] = copy.records.filter((r: AccountRecord): boolean => movedSessions([r.key]).length > 0 && r.bytes !== null);
   if (kept.length === 0) return { lease: null, back: { kind: 'given-back', given: [], settled: { held: [], signedOut: [], late: [] } } };
   const taken: AccountRecordsImported = await importAccountRecords(installed, { lease: copy.lease, records: kept }, { TakeLease: { ttl_ms: leaseTtlMs } }, 'predates-page-values');

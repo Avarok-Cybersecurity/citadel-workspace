@@ -17,16 +17,16 @@ import { openAgentClient } from './open-agent-client';
 import { chooseAgentTransport, type LoopbackProbe, type TransportChoice } from './transport-choice';
 import { runCandidates, type CandidateRun, type TransportCandidate } from './transport-candidates';
 import { inPageConfigOf } from './page-candidates';
-import { candidatesOf, pageProbe, rememberPageEndpoints, whenInstalledAgentAnswers } from './page-loopback';
+import { candidatesOf, pageProbe, rememberPageEndpoints } from './page-loopback';
+import { INSTALLED_AGENT_WATCH, stopWatchingForInstalledAgent, watchForItOnThisPage } from './page-installed-watch';
 import { settleUnanswered, type Settled, type UnansweredDeps } from './unanswered-grace';
 import { AGENT_PRESENCE_TIMING } from './agent-presence';
 import { agentPresence } from './agent-presence-store';
 import { installedAgentRecovery, InstalledAgentUnreachableError, recoveryNeeded } from './installed-agent-recovery';
 import { agentRestartUnderway } from '@/lib/agent-update/restart-phase';
+export { stopWatchingForInstalledAgent };
 import { pageUnanswered, pinnedConfig, transportFor } from './page-transport-config';
 import type { AgentEndpoint } from '@/lib/websocket-service/resolve-url';
-import type { InstalledAgentWatchConfig } from './installed-agent-watch';
-import type { PageWatchSignals } from './page-watch-signals';
 import { AgentTransportFailedError, type ReadyTransport } from './transport-readiness';
 import { unreadBrowserStore } from './unread-browser-store';
 import { errorName, traceConnection } from '@/lib/bug-report/connection-trace';
@@ -93,9 +93,6 @@ export async function resolveAgentTransportConfig(deps: ResolveTransportDeps): P
   return { config: second, installed: run.installed };
 }
 
-/** The background look for an installed agent: soon after start-up, then every minute at most. */
-export const INSTALLED_AGENT_WATCH: InstalledAgentWatchConfig = { firstDelayMs: 5_000, maxDelayMs: 60_000, factor: 2 };
-
 /**
  * Set by a handover: the transport the page's next client opens on, whatever a probe would say,
  * so the steps of a handover (and its fallback) bind where they mean to. Null: choose as usual.
@@ -112,14 +109,6 @@ export function theInstalledWriter(): InstalledAgentWriter | null { return insta
 export function letGoOfTheInstalledAgent(): void {
   installedWriter?.letGo();
   installedWriter = null;
-}
-
-let stopWatching: () => void = (): void => undefined;
-
-/** Only a leader watches: its demotion, or its client closing, ends the watch (websocket/initialization.ts). */
-export function stopWatchingForInstalledAgent(): void {
-  stopWatching();
-  stopWatching = (): void => undefined;
 }
 
 export const PAGE_CLOCK: Clock = {
@@ -159,21 +148,8 @@ export async function agentTransportForThisPage(endpoints: readonly AgentEndpoin
   const transport: AgentTransport = await transportFor(config);
   // Not where the browser refuses loopback from this page outright (Safari): no agent could be found.
   const watches: boolean = config.kind === 'worker' && profile.kind === 'desktop' && pinned === null && resolved.installed !== 'not-allowed-here';
-  // Loaded only where a watch runs, like the worker's code; read before the swap below, so no
-  // await falls between stopping one watch and starting the next.
-  const watch: typeof import('./page-watch-signals') | null = watches ? await import('./page-watch-signals') : null;
-  const signals: PageWatchSignals | null = watch !== null ? await watch.pageWatchSignals() : null;
   // One watch, for the client being opened: an earlier client's would hand over from the wrong one.
-  stopWatchingForInstalledAgent();
-  if (watch !== null && signals !== null) {
-    stopWatching = watch.watchForInstalledAgent({
-      ...signals,
-      config: INSTALLED_AGENT_WATCH,
-      probe,
-      schedule: (run: () => void, ms: number): (() => void) => { const id: number = window.setTimeout(run, ms); return (): void => window.clearTimeout(id); },
-      onFound: (): void => whenInstalledAgentAnswers(),
-    });
-  }
+  await (watches ? watchForItOnThisPage(probe, INSTALLED_AGENT_WATCH) : stopWatchingForInstalledAgent());
   return { transport, mode: config.kind === 'worker' ? 'worker' : 'loopback' };
 }
 

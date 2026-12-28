@@ -4433,6 +4433,11 @@ jobs:
       - name: The mailbox end to end against wrangler dev
         working-directory: deploy/tenant-worker
         run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
+      # The same two clients and restart, for what people write: the home page and a space's page are
+      # saved, read by a member, refused to one who may not edit, and still there afterwards.
+      - name: Pages end to end against wrangler dev
+        working-directory: deploy/tenant-worker
+        run: timeout 10m node pages-e2e.mjs "$RUNNER_TEMP/pages-e2e"
 
   # deploy/turn: the rendered configuration, the probes and the Worker's own relay check, against
   # the coturn version the servers run, built from the same pinned source.

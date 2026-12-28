@@ -9,6 +9,7 @@ import { mediaControlsUsable, type ControlAvailability } from './call-control-av
 import { useCallDuration } from './use-call-duration';
 import { useRosterName } from './use-roster-name';
 import { openCallHome } from './open-call-home';
+import { CallEndsNotice } from './CallEndsNotice';
 import { CallToggleButton } from './CallToggleButton';
 import type { CallParticipant, CallState } from '@/lib/call/call-state';
 import { cn } from '@/lib/utils';
@@ -35,6 +36,8 @@ export function OngoingCallStrip({ call }: { call: CallState }): JSX.Element {
   const returnToCall = (): void => openCallHome(call.home, others[0], (to: string): void => { void navigate(to); });
 
   return (
+    <>
+    <CallEndsNotice />
     <div
       data-notice
       role="region"
@@ -69,5 +72,6 @@ export function OngoingCallStrip({ call }: { call: CallState }): JSX.Element {
         <PhoneOff className="h-4 w-4" aria-hidden="true" />
       </Button>
     </div>
+    </>
   );
 }

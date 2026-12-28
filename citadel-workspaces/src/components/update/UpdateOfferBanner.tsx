@@ -5,6 +5,7 @@ import type { DeployNoticeReason } from '@/lib/pwa/deploy-notice';
 import { tellUpdateProgress, updateProgress, updateView, type UpdateView } from '@/lib/pwa/update-progress';
 import type { AgentOffer } from '@/lib/update/update-surface';
 import { useGlideHeight, type GlideHeight } from '@/components/first-screen/use-glide-height';
+import { KeptNote, useUpdateNote } from './KeptNote';
 import { UpdateProgressView } from './UpdateProgressView';
 import '@/styles/update-banner.css';
 
@@ -27,7 +28,7 @@ export interface UpdateOfferBannerProps {
 }
 
 function Offer({ page, agent }: { page: DeployNoticeReason | null; agent: AgentOffer | null }): JSX.Element {
-  const kept: JSX.Element = <>You stay signed in<span className="max-sm:hidden"> and unsent messages are kept</span>.</>;
+  const kept: JSX.Element = <KeptNote kept={<span className="max-sm:hidden"> and unsent messages are kept</span>} />;
   if (page === null) {
     return <span><strong className="font-semibold">Citadel Agent {agent?.version} is available</strong>. {kept}</span>;
   }
@@ -43,7 +44,8 @@ function Offer({ page, agent }: { page: DeployNoticeReason | null; agent: AgentO
  * an agent-only offer can be put off.
  *
  * The reassurance in the copy is what makes the press safe: sessions live in the agent and come
- * back to it after its restart, and drafts are carried across the reload (draft-handoff).
+ * back to it after its restart, and drafts are carried across the reload (draft-handoff). While a
+ * message is unsent, the copy says that instead (KeptNote).
  *
  * Pressed, it does not grey out: it glides from 44 to 120 px (a 150 px top sheet on a phone; taller
  * only for a failure whose reason needs the lines) into a green glass with one bar (lib/pwa/update-progress.ts), measured only where real bytes are
@@ -54,6 +56,7 @@ function Offer({ page, agent }: { page: DeployNoticeReason | null; agent: AgentO
 export function UpdateOfferBanner({ page, agent, onPress, onLater }: UpdateOfferBannerProps): JSX.Element {
   const view: UpdateView = updateView(useSyncExternalStore(updateProgress.subscribe, updateProgress.get));
   const glide: GlideHeight = useGlideHeight();
+  const unsent: boolean = useUpdateNote() !== null;
   const both: boolean = page !== null && agent !== null;
   return (
     <div role="status" aria-live="polite" data-testid="deploy-banner" data-reason={page ?? 'agent'}
@@ -62,7 +65,7 @@ export function UpdateOfferBanner({ page, agent, onPress, onLater }: UpdateOffer
       <div className="update-glow" aria-hidden="true" />
       <div ref={glide.inner} className="relative">
         {view.open ? (
-          <div className={`update-open flex items-center ${view.why === null ? 'h-[120px] max-sm:h-[150px]' : 'min-h-[120px] py-[12px] max-sm:min-h-[150px]'}`}>
+          <div className={`update-open flex items-center ${view.why === null && !unsent ? 'h-[120px] max-sm:h-[150px]' : 'min-h-[120px] py-[12px] max-sm:min-h-[150px]'}`}>
             <UpdateProgressView view={view} retry={onPress} close={(): void => tellUpdateProgress({ kind: 'reset' })} />
           </div>
         ) : (

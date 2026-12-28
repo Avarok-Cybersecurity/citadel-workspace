@@ -1,5 +1,5 @@
 use crate::kernel::reconnect::instance::{self, PeerEnd, PeerReport};
-use crate::kernel::requests::peer::disconnect_outcome::session_is_live;
+use crate::kernel::requests::peer::end_session::{end, SDK_DISCONNECT_TIMEOUT};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::session_subscribers::SessionSubscribers;
 use crate::kernel::supervisor::Signal;
@@ -8,7 +8,6 @@ use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     DisconnectNotification, InternalServiceRequest, InternalServiceResponse, PeerDisconnectFailure,
 };
-use citadel_io::time::timeout;
 use citadel_sdk::prefabs::ClientServerRemote;
 use citadel_sdk::prelude::{
     NetworkError, NodeRemote, ProtocolRemoteExt, ProtocolRemoteTargetExt, Ratchet,
@@ -17,14 +16,8 @@ use citadel_sdk::prelude::{
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use uuid::Uuid;
-
-/// Timeout for SDK disconnect operations.
-/// User-initiated disconnects should not hang indefinitely - if the SDK doesn't
-/// respond within this time, we proceed with internal state cleanup anyway.
-const SDK_DISCONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Represents a connection removed from internal state, pending SDK disconnect.
 ///
@@ -283,19 +276,6 @@ pub async fn disconnect_removed<R: Ratchet>(
     }
 }
 
-/// Whether the SDK holds `cid` as a live session; `None` when it could not be asked.
-async fn sdk_session_is_live<R: Ratchet>(remote: &NodeRemote<R>, cid: u64) -> Option<bool> {
-    match remote.sessions().await {
-        Ok(sessions) => Some(session_is_live(&sessions.sessions, cid)),
-        Err(err) => {
-            citadel_sdk::logging::warn!(
-                "[Disconnect] Could not ask the SDK about CID {cid}: {err:?}"
-            );
-            None
-        }
-    }
-}
-
 pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
@@ -410,90 +390,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         Some(_) => Ok(()),
     };
 
-    // STEP 2: Call SDK disconnect while holding the struct alive
-    // This uses the target-locked ClientServerRemote (for C2S) or find_target (for P2P)
-    let sdk_result = timeout(
-        SDK_DISCONNECT_TIMEOUT,
-        disconnect_removed(this.remote(), &disconnected),
-    )
-    .await;
-
-    // Reported, not swallowed.
-    //
-    // Both failure arms used to log "Proceeding anyway" and fall through to the
-    // success notification below. The map entry is already gone by then, so a
-    // caller told "disconnected" while the protocol session survived is wedged:
-    // `connect` finds no entry, calls `remote.connect()`, and the protocol
-    // refuses with `SessionManagerSessionAlreadyExists`; `ClaimSession` and
-    // `DisconnectOrphan` both answer "not found" because the entry is gone. No
-    // wire command can reach the session that is still there, until the agent
-    // restarts.
-    //
-    // `connection_management.rs` handles this correctly and its comment says
-    // "`peer/disconnect.rs` has always done this correctly -- so this is that
-    // fix, propagated". It was not: this function awaited `disconnect_removed`
-    // and then discarded the result. The fix was propagated FROM a file that
-    // never had it, which is why nothing here looked wrong.
-    let outcome: crate::kernel::requests::peer::disconnect_outcome::SdkDisconnect = match sdk_result
-    {
-        Ok(Ok(())) => {
-            citadel_sdk::logging::info!(
-                "[Disconnect] SDK disconnect succeeded for CID {} peer {:?}",
-                cid,
-                peer_cid
-            );
-            crate::kernel::requests::peer::disconnect_outcome::SdkDisconnect::Succeeded
-        }
-        Ok(Err(err)) => {
-            citadel_sdk::logging::warn!(
-                "[Disconnect] SDK disconnect failed for CID {} peer {:?}: {:?}",
-                cid,
-                peer_cid,
-                err
-            );
-            crate::kernel::requests::peer::disconnect_outcome::SdkDisconnect::Failed(format!(
-                "{err:?}"
-            ))
-        }
-        Err(_elapsed) => {
-            citadel_sdk::logging::warn!(
-                "[Disconnect] SDK disconnect timed out after {:?} for CID {} peer {:?}",
-                SDK_DISCONNECT_TIMEOUT,
-                cid,
-                peer_cid
-            );
-            crate::kernel::requests::peer::disconnect_outcome::SdkDisconnect::TimedOut
-        }
-    };
-
-    // A C2S session the SDK could not end (the server is unreachable, or did not answer) would
-    // survive here, wedged. It is ended locally instead, while `disconnected` is still held,
-    // and the answer says the server was not told. Peers have no such call: their link ends
-    // with the C2S session that carries it.
-    let outcome = if peer_cid.is_none() && outcome.needs_local_end() {
-        // The SDK's error is not the verdict: its disconnect can report a failure for a session
-        // that is already ending. Ask it, and only end the session here if it is still up.
-        let outcome = outcome.settle(sdk_session_is_live(this.remote(), cid).await);
-        if outcome.needs_local_end() {
-            let abandoned =
-                match timeout(SDK_DISCONNECT_TIMEOUT, this.remote().abandon_session(cid)).await {
-                    Ok(result) => result.map_err(|err| format!("{err:?}")),
-                    Err(_elapsed) => Err(format!("timed out after {SDK_DISCONNECT_TIMEOUT:?}")),
-                };
-            citadel_sdk::logging::warn!(
-                "[Disconnect] Ending CID {cid} locally after {outcome:?}: {abandoned:?}"
-            );
-            // A failed abandon is no verdict either: "not an active session" is what a session
-            // that has already ended answers.
-            outcome
-                .after_abandon(abandoned, SDK_DISCONNECT_TIMEOUT)
-                .settle(sdk_session_is_live(this.remote(), cid).await)
-        } else {
-            outcome
-        }
-    } else {
-        outcome
-    };
+    // STEP 2: end it at the protocol while holding the struct alive (end_session.rs).
+    let outcome = end(this.remote(), &disconnected).await;
 
     // STEP 3: Every OTHER window is told it ended (disconnect_others.rs).
     let others = disconnected.tell_others(&this.tx_to_localhost_clients, uuid, cid, peer_cid);

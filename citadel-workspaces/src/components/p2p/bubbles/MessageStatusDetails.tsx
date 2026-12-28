@@ -5,6 +5,7 @@ import { formatPreciseDateTime } from '@/lib/format-time';
 import { receiptSummary } from '@/lib/chat/transport/read-receipts';
 import { heldByServerLabel, NOT_DELIVERED_LABEL, SENT_LABEL, waitingForDeviceLabel } from '@/lib/chat/transport/delivery-wait';
 import { recipientName, useLinkWait } from './use-link-wait';
+import { MAY_NOT_HAVE_BEEN_SENT } from '@/lib/chat/unsent-copy';
 import { SeenByNames } from '@/components/chat/seen-by/SeenByNames';
 
 interface MessageStatusDetailsProps {
@@ -39,6 +40,7 @@ export function messageStatusLabel(message: PaneMessage, overdue: boolean, waiti
     // The agent is dialling the peer (link-wait.ts): say what the message waits for.
     return waitingFor === null ? NOT_DELIVERED_LABEL : waitingForDeviceLabel(waitingFor);
   }
+  if (message.status === 'failed' && message.unconfirmed === true) return MAY_NOT_HAVE_BEEN_SENT;
   return statusLabels[message.status];
 }
 

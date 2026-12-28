@@ -4,7 +4,7 @@
  * (agent-side.ts), and what is still to do is read at the press, so Try again after a failure
  * goes on with what is left.
  */
-import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadKeepingDrafts, reloadPage } from '@/lib/chat/draft-handoff';
 import { getDeployNotice, type DeployNotice } from '@/lib/pwa/deploy-notice';
 import { tellUpdateProgress, updateProgress } from '@/lib/pwa/update-progress';
 import { UPDATED_PILL_MS } from '@/lib/pwa/updated-mark';
@@ -24,7 +24,7 @@ const LIVE_UPDATE_PORTS: UpdatePorts = {
   takePage: (): void => {
     const notice: DeployNotice | null = getDeployNotice();
     // Gone between the press and here (another window took it): a plain reload loads what it activated.
-    reloadKeepingDrafts(browserSessionStorage(), notice !== null ? notice.accept : (): void => window.location.reload());
+    reloadKeepingDrafts(browserSessionStorage(), notice !== null ? notice.accept : reloadPage);
   },
   after: (ms: number, run: () => void): void => { window.setTimeout(run, ms); },
   doneForMs: UPDATED_PILL_MS,

@@ -13,12 +13,12 @@ import { AGENT_PILL_COPY, agentPill, downTitle, type AgentPill } from '@/lib/con
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
 import { firstScreenVoice } from '@/lib/first-screen/card-voice';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import { reloadPage } from '@/lib/chat/draft-handoff';
 import { allowAccessInCard, askView, loopbackAsk, type AskView } from '@/lib/loopback-ask/loopback-ask';
 import { AllowAccessPill } from './AllowAccessPill';
 import { PillPlace } from './PillPlace';
 import { pressAllowAccess } from './press-allow-access';
 
-const reloadPage = (): void => window.location.reload();
 
 
 /** The ids the specs and gates address; the older strip's for "down" and the grace, which they kept. */

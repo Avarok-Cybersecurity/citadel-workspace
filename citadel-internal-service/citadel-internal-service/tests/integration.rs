@@ -95,6 +95,7 @@ mod a_contact_whose_resume_nobody_answers_is_dialled_again;
 mod a_crossed_open_after_registering_keeps_its_channel;
 mod a_damaged_account_stays_with_the_browser;
 mod a_deleted_account_takes_its_conversations_with_it;
+mod a_deleted_accounts_card_goes_too;
 mod a_deletion_in_the_browser_is_noted;
 mod a_deletion_note_waits_for_an_account_in_use;
 mod a_device_joins_a_human_check_workspace;
@@ -121,6 +122,7 @@ mod a_leftover_copy_is_paired_again;
 mod a_leftover_copy_is_refused_without_a_key_prompt;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;
+mod a_page_keeps_the_sessions_it_signed_in;
 mod a_paired_device_comes_back_by_itself;
 mod a_path_change_reaches_an_open_network_view;
 mod a_peer_disconnect_reaches_both_sessions;
@@ -242,6 +244,7 @@ mod updater_signature;
 mod updater_signed_in;
 mod updater_watchdog;
 mod what_an_account_received_goes_with_it;
+mod what_was_said_in_another_account_stays_out;
 mod workspace_turn_probe;
 
 /// Every file under tests/ is a module above: with autotests off, one left out would silently

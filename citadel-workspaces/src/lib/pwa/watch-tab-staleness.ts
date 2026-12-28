@@ -5,16 +5,16 @@ import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { startStaleAutoReload } from './stale-auto-reload';
 import { INTERVAL } from '@/lib/timeout-constants';
 import { getTabStaleness, subscribeTabStaleness } from '@/lib/multi-instance/tab-staleness';
-import { browserSessionStorage, reloadKeepingDrafts } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadKeepsText, reloadPage } from '@/lib/chat/draft-handoff';
 
 /**
  * Hands control to the new worker first, waiting for it to finish installing, since the old one
- * would serve the old build again. Drafts are stashed at the reload itself, after that wait.
+ * would serve the old build again. Drafts and unsent messages are stashed at the reload itself, after that wait.
  */
 export function reloadIntoTheNewBuild(): void {
   void reloadIntoTheNewWorker(
     navigator.serviceWorker as ServiceWorkerContainer | undefined,
-    (): void => reloadAfterUpdate((): void => reloadKeepingDrafts(browserSessionStorage(), (): void => window.location.reload())),
+    (): void => reloadAfterUpdate(reloadPage),
     // A failed install is said on the banner, whose Try again goes on from there.
     'report',
   );
@@ -44,14 +44,14 @@ export function watchTabStaleness(): () => void {
     },
     isStale,
     onStaleChange: subscribeTabStaleness,
-    reloadIsSafe,
+    reloadIsSafe: (): boolean => reloadIsSafe() && reloadKeepsText(browserSessionStorage()),
     onReloadSafe,
     schedule: (fn: () => void, ms: number): (() => void) => {
       const id: number = window.setTimeout(fn, ms);
       return (): void => window.clearTimeout(id);
     },
     install: (): Promise<boolean> => installNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined),
-    reload: (): void => reloadKeepingDrafts(browserSessionStorage(), reloadIntoTheNewBuild),
+    reload: reloadIntoTheNewBuild,
   });
   return (): void => { stopBanner(); stopReload(); };
 }

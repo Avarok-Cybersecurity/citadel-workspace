@@ -13,7 +13,8 @@ import { useState, useEffect, useRef, useCallback , type RefObject ,  type Mutab
 // No clearDraft here: every send path already does setInputMessage(''), and
 // saveDraft treats an empty string as "no draft" and deletes the entry. A
 // second way to clear it would be a second thing to keep in step with the first.
-import { loadDraft, saveDraft } from '@/lib/chat/draft-store';
+import { editIn, keepEdit, type EditedMessage, type UnfinishedEdit } from '@/lib/chat/unfinished-edits';
+import { loadDraft, saveDraft, scopedDraftKey } from '@/lib/chat/draft-store';
 import { describeFailure } from '@/lib/failure-message';
 import { notSentReason } from '@/lib/chat/not-sent';
 import type { ChatMessage, ChatTransport, TextSend } from '@/lib/chat/transport/chat-transport';
@@ -25,6 +26,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { NewChatDocumentInput } from '../LiveDocumentModal';
 import type { ChatDocumentMade } from './useP2PTabs';
 import { useLinkCard, type LinkCardDraft } from './use-link-card';
+import { useReturnedText } from './use-returned-text';
 
 interface UseP2PComposeParams {
   transport: ChatTransport;
@@ -41,13 +43,15 @@ function textKind(type: MessageType): TextSend['messageType'] {
   throw new Error(`A ${type} message is not typed into the composer`);
 }
 
-export function useP2PCompose({ transport, messages, editMessage, createDocument }: UseP2PComposeParams): { inputRef: RefObject<HTMLTextAreaElement>; inputMessage: string; setInputMessage: Dispatch<SetStateAction<string>>; isSending: boolean; notSent: string | null; messageType: MessageType; showDocModal: boolean; closeDocModal: () => void; showMarkdownPreview: boolean; setShowMarkdownPreview: Dispatch<SetStateAction<boolean>>; applyFormat: (format: string, prefix: string, suffix: string) => void; replyingTo: ChatMessage | null; editingMessage: ChatMessage | null; handleReplyMessage: (messageId: string) => void; handleStartEdit: (messageId: string, content: string) => void; cancelComposeContext: () => void; handleSendMessage: () => Promise<void>; handleDocCreate: (input: NewChatDocumentInput) => Promise<void>; handleMessageTypeChange: (type: MessageType) => void; handleInputFocus: () => void; handleInputBlur: () => void; linkCard: LinkCardDraft; } {
+export function useP2PCompose({ transport, messages, editMessage, createDocument }: UseP2PComposeParams): { inputRef: RefObject<HTMLTextAreaElement>; inputMessage: string; setInputMessage: Dispatch<SetStateAction<string>>; isSending: boolean; notSent: string | null; messageType: MessageType; showDocModal: boolean; closeDocModal: () => void; showMarkdownPreview: boolean; setShowMarkdownPreview: Dispatch<SetStateAction<boolean>>; applyFormat: (format: string, prefix: string, suffix: string) => void; replyingTo: ChatMessage | null; editingMessage: EditedMessage | null; handleReplyMessage: (messageId: string) => void; handleStartEdit: (messageId: string, content: string) => void; cancelComposeContext: () => void; handleSendMessage: () => Promise<void>; handleDocCreate: (input: NewChatDocumentInput) => Promise<void>; handleMessageTypeChange: (type: MessageType) => void; handleInputFocus: () => void; handleInputBlur: () => void; linkCard: LinkCardDraft; } {
   // Seeded from the draft store, so switching conversations and coming back
   // returns what was typed. The chat is keyed by peer — that keying is the fix
   // for drafts LEAKING between conversations, and it is why the text has to
   // live outside the component to survive the remount.
   const { conversationKey, send, status, previews } = transport;
-  const [inputMessage, setInputMessage] = useState(() => loadDraft(conversationKey));
+  // An edit left unfinished, by another chat being opened or by a reload, goes on as that edit.
+  const [unfinished] = useState<UnfinishedEdit | null>(() => editIn(scopedDraftKey(conversationKey)));
+  const [inputMessage, setInputMessage] = useState(() => unfinished?.text ?? loadDraft(conversationKey));
   // True between submit and the message appearing in the transcript. The group
   // composer has had this guard since it was written; the P2P one never did, so
   // a second Enter during the send window sent a genuine duplicate.
@@ -66,13 +70,6 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
 
   useEffect(() => { inputMessageRef.current = inputMessage; }, [inputMessage]);
 
-  // Written on every change rather than on unmount: a tab close, a crash or a
-  // navigation that skips cleanup all lose an unmount-only save, and those are
-  // exactly the moments a draft matters.
-  useEffect(() => {
-    saveDraft(conversationKey, inputMessage);
-  }, [conversationKey, inputMessage]);
-
   // The message this composition is replying to, if any. Cleared on send and on
   // explicit cancel, so a reply cannot silently attach itself to a later message.
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
@@ -80,7 +77,21 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
   // The message being edited. The bubble's Edit action hands us the CURRENT
   // content, so it cannot be an edit on its own — it loads the message into the
   // composer and the next submit commits the change.
-  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
+  const [editingMessage, setEditingMessage] = useState<EditedMessage | null>(unfinished?.message ?? null);
+
+  // Written on every change rather than on unmount: a tab close, a crash or a
+  // navigation that skips cleanup all lose an unmount-only save, and those are
+  // exactly the moments a draft matters.
+  // Kept as an edit while it is one: as a draft it would come back as a new message.
+  useEffect(() => {
+    keepEdit(scopedDraftKey(conversationKey), editingMessage === null ? null : { message: editingMessage, text: inputMessage });
+    saveDraft(conversationKey, editingMessage === null ? inputMessage : '');
+  }, [conversationKey, inputMessage, editingMessage]);
+
+  useReturnedText(conversationKey, (): boolean => inputMessage === '' && editingMessage === null, (text: string, edit: UnfinishedEdit | null): void => {
+    setEditingMessage(edit?.message ?? null);
+    setInputMessage(text);
+  });
 
   const handleReplyMessage: (messageId: string) => void = useCallback((messageId: string): void => {
     const target: ChatMessage | undefined = messages.find((m) => m.id === messageId);
@@ -94,7 +105,7 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
     const target: ChatMessage | undefined = messages.find((m) => m.id === messageId);
     if (!target) return;
     setReplyingTo(null);
-    setEditingMessage(target);
+    setEditingMessage({ id: target.id, content: target.content, message_type: target.message_type });
     setInputMessage(content);
     inputRef.current?.focus();
   }, [messages]);
@@ -120,7 +131,10 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
     let recorded: boolean = false;
     try {
       if (editingMessage) {
+        const key: string = scopedDraftKey(conversationKey);
         await editMessage(editingMessage.id, inputMessage);
+        // Here too: this chat may have been closed while it was being saved.
+        keepEdit(key, null);
         setEditingMessage(null);
         setInputMessage('');
         return;

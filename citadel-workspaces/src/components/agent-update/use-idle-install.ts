@@ -24,7 +24,7 @@ import { INTERVAL } from '@/lib/timeout-constants';
 
 const CHANNEL: string = 'citadel-window-activity';
 const INPUT: readonly string[] = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
-const HOLD_BUSY: Readonly<Record<ReloadHold, BusyReason>> = { call: 'call', upload: 'transfer', 'unsaved edit': 'unsaved' };
+const HOLD_BUSY: Readonly<Record<ReloadHold, BusyReason>> = { call: 'call', upload: 'transfer', 'unsaved edit': 'unsaved', 'message edit': 'unsaved', 'chosen file': 'draft', 'unsent message': 'unsent' };
 /** A window that has missed three reports in a row is closed or frozen. */
 const STALE_MS: number = INTERVAL.AUTO_UPDATE_REPORT_MS * 3;
 

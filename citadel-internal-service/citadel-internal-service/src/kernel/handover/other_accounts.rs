@@ -8,51 +8,34 @@
 //! had not been sent. Sessions also come alone, with nothing to compare, so those are remembered.
 
 use super::known_accounts::key_digest;
+use super::marks::{session_in, Digest, Mark};
 use super::reach::only_keys;
 use super::removals::{Book, RemovedAccounts};
 use super::removed_copies::{held_in, of};
 use super::same_account::{differs, signing_key, Differs};
 use super::side::HandoverSide;
 use super::Refusal;
-use citadel_internal_service_types::{
-    AccountRecord, AccountRecordKey, AccountRecords, LeaseHolder,
-};
+use citadel_internal_service_types::{AccountRecordKey, AccountRecords, LeaseHolder};
 use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::{PersistenceHandler, Ratchet};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-
-/// The oldest goes when there are more.
-const AT_MOST: usize = 256;
-
-type Digest = [u8; 32];
-
-/// What is remembered of what another agent sent under a number.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mark {
-    Account,
-    Session(Digest),
-}
 
 /// Of one the installed agent gave a browser: its number, and its signing key's and mailbox key's
 /// digests. With another mailbox key there, this browser's may be the only one that opens what
 /// still waits for it at the server.
 pub(super) type Given = (u64, Digest, Option<Digest>);
 
-fn session_in(record: &AccountRecord) -> Option<(u64, Mark)> {
-    match (record.key, &record.bytes) {
-        (AccountRecordKey::KeptSession { cid }, Some(bytes)) => {
-            Some((cid, Mark::Session(key_digest(bytes))))
-        }
-        _ => None,
-    }
-}
-
 /// Whether the installed agent gave this browser `own`, by its key.
 fn was_given<R: Ratchet>(book: &Book, cid: u64, own: &[u8]) -> bool {
     let key = signing_key::<R>(own).ok().flatten();
     let own = key.map(|key| (cid, key_digest(&key)));
     own.is_some_and(|own| book.given.iter().any(|one| (one.0, one.1) == own))
+}
+
+/// Its record is written without such a key, so only the loaded account tells it from none.
+async fn has_an_unreadable_key<R: Ratchet>(accounts: &PersistenceHandler<R, R>, cid: u64) -> bool {
+    let held = accounts.get_cnac_by_cid(cid).await.ok().flatten();
+    held.is_some_and(|held| held.p2p_signing_key_is_unreadable())
 }
 
 /// The one place that says which records are of another account. What does not read, on either
@@ -89,21 +72,73 @@ async fn others<R: Ratchet>(
         let other = match how {
             Some(Ok(Some(Differs::Server))) => true,
             Some(Ok(Some(Differs::Key))) => {
-                let own = own.and_then(|own| given(cid, &own));
+                let own = own.as_ref().and_then(|own| given(cid, own));
                 !own.is_some_and(|own| book.given.contains(&own))
+            }
+            Some(Ok(None)) if me == LeaseHolder::InPageAgent => {
+                has_an_unreadable_key(accounts, cid).await
             }
             Some(Ok(None) | Err(_)) | None => false,
         };
         if other {
             let _new = others.insert(cid);
-        } else if me == LeaseHolder::InPageAgent {
+            continue;
+        }
+        if let Some(own) = &own {
+            book.is_no_other::<R>(cid, own, theirs);
+        }
+        if me == LeaseHolder::InPageAgent {
             book.given.extend(given(cid, theirs));
         }
     }
     others
 }
 
+/// Those of `cids` that this browser has an account of which no installed agent gave it.
+async fn held_apart<R: Ratchet>(
+    book: &Book,
+    accounts: &PersistenceHandler<R, R>,
+    cids: Vec<u64>,
+) -> BTreeSet<u64> {
+    let mut own = BTreeSet::new();
+    for cid in cids {
+        let held = accounts.stored_account_record(cid).await.ok().flatten();
+        if held.is_some_and(|held| !was_given::<R>(book, cid, &held)) {
+            let _new = own.insert(cid);
+        }
+    }
+    own
+}
+
 impl RemovedAccounts {
+    /// Of the numbers the installed agent said it has another account of, those this browser has an
+    /// account of that is not one the agent gave it: a given one is a copy the agent is ahead of.
+    pub(super) async fn not_given<R: Ratchet>(
+        &self,
+        accounts: &PersistenceHandler<R, R>,
+        told: Vec<u64>,
+    ) -> BTreeSet<u64> {
+        let book = self.kept().await.unwrap_or_default();
+        let own = held_apart::<R>(&book, accounts, told).await;
+        let marks = own.iter().map(|cid| (*cid, Mark::Account));
+        let kept = self.change(|book| marks.for_each(|mark| book.remember(mark)));
+        if let Err(why) = kept.await {
+            warn!(target: "citadel", "[HANDOVER] what is left out is not remembered: {why}");
+        }
+        own
+    }
+
+    /// Whether this browser has an account that the installed agent has another of.
+    pub(crate) async fn keeps_one_apart<R: Ratchet>(
+        &self,
+        accounts: &PersistenceHandler<R, R>,
+    ) -> Result<bool, String> {
+        let book = self.kept().await?;
+        let marked = book.marks.iter().filter(|(_, mark)| *mark == Mark::Account);
+        let marked = marked.map(|(cid, _)| *cid).collect();
+        Ok(!held_apart::<R>(&book, accounts, marked).await.is_empty())
+    }
+
     /// Takes what is of another account out of `records`, and says which numbers those have.
     pub(crate) async fn keep_apart<R: Ratchet>(
         &self,
@@ -168,16 +203,6 @@ impl RemovedAccounts {
     /// Whether another account than the one here was sent under that number.
     pub(crate) async fn has_another(&self, cid: u64) -> Result<bool, String> {
         Ok(self.kept().await?.marks.contains(&(cid, Mark::Account)))
-    }
-}
-
-impl Book {
-    fn remember(&mut self, mark: (u64, Mark)) {
-        if !self.marks.contains(&mark) {
-            self.marks.push(mark);
-        }
-        let more = self.marks.len().saturating_sub(AT_MOST);
-        drop(self.marks.drain(..more));
     }
 }
 

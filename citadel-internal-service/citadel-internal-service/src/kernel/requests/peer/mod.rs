@@ -5,6 +5,7 @@ pub(crate) mod dial;
 pub mod disconnect;
 mod disconnect_others;
 pub mod disconnect_outcome;
+pub(crate) mod end_session;
 pub(crate) mod failure_log;
 pub(crate) mod identity;
 pub(crate) mod kept_link;

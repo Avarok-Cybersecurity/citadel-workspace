@@ -22,9 +22,11 @@ import { debugLog } from '@/lib/debug-config';
 import { describeFailure } from '@/lib/failure-message';
 import { peerGroupReadCursor, peerGroupSeenBy } from './peer-group-signals';
 import type { ReadCursor } from './node-read-cursor';
-import { optimisticSend, type Outbound } from './optimistic-send';
+import { unsentPlace } from '@/lib/chat/unsent-place';
+import type { UnsentPlace } from '@/lib/chat/unsent-messages';
+import { optimisticSend, type OptimisticSend, type Outbound } from './optimistic-send';
 import { pendingGroupSends, type EchoFields, type PendingSends } from './pending-group-sends';
-import type { ChatMessage, ChatSelf, ChatTransport, FileOpening, FilePort, FileSendReceipt, SendPort } from './chat-transport';
+import type { ChatMessage, ChatSelf, ChatTransport, FileOpening, FilePort, FileSendReceipt } from './chat-transport';
 
 export interface PeerGroupTransportParams {
   readonly groupId: string;
@@ -40,9 +42,10 @@ export interface PeerGroupTransportParams {
 }
 
 /** Sends shown at Send under the message id the members will get; that copy arriving in the log settles them. */
-function peerGroupSend(io: PeerGroupChatIO, history: GroupHistory, pending: PendingSends, self: ChatSelf | null, mintId: () => string, now: () => number): SendPort {
+function peerGroupSend(io: PeerGroupChatIO, history: GroupHistory, pending: PendingSends, self: ChatSelf | null, mintId: () => string, now: () => number, place: () => UnsentPlace | null): OptimisticSend {
   return optimisticSend({
     pending,
+    place,
     emit: history.emit,
     draft: ({ content, reply_to }: Outbound): ChatMessage => ({
       id: mintId(), content, timestamp: now(), index: 0, status: 'pending', message_type: 'text',
@@ -55,7 +58,7 @@ function peerGroupSend(io: PeerGroupChatIO, history: GroupHistory, pending: Pend
     // The peer wire carries no edit or delete, and the server keeps no failed copy to resend.
     stored: { revise: null, react: io.react, retry: async (): Promise<void> => undefined },
     refused: 'Your Citadel agent did not take it. Check the connection and retry.',
-  }).port;
+  });
 }
 
 function peerGroupFiles(io: PeerGroupChatIO, groupName: string): FilePort {
@@ -88,12 +91,14 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     // The group's unread count is its notice; reading the messages clears it.
     clearNotices: io.markRead,
   });
+  const conversationKey: string = `peer-group:${groupId}`;
+  const sends: OptimisticSend = peerGroupSend(io, history, pending, self, mintId, now, (): UnsentPlace | null => unsentPlace(self, conversationKey, groupName));
   const ports: Pick<ChatTransport, 'send' | 'status' | 'files' | 'documents' | 'settings'> = {
-    send: peerGroupSend(io, history, pending, self, mintId, now), status: null, files: peerGroupFiles(io, groupName), documents: null, settings: null,
+    send: sends.port, status: null, files: peerGroupFiles(io, groupName), documents: null, settings: null,
   };
   return {
     kind: 'peer-group',
-    conversationKey: `peer-group:${groupId}`,
+    conversationKey,
     self,
     // A member's copy of a file is opened from their chat with the sender, and a group has no documents.
     recent: null,
@@ -102,7 +107,7 @@ export function createPeerGroupTransport({ groupId, groupName, self, sendGate, i
     counterpart: { name: groupName, username: null, greeting: `Start the conversation in ${groupName}. Messages are end-to-end encrypted.`, emptyHeading: NO_MESSAGES_YET },
     features: chatFeatures(ports, { markdown: false, readReceipts: false, securityLevel: false, retention: false, optimistic: true, namesSenders: true, deliveryTicks: true }),
     sendGate,
-    history: withSendNotes(history.port, groupId, memberName),
+    history: withSendNotes(sends.withLeftBehind(history.port), groupId, memberName),
     ...ports,
     // The group wire carries plain text and nothing beside it.
     previews: null,

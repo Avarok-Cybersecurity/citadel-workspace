@@ -51,14 +51,10 @@ impl Standby {
     /// Opens `backend`'s records and `shelf`'s kept sessions. The caller holds the store's Web
     /// Lock, as for the active agent: one writer per store either way.
     pub async fn open(backend: BackendType, shelf: Arc<dyn SessionShelf>) -> Result<Self, String> {
-        let accounts = AccountManager::<StackedRatchet, StackedRatchet>::new(
-            backend.clone(),
-            None,
-            None,
-            None,
-        )
-        .await
-        .map_err(|err| err.into_string())?;
+        type Kept = AccountManager<StackedRatchet, StackedRatchet>;
+        let accounts = Kept::new(backend.clone(), None, None, None)
+            .await
+            .map_err(|err| err.into_string())?;
         let handler = accounts.get_persistence_handler().clone();
         let held: Arc<dyn Accounts> = Arc::new(handler.clone());
         let keep = backend.file_store().map(|store| Keep {
@@ -136,9 +132,11 @@ impl Standby {
         mut request: InternalServiceRequest,
     ) -> Option<InternalServiceResponse> {
         if let InternalServiceRequest::KeptFiles { request_id, step } = request {
-            let done = match &self.keep {
-                Some(keep) => keep.give(step).await,
-                None => Err("this browser window keeps no files".to_string()),
+            let one_apart = self.removals.keeps_one_apart(&self.signers).await;
+            let done = match (&self.keep, one_apart) {
+                (Some(keep), Ok(one_apart)) => keep.give(step, one_apart).await,
+                (Some(_), Err(why)) => Err(why),
+                (None, _) => Err("this browser window keeps no files".to_string()),
             };
             let answer = kept_files::answer(request_id, done);
             return Some(InternalServiceResponse::KeptFiles(answer));

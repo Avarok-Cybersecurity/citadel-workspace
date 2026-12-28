@@ -1,4 +1,6 @@
-//! `update_node`: an edit gated on what it changes, at the node it changes.
+//! `update_node`: an edit gated on what it changes, at the node it changes. The workspace home (the
+//! root) is no stored node: of it only the page is written here, to a record of its own, under
+//! the same rules.
 
 use super::current_timestamp;
 use crate::handlers::domain::async_ops::node_chat::set_chat_enabled;
@@ -6,6 +8,7 @@ use crate::handlers::domain::async_ops::node_views::with_live_child_types;
 use crate::handlers::domain::async_ops::AsyncPermissionOperations;
 use crate::handlers::domain::server_ops::async_domain_server_ops::AsyncDomainServerOperations;
 use crate::handlers::domain::server_ops::node_metadata_merge::merge_node_metadata;
+use crate::kernel::transaction::home_page_store::HomePage;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::{DomainNode, Permission};
 
@@ -66,6 +69,13 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
             }
         }
 
+        let is_home = node_id == crate::WORKSPACE_ROOT_ID;
+        if is_home && (changes_structure || metadata.is_some()) {
+            return Err(NetworkError::msg(
+                "The workspace home's page is saved on its own; nothing else changes with it",
+            ));
+        }
+
         // A document's required-apps header is the kernel's to write (`kernel::apps::md_header`):
         // without AppManage on the node, an edit must carry the stored header byte for byte.
         // Asked before the lock, as the permission walk reads the node map itself.
@@ -91,10 +101,14 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         let _nodes_guard = self.backend_tx_manager.lock_nodes().await;
         let mut nodes = self.backend_tx_manager.get_all_nodes().await?;
 
-        let mut node = nodes
-            .get(node_id)
-            .cloned()
-            .ok_or_else(|| NetworkError::msg(format!("Space '{}' not found", node_id)))?;
+        let mut node = if is_home {
+            self.root(&nodes).await?
+        } else {
+            nodes
+                .get(node_id)
+                .cloned()
+                .ok_or_else(|| NetworkError::msg(format!("Space '{}' not found", node_id)))?
+        };
 
         // Apply updates
         if let Some(new_name) = name {
@@ -152,8 +166,17 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncDomainServerOperations<R> {
         node.updated_at = current_timestamp();
 
         // Persist through the map we hold, not the backend mutator (see above).
-        nodes.insert(String::from(node_id), node.clone());
-        self.backend_tx_manager.save_nodes(&nodes).await?;
+        if is_home {
+            let page = HomePage {
+                mdx_content: node.mdx_content.clone(),
+                mdx_content_hash: node.mdx_content_hash.clone(),
+                updated_at: node.updated_at,
+            };
+            self.backend_tx_manager.save_home_page(&page).await?;
+        } else {
+            nodes.insert(String::from(node_id), node.clone());
+            self.backend_tx_manager.save_nodes(&nodes).await?;
+        }
 
         let schema = self.backend_tx_manager.get_tree_schema_or_default().await?;
         Ok(with_live_child_types(node, &schema))

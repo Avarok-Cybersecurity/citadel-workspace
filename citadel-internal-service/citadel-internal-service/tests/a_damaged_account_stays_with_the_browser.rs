@@ -79,6 +79,7 @@ async fn copied() -> Result<(Copied, Page, crate::agent_process::AgentProcess), 
         records: Vec::new(),
         removed: None,
         settled: None,
+        another: None,
     };
     let take = import(nothing, LeaseIntent::TakeLease { ttl_ms: TTL_MS });
     common::send(&mut page.0, take).await?;

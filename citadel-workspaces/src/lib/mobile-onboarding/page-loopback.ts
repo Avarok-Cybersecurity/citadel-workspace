@@ -41,6 +41,8 @@ export function answeredInstalledCandidate(): TransportCandidate | null { return
 let pageEndpoints: readonly AgentEndpoint[] = [];
 export function rememberPageEndpoints(endpoints: readonly AgentEndpoint[]): void { pageEndpoints = endpoints; }
 
+export function rememberedPageEndpoints(): readonly AgentEndpoint[] { return pageEndpoints; }
+
 /** This browser's hash record; opened lazily so a phone (no installed agent) never touches it. */
 let hashRecord: HashRecordPort | null = null;
 function hashes(): HashRecordPort {
@@ -145,6 +147,11 @@ export function pageProbe(endpoints: readonly AgentEndpoint[]): () => Promise<Lo
     agentPresence.observe({ kind: 'dialled', result: seen, atMs: Date.now() });
     return seen;
   };
+}
+
+/** Dials the agent the page is on once more, beside its open socket (installed-agent-silence.ts). */
+export async function dialItAgain(): Promise<LoopbackProbe> {
+  return (await runCandidates(candidatesOf(pageEndpoints, 'wait-to-be-asked'), 'loopback')).installed;
 }
 
 export function whenInstalledAgentAnswers(): void {
