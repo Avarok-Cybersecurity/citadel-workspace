@@ -10,6 +10,7 @@ import type { ConversationShown, ConversationStore } from '@/lib/citadel-apps/co
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
 import type { ConversationParty } from '@/lib/citadel-apps/sdk/generated/ConversationParty';
 import type { ConversationView } from '@/lib/citadel-apps/sdk/generated/ConversationView';
+import { saidLine } from './said-line';
 import { recipientsLabel, recipientsOf, toggled, type Chosen } from './recipients';
 
 interface AppComposerProps {
@@ -29,14 +30,14 @@ function Recipients({ view, chosen, onChoose }: Pick<AppComposerProps, 'view' | 
   const stay = (e: Event): void => e.preventDefault();
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger data-testid="app-conversation-to" className="inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-[6px] rounded-md px-[8px] text-sm text-foreground hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <DropdownMenuTrigger data-testid="app-conversation-to" className="inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-[6px] rounded-md px-[8px] text-sm text-foreground max-md:pt-[8px] hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="shrink-0 text-muted-foreground">To:</span><bdi className="truncate font-medium">{label}</bdi><ChevronDown className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="max-h-[50vh] min-w-[220px] max-w-[calc(100vw-16px)] overflow-y-auto">
         <DropdownMenuCheckboxItem className="min-h-[44px]" checked={chosen === 'everyone'} onSelect={stay} onCheckedChange={(on: boolean): void => onChoose(on ? 'everyone' : new Set())}>{visibleLine(view.everyone)}</DropdownMenuCheckboxItem>
         {view.parties.map((p: ConversationParty): JSX.Element => (
           <DropdownMenuCheckboxItem key={p.id} className="min-h-[44px]" disabled={!p.writable} checked={p.writable && chosen !== 'everyone' && chosen.has(p.id)} onSelect={stay} onCheckedChange={(): void => onChoose(toggled(chosen, p.id, view.parties))}>
-            <span className="flex min-w-0 flex-col"><bdi className="truncate">{visibleLine(p.name)}</bdi><span className="text-xs text-muted-foreground">{visibleLine(p.state)}</span></span>
+            <span className="flex min-w-0 flex-col"><bdi className="truncate">{visibleLine(p.name)}</bdi><span className="text-xs text-muted-foreground">{saidLine(p.state)}</span></span>
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>
@@ -62,8 +63,9 @@ export function AppComposer(props: AppComposerProps): JSX.Element | null {
   const why: string | null = off ?? (shown.refused === null ? null : visibleLine(shown.refused));
   const send = (): void => { if (shown.draft.trim() !== '') store.send(recipientsOf(chosen, view.parties).map((p: ConversationParty): string => p.id)); };
   return (
-    <div className="shrink-0 border-t border-border bg-background [&_[data-composer]]:border-t-0" data-surface="over" role="group" aria-label="Write a note" aria-describedby={why === null ? undefined : whyId}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-[8px] px-[8px]">
+    <div className="shrink-0 border-t border-border bg-background [&_[data-composer]]:border-t-0 [&_[data-composer-row]]:pt-[4px] max-md:[&_[data-composer-row]]:pt-0" data-surface="over" role="group" aria-label="Write a note" aria-describedby={why === null ? undefined : whyId}>
+      {/* Its words stand as far above the message box as the chat's composer keeps the box from its edge. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-[8px] px-[8px]" data-testid="app-conversation-to-row">
         <Recipients view={view} chosen={chosen} onChoose={onChoose} />
         <p id={whyId} role="status" className={`min-w-0 text-xs ${off === null ? 'text-destructive-emphasis' : 'text-muted-foreground'}`} data-testid="app-conversation-why">{why}</p>
       </div>

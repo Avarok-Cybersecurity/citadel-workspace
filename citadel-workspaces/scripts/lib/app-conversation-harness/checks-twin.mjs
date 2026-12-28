@@ -44,12 +44,20 @@ export async function isTheChats(page, open, label, check) {
   const chat = [];
   for (const pair of PAIRS) chat.push(await picture(pair.chat(page)));
   const chatBox = await page.locator('[data-composer-frame]').boundingBox();
+  const chatInset = chatBox.y - (await page.locator('[data-composer]').boundingBox()).y;
   await open('state=talk');
   for (const [i, pair] of PAIRS.entries()) {
     const app = await picture(pair.app(page));
     const off = await pixelsApart(page, chat[i].png, app.png);
     check(off !== null && off <= EDGE_PIXELS, `${label}: ${pair.what} is the chat's, pixel for pixel (${app.size}, the chat's ${chat[i].size}, ${off} pixels apart)`);
   }
+  // The chat's box stands this far from its composer's edge; "To:" stands as far from the box.
+  const inset = await page.evaluate(() => {
+    const words = document.createRange();
+    words.selectNodeContents(document.querySelector('[data-testid="app-conversation-to"] bdi'));
+    return document.querySelector('[data-composer-frame]').getBoundingClientRect().top - words.getBoundingClientRect().bottom;
+  });
+  check(Math.abs(inset - chatInset) <= 2, `${label}: "To:" is as far from the message box as the chat's edge (${inset}, the chat's ${chatInset})`);
   const appBox = await page.locator('[data-composer-frame]').boundingBox();
   check(appBox.height === chatBox.height, `${label}: the message box is the chat's height (${appBox.height}, the chat's ${chatBox.height})`);
 }

@@ -41,14 +41,14 @@ function Outcome({ row }: { row: ConversationRow }): JSX.Element | null {
   );
 }
 
-const toWhom = (label: string): ReactNode => <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground" data-testid="app-note-to"><span aria-hidden="true">→ </span><span className="sr-only">to </span><bdi>{visibleLine(label)}</bdi></span>;
+const toWhom = (label: string): ReactNode => <span className="min-w-0 text-xs [overflow-wrap:anywhere] text-muted-foreground" data-testid="app-note-to"><span aria-hidden="true">→ </span><span className="sr-only">to </span><bdi>{visibleLine(label)}</bdi></span>;
 
 export const AppNote: NamedExoticComponent<{ row: ConversationRow }> = memo(function AppNote({ row }: { row: ConversationRow }): JSX.Element {
   return (
     <div className={`${BUBBLE_ROW} ${BUBBLE_MAX_WIDTH} ${row.own ? 'flex-row-reverse self-end' : ''}`} data-testid="app-note" data-message-id={row.id}>
       <BubbleStand
         isOwn={row.own} picture={<MachineMark />} below={null}
-        who={<BubbleWho name={<bdi>{visibleLine(row.sender)}</bdi>} at={row.at_ms}>{row.to_label !== null && toWhom(row.to_label)}</BubbleWho>}
+        who={<BubbleWho name={<bdi>{visibleLine(row.sender)}</bdi>} at={row.at_ms} whole>{row.to_label !== null && toWhom(row.to_label)}</BubbleWho>}
         foot={<Outcome row={row} />}
       >
         <div className={`${BUBBLE_BOX} ${getBubbleStyles(row.own, false)}`} data-testid="app-note-bubble">

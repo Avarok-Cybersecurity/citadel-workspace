@@ -22,12 +22,19 @@ pub const CONVERSATION_MAX_LINE_CHARS: usize = 512;
 pub const CONVERSATION_MAX_ENTRIES: usize = 64;
 
 abi_types! {
+    /// A line of words, and a time that ends it. The page writes the time as this browser writes
+    /// times, so an app never formats one.
+    pub struct ConversationLine {
+        pub text: String,
+        pub at_ms: Option<u64>,
+    }
+
     /// Somebody who writes or is written to: here, a machine. Never a member of the workspace.
     pub struct ConversationParty {
         pub id: String,
         pub name: String,
-        /// Its state in words ("online", "signed out 26 Dec").
-        pub state: String,
+        /// Its state in words ("online", "last heard" and when).
+        pub state: ConversationLine,
         pub lines: Vec<String>,
         /// The heading it is listed under.
         pub group: Option<String>,
@@ -46,7 +53,7 @@ abi_types! {
 
     pub struct ConversationItem {
         pub title: String,
-        pub lines: Vec<String>,
+        pub lines: Vec<ConversationLine>,
     }
 
     /// A list beside the conversation: work under way, open tasks.
@@ -58,12 +65,12 @@ abi_types! {
     }
 
     pub struct ConversationView {
-        /// Said above the rows while it holds ("Not connected. Last updated 14:05.").
-        pub notice: Option<String>,
+        /// Said above the rows while it holds ("Not connected. Last updated" and when).
+        pub notice: Option<ConversationLine>,
         /// Who sees this conversation.
         pub audience: String,
         /// Said when there are no rows.
-        pub empty: String,
+        pub empty: ConversationLine,
         pub parties: Vec<ConversationParty>,
         /// The choice of all writable parties together ("Every machine").
         pub everyone: String,
@@ -156,5 +163,17 @@ abi_types! {
         Send { send: u32, to: Vec<String>, text: String },
         /// An action of the card or the view; `text` is the card's field, where it has one.
         Action { id: String, text: Option<String> },
+    }
+}
+
+impl From<String> for ConversationLine {
+    fn from(text: String) -> Self {
+        Self { text, at_ms: None }
+    }
+}
+
+impl From<&str> for ConversationLine {
+    fn from(text: &str) -> Self {
+        String::from(text).into()
     }
 }

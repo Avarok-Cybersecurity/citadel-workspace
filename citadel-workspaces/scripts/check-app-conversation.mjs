@@ -18,7 +18,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ledger } from './lib/app-page-harness/probe.mjs';
-import { fitsAndReads, reachableByTouch, saysWhoseItIs, staysText } from './lib/app-conversation-harness/checks-drawn.mjs';
+import { fitsAndReads, reachableByTouch, namesWhole, saysWhoseItIs, staysText, timesAsTheBrowsers } from './lib/app-conversation-harness/checks-drawn.mjs';
 import { isTheChats } from './lib/app-conversation-harness/checks-twin.mjs';
 import { aboveTheKeyboard, writesByKeyboard } from './lib/app-conversation-harness/checks-writing.mjs';
 
@@ -60,6 +60,8 @@ try {
         await fitsAndReads(page, label, check);
         if (v.hasTouch) await reachableByTouch(page, label, check);
         await saysWhoseItIs(page, label, check);
+        if (name === 'talk') await namesWhole(page, label, check);
+        if (name === 'offline') await timesAsTheBrowsers(page, label, check);
         if (name === 'hostile') await staysText(page, label, check);
       }
       await isTheChats(page, open, `${v.name} ${theme}`, check);

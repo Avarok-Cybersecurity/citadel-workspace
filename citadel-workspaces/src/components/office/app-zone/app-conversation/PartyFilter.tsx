@@ -7,6 +7,7 @@ import { ChevronDown } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
 import type { ConversationParty } from '@/lib/citadel-apps/sdk/generated/ConversationParty';
+import { saidLine } from './said-line';
 import type { PlaceWidth } from './use-place-width';
 
 interface PartyFilterProps {
@@ -23,7 +24,7 @@ const ENTRY: string = `flex min-h-[44px] min-w-0 flex-col items-start justify-ce
 
 /** Everything `PartyWords` shows, as one name for a control. */
 function partyLabel({ name, state, lines }: ConversationParty): string {
-  return [name, state, ...lines].map(visibleLine).join(', ');
+  return [visibleLine(name), saidLine(state), ...lines.map(visibleLine)].join(', ');
 }
 
 function PartyWords({ party, details }: { party: ConversationParty; details: boolean }): JSX.Element {
@@ -31,7 +32,7 @@ function PartyWords({ party, details }: { party: ConversationParty; details: boo
     <>
       <span className="flex w-full min-w-0 items-baseline gap-[8px]">
         <bdi className="min-w-0 truncate font-medium text-foreground">{visibleLine(party.name)}</bdi>
-        <span className="shrink-0 text-xs text-muted-foreground">{visibleLine(party.state)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{saidLine(party.state)}</span>
       </span>
       {details && party.lines.map((line: string, i: number): JSX.Element => <span key={i} className="w-full truncate text-xs text-muted-foreground">{visibleLine(line)}</span>)}
     </>
@@ -40,7 +41,7 @@ function PartyWords({ party, details }: { party: ConversationParty; details: boo
 
 function PhoneMenu({ parties, everyone, shown, onShow }: PartyFilterProps): JSX.Element {
   const party: ConversationParty | undefined = parties.find((p) => p.id === shown);
-  const label: string = party === undefined ? visibleLine(everyone) : `${visibleLine(party.name)}, ${visibleLine(party.state)}`;
+  const label: string = party === undefined ? visibleLine(everyone) : `${visibleLine(party.name)}, ${saidLine(party.state)}`;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger aria-label={`Show notes of: ${label}`} data-testid="app-conversation-parties" className={`inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-[6px] rounded-md border border-control-border px-[12px] text-sm ${FOCUS}`}>

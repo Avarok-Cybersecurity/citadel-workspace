@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONVERSATION_MAX_ENTRIES, CONVERSATION_MAX_LINE_CHARS, CONVERSATION_MAX_ROWS, CONVERSATION_MAX_TEXT_CHARS } from '../../sdk/generated/AbiConstants';
 import { faceFits, rowsAfter } from '../conversation-rules';
-import { card, party, row, view } from './conversation-fixtures';
+import { card, party, row, said, view } from './conversation-fixtures';
 
 type Kept = ReturnType<typeof rowsAfter>;
 
@@ -13,6 +13,10 @@ describe('a face', () => {
     const long: string = 'x'.repeat(CONVERSATION_MAX_LINE_CHARS);
     expect(faceFits({ view: view({ audience: long }) })).toBe(true);
     expect(faceFits({ view: view({ audience: `${long}x` }) })).toBe(false);
+    expect(faceFits({ view: view({ notice: said(long, 1n), empty: said(long) }) })).toBe(true);
+    for (const over of [{ notice: said(`${long}x`) }, { empty: said(`${long}x`) }, { parties: [party({ state: said(`${long}x`) })] }, { asides: [{ heading: 'Work', empty: '', items: [{ title: 'dgx', lines: [said(`${long}x`)] }] }] }]) {
+      expect(faceFits({ view: view(over) })).toBe(false);
+    }
     expect(faceFits({ view: view({ parties: Array.from({ length: CONVERSATION_MAX_ENTRIES + 1 }, (_, i: number) => party({ id: `p${i}` })) }) })).toBe(false);
     expect(faceFits({ card: card({ lines: Array.from({ length: CONVERSATION_MAX_ENTRIES + 1 }, () => 'a') }) })).toBe(false);
     expect(faceFits({ card: card({ copy: { label: 'Link', text: `${long}x` } }) })).toBe(true);

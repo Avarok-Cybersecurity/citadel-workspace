@@ -41,3 +41,17 @@ export async function staysText(page, label, check) {
   const markup = await note.locator('a, img:not([class*="lucide"])').count();
   check(markup === 0 && said.includes('<img src=x') && said.includes('[U+202E]') && said.includes('[the bank](https://evil.example)'), `${label}: a hostile note is only text, its hidden characters written out (${markup} link or picture)`);
 }
+
+/** Who wrote a note is all there at any width; the time and whom it is for go below it instead. */
+export async function namesWhole(page, label, check) {
+  const cut = await page.locator('[data-testid="app-note"] [data-testid="message-who"]').evaluateAll((lines) => lines.flatMap((el) => [el, ...el.querySelectorAll('*')]
+    .filter((x) => !x.classList.contains('sr-only') && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible').map((x) => x.textContent)));
+  check(cut.length === 0, `${label}: no note's sender, time or recipient is cut${cut.length ? `: ${cut.join(' | ')}` : ''}`);
+}
+
+/** Every time outside a note is written as the notes' own are, by this browser. */
+export async function timesAsTheBrowsers(page, label, check) {
+  const clock = await page.evaluate(() => new Date(new Date().setHours(0, 5, 0, 0)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  const notice = await page.locator('[data-testid="app-conversation-notice"]').textContent();
+  check(notice === `Not connected. Last updated ${clock}`, `${label}: the notice ends in the browser's time (${notice})`);
+}

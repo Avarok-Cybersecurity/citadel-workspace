@@ -17,7 +17,7 @@ publish = false
 # Through sdk/'s symlinks, for the reason apps/sdk-fixtures/Cargo.toml gives: a path inside the
 # workspace root keeps the bytes independent of where the repository is checked out.
 citadel-app-sdk = { path = "sdk/citadel-app-sdk" }
-sw-app = { git = "https://github.com/Avarok-Cybersecurity/synchronized.work", rev = "d37de89392ba508eedaef744b5efe0b2be89a63f" }
+sw-app = { git = "https://github.com/Avarok-Cybersecurity/synchronized.work", rev = "27607998de99f7219dd7a2a55e602b3270e0cd47" }
 
 # sw-app names the SDK by git revision; this makes it the sdk/ copy, so exactly one SDK (the one
 # the host and the kernel are built with) is linked into the module.

@@ -24,7 +24,7 @@ export function BubbleColumn({ message, isOwn, onRetry, showSenderName, showSend
     <BubbleStand
       isOwn={isOwn} below={below}
       picture={showSenderAvatar && <MemberAvatar username={senderUsername ?? name} name={name} className="h-[28px] w-[28px] text-xs" />}
-      who={!isOwn && <BubbleWho name={showSenderName ? name : null} at={message.timestamp}><EditedMark message={message} /></BubbleWho>}
+      who={!isOwn && <BubbleWho name={showSenderName ? name : null} at={message.timestamp} whole={false}><EditedMark message={message} /></BubbleWho>}
       foot={isOwn && <BubbleFooter message={message} onRetry={onRetry} />}
     >
       {children}

@@ -41,6 +41,8 @@ What the page guarantees, whatever the app sends:
 - **Text is text.** No links, no formatting. Characters that show nothing or turn the direction of
   writing are written out by their number, such as `[U+202E]`
   (`citadel-workspaces/src/lib/citadel-apps/conversation/visible-text.ts`).
+- **Times are the browser's.** An app sends the instant (`at_ms` of a row, an acknowledgement or a
+  `ConversationLine`, at the end of its words) and the page writes it as it writes every other.
 - **It is not chat.** Nothing of it is in a chat list, in search or in an unread count, and the page
   stores none of it.
 - **A field is no password field.** The page itself says so under it.

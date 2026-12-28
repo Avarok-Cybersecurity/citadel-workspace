@@ -8,6 +8,7 @@ import type { ConversationCopy } from '../sdk/generated/ConversationCopy';
 import type { ConversationFace } from '../sdk/generated/ConversationFace';
 import type { ConversationField } from '../sdk/generated/ConversationField';
 import type { ConversationItem } from '../sdk/generated/ConversationItem';
+import type { ConversationLine } from '../sdk/generated/ConversationLine';
 import type { ConversationParty } from '../sdk/generated/ConversationParty';
 import type { ConversationRow } from '../sdk/generated/ConversationRow';
 import type { ConversationView } from '../sdk/generated/ConversationView';
@@ -16,12 +17,13 @@ import { array, bool, nullable, str, struct, tagged, u32, u64, type Schema } fro
 
 export const dialogAction: Schema<DialogAction> = struct<DialogAction>({ id: str, label: str });
 
-const party: Schema<ConversationParty> = struct<ConversationParty>({ id: str, name: str, state: str, lines: array(str), group: nullable(str), writable: bool });
+const timed: Schema<ConversationLine> = struct<ConversationLine>({ text: str, at_ms: nullable(u64) });
+const party: Schema<ConversationParty> = struct<ConversationParty>({ id: str, name: str, state: timed, lines: array(str), group: nullable(str), writable: bool });
 const composer: Schema<ConversationComposer> = tagged<ConversationComposer>(['absent'], { off: struct({ why: str }), on: struct({ max_bytes: u32 }) });
-const item: Schema<ConversationItem> = struct<ConversationItem>({ title: str, lines: array(str) });
+const item: Schema<ConversationItem> = struct<ConversationItem>({ title: str, lines: array(timed) });
 const aside: Schema<ConversationAside> = struct<ConversationAside>({ heading: str, items: array(item), empty: str });
 const view: Schema<ConversationView> = struct<ConversationView>({
-  notice: nullable(str), audience: str, empty: str, parties: array(party), everyone: str, composer, asides: array(aside), actions: array(dialogAction),
+  notice: nullable(timed), audience: str, empty: timed, parties: array(party), everyone: str, composer, asides: array(aside), actions: array(dialogAction),
 });
 const copy: Schema<ConversationCopy> = struct<ConversationCopy>({ label: str, text: str });
 const field: Schema<ConversationField> = struct<ConversationField>({ label: str, hint: str, max_chars: u32 });

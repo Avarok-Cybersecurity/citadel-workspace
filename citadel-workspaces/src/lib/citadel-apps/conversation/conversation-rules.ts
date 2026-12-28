@@ -8,6 +8,7 @@ import {
 import type { ConversationAck } from '../sdk/generated/ConversationAck';
 import type { ConversationCard } from '../sdk/generated/ConversationCard';
 import type { ConversationFace } from '../sdk/generated/ConversationFace';
+import type { ConversationLine } from '../sdk/generated/ConversationLine';
 import type { ConversationRow } from '../sdk/generated/ConversationRow';
 import type { ConversationRows } from '../sdk/generated/ConversationRows';
 import type { ConversationView } from '../sdk/generated/ConversationView';
@@ -16,6 +17,7 @@ import type { DialogAction } from '../sdk/generated/DialogAction';
 /** Code points, as Rust's `chars().count()`; the cheap comparison first, since most lines are short. */
 const within = (text: string, max: number): boolean => text.length <= max || [...text].length <= max;
 const line = (text: string | null): boolean => text === null || within(text, CONVERSATION_MAX_LINE_CHARS);
+const timed = (said: ConversationLine): boolean => line(said.text);
 const body = (text: string | null): boolean => text === null || within(text, CONVERSATION_MAX_TEXT_CHARS);
 const few = <T>(list: readonly T[], fits: (entry: T) => boolean): boolean => list.length <= CONVERSATION_MAX_ENTRIES && list.every(fits);
 const unique = (ids: readonly string[]): boolean => new Set(ids).size === ids.length;
@@ -29,10 +31,10 @@ function cardFits(c: ConversationCard): boolean {
 }
 
 function viewFits(v: ConversationView): boolean {
-  return line(v.notice) && line(v.audience) && line(v.empty) && line(v.everyone) && actionsFit(v.actions)
+  return (v.notice === null || timed(v.notice)) && line(v.audience) && timed(v.empty) && line(v.everyone) && actionsFit(v.actions)
     && (typeof v.composer === 'string' || !('off' in v.composer) || line(v.composer.off.why))
-    && few(v.parties, (p) => line(p.id) && line(p.name) && line(p.state) && line(p.group) && few(p.lines, line)) && unique(v.parties.map((p) => p.id))
-    && few(v.asides, (a) => line(a.heading) && line(a.empty) && few(a.items, (i) => line(i.title) && few(i.lines, line)));
+    && few(v.parties, (p) => line(p.id) && line(p.name) && timed(p.state) && line(p.group) && few(p.lines, line)) && unique(v.parties.map((p) => p.id))
+    && few(v.asides, (a) => line(a.heading) && line(a.empty) && few(a.items, (i) => line(i.title) && few(i.lines, timed)));
 }
 
 export function faceFits(face: ConversationFace): boolean {

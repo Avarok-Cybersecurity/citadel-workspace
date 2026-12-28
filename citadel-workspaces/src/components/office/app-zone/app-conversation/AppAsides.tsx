@@ -2,6 +2,8 @@
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
 import type { ConversationAside } from '@/lib/citadel-apps/sdk/generated/ConversationAside';
 import type { ConversationItem } from '@/lib/citadel-apps/sdk/generated/ConversationItem';
+import type { ConversationLine } from '@/lib/citadel-apps/sdk/generated/ConversationLine';
+import { saidLine } from './said-line';
 
 export function AppAsides({ asides }: { asides: readonly ConversationAside[] }): JSX.Element {
   return (
@@ -14,7 +16,7 @@ export function AppAsides({ asides }: { asides: readonly ConversationAside[] }):
             {aside.items.map((item: ConversationItem, n: number): JSX.Element => (
               <li key={n} className="rounded-md border border-border bg-surface px-[12px] py-[8px] text-sm text-foreground [overflow-wrap:anywhere]">
                 <p className="font-medium">{visibleLine(item.title)}</p>
-                {item.lines.map((line: string, l: number): JSX.Element => <p key={l} className="text-xs text-muted-foreground">{visibleLine(line)}</p>)}
+                {item.lines.map((line: ConversationLine, l: number): JSX.Element => <p key={l} className="text-xs text-muted-foreground">{saidLine(line)}</p>)}
               </li>
             ))}
           </ul>

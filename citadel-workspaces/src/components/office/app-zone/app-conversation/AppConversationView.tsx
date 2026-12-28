@@ -13,6 +13,7 @@ import { AppComposer } from './AppComposer';
 import { AppTranscript } from './AppTranscript';
 import { PartyFilter } from './PartyFilter';
 import type { Chosen } from './recipients';
+import { saidLine } from './said-line';
 import type { PlaceWidth } from './use-place-width';
 
 interface AppConversationViewProps { view: ConversationView; shown: ConversationShown; store: ConversationStore; width: PlaceWidth; appName: string }
@@ -36,7 +37,7 @@ export function AppConversationView({ view, shown, store, width, appName }: AppC
   const talk: JSX.Element = (
     <>
       {!beside && <div className="shrink-0 px-[8px] pt-[8px]">{filter}</div>}
-      <AppTranscript key={party ?? ''} rows={rows} empty={view.empty} appName={appName} />
+      <AppTranscript key={party ?? ''} rows={rows} empty={saidLine(view.empty)} appName={appName} />
       <AppComposer view={view} shown={shown} store={store} chosen={chosen} onChoose={setChosen} />
     </>
   );
@@ -45,7 +46,7 @@ export function AppConversationView({ view, shown, store, width, appName }: AppC
       {beside && <div className="w-[240px] shrink-0 overflow-y-auto border-r border-border p-[8px]">{filter}</div>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Always mounted, so a notice that arrives is read out. */}
-        <p role="status" className="shrink-0 border-b border-border bg-surface px-[16px] py-[8px] text-sm text-foreground empty:hidden" data-testid="app-conversation-notice">{view.notice !== null && visibleLine(view.notice)}</p>
+        <p role="status" className="shrink-0 border-b border-border bg-surface px-[16px] py-[8px] text-sm text-foreground empty:hidden" data-testid="app-conversation-notice">{view.notice !== null && saidLine(view.notice)}</p>
         {beside || view.asides.length === 0 ? talk : (
           <Tabs defaultValue="conversation" className="flex min-h-0 flex-1 flex-col">
             <TabsList className="h-auto w-full shrink-0 justify-start gap-[4px] rounded-none border-b border-border bg-transparent px-[8px] py-[4px]">

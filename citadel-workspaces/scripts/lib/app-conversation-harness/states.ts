@@ -1,5 +1,6 @@
 /** What the scripted app shows, by `?state=`: synchronized.work's own words for each, and one hostile. */
 import type { ConversationFace } from '@/lib/citadel-apps/sdk/generated/ConversationFace';
+import type { ConversationLine } from '@/lib/citadel-apps/sdk/generated/ConversationLine';
 import type { ConversationParty } from '@/lib/citadel-apps/sdk/generated/ConversationParty';
 import type { ConversationRow } from '@/lib/citadel-apps/sdk/generated/ConversationRow';
 import type { ConversationView } from '@/lib/citadel-apps/sdk/generated/ConversationView';
@@ -9,10 +10,14 @@ const FRIDAY: bigint = BigInt(new Date(2026, 11, 25, 17, 40).getTime());
 const SATURDAY: bigint = BigInt(new Date(2026, 11, 26, 9, 2).getTime());
 const MIN: bigint = 60_000n;
 
+const said = (text: string, at_ms: bigint | null = null): ConversationLine => ({ text, at_ms });
+/** Today, so the page says it as a clock, in the browser's own way. */
+const TODAY: bigint = BigInt(new Date().setHours(0, 5, 0, 0));
+
 const PARTIES: ConversationParty[] = [
-  { id: 'm3', name: 'nologik-m3', state: 'online', lines: ['claude, grok'], group: 'Your machines', writable: true },
-  { id: 'dgx', name: 'dgx', state: 'online', lines: ['codex'], group: 'Your machines', writable: true },
-  { id: 'mini', name: 'mac-mini', state: 'signed out 26 Dec', lines: [], group: 'Your machines', writable: false },
+  { id: 'm3', name: 'nologik-m3', state: said('last heard', TODAY), lines: ['claude, grok'], group: 'Your machines', writable: true },
+  { id: 'dgx', name: 'dgx', state: said('online'), lines: ['codex'], group: 'Your machines', writable: true },
+  { id: 'mini', name: 'mac-mini', state: said('signed out', SATURDAY), lines: [], group: 'Your machines', writable: false },
 ];
 
 export const PEER_TEXT: string = 'Build is green on fix/relay. Take the tests, I will look at the release notes.\n\ncargo test -p relay --release';
@@ -33,11 +38,11 @@ const HOSTILE: ConversationRow[] = [
 ];
 
 const VIEW: ConversationView = {
-  notice: null, audience: 'Only you see this. Project notes are seen by that project’s members.', empty: 'No notes since 27 Dec, 14:02. Earlier notes cannot be read here.',
+  notice: null, audience: 'Only you see this. Project notes are seen by that project’s members.', empty: said('Earlier notes cannot be read here. No notes since', SATURDAY),
   parties: PARTIES, everyone: 'Every machine', composer: { on: { max_bytes: 4096 } },
   asides: [
-    { heading: 'Work', empty: 'Nobody has said what they work on.', items: [{ title: 'dgx · codex', lines: ['Relay tests after sleep', 'relay, fix/relay, 3 files', 'since 08:55'] }] },
-    { heading: 'Tasks', empty: 'No open tasks.', items: [{ title: 'Release notes for 0.5.1', lines: ['open, nobody yet'] }, { title: 'Relay drops late frames', lines: ['taken by dgx'] }] },
+    { heading: 'Work', empty: 'Nobody has said what they work on.', items: [{ title: 'dgx · codex', lines: [said('Relay tests after sleep'), said('relay, fix/relay, 3 files'), said('since', TODAY)] }] },
+    { heading: 'Tasks', empty: 'No open tasks.', items: [{ title: 'Release notes for 0.5.1', lines: [said('open, nobody yet')] }, { title: 'Relay drops late frames', lines: [said('taken by dgx')] }] },
   ],
   actions: [{ id: 'board', label: 'Project board' }, { id: 'sign_out', label: 'Sign this app out' }],
 };
@@ -48,7 +53,7 @@ export const STATES: Readonly<Record<string, { face: ConversationFace; rows: Con
   talk: { face: { view: VIEW }, rows: ROWS, draft: '' },
   read: { face: { view: { ...VIEW, composer: 'absent' } }, rows: ROWS, draft: '' },
   empty: { face: { view: VIEW }, rows: [], draft: '' },
-  offline: { face: { view: { ...VIEW, notice: 'Not connected. Last updated 14:05.', composer: { off: { why: 'Not connected. What you type is kept.' } } } }, rows: ROWS, draft: 'Take the late frames first' },
+  offline: { face: { view: { ...VIEW, notice: said('Not connected. Last updated', TODAY), composer: { off: { why: 'Not connected. What you type is kept.' } } } }, rows: ROWS, draft: 'Take the late frames first' },
   hostile: { face: { view: { ...VIEW, audience: 'Workspace chat\u202e with Alice' } }, rows: HOSTILE, draft: '' },
   signin: { face: { card: { heading: 'See your machines talk', lines: ['This app becomes one of your devices on synchronized.work, so your machines can send it copies of their notes.', KEYS_LINE], copy: null, words: [], field: null, error: null, busy: false, actions: [{ id: 'sign_in', label: 'Sign in' }, { id: 'board', label: 'Project board' }] } }, rows: [], draft: '' },
   code: { face: { card: {
