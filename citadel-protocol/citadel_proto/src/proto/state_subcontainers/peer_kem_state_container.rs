@@ -70,6 +70,9 @@ pub struct PeerKemStateContainer<R: Ratchet> {
     /// The ticket of the Stage0 this side answered as responder; a refusal on it ends the
     /// exchange.
     pub(crate) answered_ticket: Option<Ticket>,
+    /// The newest dial of the peer's that waits behind this exchange
+    /// (`peer::negotiation::set_aside`).
+    pub(crate) set_aside_dial: Option<crate::proto::peer::negotiation::set_aside::SetAsideDial>,
 }
 
 impl<R: Ratchet> PeerKemStateContainer<R> {
@@ -97,6 +100,7 @@ impl<R: Ratchet> PeerKemStateContainer<R> {
             own_identity: None,
             peer_stage_orders: None,
             answered_ticket: None,
+            set_aside_dial: None,
         }
     }
 

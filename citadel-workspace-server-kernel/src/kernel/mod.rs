@@ -51,6 +51,7 @@ pub mod mailbox;
 pub mod new_features;
 #[cfg(test)]
 mod new_features_tests;
+pub mod peer_exchanges;
 pub mod peer_resumes;
 pub mod profile_limits;
 pub mod profile_update;

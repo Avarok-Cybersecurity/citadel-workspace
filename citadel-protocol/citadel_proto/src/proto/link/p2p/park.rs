@@ -5,9 +5,14 @@
 //! the application sees the one disconnect it would have seen at once. A park whose answered
 //! resume is not confirmed within the seal deadline is given up (`resume_steps`) and ends then,
 //! the peer told, as the resume it answered is gone.
+//!
+//! A resigning end whose own resume does not go on, because its peer is not signed in yet or it
+//! answered the peer's instead (`crossed_resume`), waits as a surviving end does ([`hold`]).
 
+use crate::proto::link::ManagedLinks;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, PeerEvent};
+use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::vconn_park::Parked;
 use citadel_crypt::ratchets::Ratchet;
@@ -33,6 +38,37 @@ pub(crate) fn park<R: Ratchet, T: PlatformOps>(
         return false;
     };
     log::info!(target: "citadel", "The session of peer {peer_cid} ended involuntarily; its link is parked for {:?}", links.reattach_grace());
+    end_unresumed(session, &links, peer_cid, (parked, path), report);
+    true
+}
+
+/// Keeps the parked link with `peer_cid`, taken up by `session`, for the peer to resume: up to
+/// the grace from now. `false` when it is not parked, or the node's links are not managed.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn hold<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    peer_cid: u64,
+    report: PeerEvent,
+) -> bool {
+    let Some(links) = session.session_manager.link_mode().managed().cloned() else {
+        return false;
+    };
+    let Some(held) = inner_state!(session.state_container).current_park(peer_cid) else {
+        return false;
+    };
+    end_unresumed(session, &links, peer_cid, held, report);
+    true
+}
+
+/// Ends the link with `peer_cid`, and sends `report`, if the park `parked` is still its current
+/// one when the grace is over or the park is given up.
+fn end_unresumed<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    links: &ManagedLinks,
+    peer_cid: u64,
+    (parked, path): (Parked, P2pPathCell),
+    report: PeerEvent,
+) {
     let clock = links.clock().clone();
     let deadline = clock.now().after(links.reattach_grace());
     let weak = session.as_weak();
@@ -46,7 +82,6 @@ pub(crate) fn park<R: Ratchet, T: PlatformOps>(
         }
     };
     spawn!(expiry);
-    true
 }
 
 fn expire<R: Ratchet, T: PlatformOps>(

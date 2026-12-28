@@ -12,15 +12,17 @@
 use crate::proto::remote::Ticket;
 use citadel_io::tokio::sync::{oneshot, watch};
 use citadel_io::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) struct ParkSlot {
     /// The generation of the current park, or `None` while the connection runs.
     parked: watch::Sender<Option<u64>>,
+    /// The generation the latest park took: a park after a resume takes the next one too.
+    latest: AtomicU64,
     // Native only: a browser neither resumes nor admits a parked link.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
-    /// The resuming end: the ticket its resume was presented on, and where the peer's answer
-    /// goes, or the server's refusal to route it (`link::p2p::resume_relayed`).
-    answer: Mutex<Option<(Ticket, oneshot::Sender<Answer>)>>,
+    /// Which of the pair's resumes this end takes part in (`link::p2p::crossed_resume`).
+    resume: Mutex<Resume>,
     // Native only: a browser neither resumes nor admits a parked link.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     /// The issuing end: the attempt and ratchet version of the resume it answered, whose
@@ -31,9 +33,37 @@ pub(crate) struct ParkSlot {
     given_up: watch::Sender<Option<u64>>,
 }
 
-/// What the resuming end's wait ends with: the peer's answer, or why the server would not route
-/// the resume.
-pub(crate) type Answer = Result<Vec<u8>, String>;
+/// The server's words when it does not route a step because the peer has no session that resumes
+/// links; servers from `P2P_RESUME_SINCE` on send exactly these.
+pub(crate) const PEER_ABSENT: &str = "the peer has no session that resumes links";
+
+/// What the resuming end's wait ends with: the peer's answer, or why none will come.
+pub(crate) type Answer = Result<Vec<u8>, Unanswered>;
+
+/// Why a presented resume gets no answer.
+// Native only: a browser neither resumes nor admits a parked link.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Unanswered {
+    /// The server would not route it, for this reason.
+    NotRouted(String),
+    /// The peer has no session yet that could answer it.
+    PeerAbsent,
+    /// This end answered the peer's resume of the same link and withdrew its own
+    /// (`link::p2p::crossed_resume`).
+    Withdrawn,
+}
+
+// Native only: a browser neither resumes nor admits a parked link.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+#[derive(Default)]
+struct Resume {
+    /// The resuming end: the ticket its resume was presented on, and where the peer's answer
+    /// goes, or the server's refusal to route it (`link::p2p::resume_relayed`).
+    own: Option<(Ticket, oneshot::Sender<Answer>)>,
+    /// This end answers the peer's resume, so it presents none of its own.
+    answers: bool,
+}
 
 // Native only: a browser neither resumes nor admits a parked link.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
@@ -57,7 +87,8 @@ impl Default for ParkSlot {
     fn default() -> Self {
         Self {
             parked: watch::Sender::new(None),
-            answer: Mutex::new(None),
+            latest: AtomicU64::new(0),
+            resume: Mutex::new(Resume::default()),
             answered_at: Mutex::new(None),
             given_up: watch::Sender::new(None),
         }
@@ -67,11 +98,9 @@ impl Default for ParkSlot {
 impl ParkSlot {
     /// Parks the connection, returning the new park's generation.
     pub(crate) fn park(&self) -> u64 {
-        let mut generation = 0;
-        self.parked.send_modify(|parked| {
-            generation = parked.map_or(1, |g| g + 1);
-            *parked = Some(generation);
-        });
+        let generation = self.latest.fetch_add(1, Ordering::Relaxed) + 1;
+        self.resume.lock().answers = false;
+        let _ = self.parked.send_replace(Some(generation));
         generation
     }
 
@@ -91,37 +120,67 @@ impl ParkSlot {
     }
 
     /// The resuming end waits here for the peer's answer to the resume it presents on `ticket`;
-    /// a later wait replaces an earlier one.
+    /// a later wait replaces an earlier one. `None` when this end answers the peer's resume.
     #[cfg(not(target_family = "wasm"))]
-    pub(crate) fn await_answer(&self, ticket: Ticket) -> oneshot::Receiver<Answer> {
+    pub(crate) fn await_answer(&self, ticket: Ticket) -> Option<oneshot::Receiver<Answer>> {
+        let mut resume = self.resume.lock();
+        if resume.answers {
+            return None;
+        }
         let (tx, rx) = oneshot::channel();
-        *self.answer.lock() = Some((ticket, tx));
-        rx
+        resume.own = Some((ticket, tx));
+        Some(rx)
     }
 
     /// The peer's answer arrived: `false` when no resume of this end waits for one.
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn deliver_answer(&self, answer: Vec<u8>) -> bool {
-        self.answer
-            .lock()
-            .take()
-            .is_some_and(|(_, waiting)| waiting.send(Ok(answer)).is_ok())
+        self.end_own_wait(Ok(answer))
     }
 
     /// The server refused to route the resume presented on `ticket`, for `why`: its wait ends at
     /// once. `false` when no resume waits on that ticket.
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn refuse(&self, ticket: Ticket, why: String) -> bool {
-        let mut answer = self.answer.lock();
-        if !answer
-            .as_ref()
-            .is_some_and(|(waits_on, _)| *waits_on == ticket)
-        {
+        let waits_on = self.resume.lock().own.as_ref().map(|(on, _)| *on);
+        if waits_on != Some(ticket) {
             return false;
         }
-        answer
-            .take()
-            .is_some_and(|(_, waiting)| waiting.send(Err(why)).is_ok())
+        self.end_own_wait(Err(if why == PEER_ABSENT {
+            Unanswered::PeerAbsent
+        } else {
+            Unanswered::NotRouted(why)
+        }))
+    }
+
+    /// Decides, by whether this end's own resume waits, whether it answers the peer's now. From
+    /// a `true` on it presents none of its own, until the link is parked anew or it
+    /// [`refuses`](Self::refused_the_peer_s).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn answers_the_peer_s(&self, decide: impl FnOnce(bool) -> bool) -> bool {
+        let mut resume = self.resume.lock();
+        let answers = decide(resume.own.is_some());
+        resume.answers |= answers;
+        answers
+    }
+
+    /// What the peer presented was no resume of this link: this end's own goes on.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn refused_the_peer_s(&self) {
+        self.resume.lock().answers = false;
+    }
+
+    /// Withdraws the resume this end presented: its wait ends now, and an answer that still
+    /// comes finds no wait. `false` when none waited.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn withdraw(&self) -> bool {
+        self.end_own_wait(Err(Unanswered::Withdrawn))
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn end_own_wait(&self, with: Answer) -> bool {
+        let own = self.resume.lock().own.take();
+        own.is_some_and(|(_, waiting)| waiting.send(with).is_ok())
     }
 
     /// The issuing end answered `attempt`, sealed at `version`, whose resumer holds `received` of

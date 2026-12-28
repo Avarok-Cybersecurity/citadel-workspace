@@ -6,6 +6,9 @@
 //! Control: delete a table from either source → its test fails.
 
 use citadel_workspace_server_kernel::kernel::ended_pairs::{self, EndedPairsConfig};
+use citadel_workspace_server_kernel::kernel::peer_exchanges::{
+    PeerExchangesConfig, WITHOUT_THE_TABLE,
+};
 use citadel_workspace_server_kernel::kernel::peer_resumes::PeerResumesConfig;
 use citadel_workspace_server_kernel::kernel::wake_notices::config::{self as wake, WakeConfig};
 
@@ -70,4 +73,17 @@ fn each_deployment_states_which_resumes_it_routes() {
     assert_eq!(docker.route, HeldResumes::Vouched);
     let js = source("deploy/tenant-worker/control/provisioning.mjs");
     assert!(js.contains(r#"lines.push("[peer_resumes]", 'route = "always"');"#));
+}
+
+/// `[peer_exchanges]` is not required either; both state the time a server without it uses.
+#[test]
+fn each_deployment_states_when_it_ends_an_unanswered_exchange() {
+    let stated = WITHOUT_THE_TABLE.refuse_unanswered_after_seconds;
+    let file: toml::Table = toml::from_str(&source("docker/workspace-server/kernel.toml")).unwrap();
+    let docker: PeerExchangesConfig = file["peer_exchanges"].clone().try_into().unwrap();
+    assert_eq!(docker, WITHOUT_THE_TABLE);
+    let js = source("deploy/tenant-worker/control/provisioning.mjs");
+    let line =
+        format!(r#"lines.push("[peer_exchanges]", "refuse_unanswered_after_seconds = {stated}");"#);
+    assert!(js.contains(&line));
 }

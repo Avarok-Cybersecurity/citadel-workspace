@@ -220,6 +220,9 @@ pub struct StateContainerInner<R: Ratchet> {
     pub(super) peer_kem_states: HashMap<u64, PeerKemStateContainer<R>>,
     /// On a server: the devices whose parked links this session was told to hold.
     pub(crate) told_to_hold: crate::proto::packet_processor::peer::server::held_resume::ToldToHold,
+    /// On a server: the key exchanges this session waits on the peer's next stage of.
+    pub(crate) awaited_stages:
+        crate::proto::packet_processor::peer::server::unanswered_stage::AwaitedStages,
     // u64 is peer id, ticket is the local original ticket (ticket may
     // transform if a simultaneous connect)
     pub(super) outgoing_peer_connect_attempts: HashMap<u64, OutgoingPeerConnectionAttempt>,
@@ -499,6 +502,10 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     // for UDP
     pub(crate) to_unordered_local_channel: Option<UnorderedChannelContainer>,
     pub(crate) file_transfer_compatible: bool,
+    /// P2P: the protocol version the peer signed in this link's key exchange.
+    // Native only: read when a parked link is resumed.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) peer_protocol_version: Option<u32>,
     /// Oneshot sender for P2P disconnect notification - uses `.take()` for exactly-once semantics.
     /// Sends P2PDisconnectSignal which includes the ticket for disconnect initiator.
     pub(crate) p2p_disconnect_notifier:
@@ -763,6 +770,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             completed_outbound_groups: Default::default(),
             peer_kem_states: HashMap::new(),
             told_to_hold: Default::default(),
+            awaited_stages: Default::default(),
             inbound_files: DashMap::new(),
             outbound_files: HashMap::new(),
             transfer_pins: Default::default(),

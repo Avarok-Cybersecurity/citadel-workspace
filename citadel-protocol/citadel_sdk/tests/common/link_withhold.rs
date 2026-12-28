@@ -20,6 +20,10 @@ pub struct Withhold {
     /// A header counted as it passes, without loss ([`Withhold::observe`]).
     observed: Arc<Mutex<Option<[u8; 2]>>>,
     seen: watch::Sender<usize>,
+    /// A header the link stops at until released ([`Withhold::hold_from`]).
+    held: Arc<Mutex<Option<[u8; 2]>>>,
+    holding: watch::Sender<bool>,
+    released: watch::Sender<bool>,
 }
 
 impl Default for Withhold {
@@ -29,6 +33,9 @@ impl Default for Withhold {
             withheld: watch::channel(0).0,
             observed: Arc::default(),
             seen: watch::channel(0).0,
+            held: Arc::default(),
+            holding: watch::channel(false).0,
+            released: watch::channel(false).0,
         }
     }
 }
@@ -56,15 +63,57 @@ impl Withhold {
         *self.observed.lock().unwrap() = Some([cmd_primary, cmd_aux]);
     }
 
+    /// How many observed frames passed so far.
+    pub fn seen(&self) -> usize {
+        *self.seen.borrow()
+    }
+
     /// Waits until `n` observed frames passed.
     pub async fn seen_at_least(&self, n: usize) {
         let mut seen = self.seen.subscribe();
         seen.wait_for(|passed| *passed >= n).await.unwrap();
     }
 
-    /// Whether a link is armed to die and has not yet, or counts a header.
+    /// The link stops at the next frame whose header starts `cmd_primary`, `cmd_aux`: that
+    /// frame and every one after it wait, in order, until [`Withhold::release`]. A link that was
+    /// released can be stopped again.
+    pub fn hold_from(&self, cmd_primary: u8, cmd_aux: u8) {
+        self.holding.send_modify(|stopped| *stopped = false);
+        self.released.send_modify(|released| *released = false);
+        *self.held.lock().unwrap() = Some([cmd_primary, cmd_aux]);
+    }
+
+    /// Waits until the link stopped at its held frame.
+    pub async fn holding(&self) {
+        let mut holding = self.holding.subscribe();
+        let _ = holding.wait_for(|stopped| *stopped).await.unwrap();
+    }
+
+    /// Lets the held frames through.
+    pub fn release(&self) {
+        self.released.send_modify(|released| *released = true);
+    }
+
+    /// Stops at `body` if it is the held frame, until released.
+    async fn hold(&self, body: &[u8]) {
+        let stops = {
+            let mut held = self.held.lock().unwrap();
+            held.is_some_and(|header| body.starts_with(&header))
+                .then(|| held.take())
+                .is_some()
+        };
+        if stops {
+            self.holding.send_modify(|stopped| *stopped = true);
+            let mut released = self.released.subscribe();
+            let _ = released.wait_for(|released| *released).await.unwrap();
+        }
+    }
+
+    /// Whether a link is armed to die and has not yet, counts a header, or is to stop at one.
     pub fn is_armed(&self) -> bool {
-        self.target.lock().unwrap().is_some() || self.observed.lock().unwrap().is_some()
+        self.target.lock().unwrap().is_some()
+            || self.observed.lock().unwrap().is_some()
+            || self.held.lock().unwrap().is_some()
     }
 
     fn passed(&self, body: &[u8]) {
@@ -120,6 +169,7 @@ where
                 Some(header) if body.starts_with(&header) => withhold.lost(),
                 Some(_) => {}
                 None => {
+                    withhold.hold(body).await;
                     withhold.passed(body);
                     if to.write_all(&frame).await.is_err() {
                         return;

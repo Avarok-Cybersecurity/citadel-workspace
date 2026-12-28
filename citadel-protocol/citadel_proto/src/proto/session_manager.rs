@@ -2236,6 +2236,15 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .collect()
     }
 
+    /// The stage the session at `waiting` waited for from `peer_cid` was relayed to it.
+    pub(crate) fn stage_answered(&self, waiting: SessionKey, peer_cid: u64) {
+        if let Some((_, sess)) = inner!(self).sessions.get(&waiting) {
+            inner_mut_state!(sess.state_container)
+                .awaited_stages
+                .answered(peer_cid);
+        }
+    }
+
     /// The resume of `device`'s link with the session at `holder` was confirmed.
     pub(crate) fn hold_settled(&self, holder: SessionKey, device: SessionKey) {
         if let Some((_, sess)) = inner!(self).sessions.get(&holder) {

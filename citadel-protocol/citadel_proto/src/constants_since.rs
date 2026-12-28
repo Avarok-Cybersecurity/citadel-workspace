@@ -199,7 +199,7 @@ pub const PEER_RESUME_SAFE_SINCE: (u8, u8, u8) = (0, 12, 19);
 /// Whether this build settles a crossing of two resumes itself. A build that does not must
 /// report a version before `PEER_RESUME_SAFE_SINCE`, or servers would route it resumes it can
 /// end on one side alone.
-pub(crate) const SETTLES_CROSSED_RESUMES: bool = false;
+pub(crate) const SETTLES_CROSSED_RESUMES: bool = true;
 
 const _: () = {
     const fn ordinal(major: u8, minor: u8, patch: u8) -> u32 {
@@ -217,6 +217,12 @@ const _: () = {
         "this build reports PEER_RESUME_SAFE_SINCE or later and does not settle crossed resumes"
     );
 };
+
+/// A server leaves a pair's routes when a refusal names one exchange accepted over them while
+/// another accepted over them is open (`state_container::relay_route::record`). An end refuses an exchange that
+/// ended on its side alone only through a server from this release on
+/// (`peer::negotiation::ended_exchange`).
+pub const LATER_EXCHANGE_ROUTES_KEPT_SINCE: (u8, u8, u8) = (0, 12, 19);
 
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.

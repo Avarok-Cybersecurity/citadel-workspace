@@ -22,6 +22,9 @@ pub(crate) mod attach;
 pub(crate) mod carry;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod context;
+/// Which of two ends that both present a link's resume answers, and which withdraws.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod crossed_resume;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod direct;
 #[cfg(not(target_family = "wasm"))]
@@ -65,7 +68,11 @@ pub(crate) mod standby;
 pub(crate) mod start;
 pub(crate) mod stream_end;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod superseded;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn;
+#[cfg(not(target_family = "wasm"))]
+mod unresumed;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod volunteer_explore;
 #[cfg(not(target_family = "wasm"))]

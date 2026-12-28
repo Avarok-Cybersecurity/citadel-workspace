@@ -154,8 +154,9 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    grace:
    - The server refuses to route the resume (the peer has no session that resumes links, or the
      checks of step 3 fail): its `SignalError` names the resume's ticket, and the resuming end's
-     wait ends at once (`ParkSlot::refuse`), not at `P2P_STAGE_TIMEOUT`; the link ends and the
-     application sees its one disconnect (`a_resume_the_server_will_not_route_ends_at_once`).
+     wait ends at once (`ParkSlot::refuse`), not at `P2P_STAGE_TIMEOUT`. When the peer has no
+     such session yet, the link stays parked for the peer to resume when it returns, at most to
+     the end of its grace; otherwise it ends. The application sees its one disconnect (`a_resume_the_server_will_not_route_ends_with_its_grace`).
    - The peer answered but no confirmation arrives: like a C2S resume (`v3::serve`), the
      answered attempt is abandoned at the seal deadline on the parked end's links clock, the
      park is given up there instead of at the grace's end, and the resuming end is told the link
@@ -211,7 +212,7 @@ server cannot check a P2P proof, so any peer could then revoke another account's
 | R7 | relay redirects the resumer's proof for one peer to a third peer that holds a parked link with the resumer → refused `NotHeld`, nothing taken: that link's genuine resume still lands, joined by one proof (`a_resume_redirected_to_a_third_peer_is_refused`; the test server holds back the resumer's confirmation to the third peer until the copy has gone, so it arrives while that link is parked) | end the parked link on any refusal |
 | S5 | a link carried off a live direct route resumes, nothing lost (`a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`) | carry the route with the link (`detach_routes` a no-op) |
 | D1 | a session displaced by its own device's sign-in parks its peers' links, which resume by proof with the server's clock never moved (`a_displaced_session_parks_its_links`) | displacement leaves `ended_involuntarily` unset |
-| W1 | a resume the server will not route ends at once, well inside `P2P_STAGE_TIMEOUT` (`a_resume_the_server_will_not_route_ends_at_once`) | the `SignalError` never reaches the waiting resume |
+| W1 | a resume the server will not route stops waiting at once, and its link ends with its grace unless the peer returns (`a_resume_the_server_will_not_route_ends_with_its_grace`) | the `SignalError` never reaches the waiting resume |
 | W2 | an answered resume never confirmed ends at the seal deadline on the parked end's clock, and the resuming end is told (`a_resume_answered_but_never_confirmed_ends_at_the_seal_deadline`) | no seal deadline after the answer |
 | S1 | relay → direct Migrate: every numbered frame once, in order | switch reader before `CUTOVER` |
 | S2 | direct dies mid-traffic → Redial on relay, nothing lost or doubled | drop `resend_from` skip |

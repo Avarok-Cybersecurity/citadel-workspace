@@ -230,6 +230,16 @@ max_per_account = 256
 route = "vouched"
 
 # =============================================================================
+# Key exchanges between two members
+# =============================================================================
+# Two members' apps connect by exchanging three messages through this server. When the
+# next one has not come after this many seconds, the server ends the exchange on both
+# sides, and either can connect again. 0: never; the apps decide. A file without this
+# section is served as 120.
+[peer_exchanges]
+refuse_unanswered_after_seconds = 120
+
+# =============================================================================
 # Wake notices
 # =============================================================================
 # Required: the server refuses to start without this section; every key above 0.

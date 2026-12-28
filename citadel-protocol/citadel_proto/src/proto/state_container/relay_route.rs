@@ -29,9 +29,9 @@ pub(crate) fn already_connected(peer_cid: u64) -> String {
     format!("{ALREADY_CONNECTED} {peer_cid}")
 }
 
-/// Ends this session's live route to `peer_cid` if `refused` refuses the exchange it was forged
-/// for and none has completed on it: the pair holds no link and no exchange, so a later dial is
-/// not one over a live link. Never on a refusal whose `error` says the refusing end is already
+/// Ends this session's live route to `peer_cid` if `refused` refuses the last exchange accepted
+/// over it that was still open and none has completed on it: the pair holds no link and no
+/// exchange, so a later dial is not one over a live link. Never on a refusal whose `error` says the refusing end is already
 /// connected to the peer: its link rides these routes (workspace #382, where such a refusal ended
 /// a live channel's relay). Returns whether it ended.
 pub(crate) fn end_refused_route<R: Ratchet>(
@@ -47,11 +47,16 @@ pub(crate) fn end_refused_route<R: Ratchet>(
         return false;
     };
     let session_cid = route.connection_type.get_session_cid();
-    if route.relay_route().is_none() || !forged.refused_by(refused) {
+    if route.relay_route().is_none() {
         return false;
     }
     if error.starts_with(ALREADY_CONNECTED) {
-        log::info!(target: "citadel", "{session_cid} refused the accept on {refused} as already connected to {peer_cid}; the pair's routes are kept");
+        if forged.awaits(refused) {
+            log::info!(target: "citadel", "{session_cid} refused the accept on {refused} as already connected to {peer_cid}; the pair's routes are kept");
+        }
+        return false;
+    }
+    if !forged.refused_by(refused) {
         return false;
     }
     log::info!(target: "citadel", "{session_cid} refused the exchange with {peer_cid} on {refused} before one completed; the pair's routes end");

@@ -23,6 +23,7 @@
 //!     admission: None,
 //!     ended_pairs: None,
 //!     held_resumes: None,
+//!     unanswered_exchanges: None,
 //! };
 //!
 //! // Or use default settings
@@ -75,6 +76,10 @@ pub struct ServerMiscSettings {
     /// while the server runs. `None` routes every resume, as before; a deployment states its
     /// setting.
     pub held_resumes: Option<citadel_types::proto::HeldResumesSwitch>,
+    /// How long after this server relayed a stage of a key exchange between two peers the next
+    /// one may take, before it refuses the exchange to both. `None` leaves it to them, as
+    /// before; a deployment states its setting.
+    pub unanswered_exchanges: Option<std::time::Duration>,
 }
 
 impl Default for ServerMiscSettings {
@@ -92,6 +97,7 @@ impl Default for ServerMiscSettings {
             admission: None,
             ended_pairs: None,
             held_resumes: None,
+            unanswered_exchanges: None,
         }
     }
 }

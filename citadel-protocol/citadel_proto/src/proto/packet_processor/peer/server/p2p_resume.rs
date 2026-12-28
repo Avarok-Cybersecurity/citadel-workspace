@@ -27,6 +27,7 @@ use crate::proto::link::reattach::v3::p2p::gate;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_crafter;
 use crate::proto::packet_processor::PrimaryProcessorResult;
+use crate::proto::peer::p2p_park_slot::PEER_ABSENT;
 use crate::proto::peer::p2p_resume_step::P2pResumeStep;
 use crate::proto::peer::peer_layer::{Answer, Crossing};
 use crate::proto::remote::Ticket;
@@ -75,7 +76,7 @@ pub(crate) async fn route<R: Ratchet, T: PlatformOps>(
         .session_manager
         .all_signed_in_since(target_cid, gate::SINCE)
     {
-        return refuse("the peer has no session that resumes links");
+        return refuse(PEER_ABSENT);
     }
     if matches!(step, P2pResumeStep::Present(_))
         && held_resume::verdict(session, target_cid) == held_resume::Verdict::Refuse
