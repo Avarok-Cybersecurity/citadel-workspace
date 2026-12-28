@@ -201,8 +201,11 @@ async fn resume<R: Ratchet, T: PlatformOps>(
     inner_state!(session.state_container)
         .resend_from(peer_cid, answer.received)
         .ok_or_else(|| NetworkError::msg("the link ended"))?;
+    let next = super::resumed_path::take(session, peer_cid);
     let _ = path.park_slot().unpark();
-    super::resumed_path::begin(session, peer_cid);
+    if let Some(next) = next {
+        super::resumed_path::begin(session, next);
+    }
     Ok(Presented::Resumed)
 }
 

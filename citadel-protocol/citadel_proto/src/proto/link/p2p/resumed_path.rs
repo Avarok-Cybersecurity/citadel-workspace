@@ -11,6 +11,7 @@
 use super::path_work::{begin as begin_path_work, Beginning};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::CitadelSession;
+use crate::proto::state_container::next_path::ResumedPath;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
 
@@ -22,13 +23,24 @@ pub(super) fn prepare<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>
     }
 }
 
-/// The resume of the link with `peer_cid` committed: its path work begins on `session`.
-pub(super) fn begin<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>, peer_cid: u64) {
+/// What the path work of the link with `peer_cid` begins with. Taken before the link unparks, which
+/// says that its path work is under way: whoever sees the link resumed can wait for its route.
+pub(super) fn take<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    peer_cid: u64,
+) -> Option<ResumedPath<R>> {
     let next = inner_mut_state!(session.state_container).take_next_path(peer_cid);
-    let Some(next) = next else {
+    if next.is_none() {
         log::warn!(target: "citadel", "The resumed link with {peer_cid} has no path work to begin; it stays on the server relay");
-        return;
-    };
+    }
+    next
+}
+
+/// The link resumed: its path work begins on `session`.
+pub(super) fn begin<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    next: ResumedPath<R>,
+) {
     begin_path_work(
         next.facts,
         Beginning {
