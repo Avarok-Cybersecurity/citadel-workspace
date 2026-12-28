@@ -40,11 +40,14 @@ describe('send failures the agent reports', () => {
     expect(failureReason({})).toMatch(/could not send/i);
   });
 
-  it('never shows a CID: the missing-channel reason names what happened instead', () => {
-    // Measured live: "Peer connection for 16578695292150393372 not found" in a toast.
-    const reason: string = failureReason({ message: 'Peer connection for 16578695292150393372 not found' });
-    expect(reason).not.toMatch(/\d{4,}/);
-    expect(reason).toMatch(/not open/i);
+  it('never shows a CID: the missing-channel reason is said to nobody', () => {
+    // Measured live: "Peer connection for 16578695292150393372 not found" in a toast. It answers a
+    // frame nobody wrote, whichever window sent it (nothing-nobody-wrote-is-announced).
+    const failed: unknown[] = [];
+    const off: () => void = eventEmitter.on('p2p:send-failed', (e: unknown) => failed.push(e));
+    expect(consumeSendFailure({ MessageSendFailure: { cid: 7n, message: 'Peer connection for 16578695292150393372 not found', request_id: 'r9' } })).toBe(true);
+    off();
+    expect(failed).toEqual([]);
   });
 
   // Seen in CI: the page's own request met a new in-page agent before its session was back, and
@@ -59,7 +62,8 @@ describe('send failures the agent reports', () => {
     expect(consumeSendFailure({ MessageSendFailure: { cid: 7n, message: 'Connection for 7 not found', request_id: 'r1' } })).toBe(true);
     // Its session is back, this window not yet in it: the window joins again, or says it is elsewhere.
     expect(consumeSendFailure(withPlainRefusal({ MessageSendFailure: { cid: 7n, message: AGENT_OWNERSHIP_REFUSAL, request_id: 'r3' } }))).toBe(true);
-    expect(consumeSendFailure({ MessageSendFailure: { cid: 8n, message: 'Send timed out', request_id: 'r2' } })).toBe(true);
+    // The agent's own notice of a lost queued message answers no request, and is said.
+    expect(consumeSendFailure({ MessageSendFailure: { cid: 8n, message: 'A message you sent could not be delivered.', request_id: null } })).toBe(true);
     for (const off of offs) off();
     expect(refused).toEqual([7n]);
     expect(failed).toMatchObject([{ cid: 8n }]);
@@ -68,9 +72,9 @@ describe('send failures the agent reports', () => {
   it('emits an event a surface can render', () => {
     const seen: unknown[] = [];
     const off: () => void = eventEmitter.on('p2p:send-failed', (e: unknown) => seen.push(e));
-    expect(reportSendFailure({ cid: 7n, message: 'Peer connection for 42 not found' })).toBe(true);
+    expect(reportSendFailure({ cid: 7n, message: 'A message to ada could not be delivered.' })).toBe(true);
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ cid: 7n, reason: expect.stringMatching(/not open/i) });
+    expect(seen[0]).toMatchObject({ cid: 7n, reason: 'A message to ada could not be delivered.' });
     if (typeof off === 'function') off();
   });
 

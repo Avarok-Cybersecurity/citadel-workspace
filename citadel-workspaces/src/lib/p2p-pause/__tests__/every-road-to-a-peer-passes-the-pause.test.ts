@@ -48,14 +48,13 @@ describe('the roads to a peer', () => {
     expect(methodBody(core, /async sendP2PMessageReliable\(/)).toMatch(/this\.outbox\.sendOrHold\(/);
   });
 
-  it('both direct sends refuse a paused contact', () => {
-    expect(methodBody(core, /async sendP2PMessage\(/)).toMatch(/refuseIfPaused\(/);
+  it('the direct send refuses a paused contact', () => {
     expect(methodBody(core, /async sendP2PMessageBytes\(/)).toMatch(/refuseIfPaused\(/);
   });
 
   it('nothing else reaches the operations beneath them', () => {
     expect(callersOf(/messengerOps\.sendP2PMessageReliable\(/)).toEqual(['lib/websocket-service/core.ts']);
-    expect(callersOf(/p2pOps\.sendP2PMessage(Bytes)?\(/)).toEqual(['lib/websocket-service/core.ts']);
+    expect(callersOf(/p2pOps\.sendP2PMessage(Bytes)?\(/), 'a send that does not say what it is came back').toEqual(['lib/websocket-service/core.ts']);
   });
 
   it('the agent’s reliable send has only its one known caller, beneath the pause', () => {

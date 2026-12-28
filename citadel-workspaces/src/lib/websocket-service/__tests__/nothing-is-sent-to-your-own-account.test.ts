@@ -22,14 +22,13 @@ function coreOverRecorders(): { core: WebSocketServiceCore; left: string[] } {
   core.sendLocalDBGet = async (_cid: bigint, key: string): Promise<{ value: Uint8Array }> => { throw new Error(`Key not found: ${key}`); };
   const ops: Ops = (core as unknown as { modules: Ops }).modules;
   const record = (name: string): Recorder => async (): Promise<void> => { left.push(name); };
-  for (const name of ['sendP2PMessage', 'sendP2PMessageBytes', 'openP2PConnection']) ops.p2pOps[name] = record(name);
+  for (const name of ['sendP2PMessageBytes', 'openP2PConnection']) ops.p2pOps[name] = record(name);
   ops.messengerOps.sendP2PMessageReliable = record('sendP2PMessageReliable');
   return { core, left };
 }
 
 const roads = (core: WebSocketServiceCore, to: bigint): Array<[string, () => Promise<void>]> => [
-  ['sendP2PMessage', (): Promise<void> => core.sendP2PMessage(ME, to, 'note')],
-  ['sendP2PMessageBytes', (): Promise<void> => core.sendP2PMessageBytes(ME, to, new Uint8Array([1]), 'background')],
+  ['sendP2PMessageBytes', (): Promise<void> => core.sendP2PMessageBytes(ME, to, new Uint8Array([1]), 'CallHeartbeat')],
   ['openP2PConnection', (): Promise<void> => core.openP2PConnection(ME, to)],
   ['sendP2PMessageReliable', (): Promise<void> => core.sendP2PMessageReliable(ME, to, new Uint8Array([1]))],
 ];
@@ -48,6 +47,6 @@ describe('a send addressed to your own account', () => {
 
   it('leaves for someone else on every road', async (): Promise<void> => {
     for (const [, go] of roads(core, BOB)) await go();
-    expect(left).toEqual(['sendP2PMessage', 'sendP2PMessageBytes', 'openP2PConnection', 'sendP2PMessageReliable']);
+    expect(left).toEqual(['sendP2PMessageBytes', 'openP2PConnection', 'sendP2PMessageReliable']);
   });
 });
