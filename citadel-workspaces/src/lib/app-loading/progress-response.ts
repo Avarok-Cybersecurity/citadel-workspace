@@ -5,7 +5,8 @@
  *
  * The total is the Content-Length only when the body is not content-encoded: a compressed
  * response's length counts the compressed bytes while the stream yields the decoded ones, so a
- * total there would overrun. Such a download is reported without one (bytes so far only).
+ * total there would overrun. Such a download is reported without one (bytes so far only), until
+ * it ends: what waits for the download to be over (pwa/silent-update-page.ts) then waited for ever.
  */
 import type { ByteProgress } from '@/lib/app-loading/load-stage';
 
@@ -27,6 +28,8 @@ export function withByteProgress(response: Response, report: (progress: ByteProg
       report({ loaded, total });
       controller.enqueue(chunk);
     },
+    // With no declared total, only the end says that nothing more is coming.
+    flush(): void { if (total === null) report({ loaded, total: loaded }); },
   }));
   return new Response(counted, { status: response.status, statusText: response.statusText, headers: response.headers });
 }

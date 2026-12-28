@@ -6,6 +6,7 @@
  * Sizes in px: the root is 14px (rem-sizes-shrink-at-14px-root).
  */
 import type { ReactNode } from 'react';
+import { CARD_TITLE } from './ScreenCard';
 import '@/styles/first-screen-card.css';
 
 /** The card's own words under its title, unless the way in has something to explain. */
@@ -30,7 +31,7 @@ export function SignInTitle({ notice, back }: { notice: string | undefined; back
     <div className="flex items-start gap-[8px]">
       {back}
       <div className="min-w-0">
-        <h2 className="text-[22px] font-bold leading-[28px] tracking-[-0.01em] text-foreground"><Word>Sign in</Word></h2>
+        <h2 className={CARD_TITLE}><Word>Sign in</Word></h2>
         <p className="mt-[4px] text-[14px] leading-[20px] text-muted-foreground" data-testid={notice === undefined ? undefined : 'login-notice'}>
           <Word>{notice ?? SIGN_IN_SUBTITLE}</Word>
         </p>

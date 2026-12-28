@@ -1,8 +1,10 @@
-import type { ReactNode, ErrorInfo } from 'react';
+import { useEffect, useState, type ReactNode, type ErrorInfo } from 'react';
+import { ReloadingPage } from '@/components/first-screen/ReloadingPage';
 import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { reloadIntoTheNewWorker } from '@/lib/pwa/apply-waiting-update';
 import { errorLog } from '@/lib/debug-config';
 import { reloadPage } from '@/lib/chat/draft-handoff';
+import { pageReload, type PageReload } from '@/lib/page-reload';
 
 /**
  * The application's outermost error boundary.
@@ -67,6 +69,21 @@ function FullPageError({ onReload }: { onReload: () => void }): JSX.Element {
   );
 }
 
+/**
+ * An error caught while the app reloads this page is the reload's: it cancels what was still loading.
+ * The page says that it reloads instead, until the reload is over without having come (lib/page-reload.ts).
+ * An error caught before it is an error, and stays one through a reload asked for afterwards.
+ */
+function CrashOrReload({ onReload }: { onReload: () => void }): JSX.Element {
+  const [reload, setReload] = useState<PageReload | null>(pageReload.get);
+  useEffect((): (() => void) => {
+    const see = (): void => { if (pageReload.get() === null) setReload(null); };
+    see();
+    return pageReload.subscribe(see);
+  }, []);
+  return reload === null ? <FullPageError onReload={onReload} /> : <ReloadingPage into={reload.into} />;
+}
+
 export function AppErrorBoundary({ children }: { children: ReactNode }): JSX.Element {
   const handleError = (error: Error, errorInfo: ErrorInfo): void => {
     // Always logged, in every build: this is the one error the user cannot
@@ -82,7 +99,7 @@ export function AppErrorBoundary({ children }: { children: ReactNode }): JSX.Ele
       // button loops on it for ever. PwaUpdatePrompt is the only other sender of
       // SKIP_WAITING and it is unmounted whenever this fallback is showing.
       fallback={
-        <FullPageError
+        <CrashOrReload
           onReload={() => {
             void reloadIntoTheNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined, reloadPage, 'reload');
           }}

@@ -49,7 +49,7 @@ import { REJECTION_TAG, WINDOW_ERROR_TAG } from './lib/telemetry/window-error-ta
 import { startKeyboardInsetTracking } from '@/lib/pwa/keyboard-inset';
 import { watchThisBuild } from '@/lib/pwa/watch-deployed-version';
 import { installChunkRecovery } from '@/lib/pwa/chunk-recovery';
-import { browserSessionStorage, reloadKeepsText, reloadPage, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadIntoNewerBuild, reloadKeepsText, reloadPage, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
 import { nothingLeftToLose } from '@/lib/pwa/last-resort-reload';
 import { reloadIsSafe } from '@/lib/pwa/reload-safety';
 import { offerStaleNotice } from '@/lib/pwa/watch-tab-staleness';
@@ -190,7 +190,7 @@ try {
   // navigation already under way (lib/pwa/chunk-recovery.ts).
   installChunkRecovery({
     target: window,
-    reload: reloadPage,
+    reload: reloadIntoNewerBuild,
     losesNothing: (): boolean => reloadIsSafe() && reloadKeepsText(browserSessionStorage()),
     nothingLeftToLose: (): Promise<boolean> => nothingLeftToLose(browserSessionStorage()),
     offerReload: offerStaleNotice,

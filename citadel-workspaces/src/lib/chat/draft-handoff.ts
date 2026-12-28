@@ -1,5 +1,6 @@
 import { exportDrafts, importDrafts } from './draft-store';
 import { debugLog } from '@/lib/debug-config';
+import { pageReload, sayPageReloads } from '@/lib/page-reload';
 
 /**
  * Carry drafts, and what else a chat registers here (chat-carry.ts), across a reload the app asks for.
@@ -150,13 +151,9 @@ export function reloadKeepingDrafts(storage: HandoffStorage | null, reload: () =
   reload();
 }
 
-/** Longer than a browser takes from the request to `beforeunload`; its own question stops this clock. */
-const LEAVING_MS: number = 2_000;
-let leaving: boolean = false;
-
 /** Whether this page is reloading with everything unsent carried, so leaving it loses nothing. */
 export function leavingWithEverything(): boolean {
-  return leaving;
+  return pageReload.get()?.carriesAll ?? false;
 }
 
 const stashAsItGoes = (): void => {
@@ -165,11 +162,16 @@ const stashAsItGoes = (): void => {
 
 /** The app's one page reload. */
 export function reloadPage(): void {
-  leaving = stashForReload(browserSessionStorage());
+  sayPageReloads({ into: pageReload.get()?.into ?? 'same-page', carriesAll: stashForReload(browserSessionStorage()) });
   // The page runs on until the new one answers: what was sent or typed meanwhile is carried as it is then.
   window.addEventListener('pagehide', stashAsItGoes);
-  setTimeout((): void => { leaving = false; }, LEAVING_MS);
   window.location.reload();
+}
+
+/** The same, where a newer build is what the page will load. */
+export function reloadIntoNewerBuild(): void {
+  sayPageReloads({ into: 'newer-build', carriesAll: false });
+  reloadPage();
 }
 
 /** At startup, before anything renders a composer. */

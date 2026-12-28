@@ -2486,11 +2486,15 @@ jobs:
 
   unit-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    name: Unit Tests
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 6m; this is generous headroom over it, not a target.
+    name: Unit Tests (${{ matrix.shard }} of 3)
+    # A hung job otherwise runs to GitHub's 360-minute default. In one job the suite took 15 to 24
+    # minutes (28 Dec 2026) and once ran out at 25, with every test passing until then. Vitest
+    # deals its test files over the shards, so together they run each file once.
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # GitHub-hosted, never the shared Mac: this job's results depend on wall-clock time (test
     # timeouts, reply budgets), and the Mac is shared with other jobs and other organisations.
     # A 1.4 s test hit its 5 s timeout there at load 76 (2026-10-16). Owner: "anything perf
@@ -2543,7 +2547,7 @@ jobs:
         # explicit install pinned CI to a DIFFERENT version than every developer
         # runs -- 3.0.7 here against the 3.2.7 the lockfile resolves. A green run
         # then said nothing about the version anyone else would use.
-        run: npx vitest run
+        run: npx vitest run --shard=${{ matrix.shard }}/3
         working-directory: citadel-workspaces
 
   # The sweep shards each run a part of the UI sweep and of Phone fit. This reads what every one of them ran,
