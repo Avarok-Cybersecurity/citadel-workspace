@@ -1043,7 +1043,10 @@ impl<R: Ratchet> Connection<R> {
         #[cfg_attr(not(feature = "vpn"), allow(unused_mut))] mut channel: UdpChannel<R>,
     ) -> bool {
         let session_cid = self.session_cid();
-        let Some(peer) = self.peers.get_mut(&peer_cid) else {
+        #[cfg(feature = "vpn")]
+        let vpn_taps = self.vpn_taps.clone();
+        // A link that resumed may have its channel before its contact is listed again.
+        let Some(peer) = self.contact_mut(peer_cid) else {
             return false;
         };
         // A route change stays inside one connection. A channel restored on a connection the
@@ -1052,7 +1055,7 @@ impl<R: Ratchet> Connection<R> {
             return false;
         }
         #[cfg(feature = "vpn")]
-        vpn::tap_udp::tap_channel(&self.vpn_taps, peer_cid, &mut channel);
+        vpn::tap_udp::tap_channel(&vpn_taps, peer_cid, &mut channel);
         if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
             let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {

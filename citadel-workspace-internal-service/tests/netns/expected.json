@@ -1,5 +1,4 @@
 {
   "$comment": "TEMPORARY, with tolerate.mjs, which says how both are deleted. The cases that do not pass yet, each a release blocker, by the run they are in: `full`, or `split` where an entry says so. 'known-failure' fails today; the run goes red the moment it passes, until its line here is deleted. 'unproven' saw no leak and no allowed traffic either. 'waiting' is written but not run. Every case not named here must pass.",
-  "traffic-over-a-relay-and-back-to-direct": { "is": "waiting", "why": "the unattended agent never asks for relays (turn: None)" },
-  "a-peer-that-restarted-connects-again": { "run": "split", "is": "known-failure", "why": "waits for agent 0.15.41: the client declines an account whose agent started again as already connected. Not the VPN's: it happens with the VPN off too" }
+  "traffic-over-a-relay-and-back-to-direct": { "is": "waiting", "why": "the unattended agent never asks for relays (turn: None)" }
 }

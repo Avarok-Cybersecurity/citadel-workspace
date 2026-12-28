@@ -52,6 +52,7 @@ mod outcome;
 pub(crate) mod park;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod parked_links;
+pub(crate) mod path_work;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod relay_remake;
 #[cfg(not(target_family = "wasm"))]
@@ -62,6 +63,8 @@ pub(crate) mod resume;
 pub(crate) mod resume_relayed;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod resume_steps;
+#[cfg(not(target_family = "wasm"))]
+mod resumed_path;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod sampler;
 #[cfg(all(test, not(target_family = "wasm")))]

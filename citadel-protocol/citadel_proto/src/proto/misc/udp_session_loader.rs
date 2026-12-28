@@ -181,18 +181,18 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                     if let Some(channel) = state_container
                         .insert_udp_channel(target_cid, v_target, ticket, udp_sender, stopper_tx)
                     {
-                        let Some(kem_state) = state_container.peer_kem_states.get_mut(&target_cid)
-                        else {
-                            log::error!(target: "citadel", "Tried loading the peer kem state, but was absent");
-                            return Err(error!(ErrorCode::UdpPeerKemStateAbsent));
-                        };
-                        if let Some(sender) = kem_state.udp_channel_sender.tx.take() {
+                        let first = state_container
+                            .peer_kem_states
+                            .get_mut(&target_cid)
+                            .and_then(|kem| kem.udp_channel_sender.tx.take());
+                        if let Some(sender) = first {
                             sender
                                 .send(channel)
                                 .map_err(|_| error!(ErrorCode::UdpChannelSendFailed))?;
                         } else {
                             // The first UDP channel went with the connection; this one is a
-                            // recovery's (see `peer::p2p_rearm`).
+                            // recovery's (`peer::p2p_rearm`), or a resumed link's, whose session
+                            // may not be the one its key exchange ran on.
                             super::udp_restored::deliver(&state_container, target_cid, channel)?;
                         }
                         EndpointCryptoAccessor::P2P(target_cid, sess.state_container.clone())

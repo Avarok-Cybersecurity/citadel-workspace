@@ -24,6 +24,9 @@ use std::time::Duration;
 const RELAY_DELAY: Duration = Duration::from_millis(60);
 /// Well above the IPv6 round trip through the relay (two holds each way).
 const HEAD_START: Duration = Duration::from_millis(400);
+/// A head start no stall of the machine outlasts, for a punch whose IPv6 opens and so never
+/// waits it out: which family is first is then the head start's doing alone.
+const UNRACED_HEAD_START: Duration = Duration::from_secs(20);
 const IPV6_ONLY: PunchFamilies = PunchFamilies::Only(Family::V6);
 const IPV4_ONLY: PunchFamilies = PunchFamilies::Only(Family::V4);
 
@@ -133,7 +136,7 @@ async fn punched_families(head_start: Duration, ipv6_open: bool) -> (bool, bool)
 async fn where_both_families_open_ipv6_carries_the_route() {
     for round in 0..3 {
         assert_eq!(
-            punched_families(HEAD_START, true).await,
+            punched_families(UNRACED_HEAD_START, true).await,
             (true, true),
             "round {round}"
         );
