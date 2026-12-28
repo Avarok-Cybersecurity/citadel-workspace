@@ -1,7 +1,6 @@
 //! `launch_link` (S-P1): what both key-exchange arms did once their channel existed, written
 //! once. It picks the request's ticket, builds the kernel's `PeerChannelCreated`, stamps the
-//! plan and the class gates, and starts the pair's path work: the campaign under
-//! `LinkManagerMode::Legacy`, the link manager under `Managed`.
+//! plan and the class gates, and begins the pair's path work (`path_work`).
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
@@ -9,8 +8,7 @@ use citadel_io::tokio::sync::oneshot;
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
 use netbeam::sync::RelativeNodeType;
 
-#[cfg(not(target_family = "wasm"))]
-use super::start::ManagedPair;
+use super::path_work::{begin, Beginning, PathFacts};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::{NodeResult, PeerChannelCreated};
 use crate::proto::peer::channel::{PeerChannel, UdpChannel};
@@ -19,15 +17,12 @@ use crate::proto::peer::connect_intent;
 use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
 use crate::proto::peer::kex_order;
 use crate::proto::peer::kex_path::{self, KexPath};
-use crate::proto::peer::p2p_campaign;
 use crate::proto::peer::p2p_path::CampaignEndGuard;
 use crate::proto::peer::p2p_plan::execution_plan;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 #[cfg(not(target_family = "wasm"))]
-use crate::proto::peer::webrtc_path::transports::DirectTransports;
-#[cfg(not(target_family = "wasm"))]
-use crate::proto::peer::{p2p_plan::P2pPlan, volunteer::pair::takes_part};
+use crate::proto::peer::volunteer::pair::takes_part;
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::OutgoingPeerConnectionAttempt;
@@ -98,21 +93,8 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
             (ticket, kem_settings)
         }
     };
-    // The P2P manager is native-only; a browser node runs the campaign (and says so in WIRE-A).
-    #[cfg(not(target_family = "wasm"))]
-    let managed = managed_pair(
-        &session,
-        &channel,
-        peer_connection_type,
-        ticket,
-        &peer_nat_info,
-        &endpoint_ratchet,
-        udp_mode,
-        session_security_settings,
-        sync_instant,
-    );
-    let transports = session.session_manager.direct_transports();
     let peer_protocol_version = channel.peer_protocol_version();
+    let connection_id = channel.connection_id();
     let guard = CampaignEndGuard::start(channel.p2p_path_cell());
     let channel_signal = NodeResult::PeerChannelCreated(PeerChannelCreated {
         ticket: init_ticket,
@@ -137,7 +119,7 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     let plan = execution_plan(stamped.as_ref(), needs_turn, turn.clone())
         .with_peer_relay(stamped.as_ref(), takes_part(peer_protocol_version));
     #[cfg(target_family = "wasm")]
-    let plan = execution_plan(stamped.as_ref(), needs_turn, turn);
+    let plan = execution_plan(stamped.as_ref(), needs_turn, turn.clone());
     crate::proto::peer::p2p_select_driver::spawn(
         guard.cell().clone(),
         ranking,
@@ -145,106 +127,32 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
         crate::proto::peer::p2p_select_driver::SelectFacts::of(&plan),
         inner_state!(session.state_container).c2s_rtt(),
     );
-    #[cfg(not(target_family = "wasm"))]
-    let managed = managed.map(|pending| pending.with_plan(plan.clone(), needs_turn, turn));
-    // The channel is usable over the relay now; the campaign releases it (the receiver at once,
-    // the initiator once the receiver's vconn provably exists) and upgrades it in the background.
-    p2p_campaign::spawn(p2p_campaign::Campaign {
-        session,
+    let facts = PathFacts {
         peer_connection_type,
         ticket,
         peer_nat_info,
-        channel_signal,
-        hole_punch_compat_stream,
         endpoint_ratchet,
-        peer_cid,
-        sync_instant,
         node_type,
         udp_mode,
-        session_security_settings,
-        cancel_rx,
+        security: session_security_settings,
         plan,
         direct_impossible: needs_turn,
-        guard,
-        transports,
+        turn,
         peer_protocol_version,
-        #[cfg(not(target_family = "wasm"))]
-        managed,
-    });
-}
-
-/// The pair's manager, on a `Managed` node, for the campaign to hand over to if the peer is
-/// `Managed` too. `None` on a `Legacy` node, and for a channel without a connection id.
-#[cfg(not(target_family = "wasm"))]
-#[allow(clippy::too_many_arguments)]
-fn managed_pair<R: Ratchet, T: PlatformOps>(
-    session: &CitadelSession<R, T>,
-    channel: &PeerChannel<R>,
-    peer_connection_type: PeerConnectionType,
-    ticket: Ticket,
-    peer_nat_info: &PeerNatInfo,
-    endpoint_ratchet: &R,
-    udp_mode: UdpMode,
-    security: SessionSecuritySettings,
-    sync_time: Instant,
-) -> Option<PendingPair<R, T>> {
-    let link_mode = session.session_manager.link_mode();
-    let links = link_mode.managed()?;
-    // The manager keeps QUIC paths; a pair on WebRTC runs the campaign.
-    if !session
-        .session_manager
-        .direct_transports()
-        .has(DirectTransports::QUIC)
-    {
-        return None;
-    }
-    let connection = citadel_link::ConnectionId(channel.connection_id()?.0);
-    Some(PendingPair(ManagedPair {
-        links: links.clone(),
-        session: session.as_weak(),
-        session_cid: session.session_cid.clone(),
-        rebinder: session.session_manager.local_rebinder(),
-        peer_connection_type,
-        ticket,
-        connection,
-        security,
-        udp_mode,
-        peer_nat_info: peer_nat_info.clone(),
-        local_nat: session.local_nat_type.class(),
-        endpoint_ratchet: endpoint_ratchet.clone(),
-        turn: None,
-        plan: P2pPlan {
-            steps: Vec::new(),
-            turn_configured: false,
-            peer_relay: None,
+    };
+    inner_mut_state!(session.state_container).keep_path_facts(peer_cid, &facts);
+    // The channel is usable over the relay now; the campaign releases it (the receiver at once,
+    // the initiator once the receiver's vconn provably exists) and upgrades it in the background.
+    begin(
+        facts,
+        Beginning {
+            session,
+            connection_id,
+            channel_signal: Some(channel_signal),
+            hole_punch_compat_stream,
+            sync_instant,
+            cancel_rx,
+            guard,
         },
-        direct_impossible: false,
-        sync_time,
-        cell: channel.p2p_path_cell(),
-        relay_keepalive_until_call_end: session
-            .session_manager
-            .path_switch_config()
-            .relay_keepalive_until_call_end,
-    }))
-}
-
-/// A managed pair whose plan is not yet made (the plan needs the gates the guard records).
-#[cfg(not(target_family = "wasm"))]
-struct PendingPair<R: Ratchet, T: PlatformOps>(ManagedPair<R, T>);
-
-#[cfg(not(target_family = "wasm"))]
-impl<R: Ratchet, T: PlatformOps> PendingPair<R, T> {
-    fn with_plan(
-        self,
-        plan: P2pPlan,
-        direct_impossible: bool,
-        turn: Option<citadel_wire::udp_traversal::turn_relay::TurnRelayConfig>,
-    ) -> ManagedPair<R, T> {
-        ManagedPair {
-            plan,
-            direct_impossible,
-            turn,
-            ..self.0
-        }
-    }
+    );
 }

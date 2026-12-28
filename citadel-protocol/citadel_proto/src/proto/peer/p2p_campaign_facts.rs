@@ -26,7 +26,9 @@ pub(crate) struct Campaign<R: Ratchet, T: PlatformOps> {
     pub(crate) peer_connection_type: PeerConnectionType,
     pub(crate) ticket: Ticket,
     pub(crate) peer_nat_info: PeerNatInfo,
-    pub(crate) channel_signal: NodeResult<R>,
+    pub(crate) connection_id: Option<Ticket>,
+    /// The channel to release to the kernel, unless its application holds it already.
+    pub(crate) channel_signal: Option<NodeResult<R>>,
     pub(crate) hole_punch_compat_stream: ReliableOrderedCompatStream<R>,
     pub(crate) endpoint_ratchet: R,
     pub(crate) peer_cid: u64,

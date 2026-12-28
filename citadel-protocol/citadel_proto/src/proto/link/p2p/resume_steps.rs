@@ -82,6 +82,7 @@ pub(crate) fn on_step<R: Ratchet, T: PlatformOps>(
             });
             if resent.is_some() && path.park_slot().unpark() {
                 log::info!(target: "citadel", "The parked link with {peer_cid} resumed by proof");
+                super::resumed_path::begin(session, peer_cid);
             }
         }
     }
@@ -144,6 +145,7 @@ fn admit<R: Ratchet, T: PlatformOps>(
     .unwrap_or(Err(ResumeRefusal::NotHeld));
     let reply = match answered {
         Ok(answered) => {
+            super::resumed_path::prepare(session, peer_cid);
             path.park_slot().answered(
                 answered.attempt,
                 frame.binding.ratchet_version,
