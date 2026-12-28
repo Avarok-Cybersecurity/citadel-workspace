@@ -91,6 +91,16 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
+      - run: npm ci
+      - uses: ./citadel-workspaces/.github/actions/install-chromium
+      - name: Text in a list that scrolls and in one that does not
+        working-directory: citadel-workspaces
+        run: node scripts/zz-probe.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: text-smoothing
+          path: citadel-workspaces/text-smoothing/
+          if-no-files-found: error
       - name: The workspace codec
         run: |
           set -euo pipefail
