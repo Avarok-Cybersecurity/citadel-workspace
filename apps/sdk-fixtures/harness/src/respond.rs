@@ -79,7 +79,10 @@ fn system(op: &SystemOps) -> Vec<u8> {
         SystemOps::RandomBytes(r) => ok(BytesValue {
             bytes: Bytes((0..r.len).map(|i| i as u8).collect()),
         }),
-        SystemOps::ClockNow(_) => ok(UnixTime { unix_ms: NOW_MS, offset_min: 0 }),
+        SystemOps::ClockNow(_) => ok(UnixTime {
+            unix_ms: NOW_MS,
+            offset_min: 0,
+        }),
     }
 }
 
