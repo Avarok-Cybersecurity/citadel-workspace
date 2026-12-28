@@ -132,7 +132,8 @@ export function PermissionMatrixTable({ allPermissions, roles, cell, lockOf, onT
                   {roles.map((role: RoleDefinition) => {
                     const state: CellState = cell(role, permission.id);
                     return (
-                      <td key={role.id} className="text-center px-3 py-2">
+                      // As tall as its checkbox's touch target: of a shorter row, the next one takes a part.
+                      <td key={role.id} className="text-center px-3 py-2 coarse:h-[44px]">
                         {state.editable ? (
                           <Checkbox
                             checked={state.checked}

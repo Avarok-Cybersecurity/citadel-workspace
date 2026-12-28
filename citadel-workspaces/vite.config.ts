@@ -177,9 +177,12 @@ const DEV_PAGE_META: PageMetaValues = { 'citadel-tenant-domain': 'work.avarok.ne
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
+  // Where this build writes, which `--outDir` may move: a second build must not describe the first's dist/.
+  let outDir: string | null = null;
   return {
     define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ), __VPN__: JSON.stringify(vpnFlag(process.env[VPN_FLAG_ENV])) },
     plugins: [
+      { name: 'built-into', configResolved: (config): void => { outDir = path.resolve(config.root, config.build.outDir); } },
       react(),
       // The theme and root font size the page paints in before the bundle runs (lib/first-paint-defaults.ts).
       firstPaintHtml(),
@@ -335,7 +338,8 @@ export default defineConfig(({ mode }) => {
           }), (entries) => {
             // The entries as Workbox will precache them, with their sizes, for the update banner's
             // Download total (src/build/precache-manifest.ts). Not itself precached: the glob is done.
-            writeFileSync(path.resolve(__dirname, 'dist', PRECACHE_MANIFEST_FILE), precacheManifest(entries));
+            if (outDir === null) throw new Error('the precache is generated before the config is resolved');
+            writeFileSync(path.join(outDir, PRECACHE_MANIFEST_FILE), precacheManifest(entries));
             return { manifest: entries, warnings: [] };
           }],
           navigateFallbackDenylist: [/^\/ws$/, /^\/api/],
