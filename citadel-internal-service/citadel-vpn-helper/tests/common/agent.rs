@@ -15,12 +15,13 @@ pub const GROUP: &str = "cvh-agent";
 pub const USER: u32 = 4242;
 pub const OTHER_USER: u32 = 4243;
 
-/// Before `setup`, which copies /etc for the helper.
+/// Before `setup`, which copies /etc for the helper. The user has a name: a FUSE mount asks for it.
 pub fn install() {
     let this = std::env::current_exe().unwrap();
     let this = this.display();
     sh(&format!(
-        "getent group {GROUP} >/dev/null || groupadd --gid {AGENT_GROUP} {GROUP}; mkdir -p -m 0755 {DIR} && \
+        "getent group {GROUP} >/dev/null || groupadd --gid {AGENT_GROUP} {GROUP}; \
+         getent passwd {USER} >/dev/null || useradd --uid {USER} --user-group cvh-user; mkdir -p -m 0755 {DIR} && \
          install -o root -g {GROUP} -m 2755 {this} {AGENT} && install -o root -g root -m 0755 {this} {PLAIN}"
     ));
 }

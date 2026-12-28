@@ -52,6 +52,12 @@ fn local_addresses() -> Vec<(String, u16)> {
     .to_vec()
 }
 
+/// Whether anything sent past the gateway leaves outside the tunnel. The canary's own addresses are
+/// this link's, so with the local network allowed only its carrier says something.
+fn strangers_reached() -> [bool; 2] {
+    [PUBLIC, "2001:4860:4860::8888"].map(|to| arrives(to, 9999))
+}
+
 /// Unicast, broadcast, multicast and mDNS, both families, with an exit that has no IPv6: up,
 /// switched off and on again without a new tunnel, and blocked.
 #[test]
@@ -75,6 +81,7 @@ fn the_local_network_is_reached_with_the_option_on_and_not_with_it_off() {
         assert!(arrives(to, *port), "{to}:{port} before the VPN");
     }
     assert!(arrives(DEVICE4, 53), "the watch sees DNS before the VPN");
+    assert_eq!(strangers_reached(), [true; 2], "the watch sees them");
     let mut c = up();
     reached(true, "up");
     assert_eq!(goes(&mut c, DEVICE4), (true, false), "never in the tunnel");
@@ -84,11 +91,9 @@ fn the_local_network_is_reached_with_the_option_on_and_not_with_it_off() {
     reached(true, "switched on");
     assert_eq!(ask(&mut c, "gone"), "HELD");
     reached(true, "blocked");
-    assert_eq!(
-        canary(),
-        (0, 1),
-        "and only the local network, while blocked"
-    );
+    let only = "and only the local network, while blocked";
+    assert_eq!(strangers_reached(), [false; 2], "{only}");
+    assert_eq!(canary().1, 1, "the agent's own to its carrier");
     assert_eq!(ask(&mut c, "stop"), "CLEAN");
     c.wait();
     assert_eq!(snapshot(), before);
@@ -167,7 +172,8 @@ fn a_new_network_is_followed_with_no_gap() {
     assert!(!arrives(PUBLIC, 443), "the link returned");
     assert_eq!(ask(&mut c, "follow"), "FOLLOWED");
     assert!(arrives("224.0.0.251", 5353), "multicast came back with it");
-    assert_eq!(canary(), (0, 1));
+    assert_eq!(strangers_reached(), [false; 2]);
+    assert_eq!(canary().1, 1, "the agent's own to its carrier");
     assert_eq!(ask(&mut c, "stop"), "CLEAN");
     c.wait();
     teardown();
