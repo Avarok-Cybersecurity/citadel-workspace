@@ -26,11 +26,17 @@ pub(crate) enum LoginOrigin {
     UserSignIn,
     /// The agent is restoring a session its server connection lost.
     AutomaticReconnect,
+    /// A page handed the account to this agent and ended the one that had it: what the server still
+    /// holds is that one's.
+    HandedBack,
 }
 
 /// The mode to send: the caller's variant (Standard or Fetch), with `force_login` set by origin.
 pub(crate) fn server_connect_mode(requested: ConnectMode, origin: LoginOrigin) -> ConnectMode {
-    let force_login: bool = origin == LoginOrigin::UserSignIn;
+    let force_login: bool = match origin {
+        LoginOrigin::UserSignIn | LoginOrigin::HandedBack => true,
+        LoginOrigin::AutomaticReconnect => false,
+    };
     match requested {
         ConnectMode::Standard { .. } => ConnectMode::Standard { force_login },
         ConnectMode::Fetch { .. } => ConnectMode::Fetch { force_login },
@@ -59,6 +65,12 @@ mod tests {
             LoginOrigin::UserSignIn,
         );
         assert!(sent.force_login() && is_fetch(&sent), "the variant is kept");
+    }
+
+    #[test]
+    fn an_account_its_page_handed_back_forces() {
+        let requested = ConnectMode::Standard { force_login: false };
+        assert!(server_connect_mode(requested, LoginOrigin::HandedBack).force_login());
     }
 
     #[test]
