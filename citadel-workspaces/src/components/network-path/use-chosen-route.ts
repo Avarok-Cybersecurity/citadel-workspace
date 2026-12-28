@@ -23,7 +23,7 @@ const throughWiring = async (): Promise<RouteChoiceAgent> => (await import('@/li
 
 export function useChosenRoute(sessionCid: bigint | null, peerCid: bigint, cls: TrafficClass, connected: boolean, agent: () => Promise<RouteChoiceAgent> = throughWiring): ChosenRouteView | null {
   const [busy, setBusy] = useState<boolean>(false);
-  const read = useCallback((): WireSelection | null => networkPathStore.selection(sessionCid, peerCid, cls), [sessionCid, peerCid, cls]);
+  const read: () => WireSelection | null = useCallback((): WireSelection | null => networkPathStore.selection(sessionCid, peerCid, cls), [sessionCid, peerCid, cls]);
   const selection: WireSelection | null = useSyncExternalStore((listener: () => void): (() => void) => networkPathStore.subscribe(listener), read, read);
   useEffect(() => {
     if (sessionCid === null || !connected) return undefined;

@@ -55,7 +55,7 @@ describe('the whole route has figures', () => {
 });
 
 describe('below the quality floor, the figure that broke it is said', () => {
-  const breaches = { sam: [{ traffic_class: 'unreliable' as const, breaches: { rtt: true, loss: false, jitter: false } }] };
+  const breaches: SampleExtras['breaches'] = { sam: [{ traffic_class: 'unreliable' as const, breaches: { rtt: true, loss: false, jitter: false } }] };
 
   it('on the row and in the summary', () => {
     const { view, used } = world(asTheAgent(), { policy: samplePolicy(), breaches });
@@ -68,7 +68,7 @@ describe('below the quality floor, the figure that broke it is said', () => {
   });
 
   it('names each figure, and nothing without a breach', () => {
-    const metrics = { rttMs: 420, jitterMs: 45, lossPct: 3.14 };
+    const metrics: Pick<PathRowView['metrics'], 'rttMs' | 'jitterMs' | 'lossPct'> = { rttMs: 420, jitterMs: 45, lossPct: 3.14 };
     expect(breachLine({ rtt: true, loss: true, jitter: true }, metrics, null)).toBe('round trip 420 ms, loss 3.1%, jitter 45 ms');
     expect(breachLine({ rtt: false, loss: false, jitter: false }, metrics, null)).toBeNull();
     expect(breachLine(null, metrics, null)).toBeNull();
@@ -87,13 +87,13 @@ describe('how the relay is reached', () => {
   it("says only that there is a relay for an older agent, which called every one TURN-UDP", () => {
     const old: Link[] = asTheAgent({ transport_known: null }, { transport_known: null });
     expect(line(old)).toBe('through a relay');
-    const inUse = world(old).view.inUse;
+    const inUse: PanelView['inUse'] = world(old).view.inUse;
     expect(inUse === null ? '' : summaryLine('media', 'Sam', inUse)).toContain('· through a relay ·');
   });
 
   it("calls a relay whose owner is not known a relay, never the peer's", () => {
-    const topology = sampleTopology(1n, 0, asTheAgent());
-    const relay = topology.nodes.find((n) => n.label === 'Avarok relay 1');
+    const topology: ReturnType<typeof sampleTopology> = sampleTopology(1n, 0, asTheAgent());
+    const relay: ReturnType<typeof sampleTopology>['nodes'][number] | undefined = topology.nodes.find((n) => n.label === 'Avarok relay 1');
     if (relay === undefined) throw new Error('the sample has no relay 1');
     relay.label = "The peer's relay";
     expect([...toGraph(topology).nodes.values()].map((n) => n.label)).toContain('A relay');
