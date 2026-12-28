@@ -1,5 +1,5 @@
 import { offerDeployNotice } from './deploy-notice';
-import { installNewWorker, reloadIntoTheNewWorker } from './apply-waiting-update';
+import { installNewWorker, reloadIntoTheNewWorker, type ReloadOutcome } from './apply-waiting-update';
 import { reloadAfterUpdate } from './reload-after-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { startStaleAutoReload } from './stale-auto-reload';
@@ -11,8 +11,8 @@ import { browserSessionStorage, reloadKeepsText, reloadPage } from '@/lib/chat/d
  * Hands control to the new worker first, waiting for it to finish installing, since the old one
  * would serve the old build again. Drafts and unsent messages are stashed at the reload itself, after that wait.
  */
-export function reloadIntoTheNewBuild(): void {
-  void reloadIntoTheNewWorker(
+export function reloadIntoTheNewBuild(): Promise<ReloadOutcome> {
+  return reloadIntoTheNewWorker(
     navigator.serviceWorker as ServiceWorkerContainer | undefined,
     (): void => reloadAfterUpdate(reloadPage),
     // A failed install is said on the banner, whose Try again goes on from there.
@@ -22,7 +22,7 @@ export function reloadIntoTheNewBuild(): void {
 
 /** The banner for a stale tab: one click, keeping drafts (DeployBanner wraps `accept`). */
 export function offerStaleNotice(): void {
-  offerDeployNotice({ reason: 'stale', accept: reloadIntoTheNewBuild });
+  offerDeployNotice({ reason: 'stale', accept: (): void => { void reloadIntoTheNewBuild(); } });
 }
 
 /**
@@ -51,7 +51,7 @@ export function watchTabStaleness(): () => void {
       return (): void => window.clearTimeout(id);
     },
     install: (): Promise<boolean> => installNewWorker(navigator.serviceWorker as ServiceWorkerContainer | undefined),
-    reload: reloadIntoTheNewBuild,
+    reload: (): void => { void reloadIntoTheNewBuild(); },
   });
   return (): void => { stopBanner(); stopReload(); };
 }

@@ -158,8 +158,11 @@ function reloadSafe(): Promise<void> {
 
 type WhenItFails = 'reload' | 'report';
 
+/** What the person already sees of it: the page reloading, or the banner's failure with its Try again. */
+export type ReloadOutcome = 'reloading' | 'said-on-banner';
+
 /** By what a failure calls for: a crashed page's press does not wait on the banner's longer one. */
-const attempts: Map<WhenItFails, Promise<void>> = new Map<WhenItFails, Promise<void>>();
+const attempts: Map<WhenItFails, Promise<ReloadOutcome>> = new Map<WhenItFails, Promise<ReloadOutcome>>();
 
 /**
  * Reload into the newest build: activate its worker first, since a reload under the old one
@@ -173,16 +176,18 @@ const attempts: Map<WhenItFails, Promise<void>> = new Map<WhenItFails, Promise<v
  * banner, whose Try again goes on from there; a reload under the old worker would only serve the
  * old build again. Once the line is back it goes on without a press (carry-on.ts). A call begun, or
  * an edit left unsaved, since the press is waited for. With no newer worker, it reloads.
+ *
+ * Resolves once it reloads, or once the banner says that it could not.
  */
-export function reloadIntoTheNewWorker(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: WhenItFails): Promise<void> {
+export function reloadIntoTheNewWorker(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: WhenItFails): Promise<ReloadOutcome> {
   return reloadInto(container, reload, whenItFails, !reloadIsSafe());
 }
 
 /** `evenInACall`: pressed during a call (an upload, an unsaved edit), it reloads: that was the choice. */
-function reloadInto(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: WhenItFails, evenInACall: boolean): Promise<void> {
-  const pending: Promise<void> | undefined = attempts.get(whenItFails);
+function reloadInto(container: ServiceWorkerContainer | undefined, reload: () => void, whenItFails: WhenItFails, evenInACall: boolean): Promise<ReloadOutcome> {
+  const pending: Promise<ReloadOutcome> | undefined = attempts.get(whenItFails);
   if (pending !== undefined) return pending;
-  const attempt: Promise<void> = (async (): Promise<void> => {
+  const attempt: Promise<ReloadOutcome> = (async (): Promise<ReloadOutcome> => {
     let found: NewWorker = { kind: 'none-newer' };
     try {
       if (container) found = whenItFails === 'reload' ? await hurried(container) : await patient(container, evenInACall);
@@ -193,10 +198,11 @@ function reloadInto(container: ServiceWorkerContainer | undefined, reload: () =>
     if (found.kind === 'failed' && whenItFails === 'report') {
       tellUpdateProgress({ kind: 'failed' });
       if (container) goOnByItself(container, found, reload);
-      return;
+      return 'said-on-banner';
     }
     tellUpdateProgress({ kind: 'step', step: 'reload' });
     reload();
+    return 'reloading';
   })();
   attempts.set(whenItFails, attempt);
   return attempt;

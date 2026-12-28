@@ -8,7 +8,7 @@
  * The service worker container is a stand-in (fake-worker-container.ts): jsdom has none.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyWaitingUpdate, reloadIntoTheNewWorker } from '../apply-waiting-update';
+import { applyWaitingUpdate, reloadIntoTheNewWorker, type ReloadOutcome } from '../apply-waiting-update';
 import { PRECACHE_PROGRESS_MESSAGE } from '../precache-count';
 import { tellUpdateProgress, updateProgress, updateView, UPDATE_IDLE, type UpdateView } from '../update-progress';
 import { fakeContainer, type FakeContainer } from './fake-worker-container';
@@ -29,7 +29,7 @@ describe('the update banner’s steps', () => {
 
   it('counts the download in the worker’s bytes, then follows installed and controllerchange', async () => {
     f.deployNewBuild();
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'report');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'report');
     await vi.advanceTimersByTimeAsync(0);
     f.postFromWorker({ type: PRECACHE_PROGRESS_MESSAGE, received: 2_000_000, total: 8_000_000 });
     expect(shown()).toMatchObject({ fraction: 0.25, size: '1.9 MB of 7.6 MB' });
@@ -44,7 +44,7 @@ describe('the update banner’s steps', () => {
 
   it('ignores what is not the worker’s count', async () => {
     f.deployNewBuild();
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'report');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'report');
     await vi.advanceTimersByTimeAsync(0);
     f.postFromWorker({ type: 'SOMETHING_ELSE', received: 5, total: 10 });
     f.postFromWorker('CITADEL_PRECACHE_PROGRESS');
@@ -67,7 +67,7 @@ describe('the update banner’s steps', () => {
 
   it('from the banner, a failed install says so and does not reload under the old worker', async () => {
     f.deployNewBuild();
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'report');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'report');
     await vi.advanceTimersByTimeAsync(0);
     f.postFromWorker({ type: PRECACHE_PROGRESS_MESSAGE, received: 3, total: 10 });
     f.failInstall();
@@ -81,7 +81,7 @@ describe('the update banner’s steps', () => {
 
   it('from the crashed build’s boundary, a failed install still reloads', async () => {
     f.deployNewBuild();
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(0);
     f.failInstall();
     await vi.advanceTimersByTimeAsync(0); // asked for once more by itself

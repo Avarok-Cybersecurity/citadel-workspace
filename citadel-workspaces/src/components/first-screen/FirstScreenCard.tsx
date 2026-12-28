@@ -10,10 +10,6 @@
  * to Citadel Agent" (connection/AllowAccess.tsx).
  * Its height follows what it holds (use-glide-height.ts), and what fills it in rises (Full) or fades
  * (Lite) into place (first-screen-card.css).
- *
- * The glass is a layer behind the content, not the content's own box: a backdrop filter makes its
- * element the containing block of every fixed descendant, and the dialogs the form and the account
- * cards open (recovery, another device, signing out) would have opened inside the card.
  */
 import { lazy, Suspense, useEffect, type LazyExoticComponent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -25,6 +21,7 @@ import type { CardWait } from './first-screen-wait';
 import { ACCOUNT_LIST } from './account-list';
 import { SignInSilhouette } from './SignInSilhouette';
 import { CardRule, CreateAccountLine } from './SignInCardParts';
+import { CARD_TITLE, CARD_WIDTH, ScreenCard } from './ScreenCard';
 import { useGlideHeight, type GlideHeight } from './use-glide-height';
 import { AllowAccess } from '@/components/connection/AllowAccess';
 
@@ -54,7 +51,7 @@ function Returning({ accounts, onSignIn, onSignInAs }: Pick<FirstScreenCardProps
   return (
     <>
       <div>
-        <h2 className="text-[22px] font-bold leading-[28px] tracking-[-0.01em] text-foreground">Welcome back</h2>
+        <h2 className={CARD_TITLE}>Welcome back</h2>
         <p className="mt-[4px] text-[14px] leading-[20px] text-muted-foreground">Pick up where you left off.</p>
       </div>
       <Suspense fallback={<ul aria-hidden="true" className={ACCOUNT_LIST}>{Array.from({ length: accounts.count }, (_: unknown, place: number) => <li key={place} className={CARD_PLACE} />)}</ul>}>
@@ -88,15 +85,11 @@ export function FirstScreenCard(props: FirstScreenCardProps): JSX.Element {
   }, [layout]);
   const glide: GlideHeight = useGlideHeight();
   return (
-    <section aria-label={layout === 'returning' && !props.formOpen ? 'Your accounts' : 'Sign in'} className="relative w-full md:w-[420px] md:shrink-0" data-testid="first-screen-card" data-card={layout === 'pending' ? props.wait : layout}>
-      <div data-surface="float" aria-hidden="true" className="absolute inset-0 rounded-[16px] border border-border bg-card shadow-[0_22px_56px_-14px_rgb(0_0_0/0.55)]" />
-      <div className="sign-in-glide relative overflow-hidden" style={glide.height === null ? undefined : { height: glide.height }}>
-        <div ref={glide.inner} className="p-[28px] max-md:p-[22px] lg:[@media(max-height:860px)]:p-[24px]">
-          {/* Chrome has still to ask about local-network access: the card's first action (owner-approved 2026-12-14). */}
-          {props.computer && <AllowAccess computer waiting={layout === 'pending'} />}
-          <CardContent {...props} />
-        </div>
-      </div>
-    </section>
+    <ScreenCard label={layout === 'returning' && !props.formOpen ? 'Your accounts' : 'Sign in'} width={CARD_WIDTH} testId="first-screen-card"
+      state={layout === 'pending' ? props.wait : layout} height={glide.height} innerRef={glide.inner}>
+      {/* Chrome has still to ask about local-network access: the card's first action (owner-approved 2026-12-14). */}
+      {props.computer && <AllowAccess computer waiting={layout === 'pending'} />}
+      <CardContent {...props} />
+    </ScreenCard>
   );
 }

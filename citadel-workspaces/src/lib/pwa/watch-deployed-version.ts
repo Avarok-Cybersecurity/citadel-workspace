@@ -1,4 +1,4 @@
-import { VERSION_MANIFEST_PATH } from './deployed-version';
+import { fetchVersionManifest } from './deployed-build';
 import { respondToDeploy, startVersionWatch } from './version-watch';
 import { activateNewWorker } from './apply-waiting-update';
 import { offerStaleNotice, reloadIntoTheNewBuild, watchTabStaleness } from './watch-tab-staleness';
@@ -44,11 +44,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
     runningSeq: BUILD_SEQ,
     origin: window.location.origin,
     intervalMs: INTERVAL.DEPLOYED_VERSION_MS,
-    fetchManifest: async (): Promise<unknown> => {
-      const response: Response = await fetch(VERSION_MANIFEST_PATH, { cache: 'no-store' });
-      if (!response.ok) return null;
-      return response.json().catch((): null => null);
-    },
+    fetchManifest: (): Promise<unknown> => fetchVersionManifest({}),
     isOnline: (): boolean => navigator.onLine,
     onWake: (check: () => void): (() => void) => {
       recheck = check;
@@ -67,7 +63,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
       respondToDeploy({
         workerControlsPage: (): boolean => Boolean(container?.controller),
         checkWorker,
-        reload: reloadIntoTheNewBuild,
+        reload: (): void => { void reloadIntoTheNewBuild(); },
       });
     },
     onKillSwitch: (): void => {

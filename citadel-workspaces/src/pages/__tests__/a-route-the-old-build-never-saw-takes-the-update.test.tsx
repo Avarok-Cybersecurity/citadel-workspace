@@ -1,56 +1,123 @@
 /**
- * A page running an old precached shell renders 404 for a route only the newer build has (/sign-in,
- * the first time it shipped). When that newer build is waiting, the not-found page takes it at
- * once instead of waiting for the person to find the banner's Reload; it does so once per path, and
- * never for `stale`. Negative control: removing the hook from NotFound fails the first test.
+ * An address this build does not know may be one a newer build added (/sign-in once, then /s). The
+ * not-found page asks at once which build is deployed, says so while it asks, takes a newer one by
+ * itself once per address, and otherwise says 404 with a way to reload.
+ *
+ * Doubles: `fetch`, the site's answer; and the two reloads (into the new build, and of the page), since jsdom has neither a
+ * service worker nor a navigation (scripts/check-pwa-new-address.mjs runs both for real).
+ * Negative control: taking only a `waiting` notice, as this page did, fails the first and the fourth test.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import NotFound from '@/pages/NotFound';
+import type * as DraftHandoff from '@/lib/chat/draft-handoff';
+import { reloadPage } from '@/lib/chat/draft-handoff';
+import type { ReloadOutcome } from '@/lib/pwa/apply-waiting-update';
+import { declareRunningEntry } from '@/lib/multi-instance/build-identity';
 import { clearDeployNoticeForTests, offerDeployNotice } from '@/lib/pwa/deploy-notice';
+import { tellUpdateProgress } from '@/lib/pwa/update-progress';
+import { holdReload } from '@/lib/pwa/reload-safety';
+import { reloadIntoTheNewBuild } from '@/lib/pwa/watch-tab-staleness';
 import { RELOADED_FOR_KEY } from '@/pages/use-newer-build-for-unknown-route';
 
-function show(path: string): void {
-  render(<MemoryRouter initialEntries={[path]}><NotFound /></MemoryRouter>);
+vi.mock('@/lib/pwa/watch-tab-staleness', () => ({ reloadIntoTheNewBuild: vi.fn() }));
+vi.mock('@/lib/chat/draft-handoff', async (real: () => Promise<typeof DraftHandoff>) => ({ ...(await real()), reloadPage: vi.fn() }));
+const reload: Mock<() => Promise<ReloadOutcome>> = vi.mocked(reloadIntoTheNewBuild);
+
+const resetUpdateProgress = (): void => tellUpdateProgress({ kind: 'reset' });
+const RUNNING: string = '/assets/index-old.js';
+const site: Mock<typeof fetch> = vi.fn<typeof fetch>();
+const deployed = (entry: string): void => { site.mockImplementation(async () => new Response(JSON.stringify({ entry }))); };
+
+async function show(path: string): Promise<void> {
+  await act(async () => { render(<MemoryRouter initialEntries={[path]}><NotFound /></MemoryRouter>); });
 }
 
-beforeEach(() => { clearDeployNoticeForTests(); sessionStorage.clear(); });
-afterEach(() => { cleanup(); clearDeployNoticeForTests(); });
+beforeEach(() => {
+  clearDeployNoticeForTests();
+  sessionStorage.clear();
+  declareRunningEntry(RUNNING, window.location.origin);
+  vi.stubGlobal('fetch', site);
+  reload.mockResolvedValue('reloading');
+  resetUpdateProgress();
+});
+afterEach(() => { cleanup(); clearDeployNoticeForTests(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
-describe('the not-found page and a newer build', () => {
-  it('takes a waiting update at once', () => {
-    const accept: () => void = vi.fn<() => void>();
-    show('/sign-in');
-    act(() => offerDeployNotice({ reason: 'waiting', accept }));
-    expect(accept).toHaveBeenCalledOnce();
-    expect(sessionStorage.getItem(RELOADED_FOR_KEY)).toBe('/sign-in');
+describe('an address this build does not know', () => {
+  it('takes the newer build the site names, with no notice needed', async () => {
+    deployed('/assets/index-new.js');
+    await show('/s');
+    expect(reload).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Loading a newer version');
+    expect(screen.queryByText('404')).toBeNull();
+    expect(sessionStorage.getItem(RELOADED_FOR_KEY)).toBe('/s');
   });
 
-  it('takes one that was already offered when the page rendered', () => {
-    const accept: () => void = vi.fn<() => void>();
-    offerDeployNotice({ reason: 'deployed', accept });
-    show('/sign-in');
-    expect(accept).toHaveBeenCalledOnce();
+  it('says it is looking, not 404, until the site answers', async () => {
+    site.mockReturnValue(new Promise<Response>(() => undefined));
+    await show('/s');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Looking for this page');
+    expect(screen.queryByText('404')).toBeNull();
   });
 
-  it('does not reload a second time for the same path, so a real 404 cannot loop', () => {
-    sessionStorage.setItem(RELOADED_FOR_KEY, '/sign-in');
-    const accept: () => void = vi.fn<() => void>();
-    offerDeployNotice({ reason: 'waiting', accept });
-    show('/sign-in');
-    expect(accept).not.toHaveBeenCalled();
+  it('is an honest 404 when this build is the deployed one', async () => {
+    deployed(RUNNING);
+    await show('/nowhere');
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reload' })); });
+    expect(reloadPage).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
   });
 
-  it('leaves a stale notice to the banner', () => {
-    const accept: () => void = vi.fn<() => void>();
-    offerDeployNotice({ reason: 'stale', accept });
-    show('/sign-in');
-    expect(accept).not.toHaveBeenCalled();
+  it('takes a newer build the person asks for, though this address was already tried', async () => {
+    sessionStorage.setItem(RELOADED_FOR_KEY, '/s');
+    deployed('/assets/index-new.js');
+    await show('/s');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reload' })); });
+    expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('does nothing when no newer build exists', () => {
-    show('/sign-in');
+  it('takes a build another part of the page already found, whatever it was called', async () => {
+    offerDeployNotice({ reason: 'stale', accept: vi.fn<() => void>() });
+    await show('/s');
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('does not reload a second time for the same address', async () => {
+    sessionStorage.setItem(RELOADED_FOR_KEY, '/s');
+    deployed('/assets/index-new.js');
+    await show('/s');
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says so when it could not ask, and asks again once back online', async () => {
+    site.mockRejectedValue(new TypeError('offline'));
+    await show('/s');
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(screen.getByText(/could not check for a newer version/i)).toBeInTheDocument();
+    deployed('/assets/index-new.js');
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a call to end, saying so', async () => {
+    const release: () => void = holdReload('call');
+    deployed('/assets/index-new.js');
+    await show('/s');
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByText(/once nothing would be lost/i)).toBeInTheDocument();
+    await act(async () => { release(); });
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('is a 404 again when the newer build could not be loaded, and may be tried again', async () => {
+    reload.mockResolvedValue('said-on-banner');
+    deployed('/assets/index-new.js');
+    await show('/s');
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
     expect(sessionStorage.getItem(RELOADED_FOR_KEY)).toBeNull();
   });
 });

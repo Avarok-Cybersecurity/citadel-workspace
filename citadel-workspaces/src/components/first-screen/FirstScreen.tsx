@@ -12,7 +12,6 @@
 import { useRef, type MouseEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Shield } from 'lucide-react';
-import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { LegalLinks } from '@/components/terms/LegalLinks';
 import { ManageAccountsButton } from '@/components/ManageAccountsButton';
 import { InstallAppButton } from '@/components/pwa/InstallAppButton';
@@ -27,6 +26,7 @@ import { firstScreenLayout, REDRAW_TAP_GUARD_MS, useRedrawTapGuard, type FirstSc
 import { useCardWait, type CardWait } from './first-screen-wait';
 import { useFirstScreenVoice } from './use-first-screen-voice';
 import { FirstScreenCard } from './FirstScreenCard';
+import { ScreenHeader } from './ScreenHeader';
 
 interface FirstScreenProps {
   accounts: FirstScreenAccounts;
@@ -51,8 +51,7 @@ interface FirstScreenProps {
 const COLUMNS: string =
   'lg:grid-cols-[minmax(0,520px)_auto] lg:grid-rows-[1fr_auto_auto_auto_auto_1fr] lg:gap-x-[112px] lg:gap-y-[20px] ' +
   "lg:[grid-template-areas:'._card'_'title_card'_'lede_card'_'note_card'_'chips_card'_'._card']";
-/** A laptop's short screen (1280×800): the header and the page's margins give up room, so the card fits above the fold. */
-const SHORT_HEADER: string = 'lg:[@media(max-height:860px)]:h-[56px]';
+/** A laptop's short screen (1280×800): the page's margins give up room, as the header does (ScreenHeader), so the card fits above the fold. */
 const SHORT_MAIN: string = 'lg:[@media(max-height:860px)]:py-[8px]';
 const CHIP: string = 'inline-flex min-h-[44px] items-center gap-[8px] rounded-full border border-border px-[16px] text-[13px] font-medium text-foreground hover:bg-primary-accent/15';
 
@@ -76,9 +75,7 @@ export function FirstScreen({ accounts, computer, signIn, formOpen, onSignIn, on
       {/* The banner stack (OfflineBanner, the update banner in it) is in the flow here: the page moves down by
           its height, which it publishes, so it never sits on the logo or the card. */}
       <div aria-hidden="true" className="h-[var(--page-top-room)] shrink-0" data-testid="first-screen-banner-room" />
-      <header className={`flex shrink-0 items-center justify-center md:h-[76px] md:justify-start ${SHORT_HEADER}`}>
-        <CitadelLogo variant="horizontal" height={computer ? 30 : 26} className="shrink-0" />
-      </header>
+      <ScreenHeader computer={computer} logoIsLink={false} aside={null} />
 
       {/* <main>, not <div>: axe flags content outside landmarks. The legal links are a navigation landmark of their own. */}
       <main className={`mx-auto grid w-full flex-1 grid-cols-[minmax(0,1fr)] content-center items-center gap-[16px] py-[16px] md:w-[420px] md:py-[24px] lg:w-auto ${SHORT_MAIN} ${COLUMNS}`}

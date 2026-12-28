@@ -5,7 +5,7 @@
  */
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { PageBackLink } from '@/components/navigation/PageBackLink';
-import { CitadelLogo } from '@/components/brand/CitadelLogo';
+import { SignedOutPage } from '@/components/first-screen/SignedOutPage';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AgentAboutTab } from '@/components/agent-update/AgentAboutTab';
 import { AgentUpdatesTab } from '@/components/agent-update/AgentUpdatesTab';
@@ -42,13 +42,8 @@ export default function Agent(): JSX.Element {
   const tab: AgentTab = tabFromHash(hash);
   const open = (next: AgentTab): void => { void navigate({ hash: `#${next}` }, { replace: true }); };
   return (
-    // Room for what is fixed at the top of a page with no app header: banner, strip and pill (--page-top-room).
-    <main className="min-h-dvh bg-background pt-[var(--page-top-room)] text-foreground">
-      <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:py-10">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <PageBackLink label="Back to Citadel" fallback="/" />
-          <CitadelLogo variant="horizontal" height={30} />
-        </header>
+    <SignedOutPage logoIsLink={false} aside={<PageBackLink label="Back" fallback="/" />}>
+      <main className="mx-auto w-full max-w-3xl py-6">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-2xl font-semibold">Citadel Agent</h1>
           {updater.presence === 'present' && <OperatorLink ask={askOperator} />}
@@ -63,7 +58,7 @@ export default function Agent(): JSX.Element {
           <TabsContent value="updates" className="mt-0"><TabBody tab="updates" updater={updater} restart={restart} open={open} /></TabsContent>
           <TabsContent value="apps" className="mt-0"><TabBody tab="apps" updater={updater} restart={restart} open={open} /></TabsContent>
         </Tabs>
-      </div>
-    </main>
+      </main>
+    </SignedOutPage>
   );
 }
