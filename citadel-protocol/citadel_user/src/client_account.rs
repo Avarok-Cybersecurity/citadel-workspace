@@ -622,6 +622,11 @@ impl<R: Ratchet, Fcm: Ratchet> ClientNetworkAccount<R, Fcm> {
         self.inner.p2p_signing_key.read().key.clone()
     }
 
+    /// Whether the record holds a P2P signing key that does not decode, which reads as none.
+    pub fn p2p_signing_key_is_unreadable(&self) -> bool {
+        self.inner.p2p_signing_key.read().undecodable.is_some()
+    }
+
     /// Makes `key` the account's P2P signing key: an enrolled device's certified key, or the
     /// identity a primary-device handover moves here. Refused on a record that is not a
     /// client's own.

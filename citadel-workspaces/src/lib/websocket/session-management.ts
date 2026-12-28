@@ -4,6 +4,7 @@
  * Handles session management via ConnectionManagement requests.
  */
 
+import { joinHeld } from '../sessions/held-session';
 import { requestResponse } from './request-response';
 import { eventEmitter } from '../event-emitter';
 import { SESSION_CLAIMED, type ClaimedEvent } from '../multi-instance/claim-relay';
@@ -20,6 +21,8 @@ export interface SessionManagementResult {
   success: boolean;
   message?: string;
   cid?: bigint;
+  /** The session was held, and came by this browser's token and not by the claim (held-session.ts). */
+  joinedWithToken?: boolean;
 }
 
 type ConnectionManagementResponse = {
@@ -113,6 +116,10 @@ export class SessionManagement {
       sendRequest: this.config.sendRequest,
       operationName: 'ClaimSession',
       matcher: this.connectionManagementMatcher(requestId),
+    }).catch(async (refusal: unknown): Promise<SessionManagementResult> => {
+      // The one place a claim is sent, so every path that claims has a held session by its token.
+      await joinHeld(sessionCidBigInt, refusal);
+      return { success: true, cid: sessionCidBigInt, message: 'joined with its token', joinedWithToken: true };
     });
     // The connection now carries the session; what is said to the agent per connection
     // (ReportFocus) has to be said again. See multi-instance/claim-relay.ts.

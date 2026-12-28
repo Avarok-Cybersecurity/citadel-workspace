@@ -74,6 +74,11 @@ impl IOInterface for WorkerPortInterface {
     /// `SendFile` would be an escalation, exactly as for the loopback WebSocket.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
 
+    /// The one page that started this worker holds the other end.
+    fn serves_only_its_user(&self) -> bool {
+        true
+    }
+
     fn handshake_origin(sink: &Self::Sink) -> Option<&str> {
         Some(&sink.origin)
     }

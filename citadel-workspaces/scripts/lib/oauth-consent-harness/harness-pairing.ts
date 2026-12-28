@@ -7,7 +7,7 @@
 import { ApproveFlow } from '@/lib/device-pairing/approve-flow';
 import type { PairingTiming } from '@/lib/device-pairing/flow-common';
 import { forThisWindowOnly, type ConsentPairing } from '@/oauth-popup/consent-pairing';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 
 /** Quick polls: the check waits on each screen, not on the drop box's real pace. */
 const TIMING: PairingTiming = {
@@ -25,7 +25,7 @@ export interface OtherDevice {
 
 export function harnessPairing(): ConsentPairing {
   const box: MemoryDropBox = memoryDropBox();
-  const approve: ApproveFlow = new ApproveFlow({
+  const approve: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n),
     agent: fakeApprovingAgent('laptop', 'Phone'), dropBox: box, ownOrigin: PAIRING_ORIGIN, handover: false, seenDigests: new Set<string>(), timing: TIMING,
   }, (): void => undefined);
   const other: OtherDevice = { scan: (qr: string) => approve.scan(qr), answer: (m: boolean) => approve.answer(m) };
@@ -33,7 +33,7 @@ export function harnessPairing(): ConsentPairing {
   return { deviceLabel: 'Sign-in for notes.example', ports: {
     origin: PAIRING_ORIGIN,
     dropBox: box,
-    approvingAgent: () => { throw new Error('the pop-up approves no device'); },
+    signInHere: noSignInHere, approvingAgent: () => { throw new Error('the pop-up approves no device'); },
     joiningAgent: () => forThisWindowOnly(fakeJoiningAgent('consent-window', { cid: 42n, username: 'ana.ruiz', serverAddress: 'stealth.work.avarok.net', primary: false }), (): void => undefined),
     accountDevices: () => { throw new Error('the pop-up lists no devices'); },
     decoder: () => Promise.reject(new Error('the new device scans nothing')),

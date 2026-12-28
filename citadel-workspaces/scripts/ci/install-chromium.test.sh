@@ -21,6 +21,7 @@ SUBJECT="$WORK/subject"; subject_copy "$SUBJECT" "$WORK_DEADLINE_SECONDS" "$WORK
 FUSER_BIN="$WORK/bin-fuser"; make_fakes "$FUSER_BIN" yes yes
 PGREP_BIN="$WORK/bin-pgrep"; make_fakes "$PGREP_BIN" no yes
 BARE_BIN="$WORK/bin-bare"; make_fakes "$BARE_BIN" no no
+NO_APT_BIN="$WORK/bin-no-apt"; make_fakes "$NO_APT_BIN" no no; rm "$NO_APT_BIN/apt-get"
 fresh_dir() { mktemp -d "$WORK/archives.XXXX"; }
 
 # --- the lock wait
@@ -45,13 +46,22 @@ expect "pgrep fallback probes apt by name" grep -q "^pgrep -x" "$STATE/probes"
 run "$SUBJECT" "$BARE_BIN" 0 "$(fresh_dir)"
 expect "no probe at all: refuses, exit 2, before any install" \
   eval '[ "$CODE" -eq 2 ] && has "neither fuser nor pgrep" && count_in browsers 0'
+case_no_apt() { # <scripts> : no apt, so no lock to wait for and nothing to probe with: the browser, once
+  run "$1" "$NO_APT_BIN" 0 "$(fresh_dir)"
+  [ "$CODE" -eq 0 ] && has "no apt-get here" && count_in browsers 1
+}
+expect "no apt on the system: no lock is waited for" case_no_apt "$SUBJECT"
 run "$SUBJECT" "$FUSER_BIN" 0 "$(fresh_dir)"
 expect "lock free: installs at once, without waiting" eval 'installed && ! has "waiting for"'
 expect "never --with-deps, whose apt-get update cannot be skipped" eval '! logged "npx refused"'
 
 NO_WAIT="$WORK/no-wait"; subject_copy "$NO_WAIT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
-mutate "$NO_WAIT/install-chromium.sh" 's/^  wait_for_apt_locks$/  : wait removed/'
+mutate "$NO_WAIT/install-chromium.sh" 's/^    wait_for_apt_locks$/    : wait removed/'
 for c in "${LOCK_CASES[@]}"; do control "$c passed with the wait removed" "$c" "$NO_WAIT" "$FUSER_BIN"; done
+
+ALWAYS_WAIT="$WORK/always-wait"; subject_copy "$ALWAYS_WAIT" "$WORK_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
+mutate "$ALWAYS_WAIT/install-chromium.sh" 's/^  if \[ "\$HAS_APT" = yes \]; then$/  if true; then/'
+control "no apt passed with the wait everywhere" case_no_apt "$ALWAYS_WAIT"
 
 # --- arguments
 run "$SUBJECT" "$FUSER_BIN" 0 ""

@@ -12,8 +12,11 @@ import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/
 import { Lock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ms, TRANSPORT_COPY } from '@/lib/network-path/copy';
-import { dotSpeed, type EdgeGeometry } from '@/lib/network-path/layout';
+import { dotSpeed, type EdgeGeometry, type Point } from '@/lib/network-path/layout';
 import type { GraphEdge } from '@/lib/network-path/model';
+
+/** Words on a line, and the place on it that covers nothing else. */
+export interface EdgeCaption { text: string; at: Point }
 
 export interface TopologyEdgeData extends Record<string, unknown> {
   edge: GraphEdge;
@@ -26,6 +29,12 @@ export interface TopologyEdgeData extends Record<string, unknown> {
   moving: boolean;
   /** Labels are left out on a phone, where they would cover the cards. */
   labelled: boolean;
+  /** What to say on the line while it is not on the chosen path; null for nothing, or where nothing would fit. */
+  caption: EdgeCaption | null;
+  /** Did not open, and its traffic goes another way (lib/network-path/detour): drawn quietly, with no cross. */
+  detoured: boolean;
+  /** Where a failed link's cross stands; null for a link that has not failed, or is `detoured`. */
+  mark: Point | null;
 }
 
 export type TopologyFlowEdge = Edge<TopologyEdgeData, 'topology'>;
@@ -38,15 +47,15 @@ function dotCount(e: GraphEdge, onPath: boolean, shownActive: boolean): number {
 
 function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.Element | null {
   if (data === undefined) return null;
-  const { edge: e, geometry: g, onPath, draining, offPath, moving, labelled } = data;
+  const { edge: e, geometry: g, onPath, draining, offPath, moving, labelled, caption, mark, detoured } = data;
   const q: string = e.state === 'degraded' ? 'poor' : 'good';
-  const state: string = draining && e.state !== 'active' && e.state !== 'degraded' ? 'active' : e.state === 'degraded' ? 'active' : e.state;
+  const state: string = detoured ? 'detoured' : draining && e.state !== 'active' && e.state !== 'degraded' ? 'active' : e.state === 'degraded' ? 'active' : e.state;
   const shownActive: boolean = state === 'active';
   const lineLength: number = Math.hypot(g.end[0] - g.start[0], g.end[1] - g.start[1]) * 1.2;
   const lap: number = lineLength / dotSpeed(e.metrics.throughputKbps);
   const dots: number = moving ? dotCount(e, onPath, shownActive) : 0;
   return (
-    <g data-testid="np-edge" data-state={e.state} data-on-path={onPath}>
+    <g data-testid="np-edge" data-state={e.state} data-detoured={detoured} data-on-path={onPath}>
       <path d={g.d} className={cn('np-glow', q, onPath && 'on-path')} />
       <BaseEdge
         id={id}
@@ -63,9 +72,9 @@ function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.E
         </circle>
       ))}
       <EdgeLabelRenderer>
-        {e.state === 'failed' ? (
-          <span aria-hidden="true" className="pointer-events-none absolute grid h-[20px] w-[20px] place-items-center rounded-full border-[1.5px] border-destructive bg-card text-destructive-emphasis"
-            style={{ transform: `translate(-50%, -50%) translate(${g.mid[0]}px, ${g.mid[1]}px)` }}>
+        {mark !== null ? (
+          <span aria-hidden="true" data-testid="np-edge-cross" className="pointer-events-none absolute grid h-[20px] w-[20px] place-items-center rounded-full border-[1.5px] border-destructive bg-card text-destructive-emphasis"
+            style={{ transform: `translate(-50%, -50%) translate(${mark[0]}px, ${mark[1]}px)` }}>
             <X className="h-[12px] w-[12px]" />
           </span>
         ) : labelled && (onPath || draining) ? (
@@ -73,6 +82,9 @@ function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.E
             style={{ transform: `translate(-50%, -50%) translate(${g.mid[0]}px, ${g.mid[1]}px)` }}>
             {draining ? 'draining…' : <><Lock className="h-[12px] w-[12px] text-success-emphasis" aria-hidden="true" />{TRANSPORT_COPY[e.transport]}{ms(e.metrics.rttMs) === null ? '' : ` · ${ms(e.metrics.rttMs) ?? ''}`}</>}
           </span>
+        ) : caption !== null ? (
+          <span data-testid="np-edge-caption" className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border bg-card px-[7px] py-[1px] text-xs font-medium tabular-nums text-foreground shadow-sm"
+            style={{ transform: `translate(-50%, -50%) translate(${caption.at[0]}px, ${caption.at[1]}px)` }}>{caption.text}</span>
         ) : null}
       </EdgeLabelRenderer>
     </g>

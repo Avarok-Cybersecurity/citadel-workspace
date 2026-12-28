@@ -23,6 +23,7 @@ async fn loopback() -> (
         "127.0.0.1:0".parse().unwrap(),
         OriginPolicy::parse(HOSTED).unwrap(),
         None,
+        OwnerCheck::same_user_in_tests().unwrap(),
     )
     .await
     .unwrap();

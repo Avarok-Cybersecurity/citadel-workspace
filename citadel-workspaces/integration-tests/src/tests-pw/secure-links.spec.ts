@@ -6,9 +6,9 @@
  * does not use the link up. Bob opens it and lands exactly on the folder's deep link. Bob opens
  * it again and it is gone. Alice's Security tab lists the link until Bob uses it, then not.
  *
- * Accounts are made one after another in a single tab first, because `createAccount` clears the
- * browser's storage (sessions live in the agent and survive it). Each person then gets a tab of
- * the same context, and switches to their session from the landing page's session chips.
+ * Each person registers in a tab of their own, and the first of them stays open: `createAccount`
+ * clears the storage of a browser with no other tab, and with it what lets this browser open the
+ * earlier accounts again (a-signed-in-account-opens-without-a-question.spec.ts has that case).
  */
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
@@ -41,14 +41,10 @@ let target: URL;
 /** The secure link, shown once. */
 let secureLink: string;
 
-/** A fresh tab of the shared context, signed in as `username` through its session chip. */
+/** A fresh tab of the shared context, registered as `username`. */
 async function tabFor(username: string): Promise<Page> {
   const page: Page = await context.newPage();
-  await page.goto(config.BASE_URL, { waitUntil: 'commit', timeout: 60_000 });
-  await waitForAppReady(page, 60_000);
-  const chip: Locator = page.getByTestId(`session-button-${username}`);
-  await expect(chip, `${username}'s session chip`).toBeVisible({ timeout: 30_000 });
-  await chip.click();
+  expect(await createAccount(page, username, { isFirstUser: false, password: PASSWORD, uxTracker: null }), `register ${username}`).toBe(true);
   expect(await waitForWorkspaceLoaded(page, 60_000), `${username}'s workspace loads`).toBe(true);
   await closeAnyModals(page);
   return page;
@@ -104,16 +100,9 @@ test.describe.serial('Secure links', () => {
   test.beforeAll(async () => {
     test.setTimeout(600_000);
     ({ browser, context } = await createBrowser());
-    const first: Page = await context.newPage();
-    for (const username of [BOB, CAROL, ALICE]) {
-      expect(await createAccount(first, username, { isFirstUser: false, password: PASSWORD, uxTracker: null }), `register ${username}`).toBe(true);
-      expect(await waitForWorkspaceLoaded(first, 60_000), `${username}'s workspace loads`).toBe(true);
-    }
-    // The tab Alice registered in last is hers.
-    alice = first;
-    await closeAnyModals(alice);
     bob = await tabFor(BOB);
     carol = await tabFor(CAROL);
+    alice = await tabFor(ALICE);
   });
 
   test.afterAll(async () => {

@@ -71,6 +71,11 @@ impl IOInterface for TcpIOInterface {
     /// would break the CLI and desktop contract.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = true;
 
+    /// It takes every connection and asks nobody whose it is.
+    fn serves_only_its_user(&self) -> bool {
+        false
+    }
+
     /// Raw framed TCP has no handshake headers: a native client, never a browser.
     fn handshake_origin(_sink: &Self::Sink) -> Option<&str> {
         None

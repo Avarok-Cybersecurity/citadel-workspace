@@ -112,6 +112,20 @@ pub struct AccountDevicesFailure {
     pub cid: u64,
     pub message: String,
     pub request_id: Option<Uuid>,
+    /// `None` for one that only `message` tells apart, and from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub reason: Option<AccountDevicesRefusal>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum AccountDevicesRefusal {
+    /// This connection has not signed in to the account itself. Nothing changed: the same request
+    /// is answered once it has, as by `Connect`, or `AttachSession` with the account's password or
+    /// security key. A page waits for that rather than asking.
+    SignInNeeded,
 }
 
 /// This device's certificate from the account's identity root (`GetDeviceCertificate`, and the

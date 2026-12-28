@@ -1,6 +1,7 @@
 /**
  * "Sign in with Citadel" in the harness: the consent dialog as the page opens it (a short name, and the widest
- * the allowlist allows), the code, and the whole page over the flow's in-memory ports, in each of its states.
+ * the allowlist allows), the code, the whole page over the flow's in-memory ports in each of its states, and the
+ * password asked for before a change to how the account signs in.
  */
 import { MemoryRouter } from 'react-router-dom';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
@@ -9,6 +10,7 @@ import { SignInPage } from '@/pages/SignIn';
 import NotFound from '@/pages/NotFound';
 import { ALLOWLIST, BEGUN, LINK, LOCKED, NO_IDENTITY, SIGNED, fakePorts } from '@/lib/sign-in-with-citadel/__tests__/fake-ports';
 import { CodeScreen } from '@/components/sign-in-with-citadel/CodeScreen';
+import { StepUpDialog } from '@/components/sign-in/StepUpDialog';
 import { ConsentDialog } from '@/components/sign-in-with-citadel/ConsentDialog';
 
 const NOOP = () => {};
@@ -51,6 +53,7 @@ const SIGN_IN_PAGES = {
 
 export const SIGN_IN_SCENARIOS = {
   ...SIGN_IN_PAGES,
+  'step-up': () => <StepUpDialog open username="margaret.hamilton.apollo" keyAvailable onConfirm={NOOP} onCancel={NOOP} />,
   'sign-in-consent': () => <Consent displayName="synchronized.work" clientId="synchronized.work" error={null} machine={null} />,
   // 64 characters, the schema's display_name maximum, and a 64-character client id with no break in it.
   'sign-in-consent-widest': () => (

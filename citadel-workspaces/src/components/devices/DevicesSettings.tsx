@@ -9,6 +9,6 @@ import type { PairingPorts } from './pairing-ports';
 export function DevicesSettings(): JSX.Element | null {
   const me: TabIdentity | null = useTabIdentity();
   const ports: PairingPorts = useMemo(browserPairingPorts, []);
-  if (me?.cid === undefined) return null;
-  return <DevicesSection ports={ports} cid={me.cid} />;
+  if (me?.cid === undefined || me.username === undefined) return null;
+  return <DevicesSection ports={ports} cid={me.cid} username={me.username} />;
 }

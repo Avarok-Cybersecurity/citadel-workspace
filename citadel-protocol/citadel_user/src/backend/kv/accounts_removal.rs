@@ -21,6 +21,7 @@ impl KvAccounts {
         for path in self.files_named_for(stem).await? {
             self.io.remove_file(&path).await?;
         }
+        let _ = self.unloaded.lock().remove(&cid);
         Ok(())
     }
 

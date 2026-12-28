@@ -77,6 +77,7 @@ test.describe.serial('Workspace theming', () => {
       admin.password,
       null,
       config.WORKSPACE_SERVER,
+      'new-here',
     );
     expect(loggedIn, `could not log in as the workspace admin (${admin.username})`).toBe(true);
 

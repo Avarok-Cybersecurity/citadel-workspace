@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 pub mod certificates;
 mod paired;
+pub mod windows;
 #[allow(unused_imports)]
 pub use certificates::standing;
 pub use paired::{grant, join, paired, revoke};

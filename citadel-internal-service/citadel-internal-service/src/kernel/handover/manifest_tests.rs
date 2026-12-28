@@ -12,6 +12,17 @@ fn lease(holder: LeaseHolder, generation: u64) -> Option<WriterLease> {
     })
 }
 
+impl Manifest {
+    /// `stamp_for_export` with nothing lost.
+    fn stamp(
+        &mut self,
+        me: LeaseHolder,
+        stored: BTreeMap<AccountRecordKey, Vec<u8>>,
+    ) -> Result<Vec<AccountRecord>, TwoWriters> {
+        self.stamp_for_export(me, stored, &|_key| false)
+    }
+}
+
 fn stored(entries: &[(AccountRecordKey, &[u8])]) -> BTreeMap<AccountRecordKey, Vec<u8>> {
     entries.iter().map(|(k, v)| (*k, v.to_vec())).collect()
 }

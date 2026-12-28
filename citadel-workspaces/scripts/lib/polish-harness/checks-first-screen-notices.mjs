@@ -37,4 +37,25 @@ async function theNoticesShareOnePlaceClearOfTheFooter({ page, url }) {
 }
 theNoticesShareOnePlaceClearOfTheFooter.colourBlind = true;
 
-export const FIRST_SCREEN_NOTICE_CHECKS = { theNoticesShareOnePlaceClearOfTheFooter };
+/** The notice of messages that go out only from this browser: all of it is read, and it closes under a finger. */
+async function theUnsentMessagesNoticeIsReadWhole({ page, url }) {
+  await page.goto(url('unsent-apart-notice'));
+  const notice = page.getByTestId('unsent-apart');
+  await notice.waitFor();
+  await settled(page);
+  assert.match(await notice.locator('p').textContent(), /alexandria\.featherstonehaugh at tidewater-laboratories\.tenants\.example\.com .*quit Citadel Agent and sign in .*your key changed\.$/s);
+  const s = await notice.evaluate((el) => {
+    const box = (one) => { const { left, right, top, bottom } = one.getBoundingClientRect(); return { left, right, top, bottom }; };
+    const words = document.createRange(); words.selectNodeContents(el.querySelector('p'));
+    return { notice: box(el), words: box(words), close: box(el.querySelector('button')), width: innerWidth, height: innerHeight };
+  });
+  assert.ok(s.notice.left >= 0 && s.notice.right <= s.width && s.notice.top >= 0 && s.notice.bottom <= s.height, `the notice leaves the screen: ${JSON.stringify(s)}`);
+  assert.ok(s.words.top >= s.notice.top && s.words.bottom <= s.notice.bottom && s.words.right <= s.close.left, `its words are cut off or under the button: ${JSON.stringify(s)}`);
+  assert.ok(s.close.right - s.close.left >= 44 && s.close.bottom - s.close.top >= 44, `its button is too small: ${JSON.stringify(s.close)}`);
+  const covered = (await page.evaluate(read)).footer.filter((link) => overlaps(s.notice, link)).map((link) => link.name);
+  assert.deepEqual(covered, [], `it covers ${covered.join(', ')}`);
+  await notice.getByRole('button').click();
+  await notice.waitFor({ state: 'detached' });
+}
+
+export const FIRST_SCREEN_NOTICE_CHECKS = { theUnsentMessagesNoticeIsReadWhole, theNoticesShareOnePlaceClearOfTheFooter };

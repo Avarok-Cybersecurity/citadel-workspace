@@ -3,7 +3,7 @@
 
 use super::standing::Standing;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The key an enrolled device signs in to its account with (the SDK's `DeviceSignIn` bytes):
 /// no password, no phrase. Secret; never printed.
@@ -57,6 +57,32 @@ impl StandingBook {
 
     pub(crate) fn set(&mut self, cid: u64, standing: Standing) {
         let _ = self.accounts.insert(cid, standing);
+    }
+
+    pub(crate) fn remove(&mut self, cid: u64) {
+        drop((self.accounts.remove(&cid), self.sign_ins.remove(&cid)));
+    }
+
+    pub(crate) fn accounts(&self) -> BTreeSet<u64> {
+        let named = self.accounts.keys().chain(self.sign_ins.keys());
+        named.copied().collect()
+    }
+
+    /// Adds what another agent of this device keeps for the accounts `of`. A standing of this book
+    /// is replaced only by a later one of the same kind and identity (`Standing::follows`), and a
+    /// device sign-in never.
+    pub(crate) fn add_of(&mut self, theirs: Self, of: &BTreeSet<u64>) {
+        for (cid, standing) in theirs.accounts {
+            let later = self.get(cid).is_none_or(|own| standing.follows(own));
+            if of.contains(&cid) && later {
+                self.set(cid, standing);
+            }
+        }
+        for (cid, secret) in theirs.sign_ins {
+            if of.contains(&cid) && self.sign_in(cid).is_none() {
+                self.set_sign_in(cid, secret);
+            }
+        }
     }
 
     /// `BOOK_FORMAT_V2 ‖ bincode`. Not JSON: the answered offers are keyed by 32-byte nonces,

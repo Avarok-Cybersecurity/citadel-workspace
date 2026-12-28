@@ -9,10 +9,10 @@ import { useAgentRequired } from '@/lib/onboarding/agent-optional';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
 import type { LoopbackGrantAction } from '@/lib/loopback-permission';
 import { useLoopbackState, type LoopbackState } from './use-loopback-state';
-import { AGENT_PILL_COPY, agentPill, type AgentPill } from '@/lib/connection-states/agent-pill';
+import { AGENT_PILL_COPY, agentPill, downTitle, type AgentPill } from '@/lib/connection-states/agent-pill';
 import type { AgentLossNotice } from '@/lib/reconnect/agent-restart';
 import { firstScreenVoice } from '@/lib/first-screen/card-voice';
-import { installedAgentRecovery } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import { reloadPage } from '@/lib/chat/draft-handoff';
 import { allowAccessInCard, askView, loopbackAsk, type AskView } from '@/lib/loopback-ask/loopback-ask';
 import { AllowAccessPill } from './AllowAccessPill';
@@ -93,7 +93,8 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
   const blockedDismissed: boolean = useSyncExternalStore(blockedPillDismissed.subscribe, blockedPillDismissed.get);
   // The first screen's card says it there, while it waits for the agent and after (lib/first-screen/card-voice.ts).
   const cardSpeaks: boolean = useSyncExternalStore(firstScreenVoice.subscribe, firstScreenVoice.get) !== 'none';
-  const waitingOnPerson: boolean = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get) === 'needed';
+  const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
+  const waitingOnPerson: boolean = recovery === 'needed';
   const pill: AgentPill = agentPill({ notice, healthy: isHealthy, loopback: access, askable, promptDismissed, blockedDismissed, waitingOnPerson });
   // Pressed, "Allow access" stays to say it waits on Chrome, then that access is allowed, until it folds.
   const asked: AskView = askView(useSyncExternalStore(loopbackAsk.subscribe, loopbackAsk.get), askable);
@@ -109,6 +110,7 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
   const busy: boolean = pill === 'reconnecting' || pill === 'updating';
   const press: (() => void) | null = PRESS[pill];
   const putAway: (() => void) | null = PUT_AWAY[pill];
+  const words: string = pill === 'down' ? downTitle(recovery) : AGENT_PILL_COPY[pill];
   return (
     <PillPlace>
       <div
@@ -127,10 +129,10 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
         {pill === 'blocked' && <ShieldAlert className="h-4 w-4 shrink-0 text-warning-emphasis" aria-hidden="true" />}
         {press ? (
           <button type="button" className="min-h-[24px] underline-offset-4 hover:underline coarse:min-h-[44px]" onClick={press}>
-            {AGENT_PILL_COPY[pill]}
+            {words}
           </button>
         ) : (
-          <span>{AGENT_PILL_COPY[pill]}</span>
+          <span>{words}</span>
         )}
         {putAway && (pill === 'prompt-working' || pill === 'blocked') && (
           <button type="button" data-testid={DISMISS_TEST_ID[pill].testId} aria-label={AGENT_PILL_COPY.dismissLabel} onClick={putAway}

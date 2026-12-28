@@ -87,7 +87,9 @@ pub(crate) fn merge(
     let (here, there) = (mine.changes.cleared_at, theirs.changes.cleared_at);
     let mut changes = std::mem::take(&mut mine.changes).with(theirs.changes);
     for message in theirs.pages.into_iter().flat_map(|page| page.messages) {
-        if !cleared(&message, here) {
+        if cleared(&message, here) {
+            changes.keep_cleared(message.id);
+        } else {
             let _same_id = coming.insert(message.id.clone(), message);
         }
     }
@@ -100,7 +102,11 @@ pub(crate) fn merge(
                 Some(theirs) => newest_of(m, &theirs),
                 None => m.clone(),
             };
-            let stays = !cleared(m, there) && changes.settle(&mut merged);
+            let gone = cleared(m, there);
+            if gone {
+                changes.keep_cleared(m.id.clone());
+            }
+            let stays = !gone && changes.settle(&mut merged);
             if !stays || merged != *m {
                 changed.insert(number);
             }
@@ -126,6 +132,7 @@ pub(crate) fn merge(
         }
     }
 
+    changes.drop_waiting_for_deleted();
     let metadata = counted(
         own,
         peer,

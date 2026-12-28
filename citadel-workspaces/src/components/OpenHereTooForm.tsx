@@ -29,7 +29,13 @@ export function OpenHereTooForm({ username, join, submitLabel, initialError = nu
   const [error, setError] = useState<string | null>(initialError);
   const keysHere: boolean = passkeysAvailableHere();
   const field: React.RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
+  const keyButton: React.RefObject<HTMLButtonElement> = useRef<HTMLButtonElement>(null);
   useEffect((): void => { field.current?.focus(); }, []);
+  /** Chromium takes the focus from a control as it is disabled: each refusal gives it back, to what was tried. */
+  const [refused, setRefused] = useState<{ readonly tried: 'key' | 'password' } | null>(null);
+  useEffect((): void => {
+    if (refused !== null) (refused.tried === 'key' ? keyButton : field).current?.focus();
+  }, [refused]);
 
   const attempt = async (proof: JoinProof): Promise<void> => {
     setBusy(true);
@@ -37,6 +43,7 @@ export function OpenHereTooForm({ username, join, submitLabel, initialError = nu
     try {
       await join(proof);
     } catch (e: unknown) {
+      setRefused({ tried: proof.password === null ? 'key' : 'password' });
       setError(describeFailure(e, 'This window could not join the session.'));
     } finally {
       setBusy(false);
@@ -65,7 +72,7 @@ export function OpenHereTooForm({ username, join, submitLabel, initialError = nu
       <div className="flex flex-wrap justify-end gap-2">
         {others(busy)}
         {keysHere && (
-          <Button type="button" variant="outline" className="min-h-[44px] gap-2" disabled={busy} data-testid="open-here-too-key"
+          <Button ref={keyButton} type="button" variant="outline" className="min-h-[44px] gap-2" disabled={busy} data-testid="open-here-too-key"
             onClick={() => { void attempt({ password: null, securityKey: true }); }}>
             <KeyRound className="h-4 w-4" aria-hidden="true" />Use a security key
           </Button>

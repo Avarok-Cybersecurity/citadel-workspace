@@ -1,10 +1,11 @@
-//! What an import keeps of the records it does not write (`HandoverSide::import`).
+//! What an import keeps of the records it does not write (`HandoverSide::take_in`).
 
 use super::manifest::Manifest;
 use super::side::HandoverSide;
 use super::Refusal;
-use citadel_internal_service_types::AccountRecords;
+use citadel_internal_service_types::{AccountRecordKey, AccountRecords};
 use citadel_sdk::logging::error;
+use std::collections::BTreeSet;
 
 impl HandoverSide {
     /// Each incoming record older than this side's is given to its port, which keeps what may not
@@ -15,8 +16,12 @@ impl HandoverSide {
         manifest: &Manifest,
         incoming: &AccountRecords,
         mirror: bool,
+        shown: &BTreeSet<u64>,
     ) -> Result<(), Refusal> {
         for record in manifest.superseded(&incoming.records) {
+            if matches!(record.key, AccountRecordKey::Account { cid } if !shown.contains(&cid)) {
+                continue;
+            }
             let port = self.ports.iter().find(|port| port.owns(record.key));
             let (Some(bytes), Some(port)) = (&record.bytes, port) else {
                 continue;

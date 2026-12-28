@@ -56,7 +56,7 @@ describe('a request made between reconnect attempts', () => {
 });
 
 describe('"You\'re using Citadel in this browser"', () => {
-  const base = { computer: true, mode: 'worker', installedKnownHere: true, hidden: false } as const;
+  const base = { computer: true, mode: 'worker', installedKnownHere: true, refused: false, hidden: false } as const;
   it('shows on a computer running Citadel itself where a desktop agent answered before', () => {
     expect(showsInBrowserNotice(base)).toBe(true);
   });

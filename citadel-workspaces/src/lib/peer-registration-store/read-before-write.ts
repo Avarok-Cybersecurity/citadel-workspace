@@ -51,6 +51,12 @@ export type Removal<T> = (list: T[]) => T[];
 export interface ReadBeforeWrite<T> {
   /** Read the current key unless it has been; one read per key at a time. */
   read: () => Promise<void>;
+  /**
+   * As `read`, for a caller that knows a read made from here on is answered where one already
+   * running may be refused: the running one is waited for, and the key is read after it unless
+   * that read succeeded.
+   */
+  readOnceAnswerable: () => Promise<void>;
   /** Read if needed, then write the whole list. */
   write: () => Promise<void>;
   /** Remove from memory now, and from whatever a later read finds. Returns what memory held. */
@@ -90,8 +96,14 @@ export function readBeforeWrite<T>(list: AccountList<T>): ReadBeforeWrite<T> {
     return started;
   };
 
+  const readOnceAnswerable = (): Promise<void> => {
+    const running: Promise<void> | undefined = reading.get(list.key());
+    return running ? running.then(read, read) : read();
+  };
+
   return {
     read,
+    readOnceAnswerable,
     write: async (): Promise<void> => {
       await read();
       await list.write(list.current());

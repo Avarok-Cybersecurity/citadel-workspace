@@ -1,9 +1,10 @@
-//! The server host (`host[:port]`) an account registered to, as the user typed it.
+//! The server host (`host[:port]`) an account registered to: typed, or brought by a record from an
+//! admitted page.
 //!
 //! The CNAC records a server as a resolved `SocketAddr`. For a hosted tenant
 //! (`acme.work.avarok.net`) that is one of the edge's anycast addresses, shared by
 //! every workspace behind it, so it cannot tell a user which workspace an account
-//! belongs to. The typed host can, so the agent keeps it beside the account.
+//! belongs to. The host can, so the agent keeps it beside the account.
 //!
 //! Stored in the account's own byte map in the SDK persistence backend, under a key
 //! of the agent's own. The byte map lives in the CNAC, so it is written to disk with
@@ -12,8 +13,9 @@
 //! (`_INTERNAL_DATA_MAP`, which is what `LocalDB*` requests read and write), so no
 //! client can overwrite it or wipe it with `LocalDBClearAllKV`.
 
+use crate::kernel::revfs_seed::records::ByteMap;
 use crate::kernel::server_address::ServerAddress;
-use citadel_sdk::prelude::{NodeRemote, Ratchet};
+use citadel_sdk::prelude::{NodeRemote, PersistenceHandler, Ratchet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 const KEY: &str = "_AGENT_SERVER_HOST";
@@ -117,10 +119,22 @@ pub(crate) async fn store<R: Ratchet>(
     cid: u64,
     host: &str,
 ) -> Result<(), String> {
+    store_in(
+        remote.account_manager().get_persistence_handler(),
+        cid,
+        host,
+    )
+    .await
+}
+
+/// `store`, in the store of an agent that runs no node.
+pub(crate) async fn store_in<R: Ratchet>(
+    accounts: &PersistenceHandler<R, R>,
+    cid: u64,
+    host: &str,
+) -> Result<(), String> {
     validate(host)?;
-    remote
-        .account_manager()
-        .get_persistence_handler()
+    accounts
         .store_byte_map_value(cid, SELF_PEER_CID, KEY, SUB_KEY, host.as_bytes().to_vec())
         .await
         .map(|_previous| ())
@@ -133,19 +147,37 @@ pub(crate) async fn load<R: Ratchet>(
     remote: &NodeRemote<R>,
     cid: u64,
 ) -> Result<Option<String>, String> {
-    let stored = remote
-        .account_manager()
-        .get_persistence_handler()
+    load_from(remote.account_manager().get_persistence_handler(), cid).await
+}
+
+/// `load`, from the store of an agent that runs no node.
+pub(crate) async fn load_from<R: Ratchet>(
+    accounts: &PersistenceHandler<R, R>,
+    cid: u64,
+) -> Result<Option<String>, String> {
+    let stored = accounts
         .get_byte_map_value(cid, SELF_PEER_CID, KEY, SUB_KEY)
         .await
         .map_err(|err| err.into_string())?;
     let Some(bytes) = stored else {
         return Ok(None);
     };
-    let host = String::from_utf8(bytes)
-        .map_err(|err| format!("stored server host for {cid} is not UTF-8: {err}"))?;
-    validate(&host).map_err(|err| format!("stored server host for {cid} is invalid: {err}"))?;
+    let host = validated(&bytes).map_err(|err| format!("account {cid}: {err}"))?;
     Ok(Some(host))
+}
+
+/// A recorded host, as it may be used.
+pub(crate) fn validated(recorded: &[u8]) -> Result<String, String> {
+    let host = String::from_utf8(recorded.to_vec())
+        .map_err(|err| format!("the recorded server host is not UTF-8: {err}"))?;
+    validate(&host).map_err(|err| format!("the recorded server host is invalid: {err}"))?;
+    Ok(host)
+}
+
+/// The host in an account record that is not in a store.
+pub(crate) fn in_record(map: &ByteMap) -> Option<&[u8]> {
+    let entries = map.get(&SELF_PEER_CID)?.get(KEY)?;
+    entries.get(SUB_KEY).map(Vec::as_slice)
 }
 
 #[cfg(test)]

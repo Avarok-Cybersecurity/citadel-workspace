@@ -40,6 +40,8 @@ interface AutoClaimOptions {
   autoClaimAttempted: MutableRefObject<boolean>;
   /** The session is live in another browser: the agent will not hand it over without the password. */
   onHeldElsewhere: (username: string) => void;
+  /** The agent has the session and wants a proof of the account from this browser: its sign-in is the way on. */
+  onNeedsSignIn: (username: string, server: string) => void;
   /** The agent ended the session it listed: only signing in to that account brings it back. */
   onSessionEnded: (username: string, server: string, reason: string) => void;
   /** No attempt reached the agent on this computer: the way on is its own page (start or install it). */
@@ -55,6 +57,7 @@ export function useAutoClaimSession({
   setIsAutoClaimingSession,
   autoClaimAttempted,
   onHeldElsewhere,
+  onNeedsSignIn,
   onSessionEnded,
   onAgentUnreachable,
   onNotBack,
@@ -182,6 +185,7 @@ useEffect(() => {
       debugLog('WorkspaceLoader', ' Start-up claim:', result.kind);
 
       if (result.kind === 'held-by-another-connection') onHeldElsewhere(result.username);
+      if (result.kind === 'needs-sign-in') onNeedsSignIn(result.username, result.server);
       if (result.kind === 'session-ended') onSessionEnded(result.username, result.server, result.reason);
       // It used to end here silently: a spinner, then an unexplained move to /connect.
       if (result.kind === 'agent-unreachable') onAgentUnreachable();
@@ -215,5 +219,5 @@ useEffect(() => {
   };
 
   runAsyncSetup(autoClaimSession);
-}, [isDevMode, toast, setHasConnection, setIsAutoClaimingSession, autoClaimAttempted, onHeldElsewhere, onSessionEnded, onAgentUnreachable, onNotBack]);
+}, [isDevMode, toast, setHasConnection, setIsAutoClaimingSession, autoClaimAttempted, onHeldElsewhere, onNeedsSignIn, onSessionEnded, onAgentUnreachable, onNotBack]);
 }

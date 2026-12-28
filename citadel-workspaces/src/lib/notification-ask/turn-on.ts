@@ -17,8 +17,8 @@ import { answerAsk } from './answer-store';
 
 export interface TurnedOn {
   readonly permission: OsPermission;
-  /** Whether a closed window is told too: subscribed, not needed (an installed agent), or not possible here. */
-  readonly whenClosed: 'subscribed' | 'agent' | 'unavailable';
+  /** Whether a closed window is told too: subscribed, once they next sign in, not needed (an installed agent), or not possible here. */
+  readonly whenClosed: 'subscribed' | 'waits-for-sign-in' | 'agent' | 'unavailable';
 }
 
 /** Call from a click handler only. */
@@ -36,5 +36,5 @@ export async function turnOnNotifications(): Promise<TurnedOn> {
   const permission: OsPermission = readOsPermission();
   if (permission === 'granted') heldForTheOs.set(false);
   answerAsk((record: AskRecord, now: number): AskRecord => afterPermission(record, permission, now));
-  return { permission, whenClosed: outcome === 'subscribed' ? 'subscribed' : agentMode.get() === 'loopback' ? 'agent' : 'unavailable' };
+  return { permission, whenClosed: outcome === 'subscribed' || outcome === 'waits-for-sign-in' ? outcome : agentMode.get() === 'loopback' ? 'agent' : 'unavailable' };
 }

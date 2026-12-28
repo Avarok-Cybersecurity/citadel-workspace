@@ -17,11 +17,13 @@ import { agentMode } from '../mobile-onboarding/agent-mode';
 import { mobileSeam, type InPageAgentSource } from '../mobile-onboarding/lane-seams';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { installedAgentIsTheWriter, pinTransport } from '../mobile-onboarding/resolve-agent-transport';
-import { HandoverUnmirroredError, handOverThisPage } from '../mobile-onboarding/installed-agent-handover';
+import { HandoverUnmirroredError, handOverThisPage, MOVED_FOR_GOOD } from '../mobile-onboarding/installed-agent-handover';
 import type { InstalledAgentWriter } from '../mobile-onboarding/installed-agent-writer';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
 import { keptThingsMove, type KeptThingsMove } from './kept-things-move';
-import { installedPageValues } from './installed-page-values';
+
+/** Two sentences, read at leisure. */
+const MOVED_SHOWN_MS: number = 15_000;
 
 async function reopenOn(mode: 'loopback' | 'worker' | null): Promise<void> {
   pinTransport(mode);
@@ -48,7 +50,7 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
       boundAgent: leaderClientAgent((): WorkspaceClient | null => websocketService.client),
       endInPage: async (): Promise<void> => { left = true; pinTransport('loopback'); await websocketService.initOps.closeLeaderClient(); },
       bindInstalled: async (): Promise<void> => { await websocketService.initOps.createWebSocketAsLeader(); },
-      installedPageValues,
+      movedForGood: (): void => { toast.info(MOVED_FOR_GOOD, { duration: MOVED_SHOWN_MS }); },
       ...kept.steps,
     });
     installedAgentIsTheWriter(writer);
@@ -58,6 +60,8 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
     if (error instanceof HandoverUnmirroredError) {
       // The installed agent holds the accounts and the lease: stay with it.
       pinTransport(null);
+      // Kept after the toast: the agent's words name the kind of record.
+      console.error('[handover]', error);
       toast.warning(error.message);
       return;
     }

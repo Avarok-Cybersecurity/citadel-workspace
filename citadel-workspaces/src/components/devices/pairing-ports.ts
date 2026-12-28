@@ -9,6 +9,7 @@ import type { AccountDevices } from '@/lib/device-pairing/account-devices';
 import type { PairingTiming } from '@/lib/device-pairing/flow-common';
 import type { QrDecoder } from '@/lib/device-pairing/camera/qr-decoder';
 import type { GetUserMedia } from '@/lib/device-pairing/camera/camera-scan';
+import type { SignInHere } from '@/lib/sessions/sign-in-here';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
 
 export interface PairingPorts {
@@ -17,6 +18,8 @@ export interface PairingPorts {
   dropBox: DropBox;
   approvingAgent: (cid: bigint) => ApprovingAgent;
   joiningAgent: (securitySettings: SessionSecuritySettings) => JoiningAgent;
+  /** What an approval shows the agent when it wants a sign-in on this page first. */
+  signInHere: SignInHere;
   accountDevices: (cid: bigint) => AccountDevices;
   decoder: () => Promise<QrDecoder>;
   getUserMedia: GetUserMedia | null;

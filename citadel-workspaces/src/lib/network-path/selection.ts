@@ -9,17 +9,21 @@
  * (PathCommand), and a pin names a kind of path (PinPath's `path`), as the agent takes it.
  */
 import type { ClassPolicy, EdgeTransport, FloorBreachReport, FloorReport, GraphNode, PathCategory, PathChoice, PathChoices, PathWarning, TopologyGraph, TrafficClass } from './model';
+import { carriedAnotherWay } from './detour';
 import { pathAlong, routesTo, sameNodes, statusOf, type PathMetrics, type PathOption, type PathStatus } from './paths';
 
 /** "Use this path" on another kind of path; "Pin this path" on the one in use while Auto. */
 export type RowAction = 'use' | 'pin' | null;
+
+/** `detour`: it did not open, and another path to the peer works. */
+export type RowStatus = PathStatus | 'detour';
 
 export interface PathRowView {
   /** 1-based place: in the class's policy order when the agent states one, else the agent's route order. */
   place: number;
   key: string;
   category: PathCategory;
-  status: PathStatus;
+  status: RowStatus;
   inUse: boolean;
   pinned: boolean;
   /** Failed or not yet up: there are no figures to show. */
@@ -95,11 +99,12 @@ export function panelView(graph: TopologyGraph, choices: PathChoices, peerId: st
   };
   const rows: PathRowView[] = ordered.map((p: PathOption, i: number): PathRowView => {
     const isInUse: boolean = inUse !== null && p.key === inUse.key;
-    const status: PathStatus = statusFor(p, isInUse);
+    const verdict: PathStatus = statusFor(p, isInUse);
+    const status: RowStatus = !isInUse && p.edges.some((e): boolean => carriedAnotherWay(graph, e)) ? 'detour' : verdict;
     const action: RowAction = isInUse ? (pinned ? null : 'pin') : p.category === inUseCategory ? null : 'use';
     return {
       place: i + 1, key: p.key, category: categoryOf(p), status,
-      inUse: isInUse, pinned: isInUse && pinned, down: status === 'failed' || status === 'candidate', metrics: p.metrics,
+      inUse: isInUse, pinned: isInUse && pinned, down: verdict === 'failed' || verdict === 'candidate', metrics: p.metrics,
       failure: p.edges.find((e): boolean => e.state === 'failed' && e.failure !== null)?.failure ?? null,
       breaches: isInUse ? breaches : null,
       hops: p.nodeIds.map((id: string): GraphNode => graph.nodes.get(id) as GraphNode),

@@ -85,6 +85,7 @@ function holdingFirstPendingWrite(port: LocalDbPort): HeldPort {
         }
         return port.set(cid, key, value);
       },
+      delete: (cid: bigint, key: string): Promise<void> => port.delete(cid, key),
     },
   };
 }

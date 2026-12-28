@@ -9,7 +9,7 @@
 //! to with none.
 
 use citadel_identity::CanonicalDomain;
-use citadel_sdk::prelude::{NodeRemote, Ratchet};
+use citadel_sdk::prelude::{NodeRemote, PersistenceHandler, Ratchet};
 
 /// The canonical domain of `server`, a host as `server_host::from_typed` records it.
 pub(crate) fn of_server(server: &str) -> Result<CanonicalDomain, String> {
@@ -27,6 +27,17 @@ pub(crate) async fn of_account<R: Ratchet>(
         .ok_or_else(|| format!("this agent holds no account {cid}"))?;
     citadel_identity::canonical_domain(&server.as_requested())
         .map_err(|err| format!("the server of account {cid} has no canonical domain: {err}"))
+}
+
+/// `of_account`, from the store of an agent that runs no node.
+pub(crate) async fn of_stored<R: Ratchet>(
+    accounts: &PersistenceHandler<R, R>,
+    cid: u64,
+) -> Result<CanonicalDomain, String> {
+    let host = crate::kernel::server_host::load_from(accounts, cid)
+        .await?
+        .ok_or_else(|| crate::kernel::account_server::unrecorded(cid))?;
+    of_server(&host)
 }
 
 #[cfg(test)]

@@ -1,19 +1,23 @@
-use crate::kernel::handover::THIS_AGENT;
+use crate::kernel::handover::{removal_note, THIS_AGENT};
 use crate::kernel::kept_files::accounts::Accounts;
 use crate::kernel::kept_files::removal::{self, received_by};
 use crate::kernel::kept_messages::give::AGENT;
 use crate::kernel::reconnect::LinkState;
 use crate::kernel::requests::file::browser_payload::{discard_soon, remove_request_dir_soon};
+use crate::kernel::requests::signed_in::giver;
 use crate::kernel::requests::HandledRequestResult;
+use crate::kernel::resume::wall_clock_ms;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
     DeregisterFailure, DeregisterSuccess, InternalServiceRequest, InternalServiceResponse,
+    LeaseHolder, RemovalNote,
 };
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
-    DeregisterFromHypernode, NodeRequest, NodeResult, Ratchet, VirtualTargetType,
+    DeregisterFromHypernode, NodeRequest, NodeResult, PersistenceHandler, Ratchet,
+    VirtualTargetType,
 };
 use futures::StreamExt;
 use std::time::Duration;
@@ -25,7 +29,7 @@ use uuid::Uuid;
 /// the user as the sign-out modal spinning forever.
 const DEREGISTER_WAIT: Duration = Duration::from_secs(30);
 
-pub async fn handle<T: IOInterface, R: Ratchet>(
+pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
@@ -84,6 +88,12 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
         Err(err) => return failure(format!("Failed to read what the account received: {err}")),
     };
 
+    // Signed now, since the key goes with the account, and kept once the server says it is gone.
+    let note = match giver(this) {
+        LeaseHolder::InPageAgent => deletion_note(&backend, cid).await,
+        LeaseHolder::InstalledAgent => None,
+    };
+
     let mut subscription = match remote.send_callback_subscription(request).await {
         Ok(subscription) => subscription,
         Err(err) => return failure(format!("Failed to deregister: {err:?}")),
@@ -101,6 +111,11 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
 
     match outcome {
         Ok(Some(true)) => {
+            if let Some(note) = note {
+                if let Err(err) = this.removals.note(note).await {
+                    warn!(target: "citadel", "{cid}: the installed agent will not hear that this account was deleted: {err}");
+                }
+            }
             // Removed only now. Removing it first -- which is what this did --
             // takes the session out of the map whatever the protocol decides,
             // so a REFUSED deregistration left a live SDK session with no entry
@@ -108,9 +123,33 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             let removed = this.server_connection_map.write().remove(&cid);
             // Its ILM records what arrives in the account's conversations: done before they go.
             this.ilm_hosts.stop_and_let_go(cid).await;
+            this.account_removed(cid);
             this.prune_cid_scoped_state(cid, None);
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
+            }
+            if let Some(vault) = this.revfs_vault.get() {
+                let forgotten =
+                    crate::kernel::revfs_seed::rooted::forget(vault, &backend, cid).await;
+                if let Err(err) = forgotten {
+                    warn!(target: "citadel", "{cid}: a deleted account's file keys were not removed: {err}");
+                }
+            }
+            if let Err(err) = this.set_by.forget(cid).await {
+                warn!(target: "citadel", "{cid}: other versions of a deleted account were not removed: {err}");
+            }
+            if let Err(err) = this.known_accounts.forget(cid).await {
+                warn!(target: "citadel", "{cid}: what was remembered of a deleted account was not removed: {err}");
+            }
+            // Its keys too, where the name may be anybody's next.
+            if !this.connection_owner_checked {
+                let kept = match this.handover_side() {
+                    Ok(side) => side.remove_account(cid).await,
+                    Err(refused) => Err(refused),
+                };
+                if let Err((_, err)) = kept {
+                    warn!(target: "citadel", "{cid}: a deleted account's keys were not removed: {err}");
+                }
             }
             // What was said in it was the account's too, and is kept outside its own record.
             let conversations = backend.ledger(AGENT);
@@ -151,6 +190,15 @@ pub async fn handle<T: IOInterface, R: Ratchet>(
             ))
         }
     }
+}
+
+async fn deletion_note<R: Ratchet>(
+    accounts: &PersistenceHandler<R, R>,
+    cid: u64,
+) -> Option<RemovalNote> {
+    let account = accounts.get_cnac_by_cid(cid).await.ok()??;
+    let key = account.p2p_signing_key()?;
+    Some(removal_note::deleted(&key, cid, wall_clock_ms()))
 }
 
 /// Removes what the account was sending: copies still being staged, and those a transfer that

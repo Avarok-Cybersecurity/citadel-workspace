@@ -8,17 +8,28 @@ import Foundation
 enum AgentProcesses {
     /// The bundled agent's executable name (main.swift's `forAuxiliaryExecutable`).
     static let executableName = "citadel-agent"
+    /// The bundled agent's name, and the one cargo gives it (citadel-workspace-internal-service).
+    static let names: Set<String> = [executableName, "citadel-workspace-internal-service"]
 
     /// The pids of running programs named `name`, other than this process.
     static func alive(named name: String = executableName) -> [Int32] {
-        let needed = proc_listallpids(nil, 0)
+        let me = getpid()
+        return listed { proc_listallpids($0, $1) }.filter { $0 != me && executable(of: $0) == name }
+    }
+
+    /// The pids of every process of `user`.
+    static func all(ofUser user: uid_t) -> [Int32] {
+        // This one answers in bytes, not in pids.
+        listed { proc_listpids(UInt32(PROC_UID_ONLY), user, $0, $1) / Int32(MemoryLayout<pid_t>.size) }
+    }
+
+    private static func listed(_ read: (UnsafeMutableRawPointer?, Int32) -> Int32) -> [Int32] {
+        let needed = read(nil, 0)
         guard needed > 0 else { return [] }
         // Room for processes started between the two calls.
         var pids = [pid_t](repeating: 0, count: Int(needed) + 64)
-        let listed = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        guard listed > 0 else { return [] }
-        let me = getpid()
-        return pids.prefix(Int(listed)).filter { $0 > 0 && $0 != me && executable(of: $0) == name }
+        let count = read(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        return pids.prefix(Int(max(count, 0))).filter { $0 > 0 }
     }
 
     /// Sends `signal` to each of `pids`; one already gone is not an error.
@@ -26,11 +37,14 @@ enum AgentProcesses {
         for pid in pids { _ = kill(pid, signal) }
     }
 
-    /// The last path component of `pid`'s executable, or nil when it cannot be read (gone, a
-    /// zombie, another user's).
     private static func executable(of pid: pid_t) -> String? {
+        path(of: pid).map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+
+    /// The path of `pid`'s executable, or nil when it cannot be read (gone, a zombie, another user's).
+    static func path(of pid: pid_t) -> String? {
         var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
-        return URL(fileURLWithPath: String(cString: path)).lastPathComponent
+        return String(cString: path)
     }
 }

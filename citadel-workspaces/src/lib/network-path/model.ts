@@ -5,7 +5,7 @@
  * generated: a new kind or transport is a compile error in the copy tables, never a silent blank.
  */
 import type {
-  CostClass, EdgePathKind, EdgeState, EdgeTransport, FloorBreachReport, FloorReport, LinkWeight, NatBehaviour, NetworkTopologicalNode, NodeKind, NodeOperator,
+  ByteCount, CostClass, EdgePathKind, EdgeState, EdgeTransport, FloorBreachReport, FloorReport, LinkWeight, NatBehaviour, NetworkTopologicalNode, NodeKind, NodeOperator,
   NodePlatform, NodePresence, PathCategory, PathSelection, PathWarning, RouteHop, SelectionReason, UsageClass, WeightSource,
 } from 'citadel-internal-service-wasm-client';
 import type { WebTransportCapability } from './web-transport';
@@ -53,6 +53,9 @@ export type GraphNode = Pick<NetworkTopologicalNode<LinkWeight>, 'x' | 'y' | 'z'
   reach: NodeReach;
 };
 
+/** Bytes this device sent (`tx`) and received (`rx`) over a link since its counter began. */
+export type EdgeBytes = ByteCount;
+
 export interface GraphEdge {
   /** `source|target|transport`. */
   id: string;
@@ -67,6 +70,8 @@ export interface GraphEdge {
   cost: CostClass;
   failure: string | null;
   metrics: EdgeMetrics;
+  /** The link's own counter; null where the agent keeps none, never zero. */
+  bytes: EdgeBytes | null;
 }
 
 export interface TopologyGraph {

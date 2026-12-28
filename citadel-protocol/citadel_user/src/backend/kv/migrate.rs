@@ -49,6 +49,7 @@ impl KvAccounts {
                 .into_iter()
                 .filter(|entry| entry.is_file)
             {
+                self.note_set_aside(&entry.path);
                 let path = std::path::Path::new(&entry.path);
                 let cid = path
                     .file_stem()
@@ -95,13 +96,13 @@ impl KvAccounts {
                 }
                 Err(err) => {
                     log::error!(target: "citadel", "Account {cid}'s record store does not open, so the account is not loaded: {err}");
-                    return Ok(None);
+                    return self.not_loaded(cid);
                 }
             }
         }
         let bytes = self.io.read_file(&whole_file).await?;
         let Some(account) = decode::<R, Fcm>(cid, &whole_file, &bytes) else {
-            return Ok(None);
+            return self.not_loaded(cid);
         };
         match self.migrate(stem, &account, &bytes).await {
             Ok(store) => self.adopt(cid, store).await,
@@ -146,7 +147,7 @@ impl KvAccounts {
                 log::error!(target: "citadel", "Account {cid}'s record store does not make an account ({err}), so it is not loaded from it; its files are kept as {kept:?}");
                 return match whole_file {
                     Some(path) => self.on_whole_file(cid, path, err).await,
-                    None => Ok(None),
+                    None => self.not_loaded(cid),
                 };
             }
         };
@@ -170,11 +171,11 @@ impl KvAccounts {
         path: &str,
         why: String,
     ) -> Result<Option<Account<R, Fcm>>, AccountError> {
-        let account = decode(cid, path, &self.io.read_file(path).await?);
-        if account.is_some() {
-            self.keep_on_whole_file(cid, why);
-        }
-        Ok(account)
+        let Some(account) = decode(cid, path, &self.io.read_file(path).await?) else {
+            return self.not_loaded(cid);
+        };
+        self.keep_on_whole_file(cid, why);
+        Ok(Some(account))
     }
 
     /// Writes `account`'s records into a fresh store and verifies them; marks it migrated.

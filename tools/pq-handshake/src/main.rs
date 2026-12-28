@@ -6,6 +6,8 @@
 //!   status line, or `refused: <why>`;
 //! - `send <host> <port> <origin> <payload>`: the handshake, then one masked text frame; prints
 //!   `sent`, or `refused: <why>` and exits 2;
+//! - `first <host> <port> <origin>`: the handshake, then the agent's first message; prints `served`,
+//!   or `refused: <why>` with the HTTP status or the close code;
 //! - `cert-pem <host> <port>`: the certificate the agent serves, as PEM.
 //!
 //! TLS 1.3 against the web PKI, offering what a current browser offers (X25519MLKEM768, then
@@ -26,6 +28,8 @@ use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 
+mod first;
+
 type Tls = StreamOwned<ClientConnection, TcpStream>;
 
 fn main() {
@@ -34,6 +38,15 @@ fn main() {
     match args.as_slice() {
         ["status", host, port, origin] => print_status(host, port, origin, false),
         ["status", host, port, origin, "--classical"] => print_status(host, port, origin, true),
+        ["first", host, port, origin] => {
+            let first = connect(host, port, false)
+                .and_then(|tls| upgrade(tls, host, port, origin))
+                .and_then(|(status, mut stream)| first::first_message(&status, &mut stream));
+            println!(
+                "{}",
+                first.map_or_else(|why| format!("refused: {why}"), |()| "served".into())
+            );
+        }
         ["send", host, port, origin, payload] => match send(host, port, origin, payload) {
             Ok(()) => println!("sent"),
             Err(why) => {
@@ -52,6 +65,7 @@ fn main() {
             eprintln!(
                 "usage: pq-handshake status <host> <port> <origin> [--classical]\n       \
                  pq-handshake send <host> <port> <origin> <payload>\n       \
+                 pq-handshake first <host> <port> <origin>\n       \
                  pq-handshake cert-pem <host> <port>"
             );
             std::process::exit(64);

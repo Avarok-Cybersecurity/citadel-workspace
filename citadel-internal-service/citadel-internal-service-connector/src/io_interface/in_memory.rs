@@ -83,6 +83,11 @@ impl IOInterface for InMemoryInterface {
     /// agent can by definition.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = true;
 
+    /// In-process: nobody else holds the other end.
+    fn serves_only_its_user(&self) -> bool {
+        true
+    }
+
     /// In-process: no handshake, so no browser `Origin`.
     fn handshake_origin(_sink: &Self::Sink) -> Option<&str> {
         None

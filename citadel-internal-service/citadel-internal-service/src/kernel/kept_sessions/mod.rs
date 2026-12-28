@@ -129,7 +129,8 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
             let map = self.server_connection_map.read();
             map.get(&cid).and_then(|conn| {
                 let full = conn.sign_in.scope == citadel_sdk::prelude::SessionScope::Full;
-                full.then(|| record::record(cid, &conn.username, &conn.reconnect))
+                let held = conn.attach_tokens.held_hashes();
+                full.then(|| record::record(cid, &conn.username, &conn.reconnect, held))
                     .flatten()
             })
         };

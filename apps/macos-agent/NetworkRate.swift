@@ -70,7 +70,8 @@ enum NetworkRate {
 
     private static let units = ["bps", "kbps", "Mbps", "Gbps"]
 
-    /// Always ten characters, "  999 bps " to " 12.3 Mbps", so a monospaced row never shifts.
+    /// Always nine characters, "999 bps  " to "12.3 Mbps", the slack after the number, so that in a
+    /// monospaced row the arrow before it stays beside it and nothing shifts.
     /// SI steps of 1000; the unit is chosen after rounding, so 999.6 bps reads 1.0 kbps.
     static func format(_ bitsPerSecond: Double?) -> String {
         guard let bps = bitsPerSecond, bps.isFinite else { return pad("—", "") }
@@ -90,6 +91,6 @@ enum NetworkRate {
     }
 
     private static func pad(_ digits: String, _ unit: String) -> String {
-        String(repeating: " ", count: max(0, 5 - digits.count)) + digits + " " + unit.padding(toLength: 4, withPad: " ", startingAt: 0)
+        (digits + " " + unit).padding(toLength: 9, withPad: " ", startingAt: 0)
     }
 }

@@ -709,6 +709,7 @@ test.describe.serial('Responsive theme editor at 375px', () => {
       admin.password,
       null,
       config.WORKSPACE_SERVER,
+      'new-here',
     );
     expect(loggedIn, `could not log in as the workspace admin (${admin.username})`).toBe(true);
 

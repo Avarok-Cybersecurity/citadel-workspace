@@ -20,6 +20,8 @@
  * 5. "Report a Bug" (checks-report-a-bug), from the account menu to the thank-you, above a keyboard.
  * 6. Typing (checks-typing-first): with the keyboard up the conversation comes first, rows give way in
  *    order as height shrinks and return exactly; nothing gives way for another field or with a mouse.
+ * 7. A ringing call (checks-incoming-call): Accept and Decline in view above a keyboard, without one, and
+ *    with the phone on its side.
  *
  * Chromium runs each phone width twice, in the browser and as an installed app (display-mode:
  * standalone, emulated); WebKit has no way to emulate it. A real iOS keyboard cannot be opened from
@@ -32,6 +34,7 @@ import { chromium, webkit, devices } from 'playwright';
 import { serveHarness } from './lib/polish-harness/serve.mjs';
 import { dialogProblems, fitProblems, installDrivenViewport } from './lib/polish-harness/mobile-fit-probe.mjs';
 import { MOBILE_CHAT_CHECKS } from './lib/polish-harness/checks-mobile-chat.mjs';
+import { aRingingCallCanBeAnswered } from './lib/polish-harness/checks-incoming-call.mjs';
 import { AVATAR_GROUP_GEOMETRY } from './lib/polish-harness/checks-avatar-group.mjs';
 import { NODE_BAR_CHECKS } from './lib/polish-harness/checks-node-bar.mjs';
 import { REPORT_A_BUG_PHONE_CHECKS } from './lib/polish-harness/checks-report-a-bug.mjs';
@@ -104,7 +107,7 @@ const asChecks = (checks, label, theme, input) => Object.entries(checks).map(([n
 }));
 
 const chat = (label, viewport, touch) => {
-  const withAFinger = { aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, headingsLeadThroughAPage, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
+  const withAFinger = { aRingingCallCanBeAnswered, aFingerReachesEverySwitch, aMenuTallerThanTheScreenScrolls, aMenusEntriesAreTouchTargets, headingsLeadThroughAPage, aTabletSearchIsATouchTarget, ...MOBILE_CHAT_CHECKS, ...REPORT_A_BUG_PHONE_CHECKS, ...TYPING_PHONE_CHECKS };
   const withAMouse = { aReadChatReopensOnItsLastMessage: MOBILE_CHAT_CHECKS.aReadChatReopensOnItsLastMessage, messageActionsOpenByTouch: MOBILE_CHAT_CHECKS.messageActionsOpenByTouch, ...TYPING_MOUSE_CHECKS };
   return asChecks(touch ? withAFinger : withAMouse, label, 'dark', { viewport, touch });
 };

@@ -10,6 +10,7 @@ import { waitForAppReady } from '../browser.js';
 import { UxIssueTracker } from '../ux-tracker.js';
 import { isVisibleWithin } from '../utils.js';
 import { openSignInForm } from '../sign-in-form.js';
+import { openHeldSession, SessionNotOpenedError, type BrowserStanding } from './open-held-session.js';
 
 /**
  * Simulate TCP drop by closing the page.
@@ -388,7 +389,8 @@ export async function loginAfterDisconnect(
   username: string,
   password: string,
   uxTracker: UxIssueTracker | null = null,
-  serverAddress?: string
+  serverAddress?: string,
+  browser: BrowserStanding = 'kept-its-storage', // the strict one: a browser that is new here says so
 ): Promise<boolean> {
   console.log(`\n=== ${username}: Logging in after disconnect ===`);
 
@@ -423,14 +425,14 @@ export async function loginAfterDisconnect(
         const clickTarget = await isVisibleWithin(orphanButton, 1000) ? orphanButton : orphanIcon;
         await clickTarget.click();
 
-        const claimLoaded = await waitForWorkspaceLoaded(page, 45000);
-        if (claimLoaded) {
-          console.log(`  ${username} reconnected via ClaimSession (orphan recovery)`);
+        const held = await openHeldSession(page, username, password, browser);
+        if (held !== 'not-joined') {
+          console.log(`  ${username} is on the session the agent had (${held})`);
           await takeScreenshot(page, `${username}_logged_in_via_claim`);
           await settleAutoConnect(page);
           return true;
         }
-        console.log('  ClaimSession failed, falling back to fresh login...');
+        console.log('  The session did not open from its card; this browser is new here, so it signs in at the form...');
         await page.goto(configModule.config.BASE_URL, { waitUntil: 'commit', timeout: 30000 });
         await waitForAppReady(page);
         break; // Don't retry orphan claim, fall through to fresh login
@@ -661,6 +663,7 @@ export async function loginAfterDisconnect(
 
     return true;
   } catch (error) {
+    if (error instanceof SessionNotOpenedError) throw error;
     console.log(`  Error during login: ${error}`);
     await takeScreenshot(page, `${username}_login_error`);
     return false;

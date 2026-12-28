@@ -19,6 +19,7 @@ import { TIMEOUT } from '../timeout-constants';
 import { installClaimRelay } from '../multi-instance/claim-relay';
 import { installNoticesHeardRelay } from '../multi-instance/notices-heard-relay';
 import { installAgentModeRelay } from '../multi-instance/agent-mode-relay';
+import { agentRefusesThisPage } from '../mobile-onboarding/agent-refusal';
 import { agentMode } from '../mobile-onboarding/agent-mode';
 import { keptSessionsComingBack } from '../mobile-onboarding/hand-kept-sessions-back';
 import { keptHistory, type KeptHistory } from '../agent-conversations/kept-history';
@@ -113,9 +114,10 @@ installNoticesHeardRelay({
 // How the leader runs the agent reaches every tab, so the download chip shows in each; see agent-mode-relay.ts.
 installAgentModeRelay({
   store: agentMode,
+  refuses: agentRefusesThisPage,
   isLeader: (): boolean => instanceManager.isLeader,
   on: (event: string, handler: (payload: unknown) => void): void => { eventEmitter.on(event, handler); },
-  send: (mode: 'worker' | 'loopback'): void => instanceChannel.send({ type: 'agent-mode', targetInstanceId: '*', payload: { mode } }),
+  send: (mode: 'worker' | 'loopback', refused: boolean): void => instanceChannel.send({ type: 'agent-mode', targetInstanceId: '*', payload: { mode, refused } }),
 });
 
 // Which conversations this browser still keeps reaches every tab, each showing its own; see kept-history-relay.ts.
