@@ -38,8 +38,7 @@ mod tests {
                     let ended = tokio::time::timeout(TOLD_WITHIN, dial).await;
                     let error = ended
                         .expect("the server never ended the exchange")
-                        .err()
-                        .expect("the dial linked with a peer that had not answered")
+                        .expect_err("the dial linked with a peer that had not answered")
                         .into_string();
                     assert!(error.contains(NO_ANSWER), "ended otherwise: {error}");
                     wait_for_peers().await;

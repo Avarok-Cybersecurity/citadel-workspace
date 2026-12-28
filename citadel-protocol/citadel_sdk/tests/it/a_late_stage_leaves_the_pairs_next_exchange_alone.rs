@@ -64,8 +64,7 @@ mod tests {
         let error = tokio::time::timeout(TOLD_WITHIN, dial)
             .await
             .expect("the dial's caller was never told")
-            .err()
-            .expect("the dial linked with a peer that had not answered")
+            .expect_err("the dial linked with a peer that had not answered")
             .into_string();
         assert!(error.contains("did not answer the key exchange"), "{error}");
     }
