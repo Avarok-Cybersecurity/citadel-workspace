@@ -7,7 +7,7 @@ use crate::agent_process::hold_store;
 use crate::reconnect::Proxy;
 use crate::support::{expect, open, register, temp_store, username, Stream};
 use citadel_internal_service::kernel::CitadelWorkspaceService;
-use citadel_internal_service::{SupervisorPolicy, SERVER_RECONNECT};
+use citadel_internal_service::{ReconnectPolicy, SupervisorPolicy, SERVER_RECONNECT};
 use citadel_internal_service_connector::connector::WrappedSink;
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_test_common as common;
@@ -64,10 +64,22 @@ pub async fn spawn_agent_as<I: BindableInterface>(
         CitadelWorkspaceService<I, StackedRatchet>,
     ) -> CitadelWorkspaceService<I, StackedRatchet>,
 ) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
+    spawn_agent_reconnecting(store, policy, SERVER_RECONNECT, set_up).await
+}
+
+/// As `spawn_agent_as`, bringing back a session its server dropped by `reconnect`.
+pub async fn spawn_agent_reconnecting<I: BindableInterface>(
+    store: &Path,
+    policy: Option<SupervisorPolicy>,
+    reconnect: ReconnectPolicy,
+    set_up: impl FnOnce(
+        CitadelWorkspaceService<I, StackedRatchet>,
+    ) -> CitadelWorkspaceService<I, StackedRatchet>,
+) -> Result<(SocketAddr, JoinHandle<()>), Box<dyn Error>> {
     let bind: SocketAddr = format!("127.0.0.1:{}", common::get_free_port()).parse()?;
     let mut kernel = CitadelWorkspaceService::<_, StackedRatchet>::new(
         I::bind(bind).await?,
-        SERVER_RECONNECT,
+        reconnect,
         citadel_internal_service_test_common::test_transfers(),
         citadel_internal_service_test_common::test_launcher(),
         citadel_internal_service_test_common::TEST_SERVER_CERTIFICATE,

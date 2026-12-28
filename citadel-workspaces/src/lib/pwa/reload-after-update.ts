@@ -4,6 +4,7 @@
  * UPDATE_DONE_HOLD_MS first. The edge where update-progress.ts meets the page's reload.
  */
 import { browserSessionStorage } from '@/lib/chat/draft-handoff';
+import { sayPageReloads } from '@/lib/page-reload';
 import { BUILD_SEQ } from '@/lib/multi-instance/build-identity';
 import { markReloadingFrom } from './updated-mark';
 import { tellUpdateProgress, updateProgress, UPDATE_DONE_HOLD_MS } from './update-progress';
@@ -11,6 +12,7 @@ import { tellUpdateProgress, updateProgress, UPDATE_DONE_HOLD_MS } from './updat
 export function reloadAfterUpdate(reload: () => void): void {
   markReloadingFrom(browserSessionStorage(), BUILD_SEQ);
   tellUpdateProgress({ kind: 'step', step: 'reload' });
+  sayPageReloads({ into: 'newer-build', carriesAll: false });
   if (updateProgress.get().kind === 'running') window.setTimeout(reload, UPDATE_DONE_HOLD_MS);
   else reload();
 }

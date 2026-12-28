@@ -6,7 +6,7 @@
  * times, each press only buying the install more time.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { reloadIntoTheNewWorker } from '../apply-waiting-update';
+import { reloadIntoTheNewWorker, type ReloadOutcome } from '../apply-waiting-update';
 import { fakeContainer, type FakeContainer } from './fake-worker-container';
 import { TIMEOUT } from '@/lib/timeout-constants';
 
@@ -25,7 +25,7 @@ describe('reloadIntoTheNewWorker', () => {
     await f.update(); // the deploy watch's checkWorker, before anyone pressed anything
     expect(f.registration.installing).not.toBeNull();
 
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(TIMEOUT.SW_INSTALL_MS / 2);
     expect(f.log).toEqual(['update']); // still installing: no reload under the old worker
 
@@ -39,7 +39,7 @@ describe('reloadIntoTheNewWorker', () => {
   it('asks for the new worker when none is installing or waiting, then waits for its install', async () => {
     f.deployNewBuild();
 
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(0);
     expect(f.update).toHaveBeenCalledOnce();
     expect(f.registration.installing).not.toBeNull();
@@ -55,7 +55,7 @@ describe('reloadIntoTheNewWorker', () => {
   it('still reloads, once, when the install never finishes', async () => {
     f.deployNewBuild();
 
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(TIMEOUT.SW_INSTALL_MS);
     await done;
 
@@ -65,7 +65,7 @@ describe('reloadIntoTheNewWorker', () => {
   });
 
   it('reloads without waiting when there is no newer worker to wait for', async () => {
-    const done: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(0);
     await done;
 
@@ -75,9 +75,9 @@ describe('reloadIntoTheNewWorker', () => {
   it('makes one attempt however many times it is asked while that attempt is pending', async () => {
     f.deployNewBuild();
 
-    const first: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const first: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(0);
-    const second: Promise<void> = reloadIntoTheNewWorker(f.container, reload, 'reload');
+    const second: Promise<ReloadOutcome> = reloadIntoTheNewWorker(f.container, reload, 'reload');
     await vi.advanceTimersByTimeAsync(0);
 
     f.finishInstall();

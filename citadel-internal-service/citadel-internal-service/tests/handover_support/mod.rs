@@ -167,12 +167,17 @@ pub fn copied(from: &Path) -> Result<PathBuf, Box<dyn Error>> {
 /// `store`'s account was last known to belong to `holder`, whose lease has run out. The browser's
 /// agent took its own after the installed one's.
 pub fn lapsed(store: &Path, holder: LeaseHolder) -> Done {
+    let generation = match holder {
+        LeaseHolder::InstalledAgent => 1,
+        LeaseHolder::InPageAgent => 2,
+    };
+    lapsed_at(store, holder, generation)
+}
+
+fn lapsed_at(store: &Path, holder: LeaseHolder, generation: u64) -> Done {
     let lease = WriterLease {
         holder,
-        generation: match holder {
-            LeaseHolder::InstalledAgent => 1,
-            LeaseHolder::InPageAgent => 2,
-        },
+        generation,
         expires_at_ms: 1,
     };
     let manifest = serde_json::json!({ "lease": lease, "stamps": [] });
@@ -181,8 +186,20 @@ pub fn lapsed(store: &Path, holder: LeaseHolder) -> Done {
     Ok(())
 }
 
+/// What the browser has in `browsers`, which it wrote under a lease taken just now.
+pub async fn records_of_now(browsers: &Path) -> Result<AccountRecords, Box<dyn Error>> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+    let even = u64::try_from(now.as_millis())? & !1;
+    lapsed_at(browsers, LeaseHolder::InPageAgent, even)?;
+    exported(browsers).await
+}
+
 pub async fn records_of(browsers: &Path) -> Result<AccountRecords, Box<dyn Error>> {
     lapsed(browsers, LeaseHolder::InPageAgent)?;
+    exported(browsers).await
+}
+
+async fn exported(browsers: &Path) -> Result<AccountRecords, Box<dyn Error>> {
     let backend = BackendType::Filesystem(browsers.to_string_lossy().into_owned());
     let standby = Standby::open(backend, Arc::new(MemoryShelf::default())).await?;
     let export = InternalServiceRequest::ExportAccountRecords {

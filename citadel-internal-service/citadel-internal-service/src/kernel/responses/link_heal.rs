@@ -24,6 +24,7 @@ pub(super) fn handle<T: IOInterface + Sync, R: Ratchet>(
     info!(target: "citadel", "[LinkHeal] {}: attempt {}: {:?}", event.session_cid, event.attempt, event.step);
     if let Some(conn) = this.server_connection_map.read().get(&event.session_cid) {
         conn.heal.step(&event.step);
+        conn.handoff.taken_over().step(&event.step);
     }
     // A heal redials the session's WebSocket, whatever carried it before.
     if let (HealStep::Reattached, Some(standby)) = (&event.step, &this.web_transport) {

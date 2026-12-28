@@ -31,3 +31,15 @@ export async function forgetJoin(storage: JoinTokenStorage, cid: bigint): Promis
 }
 
 export const browserJoinTokens: JoinTokenStorage = browserSealedSecrets;
+
+const inPage = (key: string): string => `in-page:${key}`;
+
+/**
+ * The tokens the agent in this browser gave. Kept apart: a page that ran the accounts itself while
+ * the installed agent hung goes back to that agent with the token that one gave.
+ */
+export const inPageJoinTokens: JoinTokenStorage = {
+  get: (key: string): Promise<unknown> => browserSealedSecrets.get(inPage(key)),
+  put: (key: string, value: unknown): Promise<void> => browserSealedSecrets.put(inPage(key), value),
+  delete: (key: string): Promise<void> => browserSealedSecrets.delete(inPage(key)),
+};

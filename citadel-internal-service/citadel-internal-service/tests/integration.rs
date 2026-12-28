@@ -69,6 +69,8 @@ mod supervised;
 #[allow(dead_code)]
 #[path = "server_host_support/mod.rs"]
 mod support;
+#[path = "taken_over_support/mod.rs"]
+mod taken_over;
 #[allow(dead_code)]
 // Unix-only (libc on raw socket fds). Its one user, a_call_survives_a_lost_direct_path, is
 // #![cfg(unix)]; as a binary of its own that gate kept this out of the Windows build, and
@@ -143,6 +145,7 @@ mod a_removed_account_leaves_nothing_to_the_next;
 mod a_request_to_someone_offline_waits_for_them;
 mod a_restarted_agent_is_given_its_sessions_back;
 mod a_restarted_agent_links_again_at_its_first_dial;
+mod a_restarted_server_costs_no_wait_for_a_page;
 mod a_revfs_key_is_derived_for_an_ipv6_server;
 mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
@@ -171,6 +174,7 @@ mod an_account_begun_again_on_a_device;
 mod an_account_held_here_is_not_begun_again;
 mod an_account_reports_the_level_it_can_sign_in_at;
 mod an_account_signs_in_after_its_server_restarts;
+mod an_account_taken_over_waits_for_its_page;
 mod an_account_that_differs_is_left_out_alone;
 mod an_account_with_no_window_is_reachable;
 mod an_accounts_records_in_the_shared_store_are_its_own;

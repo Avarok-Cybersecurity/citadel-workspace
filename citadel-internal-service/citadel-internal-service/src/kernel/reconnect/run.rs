@@ -33,6 +33,7 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     generation: u64,
 ) {
+    let origin = super::taken_over::leave_it_to_its_page(this, cid).await;
     let started = Instant::now();
     let mut attempt: u32 = 0;
     let mut delay = this.reconnect_policy.delay_before(attempt);
@@ -60,7 +61,7 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
         let connect_request_id = credentials.connect_request_id;
         let settings = credentials.session_security_settings;
         let reauth = credentials.reauth.clone();
-        let failure = match attempt::once(this, &policy, auth, credentials).await {
+        let failure = match attempt::once(this, &policy, auth, credentials, origin).await {
             Ok(connected) if connected.cid == cid => {
                 return install(
                     this,

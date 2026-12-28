@@ -5,8 +5,10 @@
  * the app's registered return. Lazy: nothing here is on the landing page's critical path.
  */
 import { useMemo } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { CitadelLogo } from '@/components/brand/CitadelLogo';
+import { useLocation } from 'react-router-dom';
+import { CARD_TITLE } from '@/components/first-screen/ScreenCard';
+import { HomeLink } from '@/components/first-screen/ScreenHeader';
+import { SignedOutCardPage } from '@/components/first-screen/SignedOutPage';
 import { useAgentOptionalHere } from '@/lib/onboarding/agent-optional';
 import { describeDevice } from '@/lib/sign-in-with-citadel/describe';
 import type { SignInState } from '@/lib/sign-in-with-citadel/flow-state';
@@ -64,18 +66,10 @@ export function SignInPage({ ports }: { ports: () => SignInPorts }): JSX.Element
   const { state, flow } = useSignInFlow(search, hash, ports);
   const device: string = useMemo(() => describeDevice(navigator.userAgent), []);
   return (
-    <main className="min-h-dvh bg-background pt-[var(--page-top-room)] text-foreground">
-      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <CitadelLogo variant="horizontal" height={30} />
-          <Link to="/" className="tap-target rounded-md px-1 text-sm text-link underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Citadel home
-          </Link>
-        </header>
-        <h1 className="mb-4 text-2xl font-semibold">Sign in with Citadel</h1>
-        <Step state={state} flow={flow} device={device} href={`${window.location.origin}${pathname}${search}${hash}`} />
-      </div>
-    </main>
+    <SignedOutCardPage label="Sign in with Citadel" width="md:w-[480px]" logoIsLink={false} aside={<HomeLink>Citadel home</HomeLink>}>
+      <h1 className={`mb-[16px] ${CARD_TITLE}`}>Sign in with Citadel</h1>
+      <Step state={state} flow={flow} device={device} href={`${window.location.origin}${pathname}${search}${hash}`} />
+    </SignedOutCardPage>
   );
 }
 

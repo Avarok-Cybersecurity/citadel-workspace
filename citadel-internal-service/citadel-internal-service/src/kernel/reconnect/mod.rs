@@ -29,6 +29,7 @@ mod link;
 mod lost_peers;
 pub(crate) mod policy;
 mod progress;
+mod refusals;
 mod rendered;
 
 /// The log target of a session's link to its server: the drop, each attempt, the
@@ -51,6 +52,7 @@ pub(crate) mod sign_in;
 pub(crate) mod signed_out;
 #[cfg(test)]
 mod stale_session_tests;
+pub(crate) mod taken_over;
 pub(crate) mod takeover;
 pub(crate) mod task;
 
@@ -95,12 +97,17 @@ pub struct Handoff(Arc<HandoffState>);
 struct HandoffState {
     attempt: tokio::sync::Mutex<()>,
     generation: AtomicU64,
+    taken_over: taken_over::TakenOver,
 }
 
 impl Handoff {
     /// Wait for no attempt to be in flight, and keep it so while the guard lives.
     pub(crate) async fn hold_attempts(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.0.attempt.lock().await
+    }
+
+    pub(crate) fn taken_over(&self) -> &taken_over::TakenOver {
+        &self.0.taken_over
     }
 
     pub(crate) fn generation(&self) -> u64 {

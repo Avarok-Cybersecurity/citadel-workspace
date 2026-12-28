@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { TIMEOUT } from '@/lib/timeout-constants';
-import { applyWaitingUpdate, reloadIntoTheNewWorker } from '../apply-waiting-update';
+import { applyWaitingUpdate, reloadIntoTheNewWorker, type ReloadOutcome } from '../apply-waiting-update';
 
 const original: ReturnType<typeof Object.getOwnPropertyDescriptor> = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
 
@@ -70,7 +70,7 @@ describe('applyWaitingUpdate', () => {
     installContainer({ waiting: installedWorker(vi.fn()) });
     const reload: Mock = vi.fn();
 
-    const done: Promise<void> = reloadIntoTheNewWorker(navigator.serviceWorker, reload, 'reload');
+    const done: Promise<ReloadOutcome> = reloadIntoTheNewWorker(navigator.serviceWorker, reload, 'reload');
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(5000);
     await done;

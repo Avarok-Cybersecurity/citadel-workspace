@@ -7,6 +7,7 @@ use crate::kernel::account_proof::{self, ledger::Earned};
 use crate::kernel::handover::{failure, refused_export, respond, with_a_lasting_lease, Reach};
 use crate::kernel::kept_files;
 use crate::kernel::kept_messages;
+use crate::kernel::reconnect::taken_over::{given_with, handed_back};
 use crate::kernel::requests::handover_kept::{gather, take};
 use crate::kernel::requests::handover_listed::{listed, note, Asked};
 use crate::kernel::requests::handover_reach::reach;
@@ -86,6 +87,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     uuid: Uuid,
 ) -> Option<InternalServiceResponse> {
     let asked = Asked::of(&request);
+    let given = given_with(&request);
     let others = match from_a_page {
         true => handover_removed::before(this, uuid, &mut request, &reach(this, uuid)).await,
         false => Default::default(),
@@ -100,6 +102,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     handover_removed::after(this, uuid, &mut response, &others, &reach).await;
     // Taken only from someone who has the account (kernel/handover/side_take.rs `shown`).
     if let InternalServiceResponse::AccountRecordsImported(imported) = &response {
+        handed_back(this, &given);
         for key in &imported.written {
             if let AccountRecordKey::Account { cid } = key {
                 showing.earned(uuid, *cid, Earned::Copy);

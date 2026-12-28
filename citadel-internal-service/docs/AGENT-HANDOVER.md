@@ -120,6 +120,21 @@ lease, so if the agent dies the browser continues from current credentials. A wr
 the agent between two mirrors is lost if the agent dies before the next one; the interval
 bounds that loss.
 
+**An agent that hangs and wakes** (a stopped process, a machine too busy to run it). A page leaves an
+agent that stops answering, and the in-page agent goes on with the accounts from its copy, which
+ends the agent's sessions at their servers. When the agent runs again, each server refuses the
+resume of its link: it holds a session of this device, and the proof is of another one
+(`UnknownEpoch` or `ProofInvalid`). The agent then leaves that account alone
+(`kernel/reconnect/taken_over.rs`) until its page, which looks for it at least every minute, hands the
+account over as above; the merge keeps what either had not sent. With no page within
+`ReconnectPolicy::waits_for_a_page` (90 s) it signs in as after any drop, and a sign-in by the user
+goes through at once.
+
+Only the account that was refused waits. An agent no page ever handed over to waits for nobody, and
+neither a sleep nor a server that restarted costs a wait: a server that holds no session answers
+`NotHeld`, a tenant's object that was unloaded and loaded again too
+(`deploy/tenant-worker/resume-after-restart.mjs`).
+
 **The agent dies.** Mirrors fail, and the page's client looks for an agent again. A page that
 has evidence of an installed agent on this machine does not take over by itself; it asks the
 person (citadel-workspaces `installed-agent-evidence.ts`). The evidence is either of:

@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
-import { Link, useNavigate, useParams, type NavigateFunction } from 'react-router-dom';
-import { CitadelLogo } from '@/components/brand/CitadelLogo';
-import { BRAND_NAME } from '@/components/brand/artwork/brand-rules.generated';
+import { useNavigate, useParams, type NavigateFunction } from 'react-router-dom';
+import { HomeLink } from '@/components/first-screen/ScreenHeader';
+import { SignedOutPage } from '@/components/first-screen/SignedOutPage';
 import { LegalLinks } from '@/components/terms/LegalLinks';
 import { LegalMarkdown } from '@/components/terms/LegalMarkdown';
 import { documentFacts } from '@/components/terms/TermsAcceptanceModal';
@@ -14,14 +14,8 @@ export default function Legal(): JSX.Element {
   const navigate: NavigateFunction = useNavigate();
   const doc: LegalDocument | undefined = legalDocument(id);
   return (
-    <div className="legal-print min-h-dvh bg-background pt-[var(--page-top-room)] text-foreground">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-6 sm:px-6 print:hidden">
-        <Link to="/" aria-label={`${BRAND_NAME} home`} className="rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <CitadelLogo variant="horizontal" height={30} />
-        </Link>
-        <Link to="/" className="inline-flex min-h-[24px] items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline coarse:min-h-[44px]">Back to sign in</Link>
-      </header>
-      <main className="mx-auto w-full max-w-3xl px-4 pb-12 pt-8 sm:px-6">
+    <SignedOutPage logoIsLink aside={<HomeLink>Back to sign in</HomeLink>}>
+      <main className="legal-print mx-auto w-full max-w-3xl pb-12 pt-8">
         <LegalLinks current={doc?.id} className="mb-8 print:hidden" />
         {doc === undefined ? (
           <div data-testid="legal-not-found">
@@ -36,6 +30,6 @@ export default function Legal(): JSX.Element {
           </article>
         )}
       </main>
-    </div>
+    </SignedOutPage>
   );
 }
