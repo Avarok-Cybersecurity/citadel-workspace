@@ -24,8 +24,10 @@ const refusal = (message, request_id) => ({ MessageSendFailure: { cid: SELF, mes
 
 /** The answers of a link that is down: to this window's own heartbeat, to another window's, and to a call signal. */
 async function refuseWhatNobodyWrote() {
-  const handed = [];
-  const socket = { sendMessage: async (request) => { handed.push(request); }, isLeader: () => true, turnFor: () => null, securityFor: async () => 'Standard' };
+  const handed = /** @type {Array<{ Message: { request_id: string } }>} */ ([]);
+  const socket = /** @type {import('@/lib/websocket/p2p-operations').P2PConfig} */ (/** @type {unknown} */ ({
+    sendMessage: async (request) => { handed.push(request); }, isLeader: () => true, turnFor: () => null, securityFor: async () => 'Standard',
+  }));
   await sendP2PMessageBytes(socket, SELF, ADA, new Uint8Array([1]), 'CallHeartbeat');
   const answers = [
     refusal(NO_LINK, handed[0].Message.request_id),
