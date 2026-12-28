@@ -28,18 +28,19 @@ export const CONNECT_TIMEOUT_MS: number = 45_000;
 export const STILL_CONNECTING_AFTER_MS: number = 10_000;
 
 /**
- * How often each participant announces it is still there, on the reliable path.
+ * How often each participant announces it is still there: a plain frame, not queued or sent again.
  *
  * A call currently ends on the far side only when a CallEnd arrives. If that
  * signal is delayed or lost — a tab closed hard, a laptop lid shut, a network
  * that drops — the other person is left sitting in a call that is over, with
- * their camera on. Absence of media frames is NOT a substitute: a participant
- * who muted and turned their camera off sends nothing and is still present.
+ * their camera on. An arriving media frame counts as presence too; its absence does
+ * not count against anybody: who muted and turned their camera off sends nothing.
  */
 export const CALL_HEARTBEAT_INTERVAL_MS: number = 5_000;
 
 /**
- * How long a participant may go unheard before being treated as gone.
+ * How long a participant may go unheard, by signal and by media both, before being
+ * treated as gone.
  *
  * Four missed heartbeats. Long enough that an ordinary network stall or a
  * backgrounded tab does not eject someone mid-sentence, short enough that a

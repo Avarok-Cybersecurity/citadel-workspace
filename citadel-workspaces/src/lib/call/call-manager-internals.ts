@@ -18,6 +18,8 @@ import type { PeerMediaReport } from '@/types/call-signals';
 export interface CallHealthPort {
   /** What we tell `cid` on our next heartbeat. */
   reportFor(cid: bigint): PeerMediaReport;
+  /** When `cid`'s last media frame arrived here, or null before the first. */
+  lastFrameAt(cid: bigint): number | null;
   /** What `cid` told us on theirs. */
   reported(cid: bigint, report: PeerMediaReport): void;
   /** The agent confirmed a media session with `cid`: the first, or one opened again. */

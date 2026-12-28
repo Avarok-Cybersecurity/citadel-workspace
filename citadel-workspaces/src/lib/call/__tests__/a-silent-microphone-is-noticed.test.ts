@@ -107,7 +107,7 @@ describe('the call health readout', () => {
   function seconds(stats: CallMediaStats, from: number, ms: number, level: number, appMuted: boolean, bobLevel: number): number {
     for (let t: number = from + BLOCK_MS; t <= from + ms; t += BLOCK_MS) {
       stats.microphone(level, FORMAT, t, appMuted);
-      stats.frameReceived(BOB, CALL_KIND_AUDIO);
+      stats.frameReceived(BOB, CALL_KIND_AUDIO, 0);
       stats.audioDecoded(BOB, bobLevel, t);
       // Read once a second as the readout does, leaving the last second for the test's own reading.
       if (t % 1000 === 0 && t < from + ms) stats.snapshot(t);
