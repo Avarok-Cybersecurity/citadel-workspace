@@ -11,7 +11,7 @@
  * Once per address per tab: if the reload lands here again, the address does not exist, or the update
  * did not take, and reloading is left to the person.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, type MutableRefObject } from 'react';
 import { useDeployNotice } from '@/components/pwa/DeployBanner';
 import { debugLog } from '@/lib/debug-config';
 import type { ReloadOutcome } from '@/lib/pwa/apply-waiting-update';
@@ -22,18 +22,9 @@ import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { reloadIntoTheNewBuild } from '@/lib/pwa/watch-tab-staleness';
 import { markLeavingThisBuild } from '@/lib/pwa/left-this-build';
 import { sessionGet, sessionSet } from '@/lib/safe-session-storage';
+import { nextRoute, type UnknownRoute } from '@/pages/unknown-route-state';
 
 export const RELOADED_FOR_KEY: string = 'citadel:not-found-reloaded-for';
-
-export type UnknownRoute =
-  | 'asking'
-  | 'loading'
-  /** A newer build is out, and a call, an upload or an unsaved edit holds the reload. */
-  | 'held'
-  /** No newer build has this address, as far as a reload can tell. */
-  | 'missing'
-  /** The site did not say. */
-  | 'unknown';
 
 export interface UnknownRouteState {
   readonly route: UnknownRoute;
@@ -47,16 +38,22 @@ const costsNothing = (): boolean => reloadIsSafe() && reloadKeepsText(browserSes
 
 export function useNewerBuildForUnknownRoute(path: string): UnknownRouteState {
   const found: boolean = useDeployNotice() !== null;
-  const [route, setRoute] = useState<UnknownRoute>((): UnknownRoute => (mayReloadFor(path) ? 'asking' : 'missing'));
+  const [route, setRoute] = useReducer(nextRoute, path, (first: string): UnknownRoute => (mayReloadFor(first) ? 'asking' : 'missing'));
+  const underWay: MutableRefObject<boolean> = useRef<boolean>(false);
 
   const load: () => void = useCallback((): void => {
+    if (underWay.current) return; // A notice of the same build, meanwhile.
+    underWay.current = true;
     setRoute('loading');
     tellUpdateProgress({ kind: 'pressed' });
     void reloadIntoTheNewBuild().then((outcome: ReloadOutcome): void => {
       if (outcome === 'reloading') {
         if (!sessionSet(RELOADED_FOR_KEY, path)) debugLog('NotFound', 'The session store cannot keep the reload made for', path);
         markLeavingThisBuild();
-      } else setRoute('missing'); // The banner says why, and offers Try again.
+      } else {
+        underWay.current = false;
+        setRoute('load-failed'); // The banner says why, and offers Try again.
+      }
     });
   }, [path]);
 

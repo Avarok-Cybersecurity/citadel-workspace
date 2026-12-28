@@ -54,6 +54,15 @@ describe('an address this build does not know', () => {
     expect(sessionStorage.getItem(RELOADED_FOR_KEY)).toBe('/s');
   });
 
+  it.each([['before', 'pending'], ['after', 'under way']])('goes on loading when a deploy notice comes %s its reload is made', async (_when: string, made: string) => {
+    if (made === 'pending') reload.mockReturnValue(new Promise<ReloadOutcome>(() => undefined));
+    deployed('/assets/index-new.js');
+    await show('/s');
+    await act(async () => { offerDeployNotice({ reason: 'stale', accept: vi.fn() }); });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Loading a newer version');
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it('says it is looking, not 404, until the site answers', async () => {
     site.mockReturnValue(new Promise<Response>(() => undefined));
     await show('/s');

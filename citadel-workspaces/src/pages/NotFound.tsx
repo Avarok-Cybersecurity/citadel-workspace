@@ -5,7 +5,8 @@ import { CARD_TITLE, CARD_WIDTH } from '@/components/first-screen/ScreenCard';
 import { SignedOutCardPage } from '@/components/first-screen/SignedOutPage';
 import { Button } from '@/components/ui/button';
 import { debugLog } from '@/lib/debug-config';
-import { useNewerBuildForUnknownRoute, type UnknownRoute, type UnknownRouteState } from '@/pages/use-newer-build-for-unknown-route';
+import type { UnknownRoute } from '@/pages/unknown-route-state';
+import { useNewerBuildForUnknownRoute, type UnknownRouteState } from '@/pages/use-newer-build-for-unknown-route';
 
 const BUTTON: string = 'h-[44px] gap-[8px] rounded-[10px] text-[14px] font-semibold';
 const BODY: string = 'text-[14px] leading-[20px] text-muted-foreground';
