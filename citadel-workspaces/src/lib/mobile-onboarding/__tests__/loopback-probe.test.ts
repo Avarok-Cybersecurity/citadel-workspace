@@ -126,7 +126,7 @@ describe('probeLoopbackAgent', () => {
   // made to do that, so this one socket is a stand-in with the browser's observed sequence.
   it('names a dial the browser refused before any network as not allowed here', async () => {
     const refusedBeforeDialling = (): ProbeSocket => {
-      const s: ProbeSocket = { onopen: null, onerror: null, onclose: null, readyState: 0, close(): void {} };
+      const s: ProbeSocket = { onopen: null, onmessage: null, onerror: null, onclose: null, readyState: 0, close(): void {} };
       queueMicrotask((): void => (s.onerror as (() => void) | null)?.());
       return s;
     };

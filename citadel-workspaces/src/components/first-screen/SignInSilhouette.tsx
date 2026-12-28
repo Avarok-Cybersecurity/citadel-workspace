@@ -11,15 +11,21 @@ import { useSyncExternalStore } from 'react';
 import { User, Lock } from 'lucide-react';
 import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-download';
 import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
-import { NOT_REACHABLE_TITLE } from '@/lib/connection-states/agent-pill';
+import { downTitle } from '@/lib/connection-states/agent-pill';
+import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
+import type { AskView } from '@/lib/loopback-ask/loopback-ask';
+import { useAllowAccessView } from '@/components/connection/AllowAccess';
 import type { CardWait } from './first-screen-wait';
-import { RECOVER_COPY } from '@/lib/recovery/copy';
+import { RECOVER_LINK } from '@/lib/recovery/recover-link';
 import { SIGN_IN_COPY } from '@/lib/sign-in/copy';
 import { passkeysAvailableHere } from '@/lib/passkey';
 import { CardRule, CreateAccountLine, INERT, SIGN_IN_LABEL, SIGN_IN_LINK, SignInSlot, SignInTitle, Word } from './SignInCardParts';
 
 /** The quiet line, by device: a computer reaches its installed agent; a phone starts the one in the page. */
 export const CARD_WAIT_LINE = { computer: 'Connecting to Citadel Agent…', phone: 'Starting Citadel…' } as const;
+
+/** While Chrome's permission is what the page waits for: nothing is dialled, so nothing is "connecting". */
+export const CARD_ASKED_LINE: string = 'Your accounts appear here once Chrome allows access.';
 
 /** A one-line link row of the form: 24px, as `tap-target` draws it with a pointer. */
 const ROW: string = 'tap-target flex items-center self-start text-[12px] leading-[16px]';
@@ -39,7 +45,9 @@ function AgentDownloadBytes(): JSX.Element | null {
   return text === null ? null : <span className="tabular-nums" data-testid="first-screen-agent-bytes">{text}</span>;
 }
 
-function WaitLine({ wait, computer }: { wait: CardWait; computer: boolean }): JSX.Element | null {
+function WaitLine({ wait, computer, needsChrome }: { wait: CardWait; computer: boolean; needsChrome: boolean }): JSX.Element | null {
+  const recovery: RecoveryState = useSyncExternalStore(installedAgentRecovery.subscribe, installedAgentRecovery.get);
+  if (needsChrome) return <span className="text-center text-muted-foreground" data-testid="first-screen-wait-line">{CARD_ASKED_LINE}</span>;
   if (wait === 'still') return null;
   if (wait === 'connecting') {
     return (
@@ -52,7 +60,7 @@ function WaitLine({ wait, computer }: { wait: CardWait; computer: boolean }): JS
   return (
     <span className="flex flex-wrap items-center justify-center gap-x-[10px] text-muted-foreground" data-testid="first-screen-wait-line">
       <i className="h-[8px] w-[8px] shrink-0 rounded-full bg-warning" aria-hidden="true" />
-      {NOT_REACHABLE_TITLE}
+      {downTitle(recovery)}
       <button type="button" onClick={askWhyTheAgentIsUnreachable} className={SIGN_IN_LINK} data-testid="first-screen-try-again">Try again</button>
     </span>
   );
@@ -75,7 +83,7 @@ export function MaskedSignInForm({ shimmer, slot }: { shimmer: boolean; slot: JS
           <MaskedField label="Username" icon={<User className="h-[16px] w-[16px]" />} />
           <MaskedField label="Password" icon={<Lock className="h-[16px] w-[16px]" />} />
           <div className="flex">{passkeysAvailableHere() && <span className={ROW}><Word>{SIGN_IN_COPY.useKeyInstead}</Word></span>}</div>
-          <span className={ROW}><Word>{RECOVER_COPY.link}</Word></span>
+          <span className={ROW}><Word>{RECOVER_LINK}</Word></span>
           <span className={`${ROW} w-full`}><Word>Advanced options</Word></span>
         </div>
         <div className="sign-in-box h-[44px] w-full rounded-[10px] bg-primary" />
@@ -86,10 +94,12 @@ export function MaskedSignInForm({ shimmer, slot }: { shimmer: boolean; slot: JS
 }
 
 export function SignInSilhouette({ wait, computer }: { wait: CardWait; computer: boolean }): JSX.Element {
+  const asked: AskView = useAllowAccessView(computer);
+  const needsChrome: boolean = asked !== null && asked !== 'granted';
   return (
-    <div role="status" aria-busy={wait !== 'unreachable'} data-testid="first-screen-pending" className="flex flex-col gap-[20px] max-md:gap-[18px]">
+    <div role="status" aria-busy={wait !== 'unreachable' && !needsChrome} data-testid="first-screen-pending" className="flex flex-col gap-[20px] max-md:gap-[18px]">
       <span className="sr-only">Looking for the accounts on this device</span>
-      <MaskedSignInForm shimmer={wait === 'connecting'} slot={<WaitLine wait={wait} computer={computer} />} />
+      <MaskedSignInForm shimmer={wait === 'connecting' && !needsChrome} slot={<WaitLine wait={wait} computer={computer} needsChrome={needsChrome} />} />
       <div {...INERT} aria-hidden="true" data-sign-in-mask="still" className="flex flex-col gap-[20px] max-md:gap-[18px]">
         <CardRule />
         <CreateAccountLine question="New to Citadel?" onCreateAccount={null} />

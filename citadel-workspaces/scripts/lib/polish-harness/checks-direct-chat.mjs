@@ -114,4 +114,23 @@ async function theNoticeAndTheLineTakeOneRowEach({ page, url, viewport }) {
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA', 'Tab from the "+" does not reach the message box');
 }
 
-export const DIRECT_CHAT_CHECKS = { theHeaderHasThreeControls, theNoticeAndTheLineTakeOneRowEach };
+/** How long after the contacts are read a chat with someone who is none may go without its offer. */
+const OFFERED_WITHIN_MS = 1000;
+
+/** A chat opened right after a load says nothing of being connected, and offers the request as soon as the contacts are read. */
+async function theOfferComesWithTheContacts({ page, url }) {
+  const open = async (scenario) => {
+    await page.goto(url(scenario));
+    await page.locator('[data-testid="chat-composer"] textarea').waitFor();
+    await page.waitForFunction(() => window.__contactsAnswer !== undefined);
+    assert.equal(await page.getByTestId('p2p-connect-banner').count(), 0, `${scenario}: "not connected" is said before the contacts are read`);
+    await page.evaluate(() => window.__contactsAnswer());
+  };
+  await open('app-dm-before-contacts');
+  await page.locator('[data-testid="p2p-connect-banner"][data-stage="offer"] [data-testid="p2p-connect-request"]').waitFor({ timeout: OFFERED_WITHIN_MS });
+  await open('app-dm-contact-before-contacts');
+  await page.waitForTimeout(OFFERED_WITHIN_MS);
+  assert.equal(await page.getByTestId('p2p-connect-banner').count(), 0, 'a contact is offered a connect request');
+}
+
+export const DIRECT_CHAT_CHECKS = { theHeaderHasThreeControls, theNoticeAndTheLineTakeOneRowEach, theOfferComesWithTheContacts };

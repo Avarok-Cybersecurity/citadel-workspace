@@ -31,6 +31,8 @@ export interface StoreCallbacks {
   getPendingKVRequests: () => Map<string, KVPendingEntry>;
   /** Read the signed-in account's keys, merging what they hold into memory. */
   readCurrentAccount: () => Promise<void>;
+  /** As `readCurrentAccount`, reading after a read that is still unanswered (read-before-write.ts). */
+  readCurrentAccountOnceAnswerable: () => Promise<void>;
 }
 
 /**
@@ -51,6 +53,15 @@ export function setupEventListeners(callbacks: StoreCallbacks): void {
   eventEmitter.on('instance:cid-changed', (data: { cid: bigint | null }) => {
     if (data.cid === null) return;
     runAsyncSetup(callbacks.readCurrentAccount);
+  });
+
+  // The agent gives an account's keys to a connection attached to that account's session. The
+  // tab can know its account before its session is claimed on this socket, and a read made
+  // then is refused; one made once the session is active here is answered. That earlier read
+  // may still be unanswered: the key is read after it, unless it succeeded. A key that was
+  // read is not read twice (read-before-write.ts).
+  eventEmitter.on('session:activated', () => {
+    runAsyncSetup(callbacks.readCurrentAccountOnceAnswerable);
   });
 
   eventEmitter.on('instance:leader-changed', (data: { isLeader: boolean; leaderId: string }) => {

@@ -20,6 +20,7 @@ import { directTransport } from './scenarios-optimistic-send.jsx';
 import { NodeChatPane } from './scenarios-node-chat.jsx';
 import { ADA } from './scenarios-people.jsx';
 import { NoApps } from './no-apps.jsx';
+import { ContactsRead } from './contacts-read.jsx';
 import { workspaceState } from './workspace-state';
 
 const STATE = workspaceState({
@@ -64,9 +65,16 @@ function DmWithHistory() {
   return <ChatPane apps={null} transport={transport} pause={null} header={() => null} titleBarNote={() => null} />;
 }
 
+const ADA_LISTED = { 2: { username: 'ada' } };
+const ANSWER_WHEN_LET = () => new Promise((resolve) => { window.__contactsAnswer = () => resolve(undefined); });
+
 export const MOBILE_APP_SCENARIOS = {
   'app-dm-history': () => <InApp><DmWithHistory /></InApp>,
-  'app-dm': () => <InApp><DmWithAda /></InApp>,
+  // Ada is no contact, and the list that says so has been read.
+  'app-dm': () => <ContactsRead><InApp><DmWithAda /></InApp></ContactsRead>,
+  // The same chat, opened before the agent answers with the contacts: `window.__contactsAnswer()` lets it.
+  'app-dm-before-contacts': () => <ContactsRead whenAsked={ANSWER_WHEN_LET}><InApp><DmWithAda /></InApp></ContactsRead>,
+  'app-dm-contact-before-contacts': () => <ContactsRead contacts={ADA_LISTED} whenAsked={ANSWER_WHEN_LET}><InApp><DmWithAda /></InApp></ContactsRead>,
   // The attach flow's dialog over the chat it was opened from (a file is chosen by the check).
   'app-send-file': () => <InApp><DmWithAda /><FileTransferModal isOpen onClose={() => {}} onSendFile={async () => {}} peerCid="2" /></InApp>,
   'app-channel': () => <InApp><NodeChatPane /></InApp>,

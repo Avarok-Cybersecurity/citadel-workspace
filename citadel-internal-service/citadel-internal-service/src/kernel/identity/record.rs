@@ -84,6 +84,14 @@ impl IdentityRecord {
     }
 }
 
+/// Whether two stored records are of one identity; `false` when either does not read.
+pub(crate) fn same_identity(one: &[u8], other: &[u8]) -> bool {
+    match (IdentityRecord::decode(one), IdentityRecord::decode(other)) {
+        (Ok(one), Ok(other)) => one.pk == other.pk,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -55,7 +55,7 @@ test.describe.serial('A workspace .docx in Citadel Docs', () => {
     await clearBrowserStorage(page);
     await waitForAppReady(page, 60_000);
     const admin = adminCredentials();
-    expect(await loginAfterDisconnect(page, admin.username, admin.password, null, config.WORKSPACE_SERVER), `could not sign in as ${admin.username}`).toBe(true);
+    expect(await loginAfterDisconnect(page, admin.username, admin.password, null, config.WORKSPACE_SERVER, 'new-here'), `could not sign in as ${admin.username}`).toBe(true);
     expect(await waitForWorkspaceLoaded(page, 60_000), 'the workspace should finish loading').toBe(true);
     await closeAnyModals(page);
   });

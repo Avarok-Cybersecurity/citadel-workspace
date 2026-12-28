@@ -9,6 +9,7 @@ import { httpDropBox } from '@/lib/device-pairing/drop-box';
 import { approvingAgent, joiningAgent, pairingRefusalKind, type WakeKeyPort } from '@/lib/device-pairing/pairing-agent';
 import { accountDevices } from '@/lib/device-pairing/account-devices';
 import { pickQrDecoder } from '@/lib/device-pairing/camera/qr-decoder';
+import type { SignInHere } from '@/lib/sessions/sign-in-here';
 import type { Ask } from '@/lib/device-pairing/agent-ask';
 import type { PairingPorts } from './pairing-ports';
 
@@ -27,8 +28,9 @@ const seenDigests: Set<string> = new Set();
  * `wakeKey`: the push key a new device offers so the other can wake it (null when it has none).
  * `origin`: the site whose drop box the pairing uses, which a new device's code names.
  * `signInWindow`: the app a joining sign-in window signs in for; null where a device joins.
+ * `signInHere`: how an approver shows the agent the person has the account.
  */
-export function pairingPortsOver(port: AgentPort, wakeKey: WakeKeyPort, origin: string, signInWindow: string | null): PairingPorts {
+export function pairingPortsOver(port: AgentPort, wakeKey: WakeKeyPort, origin: string, signInWindow: string | null, signInHere: SignInHere): PairingPorts {
   const ask: Ask = { port, timeoutMs: AGENT_STEP_MS, kindOf: pairingRefusalKind };
   const media: MediaDevices | undefined = navigator.mediaDevices;
   return {
@@ -36,6 +38,7 @@ export function pairingPortsOver(port: AgentPort, wakeKey: WakeKeyPort, origin: 
     dropBox: httpDropBox(origin, (input: string, init: RequestInit): Promise<Response> => fetch(input, init)),
     approvingAgent: (cid: bigint) => approvingAgent(ask, cid),
     joiningAgent: (settings) => joiningAgent(ask, settings, wakeKey, signInWindow),
+    signInHere,
     accountDevices: (cid: bigint) => accountDevices(ask, cid),
     decoder: () => pickQrDecoder(false),
     getUserMedia: media?.getUserMedia ? (c: MediaStreamConstraints): Promise<MediaStream> => media.getUserMedia(c) : null,

@@ -18,6 +18,11 @@ export async function scenarioNames(page, url) {
   return page.evaluate(() => window.harnessScenarios);
 }
 
+/** The scenario is on the page; one that is only a dialog draws outside the root. */
+export async function scenarioDrawn(page) {
+  await page.waitForFunction((dialogs) => document.getElementById('root')?.childElementCount > 0 || document.querySelector(dialogs) !== null, DIALOGS);
+}
+
 /**
  * Every enabled button a dialog shows, footer or not: a dialog that lays out its own answers has the
  * same failure as the shared footer had. Scrolled into view first, as a person would, from BOTH ends
@@ -69,7 +74,7 @@ async function everyDialogAnswerIsReachable({ page, url }) {
   for (const scenario of await scenarioNames(page, url)) {
     await page.goto(url(scenario));
     // Mounted, then two frames for effects that open a dialog once data arrives (role-permissions).
-    await page.waitForFunction(() => document.getElementById('root')?.childElementCount > 0 || document.querySelector('[role="dialog"]') !== null);
+    await scenarioDrawn(page);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     if (await page.locator(DIALOGS).count() === 0) continue;
     await settled(page);

@@ -34,9 +34,11 @@ push in flight, then push; the hook passes in seconds, or fails at once naming w
 Every check passed is stamped over its exact inputs (every file, the installs, the toolchain, the
 environment; `scripts/lib/preflight-stamp.mjs`), so a retried push or a second tier run over the
 same tree is instant, and any changed input runs that check again. Variables are inputs: run the
-tier and the push with the same `CARGO_*`, `RUSTFLAGS`, `NODE_OPTIONS`. Heavy runs on one machine
-queue on one lock (`~/.cache/citadel-preflight/hook.lock`, times in `hook-times.tsv` beside it),
-first come first served: a later arrival never takes it ahead of a waiter.
+tier and the push with the same `CARGO_*`, `RUSTFLAGS`, `NODE_OPTIONS`. A pass also holds over
+just what the check read (`scripts/lib/read-trace.mjs` hears its reads), in any checkout on the machine:
+a page-only commit does not run the cargo checks again. Hooks share a few slots
+(`scripts/lib/hook-slots.mjs`); a build or a compile waits for `~/.cache/citadel-preflight/hook.lock` and
+runs alone. First come first served in both; times are in `hook-times.tsv` beside it.
 
 The only bypass is git's own, `--no-verify`, for one commit or push.
 
@@ -73,6 +75,7 @@ there is judged as sampled and named.
 | `check-admin-promotions-are-gated.mjs` | Every write that gives somebody a role must sit behind a gate. |
 | `check-agent-binds-loopback.mjs` | The agent may only ever listen on loopback — where its network namespace is the host's. |
 | `check-agent-certificate-is-verified.mjs` | Every agent build verifies the certificate it compiles in, against an explicit floor: 30 days for a published build, 0 (valid now) for a dry run or a PR's agent legs. |
+| `check-agent-connections-are-owned.mjs` | The local connection belongs to the person running the agent. |
 | `check-agent-docs-name-real-things.mjs` | The agent instructions in CLAUDE.md and .claude/agents/ are executed, not read. |
 | `check-agent-docs-name-real-ui.mjs` | A UI-testing agent must not be told to click something that does not exist. |
 | `check-agent-readme-names-the-data-dir.mjs` | The agent README must name the directory the agent really writes to. |
@@ -302,6 +305,7 @@ there is judged as sampled and named.
 | `check-pwa-installable.mjs` | Fails the build if the app would stop being installable. |
 | `check-pwa-offline.mjs` | Verifies the promise the app makes when it says "Citadel has been installed and will now load without a connection". |
 | `check-pwa-push.mjs` | Web Push end to end in a real browser, against the production bundle (`vite preview` of dist/): the generated service worker with public/push-sw.js and the wake seal imported into it, and the page's wake (src/lib/push/page-wake.ts, bound in main.tsx). |
+| `check-pwa-update-slow-line.mjs` | Verifies that ONE press of Reload lands on the new build however long its download takes, and that the banner never says the update did not finish while it is downloading. |
 | `check-pwa-update-while-installing.mjs` | Verifies that ONE press of Reload on an out-of-date tab lands on the new build, even when the new service worker is still installing at the moment of the press. |
 | `check-pwa-update.mjs` | Verifies the promise the app makes when it says "A new version of Citadel is ready" — that an ALREADY-INSTALLED app notices a deployment and offers the user the reload, rather than serving yesterday's bundle forever. |
 | `check-reduced-motion.mjs` | Verifies the app honours prefers-reduced-motion, and that honouring it did not break the thing that depends on animations existing. |

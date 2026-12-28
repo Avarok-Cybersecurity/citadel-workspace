@@ -10,6 +10,7 @@ import type { WorkspaceTurnCredentialKind, WorkspaceTurnLimits } from 'citadel-w
 import type { DraftErrors, DraftField, TurnServerDraft } from '@/lib/turn-servers/draft';
 import { fieldA11y, FormField } from './FormField';
 import { CONTROL, FIELD, LABEL, OPTION_CARD } from './network-styles';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 interface CredentialFieldsProps {
   draft: TurnServerDraft;
@@ -38,11 +39,11 @@ export function CredentialFields({ draft, errors, limits, change, touch }: Crede
       {draft.credentialKind === 'Static' ? (
         <div className="mt-[10px] grid grid-cols-2 gap-[10px] max-md:grid-cols-1">
           <FormField id="turn-username" label="Username" error={errors.username}>
-            <input {...fieldA11y('turn-username', errors.username)} className={CONTROL} autoComplete="username" value={draft.username}
+            <input {...WRITING_ASSISTANT_OPT_OUT} {...fieldA11y('turn-username', errors.username)} className={CONTROL} autoComplete="username" value={draft.username}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ username: e.target.value })} onBlur={(): void => touch('username')} />
           </FormField>
           <FormField id="turn-password" label="Password" error={errors.password}>
-            <input {...fieldA11y('turn-password', errors.password)} className={CONTROL} type="password" autoComplete="new-password" value={draft.password}
+            <input {...WRITING_ASSISTANT_OPT_OUT} {...fieldA11y('turn-password', errors.password)} className={CONTROL} type="password" autoComplete="new-password" value={draft.password}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ password: e.target.value })} onBlur={(): void => touch('password')} />
           </FormField>
         </div>
@@ -50,7 +51,7 @@ export function CredentialFields({ draft, errors, limits, change, touch }: Crede
         <div className="mt-[10px] grid grid-cols-2 gap-[10px] max-md:grid-cols-1">
           <PasswordAccountField account="Workspace TURN shared secret" />
           <FormField id="turn-secret" label="Shared secret" error={errors.sharedSecret}>
-            <input {...fieldA11y('turn-secret', errors.sharedSecret)} className={CONTROL} type="password" autoComplete="new-password" value={draft.sharedSecret}
+            <input {...WRITING_ASSISTANT_OPT_OUT} {...fieldA11y('turn-secret', errors.sharedSecret)} className={CONTROL} type="password" autoComplete="new-password" value={draft.sharedSecret}
               onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ sharedSecret: e.target.value })} onBlur={(): void => touch('sharedSecret')} />
           </FormField>
           <FormField id="turn-lifetime" label="Credential lifetime (seconds)" error={errors.lifetimeSecs}>

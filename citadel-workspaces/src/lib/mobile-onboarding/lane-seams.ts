@@ -17,7 +17,7 @@ export type PersistentStorageOutcome = 'persisted' | 'refused' | 'unsupported';
 export type RequestPersistentStorage = () => Promise<PersistentStorageOutcome>;
 
 /** What asking to send notifications came to. */
-export type PushSubscriptionOutcome = 'subscribed' | 'denied' | 'unsupported';
+export type PushSubscriptionOutcome = 'subscribed' | 'waits-for-sign-in' | 'denied' | 'unsupported';
 export type SubscribeToPush = () => Promise<PushSubscriptionOutcome>;
 
 /**

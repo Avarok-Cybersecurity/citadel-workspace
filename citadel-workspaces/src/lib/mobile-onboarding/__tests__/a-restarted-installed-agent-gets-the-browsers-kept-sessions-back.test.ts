@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { AccountRecord, HandoverPort, InternalServiceRequest, InternalServiceResponse, MirrorTimer, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
 import { keepMirrored, type Clock, type InstalledAgentWriter } from '../installed-agent-writer';
 import { giveKeptSessionsBack, notRestored, type KeptSessionsBack, type KeptSessionsGiven } from '../kept-sessions-back';
+import { NO_PROOFS } from './no-proofs';
 
 const ALICE: bigint = 7n;
 const BOB: bigint = 9n;
@@ -25,15 +26,18 @@ interface Script {
   giveBackFails: boolean;
   imported: AccountRecord[];
   intents: unknown[];
+  /** Whether each export asked for kept sessions alone. */
+  sessionsOnly: boolean[];
 }
 const script = (over: Partial<Script> = {}): Script => ({
-  log: [], copy: [kept(ALICE, new Uint8Array([1])), kept(BOB, new Uint8Array([2]))], signsIn: [ALICE, BOB], refuses: [], giveBackFails: false, imported: [], intents: [], ...over,
+  log: [], copy: [kept(ALICE, new Uint8Array([1])), kept(BOB, new Uint8Array([2]))], signsIn: [ALICE, BOB], refuses: [], giveBackFails: false, imported: [], intents: [], sessionsOnly: [], ...over,
 });
 
 function port(name: 'standby' | 'installed', s: Script): HandoverPort {
   return {
     request: async (r: InternalServiceRequest): Promise<InternalServiceResponse> => {
       s.log.push(`${name} ${Object.keys(r)[0]}`);
+      if ('ExportAccountRecords' in r) s.sessionsOnly.push(r.ExportAccountRecords.only_kept_sessions);
       if ('ExportAccountRecords' in r) return { AccountRecordsExported: { cid: 0n, records: { lease: LEASE, records: name === 'standby' ? s.copy : [] }, request_id: null } };
       if ('ImportAccountRecords' in r) {
         if (name === 'installed') {
@@ -69,8 +73,9 @@ function page(s: Script): Page {
   let left: () => void = (): void => undefined;
   const standby: StandbyAgent = { request: port('standby', s).request, close: (): void => { s.log.push('close standby'); } } as unknown as StandbyAgent;
   const writer: InstalledAgentWriter = keepMirrored(port('installed', s), standby, LEASE, 10_000, 'nothing-owed', {
+    installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values', proofs: NO_PROOFS, onOwnCopiesGiven: (): void => undefined, watchSignIns: (): (() => void) => (): void => undefined,
     leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000, clock, timer,
-    onMirror: (): void => undefined, mirroringStopped: (): void => undefined,
+    onMirror: (): void => undefined, onNothingLent: (): void => undefined, mirroringStopped: (): void => undefined,
     onKeptSessionsBack: (back: KeptSessionsBack): void => { backs.push(back); },
     onLeaseRecovered: (): void => undefined,
     watchBinding: (b: () => void, l: () => void): (() => void) => { bound = b; left = l; return (): void => undefined; },
@@ -151,6 +156,8 @@ describe('giving the kept sessions back', () => {
     const s: Script = script({ copy: [...others, kept(ALICE, new Uint8Array([1]))] });
     await giveKeptSessionsBack(port('standby', s), port('installed', s), 30_000n, clock, 5_000);
     expect(s.imported.map((r: AccountRecord) => r.key)).toEqual([{ KeptSession: { cid: ALICE } }]);
+    // Asked of the standby alone, which then compares no other record it holds.
+    expect(s.sessionsOnly).toEqual([true]);
   });
 
   it('takes a lease above the one the standby follows, and waits only for what the agent took', async () => {

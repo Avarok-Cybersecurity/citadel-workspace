@@ -58,7 +58,8 @@ export function AppStoreHost(): null {
     const fromNodeId: string | null = new URLSearchParams(location.search).get('nodeId');
     const store: string = appStoreHref(location.pathname === '/workspace' ? location.search : '');
     arrived(visit, here === store ? '/workspace' : here, fromNodeId);
-    if (here !== store) void navigate(store);
+    // Navigated even when it is already shown: that is what closes a phone's drawer over it. Replaced, so Back is unmoved.
+    void navigate(store, { replace: here === store });
   }, [visit, location.pathname, location.search, navigate]);
 
   return null;

@@ -34,6 +34,7 @@ pub use app_notices::{
 mod app_session;
 pub use app_session::*;
 mod handover;
+mod handover_order;
 mod identity;
 mod kept_files;
 mod kept_messages;
@@ -50,6 +51,7 @@ mod mailbox;
 pub use mailbox::*;
 mod device_pairing;
 pub use device_pairing::*;
+mod account_proof;
 mod apps_ihttp;
 mod apps_kv;
 mod apps_net;
@@ -63,6 +65,17 @@ mod notices;
 mod operator_stats;
 mod pulled_read;
 mod received_file_action;
+pub use account_proof::{
+    AccountCopySignature, AccountProof, AccountProofAnswer, AccountProofChallenge, AccountProofStep,
+};
+mod record_copies;
+pub use record_copies::{RecordCopies, RecordCopy, RecordCopyOutcome};
+mod recovery_root;
+mod removal_note;
+mod unsent_apart;
+pub use recovery_root::{RecoveryRoot, RecoveryRootState};
+pub use removal_note::{RemovalAct, RemovalNote, SettledRemoval};
+pub use unsent_apart::UnsentApart;
 mod resume;
 mod server_link;
 mod sign_in;
@@ -112,8 +125,8 @@ pub use group_drop::GroupMessageDroppedNotification;
 pub use group_refusal::GroupMessageRefusedNotification;
 pub use handover::{
     AccountRecord, AccountRecordKey, AccountRecords, AccountRecordsExported,
-    AccountRecordsImported, HandoverFailure, HandoverRefusal, LeaseHolder, LeaseIntent,
-    RecordGeneration, WriterLease, WriterLeaseState,
+    AccountRecordsImported, HandoverFailure, HandoverRefusal, HandoverRefusalDetail, LeaseHolder,
+    LeaseIntent, RecordGeneration, WriterLease, WriterLeaseState,
 };
 pub use held_transfers::{
     FinishedFileTransfer, HeldFileTransfersFailure, HeldFileTransfersSuccess,
@@ -455,19 +468,35 @@ pub struct ServiceConnectionAccepted {
     /// False from an agent that does not say: the page strips them before importing there.
     #[serde(default)]
     pub takes_page_values: bool,
+    /// This agent lends its accounts' file keys and never its vault
+    /// (`ExportAccountRecords::with_file_keys`). False from an agent that does not say.
+    #[serde(default)]
+    pub lends_file_keys: bool,
+    /// This agent answers `ListRecordCopies`. False from an agent that does not say.
+    #[serde(default)]
+    pub lists_record_copies: bool,
+    /// This agent answers only programs of the person who runs it, and checks it for every
+    /// connection. False where it cannot, or was told not to.
+    #[serde(default)]
+    pub connection_owner_checked: bool,
+    /// This agent copies an account only to a connection that has shown it has it
+    /// (`AccountProof`). False from an agent that does not say.
+    #[serde(default)]
+    pub takes_account_proofs: bool,
 }
 
 impl ServiceConnectionAccepted {
     /// What this agent says first on every socket: it stages browser uploads, supervises
     /// peer connections when `supervises_p2p`, offers a native file dialog when
-    /// `native_picker`, takes console lines when `browser_console`, and fetches link previews
-    /// when `link_previews`.
+    /// `native_picker`, takes console lines when `browser_console`, fetches link previews when
+    /// `link_previews`, and answers only its own user's programs when `connection_owner_checked`.
     pub fn greeting(
         connection: Uuid,
         supervises_p2p: bool,
         native_picker: bool,
         browser_console: bool,
         link_previews: bool,
+        connection_owner_checked: bool,
     ) -> InternalServiceResponse {
         InternalServiceResponse::ServiceConnectionAccepted(Self {
             cid: 0,
@@ -483,6 +512,10 @@ impl ServiceConnectionAccepted {
             takes_kept_files: cfg!(not(target_arch = "wasm32")),
             takes_kept_messages: cfg!(not(target_arch = "wasm32")),
             takes_page_values: true,
+            lends_file_keys: cfg!(not(target_arch = "wasm32")),
+            lists_record_copies: cfg!(not(target_arch = "wasm32")),
+            connection_owner_checked,
+            takes_account_proofs: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -1588,6 +1621,8 @@ pub enum InternalServiceResponse {
     AccountRecordsExported(Box<AccountRecordsExported>),
     AccountRecordsImported(AccountRecordsImported),
     WriterLeaseState(WriterLeaseState),
+    RecordCopies(RecordCopies),
+    RecoveryRoot(RecoveryRoot),
     HandoverFailure(HandoverFailure),
     HeldFileTransfersSuccess(HeldFileTransfersSuccess),
     HeldFileTransfersFailure(HeldFileTransfersFailure),
@@ -1605,6 +1640,7 @@ pub enum InternalServiceResponse {
     UnpinPathSuccess(UnpinPathSuccess),
     UnpinPathFailure(UnpinPathFailure),
     ContactsRemovedNotification(ContactsRemovedNotification),
+    AccountProof(AccountProof),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -2890,6 +2926,16 @@ pub enum InternalServiceRequest {
         /// importer reads them; absent from an older page, which then never receives the kind.
         #[serde(default)]
         with_page_values: bool,
+        /// Include the accounts' file keys (`AccountRecordKey::FileKeys`), which the asker signs
+        /// in with. Absent from an older page: its browser would take account records it cannot
+        /// open, so the installed agent refuses it whole (`HandoverRefusalDetail::PageOutdated`).
+        #[serde(default)]
+        with_file_keys: bool,
+        /// The kept sessions alone: what a browser gives an installed agent that restarted, and
+        /// the only records it compares with their stamps. Asked of a page's own agent; an
+        /// installed one does not read it.
+        #[serde(default)]
+        only_kept_sessions: bool,
     },
     /// Merge `records` newest-wins and take or follow the lease. Answered with
     /// `AccountRecordsImported` or `HandoverFailure`.
@@ -2901,6 +2947,19 @@ pub enum InternalServiceRequest {
     /// The lease this agent knows of; answered with `WriterLeaseState` or `HandoverFailure`.
     GetWriterLease {
         request_id: Uuid,
+    },
+    /// Who asked for, or gave, this agent's account records. Answered with `RecordCopies`, or
+    /// `HandoverFailure` for one that is not a page. Asked only of an agent that greets with
+    /// `lists_record_copies`: an older one does not answer.
+    ListRecordCopies {
+        request_id: Uuid,
+    },
+    /// Whether this agent can make `cid` a new recovery phrase. Answered with `RecoveryRoot`.
+    /// Asked only of an agent that greets with `lists_record_copies`, or of the page's own.
+    RecoveryRoot {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
     },
     /// The file transfers the agent holds for this session; see
     /// `HeldFileTransfersSuccess`.
@@ -2973,6 +3032,13 @@ pub enum InternalServiceRequest {
         peer_cid: u64,
         traffic_class: TrafficClassReport,
     },
+    /// Shows on this connection which accounts its browser holds a copy of (account_proof.rs).
+    /// Answered with `AccountProof`. Asked only of an agent that greets with
+    /// `takes_account_proofs`, or of the page's own.
+    AccountProof {
+        request_id: Uuid,
+        step: AccountProofStep,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3042,6 +3108,14 @@ pub enum ConfigCommand {
         /// request's id. Absent from an older page, which is then told a key is needed.
         #[serde(default)]
         security_key: bool,
+    },
+    /// Hold a session this connection has: answered with `SessionAttached` and a token. Once
+    /// the connection has presented that token (`AttachSession`), the session, when no
+    /// connection has it, is given only to one that presents a token or the account's
+    /// sign-in, not to a `ClaimSession`. Refused by an agent from before it. See kernel/requests/connection_management_hold.rs.
+    HoldSession {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        session_cid: u64,
     },
     /// This window has the account (and, with `peer_cid`, that conversation)
     /// in front of the user, or no longer does. Native notices for what it
@@ -3205,6 +3279,7 @@ impl InternalServiceRequest {
             Self::GetPeerIdentity { cid, .. } => Some(*cid),
             Self::AcceptPeerIdentityKey { cid, .. } => Some(*cid),
             Self::GetDeviceStanding { cid, .. } => Some(*cid),
+            Self::RecoveryRoot { cid, .. } => Some(*cid),
             Self::ListAccountDevices { cid, .. } => Some(*cid),
             Self::RevokeAccountDevice { cid, .. } => Some(*cid),
             Self::WithdrawOwnDevice { cid, .. } => Some(*cid),
@@ -3316,7 +3391,9 @@ impl InternalServiceRequest {
             //   NoticeSetVolunteering  — the native app's plane, gated by its
             //                            launch token (kernel/notices).
             //   *AccountRecords /
-            //   GetWriterLease         — the agent's handover (kernel/handover): every
+            //   GetWriterLease /
+            //   AccountProof /
+            //   ListRecordCopies       — the agent's handover (kernel/handover): every
             //                            account at once, gated to an admitted page.
             //   KeptFiles /
             //   KeptMessages           — the same handover's files and conversations.
@@ -3361,6 +3438,8 @@ impl InternalServiceRequest {
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }
+            | Self::ListRecordCopies { .. }
+            | Self::AccountProof { .. }
             | Self::KeptFiles { .. }
             | Self::KeptMessages { .. }
             | Self::UpdateGetStatus { .. }

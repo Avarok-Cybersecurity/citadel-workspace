@@ -1,15 +1,53 @@
 import { WifiOff, Wifi } from 'lucide-react';
-import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
-import { useOnlineStatus } from '@/hooks/use-online-status';
-import { useServerShutdown } from '@/hooks/use-server-shutdown';
-import { reconnectingMessage, reconnectingTo } from '@/lib/reconnect/server-reconnect';
-import { outage } from '@/lib/reconnect/outage';
-import { retryProgress, shownRetry, type RetryState, type ShownRetryProgress } from '@/lib/reconnect/retry-progress';
-import { serverLinkState } from '@/lib/reconnect/server-link';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { RetryStatus } from '@/components/reconnect/RetryStatus';
 import { UpdateSurfaceRow } from '@/components/update/UpdateSurfaceRow';
-import { useUpdateSurface } from '@/components/update/use-update-surface';
-import type { UpdateSurface } from '@/lib/update/update-surface';
+import type { LinkNotice, TopNotice } from '@/lib/reconnect/top-notice';
+import { cn } from '@/lib/utils';
+import { useTopNotice } from './use-top-notice';
+
+const ROW: string = 'px-4 py-2 text-sm font-medium';
+/** Not red: a lost connection is a condition to inform about, not an error the user caused or can fix. */
+const MUTED: string = cn(ROW, 'bg-muted text-foreground border-b border-surface');
+/** Foreground, not --primary-foreground: this is a tint over the page, and white on it measured 1.27:1 in light. */
+const TINTED: string = cn(ROW, 'bg-primary/15 text-foreground border-b border-primary/30');
+const LINE: string = 'flex items-center justify-center gap-2';
+
+/** Announced to screen readers without interrupting, which is right for a change in ambient condition. */
+function Said({ testId, className, icon, children }: { testId: string; className: string; icon: JSX.Element; children: string }): JSX.Element {
+  return <div role="status" aria-live="polite" data-testid={testId} className={`${LINE} ${className}`}>{icon}<span>{children}</span></div>;
+}
+const OFF: JSX.Element = <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />;
+const ON: JSX.Element = <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />;
+
+function LinkDetail({ detail }: { detail: LinkNotice }): JSX.Element {
+  const small: string = 'text-xs font-normal text-muted-foreground';
+  return detail.kind === 'retry' ? <RetryStatus progress={detail.progress} className={small} /> : <p className={`text-center ${small}`}>{detail.message}</p>;
+}
+
+/** Exactly one row, whatever is wrong or new (lib/reconnect/top-notice.ts decides which). */
+function NoticeRow({ notice }: { notice: TopNotice }): JSX.Element | null {
+  switch (notice.kind) {
+    case 'none': return null;
+    case 'offline':
+      return (
+        <div className={MUTED}>
+          {/* What is true offline: the agent keeps a direct message and sends it by itself. Anything else that
+              is refused says so in its own bubble, with Retry. The detail is beside the live region, not in
+              it, so each retry is not read out as the whole notice again. */}
+          <Said testId="offline-banner" className="" icon={OFF}>You’re offline. Direct messages send when you’re back.</Said>
+          {notice.detail !== null && <LinkDetail detail={notice.detail} />}
+        </div>
+      );
+    case 'back-online': return <Said testId="reconnected-banner" className={TINTED} icon={ON}>Back online.</Said>;
+    case 'update': return <UpdateSurfaceRow surface={notice.surface} />;
+    case 'server': {
+      const row: Omit<Parameters<typeof Said>[0], 'testId'> = { className: MUTED, icon: OFF, children: notice.message };
+      return notice.cause === 'reconnecting' ? <Said testId="server-reconnecting-banner" {...row} /> : <Said testId="server-restarting-banner" {...row} />;
+    }
+    case 'retry': return <RetryStatus progress={notice.progress} className={MUTED} />;
+  }
+}
 
 /**
  * Tell the user when the device has lost connectivity.
@@ -24,34 +62,13 @@ import type { UpdateSurface } from '@/lib/update/update-surface';
  * nothing loading?" thirty seconds later.
  */
 export function OfflineBanner(): JSX.Element | null {
-  const { isOnline, justReconnected } = useOnlineStatus();
-  // A PLANNED restart, announced by the server itself. Highest priority of the
-  // four states: when the server has said it is going away, that explains the
-  // offline and agent-down conditions that follow it, and "the server is
-  // restarting" is a better thing to read than "you appear to be offline".
-  const shutdown: string | null = useServerShutdown();
-  // The agent's own word that it is re-establishing this session's server link
-  // (ServerReconnectWatcher). After a planned restart, the more specific of
-  // the two, so it outranks the shutdown notice.
-  // Until the wait becomes the whole page (lib/reconnect/outage.ts), which then says it alone.
-  const escalated: boolean = useSyncExternalStore(outage.subscribe, outage.get) !== null;
-  const linkServer: string | null = useSyncExternalStore(reconnectingTo.subscribe, reconnectingTo.get);
-  // The agent's numbered retries (lib/reconnect/retry-progress.ts): one of the session's own link
-  // says more than "Reconnecting to …", so it takes that row's place.
-  const retries: RetryState = useSyncExternalStore(retryProgress.subscribe, retryProgress.get);
-  const retry: ShownRetryProgress | null = escalated ? null : shownRetry(retries);
-  const linkRetry: boolean = !escalated && serverLinkState(false, retries) === 'down';
-  const reconnectingServer: string | null = escalated || linkRetry ? null : linkServer;
-  const restarting: string | null = escalated ? null : reconnectingServer ? reconnectingMessage(reconnectingServer) : shutdown;
-  // An update, of the page, the agent or both: one row in the same stack (lib/update/update-surface.ts).
-  const update: UpdateSurface = useUpdateSurface();
+  const notice: TopNotice = useTopNotice();
   const ref: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   // The agent itself is not this strip's: a lost or unreachable agent is the pill under the header
   // and then the connection dialog (connection/AgentConnectionPill.tsx, owner-approved 2026-12-13).
-  const connectivity: boolean = Boolean(restarting) || !isOnline || justReconnected;
-  const showing: boolean = connectivity || update.kind !== 'none' || retry !== null;
+  const showing: boolean = notice.kind !== 'none';
 
-  // Publish the stack's real height (deploy row included) so the layout can make room for it. It is
+  // Publish the notice's real height so the layout can make room for it. It is
   // `fixed`, so it took no space and covered the first ~36px of BOTH the sidebar
   // and the content pane — the header is h-14 and main is pt-14, so the banner's
   // top-14 lands exactly where content begins. Measured rather than hardcoded
@@ -84,8 +101,6 @@ export function OfflineBanner(): JSX.Element | null {
 
   if (!showing) return null;
 
-  const offline: boolean = !isOnline;
-
   return (
     <div
       ref={ref}
@@ -117,68 +132,7 @@ export function OfflineBanner(): JSX.Element | null {
         'fixed inset-x-0 top-[calc(var(--app-top,0px)+var(--app-header-height,0px))] z-banner flex flex-col',
       ].join(' ')}
     >
-      <UpdateSurfaceRow surface={update} />
-      {retry && <RetryStatus progress={retry} className="bg-muted px-4 py-2 text-sm font-medium text-foreground border-b border-surface" />}
-      {connectivity && (
-        <div
-          // role="status" with a polite live region: announced to screen readers
-          // without interrupting whatever they are reading, which is right for a
-          // change in ambient condition rather than a response to an action.
-          role="status"
-          aria-live="polite"
-          // Three states, three names. This read `offline ? 'offline-banner' :
-          // 'reconnected-banner'`, and `agentDown` implies the device IS online --
-          // so the alarming "agent unreachable" state was labelled as the green
-          // "back online" one, and anything asserting on these ids read the two as
-          // each other.
-          data-testid={
-            reconnectingServer
-              ? 'server-reconnecting-banner'
-              : shutdown
-              ? 'server-restarting-banner'
-              : offline
-                ? 'offline-banner'
-                : 'reconnected-banner'
-          }
-          className={[
-            'flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium',
-            // Not red: being offline is a condition to inform about, not an error
-            // the user caused or can fix by retrying.
-            restarting || offline
-              ? 'bg-muted text-foreground border-b border-surface'
-              // text-foreground for the same reason the muted branch above uses it:
-              // `bg-primary/15` is a tint over the page, not the solid --primary
-              // fill that --primary-foreground (white) is defined against. As white
-              // this strip measured 1.27:1 in light mode -- an invisible banner, on
-              // the one control whose entire job is to tell the user why nothing
-              // works.
-              : 'bg-primary/15 text-foreground border-b border-primary/30',
-          ].join(' ')}
-        >
-          {restarting ? (
-            <>
-              <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{restarting}</span>
-            </>
-          ) : offline ? (
-            <>
-              <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {/* Says what actually happens. There is no outbox: a send while
-                  offline throws, the message is marked failed, and the only
-                  recovery is the per-message retry button in its bubble. Promising
-                  automatic delivery meant a user could type, send, pocket the
-                  phone, and never learn the message did not go. Restore the old
-                  copy only together with a drain-on-reconnect. */}
-              <span>You&rsquo;re offline. Messages won&rsquo;t send until you&rsquo;re back &mdash; tap retry on any that fail.</span>
-            </>
-          ) : (
-            <>
-              <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Back online.</span>
-            </>
-          )}
-        </div>
-      )}
+      <NoticeRow notice={notice} />
     </div>
   );
 }

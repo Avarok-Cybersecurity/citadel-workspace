@@ -40,7 +40,7 @@ pub(crate) mod store_mutations;
 mod store_read;
 mod store_rules;
 pub(crate) mod stored;
-mod unsent;
+pub(crate) mod unsent;
 pub(crate) mod window_inbox;
 
 pub(crate) use engine::Engine;
@@ -61,6 +61,9 @@ mod engine_tests;
 #[cfg(test)]
 #[path = "engine_tests_card.rs"]
 mod engine_tests_card;
+#[cfg(test)]
+#[path = "engine_tests_cleared.rs"]
+mod engine_tests_cleared;
 #[cfg(test)]
 #[path = "engine_tests_delivery.rs"]
 mod engine_tests_delivery;

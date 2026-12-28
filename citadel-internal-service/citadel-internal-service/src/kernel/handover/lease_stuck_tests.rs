@@ -34,6 +34,8 @@ async fn stuck() -> (
     let nothing = AccountRecords {
         lease: None,
         records: vec![],
+        removed: None,
+        settled: None,
     };
     let _taken = agent.import(nothing, TAKE, 1_000).await.unwrap();
     let (browser, browser_store) = side(InPageAgent);
@@ -90,6 +92,8 @@ async fn a_take_that_carries_nothing_is_above_the_lease_it_is_given() {
     let nothing = AccountRecords {
         lease: None,
         records: vec![],
+        removed: None,
+        settled: None,
     };
     let old = agent.import(nothing, TAKE, 1_000).await.unwrap().0;
     let newer = WriterLease {
@@ -103,6 +107,8 @@ async fn a_take_that_carries_nothing_is_above_the_lease_it_is_given() {
             AccountRecords {
                 lease: Some(newer),
                 records: vec![],
+                removed: None,
+                settled: None,
             },
             LeaseIntent::FollowLease,
             2_000,
@@ -114,6 +120,8 @@ async fn a_take_that_carries_nothing_is_above_the_lease_it_is_given() {
     let given = AccountRecords {
         lease: Some(newer),
         records: vec![],
+        removed: None,
+        settled: None,
     };
     let (taken, _written) = agent.import(given, TAKE, 4_000).await.unwrap();
     assert!(taken.generation > newer.generation);

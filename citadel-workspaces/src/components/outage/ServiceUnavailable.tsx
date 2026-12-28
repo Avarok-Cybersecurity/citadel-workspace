@@ -1,3 +1,4 @@
+import { useDeviceOnline } from '@/lib/device-online';
 import { CloudOff, WifiOff } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
@@ -20,17 +21,6 @@ import { OUTAGE_CODE, OUTAGE_COPY, OUTAGE_TITLE, outage, outageCause, type Outag
  *
  * `onRetry` is the loader's: a lost session's sign-in, else a reload.
  */
-const subscribeOnline = (changed: () => void): (() => void) => {
-  window.addEventListener('online', changed);
-  window.addEventListener('offline', changed);
-  return (): void => {
-    window.removeEventListener('online', changed);
-    window.removeEventListener('offline', changed);
-  };
-};
-
-const isOnline = (): boolean => navigator.onLine;
-
 /** Ends the reconnect wait when the outage is over: the agent reconnected and the loader cleared it. */
 const outageOver: Wake = (resume: () => void): (() => void) =>
   outage.subscribe((): void => { if (outage.get() === null) resume(); });
@@ -58,7 +48,7 @@ function wayOut(cause: OutageCause, kind: OutageKind, onRetry: () => void): Reco
 }
 
 export function ServiceUnavailable({ kind, onRetry }: { kind: OutageKind; onRetry: () => void }): JSX.Element {
-  const cause: OutageCause = outageCause(kind, useSyncExternalStore(subscribeOnline, isOnline));
+  const cause: OutageCause = outageCause(kind, useDeviceOnline());
   const Icon: typeof CloudOff = cause === 'offline' ? WifiOff : CloudOff;
   // While the agent is still trying, which attempt and when the next is due.
   const retry: ShownRetryProgress | null = shownRetry(useSyncExternalStore(retryProgress.subscribe, retryProgress.get));

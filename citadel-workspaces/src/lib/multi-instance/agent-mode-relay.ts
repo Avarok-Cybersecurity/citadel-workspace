@@ -16,16 +16,19 @@ export interface AgentModeRelayDeps {
   store: ValueStore<AgentMode>;
   isLeader: () => boolean;
   on: (event: string, handler: (payload: unknown) => void) => void;
+  /** Whether the installed agent turned the leader away (mobile-onboarding/agent-refusal.ts): said with the mode. */
+  refuses: ValueStore<boolean>;
   /** Tell every other tab. */
-  send: (mode: Decided) => void;
+  send: (mode: Decided, refused: boolean) => void;
 }
 
 export function installAgentModeRelay(deps: AgentModeRelayDeps): void {
   const tell = (): void => {
     const mode: AgentMode = deps.store.get();
-    if (deps.isLeader() && mode !== 'undecided') deps.send(mode);
+    if (deps.isLeader() && mode !== 'undecided') deps.send(mode, deps.refuses.get());
   };
   deps.store.subscribe(tell);
+  deps.refuses.subscribe(tell);
   deps.on('instance:registered', tell);
 }
 
@@ -33,4 +36,9 @@ export function installAgentModeRelay(deps: AgentModeRelayDeps): void {
 export function agentModeFromChannel(payload: unknown): Decided | null {
   const mode: unknown = (payload as { mode?: unknown } | null | undefined)?.mode;
   return mode === 'worker' || mode === 'loopback' ? mode : null;
+}
+
+/** Whether the leader was turned away; false from a leader that does not say. */
+export function refusedFromChannel(payload: unknown): boolean {
+  return (payload as { refused?: unknown } | null | undefined)?.refused === true;
 }

@@ -119,7 +119,8 @@ pub struct DeviceHandedOver {
     pub request_id: Option<Uuid>,
 }
 
-/// A pairing step was refused. The pairing named, if any, is over: start again.
+/// A pairing step was refused. The pairing named, if any, is over unless `reason` says so: start
+/// again.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -129,4 +130,18 @@ pub struct DevicePairingFailure {
     pub pairing_id: Option<Uuid>,
     pub message: String,
     pub request_id: Option<Uuid>,
+    /// `None` for one that only `message` tells apart, and from an older agent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub reason: Option<DevicePairingRefusal>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub enum DevicePairingRefusal {
+    /// This connection has not signed in to the account itself. The pairing named goes on: the
+    /// same request is answered once it has, as by `AttachSession` with the account's password or
+    /// security key.
+    SignInNeeded,
 }

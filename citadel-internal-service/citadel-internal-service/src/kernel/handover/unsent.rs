@@ -181,7 +181,7 @@ pub(super) fn under_id(cid: u64, row: &[u8], id: u64) -> Result<(String, Vec<u8>
 
 #[cfg(test)]
 #[path = "unsent_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "unsent_cut_short_tests.rs"]

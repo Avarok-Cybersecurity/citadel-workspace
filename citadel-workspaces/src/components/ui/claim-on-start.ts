@@ -37,6 +37,8 @@ export type StartClaim =
   /** Every attempt went unanswered; nothing about the sessions is known. */
   | { kind: 'agent-unreachable' }
   | { kind: 'held-by-another-connection'; username: string }
+  /** No window has it, and the agent gives it to this browser only for a proof of the account. */
+  | { kind: 'needs-sign-in'; username: string; server: string }
   /** The in-page agent answers, and had not signed the expected session in when the wait ran out. */
   | { kind: 'not-back-yet'; expected: ExpectedSession }
   /** The agent had the session listed, then ended it: signing in to it is the way back. */
@@ -118,6 +120,9 @@ export async function claimOnStart(io: StartClaimIO, retry: StartRetry, keptRetr
   }
   if (outcome.status === 'held-by-another-connection') {
     return { kind: 'held-by-another-connection', username: session.username };
+  }
+  if (outcome.status === 'needs-sign-in') {
+    return { kind: 'needs-sign-in', username: session.username, server: session.server_host ?? session.server_address };
   }
   await io.select(session);
   return { kind: 'claimed', cid: session.cid, username: session.username, server: session.server_address };

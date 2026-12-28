@@ -10,6 +10,8 @@ import { act, screen, waitFor } from '@testing-library/react';
 import type { Call } from '@/lib/cdoc/paint/__tests__/recording-canvas';
 import type { PeerView } from '@/lib/cdoc/editor/controller';
 import { key, mount, settled, statedViewport, type } from './editor-harness';
+import { DEFAULT_PRIVACY_SETTINGS, savePrivacySettings } from '@/lib/privacy-settings';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 /** The pages the column has painted (on screen and one each side), from its canvases. */
 const painted = (): number[] => screen.getAllByTestId('document-page').map((el: HTMLElement): number => Number(el.dataset.page)).sort((a, b) => a - b);
@@ -147,9 +149,10 @@ describe.each(['worker', 'main-thread'] as const)('EditorPageView with the %s re
 
 describe('the hidden textarea', () => {
   it('opts out of writing assistants, spellcheck and the platform\'s autocorrection', async () => {
+    savePrivacySettings({ ...DEFAULT_PRIVACY_SETTINGS, allowWritingAssistants: true }); // never this field, whatever the setting
     const { input } = await mount('main-thread');
     for (const [name, value] of [
-      ['data-gramm', 'false'], ['data-gramm_editor', 'false'], ['data-enable-grammarly', 'false'],
+      ...Object.entries(WRITING_ASSISTANT_OPT_OUT),
       ['spellcheck', 'false'], ['autocomplete', 'off'], ['autocorrect', 'off'], ['autocapitalize', 'off'],
     ] as const) expect(input.getAttribute(name), name).toBe(value);
   });

@@ -11,6 +11,7 @@ import { FileManagerTopBar, type FileManagerTopBarProps } from '../FileManagerTo
 function bar(props: Partial<FileManagerTopBarProps>): void {
   render(
     <FileManagerTopBar
+      documentOpen={false}
       storage={{ kind: 'server' }} peers={[]} peersLoading={false} peerName={null} onOpenStorage={vi.fn()} recent={false} onOpenRecent={vi.fn()}
       folder={null} transfers={{ active: 0, open: false, onToggle: vi.fn() }} {...props}
     />,
@@ -36,5 +37,17 @@ describe('the file manager switch', () => {
     expect(screen.queryByTestId('storage-peer-picker')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Server storage' }));
     expect(onOpenStorage).toHaveBeenCalledWith({ kind: 'server' });
+  });
+});
+
+describe("the page's title", () => {
+  it('is Files, for whoever moves by headings', () => {
+    bar({});
+    expect(screen.getByRole('heading', { level: 1, name: 'Files' })).toBeTruthy();
+  });
+
+  it('is left to a document that is open here', () => {
+    bar({ documentOpen: true });
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 });

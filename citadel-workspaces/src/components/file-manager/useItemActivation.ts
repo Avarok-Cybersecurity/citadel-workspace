@@ -36,6 +36,12 @@ function hasNoHover(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches;
 }
 
+/** What a double-click, Enter or a tap on an item does: a folder opens, and so does a file whose bytes can be had. */
+export function openItem(node: RevfsNode, actions: VFSItemActions): void {
+  if (node.type === 'directory') actions.openFolder(node.path);
+  else if (opensOnActivation(node)) actions.openFile(node);
+}
+
 export function useItemActivation(
   node: RevfsNode,
   actions: VFSItemActions,
@@ -45,10 +51,7 @@ export function useItemActivation(
   const isDir: boolean = node.type === 'directory';
   const opens: boolean = isDir || opensOnActivation(node);
 
-  const open = (): void => {
-    if (isDir) actions.openFolder(node.path);
-    else if (opens) actions.openFile(node);
-  };
+  const open = (): void => openItem(node, actions);
   const select = (e: MouseEvent | KeyboardEvent): void => onSelect(node.path, selectMode(e));
 
   return {

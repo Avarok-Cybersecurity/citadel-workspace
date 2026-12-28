@@ -20,8 +20,8 @@ export interface IncomingRequestFacts {
    */
   trustedByWorkspace: boolean;
   acceptsRequestsFromStrangers: boolean;
-  /** Already mutually registered with us. */
-  isContact: boolean;
+  /** Already mutually registered with us; null while our contacts have not been read yet. */
+  isContact: boolean | null;
   /** We have an outgoing request to them: this is them answering it. */
   weAskedThemFirst: boolean;
   autoAccept: boolean;
@@ -29,9 +29,10 @@ export interface IncomingRequestFacts {
 
 export function decideIncomingRequest(facts: IncomingRequestFacts): IncomingRequestAction {
   if (facts.trustedByWorkspace) return 'auto-accept';
-  const isStranger: boolean = !facts.isContact && !facts.weAskedThemFirst;
-  // Before auto-accept: auto-accept means "don't ask me", not "let strangers in".
-  if (isStranger && !facts.acceptsRequestsFromStrangers) return 'decline';
+  const maybeStranger: boolean = facts.isContact !== true && !facts.weAskedThemFirst;
+  // Before auto-accept: auto-accept means "don't ask me", not "let strangers in". Refusing is for a
+  // known stranger: a contact's request that arrives before our contacts are read is the person's to answer.
+  if (maybeStranger && !facts.acceptsRequestsFromStrangers) return facts.isContact === null ? 'ask' : 'decline';
   return facts.autoAccept ? 'auto-accept' : 'ask';
 }
 
@@ -46,7 +47,7 @@ export interface IncomingRegistrationDeps {
   /** The server's answer; anything but a clear yes is false (lib/messaging-trust/peer-trust.ts). */
   trustedByWorkspace: (request: IncomingRegistration) => Promise<boolean>;
   acceptsRequestsFromStrangers: () => boolean;
-  isContact: (peerCid: bigint) => boolean;
+  isContact: (peerCid: bigint) => boolean | null;
   weAskedThemFirst: (peerCid: bigint, recipient_cid: bigint) => boolean;
   readAutoAccept: (recipient_cid: bigint) => Promise<boolean>;
   accept: (request: IncomingRegistration) => Promise<void>;

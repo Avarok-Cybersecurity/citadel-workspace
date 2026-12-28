@@ -6,12 +6,13 @@
 //! does, rather than pass over them.
 
 use crate::bridge_to_test;
-use crate::pq_window::{FakeKey, Window};
+use crate::pq_window::{FakeKey, Window, WAIT};
 use citadel_internal_service_connector::connector::{WrappedSink, WrappedStream};
 use citadel_internal_service_connector::io_interface::tcp::TcpIOInterface;
 use citadel_internal_service_types::{
     ConfigCommand, InternalServiceRequest, InternalServiceResponse, SessionAttached,
 };
+use futures::StreamExt;
 use std::error::Error;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
@@ -50,6 +51,16 @@ impl Window {
             other => return Err(format!("not an attach answer: {other:?}").into()),
         };
         Ok((joined, outcome.challenges.len()))
+    }
+
+    /// The next response, whatever it is about: what the window held first.
+    pub async fn next(&mut self) -> Result<InternalServiceResponse, Box<dyn Error>> {
+        if !self.held.is_empty() {
+            return Ok(self.held.remove(0));
+        }
+        tokio::time::timeout(WAIT, self.stream.next())
+            .await?
+            .ok_or_else(|| "the agent closed the connection".into())
     }
 
     /// Key challenges that reached this window for requests it was not waiting on.

@@ -15,6 +15,8 @@ import { workspaceTurnServersApi } from '@/lib/turn-servers/turn-servers-wire';
 import type { TurnServersApi } from '@/lib/turn-servers/types';
 import type { StoredSession } from '@/types/session-types';
 import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
+import { useOpenConversation } from '@/components/layout/sidebar/use-open-conversation';
+import type { NetworkMapSource } from './map/NetworkMapCard';
 import { NetworkSettings } from './NetworkSettings';
 
 function useSessionCid(): bigint | null {
@@ -48,7 +50,11 @@ export function NetworkSection(): JSX.Element {
   const cid: bigint | null = useSessionCid();
   const api: TurnServersApi | null = useMemo((): TurnServersApi | null => (cid === null ? null : workspaceTurnServersApi(cid)), [cid]);
   const lookup: RelayLookup | null = useRelayLookup(cid);
-  // The round trips come with the agent's network graph, which it sends only to a page that follows it.
-  useEffect((): (() => void) | undefined => (cid === null ? undefined : networkPathAgent.follow(cid)), [cid]);
-  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} />;
+  const openConversation: (cid: string, username: string) => Promise<void> = useOpenConversation();
+  // The map follows the agent's network graph, which also carries the round trips to the relays.
+  const map: NetworkMapSource | null = cid === null ? null : {
+    cid, agent: networkPathAgent,
+    openChat: (peer): void => { void openConversation(peer.cid.toString(), peer.username); },
+  };
+  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} map={map} />;
 }

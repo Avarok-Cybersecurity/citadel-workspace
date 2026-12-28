@@ -6,12 +6,12 @@
 //! The keys are the agent's, not an account's: they leave it only for this device's other agent
 //! (kernel/handover), and are never logged.
 
-use super::keyring::VaultKeys;
+use super::file_keys::FileKeys;
+use super::keyring::{VaultKey, VaultKeys};
 use super::seal::VAULT_KEY_LEN;
+pub use super::vault_stores::{FsRevfsVault, MemoryRevfsVault};
 use async_trait::async_trait;
 use citadel_sdk::prelude::BackendType;
-use parking_lot::Mutex;
-use std::path::PathBuf;
 use std::sync::Arc;
 use zeroize::Zeroizing;
 
@@ -20,49 +20,11 @@ pub trait RevfsVaultStore: Send + Sync + 'static {
     /// The stored vault key, `None` before the first account needed one.
     async fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String>;
     async fn save(&self, key: Zeroizing<Vec<u8>>) -> Result<(), String>;
-}
-
-/// A vault key held for the process's lifetime, for an agent whose accounts are in memory too.
-#[derive(Default)]
-pub struct MemoryRevfsVault(Mutex<Option<Zeroizing<Vec<u8>>>>);
-
-#[async_trait]
-impl RevfsVaultStore for MemoryRevfsVault {
-    async fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
-        Ok(self.0.lock().clone())
-    }
-
-    async fn save(&self, key: Zeroizing<Vec<u8>>) -> Result<(), String> {
-        *self.0.lock() = Some(key);
-        Ok(())
-    }
-}
-
-const FILE_NAME: &str = "revfs-vault.key";
-const TEMP_NAME: &str = "revfs-vault.key.tmp";
-
-/// `<dir>/revfs-vault.key`, private (0700 directory, 0600 file), written whole.
-pub struct FsRevfsVault {
-    dir: PathBuf,
-}
-
-impl FsRevfsVault {
-    pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
-    }
-}
-
-#[async_trait]
-impl RevfsVaultStore for FsRevfsVault {
-    async fn load(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
-        crate::kernel::private_file::read(&self.dir, FILE_NAME)
-            .await
-            .map(|key| key.map(Zeroizing::new))
-    }
-
-    async fn save(&self, key: Zeroizing<Vec<u8>>) -> Result<(), String> {
-        crate::kernel::private_file::write(&self.dir, FILE_NAME, TEMP_NAME, key.to_vec()).await
-    }
+    /// The vault goes: no account here needs it any more.
+    async fn remove(&self) -> Result<(), String>;
+    /// The other agent's file keys (file_keys.rs), in a record of their own beside the vault.
+    async fn load_file_keys(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String>;
+    async fn save_file_keys(&self, keys: Zeroizing<Vec<u8>>) -> Result<(), String>;
 }
 
 /// Where a vault key is kept: beside a filesystem backend's accounts (`<data dir>/revfs-vault`,
@@ -77,7 +39,7 @@ pub fn vault_for(backend: &BackendType) -> Result<Arc<dyn RevfsVaultStore>, Stri
         ))),
         #[cfg(target_arch = "wasm32")]
         BackendType::Opfs(_) | BackendType::IndexedDb(_) => Ok(Arc::new(
-            crate::kernel::browser_records::BrowserRecords::beside(backend)?.record(FILE_NAME),
+            crate::kernel::browser_vault::BrowserVault::beside(backend)?,
         )),
         #[allow(unreachable_patterns)]
         _ => Err(
@@ -86,12 +48,21 @@ pub fn vault_for(backend: &BackendType) -> Result<Arc<dyn RevfsVaultStore>, Stri
     }
 }
 
+fn drawn() -> Result<VaultKey, String> {
+    let mut key = Zeroizing::new([0u8; VAULT_KEY_LEN]);
+    getrandom::fill(key.as_mut_slice())
+        .map_err(|err| format!("no OS randomness for the RE-VFS vault key: {err}"))?;
+    Ok(key)
+}
+
 /// The vault's keys, loaded or drawn once per process. Serialised, so two first registrations
 /// cannot each draw a key and seal roots under the one the other overwrites. Also who is using
 /// each account's key (`usage.rs`), which lives exactly as long as the vault.
 pub(crate) struct Vault {
     store: Arc<dyn RevfsVaultStore>,
     keys: tokio::sync::Mutex<Option<Arc<VaultKeys>>>,
+    /// One change of the file keys at a time.
+    file_keys: tokio::sync::Mutex<()>,
     pub(crate) accounts: super::usage::Accounts,
 }
 
@@ -100,6 +71,7 @@ impl Vault {
         Self {
             store,
             keys: tokio::sync::Mutex::new(None),
+            file_keys: Default::default(),
             accounts: Default::default(),
         }
     }
@@ -112,10 +84,7 @@ impl Vault {
         let keys = match self.store.load().await? {
             Some(stored) => VaultKeys::decode(&stored)?,
             None => {
-                let mut key = Zeroizing::new([0u8; VAULT_KEY_LEN]);
-                getrandom::fill(key.as_mut_slice())
-                    .map_err(|err| format!("no OS randomness for the RE-VFS vault key: {err}"))?;
-                let keys = VaultKeys::of(key);
+                let keys = VaultKeys::of(drawn()?);
                 self.store.save(keys.encode()).await?;
                 keys
             }
@@ -128,6 +97,76 @@ impl Vault {
     /// The stored keys, without drawing one: what a handover moves (kernel/handover).
     pub(crate) async fn stored(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
         self.store.load().await
+    }
+
+    /// Draws a new current key, one that has never left this agent, and keeps every older one: an
+    /// account's file is written without waiting for the disk, so a power loss may give back the
+    /// form an older key opens. Saved, and read back from the store, before it is returned.
+    pub(crate) async fn renew(&self) -> Result<Arc<VaultKeys>, String> {
+        let mut held = self.keys.lock().await;
+        let mut next = VaultKeys::of(drawn()?);
+        if let Some(stored) = self.store.load().await? {
+            next = next
+                .with(&VaultKeys::decode(&stored)?)
+                .ok_or("a drawn vault key was already held")?;
+        }
+        self.store.save(next.encode()).await?;
+        if self.store.load().await?.as_deref() != Some(&*next.encode()) {
+            return Err("the RE-VFS vault did not read back as it was written".to_string());
+        }
+        let next = Arc::new(next);
+        *held = Some(next.clone());
+        Ok(next)
+    }
+
+    /// Lets the vault go, and says so only once the store no longer has it. The next account made
+    /// here draws a new one.
+    pub(crate) async fn drop_keys(&self) -> Result<(), String> {
+        let mut held = self.keys.lock().await;
+        self.store.remove().await?;
+        *held = None;
+        match self.store.load().await? {
+            None => Ok(()),
+            Some(_) => Err("the RE-VFS vault is still stored after its removal".to_string()),
+        }
+    }
+
+    pub(crate) async fn file_keys(&self) -> Result<FileKeys, String> {
+        match self.store.load_file_keys().await? {
+            Some(stored) => FileKeys::decode(&stored),
+            None => Ok(FileKeys::default()),
+        }
+    }
+
+    /// Changes the file keys, and answers what the store holds after: read back from it, so a
+    /// write that did not land as it was made is an error.
+    pub(crate) async fn change_file_keys(
+        &self,
+        change: impl FnOnce(&mut FileKeys) + Send,
+    ) -> Result<FileKeys, String> {
+        let _one = self.file_keys.lock().await;
+        let before = self.file_keys().await?;
+        let mut next = before.clone();
+        change(&mut next);
+        if next == before {
+            return Ok(next);
+        }
+        self.store.save_file_keys(next.encode()?).await?;
+        match self.file_keys().await? {
+            stored if stored == next => Ok(next),
+            _ => Err("the file keys did not read back as they were written".to_string()),
+        }
+    }
+
+    /// Whether `incoming`, another agent's ring, has this agent's current key in it.
+    pub(crate) async fn current_is_in(&self, incoming: &[u8]) -> Result<bool, String> {
+        let incoming = VaultKeys::decode(incoming)?;
+        let Some(own) = self.stored().await? else {
+            return Ok(false);
+        };
+        let own = VaultKeys::decode(&own)?;
+        let found = incoming.all().any(|key| *key == *own.current);
+        Ok(found)
     }
 
     /// Adds `incoming`, the keys of this device's other agent, to this agent's: the accounts that
@@ -157,84 +196,5 @@ impl Vault {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn the_key_is_drawn_once_and_then_reloaded() {
-        let store: Arc<dyn RevfsVaultStore> = Arc::new(MemoryRevfsVault::default());
-        let first = Vault::new(store.clone()).keys().await.unwrap();
-        let again = Vault::new(store).keys().await.unwrap();
-        assert_eq!(
-            *first.current, *again.current,
-            "a restarted agent must open the roots it sealed"
-        );
-    }
-
-    #[tokio::test]
-    async fn the_file_vault_is_private_and_survives_a_restart() {
-        let dir = std::env::temp_dir().join(format!("revfs-vault-{}", uuid::Uuid::new_v4()));
-        let first = Vault::new(Arc::new(FsRevfsVault::new(dir.clone())))
-            .keys()
-            .await
-            .unwrap();
-        let again = Vault::new(Arc::new(FsRevfsVault::new(dir.clone())))
-            .keys()
-            .await
-            .unwrap();
-        assert_eq!(*first.current, *again.current);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(dir.join(FILE_NAME))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(
-                mode & 0o077,
-                0,
-                "the vault key is readable by others: {mode:o}"
-            );
-        }
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[tokio::test]
-    async fn a_stored_key_of_the_wrong_length_is_refused() {
-        let store = Arc::new(MemoryRevfsVault::default());
-        store.save(Zeroizing::new(vec![1; 16])).await.unwrap();
-        assert!(Vault::new(store).keys().await.is_err());
-    }
-
-    // Control: make `adopt` keep this agent's keys when they differ (a no-op, or the old
-    // refusal) → the other agent's key is not held, and its accounts' roots would not open.
-    #[tokio::test]
-    async fn adopting_another_agents_keys_adds_them_after_this_agents_own() {
-        let store: Arc<dyn RevfsVaultStore> = Arc::new(MemoryRevfsVault::default());
-        let vault = Vault::new(store.clone());
-        let own = vault.keys().await.unwrap();
-        let theirs = VaultKeys::of(Zeroizing::new([9; VAULT_KEY_LEN]));
-        vault.adopt(&theirs.encode()).await.unwrap();
-        let held = vault.keys().await.unwrap();
-        assert_eq!(
-            *held.current, *own.current,
-            "this agent's current key stays current"
-        );
-        assert!(held.all().any(|key| *key == [9; VAULT_KEY_LEN]));
-        let reloaded = Vault::new(store).keys().await.unwrap();
-        assert_eq!(
-            reloaded.encode().to_vec(),
-            held.encode().to_vec(),
-            "the union is stored"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_agent_with_no_key_takes_the_incoming_keys_as_they_are() {
-        let vault = Vault::new(Arc::new(MemoryRevfsVault::default()));
-        let theirs = VaultKeys::of(Zeroizing::new([9; VAULT_KEY_LEN]));
-        vault.adopt(&theirs.encode()).await.unwrap();
-        assert_eq!(*vault.keys().await.unwrap().current, [9; VAULT_KEY_LEN]);
-        assert!(vault.adopt(&[1; 16]).await.is_err(), "not whole keys");
-    }
-}
+#[path = "vault_tests.rs"]
+mod tests;

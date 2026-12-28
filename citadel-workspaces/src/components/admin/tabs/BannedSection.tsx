@@ -41,7 +41,7 @@ export function BannedSection({ allowed, onUnban }: BannedSectionProps): JSX.Ele
   if (!allowed || banned === null) return null;
   return (
     <section className="space-y-2" aria-labelledby="banned-heading" data-testid="banned-section">
-      <h3 id="banned-heading" className="text-sm font-medium text-foreground">Banned</h3>
+      <h2 id="banned-heading" className="text-sm font-medium text-foreground">Banned</h2>
       {banned.length === 0 ? (
         <p className="text-sm text-muted-foreground">No one is banned</p>
       ) : (

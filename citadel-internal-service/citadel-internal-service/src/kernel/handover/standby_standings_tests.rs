@@ -82,6 +82,8 @@ async fn a_standby_refuses_a_standings_book_it_could_not_load() {
             generation: RecordGeneration { lease: 1, seq: 1 },
             bytes: Some(b"garbage".to_vec()),
         }],
+        removed: None,
+        settled: None,
     };
     let answer = to
         .answer(InternalServiceRequest::ImportAccountRecords {

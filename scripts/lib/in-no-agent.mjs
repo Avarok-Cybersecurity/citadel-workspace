@@ -68,7 +68,7 @@ export function namedTestEntries(root, crates) {
   } catch (error) {
     if (error.status !== 1) throw error; // 1 = nothing found
   }
-  for (const line of found.split('\n')) {
+  for (const line of found.split(/\r?\n/)) {
     const [, path, text] = /^([^:]+):\d+:(.*)$/.exec(line) ?? [];
     if (path === undefined || /^[^/]+\/[^/]+\/tests\//.test(path)) continue;
     for (const [, literal] of text.replace(/\/\/.*$/, '').matchAll(/"([^"]*tests\/[^"]*)"/g)) {

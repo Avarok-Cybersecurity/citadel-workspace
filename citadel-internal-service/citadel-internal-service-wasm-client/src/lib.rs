@@ -171,6 +171,11 @@ impl IOInterface for WasmWebSocketIO {
     /// than the agent, but answering it any other way would be false.
     const CALLER_CAN_ALREADY_READ_LOCAL_FILES: bool = false;
 
+    /// The client side of the socket: it serves nobody.
+    fn serves_only_its_user(&self) -> bool {
+        false
+    }
+
     /// The client side of the socket: it accepts no handshakes, so it saw no `Origin`.
     fn handshake_origin(_sink: &Self::Sink) -> Option<&str> {
         None

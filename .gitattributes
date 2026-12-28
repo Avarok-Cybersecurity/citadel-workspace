@@ -1,0 +1,3 @@
+# One content on every system: the checks hash the committed files and read them line by line, and a
+# checkout that writes CRLF (Windows) would differ. A folder's own .gitattributes still decides there.
+* text=auto eol=lf

@@ -476,6 +476,9 @@ async function runTest(): Promise<boolean> {
   };
 
   try {
+    // Open throughout: createAccount clears the storage of a browser with no other tab, and with it
+    // what lets this browser open the sessions made before.
+    await context.newPage();
     const page = await context.newPage();
 
     // Setup console capture

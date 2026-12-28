@@ -12,14 +12,17 @@
 
 import { websocketService } from '../websocket-service';
 import { debugLog } from '../debug-config';
+import { isHeldForItsToken } from './held-session';
 
 export type ClaimOutcome =
   /** The session was orphaned and is now ours. */
   | { status: 'claimed' }
   /** Live on this connection — safe to select. */
   | { status: 'already-active' }
+  /** Held, on no connection, and this browser has no token for it: a sign-in opens that same session. */
+  | { status: 'needs-sign-in' }
   /**
-   * Live on ANOTHER localhost connection: another browser window, or one the
+   * Not this connection's to take: live on ANOTHER localhost connection: another browser window, or one the
    * agent still holds after it dropped. This tab's socket does not carry it, so
    * selecting it here showed a workspace that never answered. The agent refuses
    * an unauthenticated takeover (`ClaimSession { only_if_orphaned: false }` is
@@ -76,6 +79,16 @@ async function rejoinWithToken(cid: bigint): Promise<boolean> {
   return joinWithRememberedToken(browserAttach, cid);
 }
 
+/** A session claimed without a token is held from here on. Not awaited: the claim is done. */
+async function holdClaimed(cid: bigint): Promise<void> {
+  try {
+    const { browserAttach, holdSession } = await import('./attach-session');
+    const _held: boolean = await holdSession(browserAttach, cid);
+  } catch (error: unknown) {
+    debugLog('ClaimSession', `${cid} is claimed and not held`, error);
+  }
+}
+
 /**
  * Claim `cid` for this tab, or report why not.
  *
@@ -84,10 +97,18 @@ async function rejoinWithToken(cid: bigint): Promise<boolean> {
  */
 export async function claimSessionForThisTab(cid: bigint): Promise<ClaimOutcome> {
   try {
-    await websocketService.claimSession(cid, true);
+    const claim: { joinedWithToken?: boolean } = (await websocketService.claimSession(cid, true)) as { joinedWithToken?: boolean };
     debugLog('ClaimSession', `Claimed ${cid} (was orphaned)`);
+    // A session that came by its token is held already, and the token is still good: asking for
+    // another at every load would push out the tokens other browsers kept.
+    if (!claim?.joinedWithToken) { const _holding: Promise<void> = holdClaimed(cid); }
     return { status: 'claimed' };
   } catch (error: unknown) {
+    if (isHeldForItsToken(error)) {
+      // The claim presented this browser's token (held-session.ts) and it has none: a sign-in opens it.
+      debugLog('ClaimSession', `${cid} is held, and this browser kept no token for it`);
+      return { status: 'needs-sign-in' };
+    }
     if (!isOwnedByALiveConnection(error)) {
       throw error;
     }

@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { settled } from './checks-controls.mjs';
+import { inItsTypeface, settled } from './checks-controls.mjs';
 import { smallTargets } from './mobile-fit-probe.mjs';
 import { assertReadsAsPainted } from './checks-home.mjs';
 import { CHAT_HEADER_STATES } from './chat-header-states.mjs';
@@ -55,6 +55,8 @@ async function open(page, url, scenario) {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByTestId('peer-key-changed').waitFor({ state: 'detached' });
   }
+  // Two loads are compared to half a pixel: one measured in the fallback face puts the chip 4px off.
+  await inItsTypeface(page);
   await settled(page);
   return page.evaluate(measure, HEADER);
 }
@@ -126,4 +128,21 @@ async function theNameOpensTheDetailsOnAPhone({ page, url, viewport }) {
   await page.getByTestId('peer-safety-number').waitFor();
 }
 
-export const CHAT_HEADER_CHECKS = { theStatusLineHoldsOneChipOnItsCentre, theNameOpensTheDetailsOnAPhone };
+/** With the device offline the line says so, whole and in place, and "Online" is back once the network is. */
+async function anOfflineDeviceIsNotShownAContactOnline({ page, url, viewport }) {
+  const before = await open(page, url, 'chat-header-verified-direct');
+  assert.equal(before.presence, 'Online');
+  await page.context().setOffline(true);
+  await page.locator(HEADER).getByText('You’re offline').first().waitFor();
+  await settled(page);
+  const m = await page.evaluate(measure, HEADER);
+  assert.equal(m.presence, 'You’re offline');
+  assert.notEqual(m.route, before.route ?? '', `the line still names the live route "${m.route}"`);
+  assert.ok(!m.line.overflows && m.pageWidth <= viewport.width, 'the status line overflows');
+  assert.deepEqual(m.ellipsized, [], `status-line text is cut: ${JSON.stringify(m.ellipsized)}`);
+  assert.ok(near(m.bar.height, before.bar.height, 0.5), `the header grew from ${before.bar.height} to ${m.bar.height}px`);
+  await page.context().setOffline(false);
+  await page.locator(HEADER).getByText('Online', { exact: true }).first().waitFor();
+}
+
+export const CHAT_HEADER_CHECKS = { theStatusLineHoldsOneChipOnItsCentre, theNameOpensTheDetailsOnAPhone, anOfflineDeviceIsNotShownAContactOnline };

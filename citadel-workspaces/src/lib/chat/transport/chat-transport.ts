@@ -156,8 +156,10 @@ export type StatusChange =
 
 /** A counterpart who has to accept before messages leave (a P2P registration). */
 export interface AcceptancePort {
+  /** False only when it is known: while the contacts are still being read, nobody is said not to have accepted. */
   accepted(): boolean;
-  onAccepted(listener: () => void): () => void;
+  /** Hears an acceptance, and once the contacts are read, that this one has not accepted. */
+  onChange(listener: (accepted: boolean) => void): () => void;
 }
 
 /** What only an asynchronous question answers; `presence` is null when it brought no news. */

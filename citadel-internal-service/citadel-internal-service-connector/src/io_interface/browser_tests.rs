@@ -1,4 +1,5 @@
 use super::*;
+use crate::io_interface::local_owner::OwnerCheck;
 use crate::io_interface::origin_policy::OriginPolicy;
 use crate::io_interface::webtransport::admission::SESSION_PATH;
 use crate::io_interface::webtransport::certs::driver::now_unix;
@@ -18,16 +19,20 @@ fn an_interface_with_no_transport_is_refused() {
 #[tokio::test]
 async fn both_members_reach_the_kernel_with_their_origins() {
     let origins = OriginPolicy::parse(HOSTED).unwrap();
-    let ws = WebSocketInterface::new("127.0.0.1:0".parse().unwrap(), origins.clone())
-        .await
-        .unwrap();
+    let ws = WebSocketInterface::new(
+        "127.0.0.1:0".parse().unwrap(),
+        origins.clone(),
+        OwnerCheck::same_user_in_tests().unwrap(),
+    )
+    .await
+    .unwrap();
     let ws_port = ws.local_addr().unwrap().port();
     let cert = StoredCert::mint(now_unix()).unwrap();
     let (_tx, rx) = watch::channel(ServedCerts {
         served: cert.clone(),
         next: [7; 32],
     });
-    let wt = WebTransportInterface::bind(0, origins, rx, ring()).unwrap();
+    let wt = WebTransportInterface::bind(0, origins, OwnerCheck::any_user(), rx, ring()).unwrap();
     let wt_port = wt.port();
     let mut browser = BrowserInterface::new(Some(ws), Some(wt)).unwrap();
     // The kernel's accept loop: accepting starts with the first `next_connection`.

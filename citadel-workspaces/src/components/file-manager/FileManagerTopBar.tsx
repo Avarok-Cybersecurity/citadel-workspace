@@ -35,6 +35,8 @@ export interface FileManagerTopBarProps {
     upload: UploadAvailability;
   } | null;
   transfers: TransfersControl;
+  /** A document open here brings the page's title with it; otherwise the page is Files. */
+  documentOpen: boolean;
 }
 
 // 30px for a mouse; under a finger each segment is a 44px target (px: the root font is 14px).
@@ -42,7 +44,7 @@ const SEGMENT: string = 'inline-flex h-[30px] coarse:h-[44px] coarse:min-w-[44px
 const ON: string = 'bg-primary text-primary-foreground';
 const OFF: string = 'text-muted-foreground hover:bg-surface hover:text-foreground';
 
-function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, recent, onOpenRecent }: Omit<FileManagerTopBarProps, 'folder' | 'transfers'>): JSX.Element {
+function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, recent, onOpenRecent }: Omit<FileManagerTopBarProps, 'folder' | 'transfers' | 'documentOpen'>): JSX.Element {
   const isServer: boolean = !recent && storage.kind === 'server';
   const isP2P: boolean = !recent && storage.kind !== 'server';
   const selected: bigint | null = storage.kind === 'peer' ? storage.cid : null;
@@ -60,15 +62,15 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className={cn(SEGMENT, isP2P ? ON : OFF)} aria-pressed={isP2P} aria-label="P2P Storage, end-to-end encrypted" data-testid="storage-p2p">
-              <Share2 className="h-[14px] w-[14px]" aria-hidden="true" />P2P<span className="hidden sm:inline">Storage</span>
-              <span className={cn('rounded-[3px] border px-[4px] text-xs font-semibold', isP2P ? 'border-primary-foreground/60' : 'border-transparent bg-surface', 'max-md:hidden')}>E2E</span>
+              <Share2 className="h-[14px] w-[14px]" aria-hidden="true" />P2P<span className="hidden [@container(min-width:640px)]:inline">Storage</span>
+              <span className={cn('rounded-[3px] border px-[4px] text-xs font-semibold', isP2P ? 'border-primary-foreground/60' : 'border-transparent bg-surface', 'hidden md:[@container(min-width:640px)]:inline')}>E2E</span>
               <ChevronDown className="h-[13px] w-[13px] shrink-0 md:hidden" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[280px]">{menu}</DropdownMenuContent>
         </DropdownMenu>
         <button type="button" className={cn(SEGMENT, isServer ? ON : OFF)} aria-pressed={isServer} aria-label="Server storage" onClick={() => onOpenStorage({ kind: 'server' })} data-testid="storage-server">
-          <Server className="h-[14px] w-[14px]" aria-hidden="true" />Server<span className="hidden sm:inline">Storage</span>
+          <Server className="h-[14px] w-[14px]" aria-hidden="true" />Server<span className="hidden [@container(min-width:640px)]:inline">Storage</span>
         </button>
       </div>
       {isP2P && (
@@ -88,8 +90,10 @@ function StorageSwitch({ storage, peers, peersLoading, peerName, onOpenStorage, 
 
 export function FileManagerTopBar(props: FileManagerTopBarProps): JSX.Element {
   const { folder, transfers } = props;
+  // Measured by its own width: beside the sidebar a tablet's bar is as narrow as a phone's, and the peer's name went first.
   return (
-    <div className="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-border bg-card px-[16px] py-[10px] max-md:flex-nowrap max-md:gap-x-[8px] max-md:border-b-0 max-md:px-[8px] max-md:pb-0 max-md:pt-[8px]">
+    <div className="flex flex-wrap items-center gap-x-[12px] [container-type:inline-size] gap-y-[8px] border-b border-border bg-card px-[16px] py-[10px] max-md:flex-nowrap max-md:gap-x-[8px] max-md:border-b-0 max-md:px-[8px] max-md:pb-0 max-md:pt-[8px]">
+      {!props.documentOpen && <h1 className="sr-only">Files</h1>}
       <StorageSwitch storage={props.storage} peers={props.peers} peersLoading={props.peersLoading} peerName={props.peerName} onOpenStorage={props.onOpenStorage} recent={props.recent} onOpenRecent={props.onOpenRecent} />
       {folder && (
         <FolderFilter text={folder.filterText} onChange={folder.onFilterChange} className="max-md:hidden md:ml-auto md:w-[280px] lg:w-[340px]" />

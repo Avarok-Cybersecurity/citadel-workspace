@@ -68,6 +68,8 @@ function fileEntries(dir, entries, budget) {
     budget.bytes += lstatSync(join(dir, path)).size;
     if (budget.bytes > UNTRACKED_CAP_BYTES) return `untracked files exceed ${UNTRACKED_CAP_BYTES / 1048576} MiB`;
     entries.set(`file:${path}`, contentId(join(dir, path)));
+    // Said apart: `git ls-files` answers differently once the same file is added.
+    entries.set(`untracked:${path}`, 'yes');
   }
   return null;
 }
@@ -147,7 +149,7 @@ export function isAgentInput(label) {
   const kind = label.slice(0, colon);
   if (kind === 'tool' || kind === 'env') return true;
   const path = label.slice(colon + 1);
-  return (kind === 'file' || kind === 'ignored') && (path === AGENT_DIR || path.startsWith(`${AGENT_DIR}/`));
+  return ['file', 'ignored', 'untracked'].includes(kind) && (path === AGENT_DIR || path.startsWith(`${AGENT_DIR}/`));
 }
 
 /**
@@ -158,10 +160,9 @@ export function isAgentInput(label) {
  */
 export function readWorld(root, env) {
   const entries = new Map();
-  const budget = { bytes: 0 };
-  const why = fileEntries(root, entries, budget);
+  const why = fileEntries(root, entries, { bytes: 0 });
   if (why) return { unkeyable: why };
-  const files = entries.size;
+  const files = [...entries.keys()].filter((label) => label.startsWith('file:')).length;
   for (const rel of WORLD_IGNORED_INPUTS) {
     if (existsSync(join(root, rel))) walk(root, rel, entries, 'ignored');
     else entries.set(`ignored:${rel}`, 'absent');

@@ -165,3 +165,48 @@ fn the_published_list_is_the_current_one_or_an_empty_one_at_epoch_0() {
         (revoked.clone(), revoked.revocations)
     );
 }
+
+fn book(entries: Vec<(u64, Standing)>) -> StandingBook {
+    let mut book = StandingBook::default();
+    for (cid, standing) in entries {
+        book.set(cid, standing);
+        book.set_sign_in(cid, DeviceSignInSecret(vec![cid as u8]));
+    }
+    book
+}
+
+#[test]
+fn another_agents_standings_are_added_and_an_older_or_other_one_is_not() {
+    let mut revoked = identity_with(&[3]);
+    revoked.revocations = Some(revoked.revoke(&root(), [3; 16]).unwrap());
+    let of = std::collections::BTreeSet::from([1, 2, 3]);
+    let mut own = book(vec![
+        (1, Standing::Identity(revoked.clone())),
+        (2, Standing::Certified(certified())),
+    ]);
+    own.set_sign_in(2, DeviceSignInSecret(b"own".to_vec()));
+    let later = identity_with(&[3, 4]);
+    own.add_of(
+        book(vec![
+            (1, Standing::Identity(later.clone())),
+            (2, Standing::Identity(identity_with(&[]))),
+            (3, Standing::Certified(certified())),
+            (4, Standing::Certified(certified())),
+        ]),
+        &of,
+    );
+    let kept = Standing::Identity(revoked.clone());
+    assert_eq!(own.get(1), Some(&kept), "a revocation is not undone");
+    assert_eq!(own.get(2), Some(&Standing::Certified(certified())));
+    assert_eq!(own.sign_in(2), Some(&DeviceSignInSecret(b"own".to_vec())));
+    assert_eq!(own.get(3), Some(&Standing::Certified(certified())));
+    assert!(own.get(4).is_none() && own.sign_in(4).is_none());
+
+    let mut own = book(vec![(1, Standing::Identity(identity_with(&[3])))]);
+    own.add_of(book(vec![(1, Standing::Identity(later.clone()))]), &of);
+    assert_eq!(
+        own.get(1),
+        Some(&Standing::Identity(later)),
+        "a device paired since"
+    );
+}

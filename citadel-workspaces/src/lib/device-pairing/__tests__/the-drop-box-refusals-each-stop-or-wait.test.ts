@@ -11,7 +11,7 @@ import type { JoinOffer, Joined } from '../pairing-agent';
 import { DropBoxRefusal, httpDropBox, type DropBox, type Fetch } from '../drop-box';
 import { readPairingCode, PairingCodeRefusal } from '../pairing-code';
 import type { PairingTiming } from '../flow-common';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 
 type Clock = PairingTiming & { waited: number[] };
 interface Approver { box: MemoryDropBox; agent: FakeApprovingAgent; flow: ApproveFlow }
@@ -32,7 +32,7 @@ async function qrFor(seed: string): Promise<{ qr: string; offer: Uint8Array; dig
 
 function approver(box: MemoryDropBox = memoryDropBox()): Approver {
   const agent: FakeApprovingAgent = fakeApprovingAgent('laptop', 'Phone');
-  const flow: ApproveFlow = new ApproveFlow({ agent, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests: new Set(), timing: timing() }, (): void => {});
+  const flow: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n), agent, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests: new Set(), timing: timing() }, (): void => {});
   return { box, agent, flow };
 }
 

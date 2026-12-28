@@ -3,6 +3,7 @@ import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { MessageCircle, Mail, UserPlus, Clock, UserX, User, Search, AlertCircle, CheckCircle } from 'lucide-react';
+import { usePresenceFromHere } from '@/lib/device-online';
 import { formatPresence } from '@/lib/date-utils';
 import type { UserData } from '@/components/user/UserSearch';
 import { MemberRoleBadge } from '@/components/shared/MemberRoleBadge';
@@ -11,7 +12,8 @@ interface UserProfileCardProps {
   selectedUser: UserData | null;
   /** The reader's own profile: there is nobody to connect to. */
   isSelf: boolean;
-  isConnected: boolean;
+  /** Null while the reader's contacts are still being read. */
+  isConnected: boolean | null;
   onClose: () => void;
   onSendMessage: (userId: string) => void;
   onInvite: (userId: string) => void;
@@ -25,6 +27,7 @@ export function UserProfileCard({
   onSendMessage,
   onInvite,
 }: UserProfileCardProps): JSX.Element {
+  const presence: boolean | null = usePresenceFromHere(selectedUser?.isOnline ?? null);
   if (!selectedUser) {
     return (
       <Card className="bg-card border-border text-foreground h-full shadow-sm flex flex-col justify-center items-center p-6">
@@ -77,7 +80,7 @@ export function UserProfileCard({
           )}
           <CardDescription className="text-muted-foreground flex items-center justify-center">
             <Clock className="h-3.5 w-3.5 mr-1.5" />
-            {formatPresence(selectedUser.isOnline ?? null, selectedUser.lastActive)}
+            {formatPresence(presence, selectedUser.lastActive)}
           </CardDescription>
         </div>
       </CardHeader>
@@ -102,6 +105,8 @@ export function UserProfileCard({
                     <p className="text-xs text-muted-foreground">Others in the workspace see this profile</p>
                   </div>
                 </>
+              ) : isConnected === null ? (
+                <p role="status" className="text-sm text-muted-foreground">Checking your contacts…</p>
               ) : isConnected ? (
                 <>
                   <CheckCircle className="h-5 w-5 text-success-emphasis" />
@@ -127,7 +132,7 @@ export function UserProfileCard({
       </CardContent>
 
       {!isSelf && <CardFooter className="flex justify-between border-t border-border pt-4">
-        {!isConnected ? (
+        {isConnected === false ? (
           <Button
             className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground"
             onClick={() => onInvite(selectedUser.id)}

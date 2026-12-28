@@ -10,8 +10,8 @@
  *
  * Pass stamps (lib/preflight-stamp.mjs): a check that already passed on this box over
  * byte-identical inputs prints `ok (stamped: …)` and is not re-run. Every check is stamped but the
- * checkout and remote checks. Never on `--tier full` or with PREFLIGHT_NO_STAMP=1; `--stamp-dir
- * <dir>` names another store. Anything beyond the node gates waits for the machine-wide hook lock.
+ * checkout and remote checks, over the whole tree and over just what it read (lib/read-trace.mjs). Never on `--tier full` or with PREFLIGHT_NO_STAMP=1; `--stamp-dir
+ * <dir>` names another store. Hooks share a few machine-wide slots; a build has the machine alone.
  *
  * pre-push takes `--remote <name>` and the refs on stdin, exactly as git hands them over, and only
  * VERIFIES stamps (lib/preflight-push.mjs) unless `node scripts/pre-push-tier.mjs` runs it.
@@ -34,20 +34,22 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism, totalmem } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cargoWorkspaceChecks, derivedHookChecks, uiTestReadsIn } from './lib/preflight-derived.mjs';
 import { prerequisiteProblem } from './lib/prerequisites.mjs';
 import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
-import { parallelSafe, printFailures, runChecks } from './lib/preflight-run.mjs';
+import { printFailures, runChecks } from './lib/preflight-run.mjs';
 import { CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
-import { afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
+import { afterBuild, afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
 import { noRefsMessage, pushMode } from './lib/preflight-push.mjs';
 import { judgePush } from './lib/preflight-push-io.mjs';
-import { acquire, logTimes } from './lib/hook-lock.mjs';
+import { installInTurn, toolchainDirs } from './lib/cargo-toolchains.mjs';
+import { runInTurns } from './lib/hook-turns.mjs';
 import { wasmChecks } from './lib/preflight-wasm-checks.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -209,32 +211,30 @@ for (const { check: c, decision } of stamps.plan) {
 }
 const prerequisite = prerequisiteProblem({ checks: toRun.map((c) => ({ ...c, cwd: resolve(ROOT, c.cwd) })), uiDirs: [UI, join(ROOT, 'citadel-workspace-client-ts')], exists: (p) => existsSync(join(ROOT, p)) });
 if (prerequisite !== null) { console.error(`preflight: ${prerequisite}`); process.exit(1); }
+// Before any slot: a check of another worktree's hook may want the same missing toolchain (lib/cargo-toolchains.mjs).
+if (haveCargo && toRun.length > 0) await installInTurn({ root: ROOT, dirs: toolchainDirs(ROOT), env: process.env, lock: join(dirname(stampDir), 'toolchains.lock'), say: (line) => console.log(`  ${line}`) });
 const keysIn = (plan) => new Map(plan.filter((p) => p.key).map((p) => [p.check, p.key]));
 let keyOf = keysIn(stamps.plan);
 let world = stamps.world;
 // One production build before anything reads dist/ (lib/preflight-build-first.mjs).
 const { build, rest } = buildFirst({ toRun, all: CHECKS, stale: distStaleness(ROOT) });
 const passes = [];
-// Anything beyond the node gates (cargo, tsc, vitest, a browser) waits for the machine-wide lock, and
-// for CITADEL_HOOK_LOCK_HONOUR's lock directory when it is set (a stop-gap lock some lanes still use).
-const heavy = build !== null || toRun.some((c) => !parallelSafe(c));
-const lock = join(dirname(stampDir), 'hook.lock');
-const what = `preflight --tier ${tier}${mode ? ` (${mode})` : ''} in ${ROOT}`;
-const release = heavy ? await acquire({ lock, what, say: (line) => console.log(`  ${line}`), waitMs: 5000, deadline: Infinity, honour: process.env.CITADEL_HOOK_LOCK_HONOUR ?? null }) : null;
-const ranFrom = Date.now();
-const onPass = (c, ms) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms }); };
-const failed = build === null ? [] : await runChecks([build], onPass);
+const onPass = (c, ms, reads) => { if (keyOf.has(c)) passes.push({ key: keyOf.get(c), name: c.name, ms, check: c, reads }); };
+// In a slot beside other worktrees' hooks, or alone on the machine (lib/hook-slots.mjs). CITADEL_HOOK_LOCK_HONOUR:
+// another lock directory to wait for as well (a stop-gap lock some lanes still use).
+const inTurns = (checks) => runInTurns({ checks, tier: `${tier}${mode ? `/${mode}` : ''}`, root: ROOT, lock: join(dirname(stampDir), 'hook.lock'),
+  what: `preflight --tier ${tier}${mode ? ` (${mode})` : ''} in ${ROOT}`, honour: process.env.CITADEL_HOOK_LOCK_HONOUR ?? null,
+  run: (turn, workers) => runChecks(turn, onPass, world ? ROOT : null, workers), say: (line) => console.log(`  ${line}`), machine: { cores: availableParallelism(), memoryBytes: totalmem() } });
+const failed = build === null ? [] : await inTurns([build]);
 // What runs after a build judges the dist/ it wrote: key it, and record against, that world.
+let left = rest;
 if (build !== null && failed.length === 0 && world) {
-  const rekeyed = planStamps({ root: ROOT, checks: rest, tier, env: process.env, dir: stampDir, now: started });
+  const rekeyed = planStamps({ root: ROOT, checks: selected.filter((c) => c !== build), tier, env: process.env, dir: stampDir, now: started });
   keyOf = new Map([...keyOf].filter(([c]) => c === build).concat([...keysIn(rekeyed.plan)]));
   world = rekeyed.world;
+  left = afterBuild({ rest, replanned: rekeyed.plan });
 }
-failed.push(...await runChecks(failed.length > 0 ? afterFailedBuild(rest) : rest, onPass));
-if (release) {
-  logTimes(lock, { at: Date.now(), what: `${tier}${mode ? `/${mode}` : ''}`, root: ROOT, waitedMs: release.waitedMs, ranMs: Date.now() - ranFrom, status: failed.length ? `${failed.length} failed` : 'ok' });
-  release();
-}
+failed.push(...await inTurns(failed.length > 0 ? afterFailedBuild(rest) : left));
 if (world) console.log(`  (${recordPasses({ root: ROOT, env: process.env, dir: stampDir, world, hook: tier, passes, now: Date.now() })})`);
 const total = selected.length + ENVIRONMENT.length;
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;

@@ -13,12 +13,34 @@ fn generation(lease: Option<WriterLease>) -> u64 {
 /// same write as, or a later one than, what was written under the other. The installed agent's
 /// are odd and the in-page agent's even, so no two are equal.
 fn next_generation(known: u64, me: LeaseHolder, now_ms: u64) -> u64 {
-    let after = (known + 1).max(now_ms);
+    let after = known.saturating_add(1).max(now_ms);
     let mine = match me {
         LeaseHolder::InstalledAgent => 1,
         LeaseHolder::InPageAgent => 0,
     };
-    after + u64::from(after % 2 != mine)
+    match after % 2 == mine {
+        true => after,
+        false => after.checked_add(1).unwrap_or(after - 1),
+    }
+}
+
+/// How long the installed agent lets one request make its lease last. The asker names the time, and
+/// too short a one would end the lease at once, too long a one keep every browser from ever going
+/// on alone. A page asks for 30 seconds, and again every ten.
+const LASTS_MS: std::ops::RangeInclusive<u64> = 30_000..=120_000;
+
+pub(crate) fn lasting(asked_ms: u64) -> u64 {
+    asked_ms.clamp(*LASTS_MS.start(), *LASTS_MS.end())
+}
+
+/// How far ahead of this agent's clock another's lease may be: they share the computer's, which
+/// may have been set back between the two.
+const AHEAD_MS: u64 = 366 * 24 * 60 * 60 * 1_000;
+
+/// Whether an agent of this computer can have taken `lease`. What is written after one is numbered
+/// above it, so one past every number would leave nothing to be newer than.
+pub(crate) fn possible(lease: WriterLease, now_ms: u64) -> bool {
+    lease.generation <= now_ms.saturating_add(AHEAD_MS)
 }
 
 /// `me` starts as the writer by itself (the in-page agent starting as the active agent).

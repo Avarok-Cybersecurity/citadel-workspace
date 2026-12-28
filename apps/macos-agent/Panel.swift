@@ -95,7 +95,7 @@ enum PanelAction {
     /// "Restart to update": install the release the agent verified.
     case installUpdate
     case openURL(URL)
-    /// The "Network" switch: Volunteer Mode on or off for every signed-in account.
+    /// The Volunteer switch: on or off for every signed-in account.
     case setVolunteering(Bool)
 }
 
@@ -133,7 +133,7 @@ final class PanelModel: ObservableObject {
         // Each row is followed by a 1 pt hairline; with no rows, the empty row is 1.5 rows tall.
         let rows = accounts.isEmpty ? PanelMetrics.row * 1.5 : CGFloat(accounts.count) * (PanelMetrics.row + 1)
         let update = (self.update == nil ? 0 : PanelMetrics.update + 1) + (notificationsOff ? PanelMetrics.notifications + 1 : 0)
-        let network = self.network == nil ? 0 : 1 + PanelMetrics.usage + PanelMetrics.networkSwitch
+        let network = self.network == nil ? 0 : 1 + PanelMetrics.usage + 1 + PanelMetrics.volunteer
         let total = PanelMetrics.title + 1 + rows + 1 + update + PanelMetrics.footer + PanelMetrics.search + network
         return min(total, PanelMetrics.maxHeight)
     }
@@ -149,8 +149,8 @@ enum PanelMetrics {
     static let update: CGFloat = 56
     static let notifications: CGFloat = 48
     static let search: CGFloat = 60
-    static let usage: CGFloat = 26
-    static let networkSwitch: CGFloat = 36
+    static let usage: CGFloat = 52
+    static let volunteer: CGFloat = 56
     static let padding: CGFloat = 16
     static let avatar: CGFloat = 40
 }

@@ -5,6 +5,7 @@
 import { Cloud, Waypoints } from '@/components/network-path/network-path-icons';
 import { cn } from '@/lib/utils';
 import { relaySubtitle, type CitadelRelayView } from '@/lib/turn-servers/citadel-relays';
+import { RowName } from './RowName';
 import { CARD, CARD_HEAD, ICON_TILE, ICON_TILE_OURS, MUTED, ROW } from './network-styles';
 
 interface CitadelRelaysCardProps {
@@ -14,6 +15,8 @@ interface CitadelRelaysCardProps {
   rtts: ReadonlyMap<string, number>;
   /** Why the session's last relay lookup gave none (lib/network-path/relay-availability.ts), or null when none is recorded. */
   whyNone: string | null;
+  /** What opens a relay's details, by its label; null for one that is not on the map. */
+  openerOf: (label: string) => (() => void) | null;
 }
 
 function Health({ label, rtt }: { label: string; rtt: number | undefined }): JSX.Element {
@@ -26,7 +29,7 @@ function Health({ label, rtt }: { label: string; rtt: number | undefined }): JSX
   );
 }
 
-export function CitadelRelaysCard({ relays, rtts, whyNone }: CitadelRelaysCardProps): JSX.Element {
+export function CitadelRelaysCard({ relays, rtts, whyNone, openerOf }: CitadelRelaysCardProps): JSX.Element {
   return (
     <section className={CARD} aria-labelledby="network-citadel-relays" data-testid="network-citadel-relays">
       <div className={CARD_HEAD}>
@@ -46,7 +49,7 @@ export function CitadelRelaysCard({ relays, rtts, whyNone }: CitadelRelaysCardPr
             {relay.operator === 'citadel' ? <Waypoints className="h-[18px] w-[18px]" /> : <Cloud className="h-[18px] w-[18px]" />}
           </span>
           <div className="min-w-[180px] flex-1">
-            <b className="block text-[13.5px] font-semibold text-foreground">{relay.label}</b>
+            <RowName name={relay.label} onOpen={openerOf(relay.label)} />
             <span className={MUTED}>{relaySubtitle(relay)}</span>
           </div>
           <Health label={relay.label} rtt={rtts.get(relay.label)} />

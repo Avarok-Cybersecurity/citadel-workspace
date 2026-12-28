@@ -22,12 +22,14 @@ function reads(over: Partial<UnansweredReads>): CountedReads {
   let leaseReads: number = 0;
   return {
     personChoseTheBrowser: (): boolean => false,
+    givenAway: async (): Promise<null> => null,
     answeredHere: async (): Promise<boolean> => false,
     storedHashes: async (): Promise<boolean> => false,
     inPageAgent: true,
     lastReady: () => 'undecided',
     storeLease: async (): Promise<StoreLease> => { leaseReads += 1; return { holder: 'in-page-agent', expiresAtMs: null }; },
     dated: (): void => undefined,
+    datedAsGiven: (): void => undefined,
     leaseRead: (): number => leaseReads,
     ...over,
   };

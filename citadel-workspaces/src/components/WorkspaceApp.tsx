@@ -11,7 +11,7 @@ import { websocketService } from '@/lib/websocket-service';
 import { ConnectionService } from '@/lib/connection-service';
 import { startGroupResponseService } from '@/lib/group-conversations/group-response-service';
 import { useConnectionHandler } from './hooks';
-import { useOnlineStatus } from '@/hooks/use-online-status';
+import { useDeviceOnline } from '@/lib/device-online';
 import { useUnreadBrowserStore } from '@/hooks/use-unread-browser-store';
 import { debugLog } from '@/lib/debug-config';
 import { useAgentRequired } from '@/lib/onboarding/agent-optional';
@@ -39,7 +39,7 @@ export const WorkspaceApp: React.FC<{ children: React.ReactNode }> = ({ children
     setShowConnectionRetry,
   } = useConnectionHandler();
 
-  const { isOnline } = useOnlineStatus();
+  const isOnline: boolean = useDeviceOnline();
   // This dialog would offer a download of the agent that just answered, and cover the notice that
   // says what is wrong and offers the ways out. The page goes on trying without it.
   const browserStoreUnread: boolean = useUnreadBrowserStore();

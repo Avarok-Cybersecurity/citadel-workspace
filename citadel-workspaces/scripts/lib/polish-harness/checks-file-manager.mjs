@@ -243,7 +243,46 @@ async function aNarrowListStillNamesItsFiles({ page, url, viewport }) {
   }
 }
 
+/**
+ * Beside the sidebar on a tablet the bars are as narrow as a large phone's, though the window is not: whose
+ * files these are, and which folder is open, keep their names. The labels gave way last and the peer read "A..".
+ */
+async function aNarrowBarStillNamesThePlace({ page, url, viewport }) {
+  if (viewport.width < 768) return; // a phone has its own bar (thePhonesFilesStartHigh)
+  for (const scene of ['file-manager', 'file-manager-deep']) {
+    await openScene(page, url, scene);
+    for (const width of [504, 556, 636, 768]) {
+      await page.locator(READY).evaluate((el, w) => { el.style.width = `${w}px`; }, width);
+      await settled(page);
+      const names = await page.evaluate(() => [
+        ['the peer', '[data-testid="storage-peer-picker"] span'], ['the open folder', '[data-testid="vfs-address-bar"] [aria-current="page"] span'],
+      ].map(([what, selector]) => { const el = document.querySelector(selector); return { what, name: el.textContent, width: Math.round(el.getBoundingClientRect().width), needs: el.scrollWidth }; }));
+      for (const n of names) assert.ok(n.width >= Math.min(n.needs, 100), `${scene} at ${width}px: ${n.what}, "${n.name}", has ${n.width}px of the ${n.needs}px its name needs`);
+      const out = await page.locator(READY).evaluate((el) => { const edge = el.getBoundingClientRect().right; return [...el.querySelectorAll('button')].filter((b) => b.checkVisibility() && b.getBoundingClientRect().right > edge + 0.5).map((b) => b.getAttribute('aria-label') ?? b.textContent); });
+      assert.deepEqual(out, [], `${scene} at ${width}px: past the edge: ${out.join(' | ')}`);
+    }
+  }
+}
+
+/**
+ * A double-click opens the folder it began on, wherever on the row it lands. The first click selects, the inspector
+ * arrives beside the list, and the second click used to land on it (or, in the grid, on the tile that moved there):
+ * nothing opened (live audit, 2026-12-26). Clicks are 120ms apart, a person's pace.
+ */
+async function aDoubleClickOpensWhatItBeganOn({ page, url, viewport }) {
+  for (const scene of ['file-manager-clicks', 'file-manager-clicks-grid']) for (const at of [0.1, 0.5, 0.95]) {
+    await openScene(page, url, scene);
+    const item = page.locator('[data-vfs-item]').filter({ hasText: 'Designs' }).first();
+    const box = await item.boundingBox();
+    await page.mouse.move(box.x + box.width * at, box.y + box.height / 2);
+    for (const clickCount of [1, 2]) { await page.mouse.down({ clickCount }); await page.mouse.up({ clickCount }); await page.waitForTimeout(clickCount === 1 ? 120 : 200); }
+    assert.equal(await page.getByTestId('opened').textContent(), '/Designs', `${scene} at ${viewport.width}px, ${at * 100}% along the item`);
+  }
+}
+
 export const FILE_MANAGER_CHECKS = {
+  aDoubleClickOpensWhatItBeganOn,
+  aNarrowBarStillNamesThePlace,
   aNarrowListStillNamesItsFiles,
   thePhonesFilesStartHigh,
   theBarsStayCompactForAMouse,

@@ -8,10 +8,12 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { SUPERVISOR_STATUS_EVENT } from '@/lib/agent-supervisor/status';
 import { awaitsLink } from '@/lib/agent-supervisor/link-wait';
 import { listedPeerUsername } from '@/lib/member-names';
+import { peerDisplayName } from '@/lib/peer-display';
 
-/** The recipient of a message to `peerCid`, named as the member list names them. */
+/** The recipient of a message to `peerCid`, by the name the chat's header shows. */
 export function recipientName(peerCid: bigint): string {
-  return listedPeerUsername(peerCid) ?? 'the other person';
+  const username: string | undefined = listedPeerUsername(peerCid);
+  return username === undefined ? 'the other person' : peerDisplayName({ cid: peerCid, username });
 }
 
 /** Who a message to `peerCid` waits for while the agent dials them; null while it does not. */

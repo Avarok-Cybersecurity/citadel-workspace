@@ -8,9 +8,13 @@ use super::*;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 async fn origin_seen(policy: OriginPolicy, origin: Option<&str>) -> Option<String> {
-    let mut interface = WebSocketInterface::new("127.0.0.1:0".parse().unwrap(), policy)
-        .await
-        .unwrap();
+    let mut interface = WebSocketInterface::new(
+        "127.0.0.1:0".parse().unwrap(),
+        policy,
+        OwnerCheck::same_user_in_tests().unwrap(),
+    )
+    .await
+    .unwrap();
     let bound = interface.local_addr().unwrap();
     let server = tokio::spawn(async move {
         let (sink, _stream) = interface.next_connection().await.expect("a connection");

@@ -6,6 +6,7 @@
  */
 
 import { useState, useMemo, useCallback } from 'react';
+import { useDeviceOnline } from '@/lib/device-online';
 import { Plus, Users } from 'lucide-react';
 import {
   Dialog,
@@ -45,6 +46,7 @@ export function CreateGroupDialog({
     [defaultRoles]
   );
 
+  const online: boolean = useDeviceOnline();
   const [groupName, setGroupName] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<SelectedMember[]>([]);
   const [isCreating, setIsCreating] = useState(false);
@@ -186,7 +188,7 @@ export function CreateGroupDialog({
                             <span className="text-sm text-foreground flex-1 truncate">
                               {peerDisplayName(peer)}
                             </span>
-                            {peer.isOnline && (
+                            {online && peer.isOnline && (
                               <span className="w-2 h-2 rounded-full bg-success" />
                             )}
                           </button>

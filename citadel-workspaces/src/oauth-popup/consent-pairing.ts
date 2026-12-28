@@ -18,6 +18,7 @@ import type { Enrolled, JoiningAgent } from '@/lib/device-pairing/pairing-agent'
 import type { AgentPort } from '@/lib/recovery/recovery-ports';
 import { pairingPortsOver } from '@/components/devices/pairing-ports-over';
 import type { PairingPorts } from '@/components/devices/pairing-ports';
+import type { SignInHere } from '@/lib/sessions/sign-in-here';
 import { originOfTarget, type PopupLink } from './popup-link';
 
 /** What the sign-in screen needs for "Sign in with another device"; null where the page has no drop box to use. */
@@ -32,6 +33,11 @@ const LABEL_MAX: number = 64;
 
 /** A window that lives for one consent offers no push key: there is nothing to wake later. */
 const NO_WAKE_KEY = async (): Promise<null> => null;
+/** This window only joins: it approves no device, so nothing here is ever asked to show the account. */
+const NO_SIGN_IN_HERE: SignInHere = {
+  quietly: async (): Promise<boolean> => false,
+  withProof: async (): Promise<never> => { throw new Error('this window approves no device'); },
+};
 
 /** `enrolled`: told the account a grant signed this window in as, so closing the window withdraws it. */
 export function forThisWindowOnly(agent: JoiningAgent, enrolled: (joinedCid: bigint) => void): JoiningAgent {
@@ -68,7 +74,7 @@ export function consentDeviceLabel(link: PopupLink): string {
 export function consentPairing(port: AgentPort, pairingOrigin: string | null, link: PopupLink, enrolled: (joinedCid: bigint) => void): ConsentPairing | null {
   const app: string | null = consentAppHost(link);
   if (pairingOrigin === null || app === null) return null;
-  const ports: PairingPorts = pairingPortsOver(port, NO_WAKE_KEY, pairingOrigin, app);
+  const ports: PairingPorts = pairingPortsOver(port, NO_WAKE_KEY, pairingOrigin, app, NO_SIGN_IN_HERE);
   return {
     ports: { ...ports, joiningAgent: (settings) => forThisWindowOnly(ports.joiningAgent(settings), enrolled) },
     deviceLabel: consentDeviceLabel(link),

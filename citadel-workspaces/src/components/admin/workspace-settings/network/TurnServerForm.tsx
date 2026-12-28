@@ -18,6 +18,7 @@ import { fieldA11y, FormField } from './FormField';
 import { SaveRefusal } from './SaveRefusal';
 import { useTurnDraft, type TurnDraftForm } from './use-turn-draft';
 import { BUTTON, BUTTON_PRIMARY, CONTROL } from './network-styles';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 
 interface TurnServerFormProps {
   /** The served limits: the form exists only once a `Servers` answer brought them. */
@@ -34,6 +35,7 @@ export function TurnServerForm({ limits, reList, onSave, onSaveAndTest, onCancel
   const f: TurnDraftForm = useTurnDraft({ ...BLANK_DRAFT }, limits, onSave);
   const { draft, shown, change, touch } = f;
   const first: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   useEffect((): void => { first.current?.focus(); }, []);
 
   return (
@@ -42,17 +44,17 @@ export function TurnServerForm({ limits, reList, onSave, onSaveAndTest, onCancel
       <h4 id="turn-form-title" className="text-[14px] font-semibold text-foreground">Add TURN server</h4>
       <div className="grid grid-cols-[2fr_2fr_1fr] gap-[10px] max-md:grid-cols-1">
         <FormField id="turn-label" label="Label" error={shown.label}>
-          <input ref={first} {...fieldA11y('turn-label', shown.label)} className={CONTROL} maxLength={limits.max_label_chars} autoComplete="off" value={draft.label}
+          <input ref={first} {...optOut} {...fieldA11y('turn-label', shown.label)} className={CONTROL} maxLength={limits.max_label_chars} autoComplete="off" value={draft.label}
             onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ label: e.target.value })} onBlur={(): void => touch('label')} />
         </FormField>
         {/* Shown to members exactly as typed; left blank, they are shown no region for this server. */}
         <FormField id="turn-region" label={<>Region <span className="font-normal text-muted-foreground">· optional, shown to members</span></>} error={shown.region}>
-          <input {...fieldA11y('turn-region', shown.region)} className={CONTROL} maxLength={limits.max_region_chars} autoComplete="off" value={draft.region}
+          <input {...optOut} {...fieldA11y('turn-region', shown.region)} className={CONTROL} maxLength={limits.max_region_chars} autoComplete="off" value={draft.region}
             onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ region: e.target.value })} onBlur={(): void => touch('region')} />
         </FormField>
         {/* Members are shown this country's flag beside the server; left blank, no flag (never a guess). */}
         <FormField id="turn-country" label={<>Country <span className="font-normal text-muted-foreground">· optional, ISO code</span></>} error={shown.country}>
-          <input {...fieldA11y('turn-country', shown.country)} className={cn(CONTROL, 'font-mono uppercase')} maxLength={2} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+          <input {...optOut} {...fieldA11y('turn-country', shown.country)} className={cn(CONTROL, 'font-mono uppercase')} maxLength={2} autoComplete="off" autoCapitalize="characters" spellCheck={false}
             placeholder="DE" value={draft.country} onChange={(e: ChangeEvent<HTMLInputElement>): void => change({ country: e.target.value.toUpperCase() })} onBlur={(): void => touch('country')} />
           {countryName(draft.country.trim()) !== null && (
             <span className="inline-flex items-center gap-[4px] text-[12px] text-muted-foreground" data-testid="turn-country-name">
@@ -62,7 +64,7 @@ export function TurnServerForm({ limits, reList, onSave, onSaveAndTest, onCancel
         </FormField>
       </div>
       <FormField id="turn-urls" error={shown.urls} label={<>Server URLs <span className="font-normal text-muted-foreground">· one per line · <code>turn:</code> or <code>turns:</code>, optional <code>?transport=udp|tcp</code> (<code>turns:</code> tcp only)</span></>}>
-        <textarea {...fieldA11y('turn-urls', shown.urls)} className={cn(CONTROL, 'resize-y font-mono text-[12.5px]')} rows={3} spellCheck={false} value={draft.urlsText}
+        <textarea {...optOut} {...fieldA11y('turn-urls', shown.urls)} className={cn(CONTROL, 'resize-y font-mono text-[12.5px]')} rows={3} spellCheck={false} value={draft.urlsText}
           placeholder="turns:turn.example.org:5349?transport=tcp"
           onChange={(e: ChangeEvent<HTMLTextAreaElement>): void => change({ urlsText: e.target.value })} onBlur={(): void => touch('urls')} />
       </FormField>

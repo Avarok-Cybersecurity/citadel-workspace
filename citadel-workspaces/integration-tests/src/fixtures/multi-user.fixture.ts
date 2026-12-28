@@ -168,6 +168,7 @@ async function loginAdminSession(): Promise<UserSession> {
         password,
         null,
         config.WORKSPACE_SERVER,
+        'new-here',
     );
     if (!loggedIn) {
         await browser.close();

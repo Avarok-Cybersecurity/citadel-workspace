@@ -20,7 +20,7 @@
 // `no-mirror` is a negative control: the page never mirrors, so at 3 the browser holds nothing of
 // alice's and `continues` must fail.
 import { account, DIRECT_PATH, TENANT_HOST_SUFFIX, openAgent, openE2ePage, pair, playwrightFrom, step, stunServers } from './drive.mjs';
-import { installedAgent, message, sessions, signedInAgain, until } from './handover-steps.mjs';
+import { LEASE_TTL_MS, installedAgent, message, sessions, signedInAgain, until } from './handover-steps.mjs';
 
 const [origin, tcpServer, wsServer, engine, profile, agentBin, agentPort, agentDir, outcome, control] = process.argv.slice(2);
 const mirroring = control !== 'no-mirror';
@@ -36,7 +36,6 @@ const READY_MS = 60_000;
 const STEP_MS = 90_000;
 const RESUME_LIFETIME_S = 3_600;
 const LOCK_WAIT_MS = 3_000;
-const LEASE_TTL_MS = 8_000;
 const MIRROR_MS = 2_000;
 const stamp = Date.now();
 const installed = installedAgent(agentBin, agentPort, origin, agentDir);

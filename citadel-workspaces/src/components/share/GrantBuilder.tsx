@@ -14,11 +14,17 @@ export interface RoleOption {
   name: string;
 }
 
+/** Whether `members` is an answer yet: an empty list still loading is not "no one". */
+export type RosterState = 'loading' | 'failed' | 'loaded';
+
+const NOBODY_TO_ADD: Record<RosterState, string> = { loading: 'Loading people…', failed: 'People did not load', loaded: 'No one else to add' };
+
 interface GrantBuilderProps {
   draft: GrantDraft;
   onChange: (draft: GrantDraft) => void;
   /** Usernames that can be named, the sharer left out. */
   members: readonly string[];
+  rosterState: RosterState;
   roles: readonly RoleOption[];
   target: ShareTarget;
   disabled: boolean;
@@ -44,7 +50,7 @@ function AddToggle({ label, onAdd, disabled, testId }: { label: string; onAdd: (
   );
 }
 
-export function GrantBuilder({ draft, onChange, members, roles, target, disabled }: GrantBuilderProps): JSX.Element {
+export function GrantBuilder({ draft, onChange, members, rosterState, roles, target, disabled }: GrantBuilderProps): JSX.Element {
   const nameOfRole = (id: string): string => roles.find((r: RoleOption) => r.id === id)?.name ?? id;
   const nodeLabel: string = `Anyone who can see “${target.label}”`;
   const groupLabel: string | null = target.group === null ? null : `Members of ${target.group.name} (as of now)`;
@@ -65,7 +71,7 @@ export function GrantBuilder({ draft, onChange, members, roles, target, disabled
       <div className="flex flex-wrap gap-1.5">
         <Select value="" onValueChange={(m: string) => onChange(withMember(draft, m))} disabled={disabled || addableMembers.length === 0}>
           <SelectTrigger aria-label="Add a person" className="h-8 w-auto min-w-[8.5rem] text-xs" data-testid="share-add-member">
-            <SelectValue placeholder={addableMembers.length === 0 ? 'No one else to add' : 'Add a person'} />
+            <SelectValue placeholder={addableMembers.length === 0 ? NOBODY_TO_ADD[rosterState] : 'Add a person'} />
           </SelectTrigger>
           <SelectContent>{addableMembers.map((m: string) => <SelectItem key={m} value={m} data-testid={`share-member-option-${m}`}>{m}</SelectItem>)}</SelectContent>
         </Select>

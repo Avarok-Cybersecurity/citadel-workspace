@@ -7,9 +7,13 @@
  * origin, which nothing tells the user.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
+import { TIMEOUT } from '@/lib/timeout-constants';
 import { applyWaitingUpdate, reloadIntoTheNewWorker } from '../apply-waiting-update';
 
 const original: ReturnType<typeof Object.getOwnPropertyDescriptor> = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+
+/** A worker that is installed and never gets further by itself. */
+const installedWorker = (postMessage: Mock): unknown => ({ state: 'installed', postMessage, addEventListener: vi.fn(), removeEventListener: vi.fn() });
 
 function installContainer(registration: unknown): { fire: (type: string) => void; } {
   const listeners: Record<string, (() => void)[]> = {};
@@ -35,7 +39,7 @@ describe('applyWaitingUpdate', () => {
 
   it('sends SKIP_WAITING to a waiting worker and resolves once it takes control', async () => {
     const postMessage: Mock = vi.fn();
-    const { fire } = installContainer({ waiting: { postMessage } });
+    const { fire } = installContainer({ waiting: installedWorker(postMessage) });
 
     const result: Promise<boolean> = applyWaitingUpdate();
     // Flush the awaited getRegistration() before asserting on what it sent.
@@ -49,11 +53,10 @@ describe('applyWaitingUpdate', () => {
   });
 
   it('gives up rather than hanging when the worker never takes control', async () => {
-    installContainer({ waiting: { postMessage: vi.fn() } });
+    installContainer({ waiting: installedWorker(vi.fn()) });
 
     const result: Promise<boolean> = applyWaitingUpdate();
-    await Promise.resolve();
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(TIMEOUT.SW_TAKEOVER_MS);
 
     await expect(result).resolves.toBe(false);
   });
@@ -64,13 +67,22 @@ describe('applyWaitingUpdate', () => {
   });
 
   it('reloads even when activation fails — the user pressed a button', async () => {
-    installContainer({ waiting: { postMessage: vi.fn() } });
+    installContainer({ waiting: installedWorker(vi.fn()) });
     const reload: Mock = vi.fn();
 
     const done: Promise<void> = reloadIntoTheNewWorker(navigator.serviceWorker, reload, 'reload');
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('reloads at once when the worker cannot even be asked', async () => {
+    installContainer({ waiting: installedWorker(vi.fn((): void => { throw new Error('gone'); })) });
+    const reload: Mock = vi.fn();
+
+    await reloadIntoTheNewWorker(navigator.serviceWorker, reload, 'reload');
 
     expect(reload).toHaveBeenCalledOnce();
   });

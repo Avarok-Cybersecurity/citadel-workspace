@@ -11,9 +11,10 @@ export type Fields = Record<string, unknown>;
 /**
  * Why the agent refused a step, where it matters to the person: the account's sign-in policy
  * forbids adding devices, the account is signed in on another device right now, or this device
- * already holds an account of that name.
+ * already holds an account of that name. `sign-in-needed` ends nothing: the same request is
+ * answered once the person has signed in on this page.
  */
-export type RefusalKind = 'policy-needs-key' | 'signed-in-elsewhere' | 'account-already-here' | 'refused';
+export type RefusalKind = 'policy-needs-key' | 'signed-in-elsewhere' | 'account-already-here' | 'sign-in-needed' | 'refused';
 
 /** The agent refused the step: its own words, and what kind of refusal they are. */
 export class AgentRefusal extends Error {
@@ -24,6 +25,9 @@ export class AgentRefusal extends Error {
     this.kind = kind;
   }
 }
+
+/** The agent's `reason` where it gives one; an older agent has only its words. */
+const SIGN_IN_NEEDED: string = 'SignInNeeded';
 
 export interface Ask {
   port: AgentPort;
@@ -76,7 +80,7 @@ export async function askAgent(ask: Ask, variant: string, body: Fields, success:
   const { variant: answered, fields } = await waiting.answer;
   if (answered === failure) {
     const message: string = String(fields.message ?? `${variant} was refused`);
-    throw new AgentRefusal(message, ask.kindOf(message));
+    throw new AgentRefusal(message, fields.reason === SIGN_IN_NEEDED ? 'sign-in-needed' : ask.kindOf(message));
   }
   return fields;
 }

@@ -11,27 +11,17 @@
   "expected": {
     "labels_after_catch_up": [
       "title of p",
-      "title of p",
-      "ku37cpremp33cgol",
       "title of t",
-      "ku37cpremp33cgol",
       "title of u",
       "erafosvyvaq57a4v",
-      "bob-agent",
-      "No progress yet",
-      "ku37cpremp33cgol"
+      "bob-agent, running: No progress yet"
     ],
     "labels_after_join": [
       "title of p",
-      "title of p",
-      "ku37cpremp33cgol",
       "title of t",
-      "ku37cpremp33cgol",
       "title of u",
       "erafosvyvaq57a4v",
-      "bob-agent",
-      "No progress yet",
-      "ku37cpremp33cgol"
+      "bob-agent, running: No progress yet"
     ],
     "notification": {
       "body": "erafosvyvaq57a4v joined title of t",

@@ -8,4 +8,4 @@ export type ConfigCommand = { "SetConnectionOrphan": { allow_orphan_sessions: bo
  * sign-in asks for one. The challenge goes to this window alone, under this
  * request's id. Absent from an older page, which is then told a key is needed.
  */
-security_key: boolean, } } | { "ReportFocus": { session_cid: bigint, peer_cid: bigint | null, focused: boolean, } } | { "DeclareCapabilities": { capabilities: ClientCapabilities, } } | { "Interest": { session_cid: bigint, peer_cid: bigint, until: bigint, } };
+security_key: boolean, } } | { "HoldSession": { session_cid: bigint, } } | { "ReportFocus": { session_cid: bigint, peer_cid: bigint | null, focused: boolean, } } | { "DeclareCapabilities": { capabilities: ClientCapabilities, } } | { "Interest": { session_cid: bigint, peer_cid: bigint, until: bigint, } };

@@ -23,7 +23,7 @@ use citadel_internal_service_types::{
 };
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
-    Ratchet, ResumeCredential, SignInManagementExt, SignInManagementOp as SdkOp,
+    Ratchet, ResumeCredential, SessionScope, SignInManagementExt, SignInManagementOp as SdkOp,
 };
 use uuid::Uuid;
 
@@ -91,6 +91,12 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     // The phrase is bound to the account's server, derived here as at registration.
     let domain = match op {
         SignInManagementOp::RegenerateRecoveryPhrase => {
+            // Before the server is asked: it replaces the phrase, and the new root goes beside the
+            // ones that open what was stored before.
+            let vault = this.revfs_vault.get();
+            if let Err(message) = revfs_seed::needs_root(vault, this.remote(), cid).await {
+                return failure(message, None);
+            }
             match crate::kernel::recovery_domain::of_account(this.remote(), cid).await {
                 Ok(domain) => domain.to_string(),
                 Err(message) => return failure(message, None),
@@ -184,6 +190,7 @@ async fn new_root<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     words: &RecoveryCodes,
 ) {
+    note_new_phrase(this, cid, words);
     let rotated = match revfs_seed::seed_of_words(&words.0) {
         Ok(seed) => revfs_seed::rotate(this.revfs_vault.get(), this.remote(), cid, &seed).await,
         Err(err) => Err(err),
@@ -199,6 +206,25 @@ async fn new_root<T: IOInterface + Sync, R: Ratchet>(
             warn!(target: "citadel", "[SignIn] Account {cid}'s new phrase is not its RE-VFS root here: {err}");
         }
     }
+}
+
+/// The recovery session that replaced its phrase is opened again with the new one.
+fn note_new_phrase<T, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    words: &RecoveryCodes,
+) {
+    let mut map = this.server_connection_map.write();
+    let Some(conn) = map.get_mut(&cid) else {
+        return;
+    };
+    if conn.sign_in.scope != SessionScope::Recovery {
+        return;
+    }
+    conn.sign_in.opened_by = match revfs_seed::seed_of_words(&words.0) {
+        Ok(seed) => crate::kernel::credential_fingerprint::of_seed(&conn.username, seed.as_slice()),
+        Err(_) => None,
+    };
 }
 
 /// The change's name, for the log: never its labels or credential ids.

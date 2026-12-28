@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 import { clippedUnder } from './overflow-probe.mjs';
-import { scenarioNames } from './checks-dialog-footers.mjs';
+import { scenarioDrawn, scenarioNames } from './checks-dialog-footers.mjs';
 
 /**
  * Nothing any scenario draws clips content it cannot show (overflow-probe.mjs, `clippedUnder`),
@@ -19,7 +19,7 @@ async function nothingAnyScenarioDrawsIsClipped({ page, url }) {
   assert.ok(names.length >= 90, `the harness lists only ${names.length} scenarios`);
   for (const scenario of names) {
     await page.goto(url(scenario));
-    await page.waitForFunction(() => document.getElementById('root')?.childElementCount > 0 || document.querySelector('[role="dialog"]') !== null);
+    await scenarioDrawn(page);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await settled(page);
     failures.push(...(await page.evaluate(clippedUnder, 'body')).map((f) => `${scenario}: ${f}`));

@@ -5,7 +5,7 @@
 import type { BrowserSubscription, PushDeviceIO } from '../subscribe';
 import type { PushAnswer, PushRequest, ServerPushKey } from '../server-answers';
 import type { PushSupport } from '../support';
-import type { PushDeviceCertificate } from '../device-certificate';
+import { SignInNeeded, type PushDeviceCertificate } from '../device-certificate';
 import type { PushLifecycleStore, PushRegistration, RegistrationsChange } from '../lifecycle-store';
 
 /** The server's wake key (ML-DSA-44, 1312 bytes), as base64url. */
@@ -32,7 +32,9 @@ export function memoryLifecycle(): MemoryLifecycle {
 }
 
 /** `renew`: the browser's subscription is replaced by one at `endpoint`, as a renewal by the worker leaves it. */
-export type RecordingDevice = PushDeviceIO & { log: string[]; asked: PushRequest[]; lifecycle: MemoryLifecycle; renew: (endpoint: string) => void; trusted: Map<string, Uint8Array> };
+export type RecordingDevice = PushDeviceIO & { log: string[]; asked: PushRequest[]; lifecycle: MemoryLifecycle; renew: (endpoint: string) => void; trusted: Map<string, Uint8Array>;
+  /** Whether the agent wants a sign-in here before it vouches for the wake key. */
+  signIn: { needed: boolean } };
 
 /** The device's wake key's public half: 1184 bytes, whose base64url starts "BwcH". */
 export const WAKE_KEY: Uint8Array = new Uint8Array(1184).fill(7);
@@ -52,8 +54,9 @@ export function device(opts: { support?: PushSupport; permission?: NotificationP
     return { kind: 'unregistered', deviceId: r.UnregisterPushTarget.device_id };
   };
   const trusted: Map<string, Uint8Array> = new Map();
+  const signIn: { needed: boolean } = { needed: false };
   return {
-    log, asked, trusted,
+    log, asked, trusted, signIn,
     lifecycle: memoryLifecycle(),
     renew: (endpoint: string): void => { current = { ...SUB, endpoint }; },
     support: (): PushSupport => opts.support ?? { kind: 'supported' },
@@ -65,6 +68,7 @@ export function device(opts: { support?: PushSupport; permission?: NotificationP
     deviceId: async (): Promise<string> => CERTIFIED.deviceId,
     certificate: async (_cid: bigint, wakeKey: Uint8Array): Promise<PushDeviceCertificate> => {
       log.push(`certificate:${wakeKey === WAKE_KEY ? 'the wake key' : 'another key'}`);
+      if (signIn.needed) throw new SignInNeeded('finished at your next sign-in here');
       if (opts.uncertified) throw new Error('this device has no certificate for its wake key');
       return CERTIFIED;
     },

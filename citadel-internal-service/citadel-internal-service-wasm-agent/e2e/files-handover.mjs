@@ -10,7 +10,7 @@
 //
 // Usage: PLAYWRIGHT_FROM=... node files-handover.mjs <origin> <tcp server> <ws server> <engine> <agent bin> <agent ws port> <agent dir> <profile dir>
 import { account, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
-import { installedAgent, message, signedInAgain } from './handover-steps.mjs';
+import { LEASE_TTL_MS, installedAgent, message, signedInAgain } from './handover-steps.mjs';
 import { agentOver, check, forgetPairing, inPage, matches, readBack, send, storeWith } from './file-steps.mjs';
 
 const [origin, tcp, ws, engine, agentBin, agentPort, agentDir, profile] = process.argv.slice(2);
@@ -23,7 +23,6 @@ const playwright = playwrightFrom(process.env.PLAYWRIGHT_FROM);
 const READY_MS = 60_000;
 const STEP_MS = 90_000;
 const RESUME_LIFETIME_S = 3_600;
-const LEASE_TTL_MS = 15_000; // `agentOver`'s own.
 const LARGE = 10 * 1024 * 1024 + 17;
 const stamp = Date.now();
 const installed = installedAgent(agentBin, agentPort, origin, agentDir);

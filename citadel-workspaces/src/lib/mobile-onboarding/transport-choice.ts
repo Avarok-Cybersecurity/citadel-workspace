@@ -25,16 +25,17 @@ import type { UnansweredDecision } from './installed-agent-evidence';
  * What the loopback probe learned (loopback-probe.ts), over every installed-agent candidate it
  * tried (transport-candidates.ts). `not-allowed-here` is the browser refusing loopback from this
  * page before any network (WebKit's mixed-content block); `permission-not-asked` is a prompt not
- * yet raised because the person has not been told why it will appear.
+ * yet raised because the person has not been told why it will appear; `not-yours` is an agent that
+ * turned this page away (agent-refusal.ts).
  */
-export type LoopbackProbe = 'not-probed' | 'answers' | 'silent' | 'blocked-by-browser' | 'not-allowed-here' | 'permission-not-asked';
+export type LoopbackProbe = 'not-probed' | 'answers' | 'silent' | 'blocked-by-browser' | 'not-allowed-here' | 'permission-not-asked' | 'not-yours';
 
 /** Whether this build registered the in-page agent's worker (lane-seams.ts). */
 export type InPageAgentAvailability = 'provisioned' | 'not-provisioned';
 
 export type TransportChoice =
   | { readonly kind: 'loopback'; readonly why: 'agent-answers' | 'only-transport-in-this-build' }
-  | { readonly kind: 'worker'; readonly why: 'mobile' | 'no-local-agent' | 'loopback-refused' | 'loopback-not-allowed-here' | 'loopback-permission-not-asked' }
+  | { readonly kind: 'worker'; readonly why: 'mobile' | 'no-local-agent' | 'loopback-refused' | 'loopback-not-allowed-here' | 'loopback-permission-not-asked' | 'agent-not-yours' }
   | { readonly kind: 'probe-needed' }
   /** A desktop agent is known on this machine and did not answer: no takeover unasked (installed-agent-evidence.ts). */
   | { readonly kind: 'ask-person'; readonly why: 'installed-agent-unreachable' }
@@ -72,6 +73,8 @@ export function chooseAgentTransport(
           return { kind: 'worker', why: 'loopback-not-allowed-here' };
         case 'permission-not-asked':
           return { kind: 'worker', why: 'loopback-permission-not-asked' };
+        case 'not-yours':
+          return { kind: 'worker', why: 'agent-not-yours' };
       }
   }
 }
