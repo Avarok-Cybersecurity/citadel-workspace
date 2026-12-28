@@ -86,16 +86,16 @@ pub(crate) async fn hear<T: IOInterface + Sync, R: Ratchet>(
     };
     let mut unsaved = this.vpn_block.heard.lock().await;
     let turned_off = ended.why == Why::TurnedOff;
+    let known = Known::from(ended);
     // The file asks for VPN at every start: only the command that turns it on ends the helper's word.
-    if turned_off && this.vpn_startup.is_some() {
+    if let Some(file) = this.vpn_startup.as_ref().filter(|_| turned_off) {
         turn_tunnels_off(this);
+        if unsaved.replace(known) != Some(known) {
+            file.say_it_stays_off(ended);
+        }
         return Ok(());
     }
     let agent = HostKv::global(this.host_io());
-    let known = Known {
-        tunnel: ended.tunnel,
-        turned_off,
-    };
     if !turned_off && this.vpn_startup.is_none() && this.vpn_block.untold.waits_for(ended.tunnel) {
         return Ok(());
     }

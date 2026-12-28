@@ -6,6 +6,7 @@ use citadel_internal_service_types::vpn::{
     VpnFailureReason, VpnSendThrough, VpnServerChoice, VpnSettings,
 };
 use citadel_sdk::vpn::citadel_vpn::{IpNet, SendThrough};
+use citadel_vpn_helper_client::wire::{Ended, Why};
 
 use super::consents::Consents;
 use super::untold::Waiting;
@@ -109,6 +110,15 @@ const OFF_FOR_ALL: &str = "agent:vpn-off";
 pub(crate) struct Known {
     pub(crate) tunnel: u64,
     pub(crate) turned_off: bool,
+}
+
+impl From<Ended> for Known {
+    fn from(ended: Ended) -> Self {
+        Self {
+            tunnel: ended.tunnel,
+            turned_off: ended.why == Why::TurnedOff,
+        }
+    }
 }
 
 const LAST_END: &str = "agent:vpn-last-end";

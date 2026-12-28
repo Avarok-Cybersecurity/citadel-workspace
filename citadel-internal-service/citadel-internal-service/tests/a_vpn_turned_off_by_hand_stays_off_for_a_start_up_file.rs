@@ -1,8 +1,9 @@
 //! The person turned the VPN off outside the agent, and the agent starts with a start-up file
 //! that asks for it (docs/plans/vpn/24): the helper greets with that end, so no tunnel is made,
 //! the helper is asked for nothing, and the log says why. With no such end the same start makes
-//! its tunnel, and so it does after a block that ended by its limit: the log says that once, and
-//! the helper is told that it is known, whichever of the agent's first two looks it answers "busy".
+//! its tunnel, and so it does after a block that ended by its limit: the log says that, and the
+//! helper is told that it is known. Each is said once, whichever of the agent's first three looks
+//! the helper answers "busy": one before it signs in, then two at the same time.
 //!
 //! Each start is a process of its own, whose log is read: the tests of one process share a log.
 
@@ -29,14 +30,22 @@ const EXIT: &str = "stays.off.exit";
 /// Set in the process that starts the agent: how its VPN ended before.
 const ENDED: &str = "CITADEL_TEST_HOW_THE_VPN_ENDED";
 const BY_HAND: &str = "by hand";
+const BY_HAND_FIRST_BUSY: &str = "by hand, busy at the first look";
+const BY_HAND_SECOND_BUSY: &str = "by hand, busy at the second look";
+const BY_HAND_THIRD_BUSY: &str = "by hand, busy at the third look";
 const BY_ITS_LIMIT: &str = "by its limit";
 const FIRST_BUSY: &str = "by its limit, busy at the first look";
 const SECOND_BUSY: &str = "by its limit, busy at the second look";
+const THIRD_BUSY: &str = "by its limit, busy at the third look";
 const NOT: &str = "not";
 const HERE: &str = concat!(
     module_path!(),
     "::a_start_after_a_turn_off_by_hand_makes_no_tunnel"
 );
+
+fn by_hand(how: &str) -> bool {
+    how.starts_with(BY_HAND)
+}
 
 /// What was asked of the helper but its greeting, and how often it greeted.
 type Asked = Arc<Mutex<(Vec<Request>, usize)>>;
@@ -141,13 +150,14 @@ async fn starts(how: &str) -> Result<(), Box<dyn Error>> {
     register(&mine, address, CLIENT).await?;
     register(&theirs, address, EXIT).await?;
     let why = match how {
-        BY_HAND => Some(Why::TurnedOff),
+        _ if by_hand(how) => Some(Why::TurnedOff),
         NOT => None,
         _ => Some(Why::AgentGone),
     };
     let busy_at = match how {
-        FIRST_BUSY => Some(1),
-        SECOND_BUSY => Some(2),
+        FIRST_BUSY | BY_HAND_FIRST_BUSY => Some(1),
+        SECOND_BUSY | BY_HAND_SECOND_BUSY => Some(2),
+        THIRD_BUSY | BY_HAND_THIRD_BUSY => Some(3),
         _ => None,
     };
     let ended = why.map(|why| Ended {
@@ -170,10 +180,10 @@ async fn starts(how: &str) -> Result<(), Box<dyn Error>> {
     })
     .await?;
     match how {
-        BY_HAND => {
-            // It asks the helper as it starts, and again once its exit is reached.
+        _ if by_hand(how) => {
+            // It asks the helper three times as it starts, and again once its exit is reached.
             until("the helper was asked again", || {
-                asked.lock().unwrap().1 >= 2
+                asked.lock().unwrap().1 >= 4
             })
             .await;
             tokio::time::sleep(Duration::from_secs(3)).await;
@@ -197,7 +207,17 @@ async fn a_start_after_a_turn_off_by_hand_makes_no_tunnel() -> Result<(), Box<dy
     }
     // The test harness names a test without its crate.
     let (_, name) = HERE.split_once("::").expect("in a module");
-    for how in [BY_HAND, BY_ITS_LIMIT, FIRST_BUSY, SECOND_BUSY, NOT] {
+    for how in [
+        BY_HAND,
+        BY_HAND_FIRST_BUSY,
+        BY_HAND_SECOND_BUSY,
+        BY_HAND_THIRD_BUSY,
+        BY_ITS_LIMIT,
+        FIRST_BUSY,
+        SECOND_BUSY,
+        THIRD_BUSY,
+        NOT,
+    ] {
         let ran = tokio::process::Command::new(std::env::current_exe()?)
             .args(["--exact", name, "--nocapture"])
             .env(ENDED, how)
@@ -212,12 +232,13 @@ async fn a_start_after_a_turn_off_by_hand_makes_no_tunnel() -> Result<(), Box<dy
             "VPN stays off: it was turned off",
             "no tunnel is made: VPN was turned off",
         ] {
-            assert_eq!(log.contains(line), how == BY_HAND, "{line}: {how}");
+            let said = log.matches(line).count();
+            assert_eq!(said, usize::from(by_hand(how)), "{line}: {how}");
         }
         let said = log.matches("what was in force ended").count();
         assert_eq!(
             said,
-            usize::from(how != BY_HAND && how != NOT),
+            usize::from(!by_hand(how) && how != NOT),
             "ended {how}"
         );
     }

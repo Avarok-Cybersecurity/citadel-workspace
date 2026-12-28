@@ -28,7 +28,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 pub(crate) struct BlockNotes {
     said: Arc<Mutex<Notes>>,
     /// Held while an end the helper told of is acted on: whoever comes second finds it known. It
-    /// holds the end that could not be written, which the store reads back all the same.
+    /// holds the end that could not be written, which the store reads back all the same, or the
+    /// turn-off that a start-up file's agent said keeps its VPN off.
     pub(super) heard: Arc<citadel_io::tokio::sync::Mutex<Option<super::store::Known>>>,
     pub(super) untold: Arc<Untold>,
     pub(crate) unsaved: Arc<Unsaved>,

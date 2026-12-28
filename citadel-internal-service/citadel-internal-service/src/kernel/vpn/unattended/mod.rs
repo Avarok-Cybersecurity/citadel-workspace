@@ -17,6 +17,7 @@ mod served;
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::{default_session_security_settings, Ratchet, SecBuffer};
+use citadel_vpn_helper_client::wire::Ended as HelperEnded;
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -64,6 +65,16 @@ pub(crate) struct Unattended {
     pub(crate) protection: Protection,
 }
 
+impl Unattended {
+    /// Said by whoever hears first that the person turned the VPN off: the helper answers one at a time.
+    pub(super) fn say_it_stays_off(&self, ended: HelperEnded) {
+        let asks_for_vpn = matches!(self.startup.role, Role::Client(_));
+        if let Some(line) = choices::stays_off(asks_for_vpn, Some(ended)) {
+            log::warn!(target: "citadel", "{line}");
+        }
+    }
+}
+
 impl std::ops::Deref for Unattended {
     type Target = UnattendedVpn;
     fn deref(&self) -> &UnattendedVpn {
@@ -109,11 +120,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
     drop(crate::rt::spawn(async move {
         let account = &unattended.startup.account;
         log::info!(target: "citadel", "[VPN] unattended: {} on {} ({:?})", account.username, account.server, unattended.then);
-        let asks_for_vpn = matches!(unattended.startup.role, Role::Client(_));
         let status = crate::kernel::requests::vpn_helper_now(&this).await;
-        if let Some(line) = choices::stays_off(asks_for_vpn, super::ended::told_by(&status)) {
-            log::warn!(target: "citadel", "{line}");
-        }
         // The helper answers one at a time: `block::watch_what_is_left`, which asks now too, may be
         // told that it is busy, and by its next look a new tunnel is there.
         let _unsaved = super::ended::hear(&this, super::ended::told_by(&status)).await;
