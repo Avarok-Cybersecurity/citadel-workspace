@@ -3,6 +3,7 @@
  * page whose zones only show placeholders; a zone unmounted while it loads mounts nothing, and a
  * load that failed is tried again by the next zone.
  */
+import { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
@@ -28,7 +29,7 @@ function env(installs: AppInstall[], runtime: AppZoneRuntime): AppZoneEnvironmen
 const zone = (e: AppZoneEnvironment): ReturnType<typeof render> =>
   render(<AppZoneContext.Provider value={e}><AppZone app="com.acme.kanban" zone="board" height={300} /></AppZoneContext.Provider>);
 
-const slots = (): ZoneHost => ({ canvas: document.createElement('div'), toolbar: document.createElement('div') });
+const slots = (): ZoneHost => ({ canvas: document.createElement('div'), toolbar: document.createElement('div'), conversation: new ConversationStore() });
 
 describe('the lazily loaded runtime', () => {
   it('is not loaded for a zone whose app is not installed (control: installed, it is loaded and mounts the zone, with who it acts for)', async () => {

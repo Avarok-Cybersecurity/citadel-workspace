@@ -11,6 +11,7 @@ export function failureCopy(name: string, failure: ReleaseFailure): string {
     case 'release': return `${name}’s release could not be read from the workspace server, so it was not started.`;
     case 'artifact': return `${name}’s code could not be fetched from the workspace server, so it was not started.`;
     case 'manifest': return `${name}’s manifest does not read, so it was not started.`;
+    case 'newer': return `${name} needs a newer version of Citadel Workspace, so it was not started. Ask a workspace admin to update.`;
     case 'abi': return `${name} is not built for this version of Citadel, so it was not started.`;
     case 'signature-text': return `${name} did not pass its signature check, so it was not started.`;
     case 'integrity':

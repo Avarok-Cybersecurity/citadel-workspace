@@ -52,8 +52,7 @@ pub fn verify_registry_offer(
     let authority_key = authority_key.ok_or(AppsRefusal::Unavailable)?;
     let list =
         accept_list(authority_key, offer.list, None).map_err(|_| AppsRefusal::BadSignature)?;
-    let manifest = AppManifest::from_bytes(offer.manifest_bytes)
-        .map_err(|why| AppsRefusal::InvalidManifest(why.to_string()))?;
+    let manifest = AppManifest::from_bytes(offer.manifest_bytes).map_err(AppsRefusal::from)?;
     let authored = AuthoredRelease {
         id: &manifest.id,
         version: &manifest.version,

@@ -13,6 +13,7 @@ import { drawnAt } from './surface-places';
 import { hasDuplicateKeys } from './json-duplicate-keys';
 import { isHttpsUrl } from './net-rules';
 import { opensProblem } from './opens-rules';
+import { newerCapability } from './manifest-newer';
 import { artifactProblem, capabilitiesProblem, distinct, limitsProblem, lowerHex, plainText } from './manifest-rules-parts';
 
 export const MAX_MANIFEST_BYTES: number = 192 * 1024;
@@ -21,7 +22,7 @@ export const ABI_FIRST_PARTY_GLUE: string = 'wasm-bindgen-glue-firstparty';
 
 /** The Rust `ManifestRefusal` variant each refusal corresponds to. */
 export type ManifestField =
-  | 'TooLarge' | 'Json' | 'Format' | 'Id' | 'Version' | 'Sdk' | 'Publisher' | 'Name' | 'Summary' | 'Description'
+  | 'TooLarge' | 'Json' | 'Newer' | 'Format' | 'Id' | 'Version' | 'Sdk' | 'Publisher' | 'Name' | 'Summary' | 'Description'
   | 'Icon' | 'Categories' | 'Audience' | 'Surfaces' | 'Scopes' | 'Capabilities' | 'Limits' | 'Artifact' | 'PreviousVersions'
   | 'Opens';
 
@@ -108,6 +109,8 @@ export function readManifestBytes(bytes: Uint8Array): ManifestReading {
   } catch {
     return refuse('Json', 'not UTF-8 JSON');
   }
+  const newer: string | null = newerCapability(value);
+  if (newer !== null) return refuse('Newer', newer);
   if (!hasManifestShape(value) || hasDuplicateKeys(text)) return refuse('Json', 'an unknown, duplicate or missing field, or a wrong type');
   return validateManifest(asManifest(value as Record<string, unknown>));
 }

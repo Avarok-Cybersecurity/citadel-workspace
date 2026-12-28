@@ -1,6 +1,7 @@
 import { FileText, Users } from 'lucide-react';
 import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type LiveDocumentBubbleProps } from './types';
-import { BubbleColumn, BUBBLE_ROW } from './BubbleColumn';
+import { BubbleColumn } from './BubbleColumn';
+import { BUBBLE_ROW } from './BubbleStand';
 
 export function LiveDocumentBubble({ onOpenDocument, ...props }: LiveDocumentBubbleProps): JSX.Element {
   const { message, isOwn } = props;

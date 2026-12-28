@@ -65,4 +65,10 @@ impl AppContext {
     pub fn has_canvas_extension(&self) -> bool {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_CANVAS_EXT
     }
+
+    /// Whether the host has `system` and `conversation`. An older one refuses a module that
+    /// imports them before it starts.
+    pub fn has_conversation(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_CONVERSATION
+    }
 }

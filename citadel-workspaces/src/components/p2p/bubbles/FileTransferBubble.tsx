@@ -1,7 +1,8 @@
 import { useContext, useMemo } from 'react';
 import { X, Check } from 'lucide-react';
 import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type FileTransferBubbleProps } from './types';
-import { BubbleColumn, BUBBLE_ROW } from './BubbleColumn';
+import { BubbleColumn } from './BubbleColumn';
+import { BUBBLE_ROW } from './BubbleStand';
 import { debugLog } from '@/lib/debug-config';
 import { formatBytes, getStatusContent } from './file-transfer-helpers';
 import { FileTypeIcon } from '@/lib/file-icons/file-icon';

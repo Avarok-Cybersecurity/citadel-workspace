@@ -12,6 +12,7 @@ pub mod apps_manifest_check;
 pub mod apps_manifest_check_parts;
 /// The manifest rules of the peer-to-peer and topic capabilities and their limits.
 pub mod apps_manifest_check_peer;
+mod apps_manifest_newer;
 /// Ratings and reviews of apps, and asks to install one, inside one workspace.
 pub mod apps_social;
 #[cfg(test)]

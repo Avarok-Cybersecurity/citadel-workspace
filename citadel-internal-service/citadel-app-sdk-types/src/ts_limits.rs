@@ -2,7 +2,7 @@
 //! the Rust uses. Part of [`crate::ts_constants::render`].
 
 use crate::abi;
-use crate::calls::{canvas_check as canvas, session, topic};
+use crate::calls::{canvas_check as canvas, conversation, session, system, topic};
 use std::fmt::Write;
 use std::string::String;
 
@@ -36,6 +36,28 @@ pub(crate) fn render(o: &mut String) {
     for (name, value) in [
         ("ABI_MINOR", abi::ABI_MINOR),
         ("ABI_MINOR_CANVAS_EXT", abi::ABI_MINOR_CANVAS_EXT),
+        ("ABI_MINOR_CONVERSATION", abi::ABI_MINOR_CONVERSATION),
+        ("RANDOM_MAX_BYTES", system::RANDOM_MAX_BYTES),
+        (
+            "CONVERSATION_MAX_ROWS",
+            conversation::CONVERSATION_MAX_ROWS as u32,
+        ),
+        (
+            "CONVERSATION_MAX_ROWS_PER_CALL",
+            conversation::CONVERSATION_MAX_ROWS_PER_CALL as u32,
+        ),
+        (
+            "CONVERSATION_MAX_TEXT_CHARS",
+            conversation::CONVERSATION_MAX_TEXT_CHARS as u32,
+        ),
+        (
+            "CONVERSATION_MAX_LINE_CHARS",
+            conversation::CONVERSATION_MAX_LINE_CHARS as u32,
+        ),
+        (
+            "CONVERSATION_MAX_ENTRIES",
+            conversation::CONVERSATION_MAX_ENTRIES as u32,
+        ),
         ("MAX_SESSION_SERVERS", session::MAX_SESSION_SERVERS as u32),
         (
             "SESSION_MAX_MSG_BYTES_CEILING",
@@ -60,6 +82,8 @@ pub(crate) fn render(o: &mut String) {
         writeln!(o, "export const {name} = {value} as const;").unwrap();
     }
     for (name, value) in [
+        ("LIMIT_RANDOM_BYTES", system::LIMIT_RANDOM_BYTES),
+        ("LIMIT_CONVERSATION", conversation::LIMIT_CONVERSATION),
         ("LIMIT_SESSION_BYTES", session::LIMIT_SESSION_BYTES),
         ("LIMIT_SESSION_RATE", session::LIMIT_SESSION_RATE),
         ("LIMIT_CANVAS_DRAW", canvas::LIMIT_CANVAS_DRAW),

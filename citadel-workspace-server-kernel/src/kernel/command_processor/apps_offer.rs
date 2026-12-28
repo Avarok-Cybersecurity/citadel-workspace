@@ -103,7 +103,7 @@ pub(super) async fn resolve_offer<R: Ratchet + Send + Sync + 'static>(
             let recorded = backend.first_party_releases().await?;
             if let Some(release) = recorded_first_party(&recorded, manifest_bytes, signature) {
                 let manifest = AppManifest::from_bytes(release.manifest.as_bytes())
-                    .map_err(|why| AppsRefusal::InvalidManifest(why.to_string()))?;
+                    .map_err(AppsRefusal::from)?;
                 return Ok(Offered {
                     manifest_sha256: hex::encode(sha256(release.manifest.as_bytes())),
                     manifest,
