@@ -68,7 +68,7 @@ fn a_session_to_the_server_the_manifest_named_is_granted_and_no_other() {
     assert_eq!(
         grant.session,
         Some(SessionLimits {
-            max_msg_bytes: 65536,
+            max_msg_bytes: 262_144,
             max_msgs_per_s: 8,
         }),
         "the manifest's limits.session: without it the agent refuses every open"
@@ -81,7 +81,7 @@ fn a_session_to_the_server_the_manifest_named_is_granted_and_no_other() {
 #[test]
 fn without_citadel_session_the_agent_is_granted_no_server() {
     let grant = agent_grant(&[Capability::Canvas, Capability::NetHost]).expect("net.host");
-    assert_eq!(grant.hosts, ["synchronized.work"]);
+    assert_eq!(grant.hosts, ["synchronized.work", "work.avarok.net"]);
     assert!(grant.servers.is_empty(), "{grant:?}");
     assert_eq!(grant.session, None);
     assert_eq!(agent_grant(&[Capability::Canvas]), None, "nothing to reach");
