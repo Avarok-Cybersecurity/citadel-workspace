@@ -8,6 +8,7 @@
  * `?decoder=wasm` makes the approving page read with the bundled decoder even where the browser
  * has a BarcodeDetector, so both readers are exercised. `?primary=1` makes the new device the one
  * a handover hands the root to: its agent answers with the proof the old primary needs.
+ * `?signin=begin|confirm` makes the approver's agent want a sign-in before that step.
  */
 import { useMemo, useState } from 'react';
 import { SignInWithDevice } from '@/components/devices/SignInWithDevice';
@@ -17,7 +18,8 @@ import { DevicesSection } from '@/components/devices/DevicesSection';
 import { httpDropBox } from '@/lib/device-pairing/drop-box';
 import { pickQrDecoder } from '@/lib/device-pairing/camera/qr-decoder';
 import { getDefaultSecuritySettings } from '@/lib/security-utils';
-import { fakeApprovingAgent, fakeJoiningAgent } from '@/test-utils/device-pairing-fakes';
+import { AgentRefusal } from '@/lib/device-pairing/agent-ask';
+import { fakeApprovingAgent, fakeJoiningAgent, noSignInHere } from '@/test-utils/device-pairing-fakes';
 
 const params = new URLSearchParams(location.search);
 const JOINED = { cid: 42n, username: 'alice', serverAddress: 'acme.example:443', primary: params.get('primary') === '1' };
@@ -27,6 +29,7 @@ function ports(overrides) {
   return {
     origin: location.origin,
     dropBox: httpDropBox(location.origin, (input, init) => fetch(input, init)),
+    signInHere: noSignInHere,
     approvingAgent: () => fakeApprovingAgent('laptop', 'Phone'),
     joiningAgent: () => fakeJoiningAgent(params.get('seed') ?? 'phone', JOINED),
     accountDevices: () => { throw new Error('no devices here'); },
@@ -52,12 +55,27 @@ function NewDevice() {
   );
 }
 
+/** `?signin=begin|confirm`: an agent that wants the password ("right") before that step. */
+function wantsASignIn(step) {
+  const agent = fakeApprovingAgent('laptop', 'Phone');
+  let signedIn = false;
+  const does = agent[step];
+  agent[step] = async (...args) => { if (!signedIn) throw new AgentRefusal('sign in again here first', 'sign-in-needed'); return does(...args); };
+  return {
+    approvingAgent: () => agent,
+    signInHere: {
+      quietly: async () => false,
+      withProof: async (_cid, proof) => { if (proof.password !== 'right') throw new Error('That password is not right.'); signedIn = true; },
+    },
+  };
+}
+
 function Approver({ handover }) {
-  const p = useMemo(() => ports({}), []);
+  const p = useMemo(() => ports(params.has('signin') ? wantsASignIn(params.get('signin')) : {}), []);
   const [open, setOpen] = useState(true);
   return (
     <main className="min-h-screen p-4 bg-background text-foreground">
-      <AddDeviceDialog ports={p} cid={7n} handover={handover} open={open} onOpenChange={setOpen} />
+      <AddDeviceDialog ports={p} cid={7n} username="alice" handover={handover} open={open} onOpenChange={setOpen} />
     </main>
   );
 }
@@ -75,7 +93,7 @@ function Devices({ lastDevice }) {
       revoke: async () => ({ revocationEpoch: 1n, published: true, notPublished: null }),
     }),
   }), [lastDevice]);
-  return <main className="min-h-screen p-4 bg-background text-foreground"><div className="max-w-xl"><DevicesSection ports={p} cid={7n} /></div></main>;
+  return <main className="min-h-screen p-4 bg-background text-foreground"><div className="max-w-xl"><DevicesSection ports={p} cid={7n} username="alice" /></div></main>;
 }
 
 export const DEVICE_PAIRING_SCENARIOS = {

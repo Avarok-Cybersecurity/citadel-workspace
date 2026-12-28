@@ -10,7 +10,7 @@ import { scopeDescribedBy, scopedSubmit, useSignInScope, type SignInScope } from
 import { PASSWORD_THEN_KEY, passkeyAction, passkeyOffer, type PasskeyAction } from "./passkey/passkey-offer";
 import { LoginFactorFields } from "./LoginFactorFields";
 import { LoginBack } from "./LoginBack";
-import { useAccountRecovery, type AccountRecovery } from "./recovery/LoginRecovery";
+import { useAccountRecovery, type AccountRecovery } from "./recovery/use-account-recovery";
 import { useSignInHints } from "./sign-in/useSignInHints";
 import { passkeysAvailableHere } from "@/lib/passkey";
 import type { SignInHint } from "@/lib/sign-in";
@@ -22,8 +22,10 @@ import { ADMISSION_ACTION } from "@/lib/admission/copy";
 import { useSignedOutAccounts } from "./signed-out/use-signed-out-accounts";
 import type { SignedOutSession } from 'citadel-workspace-client-ts';
 import { SIGN_IN_WITH_DEVICE } from "@/lib/device-pairing/entry-copy";
+import { RECOVER_COPY } from "@/lib/recovery/copy";
 import { SignInAside, signInAside, type SignInAsideKind } from "./sign-in/SignInAside";
 import type { SignInFrame } from "./sign-in/SignInDialog";
+import { useLeaveWhenBack } from "./sign-in/use-leave-when-back";
 import { SIGN_IN_INPUT, SIGN_IN_LABEL, SIGN_IN_LINK, SIGN_IN_PRIMARY, SignInSlot, SignInTitle } from "./first-screen/SignInCardParts";
 
 interface LoginProps {
@@ -40,11 +42,15 @@ interface LoginProps {
   scope?: string;
   /** Take an account open in another window, which then loses it, instead of joining it there. */
   moveHere?: boolean;
+  /** The page's own sign-in: a recovery that a reload closed opens in it. */
+  resumeRecovery?: boolean;
+  /** The account this was opened for is signed in after all (use-leave-when-back.ts). */
+  isBack?: boolean;
   /** What holds the form where the host has no card for it (SignInDialog); absent, the host's layout does. */
   Frame?: SignInFrame;
 }
 
-export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, Frame }: LoginProps): JSX.Element {
+export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, notice, scope: scopedTo, moveHere = false, resumeRecovery = false, isBack = false, Frame }: LoginProps): JSX.Element {
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [showSecuritySettings, setShowSecuritySettings] = useState(false);
   const [withDevice, setWithDevice] = useState<boolean>(false);
@@ -65,7 +71,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
     username, setUsername, error, invalidField, loading, securitySettings, setSecuritySettings,
     handleLogin, handleKeyLogin, mode,
   } = h;
-  const recovery: AccountRecovery = useAccountRecovery();
+  const recovery: AccountRecovery = useAccountRecovery(resumeRecovery);
 
   // Offered before a username is typed: this device's sign-in hints (passkey-offer.ts).
   const passkeyAccounts: string[] = passkeyOffer(username, mode, hints);
@@ -95,6 +101,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
   }, [initialUsername, focusOnOpen]);
 
   const aside: SignInAsideKind | null = signInAside(recovery, h, withDevice);
+  useLeaveWhenBack(isBack, aside === null && !loading && h.password === '' && username === (initialUsername ?? ''), onCancel);
   if (aside !== null) {
     return <SignInAside kind={aside} h={h} recovery={recovery} scope={scope.server ?? knownServer ?? null} onNext={onNext} closeDevice={() => setWithDevice(false)} />;
   }
@@ -127,6 +134,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
       <form onSubmit={scopedSubmit(scope, handleLogin)} className="flex flex-col gap-[20px] max-md:gap-[18px]">
         <div className="flex flex-col gap-[16px]">
           <SignInScopeLine scope={scope} />
+          {recovery.leftOpen && <p role="status" className="text-[14px] text-muted-foreground" data-testid="login-recovery-left-open">{RECOVER_COPY.leftOpen}</p>}
           <div className="flex flex-col gap-[6px]">
             <label htmlFor="username" className={SIGN_IN_LABEL}>Username</label>
             <div className="relative">

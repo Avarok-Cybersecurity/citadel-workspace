@@ -5,18 +5,19 @@
 import { useEffect, useState } from 'react';
 import { connectionManager } from '@/lib/connection/service';
 import { browserPushIO } from '@/lib/push/push-browser';
+import { browserSignInHere } from '@/lib/sessions/sign-in-here';
 import type { StoredSession } from '@/types/session-types';
 import { PushNotificationsSection } from './PushNotificationsSection';
 
 export default function DevicePushSettings(): JSX.Element {
-  const [cid, setCid] = useState<bigint | null>(null);
+  const [session, setSession] = useState<StoredSession | null>(null);
   useEffect(() => {
     let live: boolean = true;
     connectionManager.getTabSelectedSession().then(
-      (session: StoredSession | null): void => { if (live) setCid(session?.cid ?? null); },
+      (selected: StoredSession | null): void => { if (live) setSession(selected); },
       (error: unknown): void => { console.error('[settings] the selected session could not be read', error); },
     );
     return (): void => { live = false; };
   }, []);
-  return <PushNotificationsSection cid={cid} io={browserPushIO} />;
+  return <PushNotificationsSection cid={session?.cid ?? null} username={session?.username ?? ''} io={browserPushIO} signInHere={browserSignInHere} />;
 }

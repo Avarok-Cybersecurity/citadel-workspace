@@ -21,7 +21,7 @@ const KERNEL = "citadel-workspace-server-kernel/src/kernel/ice_servers.rs";
 const CONTROL = "deploy/tenant-worker/control/http.mjs";
 const PAGE = "citadel-workspaces/src/lib/onboarding/slug.ts";
 
-const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8" })
+const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 })
   .split("\0").filter(Boolean);
 const inputs = tracked.filter((f) => /^(portolan\.toml|deploy\/(ports|profiles|contract\/environments)\/|deploy\/tenant-worker\/wrangler\.toml$)/.test(f));
 // Every source a port, an adapter or the baseline names: a missing one is a finding of its own.

@@ -19,7 +19,9 @@ export type BrowserCopy =
   | { readonly kind: 'unknown' }
   | { readonly kind: 'fresh' }
   /** The installed agent's lease lapsed `lapsedAgoMs` ago: the copy is about that old. */
-  | { readonly kind: 'stale'; readonly lapsedAgoMs: number };
+  | { readonly kind: 'stale'; readonly lapsedAgoMs: number }
+  /** The accounts are an installed agent's that copies nothing back (given-copy.ts): current until `lapsedAgoMs` ago. */
+  | { readonly kind: 'given'; readonly lapsedAgoMs: number };
 
 export interface CopyDating {
   /** Who the store's lease names as its writer. */
@@ -34,4 +36,9 @@ export function browserCopy(d: CopyDating): BrowserCopy {
   if (d.holder !== 'installed-agent' || d.expiresAtMs === null) return { kind: 'unknown' };
   const lapsedAgoMs: number = d.nowMs - d.expiresAtMs;
   return lapsedAgoMs >= d.staleAfterMs ? { kind: 'stale', lapsedAgoMs } : { kind: 'fresh' };
+}
+
+/** A copy the browser gave away: old from the first moment, so never fresh. */
+export function givenBrowserCopy(currentUntilMs: number, nowMs: number): BrowserCopy {
+  return { kind: 'given', lapsedAgoMs: Math.max(0, nowMs - currentUntilMs) };
 }

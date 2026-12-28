@@ -108,10 +108,10 @@ describe('panelView', () => {
     expect(panelView(sam.graph, sam.choices, id('sam'), 'media').rows.some((r) => r.status === 'floor')).toBe(false);
   });
 
-  it('marks a failed path down, and one being set up as a candidate', () => {
+  it('marks a direct path that did not open, where a volunteer carries the traffic, as not available here, and one being set up as a candidate', () => {
     const { graph, choices } = world([]);
     const rows: readonly PathRowView[] = panelView(graph, choices, id('priya'), 'messaging').rows;
-    expect(rows.find((r) => r.category === 'direct')).toMatchObject({ status: 'failed', down: true });
+    expect(rows.find((r) => r.category === 'direct')).toMatchObject({ status: 'detour', down: true });
     expect(rows.find((r) => r.category === 'owned_relay')).toMatchObject({ status: 'candidate', down: true });
     expect(rows.find((r) => r.category === 'volunteer')).toMatchObject({ status: 'ok', down: false });
   });

@@ -56,7 +56,7 @@ function harnessMessenger(notes) {
     sendMessage: async () => {}, editMessage: async () => {}, deleteMessage: async () => {}, reactToMessage: async () => {}, resendMessage: async () => {},
   };
 }
-const nowhere = { get: async (_c, k) => { throw new Error(`Key not found: ${k}`); }, set: async () => {} };
+const nowhere = { get: async (_c, k) => { throw new Error(`Key not found: ${k}`); }, set: async () => {}, delete: async () => {} };
 
 function Scratchpad({ notes, asks = NO_ASKS }) {
   const transport = useMemo(() => createScratchpadTransport({

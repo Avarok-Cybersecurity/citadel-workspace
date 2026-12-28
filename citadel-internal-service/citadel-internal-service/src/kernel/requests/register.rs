@@ -20,6 +20,7 @@
 //! - `register.rs` (this file) → `remote.register()` → Creates NEW account with NEW CID
 //! - `connect.rs` → `remote.connect()` → Connects to EXISTING account, SAME CID
 
+use crate::kernel::account_proof::begins::Way;
 use crate::kernel::account_server::Refusal;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::session_route::deliver;
@@ -114,8 +115,9 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     // Registering a name this agent holds for another server would erase that account
     // here, so it is refused before anything is dialled. The same server is the
     // server's to decide (a username it already has is refused there).
-    match crate::kernel::account_server::check(remote, &username, &server_addr, &this.tenant_hosts).await {
-        Ok(()) | Err(Refusal::NoSuchAccount) => {}
+    let held = match crate::kernel::account_server::check(remote, &username, &server_addr, &this.tenant_hosts).await {
+        Ok(()) => true,
+        Err(Refusal::NoSuchAccount) => false,
         Err(Refusal::OnAnotherServer(held)) => {
             return refuse_held(
                 format!("This device already has an account named {username} on {held}; one device holds one account per username"),
@@ -125,7 +127,12 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         Err(Refusal::InvalidServer(err)) => {
             return refuse(format!("could not check this device's accounts for {username}: {err}"))
         }
-    }
+    };
+
+    let begins = match this.begins(&username, Way::Named).await {
+        Ok(begins) => begins,
+        Err(message) => return refuse(message),
+    };
 
     #[cfg(target_arch = "wasm32")]
     let address = match crate::kernel::requests::in_page::as_dialled(address).await {
@@ -175,6 +182,9 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     };
 
     if let Ok(res) = &registered {
+        if !held {
+            this.drop_leftover_standing(res.cid).await;
+        }
         // Before the connect below, so the session it opens reports the host.
         //
         // Logged, not answered as a failure: the server has already created the
@@ -189,6 +199,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
     }
 
+    drop(begins);
     match registered {
         Ok(res) => {
             // The phrase exists only here: the SDK drew it on this client, and the server keeps

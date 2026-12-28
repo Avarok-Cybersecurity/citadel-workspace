@@ -2,19 +2,34 @@
 //! any key the vault holds, and sealed again under its current one.
 
 use super::*;
+use async_trait::async_trait;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 
 #[derive(Default)]
-pub(crate) struct Records(pub Mutex<HashMap<u64, Vec<u8>>>);
+pub(crate) struct Records(
+    pub Mutex<HashMap<u64, Vec<u8>>>,
+    pub Mutex<HashMap<u64, Vec<u8>>>,
+    pub Mutex<HashMap<u64, Vec<u8>>>,
+);
+
+impl Records {
+    fn of(&self, entry: Entry) -> &Mutex<HashMap<u64, Vec<u8>>> {
+        match entry {
+            Entry::Roots => &self.0,
+            Entry::Every => &self.1,
+            Entry::Shut => &self.2,
+        }
+    }
+}
 
 #[async_trait]
 impl SeedRecords for Records {
-    async fn load(&self, cid: u64) -> Result<Option<Vec<u8>>, String> {
-        Ok(self.0.lock().get(&cid).cloned())
+    async fn load(&self, cid: u64, entry: Entry) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.of(entry).lock().get(&cid).cloned())
     }
-    async fn store(&self, cid: u64, sealed: Vec<u8>) -> Result<(), String> {
-        self.0.lock().insert(cid, sealed);
+    async fn store(&self, cid: u64, entry: Entry, sealed: Vec<u8>) -> Result<(), String> {
+        self.of(entry).lock().insert(cid, sealed);
         Ok(())
     }
 }
@@ -154,4 +169,74 @@ async fn roots_under_an_adopted_key_open_and_are_sealed_again_under_the_current_
 #[tokio::test]
 async fn an_account_with_no_roots_is_not_sealed_again() {
     assert!(!reseal(&Records::default(), &vault(), 7).await.unwrap());
+}
+
+#[tokio::test]
+async fn pairing_again_adds_to_the_roots_a_device_holds() {
+    let records = Records::default();
+    adopt(&records, &vault(), 7, &PHRASE_SEED, Adopt::Replace)
+        .await
+        .unwrap();
+    put_first(&records, &vault(), 7, Roots::new(&[1; 32]))
+        .await
+        .unwrap();
+    let roots = load(&records, &vault(), 7).await.unwrap().unwrap();
+    assert_eq!(*roots.current, [1; 32]);
+    assert!(roots.all().any(|root| **root == PHRASE_SEED));
+}
+
+/// What an agent up to 0.15.38 does to an account: it writes only the first entry.
+async fn older_agent_leaves(records: &Records, roots: &Roots) {
+    let sealed = sealed(roots, &vault(), 7).unwrap();
+    records.store(7, Entry::Roots, sealed).await.unwrap();
+}
+
+#[tokio::test]
+async fn roots_an_older_agent_drops_are_found_again() {
+    let records = Records::default();
+    let mut held = Roots::new(&[1; 32]);
+    held.rotate(&[2; 32]);
+    save(&records, &vault(), 7, &held).await.unwrap();
+
+    older_agent_leaves(&records, &Roots::new(&[2; 32])).await;
+    let roots = load(&records, &vault(), 7).await.unwrap().unwrap();
+    assert_eq!(*roots.current, [2; 32]);
+    assert_eq!(roots.all().count(), 2);
+
+    older_agent_leaves(&records, &Roots::new(&[3; 32])).await;
+    assert!(reseal(&records, &vault(), 7).await.unwrap());
+    let roots = load(&records, &vault(), 7).await.unwrap().unwrap();
+    assert_eq!(
+        *roots.current, [3; 32],
+        "the older agent's is the current one"
+    );
+    assert_eq!(roots.all().count(), 3);
+}
+
+#[tokio::test]
+async fn an_account_from_an_older_agent_gets_its_second_entry_at_the_first_look() {
+    let records = Records::default();
+    older_agent_leaves(&records, &Roots::new(&[1; 32])).await;
+    assert!(reseal(&records, &vault(), 7).await.unwrap());
+    assert!(records.1.lock().contains_key(&7));
+    assert!(!reseal(&records, &vault(), 7).await.unwrap(), "once");
+}
+
+#[tokio::test]
+async fn roots_that_do_not_open_are_set_aside_and_found_when_their_key_comes_back() {
+    let records = Records::default();
+    save(&records, &ring(5), 7, &Roots::new(&[1; 32]))
+        .await
+        .unwrap();
+    adopt(&records, &vault(), 7, &PHRASE_SEED, Adopt::Replace)
+        .await
+        .unwrap();
+    let held = openable(&records, &vault(), 7).await.unwrap().unwrap();
+    assert_eq!(held.all().count(), 1, "the typed phrase's");
+    assert!(sealed_only_under(&records, &vault(), 7).await.is_ok());
+
+    let back = vault().with(&ring(5)).unwrap();
+    let held = openable(&records, &back, 7).await.unwrap().unwrap();
+    assert_eq!(*held.current, PHRASE_SEED);
+    assert!(held.all().any(|root| **root == [1; 32]));
 }

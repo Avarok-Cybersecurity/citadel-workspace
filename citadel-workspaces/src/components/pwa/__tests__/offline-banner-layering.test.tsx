@@ -63,14 +63,14 @@ describe('offline banner layering', () => {
   it('stays under what the person opens: the drawer, sheets, dialogs, popovers, tooltips and menus', () => {
     // A strip over an open drawer or a just-tapped tooltip hid the thing tapped (the phone, 2026-12).
     const opened: Record<string, RegExp> = {
-      'ui/sheet.tsx': /"fixed z-\S+ gap-4/, 'ui/dialog.tsx': /"fixed left-\[50%\] top-\[\S+\] z-\S+/, 'ui/alert-dialog.tsx': /"fixed left-\[50%\] top-\[50%\] z-\S+/,
+      'ui/sheet.tsx': /"fixed z-\S+ gap-4/, 'ui/dialog.tsx': /"z-\S+ grid/, 'ui/alert-dialog.tsx': /"z-\S+ grid/,
       'ui/popover.tsx': /"z-\S+ w-72/, 'ui/tooltip.tsx': /"z-\S+ overflow-hidden/, 'ui/dropdown-menu.tsx': /"z-\S+ [^"]*rounded-md border border-border/,
     };
     for (const [file, pattern] of Object.entries(opened)) {
       expect(zIndexIn(`components/${file}`, pattern), file).toBeGreaterThan(bannerZ);
     }
     // A ringing call stays answerable over anything open.
-    const call: number = zIndexIn('components/call/IncomingCallCard.tsx', /fixed inset-x-3 top-16 z-\S+/);
+    const call: number = zIndexIn('components/call/IncomingCallCard.tsx', /fixed inset-x-3 top-\S+ z-\S+/);
     expect(call).toBeGreaterThan(zIndex('z-overlay'));
   });
 

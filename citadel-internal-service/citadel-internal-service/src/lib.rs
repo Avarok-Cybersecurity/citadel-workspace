@@ -47,6 +47,9 @@ pub use kernel::operator::{OperatorAnswer, OperatorRead, OperatorReads};
 pub use kernel::requests::file::private_root::sweep_stale_browser_transfers;
 pub use kernel::{BrowserTransferRoot, OsLauncher, SystemLauncher};
 
+/// Re-exported, as the policy below is, for the binaries that build a WebSocket service.
+#[cfg(feature = "websockets")]
+pub use citadel_internal_service_connector::io_interface::local_owner;
 /// Re-exported so the binaries that build a WebSocket service can name the
 /// policy without depending on the connector crate directly.
 #[cfg(feature = "websockets")]

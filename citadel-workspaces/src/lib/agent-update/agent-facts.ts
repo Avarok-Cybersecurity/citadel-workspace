@@ -20,6 +20,10 @@ export interface AgentFacts {
   takesKeptMessages?: true;
   /** And the window's values a handover carries (`PageValues`: saved accounts, passkeys, contact requests). */
   takesPageValues?: true;
+  /** And the accounts' file keys, which it lends in turn (`FileKeys`). */
+  lendsFileKeys?: true;
+  /** It copies an account only to a connection shown to have it (`AccountProof`). */
+  takesAccountProofs?: true;
 }
 
 export const agentFacts: ValueStore<AgentFacts> = createValueStore<AgentFacts>('agent-facts', {});
@@ -38,21 +42,31 @@ export function readGreetingFacts(greeting: Record<string, unknown>): AgentFacts
   if (greeting.takes_kept_files === true) facts.takesKeptFiles = true;
   if (greeting.takes_kept_messages === true) facts.takesKeptMessages = true;
   if (greeting.takes_page_values === true) facts.takesPageValues = true;
+  if (greeting.lends_file_keys === true) facts.lendsFileKeys = true;
+  if (greeting.takes_account_proofs === true) facts.takesAccountProofs = true;
   return facts;
 }
 
 /**
- * Whether the agent on the page's socket reads the window's values, once it has greeted (the
- * greeting is the socket's first message, but a handover may ask before the page has read it).
- * One that has not greeted within `withinMs` is taken to predate them: they then stay in the
- * browser, which still has them, rather than be refused with every other record.
+ * What the agent on the page's socket said as it greeted: the greeting is the socket's first
+ * message, but a handover may ask before the page has read it. As they are after `withinMs`.
  */
-export function greetedPageValues(facts: ValueStore<AgentFacts>, withinMs: number, schedule: (run: () => void, ms: number) => () => void): Promise<PageValuesTaken> {
-  const read = (f: AgentFacts): PageValuesTaken => (f.takesPageValues === true ? 'takes-page-values' : 'predates-page-values');
-  if (facts.get().typesHash !== undefined) return Promise.resolve(read(facts.get()));
-  return new Promise<PageValuesTaken>((resolve: (taken: PageValuesTaken) => void): void => {
-    const done = (): void => { unsubscribe(); cancel(); resolve(read(facts.get())); };
+export function greetedFacts(facts: ValueStore<AgentFacts>, withinMs: number, schedule: (run: () => void, ms: number) => () => void): Promise<AgentFacts> {
+  if (facts.get().typesHash !== undefined) return Promise.resolve(facts.get());
+  return new Promise<AgentFacts>((resolve: (greeted: AgentFacts) => void): void => {
+    const done = (): void => { unsubscribe(); cancel(); resolve(facts.get()); };
     const unsubscribe: () => void = facts.subscribe((): void => { if (facts.get().typesHash !== undefined) done(); });
     const cancel: () => void = schedule(done, withinMs);
   });
+}
+
+/**
+ * Which of the kinds added since the first handover it reads. One that has not greeted in time is
+ * taken to predate them: they then stay in the browser, which still has them, rather than be
+ * refused with every other record.
+ */
+export async function greetedPageValues(facts: ValueStore<AgentFacts>, withinMs: number, schedule: (run: () => void, ms: number) => () => void): Promise<PageValuesTaken> {
+  const greeted: AgentFacts = await greetedFacts(facts, withinMs, schedule);
+  if (greeted.takesPageValues !== true) return 'predates-page-values';
+  return greeted.lendsFileKeys === true ? 'lends-file-keys' : 'takes-page-values';
 }

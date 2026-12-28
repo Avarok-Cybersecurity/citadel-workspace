@@ -12,7 +12,7 @@ import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
-import { CATEGORY_COPY, hopName, ms, noConnectionLine, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
+import { CATEGORY_COPY, DETOUR_COPY, hopName, ms, noConnectionLine, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
 import type { GraphNode } from '@/lib/network-path/model';
 import type { PathRowView } from '@/lib/network-path/selection';
 import { PILL_MANUAL, SMALL_BUTTON } from './panel-styles';
@@ -23,6 +23,7 @@ const STATUS_TONE: Readonly<{ [K in PathRowView['status'] | 'use']: string }> = 
   floor: 'bg-destructive/12 text-destructive-emphasis',
   ok: 'bg-surface text-muted-foreground',
   candidate: 'bg-surface text-muted-foreground',
+  detour: 'bg-surface text-muted-foreground',
 };
 const BADGE: string = 'whitespace-nowrap rounded-full px-[6px] text-xs font-semibold leading-[17px]';
 
@@ -39,6 +40,7 @@ function Hop({ node }: { node: GraphNode }): JSX.Element {
 }
 
 function Figures({ row }: { row: PathRowView }): JSX.Element {
+  if (row.status === 'detour') return <span data-testid="np-row-figures">{noConnectionLine(row.failure)}. {DETOUR_COPY}</span>;
   if (row.down) return <span data-testid="np-row-figures">{row.status === 'failed' ? noConnectionLine(row.failure) : 'Not established yet'}</span>;
   const m: PathRowView['metrics'] = row.metrics;
   const jitter: string | null = ms(m.jitterMs);

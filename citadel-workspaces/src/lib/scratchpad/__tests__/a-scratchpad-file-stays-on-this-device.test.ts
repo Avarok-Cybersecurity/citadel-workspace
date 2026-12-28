@@ -26,6 +26,7 @@ function agentDb(): AgentDb {
       return { value };
     },
     set: async (cid: bigint, key: string, value: Uint8Array): Promise<void> => { rows.set(at(cid, key), value); },
+    delete: async (cid: bigint, key: string): Promise<void> => { rows.delete(at(cid, key)); },
   };
 }
 

@@ -10,13 +10,13 @@
 //    They chat on, both ways and in order: without that, the first thing she says is taken for one
 //    bob had, and his waits for one that never comes.
 //
-// `turn` is how long the browser's agent has the account to itself: `short` (the chat alone, with a
-// lease of a second and a half) or `long` (12 seconds more, so that every peer noticed the change).
+// `turn` is how long the browser's agent has the account to itself: `short` (the chat
+// alone, from the end of the installed agent's lease: the shortest turn there is) or `long` (12 seconds more, so that every peer noticed the change).
 // `BOB_AGENT=ws://...` has bob use a running agent instead (chat-steps.mjs).
 //
 // Usage: PLAYWRIGHT_FROM=... node chat-after-return.mjs <origin> <tcp server> <ws server> <engine> <profile dir> <agent bin> <agent ws port> <agent dir> <short|long>
 import { account, openE2ePage, pair, playwrightFrom, step } from './drive.mjs';
-import { installedAgent, reconnected, signedInAgain } from './handover-steps.mjs';
+import { LEASE_TTL_MS, installedAgent, reconnected, signedInAgain } from './handover-steps.mjs';
 import { inPage, newest, openBob, says } from './chat-steps.mjs';
 
 const [origin, tcp, ws, engine, profile, agentBin, agentPort, agentDir, turn] = process.argv.slice(2);
@@ -29,7 +29,6 @@ const playwright = playwrightFrom(process.env.PLAYWRIGHT_FROM);
 const READY_MS = 60_000;
 const STEP_MS = 60_000;
 const RESUME_LIFETIME_S = 3_600;
-const LEASE_TTL_MS = turn === 'short' ? 1_500 : 15_000;
 const TO_ITSELF_MS = turn === 'short' ? 0 : 12_000;
 const stamp = Date.now();
 const installed = installedAgent(agentBin, agentPort, origin, agentDir);

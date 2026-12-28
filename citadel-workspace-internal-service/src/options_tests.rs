@@ -42,6 +42,8 @@ fn every_flag_keeps_its_spelling() {
         "probe_interval_ms=1,probe_timeout_ms=2,ack_timeout_ms=3",
         "--tenant-host-suffix",
         ".staging.avarok.net",
+        "--connection-owner",
+        "any-user",
     ])
     .unwrap();
     assert_eq!(options.bind, "127.0.0.1:40123".parse().unwrap());
@@ -62,6 +64,16 @@ fn every_flag_keeps_its_spelling() {
         options.tenant_host_suffix.as_deref(),
         Some(".staging.avarok.net")
     );
+    assert_eq!(options.connection_owner.as_deref(), Some("any-user"));
+}
+
+// Every package starts the agent without the flag, so what an absent one means is what ships.
+#[test]
+fn an_agent_told_nothing_takes_its_own_users_connections() {
+    use citadel_internal_service::local_owner::ConnectionOwner;
+    let options = Options::try_parse_from(["citadel-agent", "-b", "127.0.0.1:40123"]).unwrap();
+    assert_eq!(options.connection_owner, None);
+    assert_eq!(options.connection_owner(), Ok(ConnectionOwner::SameUser));
 }
 
 #[test]

@@ -4,6 +4,7 @@
  * and chooses, so only the leader's moves; it decides nothing the other tabs show.
  */
 import { createValueStore, type ValueStore } from '@/lib/value-store';
+import { agentRefusesThisPage } from './agent-refusal';
 import { nextPresence, UNKNOWN, type AgentPresence, type PresenceEvent } from './agent-presence';
 
 export interface PresenceTracker {
@@ -21,4 +22,12 @@ export function presenceTracker(store: ValueStore<AgentPresence>): PresenceTrack
   };
 }
 
-export const agentPresence: PresenceTracker = presenceTracker(createValueStore<AgentPresence>('agent-presence', UNKNOWN));
+const tracked: PresenceTracker = presenceTracker(createValueStore<AgentPresence>('agent-presence', UNKNOWN));
+
+export const agentPresence: PresenceTracker = {
+  get: tracked.get,
+  observe: (event: PresenceEvent): void => {
+    if (event.kind === 'dialled') agentRefusesThisPage.set(event.result === 'not-yours');
+    tracked.observe(event);
+  },
+};

@@ -6,6 +6,9 @@
 //!   wt_test_agent <port> <allowed origin> <switch after s>
 //!
 //! Prints one JSON line per served set: {"link":"<port>.<hash>","hashes":[...]}.
+use citadel_internal_service_connector::io_interface::local_owner::{
+    ConnectionOwner, CONNECTION_OWNER_ENV,
+};
 use citadel_internal_service_connector::io_interface::origin_policy::OriginPolicy;
 use citadel_internal_service_connector::io_interface::webtransport::certs::driver::{
     now_unix, CertDriver,
@@ -48,7 +51,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     tokio::spawn(driver.run());
-    let mut iface = WebTransportInterface::bind(port, OriginPolicy::parse(origin)?, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::aws_lc_rs::default_provider()))?;
+    let whose = std::env::var(CONNECTION_OWNER_ENV).ok();
+    let owners = ConnectionOwner::resolve(whose.as_deref(), None)?.check()?;
+    let mut iface = WebTransportInterface::bind(port, OriginPolicy::parse(origin)?, owners, certs, std::sync::Arc::new(citadel_internal_service_connector::io_interface::webtransport::tls::tls_rustls::crypto::aws_lc_rs::default_provider()))?;
     while let Some((mut sink, mut stream)) = iface.next_connection().await {
         tokio::spawn(async move {
             while let Some(Ok(payload)) = stream.next().await {

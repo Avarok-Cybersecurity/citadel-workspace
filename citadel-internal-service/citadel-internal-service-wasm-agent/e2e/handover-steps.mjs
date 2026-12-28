@@ -14,6 +14,12 @@ const TRANSPORTS = ['websocket', 'webtransport'];
 const transport = process.env.E2E_INSTALLED_TRANSPORT ?? 'websocket';
 if (!TRANSPORTS.includes(transport)) throw new Error(`E2E_INSTALLED_TRANSPORT must be one of ${TRANSPORTS} (got ${transport})`);
 
+/**
+ * How long the installed agent's lease lasts unrenewed, as the page asks for it (citadel-workspaces
+ * in-page-agent.ts): the shortest an installed agent takes one for (kernel/handover/lease.rs).
+ */
+export const LEASE_TTL_MS = 30_000;
+
 /** The native installed agent (examples/e2e_agent.rs), logging to `<dir>.log`. `url` is the
  * address a page binds to (page-installed.js), known once it has started. */
 export function installedAgent(bin, port, origin, dir) {

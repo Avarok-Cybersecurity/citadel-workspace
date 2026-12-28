@@ -73,6 +73,12 @@ describe.each(flows)('switching sessions from %s', (_where: string, run: Flow): 
     expect(new Set(raised.map((t) => t.id)).size).toBe(1);
   });
 
+  it.each(['needs-sign-in', 'held-by-another-connection'])('never says it is connected when the claim answers %s', async (status: string) => {
+    claim.status = status;
+    const raised: ToastOptions[] = await raisedBy(run);
+    expect(raised.map((t) => t.title)).not.toContain('Connected!');
+  });
+
   it('does not dress the notice that is still working as a success', async () => {
     const [progress]: ToastOptions[] = await raisedBy(run);
     expect(progress.variant).not.toBe('success');

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, screen } from '@testing-library/react';
 import { AGENT_PILL_DELAY_MS } from '@/lib/reconnect/agent-restart';
 import { AGENT_GRACE_MS } from '@/lib/reconnect/agent-grace';
+import { NOT_REACHABLE_SENTENCE } from '@/lib/connection-states/agent-pill';
 import { AGENT_SETUP_COPY } from '@/lib/agent-setup-copy';
 import { ASK_START, loopbackAsk, tellLoopbackAsk } from '@/lib/loopback-ask/loopback-ask';
 import { installedAgentRecovery, InstalledAgentUnreachableError, recoveryNeeded } from '@/lib/mobile-onboarding/installed-agent-recovery';
@@ -64,7 +65,8 @@ describe('the error', () => {
     const said = (probe: ConstructorParameters<typeof InstalledAgentUnreachableError>[0]): string => new InstalledAgentUnreachableError(probe).message;
     expect(said('permission-not-asked')).toContain(AGENT_SETUP_COPY.loopback.promptBody);
     expect(said('blocked-by-browser')).toContain(AGENT_SETUP_COPY.loopback.deniedBody);
-    expect(said('silent')).toContain(AGENT_SETUP_COPY.recoverAgent.sentence);
+    expect(said('silent')).toContain(NOT_REACHABLE_SENTENCE);
+    for (const asked of ['permission-not-asked', 'blocked-by-browser'] as const) expect(said(asked)).not.toContain(NOT_REACHABLE_SENTENCE);
     expect(said('permission-not-asked')).not.toContain(AGENT_SETUP_COPY.recoverAgent.title);
   });
 });

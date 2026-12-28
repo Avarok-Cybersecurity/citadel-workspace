@@ -9,7 +9,7 @@ use futures::{SinkExt, StreamExt};
 use wtransport::tls::Sha256Digest;
 use wtransport::{ClientConfig, Connection};
 
-const HOSTED: &str = "https://work.avarok.net";
+pub(super) const HOSTED: &str = "https://work.avarok.net";
 const ASK: &str =
     r#"{"Request":{"GetSessions":{"request_id":"7d0c7e0e-3f7a-4a51-9a51-1f4c4f6c0e01"}}}"#;
 
@@ -25,12 +25,19 @@ fn listener(served: StoredCert) -> (WebTransportInterface, watch::Sender<ServedC
         served,
         next: SUCCESSOR,
     });
-    let iface =
-        WebTransportInterface::bind(0, OriginPolicy::parse(HOSTED).unwrap(), rx, ring()).unwrap();
+    let iface = served_to(OwnerCheck::same_user_in_tests().unwrap(), rx);
     (iface, tx)
 }
 
-async fn dial(
+pub(super) fn served_to(
+    owners: OwnerCheck,
+    certs: watch::Receiver<ServedCerts>,
+) -> WebTransportInterface {
+    let origins = OriginPolicy::parse(HOSTED).unwrap();
+    WebTransportInterface::bind(0, origins, owners, certs, ring()).unwrap()
+}
+
+pub(super) async fn dial(
     port: u16,
     hashes: &[CertHash],
     path: &str,
@@ -219,6 +226,7 @@ async fn the_accept_loop_ends_when_its_endpoint_closes() {
         endpoint.clone(),
         iface.port(),
         iface.origins.clone(),
+        iface.owners.clone(),
         certs.subscribe(),
         tx,
     ));

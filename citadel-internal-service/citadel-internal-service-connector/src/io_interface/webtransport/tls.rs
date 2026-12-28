@@ -42,6 +42,10 @@ pub fn tls_config(
     Ok(tls)
 }
 
+/// First packets held while their port's owner is looked up; further ones are
+/// dropped unanswered, and a client that means it sends again.
+const MOST_UNANSWERED: usize = 256;
+
 /// Where the listener binds: `port` on 127.0.0.1, never another address.
 pub fn loopback(port: u16) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::LOCALHOST, port))
@@ -55,11 +59,16 @@ pub fn server_config(
     keep_alive: Duration,
     max_idle: Duration,
 ) -> io::Result<ServerConfig> {
-    ServerConfig::builder()
+    let mut config = ServerConfig::builder()
         .with_bind_address(loopback(port))
         .with_custom_tls(tls_config(certs, provider)?)
         .keep_alive_interval(Some(keep_alive))
         .max_idle_timeout(Some(max_idle))
-        .map_err(|e| io::Error::other(e.to_string()))
-        .map(|b| b.build())
+        .map_err(|e| io::Error::other(e.to_string()))?
+        // A session stays on the port whose owner was checked (local_owner); a client that
+        // changes port connects again.
+        .allow_migration(false)
+        .build();
+    config.quic_config_mut().max_incoming(MOST_UNANSWERED);
+    Ok(config)
 }

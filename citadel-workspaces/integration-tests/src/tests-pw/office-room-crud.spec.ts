@@ -77,7 +77,8 @@ test.describe.serial('Office & Room CRUD', () => {
             admin.username,
             admin.password,
             null,
-            config.WORKSPACE_SERVER
+            config.WORKSPACE_SERVER,
+            'new-here'
         );
         expect(loggedIn, `Could not log in as the workspace admin (${admin.username})`).toBe(true);
 

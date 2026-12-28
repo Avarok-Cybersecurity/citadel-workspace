@@ -12,7 +12,10 @@ pub mod clear_all_kv;
 pub mod delete_kv;
 pub mod get_all_kv;
 pub mod get_kv;
+pub(crate) mod key_scope;
+pub(crate) mod saved_accounts;
 pub mod set_kv;
+pub(crate) mod shared_store;
 
 #[cfg(test)]
 mod agent_settings_tests;

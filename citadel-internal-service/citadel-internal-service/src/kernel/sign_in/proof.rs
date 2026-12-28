@@ -9,7 +9,8 @@
 //! attempt, so guesses are throttled. A key it asks for is asked of this window alone.
 //!
 //! Only a full session is asked about. The server challenges a recovery session for nothing,
-//! so there its yes would admit any password.
+//! so there its yes would admit any password. Its window types the phrase again, which is
+//! compared with the one the session was opened with, a few times a minute.
 //!
 //! A password is recorded only when the server checked it and it alone signs the account in.
 //! Under a key-only policy the server never looks at the password typed beside the key.
@@ -19,6 +20,7 @@ use super::key_relay::Asker;
 use crate::kernel::credential_fingerprint;
 use crate::kernel::reconnect::heal::Heal;
 use crate::kernel::reconnect::LinkState;
+use crate::kernel::resume::wall_clock_ms;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_io::ErrorCode;
@@ -43,6 +45,8 @@ pub(crate) struct Presented {
     pub password: Option<SecBuffer>,
     /// Whether the window can answer a key challenge.
     pub security_key: bool,
+    /// The recovery phrase, hashed (`credential_fingerprint::of_phrase`).
+    pub phrase: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +64,9 @@ pub(crate) const KEY_NEEDED: &str = "This account also asks for a security key, 
      did not offer one. Reload this page and try again, or use a browser that supports security keys";
 const LINK_DOWN: &str = "The password could not be checked: this account is reconnecting to its \
      server. Try again when it is connected";
+const RECOVERY_DOWN: &str = "This account's recovery lost its connection to the server. Try again \
+     in a moment";
+const TOO_MANY: &str = "Too many wrong tries for this account. Try again in a minute";
 const NO_ANSWER: &str = "The password could not be checked: the server did not answer. Try again \
      in a moment";
 const CONSOLE: &str = "This session is recovering the account. Finish in the window that opened it";
@@ -69,6 +76,7 @@ struct Held<R: Ratchet> {
     username: String,
     recorded: Option<Vec<u8>>,
     scope: SessionScope,
+    opened_by: Option<Vec<u8>>,
     link: LinkState,
     heal: Heal,
     handle: Arc<CitadelClientServerConnection<R>>,
@@ -92,10 +100,14 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
                 username: conn.username.clone(),
                 recorded: conn.credential_fingerprint.clone(),
                 scope: conn.sign_in.scope,
+                opened_by: conn.sign_in.opened_by.clone(),
                 link: conn.link,
                 heal: conn.heal.clone(),
                 handle: conn.sign_in.handle.clone(),
             })?;
+        if let (SessionScope::Recovery, Some(phrase)) = (held.scope, &presented.phrase) {
+            return Some(self.judge_phrase(cid, &held, phrase));
+        }
         // Derived with no lock held: it awaits the account manager.
         let typed = match presented.password.clone() {
             Some(password) => {
@@ -103,7 +115,9 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             }
             None => None,
         };
-        if credential_fingerprint::matches(held.recorded.as_ref(), typed.as_ref()) {
+        let now = wall_clock_ms();
+        let compares = self.local_attempts.may(cid, now);
+        if compares && credential_fingerprint::matches(held.recorded.as_ref(), typed.as_ref()) {
             return Some(Verdict::Proven);
         }
         if presented.password.is_none() && !presented.security_key {
@@ -114,6 +128,13 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             return Some(Verdict::Unchecked(CONSOLE.into()));
         }
         if held.link != LinkState::Up || held.heal.is_on() {
+            // Nobody else counts these.
+            if recorded && presented.password.is_some() {
+                if !compares {
+                    return Some(Verdict::Unchecked(TOO_MANY.into()));
+                }
+                self.local_attempts.wrong(cid, now);
+            }
             return Some(unjudged(recorded, LINK_DOWN.into()));
         }
         let asker = Asker {
@@ -141,6 +162,24 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             warn!(target: "citadel", "[SignIn] A window's proof for session {cid} was not accepted: {}", verdict.name());
         }
         Some(verdict)
+    }
+
+    /// The phrase a recovery session's window typed again. The server is not asked: that would
+    /// open a second recovery.
+    fn judge_phrase(&self, cid: u64, held: &Held<R>, phrase: &Vec<u8>) -> Verdict {
+        if held.link != LinkState::Up {
+            return Verdict::Unchecked(RECOVERY_DOWN.into());
+        }
+        let now = wall_clock_ms();
+        if !self.local_attempts.may(cid, now) {
+            return Verdict::Unchecked(TOO_MANY.into());
+        }
+        if credential_fingerprint::matches(held.opened_by.as_ref(), Some(phrase)) {
+            return Verdict::Proven;
+        }
+        self.local_attempts.wrong(cid, now);
+        warn!(target: "citadel", "[SignIn] A window's recovery phrase is not the one session {cid} was opened with");
+        Verdict::Refused
     }
 
     async fn ask_server(

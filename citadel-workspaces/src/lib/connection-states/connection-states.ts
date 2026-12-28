@@ -14,7 +14,7 @@ import type { RecoveryState } from '@/lib/mobile-onboarding/installed-agent-reco
 import type { AgentSeen } from './agent-seen';
 import type { AgentOutdated } from './outdated';
 import type { BrowserKex } from './browser-kex';
-import { NOT_REACHABLE_TITLE } from './agent-pill';
+import { NOT_REACHABLE_SENTENCE, NOT_REACHABLE_TITLE, REFUSED_SENTENCE, REFUSED_TITLE } from './agent-pill';
 
 /** What the page knows when the dialog opens. */
 export interface ProblemSignals {
@@ -24,7 +24,7 @@ export interface ProblemSignals {
   /** This device's one-click installer; undefined on a phone or an unrecognised device. */
   installer: InstallerFamily | undefined;
   outdated: AgentOutdated | null;
-  /** A known installed agent did not answer and the page waits on the person (installed-agent-recovery.ts). */
+  /** A known installed agent did not answer, and the page does not go on by itself (installed-agent-recovery.ts). */
   recovery: RecoveryState;
   /** The raw failure, for Technical details, with when it happened. */
   failure: { readonly message: string; readonly at: string } | null;
@@ -52,6 +52,8 @@ export type ConnectionAction =
 export interface CollapsedAction {
   readonly kind: 'use-browser';
   readonly disclosure: string;
+  /** What to do before choosing it, said above the button. */
+  readonly first?: string;
   readonly label: string;
   readonly consequence: string;
 }
@@ -75,6 +77,8 @@ export interface ConnectionStateEntry {
   readonly advanced: AdvancedSetup;
   /** Absent on most states: only a choice with a cost to say goes here. */
   readonly collapsed?: CollapsedAction;
+  /** Where to turn when what the sentence says does not help: the reporter, in plain sight. */
+  readonly askForHelp?: true;
 }
 
 
@@ -88,6 +92,21 @@ const failureDetails = (s: ProblemSignals): string | null =>
 
 const RECOVER: typeof AGENT_SETUP_COPY.recoverAgent = AGENT_SETUP_COPY.recoverAgent;
 const BROWSER: typeof AGENT_SETUP_COPY.browserTooOld = AGENT_SETUP_COPY.browserTooOld;
+
+/** The agent is not running, or does not answer: the person starts it, and the page keeps trying. */
+const NOT_REACHABLE = {
+  icon: 'unplug', tone: 'neutral', title: NOT_REACHABLE_TITLE, sentence: (): string => NOT_REACHABLE_SENTENCE, path: null,
+  primary: { kind: 'retry', label: 'Try again', busyLabel: 'Reconnecting…' },
+  details: failureDetails, howToInstall: false, advanced: 'reinstall',
+} as const satisfies Omit<ConnectionStateEntry, 'kind' | 'applies'>;
+
+const USE_BROWSER: CollapsedAction = { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy };
+
+/**
+ * Running Citadel in this browser beside an agent that turned it away and may still hold the same
+ * accounts. Offered here only: `undefined` withdraws the choice.
+ */
+const BESIDE_A_REFUSING_AGENT: CollapsedAction | undefined = { ...USE_BROWSER, first: RECOVER.quitTheAgentFirst };
 
 const outdatedOf = (s: ProblemSignals): Extract<AgentOutdated, { kind: 'agent-behind' }> | null =>
   s.outdated?.kind === 'agent-behind' ? s.outdated : null;
@@ -113,7 +132,7 @@ export const CONNECTION_STATES = [
     title: BROWSER.title, sentence: (): string => BROWSER.sentence, path: null,
     primary: { kind: 'reload', label: BROWSER.reload },
     details: (): string | null => BROWSER.details, howToInstall: false, advanced: 'none',
-    collapsed: { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy },
+    collapsed: USE_BROWSER,
   },
   {
     // A known installed agent whose certificate this browser no longer holds (loopback WebTransport):
@@ -124,7 +143,19 @@ export const CONNECTION_STATES = [
     // The record that an agent answered here outlives the agent: an uninstalled or broken one still
     // reads as known, so its installer stays one step away, behind Advanced.
     details: failureDetails, howToInstall: false, advanced: 'reinstall',
-    collapsed: { kind: 'use-browser', disclosure: RECOVER.otherOptions, label: RECOVER.useBrowser, consequence: RECOVER.useBrowserWhy },
+    collapsed: USE_BROWSER,
+  },
+  {
+    // The agent runs and turned this page away: installing one is no way on, so none is offered.
+    kind: 'agent-refused', applies: (s: ProblemSignals): boolean => s.recovery === 'refused', icon: 'computer', tone: 'neutral',
+    title: REFUSED_TITLE, sentence: (): string => REFUSED_SENTENCE, path: null,
+    primary: { kind: 'retry', label: RECOVER.tryAgain, busyLabel: RECOVER.trying },
+    details: failureDetails, howToInstall: false, advanced: 'none',
+    collapsed: BESIDE_A_REFUSING_AGENT, askForHelp: true,
+  },
+  {
+    // The same, with this browser's copy too old to go on from unasked (given-copy.ts): the person may.
+    kind: 'agent-away', applies: (s: ProblemSignals): boolean => s.recovery === 'waiting', ...NOT_REACHABLE, collapsed: USE_BROWSER,
   },
   {
     kind: 'page-behind', applies: (s: ProblemSignals): boolean => s.outdated?.kind === 'page-behind', icon: 'update', tone: 'accent',
@@ -156,12 +187,7 @@ export const CONNECTION_STATES = [
     title: AGENT_SETUP_COPY.modal.title, sentence: (): string => AGENT_SETUP_COPY.modal.sentence, path: null,
     primary: { kind: 'download' }, details: (): string | null => null, howToInstall: true, advanced: 'other-installers',
   },
-  {
-    kind: 'not-reachable', applies: (): boolean => true, icon: 'unplug', tone: 'neutral',
-    title: NOT_REACHABLE_TITLE, sentence: (): string => 'Open Citadel Agent on this computer, then try again.', path: null,
-    primary: { kind: 'retry', label: 'Try again', busyLabel: 'Reconnecting…' },
-    details: failureDetails, howToInstall: false, advanced: 'reinstall',
-  },
+  { kind: 'not-reachable', applies: (): boolean => true, ...NOT_REACHABLE },
 ] as const satisfies readonly ConnectionStateEntry[];
 
 export type ConnectionProblemKind = (typeof CONNECTION_STATES)[number]['kind'];

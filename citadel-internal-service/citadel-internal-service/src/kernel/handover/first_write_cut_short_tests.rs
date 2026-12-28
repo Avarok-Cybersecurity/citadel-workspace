@@ -1,86 +1,23 @@
 //! A browser store's first write cut short by a reload: the in-page agent must still start.
 //!
-//! `OpfsStore` keeps OPFS's order of events: `createWritable()` on `getFileHandle({create:
-//! true})` lists the file at once, empty, and only `close()` swaps the new contents in. A write
-//! dropped between the two (the worker terminated by a reload or a closed tab) leaves a listed,
-//! zero-length file. The page reported exactly this on the next start: `in-page agent failed to
-//! start: EOF while parsing a value at line 1 column 0`, from the handover manifest the agent
-//! writes first (`claim`, worker_role.rs).
+//! `OpfsStore` keeps OPFS's order of events (opfs_store_tests.rs): a file is listed, empty, from the
+//! moment its write opens it until that write's `close()`. A write dropped between the two (the
+//! worker terminated by a reload or a closed tab) leaves a listed, zero-length file. The page
+//! reported exactly this on the next start: `in-page agent failed to start: EOF while parsing a
+//! value at line 1 column 0`, from the handover manifest the agent writes first (`claim`,
+//! worker_role.rs).
 
 use super::*;
+use crate::kernel::browser_records::opfs_store::OpfsStore;
 use crate::kernel::browser_records::{BrowserRecords, BrowserShelf};
 use crate::kernel::handover::manifest_store::MemoryManifest;
 use crate::kernel::kept_sessions::SessionShelf;
-use async_trait::async_trait;
 use citadel_internal_service_types::LeaseHolder::InPageAgent;
-use citadel_user::backend::file_io::{AsyncStreamWriter, DirEntry, FileIO};
-use citadel_user::misc::AccountError;
 use futures::FutureExt;
-use parking_lot::Mutex;
-use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 const TTL: u64 = 15_000;
 const OBSERVED: &str = "EOF while parsing a value at line 1 column 0";
-
-#[derive(Default)]
-struct OpfsStore {
-    files: Mutex<BTreeMap<String, Vec<u8>>>,
-    /// Writes open their file and then never reach `close()`.
-    cut_short: Mutex<bool>,
-}
-
-#[async_trait]
-impl FileIO for OpfsStore {
-    async fn create_dir_all(&self, _path: &str) -> Result<(), AccountError> {
-        Ok(())
-    }
-    async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), AccountError> {
-        let _listed = self.files.lock().entry(path.to_string()).or_default();
-        if *self.cut_short.lock() {
-            std::future::pending::<()>().await;
-        }
-        let _old = self.files.lock().insert(path.to_string(), data.to_vec());
-        Ok(())
-    }
-    async fn read_file(&self, path: &str) -> Result<Vec<u8>, AccountError> {
-        self.files
-            .lock()
-            .get(path)
-            .cloned()
-            .ok_or_else(|| AccountError::msg("absent"))
-    }
-    async fn remove_file(&self, path: &str) -> Result<(), AccountError> {
-        let _gone = self.files.lock().remove(path);
-        Ok(())
-    }
-    async fn remove_dir_all(&self, _path: &str) -> Result<(), AccountError> {
-        unreachable!("records never remove a directory")
-    }
-    async fn read_dir(&self, path: &str) -> Result<Vec<DirEntry>, AccountError> {
-        let prefix = format!("{path}/");
-        Ok(self
-            .files
-            .lock()
-            .keys()
-            .filter(|key| {
-                key.strip_prefix(&prefix)
-                    .is_some_and(|rest| !rest.contains('/'))
-            })
-            .map(|key| DirEntry {
-                path: key.clone(),
-                is_file: true,
-                extension: None,
-            })
-            .collect())
-    }
-    async fn create_streaming_writer(
-        &self,
-        _path: &str,
-    ) -> Result<Box<dyn AsyncStreamWriter>, AccountError> {
-        unreachable!("records are written whole")
-    }
-}
 
 fn records(store: &Arc<OpfsStore>) -> BrowserRecords {
     BrowserRecords::in_store(store.clone(), "agent".to_string())

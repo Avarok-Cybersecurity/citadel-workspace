@@ -38,6 +38,12 @@ const read = () => {
   };
 };
 
+/** The heading is drawn before the cards: they are a chunk of their own, their places held until it arrives (FirstScreenCard.tsx). */
+async function theAccountsAreDrawn(page) {
+  await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
+  await page.getByTestId('sessions-scroll-container').waitFor();
+}
+
 async function axeIsClean(page, what) {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
   const serious = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target}`);
@@ -46,7 +52,7 @@ async function axeIsClean(page, what) {
 
 async function aDeviceWithAccountsIsWelcomedBack({ page, url, viewport }) {
   await page.goto(at(url, 3));
-  await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
+  await theAccountsAreDrawn(page);
   await settled(page);
   const s = await page.evaluate(read);
   assert.equal(s.cards.length, 3, `${s.cards.length} cards for three accounts`);
@@ -157,7 +163,7 @@ async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
   try {
     for (const accounts of [3, 4, 12]) {
       await page.goto(at(url, accounts));
-      await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
+      await theAccountsAreDrawn(page);
       await settled(page);
       const off = await page.evaluate(() => ['sign-in-button', 'create-account-button', 'manage-accounts-button'].flatMap((id) => {
         const b = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
@@ -179,7 +185,7 @@ async function theActionsOutlastAnyNumberOfAccounts({ page, url, viewport }) {
 /** Two accounts signed out on one host, one known only to the agent (scenarios-first-screen, first-screen-one-host): two cards. */
 async function twoAccountsOnOneHostAreTwoCards({ page, url, viewport }) {
   await page.goto(url('first-screen-one-host'));
-  await page.getByRole('heading', { level: 2, name: 'Welcome back' }).waitFor();
+  await theAccountsAreDrawn(page);
   await settled(page);
   const s = await page.evaluate(read);
   assert.equal(s.cards.length, 2, `${s.cards.length} cards for two accounts on one host`);

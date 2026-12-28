@@ -3,6 +3,9 @@
  * and an explicit sign-out (sign-out-session.ts, use-session-exit.ts). What they need is loaded on
  * use, so importing this costs the shelf nothing.
  */
+import { eventEmitter } from '@/lib/event-emitter';
+import { getVariant, narrowWebSocketMessage } from '@/lib/ws-message-boundary';
+import type { WebSocketMessage } from '@/types/ws-message-types';
 import type { StoredSession } from '@/types/session-types';
 import { installPushReconcile } from './reconcile-on-open';
 
@@ -19,11 +22,33 @@ export async function signOutPushHere(cid: bigint): Promise<void> {
   }
 }
 
-/** This tab's account's registration, reconciled now and on each renewal the worker reports. Returns the stop. */
+/** The agent's answers that mean an account signed in on this page, for its connection. */
+const SIGNED_IN: readonly ('ConnectSuccess' | 'SessionAttached')[] = ['ConnectSuccess', 'SessionAttached'];
+
+/** A registration that waited for its account's sign-in is finished when that comes, with this page open. */
+function finishPushAfterSignIns(): () => void {
+  const onMessage = (raw: unknown): void => {
+    const message: WebSocketMessage | null = narrowWebSocketMessage(raw);
+    if (message === null) return;
+    for (const variant of SIGNED_IN) {
+      const cid: unknown = getVariant(message, variant)?.cid;
+      if (typeof cid === 'bigint') {
+        Promise.all([import('./push-browser'), import('./lifecycle')])
+          .then(([{ browserPushIO }, { finishAfterSignIn }]) => finishAfterSignIn(cid, browserPushIO))
+          .catch(warn('notifications on this device could not be finished after the sign-in'));
+      }
+    }
+  };
+  eventEmitter.on('websocket-message', onMessage);
+  return (): void => { eventEmitter.off('websocket-message', onMessage); };
+}
+
+/** This tab's account's registration, reconciled now, on each renewal the worker reports, and after a sign-in it waited for. Returns the stop. */
 export function startPushReconcile(): () => void {
   if (!('serviceWorker' in navigator)) return (): void => {};
   const worker: ServiceWorkerContainer = navigator.serviceWorker;
-  return installPushReconcile(
+  const stopFinishing: () => void = finishPushAfterSignIns();
+  const stopReconciling: () => void = installPushReconcile(
     {
       onWorkerMessage: (listener: (data: unknown) => void): (() => void) => {
         const onMessage = (event: MessageEvent): void => listener(event.data);
@@ -40,4 +65,5 @@ export function startPushReconcile(): () => void {
     },
     warn('this device\'s push registration could not be brought up to date'),
   );
+  return (): void => { stopFinishing(); stopReconciling(); };
 }

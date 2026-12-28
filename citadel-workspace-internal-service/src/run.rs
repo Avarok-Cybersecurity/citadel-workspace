@@ -67,10 +67,8 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // A WebSocket is exempt from the same-origin policy and from CORS
     // preflight, so before this existed ANY page the user visited could open
     // ws://localhost:12345, enumerate every account with GetSessions and then
-    // act as them. The allowlist is REQUIRED and startup fails without it: a
-    // default would either be wrong for every real deployment (localhost) or be
-    // the hole itself (any). See citadel_internal_service::OriginPolicy for
-    // what this control does and does not reach.
+    // act as them. The allowlist is REQUIRED: a default would either be wrong for
+    // every real deployment (localhost) or be the hole itself (any).
     let env_origins = std::env::var("INTERNAL_SERVICE_ALLOWED_ORIGINS").ok();
     let origins = resolve_origin_policy(env_origins.as_deref(), opts.allowed_origins.as_deref())?;
     // The STUN servers this agent learns its public address from, required like --bind: the
@@ -124,6 +122,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     )?;
     // Hosted workspaces' hosts and the WebTransport setting: last, so the refusals above come first.
     let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
+    let connection_owner = opts.connection_owner()?;
     let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
 
     let skips_verification = server_certificate::skips_verification(
@@ -182,6 +181,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         opts.bind,
         opts.no_tls,
         origins,
+        connection_owner.check()?,
         &backend_type,
     )
     .await?;

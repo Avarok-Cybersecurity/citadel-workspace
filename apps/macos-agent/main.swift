@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 tray?.show(state)
                 if state == .running || state == .external { self?.refresh() }
                 // Only the agent this app started can be heard: it alone holds our token.
-                if state == .running, let token = agent?.noticeToken { notices.start(token: token) } else { notices.stop(); self?.model.network = nil }
+                if let access = agent?.noticeAccess { notices.start(access) } else { notices.stop(); self?.model.network = nil }
             }
             agent.onStartFresh = { [weak agent] offer in
                 switch StartFresh.action(for: offer, agentsAlive: AgentProcesses.alive(), startFresh: { AlertPrompt().ask(offer) }) {

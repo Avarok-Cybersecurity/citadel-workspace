@@ -8,7 +8,7 @@ import { ApproveFlow, approveStep, type ApproveState } from '../approve-flow';
 import { JoinFlow, type JoinState } from '../join-flow';
 import type { PairingTiming } from '../flow-common';
 import type { JoinOffer, Joined } from '../pairing-agent';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type FakeApprovingAgent, type FakeJoiningAgent, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 
 type Clock = PairingTiming & { waited: number[] };
 interface Pair {
@@ -37,7 +37,7 @@ function pair(box: MemoryDropBox = memoryDropBox()): Pair {
   const timing: Clock = fakeTiming();
   const join: JoinFlow = new JoinFlow({ agent: joining, dropBox: box, timing }, (s: JoinState): void => { joinStates.push(s); });
   const seenDigests: Set<string> = new Set();
-  const approve: ApproveFlow = new ApproveFlow({ agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests, timing },
+  const approve: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n), agent: approving, dropBox: box, ownOrigin: ORIGIN, handover: false, seenDigests, timing },
     (s: ApproveState): void => { approveStates.push(s); });
   return { box, joining, approving, join, approve, joinStates, approveStates, timing, seenDigests };
 }
@@ -122,7 +122,7 @@ describe('pairing a new device', () => {
     expect(await p.approve.scan(other.qrText)).toBe(false);
     expect(p.approve.state.step).toBe('comparing');
     expect(p.box.calls.filter((c) => c.method === 'GET' && c.slot === 'offer')).toHaveLength(1);
-    const again: ApproveFlow = new ApproveFlow({ agent: p.approving, dropBox: p.box, ownOrigin: ORIGIN, handover: false, seenDigests: p.seenDigests, timing: p.timing }, (): void => {});
+    const again: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n), agent: p.approving, dropBox: p.box, ownOrigin: ORIGIN, handover: false, seenDigests: p.seenDigests, timing: p.timing }, (): void => {});
     expect(await again.scan(qr)).toBe(false);
     expect(again.state).toMatchObject({ step: 'stopped', stop: 'already-used' });
     expect(p.approving.asked).toEqual(['begin']);

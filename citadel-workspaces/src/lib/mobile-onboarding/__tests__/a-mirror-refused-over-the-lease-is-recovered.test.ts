@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AccountRecord, HandoverPort, InternalServiceRequest, InternalServiceResponse, MirrorResult, MirrorTimer, StandbyAgent, WriterLease } from 'citadel-internal-service-wasm-client';
 import { keepMirrored, type Clock, type InstalledAgentWriter } from '../installed-agent-writer';
 import type { LeaseRecovered } from '../lease-recovery';
+import { NO_PROOFS } from './no-proofs';
 
 type Outcome = LeaseRecovered | { readonly kind: 'failed'; readonly error: unknown };
 
@@ -83,8 +84,9 @@ function page(w: World): Page {
   };
   const standby: StandbyAgent = { request: port('standby', w).request, close: (): void => undefined } as unknown as StandbyAgent;
   const writer: InstalledAgentWriter = keepMirrored(port('installed', w), standby, w.installed, 10_000, 'nothing-owed', {
+    installedPageValues: async (): Promise<'takes-page-values'> => 'takes-page-values', proofs: NO_PROOFS, onOwnCopiesGiven: (): void => undefined, watchSignIns: (): (() => void) => (): void => undefined,
     leaseTtlMs: 30_000, mirrorEveryMs: 10_000, signInWithinMs: 5_000, clock, timer,
-    onMirror: (result: MirrorResult): void => { mirrors.push(result); }, mirroringStopped: (): void => undefined,
+    onMirror: (result: MirrorResult): void => { mirrors.push(result); }, onNothingLent: (): void => undefined, mirroringStopped: (): void => undefined,
     onKeptSessionsBack: (): void => undefined,
     onLeaseRecovered: (outcome: Outcome): void => { recovered.push(outcome); },
     watchBinding: (): (() => void) => (): void => undefined,

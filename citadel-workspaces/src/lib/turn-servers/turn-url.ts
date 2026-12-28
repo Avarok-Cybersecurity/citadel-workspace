@@ -61,3 +61,9 @@ export function turnUrlProblem(url: string): string | null {
   }
   return hostAndPortProblem(authority);
 }
+
+/** The host a TURN URL names, an IPv6 address without its brackets; null for a URL that is not one. */
+export function turnHost(url: string): string | null {
+  const named: RegExpExecArray | null = /^turns?:(?:\[([^\]]+)\]|([^:?[\]]+))/.exec(url);
+  return named === null ? null : named[1] ?? named[2];
+}

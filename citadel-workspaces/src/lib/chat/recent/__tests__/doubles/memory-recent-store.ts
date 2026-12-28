@@ -14,6 +14,7 @@ export function memoryRecentStore(now: () => number): RecentStore {
       return value === undefined ? null : { value: value.slice() };
     },
     set: async (cid: bigint, key: string, value: Uint8Array): Promise<void> => { kept.set(`${cid.toString()}/${key}`, value.slice()); },
+    delete: async (cid: bigint, key: string): Promise<void> => { kept.delete(`${cid.toString()}/${key}`); },
   };
   return chatRecentStore({ db, locks: memoryExclusiveLocks(), now });
 }

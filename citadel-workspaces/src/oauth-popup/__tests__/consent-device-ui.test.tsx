@@ -15,7 +15,7 @@ import type { PairingTiming } from '@/lib/device-pairing/flow-common';
 import type { JoiningAgent } from '@/lib/device-pairing/pairing-agent';
 import { CONTROL_PLANE_META } from '@/lib/onboarding/control-plane-config';
 import { SignInServerRefusal } from '@/lib/sessions/sign-in-server';
-import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
+import { fakeApprovingAgent, fakeJoiningAgent, memoryDropBox, noSignInHere, type MemoryDropBox } from '@/test-utils/device-pairing-fakes';
 import type { DeviceKeyCredentials } from '../consent-backend';
 import type { ConsentPairing } from '../consent-pairing';
 import { forThisWindowOnly } from '../consent-pairing';
@@ -42,11 +42,12 @@ interface World { pairing: ConsentPairing; approve: ApproveFlow }
 
 function world(joining: JoiningAgent = forThisWindowOnly(fakeJoiningAgent('popup', { cid: 42n, username: 'ana.ruiz', serverAddress: 'acme.work.avarok.net', primary: false }), NOT_HEARD)): World {
   const box: MemoryDropBox = memoryDropBox();
-  const approve: ApproveFlow = new ApproveFlow({
+  const approve: ApproveFlow = new ApproveFlow({ signedInQuietly: (): Promise<boolean> => noSignInHere.quietly(0n),
     agent: fakeApprovingAgent('laptop', 'Phone'), dropBox: box, ownOrigin: PAIRING_ORIGIN, handover: false, seenDigests: new Set<string>(), timing: TIMING,
   }, (): void => undefined);
   const ports: PairingPorts = {
     origin: PAIRING_ORIGIN, dropBox: box, joiningAgent: () => joining, timing: TIMING, seenDigests: new Set<string>(),
+    signInHere: noSignInHere,
     approvingAgent: () => { throw new Error('not here'); }, accountDevices: () => { throw new Error('not here'); },
     decoder: () => Promise.reject(new Error('not here')), getUserMedia: null, scanIntervalMs: 50,
   };

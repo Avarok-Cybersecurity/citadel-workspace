@@ -11,7 +11,7 @@
 // See __tests__/every-session-activation-has-a-listener.test.ts.
 import '@/lib/session-startup-service';
 import { claimSessionForThisTab, isGoneFromTheAgent, type ClaimOutcome } from './claim-session';
-import { signedOutSignIn, type SignedOutSignIn } from './sign-in-request';
+import { signedOutSignIn, stillSignedInSignIn, type DirectSignIn } from './sign-in-request';
 import { sessionHost } from './same-server';
 import type { TakeoverCallbacks } from './takeover';
 import { sessionSwitchToasts, type SessionSwitchToasts } from './session-switch-toasts';
@@ -43,8 +43,8 @@ export interface SwitchCallbacks extends TakeoverCallbacks {
   navigate: (path: string) => void;
   /** The `toast` from useToast(); typed from its own options so the two cannot drift. */
   toast: (opts: ToastOptions) => unknown;
-  /** Open sign-in for an account the agent no longer holds: nothing else brings it back. */
-  signInAgain: (request: SignedOutSignIn) => void;
+  /** Open sign-in for an account the agent no longer holds, or gives this browser only for a proof: nothing else opens it. */
+  signInAgain: (request: DirectSignIn) => void;
 }
 
 export async function switchToSession(session: SwitchTarget, callbacks: SwitchCallbacks): Promise<void> {
@@ -65,6 +65,11 @@ export async function switchToSession(session: SwitchTarget, callbacks: SwitchCa
       // Signed out, deleted elsewhere, or ended by an agent restart after the list was read.
       toast(notices.signedOut);
       callbacks.signInAgain(signedOutSignIn(session.username, sessionHost(session)));
+      return;
+    }
+    if (outcome.status === 'needs-sign-in') {
+      toast(notices.needsSignIn);
+      callbacks.signInAgain(stillSignedInSignIn(session.username, sessionHost(session)));
       return;
     }
     if (outcome.status === 'held-by-another-connection') {

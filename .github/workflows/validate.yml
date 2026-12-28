@@ -27,7 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # A fetch that stalls ends after a minute, so the checkout tries again: one hung for a job's whole 19 minutes.
+  # A fetch that slows below this for a minute ends, and the checkout tries again. Not every hang: one that
+  # printed nothing went on to its job's limit with these set, so the full checkouts have a limit of their own.
   GIT_HTTP_LOW_SPEED_LIMIT: "1000"
   GIT_HTTP_LOW_SPEED_TIME: "60"
   CARGO_TERM_COLOR: always
@@ -548,6 +549,58 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: ./scripts/build-agent-unix.sh "$TARGET"
 
+  # A connection is accepted from the person the agent runs for. Two real users of one machine and
+  # its browsers, on both systems the rule reads. A check in it that does not run fails the job.
+  agent-connection-owner:
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: contains(fromJSON(needs.tier.outputs.groups), 'agents')
+    name: The agent serves the person it runs for (${{ matrix.os }})
+    timeout-minutes: 90
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, macos-26]
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: none
+      CARGO_PROFILE_TEST_DEBUG: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - name: The lookup and every listener, against this system
+        working-directory: citadel-internal-service
+        run: cargo test --locked -p citadel-internal-service-connector --features webtransport --lib -- owner --show-output
+      - name: Build the agent
+        run: cargo build --locked -p citadel-workspace-internal-service --bin citadel-workspace-internal-service
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Bundle the page's released way of choosing
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install esbuild scripts/connection-owner/released_page.ts --bundle --format=iife \
+            --outfile="$RUNNER_TEMP/released_page.js" "--alias:@=$PWD/citadel-workspaces/src" \
+            "--alias:citadel-internal-service-wasm-client/webtransport-transport=$PWD/citadel-internal-service/typescript-client/src/transport/loopback-webtransport.ts" \
+            '--external:../websocket/*' '--define:import.meta.env={"DEV":false}'
+      - name: Two users, three browsers
+        run: >-
+          scripts/connection-owner/two-users.sh "$PWD/target/debug/citadel-workspace-internal-service"
+          "$RUNNER_TEMP/released_page.js" "$RUNNER_TEMP/connection-owner"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: connection-owner-${{ matrix.os }}
+          path: ${{ runner.temp }}/connection-owner
+          retention-days: 1
+
   # The citadel-internal-service workspace, covered WHOLESALE rather than
   # crate-by-crate.
   #
@@ -612,12 +665,24 @@ jobs:
     timeout-minutes: 20
     runs-on: ubuntu-24.04
     steps:
+      # The full history takes under half a minute (26 s at most over 25 runs of December 2026). A fetch
+      # can hang without a word, so it has 4 minutes and is then tried once more; no check is.
       - uses: actions/checkout@v4
-        with:
+        id: checkout
+        timeout-minutes: 4
+        continue-on-error: true
+        with: &full-history
           # the tracking-identifier check reads every commit since the merge base, and the agent
           # version gate the agent-v* tags and the history between them
           fetch-depth: 0
       - uses: ./.github/actions/no-nested-repos
+        if: steps.checkout.outcome == 'success'
+      - uses: actions/checkout@v4
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 4
+        with: *full-history
+      - uses: ./.github/actions/no-nested-repos
+        if: steps.checkout.outcome == 'failure'
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -722,11 +787,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          # the tracking-identifier check reads every commit since the merge base, and the agent
-          # version gate the agent-v* tags and the history between them
-          fetch-depth: 0
+        id: checkout
+        timeout-minutes: 4
+        continue-on-error: true
+        with: *full-history
       - uses: ./.github/actions/no-nested-repos
+        if: steps.checkout.outcome == 'success'
+      - uses: actions/checkout@v4
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 4
+        with: *full-history
+      - uses: ./.github/actions/no-nested-repos
+        if: steps.checkout.outcome == 'failure'
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -874,11 +946,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          # the tracking-identifier check reads every commit since the merge base, and the agent
-          # version gate the agent-v* tags and the history between them
-          fetch-depth: 0
+        id: checkout
+        timeout-minutes: 4
+        continue-on-error: true
+        with: *full-history
       - uses: ./.github/actions/no-nested-repos
+        if: steps.checkout.outcome == 'success'
+      - uses: actions/checkout@v4
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 4
+        with: *full-history
+      - uses: ./.github/actions/no-nested-repos
+        if: steps.checkout.outcome == 'failure'
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -1547,6 +1626,9 @@ jobs:
       - name: The agent binds loopback wherever the network can reach it
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node scripts/check-agent-binds-loopback.mjs
+
+      - name: Every way into the agent asks whose connection it is
+        run: node scripts/check-agent-connections-are-owned.mjs
       - name: Tests never bind or dial the agent's own port
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         # A developer's installed agent listens on it while the hooks run cargo test and the gates.
@@ -4484,6 +4566,7 @@ jobs:
       - rust-tests
       - windows-agent
       - unix-agents
+      - agent-connection-owner
       - unit-tests
       - ui-browser-gates
       - ui-sweep-whole
