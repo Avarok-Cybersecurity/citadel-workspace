@@ -14,7 +14,8 @@ fail() { echo "vpn-proof-passwords: $*" >&2; exit 1; }
 DIR="$1"
 cd "$(dirname "$0")"
 [ -d "$DIR" ] || fail "$DIR is not a directory"
-mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
+# GNU first: its `-f` asks about the file system, and prints that before it fails.
+mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 [ "$(mode "$DIR")" = 700 ] || fail "$DIR is mode $(mode "$DIR"), not 700"
 
 ids="$(node --input-type=module -e '

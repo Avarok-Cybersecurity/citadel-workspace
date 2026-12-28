@@ -6,7 +6,10 @@
 //!
 //! The last step is the check's own control: a turn-off the helper is really asked for lifts the
 //! same block, so the watch would have seen one.
-#![cfg(all(feature = "vpn", unix))]
+//!
+//! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
+//! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
+#![cfg(all(feature = "vpn", target_os = "macos"))]
 
 mod vpn_members;
 mod vpn_workspace_exit_support;

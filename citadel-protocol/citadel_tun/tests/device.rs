@@ -69,13 +69,11 @@ async fn every_profile_carries_packets_both_ways_and_the_guard_removes_the_devic
         assert_eq!((&buf[..n], from.port()), (&b"from the tunnel"[..], 5555));
 
         drop(guard);
-        let ended = tokio::time::timeout(Duration::from_secs(5), source.next())
+        // What the OS had already queued (its own router solicitations) may come out first.
+        let ended = async { while source.next().await.is_some() {} };
+        tokio::time::timeout(Duration::from_secs(5), ended)
             .await
-            .unwrap();
-        assert!(
-            ended.is_none(),
-            "{profile:?}/{offload:?}: the source outlived its guard"
-        );
+            .unwrap_or_else(|_| panic!("{profile:?}/{offload:?}: the source outlived its guard"));
         assert!(sink.send(Packet(packet.as_slice().into())).await.is_err());
         drop((source, sink));
         tokio::time::sleep(Duration::from_millis(200)).await;

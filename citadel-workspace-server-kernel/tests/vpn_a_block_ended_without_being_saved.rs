@@ -1,7 +1,10 @@
 //! A page with no signed-in account ends the kill switch's block while the agent cannot write to
 //! its store (docs/plans/vpn/24): the block ends, the answer says whether that lasts, and where it
 //! does the agent that starts next, whose settings on disk still say that VPN is on, leaves it off.
-#![cfg(all(feature = "vpn", unix))]
+//!
+//! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
+//! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
+#![cfg(all(feature = "vpn", target_os = "macos"))]
 
 mod vpn_members;
 mod vpn_workspace_exit_support;

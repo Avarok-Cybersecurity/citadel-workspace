@@ -10,7 +10,10 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{encode, Refusal, Request, Workspace, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::fdpass::read_frame;
+use citadel_vpn_helper_client::wire::{
+    decode, encode, Refusal, Request, Response, Workspace, HELPER_PROTOCOL,
+};
 use citadel_vpn_helper_client::{status, HelperClient, HelperError, HelperStatus};
 
 use common::agent::*;
@@ -159,10 +162,10 @@ fn an_administrator_turns_it_off_while_an_agent_is_connected() {
 }
 
 /// The negative control of the caller check (13.8): a program the callers file does not name is
-/// closed without a byte, however well it greets.
+/// told that and closed, however well it greets.
 #[test]
 #[ignore]
-fn a_program_the_install_did_not_name_gets_no_answer() {
+fn a_program_the_install_did_not_name_is_told_so_and_no_more() {
     setup();
     let _helper = Helper::start(
         "linux_user=0\nlinux_agent_path=/usr/bin/citadel-agent\nlinux_agent_group=citadel-vpn-agent\n",
@@ -172,12 +175,12 @@ fn a_program_the_install_did_not_name_gets_no_answer() {
     let _ = sock.write_all(&encode(&Request::Hello {
         protocol: HELPER_PROTOCOL,
     }));
+    let (body, fds) = read_frame(&sock).unwrap();
+    let told: Response = decode(&body).unwrap();
+    assert_eq!(told, Response::Refused(Refusal::NotTheAgent));
+    assert!(fds.is_empty());
     let mut buf = [0u8; 16];
-    assert_eq!(
-        sock.read(&mut buf).unwrap_or(0),
-        0,
-        "closed without an answer"
-    );
-    assert_eq!(status(&socket(), WAIT), HelperStatus::Missing);
+    assert_eq!(sock.read(&mut buf).unwrap_or(0), 0, "then closed");
+    assert_eq!(status(&socket(), WAIT), HelperStatus::NotTheAgent);
     teardown();
 }

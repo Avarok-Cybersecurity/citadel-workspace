@@ -13,8 +13,9 @@ set -euo pipefail
   || { echo "vpn-root-tests: runs on a GitHub-hosted runner only" >&2; exit 1; }
 
 if [ "${1:-}" = tools ]; then
-  # The same pins as .github/actions/linux-agent-packages. fuse3 mounts the AppImage, as a desktop does.
-  sudo apt-get install -y fuse3
+  # The same pins as .github/actions/linux-agent-packages. fuse3 mounts the AppImage and pkexec asks
+  # for an administrator, as on a desktop; the runner's image has no pkexec.
+  sudo apt-get install -y fuse3 pkexec
   cd "$RUNNER_TEMP"
   curl -fsSL --retry 3 --max-time 120 -o appimagetool \
     https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage

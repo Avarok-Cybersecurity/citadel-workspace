@@ -1,7 +1,10 @@
 //! A person turns the VPN off while the agent cannot write to its store and the helper has made no
 //! tunnel of theirs, so nothing ends that it could tell of (docs/plans/vpn/24): it is asked to keep
 //! the word, and the agent that starts next leaves the VPN off.
-#![cfg(all(feature = "vpn", unix))]
+//!
+//! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
+//! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
+#![cfg(all(feature = "vpn", target_os = "macos"))]
 
 mod vpn_members;
 mod vpn_workspace_exit_support;

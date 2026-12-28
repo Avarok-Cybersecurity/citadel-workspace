@@ -2,7 +2,10 @@
 //! (docs/plans/vpn/24): it goes off all the same, the helper keeps the word, and an agent that
 //! starts later, whose settings on disk still say that VPN is on, makes no tunnel and shows it as
 //! off. The helper is the shipped service over a recorded machine.
-#![cfg(all(feature = "vpn", unix))]
+//!
+//! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
+//! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
+#![cfg(all(feature = "vpn", target_os = "macos"))]
 
 mod vpn_members;
 mod vpn_workspace_exit_support;

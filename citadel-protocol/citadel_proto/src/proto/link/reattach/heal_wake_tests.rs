@@ -84,18 +84,17 @@ async fn a_wake_during_an_attempt_runs_the_next_when_it_fails_and_no_second_besi
 
 #[tokio::test(start_paused = true)]
 async fn a_wake_during_the_last_attempt_is_answered_before_the_heal_gives_up() {
-    let heal = Heal::new();
     // Six attempts of 1 s: the sixth runs from 67 s to 68 s.
     let undisturbed = Heal::new().fails(Duration::from_secs(1)).await;
     assert_eq!(undisturbed, [0, 3, 8, 17, 34, 67]);
+    let heal = Heal::new();
     let (clock, wakes) = (heal.clock.clone(), heal.wakes.clone());
     drop(tokio::spawn(async move {
         clock.sleep_until(Millis(67_500)).await;
         wakes.wake(clock.now());
     }));
-    let start = heal.clock.now().0 / 1000;
     let starts = heal.fails(Duration::from_secs(1)).await;
-    assert_eq!(starts[..7], [0, 3, 8, 17, 34, 67, 68].map(|at| at + start));
+    assert_eq!(starts[..7], [0, 3, 8, 17, 34, 67, 68]);
 }
 
 #[tokio::test(start_paused = true)]

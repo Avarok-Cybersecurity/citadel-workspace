@@ -3,7 +3,10 @@
 //! itself. Turned off while no helper answers, the VPN is not said to be off until one put
 //! everything back. The helper is the shipped service in a process of its own, over a recorded
 //! machine, killed with SIGKILL; its journal is on disk, so the next one finds what was in force.
-#![cfg(all(feature = "vpn", unix))]
+//!
+//! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
+//! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
+#![cfg(all(feature = "vpn", target_os = "macos"))]
 
 mod vpn_members;
 mod vpn_workspace_exit_support;

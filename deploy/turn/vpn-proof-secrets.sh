@@ -14,7 +14,8 @@ MODE="${1:-}" DIR="${2:-}"
 [ $# -ge 2 ] && [ -d "$DIR" ] || fail "usage: vpn-proof-secrets.sh copy|probe|delete <dir> [probe arguments]"
 DIR="$(cd "$DIR" && pwd -P)"
 cd "$(dirname "$0")"
-mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
+# GNU first: its `-f` asks about the file system, and prints that before it fails.
+mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 IDS="$(node --input-type=module -e '
 import i from "./inventory.json" with { type: "json" };
 import { proofServers, readVpnProof } from "./vpn-proof-inventory.mjs";

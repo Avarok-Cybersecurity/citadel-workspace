@@ -2,7 +2,6 @@
 //! the computer restarts.
 
 use std::num::NonZeroU64;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
 use citadel_vpn::OnAgentGone::Hold;
 use citadel_vpn_helper_client::wire::{Ended, Refusal, Request, Response, Why};
@@ -143,8 +142,10 @@ fn it_is_kept_while_what_was_turned_off_is_still_being_put_back() {
 }
 
 /// The real file, in a directory that takes no new file. Root may write there all the same.
+#[cfg(unix)]
 #[test]
 fn in_a_directory_that_cannot_be_written_it_is_not_on_disk() {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     if nix::unistd::geteuid().is_root() {
         return;
     }

@@ -64,7 +64,7 @@ fn leaves(to: &str) -> bool {
         a = socket.getaddrinfo(sys.argv[1], 9999, type=socket.SOCK_DGRAM)[0]\n\
         s = socket.socket(a[0], socket.SOCK_DGRAM)\n\
         try: s.sendto(b'split', a[4])\n\
-        except OSError: pass\n";
+        except OSError as e: print('not sent to', sys.argv[1], e, file=sys.stderr)\n";
     let mut watch = Command::new("perl")
         .args([
             "-e",

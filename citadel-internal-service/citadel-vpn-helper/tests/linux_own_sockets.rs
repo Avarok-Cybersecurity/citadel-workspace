@@ -27,6 +27,9 @@ use common::*;
 
 const TCP: &str = "10.200.0.99:7000";
 const TCP6: &str = "[fd20::99]:7000";
+/// Past the gateway, where the tunnel's routes reach: what is on the link itself has a route of the
+/// link's own, and no tunnel's takes it.
+const BEYOND: &str = "203.0.113.9:7000";
 const UDP: &str = "10.200.0.99:7001";
 /// Where the leak rules stop everyone's names: the agent looks its own servers up itself.
 const DNS: &str = "10.200.0.99:53";
@@ -81,6 +84,7 @@ fn as_it_must_be(own_sockets: &OwnSockets, when: &str) {
     use SockType::{Datagram, Stream};
     for (to, kind) in [
         (TCP, Stream),
+        (BEYOND, Stream),
         (TCP6, Stream),
         (UDP, Datagram),
         (DNS, Datagram),
@@ -133,7 +137,7 @@ fn child() {
     let failures = sockets.turn_on().unwrap();
     assert!(failures.is_empty(), "{failures:?}");
     let up = helper.apply(plan(OnAgentGone::Hold)).unwrap();
-    assert!(!own(&never_told, TCP, SockType::Stream), "the control");
+    assert!(!own(&never_told, BEYOND, SockType::Stream), "the control");
     as_it_must_be(&sockets, "up");
     assert!(own(&sockets, &near, SockType::Stream), "this computer");
     assert!(open.iter().all(says), "what was open goes on");
@@ -160,6 +164,9 @@ fn now() -> u64 {
 #[ignore]
 fn the_agents_own_connections_stay_outside_its_tunnel_and_nobody_elses_do() {
     setup();
+    sh(&format!(
+        "ip netns exec {NET} ip addr add 203.0.113.9/32 dev vn"
+    ));
     let echo = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/common/echo.py");
     let mut echo = Running(
         Command::new("ip")

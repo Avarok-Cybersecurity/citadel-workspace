@@ -66,7 +66,7 @@ pub fn arrives(to: &str, port: u16) -> bool {
     let family = if addr.contains(':') { "ip6" } else { "ip" };
     let table = format!(
         "table inet one {{ chain c {{ type filter hook prerouting priority -301; policy accept;\n\
-         iifname \"vn\" {family} daddr {addr} udp dport {port} counter\n }} }}"
+         iifname \"vn\" {family} daddr {addr} udp dport {port} counter\n }}\n}}"
     );
     far(&format!("nft -f - <<'EOF'\n{table}\nEOF"));
     send(to, port);

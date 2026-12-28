@@ -10,7 +10,10 @@
 //! Controls: want the server without registering (vpn/meet.rs) → step 1 times out; ask for it
 //! only once it is vetted (vpn/start.rs) → the same; take the tunnel's ends with `TapEnds`
 //! (vpn/start.rs) → step 2 times out.
-#![cfg(all(feature = "vpn", unix))]
+//!
+//! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
+//! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
+#![cfg(all(feature = "vpn", target_os = "macos"))]
 
 mod vpn_members;
 mod vpn_workspace_exit_support;
