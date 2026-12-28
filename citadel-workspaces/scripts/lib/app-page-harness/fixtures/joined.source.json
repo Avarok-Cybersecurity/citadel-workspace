@@ -2,8 +2,8 @@
   "about": "Where joined.json comes from. It is a byte-for-byte copy, never edited here: check-app-page.mjs refuses to run when its sha256 is not this one. To take a newer recording, copy the file from the commit named here, update `commit`, `file_commit` and `sha256` together, and run the check.",
   "repository": "https://github.com/Avarok-Cybersecurity/synchronized.work",
   "path": "fixtures/app-session/joined.json",
-  "commit": "e67bd6fb7077b0454aa6aeb2a689daeeceef237b",
-  "file_commit": "f40b14e",
+  "commit": "d37de89392ba508eedaef744b5efe0b2be89a63f",
+  "file_commit": "88e1f77",
   "generated_by": "crates/sw-node/tests/app_session_fixture.rs",
-  "sha256": "29664574f6a120c516648973d5fe5ca53a666727e10b0ab3856e0b3c82b2a903"
+  "sha256": "ae80fe123055331d15618833667de229f048b3cf9648ddab1bd941cd6ba4e3eb"
 }

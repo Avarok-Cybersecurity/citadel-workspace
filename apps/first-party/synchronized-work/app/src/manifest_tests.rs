@@ -25,7 +25,7 @@ fn the_manifest_names_the_id_server_host_and_session_limits_sw_app_runs_with() {
     );
     assert_eq!(
         capability(&m, "net.host")["hosts"],
-        json!([config::POLL_HOST])
+        json!([config::POLL_HOST, config::ISSUER])
     );
     let session = &m["limits"]["session"];
     assert_eq!(
@@ -36,6 +36,14 @@ fn the_manifest_names_the_id_server_host_and_session_limits_sw_app_runs_with() {
         session["max_msgs_per_s"],
         json!(config::SESSION.max_msgs_per_s)
     );
+    let (max_msg_bytes, max_msgs_per_s) = config::NOTES_TOPIC_LIMITS;
+    assert_eq!(
+        m["limits"]["topics"],
+        json!({ "max_msg_bytes": max_msg_bytes, "max_msgs_per_s": max_msgs_per_s })
+    );
+    for cap in ["group.topic.subscribe", "group.topic.publish"] {
+        assert_eq!(capability(&m, cap)["topics"], json!([config::NOTES_TOPIC]));
+    }
     // The app paces its own host calls below this rate (sw-app's pacing test).
     assert_eq!(
         m["limits"]["max_call_rate_per_s"],
@@ -59,7 +67,29 @@ fn the_manifest_asks_for_what_the_app_calls_and_nothing_this_build_does_not() {
         "storage.user",
         "notifications",
         "clipboard.write",
+        "ui.conversation",
+        "storage.local",
+        "random",
+        "clock",
+        "group.topic.subscribe",
+        "group.topic.publish",
     ];
     assert_eq!(caps, want);
     assert!(m.get("opens").is_none());
+}
+
+/// Without these the app is what it was before it had them, on a workspace whose admin says no.
+#[test]
+fn what_the_conversation_and_the_notes_need_is_optional() {
+    let m = manifest();
+    for cap in [
+        "ui.conversation",
+        "storage.local",
+        "random",
+        "clock",
+        "group.topic.subscribe",
+        "group.topic.publish",
+    ] {
+        assert_eq!(capability(&m, cap)["optional"], json!(true), "{cap}");
+    }
 }
