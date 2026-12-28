@@ -12,6 +12,8 @@
 
 import { websocketService } from '../websocket-service';
 import { debugLog } from '../debug-config';
+import { eventEmitter } from '../event-emitter';
+import { SESSION_CLAIMED, type ClaimedEvent } from '../multi-instance/claim-relay';
 import { isHeldForItsToken } from './held-session';
 
 export type ClaimOutcome =
@@ -89,6 +91,29 @@ async function holdClaimed(cid: bigint): Promise<void> {
   }
 }
 
+/** Takes a session no connection has, and holds it for this browser's token. */
+async function claimOrphan(cid: bigint): Promise<void> {
+  const claim: { joinedWithToken?: boolean } = (await websocketService.claimSession(cid, true)) as { joinedWithToken?: boolean };
+  debugLog('ClaimSession', `Claimed ${cid} (was orphaned)`);
+  // A session that came by its token is held already, and the token is still good: asking for
+  // another at every load would push out the tokens other browsers kept.
+  if (!claim?.joinedWithToken) { const _holding: Promise<void> = holdClaimed(cid); }
+}
+
+/**
+ * Claims a tab's session for the socket this browser opened again. One another browser has on this
+ * agent meanwhile is joined with this browser's token, or it would hear nothing; with no token the
+ * refusal stands.
+ */
+export async function carrySession(cid: bigint): Promise<void> {
+  try {
+    await claimOrphan(cid);
+  } catch (refusal: unknown) {
+    if (!isOwnedByALiveConnection(refusal) || !(await rejoinWithToken(cid))) throw refusal;
+    eventEmitter.emit<ClaimedEvent>(SESSION_CLAIMED, { cid });
+  }
+}
+
 /**
  * Claim `cid` for this tab, or report why not.
  *
@@ -97,11 +122,7 @@ async function holdClaimed(cid: bigint): Promise<void> {
  */
 export async function claimSessionForThisTab(cid: bigint): Promise<ClaimOutcome> {
   try {
-    const claim: { joinedWithToken?: boolean } = (await websocketService.claimSession(cid, true)) as { joinedWithToken?: boolean };
-    debugLog('ClaimSession', `Claimed ${cid} (was orphaned)`);
-    // A session that came by its token is held already, and the token is still good: asking for
-    // another at every load would push out the tokens other browsers kept.
-    if (!claim?.joinedWithToken) { const _holding: Promise<void> = holdClaimed(cid); }
+    await claimOrphan(cid);
     return { status: 'claimed' };
   } catch (error: unknown) {
     if (isHeldForItsToken(error)) {

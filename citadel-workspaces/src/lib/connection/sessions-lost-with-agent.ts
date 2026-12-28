@@ -31,6 +31,8 @@ export interface SessionLostDeps {
   onAgentSocket(handler: (state: AgentSocketState) => void): () => void;
   /** The agent refused a request for want of this account's session (p2p/send-failure.ts). */
   onSessionRefused(handler: (cid: bigint) => void): () => void;
+  /** A session was claimed or joined on this browser's socket, by whichever tab leads. */
+  onSessionHere(handler: (cid: bigint) => void): () => void;
   currentCid(): Promise<bigint | null>;
   activeSessions(): Promise<ActiveSessionsResult>;
   wait(ms: number): Promise<void>;
@@ -45,6 +47,8 @@ export interface SessionLostDeps {
   /** Signs this tab's account back in with this device's own key, where it has one (the in-page agent only). */
   returnWithOwnKey(cid: bigint): Promise<void>;
   notifySessionLost(): void;
+  /** The session announced lost is on this browser's socket again. */
+  sessionIsBack(): void;
   /** The first screen is showing: each account's card says its own state and is its way back in. */
   onFirstScreen(): boolean;
 }
@@ -53,12 +57,17 @@ export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: num
   let cidAtLoss: Promise<bigint | null> | null = null;
   /** The account being asked about, or already reported. */
   let asking: bigint | null = null;
+  let announced: bigint | null = null;
 
   const askFor = async (cid: bigint, shown: () => Promise<boolean>): Promise<void> => {
     if (asking === cid) return;
     asking = cid;
-    if (await isLost(deps, cid, graceMs, shown)) deps.notifySessionLost();
-    else asking = null;
+    if (!(await isLost(deps, cid, graceMs, shown))) {
+      asking = null;
+      return;
+    }
+    announced = cid;
+    deps.notifySessionLost();
   };
 
   const offSocket: () => void = deps.onAgentSocket(({ up }: AgentSocketState): void => {
@@ -77,7 +86,12 @@ export function watchForSessionLostWithAgent(deps: SessionLostDeps, graceMs: num
     const shown = async (): Promise<boolean> => !deps.onFirstScreen() && (await deps.currentCid()) === cid;
     void shown().then((yes: boolean): Promise<void> | undefined => (yes ? askFor(cid, shown) : undefined));
   });
-  return (): void => { offSocket(); offRefused(); };
+  const offHere: () => void = deps.onSessionHere((cid: bigint): void => {
+    if (announced !== cid) return;
+    announced = asking = null;
+    deps.sessionIsBack();
+  });
+  return (): void => { offSocket(); offRefused(); offHere(); };
 }
 
 async function isLost(deps: SessionLostDeps, cid: bigint, graceMs: number, shown: () => Promise<boolean>): Promise<boolean> {

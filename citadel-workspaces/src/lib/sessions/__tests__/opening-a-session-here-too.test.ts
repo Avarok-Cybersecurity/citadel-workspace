@@ -31,9 +31,13 @@ type Proof = { Password?: Uint8Array; Token?: Uint8Array };
 let proofs: Proof[] = [];
 let agent: (proof: Proof) => Record<string, unknown> = () => ({});
 
+/** The page was on one agent only. */
+const NONE: JoinTokenStorage = { get: async () => undefined, put: async () => undefined, delete: async () => undefined };
+
 function deps(tokens: JoinTokenStorage): AttachDeps {
   return {
     tokens,
+    tokensOfTheOther: NONE,
     send: async (request: Record<string, unknown>): Promise<void> => {
       const body: { request_id: string; management_command: { AttachSession: { session_cid: bigint; proof: Proof } } } = (request.ConnectionManagement as { request_id: string; management_command: { AttachSession: { session_cid: bigint; proof: Proof } } });
       expect(body.management_command.AttachSession.session_cid).toBe(CID);
@@ -95,7 +99,7 @@ describe('opening a session here too', () => {
     vi.useFakeTimers();
     try {
       const sent: Record<string, unknown>[] = [];
-      const joined: Promise<string> = joinWithProof({ tokens: memory(), send: async (r): Promise<void> => { sent.push(r); } }, CID, { password: null, securityKey: true });
+      const joined: Promise<string> = joinWithProof({ tokens: memory(), tokensOfTheOther: NONE, send: async (r): Promise<void> => { sent.push(r); } }, CID, { password: null, securityKey: true });
       await vi.advanceTimersByTimeAsync(0);
       const body: { request_id: string; management_command: { AttachSession: { proof: Proof; security_key: boolean } } } = sent[0].ConnectionManagement as { request_id: string; management_command: { AttachSession: { proof: Proof; security_key: boolean } } };
       expect(body.management_command.AttachSession.security_key).toBe(true);

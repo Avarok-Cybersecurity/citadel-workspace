@@ -8,7 +8,7 @@ import { eventEmitter } from '../event-emitter';
 import { debugLog, errorLog } from '../debug-config';
 import { instanceManager } from '../multi-instance/instance-manager';
 import { installFollowerSessionClaims } from '../multi-instance/follower-session-claims';
-import { isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-session';
+import { carrySession, isGoneFromTheAgent, isOwnedByALiveConnection } from '../sessions/claim-session';
 import { instanceChannel } from '../multi-instance/instance-channel';
 import { KEPT_SESSION_RETRY } from '../sessions/expected-session';
 import { agentLossNotice, installAgentRestartNotice } from '../reconnect/agent-restart';
@@ -58,7 +58,7 @@ installFollowerSessionClaims({
   isLeader: (): boolean => instanceManager.isLeader,
   selfInstanceId: (): string => instanceManager.instanceId,
   instances: () => instanceManager.getAllInstances(),
-  claim: (cid: bigint): Promise<unknown> => websocketService.claimSession(cid, true),
+  claim: carrySession,
   isOwnedByALiveConnection,
   isGoneFromTheAgent,
   reportFailure: (cid: bigint, error: unknown): void => { errorLog('FollowerSessionClaims', `claiming ${cid} for another tab failed`, error); },

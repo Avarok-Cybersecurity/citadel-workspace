@@ -16,7 +16,8 @@ import type { AttachProof, SessionRole } from 'citadel-internal-service-wasm-cli
 import { requestResponse } from '../websocket/request-response';
 import { TIMEOUT } from '../timeout-constants';
 import { debugLog } from '../debug-config';
-import { rememberJoin, recallJoin, forgetJoin, browserJoinTokens, type JoinTokenStorage } from './join-token';
+import { rememberJoin, recallJoin, forgetJoin, browserJoinTokens, inPageJoinTokens, type JoinTokenStorage } from './join-token';
+import { agentMode } from '../mobile-onboarding/agent-mode';
 import { websocketService } from '../websocket-service';
 import { extensionFor, watchKeyChallenges } from '../sign-in/challenge-watch';
 import type { SignInFactors } from '../sign-in/types';
@@ -26,7 +27,10 @@ export type Send = (request: Record<string, unknown>, requestId: string) => Prom
 
 export interface AttachDeps {
   send: Send;
+  /** What the agent the page is on gave. */
   tokens: JoinTokenStorage;
+  /** What its other agent gave: good here too where a hand-over brought the session. */
+  tokensOfTheOther: JoinTokenStorage;
 }
 
 /** The agent's refusal of a stale token (connection_management_attach.rs TOKEN_REFUSED): drop it, ask for the password. */
@@ -131,10 +135,18 @@ export async function earnOpenerToken(deps: AttachDeps, cid: bigint, password: s
 /**
  * Join silently, with the token an earlier join earned. `false` when there is
  * none, or the agent no longer honours it (it restarted, or the session ended
- * and was opened again); the token is then forgotten and the caller asks.
+ * and was opened again); the token is then forgotten and the caller asks. The
+ * other agent's is tried after it, and kept: that agent may still honour it.
  */
 export async function joinWithRememberedToken(deps: AttachDeps, cid: bigint): Promise<boolean> {
-  const token: Uint8Array | null = await recallJoin(deps.tokens, cid);
+  if (await joinWith(deps, cid, deps.tokens)) return true;
+  if (await joinWith(deps, cid, deps.tokensOfTheOther)) return true;
+  await forgetJoin(deps.tokens, cid);
+  return false;
+}
+
+async function joinWith(deps: AttachDeps, cid: bigint, from: JoinTokenStorage): Promise<boolean> {
+  const token: Uint8Array | null = await recallJoin(from, cid);
   if (!token) return false;
   try {
     await attach(deps, cid, crypto.randomUUID(), { Token: token }, false, TIMEOUT.SESSION_MANAGEMENT_MS);
@@ -142,7 +154,6 @@ export async function joinWithRememberedToken(deps: AttachDeps, cid: bigint): Pr
   } catch (error: unknown) {
     if (!String(error).includes(TOKEN_REFUSED)) throw error;
     debugLog('AttachSession', `The agent no longer honours this browser's token for ${cid}; asking again`);
-    await forgetJoin(deps.tokens, cid);
     return false;
   }
 }
@@ -150,5 +161,6 @@ export async function joinWithRememberedToken(deps: AttachDeps, cid: bigint): Pr
 /** This browser's: requests on its agent socket, tokens sealed in its IndexedDB. */
 export const browserAttach: AttachDeps = {
   send: (request: Record<string, unknown>): Promise<void> => websocketService.sendRequest(request),
-  tokens: browserJoinTokens,
+  get tokens(): JoinTokenStorage { return agentMode.get() === 'worker' ? inPageJoinTokens : browserJoinTokens; },
+  get tokensOfTheOther(): JoinTokenStorage { return agentMode.get() === 'worker' ? browserJoinTokens : inPageJoinTokens; },
 };

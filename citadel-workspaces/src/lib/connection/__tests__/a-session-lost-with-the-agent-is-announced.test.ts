@@ -15,12 +15,14 @@ import type { AgentSocketState } from '@/lib/multi-instance/agent-socket-state';
 
 type Handler = (state: AgentSocketState) => void;
 
-interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; refuse: (cid: bigint) => Promise<void>; notify: Mock; ownKey: Mock; asked: () => number }
+interface Harness { deps: SessionLostDeps; fire: (event: 'down' | 'up') => Promise<void>; refuse: (cid: bigint) => Promise<void>; notify: Mock; back: Mock; here: (cid: bigint) => void; ownKey: Mock; asked: () => number }
 
 function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: ActiveSessionsResult; later?: ActiveSessionsResult[]; inPage?: true; returned?: Promise<void>; firstScreen?: true }): Harness {
   const handlers: Handler[] = [];
   const refused: Array<(cid: bigint) => void> = [];
+  const here: Array<(cid: bigint) => void> = [];
   const notify: Mock = vi.fn();
+  const back: Mock = vi.fn();
   const ownKey: Mock = vi.fn(async (): Promise<void> => undefined);
   let asked: number = 0;
   const deps: SessionLostDeps = {
@@ -32,6 +34,10 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
       refused.push(handler);
       return () => undefined;
     },
+    onSessionHere: (handler: (cid: bigint) => void) => {
+      here.push(handler);
+      return () => undefined;
+    },
     currentCid: async () => opts.currentCid,
     activeSessions: async () => { asked += 1; return asked === 1 ? opts.sessions : opts.later?.[asked - 2] ?? opts.sessions; },
     wait: async () => { if (opts.signsOut) opts.currentCid = null; },
@@ -41,6 +47,7 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
     keptSessionsReturned: () => opts.returned ?? Promise.resolve(),
     returnWithOwnKey: ownKey,
     notifySessionLost: notify,
+    sessionIsBack: back,
     onFirstScreen: () => opts.firstScreen === true,
   };
   const fire = async (event: 'down' | 'up'): Promise<void> => {
@@ -52,7 +59,7 @@ function harness(opts: { currentCid: bigint | null; signsOut?: true; sessions: A
     for (const h of refused) h(cid);
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
   };
-  return { deps, fire, refuse, notify, ownKey, asked: () => asked };
+  return { deps, fire, refuse, notify, back, here: (cid) => { for (const h of here) h(cid); }, ownKey, asked: () => asked };
 }
 
 const session: (cid: bigint) => SessionInformation = (cid: bigint): SessionInformation => ({ cid } as unknown as SessionInformation);
@@ -95,6 +102,19 @@ describe('a session lost with the agent', () => {
     await h.fire('up');
     await h.refuse(7n);
     expect(h.notify).not.toHaveBeenCalled();
+  });
+
+  it('is taken back once this browser has the session again, as after a hand-over', async () => {
+    const h: Harness = harness({ currentCid: 7n, sessions: { ok: true, sessions: [], signedOut: [] } });
+    watchForSessionLostWithAgent(h.deps, 0);
+    h.here(7n);
+    await h.fire('down');
+    await h.fire('up');
+    h.here(9n);
+    expect(h.back).not.toHaveBeenCalled();
+    h.here(7n);
+    h.here(7n);
+    expect(h.back).toHaveBeenCalledTimes(1);
   });
 
   it('is not announced when the session survived', async () => {
