@@ -46,6 +46,7 @@ pub(crate) fn granted(
 pub(super) fn standby_edge(relay_at: Coordinate, class: RankedPath) -> NetworkEdge<LinkWeight> {
     let hop = Hop {
         transport: EdgeTransport::TurnUdp,
+        transport_known: false,
         path_kind: EdgePathKind::Turn,
         in_use_by: vec![],
         route: None,

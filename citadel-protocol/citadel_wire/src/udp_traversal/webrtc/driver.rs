@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use citadel_io::tokio;
 use citadel_io::tokio::sync::watch;
 
+use super::super::turn_relay::RelayChoice;
 use super::super::webrtc_types::{RtcChannelKind, RtcRoute};
 use super::channel::ChannelPort;
 use super::connection::{Connection, Step};
@@ -19,7 +20,7 @@ pub(super) struct Driver {
     pub(super) reliable: ChannelPort,
     /// `None` when the peers agreed on no datagrams.
     pub(super) unreliable: Option<ChannelPort>,
-    pub(super) route: watch::Sender<Option<RtcRoute>>,
+    pub(super) route: watch::Sender<Option<(RtcRoute, RelayChoice)>>,
     /// The peer the relay has been given a channel to.
     pub(super) relayed_to: Option<SocketAddr>,
 }
@@ -128,7 +129,7 @@ impl Driver {
                     }
                 }
                 Step::Opened(kind) => {
-                    self.route.send_replace(self.connection.route.kind());
+                    self.route.send_replace(self.in_use());
                     if let Some(port) = self.port(kind) {
                         port.opened();
                     }
@@ -150,6 +151,16 @@ impl Driver {
                 }
             }
         }
+    }
+
+    /// The route in use, and this end's relay when the route starts there.
+    fn in_use(&self) -> Option<(RtcRoute, RelayChoice)> {
+        let route = &self.connection.route;
+        let relay = match route.relayed_to() {
+            Some(_) => self.paths.relay_choice(),
+            None => RelayChoice::default(),
+        };
+        Some((route.kind()?, relay))
     }
 
     fn port(&mut self, kind: RtcChannelKind) -> Option<&mut ChannelPort> {

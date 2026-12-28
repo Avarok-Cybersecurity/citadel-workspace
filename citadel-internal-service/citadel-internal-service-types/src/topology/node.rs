@@ -185,7 +185,7 @@ pub enum NodePresence {
 }
 
 /// A peer's connection path, as the SDK reports it.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
 pub struct PeerPathSummary {
@@ -196,4 +196,10 @@ pub struct PeerPathSummary {
     pub relayed_both: bool,
     /// The route's measured figures past each traffic class's floor (`LiveNetworkTopology::policy`).
     pub breaches: Vec<super::ClassBreaches>,
+    /// What was measured of the route in use, end to end; what `breaches` judged. The edges it
+    /// crosses state only their own share, and one shared with another peer's route may carry
+    /// that route's. Absent while unmeasured, and from an agent of before it.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub measured: Option<super::LinkWeight>,
 }

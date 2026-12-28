@@ -16,6 +16,8 @@
  *   network-path-webtransport-active  the same, after the session moved onto that edge: the WebSocket is the standby
  *   network-path-direct-call      Sam, media direct, the server alone at the bottom right where the minimap sits (live, 0.15.30)
  *   network-path-relays-unavailable  the same call, whose relay lookup timed out a minute ago: the panel says so
+ *   network-path-slow-relay       Sam's call over our relay on TLS, 420 ms end to end: the agent reads the route whole, not hop by hop
+ *   network-path-older-agent      the same call from an agent that called every relay the peer's and every leg TURN-UDP
  *   network-path-live             Sam, media, a new snapshot every second whose round trips move, as a live agent sends them
  */
 import { useState } from 'react';
@@ -112,6 +114,22 @@ const MEDIA_BREACH = { policy: samplePolicy(), breaches: { sam: [{ traffic_class
 /** @returns {Link[]} */
 const degradeRelay = () => sampleLinks().map((l) => (l[0] === 'txe' && l[1] === 'sam' ? /** @type {Link} */ ([l[0], l[1], W(71, 48, 2.6, 6000, 'operated'), { ...l[3], state: 'degraded' }]) : l));
 
+/**
+ * Sam's call over relay 1, as the agent states a route: its first hop carries the route's figures, the
+ * second only its cost. `older`: from an agent that did not say what it does not know.
+ */
+/** @param {boolean} older @returns {Link[]} */
+const slowRelay = (older) => sampleLinks().filter((l) => l[1] !== 'alex').map((l) => {
+  const known = older ? null : undefined;
+  if (l[0] === 'me' && l[1] === 'txe') return /** @type {Link} */ ([l[0], l[1], SLOW, { ...l[3], transport: older ? 'turn_udp' : 'turns_tls', transport_known: known, routes: l[3].routes.filter((r) => r[1] === 'sam') }]);
+  if (l[0] === 'txe' && l[1] === 'sam') return /** @type {Link} */ ([l[0], l[1], { ...DOWN, source: 'derived', cost: { ...DOWN.cost, class: 'operated' } }, { ...l[3], transport: older ? 'turn_udp' : 'web_rtc_data_channel', transport_known: known }]);
+  return l;
+});
+const SLOW = W(420, 12, 0.4, 6000, 'operated');
+/** @type {import('@/test/network-topology-sample').SampleExtras} */
+const SLOW_BREACH = { policy: samplePolicy(), breaches: { sam: [{ traffic_class: 'unreliable', breaches: { rtt: true, loss: false, jitter: false } }] } };
+const samOnRelay = () => sampleSelections().filter((s) => s.peer_cid === SAMPLE_CIDS.sam);
+
 /** Relay 1 resolved to an IPv4 and an IPv6 address; Cloudflare's name not (yet) resolved. */
 /** @type {import('@/test/network-topology-sample').SampleExtras} */
 const RELAY_ADDRESSES = {
@@ -161,6 +179,8 @@ export const NETWORK_PATH_SCENARIOS = {
   'network-path-pinned-failing': scenario(() => feed(failDirectToSam(), [...sampleSelections(), sampleSelection('sam', 'reliable', 'direct', [], true, 'pinned_path_failing')]), { cls: 'messaging', label: 'Relayed' }),
   'network-path-pinned-floor': scenario(() => feed(degradeRelay(), [...sampleSelections(), sampleSelection('sam', 'unreliable', 'owned_relay', ['txe'], true, 'pinned_path_below_floor')], MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-floor': scenario(() => feed(degradeRelay(), sampleSelections(), MEDIA_BREACH), { cls: 'media', label: 'Relayed' }),
+  'network-path-slow-relay': scenario(() => feed(slowRelay(false), samOnRelay(), { ...SLOW_BREACH, measured: { sam: SLOW } }), { cls: 'media', label: 'Relayed' }),
+  'network-path-older-agent': scenario(() => feed(slowRelay(true), samOnRelay(), SLOW_BREACH), { cls: 'media', label: 'Relayed' }),
   'network-path-no-policy': scenario(() => feed(sampleLinks(), sampleSelections(), { policy: null }), { cls: 'media', label: 'Relayed' }),
   'network-path-volunteer': scenario(() => feed(sampleLinks(), sampleSelections()), { peer: SAMPLE_CIDS.priya, cls: 'media', label: 'Relayed' }),
   'network-path-relay-ips': scenario(() => feed(sampleLinks(), sampleSelections(), RELAY_ADDRESSES), { cls: 'media', label: 'Relayed' }),

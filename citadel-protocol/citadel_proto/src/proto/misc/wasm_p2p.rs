@@ -86,6 +86,7 @@ impl super::platform_ops::PlatformOps for WasmIO {
                         host.as_ref(),
                         spec,
                         servers.p2p_ice_servers(&ice),
+                        ice.relays,
                         ice.relay_only,
                         ICE_GATHER_DEADLINE,
                     )

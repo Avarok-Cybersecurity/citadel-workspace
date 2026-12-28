@@ -15,6 +15,8 @@ pub mod gather;
 pub(crate) mod proof;
 mod prover;
 pub(crate) use prover::CarriedAs;
+#[cfg(any(test, target_family = "wasm"))]
+pub(crate) mod reported_relay;
 mod signalling;
 pub mod transports;
 pub(crate) mod volunteer_leg;

@@ -2,6 +2,7 @@
 //! the route changes that attach, fall back, pause and close it.
 
 use super::*;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 
 impl P2pRoute {
     /// The path this route is on.
@@ -114,14 +115,12 @@ impl P2pPathCell {
         self.set_attached(route, super::super::p2p_path_quality::RouteQuality::UNKNOWN);
     }
 
-    /// [`Self::set`], for a route carried by a WebRTC data channel when `webrtc`: called by
-    /// whatever makes the route the connection's, from the route itself
-    /// (`DirectP2PRemote::webrtc`). Recorded before the change is published, as below.
-    pub(crate) fn set_carried(&self, route: P2pRoute, webrtc: bool) {
-        self.0.quality.attach_carried(
-            super::super::p2p_path_quality::RouteQuality::UNKNOWN,
-            webrtc,
-        );
+    /// [`Self::set`], for a route through `relay` and carried by a WebRTC data channel when
+    /// `webrtc`: called by whatever makes the route the connection's, from the route itself
+    /// (`DirectP2PRemote`). Recorded before the change is published, as below.
+    pub(crate) fn set_carried(&self, route: P2pRoute, webrtc: bool, relay: RelayChoice) {
+        let quality = super::super::p2p_path_quality::RouteQuality { relay, rtt: None };
+        self.0.quality.attach_carried(quality, webrtc);
         self.publish_route(route);
     }
 

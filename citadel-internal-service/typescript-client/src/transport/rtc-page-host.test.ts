@@ -128,6 +128,23 @@ describe('WebRTC page host', () => {
         assert.match(String(fromHost[0].error), /ICE found no path/);
     });
 
+    it('reports its relay beside its route only to a worker that asks, as an older one refuses the field', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(8, 'initiator'));
+        await until('the connection', () => peers.length > 0);
+        peers[0].stats = [
+            { id: 'T', type: 'transport', selectedCandidatePairId: 'P' },
+            { id: 'P', type: 'candidate-pair', localCandidateId: 'L', remoteCandidateId: 'R' },
+            { id: 'L', type: 'local-candidate', candidateType: 'relay', relayProtocol: 'tls', url: 'turns:r.example:443' },
+            { id: 'R', type: 'remote-candidate', candidateType: 'host' },
+        ];
+        send({ op: 'route', id: 1, peer: 8 });
+        send({ op: 'route', id: 2, peer: 8, with_relay: true });
+        await until('both replies', () => fromHost.length > 1);
+        const plain = { kind: 'reply', id: 1, error: null, failure: null, description: null, route: 'relayed' };
+        assert.deepEqual(fromHost, [plain, { ...plain, id: 2, relay: { url: 'turns:r.example:443', transport: 'tls' } }]);
+    });
+
     it('answers every request on a page without RTCPeerConnection with why', async () => {
         const { fromHost, send } = bridge(true);
         send(create(7, 'initiator'));

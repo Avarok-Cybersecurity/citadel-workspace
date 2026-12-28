@@ -188,7 +188,9 @@ impl PathSelector {
             }
             Decision::NoAlternative { .. } => {
                 self.intent = None;
-                (None, Some(SelectWarning::NoWorkingAlternative))
+                // Said only of paths that were tried: one never offered is not one that failed.
+                let tried = others.iter().any(|v| v.health == PathHealth::Failed);
+                (None, tried.then_some(SelectWarning::NoWorkingAlternative))
             }
         }
     }

@@ -6,8 +6,8 @@
  * inbound is the same edge and is kept once. An edge whose end is not in the snapshot, or a kind
  * this UI has no words for, refuses the whole snapshot (thrown), so nothing is drawn half right.
  */
-import type { NodeKind, TrafficClassReport } from 'citadel-internal-service-wasm-client';
-import { coordinateKey, type GraphEdge, type GraphNode, type PathChoice, type TopologyGraph, type TrafficClass } from './model';
+import type { LinkWeight, NodeKind, TrafficClassReport } from 'citadel-internal-service-wasm-client';
+import { coordinateKey, type EdgeMetrics, type GraphEdge, type GraphNode, type PathChoice, type TopologyGraph, type TrafficClass } from './model';
 import { reachOf } from './reach';
 import { webTransportOf } from './web-transport';
 import type { WireEdge, WireNode, WireSelection, WireTopology } from './wire';
@@ -29,29 +29,36 @@ export function wireClassOf(cls: TrafficClass): TrafficClassReport {
   return WIRE_CLASS_OF[cls];
 }
 
+/** What an agent before `UNNAMED_RELAY` (topology/nodes.rs) called a relay it cannot name; it may be this device's own. */
+const NOT_KNOWN_TO_BE_THE_PEERS: string = "The peer's relay";
+
+const metricsOf = (w: LinkWeight): EdgeMetrics => ({
+  rttMs: w.rtt_ms ?? null, jitterMs: w.jitter_ms ?? null, lossPct: w.loss_pct ?? null,
+  throughputKbps: w.throughput_kbps ?? null, rank: w.rank ?? null, source: w.source,
+});
+
 function toNode(n: WireNode): Omit<GraphNode, 'reach'> {
   if (!(n.kind in KINDS)) throw new Error(`a kind this version cannot show: ${String(n.kind)}`);
   // The agent gives a relay's address only; a device's would be its carrier's, shared with others.
   const relay: boolean = n.kind === 'transformer' || n.kind === 'turn_relay';
   return {
-    id: coordinateKey(n), x: n.x, y: n.y, z: n.z, kind: n.kind, label: n.label, cid: n.cid ?? null,
+    id: coordinateKey(n), x: n.x, y: n.y, z: n.z, kind: n.kind, label: n.label === NOT_KNOWN_TO_BE_THE_PEERS ? 'A relay' : n.label, cid: n.cid ?? null,
     nat_behaviour: n.nat_behaviour, presence: n.presence,
     platform: n.platform ?? null, region: n.region ?? null, operator: n.operator ?? null,
     country: n.country ?? null, address: relay ? n.relay_address ?? null : null, ips: relay ? n.relay_ips ?? null : null, webTransport: webTransportOf(n),
+    measured: n.peer_path?.measured == null ? null : metricsOf(n.peer_path.measured),
     breaches: new Map((n.peer_path?.breaches ?? []).map((b) => [CLASS_OF[b.traffic_class], b.breaches])),
   };
 }
 
+/** An agent that does not say whether it knows a relayed link's transport called every one TURN-UDP. */
 function toEdge(id: string, source: string, target: string, e: WireEdge): GraphEdge {
   const w: WireEdge['weight'] = e.weight;
   const a: WireEdge['edge_attributes'] = e.edge_attributes;
   return {
-    id, source, target, transport: a.transport, pathKind: a.path_kind, state: a.state,
+    id, source, target, transport: a.transport, transportKnown: a.transport_known ?? a.path_kind !== 'turn', pathKind: a.path_kind, state: a.state,
     inUseBy: [...a.in_use_by], routes: [...a.routes], encrypted: a.e2e_encrypted, cost: w.cost.class, failure: a.failure ?? null,
-    metrics: {
-      rttMs: w.rtt_ms ?? null, jitterMs: w.jitter_ms ?? null, lossPct: w.loss_pct ?? null,
-      throughputKbps: w.throughput_kbps ?? null, rank: w.rank ?? null, source: w.source,
-    },
+    metrics: metricsOf(w),
     bytes: a.bytes ?? null,
   };
 }

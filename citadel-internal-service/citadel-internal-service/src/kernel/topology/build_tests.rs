@@ -110,7 +110,7 @@ fn a_relay_the_peer_allocated_is_its_own_unnamed_node() {
     assert_eq!(relays.len(), 2);
     assert!(relays
         .iter()
-        .all(|r| r.metadata.label == "The peer's relay"));
+        .all(|r| r.metadata.label == "A relay" && r.metadata.operator.is_none()));
 }
 
 #[test]
@@ -212,3 +212,6 @@ fn only_a_real_change_is_a_new_shape() {
 
 #[path = "origin_tests.rs"]
 mod origin;
+
+#[path = "relay_label_tests.rs"]
+mod relay_labels;

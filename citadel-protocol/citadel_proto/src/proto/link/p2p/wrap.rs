@@ -147,7 +147,13 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         connection_id,
     );
     let (stopper_tx, stopper_rx) = channel();
-    let mut remote = DirectP2PRemote::new(stopper_tx, primary_tx, from_listener, facts.route_id);
+    let mut remote = DirectP2PRemote::new(
+        stopper_tx,
+        primary_tx,
+        from_listener,
+        facts.route_id,
+        facts.relay.clone(),
+    );
     remote.revival = Some(Box::new(revival(
         &facts,
         measured_conn.clone(),

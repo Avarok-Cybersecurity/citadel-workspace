@@ -1,5 +1,5 @@
 /** Every word the network path dialog shows for a value of the graph: one copy of each, keyed by the whole union. */
-import type { ClassPolicy, CostClass, EdgeTransport, GraphNode, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
+import type { ClassPolicy, CostClass, EdgeTransport, GraphEdge, GraphNode, NatBehaviour, NodeKind, NodePlatform, PathCategory, PathWarning, TrafficClass, UsageClass } from './model';
 import type { NodeReach } from './reach';
 import type { PathStatus } from './paths';
 import type { RowStatus } from './selection';
@@ -28,8 +28,8 @@ const UNREPORTED_WHY: Readonly<Record<'me' | 'other', string>> = {
 export function reachCopy(node: Pick<GraphNode, 'kind' | 'reach'>): TagCopy {
   const reach: NodeReach = node.reach;
   if (reach.kind === 'public_endpoint') {
-    const over: string = reach.transport === null ? 'No connection to it is drawn yet.' : `Reached over ${TRANSPORT_COPY[reach.transport]}.`;
-    return { label: 'Public endpoint', tone: 'ok', detail: `Dialled at its public address, so no NAT stands in front of it. ${over}` };
+    const over: string = reach.transport === null ? ' No connection to it is drawn yet.' : reach.transport === 'not_known' ? '' : ` Reached over ${TRANSPORT_COPY[reach.transport]}.`;
+    return { label: 'Public endpoint', tone: 'ok', detail: `Dialled at its public address, so no NAT stands in front of it.${over}` };
   }
   const nat: TagCopy = NAT_COPY[reach.nat];
   return reach.nat === 'unknown' ? { ...nat, detail: UNREPORTED_WHY[node.kind === 'me' ? 'me' : 'other'] } : nat;
@@ -40,6 +40,15 @@ export const TRANSPORT_COPY: Readonly<{ [K in EdgeTransport]: string }> = {
   web_rtc_data_channel: 'WebRTC', c2s_tcp: 'TCP', c2s_tls: 'TLS', c2s_quic: 'QUIC', c2s_web_socket: 'WebSocket',
   c2s_browser_web_socket: 'WebSocket', server_relay: 'Server relay', stun_binding_probe: 'STUN probe', web_transport: 'WebTransport',
 };
+
+/** How a link is carried; null where the agent does not know. */
+export const transportName = (edge: Pick<GraphEdge, 'transport' | 'transportKnown'>): string | null => (edge.transportKnown ? TRANSPORT_COPY[edge.transport] : null);
+
+/** How these links are carried, each way once, leaving out what the agent does not know. */
+export function transportLine(edges: readonly Pick<GraphEdge, 'transport' | 'transportKnown'>[]): string {
+  const known: string[] = edges.map(transportName).filter((name: string | null): name is string => name !== null);
+  return known.length === 0 ? 'through a relay' : [...new Set(known)].join(' + ');
+}
 
 export const KIND_COPY: Readonly<{ [K in NodeKind]: string }> = {
   me: 'You', peer: 'Peer', volunteer: 'Volunteer peer', workspace_server: 'Workspace server',
@@ -111,20 +120,19 @@ export function updatedAgo(timestampMs: number, nowMs: number): string {
 
 /** "84 ms", "12 Mbps", or null for a figure not measured. */
 export const ms = (v: number | null): string | null => (v === null ? null : `${Math.round(v)} ms`);
+export const percent = (v: number | null): string | null => (v === null ? null : `${v.toFixed(1)}%`);
 export const throughput = (kbps: number | null): string | null =>
   kbps === null ? null : kbps >= 1000 ? `${Number((kbps / 1000).toFixed(kbps >= 10_000 ? 0 : 1))} Mbps` : `${kbps} kbps`;
 
 /**
- * What a tab prefers, read from the agent's policy for it. Media's last path is the agent's last
- * resort (`PathRanking::last_resort`: a faster round trip never lifts it over a relay), so it is
- * named apart; messaging's order is only where measurement starts. Nothing without a policy.
+ * What a tab prefers, read from the agent's policy for it. A call cannot run over the workspace
+ * server yet, so its order leaves that path out. Nothing without a policy.
  */
 export function orderLine(cls: TrafficClass, policy: ClassPolicy | null): string | null {
   if (policy === null || policy.order.length === 0) return null;
-  const names: string[] = policy.order.map((c: PathCategory): string => CATEGORY_COPY[c]);
-  if (cls === 'messaging') return `Messages prefer ${names.join(', then ')}.`;
-  const last: string = names[names.length - 1];
-  return `Calls prefer ${names.slice(0, -1).join(', then ')}. ${last} only when nothing else works.`;
+  const names = (order: readonly PathCategory[]): string => order.map((c: PathCategory): string => CATEGORY_COPY[c]).join(', then ');
+  if (cls === 'messaging') return `Messages prefer ${names(policy.order)}.`;
+  return `Calls prefer ${names(policy.order.filter((c: PathCategory): boolean => c !== 'server_relay'))}.`;
 }
 
 /**

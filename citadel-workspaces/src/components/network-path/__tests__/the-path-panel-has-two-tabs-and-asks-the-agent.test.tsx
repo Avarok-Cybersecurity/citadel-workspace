@@ -94,14 +94,14 @@ describe('asking the agent', () => {
     render(<Harness selections={base()} extras={extras} send={vi.fn()} />);
     const below: HTMLElement[] = screen.getAllByTestId('np-path-row').filter((r) => r.dataset.status === 'floor');
     expect(below).toHaveLength(1);
-    expect(below[0]).toHaveTextContent('Below quality floor');
+    expect(below[0]).toHaveTextContent('Below quality floor: loss 0.9%, jitter 12 ms');
     const marked: (string | null)[] = [...within(below[0]).getByTestId('np-row-figures').querySelectorAll('[data-breach="true"]')].map((e) => e.textContent);
     expect(marked).toEqual(['12 ms jitter', '0.9% loss']);
-    expect(screen.getByTestId('np-health')).toHaveTextContent('Below quality floor');
+    expect(screen.getByTestId('np-health')).toHaveTextContent('Below quality floor: loss 0.9%, jitter 12 ms');
     expect(screen.getByTestId('np-floor')).toHaveTextContent('round trip up to 300 ms · loss up to 2% · jitter up to 30 ms');
     expect(screen.getByRole('heading', { name: 'Paths, best first' })).toBeInTheDocument();
     expect(screen.getAllByTestId('np-path-row')[0].querySelector('b')?.textContent).toBe('Direct');
-    expect(screen.getByTestId('np-order')).toHaveTextContent('Server relay only when nothing else works.');
+    expect(screen.getByTestId('np-order')).toHaveTextContent('then Cloudflare TURN, then Volunteer.');
   });
 
   it('with no policy, shows no floor line and the agent\'s order under its own heading', () => {

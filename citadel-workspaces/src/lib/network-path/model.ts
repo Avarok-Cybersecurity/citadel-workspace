@@ -49,6 +49,8 @@ export type GraphNode = Pick<NetworkTopologicalNode<LinkWeight>, 'x' | 'y' | 'z'
   webTransport: WebTransportCapability | null;
   /** A peer's current route's figures past each class's floor, as the agent judged them; empty otherwise. */
   breaches: ReadonlyMap<TrafficClass, FloorBreachReport>;
+  /** A peer's current route's figures end to end; null until the agent has read them, or says them. */
+  measured: EdgeMetrics | null;
   /** How it is reached (reach.ts): what its tag says, read by every view of the node. */
   reach: NodeReach;
 };
@@ -62,6 +64,8 @@ export interface GraphEdge {
   source: string;
   target: string;
   transport: EdgeTransport;
+  /** False where the agent cannot tell how the link is carried: `transport` is then not to be shown. */
+  transportKnown: boolean;
   pathKind: EdgePathKind;
   state: EdgeState;
   inUseBy: readonly UsageClass[];

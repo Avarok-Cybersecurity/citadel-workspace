@@ -1,6 +1,7 @@
 //! What both ends of a WebRTC peer connection agree on, whether a browser holds it or a native
 //! node does (`webrtc`).
 
+use super::turn_relay::TurnTransport;
 use serde::{Deserialize, Serialize};
 use std::io;
 
@@ -29,6 +30,16 @@ pub enum RtcRoute {
     Direct,
     /// Through a TURN relay; `both` when each peer sends through one of its own.
     Relayed { both: bool },
+}
+
+/// The TURN server an end sends through, as its WebRTC implementation reports it; a browser may
+/// leave either part out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReportedRelay {
+    /// The URL it was configured with.
+    pub url: Option<String>,
+    /// How the end reaches it.
+    pub transport: Option<TurnTransport>,
 }
 
 /// Label of the ordered, reliable channel, which the initiator announces in-band.
