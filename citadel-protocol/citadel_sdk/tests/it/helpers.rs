@@ -10,6 +10,12 @@ pub(crate) mod coturn;
 pub(crate) mod dials;
 #[path = "../common/disk_holder.rs"]
 pub(crate) mod disk_holder;
+#[path = "../common/exchange_rig.rs"]
+#[allow(dead_code)]
+pub(crate) mod exchange_rig;
+#[path = "../common/hand_sent_refusal.rs"]
+#[allow(dead_code)]
+pub(crate) mod hand_sent_refusal;
 #[path = "../common/host_sql_server.rs"]
 pub(crate) mod host_sql_server;
 #[path = "../common/kex_identity.rs"]
@@ -36,3 +42,6 @@ pub(crate) mod sqlite_host;
 #[path = "../common/key_epoch_steps.rs"]
 #[allow(dead_code)]
 pub(crate) mod steps;
+#[path = "../common/unanswered_exchange.rs"]
+#[allow(dead_code)]
+pub(crate) mod unanswered_exchange;

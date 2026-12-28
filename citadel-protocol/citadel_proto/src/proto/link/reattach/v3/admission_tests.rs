@@ -62,7 +62,7 @@ fn the_challenge_rotates_on_every_rekey() {
             Some(n)
         );
         if n < 3 {
-            holds.acknowledged(&KEY, &token, n);
+            holds.acknowledged(&KEY, &token, n, UNNAMED);
         }
     }
     let before_ack = admit(&mut holds, &frame(2, 1, 10), &mut Keys::over(link(2)));
@@ -71,7 +71,7 @@ fn the_challenge_rotates_on_every_rekey() {
         Ok(2),
         "the previous link holds until its successor is acknowledged"
     );
-    holds.acknowledged(&KEY, &token, 3);
+    holds.acknowledged(&KEY, &token, 3, UNNAMED);
     let after_ack = admit(&mut holds, &frame(2, 2, 10), &mut Keys::over(link(2)));
     assert_eq!(after_ack, Err(ResumeRefusal::TheftSuspected));
 }
@@ -131,7 +131,7 @@ fn a_challenge_two_links_back_is_refused_as_theft() {
         holds.rotate(&KEY, &token, (10, T0), |_, _| link(2)),
         Some(2)
     );
-    holds.acknowledged(&KEY, &token, 2);
+    holds.acknowledged(&KEY, &token, 2, UNNAMED);
     let reuse = admit(&mut holds, &frame(0, 5, 10), &mut Keys::over(link(0)));
     assert_eq!(reuse, Err(ResumeRefusal::TheftSuspected));
 }

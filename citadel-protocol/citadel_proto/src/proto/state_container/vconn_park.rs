@@ -30,6 +30,18 @@ impl<R: Ratchet> StateContainerInner<R> {
         Some(parked)
     }
 
+    /// The park the connection with `peer_cid` is in, and its path cell; `None` while it runs.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn current_park(&self, peer_cid: u64) -> Option<(Parked, P2pPathCell)> {
+        let vconn = self.active_virtual_connections.get(&peer_cid)?;
+        let path = &vconn.endpoint_container.as_ref()?.p2p_path;
+        let parked = Parked {
+            connection_id: vconn.p2p_connection_id,
+            generation: path.park_slot().parked()?,
+        };
+        Some((parked, path.clone()))
+    }
+
     /// The path cell of the connection with `peer_cid`, when it is parked: what is sent on it
     /// waits until it runs again.
     pub(crate) fn parked_path(&self, peer_cid: u64) -> Option<P2pPathCell> {
@@ -52,11 +64,7 @@ impl<R: Ratchet> StateContainerInner<R> {
         if !current {
             return false;
         }
-        // What waits to be sent is let go, to be refused by the ended connection.
-        let ended = self.end_virtual_connection(peer_cid);
-        if let Some(endpoint) = ended.as_ref().and_then(|v| v.endpoint_container.as_ref()) {
-            let _ = endpoint.p2p_path.park_slot().unpark();
-        }
+        let _ = self.end_virtual_connection(peer_cid);
         let _ = self.fail_transfers_with_peer(peer_cid, "the peer disconnected");
         true
     }

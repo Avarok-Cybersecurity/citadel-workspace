@@ -8,6 +8,7 @@
 
 use super::merge::{Committed, MergeLink, NewPath};
 use super::reattach::v3::chain::Challenge;
+use super::reattach::v3::heal::{answered_link, moves_on, SUPERSEDED};
 use super::reattach::v3::swap_frame::{seal_swap, SwapBinding, SwapFrame};
 use super::reattach::v3::wire::ResumeBinding;
 use super::writer_task::WriterTask;
@@ -150,12 +151,17 @@ impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
             log::info!(target: "citadel", "{}'s migrate was given up before the session moved", b.link);
             return Ok(());
         }
+        // A heal the session ran meanwhile resumed over the same link: the server dropped this
+        // migrate, and its value for the next link is not the one the server holds.
+        if answered_link(self.session, &b).is_none() {
+            log::info!(target: "citadel", "{}'s migrate was superseded before the session moved", b.link);
+            let _ = done.send(Err(SUPERSEDED.into()));
+            return Ok(());
+        }
         let mut done = Some(done);
         let moved = self.client_moves_to(stream, &b, confirm, &mut done).await;
         if moved.is_ok() {
-            if let Some(held) = self.session.link.resume().as_mut() {
-                held.advance(b.epoch + 1, next);
-            }
+            moves_on(self.session, &b, next);
             log::info!(target: "citadel", "{} migrated; its chain is at link {}", b.link, b.epoch + 1);
         }
         if let (Err(err), Some(done)) = (&moved, done) {

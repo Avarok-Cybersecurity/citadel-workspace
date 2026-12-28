@@ -1,9 +1,10 @@
 //! What the admission tests share. The cryptography is a fake here, justified: these tests are
 //! about which check runs, in which order, and what is consumed, not about the AEAD or signature.
 
-use super::admission::{LinkKeys, Pending, ResumeHolds, ResumeKey};
+use super::admission::{FirstUnknown, LinkKeys, Pending, ResumeHolds, ResumeKey};
 use super::bucket::ResumeRate;
 use super::chain::Challenge;
+use super::given_up::GivenUp;
 use super::wire::*;
 use crate::proto::link::Millis;
 use crate::proto::session_resume::ResumeToken;
@@ -20,6 +21,9 @@ pub(super) const RATE: ResumeRate = ResumeRate {
     per: Duration::from_secs(60),
 };
 pub(super) const T0: Millis = Millis(1_000);
+/// An acknowledgement that names no resume, sealed under the fixture's version.
+pub(super) const UNNAMED: (&GivenUp, u32) = (&NONE, 10);
+const NONE: GivenUp = GivenUp::EMPTY;
 /// The production seal deadline (`PRODUCTION_LINK_POLICY`): how long a Migrate freezes the chain.
 pub(super) const FREEZE: Duration = Duration::from_secs(30);
 
@@ -57,6 +61,9 @@ impl LinkKeys for Keys {
     fn latest(&self) -> u32 {
         self.latest
     }
+    fn oldest(&self) -> u32 {
+        self.oldest_held
+    }
     fn holds(&self, v: u32) -> bool {
         (self.oldest_held..=self.latest + 1).contains(&v)
     }
@@ -89,6 +96,7 @@ pub(super) fn frame(epoch: u64, attempt: u64, v: u32) -> Resume {
         rekey_abandoned: false,
         resend_from: 0,
         sig_scheme: ResumeSigScheme::FnDsa512Pornin03,
+        given_up: GivenUp::default(),
     };
     Resume {
         binding,
@@ -97,11 +105,17 @@ pub(super) fn frame(epoch: u64, attempt: u64, v: u32) -> Resume {
     }
 }
 
-/// A held session at link 0 (`link(0)`), issued at version 10, with its key registered.
+/// A held session at link 0 (`link(0)`), issued at version 10, with its key registered, of a
+/// client that names the resumes it gave up on.
 pub(super) fn held(rate: ResumeRate) -> (ResumeHolds, ResumeToken) {
+    held_as(rate, FirstUnknown::Theft)
+}
+
+/// [`held`], for a client that signed in as `first_unknown` says.
+pub(super) fn held_as(rate: ResumeRate, first_unknown: FirstUnknown) -> (ResumeHolds, ResumeToken) {
     let token = ResumeToken::generate();
     let mut holds = ResumeHolds::new(Duration::from_secs(300), rate, FREEZE);
-    holds.issue(KEY, token, link(0), 10, T0);
+    holds.issue(KEY, token, link(0), 10, T0, first_unknown);
     let key = ResumeKey {
         scheme: ResumeSigScheme::FnDsa512Pornin03,
         verifying: vec![1],

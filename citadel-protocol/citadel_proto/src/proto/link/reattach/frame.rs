@@ -7,7 +7,6 @@
 //! stream's own: a big-endian `u32` length, then the body.
 
 use super::{Reattach, ReattachAnswer, ReattachRefusal, ReattachRefused};
-use crate::proto::link::drain::DRAIN_DEADLINE;
 use crate::proto::misc::primary_frame::LEN_PREFIX_LEN;
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -28,8 +27,9 @@ pub(crate) const MAGIC_V1: &[u8; 16] = b"citadel-reattach";
 /// under a header's length and a reattach a few hundred bytes, so this is far above either.
 pub(crate) const MAX_FIRST_FRAME_LEN: usize = 4096;
 
-/// What a path's first frame was.
+/// What a path's first frame was. One is read per path and matched where it is read.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum FirstFrame {
     /// A client reattaching a held session.
     Reattach(Reattach),
@@ -174,27 +174,43 @@ pub(crate) async fn write_frame<S: AsyncWrite + Unpin>(io: &mut S, body: &[u8]) 
     io.flush().await
 }
 
+/// The bounds [`write_last_frame`] waits for its peer within.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Linger {
+    pub(crate) at_most: std::time::Duration,
+    pub(crate) max_bytes: usize,
+}
+
 /// Writes `body` as the stream's last frame, then closes it in order: this end's FIN, then what
-/// the peer sent is read and dropped until it closes too, within [`DRAIN_DEADLINE`]. A stream
-/// dropped with bytes it never read is reset, and a reset end may discard what it received before
-/// reading it: a client that sent ahead of its answer (`SWAP_SINCE`) lost the refusal it was sent.
+/// the peer sent is read and dropped until it closes too, for at most `linger`. A stream dropped
+/// with bytes it never read is reset, and so is one whose peer sends after it was dropped; a reset
+/// end may discard what it received before reading it: a client that sent ahead of its answer
+/// (`SWAP_SINCE`) and is still sending when it reads loses the refusal it was sent. `linger` is
+/// how long that client may take to read it, and how much it may send meanwhile.
 pub(crate) async fn write_last_frame<S: AsyncRead + AsyncWrite + Unpin>(
     io: &mut S,
     body: &[u8],
+    linger: Linger,
 ) -> io::Result<()> {
     write_frame(io, body).await?;
     io.shutdown().await?;
     let mut discard = [0u8; 4096];
-    let drained = citadel_io::time::timeout(DRAIN_DEADLINE, async {
-        while io.read(&mut discard).await? != 0 {}
-        io::Result::Ok(())
+    let mut left = linger.max_bytes;
+    let drained = citadel_io::time::timeout(linger.at_most, async {
+        while left > 0 {
+            match io.read(&mut discard).await? {
+                0 => return Ok(()),
+                read => left = left.saturating_sub(read),
+            }
+        }
+        Err(io::Error::other("it sent more than is read"))
     })
     .await;
     match drained {
         Ok(Ok(())) => {}
         Ok(Err(err)) => log::debug!(target: "citadel", "A path ended after its last frame: {err}"),
         Err(_) => {
-            log::warn!(target: "citadel", "A peer did not close within the drain's deadline after the last frame")
+            log::warn!(target: "citadel", "A peer did not close within {:?} of the last frame", linger.at_most)
         }
     }
     Ok(())

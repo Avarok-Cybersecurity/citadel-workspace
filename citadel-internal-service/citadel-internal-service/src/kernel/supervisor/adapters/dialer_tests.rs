@@ -29,6 +29,16 @@ fn an_existing_connection_is_connected() {
 }
 
 #[test]
+fn only_a_contact_the_agent_lists_is_connected() {
+    use crate::kernel::requests::peer::kept_link::{message, KeptLink};
+    let of = |kept| outcome_of(&refused(message(kept, 22)));
+    assert_eq!(of(KeptLink::Listed), DialOutcome::Connected);
+    assert_eq!(of(KeptLink::Resuming), DialOutcome::InProgress);
+    assert_eq!(of(KeptLink::Ended), DialOutcome::Failed);
+    assert_eq!(of(KeptLink::NotHere), DialOutcome::Failed);
+}
+
+#[test]
 fn any_other_refusal_is_a_failure() {
     let message = "P2P signal routing failed: peer 22 is offline".to_string();
     assert_eq!(outcome_of(&refused(message)), DialOutcome::Failed);

@@ -2,7 +2,7 @@
 //! §8): the server carries every step of a parked link's resume, sealed under the pair's own
 //! ratchet, so all it can do is replay, alter, reflect or divert one. Here it does each beside
 //! relaying the genuine resume. Every copy is refused with `ProofInvalid` (altered: its signature;
-//! replayed: its attempt is spent; reflected: the resumer holds no chain under the link it names)
+//! replayed: its attempt is spent; reflected: the resumer holds no chain under the link it names, or leaves it while its own waits)
 //! or, diverted to an account the parked end holds no link with, never answered. The genuine
 //! resume still lands (the link is joined by exactly one proof, not ended, not reported),
 //! and the messages sent across the cut arrive once each, in order.
@@ -66,16 +66,17 @@ mod tests {
                 .await?;
         tx.send(SecBuffer::from(AFTER)).await?;
         reads_the_peer_s(&mut rx, end.me).await?;
-        // A node that holds no link with the account a copy names never answers it.
-        let expected = match how {
-            Misrelay::Divert { .. } => vec![],
-            _ => vec![(how, MisrelayAnswer::Refused)],
+        let answers = misrelay_answers(end.conn.cid);
+        let refused = vec![(how, MisrelayAnswer::Refused)];
+        let as_expected = match how {
+            // A node that holds no link with the account a copy names never answers it.
+            Misrelay::Divert { .. } => answers.is_empty(),
+            // It reaches a resumer whose own resume waits: the higher CID answers at once, the
+            // lower leaves it, and its own lands first (`crossed_resume`).
+            Misrelay::Reflect => answers.is_empty() || answers == refused,
+            _ => answers == refused,
         };
-        assert_eq!(
-            misrelay_answers(end.conn.cid),
-            expected,
-            "a copy was answered otherwise"
-        );
+        assert!(as_expected, "a copy was answered otherwise: {answers:?}");
         assert_eq!(server_teardown_notices(&end.state), 0, "the link ended");
         wait_for_peers().await;
         drop(fresh);

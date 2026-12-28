@@ -173,6 +173,9 @@ impl<R: Ratchet> PeerChannel<R> {
         mut self,
         identity: crate::proto::peer::kex_auth::PeerKexIdentity,
     ) -> Self {
+        self.p2p_path_cell()
+            .move_slot()
+            .set_peer_identity(identity.clone());
         self.kex_identity = Some(identity);
         self
     }

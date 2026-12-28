@@ -92,6 +92,11 @@ pub use parking_lot::{const_mutex, const_rwlock};
 
 #[cfg(not(target_family = "wasm"))]
 pub use rand::prelude::*;
+/// The operating system's generator. Unlike `thread_rng`, it keeps no state in this process, so
+/// what it gives next cannot be worked out from a copy of the process's memory. The wasm build's
+/// `ThreadRng` already draws from the platform on every call.
+#[cfg(not(target_family = "wasm"))]
+pub use rand::rngs::OsRng;
 #[cfg(target_family = "wasm")]
 pub use wasm::rng::{WasmRng as ThreadRng, *};
 

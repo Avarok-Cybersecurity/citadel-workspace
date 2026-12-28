@@ -318,6 +318,22 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         });
     }
 
+    // A contact set aside while the SDK carries its link is released there.
+    if let (Some(peer), false) = (peer_cid, peer_session_exists) {
+        let released = crate::kernel::reconnect::carried_release::release(this, cid, peer);
+        if let Some(released) = released {
+            this.prune_cid_scoped_state(cid, peer_cid);
+            // On purpose: the supervisor must not redial it.
+            this.supervisors.signal(cid, Signal::PeerReleased(peer));
+            let _ = released.tell_others(&this.tx_to_localhost_clients, uuid, cid, peer_cid);
+            let ended = crate::kernel::requests::peer::disconnect_outcome::SdkDisconnect::Succeeded;
+            return Some(HandledRequestResult {
+                response: ended.into_response(cid, peer_cid, request_id, SDK_DISCONNECT_TIMEOUT),
+                uuid,
+            });
+        }
+    }
+
     if peer_cid.is_some() && !peer_session_exists {
         return Some(HandledRequestResult {
             response: InternalServiceResponse::PeerDisconnectFailure(PeerDisconnectFailure {

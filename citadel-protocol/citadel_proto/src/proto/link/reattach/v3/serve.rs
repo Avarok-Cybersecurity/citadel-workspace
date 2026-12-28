@@ -6,6 +6,7 @@
 use super::admit_session::{Refused, Tentative};
 use super::answer::{open_confirm, ResumeAnswer};
 use super::frame::{encode_answer, read_confirm};
+use super::linger::lingers;
 use super::serve_migrate::serve_migrate;
 use super::theft::{stolen, TheftSink};
 use super::wire::{Resume, ResumeMode};
@@ -34,9 +35,10 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
             if let (Some(session), Some(key)) = (stolen, b.link.c2s()) {
                 stolen_session(&session, key.cid, key.device).await;
             }
-            // Its client may have sent ahead of this answer, bytes this end never reads.
+            let node = session_manager.link_mode();
+            let (linger, _claim) = lingers(node.managed(), b.mode, reason);
             let answer = encode_answer(&ResumeAnswer::Refused(reason))?;
-            return write_last_frame(&mut stream, &answer)
+            return write_last_frame(&mut stream, &answer, linger)
                 .await
                 .map_err(|err| NetworkError::generic(err.to_string()));
         }

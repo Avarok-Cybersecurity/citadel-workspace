@@ -16,7 +16,8 @@
 use super::answer::ResumeAnswer;
 use super::chain::Challenge;
 use super::frame::{decode_answer, encode_resume};
-use super::heal::resume_frame_over;
+use super::given_up::GivenUp;
+use super::heal::sealed;
 use super::rig::{event, Rig, PATIENCE};
 use super::wire::ResumeRefusal;
 use crate::prelude::*;
@@ -53,27 +54,26 @@ async fn on_own_path<A>(
 }
 
 /// The thief: a resume over link `n`, `c`, with the session's own keys.
-async fn present(rig: &Rig, (n, c): (u64, Challenge)) -> ResumeAnswer {
+pub(super) async fn present(rig: &Rig, (n, c): (u64, Challenge)) -> ResumeAnswer {
     let session = rig.client_session();
     let token = session.session_manager.resume_token(rig.cid).unwrap();
     let journal = client_journal(&session).unwrap();
     let redial = super::wire::ResumeMode::Redial;
     let link = (n, c);
-    let Ok((frame, _)) = resume_frame_over(
-        &session,
-        &token,
-        THIEF_ATTEMPT,
-        &journal,
-        link,
-        redial,
-        false,
-    ) else {
+    let how = (THIEF_ATTEMPT, redial, false);
+    let named = GivenUp::default();
+    let made = {
+        let resume = session.link.resume();
+        let held = resume.as_ref().expect("the session resumes by v3");
+        sealed(&session, held, &token, how, &journal, link, named)
+    };
+    let Ok((frame, _)) = made else {
         panic!("the thief's resume could not be made");
     };
     on_own_path(rig, &encode_resume(&frame).unwrap(), decode_answer).await
 }
 
-fn link_of(rig: &Rig) -> (u64, Challenge) {
+pub(super) fn link_of(rig: &Rig) -> (u64, Challenge) {
     let session = rig.client_session();
     let resume = session.link.resume();
     let held = resume.as_ref().expect("the session resumes by v3");
@@ -99,7 +99,7 @@ async fn heal_once(rig: &Rig) {
 }
 
 /// The theft's consequences, from the server's side.
-async fn ended_as_theft(rig: &mut Rig, answer: ResumeAnswer) {
+pub(super) async fn ended_as_theft(rig: &mut Rig, answer: ResumeAnswer) {
     assert!(
         matches!(answer, ResumeAnswer::Refused(ResumeRefusal::TheftSuspected)),
         "{answer:?}"

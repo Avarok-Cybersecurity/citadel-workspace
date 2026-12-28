@@ -18,14 +18,32 @@ use std::sync::Arc;
 /// in which a pair opens a handful of connections at most.
 const EARLIER_KEPT: usize = 8;
 
+/// Accepts remembered per record as still open: a peer causes each entry. An accept past the
+/// bound is not remembered, and from then on no refusal ends the routes: an exchange the
+/// record cannot name may run on them.
+const OPEN_KEPT: usize = 8;
+
+/// The accepts that came over a pair's live routes and were not refused.
+#[derive(Debug, Default)]
+struct Open {
+    tickets: Vec<Ticket>,
+    /// An accept came that the bound left out.
+    one_left_out: bool,
+}
+
 /// What a server records of the accept that forged a pair's routes: its ticket, whether a key
-/// exchange has completed on the routes since, the connection they carry, and the connections
-/// of the pair known to have ended or been replaced before it. One record is shared by the
-/// pair's two routes.
+/// exchange has completed on the routes since, the accepts that came over them and were not
+/// refused, the connection they carry, and the connections of the pair known to have ended or
+/// been replaced before it. One record is shared by the pair's two routes.
 #[derive(Clone)]
 pub struct ForgedRoute {
     by: Ticket,
     completed: Arc<AtomicBool>,
+    /// The accepts that came over these routes while they were live, the forging one first,
+    /// less those refused since. The server cannot tell which one's exchange runs on the
+    /// routes, so they end only when every one of them was refused.
+    /// Emptied when an exchange completes: nothing ends the routes by refusal after that.
+    open: Arc<Mutex<Open>>,
     carries: Arc<Mutex<Carries>>,
     earlier: Arc<Mutex<Vec<Ticket>>>,
 }
@@ -36,6 +54,7 @@ impl std::fmt::Debug for ForgedRoute {
         f.debug_struct("ForgedRoute")
             .field("by", &self.by)
             .field("completed", &self.completed.load(Ordering::SeqCst))
+            .field("open", &*self.open.lock())
             .field("carries", &*self.carries.lock())
             .field("earlier", &*self.earlier.lock())
             .finish()
@@ -74,7 +93,8 @@ fn remember(earlier: &mut Vec<Ticket>, connection: Ticket) {
 
 impl ForgedRoute {
     /// The record for routes an accept (or resume) on `ticket` forges over `previous`, the route
-    /// there now. A live route keeps its record: the link or exchange on it is not this accept's.
+    /// there now. A live route keeps its record: the link or exchange on it is not this accept's;
+    /// the record notes the accept as one more whose exchange may run on the routes.
     /// Over an ended one the record starts anew, knowing every connection the ended one carried
     /// or saw end as earlier than whatever these routes will carry.
     pub(crate) fn forged<R: Ratchet>(
@@ -91,6 +111,15 @@ impl ForgedRoute {
             .filter(|route| route.is_active.load(Ordering::SeqCst))
             .and(previous_record)
         {
+            if by == ForgedBy::Accept {
+                let mut open = kept.open.lock();
+                let known = open.tickets.contains(&ticket);
+                if !known && open.tickets.len() < OPEN_KEPT {
+                    open.tickets.push(ticket);
+                } else if !known {
+                    open.one_left_out = true;
+                }
+            }
             return kept.clone();
         }
         let mut earlier =
@@ -103,6 +132,10 @@ impl ForgedRoute {
         ForgedRoute {
             by: ticket,
             completed: Arc::new(AtomicBool::new(false)),
+            open: Arc::new(Mutex::new(Open {
+                tickets: vec![ticket],
+                one_left_out: false,
+            })),
             carries: Arc::new(Mutex::new(carries)),
             earlier: Arc::new(Mutex::new(earlier)),
         }
@@ -141,10 +174,30 @@ impl ForgedRoute {
     /// A key exchange reached its last stage on these routes.
     pub(crate) fn complete(&self) {
         self.completed.store(true, Ordering::SeqCst);
+        *self.open.lock() = Open::default();
     }
 
-    /// Whether `refused` refuses the exchange these routes were forged for, before any completed.
+    /// Whether an accept on `ticket` came over these routes and was not refused, with no
+    /// exchange completed on them.
+    pub(super) fn awaits(&self, ticket: Ticket) -> bool {
+        !self.completed.load(Ordering::SeqCst) && self.open.lock().tickets.contains(&ticket)
+    }
+
+    /// Notes that the exchange accepted on `refused` was refused. Whether that leaves the
+    /// routes with no exchange: none completed on them, and every accept that came over them
+    /// was refused. While another accept is open the exchange on the routes may be its, and
+    /// the routes stay. A ticket the record does not hold, one refused before included,
+    /// changes nothing. The caller applies it to the refusing session's own route to the peer,
+    /// so only an end of the pair is heard.
     pub(super) fn refused_by(&self, refused: Ticket) -> bool {
-        !self.completed.load(Ordering::SeqCst) && self.by == refused
+        if self.completed.load(Ordering::SeqCst) {
+            return false;
+        }
+        let mut open = self.open.lock();
+        let Some(at) = open.tickets.iter().position(|ticket| *ticket == refused) else {
+            return false;
+        };
+        let _ = open.tickets.remove(at);
+        open.tickets.is_empty() && !open.one_left_out
     }
 }

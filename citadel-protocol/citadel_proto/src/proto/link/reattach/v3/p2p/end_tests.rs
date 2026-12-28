@@ -23,7 +23,7 @@ fn resume_and_commit(
         peer.commit(frame.binding.attempt, &confirm_digest(&[nonce; 32])),
         Some(n + 1)
     );
-    assert_eq!(me.advance(&R, &mine.0).unwrap(), n + 1);
+    assert_eq!(me.advance(&frame.binding, &R, &mine.0).unwrap(), n + 1);
     n + 1
 }
 
@@ -106,4 +106,27 @@ fn both_ends_of_a_p2p_ratchet_export_the_chain_secret_alike() {
     let pair = |r, l: u128| exported_for_pair(r, &link(l).ids()).unwrap();
     assert_eq!(pair(initiator, 1), pair(responder, 1));
     assert_ne!(pair(initiator, 1), pair(initiator, 2));
+}
+
+/// Two resumes of one link answered: only the later one, which the issuer kept, moves the chain.
+///
+/// Control: derive in `LinkEnd::advance` from whatever link the end holds: the first answer moves
+/// it, and the resume that follows is refused.
+#[test]
+fn an_answer_to_a_replaced_resume_moves_nothing() {
+    let (ends, mut me, mut peer) = paired();
+    let first = me.resume(&ends.initiator.0, path(1)).unwrap();
+    let last = me.resume(&ends.initiator.0, path(2)).unwrap();
+    for (frame, r) in [(&first, [1; 32]), (&last, R)] {
+        let nonce = frame.binding.path_nonce;
+        assert!(peer.admit(frame, T0, &ends.responder, r, nonce).is_ok());
+    }
+    assert!(me
+        .advance(&first.binding, &[1; 32], &ends.initiator.0)
+        .is_err());
+    assert!(me.advance(&last.binding, &R, &ends.initiator.0).is_ok());
+    let confirm = confirm_digest(&last.binding.path_nonce);
+    assert_eq!(peer.commit(last.binding.attempt, &confirm), Some(1));
+    let next = resume_and_commit(&mut me, &mut peer, &ends.initiator, &ends.responder, 3);
+    assert_eq!(next, 2);
 }

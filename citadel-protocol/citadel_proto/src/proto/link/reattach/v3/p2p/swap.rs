@@ -121,7 +121,7 @@ pub(crate) fn resumed<R: Ratchet>(
     let resumed = open_resumed(ratchet, sealed, &frame.binding)
         .ok_or_else(|| NetworkError::msg("not an answer to this resume"))?;
     let confirm = seal_confirm(ratchet, resumed.attempt, &resumed.confirm_nonce)?;
-    end.advance(&resumed.next_r, ratchet)?;
+    end.advance(&frame.binding, &resumed.next_r, ratchet)?;
     Ok((confirm, resumed))
 }
 

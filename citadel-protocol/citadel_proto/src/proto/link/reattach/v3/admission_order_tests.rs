@@ -1,7 +1,7 @@
 //! The version window, the order of the checks, and the rate (TESTS.md C1, C2, D2 to D4, F7), pure.
 
-use super::admission::ResumeHolds;
 use super::admission::ResumeKey;
+use super::admission::{FirstUnknown, ResumeHolds};
 use super::admission_fixture::*;
 use super::bucket::ResumeRate;
 use super::wire::*;
@@ -13,7 +13,7 @@ use std::time::Duration;
 fn a_proof_sealed_one_version_either_side_of_latest_opens() {
     let token = ResumeToken::generate();
     let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE, FREEZE);
-    holds.issue(KEY, token, link(0), 9, T0);
+    holds.issue(KEY, token, link(0), 9, T0, FirstUnknown::Theft);
     let key = ResumeKey {
         scheme: ResumeSigScheme::FnDsa512Pornin03,
         verifying: vec![1],
@@ -70,7 +70,14 @@ fn junk_never_reaches_signature_verify() {
 #[test]
 fn a_session_with_no_resume_key_is_refused_as_a_scheme_mismatch() {
     let mut holds = ResumeHolds::new(Duration::from_secs(300), RATE, FREEZE);
-    holds.issue(KEY, ResumeToken::generate(), link(0), 10, T0);
+    holds.issue(
+        KEY,
+        ResumeToken::generate(),
+        link(0),
+        10,
+        T0,
+        FirstUnknown::Theft,
+    );
     let refused = admit(&mut holds, &frame(0, 1, 10), &mut Keys::over(link(0)));
     assert_eq!(refused, Err(ResumeRefusal::SchemeMismatch));
 }

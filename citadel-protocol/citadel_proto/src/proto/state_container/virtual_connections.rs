@@ -457,6 +457,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             to_ordered_local_channel: to_channel,
             to_unordered_local_channel: None,
             file_transfer_compatible,
+            peer_protocol_version,
             // P2P disconnect notifier - set to None initially, will be populated
             // by p2p_conn_handler when P2P stream is established
             p2p_disconnect_notifier: None,
