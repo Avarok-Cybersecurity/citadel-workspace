@@ -26,8 +26,8 @@ describe('a tab whose installed agent hangs', () => {
     [state, lost, sent, leads, dials] = [{ kind: 'selecting' }, 0, [], true, 0];
     off = eventEmitter.on('websocket-disconnected', () => { lost += 1; });
     leaveASilentAgent({
-      readiness: { get: () => state, subscribe: (l) => { changed = l; return () => undefined; } },
-      client: () => ({ sendDirectToInternalService: async (r: InternalServiceRequest) => { sent.push(r); } }) as never,
+      readiness: { get: () => state, subscribe: (l) => { changed = l; return (): void => undefined; } },
+      client: () => ({ sendDirectToInternalService: async (r: InternalServiceRequest): Promise<void> => { sent.push(r); } }) as never,
       leads: () => leads,
       dial: async () => { dials += 1; return 'silent'; },
     });
@@ -45,7 +45,7 @@ describe('a tab whose installed agent hangs', () => {
   it('keeps it while anything arrives', async () => {
     state = { kind: 'ready', mode: 'loopback' };
     changed();
-    for (let ms = 0; ms < LONG * 2; ms += 10_000) {
+    for (let ms: number = 0; ms < LONG * 2; ms += 10_000) {
       await vi.advanceTimersByTimeAsync(10_000);
       eventEmitter.emit(LEADER_WIRE_EVENT, { GetSessionsResponse: {} });
     }

@@ -6,13 +6,16 @@ import type { TransportReadiness } from '../transport-readiness';
 
 const BACK: KeptSessionsBack = { kind: 'given-back', given: [7n], settled: { held: [7n], signedOut: [], late: [] } };
 
-function tab(): { keeper: PageSessionKeeper; now(state: TransportReadiness): void; opened: number; arrive(): void; leads: boolean } {
+interface Self { opened: number; leads: boolean; now(state: TransportReadiness): void; arrive(): void }
+type Tab = Self & { keeper: PageSessionKeeper };
+
+function tab(): Tab {
   let state: TransportReadiness = { kind: 'selecting' };
   const listeners: Set<() => void> = new Set();
   let arrive: () => void = () => undefined;
   const loaded: Promise<void> = new Promise<void>((resolve) => { arrive = resolve; });
   const sessions: PageSessions = { bound: () => undefined, left: () => undefined, changed: async () => undefined, back: async () => BACK, returning: () => null };
-  const self = {
+  const self: Self = {
     opened: 0, leads: true, arrive: (): void => arrive(),
     now: (next: TransportReadiness): void => { state = next; [...listeners].forEach((l) => l()); },
   };
@@ -26,7 +29,7 @@ function tab(): { keeper: PageSessionKeeper; now(state: TransportReadiness): voi
 
 describe('the sessions of a tab', () => {
   it('are on their way back while the code for it is fetched, and are fetched once', async () => {
-    const t = tab();
+    const t: Tab = tab();
     t.now({ kind: 'ready', mode: 'worker' });
     expect([t.opened, t.keeper.returning(), t.keeper.back()]).toEqual([0, null, null]);
     t.now({ kind: 'ready', mode: 'loopback' });
@@ -40,7 +43,7 @@ describe('the sessions of a tab', () => {
   });
 
   it('are the leading tab’s to give', async () => {
-    const t = tab();
+    const t: Tab = tab();
     t.now({ kind: 'ready', mode: 'loopback' });
     t.arrive();
     expect(await t.keeper.back()).toEqual(BACK);

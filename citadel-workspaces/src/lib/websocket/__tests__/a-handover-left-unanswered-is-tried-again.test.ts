@@ -9,13 +9,13 @@ const calls: string[] = vi.hoisted(() => []);
 let failure: unknown = null;
 
 vi.mock('../../mobile-onboarding/installed-agent-handover', async (original) => ({ ...await original<object>(), handOverThisPage: async (): Promise<never> => { throw failure; } }));
-vi.mock('../../mobile-onboarding/lane-seams', () => ({ mobileSeam: () => async () => ({ durable: true }) }));
+vi.mock('../../mobile-onboarding/lane-seams', () => ({ mobileSeam: () => async (): Promise<{ durable: boolean }> => ({ durable: true }) }));
 vi.mock('../../mobile-onboarding/resolve-agent-transport', () => ({ pinTransport: (mode: string | null): void => { calls.push(`pin ${mode}`); }, installedAgentIsTheWriter: (): void => undefined }));
 vi.mock('../../mobile-onboarding/page-installed-watch', () => ({ watchForItAgain: async (): Promise<void> => { calls.push('watch'); } }));
-vi.mock('../../mobile-onboarding/agent-mode', () => ({ agentMode: { get: () => 'worker' } }));
+vi.mock('../../mobile-onboarding/agent-mode', () => ({ agentMode: { get: (): string => 'worker' } }));
 vi.mock('../../multi-instance', () => ({ instanceManager: { isLeader: true } }));
 vi.mock('../../websocket-service', () => ({ websocketService: { client: null, initOps: {} } }));
-vi.mock('../kept-things-move', () => ({ keptThingsMove: () => ({ steps: {}, toWriter: (): void => undefined }) }));
+vi.mock('../kept-things-move', () => ({ keptThingsMove: (): { steps: object; toWriter(): void } => ({ steps: {}, toWriter: (): void => undefined }) }));
 vi.mock('../handover-not-done', () => ({ saysTheBrowserKeepsTheAccounts: (): void => { calls.push('said'); } }));
 
 import { handOverToTheInstalledAgent } from '../installed-agent-handover-wiring';

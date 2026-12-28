@@ -6,7 +6,9 @@ const TIMING: SilenceTiming = { tickMs: 5_000, askAfter: 1, dialAfter: 4, silent
 
 interface Seen { asked: number; dials: number; lost: number; ticking: boolean }
 
-function page(dial: () => LoopbackProbe | Promise<LoopbackProbe>, answers: boolean = false): { watch: SilenceWatch; seen: Seen; ticks(n: number): Promise<void> } {
+interface Watched { watch: SilenceWatch; seen: Seen; ticks(n: number): Promise<void> }
+
+function page(dial: () => LoopbackProbe | Promise<LoopbackProbe>, answers: boolean = false): Watched {
   const seen: Seen = { asked: 0, dials: 0, lost: 0, ticking: false };
   let run: () => void = () => undefined;
   const watch: SilenceWatch = watchForSilence({
@@ -17,14 +19,14 @@ function page(dial: () => LoopbackProbe | Promise<LoopbackProbe>, answers: boole
     lost: () => { seen.lost += 1; },
   });
   const ticks = async (n: number): Promise<void> => {
-    for (let i = 0; i < n && seen.ticking; i += 1) { run(); await new Promise((r) => { setTimeout(r, 0); }); }
+    for (let i: number = 0; i < n && seen.ticking; i += 1) { run(); await new Promise((r) => { setTimeout(r, 0); }); }
   };
   return { watch, seen, ticks };
 }
 
 describe('an installed agent the page is on', () => {
   it('is given up once it answers neither a request nor two new dials', async () => {
-    const p = page(() => 'silent');
+    const p: Watched = page(() => 'silent');
     await p.ticks(4);
     expect(p.seen).toEqual({ asked: 1, dials: 1, lost: 0, ticking: true });
     await p.ticks(1);
@@ -32,27 +34,27 @@ describe('an installed agent the page is on', () => {
   });
 
   it('stays while it answers, and is not dialled', async () => {
-    const p = page(() => 'silent', true);
+    const p: Watched = page(() => 'silent', true);
     await p.ticks(50);
     expect(p.seen).toMatchObject({ dials: 0, lost: 0 });
     expect(p.seen.asked).toBeGreaterThan(5);
   });
 
   it('stays while it is busy and still takes a new connection', async () => {
-    const p = page(() => 'answers');
+    const p: Watched = page(() => 'answers');
     await p.ticks(50);
     expect(p.seen.lost).toBe(0);
   });
 
   it.each<LoopbackProbe>(['not-allowed-here', 'permission-not-asked', 'not-yours'])('stays where the dial says %s, which is no silence', async (result) => {
-    const p = page(() => result);
+    const p: Watched = page(() => result);
     await p.ticks(50);
     expect(p.seen.lost).toBe(0);
   });
 
   it('stays when it is heard while the dial is out', async () => {
     let answer: (r: LoopbackProbe) => void = () => undefined;
-    const p = page(() => new Promise<LoopbackProbe>((r) => { answer = r; }));
+    const p: Watched = page(() => new Promise<LoopbackProbe>((r) => { answer = r; }));
     await p.ticks(5);
     p.watch.heard();
     answer('silent');
@@ -61,7 +63,7 @@ describe('an installed agent the page is on', () => {
   });
 
   it('is watched no longer once the page has left it', async () => {
-    const p = page(() => 'silent');
+    const p: Watched = page(() => 'silent');
     await p.ticks(4);
     p.watch.stop();
     await p.ticks(5);
