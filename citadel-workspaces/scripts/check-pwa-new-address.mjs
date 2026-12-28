@@ -4,7 +4,7 @@
  *
  * The older build is visited and cached by a real service worker, the newer one deployed over it, and
  * the address opened in a new tab, in Chromium and WebKit:
- * - the page never says 404, says what it waits for, and lands on the sign-in page, hash kept;
+ * - the page never says 404 and shows no error, says what it waits for, and lands on the sign-in page, hash kept;
  * - an address neither build has is a 404, after at most one reload;
  * - a build the site names but does not serve is reloaded for once, not for ever;
  * - with the site gone, it is a 404 that says it could not check;
@@ -34,6 +34,8 @@ const FILE_DELAY_MS = 20;
 const SETTLED_MS = 3_000;
 /** A page that reloads for ever does it every 3-4 s. */
 const LOOP_WATCH_MS = 15_000;
+/** The app-wide error boundary's heading (AppErrorBoundary.tsx). */
+const CRASHED = 'Something went wrong';
 /** The agent on this machine is nobody's business here. */
 const AGENT = /(127\.0\.0\.1|localhost):12345|local\.avarok\.net/;
 
@@ -43,8 +45,10 @@ const results = [];
 async function open(context, engineName, origin, path) {
   const page = await context.newPage();
   const headings = [];
+  let caught = false;
   let loads = 0;
   page.on('domcontentloaded', () => { loads += 1; });
+  page.on('console', (message) => { caught ||= message.text().includes('[AppErrorBoundary]'); });
   await page.exposeBinding('__sawHeading', (_source, text) => { if (headings.at(-1) !== text) headings.push(text); });
   await page.addInitScript(() => {
     new MutationObserver(() => {
@@ -54,7 +58,7 @@ async function open(context, engineName, origin, path) {
   });
   if (engineName === 'chromium') await idleOldWorkers(context, page);
   await page.goto(`${origin}${path}`, { waitUntil: 'domcontentloaded' });
-  return { page, headings, loads: () => loads };
+  return { page, headings, loads: () => loads, caught: () => caught };
 }
 
 const settlesOn = (page, name) => page.getByRole('heading', { level: 1, name }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS }).then(() => true, () => false);
@@ -94,6 +98,7 @@ async function leg(engineName, engine) {
     const landed = await settlesOn(link.page, 'Sign in with Citadel');
     record('after it, the address opens its page', landed, link.headings.join(' > '));
     record('it never says 404 on the way', !link.headings.includes('404'));
+    record('no error is shown on the way', !link.headings.includes(CRASHED), link.caught() ? 'one was caught, and covered unless this failed' : 'none was caught');
     record('it says what it waits for', link.headings.includes('Looking for this page') && link.headings.includes('Loading a newer version'));
     record('the request in the hash is kept', new URL(link.page.url()).hash === `#${REQUEST}`, link.page.url());
     await link.page.waitForTimeout(SETTLED_MS);

@@ -16,6 +16,7 @@ import { reloadPage } from '@/lib/chat/draft-handoff';
 import type { ReloadOutcome } from '@/lib/pwa/apply-waiting-update';
 import { declareRunningEntry } from '@/lib/multi-instance/build-identity';
 import { clearDeployNoticeForTests, offerDeployNotice } from '@/lib/pwa/deploy-notice';
+import { RELOAD_COMES_WITHIN_MS, sayPageReloads } from '@/lib/page-reload';
 import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { holdReload } from '@/lib/pwa/reload-safety';
 import { reloadIntoTheNewBuild } from '@/lib/pwa/watch-tab-staleness';
@@ -61,6 +62,17 @@ describe('an address this build does not know', () => {
     await act(async () => { offerDeployNotice({ reason: 'stale', accept: vi.fn() }); });
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Loading a newer version');
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('is a 404 again when the reload was made and never came', async () => {
+    vi.useFakeTimers();
+    reload.mockImplementation(async (): Promise<ReloadOutcome> => { sayPageReloads({ into: 'newer-build', carriesAll: true }); return 'reloading'; });
+    deployed('/assets/index-new.js');
+    await show('/s');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Loading a newer version');
+    act(() => { vi.advanceTimersByTime(RELOAD_COMES_WITHIN_MS); });
+    vi.useRealTimers();
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
   });
 
   it('says it is looking, not 404, until the site answers', async () => {

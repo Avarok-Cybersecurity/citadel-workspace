@@ -21,6 +21,7 @@ import { onReloadSafe, reloadIsSafe } from '@/lib/pwa/reload-safety';
 import { tellUpdateProgress } from '@/lib/pwa/update-progress';
 import { reloadIntoTheNewBuild } from '@/lib/pwa/watch-tab-staleness';
 import { markLeavingThisBuild } from '@/lib/pwa/left-this-build';
+import { pageReload } from '@/lib/page-reload';
 import { sessionGet, sessionSet } from '@/lib/safe-session-storage';
 import { nextRoute, type UnknownRoute } from '@/pages/unknown-route-state';
 
@@ -87,6 +88,13 @@ export function useNewerBuildForUnknownRoute(path: string): UnknownRouteState {
     else void ask();
     return (): void => { for (const stop of stops) stop(); };
   }, [path, found, load]);
+
+  // The reload was made and has not come: this page stays, and says what it knows.
+  useEffect((): (() => void) => pageReload.subscribe((): void => {
+    if (pageReload.get() !== null || !underWay.current) return;
+    underWay.current = false;
+    setRoute('load-failed');
+  }), []);
 
   const reload = async (): Promise<void> => {
     setRoute('asking');

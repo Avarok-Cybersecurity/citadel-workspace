@@ -5,7 +5,7 @@ import { offerStaleNotice, reloadIntoTheNewBuild, watchTabStaleness } from './wa
 import { INTERVAL } from '@/lib/timeout-constants';
 import { BUILD_SEQ, declareRunningEntry } from '@/lib/multi-instance/build-identity';
 import { markStale } from '@/lib/multi-instance/tab-staleness';
-import { browserSessionStorage, reloadPage } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadIntoNewerBuild } from '@/lib/chat/draft-handoff';
 import { debugLog } from '@/lib/debug-config';
 import { lazyDeployNoticeRouter, routeDeployNotices } from './deploy-notice';
 
@@ -75,7 +75,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
         storage: browserSessionStorage(),
         checkWorker,
         activateNewWorker: (): Promise<boolean> => activateNewWorker(container),
-        reload: reloadPage,
+        reload: reloadIntoNewerBuild,
         offerReload: offerStaleNotice,
       })).catch((error: unknown): void => { debugLog('PWA', 'Kill switch failed', error); });
     },
