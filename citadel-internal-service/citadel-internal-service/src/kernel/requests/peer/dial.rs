@@ -3,6 +3,7 @@
 //! A single path, so a supervised dial and a window's dial cannot differ in what they set up.
 
 use super::failure_log::{log_connect_failure, log_failure};
+use super::kept_link;
 use super::peer_read::spawn_read_stream;
 use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
 use crate::kernel::requests::peer::turn::set_peer_turn;
@@ -23,10 +24,12 @@ use citadel_sdk::prelude::{
 use uuid::Uuid;
 
 /// The lead of the failure for a peer that is already connected, which the supervisor
-/// reads as success.
+/// reads as success. Also the SDK's words for a link it holds, or the peer does: those are
+/// answered by what this agent holds (`kept_link`).
 pub(crate) const ALREADY_CONNECTED: &str = "Already connected to peer";
 
 /// What a PeerConnect is made of.
+#[derive(Clone)]
 pub(crate) struct Dial {
     pub cid: u64,
     pub peer_cid: u64,
@@ -55,14 +58,17 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
     request: Dial,
 ) -> Dialled {
     let mut path_changes = None;
-    let response = connect(this, request, &mut path_changes).await;
+    let mut response = connect(this, request.clone(), &mut path_changes).await;
+    if kept_link::refused_as_connected(&response) {
+        response = kept_link::answer(this, request, &mut path_changes).await;
+    }
     Dialled {
         response,
         path_changes,
     }
 }
 
-async fn connect<T: IOInterface + Sync, R: Ratchet>(
+pub(super) async fn connect<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
     path_changes: &mut Option<HeldForward>,
@@ -77,6 +83,20 @@ async fn connect<T: IOInterface + Sync, R: Ratchet>(
         intent,
         request_id,
     } = request;
+    // A contact whose link the SDK is resuming is not dialled across the resume, nor one
+    // whose carried link is still to be ended for a release; after a fixed wait it is dialled.
+    // A dial that does meet a pending resume is answered "already connected" by the SDK, which
+    // holds the link, and the resume goes on; if the resume then fails, the link's end is
+    // reported and the supervisor dials again.
+    {
+        use crate::kernel::reconnect::{carried, carried_release};
+        let until = crate::rt::time::Instant::now() + carried::A_DIAL_WAITS;
+        let waited = carried::settled(this, cid, peer_cid, carried::A_DIAL_WAITS).await;
+        carried_release::finished(this, cid, peer_cid, until).await;
+        if waited == carried::Carried::Parked {
+            info!(target: "citadel", "[PeerConnect] The link with {peer_cid} is still parked; dialling");
+        }
+    }
     let remote = this.remote();
     info!(target: "citadel", "[PeerConnect] Got remote, checking boundary conditions...");
 

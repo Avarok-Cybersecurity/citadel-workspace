@@ -5,6 +5,7 @@ import type { DomainNode, TreeNode, TreeSchema } from '@/components/layout/sideb
 import type { WorkspaceEventState } from '../WorkspaceEventHandler';
 import { runAsyncSetup, upsertNode, removeNode, nodesFromList } from './event-setup-utils';
 import { setTreeSchema } from '@/lib/entity-type-registry';
+import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { armLoadingDeadline, cancelLoadingDeadline } from '@/lib/loading-flag-timeout';
 
 interface UseNodeEventSetupProps {
@@ -75,6 +76,8 @@ export function useNodeEventSetup({ setState }: UseNodeEventSetupProps): void {
 
       // Single node loaded (create/get/update)
       keep(workspaceEvents.onNodeEvent('node:loaded', (payload: { node: DomainNode; connection: ConnectionInfo }) => {
+        // The home is no row of the tree; its page has its own store (lib/home/stored-home.ts).
+        if (payload.node.id === WORKSPACE_ROOT_ID) return;
         // Through the helper rather than inline. `upsertNode` and `removeNode`
         // existed in event-setup-utils with no callers, while this file spelled
         // both bodies out again -- so the shared helpers and the code that

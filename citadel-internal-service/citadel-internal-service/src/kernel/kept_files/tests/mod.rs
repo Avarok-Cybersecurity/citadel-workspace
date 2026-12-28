@@ -167,7 +167,7 @@ impl Side {
     }
 
     async fn lists(&self) -> Vec<KeptFile> {
-        match self.keep.give(KeptFilesStep::List).await.unwrap() {
+        match self.keep.give(KeptFilesStep::List, false).await.unwrap() {
             KeptFilesAnswer::Files(files) => files,
             other => panic!("not a list: {other:?}"),
         }
@@ -179,7 +179,7 @@ impl Side {
             offset,
             max_len: CHUNK as u32,
         };
-        match self.keep.give(read).await.unwrap() {
+        match self.keep.give(read, false).await.unwrap() {
             KeptFilesAnswer::Chunk { data, sha256, .. } => (data, sha256),
             other => panic!("not a chunk: {other:?}"),
         }
@@ -190,7 +190,7 @@ impl Side {
             name: name.clone(),
             because,
         };
-        self.keep.give(remove).await.map(drop)
+        self.keep.give(remove, false).await.map(drop)
     }
 }
 

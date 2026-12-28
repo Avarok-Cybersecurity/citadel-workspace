@@ -20,7 +20,7 @@ function DownloadLink({ version, url, testId }: { version: string; url: string; 
 function Action({ action }: { action: IncompatibleAction }): JSX.Element | null {
   if (action.kind === 'wait') return null;
   if (action.kind === 'download') return <DownloadLink version={action.version} url={action.url} testId="update-incompatible-download" />;
-  return <Button size="sm" variant="secondary" data-testid="update-incompatible-reload" className="max-sm:min-h-[44px]" onClick={reloadIntoTheNewBuild}>Reload</Button>;
+  return <Button size="sm" variant="secondary" data-testid="update-incompatible-reload" className="max-sm:min-h-[44px]" onClick={(): void => { void reloadIntoTheNewBuild(); }}>Reload</Button>;
 }
 
 type AgentSurface = Extract<UpdateSurface, { kind: 'agent-download' | 'incompatible' }>;

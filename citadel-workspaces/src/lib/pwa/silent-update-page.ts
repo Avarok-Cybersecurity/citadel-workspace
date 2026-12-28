@@ -10,6 +10,7 @@ import { instanceManager } from '@/lib/multi-instance/instance-manager';
 import type { InstanceInfo } from '@/lib/multi-instance/instance-manager-types';
 import { agentDownload, agentDownloadText } from '@/lib/mobile-onboarding/agent-download';
 import { browserSessionStorage, reloadKeepingDrafts, reloadKeepsText } from '@/lib/chat/draft-handoff';
+import { alreadyLeftThisBuild, markLeavingThisBuild } from './left-this-build';
 import { installNewWorker } from './apply-waiting-update';
 import { onReloadSafe, reloadIsSafe } from './reload-safety';
 import { createSilentUpdater, nobodySignedIn, type SilentUpdateIO } from './silent-update';
@@ -56,6 +57,7 @@ function pageIO(show: (notice: DeployNotice) => void): SilentUpdateIO {
       agent: await agentAnswer(),
       remembered: connectionManager.getStoredSessionsArray().length,
     }),
+    alreadyTried: alreadyLeftThisBuild,
     busy: (): boolean => Date.now() - lastKeyAt < TYPING_QUIET_MS
       || formHasEdits(document)
       || agentDownloadText(agentDownload.get()) !== null
@@ -75,6 +77,7 @@ function pageIO(show: (notice: DeployNotice) => void): SilentUpdateIO {
     apply: (notice: DeployNotice, failed: () => void): void => {
       // The banner's own progress carries the outcome (apply-waiting-update.ts tells it `failed`);
       // nobody sees it here, so it is only listened to, and put away before the banner is raised.
+      markLeavingThisBuild();
       tellUpdateProgress({ kind: 'pressed', unseen: true });
       const stop: () => void = updateProgress.subscribe((): void => {
         if (updateProgress.get().kind !== 'failed') return;

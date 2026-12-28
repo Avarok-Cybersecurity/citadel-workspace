@@ -145,6 +145,7 @@ async fn its_file_keys_are_not_taken_from_an_agent_that_still_has_it() -> Done {
         records: lent,
         removed: None,
         settled: None,
+        another: None,
     };
     let key = file_key_of(&copy.records, cid)?;
     assert!(!on_disk(&browsers, &key)?);

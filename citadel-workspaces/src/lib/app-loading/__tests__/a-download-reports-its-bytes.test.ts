@@ -31,6 +31,13 @@ describe('a download that reports its bytes', () => {
     expect(seen).toEqual([{ loaded: 0, total: 10 }, { loaded: 4, total: 10 }, { loaded: 8, total: 10 }, { loaded: 10, total: 10 }]);
   });
 
+  it('says it is all in at the end of a body whose size was not declared', async () => {
+    const seen: ByteProgress[] = [];
+    await withByteProgress(streamed(CHUNKS, {}), (p: ByteProgress): void => { seen.push(p); }).arrayBuffer();
+    expect(seen.at(-2)).toEqual({ loaded: 10, total: null });
+    expect(seen.at(-1)).toEqual({ loaded: 10, total: 10 });
+  });
+
   it('claims no total for a compressed body, whose length counts other bytes than the stream yields', () => {
     expect(declaredTotal(new Headers({ 'Content-Length': '10', 'Content-Encoding': 'br' }))).toBeNull();
     expect(declaredTotal(new Headers({ 'Content-Length': '10', 'Content-Encoding': 'identity' }))).toBe(10);

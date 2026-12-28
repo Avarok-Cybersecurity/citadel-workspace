@@ -1,7 +1,7 @@
 //! When to try again, when to stop, and which failures end it at once. Pure: no clock,
 //! no SDK, so every decision is tested directly (see policy_tests.rs).
 
-use super::rendered::{renders, states};
+pub use super::refusals::{classify, refusal};
 use crate::kernel::reconnect::LinkState;
 use citadel_internal_service_types::FailureReason;
 use citadel_io::ErrorCode;
@@ -22,6 +22,8 @@ pub struct ReconnectPolicy {
     /// so refuse every attempt as "already connected". While it says so, attempts go on
     /// this long instead of `give_up_after`. See `ServerHoldsSession`.
     pub server_holds_session_for: Duration,
+    /// How long an account taken over is left to its page (reconnect/taken_over.rs).
+    pub waits_for_a_page: Duration,
 }
 
 /// The policy the agent runs. A deploy resets every socket at once and is back in
@@ -32,6 +34,8 @@ pub const SERVER_RECONNECT: ReconnectPolicy = ReconnectPolicy {
     give_up_after: Duration::from_secs(600),
     attempt_timeout: Duration::from_secs(30),
     server_holds_session_for: server_session_expiry(SDK_KEEP_ALIVE_TIMEOUT),
+    // A page looks for the installed agent at least every minute, and then hands over.
+    waits_for_a_page: Duration::from_secs(90),
 };
 
 /// The keep-alive timeout a session gets when its Connect names none.
@@ -181,74 +185,4 @@ impl ReconnectPolicy {
             ..self
         }
     }
-}
-
-/// The account errors a retry cannot fix. From the SDK's registry, not copied strings.
-///
-/// `PreconnectRefused` is the server not going on with the connect's first packet: an account
-/// it does not hold (a server that restarted without its accounts) or a packet that does not
-/// open under the account's keys. Asking again with the same keys gets the same answer.
-///
-/// The admission refusals are the server's Turnstile check: a reconnect cannot show the
-/// widget, so retrying asked the same question every attempt for ten minutes. The user has
-/// to sign in again (the failure says so, see `refusal`).
-///
-/// `PqSignInFailed` is the server's one answer to a post-quantum sign-in that did not prove
-/// the account ("Authentication failed"): the password this session kept is no longer the
-/// account's, or the account now asks for a factor a reconnect cannot give. It was retried
-/// for the whole ten minutes, 24 attempts, each refused the same way.
-const REFUSALS: [ErrorCode; 14] = [
-    ErrorCode::AccountClientNonExists,
-    ErrorCode::AccountServerNonExists,
-    ErrorCode::AccountInvalidUsername,
-    ErrorCode::AccountInvalidPassword,
-    ErrorCode::AccountDisengaged,
-    ErrorCode::PreconnectRefused,
-    ErrorCode::PqSignInAdmissionRequired,
-    ErrorCode::PqSignInAdmissionFailed,
-    ErrorCode::PqSignInFailed,
-    // The session's resume credential ran out, or predates a change to the account's
-    // sign-in: every further attempt would be refused the same way.
-    ErrorCode::ResumeCredentialExpired,
-    ErrorCode::ResumeCredentialRevoked,
-    // The account now asks for a password and a key together, which a device alone is not.
-    ErrorCode::DeviceSignInNeedsMoreFactors,
-    // One side must be updated; no number of attempts changes that.
-    ErrorCode::ProtocolVersionUnsupported,
-    // A browser cannot dial an account made over TCP whose server names no WebSocket URL.
-    ErrorCode::NoWebEndpoint,
-];
-
-/// Whether a failed connect is worth repeating.
-///
-/// A refusal raised on this side keeps its code. One the SERVER sends arrives as
-/// `RemoteConnectFailed` or `Generic` carrying the server's rendered error (a server
-/// with no such account measured as `Generic`), so it is recognised by the text of the
-/// same registry entry (see `renders`).
-pub fn classify(code: ErrorCode, message: &str) -> FailureKind {
-    if REFUSALS.contains(&code) {
-        return FailureKind::Refused;
-    }
-    if states(message, SERVER_HOLDS_SESSION) {
-        return FailureKind::ServerHoldsSession;
-    }
-    if refusal(code, message).is_some() {
-        return FailureKind::Refused;
-    }
-    FailureKind::Transient
-}
-
-/// The registry entry a failed connect is a refusal of, by its code or, for one the server
-/// sent, by the text it rendered (see `classify`).
-pub fn refusal(code: ErrorCode, message: &str) -> Option<ErrorCode> {
-    if REFUSALS.contains(&code) {
-        return Some(code);
-    }
-    if !matches!(code, ErrorCode::RemoteConnectFailed | ErrorCode::Generic) {
-        return None;
-    }
-    REFUSALS
-        .iter()
-        .copied()
-        .find(|refusal| renders(refusal.raw_string(), message))
 }

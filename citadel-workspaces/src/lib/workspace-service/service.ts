@@ -120,6 +120,7 @@ export class WorkspaceService implements ProtocolSender {
   public setDefaultAppTabs(appIds: readonly string[]): Promise<void> { return nodeTabs.setDefaultAppTabs(this, appIds); }
   public deleteNode(nodeId: string, cascade?: boolean): Promise<void> { return nodes.deleteNode(this, nodeId, cascade); }
   public moveNode(nodeId: string, newParentId: string | null): Promise<void> { return nodes.moveNode(this, nodeId, newParentId); }
+  public getNode(nodeId: string): Promise<void> { return nodes.getNode(this, nodeId); }
   public listNodes(parentId?: string | null, entityTypes?: NodeEntityType[]): Promise<void> { return nodes.listNodes(this, parentId, entityTypes); }
   public getTreeStructure(rootId?: string, maxDepth?: number): Promise<void> { return nodes.getTreeStructure(this, rootId, maxDepth); }
   public getTreeSchema(): Promise<void> { return nodes.getTreeSchema(this); }

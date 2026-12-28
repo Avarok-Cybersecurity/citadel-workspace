@@ -8,45 +8,25 @@
 //! session as theft; an exact replay of a committed frame is only refused, as an observer could
 //! have captured it, and a proof that does not open is never theft, as anyone can name an index
 //! (Q10, CRYPTO.md §3).
+//!
+//! A frame the client gave up on is only refused too: a committed resume, or the acknowledgement
+//! of a link a rekey sent, named it (`given_up`). A list takes effect when its own resume
+//! consumes the link, never at admission, so naming frames excuses nothing for a resume that
+//! does not commit.
 
 use super::bucket::{Bucket, ResumeRate};
 use super::chain::Challenge;
-use super::wire::{LinkName, ResumeSigScheme};
+use super::excuses::Known;
+use super::given_up::{FrameDigest, GivenUp};
+use super::wire::LinkName;
 use crate::proto::link::Millis;
 use crate::proto::session_resume::ResumeToken;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Duration;
 
-/// A session's registered resume key, as its client's `RESUME_KEY` carries it.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct ResumeKey {
-    pub(crate) scheme: ResumeSigScheme,
-    pub(crate) verifying: Vec<u8>,
-}
-
-/// What admission asks of the held session's keys, in cost order.
-pub(crate) trait LinkKeys {
-    /// The server's latest usable ratchet version, `L`.
-    fn latest(&self) -> u32;
-    /// Whether ratchet version `v` is still held.
-    fn holds(&self, v: u32) -> bool;
-    /// Whether the proof opens under the frame's version: to exactly the transcript over `link`
-    /// when it is known, or at all for a link no longer kept.
-    fn opens(&mut self, link: Option<&Challenge>) -> bool;
-    /// Whether the signature verifies under `key`.
-    fn verifies(&mut self, key: &ResumeKey) -> bool;
-}
-
-/// What a commit installs, made only once a resume has passed every check.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Pending {
-    /// `H(confirm_nonce)`: the commit must present it.
-    pub(crate) confirm: [u8; 32],
-    /// The next link, derived from the one this resume answers (CRYPTO.md §3).
-    pub(crate) next: Challenge,
-    /// The server's `L` when the next link is issued.
-    pub(crate) latest: u32,
-}
+#[path = "admission_terms.rs"]
+mod terms;
+pub(crate) use terms::{FirstUnknown, LinkKeys, Pending, ResumeKey, ResumeTally};
 
 #[derive(Copy, Clone)]
 struct Link {
@@ -70,7 +50,11 @@ struct Tentative {
     /// The index the commit installs: one past the link the resume answered.
     next_n: u64,
     pending: Pending,
-    frame: [u8; 32],
+    frame: FrameDigest,
+    /// The ratchet version the frame was sealed under.
+    version: u32,
+    /// The resumes the frame names: known once it consumes its link.
+    given_up: GivenUp,
 }
 
 struct Held {
@@ -81,8 +65,12 @@ struct Held {
     key: Option<ResumeKey>,
     last_attempt: Option<u64>,
     tentative: Option<Tentative>,
-    /// Digests of every committed frame: their exact replays are not theft.
-    committed: HashSet<[u8; 32]>,
+    /// Every committed frame: their exact replays are not theft.
+    committed: Known,
+    /// The frames the client named as given up on, in a resume that consumed its link or in a
+    /// link's acknowledgement: arriving late, they are not theft.
+    given_up: Known,
+    first_unknown: FirstUnknown,
     dropped_at: Option<Millis>,
     bucket: Bucket,
     refusals: u64,
@@ -100,6 +88,7 @@ pub(crate) struct ResumeHolds {
     /// admissible after its confirmation was lost. `None` for C2S, whose behaviour is unchanged.
     lookahead: Option<Duration>,
     held: HashMap<LinkName, Held>,
+    tally: ResumeTally,
 }
 
 impl ResumeHolds {
@@ -117,6 +106,7 @@ impl ResumeHolds {
             freeze,
             lookahead: None,
             held: HashMap::new(),
+            tally: ResumeTally::default(),
         }
     }
 
@@ -129,7 +119,8 @@ impl ResumeHolds {
         }
     }
 
-    /// `key`'s session, issued `token` and its first link `c0` at connect, when `L` was `latest`.
+    /// `key`'s session, issued `token` and its first link `c0` at connect, when `L` was `latest`;
+    /// `first_unknown`, by what its client signed in as.
     pub(crate) fn issue(
         &mut self,
         key: LinkName,
@@ -137,6 +128,7 @@ impl ResumeHolds {
         c0: Challenge,
         latest: u32,
         now: Millis,
+        first_unknown: FirstUnknown,
     ) {
         let current = Link {
             n: 0,
@@ -150,7 +142,9 @@ impl ResumeHolds {
             key: None,
             last_attempt: None,
             tentative: None,
-            committed: HashSet::new(),
+            committed: Known::default(),
+            given_up: Known::default(),
+            first_unknown,
             dropped_at: None,
             bucket: Bucket::full(self.rate, now),
             refusals: 0,
@@ -188,13 +182,6 @@ impl ResumeHolds {
         self.held.get(key).is_some_and(|held| held.key.is_some())
     }
 
-    /// The client counted the frame that carried link `n`: its predecessor retires.
-    pub(crate) fn acknowledged(&mut self, key: &LinkName, token: &ResumeToken, n: u64) {
-        if let Some(held) = self.of(key, token).filter(|held| held.current.n == n) {
-            held.previous = None;
-        }
-    }
-
     /// The session's path dropped at `now`: it is held for the grace.
     pub(crate) fn dropped(&mut self, key: &LinkName, token: &ResumeToken, now: Millis) {
         if let Some(held) = self.of(key, token) {
@@ -222,5 +209,9 @@ impl ResumeHolds {
 
 #[path = "admit.rs"]
 mod admit;
+#[path = "admit_consumed.rs"]
+mod consumed;
+#[path = "admission_named.rs"]
+mod named;
 #[path = "admission_rekey.rs"]
 mod rekey;

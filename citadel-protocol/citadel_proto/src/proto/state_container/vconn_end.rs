@@ -7,6 +7,8 @@ use super::peer_keys::STALE_P2P_RATCHET_TTL;
 impl<R: Ratchet> StateContainerInner<R> {
     /// Ends the P2P connection with `peer_cid` and returns its vconn, if there was one.
     ///
+    /// - A park it was in ends, so what waits to be sent is let go and refused by the ended
+    ///   connection.
     /// - Its UDP channel is closed.
     /// - Its ratchet is kept for [`STALE_P2P_RATCHET_TTL`], so packets already in flight still
     ///   open, and then dropped.
@@ -16,6 +18,9 @@ impl<R: Ratchet> StateContainerInner<R> {
     pub(crate) fn end_virtual_connection(&mut self, peer_cid: u64) -> Option<VirtualConnection<R>> {
         self.remove_udp_channel(peer_cid);
         let vconn = self.active_virtual_connections.remove(&peer_cid)?;
+        if let Some(endpoint) = vconn.endpoint_container.as_ref() {
+            let _ = endpoint.p2p_path.park_slot().unpark();
+        }
         let connection_id = vconn.p2p_connection_id;
 
         if !self.has_newer_attempt(peer_cid, connection_id) {

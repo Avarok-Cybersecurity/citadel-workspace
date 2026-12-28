@@ -18,6 +18,7 @@ import { ComposeContextBanner } from '@/components/p2p/ComposeContextBanner';
 import { NotSentNotice } from './NotSentNotice';
 import { ChooseAgainNotice } from './ChooseAgainNotice';
 import '@/lib/chat/chat-carry';
+import '@/lib/chat/kept-text/kept-text-page';
 import '@/components/update/UnsentNote';
 import { ChatDocumentPane } from '@/components/p2p/chat-document/ChatDocumentPane';
 import type { ChatDocumentOpening } from '@/components/p2p/chat-document/chat-document-opening';

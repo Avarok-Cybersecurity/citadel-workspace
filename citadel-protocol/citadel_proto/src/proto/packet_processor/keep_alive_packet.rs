@@ -88,7 +88,12 @@ pub async fn process_keep_alive<R: Ratchet, T: PlatformOps>(
                         return Ok(PrimaryProcessorResult::Void);
                     }
                     (rotation::RESUME_CHALLENGE_ACK, true) => {
-                        rotation::server_acknowledged(session, header.context_info.get());
+                        rotation::server_acknowledged(
+                            session,
+                            header.context_info.get(),
+                            &payload,
+                            ratchet.version(),
+                        );
                         return Ok(PrimaryProcessorResult::Void);
                     }
                     _ => {}

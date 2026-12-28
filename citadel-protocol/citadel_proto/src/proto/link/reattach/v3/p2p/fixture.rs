@@ -5,9 +5,10 @@
 use super::end::{EndTerms, LinkEnd, NewPath, P2pResumeOffer};
 use super::keys::{IssuerKeys, LinkRatchets};
 use super::link::P2pLink;
-use crate::proto::link::reattach::v3::admission::{ResumeHolds, ResumeKey};
+use crate::proto::link::reattach::v3::admission::{FirstUnknown, ResumeHolds, ResumeKey};
 use crate::proto::link::reattach::v3::bucket::ResumeRate;
 use crate::proto::link::reattach::v3::chain::Challenge;
+use crate::proto::link::reattach::v3::given_up::GivenUp;
 use crate::proto::link::reattach::v3::transcript::{generate, seal_proof, sign, SigningKey};
 use crate::proto::link::reattach::v3::wire::{
     LinkName, Resume, ResumeBinding, ResumeMode, ResumeRefusal, ResumeSigScheme, Side,
@@ -51,6 +52,9 @@ pub(super) struct Held(pub(super) StackedRatchet);
 
 impl LinkRatchets<StackedRatchet> for Held {
     fn latest(&self) -> u32 {
+        self.0.version()
+    }
+    fn oldest(&self) -> u32 {
         self.0.version()
     }
     fn at(&self, v: u32) -> Option<StackedRatchet> {
@@ -102,6 +106,7 @@ pub(super) fn binding(link: P2pLink, resumer: Side, epoch: u64, attempt: u64) ->
         rekey_abandoned: false,
         resend_from: 0,
         sig_scheme: ResumeSigScheme::FnDsa512Pornin03,
+        given_up: GivenUp::default(),
     }
 }
 
@@ -130,7 +135,7 @@ pub(super) fn issued_on(ends: &Ends, link: P2pLink, resumer: Side) -> (Issuer, R
     let chain = link.chain(resumer);
     let grace = Duration::from_secs(300);
     let mut holds = ResumeHolds::new(grace, RATE, SEAL).with_lookahead(SEAL + grace);
-    holds.issue(chain, token(), C0, 0, T0);
+    holds.issue(chain, token(), C0, 0, T0, FirstUnknown::Theft);
     assert!(holds.register_key(&chain, &token(), key.clone()));
     let issuer = Issuer {
         holds,

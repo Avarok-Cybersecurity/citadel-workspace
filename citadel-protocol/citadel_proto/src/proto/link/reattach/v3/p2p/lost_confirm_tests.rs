@@ -111,14 +111,16 @@ fn the_remembered_link_expires() {
 }
 
 /// Once the proof over the remembered link committed, its replay is only stale, and a new valid
-/// proof over link 0, consumed there, is theft, as for any consumed link. Controls: drop the
+/// proof over link 0, consumed there, is refused as theft, as for any consumed link. Here that
+/// proof is the initiator's own, made before and arriving late: the responder cannot tell. Controls: drop the
 /// `committed` insert from `admit::install` (the replay reads as theft); skip the `install` of
 /// the remembered attempt (the proof over link 0 reads as stale).
 #[test]
 fn the_committed_lookahead_is_consumed_like_any_link() {
     let (ends, mut initiator, mut responder) = paired();
-    let first = open_path(&mut initiator, &ends.initiator.0, None, path(1)).unwrap();
+    // First, as the end waits only for the answer to the resume it made last.
     let over_0 = open_path(&mut initiator, &ends.initiator.0, None, path(9)).unwrap();
+    let first = open_path(&mut initiator, &ends.initiator.0, None, path(1)).unwrap();
     let a = answered(&ends, &mut responder, &first, T0).unwrap();
     let _lost = resumed(&mut initiator, &ends.initiator.0, &first, &a.sealed).unwrap();
     let ends_of = (&ends, &mut initiator, &mut responder);

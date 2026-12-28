@@ -693,6 +693,12 @@ pub struct Connection<R: Ratchet> {
     pub sink_to_server: AsyncSink<R>,
     pub client_server_remote: ClientServerRemote<R>,
     pub peers: HashMap<u64, PeerConnection<R>>,
+    /// Contacts whose links the SDK carries to this session's next sign-in, set aside until
+    /// each resumes or ends (reconnect/carried.rs). Nothing sends through them.
+    pub(crate) carried: HashMap<u64, PeerConnection<R>>,
+    /// Contacts released while set aside, until the link the SDK carried for each has ended
+    /// (reconnect/carried_release.rs).
+    pub(crate) releasing: HashMap<u64, Option<reconnect::instance::Instance>>,
     /// Every localhost connection attached to this session, primary first.
     /// See kernel/session_subscribers.rs.
     pub(crate) subscribers: SessionSubscribers,
@@ -836,6 +842,8 @@ impl<R: Ratchet> Connection<R> {
     ) -> Self {
         Connection {
             peers: HashMap::new(),
+            carried: HashMap::new(),
+            releasing: Default::default(),
             instance: sink.channel_id(),
             sink_to_server: Arc::new(tokio::sync::Mutex::new(sink)),
             client_server_remote,
@@ -991,6 +999,29 @@ impl<R: Ratchet> Connection<R> {
         true
     }
 
+    /// `peer_cid`'s entry, listed or set aside while the SDK carries its link.
+    fn contact(&self, peer_cid: u64) -> Option<&PeerConnection<R>> {
+        self.peers
+            .get(&peer_cid)
+            .or_else(|| self.carried.get(&peer_cid))
+    }
+
+    /// As `contact`, to change it.
+    fn contact_mut(&mut self, peer_cid: u64) -> Option<&mut PeerConnection<R>> {
+        match self.peers.get_mut(&peer_cid) {
+            Some(listed) => Some(listed),
+            None => self.carried.get_mut(&peer_cid),
+        }
+    }
+
+    /// The ids of the file offers this session's contacts made and nobody answered.
+    pub(crate) fn contacts_offers(&self) -> impl Iterator<Item = &ObjectId> {
+        self.peers
+            .values()
+            .chain(self.carried.values())
+            .flat_map(|contact| contact.handler_map.keys())
+    }
+
     fn add_object_transfer_handler(
         &mut self,
         peer_cid: u64,
@@ -1002,7 +1033,7 @@ impl<R: Ratchet> Connection<R> {
             self.c2s_file_transfer_handlers.insert(object_id, handler);
         } else {
             // P2P
-            if let Some(peer_connection) = self.peers.get_mut(&peer_cid) {
+            if let Some(peer_connection) = self.contact_mut(peer_cid) {
                 peer_connection.handler_map.insert(object_id, handler);
             }
         }
@@ -1023,7 +1054,7 @@ impl<R: Ratchet> Connection<R> {
     fn offered_bytes(&self, peer_cid: u64, object_id: ObjectId) -> Option<u64> {
         let offers = match self.session_cid() == peer_cid {
             true => &self.c2s_file_transfer_handlers,
-            false => &self.peers.get(&peer_cid)?.handler_map,
+            false => &self.contact(peer_cid)?.handler_map,
         };
         let offer = offers.get(&object_id)?.as_ref()?;
         Some(offer.metadata.length())
@@ -1039,7 +1070,7 @@ impl<R: Ratchet> Connection<R> {
             self.c2s_file_transfer_handlers.remove(&object_id)
         } else {
             // P2P
-            let peer_connection = self.peers.get_mut(&peer_cid)?;
+            let peer_connection = self.contact_mut(peer_cid)?;
             peer_connection.handler_map.remove(&object_id)
         }
     }

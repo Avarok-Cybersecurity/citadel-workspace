@@ -6,11 +6,9 @@
 use crate::kernel::account_proof::{self, ledger::Earned};
 use crate::kernel::handover::{failure, refused_export, respond, with_a_lasting_lease, Reach};
 use crate::kernel::kept_files;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::kernel::kept_files::accounts::Accounts;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::kernel::kept_files::Keep;
 use crate::kernel::kept_messages;
+use crate::kernel::reconnect::taken_over::{given_with, handed_back};
+use crate::kernel::requests::handover_kept::{gather, take};
 use crate::kernel::requests::handover_listed::{listed, note, Asked};
 use crate::kernel::requests::handover_reach::reach;
 use crate::kernel::requests::handover_removed;
@@ -18,16 +16,11 @@ use crate::kernel::requests::signed_in::giver;
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-#[cfg(not(target_arch = "wasm32"))]
-use citadel_internal_service_types::KeptMessagesTaken;
 use citadel_internal_service_types::{
     AccountProofAnswer, AccountProofStep, AccountRecordKey, HandoverRefusal,
-    InternalServiceRequest, InternalServiceResponse, KeptFilesAnswer, KeptFilesStep,
-    KeptMessagesAnswer, KeptMessagesStep, LeaseHolder,
+    InternalServiceRequest, InternalServiceResponse, LeaseHolder,
 };
 use citadel_sdk::prelude::Ratchet;
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) const FOR_PAGES: &str = "account records are handed only to an admitted browser page";
@@ -40,7 +33,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let from_a_page = cfg!(target_arch = "wasm32") || this.control_origins.origin(&uuid).is_some();
     if let InternalServiceRequest::KeptFiles { request_id, step } = request {
         let done = match from_a_page {
-            true => take(this, step).await,
+            true => take(this, uuid, step).await,
             false => Err(FOR_PAGES.to_string()),
         };
         let response = InternalServiceResponse::KeptFiles(kept_files::answer(request_id, done));
@@ -94,6 +87,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     uuid: Uuid,
 ) -> Option<InternalServiceResponse> {
     let asked = Asked::of(&request);
+    let given = given_with(&request);
     let others = match from_a_page {
         true => handover_removed::before(this, uuid, &mut request, &reach(this, uuid)).await,
         false => Default::default(),
@@ -105,9 +99,10 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         Err((id, why)) => return Some(failure(id, "import", (HandoverRefusal::Store, why).into())),
     };
     let mut response = answer_unlisted(this, request, from_a_page, &reach).await?;
-    handover_removed::after(this, uuid, &mut response, &others).await;
+    handover_removed::after(this, uuid, &mut response, &others, &reach).await;
     // Taken only from someone who has the account (kernel/handover/side_take.rs `shown`).
     if let InternalServiceResponse::AccountRecordsImported(imported) = &response {
+        handed_back(this, &given);
         for key in &imported.written {
             if let AccountRecordKey::Account { cid } = key {
                 showing.earned(uuid, *cid, Earned::Copy);
@@ -147,8 +142,9 @@ async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
         request,
         InternalServiceRequest::ExportAccountRecords {
             renew_lease_for_ms: None,
+            only_kept_sessions,
             ..
-        }
+        } if !only_kept_sessions || giver(this) == LeaseHolder::InPageAgent
     );
     let takes = matches!(request, InternalServiceRequest::ImportAccountRecords { .. });
     let still = match from_a_page && (gives || takes) {
@@ -177,74 +173,4 @@ async fn answer_unlisted<T: IOInterface + Sync, R: Ratchet>(
         }
     }
     response
-}
-
-/// A running agent takes files and gives none: what it holds, a page reads by its own requests.
-#[cfg(not(target_arch = "wasm32"))]
-async fn take<T: IOInterface + Sync, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    step: KeptFilesStep,
-) -> Result<KeptFilesAnswer, String> {
-    let KeptFilesStep::Take {
-        file,
-        offset,
-        data,
-        sha256,
-    } = step
-    else {
-        return Err("a running agent gives no files".into());
-    };
-    let manager = this.remote().account_manager();
-    let store = manager.get_backend_type().file_store();
-    let keep = Keep {
-        accounts: Arc::new(manager.get_persistence_handler().clone()),
-        files: this.files()?,
-        store: store.ok_or("this agent keeps no files")?,
-    };
-    let taken = keep.take(&this.taking, file, offset, &data, sha256.as_deref());
-    taken.await.map(KeptFilesAnswer::Taken)
-}
-
-#[cfg(target_arch = "wasm32")]
-async fn take<T: IOInterface + Sync, R: Ratchet>(
-    _this: &CitadelWorkspaceService<T, R>,
-    _step: KeptFilesStep,
-) -> Result<KeptFilesAnswer, String> {
-    Err("files are moved to the installed agent, not to this one".into())
-}
-
-/// It takes conversations too, and gives none: its own a page reads by its own requests.
-#[cfg(not(target_arch = "wasm32"))]
-async fn gather<T: IOInterface + Sync, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    uuid: Uuid,
-    step: KeptMessagesStep,
-) -> Result<KeptMessagesAnswer, String> {
-    let KeptMessagesStep::Take {
-        conversation,
-        from,
-        records,
-        sha256,
-    } = step
-    else {
-        return Err("a running agent gives no conversations".into());
-    };
-    let accounts = this.remote().account_manager().get_persistence_handler();
-    if !accounts.own().await?.contains(&conversation.cid)
-        || handover_removed::is_of_a_removed_one(this, uuid, conversation.cid).await?
-    {
-        return Ok(KeptMessagesAnswer::Taken(KeptMessagesTaken::Unknown));
-    }
-    let (slot, engine) = (&this.gathering, &this.conversations);
-    let taken = kept_messages::take::take(slot, engine, this, conversation, from, records, sha256);
-    taken.await.map(KeptMessagesAnswer::Taken)
-}
-
-#[cfg(target_arch = "wasm32")]
-async fn gather<T: IOInterface + Sync, R: Ratchet>(
-    _this: &CitadelWorkspaceService<T, R>,
-    _uuid: Uuid,
-    _step: KeptMessagesStep,
-) -> Result<KeptMessagesAnswer, String> {
-    Err("conversations are moved to the installed agent, not to this one".into())
 }

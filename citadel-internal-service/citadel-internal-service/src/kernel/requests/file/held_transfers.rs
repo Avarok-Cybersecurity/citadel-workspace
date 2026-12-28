@@ -54,7 +54,7 @@ fn offers<R: Ratchet>(conn: &Connection<R>) -> Vec<ObjectId> {
     let mut ids: Vec<ObjectId> = conn
         .c2s_file_transfer_handlers
         .keys()
-        .chain(conn.peers.values().flat_map(|p| p.handler_map.keys()))
+        .chain(conn.contacts_offers())
         .copied()
         .collect();
     ids.sort_unstable_by_key(|id| id.0);

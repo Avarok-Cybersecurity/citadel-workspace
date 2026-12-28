@@ -25,6 +25,8 @@ mod agent_process;
 mod app;
 #[allow(dead_code)]
 mod c2s_route_support;
+#[path = "carried_contact_support/mod.rs"]
+mod carried;
 #[allow(dead_code)]
 mod device_mailbox_support;
 #[allow(dead_code)]
@@ -39,6 +41,9 @@ mod held_account;
 #[allow(dead_code)]
 #[path = "identity_support/mod.rs"]
 mod identity;
+#[allow(dead_code)]
+#[path = "late_resume_support/mod.rs"]
+mod late_resume;
 #[allow(dead_code)]
 mod mailbox_support;
 #[allow(dead_code)]
@@ -64,6 +69,8 @@ mod supervised;
 #[allow(dead_code)]
 #[path = "server_host_support/mod.rs"]
 mod support;
+#[path = "taken_over_support/mod.rs"]
+mod taken_over;
 #[allow(dead_code)]
 // Unix-only (libc on raw socket fds). Its one user, a_call_survives_a_lost_direct_path, is
 // #![cfg(unix)]; as a binary of its own that gate kept this out of the Windows build, and
@@ -85,9 +92,12 @@ mod a_call_starts_over_the_relay_when_no_direct_path_forms;
 mod a_call_survives_a_lost_direct_path;
 mod a_chat_level_change_reconnects_at_the_new_level;
 mod a_claimed_window_signs_in_before_it_adds_a_device;
+mod a_contact_whose_link_resumed_is_listed_again;
+mod a_contact_whose_resume_nobody_answers_is_dialled_again;
 mod a_crossed_open_after_registering_keeps_its_channel;
 mod a_damaged_account_stays_with_the_browser;
 mod a_deleted_account_takes_its_conversations_with_it;
+mod a_deleted_accounts_card_goes_too;
 mod a_deletion_in_the_browser_is_noted;
 mod a_deletion_note_waits_for_an_account_in_use;
 mod a_device_joins_a_human_check_workspace;
@@ -108,11 +118,13 @@ mod a_held_session_stays_held_by_an_agent_that_keeps_its_sessions;
 mod a_held_sessions_token_is_as_good_as_its_window;
 mod a_key_protected_session_resumes_after_its_server_restarts;
 mod a_large_file_kept_for_a_peer_opens_after_an_update;
+mod a_late_resume_leaves_its_session_up;
 mod a_left_group_can_be_joined_again;
 mod a_leftover_copy_is_paired_again;
 mod a_leftover_copy_is_refused_without_a_key_prompt;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;
+mod a_page_keeps_the_sessions_it_signed_in;
 mod a_paired_device_comes_back_by_itself;
 mod a_path_change_reaches_an_open_network_view;
 mod a_peer_disconnect_reaches_both_sessions;
@@ -132,6 +144,8 @@ mod a_removed_account_is_gone_from_this_agent;
 mod a_removed_account_leaves_nothing_to_the_next;
 mod a_request_to_someone_offline_waits_for_them;
 mod a_restarted_agent_is_given_its_sessions_back;
+mod a_restarted_agent_links_again_at_its_first_dial;
+mod a_restarted_server_costs_no_wait_for_a_page;
 mod a_revfs_key_is_derived_for_an_ipv6_server;
 mod a_revfs_object_opens_after_an_agent_restart;
 mod a_second_window_opens_a_session_a_key_opened;
@@ -160,6 +174,7 @@ mod an_account_begun_again_on_a_device;
 mod an_account_held_here_is_not_begun_again;
 mod an_account_reports_the_level_it_can_sign_in_at;
 mod an_account_signs_in_after_its_server_restarts;
+mod an_account_taken_over_waits_for_its_page;
 mod an_account_that_differs_is_left_out_alone;
 mod an_account_with_no_window_is_reachable;
 mod an_accounts_records_in_the_shared_store_are_its_own;
@@ -233,6 +248,7 @@ mod updater_signature;
 mod updater_signed_in;
 mod updater_watchdog;
 mod what_an_account_received_goes_with_it;
+mod what_was_said_in_another_account_stays_out;
 mod workspace_turn_probe;
 
 /// Every file under tests/ is a module above: with autotests off, one left out would silently

@@ -1,0 +1,33 @@
+[package]
+name = "citadel-app-data"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Files and databases for Citadel apps: std::fs-like functions over a private folder, a synced shared folder or the real disk, and LatticeDB over any of them. Pure over a key-value port; the guest SDK binds it to the host (feature `fs`, `lattice`)."
+
+# Its own workspace, like citadel-app-sdk: built for wasm32-unknown-unknown inside apps and
+# natively by programs such as sw-mcp, and not part of the agent.
+[workspace]
+
+[features]
+default = []
+# LatticeDB (graph, vectors, text) over the filesystem. Off by default: it adds about 1 MB.
+lattice = ["dep:async-trait", "dep:lattice_core", "dep:serde_json"]
+
+[dependencies]
+citadel-app-sdk-types = { path = "../citadel-app-sdk-types" }
+serde = { version = "1.0.219", default-features = false, features = ["alloc", "derive"] }
+sha2 = { version = "0.10.9", default-features = false }
+# Only its async Mutex, which needs no runtime.
+tokio = { version = "1", default-features = false, features = ["sync"] }
+async-trait = { version = "0.1", optional = true }
+lattice_core = { package = "latticedb-core", version = "0.5.1", optional = true }
+serde_json = { version = "1.0", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "rt-multi-thread"] }
+tempfile = "3"
+
+[lints.clippy]
+unwrap_used = "deny"

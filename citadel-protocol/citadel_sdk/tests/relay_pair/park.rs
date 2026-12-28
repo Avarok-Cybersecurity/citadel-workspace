@@ -5,13 +5,16 @@
 //! accounts, so peer 0 can sign in again. UDP is off, but the managed campaign may still take
 //! the pair direct mid-test: a test that depends on the path pins it (`ensure_direct`).
 
-use crate::common::half_open::PASSWORD;
+pub(super) use super::join::{connect, sign_up};
 use crate::common::link_kill::KillableProxy;
 use crate::common::{NodeState, ReconnectionTestKernel};
 use citadel_io::tokio;
 use citadel_sdk::prelude::*;
 use citadel_sdk::remote_ext::results::PeerConnectSuccess;
-use citadel_sdk::test_common::{node_builder, server_on, wait_for_peers, ManualClock, TestBarrier};
+use citadel_sdk::test_common::{
+    node_builder, server_routing, wait_for_peers, ManualClock, TestBarrier,
+};
+use citadel_types::proto::{HeldResumes, HeldResumesSwitch};
 use futures::future::{BoxFuture, LocalBoxFuture};
 use futures::StreamExt;
 use std::sync::Arc;
@@ -39,6 +42,8 @@ pub struct End {
     /// Peer 0's path to the server.
     pub proxy: KillableProxy,
     pub usernames: [String; 2],
+    /// Which resumes the server routes: as shipped, until a test changes it.
+    pub resumes: HeldResumesSwitch,
 }
 
 pub type Body = Arc<dyn Fn(End) -> BoxFuture<'static, Result<(), NetworkError>> + Send + Sync>;
@@ -112,20 +117,41 @@ pub async fn run_parked(body: Body) {
 
 /// [`run_parked`], with the peers' link policy as `edit` leaves the test policy.
 pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
+    run_pair(edit, false, body).await
+}
+
+/// [`run_parked`], with peer 1 behind a proxy of its own too (its `End::proxy`), so that both
+/// ends' paths to the server can be cut.
+pub async fn run_both_cut(body: Body) {
+    run_pair(|_| {}, true, body).await
+}
+
+async fn run_pair(edit: fn(&mut LinkPolicy), both: bool, body: Body) {
     citadel_logging::setup_log();
     TestBarrier::setup(2);
     let server_clock = ManualClock::new();
-    let (server, server_addr) = server_on::<StackedRatchet>(server_clock.clone());
+    let resumes = HeldResumesSwitch::new(HeldResumes::Vouched);
+    let (server, server_addr) =
+        server_routing::<StackedRatchet>(server_clock.clone(), resumes.clone());
     let proxy = KillableProxy::start(server_addr).await;
     let id = &Uuid::new_v4().to_string()[..8];
     let usernames = [format!("pka_{id}"), format!("pkb_{id}")];
     let clients = futures::stream::FuturesUnordered::new();
     for me in 0..2 {
         let clock = ManualClock::new();
-        let addr = if me == 0 { proxy.addr } else { server_addr };
-        let (body, proxy, usernames) = (body.clone(), proxy.clone(), usernames.clone());
+        let proxy = match (both, me) {
+            (true, 1) => KillableProxy::start(server_addr).await,
+            _ => proxy.clone(),
+        };
+        let addr = if both || me == 0 {
+            proxy.addr
+        } else {
+            server_addr
+        };
+        let (body, usernames) = (body.clone(), usernames.clone());
         let server_clock = server_clock.clone();
         let own_clock = clock.clone();
+        let resumes = resumes.clone();
         let state = Arc::new(NodeState::default());
         let kernel = ReconnectionTestKernel::new(state, move |remote, state| async move {
             let conn = sign_up(&remote, addr, &usernames[me]).await?;
@@ -147,6 +173,7 @@ pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
                 server_clock,
                 proxy,
                 usernames,
+                resumes,
             };
             body(end).await?;
             wait_for_peers().await;
@@ -155,29 +182,6 @@ pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
         clients.push(peer_node(me, kernel, clock, edit));
     }
     drive(server, clients).await;
-}
-
-/// Registers `name` with the server at `addr` and signs it in.
-pub(super) async fn sign_up(
-    remote: &NodeRemote<StackedRatchet>,
-    addr: std::net::SocketAddr,
-    name: &str,
-) -> Result<CitadelClientServerConnection<StackedRatchet>, NetworkError> {
-    remote
-        .register_with_defaults(
-            addr,
-            name,
-            name,
-            PASSWORD,
-            CertVerification::SelfSignedAccepted,
-        )
-        .await?;
-    remote
-        .connect_with_defaults(
-            AuthenticationRequest::credentialed(name.to_string(), PASSWORD),
-            CertVerification::SelfSignedAccepted,
-        )
-        .await
 }
 
 /// Peer `me`'s node on `clock`, running `kernel`: its own KEX identity, the conservative direct
@@ -227,20 +231,4 @@ fn peer_links(clock: Arc<ManualClock>, edit: fn(&mut LinkPolicy)) -> LinkManager
     let mut policy = citadel_sdk::test_common::localhost_link_policy();
     edit(&mut policy);
     LinkManagerMode::Managed(ManagedLinks::new(clock, policy).expect("a valid test policy"))
-}
-
-/// Links with `peer`, starting on the server relay, UDP off.
-pub(super) async fn connect(
-    conn: &CitadelClientServerConnection<StackedRatchet>,
-    peer: &str,
-) -> Result<PeerConnectSuccess<StackedRatchet>, NetworkError> {
-    let handle = conn.propose_target(conn.cid, peer.to_string()).await?;
-    let _ = handle.register_to_peer().await?;
-    handle
-        .connect_to_peer_custom(
-            citadel_sdk::prelude::default_session_security_settings(),
-            UdpMode::Disabled,
-            Default::default(),
-        )
-        .await
 }

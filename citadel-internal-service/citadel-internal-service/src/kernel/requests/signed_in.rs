@@ -9,12 +9,12 @@ use uuid::Uuid;
 
 /// Which agent this is.
 #[cfg(feature = "test-seams")]
-pub(super) fn giver<T, R: Ratchet>(this: &CitadelWorkspaceService<T, R>) -> LeaseHolder {
+pub(crate) fn giver<T, R: Ratchet>(this: &CitadelWorkspaceService<T, R>) -> LeaseHolder {
     this.seams.giver()
 }
 
 #[cfg(not(feature = "test-seams"))]
-pub(super) fn giver<T, R: Ratchet>(_this: &CitadelWorkspaceService<T, R>) -> LeaseHolder {
+pub(crate) fn giver<T, R: Ratchet>(_this: &CitadelWorkspaceService<T, R>) -> LeaseHolder {
     crate::kernel::handover::THIS_AGENT
 }
 

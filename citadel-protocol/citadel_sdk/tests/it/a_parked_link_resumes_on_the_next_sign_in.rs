@@ -19,6 +19,7 @@ mod tests {
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::wait_for_peers;
+    use citadel_types::proto::HeldResumes;
     use futures::StreamExt;
     use std::sync::Arc;
     use std::time::Duration;
@@ -26,6 +27,18 @@ mod tests {
     const FROM_THE_NEW_SESSION: &[u8] = b"from the new session";
     const FROM_THE_PARKED_END: &[u8] = b"from the parked end";
     async fn resigns_and_resumes(end: End) -> Result<(), NetworkError> {
+        resigns_and_resumes_under(end, None).await
+    }
+
+    /// With `then`, the server routes every resume while the other end is told to hold, and is
+    /// set to `then` before this end signs in again.
+    async fn resigns_and_resumes_under(
+        end: End,
+        then: Option<HeldResumes>,
+    ) -> Result<(), NetworkError> {
+        if then.is_some() {
+            end.resumes.set(HeldResumes::Always);
+        }
         let (mut tx, mut rx) = (end.tx, end.rx);
         end.proxy.refuse(true);
         end.proxy.cut();
@@ -33,6 +46,9 @@ mod tests {
         wait_for_peers().await;
         end.proxy.refuse(false);
         heal_runs_out(&end.state, &end.clock).await;
+        if let Some(then) = then {
+            end.resumes.set(then);
+        }
         let fresh =
             login_after_local_teardown(&end.remote, &end.usernames[0], PASSWORD, standard(false))
                 .await?;
@@ -121,6 +137,21 @@ mod tests {
             Box::pin(async move {
                 match end.me {
                     0 => resigns_and_resumes(end).await,
+                    _ => parks_then_resumes(end).await,
+                }
+            })
+        }))
+        .await;
+    }
+
+    /// What the server told a session while it routed every resume counts once it is set to
+    /// route only the resumes it vouches for.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_session_told_to_hold_while_every_resume_was_routed_is_still_resumed_with() {
+        run_parked(Arc::new(|end: End| {
+            Box::pin(async move {
+                match end.me {
+                    0 => resigns_and_resumes_under(end, Some(HeldResumes::Vouched)).await,
                     _ => parks_then_resumes(end).await,
                 }
             })

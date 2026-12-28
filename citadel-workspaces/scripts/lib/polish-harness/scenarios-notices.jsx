@@ -14,6 +14,8 @@ import { addPendingInvite } from '@/lib/group-conversations/group-invites';
 import { INVITE_NOT_CONFIRMED } from '@/lib/group-conversations/respond-to-invite';
 import { setInviteAnswer } from '@/lib/group-conversations/invite-answers';
 import { bindInviteNotices } from '@/lib/group-conversations/invite-notice';
+import { connectionManager } from '@/lib/connection';
+import { Toaster } from '@/components/ui/sonner';
 import { OfflineBanner } from '@/components/pwa/OfflineBanner';
 import { instanceManager } from '@/lib/multi-instance/instance-manager';
 import { browserSessionStorage, reloadPage, restoreHandedOffDrafts } from '@/lib/chat/draft-handoff';
@@ -92,6 +94,14 @@ const update = () => {
   restoreHandedOffDrafts(browserSessionStorage());
   offerDeployNotice({ reason: 'stale', accept: reloadPage });
 };
+/** The same, with the workspace server of the account known, as it is once signed in: what is typed is kept on the device. */
+const keptUpdate = () => {
+  // Its security settings are not read here.
+  const session = /** @type {import('@/types/session-types').StoredSession} */ (/** @type {unknown} */ ({ cid: 1n, username: 'me', serverAddress: 'home.example.com' }));
+  connectionManager.getStoredSessionsArray = () => [session];
+  connectionManager.getTabSelectedSession = async () => session;
+  update();
+};
 const DESIGN = invite(1, 'Design review', 'ada', CREW.slice(0, 2));
 const LONG = invite(2, 'Quarterly infrastructure planning, migrations and everything that did not fit in last week’s meeting', 'a-very-long-username-indeed-2026', CREW);
 
@@ -108,5 +118,6 @@ export const NOTICE_SCENARIOS = {
   'notices-invites': () => <Workspace prepare={invitations([DESIGN, invite(3, 'Launch', 'grace', CREW.slice(1, 4)), invite(4, '', 'katherine', undefined), invite(5, 'On call', 'dorothy', CREW.slice(3)), LONG])} />,
   'notices-everything': () => <Workspace prepare={everything} />,
   'notices-update': () => <Workspace prepare={update} />,
+  'notices-kept': () => <><Workspace prepare={keptUpdate} /><Toaster /></>,
   'notices-both': () => <Workspace prepare={() => { invitations([DESIGN])(); ask('default')(); }} />,
 };

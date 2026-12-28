@@ -22,7 +22,7 @@ members = [
     "close-panic",
     "close-calls",
 ]
-exclude = ["harness", "sdk"]
+exclude = ["harness", "sdk", "shared-tasks"]
 
 [workspace.package]
 version = "0.1.0"

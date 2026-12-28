@@ -12,6 +12,9 @@
  * Sign-in and quiet are asked again after the download, which may take minutes, just before
  * applying: someone who signed in meanwhile gets the banner, not a reload.
  *
+ * A site can name a build it does not serve yet (a deploy half way round the edge), and the reload then lands
+ * on the old one again: taken silently once per build, and asked on the banner after that.
+ *
  * Pure: the session reading, the page's quiet and the two outcomes are the edges' (silent-update-page.ts).
  */
 import type { ActiveSessionsResult } from '@/lib/connection/queries';
@@ -39,6 +42,8 @@ export function nobodySignedIn(r: SessionReading): boolean {
 export interface SilentUpdateIO {
   /** Settled across tabs (nobodySignedIn over the live reading); a rejection is "cannot be told". */
   readonly signedOut: () => Promise<boolean>;
+  /** This tab already reloaded silently out of the build it still runs: another reload would only repeat that. */
+  readonly alreadyTried: () => boolean;
   /** Something a reload would cost: a field being typed in, a download, a reload hold. */
   readonly busy: () => boolean;
   /** Runs `run` whenever the page may have become quiet; the result stops it. */
@@ -82,7 +87,7 @@ export function createSilentUpdater(io: SilentUpdateIO): (notice: DeployNotice) 
       if (notice === null || applied) return;
       const signedOut: boolean = await io.signedOut().catch((): boolean => false);
       if (pending !== notice && pending !== null) { again = true; return; }
-      if (!signedOut) { toBanner(notice); return; }
+      if (!signedOut || io.alreadyTried()) { toBanner(notice); return; }
       if (!installed) {
         installed = await io.install().catch((): boolean => false);
         if (installed) again = true;

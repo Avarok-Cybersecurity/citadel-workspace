@@ -108,6 +108,7 @@ async fn a_hand_over_without_page_values_leaves_the_agents_as_they_are() {
             records: Vec::new(),
             removed: None,
             settled: None,
+            another: None,
         };
         let taken = installed.takes(nothing, now).await;
         assert!(!taken.written.contains(&AccountRecordKey::PageValues));

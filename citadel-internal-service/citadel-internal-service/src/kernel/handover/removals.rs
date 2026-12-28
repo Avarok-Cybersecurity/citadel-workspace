@@ -3,7 +3,8 @@
 //! which key, it removed for one, so that an older copy in another browser does not bring it back.
 
 use super::known_accounts::key_digest;
-use super::other_accounts::{Given, Mark};
+use super::marks::Mark;
+use super::other_accounts::Given;
 use super::removal_note::lasts;
 use super::unsent_apart::unsent_in;
 use crate::kernel::p2p_kex::pins::{record_store_for, PeerKeyStore};
@@ -136,7 +137,9 @@ impl RemovedAccounts {
         }
         self.leave_out::<R>(records).await;
         let me = LeaseHolder::InPageAgent;
-        let others = self.keep_apart(accounts, records, me).await;
+        let told = records.another.take().unwrap_or_default();
+        let mut others = self.keep_apart(accounts, records, me).await;
+        others.extend(self.not_given(accounts, told).await);
         unsent_in(accounts, &others).await
     }
 

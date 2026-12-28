@@ -70,9 +70,11 @@ pub use account_proof::{
 };
 mod record_copies;
 pub use record_copies::{RecordCopies, RecordCopy, RecordCopyOutcome};
+mod account_records;
 mod recovery_root;
 mod removal_note;
 mod unsent_apart;
+pub use account_records::AccountRecords;
 pub use recovery_root::{RecoveryRoot, RecoveryRootState};
 pub use removal_note::{RemovalAct, RemovalNote, SettledRemoval};
 pub use unsent_apart::UnsentApart;
@@ -124,9 +126,9 @@ pub use group_delivery::{
 pub use group_drop::GroupMessageDroppedNotification;
 pub use group_refusal::GroupMessageRefusedNotification;
 pub use handover::{
-    AccountRecord, AccountRecordKey, AccountRecords, AccountRecordsExported,
-    AccountRecordsImported, HandoverFailure, HandoverRefusal, HandoverRefusalDetail, LeaseHolder,
-    LeaseIntent, RecordGeneration, WriterLease, WriterLeaseState,
+    AccountRecord, AccountRecordKey, AccountRecordsExported, AccountRecordsImported,
+    HandoverFailure, HandoverRefusal, HandoverRefusalDetail, LeaseHolder, LeaseIntent,
+    RecordGeneration, WriterLease, WriterLeaseState,
 };
 pub use held_transfers::{
     FinishedFileTransfer, HeldFileTransfersFailure, HeldFileTransfersSuccess,
@@ -2932,8 +2934,9 @@ pub enum InternalServiceRequest {
         #[serde(default)]
         with_file_keys: bool,
         /// The kept sessions alone: what a browser gives an installed agent that restarted, and
-        /// the only records it compares with their stamps. Asked of a page's own agent; an
-        /// installed one does not read it.
+        /// the only records it compares with their stamps. An installed agent lends those of the
+        /// accounts the asker signed in to, for a page to give back after a restart, and leaves
+        /// the lease as it is.
         #[serde(default)]
         only_kept_sessions: bool,
     },

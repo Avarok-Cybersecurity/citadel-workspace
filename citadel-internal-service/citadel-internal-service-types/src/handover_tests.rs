@@ -61,6 +61,7 @@ fn records_with_notes_read_where_notes_are_not_known_and_the_other_way() {
         }],
         removed: Some(vec![note]),
         settled: Some(vec![settled]),
+        another: None,
     };
     let sent = serde_json::to_string(&given).unwrap();
     let read: WithoutNotes = serde_json::from_str(&sent).unwrap();

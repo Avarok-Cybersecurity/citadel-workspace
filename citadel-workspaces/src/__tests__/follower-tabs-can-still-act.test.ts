@@ -64,6 +64,10 @@ const LEADER_ONLY: Record<string, { why: string; requires?: RegExp }> = {
     why: "hands the leader's socket to relayed media frames, sent only while this tab leads",
     requires: /installMediaFrameRelay\(\{[\s\S]*?isLeader: \(\): boolean => instanceManager\.isLeader,\s*sink:/,
   },
+  'lib/websocket/on-the-installed-agent.ts': {
+    why: 'asks a silent agent for an answer, counted only while this tab leads',
+    requires: /leads: \(\): boolean => instanceManager\.isLeader,\s*client:/,
+  },
   'lib/p2p/send-peer-registration.ts': {
     why: 'resendPeerRegistration is only reachable from the leader-gated resend poll (peer-registration-store/service.ts)',
   },

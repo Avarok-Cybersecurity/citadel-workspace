@@ -57,6 +57,7 @@ pub fn leads() -> InternalServiceRequest {
         records: Vec::new(),
         removed: None,
         settled: None,
+        another: None,
     };
     import(nothing, LeaseIntent::TakeLease { ttl_ms: TTL_MS })
 }

@@ -26,6 +26,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { NewChatDocumentInput } from '../LiveDocumentModal';
 import type { ChatDocumentMade } from './useP2PTabs';
 import { useLinkCard, type LinkCardDraft } from './use-link-card';
+import { useReturnedText } from './use-returned-text';
 
 interface UseP2PComposeParams {
   transport: ChatTransport;
@@ -86,6 +87,11 @@ export function useP2PCompose({ transport, messages, editMessage, createDocument
     keepEdit(scopedDraftKey(conversationKey), editingMessage === null ? null : { message: editingMessage, text: inputMessage });
     saveDraft(conversationKey, editingMessage === null ? inputMessage : '');
   }, [conversationKey, inputMessage, editingMessage]);
+
+  useReturnedText(conversationKey, (): boolean => inputMessage === '' && editingMessage === null, (text: string, edit: UnfinishedEdit | null): void => {
+    setEditingMessage(edit?.message ?? null);
+    setInputMessage(text);
+  });
 
   const handleReplyMessage: (messageId: string) => void = useCallback((messageId: string): void => {
     const target: ChatMessage | undefined = messages.find((m) => m.id === messageId);

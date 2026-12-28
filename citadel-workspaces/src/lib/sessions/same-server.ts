@@ -24,7 +24,7 @@ export function sessionIsOnServer(session: SessionServer, address: string): bool
 
 /** Whether two addresses, as typed or as dialled, name the same workspace server. */
 export function sameAddress(a: string, b: string): boolean {
-  return canonical(a) === canonical(b);
+  return canonicalAddress(a) === canonicalAddress(b);
 }
 
 /**
@@ -49,6 +49,7 @@ export function sessionHost(session: SessionServer): string {
   return session.server_host?.trim() || dialledHost(session.server_address);
 }
 
-function canonical(address: string): string {
+/** One spelling for a workspace server, as typed or as dialled. */
+export function canonicalAddress(address: string): string {
   return normalizeWorkspaceAddress(dialledHost(address)).toLowerCase();
 }

@@ -15,7 +15,7 @@ pub(crate) mod group_answers;
 mod group_channel_created;
 pub(crate) mod group_event;
 mod group_heard;
-mod peer_ended;
+pub(crate) mod peer_ended;
 pub(crate) mod peer_link_failed;
 pub(crate) use peer_ended::peer_connection_ended;
 pub(crate) mod peer_event;

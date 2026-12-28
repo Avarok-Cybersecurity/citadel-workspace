@@ -6,7 +6,8 @@
 use crate::a_leftover_copy_is_paired_again::{acknowledged, chat, handle, writes};
 use crate::agent_process::AgentProcess;
 use crate::handover::following::import;
-use crate::handover::shows::asks;
+use crate::handover::held::offers_one;
+use crate::handover::shows::{asks, shows_from};
 use crate::handover::{agent_process, records_of, Done};
 use crate::removal::{copy_for, gives, key_of, now_ms, was_away};
 use crate::supervised::interest;
@@ -20,7 +21,8 @@ use citadel_internal_service_test_common::pq_accounts::password_offer;
 use citadel_internal_service_test_common::pq_window::Window;
 use citadel_internal_service_test_common::{setup_log, PeerHandle};
 use citadel_internal_service_types::{
-    AccountRecord, AccountRecordKey, InternalServiceResponse, LeaseIntent, UnsentApart,
+    AccountRecord, AccountRecordKey, AccountRecords, InternalServiceResponse, KeptFilesAnswer,
+    LeaseIntent, UnsentApart,
 };
 use citadel_sdk::prelude::BackendType;
 use std::error::Error;
@@ -123,6 +125,38 @@ fn named(records: &[AccountRecord], cid: u64) -> bool {
     (records.iter()).any(|one| one.key == key && one.bytes.is_some())
 }
 
+/// The browser's agent takes `copy` in, and what it still has to send of its own.
+async fn follows(
+    standby: &Standby,
+    copy: AccountRecords,
+) -> Result<Vec<UnsentApart>, Box<dyn Error>> {
+    let answer = standby.answer(import(copy, LeaseIntent::FollowLease)).await;
+    match answer {
+        Some(InternalServiceResponse::AccountRecordsImported(followed)) => {
+            followed.unsent_apart.ok_or("not said".into())
+        }
+        other => Err(format!("no copy: {other:?}").into()),
+    }
+}
+
+async fn standby(met: &Met) -> Result<Standby, Box<dyn Error>> {
+    let backend = BackendType::Filesystem(met.browsers.to_string_lossy().into_owned());
+    Ok(Standby::open(backend, Arc::new(MemoryShelf::default())).await?)
+}
+
+/// What a page is told that showed the browser's accounts and signed in to none of the agent's.
+async fn told_at_the_next_load(
+    met: &Met,
+    page: &mut Window,
+) -> Result<Vec<UnsentApart>, Box<dyn Error>> {
+    let standby = standby(met).await?;
+    assert!(!shows_from(page, &standby).await?.contains(&met.cid));
+    let copy = copy_for(page).await?;
+    assert!(!named(&copy.records, met.cid));
+    assert_eq!(copy.another.as_deref(), Some(&[met.cid][..]));
+    follows(&standby, copy).await
+}
+
 /// The installed agent starts and the page hands the browser's accounts over, then copies its own
 /// back. What the browser still has to send that the agent has not taken.
 async fn handed_over(met: &Met) -> Result<Vec<UnsentApart>, Box<dyn Error>> {
@@ -144,37 +178,34 @@ async fn handed_over(met: &Met) -> Result<Vec<UnsentApart>, Box<dyn Error>> {
     let signed_in = page.sign_in(met.servers[1], &met.name, &offer);
     assert_eq!(signed_in.await??, met.cid);
     tokio::time::sleep(WRITTEN).await;
+    let looked_at = |answer| matches!(answer, KeptFilesAnswer::Failed(_));
+    assert!(looked_at(offers_one(&mut page, met.peer).await?));
     let taken = asks(&mut page, gives(theirs.records, None)).await?;
     let InternalServiceResponse::AccountRecordsImported(taken) = taken else {
         return Err(format!("nothing is taken: {taken:?}").into());
     };
+    assert!(!looked_at(offers_one(&mut page, met.peer).await?));
     let its = AccountRecordKey::Account { cid: met.cid };
-    let of_it = |key: &AccountRecordKey| *key == its || *key == session;
-    assert!(!taken.written.iter().any(of_it), "{:?}", taken.written);
+    let of_it = |key: &AccountRecordKey| [its, session].contains(key);
+    assert!(!taken.written.iter().any(of_it), "{taken:?}");
     assert!(taken.holds.is_some_and(|all| all.contains(&met.other)));
 
     let copy = copy_for(&mut page).await?;
     let it = copy.records.iter().find(|record| record.key == its);
     let it = it.ok_or("the agent's is not in its copy")?;
-    assert!(
-        it.generation.lease > had,
-        "older than the browser's: {it:?}"
-    );
+    assert!(it.generation.lease > had, "older: {it:?}");
     assert_ne!(key_of(met.cid, &copy.records)?.public_key(), own_key);
-    let backend = BackendType::Filesystem(met.browsers.to_string_lossy().into_owned());
-    let standby = Standby::open(backend, Arc::new(MemoryShelf::default())).await?;
-    let follows = standby.answer(import(copy, LeaseIntent::FollowLease)).await;
-    let Some(InternalServiceResponse::AccountRecordsImported(followed)) = follows else {
-        return Err(format!("no copy: {follows:?}").into());
-    };
-    drop(standby);
+    let unsent = follows(&standby(met).await?, copy).await?;
+    let mut loaded = Window::open(agent).await?;
+    assert_eq!(told_at_the_next_load(met, &mut loaded).await?, unsent);
+    drop(loaded);
     let kept = records_of(&met.browsers).await?.records;
     assert_eq!(key_of(met.cid, &kept)?.public_key(), own_key);
     assert!(named(&kept, met.other));
     page.disconnect(met.cid).await?;
     drop(page);
     node.exit().await?;
-    followed.unsent_apart.ok_or("not said".into())
+    Ok(unsent)
 }
 
 #[tokio::test(flavor = "multi_thread")]

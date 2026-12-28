@@ -267,6 +267,18 @@ jobs:
           cargo +1.99.0 clippy --locked --target wasm32-unknown-unknown -- -D warnings
           cargo +1.99.0 clippy --locked --tests -- -D warnings
           cargo +1.99.0 nextest run --locked
+          cargo +1.99.0 clippy --locked --target wasm32-unknown-unknown --features lattice -- -D warnings
+          cargo +1.99.0 clippy --locked --tests --features fs -- -D warnings
+          cargo +1.99.0 nextest run --locked --features fs
+      # Files and databases: what the SDK's `fs` and `lattice` features are made of, native too.
+      # `cargo test`, not nextest: its documentation's examples are tests.
+      - name: App files and databases - fmt, clippy for wasm32 and native, tests
+        working-directory: citadel-internal-service/citadel-app-data
+        run: |
+          cargo +1.99.0 fmt --check
+          cargo +1.99.0 clippy --locked --target wasm32-unknown-unknown --features lattice -- -D warnings
+          cargo +1.99.0 clippy --locked --tests --features lattice -- -D warnings
+          cargo +1.99.0 test --locked --features lattice
       # The bindings are written by the types crate's tests; regenerating them must change
       # nothing, or the committed TypeScript the host builds on is not what the Rust says.
       - name: The committed TS bindings are what citadel-app-sdk-types generates
@@ -281,6 +293,11 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+      - name: The files and database example - fmt and clippy for wasm32
+        working-directory: apps/sdk-fixtures/shared-tasks
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
       - name: The committed fixtures rebuild byte-for-byte from their source
         run: node scripts/build-app-fixtures.mjs --check
       - name: First-party apps - fmt, clippy for wasm32, and their logic's tests
@@ -2469,11 +2486,15 @@ jobs:
 
   unit-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
-    name: Unit Tests
-    # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
-    # runner, and six hours before anyone learns anything. The longest observed
-    # here is 6m; this is generous headroom over it, not a target.
+    name: Unit Tests (${{ matrix.shard }} of 3)
+    # A hung job otherwise runs to GitHub's 360-minute default. In one job the suite took 15 to 24
+    # minutes (28 Dec 2026) and once ran out at 25, with every test passing until then. Vitest
+    # deals its test files over the shards, so together they run each file once.
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # GitHub-hosted, never the shared Mac: this job's results depend on wall-clock time (test
     # timeouts, reply budgets), and the Mac is shared with other jobs and other organisations.
     # A 1.4 s test hit its 5 s timeout there at load 76 (2026-10-16). Owner: "anything perf
@@ -2526,7 +2547,7 @@ jobs:
         # explicit install pinned CI to a DIFFERENT version than every developer
         # runs -- 3.0.7 here against the 3.2.7 the lockfile resolves. A green run
         # then said nothing about the version anyone else would use.
-        run: npx vitest run
+        run: npx vitest run --shard=${{ matrix.shard }}/3
         working-directory: citadel-workspaces
 
   # The sweep shards each run a part of the UI sweep and of Phone fit. This reads what every one of them ran,
@@ -4433,6 +4454,11 @@ jobs:
       - name: The mailbox end to end against wrangler dev
         working-directory: deploy/tenant-worker
         run: timeout 10m node mailbox-e2e.mjs "$RUNNER_TEMP/mailbox-e2e"
+      # The same two clients and restart, for what people write: the home page and a space's page are
+      # saved, read by a member, refused to one who may not edit, and still there afterwards.
+      - name: Pages end to end against wrangler dev
+        working-directory: deploy/tenant-worker
+        run: timeout 10m node pages-e2e.mjs "$RUNNER_TEMP/pages-e2e"
 
   # deploy/turn: the rendered configuration, the probes and the Worker's own relay check, against
   # the coturn version the servers run, built from the same pinned source.

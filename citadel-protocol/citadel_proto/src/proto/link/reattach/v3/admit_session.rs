@@ -14,6 +14,7 @@ use crate::proto::link::journal::resume::{
 };
 use crate::proto::link::ResponderId;
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_manager::CitadelSessionManager;
 use crate::proto::session_resume::{random_bytes, ResumeToken};
@@ -27,11 +28,16 @@ struct Held<'a, R> {
     token: ResumeToken,
     at_v: Option<R>,
     latest: u32,
+    oldest: u32,
 }
 
 impl<R: Ratchet> LinkKeys for Held<'_, R> {
     fn latest(&self) -> u32 {
         self.latest
+    }
+
+    fn oldest(&self) -> u32 {
+        self.oldest
     }
 
     fn holds(&self, v: u32) -> bool {
@@ -100,8 +106,8 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         else {
             return Err(refused(ResumeRefusal::NotHeld));
         };
-        let (at_v, latest) = keys_of(&session, b.ratchet_version);
-        let latest = latest.ok_or_else(|| refused(ResumeRefusal::NotHeld))?;
+        let (at_v, versions) = keys_of(&session, b.ratchet_version);
+        let (latest, oldest) = versions.ok_or_else(|| refused(ResumeRefusal::NotHeld))?;
         let s_v = at_v.as_ref().map(exported).transpose();
         let s_v = s_v.map_err(|_| refused(ResumeRefusal::OutsideWindow))?;
         let (r, confirm_nonce) = (random_bytes(), random_bytes());
@@ -111,6 +117,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             token,
             at_v,
             latest,
+            oldest,
         };
         let prepare = |c: &Challenge, n: u64| {
             s_v.map(|s_v| Pending {
@@ -219,18 +226,23 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
     }
 }
 
-/// The session's ratchet of version `v`, when held, and its latest version. Read before the
-/// manager's lock is taken: the session's state is never locked under it.
+/// The session's ratchet of version `v`, when held, and its latest and oldest held versions.
+/// Read before the manager's lock is taken: the session's state is never locked under it.
 fn keys_of<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     v: u32,
-) -> (Option<R>, Option<u32>) {
+) -> (Option<R>, Option<(u32, u32)>) {
     let accessor = EndpointCryptoAccessor::C2S(session.state_container.clone());
     let at_v = accessor
         .borrow_hr(Some(v), |ratchet, _| ratchet.clone())
         .ok();
-    let latest = accessor
-        .borrow_hr(None, |ratchet, _| ratchet.version())
-        .ok();
-    (at_v, latest)
+    let versions = accessor
+        .borrow_hr(None, |ratchet, state| {
+            let crypto = state.get_virtual_connection_crypto(C2S_IDENTITY_CID)?;
+            let oldest = crypto.toolset().read().get_oldest_ratchet_version();
+            Some((ratchet.version(), oldest))
+        })
+        .ok()
+        .flatten();
+    (at_v, versions)
 }

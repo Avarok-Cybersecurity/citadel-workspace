@@ -4,6 +4,7 @@
 //! session's keys, which the SDK's public API rightly cannot give, and watch what the server does.
 //! Nothing here is compiled outside this crate's tests.
 
+use super::rig_gate::{GateProxy, HoldAt};
 use super::rig_proxy::Proxy;
 use crate::auth::AuthenticationRequest;
 use crate::prelude::*;
@@ -123,21 +124,32 @@ pub(super) struct Rig {
     pub(super) server: Node,
     pub(super) client: Node,
     pub(super) proxy: Proxy,
+    pub(super) gate: Option<GateProxy>, // between the proxy and the server
     pub(super) server_addr: SocketAddr,
     pub(super) cid: u64,
     pub(super) device: citadel_user::device_cert::DeviceId,
-    /// Kept: dropping the channel ends the session.
-    pub(super) _channel: Box<PeerChannel<R>>,
+    pub(super) channel: Option<Box<PeerChannel<R>>>, // dropping it ends the session
 }
 
 impl Rig {
     pub(super) async fn start() -> Self {
+        Self::started(None).await
+    }
+
+    /// With `gated`, every path runs through a gate held there, up and down.
+    pub(super) async fn started(gated: Option<(HoldAt, HoldAt)>) -> Self {
         let (listener, _udp) =
             crate::re_imports::server_socket_pair(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
         let server_addr = listener.local_addr().unwrap();
         let server = node(NodeType::Server(server_addr), Some(listener)).await;
         let mut client = node(NodeType::Peer, None).await;
-        let proxy = Proxy::start(server_addr).await;
+        let (mut gate, mut upstream) = (None, server_addr);
+        if let Some((up, down)) = gated {
+            upstream = gate
+                .insert(GateProxy::start(server_addr, up, down).await)
+                .addr;
+        }
+        let proxy = Proxy::start(upstream).await;
         let username = format!("rig_{}", uuid::Uuid::new_v4().simple());
         let password = SecBuffer::from("password123");
         let credentials =
@@ -185,10 +197,11 @@ impl Rig {
             server,
             client,
             proxy,
+            gate,
             server_addr,
             cid,
             device,
-            _channel: channel,
+            channel: Some(channel),
         }
     }
 

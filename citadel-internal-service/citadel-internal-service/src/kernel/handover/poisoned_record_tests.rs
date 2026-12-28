@@ -21,6 +21,7 @@ async fn agent_with_a_poisoned_record() -> (HandoverSide, Arc<super::tests::MapP
         records: vec![],
         removed: None,
         settled: None,
+        another: None,
     };
     let _taken = agent.import(nothing, TAKE, 1_000).await.unwrap();
     put(&store, VAULT, UNREADABLE_VAULT);

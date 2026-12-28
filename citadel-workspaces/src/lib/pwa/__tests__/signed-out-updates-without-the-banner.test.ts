@@ -14,6 +14,8 @@ import { createSilentUpdater } from '../silent-update';
 interface Page {
   signedOut: boolean | 'cannot-tell';
   busy: boolean;
+  /** This tab already reloaded itself out of this very build, and it is still the one running. */
+  tried: boolean;
   applied: DeployNotice[];
   /** What downloading the newer build comes to; a test holds it to do things meanwhile. */
   install: Promise<boolean>;
@@ -24,13 +26,14 @@ interface Page {
 }
 
 function page(signedOut: Page['signedOut'], busy: boolean): Page {
-  const p: Page = { signedOut, busy, applied: [], install: Promise.resolve(true), fail: null, quiet: null };
+  const p: Page = { signedOut, busy, tried: false, applied: [], install: Promise.resolve(true), fail: null, quiet: null };
   const route: (notice: DeployNotice) => void = createSilentUpdater({
     signedOut: async (): Promise<boolean> => {
       if (p.signedOut === 'cannot-tell') throw new Error('the agent did not answer');
       return p.signedOut;
     },
     busy: (): boolean => p.busy,
+    alreadyTried: (): boolean => p.tried,
     whenMaybeQuiet: (run: () => void): (() => void) => { p.quiet = run; return (): void => { p.quiet = null; }; },
     install: (): Promise<boolean> => p.install,
     show: (notice: DeployNotice): void => { routedShow?.(notice); },
@@ -56,6 +59,15 @@ describe('a newer build', () => {
     await settle();
     expect(p.applied).toEqual([stale]);
     expect(getDeployNotice()).toBeNull();
+  });
+
+  it('signed out, and the last reload came back to this same build: is asked, not reloaded again', async () => {
+    const p: Page = page(true, false);
+    p.tried = true;
+    offerDeployNotice(stale);
+    await settle();
+    expect(p.applied).toEqual([]);
+    expect(getDeployNotice()?.reason).toBe('stale');
   });
 
   it('signed out, and the install fails: becomes the banner instead of ending unseen', async () => {

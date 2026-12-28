@@ -4,7 +4,7 @@ use super::super::roots_support::{agent, Agent, TTL};
 use super::*;
 use crate::kernel::handover::Reach;
 use citadel_internal_service_types::LeaseHolder::{InPageAgent, InstalledAgent};
-use citadel_internal_service_types::RecordGeneration;
+use citadel_internal_service_types::{AccountRecord, RecordGeneration};
 use citadel_sdk::prelude::BackendType;
 
 pub(super) const ALICE: u64 = 7;
@@ -38,6 +38,7 @@ fn alone(session: AccountRecord) -> AccountRecords {
         records: vec![session],
         removed: None,
         settled: None,
+        another: None,
     }
 }
 
@@ -210,4 +211,21 @@ async fn what_stays_here_is_the_newest_for_whoever_copies_it() {
     installed.side.stamp_anew(&left).await.unwrap();
     let ours = installed.lend(10 * TTL + 3).await.unwrap().0;
     assert!(generation(&ours) > generation(&theirs));
+}
+
+/// The mark goes with the version that made it: this one is the account that is here.
+#[tokio::test]
+async fn a_version_with_the_same_key_takes_the_mark_away() {
+    let (installed, browser) = apart().await;
+    let others = book();
+    let mut made_up = given_by(&browser, 1).await;
+    let _left = others
+        .keep_apart(&installed.accounts, &mut made_up, InstalledAgent)
+        .await;
+    assert!(others.has_another(ALICE).await.unwrap());
+    installed.takes_the_lease(2).await;
+    let mut own = given_by(&installed, 3).await;
+    let left = others.keep_apart(&installed.accounts, &mut own, InstalledAgent);
+    assert_eq!(left.await, BTreeSet::new());
+    assert!(!others.has_another(ALICE).await.unwrap());
 }

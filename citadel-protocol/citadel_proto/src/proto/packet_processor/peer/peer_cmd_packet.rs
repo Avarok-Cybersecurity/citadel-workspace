@@ -39,8 +39,10 @@ use std::sync::atomic::Ordering;
 
 use bytes::BytesMut;
 
+use super::server::unanswered_stage;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::negotiation::displaced_accept;
+use crate::proto::peer::negotiation::ended_exchange;
 use crate::proto::peer::negotiation::level_cap::{above_maximum_error, refuse_if_above_maximum};
 use crate::proto::peer::negotiation::link_refusal::refuse_link;
 use crate::proto::peer::negotiation::reason::{reported_reason, DisconnectReason};
@@ -48,6 +50,7 @@ use crate::proto::peer::negotiation::refusal::{
     decline_dial, end_attempt_refused_by, held_dial_password, refuse_accept, refuse_stamp,
     take_attempt_stamped_below,
 };
+use crate::proto::peer::negotiation::set_aside;
 use citadel_crypt::endpoint_crypto_container::{EndpointRatchetConstructor, PeerSessionCrypto};
 use citadel_crypt::prelude::ConstructorOpts;
 use citadel_crypt::ratchets::Ratchet;
@@ -642,6 +645,12 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             *original_session_cid,
                                             ConnectStage::KexStage0Sent,
                                         );
+                                        crate::proto::peer::negotiation::unanswered::watch(
+                                            session,
+                                            *original_session_cid,
+                                            p2p_connection_id,
+                                            ticket,
+                                        );
                                         // send to central server
                                         Ok(PrimaryProcessorResult::ReplyToSender(stage0_peer_kem))
                                     }
@@ -758,15 +767,32 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         ),
                                     )
                                     .await;
+                                    #[cfg(not(target_family = "wasm"))]
+                                    if let Ok(dialler) = &kex_verdict {
+                                        crate::proto::link::p2p::superseded::end_if_replaced(
+                                            session, peer_cid, dialler,
+                                        );
+                                    }
 
                                     let mut state_container =
                                         inner_mut_state!(session.state_container);
 
                                     // A live connection's KEM state holds its UDP channel
-                                    // offer: a second exchange must not replace it.
+                                    // offer: a second exchange must not replace it. The peer
+                                    // is told on the exchange's ticket, so the exchange it
+                                    // started ends there too.
                                     if state_container.has_live_peer_connection(peer_cid) {
-                                        log::info!(target: "citadel", "Dual-connect race: dropping Stage0 from {peer_cid}, already connected");
-                                        return Ok(PrimaryProcessorResult::Void);
+                                        drop(state_container);
+                                        log::info!(target: "citadel", "Dual-connect race: refusing Stage0 from {peer_cid}, already connected");
+                                        return refuse_accept(
+                                            &sess_ratchet,
+                                            session_cid,
+                                            peer_cid,
+                                            ticket,
+                                            already_connected(peer_cid),
+                                            timestamp,
+                                            security_level,
+                                        );
                                     }
 
                                     // R-DIAL 3, bob's side: the exchange alice started must not
@@ -978,6 +1004,12 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         conn.get_original_session_cid(),
                                         ConnectStage::KexStage1Sent,
                                     );
+                                    crate::proto::peer::negotiation::unanswered::watch(
+                                        session,
+                                        conn.get_original_session_cid(),
+                                        *p2p_connection_id,
+                                        ticket,
+                                    );
                                     Ok(PrimaryProcessorResult::ReplyToSender(stage1_kem))
                                 }
 
@@ -1008,6 +1040,15 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             .get(&conn.get_original_session_cid())
                                             .filter(|kem| kem.constructor.is_some())
                                             .map(|kem| (kem.p2p_connection_id, kem.stage0_digest));
+                                        // A stage that echoes another exchange's id answers one
+                                        // that ended; the exchange in the slot is not its own.
+                                        if crate::proto::peer::negotiation::unanswered::answers_another(
+                                            exchange.map(|(held, _)| held),
+                                            *echoed_connection_id,
+                                        ) {
+                                            log::info!(target: "citadel", "Stage1 from {} answers an exchange that ended; ignored", conn.get_original_session_cid());
+                                            return Ok(PrimaryProcessorResult::Void);
+                                        }
                                         (state_container.p2p_kex_identity.clone(), exchange)
                                     };
                                     let kex_verdict = match kex_checked {
@@ -1068,8 +1109,37 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             .get(&peer_cid)
                                             .is_some_and(|kem| kem.constructor.is_some())
                                         {
-                                            log::info!(target: "citadel", "Dual-connect race: Stage1 from {peer_cid} answers no exchange of ours; ignored");
-                                            return Ok(PrimaryProcessorResult::Void);
+                                            // The peer holds the exchange it answered until
+                                            // it is told: refused on its ticket, it ends there.
+                                            // Through a server that would end a later
+                                            // exchange's routes with it, the peer is left to
+                                            // its own limit (`ended_exchange`).
+                                            let linked =
+                                                state_container.has_live_peer_connection(peer_cid);
+                                            let told = linked
+                                                || ended_exchange::is_refused_through(
+                                                    state_container.adjacent_protocol_version,
+                                                );
+                                            drop(state_container);
+                                            if !told {
+                                                log::info!(target: "citadel", "Dual-connect race: Stage1 from {peer_cid} answers no exchange of ours; ignored");
+                                                return Ok(PrimaryProcessorResult::Void);
+                                            }
+                                            let error = if linked {
+                                                already_connected(peer_cid)
+                                            } else {
+                                                format!("No key exchange with peer {peer_cid} is in progress")
+                                            };
+                                            log::info!(target: "citadel", "Dual-connect race: Stage1 from {peer_cid} answers no exchange of ours; refused");
+                                            return refuse_accept(
+                                                &sess_ratchet,
+                                                this_cid,
+                                                peer_cid,
+                                                ticket,
+                                                error,
+                                                timestamp,
+                                                security_level,
+                                            );
                                         }
                                         let mut kem_state = return_if_none!(state_container
                                             .peer_kem_states
@@ -1080,6 +1150,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                             session_security_settings.security_level;
                                         let mut alice_constructor =
                                             return_if_none!(kem_state.constructor.take());
+                                        kem_state.set_aside_dial = None;
                                         let deser = return_if_none!(
                                             SyncIO::deserialize_from_vector(kex_order::kem(
                                                 transfer
@@ -1408,6 +1479,7 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         // other side's toolset
                                         let bob_constructor =
                                             return_if_none!(kem.constructor.take());
+                                        kem.set_aside_dial = None;
                                         let peer_kex_identity =
                                             return_if_none!(kem.peer_kex_identity.take());
                                         // Stage2's own claim is unsigned: the version Stage0 proved.
@@ -1662,7 +1734,20 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                 // outlive this, but it was made over the pair's live route, so
                                 // the server never merges it with a later dial
                                 // (`Crossing::OverLiveLink`).
+                                // Should that exchange end with no link, this dial is
+                                // declined then (`set_aside`).
                                 log::info!(target: "citadel", "Dual-connect race: {session_cid} ignoring PostConnect from {peer_cid}; a key exchange with it is in progress");
+                                if let Some(kem) = inner_mut_state!(session.state_container)
+                                    .peer_kem_states
+                                    .get_mut(&peer_cid)
+                                {
+                                    kem.set_aside_dial = Some(set_aside::SetAsideDial {
+                                        dial: *conn,
+                                        ticket,
+                                        session_security_settings: *endpoint_security_settings,
+                                        udp_mode: *udp_enabled,
+                                    });
+                                }
                                 return Ok(PrimaryProcessorResult::Void);
                             }
 
@@ -1744,12 +1829,17 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                             }
                             #[cfg(target_family = "wasm")]
                             let _ = error;
-                            end_attempt_refused_by(
+                            let waited_behind = end_attempt_refused_by(
                                 &mut inner_mut_state!(session.state_container),
                                 peer_connection_type,
                                 *refused,
                                 session_cid,
                             );
+                            if let Some(dial) = waited_behind {
+                                if let Err(err) = set_aside::decline(session, dial) {
+                                    log::warn!(target: "citadel", "{session_cid}: the dial that waited behind the refused exchange could not be declined: {err:?}");
+                                }
+                            }
                         }
 
                         PeerSignal::WebRtcSignaling {
@@ -1948,7 +2038,6 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
             });
 
             // since this is the server, we just need to route this to the target_cid
-            let sess_mgr = inner!(session.session_manager);
             // The route exists by now: the accept that forges it is relayed only afterwards
             // (`send_once_settled`), and each end sends its stages once it hears of the accept.
             let route_to = {
@@ -1956,7 +2045,20 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                 let route = state_container.active_virtual_connections.get(&target_cid);
                 if !admits_key_exchange(&state_container.active_virtual_connections, target_cid) {
                     log::warn!(target: "citadel", "Not relaying a key exchange from {authenticated_cid} to {target_cid}: the pair has no accepted connection");
-                    return Ok(PrimaryProcessorResult::Void);
+                    drop(state_container);
+                    let ended = ended_exchange::refusal(
+                        target_cid,
+                        authenticated_cid,
+                        ticket,
+                        unanswered_stage::NO_ACCEPTED_CONNECTION.to_string(),
+                    );
+                    return reply_to_sender(
+                        ended,
+                        &sess_ratchet,
+                        ticket,
+                        timestamp,
+                        security_level,
+                    );
                 }
                 if let Some(forged) = route.and_then(|route| route.forged.as_ref()) {
                     match &kep {
@@ -1974,6 +2076,7 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                     target_cid
                 ))
             };
+            let stage = unanswered_stage::Relayed::of(&kep);
             let signal_to = PeerSignal::Kex {
                 peer_conn_type: conn,
                 kex_payload: kep,
@@ -1986,7 +2089,8 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
                 return Ok(PrimaryProcessorResult::Void);
             }
 
-            let res = sess_mgr.send_signal_to_peer_direct(
+            unanswered_stage::relaying(session, route_to, stage, ticket);
+            let res = inner!(session.session_manager).send_signal_to_peer_direct(
                 DeviceTarget::One(route_to),
                 move |peer_ratchet| {
                     packet_crafter::peer_cmd::craft_peer_signal(

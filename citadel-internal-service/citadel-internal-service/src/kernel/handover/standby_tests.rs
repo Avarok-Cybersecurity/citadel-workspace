@@ -206,3 +206,6 @@ async fn a_held_session_is_exported_in_the_layout_every_agent_reads() {
     let on_shelf = shelf.load_all().await.unwrap();
     assert!(record::read(&on_shelf[0].1).unwrap().held_tokens.is_some());
 }
+
+#[path = "standby_held_tests.rs"]
+mod held;

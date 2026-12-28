@@ -190,6 +190,47 @@ pub const PQ_TRANSPORT_SINCE: (u8, u8, u8) = (0, 12, 18);
 /// not decode the question and would drop it unanswered, so the reason is left unknown instead.
 pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
 
+/// Two ends that both carry a link to their next sessions both resume it. From this release an
+/// end settles that crossing itself; an earlier end can end the resumed link on its side alone.
+/// A server routes a resume it cannot vouch for only between two ends from this release on
+/// (`packet_processor::peer::server::held_resume`).
+pub const PEER_RESUME_SAFE_SINCE: (u8, u8, u8) = (0, 12, 19);
+
+/// Whether this build settles a crossing of two resumes itself. A build that does not must
+/// report a version before `PEER_RESUME_SAFE_SINCE`, or servers would route it resumes it can
+/// end on one side alone.
+pub(crate) const SETTLES_CROSSED_RESUMES: bool = true;
+
+const _: () = {
+    const fn ordinal(major: u8, minor: u8, patch: u8) -> u32 {
+        ((major as u32) << 16) | ((minor as u32) << 8) | patch as u32
+    }
+    let (major, minor, patch) = PEER_RESUME_SAFE_SINCE;
+    let this = ordinal(
+        super::MAJOR_VERSION,
+        super::MINOR_VERSION,
+        super::PATCH_VERSION,
+    );
+    let reached = this >= ordinal(major, minor, patch);
+    assert!(
+        SETTLES_CROSSED_RESUMES || !reached,
+        "this build reports PEER_RESUME_SAFE_SINCE or later and does not settle crossed resumes"
+    );
+};
+
+/// A server leaves a pair's routes when a refusal names one exchange accepted over them while
+/// another accepted over them is open (`state_container::relay_route::record`). An end
+/// refuses an exchange that ended on its side alone only through a server from this release on
+/// (`peer::negotiation::ended_exchange`).
+pub const LATER_EXCHANGE_ROUTES_KEPT_SINCE: (u8, u8, u8) = (0, 12, 19);
+
+/// A v3 resume names the resumes its client gave up on over the same link, and a client's
+/// acknowledgement of a link a rekey sent names them too (`link::reattach::v3::given_up`). A
+/// server reads them only from a client that signed in at this release or later, and a client
+/// sends them only to such a server: an older one would read the frame as one whose proof does
+/// not open.
+pub const GIVEN_UP_SINCE: (u8, u8, u8) = (0, 12, 19);
+
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {
