@@ -1,8 +1,8 @@
 //! A script of our own stands in for pkexec: the system's prompt cannot be answered by a test.
 //! The real one is asked by `citadel-vpn-helper/tests/linux_package.rs`.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::process::Command;
 
 use super::*;
 
@@ -15,10 +15,14 @@ impl Dir {
         Self(dir)
     }
 
+    /// Written by a program of its own: a process another test starts while this one has the
+    /// script open for writing would hold it open too, and the system then won't run it.
     fn script(&self, body: &str) -> PathBuf {
         let path = self.0.join("pkexec");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let write = r#"printf '#!/bin/sh\n%s\n' "$BODY" > "$0" && chmod 755 "$0""#;
+        let mut sh = Command::new("sh");
+        let written = sh.args(["-c", write]).arg(&path).env("BODY", body).status();
+        assert!(written.unwrap().success());
         path
     }
 }

@@ -1,8 +1,10 @@
 //! The workspace's admin as a session the test drives: the first to connect, so the admin.
 
-use crate::vpn_members::{hello, member, policy_answer, set_role, stay, WITHIN};
+use crate::vpn_members::{candidates_until, hello, member, policy_answer, set_role, stay, WITHIN};
 use citadel_sdk::citadel_negotiation::VpnRoles;
-use citadel_workspace_types::workspace_vpn::{VpnAdvertisePolicy, WorkspaceVpnRequest as Req};
+use citadel_workspace_types::workspace_vpn::{
+    VpnAdvertisePolicy, VpnServerCandidate, WorkspaceVpnRequest as Req,
+};
 use std::net::SocketAddr;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
@@ -28,6 +30,10 @@ pub async fn admin(addr: SocketAddr, admin: &'static str) -> Asks {
             while let Some((ask, done)) = asked.recv().await {
                 match ask {
                     Ask::Advertise(exit) => {
+                        // Signed in, the exit has yet to say that it is one.
+                        let is_one =
+                            |rows: &[VpnServerCandidate]| rows.iter().any(|r| r.cid == exit);
+                        candidates_until(&mut tx, &mut rx, is_one).await?;
                         let policy = VpnAdvertisePolicy {
                             advertised: vec![exit],
                             allow_citadel_relays: false,

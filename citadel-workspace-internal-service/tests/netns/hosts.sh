@@ -21,7 +21,8 @@ RELAY_PORT=3478
 ECHO_PORT=7007
 SITE_PORT=80
 CANARY_PORT=8081
-AGENT_UID=65534
+# An ordinary user: a socket of 65534 (nobody) has an owner outside the system's list of users.
+AGENT_UID=64002
 # The group the package gives the installed agent: what the helper lets in, and what its rules know
 # the agent's own connections by.
 AGENT_GROUP=citadel-vpn-agent
