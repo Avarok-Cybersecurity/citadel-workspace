@@ -110,52 +110,65 @@ async fn a_reader_that_has_stopped_refuses() {
     }
 }
 
-/// While one program opens connections as fast as it can, the person's page waits for the read
-/// in progress and its own, not for one read each of the flood. Counted in reads: how long a read
-/// takes is the machine's.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+/// While one program opens connections as fast as it can, the person's page waits for the read in
+/// progress and its own, not for one read each of the flood. Each read is held until everybody
+/// who can wait for the next one does, so what is counted does not depend on the machine's speed.
+/// One thread runs the callers: seen from here, a question is in the queue or not asked yet.
+#[tokio::test]
 async fn a_flood_does_not_keep_the_persons_page_out() {
     const PAGE: u16 = 1;
-    const FLOOD: u16 = 64;
-    /// The two above, and a few that may begin while this thread is held up on a busy machine.
-    const READS: usize = 8;
-    const STUCK: Duration = Duration::from_secs(60);
-    let (check, reads) = scripted(|c| {
-        std::thread::sleep(Duration::from_micros(500));
+    const FLOOD: usize = 64;
+    let (go_on, held) = std_mpsc::channel();
+    let (check, reads) = scripted(move |c| {
+        if c.client.port == HELD {
+            held.recv().unwrap();
+        }
         Ok(vec![if c.client.port == PAGE { ME } else { 7 }])
     });
-    let flood: Vec<_> = (0..FLOOD)
-        .map(|n| {
-            let check = check.clone();
-            tokio::spawn(async move {
-                loop {
-                    let _ = check.admit(from_port(1000 + n)).await;
-                }
-            })
-        })
-        .collect();
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    let (mut most, mut longest) = (0, 0);
+    let ask = |port| {
+        let check = check.clone();
+        tokio::spawn(async move { check.admit(from_port(port)).await })
+    };
     for _ in 0..20 {
-        most = reads
-            .try_iter()
-            .map(|read| read.len())
-            .fold(most, usize::max);
-        let admitted = tokio::time::timeout(STUCK, check.admit(from_port(PAGE))).await;
-        assert_eq!(admitted, Ok(Ok(())));
-        let waited = reads.try_iter().position(|read| read.contains(&PAGE));
-        assert!(
-            waited.is_some_and(|before| before < READS),
-            "the page waited behind the flood: {waited:?} reads"
-        );
-        longest = longest.max(waited.unwrap_or(READS));
+        let in_progress = ask(HELD);
+        assert_eq!(next_read(&reads).await, [HELD]);
+        let flood: Vec<_> = (0..FLOOD).map(|n| ask(1000 + n as u16)).collect();
+        until_waiting(&check, FLOOD).await;
+        let page = ask(PAGE);
+        until_waiting(&check, FLOOD + 1).await;
+        go_on.send(()).unwrap();
+
+        let after_it = next_read(&reads).await;
+        assert_eq!(after_it.len(), FLOOD + 1, "one read answers them all");
+        assert_eq!(after_it.last(), Some(&PAGE));
+        assert_eq!(page.await.unwrap(), Ok(()));
+        for refused in flood.into_iter().chain([in_progress]) {
+            assert_eq!(refused.await.unwrap(), Err(Refusal::OtherUser(7)));
+        }
+        assert_eq!(reads.try_iter().count(), 0, "nobody was asked about twice");
     }
-    println!("the page waited {longest} reads at most, of the {READS} allowed");
-    flood.iter().for_each(|f| f.abort());
-    assert!(
-        (2..=MOST_AT_ONCE).contains(&most),
-        "one read answered {most}"
-    );
+}
+
+/// The connection whose read lasts until it is let go on.
+const HELD: u16 = 2;
+
+async fn next_read(reads: &std_mpsc::Receiver<Vec<u16>>) -> Vec<u16> {
+    loop {
+        match reads.try_recv() {
+            Ok(read) => return read,
+            Err(_) => tokio::task::yield_now().await,
+        }
+    }
+}
+
+/// Until `many` questions are in the queue.
+async fn until_waiting(check: &OwnerCheck, many: usize) {
+    let Mode::SameUser { reader, .. } = &check.mode else {
+        unreachable!("`scripted` asks")
+    };
+    while reader.max_capacity() - reader.capacity() < many {
+        tokio::task::yield_now().await;
+    }
 }
 
 #[tokio::test]
