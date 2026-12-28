@@ -92,6 +92,11 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - run: scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm
+      - run: npm run build
+        working-directory: citadel-internal-service/typescript-client
+      - run: npm run build
+        working-directory: citadel-workspace-client-ts
       - uses: ./citadel-workspaces/.github/actions/install-chromium
         with:
           browsers: chromium
