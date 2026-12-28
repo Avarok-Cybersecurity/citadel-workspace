@@ -44,6 +44,37 @@ async fn an_answer_reaches_the_connection_it_is_about() {
     assert_eq!((mine, others), (Ok(()), Err(Refusal::OtherUser(7))));
 }
 
+/// A caller whose own end is closed.
+struct Gone(Connection);
+impl Caller for Gone {
+    fn connection(&self) -> Connection {
+        self.0
+    }
+    fn has_gone(&self) -> bool {
+        true
+    }
+}
+
+/// Whoever it was, nobody is there any more: refused as before, under a reason of its own.
+#[tokio::test]
+async fn a_caller_that_is_not_found_and_has_gone_is_told_apart() {
+    let (check, reads) = scripted(|_| Ok(vec![]));
+    let told = check.admit(Gone(from_port(1))).await;
+    assert_eq!(told, Err(Refusal::Gone));
+    assert_eq!(reads.try_iter().count(), 3, "looked for as any other");
+    let told = check.admit(from_port(1)).await;
+    assert_eq!(told, Err(Refusal::NotFound), "still there, and nobody's");
+}
+
+/// Having gone never turns another user's connection into anything else.
+#[tokio::test]
+async fn an_owner_that_is_known_is_judged_whether_it_has_gone_or_not() {
+    let (check, _) = scripted(|c| Ok(vec![if c.client.port == 1 { ME } else { 7 }]));
+    let theirs = check.admit(Gone(from_port(2))).await;
+    assert_eq!(theirs, Err(Refusal::OtherUser(7)));
+    assert_eq!(check.admit(Gone(from_port(1))).await, Ok(()));
+}
+
 #[tokio::test]
 async fn a_socket_missed_once_is_looked_for_again_and_no_more_than_that() {
     let mut looks = 0;

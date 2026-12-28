@@ -38,6 +38,9 @@ P
 owner_refusal() {
   local line; line="$(grep -aoE "Local $2 connection REFUSED: [^.]*" "$OUT/agent-$1.log" | sed -n 1p)"; echo "${line:-none}"
 }
+# left_first <agent> <WebSocket|WebTransport>: whether a caller closed before its owner was looked up,
+# which the agent words differently: nobody was turned away.
+left_first() { grep -aoE "Local $2 connection not served: [^.]*\. It came from port [0-9]+" "$OUT/agent-$1.log" | sed -n 1p; }
 # no_common_kx <agent>: whether a browser reached it that offers no key exchange the agent takes.
 no_common_kx() { grep -aq NoKxGroupsInCommon "$OUT/agent-$1.log" && echo seen || echo none; }
 NOT_THEIRS="Local * connection REFUSED: it "; PAGE_TOLD="refused in * ms: close 4410"
@@ -157,6 +160,7 @@ done
 # Origin and logs as a handshake. That line is not this rule's; the page's own code never dials it.
 for way in WebSocket WebTransport; do
   want "the owner rule's $way refusals while only the first user connected" none "$(owner_refusal ships $way)"
+  left="$(left_first ships "$way")"; [ -z "$left" ] || say "note $left"
 done
 
 second="$(ways_as_second "$ORIGIN")"
