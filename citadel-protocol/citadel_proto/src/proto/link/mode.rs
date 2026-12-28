@@ -10,6 +10,8 @@ use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::reattach::v3::linger::MAX_LINGERING;
+use citadel_io::tokio::sync::Semaphore;
 use citadel_io::ErrorCode;
 use citadel_link::{Clock, LinkPolicy, PolicyError};
 
@@ -49,6 +51,8 @@ impl Debug for LinkManagerMode {
 pub struct ManagedLinks {
     clock: Arc<dyn Clock>,
     policy: Arc<LinkPolicy>,
+    /// The refused paths the node waits out for a client that sent ahead (`v3::linger`).
+    lingering: Arc<Semaphore>,
 }
 
 /// A managed configuration the node refuses.
@@ -84,6 +88,7 @@ impl ManagedLinks {
         Ok(ManagedLinks {
             clock,
             policy: Arc::new(policy),
+            lingering: Arc::new(Semaphore::new(MAX_LINGERING)),
         })
     }
 
@@ -93,6 +98,10 @@ impl ManagedLinks {
 
     pub fn policy(&self) -> &LinkPolicy {
         &self.policy
+    }
+
+    pub(crate) fn lingering(&self) -> &Arc<Semaphore> {
+        &self.lingering
     }
 
     /// The policy's `reattach_grace`: read from the policy, so it has one source.

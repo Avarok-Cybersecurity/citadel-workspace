@@ -40,6 +40,7 @@ fn start(name: &str, run: &Value) -> Instance {
             chunks: r["chunks"].as_u64().unwrap() as u32,
             chunk_bytes: r["chunk_bytes"].as_u64().unwrap() as u32,
         }),
+        calls_per_frame: None,
     };
     Instance::new(&bytes, initial, &caps(&run["granted"]), limits)
 }

@@ -39,6 +39,8 @@ bincode = { workspace = true }
 serde = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+# `OsRng`, re-exported natively. The wasm build draws from `getrandom` below instead.
+rand = { workspace = true, features = ["getrandom"] }
 tokio = { workspace = true, features = [
     "rt",
     "rt-multi-thread",

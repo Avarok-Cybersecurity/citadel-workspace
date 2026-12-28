@@ -15,6 +15,8 @@ use citadel_crypt::ratchets::Ratchet;
 pub(crate) trait LinkRatchets<R: Ratchet> {
     /// The latest usable version, `L`.
     fn latest(&self) -> u32;
+    /// The oldest version still held.
+    fn oldest(&self) -> u32;
     /// Version `v`, while held.
     fn at(&self, v: u32) -> Option<R>;
 }
@@ -28,6 +30,7 @@ pub(crate) struct ReadRatchets<R> {
     v: u32,
     at_v: Option<R>,
     latest: u32,
+    oldest: u32,
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -37,6 +40,7 @@ impl<R: Ratchet> ReadRatchets<R> {
             v,
             at_v: ratchets.at(v),
             latest: ratchets.latest(),
+            oldest: ratchets.oldest(),
         }
     }
 }
@@ -45,6 +49,10 @@ impl<R: Ratchet> ReadRatchets<R> {
 impl<R: Ratchet> LinkRatchets<R> for ReadRatchets<R> {
     fn latest(&self) -> u32 {
         self.latest
+    }
+
+    fn oldest(&self) -> u32 {
+        self.oldest
     }
 
     fn at(&self, v: u32) -> Option<R> {
@@ -59,6 +67,7 @@ pub(crate) struct IssuerKeys<'a, R> {
     token: ResumeToken,
     at_v: Option<R>,
     latest: u32,
+    oldest: u32,
 }
 
 impl<'a, R: Ratchet> IssuerKeys<'a, R> {
@@ -74,6 +83,7 @@ impl<'a, R: Ratchet> IssuerKeys<'a, R> {
             token,
             at_v: ratchets.at(frame.binding.ratchet_version),
             latest: ratchets.latest(),
+            oldest: ratchets.oldest(),
         }
     }
 
@@ -102,6 +112,10 @@ impl<'a, R: Ratchet> IssuerKeys<'a, R> {
 impl<R: Ratchet> LinkKeys for IssuerKeys<'_, R> {
     fn latest(&self) -> u32 {
         self.latest
+    }
+
+    fn oldest(&self) -> u32 {
+        self.oldest
     }
 
     fn holds(&self, v: u32) -> bool {

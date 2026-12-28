@@ -32,6 +32,15 @@ pub(crate) async fn peer_connection_ended<T: IOInterface + Sync, R: Ratchet>(
     let Some(disconnected) =
         cleanup_reported_peer(&this.server_connection_map, session_cid, peer_cid, end)
     else {
+        // A contact set aside while the SDK carried its link: this is that link's end.
+        use crate::kernel::reconnect::carried;
+        if let Some(ended) =
+            carried::take_ended(&this.server_connection_map, session_cid, peer_cid, end)
+        {
+            carried::report_end(this, session_cid, peer_cid, ended).await;
+        }
+        // Or of one released meanwhile: nothing is left for the release to end.
+        crate::kernel::reconnect::carried_release::link_ended(this, session_cid, peer_cid, end);
         return Ok(());
     };
     this.prune_cid_scoped_state(session_cid, Some(peer_cid));

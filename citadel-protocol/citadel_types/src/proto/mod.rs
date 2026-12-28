@@ -43,6 +43,8 @@ pub mod timing;
 mod transfer_failure;
 mod turn_preference;
 pub use ended_pair::{EndedBy, EndedPair, EndedPairRetention, Retained};
+mod held_resumes;
+pub use held_resumes::{HeldResumes, HeldResumesSwitch};
 pub mod volunteer;
 mod volunteer_rule;
 pub mod vpn;

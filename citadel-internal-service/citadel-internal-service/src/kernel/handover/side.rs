@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The account a record is of; `None` for one of the agent as a whole.
-fn account_of(key: AccountRecordKey) -> Option<u64> {
+pub(super) fn account_of(key: AccountRecordKey) -> Option<u64> {
     match key {
         AccountRecordKey::Account { cid }
         | AccountRecordKey::KeptSession { cid }
@@ -138,6 +138,7 @@ impl HandoverSide {
                 records,
                 removed: None,
                 settled: None,
+                another: None,
             },
             left_out: left_out.into_iter().collect(),
             not_proved,

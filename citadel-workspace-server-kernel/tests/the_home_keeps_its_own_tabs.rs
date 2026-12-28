@@ -6,6 +6,7 @@
 //! (`UpdateNodeSettings`), and answered as the workspace record. A member who may configure only an
 //! office cannot change them, and nothing but the tabs is changed on the home.
 
+use citadel_workspace_server_kernel::handlers::domain::node_ops::AsyncNodeOperations;
 use citadel_workspace_server_kernel::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
 use citadel_workspace_server_kernel::WORKSPACE_ROOT_ID;
@@ -160,4 +161,25 @@ async fn nothing_but_the_tabs_is_changed_on_the_home() {
             "{answer:?}"
         );
     }
+}
+
+/// The page is saved by a request that changes the page alone, so neither half is lost quietly.
+#[tokio::test]
+async fn the_page_and_the_tabs_are_not_saved_in_one_request() {
+    let kernel = create_test_kernel().await;
+    let mut both = update(WORKSPACE_ROOT_ID, None, json!({ "app_tabs": [] }));
+    if let WorkspaceProtocolRequest::UpdateNode { mdx_content, .. } = &mut both {
+        *mdx_content = Some("# Home".to_string());
+    }
+    let answer = ask(&kernel, TEST_ADMIN_USER_ID, both).await;
+    assert!(
+        matches!(&answer, WorkspaceProtocolResponse::Error(why) if why.contains("page is saved on its own")),
+        "{answer:?}"
+    );
+    let home = kernel
+        .domain_operations
+        .get_node(TEST_ADMIN_USER_ID, WORKSPACE_ROOT_ID)
+        .await
+        .unwrap();
+    assert_eq!(home.mdx_content, "");
 }

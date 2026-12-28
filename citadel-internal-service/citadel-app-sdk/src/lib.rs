@@ -127,3 +127,12 @@ macro_rules! export_app {
         }
     };
 }
+
+// Last in the file: a line added above moves the panic locations in every app's module.
+#[cfg(all(feature = "fs", target_arch = "wasm32"))]
+pub mod fs;
+/// LatticeDB (graph, vectors, text) over the folders of [`fs`]; see [`lattice::Db`].
+#[cfg(all(feature = "lattice", target_arch = "wasm32"))]
+pub use citadel_app_data::lattice;
+#[cfg(feature = "fs")]
+pub mod task;

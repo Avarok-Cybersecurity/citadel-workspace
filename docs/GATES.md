@@ -313,6 +313,7 @@ there is judged as sampled and named.
 | `check-presence-is-not-invented.mjs` | Nobody invents a peer's online status. |
 | `check-preview-ports-are-chosen-per-run.mjs` | No browser gate serves on a fixed port (lib/fixed-ports.mjs). |
 | `check-pwa-installable.mjs` | Fails the build if the app would stop being installable. |
+| `check-pwa-new-address.mjs` | Verifies that a browser which still keeps an older build opens an address that only the newer one has: a terminal's `/s#<request>` link, the week /s was added, said "404" and nothing else. |
 | `check-pwa-offline.mjs` | Verifies the promise the app makes when it says "Citadel has been installed and will now load without a connection". |
 | `check-pwa-push.mjs` | Web Push end to end in a real browser, against the production bundle (`vite preview` of dist/): the generated service worker with public/push-sw.js and the wake seal imported into it, and the page's wake (src/lib/push/page-wake.ts, bound in main.tsx). |
 | `check-pwa-update-slow-line.mjs` | Verifies that ONE press of Reload lands on the new build however long its download takes, and that the banner never says the update did not finish while it is downloading. |

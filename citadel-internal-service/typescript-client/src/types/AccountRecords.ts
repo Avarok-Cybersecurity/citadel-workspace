@@ -17,4 +17,9 @@ removed?: Array<RemovalNote> | null,
  * Of the notes this connection brought, those the installed agent needs no more. Absent from
  * an older agent.
  */
-settled?: Array<SettledRemoval> | null, };
+settled?: Array<SettledRemoval> | null, 
+/**
+ * The numbers whose account here has another key than the one this connection signed with:
+ * neither side takes the other's. Absent from an older agent.
+ */
+another?: Array<bigint> | null, };

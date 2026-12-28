@@ -1,0 +1,36 @@
+# The example of the SDK's `fs` and `lattice` features: a task list the members of a workspace
+# share, with a graph, vector and text index each keeps for themselves.
+#
+# Its own workspace: Cargo builds one SDK for all of a workspace, so in the fixtures' the features
+# would be in every fixture's module. The SDK is reached through sdk/ for the reason ../Cargo.toml
+# gives. The link flags are ../.cargo/config.toml's.
+[package]
+name = "shared-tasks"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+exclude = ["sdk"]
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+default = ["lattice"]
+# Without it the module is the files alone, for a look at what the database weighs.
+lattice = ["citadel-app-sdk/lattice"]
+
+[dependencies]
+citadel-app-sdk = { path = "sdk/citadel-app-sdk", features = ["fs"] }
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true

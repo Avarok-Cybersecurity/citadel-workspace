@@ -109,7 +109,7 @@ function ciFeatures() {
         // origin-policy and handshake modules were linted by nothing while the
         // nextest command right above it enabled them. This gate was satisfied
         // by that nextest line alone and never looked at clippy.
-        if (!/cargo\s+(nextest\s+run|test)\b/.test(line) && !/cargo\s+clippy\b[^\n]*--tests\b/.test(line)) {
+        if (!/cargo\s+(?:\+\S+\s+)?(nextest\s+run|test)\b/.test(line) && !/cargo\s+(?:\+\S+\s+)?clippy\b[^\n]*--tests\b/.test(line)) {
           continue;
         }
         commandsSeen += 1;

@@ -1,6 +1,7 @@
 //! What a v3 resume carries (`docs/plans/zero-rtt-resumption/WIRE.md` §3). Variants are
 //! appended, never reordered.
 
+use super::given_up::GivenUp;
 use crate::proto::session_map::SessionKey;
 use citadel_user::device_cert::DeviceId;
 use serde::{Deserialize, Serialize};
@@ -110,6 +111,11 @@ pub(crate) struct ResumeBinding {
     /// Redial: the first journal frame the client writes right behind the resume.
     pub(crate) resend_from: u64,
     pub(crate) sig_scheme: ResumeSigScheme,
+    /// The resumes over `epoch` its sender gave up on. Not among the fields above on the wire: a
+    /// frame carries it after them, and only when it names any (`frame`), so a resume that names
+    /// none is the frame every release reads. The proof and the signature cover it (`transcript`).
+    #[serde(skip)]
+    pub(crate) given_up: GivenUp,
 }
 
 /// A session's first challenge, issued sealed in its connect SUCCESS (WIRE.md §2). Its index is 0.

@@ -855,6 +855,11 @@ pub enum WorkspaceProtocolResponse {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         request_ids: Option<bool>,
+        /// `Some(true)` from a server that stores a page for the workspace home: `UpdateNode` with
+        /// `mdx_content` naming the workspace root. Absent from one built before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        stores_home_page: Option<bool>,
     },
 
     /// Relay servers for this member, valid until `expires_at` (unix seconds). Ask again

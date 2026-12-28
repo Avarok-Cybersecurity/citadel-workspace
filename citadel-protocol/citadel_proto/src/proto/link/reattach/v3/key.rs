@@ -38,14 +38,12 @@ pub(crate) fn on_success<R: Ratchet, T: PlatformOps>(
         .serialize_to_vector()
         .map_err(|err| NetworkError::msg(err.into_string()))?;
     send(session, None, RESUME_KEY, Carried::Body(&body))?;
-    *session.link.resume() = Some(ClientResume {
+    *session.link.resume() = Some(ClientResume::new(
         server,
-        n: 0,
-        link: Challenge(challenge.c0),
-        scheme: SCHEME,
+        Challenge(challenge.c0),
+        SCHEME,
         signing,
-        deferred: None,
-    });
+    ));
     Ok(())
 }
 

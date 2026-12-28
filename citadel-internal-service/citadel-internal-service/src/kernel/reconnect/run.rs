@@ -37,6 +37,7 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     generation: u64,
 ) {
+    let origin = super::taken_over::leave_it_to_its_page(this, cid).await;
     let started = Instant::now();
     let mut attempt: u32 = 0;
     let mut delay = this.reconnect_policy.delay_before(attempt);
@@ -64,57 +65,58 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
         let connect_request_id = credentials.connect_request_id;
         let settings = credentials.session_security_settings;
         let reauth = credentials.reauth.clone();
-        let (code, message, kind) = match attempt::once(this, &policy, auth, credentials).await {
-            Ok(connected) if connected.cid == cid => {
-                let standing = standing(this, cid, connected.server_id).await;
-                if let Standing::Another(why) = standing {
+        let (code, message, kind) =
+            match attempt::once(this, &policy, auth, credentials, origin).await {
+                Ok(connected) if connected.cid == cid => {
+                    let standing = standing(this, cid, connected.server_id).await;
+                    if let Standing::Another(why) = standing {
+                        let closed = connected.remote.disconnect().await;
+                        logged(cid, "closing a link to another server", closed);
+                        #[cfg(feature = "vpn")]
+                        vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::Another);
+                        let code = FailureReason::ServerIdentityMismatch;
+                        return fail(this, cid, generation, why, Some(code));
+                    }
+                    if !stopped_naming(&standing, named_a_key) {
+                        return install(
+                            this,
+                            cid,
+                            generation,
+                            attempt,
+                            connected,
+                            settings,
+                            connect_request_id,
+                        )
+                        .await;
+                    }
                     let closed = connected.remote.disconnect().await;
-                    logged(cid, "closing a link to another server", closed);
+                    logged(cid, "closing a link to a server that names no key", closed);
                     #[cfg(feature = "vpn")]
-                    vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::Another);
-                    let code = FailureReason::ServerIdentityMismatch;
-                    return fail(this, cid, generation, why, Some(code));
+                    vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::NotNamed);
+                    let kind = FailureKind::ServerNotConfirmed;
+                    (ErrorCode::Generic, NAMES_NO_KEY.to_string(), kind)
                 }
-                if !stopped_naming(&standing, named_a_key) {
-                    return install(
+                Ok(connected) => {
+                    // Should be impossible (a CID is permanent per account); never adopt it.
+                    logged(
+                        cid,
+                        "closing a link under another CID",
+                        connected.remote.disconnect().await,
+                    );
+                    return fail(
                         this,
                         cid,
                         generation,
-                        attempt,
-                        connected,
-                        settings,
-                        connect_request_id,
-                    )
-                    .await;
+                        format!("the server answered as {}", connected.cid),
+                        None,
+                    );
                 }
-                let closed = connected.remote.disconnect().await;
-                logged(cid, "closing a link to a server that names no key", closed);
-                #[cfg(feature = "vpn")]
-                vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::NotNamed);
-                let kind = FailureKind::ServerNotConfirmed;
-                (ErrorCode::Generic, NAMES_NO_KEY.to_string(), kind)
-            }
-            Ok(connected) => {
-                // Should be impossible (a CID is permanent per account); never adopt it.
-                logged(
-                    cid,
-                    "closing a link under another CID",
-                    connected.remote.disconnect().await,
-                );
-                return fail(
-                    this,
-                    cid,
-                    generation,
-                    format!("the server answered as {}", connected.cid),
-                    None,
-                );
-            }
-            Err(err) => {
-                let (code, message) = (err.code(), err.into_string());
-                let kind = policy::classify(code, &message);
-                (code, message, kind)
-            }
-        };
+                Err(err) => {
+                    let (code, message) = (err.code(), err.into_string());
+                    let kind = policy::classify(code, &message);
+                    (code, message, kind)
+                }
+            };
         warn!(target: LOG_TARGET, "[Reconnect] attempt {attempt} for {cid} failed ({kind:?}, {code:?}): {message}");
         let next = policy.after_failure(attempt, started.elapsed(), kind);
         let told = match next {

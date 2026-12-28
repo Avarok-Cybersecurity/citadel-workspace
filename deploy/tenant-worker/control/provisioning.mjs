@@ -132,6 +132,12 @@ export class Provisioning {
     );
     // Required too: who removed each contact an account lost, and when (no names), 30 days.
     lines.push("[ended_pairs]", "retention_ms = 2592000000", "max_per_account = 256");
+    // Stated, since a server without it routes only the resumes it vouches for: every resume
+    // of a parked peer link is routed.
+    lines.push("[peer_resumes]", 'route = "always"');
+    // Stated too: a key exchange between two members that waits this long for its next message
+    // is ended on both sides, so the pair can connect again.
+    lines.push("[peer_exchanges]", "refuse_unanswered_after_seconds = 120");
     // Required too: how long a wake notice's link opens its item (24 h, owner decision W4), and
     // how often one member may wake another (3 at once, then 1 a minute) and anyone (30 an hour).
     lines.push(

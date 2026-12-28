@@ -14,6 +14,20 @@ export function readDeployMarker(page) {
   );
 }
 
+/** `sw.js` with a revision of its own for the shell ("/"), made of `digit`: the worker fetches the shell anew. */
+export function withShellRevision(swSource, digit) {
+  const bumped = swSource.replace(
+    /(\{url:"\/",revision:")([^"]+)(")/,
+    (_m, head, rev, tail) => `${head}${digit.repeat(rev.length)}${tail}`,
+  );
+  if (bumped === swSource) {
+    // Fail loudly rather than silently testing a deployment that changed nothing:
+    // workbox's minified manifest shape is what this pattern depends on.
+    throw new Error('could not bump the shell ("/") precache revision in sw.js - the manifest shape changed, so this check is no longer simulating a real deployment');
+  }
+  return bumped;
+}
+
 export async function deployNewBuild(root) {
   // What a deployment looks like to a browser: different sw.js bytes.
   //
@@ -44,16 +58,7 @@ export async function deployNewBuild(root) {
     before.replace('</head>', `  <meta name="x-deploy-marker" content="${DEPLOY_MARKER}">\n  </head>`),
   );
 
-  const swSource = await readFile(swPath, 'utf8');
-  const bumped = swSource.replace(
-    /(\{url:"\/",revision:")([^"]+)(")/,
-    (_m, head, rev, tail) => `${head}${'d'.repeat(rev.length)}${tail}`,
-  );
-  if (bumped === swSource) {
-    // Fail loudly rather than silently testing a deployment that changed nothing:
-    // workbox's minified manifest shape is what this pattern depends on.
-    throw new Error('could not bump the shell ("/") precache revision in sw.js - the manifest shape changed, so this check is no longer simulating a real deployment');
-  }
+  const bumped = withShellRevision(await readFile(swPath, 'utf8'), 'd');
   await writeFile(swPath, bumped + '\n// deployed\n');
 
   // The sized precache list the worker's progress script reads (src/build/precache-manifest.ts),

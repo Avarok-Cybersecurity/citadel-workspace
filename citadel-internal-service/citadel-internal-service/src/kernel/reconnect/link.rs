@@ -74,6 +74,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 names_server(cid, conn, server);
                 conn.link = LinkState::Up;
                 conn.heal.installed();
+                conn.handoff.taken_over().settled();
                 conn.subscribers.clone()
             }),
             None => None,
@@ -98,6 +99,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     crate::kernel::vpn::advertised_watch::watch(this, cid);
     #[cfg(all(feature = "vpn", unix))]
     crate::kernel::vpn::server_addresses::signed_in(this, cid).await;
+    super::carried::watch(this, cid);
     let windows = crate::kernel::membership::windows_of(this, cid);
     crate::kernel::peer_sync::sync_after_connect(this.remote(), cid, windows);
     // Consent may have changed while the link was down, from another device.

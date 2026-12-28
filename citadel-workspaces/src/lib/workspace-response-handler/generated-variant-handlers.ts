@@ -170,6 +170,8 @@ export function handleGeneratedVariants(
       revfsStorageQuotaMb: Number(caps.revfs_storage_quota_mb),
       // Absent from the wire arrives as undefined (serde-wasm-bindgen); null here, said once.
       revfsStorageRefusal: caps.revfs_storage_refusal ?? null,
+      // Absent from a server that stores no home page.
+      storesHomePage: caps.stores_home_page === true,
       connection: connectionInfo,
     });
     return true;

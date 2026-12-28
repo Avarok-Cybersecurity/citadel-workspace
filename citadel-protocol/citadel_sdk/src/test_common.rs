@@ -138,6 +138,16 @@ pub fn localhost_keep_alive() -> KeepAlivePolicy {
     .expect("the test policy is valid")
 }
 
+/// The settings of servers under test: the defaults, and a resume of a parked peer link routed
+/// only where the server vouches for it, as the shipped workspace server is set.
+pub fn localhost_server_misc_settings() -> crate::prelude::ServerMiscSettings {
+    use citadel_types::proto::{HeldResumes, HeldResumesSwitch};
+    crate::prelude::ServerMiscSettings {
+        held_resumes: Some(HeldResumesSwitch::new(HeldResumes::Vouched)),
+        ..Default::default()
+    }
+}
+
 /// What servers under test hold for an away group member: room for every test's offline
 /// traffic; the bounds themselves are tested with their own.
 pub fn localhost_group_mail_limits() -> GroupMailLimits {
@@ -235,6 +245,7 @@ mod native {
             .with_server_limits(localhost_server_limits())
             .with_server_keep_alive(localhost_keep_alive())
             .with_group_mail_limits(localhost_group_mail_limits())
+            .with_server_misc_settings(localhost_server_misc_settings())
             .with_underlying_protocol(ServerMode::OrderedReliable(
                 NativeOrderedReliableConfig::from_tokio_listener(tcp_listener).unwrap(),
             ));
@@ -311,7 +322,7 @@ mod link_mode;
 #[path = "test_common_stun.rs"]
 mod stun;
 #[cfg(all(feature = "localhost-testing", not(target_family = "wasm")))]
-pub use clock::{managed, server_on, ManualClock};
+pub use clock::{managed, server_on, server_routing, ManualClock};
 pub use link_mode::{link_mode, LINK_MODE_ENV};
 #[cfg(not(target_family = "wasm"))]
 pub use stun::answer_stun;

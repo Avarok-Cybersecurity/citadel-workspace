@@ -104,7 +104,12 @@ revfs_storage_quota_mb: bigint,
  * `Some(true)` from a kernel that reads a request frame's `request_id` and pairs each
  * such answer with `Answered`; absent from one built before (request_frame.rs).
  */
-request_ids?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "PushKey": { application_server_key: string, 
+request_ids?: boolean, 
+/**
+ * `Some(true)` from a server that stores a page for the workspace home: `UpdateNode` with
+ * `mdx_content` naming the workspace root. Absent from one built before.
+ */
+stores_home_page?: boolean, } } | { "IceServers": { ice_servers: Array<IceServer>, expires_at: bigint, } } | { "IceServersUnavailable": { reason: string, } } | { "PushKey": { application_server_key: string, 
 /**
  * The server's ML-DSA-44 wake key, base64url: what a device checks each notice's
  * signature with. Learned here, over the session, never fetched over plain TLS. Absent

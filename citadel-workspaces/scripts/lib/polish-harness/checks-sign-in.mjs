@@ -78,7 +78,49 @@ const theCodeScreenFits = (scenario) => async ({ page, url, viewport }) => {
   assert.equal(blocking.length, 0, blocking.map((v) => v.id).join('; '));
 };
 
+/**
+ * The whole page: on the first screen's ground, in its card, and usable. `read` names what must be on the
+ * first screenful of a phone without scrolling; a page that sits on a flat colour, as this one did, has no ground.
+ */
+const thePageSitsInTheSignedOutFrame = (scenario, { reach, read = [] }) => async ({ page, url, viewport }) => {
+  await page.goto(url(scenario));
+  await reach(page);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const ground = await page.getByTestId('signed-out-ground').evaluate((el) => ({ image: getComputedStyle(el).backgroundImage, ...el.getBoundingClientRect().toJSON() }));
+  assert.match(ground.image, /gradient/, `the ground is drawn: ${ground.image}`);
+  assert.ok(ground.width >= viewport.width && ground.height >= viewport.height, `the ground covers the page: ${JSON.stringify(ground)}`);
+  const card = await page.getByTestId('signed-out-card').boundingBox();
+  assert.ok(card.x >= 8 && card.x + card.width <= viewport.width - 8, `the card ${JSON.stringify(card)} keeps a margin in ${viewport.width}px`);
+  assert.ok(Math.abs(card.x + card.width / 2 - viewport.width / 2) <= 8, `the card ${JSON.stringify(card)} is centred in ${viewport.width}px`);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'the page does not scroll sideways');
+  assert.equal(await page.locator('main').count(), 1, 'one main landmark');
+  for (const id of read) {
+    const box = await page.getByTestId(id).boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= SHORT_PHONE_PX, `${id} ${JSON.stringify(box)} is below a ${SHORT_PHONE_PX}px screen`);
+  }
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+  const blocking = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  assert.equal(blocking.length, 0, blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join('; '));
+};
+/** A 390x844 phone's page area under a browser's own bars. */
+const SHORT_PHONE_PX = 664;
+const shows = (id) => (page) => page.getByTestId(id).waitFor({ state: 'visible' });
+const says = (name) => (page) => page.getByRole('heading', { name }).waitFor({ state: 'visible' });
+const approves = async (page) => {
+  await page.getByTestId('sign-in-unlock-password').fill('x');
+  await page.getByTestId('sign-in-approve').click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+};
+const CODE_PAGE = { reach: approves, read: ['sign-in-code', 'sign-in-code-copy', 'sign-in-code-words', 'sign-in-code-warning'] };
+
 export const SIGN_IN_CHECKS = {
+  theSignInCodePageIsFramedAndReadAtOnce: thePageSitsInTheSignedOutFrame('sign-in-page-consent', CODE_PAGE),
+  theSignInLoadingPageIsFramed: thePageSitsInTheSignedOutFrame('sign-in-page-loading', { reach: says('Sign in with Citadel') }),
+  theSignInPageWithoutAnAgentIsFramed: thePageSitsInTheSignedOutFrame('sign-in-page-no-agent', { reach: says('Open this link on the computer that holds your identity') }),
+  theSignInPageThatCreatesIsFramed: thePageSitsInTheSignedOutFrame('sign-in-page-create', { reach: says('Create an identity') }),
+  theRefusedSignInPageIsFramed: thePageSitsInTheSignedOutFrame('sign-in-page-refused', { reach: says('Sign in with Citadel') }),
+  theFailedSignInPageIsFramed: thePageSitsInTheSignedOutFrame('sign-in-page-failed', { reach: approves }),
+  theNotFoundPageIsFramed: thePageSitsInTheSignedOutFrame('not-found-page', { reach: says('404') }),
   theSignInCodeScreenFits: theCodeScreenFits('sign-in-code'),
   theSignInCodeScreenFitsAtItsWidest: theCodeScreenFits('sign-in-code-widest'),
   theSignInConsentDialogFits: theConsentDialogFits('sign-in-consent'),

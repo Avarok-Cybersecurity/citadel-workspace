@@ -4,9 +4,14 @@
 //! pair's own P2P ratchet; the server routes them (`server::p2p_resume`) and forges the pair's
 //! relay routes when it relays an answer that resumed. Every refusal reads `ProofInvalid`: which
 //! check failed is not told. Refused or unanswered, the resigning end ends the link, and its
-//! application may connect afresh.
+//! application may connect afresh, unless the link left the park the resume began in: it runs
+//! again or was parked anew, and is another resume's. An end that answered the peer's resume
+//! of the same link withdraws its own (`crossed_resume`), and one whose peer is not signed in
+//! yet stops presenting: both keep the link parked for the peer's resume (`park::hold`).
 
+use super::crossed_resume::failure_ends_the_link;
 use super::resume::Held;
+use super::unresumed::{end, hold};
 use crate::proto::link::reattach::v3::answer::ResumeAnswer;
 use crate::proto::link::reattach::v3::frame::{decode_answer, encode_resume};
 use crate::proto::link::reattach::v3::p2p::end::NewPath;
@@ -14,11 +19,11 @@ use crate::proto::link::reattach::v3::p2p::keys::LinkRatchets;
 use crate::proto::link::reattach::v3::p2p::swap::{open_path, resumed};
 use crate::proto::link::reattach::v3::wire::ResumeMode;
 use crate::proto::misc::platform_ops::PlatformOps;
-use crate::proto::node_result::{NodeResult, PeerEvent};
 use crate::proto::packet_crafter;
+use crate::proto::peer::p2p_park_slot::Unanswered;
 use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::p2p_resume_step::P2pResumeStep;
-use crate::proto::peer::peer_layer::{PeerConnectionType, PeerResponse, PeerSignal};
+use crate::proto::peer::peer_layer::{PeerConnectionType, PeerSignal};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::random_bytes;
@@ -93,21 +98,47 @@ pub(crate) async fn present<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     peer_cid: u64,
 ) {
+    let parked = |session: &CitadelSession<R, T>| {
+        path_of(session, peer_cid).and_then(|path| path.park_slot().parked())
+    };
+    let began_in = parked(session);
     match resume(session, peer_cid).await {
-        Ok(()) => {
+        Ok(Presented::Resumed) => {
             log::info!(target: "citadel", "The link with {peer_cid} resumed by proof on the new session")
         }
-        Err(err) => {
+        Ok(Presented::Withdrawn) => {
+            log::info!(target: "citadel", "Answered {peer_cid}'s resume of the link; this end's own is withdrawn");
+            hold(session, peer_cid);
+        }
+        Ok(Presented::PeerAbsent) => {
+            log::info!(target: "citadel", "{peer_cid} is not signed in yet; the link waits for it to resume");
+            hold(session, peer_cid);
+        }
+        Err(err) if failure_ends_the_link(began_in, parked(session)) => {
             log::warn!(target: "citadel", "The link with {peer_cid} did not resume: {err}");
             end(session, peer_cid);
         }
+        Err(err) => {
+            log::info!(target: "citadel", "A resume of the link with {peer_cid} failed after the link left the park it began in ({err}); the link is left as it is");
+        }
     }
+}
+
+/// How a resume this end presented finished without failing.
+enum Presented {
+    /// The peer answered and this end confirmed: the link runs again.
+    Resumed,
+    /// This end answered the peer's resume instead; the peer's confirmation runs the link.
+    Withdrawn,
+    /// The peer has no session yet; it presents its own resume once it has one, if it carried
+    /// the link too.
+    PeerAbsent,
 }
 
 async fn resume<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     peer_cid: u64,
-) -> Result<(), NetworkError> {
+) -> Result<Presented, NetworkError> {
     let path = path_of(session, peer_cid).ok_or_else(|| NetworkError::msg("no link"))?;
     let held = held(session, peer_cid);
     let ratchet = held
@@ -131,18 +162,29 @@ async fn resume<R: Ratchet, T: PlatformOps>(
         .with_resumption(|end| open_path(end, &ratchet, None, new_path))
         .ok_or_else(|| NetworkError::msg("no chain to resume by"))??;
     let ticket = Ticket(u128::from_be_bytes(random_bytes()));
-    let answered = path.park_slot().await_answer(ticket);
+    let Some(answered) = path.park_slot().await_answer(ticket) else {
+        return Ok(Presented::Withdrawn);
+    };
     send(
         session,
         peer_cid,
         P2pResumeStep::Present(encode_resume(&frame)?.to_vec()),
         ticket,
     )?;
-    let bytes = citadel_io::time::timeout(P2P_STAGE_TIMEOUT, answered)
+    let answer = citadel_io::time::timeout(P2P_STAGE_TIMEOUT, answered)
         .await
         .map_err(|_| NetworkError::msg("no answer"))?
-        .map_err(|_| NetworkError::msg("the link ended"))?
-        .map_err(|why| NetworkError::msg(format!("the server would not route it: {why}")))?;
+        .map_err(|_| NetworkError::msg("the link ended"))?;
+    let bytes = match answer {
+        Ok(bytes) => bytes,
+        Err(Unanswered::Withdrawn) => return Ok(Presented::Withdrawn),
+        Err(Unanswered::PeerAbsent) => return Ok(Presented::PeerAbsent),
+        Err(Unanswered::NotRouted(why)) => {
+            return Err(NetworkError::msg(format!(
+                "the server would not route it: {why}"
+            )))
+        }
+    };
     let sealed = match decode_answer(&bytes)? {
         ResumeAnswer::Resumed(sealed) => sealed,
         ResumeAnswer::Refused(reason) => {
@@ -159,7 +201,7 @@ async fn resume<R: Ratchet, T: PlatformOps>(
         .resend_from(peer_cid, answer.received)
         .ok_or_else(|| NetworkError::msg("the link ended"))?;
     let _ = path.park_slot().unpark();
-    Ok(())
+    Ok(Presented::Resumed)
 }
 
 /// The server refused to route the resume presented to `peer_cid` on `ticket`: its wait ends now
@@ -172,36 +214,4 @@ pub(crate) fn refused_by_server<R: Ratchet, T: PlatformOps>(
     why: &str,
 ) -> bool {
     path_of(session, peer_cid).is_some_and(|path| path.park_slot().refuse(ticket, why.to_string()))
-}
-
-/// Ends the link with `peer_cid` here, as its unresumed end, and reports it.
-pub(super) fn end<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>, peer_cid: u64) {
-    let Some(session_cid) = session.session_cid.get() else {
-        return;
-    };
-    let ended = {
-        let mut state = inner_mut_state!(session.state_container);
-        let ended = state.end_virtual_connection(peer_cid);
-        let _ = state.fail_transfers_with_peer(peer_cid, "the link was not resumed");
-        ended
-    };
-    let Some(ended) = ended else { return };
-    if let Some(endpoint) = ended.endpoint_container.as_ref() {
-        let _ = endpoint.p2p_path.park_slot().unpark();
-    }
-    let _ = session.send_to_kernel(NodeResult::PeerEvent(PeerEvent {
-        event: PeerSignal::Disconnect {
-            peer_conn_type: PeerConnectionType::LocalGroupPeer {
-                session_cid,
-                peer_cid,
-            },
-            disconnect_response: Some(PeerResponse::Disconnected(format!(
-                "{session_cid}'s link with {peer_cid} was not resumed"
-            ))),
-            disconnect_token: None,
-            reason: None,
-        },
-        ticket: Ticket(0),
-        session_cid,
-    }));
 }

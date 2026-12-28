@@ -203,11 +203,13 @@ mod tests;
 #[path = "session_resume_ended_tests.rs"]
 mod ended_tests;
 
-/// `N` bytes from the platform's CSPRNG.
+/// `N` bytes from the operating system's generator on every target, and never from one seeded
+/// into this process: a copy of the process's memory then says nothing about the next bytes. A
+/// resume's `path_nonce`, a link's `r` and a confirmation's nonce are drawn here.
 pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0u8; N];
     #[cfg(not(target_family = "wasm"))]
-    let mut rng = citadel_io::thread_rng();
+    let mut rng = citadel_io::OsRng;
     #[cfg(target_family = "wasm")]
     let mut rng = citadel_io::ThreadRng;
     rng.fill_bytes(&mut bytes);

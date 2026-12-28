@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shield, Server, ArrowRight } from "lucide-react";
+import { HomeLink } from '@/components/first-screen/ScreenHeader';
+import { SignedOutCardPage } from '@/components/first-screen/SignedOutPage';
 import { useToast } from "@/hooks/use-toast";
 import { listKnownServers, getRecentServers, StoredServer } from "@/lib/server-utils";
 import { getWorkspacePath } from "@/lib/workspace-navigation";
@@ -121,9 +123,8 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
   };
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-background pt-[var(--page-top-room)]">
-      <Card className="w-full max-w-xl bg-card border-surface shadow-lg">
-        <CardHeader>
+    <SignedOutCardPage label="Connect to workspace" width="md:w-[480px]" logoIsLink aside={<HomeLink>Back to sign in</HomeLink>}>
+        <CardHeader className="p-0 pb-6">
           <div className="flex items-center gap-3">
             <Shield className="w-8 h-8 text-foreground" />
             {/* h1, not the CardTitle default h3. The route had no h1, and the
@@ -135,12 +136,12 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
         </CardHeader>
 
         {loading ? (
-          <CardContent className="text-center py-8">
+          <CardContent className="px-0 py-8 text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-accent mx-auto"></div>
             <p className="text-foreground mt-4">Loading saved workspaces...</p>
           </CardContent>
         ) : servers.length === 0 ? (
-          <CardContent className="text-center py-8">
+          <CardContent className="px-0 py-8 text-center">
             <p className="text-foreground mb-4">No saved workspaces found</p>
             <Button
               onClick={() => navigate("/")}
@@ -151,7 +152,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
           </CardContent>
         ) : (
           <>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-6 p-0 pb-6">
             <div className="space-y-4">
               {/* A group label, not a field label: it names a list of choices
                   rather than one control, so <label> was the wrong element —
@@ -193,7 +194,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
             </div>
 
           </CardContent>
-          <CardFooter className="flex justify-end gap-4">
+          <CardFooter className="flex justify-end gap-4 p-0">
               <Button
                 type="button"
                 variant="ghost"
@@ -211,8 +212,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
             </CardFooter>
           </>
         )}
-      </Card>
-    </div>
+    </SignedOutCardPage>
   );
 };
 

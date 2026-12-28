@@ -48,6 +48,8 @@ struct Shown {
     accounts: HashMap<u64, Earned>,
     /// Those whose key the connection holds, whatever else it showed them by.
     copies: HashSet<u64>,
+    /// Those whose account here is another than the connection's (others.rs).
+    others: HashSet<u64>,
     number: Option<(Vec<u8>, u64)>,
     wrong: u32,
     /// The identity was opened with its passphrase here.
@@ -93,6 +95,7 @@ impl AccountProofs {
             *held = by.max(*held);
             if by == Earned::Copy {
                 let _new = shown.copies.insert(cid);
+                let _was = shown.others.remove(&cid);
             }
         }
     }
@@ -127,6 +130,7 @@ impl AccountProofs {
         for shown in self.open.lock().values_mut() {
             let _gone = shown.accounts.remove(&cid);
             let _copy = shown.copies.remove(&cid);
+            let _other = shown.others.remove(&cid);
         }
     }
 
@@ -213,6 +217,7 @@ impl AccountProofs {
                 false => {
                     if let Some(shown) = self.open.lock().get_mut(&spent.connection) {
                         shown.wrong += 1;
+                        let _new = shown.others.insert(one.cid);
                     }
                 }
             }
@@ -231,6 +236,9 @@ impl Drop for ProofEntry {
         let _gone = self.proofs.open.lock().remove(&self.connection);
     }
 }
+
+#[path = "others.rs"]
+mod others;
 
 #[cfg(test)]
 #[path = "ledger_tests.rs"]

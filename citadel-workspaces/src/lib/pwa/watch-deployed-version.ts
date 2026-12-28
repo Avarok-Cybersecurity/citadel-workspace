@@ -1,11 +1,11 @@
-import { VERSION_MANIFEST_PATH } from './deployed-version';
+import { fetchVersionManifest } from './deployed-build';
 import { respondToDeploy, startVersionWatch } from './version-watch';
 import { activateNewWorker } from './apply-waiting-update';
 import { offerStaleNotice, reloadIntoTheNewBuild, watchTabStaleness } from './watch-tab-staleness';
 import { INTERVAL } from '@/lib/timeout-constants';
 import { BUILD_SEQ, declareRunningEntry } from '@/lib/multi-instance/build-identity';
 import { markStale } from '@/lib/multi-instance/tab-staleness';
-import { browserSessionStorage, reloadPage } from '@/lib/chat/draft-handoff';
+import { browserSessionStorage, reloadIntoNewerBuild } from '@/lib/chat/draft-handoff';
 import { debugLog } from '@/lib/debug-config';
 import { lazyDeployNoticeRouter, routeDeployNotices } from './deploy-notice';
 
@@ -44,11 +44,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
     runningSeq: BUILD_SEQ,
     origin: window.location.origin,
     intervalMs: INTERVAL.DEPLOYED_VERSION_MS,
-    fetchManifest: async (): Promise<unknown> => {
-      const response: Response = await fetch(VERSION_MANIFEST_PATH, { cache: 'no-store' });
-      if (!response.ok) return null;
-      return response.json().catch((): null => null);
-    },
+    fetchManifest: (): Promise<unknown> => fetchVersionManifest({}),
     isOnline: (): boolean => navigator.onLine,
     onWake: (check: () => void): (() => void) => {
       recheck = check;
@@ -67,7 +63,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
       respondToDeploy({
         workerControlsPage: (): boolean => Boolean(container?.controller),
         checkWorker,
-        reload: reloadIntoTheNewBuild,
+        reload: (): void => { void reloadIntoTheNewBuild(); },
       });
     },
     onKillSwitch: (): void => {
@@ -79,7 +75,7 @@ export function watchDeployedVersion(runningEntry: string): () => void {
         storage: browserSessionStorage(),
         checkWorker,
         activateNewWorker: (): Promise<boolean> => activateNewWorker(container),
-        reload: reloadPage,
+        reload: reloadIntoNewerBuild,
         offerReload: offerStaleNotice,
       })).catch((error: unknown): void => { debugLog('PWA', 'Kill switch failed', error); });
     },

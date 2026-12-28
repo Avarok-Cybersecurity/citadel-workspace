@@ -1,8 +1,10 @@
 //! Reattach v3 for P2P (`docs/plans/zero-rtt-resumption/P2P.md` §6.3): a resume that cannot
-//! complete ends within its own bound, never the reattach grace's 300 s.
+//! complete ends within its own bound.
 //!
 //! - The server refuses to route it (the peer has no session): the resuming end stops waiting
-//!   at once, not at the stage timeout, and its application sees the link's one disconnect.
+//!   at once, not at the stage timeout, and keeps the link for a peer that returns
+//!   (`a_carried_link_waits_for_a_peer_that_returns_later`). When none has by the end of the
+//!   grace, its application sees the link's one disconnect.
 //! - The peer answers it but its confirmation is lost: the peer gives it up at the seal deadline,
 //!   on its own clock, ends the link and tells the resuming end, whose link ends too.
 //!
@@ -47,16 +49,18 @@ mod tests {
 
     async fn resume_refused_by_the_server(end: End) -> Result<(), NetworkError> {
         let (signed_in, fresh) = resigns(&end).await?;
+        // Held on this end's own clock: a resume still waiting for its answer would have no grace.
         tokio::time::timeout(STEP_WITHIN, async {
             while unresumed(&end.state) == 0 {
                 tokio::time::sleep(Duration::from_millis(50)).await;
+                end.clock.advance(TICK);
             }
         })
         .await
-        .expect("the unrouted resume never ended its link");
+        .expect("the link outlived its grace");
         let waited = signed_in.elapsed();
         assert!(
-            waited < P2P_STAGE_TIMEOUT / 3,
+            waited < P2P_STAGE_TIMEOUT,
             "the resuming end waited {waited:?} for a resume the server refused to route"
         );
         assert_eq!(unresumed(&end.state), 1, "one disconnect, once");
@@ -74,7 +78,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_resume_the_server_will_not_route_ends_at_once() {
+    async fn a_resume_the_server_will_not_route_ends_with_its_grace() {
         run_parked(Arc::new(|end: End| {
             Box::pin(async move {
                 match end.me {

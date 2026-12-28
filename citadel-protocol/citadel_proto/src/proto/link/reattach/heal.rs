@@ -36,7 +36,8 @@ pub(crate) struct HealProgress {
     refused_unsealed: bool,
 }
 
-/// What one attempt came to.
+/// What one attempt came to. One is made per attempt and matched where it returns.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum Attempt<S> {
     Reattached(S),
     /// A v3 resume written ahead of its answer (`v3::zero_rtt`): the session runs on, and reads

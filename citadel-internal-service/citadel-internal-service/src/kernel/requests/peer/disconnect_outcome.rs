@@ -97,6 +97,16 @@ impl SdkDisconnect {
         }
     }
 
+    /// Why it did not end, or was not written down; `None` where it ended.
+    pub fn failure(&self, budget: Duration) -> Option<String> {
+        match self {
+            SdkDisconnect::Succeeded | SdkDisconnect::EndedLocally(_) => None,
+            SdkDisconnect::NotWrittenDown(why) => Some(why.clone()),
+            SdkDisconnect::Failed(err) => Some(format!("SDK disconnect failed: {err}")),
+            SdkDisconnect::TimedOut => Some(format!("SDK disconnect timed out after {budget:?}")),
+        }
+    }
+
     /// The response to send. Success only when the session actually went away.
     pub fn into_response(
         self,
@@ -105,34 +115,22 @@ impl SdkDisconnect {
         request_id: Uuid,
         budget: Duration,
     ) -> InternalServiceResponse {
-        let message = match self {
-            SdkDisconnect::Succeeded => {
-                return InternalServiceResponse::DisconnectNotification(DisconnectNotification {
-                    cid,
-                    peer_cid,
-                    request_id: Some(request_id),
-                    ended_locally: None,
-                })
-            }
-            SdkDisconnect::EndedLocally(why) => {
-                return InternalServiceResponse::DisconnectNotification(DisconnectNotification {
-                    cid,
-                    peer_cid,
-                    request_id: Some(request_id),
-                    ended_locally: Some(why),
-                })
-            }
-            SdkDisconnect::NotWrittenDown(why) => why,
-            SdkDisconnect::Failed(err) => format!("SDK disconnect failed: {err}"),
-            SdkDisconnect::TimedOut => {
-                format!("SDK disconnect timed out after {budget:?}")
-            }
+        if let Some(message) = self.failure(budget) {
+            return InternalServiceResponse::PeerDisconnectFailure(PeerDisconnectFailure {
+                cid,
+                message,
+                request_id: Some(request_id),
+            });
+        }
+        let ended_locally = match self {
+            SdkDisconnect::EndedLocally(why) => Some(why),
+            _ => None,
         };
-
-        InternalServiceResponse::PeerDisconnectFailure(PeerDisconnectFailure {
+        InternalServiceResponse::DisconnectNotification(DisconnectNotification {
             cid,
-            message,
+            peer_cid,
             request_id: Some(request_id),
+            ended_locally,
         })
     }
 }

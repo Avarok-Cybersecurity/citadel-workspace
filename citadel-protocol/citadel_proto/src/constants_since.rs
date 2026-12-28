@@ -190,34 +190,46 @@ pub const PQ_TRANSPORT_SINCE: (u8, u8, u8) = (0, 12, 18);
 /// not decode the question and would drop it unanswered, so the reason is left unknown instead.
 pub const ENDED_PAIRS_SINCE: (u8, u8, u8) = (0, 12, 17);
 
-/// The negotiation lane also runs on a client-server connection, so a Hello with its VPN roles
-/// (docs/plans/vpn/03-roles-and-hello.md) reaches the server, and a Hello is sent again when a
-/// role changes. Above this build's own version on purpose: it opens with the release that ships
-/// server, agent and SDK together, when the lead bumps `PATCH_VERSION`.
-pub const C2S_NEGOTIATION_SINCE: (u8, u8, u8) = (0, 12, 20);
+/// Two ends that both carry a link to their next sessions both resume it. From this release an
+/// end settles that crossing itself; an earlier end can end the resumed link on its side alone.
+/// A server routes a resume it cannot vouch for only between two ends from this release on
+/// (`packet_processor::peer::server::held_resume`).
+pub const PEER_RESUME_SAFE_SINCE: (u8, u8, u8) = (0, 12, 19);
 
-/// A server's connect SUCCESS carries the listener addresses it advertises
-/// (`ServerMiscSettings::advertised_listeners`): sent only to a client at this release or later,
-/// and read only from a server at it, so neither end sees a field it was not built for.
-pub const LISTENER_ADVERT_SINCE: (u8, u8, u8) = (0, 12, 21);
+/// Whether this build settles a crossing of two resumes itself. A build that does not must
+/// report a version before `PEER_RESUME_SAFE_SINCE`, or servers would route it resumes it can
+/// end on one side alone.
+pub(crate) const SETTLES_CROSSED_RESUMES: bool = true;
 
-/// A managed pair moves its route onto a direct route over IPv6, and back onto IPv4 when that
-/// measures worse, and an end holding IPv6 says so (`link::p2p::family_move`): the moves name
-/// `Leg::DirectIpv6`, `Leg::DirectIpv4` and `Leg::HoldsIpv6`, which only an end at this release
-/// or later reads, so they are only sent to a pair whose other end is at it.
-pub const PEER_IPV6_MOVE_SINCE: (u8, u8, u8) = (0, 12, 21);
+const _: () = {
+    const fn ordinal(major: u8, minor: u8, patch: u8) -> u32 {
+        ((major as u32) << 16) | ((minor as u32) << 8) | patch as u32
+    }
+    let (major, minor, patch) = PEER_RESUME_SAFE_SINCE;
+    let this = ordinal(
+        super::MAJOR_VERSION,
+        super::MINOR_VERSION,
+        super::PATCH_VERSION,
+    );
+    let reached = this >= ordinal(major, minor, patch);
+    assert!(
+        SETTLES_CROSSED_RESUMES || !reached,
+        "this build reports PEER_RESUME_SAFE_SINCE or later and does not settle crossed resumes"
+    );
+};
 
-/// The end that allocates a TURN relay says whose it is, ours or a third party's
-/// (`peer::turn_signal`, docs/plans/vpn/08-relay-and-paths.md §8.3): the saying forms are sent
-/// only to a peer at this release or later, and an older peer's relays count as nobody's, so VPN
-/// traffic never crosses them.
-pub const RELAY_CLASS_SINCE: (u8, u8, u8) = (0, 12, 21);
+/// A server leaves a pair's routes when a refusal names one exchange accepted over them while
+/// another accepted over them is open (`state_container::relay_route::record`). An end
+/// refuses an exchange that ended on its side alone only through a server from this release on
+/// (`peer::negotiation::ended_exchange`).
+pub const LATER_EXCHANGE_ROUTES_KEPT_SINCE: (u8, u8, u8) = (0, 12, 19);
 
-/// A volunteer's tunnel carries VPN frames on their own channel (`CHANNEL_TUNNEL_VPN`), never in
-/// the pair's inner connection, and a volunteer says whether it relays them
-/// (`VolunteerControl::VpnRelay`): VPN rides a volunteer route only when both ends and the
-/// volunteer are at this release or later.
-pub const VOLUNTEER_VPN_SINCE: (u8, u8, u8) = (0, 12, 21);
+/// A v3 resume names the resumes its client gave up on over the same link, and a client's
+/// acknowledgement of a link a rekey sent names them too (`link::reattach::v3::given_up`). A
+/// server reads them only from a client that signed in at this release or later, and a client
+/// sends them only to such a server: an older one would read the frame as one whose proof does
+/// not open.
+pub const GIVEN_UP_SINCE: (u8, u8, u8) = (0, 12, 19);
 
 /// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
 /// unparseable version is not.

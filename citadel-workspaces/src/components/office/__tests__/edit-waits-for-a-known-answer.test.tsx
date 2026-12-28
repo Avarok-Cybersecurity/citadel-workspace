@@ -107,9 +107,4 @@ describe('Edit Page on a space\'s tab row', () => {
     expect(editPage()).toBeInTheDocument();
   });
 
-  it('on a page with no node, says there is nothing to save to rather than "still loading"', async () => {
-    h.result = { ...h.result, allowed: true, answered: true };
-    renderOffice(undefined);
-    await expectRefused(/nothing to save to/);
-  });
 });

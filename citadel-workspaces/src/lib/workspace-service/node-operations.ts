@@ -109,6 +109,12 @@ export async function deleteNode(
   );
 }
 
+/** Ask for one node, the workspace root included. It arrives as `node:loaded`. */
+export async function getNode(sender: ProtocolSender, nodeId: string): Promise<void> {
+  const requestPart: WorkspaceProtocolRequest = { GetNode: { node_id: nodeId } };
+  return sender.sendProtocolRequest(requestPart, null);
+}
+
 /**
  * List nodes, optionally filtered by parent or entity types.
  */

@@ -5,6 +5,7 @@
 use crate::kernel::conversations::engine::preferences;
 use crate::kernel::requests::peer::answer::window_relay;
 use crate::kernel::requests::peer::dial::{dial, Dial, ALREADY_CONNECTED};
+use crate::kernel::requests::peer::kept_link::STILL_RESUMING;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::supervisor::ports::PeerDialer;
 use crate::kernel::supervisor::types::{Cid, DialOutcome};
@@ -128,7 +129,8 @@ pub(super) fn outcome_of(response: &InternalServiceResponse) -> DialOutcome {
             DialOutcome::Connected
         }
         InternalServiceResponse::PeerConnectFailure(failure)
-            if failure.message.contains(ALREADY_EXCHANGING_KEYS) =>
+            if failure.message.contains(ALREADY_EXCHANGING_KEYS)
+                || failure.message.starts_with(STILL_RESUMING) =>
         {
             DialOutcome::InProgress
         }

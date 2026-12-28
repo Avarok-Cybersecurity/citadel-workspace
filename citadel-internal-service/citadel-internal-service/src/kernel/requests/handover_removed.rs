@@ -71,7 +71,9 @@ pub(super) async fn before<T: IOInterface + Sync, R: Ratchet>(
         }
     }
     let me = LeaseHolder::InstalledAgent;
-    this.removals.keep_apart(accounts, records, me).await
+    let others = this.removals.keep_apart(accounts, records, me).await;
+    this.account_proofs.gave_others(connection, &others);
+    others
 }
 
 async fn make_way<T: IOInterface + Sync, R: Ratchet>(
@@ -94,12 +96,15 @@ pub(super) async fn after<T: IOInterface + Sync, R: Ratchet>(
     connection: Uuid,
     answer: &mut InternalServiceResponse,
     others: &BTreeSet<u64>,
+    reach: &Reach,
 ) {
     if giver(this) == LeaseHolder::InPageAgent {
         return this.removals.tells(answer, wall_clock_ms()).await;
     }
     if let InternalServiceResponse::AccountRecordsExported(given) = answer {
         given.records.settled = Some(this.removals.told(connection));
+        let another = this.account_proofs.others(connection).into_iter();
+        given.records.another = Some(another.filter(|cid| reach.may_name(*cid)).collect());
     }
     let taken = matches!(answer, InternalServiceResponse::AccountRecordsImported(_));
     if taken && !others.is_empty() {
@@ -124,7 +129,9 @@ pub(super) async fn is_of_a_removed_one<T, R: Ratchet>(
     let has = this.account_proofs.accounts(connection).contains(&cid);
     let holds_its_key = this.account_proofs.has_a_copy(connection, cid);
     Ok(!has && this.removals.knows(cid).await?
-        || !holds_its_key && this.removals.has_another(cid).await?)
+        || !holds_its_key
+            && (this.account_proofs.others(connection).contains(&cid)
+                || this.removals.has_another(cid).await?))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -184,11 +191,16 @@ async fn removed<T: IOInterface + Sync, R: Ratchet>(
     now_ms: u64,
 ) -> Result<(), String> {
     let removals = &this.removals;
-    removals.removes(note.cid, &note.public_key, now_ms).await?;
-    remove(this, note.cid).await?;
     let side = this.handover_side().map_err(|(_, why)| why)?;
     let _turn = this.manifest_turn.lock().await;
-    let stamped = side.stamp_removal(note.cid).await;
+    // Not known: they count as changed here, and stay.
+    let values = side.page_values_as_stamped().await.unwrap_or_else(|(_, why)| {
+        warn!(target: "citadel", "[HANDOVER] when the page values were changed is not known: {why}");
+        None
+    });
+    removals.removes(note.cid, &note.public_key, now_ms).await?;
+    remove(this, note.cid).await?;
+    let stamped = side.stamp_removal(note.cid, values).await;
     stamped.map_err(|(_, why)| why)
 }
 

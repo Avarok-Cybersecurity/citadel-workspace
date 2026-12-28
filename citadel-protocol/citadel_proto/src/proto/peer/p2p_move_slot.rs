@@ -10,26 +10,19 @@ use citadel_io::Mutex;
 use citadel_types::proto::{DrainReason, StageOrders};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayIdentity;
 
+pub(crate) use super::kex_terms::KexTerms;
 use super::p2p_move_ipv6::{Ipv6Moves, MoveAsk};
 use super::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::link::reattach::v3::p2p::end::LinkEnd;
-use crate::proto::link::reattach::v3::p2p::seed::ResumeSeed;
+use crate::proto::peer::kex_auth::PeerKexIdentity;
 #[cfg(not(target_family = "wasm"))]
 use citadel_types::proto::Family;
-
-/// What each end proved at the key exchange: whether it signed its own stage, the order the
-/// peer's signed stage asked for, and what this end resumes the link as, when both signed and the
-/// peer is at reattach v3. Read once, by the launch, which agrees the order and offers resumption.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct KexTerms {
-    pub(crate) own_signed: bool,
-    pub(crate) peer: Option<StageOrders>,
-    pub(crate) resume: Option<ResumeSeed>,
-}
 
 #[derive(Default)]
 pub(crate) struct MoveSlot {
     kex: Mutex<KexTerms>,
+    /// Who the link's key exchange proved the peer to be.
+    peer_identity: Mutex<Option<PeerKexIdentity>>,
     orders: Mutex<Option<StageOrders>>,
     movable: AtomicBool,
     asked: Mutex<Option<MoveAsk>>,
@@ -64,6 +57,16 @@ impl std::fmt::Debug for MoveSlot {
 impl MoveSlot {
     pub(crate) fn set_kex_terms(&self, terms: KexTerms) {
         *self.kex.lock() = terms;
+    }
+
+    pub(crate) fn set_peer_identity(&self, identity: PeerKexIdentity) {
+        *self.peer_identity.lock() = Some(identity);
+    }
+
+    // Native only: a browser holds no parked link.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn peer_identity(&self) -> Option<PeerKexIdentity> {
+        self.peer_identity.lock().clone()
     }
 
     pub(crate) fn kex_terms(&self) -> KexTerms {

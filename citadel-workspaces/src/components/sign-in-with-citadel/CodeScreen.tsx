@@ -26,7 +26,7 @@ export function CodeScreen({ code, words, machine }: {
       <p className="text-sm">
         It is the terminal showing the words <strong className="font-semibold" data-testid="sign-in-code-words">{words.join(' ')}</strong>.
       </p>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground" data-testid="sign-in-code-warning">
         The code works once, for ten minutes, and only there. Never give it to anyone: nobody from Avarok will ask you for it.
       </p>
     </section>

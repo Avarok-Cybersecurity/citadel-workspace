@@ -4,7 +4,7 @@
 //! Records are typed: a request names a kind of record and, for an account's own, its CID. It
 //! never names a path. None of these belongs to a session: `cid` is always 0.
 
-use crate::{secret_debug_fmt, RemovalNote, SettledRemoval, UnsentApart};
+use crate::{secret_debug_fmt, AccountRecords, UnsentApart};
 use custom_debug::Debug as SecretDebug;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -98,25 +98,6 @@ pub struct WriterLease {
     /// Unix milliseconds.
     #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
     pub expires_at_ms: u64,
-}
-
-/// Every record one agent holds, with the lease it knows of.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[cfg_attr(feature = "typescript", ts(export))]
-pub struct AccountRecords {
-    pub lease: Option<WriterLease>,
-    pub records: Vec<AccountRecord>,
-    /// The accounts deleted in the browser while the installed agent was away. Absent from an older
-    /// page.
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
-    pub removed: Option<Vec<RemovalNote>>,
-    /// Of the notes this connection brought, those the installed agent needs no more. Absent from
-    /// an older agent.
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
-    pub settled: Option<Vec<SettledRemoval>>,
 }
 
 /// What an import does with the lease.

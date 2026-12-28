@@ -79,7 +79,7 @@ async fn it_goes_where_the_agent_does_not() -> Done {
 }
 
 /// What `page` makes of a conversation the browser kept.
-async fn takes_a_conversation(
+pub async fn takes_a_conversation(
     page: &mut Window,
     conversation: KeptConversation,
 ) -> Result<KeptMessagesAnswer, Box<dyn std::error::Error>> {

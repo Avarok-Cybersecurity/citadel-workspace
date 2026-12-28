@@ -78,7 +78,8 @@ fn a_route_an_exchange_completed_on_outlives_a_refusal() {
 fn an_accept_over_a_live_route_keeps_its_record_and_over_an_ended_one_starts_anew() {
     let live = route(true, true);
     let kept = ForgedRoute::forged(Ticket(5), Some(&live), ForgedBy::Accept);
-    assert!(kept.refused_by(ACCEPT) && !kept.refused_by(Ticket(5)));
+    assert_eq!(kept.by(), ACCEPT);
+    assert!(!kept.refused_by(Ticket(5)), "refusing it leaves the routes");
     live.forged.as_ref().unwrap().complete();
     assert!(!kept.refused_by(ACCEPT), "the record is shared, not copied");
     let ended = route(true, false);
@@ -125,4 +126,5 @@ fn a_forge_over_an_existing_route_keeps_its_is_active() {
 }
 
 /// Which disconnects end the routes, and which are leftovers of an earlier connection.
+mod later_accept;
 mod leftover;

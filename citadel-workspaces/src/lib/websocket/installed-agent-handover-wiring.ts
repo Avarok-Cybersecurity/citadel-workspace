@@ -7,7 +7,7 @@
  * reaches the service, whose start-up imports that module.
  */
 import { toast } from 'sonner';
-import type { InPageAgent } from 'citadel-internal-service-wasm-client';
+import { HandoverRefusedError, type InPageAgent } from 'citadel-internal-service-wasm-client';
 import type { WorkspaceClient } from 'citadel-workspace-client-ts';
 import { websocketService } from '../websocket-service';
 import { instanceManager } from '../multi-instance';
@@ -17,6 +17,7 @@ import { agentMode } from '../mobile-onboarding/agent-mode';
 import { mobileSeam, type InPageAgentSource } from '../mobile-onboarding/lane-seams';
 import { transportReadiness } from '../mobile-onboarding/transport-readiness';
 import { installedAgentIsTheWriter, pinTransport } from '../mobile-onboarding/resolve-agent-transport';
+import { watchForItAgain } from '../mobile-onboarding/page-installed-watch';
 import { HandoverUnmirroredError, handOverThisPage, MOVED_FOR_GOOD } from '../mobile-onboarding/installed-agent-handover';
 import type { InstalledAgentWriter } from '../mobile-onboarding/installed-agent-writer';
 import { saysTheBrowserKeepsTheAccounts } from './handover-not-done';
@@ -66,9 +67,12 @@ export async function handOverToTheInstalledAgent(): Promise<void> {
       return;
     }
     saysTheBrowserKeepsTheAccounts(error);
-    // Back to the in-page agent, for the rest of this page's life: no second attempt to race.
     if (left) await reopenOn('worker');
-    else pinTransport('worker');
+    // An agent that refused them would again: the in-page agent, for the rest of this page's life.
+    if (error instanceof HandoverRefusedError) return pinTransport('worker');
+    // One that stopped answering may come round, and then both would run the accounts.
+    pinTransport(null);
+    await watchForItAgain();
   } finally {
     release();
   }

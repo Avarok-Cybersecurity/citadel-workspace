@@ -2,7 +2,8 @@ use crate::kernel::requests::connection_management_auth::{
     may_disconnect, may_release, Authorization, SessionOwner,
 };
 use crate::kernel::requests::connection_management_claim;
-use crate::kernel::requests::peer::disconnect::{disconnect_removed, DisconnectedConnection};
+use crate::kernel::requests::peer::disconnect::DisconnectedConnection;
+use crate::kernel::requests::peer::end_session::{end, SDK_DISCONNECT_TIMEOUT};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -216,16 +217,10 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
 /// answer "not found" because the entry is gone. No wire command could reach the
 /// session that was still there.
 ///
-/// This was written as "`peer/disconnect.rs` has always done this correctly — it
-/// awaits `disconnect_removed` for the same removal — so this is that fix,
-/// propagated." It awaited it and then DISCARDED the result, logging
-/// "Proceeding anyway" and returning the success notification either way. The
-/// fix was propagated from a file that never had it, which is why nothing there
-/// looked wrong for as long as it did. Both now report.
+/// So each is ended as `Disconnect` ends one (peer/end_session.rs), and one that is not is reported.
 ///
-/// The map lock is taken and released BEFORE the SDK work: `disconnect_removed`
-/// awaits, and holding a `parking_lot` write guard across an await would block
-/// every other session's handler on this one.
+/// The map lock is taken and released BEFORE the SDK work: `end` awaits, and holding a
+/// `parking_lot` write guard across an await would block every other session's handler on this one.
 async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     conn_id: Uuid,
@@ -324,14 +319,13 @@ async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
     // survived would be in exactly the wedged state this function exists to
     // prevent, with no way left to address it.
     let mut failures: Vec<String> = Vec::new();
-    for disconnected in &removed {
-        if let Err(err) = disconnect_removed(this.remote(), disconnected).await {
-            let cid = match disconnected {
-                DisconnectedConnection::C2S { cid, .. } => *cid,
-                DisconnectedConnection::P2P { cid, .. } => *cid,
-            };
-            warn!(target: "citadel", "[DisconnectOrphan] SDK disconnect failed for session {cid}: {err:?}");
-            failures.push(format!("{cid}: {err}"));
+    for (disconnected, cid) in removed.iter().zip(&ended) {
+        if let Some(why) = end(this.remote(), disconnected)
+            .await
+            .failure(SDK_DISCONNECT_TIMEOUT)
+        {
+            warn!(target: "citadel", "[DisconnectOrphan] session {cid} did not end: {why}");
+            failures.push(format!("{cid}: {why}"));
         }
     }
 

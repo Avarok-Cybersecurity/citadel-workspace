@@ -20,6 +20,9 @@ pub struct Limits {
     pub close_grace_fuel: u64,
     /// The far end of the app's ihttp client calls; None: there is none (`unavailable`).
     pub ihttp_remote: Option<IhttpRemote>,
+    /// Calls beside `log` between two frames; more are refused, as the page's rate limit does.
+    /// None: any number.
+    pub calls_per_frame: Option<u32>,
 }
 
 pub struct State {
@@ -38,8 +41,13 @@ pub struct State {
     pub calls: Vec<HostCall>,
     /// The instance's lifecycle, as the host runs it; it gates every call first.
     pub lifecycle: LifecycleState,
-    /// `storage.user`, the one backend the reference host serves.
+    /// `storage.user`.
     pub(crate) kv: BTreeMap<String, Vec<u8>>,
+    /// `storage.local`.
+    pub(crate) local: BTreeMap<String, Vec<u8>>,
+    /// What the app published on its topics and nobody took yet.
+    pub(crate) published: Vec<(String, Vec<u8>)>,
+    pub(crate) calls_this_frame: u32,
 }
 
 impl State {
@@ -118,6 +126,13 @@ pub(crate) fn group_call(
     state.calls.push(call.clone());
     if !call.is_granted(|c| state.holds(c)) {
         return state.issue(Some(refused(Refused::Ungranted)));
+    }
+    if group != Group::Log {
+        state.calls_this_frame += 1;
+        let limit = state.limits.calls_per_frame;
+        if limit.is_some_and(|most| state.calls_this_frame > most) {
+            return state.issue(Some(refused(Refused::Limit("host_calls".into()))));
+        }
     }
     let reply = respond(state, &call);
     let reply = state.capped(reply);

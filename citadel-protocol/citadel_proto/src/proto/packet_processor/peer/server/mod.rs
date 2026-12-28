@@ -26,9 +26,11 @@
 //! - `StateContainer`: State tracking
 
 pub(crate) mod ended_pairs;
+pub(crate) mod held_resume;
 pub(crate) mod kex_revocations;
 pub(crate) mod p2p_resume;
 pub mod post_connect;
 pub mod post_register;
 pub(crate) mod relay_consent;
 pub(crate) mod sender_binding;
+pub(crate) mod unanswered_stage;

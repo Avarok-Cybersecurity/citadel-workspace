@@ -114,6 +114,7 @@ async fn restarted() -> (HandoverSide, Arc<LiveSessions>, HandoverSide, Arc<MapP
         records: vec![],
         removed: None,
         settled: None,
+        another: None,
     };
     let _taken = agent.import(nothing, TAKE, 1_000).await.unwrap();
     for key in [ALICE, BOB] {

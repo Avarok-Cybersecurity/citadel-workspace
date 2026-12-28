@@ -19,7 +19,8 @@ import { useApplyTemplate } from "./use-apply-template";
 import { DocumentRenderError } from "./DocumentRenderError";
 import { useUnsavedMdxGuard, DISCARD_EDIT_PROMPT } from "./use-unsaved-mdx-guard";
 import { useConfirm } from "@/components/shared/confirm-dialog";
-import { editGate, noPageReason } from "./edit-gate";
+import { editGate } from "./edit-gate";
+import { usePageTarget, type PageTarget } from "./page-target";
 import type { ActionGate } from '@/hooks/use-permission-result';
 import WorkspaceService from "@/lib/workspace-service";
 import { NodePane } from "./tabs/NodePane";
@@ -45,19 +46,23 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
   // Get the entity data from workspace state (unified node hierarchy)
   const entityData: DomainNode | null = nodeId ? state.nodes[nodeId] : null;
 
+  // The page's stored words: the node's own, or the workspace's for the home.
+  const target: PageTarget = usePageTarget(nodeId, entityData);
+  const page: DomainNode | null = target.kind === 'stored' ? target.page : null;
+
   // Initialize content from mdx_content if available, otherwise use getInitialContent
   const [content, setContent] = useState<string>(
-    entityData?.mdx_content || getInitialContent()
+    page?.mdx_content || getInitialContent()
   );
   const [isEditing, setIsEditing] = useState(false);
 
-  const [isNewContent, setIsNewContent] = useState(!entityData?.mdx_content);
+  const [isNewContent, setIsNewContent] = useState(!page?.mdx_content);
   const { toast } = useToast();
   // Selection first, saved account second — see `tabIdentity`.
   const tabSession: TabIdentity | null = useTabIdentity();
 
   // Determine if we're in a loading state
-  const isLoading: boolean = state.loading.nodes && !entityData;
+  const isLoading: boolean = page === null && (state.loading.nodes || (target.kind === 'none' && target.reading));
 
   const { compiled: compiledContent, renderError } = useCompiledMdx(
     content,
@@ -65,7 +70,7 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
     // Only the STORED document is verified. While the user is editing, `content`
     // is their unsaved buffer and will not match any hash — refusing to render
     // their own typing would be absurd.
-    isEditing || isNewContent ? null : (entityData?.mdx_content_hash ?? null),
+    isEditing || isNewContent ? null : (page?.mdx_content_hash ?? null),
     isEditing,
   );
 
@@ -99,10 +104,10 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
     // The decision lives in saveOfficeContent so it can be tested without
     // rendering the MDX pipeline; this supplies the I/O and reacts to the answer.
     const saved: boolean = await saveOfficeContent({
-      nodeId,
+      nodeId: target.kind === 'stored' ? target.nodeId : undefined,
       content,
       displayName: entityData?.name || title,
-      noPageReason: noPageReason(state.loading.nodes),
+      noPageReason: target.kind === 'none' ? target.reason : '',
       write: (id, mdxContent) => WorkspaceService.updateNode(id, { mdxContent }),
       notify: ({ kind, title: noticeTitle, description }) =>
         toast({
@@ -135,14 +140,14 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
   // docs/ROBUSTNESS.md as the other half.
   useEffect(() => {
     if (isEditing) return;
-    if (entityData?.mdx_content) {
-      setContent(entityData.mdx_content);
+    if (page?.mdx_content) {
+      setContent(page.mdx_content);
       setIsNewContent(false);
     } else {
       setContent(getInitialContent());
       setIsNewContent(true);
     }
-  }, [entityData, getInitialContent, isEditing]);
+  }, [page, getInitialContent, isEditing]);
 
 
   const level: NodeEntityType = entityData?.entity_type ?? 'Workspace';
@@ -163,7 +168,7 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
   }
 
   // Enabled on a known yes only; see edit-gate.ts for why "not answered" is not yes here.
-  const gate: ActionGate = editGate(nodeId, state.loading.nodes, edit, role?.name ?? null);
+  const gate: ActionGate = editGate(target, edit, role?.name ?? null);
 
   // Get current user info from workspace state OR connection manager
   // State first, tab identity second — see `readerIdentity`.
@@ -174,7 +179,7 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
     <OfficeEditorPane content={content} setContent={setContent} isNewContent={isNewContent} templateCategory={templateCategory} level={level} onSelectTemplate={handleTemplateSelect} />
   ) : (
     <>
-    {above?.({ canEdit: gate.enabled, written: Boolean(entityData?.mdx_content), startEditing: (): void => setIsEditing(true), roster })}
+    {above?.({ canEdit: gate.enabled, written: Boolean(page?.mdx_content), startEditing: (): void => setIsEditing(true), roster })}
     <PageText name={entityData?.name || title}>
       <MDXProvider components={components}>
         {/* App zones on this page share NodePane's zone environment; the sandbox host loads with the first that runs an app. */}
@@ -183,7 +188,7 @@ export const BaseOffice = ({ title, getInitialContent, nodeId, above }: BaseOffi
           // compile clears the render (use-compiled-mdx), so this is reached.
           <DocumentRenderError
             message={renderError}
-            storedHash={entityData?.mdx_content_hash}
+            storedHash={page?.mdx_content_hash}
             canEdit={gate.enabled}
             onReplace={(template: MdxTemplate): void => { setIsEditing(true); handleTemplateSelect(template); }}
           />

@@ -107,6 +107,8 @@ pub struct NodeState {
     pub p2p_disconnect_responses: std::sync::Mutex<Vec<Option<PeerResponse>>>,
     /// The connection each PeerSignal::Disconnect received names, in order
     pub p2p_disconnect_connections: std::sync::Mutex<Vec<Option<Ticket>>>,
+    /// The connect offers put to this node's kernel, unanswered, in order
+    pub offers: std::sync::Mutex<Vec<PeerSignal>>,
 }
 
 impl Default for NodeState {
@@ -125,6 +127,7 @@ impl Default for NodeState {
             p2p_disconnect_semaphore: Semaphore::new(0),
             p2p_disconnect_responses: std::sync::Mutex::new(Vec::new()),
             p2p_disconnect_connections: std::sync::Mutex::new(Vec::new()),
+            offers: std::sync::Mutex::new(Vec::new()),
         }
     }
 }
@@ -267,6 +270,15 @@ impl NodeState {
                     .fetch_add(1, Ordering::SeqCst);
                 self.p2p_disconnect_semaphore.add_permits(1);
             }
+
+            NodeResult::PeerEvent(PeerEvent {
+                event:
+                    offer @ PeerSignal::PostConnect {
+                        invitee_response: None,
+                        ..
+                    },
+                ..
+            }) => self.offers.lock().unwrap().push(offer.clone()),
 
             // Rekey result - typically intercepted by rekey() subscription
             NodeResult::ReKeyResult(ReKeyResult { .. }) => {

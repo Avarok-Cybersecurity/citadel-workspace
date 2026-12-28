@@ -32,6 +32,7 @@ const asked: Attach[] = [];
 function agent(tokens: JoinTokenStorage, accepts: string | null): AttachDeps {
   return {
     tokens,
+    tokensOfTheOther: { get: async () => undefined, put: async () => undefined, delete: async () => undefined },
     send: async (request: Record<string, unknown>): Promise<void> => {
       const body: { request_id: string; management_command: { AttachSession: Attach } } =
         request.ConnectionManagement as { request_id: string; management_command: { AttachSession: Attach } };

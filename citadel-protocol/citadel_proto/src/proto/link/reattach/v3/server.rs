@@ -1,8 +1,9 @@
 //! A managed server's v3 resume state across a session's life: the challenge its SUCCESS issues,
 //! the key its client registers, the drop that starts its grace, and its end.
 
-use super::admission::ResumeKey;
+use super::admission::{FirstUnknown, ResumeKey};
 use super::chain::Challenge;
+use super::given_up::{named_to, GivenUp};
 use super::wire::ResumptionChallenge;
 use crate::constants::{protocol_version_at_least, RESUME_V3_SINCE};
 use crate::proto::link::Millis;
@@ -29,10 +30,18 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         }
         let now = self.link_mode().managed()?.clock().now();
         let c0 = Challenge(random_bytes());
-        inner_mut!(self)
-            .resume_holds
-            .as_mut()?
-            .issue(key.into(), token, c0, latest, now);
+        let first_unknown = match named_to(client_version) {
+            true => FirstUnknown::Theft,
+            false => FirstUnknown::Warning,
+        };
+        inner_mut!(self).resume_holds.as_mut()?.issue(
+            key.into(),
+            token,
+            c0,
+            latest,
+            now,
+            first_unknown,
+        );
         Some(ResumptionChallenge { c0: c0.0 })
     }
 
@@ -72,10 +81,17 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             .rotate(&(*key).into(), token, (latest, now), derive)
     }
 
-    /// The client applied link `n`: its predecessor retires.
-    pub(crate) fn resume_acknowledged(&self, key: &SessionKey, token: &ResumeToken, n: u64) {
+    /// The client applied link `n`: its predecessor retires. `named` is what its acknowledgement
+    /// names, and the ratchet version it was sealed under.
+    pub(crate) fn resume_acknowledged(
+        &self,
+        key: &SessionKey,
+        token: &ResumeToken,
+        n: u64,
+        named: (&GivenUp, u32),
+    ) {
         if let Some(holds) = inner_mut!(self).resume_holds.as_mut() {
-            holds.acknowledged(&(*key).into(), token, n);
+            holds.acknowledged(&(*key).into(), token, n, named);
         }
     }
 

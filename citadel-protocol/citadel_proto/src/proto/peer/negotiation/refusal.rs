@@ -8,7 +8,8 @@ use crate::proto::node_result::PeerEvent;
 use crate::proto::packet_crafter;
 use crate::proto::packet_processor::PrimaryProcessorResult;
 use crate::proto::peer::negotiation::displaced_accept;
-use crate::proto::peer::peer_layer::{PeerConnectionType, PeerResponse, PeerSignal};
+use crate::proto::peer::negotiation::set_aside::{self, SetAsideDial};
+use crate::proto::peer::peer_layer::{PeerConnectionType, PeerSignal};
 use crate::proto::remote::Ticket;
 use crate::proto::state_container::{OutgoingPeerConnectionAttempt, StateContainerInner};
 use citadel_crypt::ratchets::Ratchet;
@@ -133,12 +134,13 @@ pub(crate) fn refuse_attempt<R: Ratchet>(
 /// when it is sent, and a created channel consumes it; one the server (or the peer) refused must
 /// end here too, because the client tiebreak reads that record as "this side is dialling". With
 /// it gone, the peer's next dial is put to this side's kernel, whichever side has the lower CID.
+/// Returns the dial that waited behind an exchange this ended, for the caller to decline.
 pub(crate) fn end_attempt_refused_by<R: Ratchet>(
     state_container: &mut StateContainerInner<R>,
     refusal: &PeerConnectionType,
     refused_ticket: Ticket,
     session_cid: u64,
-) {
+) -> Option<SetAsideDial> {
     let original = refusal.get_original_session_cid();
     let peer_cid = if original == session_cid {
         refusal.get_original_target_cid()
@@ -173,8 +175,10 @@ pub(crate) fn end_attempt_refused_by<R: Ratchet>(
                 || (from_peer && (kem.answers(refused_ticket) || (refused && answered)))
         });
     if ends && !state_container.has_live_peer_connection(peer_cid) {
-        state_container.peer_kem_states.remove(&peer_cid);
+        let ended = state_container.peer_kem_states.remove(&peer_cid)?;
+        return ended.set_aside_dial;
     }
+    None
 }
 
 /// The session password of a dial this side holds toward `peer_cid`: `None` unless a dial (or an
@@ -237,14 +241,7 @@ pub(crate) fn decline_dial<R: Ratchet>(
     timestamp: i64,
     security_level: SecurityLevel,
 ) -> Result<PrimaryProcessorResult, NetworkError> {
-    let decline = PeerSignal::PostConnect {
-        peer_conn_type: dial.reverse(),
-        ticket_opt: Some(ticket),
-        invitee_response: Some(PeerResponse::Decline),
-        session_security_settings,
-        udp_mode,
-        session_password: None,
-    };
+    let decline = set_aside::decline_of(dial, ticket, session_security_settings, udp_mode);
     let packet = packet_crafter::peer_cmd::craft_peer_signal(
         sess_ratchet,
         decline,

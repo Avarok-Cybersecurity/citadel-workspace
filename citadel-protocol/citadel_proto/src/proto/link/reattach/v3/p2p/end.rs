@@ -4,10 +4,12 @@
 
 use super::keys::{IssuerKeys, LinkRatchets};
 use super::link::P2pLink;
-use crate::proto::link::reattach::v3::admission::{ResumeHolds, ResumeKey};
+use crate::proto::link::reattach::v3::admission::{FirstUnknown, ResumeHolds, ResumeKey};
 use crate::proto::link::reattach::v3::bucket::ResumeRate;
 use crate::proto::link::reattach::v3::chain::{exported_for_pair, Challenge};
 use crate::proto::link::reattach::v3::client::ClientResume;
+use crate::proto::link::reattach::v3::given_up::GivenUp;
+use crate::proto::link::reattach::v3::heal::SUPERSEDED;
 use crate::proto::link::reattach::v3::transcript::{seal_proof, sign, SigningKey};
 use crate::proto::link::reattach::v3::wire::{
     LinkName, Resume, ResumeBinding, ResumeMode, ResumeRefusal, ResumeSigScheme, Side,
@@ -92,7 +94,10 @@ impl LinkEnd {
         let issued = ResumeHolds::new(terms.grace, terms.rate, terms.seal_deadline);
         let mut issued = issued.with_lookahead(lookahead);
         let peers = link.chain(side.other());
-        issued.issue(peers, terms.token, terms.c0, terms.latest, terms.now);
+        // A peer names no resume it gave up on, and none is excused: as on every link before
+        // `GIVEN_UP_SINCE`, an unknown valid proof over a consumed link ends it.
+        let first = FirstUnknown::Theft;
+        issued.issue(peers, terms.token, terms.c0, terms.latest, terms.now, first);
         let offer = P2pResumeOffer {
             c0: terms.c0.0,
             token: terms.token.to_bytes(),
@@ -128,14 +133,7 @@ impl LinkEnd {
             return false;
         };
         self.resuming = Some(Resuming {
-            state: ClientResume {
-                server: self.peer,
-                n: 0,
-                link: Challenge(offer.c0),
-                scheme: self.scheme,
-                signing,
-                deferred: None,
-            },
+            state: ClientResume::new(self.peer, Challenge(offer.c0), self.scheme, signing),
             token: ResumeToken::from_bytes(offer.token),
         });
         true
@@ -149,14 +147,18 @@ impl LinkEnd {
     ) -> Result<Resume, NetworkError> {
         let resuming = self
             .resuming
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| NetworkError::msg("the peer issued this end no chain yet"))?;
+        let attempts = &mut self.attempt;
+        let (attempt, epoch, answers) = resuming.state.ask(path.mode, || {
+            *attempts += 1;
+            *attempts
+        });
         let state = &resuming.state;
-        self.attempt += 1;
         let binding = ResumeBinding {
             link: self.link.chain(self.side),
-            epoch: state.n,
-            attempt: self.attempt,
+            epoch,
+            attempt,
             mode: path.mode,
             ratchet_version: ratchet.version(),
             path_nonce: path.path_nonce,
@@ -167,14 +169,9 @@ impl LinkEnd {
             rekey_abandoned: path.rekey_abandoned,
             resend_from: path.resend_from,
             sig_scheme: state.scheme,
+            given_up: GivenUp::default(),
         };
-        let proof = seal_proof(
-            ratchet,
-            &state.server,
-            &binding,
-            &resuming.token,
-            &state.link,
-        )?;
+        let proof = seal_proof(ratchet, &state.server, &binding, &resuming.token, &answers)?;
         let sig = sign(&state.signing, &binding, &proof)?;
         Ok(Resume {
             binding,
@@ -208,10 +205,11 @@ impl LinkEnd {
         self.issued.commit(&self.peers_chain(), attempt, confirm)
     }
 
-    /// This end's resume committed: its next link, from the `r` the peer answered with, under
+    /// This end's resume `b` was answered: its next link, from the `r` the peer answered with, under
     /// `ratchet`, the version the resume and its answer were sealed under. Returns its index.
     pub(crate) fn advance<R: Ratchet>(
         &mut self,
+        b: &ResumeBinding,
         r: &[u8; 32],
         ratchet: &R,
     ) -> Result<u64, NetworkError> {
@@ -220,10 +218,12 @@ impl LinkEnd {
             .as_mut()
             .ok_or_else(|| NetworkError::msg("the peer issued this end no chain"))?
             .state;
-        let n = state.n + 1;
+        let answered = state
+            .answered(b)
+            .ok_or_else(|| NetworkError::msg(SUPERSEDED))?;
+        let n = b.epoch + 1;
         let s_v = exported_for_pair(ratchet, &self.link.ids())?;
-        let next = state.link.next(n, ratchet.version(), r, &s_v);
-        state.advance(n, next);
+        let _ = state.advance(b, answered.next(n, ratchet.version(), r, &s_v));
         Ok(n)
     }
 

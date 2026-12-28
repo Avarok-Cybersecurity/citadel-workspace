@@ -32,12 +32,14 @@ pub(crate) enum Began {
 }
 
 /// Decide, and if it is a reconnect, mark the session before anything else can see it
-/// `Up`. Its peers, groups and C2S transfers belonged to the dead link and go. `reported`
-/// is the instance the drop report names, if it names one.
+/// `Up`. Its peers, groups and C2S transfers belonged to the dead link and go, but for the
+/// contacts `is_carried` names, whose links the SDK carries. `reported` is the instance the
+/// drop report names, if it names one.
 pub(crate) fn begin<R: Ratchet>(
     map: &Arc<RwLock<HashMap<u64, Connection<R>>>>,
     cid: u64,
     reported: Option<Instance>,
+    is_carried: impl Fn(u64) -> bool,
 ) -> Began {
     let mut lock = map.write();
     let Some(conn) = lock.get_mut(&cid) else {
@@ -52,6 +54,8 @@ pub(crate) fn begin<R: Ratchet>(
         DropAction::Reconnect => {
             conn.link = LinkState::Reconnecting;
             conn.handoff.next_generation();
+            // A contact whose link the SDK carries is set aside, not lost (carried.rs).
+            super::carried::set_aside(&mut conn.peers, &mut conn.carried, is_carried);
             let lost_peers = lost_peers::take(&mut conn.peers);
             // Only the send halves live here, and dropping a channel sends nothing: the
             // member stays in every group (leaving is only `leave()`, in

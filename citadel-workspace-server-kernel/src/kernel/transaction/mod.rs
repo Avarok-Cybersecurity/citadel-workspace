@@ -36,6 +36,7 @@ pub use group_chat_store::ReactionWrite;
 #[cfg(test)]
 mod earlier_role_table_tests;
 mod group_message_pages;
+pub(crate) mod home_page_store;
 pub(crate) mod level_names;
 mod mailbox_kv;
 mod new_features_store;

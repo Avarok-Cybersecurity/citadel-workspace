@@ -1,6 +1,7 @@
 //! A page's own requests, and how it shows an agent the accounts its browser has a copy of.
 
 use super::following::Browser;
+use citadel_internal_service::kernel::handover::Standby;
 use citadel_internal_service_test_common::pq_window::Window;
 use citadel_internal_service_types::{
     AccountProof, AccountProofAnswer, AccountProofStep, InternalServiceRequest,
@@ -35,12 +36,19 @@ fn answered(response: InternalServiceResponse) -> Result<AccountProofAnswer, Box
 
 /// As the page does before it gives or asks for records on a new connection (account-proof.ts).
 pub async fn shows(page: &mut Window, browser: &Browser) -> Result<BTreeSet<u64>, Box<dyn Error>> {
+    shows_from(page, &browser.standby).await
+}
+
+pub async fn shows_from(
+    page: &mut Window,
+    standby: &Standby,
+) -> Result<BTreeSet<u64>, Box<dyn Error>> {
     let asked = answered(asks(page, proof(AccountProofStep::Ask)).await?)?;
     let AccountProofAnswer::Challenge(challenge) = asked else {
         return Err(format!("no number: {asked:?}").into());
     };
     let sign = proof(AccountProofStep::Sign(challenge));
-    let signed = browser.standby.answer(sign).await.ok_or("no signature")?;
+    let signed = standby.answer(sign).await.ok_or("no signature")?;
     let AccountProofAnswer::Signed(signatures) = answered(signed)? else {
         return Err("the browser's agent did not sign".into());
     };

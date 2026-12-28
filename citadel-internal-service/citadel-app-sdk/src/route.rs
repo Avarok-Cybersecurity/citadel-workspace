@@ -6,6 +6,8 @@ use crate::{ihttp, pending, topic, App};
 use citadel_app_sdk_types::AppEvent;
 
 pub(crate) fn deliver<A: App>(raw: &(impl RawAbi + 'static), app: &mut A, event: AppEvent) {
+    #[cfg(feature = "fs")]
+    before(&event);
     match event {
         AppEvent::Suspend { reason } => app.suspend(reason),
         AppEvent::Resume => app.resume(),
@@ -22,8 +24,22 @@ pub(crate) fn deliver<A: App>(raw: &(impl RawAbi + 'static), app: &mut A, event:
         }
         AppEvent::Frame { dt_ms } => {
             ihttp::fanout_tick(dt_ms, app);
-            app.frame(dt_ms)
+            app.frame(dt_ms);
+            #[cfg(all(feature = "fs", target_arch = "wasm32"))]
+            crate::fs::tick(dt_ms);
         }
         other => app.event(other),
+    }
+}
+
+/// What the `fs` feature takes from every event. The app still gets it.
+#[cfg(feature = "fs")]
+fn before(event: &AppEvent) {
+    if !matches!(event, AppEvent::ReplyReady { .. }) {
+        crate::task::turn();
+    }
+    #[cfg(target_arch = "wasm32")]
+    if let AppEvent::StorageChanged { backend, key } = event {
+        crate::fs::storage_changed(backend, key);
     }
 }

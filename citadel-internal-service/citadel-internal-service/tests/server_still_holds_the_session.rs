@@ -33,6 +33,7 @@ const QUICK: ReconnectPolicy = ReconnectPolicy {
     give_up_after: Duration::from_secs(8),
     attempt_timeout: Duration::from_secs(10),
     server_holds_session_for: Duration::ZERO,
+    waits_for_a_page: Duration::ZERO,
 };
 
 #[tokio::test]

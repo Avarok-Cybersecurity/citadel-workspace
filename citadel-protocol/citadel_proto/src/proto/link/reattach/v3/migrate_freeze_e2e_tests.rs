@@ -28,7 +28,7 @@ pub(super) fn chain(rig: &Rig) -> (u64, Option<u64>, bool) {
         .expect("the server holds no chain")
 }
 
-fn deferred(rig: &Rig) -> bool {
+pub(super) fn deferred(rig: &Rig) -> bool {
     let session = rig.client_session();
     let resume = session.link.resume();
     resume
@@ -51,7 +51,11 @@ pub(super) async fn rekey(rig: &Rig) {
 
 /// A rig whose chain has rotated once and settled: no rekey of the login is still landing.
 pub(super) async fn settled() -> (Rig, u64) {
-    let rig = Rig::start().await;
+    settles(Rig::start().await).await
+}
+
+/// [`settled`], for a rig already started.
+pub(super) async fn settles(rig: Rig) -> (Rig, u64) {
     let key = rig.key();
     rig.until("the server registered the resume key", |rig| {
         rig.server.manager.resumes_only_by_v3(&key)

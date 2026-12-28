@@ -231,6 +231,28 @@ retention_ms = 2592000000
 max_per_account = 256
 
 # =============================================================================
+# Resumes of a parked peer link
+# =============================================================================
+# When a member's session is replaced, its contacts hold their links to it parked, and
+# the member's next session resumes them by proof. "vouched": the server routes a
+# resume to a session it told to hold the link, and between two members whose apps
+# settle two crossing resumes themselves; any other resume is refused and that pair
+# links again by a key exchange. "always": every resume is routed. A file without
+# this section is served as "vouched"; any other word is refused at start.
+[peer_resumes]
+route = "vouched"
+
+# =============================================================================
+# Key exchanges between two members
+# =============================================================================
+# Two members' apps connect by exchanging three messages through this server. When the
+# next one has not come after this many seconds, the server ends the exchange on both
+# sides, and either can connect again. 0: never; the apps decide. A file without this
+# section is served as 120.
+[peer_exchanges]
+refuse_unanswered_after_seconds = 120
+
+# =============================================================================
 # Wake notices
 # =============================================================================
 # Required: the server refuses to start without this section; every key above 0.
