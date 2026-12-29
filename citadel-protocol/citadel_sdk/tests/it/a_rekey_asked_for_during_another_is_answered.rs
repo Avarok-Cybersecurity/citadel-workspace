@@ -30,4 +30,26 @@ mod tests {
         })
         .await;
     }
+
+    /// Asked for at once, before any round begins: each caller is answered, one with the new
+    /// version, and nobody with another's answer.
+    #[citadel_io::tokio::test(flavor = "multi_thread")]
+    async fn rekeys_asked_for_at_once_are_each_answered() {
+        const CALLERS: usize = 8;
+        run(localhost_link_policy(), |conn, _rig| async move {
+            for round in 0..5 {
+                let asked = futures::future::join_all((0..CALLERS).map(|_| conn.rekey()));
+                let answers = tokio::time::timeout(PATIENCE, asked)
+                    .await
+                    .unwrap_or_else(|_| panic!("round {round}: a caller was never answered"));
+                assert!(answers.iter().all(Result::is_ok), "{answers:?}");
+                assert!(
+                    answers.iter().any(|answer| matches!(answer, Ok(Some(_)))),
+                    "round {round}: no caller heard of the new version: {answers:?}"
+                );
+            }
+            conn.shutdown_kernel().await
+        })
+        .await;
+    }
 }

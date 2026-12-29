@@ -17,6 +17,8 @@
 - **A resumed P2P link's path work is no longer reported over while it runs.** The work it replaces
   could still publish its last failed attempt, and `ensure_direct` then returned an error at once.
   Only the latest path work now says whether any is under way.
+- **Every caller that asks for a rekey gets one answer, its own.** Asked for while another is under
+  way, it is told so, and the caller whose rekey it is hears how that one ended.
 
 ### Added
 
