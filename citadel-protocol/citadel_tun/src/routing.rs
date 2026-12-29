@@ -10,6 +10,10 @@ use citadel_vpn::{uplink_routes, Family, UplinkRoute, EXIT_ROUTES};
 /// Where distributions install it.
 const PLACES: [&str; 4] = ["/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"];
 
+/// After every route copied from the uplink. One below the highest: `ip -6 route flush` leaves an
+/// unreachable default with the highest metric there, as the kernel's own.
+const LAST_METRIC: &str = "4294967294";
+
 #[derive(Clone, Debug)]
 pub(crate) struct Ip(&'static str);
 
@@ -71,7 +75,7 @@ impl Ip {
             "unreachable",
             "default",
             "metric",
-            "4294967295",
+            LAST_METRIC,
             "table",
             &table,
         ];
