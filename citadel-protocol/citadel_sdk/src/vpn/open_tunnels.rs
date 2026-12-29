@@ -11,7 +11,7 @@ use std::sync::Arc;
 const MISSED: u32 = 3;
 
 /// The clients granted, each with when it last asked.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct OpenTunnels(Arc<Mutex<HashMap<u64, Instant>>>);
 
 impl OpenTunnels {

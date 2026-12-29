@@ -31,7 +31,7 @@ struct Open {
 
 impl Open {
     fn record(&self, member: u64, flow: &Flow) -> Option<ConnectionRecord> {
-        (self.sent > 0 || self.received > 0).then(|| ConnectionRecord {
+        (self.sent > 0 || self.received > 0).then_some(ConnectionRecord {
             start: self.start,
             end: self.last,
             member,
