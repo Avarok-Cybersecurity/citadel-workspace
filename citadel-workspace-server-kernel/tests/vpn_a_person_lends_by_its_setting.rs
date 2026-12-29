@@ -20,7 +20,7 @@ use citadel_internal_service_types::vpn::{
     VpnState, VpnStopReason,
 };
 use citadel_internal_service_types::vpn_offer::{
-    VpnOffer, VpnOfferState, VpnOfferView, VpnOfferedTo,
+    VpnCannotLend, VpnOffer, VpnOfferRefusal, VpnOfferState, VpnOfferView, VpnOfferedTo,
 };
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use common::production_server::{sign_in_dir, test_identity_toml};
@@ -127,6 +127,23 @@ async fn a_line_lent_by_its_setting_is_used_until_it_is_turned_off() {
     member.connect_to_person(cid, lender_cid).await;
 
     let everybody = || VpnOfferedTo::Everybody;
+    // The member's helper is of a system that cannot: nothing is turned on, and the page is told why.
+    let cannot = VpnCannotLend::NotOnThisSystem;
+    let on = InternalServiceRequest::SetVpnOffer {
+        request_id: Uuid::new_v4(),
+        cid,
+        offer: VpnOffer {
+            enabled: true,
+            to: everybody(),
+            ..VpnOffer::unchosen()
+        },
+    };
+    match member.vpn_offer_answer(cid, on).await {
+        InternalServiceResponse::VpnOfferFailure(no) => {
+            assert_eq!(no.reason, VpnOfferRefusal::CannotLend(cannot))
+        }
+        other => panic!("lent by a computer that cannot: {other:?}"),
+    }
     assert!(
         offered(&member, cid).await.is_empty(),
         "nothing is lent yet"
