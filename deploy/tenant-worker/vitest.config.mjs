@@ -38,6 +38,7 @@ const CONTRACT_SIGN_IN = JSON.stringify({
     ),
   ),
   kat: JSON.parse(c0("sign-in-kat.json")),
+  katV2: JSON.parse(c0("sign-in-v2-kat.json")),
   identityB: JSON.parse(c0("identity-kat.json")).identities.B.pk_b64url,
 });
 // [env.staging], read the same way, for test/staging-config.test.mjs and test/staging-worker.test.mjs.

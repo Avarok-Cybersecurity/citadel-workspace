@@ -54,6 +54,8 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
   const [state, dispatch] = useReducer(flowReducer, START);
   const [tabAdded, setTabAdded] = useState<boolean | null>(null);
   const [asking, setAsking] = useState<boolean>(false);
+  const manages: boolean = viewer.authority.holds('AppManage', viewer.rootId) === 'yes';
+  const ask: (() => void) | null = manages ? null : (): void => setAsking(true);
   const m: ListedApp['manifest'] = app.manifest;
   const mine: AppInstall[] = installs.filter((i: AppInstall) => i.app_id === m.id);
   const sentence = (scope: InstallScope): string => scopeSentence(scope, viewer.reach(scope), viewer.nodeName);
@@ -81,11 +83,10 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
     const preferred: ScopeChoice | null = chatChoice !== undefined ? chatChoice.choice : forTab === null ? null : preferredTabScope(scopeOptions(ctx));
     if (preferred !== null) dispatch({ kind: 'select', choice: preferred, people: [] });
   };
-  if (s.step === 'detail' && asking) return <AskToInstall app={app} transport={deps.transport} viewer={viewer} onDone={(): void => setAsking(false)} />;
+  if (asking && (s.step === 'detail' || s.step === 'consent')) return <AskToInstall app={app} transport={deps.transport} viewer={viewer} wanted={s.step === 'consent' ? s.scope : null} onDone={(): void => setAsking(false)} />;
   if (s.step === 'detail') {
-    const manages: boolean = viewer.authority.holds('AppManage', viewer.rootId) === 'yes';
     const reviews: JSX.Element = <AppReviews transport={deps.transport} appId={m.id} me={viewer.me} managesApps={manages} />;
-    return <ListingDetail app={app} installs={mine} onInstall={chooseScope} onAsk={manages ? null : (): void => setAsking(true)} reviews={reviews} />;
+    return <ListingDetail app={app} installs={mine} onInstall={chooseScope} onAsk={ask} reviews={reviews} />;
   }
 
   if (s.step === 'scope') {
@@ -119,6 +120,7 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
         surfaces={<SurfaceChoice switches={switchesAt(m.surfaces, s.scope)} here={drawnHere(m.surfaces, s.scope)} off={s.surfacesOff} onToggle={(surface, on) => dispatch({ kind: 'toggle-surface', surface, on })} />}
         trust={keyTrust(m.publisher.mldsa65_public_key, installs, m.id)}
         problem={grantProblem(rows)}
+        onAsk={ask}
         onInstall={() => {
           const granted: Capability[] = grantOf(rows);
           const surfaces: AppSurface[] | null = surfacesToSend(m.surfaces, new Set(m.surfaces.filter((x: AppSurface) => !s.surfacesOff.includes(x))));
@@ -167,7 +169,7 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
       testId="apps-install-failed"
       surface={appsSurface(s.refusal)}
       message={`${m.name} was not installed. ${copy}`}
-      forManagers={managersLine(s.refusal, viewer.authority.holds('AppManage', viewer.rootId) === 'yes')}
+      forManagers={managersLine(s.refusal, manages)}
       binding={{
         retry,
         focus: (): void => dispatch({ kind: 'back' }),

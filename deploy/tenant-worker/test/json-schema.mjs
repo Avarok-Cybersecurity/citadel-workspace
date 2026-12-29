@@ -20,6 +20,9 @@ export function violation(schema, value, path = "$") {
       case "const":
         if (value !== rule) return fail(`wants ${JSON.stringify(rule)}`);
         break;
+      case "enum":
+        if (!rule.includes(value)) return fail(`wants one of ${JSON.stringify(rule)}`);
+        break;
       case "pattern":
         if (typeof value === "string" && !new RegExp(rule, "u").test(value)) return fail("does not match");
         break;

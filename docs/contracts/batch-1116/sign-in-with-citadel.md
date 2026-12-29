@@ -3,7 +3,7 @@
 Schema: `sign-in-with-citadel.schema.json` (`$defs` SignInLink, ReturnAllowlist, ReturnPost,
 SignInBeginRequest, SignInBeginResponse, SignInProveRequest, SignInProveResponse,
 SignInCompleteRequest, SignInCompleteResponse; fixtures under `fixtures/sign-in-with-citadel/`).
-Known answers: `sign-in-kat.json`. The assertion format and verifier are `identity-api.md` §7; the
+Known answers: `sign-in-kat.json`, and `sign-in-v2-kat.json` for §1b. The assertion format and verifier are `identity-api.md` §7; the
 identity proof (§1a) is `identity-api.md` §7a. Parties: work.avarok.net (I5: the page; I4: the
 allowlist, the attempt and code stores, the issuer endpoints, the control host's identity, §7),
 the local agent (I2: `IdentitySignChallenge`, §8), `sw-mcp` (S4), the synchronized.work site (S3),
@@ -91,6 +91,28 @@ which the issuer refuses; one that forwards the person to another `challenge` sh
 words. The issuer keeps **no identity registry**: the subject of the assertion is the key the proof
 proved. Vectors: `sign-in-kat.json` `attempt`, `proof`, `proof_must_fail`.
 
+## 1b. Version 2: a challenge that names the device
+
+Added 2026-12-29, for a client that has its device key before the link and completes through another
+host. Version 1 above is unchanged, byte for byte, and stays what `sw-mcp` and the browser use.
+
+- **Challenge.** `challenge = SHA3-256("citadel-sign-in-challenge-v2" ‖ 0x00 ‖ verifier ‖
+  str16(device))`: `verifier` is exactly 32 bytes, `device` is the string of §6 whose kid is the
+  digest of the client's whole signing key, and `str16` is a big-endian u16 byte length and the
+  bytes. The link, the page, the three words, the proof and the code are as in version 1: each
+  takes the challenge as it is.
+- **Complete.** `SignInCompleteRequest` with `v: 2` and the same five members. The issuer computes
+  the challenge from this request by the rule its `v` names and compares it with the one stored
+  under the code; nothing about a version is stored. Another device, a version 2 code sent as
+  version 1, or a version 1 code sent as version 2 is `verifier_mismatch`, and counts towards
+  burning the code as every failed attempt does. The answer is `SignInCompleteResponse`, `v: 1`.
+- **Through synchronized.work.** Its app completes with `POST https://synchronized.work/sign-in/complete`.
+  That host forwards a version 2 request of `client=synchronized.work` to the issuer and returns its
+  answer; it refuses anything else without asking the issuer, and keeps nothing. The app verifies the
+  assertion as in §1 step 5, with the issuer's key it was built with.
+
+Known answers: `sign-in-v2-kat.json`.
+
 ## 2. Return-origin allowlist (`ReturnAllowlist`; served at `/sign-in/clients.json`, public)
 
 `{ v: 1, clients: { <client id>: { display_name, aud, returns: [<https URL>…] } } }`. A client
@@ -126,7 +148,8 @@ key. The site holds no identity seed; it is view-only until paired (SW §5.4).
 The synchronized.work app inside Citadel Workspace has no address a page could return to, so it
 signs in as `sw-mcp` does: `client=synchronized.work` with
 `return=https://work.avarok.net/sign-in/code`, three words to compare, and the code typed into the
-app. `device` is `citadel-app#<kid>` of the key the app made on that computer.
+app. It completes by version 2 (§1b). `device` is `citadel-app#<kid>` of the key the app made on that
+computer, or `citadel-app-me#<kid>` for the app a member installed only for themselves.
 
 ## 6. What the assertion is for: enrolment without the seed (C0 decision, needs owner sign-off)
 
