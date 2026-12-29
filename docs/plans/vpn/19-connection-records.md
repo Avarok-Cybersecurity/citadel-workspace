@@ -162,7 +162,7 @@ that section is.
   so an admin's window holding an older copy cannot turn records back on.
 - **Who follows it:** every exit of the workspace whose file says `workspace`: the workspace
   server's own, and a member's node, advertised or not. The server tells each node that says
-  `server` to it, in the `Hello` body that carries its verdicts, and again when the setting
+  `server` to it, in the `Hello` body that carries its words on the members who asked, and again when the setting
   changes. Until a node is told, its default is off. Each node says beside its offer whether it
   follows, so the card can show which servers do.
 - **The file wins where it speaks.** `on` or `off` fixes that exit's default, whatever the
