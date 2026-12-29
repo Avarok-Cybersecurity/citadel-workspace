@@ -29,7 +29,7 @@ function Pane({ apps, workspace }) {
   const [active, setActive] = useState('content');
   const list = deriveTabList({ chatEnabled: true, node: apps === null ? { kind: 'absent' } : { kind: 'list', appIds: apps }, workspace });
   // No installs here: the row at its fullest, every stored tab shown (installed-tabs.ts).
-  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true, hidden: [], hide: () => undefined, show: () => undefined };
   return (
     <Shell>
     <div style={{ height: 480 }} className="flex w-full min-w-0 flex-col border border-border" data-testid="node-tabs-pane">

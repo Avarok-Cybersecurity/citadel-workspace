@@ -23,7 +23,7 @@ export const tabNameOf = (names: ReadonlyMap<string, AppTabName>, appId: string)
 export function useTabActions(model: NodeTabsModel, names: ReadonlyMap<string, AppTabName>): { actions: TabActions; confirmation: JSX.Element } {
   const [removing, setRemoving] = useState<string | null>(null);
   const { hide: hideTab, show: showTab, change } = model;
-  const hide = useCallback((tab: AppTab): void => {
+  const hide: (tab: AppTab) => void = useCallback((tab: AppTab): void => {
     hideTab(tab);
     toast({
       title: `${tabNameOf(names, tab.appId)} tab hidden`,

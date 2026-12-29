@@ -6,7 +6,7 @@
  * Real: the rules, the codec, the store and its lock turns, over a Map where IndexedDB would be.
  */
 import { describe, expect, it } from 'vitest';
-import { MAX_HIDDEN_PER_PANE, NO_TABS, applyChange, noteChange, stateOf, EMPTY_MEMORY, type TabState } from '../tab-memory-rules';
+import { MAX_HIDDEN_PER_PANE, NO_TABS, applyChange, noteChange, stateOf, EMPTY_MEMORY, type TabMemory, type TabState } from '../tab-memory-rules';
 import { TAB_MEMORY_VERSION, keptTabMemory, readTabMemory } from '../tab-memory-codec';
 import { memoryTabMemory } from './doubles/memory-tab-memory';
 import type { TabMemoryStore } from '../tab-memory-store';
@@ -27,7 +27,7 @@ describe('the tabs a person hid in a pane', () => {
   });
 
   it('keeps a pane whose only state is a hidden tab, and drops it once that tab is shown', () => {
-    const kept = noteChange(EMPTY_MEMORY, PANE, { kind: 'hide', id: 'app:a' }, 1);
+    const kept: TabMemory = noteChange(EMPTY_MEMORY, PANE, { kind: 'hide', id: 'app:a' }, 1);
     expect(stateOf(kept, PANE.key).hidden).toEqual(['app:a']);
     expect(noteChange(kept, PANE, { kind: 'show', id: 'app:a' }, 2).chats).toEqual([]);
   });
@@ -40,7 +40,7 @@ describe('the tabs a person hid in a pane', () => {
   });
 
   it('is written and read back whole', () => {
-    const memory = noteChange(EMPTY_MEMORY, PANE, { kind: 'hide', id: 'app:a' }, 5);
+    const memory: TabMemory = noteChange(EMPTY_MEMORY, PANE, { kind: 'hide', id: 'app:a' }, 5);
     expect(readTabMemory(structuredClone(keptTabMemory(memory)))).toEqual(memory);
   });
 

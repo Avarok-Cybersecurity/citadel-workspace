@@ -30,14 +30,14 @@ export function useHiddenTabKeys(memory: TabMemoryPort | null): HiddenTabKeys {
     return (): void => { live = false; };
   }, [memoryKey]);
 
-  const note = useCallback((kind: 'hide' | 'show', key: string): void => {
+  const note: (kind: 'hide' | 'show', key: string) => void = useCallback((kind: 'hide' | 'show', key: string): void => {
     setKeys((now: readonly string[]): readonly string[] => {
       const rest: string[] = now.filter((k: string): boolean => k !== key);
       return kind === 'hide' ? [...rest, key] : rest;
     });
     memoryRef.current?.change({ kind, id: key }).catch((error: unknown): void => errorLog('NodeTabs', 'the hidden tab was not kept on this device', error));
   }, []);
-  const hide = useCallback((key: string): void => note('hide', key), [note]);
-  const show = useCallback((key: string): void => note('show', key), [note]);
+  const hide: (key: string) => void = useCallback((key: string): void => note('hide', key), [note]);
+  const show: (key: string) => void = useCallback((key: string): void => note('show', key), [note]);
   return { keys, hide, show };
 }
