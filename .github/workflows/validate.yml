@@ -928,6 +928,8 @@ jobs:
       - name: No released build has the VPN in it
         # Only vpn-linux.yml builds the agent, the package and the page with it, and it publishes nothing.
         run: node --test scripts/lib/agent-test-features.test.mjs scripts/lib/releases-have-no-vpn.test.mjs && node scripts/check-releases-have-no-vpn.mjs
+      - name: Every root test of the VPN helper is run
+        run: node --test scripts/lib/vpn-root-tests-run.test.mjs && node scripts/check-vpn-root-tests-run.mjs
       - name: The VPN is not released with known failures
         # Refuses the queue, master and a pull request into master that is not a draft while
         # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.
@@ -4947,7 +4949,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            tests: linux_root linux_lan linux_split linux_service linux_turn_off linux_callers linux_appimage linux_own_sockets linux_inbound linux_restarted_agent linux_package linux_share
+            tests: linux_root linux_lan linux_split linux_service linux_turn_off linux_callers linux_appimage linux_own_sockets linux_inbound linux_restarted_agent linux_package linux_share linux_share_kill linux_share_ways linux_share_service
           - os: macos-15
             tests: macos_root macos_lan macos_split
     defaults:
