@@ -73,16 +73,20 @@ fn a_wide_link_is_not_held_back() {
 fn a_link_that_stops_gets_the_least_and_no_more() {
     let start = Instant::now();
     let mut window = SendWindow::default();
+    let took = Duration::from_millis(900);
     window.sent(start, LEN);
     window.released(start + Duration::from_millis(20), 0);
     for round in 1..40 {
         let now = start + Duration::from_secs(round);
         window.sent(now, LEN);
-        window.released(now + Duration::from_millis(900), 0);
+        window.released(now + took, 0);
         // The short time is forgotten in the end, so only the first rounds can shrink it.
         if round == 9 {
-            assert!(!window.has_room(LEAST));
+            assert!(!window.has_room(least(took)));
         }
     }
-    assert!(window.has_room(LEAST - 1));
+    assert!(window.has_room(least(took) - 1));
+    // Two fifths of a second of a call, however much longer it takes.
+    assert_eq!(least(took), 8_000);
+    assert_eq!(least(Duration::from_millis(40)), LEAST);
 }

@@ -13,6 +13,12 @@ use super::limits::MAX_BUFFERED_UNRELIABLE;
 
 /// Always allowed: three full datagrams, so a loss can be noticed without a timer.
 const LEAST: usize = 4 * 1024;
+/// Allowed on any line that carries a call, in bytes a second: its sound and a little picture. What
+/// the peer sends makes the round trip longer too, and that is no reason for less. Much more than
+/// this makes the sound late on a line whose way back is full.
+const LEAST_A_SECOND: f64 = 20_000.0;
+/// A round trip longer than this gets no more for it.
+const LONGEST: Duration = Duration::from_millis(400);
 /// A wait this long adds nothing a listener hears.
 const SHORT_WAIT: Duration = Duration::from_millis(25);
 /// A wait past this is one the sender should be told of.
@@ -66,6 +72,11 @@ impl Default for SendWindow {
             heard: None,
         }
     }
+}
+
+/// What has to be on its way for [`LEAST_A_SECOND`] when a datagram takes this long.
+fn least(took: Duration) -> usize {
+    LEAST.max((took.min(LONGEST).as_secs_f64() * LEAST_A_SECOND) as usize)
 }
 
 impl SendWindow {
@@ -123,7 +134,7 @@ impl SendWindow {
             // Once a round trip: what was sent before the last change still says nothing of it.
             if self.shrunk.is_none_or(|at| now >= at + took) {
                 self.shrunk = Some(now);
-                self.limit = (self.limit * 3 / 4).max(LEAST);
+                self.limit = (self.limit * 3 / 4).max(least(took));
             }
         } else if wait < SHORT_WAIT && full {
             let grown = match self.opening {
