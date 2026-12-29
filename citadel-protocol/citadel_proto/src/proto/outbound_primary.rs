@@ -58,11 +58,15 @@ impl OutboundPrimaryStreamSender {
         self.signals.begin(ticket);
     }
 
+    fn queue_signal(&self, packet: BytesMut) -> Result<(), SendError<OutboundPacket>> {
+        self.queue(OutboundPacket::Contiguous(packet), Class::Control)
+    }
+
     /// Whether signals waited on `ticket`: they are queued now.
     pub(crate) fn end_signal_hold(&self, ticket: Ticket) -> bool {
         // A stream whose writer is gone takes nothing any more.
         self.signals
-            .end(ticket, |packet| drop(self.send_past_hold(packet)))
+            .end(ticket, |packet| drop(self.queue_signal(packet)))
     }
 
     /// Queues a file payload packet this node relays: it waits behind every other packet.
@@ -168,6 +172,12 @@ impl OutboundPrimaryStreamSender {
     }
 
     fn send(&self, packet: OutboundPacket, class: Class) -> Result<(), SendError<OutboundPacket>> {
+        self.signals
+            .overtaken(|signal| drop(self.queue_signal(signal)));
+        self.queue(packet, class)
+    }
+
+    fn queue(&self, packet: OutboundPacket, class: Class) -> Result<(), SendError<OutboundPacket>> {
         let len = packet.body_len();
         if let Some(budget) = &self.budget {
             if !budget.admit(len, class) {

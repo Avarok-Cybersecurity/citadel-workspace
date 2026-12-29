@@ -3,10 +3,15 @@
 
 use super::hold::SignalHold;
 use super::*;
+use crate::proto::outbound_primary::OutboundPrimaryStreamSender;
+use crate::proto::outbound_sender::OutboundPacket;
 use crate::proto::packet::HdpHeader;
 use crate::proto::packet_processor::includes::packet_flags;
 use crate::proto::remote::Ticket;
 use bytes::BytesMut;
+use citadel_pqcrypto::replay_attack_container::{
+    AntiReplayAttackContainer as Replays, HISTORY_LEN,
+};
 use citadel_wire::direct_verdict::DirectVerdict;
 use embedded_semver::prelude::*;
 use zerocopy::AsBytes;
@@ -47,6 +52,45 @@ fn signals_wait_for_their_answer_in_order_and_nothing_else_waits() {
     let marks: Vec<u8> = left.iter().map(|packet| *packet.last().unwrap()).collect();
     assert_eq!(marks, [1, 3]);
     assert!(hold.pass(signal(4)).is_some());
+}
+
+/// A file goes out while the answer takes its time. Control: have nothing count in
+/// `SignalHold::overtaken` and the server's window has moved past the signals when they arrive.
+#[test]
+fn what_overtakes_a_waiting_signal_never_puts_it_past_the_servers_window() {
+    let (tx, mut rx) = crate::proto::outbound_sender::unbounded();
+    let stream = OutboundPrimaryStreamSender::from(tx);
+    let (sealer, server) = (Replays::default(), Replays::default());
+    let sealed = |mut packet: BytesMut| {
+        packet.extend_from_slice(&sealer.get_next_pid().to_be_bytes());
+        packet
+    };
+    let arrives = |packet: &[u8]| {
+        let (_, pid) = packet.split_last_chunk().unwrap();
+        server.on_pid_received(u64::from_be_bytes(*pid))
+    };
+    stream.hold_signals(Ticket(1));
+    stream.unbounded_send(sealed(signal(1))).unwrap();
+    stream.unbounded_send(sealed(signal(2))).unwrap();
+    for _ in 0..HISTORY_LEN + 10 {
+        let payload = sealed(BytesMut::new()).freeze();
+        stream.send_file_payload(message(0), payload).unwrap();
+    }
+    stream.unbounded_send(sealed(signal(3))).unwrap();
+    assert!(stream.end_signal_hold(Ticket(1)), "still awaited");
+
+    let mut signals = 0;
+    while let Ok(packet) = rx.try_recv() {
+        match packet {
+            OutboundPacket::Contiguous(packet) => {
+                assert!(arrives(&packet), "a signal is refused as too old");
+                signals += 1;
+            }
+            OutboundPacket::Split { payload, .. } => assert!(arrives(&payload)),
+            _ => unreachable!("nothing else was sent"),
+        }
+    }
+    assert_eq!(signals, 3);
 }
 
 #[test]
