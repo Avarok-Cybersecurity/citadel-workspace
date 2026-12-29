@@ -2401,6 +2401,23 @@ jobs:
           # with the swap above, the build took 721 s on average against 837 s on master's
           # settings, three runs of each side by side (probe run 51078047545).
           CARGO_INCREMENTAL: "0"
+      # The agent's tests ignored for want of coturn's `turnserver`, found by their ignore text;
+      # the SDK's run in its own suite (citadel-protocol.yml).
+      - name: coturn, as the relays build it
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libssl-dev libevent-dev libsystemd-dev pkg-config
+          timeout 10m deploy/turn/server/build-coturn.sh "$RUNNER_TEMP/coturn"
+      - name: The agent over a real relay
+        # The workspace's features and package set, so the binaries above are reused.
+        run: ../citadel-protocol/ci/turnserver-tests.sh citadel-internal-service --workspace --features websockets,webtransport
+        working-directory: citadel-internal-service
+        env:
+          CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
+          TMPDIR: ${{ runner.temp }}
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_INCREMENTAL: "0"
 
   rust-tests:
     needs: [fast-gates, clippy, app-sdk, wasm-rebuild-diff]
@@ -4499,7 +4516,7 @@ jobs:
       - name: The browser tests' macOS coturn is the relays' coturn
         run: node scripts/check-coturn-pins-agree.mjs
       - name: The scripts
-        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh citadel-protocol/ci/turnserver-tests.sh
       - name: The suite
         working-directory: deploy/turn
         env:
