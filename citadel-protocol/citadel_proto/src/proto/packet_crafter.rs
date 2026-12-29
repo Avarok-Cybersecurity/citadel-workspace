@@ -60,6 +60,15 @@ use citadel_types::crypto::SecurityLevel;
 use citadel_types::prelude::ObjectId;
 use netbeam::time_tracker::TimeTracker;
 
+/// Where a message is once it was sent ([`ObjectTransmitter::transmit_message`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MessageAt {
+    /// On its stream, and in its link's journal when it has one.
+    Stream,
+    /// In its link's journal only: the stream had closed.
+    Journal,
+}
+
 /// Manages the transmission of group messages and file transfers with support
 /// for encryption, scrambling, and packet management. This structure handles
 /// the complexities of breaking large transfers into manageable chunks while
@@ -131,7 +140,7 @@ impl<R: Ratchet> ObjectTransmitter<R> {
         time_tracker: TimeTracker,
         virtual_target_type: VirtualTargetType,
         link_journal: Option<&citadel_io::Mutex<LinkJournal>>,
-    ) -> Result<(), NetworkError> {
+    ) -> Result<MessageAt, NetworkError> {
         // Gets the latest entropy_bank version by default for this operation
         log::trace!(target: "citadel", "Will use {ratchet:?} to encrypt group {group_id}");
         let mut this = Self {
@@ -163,9 +172,14 @@ impl<R: Ratchet> ObjectTransmitter<R> {
         };
         #[cfg(test)]
         crate::proto::seal_order_hook::after_seal();
-        this.to_primary_stream
-            .unbounded_send(header)
-            .map_err(|err| error!(ErrorCode::GroupHeaderTransmitFailed, format!("{err:?}")))
+        match this.to_primary_stream.unbounded_send(header) {
+            Ok(()) => Ok(MessageAt::Stream),
+            Err(_) if link_journal.is_some() => Ok(MessageAt::Journal),
+            Err(err) => Err(error!(
+                ErrorCode::GroupHeaderTransmitFailed,
+                format!("{err:?}")
+            )),
+        }
     }
 
     /// Generates the group header for this set using the pre-allocated slab. Since the group header is always sent through the primary port,
