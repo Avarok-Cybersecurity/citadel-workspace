@@ -23,24 +23,24 @@ fn route(asks: u64, answers: impl Fn(u64) -> u64) -> impl Fn() -> Answers {
 #[tokio::test(start_paused = true)]
 async fn a_route_whose_packets_go_unanswered_is_dead_within_a_few_round_trips() {
     let started = tokio::time::Instant::now();
-    assert!(is_dead(route(1, |_| 0)).await);
+    assert!(is_dead(route(1, |_| 0), RTT).await);
     assert!(started.elapsed() < Duration::from_millis(400));
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_answered_packet_shows_the_route_lives() {
-    assert!(!is_dead(route(1, |n| n / 5)).await);
+    assert!(!is_dead(route(1, |n| n / 5), RTT).await);
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_answer_to_what_was_sent_before_the_change_proves_nothing() {
     // The peer held it back: it arrives after a round trip and more.
-    assert!(is_dead(route(1, |n| (n >= 4).into())).await);
+    assert!(is_dead(route(1, |n| (n >= 4).into()), RTT).await);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_route_that_sends_nothing_is_not_judged() {
-    let quiet = tokio::time::timeout(Duration::from_secs(5), is_dead(route(0, |_| 0)));
+    let quiet = tokio::time::timeout(Duration::from_secs(5), is_dead(route(0, |_| 0), RTT));
     assert!(quiet.await.is_err());
 }
 
@@ -70,6 +70,52 @@ async fn a_route_without_a_call_is_left_to_its_idle_limit() {
     assert!(tokio::time::timeout(Duration::from_secs(60), quiet)
         .await
         .is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_end_that_stood_still_is_told_the_round_trip_from_before() {
+    let slept = Duration::from_secs(30);
+    let rtt = Cell::new(RTT);
+    let read = || Answers {
+        asked: 0,
+        rtt: rtt.get(),
+    };
+    let sleeping = async {
+        tokio::time::sleep(CALL_LOOKED_FOR_EVERY / 2).await;
+        // The answer that lay waiting is counted before anyone looks.
+        rtt.set(slept / 8);
+        tokio::time::advance(slept).await;
+    };
+    let (before, ()) = tokio::join!(stood_still(read), sleeping);
+    assert_eq!(before, RTT);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_route_is_judged_by_the_round_trip_from_before_the_sleep() {
+    let sent = Cell::new(0);
+    let inflated = || Answers {
+        asked: sent.replace(sent.get() + 1),
+        rtt: Duration::from_secs(4),
+    };
+    let started = tokio::time::Instant::now();
+    assert!(is_dead(inflated, RTT).await);
+    assert!(started.elapsed() < Duration::from_millis(400));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_busy_end_did_not_stand_still() {
+    let busy = async {
+        loop {
+            tokio::time::sleep(CALL_LOOKED_FOR_EVERY / 2).await;
+            tokio::time::advance(STOOD_STILL * 9 / 10).await;
+        }
+    };
+    let read = || Answers { asked: 0, rtt: RTT };
+    let watched = async {
+        tokio::select! { rtt = stood_still(read) => rtt, () = busy => unreachable!() }
+    };
+    let noticed = tokio::time::timeout(Duration::from_secs(60), watched).await;
+    assert!(noticed.is_err(), "{noticed:?}");
 }
 
 fn on(route: P2pRoute) -> P2pPathCell {

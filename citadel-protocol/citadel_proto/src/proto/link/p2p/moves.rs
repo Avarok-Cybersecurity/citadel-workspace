@@ -51,8 +51,8 @@ mod spare;
 #[path = "moves_agree.rs"]
 mod terms;
 
-use terms::from_path;
 pub(crate) use terms::{agree, Leg, Terms};
+use terms::{from_path, left_behind};
 
 /// The settings a pair's moves run with, fixed for its connection.
 pub(crate) struct MoveSettings {
@@ -101,6 +101,12 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
                     Ok(false) => spare::stop(ctx),
                     Err(_) => return,
                 }
+                continue;
+            }
+            if left_behind(mine, theirs, dead) {
+                log::info!(target: "citadel", "Peer {} left the {on:?} route that no longer answers here ({theirs:?}); ending it", ctx.peer_cid);
+                spare::stop(ctx);
+                keep::cut(ctx);
                 continue;
             }
             let Some(stage) = agree(mine, theirs, leads, settings.renews_turn) else {

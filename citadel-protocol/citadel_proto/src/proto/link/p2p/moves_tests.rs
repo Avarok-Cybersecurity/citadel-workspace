@@ -150,3 +150,16 @@ fn a_move_s_stage_names_the_path_it_puts_the_route_on() {
     assert_eq!(keep::stage_path(PathStage::Direct), Some(P2pPath::Direct));
     assert_eq!(keep::stage_path(PathStage::Relay), None);
 }
+
+#[test]
+fn a_dead_route_the_peer_has_left_is_ended_and_no_other() {
+    let on = |on| Terms { to: None, on };
+    for theirs in [Leg::ServerRelay, Leg::Turn] {
+        assert!(left_behind(on(Leg::Direct), on(theirs), true));
+        assert!(!left_behind(on(Leg::Direct), on(theirs), false), "it lives");
+    }
+    assert!(
+        !left_behind(on(Leg::Direct), on(Leg::Direct), true),
+        "a move follows"
+    );
+}

@@ -15,6 +15,11 @@
 //! route is left to its idle limit: a short break costs nobody anything. Where a standby is kept
 //! warm the call goes on over it at once: ending the dead route is what promotes it (`standby`).
 //!
+//! This end stood still, as a computer that slept: what it hears on waking says little. An answer
+//! that lay waiting measures a round trip as long as the sleep, and the route's idle limit grows
+//! with that estimate, past a minute after half a minute's sleep. So the route is asked then, too,
+//! by the round trip known before.
+//!
 //! A dead route is left by means every managed peer already takes part in, over the server relay:
 //! - a direct one by a sideways move to TURN (`moves`), where the pair carries moves;
 //! - a TURN one by the same move to another TURN route, where both ends can;
@@ -46,6 +51,8 @@ const CALL_PATIENCE: Duration = Duration::from_millis(700);
 /// looked at for having one.
 const READ_CALL_EVERY: Duration = Duration::from_millis(50);
 const CALL_LOOKED_FOR_EVERY: Duration = Duration::from_millis(500);
+/// How much later than set a timer fires where this end stood still: more than a busy machine's.
+const STOOD_STILL: Duration = Duration::from_secs(1);
 /// How often a suspected route's counters are read.
 const READ_EVERY: Duration = Duration::from_millis(20);
 
@@ -89,20 +96,23 @@ pub(crate) fn spawn(
     spawn!(async move {
         let mut suspected = foothold.watch();
         let epoch = cell.route_epoch();
+        let read = || Answers::of(&conn);
         let following = async {
             // `foothold` is held here, so its watch lasts as long as the route.
             while suspected.wait_for(|lost| *lost).await.is_ok() {
-                if is_dead(|| Answers::of(&conn)).await {
+                if is_dead(read, read().rtt).await {
                     return true;
                 }
                 let _ = suspected.changed().await;
             }
             false
         };
+        let waking = async { while !is_dead(read, stood_still(read).await).await {} };
         let in_call = || cell.release_slot().is_held();
         let (dead, moved) = citadel_io::tokio::select! {
             dead = following => (dead, true),
-            () = fails_a_call(|| Answers::of(&conn), in_call) => (true, false),
+            () = waking => (true, true),
+            () = fails_a_call(read, in_call) => (true, false),
             _ = conn.closed() => (false, false),
         };
         if dead && cell.route_epoch() == epoch {
@@ -119,11 +129,23 @@ pub(crate) fn spawn(
     });
 }
 
-/// Whether the route `read` tells of no longer carries what this end sends.
-pub(crate) async fn is_dead(read: impl Fn() -> Answers) -> bool {
+/// Resolves once this end has stood still, with the route's round trip from before.
+pub(crate) async fn stood_still(read: impl Fn() -> Answers) -> Duration {
+    loop {
+        let (before, at) = (read().rtt, Instant::now());
+        citadel_io::time::sleep(CALL_LOOKED_FOR_EVERY).await;
+        if at.elapsed() >= CALL_LOOKED_FOR_EVERY + STOOD_STILL {
+            return before;
+        }
+    }
+}
+
+/// Whether the route `read` tells of, whose round trip is `rtt`, no longer carries what this end
+/// sends.
+pub(crate) async fn is_dead(read: impl Fn() -> Answers, rtt: Duration) -> bool {
     let mut answered = read();
     // An answer that comes sooner may be to a packet that left before the change.
-    let patience = answered.rtt * 2 + ANSWER_MARGIN;
+    let patience = rtt * 2 + ANSWER_MARGIN;
     let asked_at = Instant::now();
     let mut unanswered_since = None;
     loop {

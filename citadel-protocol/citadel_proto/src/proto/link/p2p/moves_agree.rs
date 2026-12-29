@@ -39,6 +39,12 @@ pub(crate) struct Terms {
     pub(crate) on: Leg,
 }
 
+/// Whether this end's `dead` route is one its peer has already left: no move can start from it,
+/// and nothing the peer sends will ever end it here.
+pub(crate) fn left_behind(mine: Terms, theirs: Terms, dead: bool) -> bool {
+    dead && mine.on != theirs.on
+}
+
 /// The move both ends make, computed alike on each: `leads` is whether this end leads the pair
 /// (`pair_role::leads`), so the two ends pass opposite values. `renews` is whether both can
 /// replace a TURN route by another.

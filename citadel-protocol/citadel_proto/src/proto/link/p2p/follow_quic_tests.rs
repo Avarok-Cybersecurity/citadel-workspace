@@ -67,10 +67,10 @@ async fn a_route_that_still_carries_only_what_the_peer_sends_is_dead() {
     talk(ours.0.clone());
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(
-        !is_dead(|| Answers::of(&ours.0)).await,
+        !is_dead(|| Answers::of(&ours.0), ours.0.rtt()).await,
         "it works both ways"
     );
 
     cut.store(true, Ordering::SeqCst);
-    assert!(is_dead(|| Answers::of(&ours.0)).await);
+    assert!(is_dead(|| Answers::of(&ours.0), ours.0.rtt()).await);
 }
