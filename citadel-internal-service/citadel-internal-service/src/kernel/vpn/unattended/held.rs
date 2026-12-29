@@ -4,25 +4,12 @@
 //! server briefly away does not cut every tunnel; a first ask waits [`FIRST_ASK_WAITS`] for its verdict. Pure: times are passed in.
 
 pub use crate::kernel::vpn::startup::WorkspaceChecks;
-use citadel_sdk::vpn::citadel_vpn::{CloseReason, Verdicts};
+use citadel_sdk::vpn::citadel_vpn::{Standing, Verdicts};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 /// How long an account's first ask waits for the server's verdict before it is refused.
 pub(super) const FIRST_ASK_WAITS: Duration = Duration::from_secs(5);
-
-/// Where an account stands with this exit now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Standing {
-    /// The server said it holds Use VPN, recently enough.
-    Yes,
-    /// The server said it does not; or it does not answer this node about anyone.
-    No,
-    /// Asked, and the first verdict may still come.
-    Waiting,
-    /// No verdict good now: never answered in time, or the last is older than it is good for.
-    CouldNotCheck,
-}
 
 #[derive(Debug, Clone, Copy)]
 struct Verdict {
@@ -86,19 +73,19 @@ impl Held {
         }
     }
 
-    /// Where `cid` stands at `now_ms`.
-    pub(super) fn standing(&self, cid: u64, now_ms: u64) -> Standing {
+    /// Where `cid` stands at `now_ms`; `None` while its first verdict may still come.
+    pub(super) fn standing(&self, cid: u64, now_ms: u64) -> Option<Standing> {
         if let Some(verdict) = self.verdicts.get(&cid) {
             let age = now_ms.saturating_sub(verdict.at_ms);
-            return match (verdict.holds, age <= ms(self.checks.good_for())) {
-                (false, _) => Standing::No,
-                (true, true) => Standing::Yes,
+            return Some(match (verdict.holds, age <= ms(self.checks.good_for())) {
+                (false, _) => Standing::NotForYou,
+                (true, true) => Standing::Served,
                 (true, false) => Standing::CouldNotCheck,
-            };
+            });
         }
         match self.asked.get(&cid) {
-            Some(at) if now_ms.saturating_sub(*at) < ms(FIRST_ASK_WAITS) => Standing::Waiting,
-            _ => Standing::CouldNotCheck,
+            Some(at) if now_ms.saturating_sub(*at) < ms(FIRST_ASK_WAITS) => None,
+            _ => Some(Standing::CouldNotCheck),
         }
     }
 
@@ -107,7 +94,7 @@ impl Held {
         self.asked
             .keys()
             .copied()
-            .filter(|cid| self.standing(*cid, now_ms) == Standing::Yes)
+            .filter(|cid| self.standing(*cid, now_ms) == Some(Standing::Served))
             .collect()
     }
 
@@ -120,33 +107,6 @@ impl Held {
         let _ = self.asked.remove(&cid);
         let _ = self.verdicts.remove(&cid);
     }
-
-    /// What changes for the exit's clients at `now_ms`: each served one that may not be any more
-    /// is ended with its reason, and each known one outside that may is joined again. One still
-    /// waiting for its first verdict is left as it is.
-    pub(super) fn recheck(&self, served: &[u64], outside: &[u64], now_ms: u64) -> Recheck {
-        let end = served
-            .iter()
-            .filter_map(|cid| match self.standing(*cid, now_ms) {
-                Standing::No => Some((*cid, CloseReason::NotForYou)),
-                Standing::CouldNotCheck => Some((*cid, CloseReason::CouldNotCheck)),
-                Standing::Yes | Standing::Waiting => None,
-            })
-            .collect();
-        let readmit = outside
-            .iter()
-            .copied()
-            .filter(|cid| self.standing(*cid, now_ms) == Standing::Yes)
-            .collect();
-        Recheck { end, readmit }
-    }
-}
-
-/// What a recheck changes.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Recheck {
-    pub(super) end: Vec<(u64, CloseReason)>,
-    pub(super) readmit: Vec<u64>,
 }
 
 #[cfg(test)]

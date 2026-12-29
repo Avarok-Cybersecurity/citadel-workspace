@@ -4,6 +4,7 @@
 //! is recorded per member per day ([`super::records`]).
 
 use super::link::Budget;
+use super::open_tunnels::OpenTunnels;
 use super::records::{Kept, Recording};
 use super::send::{send_frame, send_packet};
 use super::Ended;
@@ -12,34 +13,35 @@ use citadel_io::time::Instant;
 use citadel_vpn::ip::addresses;
 use citadel_vpn::{
     Counted, ExitTable, Frame, Meter, Packet, PacketSink, PacketSource, Reassembler, Serve,
-    ServerOffer,
+    ServerOffer, Standing,
 };
 use futures::stream::{self, BoxStream, SelectAll};
 use futures::{SinkExt, StreamExt};
 use std::collections::HashMap;
 use std::io;
 
-/// One client of the exit: its authenticated CID, whether the offer's audience includes it (the
-/// caller's check), and its connection's VPN ends.
+/// One client of the exit: its authenticated CID, how it stands with the offer (the caller's
+/// check), and its connection's VPN ends.
 pub struct ClientStream<S, K> {
     pub cid: u64,
-    pub in_audience: bool,
+    pub standing: Standing,
     pub source: S,
     pub sink: K,
 }
 
-/// The exit's policy: what it offers, and whether internal destinations are refused (07 §7.6).
-/// Both explicit: nothing here has a default.
+/// The exit's policy: what it offers, whether internal destinations are refused (07 §7.6), and
+/// who is told which clients have a tunnel. All explicit: nothing here has a default.
 pub struct ExecPolicy {
     pub offer: ServerOffer,
     pub block_internal: bool,
+    pub open: OpenTunnels,
 }
 
 struct Client<K> {
     /// Which join this is: a client that joins again replaces its first stream, whose end and
     /// late packets are then not its own.
     joined: u64,
-    in_audience: bool,
+    standing: Standing,
     sink: K,
     reassembler: Reassembler,
     next_id: u16,
@@ -66,6 +68,7 @@ where
     let (mut requests, mut responses) = serve.split();
     let mut meter = Meter::new(policy.offer.limit, now());
     let mut table = ExitTable::new(policy.offer, policy.block_internal);
+    let open = policy.open;
     let mut live: HashMap<u64, Client<K>> = HashMap::new();
     let mut arrivals: SelectAll<BoxStream<'static, Arrival>> = SelectAll::new();
     let mut joining = true;
@@ -80,10 +83,14 @@ where
                 Some(c) => {
                     let cid = c.cid;
                     joins += 1;
+                    if c.standing != Standing::Served {
+                        table.close(cid);
+                        open.closed(cid);
+                    }
                     let joined = joins;
                     let ends = stream::once(async move { (cid, joined, None) });
                     arrivals.push(c.source.map(move |p| (cid, joined, Some(p))).chain(ends).boxed());
-                    let client = Client { joined, in_audience: c.in_audience, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
+                    let client = Client { joined, standing: c.standing, sink: c.sink, reassembler: Reassembler::default(), next_id: 0 };
                     let _ = live.insert(cid, client);
                 }
             },
@@ -102,7 +109,11 @@ where
                         if !table.is_open(cid) {
                             client.reassembler = Reassembler::default();
                         }
-                        let answer = table.answer(cid, want, client.in_audience, now());
+                        let answer = table.answer(cid, want, client.standing, now());
+                        match answer {
+                            Frame::Grant(_) => open.granted(cid),
+                            _ => open.closed(cid),
+                        }
                         send_frame(&mut client.sink, &answer).await
                     }
                     Ok(frame @ (Frame::Packet(_) | Frame::Fragment { .. })) => {
@@ -122,6 +133,7 @@ where
                     }
                     Ok(Frame::Close(_)) => {
                         table.close(cid);
+                        open.closed(cid);
                         Ok(())
                     }
                     Ok(_) | Err(_) => Ok(()),
@@ -145,7 +157,10 @@ where
                 match send_packet(&mut client.sink, packet, &mut client.next_id).await {
                     Ok(()) => {}
                     // The client was told, and may ask again on a wider path.
-                    Err(Ended::PathTooNarrow { .. }) => table.close(cid),
+                    Err(Ended::PathTooNarrow { .. }) => {
+                        table.close(cid);
+                        open.closed(cid);
+                    }
                     Err(_) => {
                         let _ = live.remove(&cid);
                     }

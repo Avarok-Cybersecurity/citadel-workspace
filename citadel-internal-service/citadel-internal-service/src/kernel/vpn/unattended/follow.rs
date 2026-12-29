@@ -17,8 +17,9 @@ use tokio::sync::Notify;
 use super::again::{ends, Halt};
 use super::answer::{answer, asked};
 use super::audience::{decide_later, now_ms, recheck, Who};
+use super::exit::say_audience;
 use super::route::Route;
-use super::served::Served;
+use crate::kernel::vpn::offering::Offering;
 use crate::kernel::CitadelWorkspaceService;
 
 /// How often the served clients are checked against verdicts that may have gone stale.
@@ -34,7 +35,7 @@ pub(super) async fn follow<T: IOInterface + Sync, R: Ratchet>(
     (me, settings): (u64, SessionSecuritySettings),
     route: &mut Route<T, R>,
     (who, named): (&Arc<Mutex<Who>>, &Notify),
-    served: &Served,
+    offering: &Offering,
 ) -> Halt {
     let restate_every = match &*who.lock() {
         Who::Workspace(held) => Some(held.checks().restate_every),
@@ -62,7 +63,7 @@ pub(super) async fn follow<T: IOInterface + Sync, R: Ratchet>(
                 if let Some(halt) = ends(&note, me) {
                     return halt;
                 }
-                let reply = on_note(&note, (me, settings), who, served, &decided_tx);
+                let reply = on_note(&note, (me, settings), who, offering, &decided_tx);
                 if let Some(reply) = reply {
                     route.tell(reply).await;
                 }
@@ -78,9 +79,9 @@ pub(super) async fn follow<T: IOInterface + Sync, R: Ratchet>(
                 if let (Some(heard), Who::Workspace(held)) = (heard, &mut *who.lock()) {
                     held.heard(&heard, now_ms());
                 }
-                recheck(who, served).await;
+                recheck(who, offering).await;
             }
-            _ = rechecks.tick(), if workspace => recheck(who, served).await,
+            _ = rechecks.tick(), if workspace => recheck(who, offering).await,
             _ = restates.tick(), if workspace => restate(this, me, &said),
         }
         said = say_if_changed(this, me, who, said);
@@ -108,7 +109,7 @@ fn on_note(
     note: &InternalServiceResponse,
     (me, settings): (u64, SessionSecuritySettings),
     who: &Arc<Mutex<Who>>,
-    served: &Served,
+    offering: &Offering,
     decided: &UnboundedSender<InternalServiceRequest>,
 ) -> Option<InternalServiceRequest> {
     if let InternalServiceResponse::DisconnectNotification(DisconnectNotification {
@@ -118,7 +119,7 @@ fn on_note(
     }) = note
     {
         if *cid == me {
-            served.left(*peer);
+            offering.left(*peer);
             if let Who::Workspace(held) = &mut *who.lock() {
                 held.forget(*peer);
             }
@@ -166,7 +167,7 @@ fn say_if_changed<T: IOInterface + Sync, R: Ratchet>(
 ) -> Said {
     let now = said_now(who);
     if now != said {
-        super::say_audience(this, me, &who.lock());
+        say_audience(this, me, &who.lock());
     }
     now
 }

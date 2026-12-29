@@ -50,6 +50,8 @@ pub enum RefuseReason {
     Closing,
     /// The exit could not learn whether the account may use VPN (07 §7.10).
     CouldNotCheck,
+    /// The exit's own tunnel is through the account that asks, or both asked at once (07 §7.12).
+    WouldLoop,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -1,16 +1,16 @@
-//! An exit's clients, each revocable and re-admittable (docs/plans/vpn/07 §7.10). The host admits
-//! a connection's VPN ends with whether the account may use VPN now; the [`ClientStream`] it gets
-//! goes to [`exec`](super::exec). Ending a client tells it why with a `Close` frame and then ends
-//! that join's source, which `exec` takes as the client leaving; the connection stays known, so a
-//! client that may use VPN again is joined again from the same ends, reading on where the ended
-//! join stopped. Every exit host (the workspace server, a member's node) goes through this one
-//! registry.
+//! An exit's clients, each joined again as its [`Standing`] changes (docs/plans/vpn/07 §7.10). A
+//! connection's VPN ends are admitted with how the account stands now; the [`ClientStream`] that
+//! gives goes to [`exec`](super::exec). A client served until now that is refused has its join
+//! ended and is told why with a `Close` frame. The connection stays known: each change joins it
+//! again from the same ends, reading on where the ended join stopped, so what it asks next is
+//! answered as it stands then. The host's own registry ([`ExitHost`](super::ExitHost)).
 
 use super::exec::ClientStream;
 use super::link::Budget;
 use super::send::send_frame;
+use citadel_io::time::Duration;
 use citadel_types::proto::vpn::VpnPathRefusal;
-use citadel_vpn::{CloseReason, Frame, Packet, PacketSink, PacketSource};
+use citadel_vpn::{CloseReason, Frame, Packet, PacketSink, PacketSource, Standing};
 use futures::channel::oneshot;
 use futures::{Future, Sink, Stream, StreamExt};
 use std::collections::HashMap;
@@ -82,26 +82,27 @@ impl<T: Budget + ?Sized> Budget for Box<T> {
     }
 }
 
-struct Served<S, K, A> {
+struct Known<S, K, A> {
     /// Which admission this is: a newer one of the same CID replaces it.
     admission: u64,
     account: A,
-    in_audience: bool,
-    /// The live join's stop; `None` once it was ended.
-    stop: Option<oneshot::Sender<()>>,
+    standing: Standing,
+    /// The live join's stop: dropped, the join ends.
+    _stop: Option<oneshot::Sender<()>>,
     source: Arc<Mutex<S>>,
     sink: Arc<Mutex<K>>,
 }
 
-impl<S, K, A> Served<S, K, A> {
+type Join<S, K> = ClientStream<Lease<S>, SharedSink<K>>;
+
+impl<S, K, A> Known<S, K, A> {
     /// A new join of these ends; the one before it, if any, ends unread.
-    fn join(&mut self, cid: u64, in_audience: bool) -> ClientStream<Lease<S>, SharedSink<K>> {
+    fn join(&mut self, cid: u64) -> Join<S, K> {
         let (stop, stopped) = oneshot::channel();
-        self.stop = Some(stop);
-        self.in_audience = in_audience;
+        self._stop = Some(stop);
         ClientStream {
             cid,
-            in_audience,
+            standing: self.standing,
             source: Lease {
                 source: self.source.clone(),
                 stopped,
@@ -112,25 +113,17 @@ impl<S, K, A> Served<S, K, A> {
     }
 }
 
-type Table<S, K, A> = Arc<Mutex<(u64, HashMap<u64, Served<S, K, A>>)>>;
+type Table<S, K, A> = Arc<Mutex<(u64, HashMap<u64, Known<S, K, A>>)>>;
 
 /// Every connection an exit knows, by CID, with the account the host knows it as.
-pub struct ExitClients<S, K, A> {
-    served: Table<S, K, A>,
-}
-
-impl<S, K, A> Clone for ExitClients<S, K, A> {
-    fn clone(&self) -> Self {
-        Self {
-            served: self.served.clone(),
-        }
-    }
+pub(super) struct ExitClients<S, K, A> {
+    known: Table<S, K, A>,
 }
 
 impl<S, K, A> Default for ExitClients<S, K, A> {
     fn default() -> Self {
         Self {
-            served: Arc::new(Mutex::new((0, HashMap::new()))),
+            known: Arc::new(Mutex::new((0, HashMap::new()))),
         }
     }
 }
@@ -138,103 +131,116 @@ impl<S, K, A> Default for ExitClients<S, K, A> {
 /// Held for as long as the admitted connection lasts: dropping it forgets that admission (and
 /// ends its live join), never a newer one of the same CID.
 pub struct Admitted<S, K, A> {
-    served: Table<S, K, A>,
+    known: Table<S, K, A>,
     cid: u64,
     admission: u64,
 }
 
 impl<S, K, A> Drop for Admitted<S, K, A> {
     fn drop(&mut self) {
-        let mut table = lock(&self.served);
-        if table
-            .1
-            .get(&self.cid)
-            .is_some_and(|s| s.admission == self.admission)
-        {
+        let mut table = lock(&self.known);
+        let this = |known: &Known<S, K, A>| known.admission == self.admission;
+        if table.1.get(&self.cid).is_some_and(this) {
             drop(table.1.remove(&self.cid));
         }
     }
 }
 
-/// An admitted connection's first join, and what keeps it known.
-pub type Admission<S, K, A> = (ClientStream<Lease<S>, SharedSink<K>>, Admitted<S, K, A>);
+/// How long a client may take to be told why its stream ended; the stream has ended already.
+const TOLD_WITHIN: Duration = Duration::from_secs(2);
 
 impl<S: PacketSource, K: PacketSink + Budget, A: Clone> ExitClients<S, K, A> {
-    /// Admits connection `cid` of `account`. A later admission of the same CID replaces it.
-    pub fn admit(
+    /// Admits connection `cid` of `account`: its first join, and what keeps it known. A later
+    /// admission of the same CID replaces it. Joins go to `joins` in the order they are made.
+    pub(super) fn admit(
         &self,
         cid: u64,
         account: A,
-        in_audience: bool,
-        source: S,
-        sink: K,
-    ) -> Admission<S, K, A> {
-        let mut table = lock(&self.served);
+        standing: Standing,
+        (source, sink): (S, K),
+        joins: impl FnOnce(Join<S, K>),
+    ) -> Admitted<S, K, A> {
+        let mut table = lock(&self.known);
         table.0 += 1;
         let admission = table.0;
-        let mut served = Served {
+        let mut known = Known {
             admission,
             account,
-            in_audience,
-            stop: None,
+            standing,
+            _stop: None,
             source: Arc::new(Mutex::new(source)),
             sink: Arc::new(Mutex::new(sink)),
         };
-        let stream = served.join(cid, in_audience);
-        let _ = table.1.insert(cid, served);
-        let admitted = Admitted {
-            served: self.served.clone(),
+        joins(known.join(cid));
+        let _ = table.1.insert(cid, known);
+        Admitted {
+            known: self.known.clone(),
             cid,
             admission,
-        };
-        (stream, admitted)
+        }
     }
 
-    /// The clients served as members of the offer's audience, with their accounts.
-    pub fn audience(&self) -> Vec<(u64, A)> {
-        self.listed(true)
-    }
-
-    /// The connections outside the audience: refused, or ended; the ones a gain joins again.
-    pub fn outside(&self) -> Vec<(u64, A)> {
-        self.listed(false)
-    }
-
-    fn listed(&self, in_audience: bool) -> Vec<(u64, A)> {
-        lock(&self.served)
+    /// Every connection known, with its account and how it stands.
+    pub(super) fn known(&self) -> Vec<(u64, A, Standing)> {
+        lock(&self.known)
             .1
             .iter()
-            .filter(|(_, s)| s.in_audience == in_audience)
-            .map(|(cid, s)| (*cid, s.account.clone()))
+            .map(|(cid, known)| (*cid, known.account.clone(), known.standing))
             .collect()
     }
 
-    /// Ends client `cid`'s join, telling it `reason`; the connection stays known, outside the
-    /// audience. False when it had no live join.
-    pub async fn end(&self, cid: u64, reason: CloseReason) -> bool {
-        let (stop, sink) = {
-            let mut served = lock(&self.served);
-            let Some(served) = served.1.get_mut(&cid) else {
-                return false;
-            };
-            let Some(stop) = served.stop.take() else {
-                return false;
-            };
-            served.in_audience = false;
-            (stop, served.sink.clone())
+    /// Connection `cid` stands so from now on: it joins anew, unless it is unknown or stood so
+    /// already. One served until now is told why it is not, its stream having ended.
+    pub(super) async fn change(
+        &self,
+        cid: u64,
+        standing: Standing,
+        joins: impl FnOnce(Join<S, K>),
+    ) {
+        let told = {
+            let mut table = lock(&self.known);
+            let changed = table.1.get_mut(&cid).filter(|k| k.standing != standing);
+            let Some(known) = changed else { return };
+            let was_served = known.standing == Standing::Served;
+            known.standing = standing;
+            joins(known.join(cid));
+            let reason = standing.close().filter(|_| was_served);
+            reason.map(|reason| (known.sink.clone(), reason))
         };
-        if let Err(why) = send_frame(&mut SharedSink(sink), &Frame::Close(reason)).await {
-            log::debug!(target: "citadel", "vpn exit: {cid} was not told {reason:?}: {why:?}");
+        if let Some((sink, reason)) = told {
+            tell(cid, sink, reason).await;
         }
-        let _ = stop.send(());
-        true
     }
 
-    /// Joins connection `cid` again, in the audience, from the ends it was admitted with; its
-    /// join outside the audience, if one is live, ends. `None` when it is unknown or in already.
-    pub fn readmit(&self, cid: u64) -> Option<ClientStream<Lease<S>, SharedSink<K>>> {
-        let mut served = lock(&self.served);
-        let served = served.1.get_mut(&cid).filter(|s| !s.in_audience)?;
-        Some(served.join(cid, true))
+    /// Joins every connection anew, for an exit that starts.
+    pub(super) fn rejoin(&self, joins: impl Fn(Join<S, K>)) {
+        let mut table = lock(&self.known);
+        table.1.iter_mut().for_each(|(cid, k)| joins(k.join(*cid)));
+    }
+
+    /// Ends every join at once and tells each client served that the exit is no longer offered.
+    pub(super) async fn no_longer_offered(&self) {
+        let served: Vec<_> = {
+            let mut table = lock(&self.known);
+            let all = table.1.iter_mut();
+            all.filter_map(|(cid, known)| {
+                known._stop = None;
+                (known.standing == Standing::Served).then(|| (*cid, known.sink.clone()))
+            })
+            .collect()
+        };
+        let told = served
+            .into_iter()
+            .map(|(cid, sink)| tell(cid, sink, CloseReason::NoLongerOffered));
+        let _ = futures::future::join_all(told).await;
+    }
+}
+
+/// Tells client `cid` why its stream ended, unless its connection takes too long to take it.
+async fn tell<K: PacketSink + Budget>(cid: u64, sink: Arc<Mutex<K>>, reason: CloseReason) {
+    let (mut sink, frame) = (SharedSink(sink), Frame::Close(reason));
+    let told = citadel_io::time::timeout(TOLD_WITHIN, send_frame(&mut sink, &frame)).await;
+    if !matches!(told, Ok(Ok(()))) {
+        log::debug!(target: "citadel", "vpn exit: {cid} was not told {reason:?}: {told:?}");
     }
 }

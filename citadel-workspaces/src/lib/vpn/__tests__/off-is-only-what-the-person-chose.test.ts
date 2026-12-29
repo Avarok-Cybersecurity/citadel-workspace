@@ -22,6 +22,7 @@ const ENDS: Readonly<Record<VpnStopReason, readonly StateAction[]>> = {
   ExitStopped: ['choose-another'],
   HelperRefused: ['try-again'],
   GrantUnusable: ['choose-another'],
+  WouldLoop: ['choose-another'],
   ServerChanged: ['choose-another'],
   AgentSilent: ['try-again', 'turn-off'],
   WorkspaceKeyChanged: ['turn-off'],

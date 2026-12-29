@@ -67,7 +67,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         }
     };
     let unattended = this.vpn_startup.as_deref();
-    let by = turned_on_by(unattended.map(|unattended| &unattended.startup.role));
+    let by = turned_on_by(unattended.and_then(|u| u.startup.client.as_ref()));
     let helper = HelperSocket::new(
         socket,
         HELPER_CALL_DEADLINE,
@@ -126,11 +126,13 @@ pub(crate) fn own_connections<T, R: Ratchet>(
 
 /// What turns this agent's tunnels on: its start-up file, when that makes it a client.
 #[cfg(unix)]
-pub(crate) fn turned_on_by(role: Option<&super::startup::Role>) -> super::tunnel::core::TurnedOnBy {
-    use super::{startup::Role, tunnel::core::TurnedOnBy};
-    match role {
-        Some(Role::Client(_)) => TurnedOnBy::StartUpFile,
-        Some(Role::Exit(_) | Role::RelayOnly) | None => TurnedOnBy::Person,
+pub(crate) fn turned_on_by(
+    client: Option<&super::startup::ClientRole>,
+) -> super::tunnel::core::TurnedOnBy {
+    use super::tunnel::core::TurnedOnBy;
+    match client {
+        Some(_) => TurnedOnBy::StartUpFile,
+        None => TurnedOnBy::Person,
     }
 }
 
@@ -144,7 +146,8 @@ fn listed_only(settings: &VpnSettings) -> bool {
 }
 
 /// The check session `cid` makes before it uses a server: the list and what the node said and
-/// proved, as the session holds them when the tunnel opens toward it.
+/// proved, as the session holds them when the tunnel opens toward it. One the account's own exit
+/// serves is not used.
 #[cfg(unix)]
 fn vet<R: Ratchet>(
     sessions: std::sync::Arc<
@@ -162,7 +165,8 @@ fn vet<R: Ratchet>(
             listed_only,
             server,
             conn.hellos.heard_from(server),
-        )
+        )?;
+        conn.vpn_offering.yield_to_tunnel(server)
     })
 }
 
@@ -170,18 +174,14 @@ fn vet<R: Ratchet>(
 pub(crate) fn helper_socket<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) -> Option<std::path::PathBuf> {
-    use super::startup::Role;
     #[cfg(feature = "test-seams")]
     if let Some(socket) = this.seams.vpn_helper() {
         return Some(socket);
     }
-    match this
-        .vpn_startup
-        .as_deref()
-        .map(|unattended| &unattended.startup.role)
-    {
-        Some(Role::Client(client)) => Some(client.helper_socket.clone()),
-        _ => citadel_vpn_helper_client::socket_path().map(std::path::Path::to_path_buf),
+    let file = this.vpn_startup.as_deref();
+    match file.and_then(|u| u.startup.client.as_ref()) {
+        Some(client) => Some(client.helper_socket.clone()),
+        None => citadel_vpn_helper_client::socket_path().map(std::path::Path::to_path_buf),
     }
 }
 

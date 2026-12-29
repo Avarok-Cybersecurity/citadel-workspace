@@ -4,7 +4,7 @@
 
 use citadel_internal_service_types::InternalServiceRequest;
 use citadel_sdk::prelude::SessionSecuritySettings;
-use citadel_sdk::vpn::citadel_vpn::{Audience, CloseReason};
+use citadel_sdk::vpn::citadel_vpn::{Audience, Standing};
 use parking_lot::Mutex;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -13,8 +13,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::Notify;
 
 use super::answer::{reply, Acceptance, Asked};
-use super::held::{Held, Standing, FIRST_ASK_WAITS};
-use super::served::Served;
+use super::held::{Held, FIRST_ASK_WAITS};
+use crate::kernel::vpn::offering::Offering;
 
 /// How often a first ask looks for its verdict while it waits.
 const WAIT_STEP: Duration = Duration::from_millis(100);
@@ -48,6 +48,15 @@ impl Who {
         }
     }
 
+    /// How `peer` stands with the exit; `None` while the server's first verdict may still come.
+    fn standing(&self, peer: u64, now_ms: u64) -> Option<Standing> {
+        match self {
+            Self::Named(accepted) if accepted.accepts(peer) => Some(Standing::Served),
+            Self::Named(_) => Some(Standing::NotForYou),
+            Self::Workspace(held) => held.standing(peer, now_ms),
+        }
+    }
+
     /// The accounts the workspace server is asked about; none for named peers.
     pub(super) fn asks(&self) -> Option<Vec<u64>> {
         match self {
@@ -67,59 +76,45 @@ pub(super) fn decide_later(
     decided: UnboundedSender<InternalServiceRequest>,
 ) {
     drop(crate::rt::spawn(async move {
-        let yes = first_verdict(&who, peer).await == Standing::Yes;
+        let yes = first_verdict(&who, peer).await == Standing::Served;
         log::info!(target: "citadel", "[VPN] unattended: {peer} asked {what:?}; accepted: {yes}");
         let _ = decided.send(reply(what, me, peer, yes, settings));
     }));
 }
 
-/// Whether `peer`, whose connection has arrived, is served, or why not. It is named to the server
-/// here (and `named` wakes the loop that tells it), whoever dialled: a connection this agent
-/// dialled again or answered itself brings no ask that would name it.
-pub(super) async fn serves_arrival(
-    who: &Mutex<Who>,
-    named: &Notify,
-    peer: u64,
-) -> Result<(), CloseReason> {
+/// How `peer`, whose connection has arrived, stands. It is named to the server here (and `named`
+/// wakes the loop that tells it), whoever dialled: a connection this agent dialled again or
+/// answered itself brings no ask that would name it.
+pub(super) async fn stands_on_arrival(who: &Mutex<Who>, named: &Notify, peer: u64) -> Standing {
     if let Who::Workspace(held) = &mut *who.lock() {
         if held.ask(peer, now_ms()) {
             named.notify_one();
         }
     }
-    match first_verdict(who, peer).await {
-        Standing::Yes => Ok(()),
-        Standing::No => Err(CloseReason::NotForYou),
-        Standing::Waiting | Standing::CouldNotCheck => Err(CloseReason::CouldNotCheck),
-    }
+    first_verdict(who, peer).await
 }
 
 /// Where `peer` stands once its first verdict has come or the wait for it is over.
 async fn first_verdict(who: &Mutex<Who>, peer: u64) -> Standing {
     let deadline = tokio::time::Instant::now() + FIRST_ASK_WAITS + WAIT_STEP;
     loop {
-        let standing = match &*who.lock() {
-            Who::Workspace(held) => held.standing(peer, now_ms()),
-            Who::Named(accepted) if accepted.accepts(peer) => Standing::Yes,
-            Who::Named(_) => Standing::No,
-        };
-        if standing != Standing::Waiting || tokio::time::Instant::now() >= deadline {
-            return standing;
+        let standing = who.lock().standing(peer, now_ms());
+        match standing {
+            Some(standing) => return standing,
+            None if tokio::time::Instant::now() >= deadline => return Standing::CouldNotCheck,
+            None => tokio::time::sleep(WAIT_STEP).await,
         }
-        tokio::time::sleep(WAIT_STEP).await;
     }
 }
 
-/// Ends each served client the server's verdicts no longer allow, and joins again each that
-/// they allow again.
-pub(super) async fn recheck(who: &Mutex<Who>, served: &Served) {
-    let recheck = match &*who.lock() {
-        Who::Workspace(held) => held.recheck(&served.audience(), &served.outside(), now_ms()),
-        Who::Named(_) => return,
+/// Has the exit serve each peer it knows as the server's verdicts say now. One whose first
+/// verdict may still come is left as it is.
+pub(super) async fn recheck(who: &Mutex<Who>, offering: &Offering) {
+    let known = offering.host.known();
+    let standings: Vec<(u64, Standing)> = {
+        let (who, now) = (who.lock(), now_ms());
+        let standing = |(peer, (), _)| Some((peer, who.standing(peer, now)?));
+        known.into_iter().filter_map(standing).collect()
     };
-    for (peer, reason) in recheck.end {
-        served.end(peer, reason).await;
-    }
-    for peer in recheck.readmit {
-        served.readmit(peer);
-    }
+    offering.host.set(standings).await;
 }

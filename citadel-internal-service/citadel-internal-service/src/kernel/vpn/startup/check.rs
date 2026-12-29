@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::raw::{RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile};
 use super::STARTUP_VERSION;
-use super::{Account, ClientRole, Peers, Role, Startup, StartupError, WorkspaceChecks};
+use super::{Account, ClientRole, Peers, Startup, StartupError, WorkspaceChecks};
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
 use std::time::Duration;
 
@@ -85,7 +85,7 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
     })
 }
 
-fn peers(raw: RawPeers, role: &Role) -> Result<Peers, StartupError> {
+fn peers(raw: RawPeers, is_exit: bool) -> Result<Peers, StartupError> {
     match (raw.accept, raw.workspace) {
         (Some(_), Some(_)) => Err(invalid("peers", "names both accept and [peers.workspace]")),
         (None, None) => Err(invalid(
@@ -93,7 +93,7 @@ fn peers(raw: RawPeers, role: &Role) -> Result<Peers, StartupError> {
             "names neither accept nor [peers.workspace]",
         )),
         (Some(accept), None) => Ok(Peers::Named(accept)),
-        (None, Some(_)) if !matches!(role, Role::Exit(_)) => Err(invalid(
+        (None, Some(_)) if !is_exit => Err(invalid(
             "peers.workspace",
             "is the audience of an [exit] only",
         )),
@@ -116,23 +116,20 @@ pub(super) fn file(raw: RawFile) -> Result<Startup, StartupError> {
         return Err(StartupError::Version(raw.version));
     }
     absolute("account.password_file", &raw.account.password_file)?;
-    let role = match (raw.client, raw.exit, &raw.relay) {
-        (Some(_), Some(_), _) => return Err(StartupError::Roles("names both [client] and [exit]")),
-        (Some(c), None, _) => Role::Client(client(c)?),
-        (None, Some(e), _) => Role::Exit(e.check().map_err(StartupError::Exit)?),
-        (None, None, Some(_)) => Role::RelayOnly,
-        (None, None, None) => {
-            return Err(StartupError::Roles("names no [client], [exit] or [relay]"))
-        }
-    };
+    if raw.client.is_none() && raw.exit.is_none() && raw.relay.is_none() {
+        return Err(StartupError::NoRole);
+    }
+    let exit = raw.exit.map(|e| e.check().map_err(StartupError::Exit));
+    let exit = exit.transpose()?;
     Ok(Startup {
         account: Account {
             server: raw.account.server,
             username: raw.account.username,
             password_file: raw.account.password_file,
         },
-        peers: peers(raw.peers, &role)?,
-        role,
+        peers: peers(raw.peers, exit.is_some())?,
+        client: raw.client.map(client).transpose()?,
+        exit,
         vpn_relay: raw.relay.map(|r| r.vpn_relay),
     })
 }

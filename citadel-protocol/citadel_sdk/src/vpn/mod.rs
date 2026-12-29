@@ -3,6 +3,8 @@
 //! [`get_vpn_packets`], the end a connection's datagram channel gives. Everything between the ends
 //! is [`citadel_vpn`], pure. Starting a pipeline is spawning it; stopping it is dropping it.
 
+#[cfg(not(target_family = "wasm"))]
+mod egress;
 mod ended;
 mod exec;
 #[cfg(unix)]
@@ -10,9 +12,12 @@ mod exit;
 #[cfg(not(target_family = "wasm"))]
 pub mod exit_config;
 mod heal;
+mod host;
 mod link;
 #[cfg(not(target_family = "wasm"))]
 mod machine_networks;
+mod no_loop;
+mod open_tunnels;
 mod read;
 mod records;
 mod revocable;
@@ -45,14 +50,19 @@ pub use citadel_tun as os;
 pub use citadel_types::proto::vpn::VpnPathRefusal;
 pub use citadel_vpn;
 pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
+#[cfg(not(target_family = "wasm"))]
+pub use egress::{ExitEgress, ExitRun, MachineExit, ReadyExit};
 pub use ended::Ended;
 pub use exec::{exec, ClientStream, ExecPolicy};
 #[cfg(unix)]
 pub use exit::{serve_exit, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
+pub use host::{ExitAdmitted, ExitClient, ExitHost, ExitSink, ExitSource};
 pub use link::{get_vpn_packets, Budget, Room, VpnPacketSink, VpnPacketSource, Wants};
 #[cfg(not(target_family = "wasm"))]
 pub use machine_networks::{MachineNetworks, ThisMachine};
+pub use no_loop::{no_loop, NoLoopSink, NoLoopSource};
+pub use open_tunnels::OpenTunnels;
 pub use read::{open, read};
 pub use records::{Recording, RecordsPort, WallClock};
-pub use revocable::{Admission, Admitted, ExitClients, Lease, SharedSink};
+pub use revocable::{Admitted, Lease, SharedSink};

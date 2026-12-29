@@ -6,7 +6,7 @@
 mod check;
 mod raw;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use check::parse_cidr;
 pub use raw::ExitSection;
@@ -68,18 +68,17 @@ impl ExitRole {
         }
     }
 
-    /// What [`super::serve_exit`] is started with for `audience`, the machine looked at every
-    /// `machine_check` and its networks read from `own`, recording as `recording` says. Internal destinations are refused as the
-    /// section's rules say.
+    /// What [`super::serve_exit`] is started with to run this exit as `run` says, and its clients.
+    /// Internal destinations are refused as the section's rules say.
     #[cfg(unix)]
     pub fn setup(
         &self,
-        audience: Audience,
-        machine_check: citadel_io::time::Duration,
-        recording: super::Recording,
-        own: Box<dyn super::MachineNetworks>,
-    ) -> super::ExitSetup {
-        super::ExitSetup {
+        run: super::ExitRun,
+    ) -> (
+        super::ExitSetup,
+        futures::stream::BoxStream<'static, super::ExitClient>,
+    ) {
+        let setup = super::ExitSetup {
             device: self.device.clone(),
             uplink: self.uplink.clone(),
             rules: self.rules.clone(),
@@ -87,12 +86,13 @@ impl ExitRole {
             profile: self.profile,
             offload: self.offload,
             policy: super::ExecPolicy {
-                offer: self.offer(audience),
+                offer: self.offer(run.audience),
                 block_internal: self.rules.block_private_destinations,
+                open: run.open,
             },
-            own,
-            machine_check,
-            recording,
-        }
+            own: run.own,
+            recording: run.recording,
+        };
+        (setup, run.clients)
     }
 }

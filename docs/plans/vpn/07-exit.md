@@ -236,3 +236,24 @@ A tunnel through a member's exit crosses no server, yet it lasts only as long as
 sessions with their workspace server: about a minute after the server is lost. It comes back by
 itself when the session does, and with the kill switch on the block in between lasts ten minutes
 at most. All of it is in [21](21-without-the-workspace-server.md).
+
+## 7.12 One exit, whatever the node
+
+A workspace server, an unattended node and a person's computer run the same exit,
+`citadel_sdk::vpn::ExitHost`. Nothing in it asks which it is. The node brings three things: its
+settings, how each connection stands (served, not for it, or could not be checked), and where the
+traffic leaves.
+
+- **A node may use an exit and be one at the same time,** over different connections. A start-up
+  file with both `[client]` and `[exit]` does both, and each goes on when the other
+  ends.
+- **What it forwards leaves by its own uplink,** never into the tunnel its own traffic takes: the
+  rules of section 7.6 accept forwarded packets out of the uplink only. So traffic makes one hop,
+  and no ring of nodes, however long, can send it round. Where the machine routes them into its tunnel they are dropped: on a node
+  whose own tunnel takes all its traffic, what it forwards needs a route of its own.
+- **Two nodes do not use each other.** While a node's tunnel is through a peer, that peer's ask is
+  refused; while a node serves a peer, its own tunnel is not opened through it. Both have a reason
+  of their own, which the page says. When both ask at the same moment the lower CID's tunnel is
+  the one that works: each end sees the other's ask and decides alike, with no message more.
+- **Turning it off ends every stream at once,** and each client is told that the exit is no longer
+  offered. A client that takes the news slowly keeps no other client's stream open.

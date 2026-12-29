@@ -32,9 +32,8 @@ fn the_exit_the_renderer_writes_is_read_whole() {
         Peers::Named(vec!["vpnproof-turn2".to_string()])
     );
     assert_eq!(startup.vpn_relay, None);
-    let Role::Exit(exit) = startup.role else {
-        panic!("not an exit")
-    };
+    assert_eq!(startup.client, None);
+    let exit = startup.exit.expect("an exit");
     assert_eq!(
         (exit.device.as_str(), exit.uplink.as_str()),
         ("cvpnproof0", "ens3")
@@ -57,9 +56,8 @@ fn the_exit_the_renderer_writes_is_read_whole() {
 #[test]
 fn the_client_the_renderer_writes_is_read_whole() {
     let startup = parse(CLIENT).unwrap();
-    let Role::Client(client) = startup.role else {
-        panic!("not a client")
-    };
+    assert_eq!(startup.exit, None);
+    let client = startup.client.expect("a client");
     assert_eq!(client.exit, "vpnproof-turn1");
     assert_eq!(client.choices.on_agent_gone, OnAgentGone::Hold);
     assert_eq!(client.profile, VpnProfile::Balanced);
@@ -169,21 +167,23 @@ fn each_value_that_parses_but_cannot_be_used_is_refused_by_name() {
     }
 }
 
+/// 07 §7.12: a node uses an exit and is one at once, each side as its own section says.
 #[test]
-fn a_file_names_one_role() {
+fn a_file_may_name_an_exit_to_use_and_one_to_be() {
     let both = format!("{CLIENT}\n{}", &EXIT[EXIT.find("[exit]").unwrap()..]);
-    assert_eq!(
-        parse(&both),
-        Err(StartupError::Roles("names both [client] and [exit]"))
-    );
+    let startup = parse(&both).unwrap();
+    assert_eq!(startup.client, parse(CLIENT).unwrap().client);
+    assert_eq!(startup.exit, parse(EXIT).unwrap().exit);
+}
+
+#[test]
+fn a_file_that_names_nothing_to_do_is_refused_and_forwarding_alone_is_something() {
     let none = &CLIENT[..CLIENT.find("[client]").unwrap()];
-    assert!(matches!(parse(none), Err(StartupError::Roles(_))));
+    assert_eq!(parse(none), Err(StartupError::NoRole));
     let relay = format!("{none}[relay]\nvpn_relay = true\n");
     let startup = parse(&relay).unwrap();
-    assert_eq!(
-        (startup.role, startup.vpn_relay),
-        (Role::RelayOnly, Some(true))
-    );
+    assert_eq!((startup.client, startup.exit), (None, None));
+    assert_eq!(startup.vpn_relay, Some(true));
 }
 
 const NAMED: &str = "[peers]\naccept = [\"vpnproof-turn2\"]\n";
@@ -198,7 +198,7 @@ fn workspace(restate: u64) -> String {
 #[test]
 fn an_exit_may_serve_the_workspace_and_its_verdicts_last_two_namings() {
     let startup = parse(EXIT_WORKSPACE).unwrap();
-    assert!(matches!(startup.role, Role::Exit(_)));
+    assert!(startup.exit.is_some());
     let checks = WorkspaceChecks {
         restate_every: std::time::Duration::from_secs(300),
     };

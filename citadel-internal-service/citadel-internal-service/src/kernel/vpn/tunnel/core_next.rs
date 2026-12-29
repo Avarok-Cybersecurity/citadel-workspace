@@ -60,6 +60,9 @@ impl Tunnel {
             | Ending::Closed(CloseReason::NoLongerOffered) => {
                 self.over(Phase::Stopped(VpnStopReason::NoLongerOffered))
             }
+            Ending::Refused(RefuseReason::WouldLoop) => {
+                self.over(Phase::Stopped(VpnStopReason::WouldLoop))
+            }
             Ending::Refused(RefuseReason::OverLimit) | Ending::Closed(CloseReason::OverLimit) => {
                 self.over(Phase::Limited)
             }

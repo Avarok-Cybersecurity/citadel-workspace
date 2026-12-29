@@ -88,14 +88,31 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     /// Session `cid`'s VPN turned on with the workspace's server `server`, as its page does once
     /// the person agreed to it.
     pub async fn turn_vpn_on(&self, cid: u64, server: u64, block_when_dropped: bool) {
+        let choice = VpnServerChoice::WorkspaceServer { cid: server };
+        self.turn_vpn_on_with(cid, choice, block_when_dropped).await;
+    }
+
+    /// As [`Self::turn_vpn_on`], with a person's exit.
+    pub async fn turn_vpn_on_through_person(&self, cid: u64, person: u64) {
+        let choice = VpnServerChoice::Person { cid: person };
+        self.turn_vpn_on_with(cid, choice, false).await;
+    }
+
+    async fn turn_vpn_on_with(&self, cid: u64, choice: VpnServerChoice, block_when_dropped: bool) {
+        let server = match &choice {
+            VpnServerChoice::WorkspaceServer { cid } | VpnServerChoice::Person { cid } => {
+                Some(*cid)
+            }
+            VpnServerChoice::Automatic => None,
+        };
         let settings = VpnSettings {
             enabled: true,
-            server: VpnServerChoice::WorkspaceServer { cid: server },
+            server: choice,
             block_when_dropped,
             ..VpnSettings::unchosen()
         };
         let this = self.with_remote_of(cid);
-        crate::kernel::vpn::drive::set(&this, cid, &settings, Some(server), false).await;
+        crate::kernel::vpn::drive::set(&this, cid, &settings, server, false).await;
     }
 
     /// Session `cid`'s VPN turned off, as its page does.

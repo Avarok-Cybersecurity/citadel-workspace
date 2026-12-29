@@ -8,13 +8,13 @@ pub mod not_saved;
 pub mod outage;
 pub mod person;
 
-use citadel_internal_service::vpn_startup::{
-    parse, ExitEgress, ExitRole, ReadyExit, Role, Then, UnattendedVpn,
-};
+use citadel_internal_service::vpn_startup::{parse, ExitRole, Then, UnattendedVpn};
 use citadel_internal_service_test_common::stored_agent::StoredAgent;
 use citadel_sdk::prelude::SecBuffer;
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, Frame};
-use citadel_sdk::vpn::{exec, Packet, Serve, ThisMachine, VpnPacketSink, VpnPacketSource};
+use citadel_sdk::vpn::{
+    exec, ExitEgress, Packet, ReadyExit, Serve, VpnPacketSink, VpnPacketSource,
+};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::{SinkExt, StreamExt};
 use std::io;
@@ -46,7 +46,7 @@ pub fn exit_file(
             &format!("restate_every_secs = {restate}"),
         );
     let startup = parse(&text).expect("the rendered exit file parses");
-    assert!(matches!(startup.role, Role::Exit(_)));
+    assert!(startup.exit.is_some());
     UnattendedVpn {
         startup,
         password: password(username),
@@ -86,15 +86,8 @@ impl ExitEgress for MemoryEgress {
         self.back.lock().expect("back").push(back);
         let requests = out.sink_map_err(io::Error::other);
         let exit = exit.clone();
-        Ok(Box::new(move |audience, recording, clients| {
-            let setup = exit.setup(
-                audience,
-                Duration::from_secs(5),
-                recording,
-                Box::new(ThisMachine {
-                    seen_as: Arc::new(Vec::new),
-                }),
-            );
+        Ok(Box::new(move |run| {
+            let (setup, clients) = exit.setup(run);
             Box::pin(async move {
                 let serve = Served(requests, responses);
                 Ok(exec(clients, serve, setup.policy, setup.recording).await)

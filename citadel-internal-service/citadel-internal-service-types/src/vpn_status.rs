@@ -56,6 +56,9 @@ pub enum VpnStopReason {
     HelperRefused,
     /// What the server granted cannot be used on this computer.
     GrantUnusable,
+    /// The server's own tunnel goes through this account: two that used each other would send
+    /// traffic round.
+    WouldLoop,
 }
 
 /// Why a tunnel that is retrying waits, beyond a lost connection.

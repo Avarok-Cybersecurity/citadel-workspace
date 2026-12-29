@@ -46,14 +46,13 @@ fn ends_the_process() -> citadel_internal_service::vpn_startup::Ended {
 /// The file at `path`, its password read, or why the agent cannot start with it.
 #[cfg(feature = "vpn")]
 pub(crate) fn read(path: &Path, then: Then) -> Result<Unattended, Box<dyn Error>> {
-    use citadel_internal_service::vpn_startup::{
-        parse, password, password_file_is_private, MachineExit, Role,
-    };
+    use citadel_internal_service::vpn_startup::{parse, password, password_file_is_private};
     use citadel_sdk::prelude::SecBuffer;
+    use citadel_sdk::vpn::MachineExit;
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("the VPN start-up file {}: {e}", path.display()))?;
     let startup = parse(&text)?;
-    if then == Then::Run && matches!(startup.role, Role::Exit(_)) && !cfg!(target_os = "linux") {
+    if then == Then::Run && startup.exit.is_some() && !cfg!(target_os = "linux") {
         return Err("an exit runs on Linux only: its egress is nftables".into());
     }
     let secret = &startup.account.password_file;

@@ -38,10 +38,10 @@ pub struct Workspace {
     _stores: (tempfile::TempDir, tempfile::TempDir),
 }
 
-/// The member's file: a client of the exit through `helper_socket`, the kill switch on.
-pub fn member_file(server: SocketAddr, names: &Names, helper_socket: PathBuf) -> UnattendedVpn {
-    let role = Role::Client(ClientRole {
-        exit: names.exit.into(),
+/// A client of `exit` through `helper_socket`, the kill switch on.
+pub fn client_of(exit: &str, helper_socket: PathBuf) -> ClientRole {
+    ClientRole {
+        exit: exit.into(),
         choices: ClientChoices {
             send_through: SendThrough::All,
             local_network: false,
@@ -51,7 +51,11 @@ pub fn member_file(server: SocketAddr, names: &Names, helper_socket: PathBuf) ->
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket,
-    });
+    }
+}
+
+/// The member's file: a client of the exit through `helper_socket`.
+pub fn member_file(server: SocketAddr, names: &Names, helper_socket: PathBuf) -> UnattendedVpn {
     let startup = Startup {
         account: Account {
             server: server.to_string(),
@@ -59,13 +63,14 @@ pub fn member_file(server: SocketAddr, names: &Names, helper_socket: PathBuf) ->
             password_file: "/unused/the-test-passes-the-password".into(),
         },
         peers: Peers::Named(vec![]),
-        role,
+        client: Some(client_of(names.exit, helper_socket)),
+        exit: None,
         vpn_relay: Some(false),
     };
     UnattendedVpn {
         startup,
         password: password(names.member),
-        egress: Arc::new(citadel_internal_service::vpn_startup::MachineExit),
+        egress: Arc::new(citadel_sdk::vpn::MachineExit),
         then: Then::Run,
         ended: Arc::new(|_| {}),
     }

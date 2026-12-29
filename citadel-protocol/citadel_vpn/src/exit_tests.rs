@@ -6,11 +6,12 @@ use crate::exit::*;
 use crate::frame::{Frame, Grant, RefuseReason, Want};
 use crate::ip::{v4_packet, v6_packet};
 use crate::offer::sample_offer;
+use crate::standing::Standing;
 
 const T: Duration = Duration::from_secs(5);
 
 fn granted(table: &mut ExitTable, cid: u64) -> Grant {
-    match table.answer(cid, Want::Everything, true, T) {
+    match table.answer(cid, Want::Everything, Standing::Served, T) {
         Frame::Grant(g) => g,
         other => panic!("not granted: {other:?}"),
     }
@@ -30,12 +31,12 @@ fn every_ask_gets_the_same_grant() {
 fn refusals_carry_their_reason() {
     let mut t = ExitTable::new(sample_offer(), true);
     assert_eq!(
-        t.answer(1, Want::Everything, false, T),
+        t.answer(1, Want::Everything, Standing::NotForYou, T),
         Frame::Refuse(RefuseReason::NotForYou)
     );
     t.stop();
     assert_eq!(
-        t.answer(1, Want::Everything, true, T),
+        t.answer(1, Want::Everything, Standing::Served, T),
         Frame::Refuse(RefuseReason::Closing)
     );
 }
@@ -45,7 +46,7 @@ fn an_address_is_held_for_a_day_then_reused() {
     let mut t = ExitTable::new(sample_offer(), true);
     granted(&mut t, 1);
     let later = T + V4_HOLD;
-    let Frame::Grant(g) = t.answer(2, Want::Everything, true, later) else {
+    let Frame::Grant(g) = t.answer(2, Want::Everything, Standing::Served, later) else {
         panic!()
     };
     assert_eq!(g.v4.unwrap().0.to_string(), "10.77.0.2");

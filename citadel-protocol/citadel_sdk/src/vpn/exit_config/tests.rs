@@ -33,6 +33,11 @@ fn checked(value: serde_json::Value) -> Result<ExitRole, String> {
     section.check().map_err(|e| e.key.to_string())
 }
 
+/// The role that section describes.
+pub(crate) fn a_role() -> ExitRole {
+    checked(section()).unwrap()
+}
+
 fn with(key: &str, value: serde_json::Value) -> serde_json::Value {
     let mut s = section();
     s[key] = value;

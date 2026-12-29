@@ -6,7 +6,7 @@ use super::exec_tests::{offer, Egress};
 use super::mem::{framed, sink, source, unframe, v4, MemSink};
 use super::{exec, open, ClientStream, ExecPolicy, Recording, RecordsPort, WallClock};
 use citadel_io::tokio;
-use citadel_vpn::{Frame, MemberDay, Packet, Want};
+use citadel_vpn::{Frame, MemberDay, Packet, Standing, Want};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::StreamExt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -87,7 +87,7 @@ async fn running(recording: Recording) -> Running {
     let (exit_out, from_exit) = unbounded::<Packet>();
     join.unbounded_send(ClientStream {
         cid: 7,
-        in_audience: true,
+        standing: Standing::Served,
         source: exit_in.map(Ok),
         sink: MemSink {
             tx: exit_out,
@@ -98,6 +98,7 @@ async fn running(recording: Recording) -> Running {
     let policy = ExecPolicy {
         offer: offer(),
         block_internal: true,
+        open: Default::default(),
     };
     let exit = tokio::spawn(exec(
         clients,

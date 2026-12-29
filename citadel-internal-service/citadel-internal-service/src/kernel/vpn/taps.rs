@@ -84,6 +84,12 @@ impl<T: Clone> Taps<T> {
         Some((pair, rx))
     }
 
+    /// Whether a tunnel or an exit follows `peer`'s pairs now.
+    pub(crate) fn followed(&self, peer: u64) -> bool {
+        let follower = self.peers.get(&peer).and_then(|tap| tap.follower.as_ref());
+        follower.is_some_and(|follower| !follower.is_closed())
+    }
+
     /// [`Taps::follow`], or, with the newest pair taken already, that pair again.
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn again(&mut self, peer: u64) -> Option<(T, UnboundedReceiver<T>)> {

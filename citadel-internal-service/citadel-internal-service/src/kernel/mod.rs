@@ -837,6 +837,9 @@ pub struct Connection<R: Ratchet> {
     /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
+    /// The account's exit for its peers, off until it is started.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_offering: vpn::offering::Offering,
 }
 
 #[allow(dead_code)]
@@ -949,6 +952,8 @@ impl<R: Ratchet> Connection<R> {
             vpn_verdicts: tokio::sync::watch::Sender::new(None),
             #[cfg(feature = "vpn")]
             vpn_taps: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_offering: Default::default(),
         }
     }
 

@@ -16,6 +16,10 @@ use citadel_tun::{
 use citadel_vpn::{ExitRules, PacketSink, PacketSource};
 use std::io;
 
+/// How often the machine is looked at: a forwarding switch the exit set and finds reset ends it,
+/// and a network the machine joined is blocked too.
+const MACHINE_CHECK: Duration = Duration::from_secs(5);
+
 /// Everything an exit is started with. No field has a default.
 pub struct ExitSetup {
     /// The gateway device the exit opens: 1 to 15 of `[a-z0-9]`.
@@ -31,9 +35,6 @@ pub struct ExitSetup {
     pub recording: Recording,
     /// The networks this machine stands in, blocked with the private ones.
     pub own: Box<dyn MachineNetworks>,
-    /// How often the machine is looked at: a forwarding switch the exit set and finds reset ends
-    /// it, and a network the machine joined is blocked too.
-    pub machine_check: Duration,
 }
 
 /// Opens the device, installs the egress and serves `clients` until the egress ends, the
@@ -62,7 +63,7 @@ where
     let (serve, _guard, mut watch) = exit_serve(device, &setup.rules, own.own()?, names, port)?;
     let served = exec(clients, serve, setup.policy, setup.recording);
     futures::pin_mut!(served);
-    let mut every = citadel_io::time::interval(setup.machine_check);
+    let mut every = citadel_io::time::interval(MACHINE_CHECK);
     loop {
         citadel_io::tokio::select! {
             ended = &mut served => return Ok(ended),
@@ -144,11 +145,9 @@ mod tests {
             policy: ExecPolicy {
                 offer: offer(),
                 block_internal: true,
+                open: Default::default(),
             },
-            own: Box::new(crate::vpn::ThisMachine {
-                seen_as: std::sync::Arc::new(Vec::new),
-            }),
-            machine_check: Duration::from_secs(5),
+            own: Box::new(crate::vpn::ThisMachine),
             recording: crate::vpn::exec_records_tests::recording(0).0,
         };
         let clients = futures::stream::pending::<ClientStream<Source, MemSink>>();

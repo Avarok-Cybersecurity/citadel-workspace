@@ -2,8 +2,9 @@
 //! itself: the server advertises an exit to members only with the fingerprint of that key.
 
 use crate::restart::{listener, stop, Host};
-use citadel_internal_service::vpn_startup::{parse, MachineExit, Then, UnattendedVpn};
+use citadel_internal_service::vpn_startup::{parse, Then, UnattendedVpn};
 use citadel_internal_service_test_common as common;
+use citadel_sdk::vpn::MachineExit;
 use common::unattended::{agent, cid_of, password, WAIT};
 use std::error::Error;
 use std::sync::Arc;

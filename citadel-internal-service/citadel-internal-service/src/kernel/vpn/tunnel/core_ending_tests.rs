@@ -22,6 +22,7 @@ fn endings() -> Vec<(Ending, VpnState)> {
             Ending::Refused(RefuseReason::Closing),
             stopped(NoLongerOffered),
         ),
+        (Ending::Refused(RefuseReason::WouldLoop), stopped(WouldLoop)),
         (Ending::Refused(RefuseReason::OverLimit), VpnState::Limited),
         (
             Ending::Refused(RefuseReason::CouldNotCheck),

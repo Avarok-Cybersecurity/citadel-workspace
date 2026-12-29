@@ -98,7 +98,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
   });
 
   it('every other ending with the rules in force is Blocked too, whatever it was', () => {
-    for (const why of ['NoLongerOffered', 'ExitStopped', 'HelperRefused', 'GrantUnusable', 'PathTooNarrow', 'ServerChanged', 'RelayRuleClosed'] as const) {
+    for (const why of ['NoLongerOffered', 'ExitStopped', 'HelperRefused', 'GrantUnusable', 'WouldLoop', 'PathTooNarrow', 'ServerChanged', 'RelayRuleClosed'] as const) {
       expect(blocked({ Stopped: why })).toMatchObject({ pill: 'Blocked', actions: ['turn-off'] });
       expect(open({ Stopped: why }).pill).toBe('Stopped');
     }

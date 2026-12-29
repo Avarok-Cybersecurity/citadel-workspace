@@ -5,7 +5,7 @@ use super::mem::{sink, source, v4, MemSink, Source};
 use super::{exec, open, read, ClientStream, Ended, ExecPolicy};
 use citadel_io::tokio;
 use citadel_types::proto::volunteer::{Bound, ResourceLimit};
-use citadel_vpn::{Audience, IpNet, Packet, Records, ServerOffer, Serves, Want, VPN_MTU};
+use citadel_vpn::{Audience, IpNet, Packet, Records, ServerOffer, Serves, Standing, Want, VPN_MTU};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
 
@@ -54,7 +54,7 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
     };
     join.unbounded_send(ClientStream {
         cid: 7,
-        in_audience: true,
+        standing: Standing::Served,
         source: exit_in.map(Ok),
         sink: client_sink,
     })
@@ -62,6 +62,7 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
     let policy = ExecPolicy {
         offer: offer(),
         block_internal: true,
+        open: Default::default(),
     };
     let _exit = tokio::spawn(exec(
         clients,
