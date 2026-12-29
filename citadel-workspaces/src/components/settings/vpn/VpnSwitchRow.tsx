@@ -91,7 +91,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
   const counting: boolean = typeof state === 'object' && ('Reconnecting' in state || 'Paused' in state);
   const nowMs: number = useNow(counting);
   const line: StateLine = describeState(view.status, view.offered, {
-    workspace, holdSecs: view.kill_switch_hold_secs, onlyNetworks: view.settings.send_through !== 'All', nowMs, receivedAtMs: held.receivedAtMs, rttMs: path.shown === 'path' ? path.rttMs : null, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
+    workspace, onlyNetworks: view.settings.send_through !== 'All', nowMs, receivedAtMs: held.receivedAtMs, rttMs: path.shown === 'path' ? path.rttMs : null, noServerVpn: noServerVpnSentence(serverVpn.server, { hosted, managesNetwork }),
   });
   const blocked: Blocked | null = whyBlocked({ support: view.support, offeredCount: view.offered.length, serverVpn: serverVpn.server, hosted, workspace, managesNetwork, refusal: held.refusal });
   const refusal: string | null = held.refusal !== null && blocked === null ? failureSentence(held.refusal, workspace) : null;

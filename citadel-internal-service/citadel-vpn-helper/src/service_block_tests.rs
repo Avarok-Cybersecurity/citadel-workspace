@@ -1,11 +1,12 @@
-//! A block the agent asks for (06 §6.5): it lasts while that agent is connected, and its clock
-//! starts when the agent goes. The table in force is asked about a real packet at every moment.
+//! A block the agent asks for (06 §6.5), and what becomes of it when that agent goes, comes back or
+//! has a new Plan. The table in force is asked about a real packet at every moment. That no time
+//! ends it is in service_lasting_tests.rs.
 
 use std::num::NonZeroU64;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use citadel_vpn::OnAgentGone::{self, Hold, Restore};
-use citadel_vpn_helper_client::wire::{Request, Response, Workspace, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{Refusal, Request, Response, HELPER_PROTOCOL};
 
 use crate::core::journal::{Journal, State};
 use crate::core::packet::{nft_lets_out, Out};
@@ -16,18 +17,10 @@ use crate::service_time::Gone;
 use crate::test_plan::{apply, plan_with};
 
 pub(crate) type S = Service<FakeOs, FakeJournal>;
-pub(crate) type Does = fn(&mut S);
 
-/// The Plan's limit in `test_plan::apply`, in seconds, and the moment every block here is asked.
-pub(crate) const LIMIT: u64 = 300;
+/// The moment every block here is asked for.
 pub(crate) const ASKED: u64 = 1000;
-
-pub(crate) const AWAY: Request = Request::Hold {
-    workspace: Workspace::Away { for_secs: 0 },
-};
-pub(crate) const BACK: Request = Request::Hold {
-    workspace: Workspace::There,
-};
+pub(crate) const DAY: u64 = 24 * 60 * 60;
 
 pub(crate) fn start(world: &World, now: u64) -> S {
     let engine = Engine::new(FakeOs::new(world), FakeJournal(world.clone()));
@@ -59,8 +52,8 @@ pub(crate) fn blocked_by_its_agent(world: &World, gone: OnAgentGone) -> S {
     };
     s.handle(hello, false, 900);
     drop(s.handle(plan_request(gone, false), true, 900));
-    let answer = s.handle(BACK, true, ASKED).response;
-    assert_eq!(answer, Response::Held { left_secs: None });
+    let answer = s.handle(Request::Hold, true, ASKED).response;
+    assert_eq!(answer, Response::Held);
     s
 }
 
@@ -70,7 +63,7 @@ fn it_blocks_for_as_long_as_the_agent_is_there() {
         let world = World::new();
         let mut s = blocked_by_its_agent(&world, gone);
         assert!(world.machine.borrow().devices.is_empty());
-        for later in [LIMIT, LIMIT + 60, 24 * 60 * 60] {
+        for later in [60, DAY] {
             s.tick(ASKED + later);
             assert!(!leaves(&world), "{gone:?}: {later}s later");
         }
@@ -81,37 +74,19 @@ fn it_blocks_for_as_long_as_the_agent_is_there() {
 fn once_the_agent_goes_its_own_setting_decides() {
     let world = World::new();
     let mut s = blocked_by_its_agent(&world, Hold);
-    let went = ASKED + 5_000;
-    s.agent_gone(Gone::Closed, went);
-    s.tick(went + LIMIT - 1);
-    assert!(!leaves(&world), "the clock began when the agent went");
-    s.tick(went + LIMIT);
-    assert!(leaves(&world));
+    s.agent_gone(Gone::Closed);
+    assert!(!leaves(&world), "the kill switch stays");
+    assert_eq!(s.engine.state(), Some(&State::Holding));
 
     let world = World::new();
     let mut s = blocked_by_its_agent(&world, Restore);
-    s.agent_gone(Gone::Closed, went);
+    s.agent_gone(Gone::Closed);
     assert!(leaves(&world), "an agent that stops, set to restore");
 }
 
-/// Its agent died with the helper or will be back: neither is a reason to open the network.
+/// The helper dies in the middle of the Plan that was to replace the block.
 #[test]
-fn a_restarted_helper_blocks_for_the_whole_limit_whatever_the_setting() {
-    for gone in [Hold, Restore] {
-        let world = World::new();
-        drop(blocked_by_its_agent(&world, gone));
-        let back = ASKED + 5_000;
-        let mut s = start(&world, back);
-        s.tick(back + LIMIT - 1);
-        assert!(!leaves(&world), "{gone:?}");
-        s.tick(back + LIMIT);
-        assert!(leaves(&world), "{gone:?}");
-    }
-}
-
-/// The same when the helper dies in the middle of the Plan that was to replace the block.
-#[test]
-fn a_helper_killed_while_replacing_the_block_still_blocks_for_the_whole_limit() {
+fn a_helper_killed_while_replacing_the_block_still_blocks() {
     let mut kept = 0;
     for changes in 0..40 {
         let world = World::new();
@@ -127,49 +102,79 @@ fn a_helper_killed_while_replacing_the_block_still_blocks_for_the_whole_limit() 
             break; // The new Plan is up: its own setting is what a restart follows.
         }
         kept += 1;
-        let back = ASKED + 5_000;
-        let mut s = start(&world, back);
-        s.tick(back + LIMIT - 1);
+        let mut s = start(&world, ASKED + DAY);
+        s.tick(ASKED + 2 * DAY);
         assert!(!leaves(&world), "killed at {changes}");
-        s.tick(back + LIMIT);
-        assert!(leaves(&world), "killed at {changes}");
     }
     assert!(kept > 5, "the apply has many changes: {kept}");
 }
 
-/// The agent is back after a restart: only its session being back ends the clock.
+/// An agent that is back has what the one before it left: its word makes that its own, and from then
+/// on its setting decides again.
 #[test]
-fn a_returning_agent_keeps_the_clock_until_its_session_is_back() {
-    let world = World::new();
-    drop(blocked_by_its_agent(&world, Hold));
-    let back = ASKED + 5_000;
-    let mut s = start(&world, back);
-    let away = s.handle(AWAY, true, back + 200).response;
-    let left_secs = Some(LIMIT as u32 - 200);
-    assert_eq!(away, Response::Held { left_secs }, "the clock it found");
-    let there = s.handle(BACK, true, back + 210).response;
-    assert_eq!(there, Response::Held { left_secs: None });
-    s.tick(back + 10 * LIMIT);
-    assert!(!leaves(&world));
+fn a_block_is_a_returning_agents_once_it_says_so() {
+    for word in [Request::Hold, Request::Alive] {
+        let world = World::new();
+        drop(blocked_by_its_agent(&world, Restore));
+        let mut s = start(&world, ASKED);
+        let hello = Request::Hello {
+            protocol: HELPER_PROTOCOL,
+        };
+        s.handle(hello, false, ASKED);
+        s.agent_gone(Gone::Closed);
+        assert!(!leaves(&world), "one that only greeted changes nothing");
+        s.handle(word.clone(), true, ASKED);
+        assert!(!leaves(&world), "{word:?}");
+        s.agent_gone(Gone::Closed);
+        assert!(leaves(&world), "{word:?}: its own, and set to restore");
+    }
 }
 
 #[test]
-fn an_agent_in_a_restart_loop_does_not_make_the_block_last() {
+fn an_agent_in_a_restart_loop_neither_lifts_the_block_nor_is_refused_one() {
     let world = World::new();
     let mut s = blocked_by_its_agent(&world, Hold);
-    s.agent_gone(Gone::Closed, ASKED);
-    let hello = || Request::Hello {
-        protocol: HELPER_PROTOCOL,
-    };
-    for again in (ASKED + 20..ASKED + LIMIT).step_by(20) {
-        s.handle(hello(), false, again);
-        s.handle(AWAY, true, again);
+    for again in (ASKED..ASKED + 2_000).step_by(20) {
+        s.agent_gone(Gone::Closed);
+        assert!(!leaves(&world), "{again}");
+        assert_eq!(
+            s.handle(Request::Hold, true, again).response,
+            Response::Held
+        );
         s.tick(again);
-        assert!(!leaves(&world), "{}s in", again - ASKED);
-        s.agent_gone(Gone::Closed, again + 5);
+        assert!(!leaves(&world), "{again}");
     }
-    s.tick(ASKED + LIMIT);
-    assert!(leaves(&world), "it ends its limit after it began");
+}
+
+/// What cannot be read lifts no block that is there, and begins none that is not.
+#[test]
+fn an_unreadable_message_keeps_a_block_whatever_the_setting() {
+    for gone in [Hold, Restore] {
+        let world = World::new();
+        let mut s = blocked_by_its_agent(&world, gone);
+        s.agent_gone(Gone::Unreadable);
+        s.tick(ASKED + DAY);
+        assert!(!leaves(&world), "{gone:?}");
+    }
+    for (gone, opens) in [(Hold, false), (Restore, true)] {
+        let world = World::new();
+        let mut s = start(&world, 900);
+        drop(s.handle(plan_request(gone, false), true, 900));
+        s.agent_gone(Gone::Unreadable);
+        assert_eq!(leaves(&world), opens, "{gone:?}: from a tunnel that was up");
+    }
+}
+
+#[test]
+fn once_it_is_turned_off_the_agents_word_finds_nothing() {
+    let world = World::new();
+    let mut s = blocked_by_its_agent(&world, Hold);
+    s.handle(Request::Stop, false, ASKED);
+    for word in [Request::Hold, Request::Alive] {
+        let nothing = Response::Refused(Refusal::NothingToHold);
+        assert_eq!(s.handle(word, true, ASKED).response, nothing);
+        assert!(leaves(&world));
+    }
 }
 
 /// A gap that is known and stays until the Plan says the kill switch and what an agent that stops
@@ -197,7 +202,7 @@ fn a_new_plan_takes_over_from_the_block_and_a_failed_one_returns_to_it() {
         *world.fail_on.borrow_mut() = Some("add_route");
         let failed = s.handle(plan_request(gone, true), true, ASKED + 400);
         assert!(matches!(failed.response, Response::Refused(_)));
-        s.tick(ASKED + 10 * LIMIT);
+        s.tick(ASKED + DAY);
         assert!(!leaves(&world), "{gone:?}: the block is still the agent's");
 
         *world.fail_on.borrow_mut() = None;
@@ -221,17 +226,17 @@ fn a_block_that_did_not_finish_is_finished_without_opening() {
     s.handle(hello, false, 900);
     drop(s.handle(plan_request(Restore, false), true, 900));
     *world.fail_on.borrow_mut() = Some("save");
-    let first = s.handle(BACK, true, ASKED).response;
+    let first = s.handle(Request::Hold, true, ASKED).response;
     assert!(matches!(first, Response::Refused(_)), "{first:?}");
-    let again = s.handle(BACK, true, ASKED + 1).response;
+    let again = s.handle(Request::Hold, true, ASKED + 1).response;
     assert!(matches!(again, Response::Refused(_)), "never said twice");
     *world.fail_on.borrow_mut() = None;
     s.tick(ASKED + 60);
     assert!(world.machine.borrow().devices.is_empty(), "finished");
-    s.tick(ASKED + 10 * LIMIT);
+    s.tick(ASKED + DAY);
     assert!(!leaves(&world));
     assert_eq!(
-        s.handle(BACK, true, ASKED + 10 * LIMIT).response,
-        Response::Held { left_secs: None }
+        s.handle(Request::Hold, true, ASKED + DAY).response,
+        Response::Held
     );
 }

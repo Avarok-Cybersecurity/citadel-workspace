@@ -146,7 +146,7 @@ async fn a_helper_killed_under_a_tunnel_is_noticed_and_the_tunnel_comes_back() {
         matches!(
             left,
             HelperStatus::Ready {
-                hold_left_secs: None,
+                blocking: false,
                 ..
             }
         ),

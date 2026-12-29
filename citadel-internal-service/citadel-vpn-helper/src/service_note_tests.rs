@@ -5,7 +5,7 @@ use citadel_vpn::OnAgentGone::Hold;
 use citadel_vpn_helper_client::wire::{Ended, Refusal, Request, Response, Why};
 
 use crate::fake::World;
-use crate::service_block_tests::{leaves, plan_request, start, ASKED, BACK, S};
+use crate::service_block_tests::{leaves, plan_request, start, ASKED, S};
 
 const PERSON: Option<u32> = Some(1000);
 const ANOTHER: Option<u32> = Some(1001);
@@ -24,7 +24,7 @@ fn blocked(world: &World) -> S {
     let mut s = start(world, 900);
     s.asked_by(PERSON);
     drop(s.handle(plan_request(Hold, false), true, 900));
-    s.handle(BACK, true, 900);
+    s.handle(Request::Hold, true, 900);
     assert!(!leaves(world));
     s
 }
@@ -65,7 +65,7 @@ fn once_it_is_written_the_next_answer_says_so() {
     let again: [fn(&mut S); 3] = [
         |s| assert_eq!(s.untold(PERSON, ASKED), off(TUNNEL, true)),
         |s| assert_eq!(asks(s, PERSON, Request::KeepOff), KEPT),
-        |s| assert!(!s.tick(ASKED)),
+        |s| s.tick(ASKED),
     ];
     for try_again in again {
         let world = World::new();

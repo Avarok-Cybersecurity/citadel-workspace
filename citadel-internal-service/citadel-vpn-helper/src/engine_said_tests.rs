@@ -3,8 +3,10 @@
 
 use std::cell::RefCell;
 use std::sync::Once;
+use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
+use citadel_vpn_helper_client::wire::SILENT_TUNNEL_ENDS_AFTER_SECS;
 
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, World};
@@ -51,35 +53,29 @@ fn said(gone: OnAgentGone, ends: impl FnOnce(&World, Engine<FakeOs, FakeJournal>
 
 #[test]
 fn letting_traffic_out_unasked_is_said_once() {
-    use OnAgentGone::{Hold, Restore};
+    use OnAgentGone::Restore;
     let went = said(Restore, |_, mut e| {
-        e.agent_gone(1000).unwrap();
+        e.agent_gone().unwrap();
     });
     assert_eq!(went, 1, "the agent went");
     let restarted = said(Restore, |w, _| {
-        engine(w).recover(1000).unwrap();
+        engine(w).recover().unwrap();
     });
     assert_eq!(restarted, 1, "the helper went with it, and is back");
-    let time_up = said(Hold, |_, mut e| {
-        e.agent_gone(1000).unwrap();
-        e.tick(1300).unwrap();
-        e.tick(1301).unwrap();
+    let hung = said(Restore, |_, mut e| {
+        let long = Duration::from_secs(SILENT_TUNNEL_ENDS_AFTER_SECS.into());
+        assert!(e.agent_silent(long, 1000).unwrap());
+        assert!(!e.agent_silent(long, 1001).unwrap());
     });
-    assert_eq!(time_up, 1, "the block's time is up");
-    let while_down = said(Hold, |w, mut e| {
-        e.agent_gone(1000).unwrap();
-        engine(w).recover(1300).unwrap();
-    });
-    assert_eq!(while_down, 1, "its time ran out while the helper was down");
+    assert_eq!(hung, 1, "the agent hangs");
 }
 
 #[test]
 fn a_block_and_an_off_the_person_asked_for_say_nothing_of_it() {
     use OnAgentGone::{Hold, Restore};
     let blocks = said(Hold, |w, mut e| {
-        e.agent_gone(1000).unwrap();
-        e.tick(1200).unwrap();
-        engine(w).recover(1200).unwrap();
+        e.agent_gone().unwrap();
+        engine(w).recover().unwrap();
     });
     assert_eq!(blocks, 0, "still blocked");
     for gone in [Hold, Restore] {

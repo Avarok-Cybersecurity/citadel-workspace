@@ -5,6 +5,10 @@
 import type { VpnStuck, VpnFailureReason } from 'citadel-internal-service-wasm-client';
 import { BLOCK_COPY } from './block-copy';
 
+/** What the kill switch blocks, as a sentence starts: all traffic, or only what goes through the VPN. */
+const CHOSEN: string = 'traffic for the networks you chose';
+const blockable = (onlyNetworks: boolean): string => (onlyNetworks ? 'Traffic for the networks you chose' : 'Internet');
+
 export const VPN_COPY = {
   section: 'VPN',
   summary: 'Send your internet traffic through a server your workspace or someone you trust provides.',
@@ -28,9 +32,9 @@ export const VPN_COPY = {
   localNetwork: 'Reach devices on my local network',
   localNetworkWhy: 'Printers, casting and other devices at home or at work.',
   protection: 'Protection',
-  killSwitch: 'Block internet if the VPN drops',
-  killSwitchWhy: 'If the connection to the server drops, nothing leaves this computer until it is back.',
-  killSwitchHold: (limit: string): string => `If Citadel stops or your workspace can't be reached, blocking ends after ${limit}.`,
+  killSwitch: (onlyNetworks: boolean): string => `Block ${onlyNetworks ? 'these networks' : 'internet'} if the VPN drops`,
+  killSwitchWhy: (onlyNetworks: boolean): string =>
+    `If the VPN drops, Citadel stops or the workspace can't be reached, ${onlyNetworks ? CHOSEN : "this computer's internet"} stays blocked until the VPN is back or you turn it off.`,
   dns: 'DNS',
   dnsGranted: (resolvers: string): string => `The server's: ${resolvers}`,
   dnsNone: 'Shown once connected.',
@@ -106,16 +110,16 @@ export const STATE_COPY = {
   },
   reconnecting: 'Reconnecting…',
   healing: (attempt: number, seconds: number): string => `Reconnecting (attempt ${attempt}, next try in ${seconds}s).`,
-  internetPaused: 'Internet is paused.',
+  isPaused: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} is paused.`,
   nothingBlocked: 'Nothing is blocked meanwhile.',
-  blockedUntilOff: 'Internet is blocked until you turn the VPN off.',
-  maybeBlocked: 'Internet may still be blocked. Turn the VPN off to end that.',
+  blockedUntilOff: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} is blocked until you turn the VPN off.`,
+  maybeBlocked: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} may still be blocked. Turn the VPN off to end that.`,
   turningOff: 'Turning off…',
   turningOffWhy: 'Putting your network settings back.',
   helperSilent: 'VPN support is not answering, so the VPN is not off yet. Citadel keeps trying.',
   changing: (server: string, next: string | null): string => `${server} stopped. Trying ${next ?? 'another server'}.`,
   blocked: 'Blocked',
-  blockedWhy: 'Internet is blocked until the VPN reconnects.',
+  blockedWhy: (onlyNetworks: boolean): string => `${blockable(onlyNetworks)} is blocked until the VPN reconnects.`,
   /** Said around the command the agent reports for this system (VpnView.turn_off_command). */
   withoutTheAgent: { before: 'If Citadel does not respond, search your apps for "Turn off Citadel VPN", or run ', after: ' in a terminal.' },
   mayComeBack: BLOCK_COPY.mayComeBack,

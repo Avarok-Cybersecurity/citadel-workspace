@@ -17,16 +17,16 @@
 ## 12.2 Failure modes
 
 Where a row says a tunnel stops or ends, it stops carrying. With the kill switch on the block
-stays, whatever the reason: only the person, a pause and the ten-minute limit lift it
+stays, whatever the reason and however long it lasts: only the person lifts it
 ([24](24-when-blocking-lifts.md)).
 
 | What fails | Noticed by | What happens | The person sees |
 |---|---|---|---|
-| The agent process | the helper: its socket closes | with the kill switch on the helper holds, for ten minutes at most; with it off it restores. Quitting, being stopped by the system and an update are not a turn-off ([24](24-when-blocking-lifts.md), section 24.3) | "Blocked", or normal internet |
+| The agent process | the helper: its socket closes | with the kill switch on the helper goes on blocking; with it off it restores. Quitting, being stopped by the system and an update are not a turn-off ([24](24-when-blocking-lifts.md), section 24.3) | "Blocked", or normal internet |
 | The helper process | the agent: its socket closes; the OS restarts the helper | the helper replays its journal; `read` ends and is started again | "Reconnecting…" |
 | The device is removed underneath us | `get_from_os`'s source ends with an error | `read` ends; one restart; then stop with the reason | "The VPN device was removed" with *Turn on again* |
 | The link to the workspace server drops | the existing supervisor | the existing heal, for about a minute; a peer connection is untouched while it lasts | "Reconnecting (attempt n…)" |
-| The workspace server is out of reach for over a minute, or restarts | the heal gives up, or is refused at once | the session ends and every peer connection with it, a tunnel through a member's exit included. The agent reconnects, and opens the tunnel again when the session is back, with nothing asked of the person. With the kill switch on the block lasts ten minutes at most, counted from the later of the tunnel's stop and the workspace's loss: then the tunnel goes off, the machine is put back and the person is told why. With it off the wait has no limit. If the reconnect gives up first, the account is signed out, the tunnel stops and the internet returns ([21](21-without-the-workspace-server.md)) | "Reconnecting (attempt n…). Internet is paused." Past the limit: "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." |
+| The workspace server is out of reach for over a minute, or restarts | the heal gives up, or is refused at once | the session ends and every peer connection with it, a tunnel through a member's exit included. The agent reconnects, and opens the tunnel again when the session is back, with nothing asked of the person. The wait has no limit, and with the kill switch on neither has the block. If the reconnect gives up, the account is signed out and the block stays ([21](21-without-the-workspace-server.md)) | "Reconnecting (attempt n…). Internet is paused." |
 | The datagram channel is gone after a heal | `get_vpn_packets` ends | on a peer connection the channel follows the route, as today; on a client-server connection it is restored by the fix this plan lists (01, gap 4) | "Reconnecting…" |
 | The exit stops answering | no grant refresh for 60 s | `read` ends with "server not answering"; choose again. A tunnel left blocked on a chosen server tries again by itself when its connection to that server returns ([21](21-without-the-workspace-server.md), section 21.2) | "Trying {next}" |
 | The exit turns its role off | its `Hello`, and its refusals | `read` ends with "stopped offering"; choose again | "{server} stopped. Trying {next}" |
@@ -47,10 +47,10 @@ stays, whatever the reason: only the person, a pause and the ten-minute limit li
 | A member changes their choice about records while connected | the next `ask`, sent at once | the grant says the new outcome and the tunnel stays up; turning records off, `read` takes nothing from the device until the grant confirms ([19](19-connection-records.md), section 19.4) | the status line follows the grant |
 | The exit's egress queue is full | the bounded queue | new packets dropped and counted | slower, never stuck |
 | Helper and agent versions differ | their greeting | the switch stays off; a block the helper holds can still be turned off | "VPN support needs updating" |
-| The agent updates itself while connected | the updater's swap | the helper holds; the new agent greets, asks for the block and inherits the time left; the clock ends when its session is back or its tunnel is applied | "Reconnecting…" |
+| The agent updates itself while connected | the updater's swap | the helper holds; the new agent greets, asks for the block, and applies its tunnel over it | "Reconnecting…" |
 | The agent returns to a helper that is holding | the helper's greeting | the agent shows the block and starts the tunnel again, or the person turns it off | "Blocked" with *Turn VPN off* |
 | An undo fails | the helper | the rules follow what the person chose (06, section 6.6); the journal is kept and the undo tried again; a restart clears what is left | "VPN support could not put back {what}", and "If it stays, restart your computer" |
-| The machine loses power | next boot | routes were never persistent; the helper puts DNS back first thing, then blocks again for the limit or restores, by its journal | nothing, or "Blocked" until the agent is back |
+| The machine loses power | next boot | routes were never persistent; the helper puts DNS back first thing, then blocks again or restores, by its journal | nothing, or "Blocked" until the agent is back |
 | Clock jumps | not relied on | deadlines use a monotonic clock; a list's expiry has slack and is re-sent well before it | nothing |
 | Two accounts want the tunnel | the agent: one device per machine | the second is asked whether to take over | "VPN is on through {other}" |
 
@@ -59,27 +59,19 @@ stays, whatever the reason: only the person, a pause and the ten-minute limit li
 What the helper does on start, before accepting a connection:
 
 1. Read the journal. Empty: nothing was changed; go on.
-2. If the last record is "hold": re-apply the blocking rules and wait for the agent, for the
-   whole limit the agent set with the `Plan`, whatever the machine chose for an agent that
-   stops, or for the time left of a clock that was running; then restore. A machine is never
-   left blocked for ever with no agent.
+2. If a block was on, or a tunnel whose plan says "hold" was up: re-apply the blocking rules and
+   wait for the agent or the person, for as long as that takes, whatever the machine chose for an
+   agent that stops.
 3. Otherwise restore, newest change first: firewall rules, DNS, any exception routes.
 4. Remove a stale device if one of ours is left.
 5. Truncate the journal.
 
 Every step is safe to repeat. The kill-between-steps test proves it.
 
-Four rules keep "never blocked for ever" true:
+Four rules keep a block the person's to end:
 
-- **The hold's clock starts when a tunnel that was up loses its agent,** or when the helper
-  restarts over one. While an agent is connected, the helper counts from the agent's reports,
-  and starts the clock itself if they stop ([24](24-when-blocking-lifts.md), section 24.6). A
-  running clock is not stopped or set back by a connection that opens and closes (the agent's
-  own status check is one), by a greeting in this version or another, by an agent that asks for
-  the block again, or by a start that failed, which returns to the hold with the clock it had.
-  An agent that starts again inherits the time left. The clock ends early only when the agent
-  reports that the workspace session is really back, when a new tunnel is applied, or on a
-  turn-off.
+- **It can always be turned off,** with no agent, no page and no network, and by an administrator
+  ([24](24-when-blocking-lifts.md), section 24.6).
 - **A failed undo never adds a block.** The rules follow why the helper is undoing
   ([06](06-client-os.md), section 6.6).
 - **The helper does not exit over a failure.** It keeps listening, names what is stuck when the
@@ -88,13 +80,9 @@ Four rules keep "never blocked for ever" true:
   remove its own rules, and the page says so. What the kernel held is gone, and the helper undoes
   the journal again instead of holding it ([06](06-client-os.md), section 6.6).
 
-**The limit is ten minutes,** decided by the owner on 2026-12-24. The helper accepts up to a day,
-as a bound on what any agent may ask. The agent sends the time after which its own reconnect
-gives up on a server it cannot reach: one value, written once, which also limits a block held
-because the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3).
-One line under the kill switch speaks for both, and its number comes with the settings view,
-never written into the page, because a person whose Citadel has stopped should not have to
-guess when the internet returns.
+**There is no time limit,** decided by the owner on 2026-12-27: a block that ends by itself lets
+traffic out with nobody having chosen it. The helper keeps no clock for a block, so neither a clock
+that jumps nor a machine that slept changes it.
 
 **An agent that starts again behind a block knows where its server was.** The block drops DNS, so
 each account keeps the addresses its `wss://` server last had, in the account's own file:
@@ -105,8 +93,7 @@ each account keeps the addresses its `wss://` server last had, in the account's 
   pinned identity decide who it is.
 - An agent run with `--dangerous` neither uses nor writes them, and a server reached without a
   certificate has none. A removed account takes its own along.
-- One that is missing or cannot be read opens nothing: the block stays, the clock runs on, and
-  the log says why.
+- One that is missing or cannot be read opens nothing: the block stays, and the log says why.
 
 **While blocking is on, no website is asked for this computer's address.** Outside it, setting up
 a direct connection asks a few websites for the public IPv6 address; STUN tells the IPv4 one.
@@ -129,7 +116,6 @@ end." Linux today; macOS with its other work on the agent's own connections (mil
 | VPN frames waiting for a volunteer's leg | the same outbound queue, 512 | drops the oldest; a frame goes on only while the leg is at most half full (08, section 8.1) |
 | An exit's byte counts | two days, in memory | a day is written to the log and forgotten (07, section 7.7) |
 | An exit's connection records | open connections up to the cap per client; on disk, the stated days and the stated size | at the cap the idle one is written early; at the size the exit stops the tunnels it records and serves the rest (19, section 19.8) |
-| A block held because the workspace cannot be reached | ten minutes from the later of the tunnel's stop and the workspace's loss; a second loss does not start it again | the tunnel goes off and the machine is put back (21, section 21.3) |
 | The exit's table | the pool's size, and a client limit | refuses with "full" |
 | Addresses kept for absent clients | one day | freed |
 | The fallback lane, phase 2 | a few dozen packets | drops the new one |

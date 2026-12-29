@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
 use std::os::fd::BorrowedFd;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use citadel_io::egress::{self, Egress};
 use citadel_io::tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -17,7 +17,6 @@ use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
 use citadel_vpn_helper_client::own_sockets::OwnSockets;
-use citadel_vpn_helper_client::restriction::Block;
 use nix::unistd::{setresgid, Gid};
 
 use common::*;
@@ -69,8 +68,7 @@ fn in_the_agents_group() {
 fn restarted() {
     in_the_agents_group();
     let own = OwnSockets::default();
-    let end = Instant::now() + Duration::from_secs(30);
-    own.blocked(Block::Until(end));
+    own.blocked();
     // Its first try at a tunnel is refused, and the block is still on.
     own.turn_on().unwrap();
     own.tunnel_refused();
@@ -98,8 +96,7 @@ fn agent_that_goes_away() {
     );
     let up = helper.apply(plan(OnAgentGone::Hold)).unwrap();
     drop(up);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    helper.agent_gone(now.unwrap().as_secs()).unwrap();
+    helper.agent_gone().unwrap();
     let again = Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", "child", "--nocapture"])
         .env("CVH_ROLE", "restarted")

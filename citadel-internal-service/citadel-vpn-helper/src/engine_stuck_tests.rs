@@ -3,14 +3,12 @@
 //! come off even then (failing closed is the hold's).
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{Refusal, Stuck, KILL_SWITCH_HOLD_SECS};
+use citadel_vpn_helper_client::wire::{Refusal, Stuck};
 
 use crate::core::journal::{Journal, State};
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, Machine, World};
 use crate::test_plan::{apply, plan_with};
-
-const NOW: u64 = 10_000;
 
 fn engine(world: &World) -> Engine<FakeOs, FakeJournal> {
     Engine::new(FakeOs::new(world), FakeJournal(world.clone()))
@@ -49,7 +47,7 @@ fn a_stop_that_cannot_finish_keeps_the_journal_and_takes_the_rules_off() {
     );
     assert!(world.events.borrow().is_empty(), "nothing new was begun");
     *world.fail_on.borrow_mut() = None;
-    assert_eq!(e.recover(NOW).unwrap(), None);
+    e.recover().unwrap();
     assert_eq!(e.stuck(), None);
     assert_eq!(machine(&world), before);
     assert!(world.journal.borrow().is_none());
@@ -63,11 +61,11 @@ fn a_start_whose_recovery_fails_is_stuck_until_a_try_succeeds() {
     drop(engine(&world).apply(apply(plan.clone())).unwrap()); // the helper died with it up
     *world.fail_on.borrow_mut() = Some("remove_route");
     let mut e = engine(&world);
-    assert_eq!(e.recover(NOW).unwrap_err().at, Stuck::Route);
+    assert_eq!(e.recover().unwrap_err().at, Stuck::Route);
     assert_off(&world);
-    assert_eq!(e.recover(NOW).unwrap_err().at, Stuck::Route, "again");
+    assert_eq!(e.recover().unwrap_err().at, Stuck::Route, "again");
     *world.fail_on.borrow_mut() = None;
-    assert_eq!(e.recover(NOW).unwrap(), None);
+    e.recover().unwrap();
     assert_eq!(e.stuck(), None);
     assert_eq!(machine(&world), before);
 }
@@ -88,12 +86,12 @@ fn a_journal_that_cannot_be_cleared_or_rules_that_cannot_go_are_named() {
     *world.journal.borrow_mut() = Some(b"not a journal".to_vec());
     *world.fail_on.borrow_mut() = Some("remove_rules");
     let mut e = engine(&world);
-    assert_eq!(e.recover(NOW).unwrap_err().at, Stuck::Journal);
-    let over = NOW + u64::from(KILL_SWITCH_HOLD_SECS);
-    assert_eq!(e.recover(over).unwrap_err().at, Stuck::Rules);
+    assert_eq!(e.recover().unwrap_err().at, Stuck::Journal);
+    assert_eq!(e.stop().unwrap_err().at, Stuck::Rules);
+    assert_eq!(e.recover().unwrap_err().at, Stuck::Rules);
     assert_eq!(e.stuck(), Some(Stuck::Rules));
     *world.fail_on.borrow_mut() = None;
-    assert_eq!(e.recover(over).unwrap(), None);
+    e.recover().unwrap();
     assert_eq!(e.stuck(), None);
 }
 
@@ -114,12 +112,8 @@ fn a_failed_first_start_whose_undo_sticks_is_restored_after_a_restart_not_held()
     assert_eq!(kept.state, State::Stopping, "marked before the first undo");
     drop(e); // the machine restarts: nothing of it is left in the kernel
     *world.fail_on.borrow_mut() = None;
-    assert_eq!(
-        engine(&world).recover(NOW).unwrap(),
-        None,
-        "restored, not held"
-    );
-    assert_eq!(machine(&world), before);
+    engine(&world).recover().unwrap();
+    assert_eq!(machine(&world), before, "restored, not held");
 }
 
 /// A tool that could not run changed nothing: its undo is stuck on the tool, never on a block
@@ -140,4 +134,26 @@ fn a_tool_that_could_not_run_is_not_reported_as_rules_that_block() {
         Stuck::Rules,
         "a refusal is still Rules"
     );
+}
+
+/// The same for an "off" over a hold a new Plan was begun on: neither is held after a restart.
+#[test]
+fn an_off_during_an_unfinished_apply_over_a_hold_is_an_off_after_a_restart() {
+    let world = World::new();
+    let before = machine(&world);
+    let mut e = engine(&world);
+    drop(e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap());
+    e.agent_gone().unwrap();
+    *world.fail_on.borrow_mut() = Some("set_dns|remove_route");
+    let stuck = e.apply(apply(plan_with(OnAgentGone::Hold, true))).err();
+    let at = Stuck::Route;
+    assert_eq!(stuck, Some(Refusal::RecoveryFailed { at }));
+    assert_eq!(e.stop().unwrap_err().at, at);
+    assert_off(&world);
+    drop(e);
+    *world.fail_on.borrow_mut() = None;
+    let mut e = engine(&world);
+    e.recover().unwrap();
+    assert!(!e.is_blocking());
+    assert_eq!(machine(&world), before);
 }

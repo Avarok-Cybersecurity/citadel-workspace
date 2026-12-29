@@ -55,26 +55,20 @@ test("the restarted agent's scripts use no function that only full-tunnel.sh def
   assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
 });
 
-test("a block's time is right only at the limit, with nothing left while it was there", () => {
-  const judge = /^judge_limit\(\).*$/m.exec(read("restarted-cases.sh"))[0];
-  const [limits] = /^LIMIT=.*$/m.exec(read("restarted-cases.sh"));
+test("a block stays only when it was there at every look, for longer than any time the product knows, and nothing left", () => {
+  const judge = /^judge_stays\(\).*$/m.exec(read("restarted-cases.sh"))[0];
+  const [away] = /^AWAY=.*$/m.exec(read("restarted-cases.sh"));
   const wire = readFileSync(join(here, "../../../citadel-internal-service/citadel-vpn-helper-client/src/wire.rs"), "utf8");
-  assert.match(wire, /KILL_SWITCH_HOLD_SECS: u32 = 10 \* 60;/);
-  assert.match(limits, /^LIMIT=600 /);
-  const of = (...args) => spawnSync("bash", ["-euc", `${limits}\n${judge}\njudge_limit "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
-  assert.deepEqual([of("600", "0"), of("595", "0"), of("655", "0")], ["pass", "pass", "pass"]);
-  for (const bad of [["590", "0"], ["661", "0"], ["never", "0"], ["600", "1"]]) assert.equal(of(...bad), "fail");
+  const silence = /SILENT_TUNNEL_ENDS_AFTER_SECS: u32 = (\d+) \* 60;/.exec(wire);
+  assert.ok(Number(away.slice("AWAY=".length)) >= Number(silence[1]) * 60 * 1.5);
+  const of = (...args) => spawnSync("bash", ["-euc", `${away}\n${judge}\njudge_stays "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
+  assert.equal(of("never", "0", "900"), "pass");
+  for (const bad of [["after 600 s", "0", "900"], ["never", "1", "900"], ["never", "0", "899"]]) assert.equal(of(...bad), "fail");
 });
 
-test("the notices awaited are the agent's own words, and which one follows from what is back", () => {
-  const script = read("restarted-cases.sh");
-  const parts = [/^TOLD=.*$/m, /^REASON=.*$/m, /^must_be_told\(\) \{[\s\S]*?^\}$/m].map((part) => part.exec(script)[0]).join("\n");
-  const of = (back) => spawnSync("bash", ["-euc", `${parts}\nmust_be_told "$1"`, "told", back], { encoding: "utf8" }).stdout.trim();
-  assert.match(of("nothing"), /Blocking has ended: traffic leaves without the VPN\.$/);
-  assert.match(of("vpn"), /The VPN is on again\.$/);
-  assert.match(of("block"), /Blocking is on again\.$/);
-  const agent = readFileSync(join(here, "../../../citadel-internal-service/citadel-internal-service/src/kernel/vpn/ended_notice.rs"), "utf8").replace(/\\\n\s*/g, "");
-  for (const words of ["Citadel did not respond for {minutes} minutes", "Blocking ended for a while because", "Traffic could leave without the VPN.", "The VPN is on again.", "Blocking is on again."]) assert.ok(agent.includes(words), words);
+test("the line no restarted agent may log under its block is one the agent has", () => {
+  const [, line] = /says=\$\(said "\$host" "([^"]+)"\)/.exec(read("restarted-cases.sh"));
+  assert.ok(readFileSync(join(here, "../../../citadel-internal-service/citadel-internal-service/src/kernel/vpn/ended.rs"), "utf8").includes(line), line);
 });
 
 test("what must all hold is a pass only when all of it does", () => {

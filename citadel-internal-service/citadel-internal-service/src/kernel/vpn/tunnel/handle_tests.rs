@@ -30,7 +30,6 @@ fn a_tunnel_that_ended_by_itself_does_not_count_as_running_and_its_block_holds_t
             server,
             resolvers: Vec::new(),
             live: None,
-            block_ends_utc_ms: None,
             blocking,
         });
         TunnelHandle::new(settings.clone(), asks, status, Carriers::default())

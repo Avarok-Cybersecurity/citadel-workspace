@@ -218,9 +218,6 @@ pub struct VpnView {
     pub workspace_agreed: bool,
     /// Which address families the tunnel carries, once one is up; `None` when none is.
     pub families: Option<VpnFamilies>,
-    /// With the kill switch on, how long the internet stays blocked after Citadel itself stops,
-    /// before the helper restores it: what the agent sends with every tunnel.
-    pub kill_switch_hold_secs: u32,
     /// The command that turns the VPN off without this agent, where the system has one. An older
     /// agent says nothing of it.
     #[serde(default)]

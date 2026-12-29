@@ -5,11 +5,11 @@ import { connectedView, FRANKFURT } from './vpn-view-fixtures';
 
 const say = (state: VpnState, blocking: boolean | null, onlyNetworks: boolean = false): StateLine =>
   describeState({ ...connectedView().status, state, server: FRANKFURT.cid, blocking }, connectedView().offered, {
-    workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 0, receivedAtMs: 0, rttMs: null, holdSecs: 600, onlyNetworks,
+    workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 0, receivedAtMs: 0, rttMs: null, onlyNetworks,
   });
 const waits = (because: 'ServerNotConfirmed' | 'ServerKeyUnreadable'): VpnState => ({ Reconnecting: { attempt: 0, next_try_ms: 0, because } });
 const CHANGED: VpnState = { Stopped: 'WorkspaceKeyChanged' };
-const EACH: readonly VpnState[] = [waits('ServerNotConfirmed'), waits('ServerKeyUnreadable'), CHANGED, { Stopped: 'WorkspaceNotConfirmed' }, { Stopped: 'WorkspaceKeyUnreadable' }];
+const EACH: readonly VpnState[] = [waits('ServerNotConfirmed'), waits('ServerKeyUnreadable'), CHANGED];
 
 describe('a server that answers and is not known to be the workspace\'s', () => {
   it('another key: who to check with, and no try is offered', () => {
@@ -28,8 +28,6 @@ describe('a server that answers and is not known to be the workspace\'s', () => 
     const asks: string = 'The VPN is waiting for Tidewater Labs\'s server to confirm that it is the right one.';
     expect(say(waits('ServerNotConfirmed'), true).sentence).toBe(`${asks} Internet is blocked until then.`);
     expect(say(waits('ServerNotConfirmed'), false).sentence).toBe(`${asks} Until then, your traffic leaves without the VPN.`);
-    expect(say({ Stopped: 'WorkspaceNotConfirmed' }, false).sentence).toBe(
-      'Tidewater Labs\'s server didn\'t confirm that it is the right one for 10 minutes, so the VPN stopped. Your traffic leaves without the VPN.');
   });
 
   it('each can be turned off, names blocking only where the agent says so, and calls no server confirmed', () => {

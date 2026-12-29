@@ -1,5 +1,5 @@
 //! The workspace server lost and back (docs/plans/vpn/24 §24.1): no try is spent while it is
-//! away, the helper is told since when, and its clock ends the block, that and nothing else.
+//! away, and the block stays until the tunnel is up again or the person turns it off.
 
 use super::*;
 
@@ -8,154 +8,88 @@ const AWAY: VpnState = VpnState::Reconnecting {
     next_try_ms: 0,
     because: Some(VpnRetryReason::ServerAway),
 };
-const LEFT: u64 = 5_000;
-const HOUR: u64 = 3_600_000;
-
-fn since(away_since_ms: u64) -> Command {
-    Command::Hold {
-        away_since_ms: Some(away_since_ms),
-    }
-}
-
-fn away(now_ms: u64) -> Event {
-    Event::SessionAway { now_ms }
-}
-
-fn ends_at(ends_ms: u64) -> Event {
-    Event::Held {
-        blocks: true,
-        ends_ms: Some(ends_ms),
-    }
-}
 
 fn over() -> VpnState {
-    VpnState::Stopped(VpnStopReason::WorkspaceAway)
+    VpnState::Stopped(VpnStopReason::NothingInForce)
 }
 
 #[test]
-fn the_block_holds_while_away_and_the_return_ends_its_clock_and_opens_again() {
+fn the_block_holds_while_away_and_the_return_opens_again_over_it() {
     let mut t = connected(true);
-    assert_eq!(t.on(away(LEFT)), [Command::Quiet, since(LEFT)]);
-    t.on(ends_at(605_000));
+    assert_eq!(t.on(Event::SessionAway), [Command::Quiet, HOLD]);
+    t.on(BLOCKS);
     assert_eq!((t.state(), t.blocking()), (AWAY, Some(true)));
-    assert_eq!(t.block_ends_ms(), Some(605_000));
     assert!(t.on(LOST).is_empty(), "its loss is the session's");
     assert!(t.on(Event::RetryDue).is_empty(), "no try is spent");
     let back = t.on(Event::SessionBack);
-    assert_eq!(back, [Command::Quiet, HOLD, open(EXIT)]);
-    assert_eq!((t.block_ends_ms(), t.blocking()), (None, Some(true)));
+    assert_eq!(back, [Command::Quiet, open(EXIT)]);
+    assert_eq!(t.blocking(), Some(true));
 }
 
+/// Said again and again, as each failed sign-in does, with the helper answering every few seconds.
 #[test]
-fn once_the_helper_ended_the_block_the_person_is_told_and_nothing_blocks_again() {
-    let mut t = connected(true);
-    after(&mut t, away(LEFT));
-    let told = Command::BlockingEnded(VpnStopReason::WorkspaceAway);
-    assert_eq!(
-        t.on(Event::BlockEnded(Because::WorkspaceAway)),
-        [Command::Quiet, told]
-    );
-    assert_eq!((t.state(), t.blocking()), (over(), Some(false)));
-    for late in [
-        Event::BlockEnded(Because::WorkspaceAway),
-        away(LEFT + 1),
-        Event::SessionBack,
-    ] {
-        assert_eq!(t.on(late), [], "the person's to do");
+fn no_absence_ends_the_block_however_long_it_lasts_and_however_often_it_is_said() {
+    for turned_on_by in [TurnedOnBy::Person, TurnedOnBy::StartUpFile] {
+        let mut t = connected_of(turned_on_by, true);
+        after(&mut t, Event::SessionAway);
+        for _ in 0..1_000 {
+            let again = after(&mut t, Event::SessionAway);
+            assert_eq!(again, [Command::Quiet], "nothing is put back");
+            assert_eq!(t.on(Event::Heard { in_force: true }), []);
+            assert_eq!((t.state(), t.blocking()), (AWAY, Some(true)));
+        }
+        after(&mut t, Event::SessionBack);
+        comes_up(&mut t);
     }
-    assert_eq!(t.state(), over());
-    assert_eq!(t.on(Event::TurnOn { server: EXIT }), vec![open(EXIT)]);
 }
 
-/// The word of the end was lost with the helper's connection: its next answer says it.
+/// Nobody told the agent who took it away: it says so, and turns nothing on by itself.
 #[test]
-fn an_end_nobody_heard_of_is_taken_from_the_helpers_next_answer() {
-    let heard = Event::Heard {
-        in_force: false,
-        ends_ms: None,
-    };
-    for answer in [BLOCKS_NOTHING, heard] {
+fn a_block_that_is_not_there_any_more_is_told_and_only_the_person_turns_it_on() {
+    for answer in [BLOCKS_NOTHING, Event::Heard { in_force: false }] {
         let mut t = connected(true);
-        after(&mut t, away(LEFT));
-        let told = Command::BlockingEnded(VpnStopReason::WorkspaceAway);
-        assert_eq!(t.on(answer), [Command::Quiet, told]);
+        after(&mut t, Event::SessionAway);
+        let told = Command::Exposed(VpnStopReason::NothingInForce);
+        assert_eq!(t.on(answer.clone()), [Command::Quiet, told]);
         assert_eq!((t.state(), t.blocking()), (over(), Some(false)));
+        for late in [answer, Event::SessionAway, Event::SessionBack] {
+            assert_eq!(t.on(late), [], "said once, and the person's to do");
+        }
+        assert_eq!(t.state(), over());
+        assert_eq!(t.on(Event::TurnOn { server: EXIT }), vec![open(EXIT)]);
     }
 }
 
-/// With the workspace there, only an agent the helper heard nothing of has its block ended.
+/// The same while the workspace is there.
 #[test]
-fn an_end_while_the_workspace_is_there_is_not_called_an_outage() {
+fn a_block_that_is_gone_while_the_tunnel_is_tried_again_is_told_too() {
     let mut t = connected(true);
     after(&mut t, LOST);
-    let silent = VpnStopReason::AgentSilent;
-    let told = Command::BlockingEnded(silent);
-    assert_eq!(
-        t.on(Event::BlockEnded(Because::AgentSilent)),
-        [Command::Quiet, told]
-    );
-    assert_eq!(t.state(), VpnState::Stopped(silent));
+    let told = Command::Exposed(VpnStopReason::NothingInForce);
+    let gone = t.on(Event::Heard { in_force: false });
+    assert_eq!(gone, [Command::Quiet, told]);
+    assert_eq!(t.state(), over());
 }
 
+/// Refused by its exit, so only blocking, when the workspace goes too.
 #[test]
-fn a_real_return_ends_the_absence_and_the_next_one_gets_its_own() {
-    let mut t = connected(true);
-    after(&mut t, away(LEFT));
-    after(&mut t, Event::SessionBack);
-    for _ in 0..200 {
-        after(&mut t, LOST);
-        assert_eq!(t.away_since_ms(), None, "the workspace is up");
-        t.on(Event::RetryDue);
-        assert_eq!(t.blocking(), Some(true));
-    }
-    let commands = after(&mut t, away(HOUR));
-    assert_eq!(commands, [Command::Quiet, since(HOUR)]);
-}
-
-/// Said again and again, as each failed sign-in does.
-#[test]
-fn one_absence_is_counted_from_its_beginning_however_often_it_is_said() {
-    let mut t = connected(true);
-    after(&mut t, away(LEFT));
-    for minute in 1..10 {
-        after(&mut t, away(LEFT + minute * 60_000));
-        assert_eq!(t.away_since_ms(), Some(LEFT));
-    }
-}
-
-/// The link dies before the session is known to be gone, which the healing of it bounds; a
-/// tunnel that was down for longer was blocked for another reason.
-#[test]
-fn the_absence_counts_from_when_the_link_died() {
-    let heals = crate::kernel::vpn::link_heals_for_ms();
-    for (died, noticed, from) in [(LEFT, LEFT + heals - 1, LEFT), (1, HOUR, HOUR - heals)] {
-        let mut t = connected(true);
-        t.on(Event::StoppedCarrying { now_ms: died });
-        after(&mut t, LOST);
-        let commands = after(&mut t, away(noticed));
-        assert_eq!(commands, [Command::Quiet, since(from)]);
-    }
-}
-
-/// Refused by its exit, so only blocking, when the workspace goes too: 24 §24.1 has one limit.
-#[test]
-fn a_stopped_tunnels_block_ends_with_an_absence_and_not_before() {
+fn a_stopped_tunnels_block_outlasts_an_absence_and_the_return() {
     let mut t = connected(true);
     let refused = Event::Ended(Ending::Refused(RefuseReason::NotForYou));
     assert_eq!(after(&mut t, refused), [Command::Quiet, HOLD]);
-    let commands = after(&mut t, away(LEFT));
-    assert_eq!(commands, [Command::Quiet, since(LEFT)]);
-    let back = after(&mut t, Event::SessionBack);
-    assert_eq!(back, [Command::Quiet, HOLD], "back in time");
-    after(&mut t, away(HOUR));
-    t.on(Event::BlockEnded(Because::WorkspaceAway));
-    assert_eq!((t.state(), t.blocking()), (over(), Some(false)));
+    let stopped = VpnState::Stopped(VpnStopReason::NotForYou);
+    for _ in 0..3 {
+        for event in [Event::SessionAway, Event::SessionBack] {
+            assert_eq!(after(&mut t, event), []);
+            assert_eq!((t.state(), t.blocking()), (stopped, Some(true)));
+        }
+    }
 }
 
 #[test]
-fn without_the_kill_switch_the_wait_for_the_session_has_no_limit() {
+fn without_the_kill_switch_the_wait_for_the_session_blocks_nothing() {
     let mut t = connected(false);
-    let commands = after(&mut t, away(LEFT));
+    let commands = after(&mut t, Event::SessionAway);
     assert_eq!(commands, vec![Command::Quiet, Command::Stop]);
     assert_eq!((t.state(), t.blocking()), (AWAY, Some(false)));
     assert_eq!(t.on(Event::SessionBack), vec![open(EXIT)]);
@@ -164,52 +98,34 @@ fn without_the_kill_switch_the_wait_for_the_session_has_no_limit() {
 #[test]
 fn a_tunnel_turned_on_while_away_opens_with_the_session() {
     let mut t = tunnel(true);
-    assert!(t.on(away(LEFT)).is_empty());
+    assert!(t.on(Event::SessionAway).is_empty());
     assert!(t.on(Event::TurnOn { server: EXIT }).is_empty());
     assert_eq!((t.state(), t.blocking()), (AWAY, Some(false)));
     assert_eq!(t.on(Event::SessionBack), vec![open(EXIT)]);
 }
 
-/// The workspace goes during a pause: the block that follows it has its ten minutes.
+/// The workspace goes during a pause.
 #[test]
-fn a_pause_that_ends_while_away_blocks_for_ten_minutes() {
+fn a_pause_that_ends_while_away_blocks_until_the_return() {
     let mut t = connected(true);
-    after(
-        &mut t,
-        Event::Pause {
-            seconds: 60,
-            now_ms: LEFT,
-        },
-    );
-    t.on(away(LEFT + 1));
-    let resumed = LEFT + 60_000;
-    let commands = after(&mut t, Event::Resume { now_ms: resumed });
+    let pause = Event::Pause {
+        seconds: 60,
+        now_ms: 5_000,
+    };
+    after(&mut t, pause);
+    t.on(Event::SessionAway);
+    let commands = after(&mut t, Event::Resume);
     assert!(matches!(commands[..], [Command::Block(_)]));
     assert_eq!((t.state(), t.blocking()), (AWAY, Some(true)));
-    assert_eq!(t.away_since_ms(), Some(resumed));
-}
-
-/// The helper counts in whole seconds: its answers to one clock differ by a moment.
-#[test]
-fn an_end_named_twice_is_shown_once() {
-    let mut t = connected(true);
-    t.on(away(LEFT));
-    t.on(ends_at(605_000));
-    let heard = |ends_ms| Event::Heard {
-        in_force: true,
-        ends_ms: Some(ends_ms),
-    };
-    t.on(heard(604_100));
-    assert_eq!(t.block_ends_ms(), Some(605_000));
-    t.on(heard(500_000));
-    assert_eq!(t.block_ends_ms(), Some(500_000), "another clock");
+    let back = t.on(Event::SessionBack);
+    assert_eq!(back, [Command::Quiet, open(EXIT)]);
 }
 
 /// Nothing blocks, and nothing carries either: the rules the tunnel ran on are gone.
 #[test]
 fn without_the_kill_switch_a_tunnel_the_helper_put_back_is_made_again() {
     let mut t = connected(false);
-    let commands = t.on(Event::BlockEnded(Because::AgentSilent));
+    let commands = t.on(Event::TookForDead);
     assert_eq!(commands, [Command::Quiet, open(EXIT)]);
     assert_eq!(
         (t.state(), t.blocking()),

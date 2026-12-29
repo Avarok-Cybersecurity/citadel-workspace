@@ -4,7 +4,6 @@
 
 use std::io::BufRead;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
 use citadel_vpn_helper::engine::Engine;
@@ -27,7 +26,6 @@ fn machine() -> RealOs {
 /// One address in each chosen network, and one beside it that nobody chose.
 pub const CHOSEN: [&str; 2] = ["198.51.100.7", "2001:db8:77::7"];
 pub const BESIDE: [&str; 2] = ["198.51.101.7", "2001:db8:78::7"];
-const HOLD_SECS: u32 = 30;
 
 fn net(a: &str, p: u8) -> IpNet {
     IpNet::new(a.parse().unwrap(), p).unwrap()
@@ -51,20 +49,12 @@ fn apply(gone: OnAgentGone) -> Apply {
     Apply {
         plan: citadel_vpn::plan(&grant, &choices, &[]).unwrap(),
         carriers: vec![],
-        hold_limit_secs: HOLD_SECS,
         tunnel: 7,
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-}
-
 /// `CVH_ROLE` says which part this process plays: `up` applies and waits to be told, `recover` is
-/// the helper starting again, `expire` the same with the hold's time run out.
+/// the helper starting again, `off` the same and then turned off.
 pub fn drive(role: &str, journal: &str) {
     let gone = match std::env::var("CVH_GONE").as_deref() {
         Ok("Restore") => OnAgentGone::Restore,
@@ -74,11 +64,14 @@ pub fn drive(role: &str, journal: &str) {
     let mut e = Engine::new(machine(), journal);
     let word = |held: bool| if held { "HELD" } else { "CLEAN" };
     match role {
-        "recover" => println!("CVH {}", word(e.recover(now()).unwrap().is_some())),
-        "expire" => {
-            e.recover(now()).unwrap();
-            e.tick(now() + u64::from(HOLD_SECS) + 1).unwrap();
-            println!("CVH {}", word(e.holding()));
+        "recover" => {
+            e.recover().unwrap();
+            println!("CVH {}", word(e.is_blocking()));
+        }
+        "off" => {
+            e.recover().unwrap();
+            e.stop().unwrap();
+            println!("CVH {}", word(e.is_blocking()));
         }
         "up" => {
             let mut agent = Some(e.apply(apply(gone)).expect("applies"));
@@ -87,7 +80,8 @@ pub fn drive(role: &str, journal: &str) {
                 match line.unwrap().as_str() {
                     "agent-gone" => {
                         agent = None;
-                        println!("CVH {}", word(e.agent_gone(now()).unwrap().is_some()));
+                        e.agent_gone().unwrap();
+                        println!("CVH {}", word(e.is_blocking()));
                     }
                     "die" => killing::die(),
                     other => panic!("{other}"),
@@ -129,8 +123,8 @@ pub fn chosen_networks_never_leave_outside(
     c.wait();
     ends("recover", "HELD");
     check(false, "the helper restarted over the hold");
-    ends("expire", "CLEAN");
-    check(true, "the hold ended");
+    ends("off", "CLEAN");
+    check(true, "turned off");
 
     let mut c = start("up", OnAgentGone::Hold);
     assert_eq!(c.line(), "UP");
@@ -139,8 +133,8 @@ pub fn chosen_networks_never_leave_outside(
     check(false, "the helper was killed");
     ends("recover", "HELD");
     check(false, "and restarted");
-    ends("expire", "CLEAN");
-    check(true, "and its hold ended");
+    ends("off", "CLEAN");
+    check(true, "and turned off");
 
     let mut c = start("up", OnAgentGone::Restore);
     assert_eq!(c.line(), "UP");

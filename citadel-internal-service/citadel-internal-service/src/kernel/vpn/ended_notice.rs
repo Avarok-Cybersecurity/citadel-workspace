@@ -1,11 +1,11 @@
-//! The native notice that the kill switch let go by itself: the person's traffic goes out without
-//! the VPN from then on, and they may not be looking at the page.
+//! The native notice that the VPN stopped by itself: the person's traffic goes out without it from
+//! then on, and they may not be looking at the page.
 
 use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_internal_service_types::{NativeNotice, NoticeKind, NoticeTarget};
 use citadel_sdk::prelude::Ratchet;
+use citadel_vpn_helper_client::wire::SILENT_TUNNEL_ENDS_AFTER_SECS;
 
-use super::KILL_SWITCH_HOLD_SECS;
 use crate::kernel::Connection;
 
 /// What a click opens: Settings, at VPN (the page's `open=settings:vpn` link target).
@@ -35,7 +35,7 @@ impl About {
         }
     }
 
-    /// A block nobody signed in is there for: the notice names no account.
+    /// A tunnel nobody signed in is there for: the notice names no account.
     pub(crate) fn nobody() -> Self {
         Self {
             cid: 0,
@@ -45,66 +45,24 @@ impl About {
     }
 
     pub(crate) fn notice(&self, why: VpnStopReason) -> NativeNotice {
-        let minutes = KILL_SWITCH_HOLD_SECS / 60;
-        let workspace = self.server_host.as_deref();
-        let workspace = workspace.unwrap_or("Your workspace");
-        let outside = "traffic leaves without the VPN";
-        let body = match why {
-            VpnStopReason::WorkspaceAway => format!(
-                "{workspace} couldn't be reached for {minutes} minutes. Blocking has ended."
-            ),
-            VpnStopReason::WorkspaceKeyChanged => format!(
-                "{workspace}'s server presented a different key than the one this account knows. \
-                 Check with the person who runs {workspace} before you turn the VPN on again. \
-                 Blocking ended after {minutes} minutes: {outside}."
-            ),
-            VpnStopReason::WorkspaceNotConfirmed => format!(
-                "A server answered for {workspace} without its key, so it could not be \
-                 confirmed. Blocking ended after {minutes} minutes: {outside}."
-            ),
-            VpnStopReason::WorkspaceKeyUnreadable => format!(
-                "The key this device keeps for {workspace} could not be read. Blocking ended after \
-                 {minutes} minutes: {outside}."
-            ),
-            VpnStopReason::AgentSilent => format!(
-                "Citadel did not respond for {minutes} minutes. Blocking has ended: {outside}."
-            ),
-            // Only an absent workspace has a limit; any other reason says no more than it knows.
-            _ => "The VPN stopped. Blocking has ended.".to_string(),
-        };
-        self.saying("VPN turned off", body)
+        let body = format!(
+            "{} Your traffic leaves without the VPN.",
+            what_happened(why)
+        );
+        self.saying("The VPN stopped", body)
     }
 
     /// The same, told late: `again` is what keeps the traffic since.
     pub(crate) fn notice_of_then(&self, why: VpnStopReason, again: Again) -> NativeNotice {
-        let minutes = KILL_SWITCH_HOLD_SECS / 60;
-        let workspace = self.server_host.as_deref().unwrap_or("your workspace");
-        let reason = match why {
-            VpnStopReason::WorkspaceAway => {
-                format!("{workspace} couldn't be reached for {minutes} minutes")
-            }
-            VpnStopReason::WorkspaceKeyChanged => format!(
-                "{workspace}'s server presented a different key than the one this account knows"
-            ),
-            VpnStopReason::WorkspaceNotConfirmed => format!(
-                "a server answered for {workspace} without its key, so it could not be confirmed"
-            ),
-            VpnStopReason::WorkspaceKeyUnreadable => {
-                format!("the key this device keeps for {workspace} could not be read")
-            }
-            VpnStopReason::AgentSilent => {
-                format!("Citadel did not respond for {minutes} minutes")
-            }
-            _ => "the VPN stopped".to_string(),
-        };
         let now = match again {
             Again::Tunnel => "The VPN is on again.",
-            Again::Block => "Blocking is on again.",
+            Again::Block => "What goes through it is blocked again.",
         };
         let body = format!(
-            "Blocking ended for a while because {reason}. Traffic could leave without the VPN. {now}"
+            "{} For a while your traffic could leave without the VPN. {now}",
+            what_happened(why)
         );
-        self.saying("VPN was off for a while", body)
+        self.saying("The VPN was off for a while", body)
     }
 
     fn saying(&self, title: &str, body: String) -> NativeNotice {
@@ -121,6 +79,17 @@ impl About {
             id: None,
             request_id: None,
         }
+    }
+}
+
+fn what_happened(why: VpnStopReason) -> String {
+    match why {
+        VpnStopReason::AgentSilent => format!(
+            "Citadel did not respond for {} minutes, so the VPN was turned off.",
+            SILENT_TUNNEL_ENDS_AFTER_SECS / 60
+        ),
+        // Said of nothing else: no other reason leaves the person's traffic outside.
+        _ => "The VPN stopped on this computer, and Citadel could not find out why.".to_owned(),
     }
 }
 

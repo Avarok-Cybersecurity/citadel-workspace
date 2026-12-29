@@ -4,7 +4,7 @@
 use std::io;
 
 use citadel_vpn::Step;
-use citadel_vpn_helper_client::wire::{Stuck, Why};
+use citadel_vpn_helper_client::wire::Stuck;
 
 use crate::core::journal::{stuck_at, Journal, State};
 use crate::core::route::route_for;
@@ -112,13 +112,14 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     }
 
     /// The kill switch: everything but the rules comes off (the device goes, and its routes with
-    /// it), the rules are rendered without the device, and the journal says since when and why.
-    pub(crate) fn hold(&mut self, since_unix: u64, why: Why) -> Result<(), Unrestored> {
-        let r = self.only_rules(State::Holding { since_unix, why });
+    /// it), and the rules are rendered without the device. They stay until a new Plan is up or the
+    /// person turns the VPN off.
+    pub(crate) fn hold(&mut self) -> Result<(), Unrestored> {
+        let r = self.only_rules(State::Holding);
         self.settle(r)
     }
 
-    /// The same with no clock, while the agent is there to end it.
+    /// The same, as the connected agent's.
     pub(crate) fn block(&mut self) -> Result<(), Unrestored> {
         let r = self.only_rules(State::Blocked);
         self.settle(r)
@@ -128,8 +129,7 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
         let Some(j) = self.journal.clone() else {
             return Ok(());
         };
-        let saved = self.journal_mut();
-        (saved.state, saved.silent_since) = (state, None);
+        self.journal_mut().state = state;
         self.save().map_err(Unrestored::journal)?;
         // A release that fails is logged and owed: an apply over this hold finishes it first.
         let _ = self.undo_all(&j, false);
@@ -140,8 +140,8 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     }
 
     /// An apply begun over a hold did not finish: its table back first, so nothing leaves while
-    /// the new steps come off, then the hold's own journal, with its own start and limit. A step
-    /// that will not come off keeps this journal, and the next try comes back here.
+    /// the new steps come off, then the hold's own journal. A step that will not come off keeps
+    /// this journal, and the next try comes back here.
     pub(crate) fn back_to_hold(&mut self) -> Result<(), Unrestored> {
         let r = self.back_to_hold_once();
         self.settle(r)

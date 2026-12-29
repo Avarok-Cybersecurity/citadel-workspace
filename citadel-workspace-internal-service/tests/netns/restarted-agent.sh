@@ -5,8 +5,7 @@
 #
 #   restarted-agent.sh restarts <agent> <server> <helper> <caddy> <results directory>
 #
-# Five clients at once, so that the kill switch's ten minutes, which no setting shortens, are waited
-# for once. A and E have a start-up file; P, F and C (no relay runs here) have none, and a page each.
+# Five clients at once, so that the long absence is waited for once. A and E have a start-up file; P, F and C (no relay runs here) have none, and a page each.
 # A's, P's and C's agents are killed, E's and F's stop answering.
 #
 # Writes <results directory>/results.tsv, judged by verdict.mjs. Exits 1 when it could not set the
@@ -46,9 +45,8 @@ for host in A E P F C; do
   looks_up "$host"
 done
 
-wait_out_the_limit
-for host in A P; do after_the_limit "$host"; done
-told_once_it_is_back C
+stays_blocked
+for host in A P; do starts_under_the_block "$host"; done
 for host in E F; do goes_on "$host"; done
 for host in A P; do turned_off_after_a_kill "$host"; done
 turned_on_again A

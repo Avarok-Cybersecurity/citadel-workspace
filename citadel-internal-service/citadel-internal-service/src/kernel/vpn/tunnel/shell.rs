@@ -127,10 +127,6 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     if generation != self.generation && !matches!(note, Note::Standing(_)) {
                         continue;
                     }
-                    if matches!(note, Note::ReadEnded(_)) {
-                        let now_ms = self.around.now_ms();
-                        self.feed(Event::StoppedCarrying { now_ms });
-                    }
                     self.take(note)
                 }
                 _ = look.tick() => self.looked(),

@@ -1,16 +1,13 @@
-//! A saved state the helper cannot read: what blocks stays for its bounded time, a person can turn
-//! it off before, and nothing new is applied meanwhile.
+//! A saved state the helper cannot read: what blocks stays until a person turns it
+//! off, and nothing new is applied meanwhile.
 
 use citadel_vpn::OnAgentGone::Hold;
-use citadel_vpn_helper_client::wire::{
-    Refusal, Request, Response, Stuck, Why, HELPER_PROTOCOL, KILL_SWITCH_HOLD_SECS,
-};
+use citadel_vpn_helper_client::wire::{Refusal, Request, Response, Stuck, HELPER_PROTOCOL};
 
 use crate::fake::World;
 use crate::service_block_tests::{blocked_by_its_agent, leaves, plan_request, start, S};
 
 const FOUND: u64 = 10_000;
-const LIMIT: u64 = KILL_SWITCH_HOLD_SECS as u64;
 
 /// A machine that is blocked, and a helper that started over a journal it cannot read.
 fn unread() -> (World, S) {
@@ -22,22 +19,37 @@ fn unread() -> (World, S) {
 }
 
 #[test]
-fn the_block_stays_for_ten_minutes_and_no_longer_also_over_restarts() {
+fn the_block_stays_until_the_person_turns_it_off_also_over_restarts() {
     let (world, mut s) = unread();
-    assert!(!s.tick(FOUND + LIMIT - 1));
-    assert!(!leaves(&world));
-    assert!(s.tick(FOUND + LIMIT) && leaves(&world));
-    assert_eq!(s.engine.stuck(), None);
-    let ended = s.untold(None, FOUND + LIMIT).unwrap();
-    assert_eq!((ended.tunnel, ended.why), (7, Why::Unread));
-    assert!(world.journal.borrow().is_none());
+    for later in [1, 600, 24 * 60 * 60] {
+        s.tick(FOUND + later);
+        assert!(!leaves(&world), "{later}s later");
+        drop(s);
+        s = start(&world, FOUND + later);
+        assert!(!leaves(&world), "restarted {later}s later");
+        assert_eq!(s.engine.stuck(), Some(Stuck::Journal));
+    }
+    assert_eq!(s.untold(None, FOUND), None, "nothing ended");
+}
 
-    let (world, s) = unread();
-    drop(s);
-    let mut s = start(&world, FOUND + LIMIT - 5);
-    assert!(!leaves(&world));
-    s.tick(FOUND + LIMIT);
-    assert!(leaves(&world), "the restart did not begin the time again");
+/// Its file was only out of reach. What it says is followed, but for an "off" asked meanwhile.
+#[test]
+fn a_state_that_can_be_read_again_is_followed_unless_it_was_turned_off_meanwhile() {
+    for off in [false, true] {
+        let world = World::new();
+        drop(blocked_by_its_agent(&world, Hold));
+        let saved = world.journal.replace(Some(b"not a journal".to_vec()));
+        let mut s = start(&world, FOUND);
+        *world.fail_on.borrow_mut() = Some("remove_rules");
+        if off {
+            s.handle(Request::Stop, false, FOUND + 1);
+        }
+        *world.fail_on.borrow_mut() = None;
+        *world.journal.borrow_mut() = saved;
+        s.tick(FOUND + 60);
+        assert_eq!(s.engine.stuck(), None);
+        assert_eq!(leaves(&world), off, "turned off: {off}");
+    }
 }
 
 #[test]

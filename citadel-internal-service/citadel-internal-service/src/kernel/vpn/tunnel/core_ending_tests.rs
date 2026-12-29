@@ -89,7 +89,6 @@ fn no_ending_lifts_the_block() {
         assert_eq!(commands[..2], [Command::Quiet, HOLD], "{ending:?}");
         assert!(!commands.contains(&Command::Stop), "{ending:?} lifts");
         assert_eq!((t.state(), t.blocking()), (state, Some(true)), "{ending:?}");
-        assert_eq!(t.block_ends_ms(), None, "{ending:?} has no end time");
         // And the person can always end it.
         assert_eq!(t.on(Event::TurnOff), vec![Command::Quiet, Command::Stop]);
     }
@@ -119,7 +118,7 @@ fn a_first_start_that_fails_blocks_nothing() {
         t.on(Event::TurnOn { server: EXIT });
         for _ in 0..=TRIES {
             let commands = t.on(Event::Ended(ending.clone()));
-            let asks = |c: &Command| matches!(c, Command::Hold { .. } | Command::Stop);
+            let asks = |c: &Command| matches!(c, Command::Hold | Command::Stop);
             assert!(!commands.iter().any(asks), "{ending:?}: {commands:?}");
             assert_eq!(t.blocking(), Some(false), "{ending:?}");
             t.on(Event::RetryDue);

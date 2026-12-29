@@ -26,7 +26,7 @@ pub enum NoticeKind {
     IncomingCall,
     /// The account's resume credential has run out: a click opens its sign-in.
     SignInNeeded,
-    /// The VPN turned itself off and its kill switch let go: a click opens its settings.
+    /// The VPN stopped by itself, and traffic goes out without it: a click opens its settings.
     VpnTurnedOff,
     /// An app's notice (a Calendar reminder): a click opens the node it names.
     App,

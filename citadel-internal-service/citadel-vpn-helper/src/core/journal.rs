@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
 use citadel_vpn::Step;
-use citadel_vpn_helper_client::wire::{Apply, Stuck, Why};
+use citadel_vpn_helper_client::wire::{Apply, Stuck};
 
 use crate::core::route::{Gateways, Route};
 use crate::core::rules::{rules_of, Rules};
@@ -22,7 +22,7 @@ pub fn stuck_at(step: &Step) -> Stuck {
 }
 
 /// The journal format this helper writes and reads.
-pub const JOURNAL_VERSION: u16 = 2;
+pub const JOURNAL_VERSION: u16 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum State {
@@ -30,12 +30,12 @@ pub enum State {
     Applying,
     /// Every step was taken.
     Up,
-    /// Only the rules remain, until their time since `since_unix` is up; `why` it runs.
-    Holding { since_unix: u64, why: Why },
+    /// Only the rules remain, and no agent has them: a connection that comes and goes without
+    /// asking for them changes nothing.
+    Holding,
     /// The person turned it off: whatever stops this, the next start restores.
     Stopping,
-    /// The tunnel is gone and its agent is not: only the rules remain, with no end of their own
-    /// while that agent is connected.
+    /// Only the rules remain, and they are the connected agent's: when it goes, its Plan decides.
     Blocked,
 }
 
@@ -70,9 +70,6 @@ pub struct Journal {
     /// The person whose tunnel it is (a user number), if the caller's was known.
     pub owner: Option<u32>,
     pub state: State,
-    /// Over a tunnel that is up: its agent's last word, once it said nothing for too long. The
-    /// time of the hold counts from then.
-    pub silent_since: Option<u64>,
     /// Steps begun: step `i` is journalled (`begun = i + 1`) before it is taken.
     pub begun: usize,
     /// The device the first step opened, once its name is known.
@@ -82,8 +79,8 @@ pub struct Journal {
     /// Routes added on the physical link while following the network (engine_follow.rs).
     pub on_link: Vec<Route>,
     /// The hold this apply was begun over, until the apply is up: its table stays in force until
-    /// this Plan's own rules replace it, and a failure or a crash returns to it, with its own
-    /// start and limit (06 §6.6). Always a `Holding` or `Blocked` journal with nothing over it.
+    /// this Plan's own rules replace it, and a failure or a crash returns to it (06 §6.6). Always a
+    /// `Holding` or `Blocked` journal with nothing over it.
     pub over: Option<Box<Journal>>,
 }
 
@@ -94,7 +91,6 @@ impl Journal {
             apply,
             owner: None,
             state: State::Applying,
-            silent_since: None,
             begun: 0,
             device: None,
             gateways,
@@ -126,17 +122,6 @@ impl Journal {
         }
     }
 
-    /// The clock that runs in this journal, from when and why: its own, or that of the hold it was
-    /// applied over. A block its agent keeps has none.
-    pub fn clock(&self) -> Option<(u64, Why)> {
-        match (&self.state, &self.over) {
-            (State::Holding { since_unix, why }, _) => Some((*since_unix, *why)),
-            (State::Up, _) => self.silent_since.map(|since| (since, Why::AgentSilent)),
-            (_, Some(held)) => held.clock(),
-            _ => None,
-        }
-    }
-
     pub fn encode(&self) -> Vec<u8> {
         bincode::serialize(self).expect("a journal always serializes")
     }
@@ -153,9 +138,9 @@ impl Journal {
             return Err("more steps begun than the plan has".into());
         }
         if let Some(held) = &journal.over {
-            let blocks = matches!(held.state, State::Holding { .. } | State::Blocked);
-            let one_hold = blocks && held.over.is_none();
-            if journal.state != State::Applying || !one_hold {
+            let unfinished = matches!(journal.state, State::Applying | State::Stopping);
+            let blocks = matches!(held.state, State::Holding | State::Blocked);
+            if !unfinished || !blocks || held.over.is_some() {
                 return Err("an apply over anything but one hold".into());
             }
             Journal::decode(&held.encode())?;

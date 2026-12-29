@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use citadel_sdk::vpn::os::Performance;
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
-use citadel_vpn_helper_client::wire::{decode, encode, Request, Response, Workspace};
+use citadel_vpn_helper_client::wire::{decode, encode, Request, Response};
 
 use super::super::super::ports::Helper;
 use super::*;
@@ -19,7 +19,7 @@ impl OwnConnections for LetGo {
         Ok(())
     }
     fn tunnel_refused(&self) {}
-    fn blocked(&self, _left: Option<Duration>) {}
+    fn blocked(&self) {}
     fn let_go(&self) {
         self.0.fetch_add(1, Ordering::SeqCst);
     }
@@ -28,7 +28,7 @@ impl OwnConnections for LetGo {
 fn end(tunnel: u64) -> Ended {
     Ended {
         tunnel,
-        why: Why::WorkspaceAway,
+        why: Why::AgentSilent,
         secs_ago: 0,
         on_disk: true,
     }
@@ -55,8 +55,7 @@ fn an_end_of_an_older_plan_leaves_the_one_in_force_alone() {
     helper.hear(end(8));
     assert!(helper.news_first().is_err() && !helper.applied);
     assert_eq!((helper.end, let_go.load(Ordering::SeqCst)), (Some(8), 1));
-    let told = Some(News::Ended(8, Because::WorkspaceAway));
-    assert_eq!(helper.news(), told);
+    assert_eq!(helper.news(), Some(News::Ended(8)));
 }
 
 /// A pause has nothing in force, so the turn-off meanwhile is first heard in the greeting of the
@@ -78,7 +77,7 @@ fn a_turn_off_during_a_pause_is_heard_before_anything_is_made() {
         };
         let welcome = Response::Welcome {
             protocol,
-            hold_left_secs: None,
+            blocking: false,
             ended: Some(ended),
         };
         write_frame(&agent, &encode(&welcome), None).unwrap();
@@ -89,8 +88,7 @@ fn a_turn_off_during_a_pause_is_heard_before_anything_is_made() {
     let mut helper = HelperSocket::new(path, wait, Performance::Balanced, own, TurnedOnBy::Person);
     (helper.tunnel, helper.applied) = (Some(8), false);
 
-    let workspace = Workspace::There;
-    assert!(helper.hold(workspace).is_err());
+    assert!(helper.hold().is_err());
     assert_eq!(helper.news(), Some(News::TurnedOff(8)));
     drop(helper);
     assert!(there.join().unwrap(), "nothing was asked of the helper");
@@ -116,7 +114,7 @@ fn a_turn_off_in_a_greeting_counts_for_a_block_taken_over_and_always_for_a_start
     assert!(concerns(Person, true, Why::TurnedOff));
     assert!(concerns(StartUpFile, false, Why::TurnedOff));
     assert!(concerns(Person, true, Why::AgentSilent));
-    // An end by time never keeps a machine without its VPN.
+    // Only a person's own word keeps a machine without its VPN.
     assert!(!concerns(StartUpFile, false, Why::AgentSilent));
 }
 

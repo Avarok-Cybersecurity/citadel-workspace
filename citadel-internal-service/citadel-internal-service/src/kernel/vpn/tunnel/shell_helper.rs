@@ -1,31 +1,16 @@
-//! A helper that keeps what is in force as the real one does, with its clock, and records what the
-//! shell asks of it.
+//! A helper that keeps what is in force as the real one does, and records what the shell asks of it.
 
 use super::fakes::{pair, Far};
 use super::*;
-use crate::kernel::vpn::tunnel::core::Because;
 use crate::kernel::vpn::tunnel::ports::{HelperFailure, InPlace, News};
 use citadel_sdk::vpn::citadel_vpn::Plan;
-use citadel_vpn_helper_client::wire::Workspace;
 use futures::channel::mpsc::UnboundedSender;
 use std::net::IpAddr;
 
-/// How long the helper blocks for a workspace that is away.
-const LIMIT: Duration = Duration::from_secs(600);
-
-/// The helper says what is left in whole seconds.
-fn whole_seconds_to(ends: Instant) -> Duration {
-    let left = ends.duration_since(Instant::now());
-    Duration::from_secs(left.as_secs_f64().ceil() as u64)
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Made {
-    Apply {
-        hold_limit_secs: u32,
-        carriers: Vec<IpAddr>,
-    },
-    Hold(Workspace),
+    Apply { carriers: Vec<IpAddr> },
+    Hold,
     Stop,
 }
 
@@ -37,37 +22,21 @@ pub(super) struct Machine {
     pub(super) down: bool,
     /// The connection the last call left open has ended.
     pub(super) gone: bool,
-    /// When it ends a block by itself: its own clock, as the real one's.
-    pub(super) ends: Option<Instant>,
     /// What it says by itself.
     pub(super) said: Option<News>,
     /// When the tunnel was turned on, each time.
     pub(super) turned_on: Vec<u64>,
     /// How often it was told that an end is known.
     pub(super) ends_heard: usize,
-    /// The words it had of the agent being there.
-    pub(super) heard: Vec<Workspace>,
+    /// How often the agent said that it is there.
+    pub(super) heard: usize,
 }
 
 impl Machine {
-    fn apply(&mut self) {
-        (self.ends, self.in_force) = (None, true);
-    }
-
-    fn told_of(&mut self, workspace: Workspace) -> InPlace {
-        if !self.in_force {
-            return InPlace::Nothing;
-        }
-        self.ends = match workspace {
-            Workspace::There => None,
-            Workspace::Away { for_secs } => {
-                let left = LIMIT.saturating_sub(Duration::from_secs(for_secs.into()));
-                let ends = Instant::now() + left;
-                Some(self.ends.map_or(ends, |running| running.min(ends)))
-            }
-        };
-        InPlace::Rules {
-            left: self.ends.map(whole_seconds_to),
+    fn in_place(&self) -> InPlace {
+        match self.in_force {
+            true => InPlace::Rules,
+            false => InPlace::Nothing,
         }
     }
 }
@@ -92,17 +61,8 @@ impl Recorder {
 }
 
 impl Helper for Recorder {
-    fn apply(
-        &mut self,
-        _: &Plan,
-        carriers: Vec<IpAddr>,
-        hold_limit_secs: u32,
-    ) -> Result<Device, HelperFailure> {
-        self.made(Made::Apply {
-            hold_limit_secs,
-            carriers,
-        })?
-        .apply();
+    fn apply(&mut self, _: &Plan, carriers: Vec<IpAddr>) -> Result<Device, HelperFailure> {
+        self.made(Made::Apply { carriers })?.in_force = true;
         let ((source, sink), far) = pair();
         let _ = self.devices.unbounded_send(far);
         Ok(Device {
@@ -111,16 +71,16 @@ impl Helper for Recorder {
             held: Box::new(()),
         })
     }
-    fn hold(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
-        Ok(self.made(Made::Hold(workspace))?.told_of(workspace))
+    fn hold(&mut self) -> Result<InPlace, HelperFailure> {
+        Ok(self.made(Made::Hold)?.in_place())
     }
-    fn alive(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
+    fn alive(&mut self) -> Result<InPlace, HelperFailure> {
         let mut machine = self.machine.lock();
         if machine.down {
             return Err(HelperFailure::NotReached("nobody listens".into()));
         }
-        machine.heard.push(workspace);
-        Ok(machine.told_of(workspace))
+        machine.heard += 1;
+        Ok(machine.in_place())
     }
     fn stop(&mut self) -> Result<(), HelperFailure> {
         self.made(Made::Stop)?.in_force = false;
@@ -137,10 +97,6 @@ impl Helper for Recorder {
         let mut machine = self.machine.lock();
         if std::mem::take(&mut machine.gone) {
             return Some(News::Gone);
-        }
-        if machine.ends.is_some_and(|ends| ends <= Instant::now()) {
-            (machine.ends, machine.in_force) = (None, false);
-            return Some(News::Ended(1, Because::WorkspaceAway));
         }
         machine.said.take()
     }

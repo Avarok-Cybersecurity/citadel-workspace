@@ -1,7 +1,7 @@
 /**
  * On the first screen, while an earlier tunnel's kill switch blocks this computer and nobody is
- * signed in: why signing in may not work, when blocking ends, and how to end it. Asked of the agent
- * every few seconds while it is on screen; nothing is shown where the agent does not say that this
+ * signed in: why signing in may not work, and how to end it. Asked of the agent every few
+ * seconds while it is on screen; nothing is shown where the agent does not say that this
  * computer is blocked. Loaded only in a build with the VPN (FirstScreen.tsx).
  */
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
@@ -74,7 +74,6 @@ export function VpnBlockNotice(): JSX.Element | null {
   if (block === null) {
     return ended === null ? null : <p role="status" className="text-sm text-foreground" data-testid="vpn-block-ended">{ended.may_come_back ? BLOCK_COPY.mayComeBack : BLOCK_COPY.ended}</p>;
   }
-  const secondsLeft: number | null = block.ends_utc_ms === null ? null : (Number(block.ends_utc_ms) - Date.now()) / 1_000;
   const refusedHere: boolean = failed === 'UserNotChecked' || failed === 'InUseHere';
   return (
     <section role="status" data-testid="vpn-block-notice" className="flex items-start gap-[12px] rounded-lg border border-border bg-card p-[16px] text-sm text-foreground lg:max-w-[420px]">
@@ -82,7 +81,6 @@ export function VpnBlockNotice(): JSX.Element | null {
       <div className="min-w-0 space-y-[8px]">
         <h2 className="font-semibold">{BLOCK_COPY.title}</h2>
         <p>{BLOCK_COPY.why}</p>
-        {secondsLeft !== null && secondsLeft > 0 && <p data-testid="vpn-block-ends">{BLOCK_COPY.ends(secondsLeft)}</p>}
         {block.workspace_answered === false && <p data-testid="vpn-block-unanswered">{BLOCK_COPY.unanswered}</p>}
         {failed !== null && failed !== 'NotBuilt' && <p data-testid="vpn-block-failed">{FAILED_COPY[failed]}</p>}
         {!refusedHere && (

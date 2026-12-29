@@ -20,11 +20,6 @@ workspace_agreed: boolean,
  */
 families: VpnFamilies | null, 
 /**
- * With the kill switch on, how long the internet stays blocked after Citadel itself stops,
- * before the helper restores it: what the agent sends with every tunnel.
- */
-kill_switch_hold_secs: number, 
-/**
  * The command that turns the VPN off without this agent, where the system has one. An older
  * agent says nothing of it.
  */

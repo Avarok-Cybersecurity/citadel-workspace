@@ -9,7 +9,7 @@ mod common;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
 use citadel_vpn_helper::core::route::Route;
@@ -24,13 +24,6 @@ use common::sh;
 
 const DIR: &str = "/tmp/cvh-mac";
 const NET: &str = "198.51.100.0";
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-}
 
 fn split() -> Apply {
     let net = IpNet::new(NET.parse().unwrap(), 24).unwrap();
@@ -50,7 +43,6 @@ fn split() -> Apply {
     Apply {
         plan: citadel_vpn::plan(&grant, &choices, &[]).unwrap(),
         carriers: vec![],
-        hold_limit_secs: 30,
         tunnel: 7,
     }
 }
@@ -112,7 +104,7 @@ fn kill_between_every_pair_of_steps_leaves_the_mac_clean() {
             .unwrap();
         let done = String::from_utf8_lossy(&out.stdout).contains("CVH DONE");
         Engine::new(MacOs::new().unwrap(), journal())
-            .recover(now())
+            .recover()
             .unwrap();
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(machine(), before, "killed at change {k}");
@@ -225,7 +217,7 @@ fn only_the_named_signature_is_answered() {
     assert_eq!(
         status(&sock, Duration::from_secs(5)),
         HelperStatus::Ready {
-            hold_left_secs: None,
+            blocking: false,
             ended: None,
         }
     );

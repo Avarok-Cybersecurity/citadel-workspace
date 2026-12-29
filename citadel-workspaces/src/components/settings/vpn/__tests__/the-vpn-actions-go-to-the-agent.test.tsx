@@ -68,13 +68,19 @@ describe('Settings → VPN: actions through the agent', () => {
     expect(vpnSwitch()).not.toBeChecked();
   });
 
-  it("the kill switch says how long blocking outlasts Citadel, from the agent's figure", async () => {
-    fakeVpnAgent({ holds: offView({ kill_switch_hold_secs: 600 }) });
+  it('the kill switch says what it blocks for and that nothing but the VPN or the person ends it', async () => {
+    fakeVpnAgent({ holds: offView() });
     panel();
-    // The owner's sentence, whole and exact.
-    expect((await screen.findByTestId('vpn-kill-switch-hold')).textContent).toBe("If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes.");
-    notify(offView({ kill_switch_hold_secs: 300 }));
-    expect(screen.getByTestId('vpn-kill-switch-hold').textContent).toBe("If Citadel stops or your workspace can't be reached, blocking ends after 5 minutes.");
+    const said: string = "If the VPN drops, Citadel stops or the workspace can't be reached, this computer's internet stays blocked until the VPN is back or you turn it off.";
+    expect((await screen.findByTestId('vpn-kill-switch')).textContent).toBe(`Block internet if the VPN drops${said}`);
+  });
+
+  it('with only some networks through the VPN the kill switch says that only they are blocked', async () => {
+    const chosen: VpnView = offView();
+    fakeVpnAgent({ holds: { ...chosen, settings: { ...chosen.settings, send_through: { OnlyNetworks: [{ addr: '10.0.0.0', prefix: 8 }] } } } });
+    panel();
+    const said: string = "If the VPN drops, Citadel stops or the workspace can't be reached, traffic for the networks you chose stays blocked until the VPN is back or you turn it off.";
+    expect((await screen.findByTestId('vpn-kill-switch')).textContent).toBe(`Block these networks if the VPN drops${said}`);
   });
 
   it('stuck firewall rules say the internet is still blocked, and Try again asks the agent', async () => {

@@ -1,7 +1,6 @@
 //! The shell's commands: each run through the ports, its result coming back as a note.
 
 use citadel_sdk::vpn::{open, read, Ended};
-use citadel_vpn_helper_client::wire::Workspace;
 use std::time::Duration;
 
 use super::super::core::{Command, Event};
@@ -36,19 +35,6 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
     pub(super) fn call(&self, call: Call) {
         if let Err(lost) = self.calls.send((self.generation, call)) {
             log::error!(target: "citadel", "[VPN] nobody calls the helper: {:?} was not asked", lost.0);
-        }
-    }
-
-    /// The workspace as the helper is told of it.
-    pub(super) fn workspace(&self, away_since_ms: Option<u64>) -> Workspace {
-        match away_since_ms {
-            None => Workspace::There,
-            Some(since) => {
-                let ms = self.around.now_ms().saturating_sub(since);
-                Workspace::Away {
-                    for_secs: u32::try_from(ms / 1_000).unwrap_or(u32::MAX),
-                }
-            }
         }
     }
 
@@ -99,12 +85,11 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Command::Quiet => self.cancel(),
             Command::Stop => self.call(Call::Stop),
             Command::StopIn { ms } => self.standing_in(ms.into(), Due::Stop),
-            Command::Hold { away_since_ms } => self.call(Call::Hold(self.workspace(away_since_ms))),
+            Command::Hold => self.call(Call::Hold),
             Command::HoldIn { ms } => self.standing_in(ms.into(), Due::Hold),
             Command::Block(plan) => {
                 let carriers = self.around.carriers();
-                let workspace = self.workspace(self.core.away_since_ms());
-                self.call(Call::Block(plan, carriers, workspace));
+                self.call(Call::Block(plan, carriers));
             }
             Command::RetryIn { ms } => {
                 let wait = self.vpn_want.wait(paced(ms), self.core.waits_for_a_path());
@@ -117,7 +102,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 let wait = ms.saturating_sub(self.around.now_ms());
                 self.spawn_note(async move {
                     tokio::time::sleep(Duration::from_millis(wait)).await;
-                    Note::Due(Event::Resume { now_ms: ms })
+                    Note::Due(Event::Resume)
                 })
             }
             Command::Unprotected => {
@@ -126,7 +111,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Command::ProtectedAgain => {
                 let _said = self.around.protection().back();
             }
-            Command::BlockingEnded(why) => self.around.blocking_ended(why),
+            Command::Exposed(why) => self.around.exposed(why),
             Command::NotPlanned(why) => {
                 log::warn!(target: "citadel", "[VPN] the grant could not be planned: {why:?}");
             }

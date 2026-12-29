@@ -1,8 +1,7 @@
-//! The kill switch is never lifted by an apply that did not finish, and its clock is the hold's
-//! alone (06 §6.5, §6.6; 13.4 leak moments 10 to 12). Over the in-memory ports (fake.rs).
+//! The kill switch is never lifted by an apply that did not finish, nor by a connection that is not
+//! its agent's (06 §6.5, §6.6; 13.4 leak moments 10 to 12). Over the in-memory ports (fake.rs).
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper_client::wire::Refusal;
@@ -46,24 +45,13 @@ fn never_removed(world: &World, what: &str) {
     );
 }
 
-/// A kill-switch tunnel up, its agent gone at 1000: held, with 300 s.
-fn held_at_1000(world: &World) -> E {
+/// A kill-switch tunnel up, its agent gone: held.
+fn held(world: &World) -> E {
     let mut e = engine(world);
     drop(e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap());
-    assert_eq!(e.agent_gone(1000).unwrap(), Some(Duration::from_secs(300)));
+    e.agent_gone().unwrap();
+    assert!(e.is_blocking());
     e
-}
-
-#[test]
-fn a_hold_whose_time_is_up_is_said_until_it_is_put_back() {
-    let world = World::new();
-    let mut e = held_at_1000(&world);
-    assert_eq!(e.hold_left(1299), Some(Duration::from_secs(1)));
-    assert_eq!(e.hold_left(1300), Some(Duration::ZERO));
-    assert_held(&world, "nobody put it back yet");
-    assert_eq!(e.tick(1300).unwrap(), None);
-    assert_eq!(e.hold_left(1300), None);
-    assert_eq!(machine(&world).rules, None);
 }
 
 #[test]
@@ -78,11 +66,11 @@ fn a_new_plan_over_a_tunnel_with_the_kill_switch_never_opens_a_gap() {
         let r = e.apply(other);
         never_removed(&world, &format!("{fails:?}"));
         match fails {
-            None => assert!(r.is_ok() && !e.holding()),
+            None => assert!(r.is_ok() && !e.is_blocking()),
             Some(_) => {
                 assert!(matches!(r, Err(Refusal::Failed { .. })), "{:?}", r.err());
                 assert_held(&world, "the fail-over failed");
-                assert_eq!(e.hold_left(1000), None, "no clock while the agent is there");
+                assert_eq!(e.state(), Some(&State::Blocked), "its agent's");
             }
         }
     }
@@ -92,20 +80,15 @@ fn a_new_plan_over_a_tunnel_with_the_kill_switch_never_opens_a_gap() {
 fn a_failed_apply_over_a_hold_blocks_until_its_agent_goes() {
     for gone in [OnAgentGone::Hold, OnAgentGone::Restore] {
         let world = World::new();
-        let mut e = held_at_1000(&world);
+        let mut e = held(&world);
         world.events.borrow_mut().clear();
         *world.fail_on.borrow_mut() = Some("add_route");
         let r = e.apply(apply(plan_with(gone, true)));
         assert!(matches!(r, Err(Refusal::Failed { .. })), "{gone:?}");
         never_removed(&world, &format!("{gone:?}"));
         assert_held(&world, &format!("{gone:?}"));
-        assert_eq!(e.tick(9000).unwrap(), None, "{gone:?}");
-        assert_held(&world, &format!("{gone:?}, long after"));
-        assert_eq!(
-            e.agent_gone(9000).unwrap(),
-            Some(Duration::from_secs(300)),
-            "{gone:?}: the held Plan's own answer"
-        );
+        e.agent_gone().unwrap();
+        assert_held(&world, &format!("{gone:?}: the held Plan's own answer"));
         assert!(
             machine(&world).devices.is_empty(),
             "{gone:?}: its device went"
@@ -120,14 +103,14 @@ fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
     for k in 0.. {
         let world = World::new();
         let before = {
-            let e = held_at_1000(&world);
+            let e = held(&world);
             drop(e);
             machine(&world)
         };
         world.budget.set(Some(k));
         let done = catch_unwind(AssertUnwindSafe(|| {
             let mut e = engine(&world);
-            e.recover(1050).unwrap();
+            e.recover().unwrap();
             let up = e.apply(apply(plan_with(OnAgentGone::Restore, true)));
             drop(up);
         }))
@@ -142,15 +125,11 @@ fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
         let journal = world.journal.borrow().clone().expect("a journal");
         if Journal::decode(&journal).unwrap().state == State::Up {
             up += 1;
-            assert_eq!(e.recover(1100).unwrap(), None, "killed at {k}");
+            e.recover().unwrap();
             assert_eq!(machine(&world), clean, "killed at {k}");
             continue;
         }
-        assert_eq!(
-            e.recover(1100).unwrap(),
-            Some(Duration::from_secs(200)),
-            "killed at {k}"
-        );
+        e.recover().unwrap();
         assert_held(&world, &format!("killed at {k}"));
         e.stop().unwrap();
         assert_eq!(machine(&world).rules, None, "killed at {k}");
@@ -158,30 +137,32 @@ fn a_crash_anywhere_in_an_apply_over_a_hold_leaves_the_hold() {
     }
 }
 
+/// A status probe, or an agent in another version, connecting and going again.
 #[test]
-fn only_a_tunnel_losing_its_agent_starts_the_clock() {
+fn a_connection_that_is_not_its_agents_leaves_a_hold_as_it_is() {
     let world = World::new();
-    let mut e = held_at_1000(&world);
-    for probe in [1100, 1200] {
-        // A status probe, or an agent in another version, connecting and going again.
-        let left = e.agent_gone(probe).unwrap();
-        assert_eq!(left, Some(Duration::from_secs(1300 - probe)), "at {probe}");
+    let mut e = held(&world);
+    let before = world.journal.borrow().clone();
+    for _ in 0..3 {
+        e.agent_gone().unwrap();
+        assert_eq!(*world.journal.borrow(), before);
+        assert_held(&world, "a probe went");
     }
-    assert_eq!(e.tick(1300).unwrap(), None, "the hold still ends on time");
-    assert!(!e.holding());
-    assert_eq!(engine(&World::new()).agent_gone(1000).unwrap(), None);
+    let mut off = engine(&World::new());
+    off.agent_gone().unwrap();
+    assert!(!off.is_blocking());
 }
 
 #[test]
 fn a_release_the_hold_still_owes_is_finished_before_anything_is_begun_over_it() {
     let world = World::new();
-    let mut e = held_at_1000(&world);
+    let mut e = held(&world);
     world.events.borrow_mut().clear();
     *world.fail_on.borrow_mut() = Some("restore_dns");
     let r = e.apply(apply(plan_with(OnAgentGone::Hold, false)));
     let at = citadel_vpn_helper_client::wire::Stuck::Dns;
     assert_eq!(r.err(), Some(Refusal::RecoveryFailed { at }));
-    assert!(e.holding(), "the hold stays");
+    assert!(e.is_blocking(), "the hold stays");
     assert_held(&world, "refused over an owed release");
     assert!(machine(&world).devices.is_empty(), "nothing was begun");
     *world.fail_on.borrow_mut() = None;

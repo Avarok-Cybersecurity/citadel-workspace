@@ -2,7 +2,7 @@ use super::*;
 
 fn ready(why: Why) -> HelperStatus {
     HelperStatus::Ready {
-        hold_left_secs: None,
+        blocking: false,
         ended: Some(Ended {
             tunnel: 7,
             why,
@@ -16,10 +16,7 @@ fn ready(why: Why) -> HelperStatus {
 fn only_the_persons_own_turn_off_needs_no_notice() {
     for (why, said) in [
         (Why::TurnedOff, None),
-        (Why::WorkspaceAway, Some(VpnStopReason::WorkspaceAway)),
         (Why::AgentSilent, Some(VpnStopReason::AgentSilent)),
-        (Why::AgentGone, Some(VpnStopReason::AgentSilent)),
-        (Why::Unread, Some(VpnStopReason::HelperRefused)),
     ] {
         let ended = told_by(&ready(why));
         assert_eq!(turned_off(ended), said.is_none(), "{why:?}");

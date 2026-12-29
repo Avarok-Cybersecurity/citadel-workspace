@@ -33,9 +33,7 @@ mod own_sockets {
 }
 
 pub use status::{judge, HelperStatus};
-pub use wire::{
-    Apply, Ended, Notice, Refusal, Request, Response, Stuck, Why, Workspace, HELPER_PROTOCOL,
-};
+pub use wire::{Apply, Ended, Notice, Refusal, Request, Response, Stuck, Why, HELPER_PROTOCOL};
 
 #[cfg(unix)]
 pub use client::{Applied, HelperClient};

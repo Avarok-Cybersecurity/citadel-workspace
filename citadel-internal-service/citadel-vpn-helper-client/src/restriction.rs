@@ -2,21 +2,11 @@
 //! while the machine's traffic is blocked, with a tunnel or without one (12 §12.3). What the
 //! agent asks the system or a web page then is about another network, or about none.
 
-use std::time::Instant;
-
 #[derive(Debug, Default)]
 pub struct Restriction {
     tunnel: bool,
-    block: Option<Block>,
-}
-
-/// A block with no tunnel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Block {
-    /// By the helper's clock.
-    Until(Instant),
-    /// With no clock running, until it is over.
-    UntilOver,
+    /// A block with no tunnel. Nothing but word that it is over ends it.
+    block: bool,
 }
 
 impl Restriction {
@@ -30,8 +20,8 @@ impl Restriction {
         self.tunnel = false;
     }
 
-    pub fn blocked(&mut self, block: Block) {
-        self.block = Some(block);
+    pub fn blocked(&mut self) {
+        self.block = true;
     }
 
     /// Once nothing of a tunnel's or a block's is left.
@@ -43,69 +33,56 @@ impl Restriction {
         self.tunnel
     }
 
-    pub fn is_on(&self, now: Instant) -> bool {
-        self.tunnel
-            || match self.block {
-                Some(Block::Until(end)) => now < end,
-                Some(Block::UntilOver) => true,
-                None => false,
-            }
+    pub fn is_on(&self) -> bool {
+        self.tunnel || self.block
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
-
-    const LEFT: Duration = Duration::from_secs(600);
 
     #[test]
     fn it_is_on_from_before_a_tunnel_until_nothing_is_left_of_it() {
-        let (mut r, now) = (Restriction::default(), Instant::now());
-        assert!(!r.is_on(now));
+        let mut r = Restriction::default();
+        assert!(!r.is_on());
         r.tunnel_begins();
-        assert!(r.is_on(now) && r.is_on(now + LEFT), "a tunnel has no clock");
+        assert!(r.is_on() && r.has_tunnel());
         r.over();
-        assert!(!r.is_on(now));
+        assert!(!r.is_on());
     }
 
     /// The exit is lost, or the workspace is: the tunnel stops and the block stays.
     #[test]
     fn it_stays_on_when_a_tunnel_gives_way_to_a_block() {
-        let (mut r, now) = (Restriction::default(), Instant::now());
+        let mut r = Restriction::default();
         r.tunnel_begins();
-        r.blocked(Block::Until(now + LEFT));
-        assert!(r.is_on(now));
+        r.blocked();
+        assert!(r.is_on());
         r.over();
-        assert!(!r.is_on(now));
+        assert!(!r.is_on());
     }
 
     #[test]
-    fn an_agent_that_starts_again_is_restricted_until_the_blocks_clock_ends() {
-        let (mut r, now) = (Restriction::default(), Instant::now());
-        r.blocked(Block::Until(now + LEFT));
-        assert!(!r.has_tunnel());
-        assert!(r.is_on(now) && r.is_on(now + LEFT - Duration::from_millis(1)));
-        assert!(!r.is_on(now + LEFT));
-        r.blocked(Block::UntilOver);
-        assert!(r.is_on(now + LEFT), "its session is back: no clock runs");
+    fn an_agent_that_starts_again_is_restricted_until_the_block_is_over() {
+        let mut r = Restriction::default();
+        r.blocked();
+        assert!(r.is_on() && !r.has_tunnel());
         r.over();
-        assert!(!r.is_on(now));
+        assert!(!r.is_on());
     }
 
     #[test]
     fn a_tunnel_the_helper_refuses_leaves_the_block_it_was_to_replace() {
-        let (mut r, now) = (Restriction::default(), Instant::now());
-        r.blocked(Block::Until(now + LEFT));
+        let mut r = Restriction::default();
+        r.blocked();
         r.tunnel_begins();
         r.tunnel_refused();
-        assert!(r.is_on(now));
-        assert!(!r.has_tunnel());
+        assert!(r.is_on() && !r.has_tunnel());
 
         let mut unblocked = Restriction::default();
         unblocked.tunnel_begins();
         unblocked.tunnel_refused();
-        assert!(!unblocked.is_on(now), "nothing was on before it");
+        assert!(!unblocked.is_on(), "nothing was on before it");
     }
 }

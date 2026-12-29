@@ -31,7 +31,7 @@ impl crate::kernel::vpn::own_connections::OwnConnections for NoneToKeep {
         Ok(())
     }
     fn tunnel_refused(&self) {}
-    fn blocked(&self, _left: Option<std::time::Duration>) {}
+    fn blocked(&self) {}
     fn let_go(&self) {}
 }
 
@@ -134,10 +134,9 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         crate::kernel::vpn::drive::ask_of(self, cid, pause);
     }
 
-    /// Whether account `cid`'s tunnel says the helper blocks, and when that ends.
-    pub fn vpn_block_of(&self, cid: u64) -> Option<(Option<bool>, Option<u64>)> {
-        let status = crate::kernel::vpn::drive::tunnel_status(self, cid)?;
-        Some((status.blocking, status.block_ends_utc_ms))
+    /// Whether account `cid`'s tunnel says the helper blocks.
+    pub fn vpn_block_of(&self, cid: u64) -> Option<Option<bool>> {
+        crate::kernel::vpn::drive::tunnel_status(self, cid).map(|status| status.blocking)
     }
 
     /// Account `cid`'s tunnel up and then down with the kill switch on, over a helper that does

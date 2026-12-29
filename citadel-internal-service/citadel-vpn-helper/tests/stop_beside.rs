@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
 use citadel_vpn_helper::server::fake_os::{serve, FakeMachine};
-use citadel_vpn_helper_client::wire::Workspace;
 use citadel_vpn_helper_client::{
     allow_on, end_heard, keep_off, HelperClient, HelperError, Notice, Refusal, Why,
 };
@@ -49,8 +48,8 @@ impl Helper {
     fn blocked(&self) -> HelperClient {
         let mut agent = connect(&self.socket());
         let carrier = "203.0.113.7".parse().unwrap();
-        drop(agent.apply(7, &plan(), vec![carrier], WAIT).unwrap());
-        assert_eq!(agent.hold(Workspace::There).unwrap(), None);
+        drop(agent.apply(7, &plan(), vec![carrier]).unwrap());
+        agent.hold().unwrap();
         assert!(self.machine.recorded().rules.is_some());
         agent
     }
@@ -99,7 +98,7 @@ fn a_person_turns_it_off_beside_an_agent_that_says_nothing_and_that_agent_hears_
     assert!(agent.next_notice().is_err(), "its connection is closed");
     // An agent that did not read it hears it when it is back, until it says so.
     let back = connect(&helper.socket());
-    assert!(back.hold_left().is_none());
+    assert!(!back.found_a_block());
     assert_eq!(back.ended().unwrap().why, Why::TurnedOff);
     drop(back);
     end_heard(&helper.socket(), WAIT, 7).unwrap();
@@ -132,7 +131,7 @@ fn anything_else_beside_an_agent_is_busy_and_changes_nothing() {
         "{second:?}"
     );
     assert_eq!(helper.machine.recorded(), before);
-    assert_eq!(agent.alive(Workspace::There).unwrap(), None);
+    agent.alive().unwrap();
 }
 
 /// One that connects and says nothing does not stand in the way of the one that asks.

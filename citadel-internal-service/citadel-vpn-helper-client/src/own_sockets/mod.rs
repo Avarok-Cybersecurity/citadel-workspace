@@ -13,7 +13,6 @@ use std::collections::HashSet;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
 
 use nix::fcntl::{fcntl, FcntlArg};
 use nix::sys::socket::sockopt::{BindToDevice, Ipv6V6Only};
@@ -22,7 +21,7 @@ use nix::sys::socket::{
 };
 
 use crate::agent_group::holding;
-use crate::restriction::{Block, Restriction};
+use crate::restriction::Restriction;
 
 /// This process's own sockets, and what is on around them.
 #[derive(Default)]
@@ -37,13 +36,13 @@ const SWEEP_AT: usize = 512;
 
 impl OwnSockets {
     /// A block is on with no tunnel, so a socket needs only the group.
-    pub fn blocked(&self, block: Block) {
-        self.restriction().blocked(block);
+    pub fn blocked(&self) {
+        self.restriction().blocked();
     }
 
     /// Whether the network answers these sockets alone, or a tunnel does everyone else.
     pub fn restricted(&self) -> bool {
-        self.restriction().is_on(Instant::now())
+        self.restriction().is_on()
     }
 
     /// Runs `make`, which makes a socket of the agent's own.

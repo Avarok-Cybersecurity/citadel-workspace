@@ -37,7 +37,6 @@ pub fn apply(plan: Plan) -> Apply {
             "203.0.113.7".parse().unwrap(),
             "2001:db8::7".parse().unwrap(),
         ],
-        hold_limit_secs: 300,
         tunnel: 7,
     }
 }

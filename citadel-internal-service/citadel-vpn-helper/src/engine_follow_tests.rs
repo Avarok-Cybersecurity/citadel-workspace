@@ -127,6 +127,6 @@ fn the_option_switches_on_the_tunnel_that_is_up() {
     }
     // Off and dropped: the hold keeps the answer.
     e.apply(apply(on.with_local_network(false))).unwrap();
-    e.agent_gone(1000).unwrap();
-    assert!(!allowed(&world) && e.holding());
+    e.agent_gone().unwrap();
+    assert!(!allowed(&world) && e.is_blocking());
 }

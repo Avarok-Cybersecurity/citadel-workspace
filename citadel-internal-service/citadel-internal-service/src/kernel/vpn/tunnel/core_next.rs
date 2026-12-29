@@ -130,7 +130,6 @@ impl Tunnel {
     /// The tunnel is made anew for `server`: over the block where one is in force, so nothing
     /// leaves outside between the two. With the kill switch off what is in force goes first.
     fn anew(&mut self, server: u64) -> Next {
-        self.down_since_ms = None;
         let (next, mut commands) = self.open(server, 0);
         if self.rules.in_force != InForce::No {
             commands.splice(0..0, self.hold_or_let_go());
@@ -199,36 +198,31 @@ impl Tunnel {
                 },
                 Event::RetryDue,
             ) => self.open(server, attempt),
-            (Phase::Connected { .. }, Event::StoppedCarrying { now_ms }) => {
-                self.down_since_ms = Some(now_ms);
-                (None, vec![])
-            }
             (Phase::Connected { server, .. }, Event::PathLooked { carries }) => {
                 (Some(Phase::Connected { server, carries }), vec![])
             }
-            (_, Event::SessionAway { now_ms }) => self.away(now_ms),
-            (_, Event::ServerKey { doubt, now_ms }) => self.doubted(doubt, now_ms),
+            (_, Event::SessionAway) => self.away(),
+            (_, Event::ServerKey { doubt }) => self.doubted(doubt),
             (_, Event::SessionBack) => self.back(),
             (_, Event::PutBack) => self.put_back_done(),
             (_, Event::NotPutBack) => self.not_put_back(),
             (_, Event::StopDue) if self.is_undoing() => (None, vec![Command::Stop]),
-            (_, Event::Held { blocks, ends_ms }) => self.held(blocks, ends_ms),
-            (_, Event::Heard { in_force, ends_ms }) => self.heard(in_force, ends_ms),
-            (_, Event::BlockEnded(because)) => self.block_ended(because),
+            (_, Event::Held { blocks }) => self.held(blocks),
+            (_, Event::Heard { in_force }) => self.heard(in_force),
+            (_, Event::TookForDead) => self.put_back_unasked(VpnStopReason::AgentSilent),
             (_, Event::HelperGone { now_ms }) => self.helper_gone(now_ms),
             (_, Event::HoldDue) => self.hold_due(),
             (_, Event::Pause { seconds, now_ms }) => match self.server() {
                 Some(server) => {
                     let until_ms = now_ms + u64::from(seconds.min(MAX_PAUSE_SECS)) * 1_000;
                     let paused = Phase::Paused { server, until_ms };
-                    self.down_since_ms = None;
                     let mut commands = self.put_back(Lifts::Paused);
                     commands.push(Command::ResumeAt { ms: until_ms });
                     (Some(paused), commands)
                 }
                 None => (None, vec![]),
             },
-            (Phase::Paused { server, .. }, Event::Resume { now_ms }) => self.resume(server, now_ms),
+            (Phase::Paused { server, .. }, Event::Resume) => self.resume(server),
             // Anything else is late news of a phase already left.
             _ => (None, vec![]),
         }
