@@ -2903,6 +2903,12 @@ jobs:
         env:
           CALL_ENGINES: chromium
         working-directory: citadel-workspaces
+      # A conversation an app shows, drawn by the page: the chat's own bubbles, at three widths, in light and dark.
+      - name: App conversation
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:app-conversation
+        working-directory: citadel-workspaces
       # An installed synchronized.work app as a node's page: the committed module, the real session port and notify path,
       # the agent a script of the transcript recorded from the real node; at 390x844 too.
       - name: App page session

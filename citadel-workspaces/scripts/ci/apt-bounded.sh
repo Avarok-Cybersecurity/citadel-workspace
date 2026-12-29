@@ -20,7 +20,10 @@
 #   archive.ubuntu.com and security.ubuntu.com over https) already fails over per file -- in
 #   that log item 2 went azure, archive, then security answered -- but apt waits out a silent connection for
 #   Acquire::http::Timeout (120 s unless set) before moving on. APT_CONNECTION_TIMEOUT_SECONDS
-#   moves it on sooner. It is an idle bound, so a slow mirror that is still sending is kept.
+#   moves it on sooner. It is an idle bound, so a slow mirror that is still sending is kept,
+#   until the deadline kills the call: the next attempt then leaves the list's first mirror out
+#   (merge queue run 52421790666, where three attempts got a trickle from the same one), and a
+#   kill after that brings it back.
 #
 # dpkg never runs under the deadline. The bounded steps are `update` and
 # `install --download-only`, which write only the lists and the archive dir and are safe to kill
@@ -53,7 +56,9 @@ readonly APT_NETWORK_OPTIONS=(
 )
 readonly APT_SOURCE_LIST=/etc/apt/sources.list
 readonly APT_SOURCE_PARTS=/etc/apt/sources.list.d
-readonly UBUNTU_MIRROR_URI=mirror+file:/etc/apt/apt-mirrors.txt
+readonly APT_MIRROR_LIST=/etc/apt/apt-mirrors.txt
+readonly UBUNTU_MIRROR_URI=mirror+file:$APT_MIRROR_LIST
+skip_first_mirror=no
 
 apt_bounded_here=${BASH_SOURCE[0]%/*}
 [ "$apt_bounded_here" = "${BASH_SOURCE[0]}" ] && apt_bounded_here=.
@@ -87,7 +92,27 @@ apt_until() { # <deadline> <apt-get arguments...> : one network apt-get, as root
   sudo timeout --kill-after="$KILL_GRACE_SECONDS" "$left" \
     apt-get "${APT_NETWORK_OPTIONS[@]}" "$@" || status=$?
   case "$status" in 124|137) locks_free_after_kill "apt-get $1" ;; esac
+  case "$status" in 124|137) change_mirrors ;; esac
   return "$status"
+}
+
+change_mirrors() { # after a kill: the next sources copy asks the mirrors this one did not ask first
+  if [ "$skip_first_mirror" = yes ]; then
+    skip_first_mirror=no
+    echo "the next attempt asks every mirror again"
+  else
+    skip_first_mirror=yes
+    echo "the next attempt leaves out the first mirror of $APT_MIRROR_LIST"
+  fi
+}
+
+mirrors_but_the_first() { # -> prints the mirror list without its first mirror
+  local line skipped=no
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in ''|\#*) continue ;; esac
+    if [ "$skipped" = yes ]; then printf '%s\n' "$line"; fi
+    skipped=yes
+  done <"$APT_MIRROR_LIST"
 }
 
 source_uris() { # <source file> -> prints the URIs it names, one-line (.list) or deb822 (.sources)
@@ -105,7 +130,7 @@ is_ubuntu_source() { # <source file> : at least one URI, and every one is the mi
 }
 
 ubuntu_sources_dir() { # -> prints a new directory holding only the Ubuntu source files
-  local f dir seen=() kept=()
+  local f dir text uri=$UBUNTU_MIRROR_URI seen=() kept=()
   shopt -s nullglob
   for f in "$APT_SOURCE_LIST" "$APT_SOURCE_PARTS"/*.list "$APT_SOURCE_PARTS"/*.sources; do
     [ -f "$f" ] || continue
@@ -121,7 +146,17 @@ ubuntu_sources_dir() { # -> prints a new directory holding only the Ubuntu sourc
   dir=$(mktemp -d)
   mkdir "$dir/parts"
   : >"$dir/sources.list"
-  for f in "${kept[@]}"; do cat "$f" >"$dir/parts/${f##*/}"; done
+  if [ "$skip_first_mirror" = yes ]; then
+    mirrors_but_the_first >"$dir/mirrors.txt"
+    # apt reads the list as its own user, _apt, which mktemp's 0700 would keep out. A list of one
+    # mirror has no other to ask, and is used as it is.
+    chmod 755 "$dir" && chmod 644 "$dir/mirrors.txt"
+    if [ -s "$dir/mirrors.txt" ]; then uri=mirror+file:$dir/mirrors.txt; fi
+  fi
+  for f in "${kept[@]}"; do
+    text=$(cat "$f")
+    printf '%s\n' "${text//"$UBUNTU_MIRROR_URI"/$uri}" >"$dir/parts/${f##*/}"
+  done
   echo "apt sources: ${kept[*]} (of ${#seen[@]} read)" >&2
   echo "$dir"
 }

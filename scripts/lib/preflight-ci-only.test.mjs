@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CI_ONLY, CODEC_CHECK, leaveToCi } from './preflight-ci-only.mjs';
+import { CALENDAR_GLUE_CHECK, CI_ONLY, CODEC_CHECK, leaveToCi } from './preflight-ci-only.mjs';
 import { selectChecks } from './change-tiers.mjs';
 import { readsPath } from './ui-test-reads.mjs';
 import { wasmChecks } from './preflight-wasm-checks.mjs';
@@ -63,6 +63,18 @@ test('the codec check runs at pre-push when what the codec is built from changes
   assert.equal(selectChecks([codec], 'pre-commit', ['citadel-workspace-codec/src/lib.rs'], []).length, 0, 'a wasm build is not a commit-time cost');
   assert.ok(codec.reads.every((r) => readsPath(codec.reads, `${r}/x`)));
   assert.equal(codec.serial, true, 'it runs cargo: under the hook lock, not in the parallel node pool');
+});
+
+test('the Calendar glue check runs at pre-push when the Calendar or the app SDK types change', () => {
+  const glue = CALENDAR_GLUE_CHECK('.');
+  assert.equal(isCiOnly(glue), false);
+  const picked = (hook, path) => selectChecks([glue], hook, [path], []).length === 1;
+  assert.ok(picked('pre-push', 'citadel-internal-service/citadel-app-sdk-types/src/capability.rs'), 'the glue compiles these types');
+  assert.ok(picked('pre-push', 'apps/first-party/calendar/core/src/lib.rs'));
+  assert.ok(picked('pre-push', 'citadel-workspaces/public/calendar/calendar_glue_bg.wasm'));
+  assert.equal(picked('pre-push', 'citadel-workspaces/src/App.tsx'), false);
+  assert.equal(picked('pre-commit', 'apps/first-party/calendar/core/src/lib.rs'), false);
+  assert.equal(glue.serial, true);
 });
 
 test('a change to the protocol builds it for wasm32 before the push, not the commit', () => {

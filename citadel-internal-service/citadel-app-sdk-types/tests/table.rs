@@ -6,7 +6,7 @@ use citadel_app_sdk_types::{Capability, Group, OPS};
 use std::collections::BTreeSet;
 
 /// Design 2.2 + R4.1, exactly. A rename or an addition must be made here deliberately.
-const DESIGN_CAPABILITIES: [&str; 34] = [
+const DESIGN_CAPABILITIES: [&str; 37] = [
     "canvas",
     "ui",
     "events",
@@ -41,10 +41,13 @@ const DESIGN_CAPABILITIES: [&str; 34] = [
     "group.topic.subscribe",
     "group.topic.publish",
     "citadel.session",
+    "random",
+    "clock",
+    "ui.conversation",
 ];
 
 /// The ABI's import list, in index order, with its index. 17 is reserved for `identity`.
-const DESIGN_GROUPS: [(&str, i32); 18] = [
+const DESIGN_GROUPS: [(&str, i32); 20] = [
     ("canvas", 0),
     ("ui", 1),
     ("events", 2),
@@ -63,6 +66,8 @@ const DESIGN_GROUPS: [(&str, i32); 18] = [
     ("log", 15),
     ("topic", 16),
     ("session", 18),
+    ("system", 20),
+    ("conversation", 21),
 ];
 
 #[test]

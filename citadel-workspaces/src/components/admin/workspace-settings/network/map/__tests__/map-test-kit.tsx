@@ -1,5 +1,5 @@
 /** Settings → Network over the fake agent and the TURN port's fake, for the map's component tests. */
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { NetworkSettings } from '../../NetworkSettings';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { CitadelRelayView } from '@/lib/turn-servers/citadel-relays';
@@ -27,15 +27,19 @@ export async function showMap(opts: Partial<MapAgentOptions> = {}): Promise<Show
     </TooltipProvider>,
   );
   await screen.findByTestId('np-canvas');
+  // React Flow draws the cards a commit after the canvas, all at once.
+  await waitFor((): void => { if (cards().length === 0) throw new Error('the map has no cards yet'); });
   return { agent, api, chats };
 }
 
 /** Lets `ms` pass, with everything it sets off. */
 export const pass = (ms: number): Promise<void> => act(async (): Promise<void> => { await new Promise((r) => setTimeout(r, ms)); });
 
+const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.react-flow__node')];
+
 /** The card of `kind` on the map whose name begins with `name`. */
 export function card(name: string): HTMLElement {
-  const found: HTMLElement | undefined = [...document.querySelectorAll<HTMLElement>('.react-flow__node')].find((n) => (n.getAttribute('aria-label') ?? '').startsWith(name));
+  const found: HTMLElement | undefined = cards().find((n) => (n.getAttribute('aria-label') ?? '').startsWith(name));
   if (found === undefined) throw new Error(`no card is ${name}`);
   return found;
 }

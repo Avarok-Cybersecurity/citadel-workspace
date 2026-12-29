@@ -122,12 +122,13 @@ impl<R: Ratchet> StateContainerInner<R> {
     }
 }
 
-/// A carried link keeps nothing bound to the session it leaves. Its direct route, warm standby
-/// and probe link are read and written by tasks of that session, which hold it: kept, they would
+/// A carried link keeps nothing bound to the session it leaves. Its direct route, warm standby,
+/// probe link and path work are read and written by tasks of that session, which hold it: kept, they would
 /// keep the ended session alive, so its end would never be reported and the application would
 /// never sign in again to resume the link. Each is dropped here, which stops it, and with it the
 /// route's disconnect reporter. What the direct route had not delivered is journaled, and goes
-/// again after the resume, which is relayed (P2P.md §6.3); the link may go direct again later.
+/// again after the resume, which is relayed (P2P.md §6.3); the link's path work begins anew then
+/// (`link::p2p::resumed_path`).
 #[cfg(not(target_family = "wasm"))]
 fn detach_routes<R: Ratchet>(vconn: &mut VirtualConnection<R>) {
     vconn.sender = None;
@@ -140,6 +141,9 @@ fn detach_routes<R: Ratchet>(vconn: &mut VirtualConnection<R>) {
     endpoint.return_candidate = None;
     endpoint.direct_probe.clear();
     drop(endpoint.p2p_disconnect_notifier.take());
+    if let Some(next) = endpoint.next_path.as_mut() {
+        next.detach();
+    }
     if had_route {
         endpoint.p2p_path.fall_back_to_server_relay();
     }

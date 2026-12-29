@@ -6,6 +6,7 @@ use crate::apps_manifest::{
     MAX_MANIFEST_BYTES,
 };
 use crate::apps_manifest_check_parts::{check_artifact, check_capabilities, check_limits};
+use crate::apps_manifest_newer::newer_capability;
 use crate::apps_manifest_resources::check_format_and_resources;
 use base64::Engine;
 use citadel_app_id::{validate_app_id, AppVersion};
@@ -33,6 +34,8 @@ pub enum ManifestRefusal {
     TooLarge,
     /// Not JSON, an unknown or duplicate field, a missing field, or a wrong type.
     Json(String),
+    /// It asks for this capability, which a later release has.
+    Newer(String),
     Format,
     Id,
     Version,
@@ -59,6 +62,10 @@ impl fmt::Display for ManifestRefusal {
         match self {
             Self::TooLarge => write!(f, "the manifest is larger than {MAX_MANIFEST_BYTES} bytes"),
             Self::Json(why) => write!(f, "the manifest is not a manifest: {why}"),
+            Self::Newer(cap) => write!(
+                f,
+                "the app asks for `{cap}`, which this workspace does not have yet"
+            ),
             Self::Sdk(why)
             | Self::Publisher(why)
             | Self::Icon(why)
@@ -114,8 +121,12 @@ impl AppManifest {
         if bytes.len() > MAX_MANIFEST_BYTES {
             return Err(ManifestRefusal::TooLarge);
         }
-        let manifest: Self =
-            serde_json::from_slice(bytes).map_err(|why| ManifestRefusal::Json(why.to_string()))?;
+        let manifest: Self = serde_json::from_slice(bytes).map_err(|why| {
+            newer_capability(bytes).map_or_else(
+                || ManifestRefusal::Json(why.to_string()),
+                ManifestRefusal::Newer,
+            )
+        })?;
         manifest.validate()?;
         Ok(manifest)
     }

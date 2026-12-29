@@ -18,6 +18,7 @@ use super::chain::Challenge;
 use super::frame::{decode_answer, encode_resume};
 use super::given_up::GivenUp;
 use super::heal::sealed;
+use super::migrate_freeze_e2e_tests::agree;
 use super::rig::{event, Rig, PATIENCE};
 use super::wire::ResumeRefusal;
 use crate::prelude::*;
@@ -88,7 +89,9 @@ async fn locked_to_v3(rig: &Rig) {
     .await;
 }
 
-/// One honest resume: the path is cut and the client heals over its current link.
+/// One honest resume: the path is cut, the client heals over its current link, and the server
+/// commits it. The client moves on first; until the server read its confirmation, that link is not
+/// consumed and a new proof over it is no theft.
 async fn heal_once(rig: &Rig) {
     let before = rig.client_link_index();
     rig.proxy.cut();
@@ -96,6 +99,7 @@ async fn heal_once(rig: &Rig) {
         rig.client_link_index() != before
     })
     .await;
+    rig.until("the server committed the resume", agree).await;
 }
 
 /// The theft's consequences, from the server's side.

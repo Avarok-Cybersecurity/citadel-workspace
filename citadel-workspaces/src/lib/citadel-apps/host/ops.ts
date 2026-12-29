@@ -61,6 +61,8 @@ const BINDINGS: { readonly [N in OpName]: Binding } = {
   // The agent dials the external server on the first open, so the open has the host-net clock.
   SessionOpen: { port: 'session', server: false, clock: 'host_net' }, SessionSend: local('session'), SessionClose: local('session'),
   LogWrite: local('log'),
+  RandomBytes: local('system'), ClockNow: local('system'),
+  ConversationShow: local('conversation'), ConversationRows: local('conversation'), ConversationAnswer: local('conversation'), ConversationHide: local('conversation'),
 };
 
 export interface OpEntry {

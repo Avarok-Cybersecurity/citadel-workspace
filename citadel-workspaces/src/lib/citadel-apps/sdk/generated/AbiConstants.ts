@@ -14,7 +14,12 @@ import type { ChatRecent } from "./ChatRecent";
 import type { ChatSend } from "./ChatSend";
 import type { ClipboardReadText } from "./ClipboardReadText";
 import type { ClipboardWriteText } from "./ClipboardWriteText";
+import type { ClockNow } from "./ClockNow";
 import type { CloseReason } from "./CloseReason";
+import type { ConversationAnswer } from "./ConversationAnswer";
+import type { ConversationHide } from "./ConversationHide";
+import type { ConversationRows } from "./ConversationRows";
+import type { ConversationShow } from "./ConversationShow";
 import type { DocApply } from "./DocApply";
 import type { DocOpen } from "./DocOpen";
 import type { DocPull } from "./DocPull";
@@ -65,6 +70,7 @@ import type { NodeReadMdx } from "./NodeReadMdx";
 import type { NodeRename } from "./NodeRename";
 import type { Notify } from "./Notify";
 import type { OpenMenu } from "./OpenMenu";
+import type { RandomBytes } from "./RandomBytes";
 import type { RequestFrames } from "./RequestFrames";
 import type { RequestHeight } from "./RequestHeight";
 import type { ServeOn } from "./ServeOn";
@@ -89,6 +95,7 @@ import type { TopicOpen } from "./TopicOpen";
 import type { TopicOpened } from "./TopicOpened";
 import type { TopicPublish } from "./TopicPublish";
 import type { Transport } from "./Transport";
+import type { UnixTime } from "./UnixTime";
 
 export const ABI_NAMESPACE = "citadel_app_abi_1" as const;
 export const ABI_ID = "citadel-app-abi-1" as const;
@@ -156,6 +163,8 @@ export const GROUPS: Readonly<Record<Group, number>> = {
   log: 15,
   topic: 16,
   session: 18,
+  system: 20,
+  conversation: 21,
 };
 
 /** The group each capability opens. */
@@ -194,6 +203,9 @@ export const CAPABILITY_GROUP: Readonly<Record<Capability, Group>> = {
   "group.topic.subscribe": "topic",
   "group.topic.publish": "topic",
   "citadel.session": "session",
+  "random": "system",
+  "clock": "system",
+  "ui.conversation": "conversation",
 };
 
 /** The capability a Kv* op needs, by its `backend` tag. */
@@ -229,8 +241,15 @@ export const TOPIC_ENVELOPE_OVERHEAD = 66 as const;
 export const LIMIT_TOPIC_RATE = "topic_rate" as const;
 export const LIMIT_TOPIC_BYTES = "topic_bytes" as const;
 export const TOPIC_ENVELOPE_TAG = "citadel-topic/1" as const;
-export const ABI_MINOR = 1 as const;
+export const ABI_MINOR = 2 as const;
 export const ABI_MINOR_CANVAS_EXT = 1 as const;
+export const ABI_MINOR_CONVERSATION = 2 as const;
+export const RANDOM_MAX_BYTES = 4096 as const;
+export const CONVERSATION_MAX_ROWS = 500 as const;
+export const CONVERSATION_MAX_ROWS_PER_CALL = 100 as const;
+export const CONVERSATION_MAX_TEXT_CHARS = 8192 as const;
+export const CONVERSATION_MAX_LINE_CHARS = 512 as const;
+export const CONVERSATION_MAX_ENTRIES = 64 as const;
 export const MAX_SESSION_SERVERS = 2 as const;
 export const SESSION_MAX_MSG_BYTES_CEILING = 1048576 as const;
 export const SESSION_MAX_MSGS_PER_S_CEILING = 64 as const;
@@ -239,6 +258,8 @@ export const PATH_MAX_POINTS = 256 as const;
 export const REGION_ID_MAX_LEN = 64 as const;
 export const REGION_LABEL_MAX_CHARS = 256 as const;
 export const MAX_REGIONS_PER_FRAME = 512 as const;
+export const LIMIT_RANDOM_BYTES = "random_bytes" as const;
+export const LIMIT_CONVERSATION = "conversation" as const;
 export const LIMIT_SESSION_BYTES = "session_bytes" as const;
 export const LIMIT_SESSION_RATE = "session_rate" as const;
 export const LIMIT_CANVAS_DRAW = "canvas_draw" as const;
@@ -306,6 +327,12 @@ export const OPS = [
   { group: "session", op: 1, name: "SessionOpen", granted_by: ["citadel.session"] },
   { group: "session", op: 2, name: "SessionSend", granted_by: ["citadel.session"] },
   { group: "session", op: 3, name: "SessionClose", granted_by: ["citadel.session"] },
+  { group: "system", op: 1, name: "RandomBytes", granted_by: ["random"] },
+  { group: "system", op: 2, name: "ClockNow", granted_by: ["clock"] },
+  { group: "conversation", op: 1, name: "ConversationShow", granted_by: ["ui.conversation"] },
+  { group: "conversation", op: 2, name: "ConversationRows", granted_by: ["ui.conversation"] },
+  { group: "conversation", op: 3, name: "ConversationAnswer", granted_by: ["ui.conversation"] },
+  { group: "conversation", op: 4, name: "ConversationHide", granted_by: ["ui.conversation"] },
 ] as const satisfies readonly { group: Group; op: number; name: string; granted_by: readonly Capability[] | null }[];
 
 /** Op name -> its argument struct. */
@@ -371,6 +398,12 @@ export type OpArgs = {
   SessionOpen: SessionOpen;
   SessionSend: SessionSend;
   SessionClose: SessionClose;
+  RandomBytes: RandomBytes;
+  ClockNow: ClockNow;
+  ConversationShow: ConversationShow;
+  ConversationRows: ConversationRows;
+  ConversationAnswer: ConversationAnswer;
+  ConversationHide: ConversationHide;
 };
 
 /** Op name -> the `ok` payload of its HostReply. */
@@ -436,6 +469,12 @@ export type OpReplies = {
   SessionOpen: SessionState;
   SessionSend: null;
   SessionClose: null;
+  RandomBytes: BytesValue;
+  ClockNow: UnixTime;
+  ConversationShow: null;
+  ConversationRows: null;
+  ConversationAnswer: null;
+  ConversationHide: null;
 };
 
 /** THE lifecycle transition table (citadel-app-sdk-types lifecycle.rs): state -> step -> next. A step not listed is illegal. */

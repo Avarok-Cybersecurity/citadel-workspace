@@ -119,6 +119,10 @@
 
 ### Fixed
 
+- **A P2P link that resumed by proof leaves the server relay again.** Both ends begin the link's
+  path work anew once the resume commits, so it takes a direct or TURN route as a new link does,
+  its UDP channel comes back on `PeerChannel::take_restored_udp`, and `PathControl::upgrade` works
+  on it.
 - **A recovered account pairs devices and sets up notifications.** A server takes the
   recovered device's identity as the account's when that device first publishes it, and a
   recovery ends the account's sign-ins under way along with its sessions.

@@ -46,6 +46,8 @@ interface MessageInputProps {
   paused: boolean;
   /** A message is between submit and appearing in the transcript. */
   isSending: boolean;
+  /** Nothing can be sent now, and the caller says why beside the box; what is typed stays in it. */
+  sendOff?: boolean;
   /** The peer's name while they have not accepted: messages are held until they do; files need the link. */
   awaitingAcceptFrom: string | null;
   onInputChange: (value: string) => void;
@@ -82,6 +84,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
       showMarkdownPreview,
       paused,
       isSending,
+      sendOff = false,
       awaitingAcceptFrom,
       onInputChange,
       onInputFocus,
@@ -112,7 +115,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
 
     const handleSubmit = (e: React.FormEvent): void => {
       e.preventDefault();
-      onSubmit();
+      if (!sendOff) onSubmit();
     };
 
     const getPlaceholder: () => string = (): string => {
@@ -197,7 +200,7 @@ export const MessageInput: React.ForwardRefExoticComponent<MessageInputProps & R
               // isSending is the guard against a second Enter during the
               // send window -- peer registration and CheckState can take tens
               // of seconds, and the text is still in the field for all of it.
-              disabled={isSending || (!inputMessage.trim() && !isLiveDocMode && stagedFiles.length === 0)}
+              disabled={isSending || sendOff || (!inputMessage.trim() && !isLiveDocMode && stagedFiles.length === 0)}
               aria-busy={isSending}
               className="h-[44px] w-[44px] shrink-0 bg-primary text-primary-foreground"
             >

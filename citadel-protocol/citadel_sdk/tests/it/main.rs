@@ -105,6 +105,7 @@ mod a_restarted_client_presents_its_stored_resume_token;
 mod a_resume_cannot_be_diverted;
 mod a_resume_redirected_to_a_third_peer_is_refused;
 mod a_resume_that_cannot_complete_ends_on_time;
+mod a_resumed_link_leaves_the_relay_again;
 mod a_resumed_link_loses_nothing_sent_across_the_cut;
 mod a_returning_member_is_replayed_turn_by_turn;
 mod a_second_dial_keeps_the_live_udp_offer;

@@ -8,8 +8,8 @@
 
 import React, { Fragment, forwardRef, useMemo } from 'react';
 import { UnreadDivider } from '@/components/chat/shared/UnreadDivider';
-import { groupMessagesByDate, quoteP2PReply } from '@/components/chat/shared';
-import { DateSeparator } from '@/components/chat/shared/DateSeparator';
+import { quoteP2PReply } from '@/components/chat/shared';
+import { TranscriptDays } from '@/components/chat/shared/TranscriptDays';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { MessageBubble } from '@/components/p2p/bubbles';
@@ -89,10 +89,6 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
     }: MessageListProps,
     ref: React.ForwardedRef<HTMLDivElement>
   ) {
-    // Memoised: the composer's text is lifted above this list, so EVERY keystroke re-renders it,
-    // and without the memo that regrouped the whole conversation on each one.
-    const messagesByDate: Record<string, ChatMessage[]> = useMemo(() => groupMessagesByDate(messages), [messages]);
-
     // What each reply quotes, looked up among the messages already loaded.
     const byId: Map<string, ChatMessage> = useMemo(
       () => new Map(messages.map((m: ChatMessage): [string, ChatMessage] => [m.id, m])),
@@ -146,15 +142,8 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
               <p className="text-xs text-muted-foreground">{greeting}</p>
             </div>
           )}
-          {Object.entries(messagesByDate).map(([date, dayMessages]) => (
-            <div key={date}>
-              <DateSeparator date={date} />
-              {/* The rows carry no margin of their own, and `space-y-4` above spaces the DAYS.
-                  Without this gap every message sat flush against the one over it -- most
-                  visibly a plain message under a live-document bubble, or under a message
-                  with reaction chips (see check-chat-polish-geometry). */}
-              <div className="flex flex-col gap-[14px]">
-              {dayMessages.map((message: ChatMessage) => (
+          <TranscriptDays messages={messages}>
+            {(message: ChatMessage): JSX.Element => (
               <Fragment key={renderKeyOf(message)}>
               {message.id === unreadFromId && <UnreadDivider />}
               <MessageBubble
@@ -179,10 +168,8 @@ export const MessageList: React.ForwardRefExoticComponent<MessageListProps & Rea
               />
               <SeenByRow messageId={message.id} />
               </Fragment>
-              ))}
-              </div>
-            </div>
-          ))}
+            )}
+          </TranscriptDays>
         </div>
         {/* Outside the log: the dots are not a message to announce (TypingAnnouncer says who started). */}
         {typing !== null && <TypingBubble typing={typing} namesSenders={namesSenders} />}

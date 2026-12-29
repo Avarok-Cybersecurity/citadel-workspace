@@ -2,10 +2,10 @@
 //! server on its own clock, for the tests of a link parked across a C2S session's end (reattach
 //! v3, P2P.md §6). Peer 0 reaches the server through a [`KillableProxy`], so its stream can be cut
 //! and its reattach refused until the server's grace expires. Registered (not transient)
-//! accounts, so peer 0 can sign in again. UDP is off, but the managed campaign may still take
-//! the pair direct mid-test: a test that depends on the path pins it (`ensure_direct`).
+//! accounts, so peer 0 can sign in again. The managed campaign may take the pair direct mid-test:
+//! a test that depends on the path pins it (`ensure_direct`).
 
-pub(super) use super::join::{connect, sign_up};
+pub(super) use super::join::{connect, resumable, sign_up};
 use crate::common::link_kill::KillableProxy;
 use crate::common::{NodeState, ReconnectionTestKernel};
 use citadel_io::tokio;
@@ -44,21 +44,17 @@ pub struct End {
     pub usernames: [String; 2],
     /// Which resumes the server routes: as shipped, until a test changes it.
     pub resumes: HeldResumesSwitch,
+    pub control: PathControl,
+    pub datagrams: Datagrams,
+}
+
+/// The link's datagram channels: the first, when it carries any, and each one after it.
+pub struct Datagrams {
+    pub first: Option<tokio::sync::oneshot::Receiver<UdpChannel<StackedRatchet>>>,
+    pub later: RestoredUdpChannels<StackedRatchet>,
 }
 
 pub type Body = Arc<dyn Fn(End) -> BoxFuture<'static, Result<(), NetworkError>> + Send + Sync>;
-
-/// Waits until the pair's link resumes by proof: both offers were exchanged.
-pub(super) async fn resumable(p2p: &PeerConnectSuccess<StackedRatchet>, me: usize) {
-    let cell = p2p.channel.p2p_path_cell();
-    tokio::time::timeout(STEP_WITHIN, async {
-        while !cell.resumes_by_proof() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("peer {me}: the link never resumed by proof"));
-}
 
 /// Settles the link, so each scenario starts with nothing in flight (what is in flight at a cut
 /// is the link journal's, `a_resumed_link_loses_nothing_sent_across_the_cut`): each end sends one
@@ -117,16 +113,21 @@ pub async fn run_parked(body: Body) {
 
 /// [`run_parked`], with the peers' link policy as `edit` leaves the test policy.
 pub async fn run_parked_with(edit: fn(&mut LinkPolicy), body: Body) {
-    run_pair(edit, false, body).await
+    run_pair(edit, false, UdpMode::Disabled, body).await
 }
 
 /// [`run_parked`], with peer 1 behind a proxy of its own too (its `End::proxy`), so that both
 /// ends' paths to the server can be cut.
 pub async fn run_both_cut(body: Body) {
-    run_pair(|_| {}, true, body).await
+    run_pair(|_| {}, true, UdpMode::Disabled, body).await
 }
 
-async fn run_pair(edit: fn(&mut LinkPolicy), both: bool, body: Body) {
+/// [`run_parked`], with a link that carries datagrams.
+pub async fn run_parked_with_datagrams(body: Body) {
+    run_pair(|_| {}, false, UdpMode::Enabled, body).await
+}
+
+async fn run_pair(edit: fn(&mut LinkPolicy), both: bool, udp: UdpMode, body: Body) {
     citadel_logging::setup_log();
     TestBarrier::setup(2);
     let server_clock = ManualClock::new();
@@ -156,9 +157,14 @@ async fn run_pair(edit: fn(&mut LinkPolicy), both: bool, body: Body) {
         let kernel = ReconnectionTestKernel::new(state, move |remote, state| async move {
             let conn = sign_up(&remote, addr, &usernames[me]).await?;
             wait_for_peers().await;
-            let p2p = connect(&conn, &usernames[1 - me]).await?;
+            let mut p2p = connect(&conn, &usernames[1 - me], udp).await?;
             resumable(&p2p, me).await;
             let cell = p2p.channel.p2p_path_cell();
+            let control = p2p.channel.path_control();
+            let datagrams = Datagrams {
+                first: p2p.udp_channel_rx.take(),
+                later: p2p.channel.take_restored_udp().expect("a P2P channel"),
+            };
             let (tx, rx) = settle(p2p, me).await?;
             wait_for_peers().await;
             let end = End {
@@ -174,6 +180,8 @@ async fn run_pair(edit: fn(&mut LinkPolicy), both: bool, body: Body) {
                 proxy,
                 usernames,
                 resumes,
+                control,
+                datagrams,
             };
             body(end).await?;
             wait_for_peers().await;

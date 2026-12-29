@@ -11,7 +11,8 @@
       "aud": "synchronized.work",
       "display_name": "synchronized.work",
       "returns": [
-        "https://synchronized.work/auth/return"
+        "https://synchronized.work/auth/return",
+        "https://work.avarok.net/sign-in/code"
       ]
     }
   },

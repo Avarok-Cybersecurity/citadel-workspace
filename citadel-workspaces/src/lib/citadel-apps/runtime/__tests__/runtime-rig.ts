@@ -25,6 +25,7 @@ import type { PortWorld } from '../host-ports';
 import type { ZoneAudit } from '../zone-close';
 import { createAppZoneRuntime } from '../zone-runtime';
 import type { ZoneRuntimeDeps } from '../mount-steps';
+import { ConversationStore } from '../../conversation/conversation-store';
 import { OpenedFiles } from '../opened-files';
 import { fakeWatchers, type FakeWatchers } from './fake-watchers';
 import type { AppPageMount, AppTabMount, AppZoneMount, AppZoneRuntime, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
@@ -207,9 +208,9 @@ export function hostOf(width: number, height: number = 240): HTMLDivElement {
   return host;
 }
 
-/** The zone's two slots, as AppZone.tsx renders them: the toolbar's, then the canvas host. */
+/** The zone's slots, as AppZone.tsx renders them: the toolbar's, then the canvas host. */
 export function slotsOf(host: HTMLDivElement): ZoneHost {
   const toolbar: HTMLDivElement = document.createElement('div');
   host.before(toolbar);
-  return { canvas: host, toolbar };
+  return { canvas: host, toolbar, conversation: new ConversationStore() };
 }

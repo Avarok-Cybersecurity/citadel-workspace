@@ -63,7 +63,7 @@ export function isAppsRefusal(v: unknown): v is AppsRefusal {
   if (name === 'AlreadyInstalled') return exactly(v[name], { install_id: isString });
   if (name === 'AlreadyAnswered') return isAskState(v[name]);
   if (name === 'SurfaceNotDeclared') return (SURFACES as readonly unknown[]).includes(v[name]);
-  return (name === 'InvalidManifest' || name === 'Limit') && isString(v[name]);
+  return (name === 'InvalidManifest' || name === 'NewerWorkspaceNeeded' || name === 'Limit') && isString(v[name]);
 }
 
 const field = <T>(v: unknown, name: string): T => (v as Record<string, Record<string, unknown>>)[name] as T;

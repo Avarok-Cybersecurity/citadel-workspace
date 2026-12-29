@@ -4,9 +4,10 @@
  * facts (zone-state.ts), the close reason read in the commit that removed or replaced it
  * (zone-close-reason.ts), the wait for open P2P or topic answers, and the placeholder's actions.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AppInstall, PeerConsent } from 'citadel-workspace-client-ts';
 import { answerOpen } from '@/lib/citadel-apps/consent-model';
+import { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import { recordPeerConsent } from '@/lib/citadel-apps/peer-for-me';
 import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
 import type { AppLink } from '@/lib/citadel-apps/app-link';
@@ -88,7 +89,7 @@ export function usePlacedApp(props: ZoneProps, env: AppZoneEnvironment, kind: Pl
 }
 
 /**
- * Mounts the running app into the host's two slots and closes it with `reasonFor` when it goes.
+ * Mounts the running app into the host's slots and closes it with `reasonFor` when it goes.
  * The previous instance's close is settled first (zone-close.ts): the next one (another release)
  * starts only after it, so it never joins a topic the last one is still leaving. The wait is the
  * boundary's (boundary/app-failure.ts), so it holds across "Reload app" too. Once the host says
@@ -98,9 +99,10 @@ export function useRuntimeMount(
   running: AppInstall,
   mount: (slots: ZoneHost) => AppZoneHandle,
   reasonFor: (running: AppInstall) => CloseReason,
-): { host: React.RefObject<HTMLDivElement>; toolbar: React.RefObject<HTMLDivElement> } {
+): { host: React.RefObject<HTMLDivElement>; toolbar: React.RefObject<HTMLDivElement>; conversation: ConversationStore } {
   const host: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const toolbar: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  const [conversation] = useState<ConversationStore>(() => new ConversationStore());
   const { report, closed }: AppRun = useAppRun();
   useEffect(() => {
     const canvas: HTMLDivElement | null = host.current;
@@ -113,7 +115,7 @@ export function useRuntimeMount(
     });
     watch.observe(canvas, { attributes: true, attributeFilter: ['data-app-state'] });
     void closed.current.then((): void => {
-      if (live) handle = mount({ canvas, toolbar: bar });
+      if (live) handle = mount({ canvas, toolbar: bar, conversation });
     });
     // A passive cleanup: it runs after the commit's layout effects, so the reason is this commit's.
     // close() never rejects (mount-steps.ts reports a failure on a live page). One never mounted
@@ -123,6 +125,6 @@ export function useRuntimeMount(
       watch.disconnect();
       if (handle !== null) closed.current = handle.close(reasonFor(running));
     };
-  }, [running, mount, reasonFor, report, closed]);
-  return { host, toolbar };
+  }, [running, mount, reasonFor, report, closed, conversation]);
+  return { host, toolbar, conversation };
 }

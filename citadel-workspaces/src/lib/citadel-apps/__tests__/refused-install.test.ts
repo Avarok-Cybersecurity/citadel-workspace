@@ -18,7 +18,7 @@ const EVERY: readonly AppsFailure[] = [
   'ArtifactUnreachable', 'Malformed', 'NoAnswer',
   { PermissionRequired: 'AppInstallScoped' }, { CapabilityNotGrantable: 'canvas' }, { FirstPartyOnly: 'documents' },
   { NotRequested: 'canvas' }, { RequiredCapabilityLeftOut: 'canvas' }, { Ungranted: 'canvas' },
-  { InvalidManifest: 'bad' }, { Limit: 'installs' }, { AlreadyInstalled: { install_id: 'i-1' } },
+  { InvalidManifest: 'bad' }, { NewerWorkspaceNeeded: 'ui.later' }, { Limit: 'installs' }, { AlreadyInstalled: { install_id: 'i-1' } },
 ];
 
 /** The server's limit on an ask (MAX_ADMIN_REQUEST_CHARS in citadel-workspace-types). */

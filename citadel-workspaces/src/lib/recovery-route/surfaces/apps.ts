@@ -54,6 +54,8 @@ export const APPS_SURFACES = {
   'apps.ServerFeatureUnavailable': { cause: 'environment', presentation: 'inline', primary: ASK_POLICY, alternatives: [] },
   'apps.BadSignature': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   'apps.ArtifactMismatch': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
+  /** The app asks for something a later release has: the workspace is what has to change. */
+  'apps.NewerWorkspaceNeeded': { cause: 'environment', presentation: 'inline', primary: ASK_POLICY, alternatives: [] },
   'apps.InvalidManifest': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   'apps.NotRequested': { cause: 'ours', presentation: 'inline', primary: { kind: 'report-bug' }, alternatives: [] },
   /** A review changed again within the kernel's 30 seconds: what was typed stays, to post later. */

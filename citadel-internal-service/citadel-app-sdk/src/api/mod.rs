@@ -1,12 +1,14 @@
-//! The safe wrappers, one module per capability group. `canvas` and `log` answer
+//! The safe wrappers, one module per capability group. `canvas`, `log` and `system` answer
 //! `Result<_, Refused>` at once; every other group answers a [`crate::Pending`].
 
 pub mod canvas;
+pub mod conversation;
 pub mod log;
 pub mod misc;
 pub mod net;
 pub mod nodes;
 pub mod storage;
+pub mod system;
 pub mod ui;
 
 pub use misc::{chat, clipboard, documents, events, files, members, navigate, notify};

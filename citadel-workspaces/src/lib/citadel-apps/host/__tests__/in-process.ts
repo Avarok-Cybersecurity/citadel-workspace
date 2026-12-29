@@ -36,6 +36,7 @@ export function inProcess(surfaceOf: SurfaceOf = () => null): InProcess {
       { post: (m: FromWorker): void => port2.postMessage(m), listen: (h: (m: unknown) => void): void => { port2.on('message', h); } },
       realClock,
       surfaceOf,
+      { random: (len: number): Uint8Array => crypto.getRandomValues(new Uint8Array(len)), now: (): Date => new Date() },
     );
     return {
       postMessage: (message: ToWorker): void => port1.postMessage(message),
