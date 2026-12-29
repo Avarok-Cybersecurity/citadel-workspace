@@ -12,9 +12,10 @@
  * "×" beside it from md up, or a row of the tab menu at any width. The "×" stands beside the tab,
  * not in it (a control inside a tab cannot be reached or named), and is the pointer's shortcut
  * for what the key and the menu do, so it takes no tab stop of its own and is not announced.
+ * A person's Desktop tab closes the same three ways. "+" opens it: the launcher, for everyone.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Blocks, CalendarDays, FileText, MessageSquare, Plus, X, type LucideIcon } from 'lucide-react';
+import { Blocks, CalendarDays, FileText, MessageSquare, Monitor, Plus, X, type LucideIcon } from 'lucide-react';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
 import { canHide, type AppTab } from '@/lib/node-tabs/hidden-tabs';
@@ -41,8 +42,12 @@ interface TabRowProps {
   onHide: (tab: AppTab) => void;
   /** The tab menu, when this person may change something about the tabs. */
   menu: ReactNode;
-  /** Opens the marketplace to add a tab; absent when this person may not add one. */
+  /** Closes this person's Desktop tab. */
+  onCloseDesktop: () => void;
+  /** Opens this person's Desktop tab, where apps are opened from; absent where the pane has none. */
   onAdd: (() => void) | null;
+  /** The full-screen button for the open tab's pane (shared/FullscreenPane.tsx); null for a tab that has none. */
+  fullscreen: ReactNode;
   trailing: ReactNode;
   /** Standing in the office header's row (NodeTabs): the header's border and padding are its own. */
   inHeader: boolean;
@@ -81,12 +86,14 @@ function fade(edges: Edges): string | undefined {
 function iconOf(tab: NodeTab): LucideIcon {
   if (tab.kind === 'content') return FileText;
   if (tab.kind === 'chat') return MessageSquare;
+  if (tab.kind === 'desktop') return Monitor;
   return tab.appId === CALENDAR_APP_ID ? CalendarDays : Blocks;
 }
 
 function labelOf(tab: NodeTab, names: ReadonlyMap<string, AppTabName>): string {
   if (tab.kind === 'content') return 'Page';
   if (tab.kind === 'chat') return 'Chat';
+  if (tab.kind === 'desktop') return 'Desktop';
   return names.get(tab.appId)?.label ?? tab.appId;
 }
 
@@ -98,7 +105,13 @@ function TabLabel({ tab, names }: { tab: NodeTab; names: ReadonlyMap<string, App
 const OWN_ROW: string = 'flex-shrink-0 border-b border-border bg-card px-[6px] md:px-[12px]';
 const IN_HEADER: string = 'flex-1';
 
-export function TabRow({ tabs, names, onHide, menu, onAdd, trailing, inHeader, onWidth }: TabRowProps): JSX.Element {
+/** What closing a tab does and is called; null for a tab that stays (Page, Chat). */
+function closeOf(tab: NodeTab, names: ReadonlyMap<string, AppTabName>, onHide: (tab: AppTab) => void, onCloseDesktop: () => void): { title: string; run: () => void } | null {
+  if (canHide(tab)) return { title: `Hide the ${labelOf(tab, names)} tab for me`, run: (): void => onHide(tab) };
+  return tab.kind === 'desktop' ? { title: 'Close the Desktop tab', run: onCloseDesktop } : null;
+}
+
+export function TabRow({ tabs, names, onHide, onCloseDesktop, menu, onAdd, fullscreen, trailing, inHeader, onWidth }: TabRowProps): JSX.Element {
   const row: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const scroller: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   useTabRowWidth(row, scroller, onWidth);
@@ -113,7 +126,7 @@ export function TabRow({ tabs, names, onHide, menu, onAdd, trailing, inHeader, o
         data-testid="node-tab-scroller"
       >
         <TabsList aria-label="Page tabs" className="h-auto justify-start gap-[2px] rounded-none bg-transparent p-0">
-          {tabs.map((tab: NodeTab): JSX.Element => (!canHide(tab) ? (
+          {tabs.map((tab: NodeTab): JSX.Element => { const close: { title: string; run: () => void } | null = closeOf(tab, names, onHide, onCloseDesktop); return (close === null ? (
             <TabsTrigger key={tab.key} value={tab.key} className={TAB_TRIGGER} data-testid={`node-tab-${tab.key}`}>
               <TabLabel tab={tab} names={names} />
             </TabsTrigger>
@@ -124,15 +137,15 @@ export function TabRow({ tabs, names, onHide, menu, onAdd, trailing, inHeader, o
                 className={TAB_TRIGGER}
                 data-testid={`node-tab-${tab.key}`}
                 aria-keyshortcuts="Delete"
-                onKeyDown={(event: KeyboardEvent<HTMLButtonElement>): void => { if (event.key === 'Delete') { event.preventDefault(); onHide(tab); } }}
+                onKeyDown={(event: KeyboardEvent<HTMLButtonElement>): void => { if (event.key === 'Delete') { event.preventDefault(); close.run(); } }}
               >
                 <TabLabel tab={tab} names={names} />
               </TabsTrigger>
-              <button type="button" tabIndex={-1} aria-hidden="true" title={`Hide the ${labelOf(tab, names)} tab for me`} onClick={(): void => onHide(tab)} className={TAB_CLOSE} data-testid={`node-tab-hide-${tab.key}`}>
+              <button type="button" tabIndex={-1} aria-hidden="true" title={close.title} onClick={close.run} className={TAB_CLOSE} data-testid={`node-tab-hide-${tab.key}`}>
                 <span className={TAB_CLOSE_MARK}><X className="h-[14px] w-[14px]" /></span>
               </button>
             </span>
-          )))}
+          )); })}
         </TabsList>
       </div>
       {menu}
@@ -140,14 +153,15 @@ export function TabRow({ tabs, names, onHide, menu, onAdd, trailing, inHeader, o
         <button
           type="button"
           onClick={onAdd}
-          aria-label="Add a tab"
-          title="Add a tab"
+          aria-label="Open apps"
+          title="Open apps"
           data-testid="node-tab-add"
           className="flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center self-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Plus aria-hidden className="h-[18px] w-[18px]" />
         </button>
       )}
+      {fullscreen}
       {trailing !== null && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
     </div>
   );

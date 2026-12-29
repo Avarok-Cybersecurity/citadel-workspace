@@ -11,7 +11,7 @@ import { permits } from '@/hooks/use-permission-result';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { toast } from '@/hooks/use-toast';
 import type { MetadataSource } from '@/lib/workspace-metadata/metadata-document';
-import { appIdsOf, deriveTabList, storedTabs, type NodeTabKey, type TabList } from '@/lib/node-tabs/tab-list';
+import { DESKTOP_TAB, appIdsOf, deriveTabList, storedTabs, type NodeTabKey, type TabList } from '@/lib/node-tabs/tab-list';
 import { APP_TABS_KEY, DEFAULT_APP_TABS_KEY } from '@/lib/node-tabs/tab-keys';
 import { appendTab, moveTab, removeTab, type TabEdit } from '@/lib/node-tabs/tab-edits';
 import { chooseOpenTab, deepLinkedTab, rememberTab, rememberedTab, TAB_ASKED_EVENT, type TabAsked } from '@/lib/node-tabs/tab-memory';
@@ -19,6 +19,7 @@ import { useEventListener } from '@/hooks/use-event-listener';
 import { shownTabs, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { splitHidden, type AppTab, type SplitTabs } from '@/lib/node-tabs/hidden-tabs';
 import { useHiddenTabKeys, type HiddenTabKeys } from './use-hidden-tabs';
+import { useDesktopTab, type DesktopTab } from './use-desktop-tab';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
 import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import type { TabState } from '@/lib/chat/tab-memory/tab-memory-rules';
@@ -35,12 +36,14 @@ export type TabChange = { kind: 'left' | 'right' | 'remove' | 'add'; appId: stri
 export interface NodeTabsModel {
   /** The stored tabs, which every edit starts from. */
   readonly list: TabList;
-  /** What the row shows: `list` without the app tabs whose app is not here (installed-tabs.ts) or that this person hid. */
+  /** What the row shows: `list` without the app tabs whose app is not here (installed-tabs.ts) or that this person hid, then their Desktop tab while they have it open. */
   readonly tabs: readonly NodeTab[];
   /** The app tabs this person hid here, for themselves only (hidden-tabs.ts): each can be shown again. */
   readonly hidden: readonly AppTab[];
   readonly hide: (tab: AppTab) => void;
   readonly show: (tab: AppTab) => void;
+  /** This person's Desktop tab here: what "+" opens, for themselves only. */
+  readonly desktop: { readonly open: boolean; readonly show: () => void; readonly close: () => void };
   readonly active: NodeTabKey;
   readonly select: (key: NodeTabKey) => void;
   /** May add, remove and reorder this node's app tabs (`UpdateNodeSettings`). */
@@ -83,7 +86,8 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
 
   const hiddenKeys: HiddenTabKeys = useHiddenTabKeys(memory);
   const split: SplitTabs = useMemo((): SplitTabs => splitHidden(shownTabs(list.tabs, here), hiddenKeys.keys), [list, here, hiddenKeys.keys]);
-  const tabs: readonly NodeTab[] = split.shown;
+  const desktopTab: DesktopTab = useDesktopTab(memory);
+  const tabs: readonly NodeTab[] = useMemo((): readonly NodeTab[] => (desktopTab.open ? [...split.shown, DESKTOP_TAB] : split.shown), [split.shown, desktopTab.open]);
   const hideKey: (key: string) => void = hiddenKeys.hide;
   const showKey: (key: string) => void = hiddenKeys.show;
   const hide: (tab: AppTab) => void = useCallback((tab: AppTab): void => hideKey(tab.key), [hideKey]);
@@ -117,6 +121,15 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
   // Asked for from outside the pane (askForTab): Home's catch-up strip opens a space's Calendar.
   useEventListener<TabAsked>(TAB_ASKED_EVENT, (asked: TabAsked): void => { if (asked.nodeId === nodeId) setWanted(asked.tab); });
 
+  const openDesktopTab: () => void = desktopTab.show;
+  const closeDesktopTab: () => void = desktopTab.close;
+  const desktop: NodeTabsModel['desktop'] = useMemo((): NodeTabsModel['desktop'] => ({
+    open: desktopTab.open,
+    show: (): void => { openDesktopTab(); setWanted(DESKTOP_TAB.key); rememberTab(nodeId, DESKTOP_TAB.key); },
+    // The page opens in its place, as for any tab that is no longer in the row (chooseOpenTab).
+    close: closeDesktopTab,
+  }), [desktopTab.open, openDesktopTab, closeDesktopTab, nodeId]);
+
   const configure: ReturnType<typeof usePermission> = usePermission(nodeId, 'UpdateNodeSettings');
   const setDefault: ReturnType<typeof usePermission> = usePermission(WORKSPACE_ROOT_ID, 'EditWorkspaceConfig');
   const [busy, setBusy] = useState<boolean>(false);
@@ -142,5 +155,5 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
     }
   }, [list, writer, nodeId, select]);
 
-  return { list, tabs, hidden: split.hidden, hide, show, active, select, canConfigure: permits(configure), canSetDefault: permits(setDefault), busy, change };
+  return { list, tabs, hidden: split.hidden, hide, show, desktop, active, select, canConfigure: permits(configure), canSetDefault: permits(setDefault), busy, change };
 }
