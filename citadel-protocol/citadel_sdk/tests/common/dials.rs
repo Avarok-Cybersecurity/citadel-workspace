@@ -71,6 +71,25 @@ pub async fn offer_put_to_kernel(events: &mut Events) -> PeerSignal {
         .expect("the offer reaches this end's kernel")
 }
 
+/// This end's kernel hears that the exchange in progress was refused, by either end.
+pub async fn refusal_heard(events: &mut Events) {
+    let wait = async {
+        while let Some(event) = events.recv().await {
+            if let NodeResult::PeerEvent(PeerEvent {
+                event: PeerSignal::SignalError { .. },
+                ..
+            }) = event
+            {
+                return;
+            }
+        }
+        panic!("the event stream ended before the refusal");
+    };
+    tokio::time::timeout(DEADLINE, wait)
+        .await
+        .expect("the refusal reaches this end's kernel")
+}
+
 /// Runs `dial` (if any) until this end holds a channel, from the dial or from the events.
 pub async fn channel_from(
     dial: Option<
