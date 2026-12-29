@@ -3,8 +3,8 @@
  *
  * Display only: the agent chooses (PathSelection) and names its routes on the edges they cross
  * (`routes`); this lists those routes in the agent's order (route_id), and
- * says what kind of path each is. A figure any hop has not measured leaves the path's figure
- * unknown rather than guessed.
+ * says what kind of path each is. A figure a measured hop lacks leaves the path's figure unknown
+ * rather than guessed.
  */
 import type { CostClass, GraphEdge, GraphNode, PathCategory, TopologyGraph } from './model';
 
@@ -39,8 +39,22 @@ const COST_ORDER: readonly CostClass[] = ['free', 'operated', 'third_party_meter
 
 const sum = (xs: readonly (number | null)[]): number | null => (xs.some((x) => x === null) ? null : (xs as number[]).reduce((a, b) => a + b, 0));
 
+/** A hop the agent states a cost for and no reading. */
+const saysNothing = ({ metrics: m }: GraphEdge): boolean => m.source === 'derived' && [m.rttMs, m.jitterMs, m.lossPct, m.throughputKbps].every((v) => v === null);
+
+/**
+ * The hops whose figures make the path's. The agent measures a route end to end and states it on
+ * its first hop, the later ones stating nothing: that hop alone is then the whole route's, unless
+ * it is shared, when the figures may be another route's and none are taken.
+ */
+function measuredHops(edges: readonly GraphEdge[]): readonly GraphEdge[] {
+  const [first, ...later]: readonly GraphEdge[] = edges;
+  const wholeOnFirst: boolean = later.length > 0 && later.every(saysNothing);
+  return !wholeOnFirst ? edges : first.routes.length > 1 ? later : [first];
+}
+
 export function aggregate(edges: readonly GraphEdge[]): PathMetrics {
-  const m: GraphEdge['metrics'][] = edges.map((e: GraphEdge) => e.metrics);
+  const m: GraphEdge['metrics'][] = measuredHops(edges).map((e: GraphEdge) => e.metrics);
   const losses: (number | null)[] = m.map((x) => x.lossPct);
   const kbps: (number | null)[] = m.map((x) => x.throughputKbps);
   return {
@@ -131,6 +145,14 @@ export function routesTo(graph: TopologyGraph, peerCid: bigint): PathOption[] {
     if (p !== null) out.push(p);
   }
   return out;
+}
+
+/** `path`, which its peer's traffic takes now, with the figures the agent states of that route whole. */
+export function inUseFigures(graph: TopologyGraph, path: PathOption): PathOption {
+  const measured: GraphNode['measured'] = graph.nodes.get(path.nodeIds[path.nodeIds.length - 1])?.measured ?? null;
+  if (measured === null) return path;
+  const { source: _source, ...figures } = measured;
+  return { ...path, metrics: { ...figures, cost: path.metrics.cost } };
 }
 
 export function statusOf(path: PathOption): PathStatus {

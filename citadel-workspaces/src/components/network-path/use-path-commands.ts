@@ -28,6 +28,11 @@ export interface PathCommands {
   dismissRefusal: () => void;
 }
 
+/** An unpin the agent refused, or never answered: the choice is still in force. Offers to ask again. */
+export function sayStillChosen(again: () => void, reason: string): void {
+  recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { again(); } }), { title: 'The route is still the one you chose', description: reason });
+}
+
 export function usePathCommands(port: NetworkPathAgent | null, sessionCid: bigint | null, graph: TopologyGraph | null): PathCommands {
   const [busy, setBusy] = useState<boolean>(false);
   const [refusal, setRefusal] = useState<PathRefusal | null>(null);
@@ -42,7 +47,7 @@ export function usePathCommands(port: NetworkPathAgent | null, sessionCid: bigin
           setRefusal({ peerCid: command.peerCid, cls: command.cls, category: command.category, reason });
           return;
         }
-        recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { sendCommand(command); } }), { title: 'The path was not returned to Auto', description: reason });
+        sayStillChosen((): void => sendCommand(command), reason);
       })
       .finally((): void => setBusy(false));
   }, [port, sessionCid, graph]);

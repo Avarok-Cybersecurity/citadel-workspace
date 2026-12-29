@@ -9,7 +9,7 @@ use citadel_io::tokio::io::ReadBuf;
 use citadel_io::tokio::net::UdpSocket;
 use str0m::net::Transmit;
 
-use super::super::turn_relay::TurnAllocation;
+use super::super::turn_relay::{RelayChoice, TurnAllocation};
 
 /// The largest UDP datagram; DTLS records for SCTP stay near the path MTU.
 const MAX_DATAGRAM: usize = 65_535;
@@ -37,6 +37,13 @@ impl Paths {
             relay: relay.map(Arc::new),
             buffer: vec![0; MAX_DATAGRAM],
         }
+    }
+
+    /// The relay this end allocated on; empty without one.
+    pub(super) fn relay_choice(&self) -> RelayChoice {
+        self.relay
+            .as_ref()
+            .map_or_else(RelayChoice::default, |relay| relay.choice())
     }
 
     /// Lets the relay forward what comes from `ips`. Each is asked for alone, because a server

@@ -27,27 +27,36 @@ export interface WireDescription {
 /** `rtc_wire.rs`'s WireRoute: between the devices, or through a TURN relay at one end or both. */
 export type WireRoute = 'direct' | 'relayed' | 'relayed_both';
 
+/** `rtc_wire.rs`'s WireRelay: the TURN server this end's half of the route runs on, as far as the browser says. */
+export interface WireRelay {
+    url: string | null;
+    transport: 'udp' | 'tcp' | 'tls' | null;
+}
+
 /** `rtc_wire.rs`'s WireFailure: a failure the protocol names, beside a reply's error text. */
 export type WireFailure = { no_ice_candidates: { deadline_ms: number } };
 
 /** From the worker. */
 export type WorkerToPage =
-    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean; gather_deadline_ms: number }
+    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean; gather_deadline_ms: number; /** Absent from a worker of before `round_trip`, which refuses it. */ round_trips?: boolean }
     | { op: 'offer'; id: number; peer: number }
     | { op: 'accept'; id: number; peer: number; offer: WireDescription }
     | { op: 'answer'; id: number; peer: number; answer: WireDescription }
     | { op: 'open'; id: number; peer: number; channel: WireChannel }
-    | { op: 'route'; id: number; peer: number }
+    /** `with_relay` is absent from a worker of before the question, which takes no `relay` in the reply. */
+    | { op: 'route'; id: number; peer: number; with_relay?: boolean }
     | { op: 'send'; peer: number; channel: WireChannel; data: ArrayBuffer }
     | { op: 'close_channel'; peer: number; channel: WireChannel }
     | { op: 'close'; peer: number };
 
 /** To the worker. A `message`'s `data` is transferred, not copied. */
 export type PageToWorker =
-    | { kind: 'reply'; id: number; error: string | null; failure: WireFailure | null; description: WireDescription | null; route: WireRoute | null }
+    | { kind: 'reply'; id: number; error: string | null; failure: WireFailure | null; description: WireDescription | null; route: WireRoute | null; relay?: WireRelay | null }
     | { kind: 'message'; peer: number; channel: WireChannel; data: ArrayBuffer }
     /** One unreliable `send` left this page's buffer, or was refused: one for each. */
     | { kind: 'sent'; peer: number }
+    /** The connection's round trip while datagrams are sent, as the browser measures it. */
+    | { kind: 'round_trip'; peer: number; millis: number }
     | { kind: 'closed'; peer: number; channel: WireChannel }
     | { kind: 'error'; peer: number; channel: WireChannel; reason: string };
 

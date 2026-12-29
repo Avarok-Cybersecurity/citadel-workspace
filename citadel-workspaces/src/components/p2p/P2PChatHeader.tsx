@@ -18,12 +18,14 @@ import type { PeerPathReport } from '@/types/ice-servers';
 import type { SupervisorPhase } from '@/types/agent-supervisor';
 import { useDeviceOnline } from '@/lib/device-online';
 import { statusLineOf, type StatusDisplay } from '@/lib/chat-header/status-display';
-import { headerPathLabel, withVolunteer, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
+import { chosenRouteLabel, headerPathLabel, withVolunteer, type ChatPathLabel } from '@/lib/ice-servers/chat-path-copy';
 import { rosterPeerName } from '@/lib/roster-peer-name';
 import { useIdentityScreens, type IdentityScreens, type PeerIdentityInput } from './peer-identity/use-identity-screens';
 import { ChatStatusLine } from './status-line/ChatStatusLine';
 import { ChatDetailsSheet } from './status-line/ChatDetailsSheet';
 import { CallHeaderStrip } from '@/components/call/CallHeaderStrip';
+import { ChosenRouteLine } from '@/components/network-path/ChosenRouteLine';
+import type { ChosenRouteView } from '@/components/network-path/use-chosen-route';
 import type { CallState } from '@/lib/call/call-state';
 
 interface P2PChatHeaderProps {
@@ -40,6 +42,8 @@ interface P2PChatHeaderProps {
   connectionRoute: PeerPathReport | null;
   /** What the agent's supervisor says it is doing about the link; shown even while it is down. */
   supervisor: SupervisorPhase | null;
+  /** The route the person chose for this chat, or for its call while there is one; null under automatic. */
+  chosenRoute?: ChosenRouteView | null;
   /** The peer's identity key and the way to accept a new one; omitted where not wired up (the chip then says only "encrypted"). */
   identity?: PeerIdentityInput;
   onSettingsClick: () => void;
@@ -69,6 +73,7 @@ export function P2PChatHeader({
   paused,
   connectionRoute,
   supervisor,
+  chosenRoute = null,
   identity,
   onSettingsClick,
   onOpenFiles,
@@ -86,8 +91,9 @@ export function P2PChatHeader({
   const status: StatusDisplay | null = statusLineOf({ paused, deviceOnline: online, presence: peerPresence, connected: isConnected, registered: isRegistered });
   // Always a chip: the network path dialog is reachable whatever the link is doing (headerPathLabel).
   const path: ChatPathLabel = withVolunteer(headerPathLabel({ paused, connected: online && isConnected }, connectionRoute, supervisor), connectionRoute, rosterPeerName);
+  const chosenPath: ChatPathLabel = chosenRouteLabel(path, chosenRoute?.route ?? null);
   const line: JSX.Element = (
-    <ChatStatusLine status={status} path={path} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} onOpenPath={onOpenPath} />
+    <ChatStatusLine status={status} path={chosenPath} kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} typing={peerTyping} phone={phone} onOpenPath={onOpenPath} onAutomatic={chosenPath.chosen === true ? chosenRoute?.back : undefined} />
   );
 
   const back: JSX.Element | null = phone && onBack !== null ? (
@@ -100,7 +106,7 @@ export function P2PChatHeader({
   if (liveCall !== null) {
     return (
       <div className="bg-background" data-testid="p2p-chat-header" data-in-call="true" data-while-typing="slim">
-        <CallHeaderStrip call={liveCall} title={peerName} path={path} leading={back ?? undefined} onOpenSettings={onSettingsClick} onOpenPath={onOpenPath}
+        <CallHeaderStrip call={liveCall} title={peerName} path={path} chosenRoute={chosenRoute} leading={back ?? undefined} onOpenSettings={onSettingsClick} onOpenPath={onOpenPath}
           trailing={<ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} />} />
         {ids.screens}
       </div>
@@ -131,8 +137,10 @@ export function P2PChatHeader({
         </div>
         <ChatHeaderActions peerName={peerName} onSettingsClick={onSettingsClick} onOpenFiles={onOpenFiles} onShare={onShare} calendar={calendar} call={call} />
       </div>
+      {/* A phone's status line has no room for the route: the choice has its own line. */}
+      {phone && chosenPath.chosen === true && chosenRoute !== null && <ChosenRouteLine route={chosenRoute.route} onBack={chosenRoute.back} className="py-1 pr-2" />}
       {phone && (
-        <ChatDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen} peerName={peerName} status={status} path={path}
+        <ChatDetailsSheet open={detailsOpen} onOpenChange={setDetailsOpen} peerName={peerName} status={status} path={chosenPath}
           kind={ids.kind} openIdentity={ids.open} identityHint={ids.hint} onOpenPath={onOpenPath} />
       )}
       {ids.screens}

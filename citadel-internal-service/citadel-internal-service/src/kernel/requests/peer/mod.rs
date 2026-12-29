@@ -11,6 +11,7 @@ pub(crate) mod identity;
 pub(crate) mod kept_link;
 pub mod list_all;
 pub mod list_registered;
+mod listed_link;
 pub(crate) mod pair_heal;
 pub(crate) mod peer_read;
 pub mod register;

@@ -78,6 +78,13 @@ pub enum Input {
         peer: Cid,
         link: Option<Instance>,
     },
+    /// The connection `link` names ended, and the agent is already dialling the peer again
+    /// itself: this dial's `DialResult` follows, as one of the supervisor's own would.
+    PeerRedialling {
+        now: Millis,
+        peer: Cid,
+        link: Option<Instance>,
+    },
     /// The user ended the connection on purpose: it is not to be redialled, and a window
     /// that had it open no longer asks for it.
     PeerReleased {

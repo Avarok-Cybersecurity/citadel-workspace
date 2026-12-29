@@ -49,6 +49,9 @@ impl WebRtcEnd for Scripted {
         let route = self.route.lock().unwrap().take();
         route.unwrap_or_else(unused)
     }
+    async fn relay(&mut self) -> RelayChoice {
+        RelayChoice::default()
+    }
 }
 
 const RELAY_ONLY: bool = true;

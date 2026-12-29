@@ -1,6 +1,7 @@
 //! What the agent holds for the network view: each session's path pins and its emitter's wake.
-//! A pin is per session, peer and traffic class: this device's choice, applied to every
-//! connection to that peer while the session lasts, and forgotten when it ends.
+//! A pin is per session, peer and traffic class: this device's preference, applied to every
+//! connection to that peer while the session lasts, and forgotten when it ends. It stays recorded
+//! while the pinned path is out and automatic selection chooses.
 
 use citadel_internal_service_types::{PathCategory, TrafficClassReport};
 use parking_lot::Mutex;

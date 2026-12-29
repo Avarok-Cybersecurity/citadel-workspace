@@ -713,6 +713,25 @@ pub struct MediaFramesDroppedNotification {
     pub request_id: Option<Uuid>,
 }
 
+/// What the link to a peer takes of the picture, as the agent measures it.
+///
+/// Only said to a window whose [`MediaDelivery`] takes it, once the link has been full: at once when
+/// it is less than was last said, and every two seconds otherwise. A larger picture than this waits
+/// at the agent and is dropped.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaRateNotification {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub peer_cid: u64,
+    /// Encoded bits, of the camera and a shared screen together.
+    pub picture_bits_per_second: u32,
+    /// Always None; routed by `cid`, as above.
+    pub request_id: Option<Uuid>,
+}
+
 /// How one frame is to be sent.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -720,6 +739,9 @@ pub struct MediaFramesDroppedNotification {
 pub struct MediaDelivery {
     /// This peer's link loses datagrams: audio is sent twice. Video never is.
     pub repeat: bool,
+    /// The window takes a [`MediaRateNotification`]; one of before it says nothing here.
+    #[serde(default)]
+    pub takes_rate: bool,
 }
 
 /// Frames were lost and the buffer has moved past them.
@@ -1439,6 +1461,7 @@ pub enum InternalServiceResponse {
     MediaFrameNotification(MediaFrameNotification),
     MediaGapNotification(MediaGapNotification),
     MediaFramesDroppedNotification(MediaFramesDroppedNotification),
+    MediaRateNotification(MediaRateNotification),
     DisconnectNotification(DisconnectNotification),
     DisconnectFailure(DisconnectFailure),
     DeregisterSuccess(DeregisterSuccess),
@@ -3007,15 +3030,19 @@ pub enum InternalServiceRequest {
     },
     /// The session's latest network topology and every peer's current path selections.
     /// Answered with `GetNetworkTopologySuccess` or `GetNetworkTopologyFailure`; later changes
-    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`.
+    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`, unless `once`: a
+    /// window that only reads the selections as they are does not start them.
     GetNetworkTopology {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        once: Option<bool>,
     },
     /// Pins `path` for this peer's `traffic_class` on this device until `UnpinPath` or the
-    /// session ends. A pinned path that fails is kept, with a warning, not overridden. Answered
-    /// with `PinPathSuccess` or `PinPathFailure`.
+    /// session ends. A pin gives up no route that works; a pinned path that stays broken is left for
+    /// the outage and taken up again. Answered with `PinPathSuccess` or `PinPathFailure`.
     PinPath {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]

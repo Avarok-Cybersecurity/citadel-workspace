@@ -7,7 +7,7 @@ use super::tests::TEST_EPOCH;
 use super::{FragmentSink, MediaOutbound, MediaSession, Outgoing};
 use bytes::BytesMut;
 use citadel_sdk::citadel_media::TrackKind;
-use citadel_sdk::prelude::{NetworkError, SecBuffer};
+use citadel_sdk::prelude::{DatagramLane, NetworkError, SecBuffer};
 use futures::channel::mpsc as futures_mpsc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -16,26 +16,34 @@ use uuid::Uuid;
 struct EndedSink;
 
 impl FragmentSink for EndedSink {
-    async fn room(&self) -> Result<(), NetworkError> {
+    async fn room(&self, _: DatagramLane) -> Result<(), NetworkError> {
         Ok(())
     }
 
-    fn send(&self, _fragment: BytesMut) -> Result<(), NetworkError> {
+    fn send(&self, _: DatagramLane, _fragment: BytesMut) -> Result<(), NetworkError> {
         Err(NetworkError::msg("route released"))
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 
 struct LiveSink(tokio::sync::mpsc::UnboundedSender<BytesMut>);
 
 impl FragmentSink for LiveSink {
-    async fn room(&self) -> Result<(), NetworkError> {
+    async fn room(&self, _: DatagramLane) -> Result<(), NetworkError> {
         Ok(())
     }
 
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError> {
+    fn send(&self, _: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError> {
         self.0
             .send(fragment)
             .map_err(|e| NetworkError::msg(e.to_string()))
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 

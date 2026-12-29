@@ -777,6 +777,12 @@ and has to be argued for there and here.
 > — the ordinary case of a tab navigating between a request and its response.
 > That one was real, and it was the reason the gate exists.
 
+**A contact's connection is not taken out of a session in silence either.** Every
+removal from `conn.peers` tells the supervisor what it was (`responses/peer_ended.rs`):
+`peer_gone` (lost, dial it again), `redial_begins` (the agent is already dialling it,
+and `Signal::Dialled` says how that went) or `Signal::PeerReleased` (a person ended
+it, leave it). `scripts/check-peer-removals-are-reported.mjs` holds that.
+
 ### One session, several windows (agent)
 
 A session is attached to an ordered set of localhost connections

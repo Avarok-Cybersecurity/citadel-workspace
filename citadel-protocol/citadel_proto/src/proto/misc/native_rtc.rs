@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_wire::exports::tokio_rustls::rustls;
 use citadel_wire::stun_servers::StunServers;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 use citadel_wire::udp_traversal::webrtc::{
     local_ips, RelaySource, RtcLink, RtcPeer, RtcPeerSpec, RtcReach,
 };
@@ -142,5 +143,10 @@ impl WebRtcEnd for NativeEnd {
         self.link()?
             .route()
             .ok_or_else(|| io::Error::other("no channel has opened"))
+    }
+
+    async fn relay(&mut self) -> RelayChoice {
+        self.link()
+            .map_or_else(|_| RelayChoice::default(), |link| link.relay())
     }
 }

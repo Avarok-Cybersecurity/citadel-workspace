@@ -47,10 +47,13 @@ pub(crate) fn move_onto(
 }
 
 /// Publishes the route now in `slot` as the connection's route `on`, named by what carries it:
-/// a WebRTC data channel or QUIC, as the route itself says. Found live: a browser's direct route
-/// read "UDP (hole-punched)", the cell having no way to know.
+/// a WebRTC data channel or QUIC, and the relay it runs on, as the route itself says. Found live:
+/// a browser's direct route read "UDP (hole-punched)", the cell having no way to know.
 pub(crate) fn publish(cell: &P2pPathCell, slot: &Option<DirectP2PRemote>, on: P2pRoute) {
-    cell.set_carried(on, slot.as_ref().is_some_and(|route| route.webrtc));
+    let (webrtc, relay) = slot.as_ref().map_or_else(Default::default, |route| {
+        (route.webrtc, route.relay.clone())
+    });
+    cell.set_carried(on, webrtc, relay);
 }
 
 /// Ends a route a move left: its handler sees the stop as a replacement and leaves the

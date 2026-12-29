@@ -11,6 +11,11 @@ use ts_rs::TS;
 #[cfg_attr(feature = "typescript", ts(export))]
 pub struct EdgeMetadata {
     pub transport: EdgeTransport,
+    /// `Some(false)` when this device cannot tell how the hop is carried (the far side of a relay
+    /// the peer allocated on): `transport` is then only a placeholder, not to be shown.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub transport_known: Option<bool>,
     pub path_kind: EdgePathKind,
     pub state: EdgeState,
     /// The traffic this hop carries now.

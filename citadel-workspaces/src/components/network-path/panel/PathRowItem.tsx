@@ -12,7 +12,7 @@ import { CountryFlag } from '@/components/network-path/CountryFlag';
 import { RelayAddress } from '@/components/network-path/RelayAddress';
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
-import { CATEGORY_COPY, DETOUR_COPY, hopName, ms, noConnectionLine, STATUS_COPY, throughput, TRANSPORT_COPY } from '@/lib/network-path/copy';
+import { CATEGORY_COPY, DETOUR_COPY, hopName, ms, noConnectionLine, percent, STATUS_COPY, throughput } from '@/lib/network-path/copy';
 import type { GraphNode } from '@/lib/network-path/model';
 import type { PathRowView } from '@/lib/network-path/selection';
 import { PILL_MANUAL, SMALL_BUTTON } from './panel-styles';
@@ -49,7 +49,7 @@ function Figures({ row }: { row: PathRowView }): JSX.Element {
   const figures: { text: string; breach: boolean }[] = [
     rtt === null ? null : { text: rtt, breach: row.breaches?.rtt === true },
     jitter === null ? null : { text: `${jitter} jitter`, breach: row.breaches?.jitter === true },
-    m.lossPct === null ? null : { text: `${m.lossPct.toFixed(1)}% loss`, breach: row.breaches?.loss === true },
+    m.lossPct === null ? null : { text: `${percent(m.lossPct) ?? ''} loss`, breach: row.breaches?.loss === true },
     m.throughputKbps === null ? null : { text: throughput(m.throughputKbps) ?? '', breach: false },
   ].filter((f): f is { text: string; breach: boolean } => f !== null);
   if (figures.length === 0) return <span data-testid="np-row-figures">Not measured yet</span>;
@@ -82,12 +82,12 @@ export function PathRowItem({ row, onAct, refusal }: PathRowItemProps): JSX.Elem
         <span className="min-w-[20px] font-semibold tabular-nums text-muted-foreground">#{row.place}</span>
         <b className="mr-auto text-[13px] font-semibold text-foreground">{CATEGORY_COPY[row.category]}</b>
         {row.inUse && <span className={cn(BADGE, STATUS_TONE.use)}>{STATUS_COPY.use}</span>}
-        {showStatus && <span className={cn(BADGE, STATUS_TONE[row.status])}>{STATUS_COPY[row.status]}</span>}
-        {row.pinned && <span className={PILL_MANUAL}><Pin className="h-[12px] w-[12px]" aria-hidden="true" />pinned by you</span>}
+        {showStatus && <span className={cn(BADGE, row.status === 'floor' && 'whitespace-normal', STATUS_TONE[row.status])}>{STATUS_COPY[row.status]}{row.status === 'floor' && row.breach !== null && `: ${row.breach}`}</span>}
+        {row.pinned && <span className={PILL_MANUAL}><Pin className="h-[12px] w-[12px]" aria-hidden="true" />chosen by you</span>}
       </div>
       <div className="flex flex-wrap items-center gap-[4px] text-muted-foreground">
         {row.hops.map((n: GraphNode, i: number) => <Fragment key={n.id}>{i > 0 && <span aria-hidden="true">→</span>}<Hop node={n} /></Fragment>)}
-        <span>· {row.transports.map((t) => TRANSPORT_COPY[t]).join(' + ')}</span>
+        <span>· {row.transports}</span>
       </div>
       <div className="flex flex-wrap items-center gap-[8px] tabular-nums text-muted-foreground">
         <Figures row={row} />

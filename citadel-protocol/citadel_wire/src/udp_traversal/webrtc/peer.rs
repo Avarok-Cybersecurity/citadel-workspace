@@ -9,6 +9,7 @@ use citadel_io::tokio::sync::watch;
 use str0m::change::SdpPendingOffer;
 use str0m::Candidate;
 
+use super::super::turn_relay::RelayChoice;
 use super::super::webrtc_types::{Fingerprints, RtcChannelKind, RtcRoute};
 use super::channel::{channel_pair, OpeningChannel, RtcChannel};
 use super::connection::Connection;
@@ -38,7 +39,7 @@ pub struct RtcPeer {
 pub struct RtcLink {
     reliable: Option<OpeningChannel>,
     unreliable: Option<OpeningChannel>,
-    route: watch::Receiver<Option<RtcRoute>>,
+    route: watch::Receiver<Option<(RtcRoute, RelayChoice)>>,
     fingerprints: Fingerprints,
 }
 
@@ -151,7 +152,15 @@ impl RtcLink {
 
     /// The route in use; none before a channel opened.
     pub fn route(&self) -> Option<RtcRoute> {
-        *self.route.borrow()
+        self.route.borrow().as_ref().map(|(route, _)| *route)
+    }
+
+    /// The relay this end sends through; empty when it sends to the peer, or to the peer's relay.
+    pub fn relay(&self) -> RelayChoice {
+        let in_use = self.route.borrow();
+        in_use
+            .as_ref()
+            .map_or_else(RelayChoice::default, |(_, relay)| relay.clone())
     }
 
     /// The certificates each end's DTLS is bound to. An exchange of descriptions the peers did

@@ -2,10 +2,12 @@
 //! `RtcChannelSender` (see `rtc_bridge.rs`).
 
 use crate::rtc_bridge::{channel, PeerGuard, PeerReceivers};
-use crate::rtc_wire::{ToPage, WireCandidate, WireChannel, WireDescription, WireRoute};
+use crate::rtc_wire::{
+    ToPage, WireCandidate, WireChannel, WireDescription, WireRoute, WireTurnTransport,
+};
 use citadel_sdk::prelude::{
-    IceCandidateData, RtcChannel, RtcChannelKind, RtcChannelSender, RtcPeer, RtcRoute,
-    SessionDescription,
+    IceCandidateData, ReportedRelay, RtcChannel, RtcChannelKind, RtcChannelSender, RtcPeer,
+    RtcRoute, SessionDescription, TurnTransport,
 };
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
@@ -13,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 pub(crate) struct PortPeer {
     guard: Rc<PeerGuard>,
@@ -91,12 +94,41 @@ impl RtcPeer for PortPeer {
     fn route(&self) -> LocalBoxFuture<'_, io::Result<RtcRoute>> {
         let peer = self.guard.peer;
         async move {
-            match self.guard.ask(|id| ToPage::Route { id, peer }).await?.route {
+            let ask = |id| ToPage::Route {
+                id,
+                peer,
+                with_relay: false,
+            };
+            match self.guard.ask(ask).await?.route {
                 Some(WireRoute::Direct) => Ok(RtcRoute::Direct),
                 Some(WireRoute::Relayed) => Ok(RtcRoute::Relayed { both: false }),
                 Some(WireRoute::RelayedBoth) => Ok(RtcRoute::Relayed { both: true }),
                 None => Err(io::Error::other("the page answered without a route")),
             }
+        }
+        .boxed_local()
+    }
+
+    fn relay(&self) -> LocalBoxFuture<'_, io::Result<ReportedRelay>> {
+        let peer = self.guard.peer;
+        async move {
+            let ask = |id| ToPage::Route {
+                id,
+                peer,
+                with_relay: true,
+            };
+            let answer = self.guard.ask(ask).await?;
+            let relay = answer
+                .relay
+                .ok_or_else(|| io::Error::other("the page names no relay for this route"))?;
+            Ok(ReportedRelay {
+                url: relay.url,
+                transport: relay.transport.map(|t| match t {
+                    WireTurnTransport::Udp => TurnTransport::Udp,
+                    WireTurnTransport::Tcp => TurnTransport::Tcp,
+                    WireTurnTransport::Tls => TurnTransport::Tls,
+                }),
+            })
         }
         .boxed_local()
     }
@@ -126,7 +158,7 @@ impl RtcChannelSender for PortChannelSender {
         }
         self.guard.send(self.channel, bytes)?;
         if self.channel == WireChannel::Unreliable {
-            self.guard.gave_datagram();
+            self.guard.room().sent(self.guard.peer);
         }
         Ok(())
     }
@@ -134,8 +166,22 @@ impl RtcChannelSender for PortChannelSender {
     fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
         match self.channel {
             WireChannel::Reliable => Poll::Ready(()),
-            WireChannel::Unreliable => self.guard.poll_room(cx),
+            WireChannel::Unreliable => self.guard.room().poll(self.guard.peer, cx.waker()),
         }
+    }
+
+    fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
+        match self.channel {
+            WireChannel::Reliable => Poll::Ready(()),
+            WireChannel::Unreliable => {
+                let mut room = self.guard.room();
+                room.poll_paced(self.guard.peer, cx.waker())
+            }
+        }
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.guard.room().round_trip(self.guard.peer)
     }
 
     fn close(&self) {

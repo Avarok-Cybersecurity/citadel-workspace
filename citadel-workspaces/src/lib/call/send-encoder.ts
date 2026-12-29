@@ -26,6 +26,7 @@ import {
   type LinkVerdict,
 } from './congestion';
 import type { VideoCodec } from './codec-support';
+import { PictureRates, applyRate, rungThatFits } from './picture-rate';
 import { negotiateGroupVideoCodec } from './codec-negotiation';
 import type { WireFrame } from './frame-codec';
 import { debugLog } from '@/lib/debug-config';
@@ -39,6 +40,7 @@ export class SendEncoder {
   /** The ceiling this person asked for; see lib/call/video-quality. */
   private quality: VideoQuality = 'auto';
   private congestion: CongestionState = INITIAL_CONGESTION;
+  private readonly rates: PictureRates = new PictureRates();
   private codec: VideoCodec | null = null;
   /** Our encode capabilities, probed once at start and reused to renegotiate. */
   private encoders: Array<{ codec: VideoCodec; hardware: boolean }> = [];
@@ -208,7 +210,9 @@ export class SendEncoder {
    * configured once at full quality and never reconfigured, and four of the
    * five ladder rungs were unreachable. The adaptation existed and never ran.
    */
-  applyQualityReport(verdict: LinkVerdict): void {
+  applyQualityReport(verdict: LinkVerdict, peerCid: bigint, now: number): void {
+    // The agent knows this link better, or another one that a larger picture would fill.
+    if (this.rates.knows(peerCid, now) || (verdict === 'clean' && this.rates.least(now) !== null)) return;
     // Only while the person has left the ceiling to us.
     //
     // Somebody who picked "High detail" picked it; having the ladder quietly
@@ -217,6 +221,15 @@ export class SendEncoder {
     // still tracked -- it drives frame dropping, which is about latency rather
     // than picture -- but it no longer reconfigures away from a chosen profile.
     this.adapt((state) => applyReport(state, verdict));
+  }
+
+  /** The agent says how many bits a second the link to this peer takes of the picture. */
+  linkTakes(peerCid: bigint, bitsPerSecond: number, now: number): void {
+    this.rates.tell(peerCid, bitsPerSecond, now);
+    const least: number = this.rates.least(now) ?? bitsPerSecond;
+    const screen: number = this.screenEncoder ? screenProfileFor(this.quality).bitrate : 0;
+    const fits: number = rungThatFits(least, cameraProfileFor(this.quality).bitrate + screen);
+    this.adapt((state) => applyRate(state, fits, now));
   }
 
   private adapt(step: (state: CongestionState) => CongestionState): void {

@@ -20,14 +20,14 @@ const IN_PAGE_AGENT = { stun_servers: STUN, backend: { kind: 'in_memory' }, serv
 
 /** `command` on machine `ns`, its output in `log`; resolves with it once it has printed `ready`. */
 export async function startUntil(ready, log, ns, command, args) {
-    const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info,sctp_proto=trace' } });
+    const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info' } });
     const file = createWriteStream(log);
     await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`${command} did not say "${ready}" within ${READY_MS} ms (${log})`)), READY_MS);
         let said = '';
         child.stderr.pipe(file);
         child.stdout.on('data', (chunk) => {
-            file.write(`@${Date.now()} ${chunk}`);
+            file.write(chunk);
             if (said === null) return;
             said += chunk;
             if (!said.includes(ready)) return;

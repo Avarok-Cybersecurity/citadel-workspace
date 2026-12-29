@@ -22,7 +22,7 @@ import { agentRequestsOf } from './agent-requests';
 import { heldOutboxOver } from './paused-outbox';
 import type { HeldOutbox, ReliableSendOptions } from '@/lib/p2p-pause/outbox';
 import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
-import type { SendDelivery } from '@/lib/p2p/send-failure';
+import type { AutomaticFrame } from '@/lib/p2p/delivery-class';
 import type { SignInOffer } from '@/lib/sign-in/types';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
 import { refuseSelfSend } from '@/lib/scratchpad/self-conversation';
@@ -108,17 +108,12 @@ export class WebSocketServiceCore extends AnnouncedServiceState {
 
   // ============== P2P ==============
 
-  // Direct sends have no queue behind them, so a paused contact's are refused.
-  async sendP2PMessage(cid: bigint, targetCid: bigint, message: string): Promise<void> { refuseSelfSend(cid, targetCid, 'sendP2PMessage'); await this.outbox.refuseIfPaused(cid, targetCid); return this.modules.p2pOps.sendP2PMessage(cid, targetCid, message) }
-
   /**
-   * Send a raw `Uint8Array` over the P2P channel without `stringToBytes`-
-   * style UTF-8 reinterpretation. Required by callers that already encode
-   * payloads as bytes (CBOR via `serializeP2PCommand`) — the string-taking
-   * `sendP2PMessage` above would otherwise round-trip the bytes through
-   * `stringToBytes` which assumes UTF-8 and corrupts binary payloads.
+   * A frame nobody wrote, straight onto the P2P link: `frame` says which kind, and only an
+   * automatic kind can be named (p2p/delivery-class.ts). A direct send has no queue behind it,
+   * so a paused contact's is refused, and a message a person wrote never travels here.
    */
-  async sendP2PMessageBytes(cid: bigint, targetCid: bigint, message: Uint8Array, delivery: SendDelivery): Promise<void> { refuseSelfSend(cid, targetCid, 'sendP2PMessageBytes'); await this.outbox.refuseIfPaused(cid, targetCid); return this.modules.p2pOps.sendP2PMessageBytes(cid, targetCid, message, delivery) }
+  async sendP2PMessageBytes(cid: bigint, targetCid: bigint, message: Uint8Array, frame: AutomaticFrame): Promise<void> { refuseSelfSend(cid, targetCid, 'sendP2PMessageBytes'); await this.outbox.refuseIfPaused(cid, targetCid); return this.modules.p2pOps.sendP2PMessageBytes(cid, targetCid, message, frame) }
 
   async openP2PConnection(cid: bigint, targetCid: bigint): Promise<void> { refuseSelfSend(cid, targetCid, 'openP2PConnection'); return this.modules.p2pOps.openP2PConnection(cid, targetCid) }
 

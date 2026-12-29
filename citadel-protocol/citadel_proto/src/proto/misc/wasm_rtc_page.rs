@@ -17,7 +17,7 @@ use web_sys::{RtcDataChannel, RtcPeerConnection, RtcSdpType, RtcSessionDescripti
 use super::wasm_rtc::{self, await_js_promise, js_err};
 use super::wasm_rtc_channel::data_channel;
 use super::wasm_rtc_host::{
-    RtcChannel, RtcChannelKind, RtcHost, RtcPeer, RtcPeerSpec, RtcRole, RtcRoute,
+    ReportedRelay, RtcChannel, RtcChannelKind, RtcHost, RtcPeer, RtcPeerSpec, RtcRole, RtcRoute,
     SessionDescription,
 };
 
@@ -198,5 +198,9 @@ impl RtcPeer for PagePeer {
 
     fn route(&self) -> LocalBoxFuture<'_, io::Result<RtcRoute>> {
         super::wasm_rtc_route::route_of(&self.pc).boxed_local()
+    }
+
+    fn relay(&self) -> LocalBoxFuture<'_, io::Result<ReportedRelay>> {
+        super::wasm_rtc_route::relay_of(&self.pc).boxed_local()
     }
 }

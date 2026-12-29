@@ -15,6 +15,7 @@ impl Core {
             Input::ServerLink { state, .. } => return self.link_changed(state, now),
             Input::ForceFailed { .. } => return self.force_failed(now),
             Input::PeerLost { peer, link, .. } => self.lost_link(peer, link, now),
+            Input::PeerRedialling { peer, link, .. } => return self.redialling(peer, link, now),
             Input::PeerReleased { peer, .. } => self.released(peer, now),
             Input::PeerUp {
                 peer, path, link, ..

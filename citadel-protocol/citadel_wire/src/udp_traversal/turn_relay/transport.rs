@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 use citadel_io::tokio::net::{TcpStream, UdpSocket};
 use citadel_io::tokio::sync::mpsc;
 use rustls::pki_types::ServerName;
@@ -15,6 +15,7 @@ use tokio_rustls::TlsConnector;
 
 use super::codec::stream_frame_len;
 use super::config::{TurnTransport, TurnUrl};
+use super::link_queue::{link_queue, stream_writer, LinkSender, Queued};
 use crate::udp_traversal::abort_on_drop::AbortOnDrop;
 
 const CONNECT_TIMEOUT: Duration = citadel_types::proto::timing::TURN_CONNECT_TIMEOUT;
@@ -25,7 +26,7 @@ const MAX_FRAME: usize = 4 + u16::MAX as usize + 3;
 
 /// One connected client ↔ server leg. Dropping it closes the connection.
 pub(crate) struct Link {
-    pub out: mpsc::Sender<Vec<u8>>,
+    pub out: LinkSender,
     pub server_addr: SocketAddr,
     pub local_addr: SocketAddr,
     /// TCP/TLS: ChannelData must be padded to 4 bytes and a lost request is never retransmitted.
@@ -53,7 +54,7 @@ pub(crate) async fn connect(
             let socket = Arc::new(UdpSocket::bind(bind).await?);
             socket.connect(server_addr).await?;
             let local_addr = socket.local_addr()?;
-            let (out, out_rx) = mpsc::channel(LINK_QUEUE_FRAMES);
+            let (out, out_rx) = link_queue(LINK_QUEUE_FRAMES);
             let (in_tx, inbound) = mpsc::channel(LINK_QUEUE_FRAMES);
             let tasks = [
                 AbortOnDrop::spawn(udp_writer(socket.clone(), out_rx)),
@@ -74,6 +75,7 @@ pub(crate) async fn connect(
                     .await
                     .map_err(timeout)??;
             tcp.set_nodelay(true)?;
+            keep_little_unsent(&tcp)?;
             let local_addr = tcp.local_addr()?;
             if url.transport == TurnTransport::Tcp {
                 return Ok(stream_link(tcp, server_addr, local_addr));
@@ -97,6 +99,17 @@ pub(crate) async fn connect(
     }
 }
 
+/// What the system may hold of the stream without having sent it, where it can be told: in there
+/// a datagram ages unseen, as it does not in the [`link_queue`].
+#[cfg(any(target_os = "android", target_os = "linux"))]
+const MOST_UNSENT: u32 = 8 * 1024;
+
+fn keep_little_unsent(_tcp: &TcpStream) -> io::Result<()> {
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    socket2::SockRef::from(_tcp).set_tcp_notsent_lowat(MOST_UNSENT)?;
+    Ok(())
+}
+
 /// `url`'s addresses, the two families alternating, IPv4 first: the family every TURN deployment
 /// serves leads, and a network without it (IPv6-only, with or without NAT64) reaches the other.
 pub(crate) async fn resolve(url: &TurnUrl) -> io::Result<Vec<SocketAddr>> {
@@ -117,7 +130,7 @@ fn stream_link<S: AsyncRead + AsyncWrite + Send + 'static>(
     local_addr: SocketAddr,
 ) -> (Link, LinkInbound) {
     let (reader, writer) = citadel_io::tokio::io::split(stream);
-    let (out, out_rx) = mpsc::channel(LINK_QUEUE_FRAMES);
+    let (out, out_rx) = link_queue(LINK_QUEUE_FRAMES);
     let (in_tx, inbound) = mpsc::channel(LINK_QUEUE_FRAMES);
     let link = Link {
         out,
@@ -132,9 +145,9 @@ fn stream_link<S: AsyncRead + AsyncWrite + Send + 'static>(
     (link, inbound)
 }
 
-async fn udp_writer(socket: Arc<UdpSocket>, mut rx: mpsc::Receiver<Vec<u8>>) {
-    while let Some(frame) = rx.recv().await {
-        if let Err(err) = socket.send(&frame).await {
+async fn udp_writer(socket: Arc<UdpSocket>, mut rx: mpsc::Receiver<Queued>) {
+    while let Some(queued) = rx.recv().await {
+        if let Err(err) = socket.send(&queued.frame).await {
             log::trace!(target: "citadel", "TURN UDP send failed: {err}");
         }
     }
@@ -170,16 +183,6 @@ pub(crate) fn is_refusal(err: &io::Error) -> bool {
         err.kind(),
         io::ErrorKind::ConnectionRefused | io::ErrorKind::ConnectionReset
     )
-}
-
-async fn stream_writer<W: AsyncWrite>(writer: W, mut rx: mpsc::Receiver<Vec<u8>>) {
-    let mut writer = std::pin::pin!(writer);
-    while let Some(frame) = rx.recv().await {
-        if let Err(err) = writer.write_all(&frame).await {
-            log::warn!(target: "citadel", "TURN stream write failed: {err}");
-            return;
-        }
-    }
 }
 
 async fn stream_reader<R: AsyncRead>(reader: R, tx: mpsc::Sender<Vec<u8>>) {

@@ -90,6 +90,7 @@ export class CallHealth {
   port(): CallHealthPort {
     return {
       reportFor: (cid: bigint) => this.stats.reportFor(cid, this.deps.playbackOf(cid)),
+      lastFrameAt: (cid: bigint): number | null => this.stats.lastFrameAt(cid),
       reported: (cid, report): void => this.stats.peerReported(cid, report, this.deps.now()),
       sessionOpened: (cid: bigint): void => this.stats.sessionOpened(cid, this.deps.now()),
       sendRefused: (cid: bigint, message: string): void => this.stats.sendRefused(cid, message),

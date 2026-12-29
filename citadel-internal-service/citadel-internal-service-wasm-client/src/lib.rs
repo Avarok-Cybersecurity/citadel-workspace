@@ -516,7 +516,7 @@ pub async fn next_message() -> Result<JsValue, JsValue> {
 /// object — payload included — per frame. This takes the bytes directly and
 /// builds the request in Rust.
 ///
-/// `repeat` says the page handles `MediaFramesDroppedNotification`, and whether this peer's link
+/// `repeat` says the page handles `MediaFramesDroppedNotification` and `MediaRateNotification`, and whether this peer's link
 /// loses datagrams, so that audio is to be sent twice.
 ///
 /// Fire-and-forget by design. There is no ack to wait for; a frame that cannot
@@ -551,7 +551,10 @@ pub fn send_media_frame(
         timestamp,
         flags,
         payload,
-        delivery: repeat.map(|repeat| MediaDelivery { repeat }),
+        delivery: repeat.map(|repeat| MediaDelivery {
+            repeat,
+            takes_rate: true,
+        }),
     };
 
     let Some(sink_tx) = sink_channel() else {
