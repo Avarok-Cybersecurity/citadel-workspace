@@ -32,7 +32,7 @@ const TAB_PILL: string =
 
 /** Beside its tab, the full height of the row; the mark in it lights up under the pointer. */
 const TAB_CLOSE: string =
-  'group/close hidden h-[44px] w-[26px] shrink-0 items-center justify-center text-muted-foreground hover:text-foreground md:flex';
+  'group/close hidden h-[44px] w-[44px] shrink-0 items-center justify-center text-muted-foreground hover:text-foreground md:flex';
 const TAB_CLOSE_MARK: string = 'flex h-[22px] w-[22px] items-center justify-center rounded-full transition-colors group-hover/close:bg-foreground/10';
 
 interface TabRowProps {
