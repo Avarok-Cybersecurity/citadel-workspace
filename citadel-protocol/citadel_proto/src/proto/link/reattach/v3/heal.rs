@@ -104,7 +104,7 @@ pub(crate) fn resume_frame_over<R: Ratchet, T: PlatformOps>(
 }
 
 /// A resume over link `n`, `c` that names `given_up`, signed with `held`'s key and sealed under
-/// the session's latest ratchet, which it returns.
+/// the session's latest ratchet, or its link's if that is newer, which it returns.
 pub(crate) fn sealed<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     held: &ClientResume,
@@ -118,43 +118,46 @@ pub(crate) fn sealed<R: Ratchet, T: PlatformOps>(
         .session_key()
         .ok_or_else(|| local("a resuming session has no device"))?
         .into();
-    EndpointCryptoAccessor::C2S(session.state_container.clone())
-        .borrow_hr(None, |ratchet, _| {
-            let binding = ResumeBinding {
-                link,
-                epoch: n,
-                attempt,
-                mode,
-                ratchet_version: ratchet.version(),
-                path_nonce: random_bytes(),
-                transport_binding: None,
-                received: journal.received,
-                resend_floor: journal.resend_floor,
-                sent: journal.sent,
-                rekey_abandoned: journal.rekey_abandoned,
-                // Sending ahead, the frames after the server's last acknowledgement follow this
-                // one at once; otherwise nothing is written behind it until the resume commits.
-                resend_from: if ahead {
-                    journal.resend_floor + 1
-                } else {
-                    journal.sent + 1
-                },
-                sig_scheme: held.scheme,
-                given_up,
-            };
-            let proof = seal_proof(ratchet, &held.server, &binding, token, &c)?;
-            let sig = sign(&held.signing, &binding, &proof)?;
-            Ok((
-                Resume {
-                    binding,
-                    proof,
-                    sig,
-                },
-                ratchet.clone(),
-            ))
-        })
-        .map_err(failed(HealFailure::Local))?
-        .map_err(failed(HealFailure::Local))
+    let keys = EndpointCryptoAccessor::C2S(session.state_container.clone());
+    let version = keys
+        .borrow_hr(None, |ratchet, _| held.seals_under(ratchet.version()))
+        .map_err(failed(HealFailure::Local))?;
+    keys.borrow_hr(Some(version), |ratchet, _| {
+        let binding = ResumeBinding {
+            link,
+            epoch: n,
+            attempt,
+            mode,
+            ratchet_version: ratchet.version(),
+            path_nonce: random_bytes(),
+            transport_binding: None,
+            received: journal.received,
+            resend_floor: journal.resend_floor,
+            sent: journal.sent,
+            rekey_abandoned: journal.rekey_abandoned,
+            // Sending ahead, the frames after the server's last acknowledgement follow this
+            // one at once; otherwise nothing is written behind it until the resume commits.
+            resend_from: if ahead {
+                journal.resend_floor + 1
+            } else {
+                journal.sent + 1
+            },
+            sig_scheme: held.scheme,
+            given_up,
+        };
+        let proof = seal_proof(ratchet, &held.server, &binding, token, &c)?;
+        let sig = sign(&held.signing, &binding, &proof)?;
+        Ok((
+            Resume {
+                binding,
+                proof,
+                sig,
+            },
+            ratchet.clone(),
+        ))
+    })
+    .map_err(failed(HealFailure::Local))?
+    .map_err(failed(HealFailure::Local))
 }
 
 /// The confirmation of `b` was sent: the chain moves to `next`, as the server's does once it reads

@@ -40,7 +40,8 @@ pub(crate) fn on_success<R: Ratchet, T: PlatformOps>(
     send(session, None, RESUME_KEY, Carried::Body(&body))?;
     *session.link.resume() = Some(ClientResume::new(
         server,
-        Challenge(challenge.c0),
+        // Drawn, not derived from a ratchet: it asks for no version.
+        (Challenge(challenge.c0), 0),
         SCHEME,
         signing,
     ));

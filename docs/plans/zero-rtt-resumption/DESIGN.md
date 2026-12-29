@@ -198,6 +198,10 @@ opens only if all of the following hold:
 - `L_e ≤ v ≤ L + 1`;
 - `v` is held.
 
+A link a resume's answer gave is issued at the version that resume was sealed under when the server
+is ahead of it: its client proved no later one. A client never seals under a version older than its
+link's: a rekey's link can be read before that rekey concludes at the client.
+
 Because the challenge rotates whenever `L` moves, this is in practice `{L-1, L, L+1}`. That is
 "latest" plus exactly the one-version disagreement a rekey in flight creates. Accepting only the
 exact latest would refuse honest resumes during every rekey round, so it is not proposed (Q3). The

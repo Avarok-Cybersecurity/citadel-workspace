@@ -11,7 +11,6 @@ use super::serve_migrate::serve_migrate;
 use super::theft::{stolen, TheftSink};
 use super::wire::{Resume, ResumeMode};
 use super::zero_rtt::{server_reads_confirm, server_skips_known, zero_rtt_with};
-use crate::proto::link::journal::resume::server_resends;
 use crate::proto::link::reattach::frame::Preface;
 use crate::proto::link::reattach::frame::{write_frame, write_last_frame};
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -113,11 +112,6 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         abandon("its confirmation matched nothing tentative");
         return Ok(());
     };
-    if let Err(reason) = server_resends(&session, b.received) {
-        log::warn!(target: "citadel", "{} committed a resume it cannot resend for ({reason:?}); it ends", b.link);
-        session.shutdown();
-        return Ok(());
-    }
     log::info!(target: "citadel", "{} resumed; its chain is at link {n}", b.link);
     let preface = if ahead {
         match server_skips_known(&mut stream, kept, known).await {
@@ -130,8 +124,11 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
     } else {
         None
     };
-    if !session.link.offer(stream, preface) {
-        log::warn!(target: "citadel", "{} ended before its resumed stream reached it", b.link);
+    if !session
+        .link
+        .offer(b.attempt, stream, preface, Some(b.received))
+    {
+        log::warn!(target: "citadel", "{} ended, or resumed again, before this stream reached it", b.link);
     }
     Ok(())
 }

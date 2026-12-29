@@ -8,6 +8,12 @@
   chain on when it reads the answer; a server that never read the confirmation refused the next
   resume (`UnknownEpoch`, or `ProofInvalid` after a rekey) and the session ended. The server now
   admits the link it answered with, as P2P links do. Server side only; the wire is unchanged.
+- **A session survives a path that dies while a rekey lands.** An honest resume was refused
+  `OutsideWindow`: the client sealed it under a version older than its link's, or the server dated
+  a resumed link by a version its client had yet to reach.
+- **Two resumes served at once keep their order.** An earlier resume's stream, handed over after a
+  later one's, took the session onto a path its client had left, and the session ended
+  (`JournalOverflow`).
 
 ### Added
 

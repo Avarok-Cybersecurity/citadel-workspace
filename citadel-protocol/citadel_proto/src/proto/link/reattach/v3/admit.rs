@@ -191,27 +191,28 @@ pub(super) fn scheme_key<'a>(
 }
 
 /// The next link of the one answered attempt, when `n` names it. A rekey may have moved the chain
-/// to a link of the same index: then only the proof tells which of the two its client holds. It
-/// is judged from the version its client proved it holds, as the server's latest may be one the
-/// client has yet to reach. Expired ones are dropped before this.
+/// to a link of the same index: then only the proof tells which of the two its client holds. Expired
+/// ones are dropped before this.
 fn remembered(held: &Held, n: u64) -> Option<Link> {
     let t = held.tentative.as_ref()?;
-    (t.next_n == n).then_some(Link {
-        n,
+    (t.next_n == n).then(|| answered(t))
+}
+
+/// The link `t`'s answer gave its client. It opens from the version that client proved it holds:
+/// the server's latest may be one a rekey has yet to bring the client to.
+fn answered(t: &Tentative) -> Link {
+    Link {
+        n: t.next_n,
         c: t.pending.next,
         issued_at: t.pending.latest.min(t.version),
-    })
+    }
 }
 
 /// `tentative` commits: the link it answered is consumed and its successor becomes current. Its
 /// frame is known from here on, and so is every resume it names.
 fn install(held: &mut Held, tentative: Tentative, tally: &mut ResumeTally) -> u64 {
     let n = tentative.next_n;
-    held.current = Link {
-        n,
-        c: tentative.pending.next,
-        issued_at: tentative.pending.latest,
-    };
+    held.current = answered(&tentative);
     held.previous = None;
     let _ = held.committed.add(tentative.frame, tentative.version, None);
     tally.evicted += held.names(&tentative.given_up, tentative.version);

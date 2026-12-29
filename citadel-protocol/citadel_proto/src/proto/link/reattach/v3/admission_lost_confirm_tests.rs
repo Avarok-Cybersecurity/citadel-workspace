@@ -119,3 +119,28 @@ fn the_answered_link_goes_once_the_client_acknowledged_the_rekeys() {
     let refused = admit(&mut holds, &frame(1, 2, 11), &mut keys);
     assert_eq!(refused, Err(ResumeRefusal::ProofInvalid));
 }
+
+/// The server was a version ahead of its client when it answered. The client's next resume, made
+/// before the rekey reached it, is still sealed under the version it had. Control: date the link
+/// by the server's latest alone: OutsideWindow.
+#[test]
+fn a_link_is_open_from_the_version_its_client_proved() {
+    let (mut holds, _) = held(RATE);
+    let ahead = |c| Keys {
+        latest: 11,
+        ..Keys::over(c)
+    };
+    let answered = |_: &Challenge, n| {
+        prepare(1)(&link(0), n).map(|pending| super::admission::Pending {
+            latest: 11,
+            ..pending
+        })
+    };
+    let first = holds.admit(&frame(0, 1, 10), T0, &mut ahead(link(0)), answered);
+    assert_eq!(first, Ok(0));
+    assert_eq!(holds.commit(&KEY, 1, &[1; 32]), Some(1));
+    let older = admit(&mut holds, &frame(1, 2, 9), &mut ahead(link(1)));
+    assert_eq!(older, Err(ResumeRefusal::OutsideWindow));
+    let next = admit(&mut holds, &frame(1, 3, 10), &mut ahead(link(1)));
+    assert_eq!(next, Ok(1));
+}
