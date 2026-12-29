@@ -71,27 +71,35 @@ impl<R: Ratchet> StateContainerInner<R> {
         let triggered_rekeys = self.triggered_rekeys.clone();
 
         let ratchet_manager = v_conn.ratchet_manager.clone();
+        let version =
+            move |of: &ProtocolRatchetManager<R>| of.session_crypto_state().latest_usable_version();
+        let before = version(&ratchet_manager);
         let task = async move {
-            if let Err(err) = ratchet_manager.trigger_rekey(true).await {
-                // Release the claim on the FAILURE path too.
-                //
-                // It was only ever released by the completion listener, which
-                // runs on success. So one transient failure left an entry that
-                // never went away -- and the listener, matching on target_cid,
-                // then consumed it when a LATER rekey succeeded, reporting that
-                // success against the failed rekey's ticket. The ticket
-                // actually waiting heard nothing, and the SDK's `rekey()` hung
-                // on it. With the map keyed by target_cid this would instead
-                // wedge the CID permanently in AlreadyInProgress, which is why
-                // the two halves of this fix belong together.
-                triggered_rekeys.lock().remove(&target_cid);
-                if let Err(err) = to_kernel.unbounded_send(NodeResult::ReKeyResult(ReKeyResult {
-                    ticket,
-                    status: ReKeyReturnType::Failure { err },
-                    session_cid,
-                })) {
-                    log::error!(target: "citadel", "Unable to send ReKeyResult to kernel: {err}");
-                }
+            // The call may end well with no round of its own: another one is open, and may never
+            // complete. Its caller is answered all the same.
+            let status = match ratchet_manager.trigger_rekey(true).await {
+                Ok(()) => match version(&ratchet_manager) {
+                    version if version > before => ReKeyReturnType::Success { version },
+                    _ => ReKeyReturnType::AlreadyInProgress,
+                },
+                Err(err) => ReKeyReturnType::Failure { err },
+            };
+            // Whoever takes the claim answers: this task, or the completion listener, which looks
+            // it up by `target_cid`. One left behind would be answered with a later rekey's end,
+            // and refuse every request until then.
+            let claimed = {
+                let mut claims = triggered_rekeys.lock();
+                claims.get(&target_cid) == Some(&ticket) && claims.remove(&target_cid).is_some()
+            };
+            if !claimed {
+                return;
+            }
+            if let Err(err) = to_kernel.unbounded_send(NodeResult::ReKeyResult(ReKeyResult {
+                ticket,
+                status,
+                session_cid,
+            })) {
+                log::error!(target: "citadel", "Unable to send ReKeyResult to kernel: {err}");
             }
         };
 

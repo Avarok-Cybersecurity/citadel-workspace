@@ -1,0 +1,33 @@
+#![cfg(not(target_family = "wasm"))]
+//! A rekey asked for while another round is open and its peer does not answer starts none of its
+//! own. Its caller is told that one is in progress, and so is the next: neither waits for a round
+//! that may never end.
+
+#[cfg(all(test, feature = "localhost-testing"))]
+mod tests {
+    use crate::common::journal_rig::{run, GROUP_HEADER, PATIENCE};
+    use citadel_io::tokio;
+    use citadel_sdk::prelude::*;
+    use citadel_sdk::test_common::localhost_link_policy;
+
+    #[citadel_io::tokio::test(flavor = "multi_thread")]
+    async fn a_rekey_asked_for_while_a_messages_round_waits_is_answered() {
+        run(localhost_link_policy(), |mut conn, rig| async move {
+            let (mut tx, _rx) = conn.take_channel().unwrap().split();
+            rig.proxy.withhold.arm(GROUP_HEADER.0, GROUP_HEADER.1);
+            // The message's own round: the server never sees it begin.
+            tx.send(SecBuffer::from(&b"message"[..])).await?;
+            tokio::time::timeout(PATIENCE, rig.proxy.withhold.withheld())
+                .await
+                .expect("the client never wrote its message");
+            for asked in 0..2 {
+                let answer = tokio::time::timeout(PATIENCE, conn.rekey())
+                    .await
+                    .unwrap_or_else(|_| panic!("rekey {asked} was never answered"));
+                assert!(matches!(answer, Ok(None)), "rekey {asked}: {answer:?}");
+            }
+            conn.shutdown_kernel().await
+        })
+        .await;
+    }
+}
