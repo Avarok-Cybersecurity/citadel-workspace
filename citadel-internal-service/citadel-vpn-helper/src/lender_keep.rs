@@ -36,6 +36,9 @@ impl<M: ShareMachine, S: ShareStore> Lender<M, S> {
         };
         let (asked, pool) = (on.asked.clone(), on.pool);
         let own = self.own_beside(&asked, &pool, client)?;
+        if self.machine.forwarding_forbidden().map_err(failed)? {
+            return Err(CannotShare::FirewallForbids);
+        }
         let uplink = self.way_out(client)?;
         let on = self.on.as_mut().expect("looked at above");
         match (on.egress.as_mut(), uplink) {

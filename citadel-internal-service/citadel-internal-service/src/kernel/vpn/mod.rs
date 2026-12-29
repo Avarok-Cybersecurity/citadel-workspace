@@ -13,6 +13,9 @@ pub(crate) mod drive;
 pub(crate) mod ended;
 pub(crate) mod ended_notice;
 pub(crate) mod helper_approval;
+/// Unused until a person's own exit has its settings, which start it.
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) mod lending;
 pub(crate) mod list_key;
 pub(crate) mod meet;
 pub(crate) mod off;

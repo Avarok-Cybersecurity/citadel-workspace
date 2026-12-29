@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::os::fd::OwnedFd;
 use std::sync::{Arc, Mutex};
 
 use citadel_tun::EgressPort;
@@ -127,7 +128,7 @@ impl EgressPort for FakeShare {
 }
 
 impl ShareMachine for FakeShare {
-    type Handover = ();
+    type Handover = OwnedFd;
     type Port = Self;
     fn port(&mut self) -> &mut Self {
         self
@@ -141,13 +142,13 @@ impl ShareMachine for FakeShare {
     fn forwarding_forbidden(&mut self) -> io::Result<bool> {
         Ok(self.with(|g| g.forbids))
     }
-    fn open_exit(&mut self, _: u16, _: &IfAddr) -> io::Result<Opened<()>> {
+    fn open_exit(&mut self, _: u16, _: &IfAddr) -> io::Result<Opened<OwnedFd>> {
         self.change("device", |g| {
             let _ = g.there.insert("device".into());
         })?;
         Ok(Opened {
             name: crate::core::share::EXIT_DEVICE.into(),
-            handover: (),
+            handover: std::fs::File::open("/dev/null")?.into(),
         })
     }
     fn delete_exit(&mut self) -> io::Result<()> {

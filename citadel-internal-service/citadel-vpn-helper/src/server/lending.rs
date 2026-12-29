@@ -187,9 +187,16 @@ impl Lending {
     }
 
     fn tell(&mut self, ended: Option<CannotShare>) {
-        if let (Some(why), Some(holder)) = (ended, ended.and(self.holder.take())) {
-            log::warn!("VPN helper: this computer's line is lent no longer: {why:?}");
+        let Some(why) = ended else {
+            return;
+        };
+        log::warn!("VPN helper: this computer's line is lent no longer: {why:?}");
+        if let Some(holder) = self.holder.take() {
             let _ = holder.answer(&says(Err(why)));
         }
     }
 }
+
+#[cfg(test)]
+#[path = "lending_tests.rs"]
+mod tests;

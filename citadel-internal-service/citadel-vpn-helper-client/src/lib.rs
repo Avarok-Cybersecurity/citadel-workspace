@@ -47,7 +47,7 @@ pub use client_error::HelperError;
 #[cfg(unix)]
 pub use once::{allow_on, end_heard, keep_off, status};
 #[cfg(unix)]
-pub use sharing::{can_share, Shared};
+pub use sharing::{can_share, Shared, SharedEnd};
 
 /// Where the helper listens. Fixed by the install (the launch daemon's plist, the systemd socket
 /// unit); the agent never takes another path from anyone.

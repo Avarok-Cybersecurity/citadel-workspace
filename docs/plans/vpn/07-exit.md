@@ -175,11 +175,9 @@ would ask for, through the same handlers, and then starts `exec`. It also accept
 and peer connection from its audience without anyone clicking, which a person does today. This is
 new, small, and also what the pre-deploy proof uses ([14](14-vps-proof-and-benchmarks.md)).
 
-**Privilege.** The exit's helper applies an exit `Plan`: the gateway device, forwarding switched
-on for that device, the rendered table. It is journalled and restored exactly like a client's.
-The process that holds keys does not hold root, or any capability. The gateway device is a
-persistent one the helper creates for the exit's user and deletes on stop
-([05](05-os-packets.md), section 5.3).
+**Privilege.** A server and an unattended node set the exit up themselves, as root. A person's
+computer has its helper do it (section 7.13), and the process that holds the keys has no privilege.
+Both take the same steps, from one implementation.
 
 ## 7.9 What an exit does not do
 
@@ -271,11 +269,38 @@ traffic leaves.
   ends.
 - **What it forwards leaves by its own uplink,** never into the tunnel its own traffic takes: the
   rules of section 7.6 accept forwarded packets out of the uplink only. So traffic makes one hop,
-  and no ring of nodes, however long, can send it round. Where the machine routes them into its tunnel they are dropped: on a node
-  whose own tunnel takes all its traffic, what it forwards needs a route of its own.
+  and no ring of nodes, however long, can send it round. What arrives from the exit's device looks
+  in a routing table of its own, a copy of the uplink's default route, so the node's own full tunnel
+  or its block never carries or stops a client's packet.
 - **Two nodes do not use each other.** While a node's tunnel is through a peer, that peer's ask is
   refused; while a node serves a peer, its own tunnel is not opened through it. Both have a reason
   of their own, which the page says. When both ask at the same moment the lower CID's tunnel is
   the one that works: each end sees the other's ask and decides alike, with no message more.
 - **Turning it off ends every stream at once,** and each client is told that the exit is no longer
   offered. A client that takes the news slowly keeps no other client's stream open.
+
+## 7.13 A person's computer lends its line
+
+On Linux, installed from the package, the agent asks its helper to set the exit up
+([06](06-client-os.md), section 6.1). It asks on a connection of its own, beside the one of the
+computer's own tunnel. The exit is there for as long as that connection is: when the agent turns it
+off, ends or is killed, or the helper starts again, all of it is put back. An exit has no kill
+switch, because nothing of this computer depends on it.
+
+- **The agent sends values, never text or names:** the rules of section 7.6, the packet size and
+  the networks to block. The helper names the device and the uplink and writes the rules. It
+  refuses a pool that the computer or its own tunnel uses, rules that would leave the surroundings
+  open, and IPv6, which is not lent.
+- **The exit and the computer's own tunnel do not touch each other.** Each has its own device,
+  firewall table and file. Turning one off, or a failure of one, leaves the other as it is, its
+  block included.
+- **Nothing passes without the exit's table.** It is there before the device and is removed after
+  it. Without an uplink a table that lets nothing through takes its place; with another uplink the
+  exit goes over to it.
+- **Somebody else may switch forwarding on for the whole computer,** as a container engine does.
+  The exit goes on: its table confines what clients send, whoever switched forwarding on. The
+  switch is then theirs and is not put back. If somebody switches it off, the exit ends.
+- **Another firewall on the computer that drops what is forwarded is left as it is.** The exit is
+  refused, or ends, with that reason.
+
+`can_share` says whether the computer could lend its line now, or why not, and changes nothing.

@@ -132,6 +132,22 @@ fn a_network_joined_later_is_blocked_and_one_with_the_clients_addresses_ends_it(
     assert_eq!(ground.snapshot(), Default::default());
 }
 
+/// A container engine that starts has the whole machine forward, and may forbid it all the same.
+#[test]
+fn a_machine_that_forwards_for_others_keeps_its_exit_until_its_firewall_forbids_it() {
+    let ground = FakeShare::new();
+    let mut l = lender(&ground);
+    l.on(on(), &nobody()).ok().unwrap();
+    let host = format!("{:?}", Sysctl::AllForwardingV4);
+    ground.with(|g| g.switches.insert(host.clone(), 1));
+    assert_eq!(l.tick(&nobody()), None);
+    ground.with(|g| g.forbids = true);
+    assert_eq!(l.tick(&nobody()), Some(CannotShare::FirewallForbids));
+    let (there, switches, table) = ground.snapshot();
+    assert!(there.is_empty() && table.is_none(), "{there:?}");
+    assert!(switches.contains_key(&host), "it is theirs");
+}
+
 #[test]
 fn a_tunnel_with_the_clients_addresses_goes_first() {
     let ground = FakeShare::new();

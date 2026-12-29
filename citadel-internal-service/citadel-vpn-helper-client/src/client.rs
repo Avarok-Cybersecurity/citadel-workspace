@@ -98,12 +98,16 @@ impl HelperClient {
         sock.set_read_timeout(Some(deadline))
             .and_then(|_| sock.set_write_timeout(Some(deadline)))
             .map_err(HelperError::Unreachable)?;
-        Ok(Self {
+        Ok(Self::over(sock))
+    }
+
+    pub(crate) fn over(sock: UnixStream) -> Self {
+        Self {
             sock,
             queued: Vec::new(),
             found_a_block: false,
             ended: None,
-        })
+        }
     }
 
     /// Asks for `plan`. Applying the Plan in force again with other `carriers` changes only them,
@@ -193,6 +197,11 @@ impl HelperClient {
         crate::socket_end::is_open(&self.sock)
     }
 
+    /// Another handle on the same connection.
+    pub(crate) fn socket(&self) -> io::Result<UnixStream> {
+        self.sock.try_clone()
+    }
+
     pub(crate) fn has_words(&self) -> bool {
         crate::socket_end::has_words(&self.sock)
     }
@@ -218,6 +227,14 @@ impl HelperClient {
                 other => return Ok(other),
             }
         }
+    }
+}
+
+/// A close alone waits for every copy of the descriptor, and a program the agent is starting holds
+/// one until it runs. What was sent before is still read.
+impl Drop for HelperClient {
+    fn drop(&mut self) {
+        let _ = self.sock.shutdown(std::net::Shutdown::Both);
     }
 }
 
