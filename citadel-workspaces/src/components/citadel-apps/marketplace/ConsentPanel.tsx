@@ -26,6 +26,8 @@ interface ConsentPanelProps {
   trust: KeyTrust;
   /** Why Install cannot be pressed whatever the person does; null when it can. */
   problem: string | null;
+  /** Asks someone who may install it, offered beside `problem`; null for one who manages apps themselves. */
+  onAsk: (() => void) | null;
   onInstall: () => void;
   onBack: () => void;
   /** What the 600 ms guard runs on. */
@@ -42,7 +44,7 @@ function useFingerprint(key: string): string | null {
   return shown;
 }
 
-export function ConsentPanel({ app, scopeSentence, rows, onToggle, surfaces, trust, problem, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
+export function ConsentPanel({ app, scopeSentence, rows, onToggle, surfaces, trust, problem, onAsk, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const fingerprint: string | null = useFingerprint(m.publisher.mldsa65_public_key);
   const gateOpen: boolean = useConsentGate(clock);
@@ -76,6 +78,12 @@ export function ConsentPanel({ app, scopeSentence, rows, onToggle, surfaces, tru
       </p>
       <p className="text-xs text-muted-foreground">The workspace server checks the publisher’s signature and this hash before it installs anything.</p>
       {problem !== null && <p role="alert" className="break-words text-sm text-destructive-emphasis" data-testid="apps-consent-problem">{problem}</p>}
+      {problem !== null && onAsk !== null && (
+        <div className="flex flex-col items-start gap-[8px]">
+          <p className="text-sm text-foreground">You can ask someone who may allow it to install it for you.</p>
+          <Button className="min-h-[44px]" onClick={onAsk} data-testid="apps-consent-ask">Ask for this app</Button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-[8px]">
         <Button variant="outline" className="min-h-[44px]" onClick={onBack}>Back</Button>
         <Button className="min-h-[44px]" onClick={onInstall} disabled={!gateOpen || problem !== null} data-testid="apps-consent-install">

@@ -1,5 +1,5 @@
 /**
- * "Sign in with Citadel", the issuer's decisions (sign-in-with-citadel.md §1, §1a, §4): begin an
+ * "Sign in with Citadel", the issuer's decisions (sign-in-with-citadel.md §1, §1a, §1b, §4): begin an
  * attempt, accept the agent's identity proof for it, and exchange the one-time code and verifier
  * for an assertion signed with work.avarok.net's server key (control-identity.mjs). No I/O of its
  * own: the clock, the CSPRNG and the store are `io`'s (`now`, `random`, `signIn`), the crypto is
@@ -29,17 +29,32 @@ const STATE_SHAPE = /^[A-Za-z0-9_-]{22,43}$/;
 const ATTEMPT_SHAPE = /^[A-Za-z0-9_-]{22,43}$/;
 const DEVICE_SHAPE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?#[A-Za-z0-9_-]{43}$/;
 
+/** How a completion's own version makes the challenge its code must have (§1, §1b): 2 names the device as well. */
+const CHALLENGE_V2 = new TextEncoder().encode("citadel-sign-in-challenge-v2\0");
+const CHALLENGE_RULES = new Map([
+  [1, (issuer, verifier) => issuer.sha3(verifier)],
+  [2, (issuer, verifier, device) => issuer.sha3(concat(CHALLENGE_V2, verifier, str16(device)))],
+]);
+
 const no = (reason, detail) => refuse(reason, detail, 400);
 
-/** Whether `body` has exactly the fields `names` and `v: 1`. */
-function exactly(body, names) {
+/** Whether `body` has exactly the fields `names` and a version among `versions`. */
+function exactly(body, names, versions) {
   const keys = Object.keys(body);
-  return body.v === 1 && keys.length === names.length && names.every((n) => Object.hasOwn(body, n));
+  return versions.includes(body.v) && keys.length === names.length && names.every((n) => Object.hasOwn(body, n));
+}
+
+const concat = (...parts) => Uint8Array.from(parts.flatMap((p) => [...p]));
+
+/** A big-endian u16 byte length and the bytes (identity-api.md §7). */
+function str16(text) {
+  const bytes = new TextEncoder().encode(text);
+  return concat([bytes.length >> 8, bytes.length & 0xff], bytes);
 }
 
 /** `POST /sign-in/begin`: the link re-validated, then an attempt drawn for `ATTEMPT_TTL_S`. */
 export async function beginSignIn(io, issuer, body) {
-  if (!exactly(body, ["v", "client", "challenge", "state", "return"])) return no("malformed_link", "the body is {v: 1, client, challenge, state, return}");
+  if (!exactly(body, ["v", "client", "challenge", "state", "return"], [1])) return no("malformed_link", "the body is {v: 1, client, challenge, state, return}");
   const { client: id, challenge, state } = body;
   if (typeof id !== "string" || !CLIENT_SHAPE.test(id) || exactBytes(challenge, 32) === null || typeof state !== "string" || !STATE_SHAPE.test(state)) {
     return no("malformed_link", "client, challenge or state is not of its shape");
@@ -59,7 +74,7 @@ export async function beginSignIn(io, issuer, body) {
 
 /** `POST /sign-in/prove`: the attempt's checks, then the proof's (the crate's verify_proof), then a code. */
 export async function proveSignIn(io, issuer, body) {
-  if (!exactly(body, ["v", "attempt", "proof"]) || typeof body.attempt !== "string" || !ATTEMPT_SHAPE.test(body.attempt)) {
+  if (!exactly(body, ["v", "attempt", "proof"], [1]) || typeof body.attempt !== "string" || !ATTEMPT_SHAPE.test(body.attempt)) {
     return no("unknown_attempt", "the body is {v: 1, attempt, proof} naming an attempt");
   }
   const row = await io.signIn.attempt(body.attempt);
@@ -91,7 +106,7 @@ const codeHash = (issuer, code) => toHex(issuer.sha3(new TextEncoder().encode(co
 
 /** `POST /sign-in/complete`: code and verifier for the assertion over the proven identity. */
 export async function completeSignIn(io, issuer, body) {
-  if (!exactly(body, ["v", "client", "code", "verifier", "device"])) return no("malformed_request", "the body is {v: 1, client, code, verifier, device}");
+  if (!exactly(body, ["v", "client", "code", "verifier", "device"], [...CHALLENGE_RULES.keys()])) return no("malformed_request", "the body is {v: 1 or 2, client, code, verifier, device}");
   const { client: id, code, device } = body;
   const verifier = exactBytes(body.verifier, 32);
   if (typeof code !== "string" || !CODE_SHAPE.test(code) || verifier === null || typeof device !== "string" || !DEVICE_SHAPE.test(device)) {
@@ -106,7 +121,7 @@ export async function completeSignIn(io, issuer, body) {
   const now = io.now();
   if (now - row.issued_at > CODE_TTL_S) return no("code_expired", "this code has expired; sign in again");
   const challenge = fromBase64url(row.challenge);
-  if (!sameBytes(issuer.sha3(verifier), challenge)) return failed(io, key, "verifier_mismatch", "the verifier does not answer this code's challenge");
+  if (!sameBytes(CHALLENGE_RULES.get(body.v)(issuer, verifier, device), challenge)) return failed(io, key, "verifier_mismatch", "the request does not answer this code's challenge");
   if (client.aud !== row.aud) return failed(io, key, "audience_mismatch", "this code was issued to another client");
   if (!(await io.signIn.markUsed(key))) return no("code_used", "this code has already been used");
 

@@ -122,7 +122,11 @@
       "additionalProperties": false,
       "properties": {
         "v": {
-          "const": 1
+          "enum": [
+            1,
+            2
+          ],
+          "description": "which rule the challenge was made by: 1, the verifier alone; 2, the verifier and the device (§1b)"
         },
         "client": {
           "type": "string",

@@ -27,15 +27,17 @@ interface AskToInstallProps {
   app: ListedApp;
   transport: AppsTransport;
   viewer: MarketplaceViewer;
+  /** The place already chosen, when one can ask for it; null to start at the nearest. */
+  wanted: InstallScope | null;
   onDone: () => void;
 }
 
 type Sending = { kind: 'form' } | { kind: 'sending' } | { kind: 'sent'; approvers: number } | { kind: 'refused'; refusal: AppsFailure };
 
-export function AskToInstall({ app, transport, viewer, onDone }: AskToInstallProps): JSX.Element {
+export function AskToInstall({ app, transport, viewer, wanted, onDone }: AskToInstallProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const places: InstallScope[] = askableScopes(m.scopes, viewer.me, viewer.nodeId);
-  const [where, setWhere] = useState<InstallScope | null>(places[0] ?? null);
+  const [where, setWhere] = useState<InstallScope | null>(places.find((p: InstallScope): boolean => wanted !== null && scopeKey(p) === scopeKey(wanted)) ?? places[0] ?? null);
   const [note, setNote] = useState<string>('');
   const [sending, setSending] = useState<Sending>({ kind: 'form' });
   const length: number = reviewLength(note);
