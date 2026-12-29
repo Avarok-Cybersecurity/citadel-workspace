@@ -139,6 +139,7 @@ pub(crate) mod p2p_return;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
 pub(crate) mod p2p_select_paths;
+pub(crate) mod p2p_select_return;
 pub(crate) mod p2p_select_standby;
 pub(crate) mod p2p_standby;
 pub(crate) mod p2p_standby_open;

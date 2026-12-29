@@ -171,6 +171,11 @@ async fn move_once<R: Ratchet, T: PlatformOps>(
             log::info!(target: "citadel", "The route to peer {} left {from:?} during a move; abandoned", ctx.peer_cid);
             return None;
         }
+        // The next route is what matters then, not the one this move is for.
+        _ = ctx.cell.move_slot().dead.is_found(ctx.cell.route_epoch()) => {
+            log::info!(target: "citadel", "The route to peer {} died during a move; abandoned", ctx.peer_cid);
+            return None;
+        }
     };
     let opened = match opened {
         Ok(opened) => opened,

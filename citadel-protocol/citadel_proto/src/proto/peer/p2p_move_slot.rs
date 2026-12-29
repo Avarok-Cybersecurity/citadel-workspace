@@ -137,6 +137,14 @@ impl MoveSlot {
         self.movable.store(true, Ordering::Release);
     }
 
+    /// Whether a relayed route stands in for a direct one that died. A browser finds none dead.
+    pub(crate) fn stands_in_for_direct(&self) -> bool {
+        #[cfg(not(target_family = "wasm"))]
+        return self.dead.direct_died();
+        #[cfg(target_family = "wasm")]
+        false
+    }
+
     pub(crate) fn can_move(&self) -> bool {
         self.movable.load(Ordering::Acquire)
     }

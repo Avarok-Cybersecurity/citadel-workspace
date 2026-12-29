@@ -89,6 +89,9 @@ pub(crate) fn spawn(
     first_hop: Option<SocketAddr>,
     rebinder: &LocalRebinder,
 ) {
+    if cell.get() == P2pPath::Direct {
+        cell.move_slot().dead.set_direct(false);
+    }
     let Some(first_hop) = first_hop else {
         return;
     };
@@ -116,6 +119,9 @@ pub(crate) fn spawn(
             _ = conn.closed() => (false, false),
         };
         if dead && cell.route_epoch() == epoch {
+            if cell.get() == P2pPath::Direct {
+                cell.move_slot().dead.set_direct(true);
+            }
             // A standby stands on the network that is gone, where the device left one.
             match cell.warm_standby() {
                 Some(standby) if !moved => {
