@@ -331,6 +331,8 @@ pub struct CitadelSessionInner<R: Ratchet, T: PlatformOps> {
     pub(super) probe_echo: DualRwLock<Option<citadel_io::tokio::sync::oneshot::Sender<()>>>,
     pub(super) local_nat_type: NatType,
     pub(super) adjacent_nat_type: DualLateInit<Option<NatType>>,
+    /// Server side: whether other members are given this one's address (`proto::address_wish`).
+    pub(crate) address_withheld: crate::proto::address_wish::server::Withheld,
     pub(super) connect_mode: DualRwLock<Option<ConnectMode>>,
     pub(super) client_config: T::ClientConfig,
     pub(super) hypernode_peer_layer: CitadelNodePeerLayer<R>,
@@ -690,6 +692,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             c2s_stream_carriage: std::sync::atomic::AtomicBool::new(false),
             local_nat_type,
             adjacent_nat_type: DualLateInit::default(),
+            address_withheld: Default::default(),
             do_static_hr_refresh_atexit: true.into(),
             admitted: false.into(),
             ended_involuntarily: Default::default(),
@@ -2459,6 +2462,10 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         }
 
         let timestamp = this.time_tracker.get_global_time_ns();
+
+        if let PeerSignal::AddressWish { .. } = peer_command {
+            return crate::proto::address_wish::client::on_asked(this, ticket, security_level);
+        }
 
         let mut state_container = inner_mut_state!(this.state_container);
 

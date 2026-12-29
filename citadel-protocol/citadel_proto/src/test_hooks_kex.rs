@@ -4,7 +4,7 @@
 //! covers (`peer::kex_order`).
 
 use super::lock;
-use crate::proto::peer::peer_crypt::KeyExchangeProcess;
+use crate::proto::peer::peer_crypt::{KeyExchangeProcess, PeerNatInfo};
 use embedded_semver::prelude::*;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -35,6 +35,13 @@ pub fn rewrite_relayed_kex_version(recipient: u64, stage: u8, version: (u8, u8, 
     let _ = lock(&REWRITES, HashMap::new).insert((recipient, stage), version);
 }
 
+static GIVEN: OnceLock<Mutex<HashMap<u64, PeerNatInfo>>> = OnceLock::new();
+
+/// Where the server last told `recipient` its peer is, and behind which NAT.
+pub fn address_given_to(recipient: u64) -> Option<PeerNatInfo> {
+    lock(&GIVEN, HashMap::new).get(&recipient).cloned()
+}
+
 /// Called by a server relaying `stage` to `recipient`: the version it relays beside it (and the
 /// stage, altered as [`alter_relayed_kex_order`] asked).
 pub(crate) fn relayed_kex_version(
@@ -42,6 +49,11 @@ pub(crate) fn relayed_kex_version(
     stage: &mut KeyExchangeProcess,
     sent: u32,
 ) -> u32 {
+    if let KeyExchangeProcess::Stage1(_, Some(info), _, _)
+    | KeyExchangeProcess::Stage2(_, Some(info), _) = stage
+    {
+        let _ = lock(&GIVEN, HashMap::new).insert(recipient, info.clone());
+    }
     let stage = match stage {
         KeyExchangeProcess::Stage0(transfer, ..) => {
             alter_order(recipient, 0, transfer);

@@ -39,6 +39,7 @@ use crate::proto::state_container::StateContainerInner;
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 
+pub(crate) mod address_wish;
 pub(crate) mod client_resume_store;
 pub(crate) mod connect_credentials;
 #[cfg(test)]

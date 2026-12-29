@@ -70,6 +70,8 @@ mod a_lost_direct_route_is_not_a_disconnect;
 mod a_lost_position_is_fetched;
 mod a_lost_route_is_replaced_by_its_warm_standby;
 mod a_managed_pair_keeps_its_direct_route;
+mod a_member_hides_its_address;
+mod a_member_that_hides_its_address_is_met_on_a_relay;
 mod a_members_group_messages_arrive_in_the_order_sent;
 mod a_message_lost_with_its_link_is_sent_again;
 mod a_message_overtakes_a_transfer_on_a_slow_link;

@@ -29,3 +29,8 @@ pub const VOLUNTEER_VPN_SINCE: (u8, u8, u8) = (0, 12, 21);
 /// role changes. Above this build's own version on purpose: it opens with the release that ships
 /// server, agent and SDK together, when the lead bumps `PATCH_VERSION`.
 pub const C2S_NEGOTIATION_SINCE: (u8, u8, u8) = (0, 12, 20);
+
+/// A client may ask its server not to give its address to other members
+/// (`PeerSignal::AddressWish`, `proto::address_wish`): asked only of a server at this release or
+/// later, since an older one could not decode it.
+pub const ADDRESS_WISH_SINCE: (u8, u8, u8) = (0, 12, 21);

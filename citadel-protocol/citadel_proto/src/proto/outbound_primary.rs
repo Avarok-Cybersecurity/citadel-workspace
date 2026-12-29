@@ -4,8 +4,10 @@
 //! when its turn comes (see [`crate::proto::outbound_receiver::BudgetedReceiver`]), so a message or an acknowledgement waits behind
 //! at most one turn of a file (see [`Class`]).
 
+use crate::proto::address_wish::hold::SignalHold;
 use crate::proto::outbound_budget::{Class, OutboundBudget};
 use crate::proto::outbound_sender::{OutboundPacket, SendError, UnboundedSender};
+use crate::proto::remote::Ticket;
 use bytes::{Bytes, BytesMut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,6 +30,7 @@ pub struct OutboundPrimaryStreamSender {
     /// Set once a session's last reply is queued: the stream's end then finishes its writer
     /// rather than stopping it (`link::writer_task`).
     ends_with_reply: Arc<AtomicBool>,
+    signals: Arc<SignalHold>,
 }
 
 impl OutboundPrimaryStreamSender {
@@ -39,7 +42,27 @@ impl OutboundPrimaryStreamSender {
 
     #[inline]
     pub fn unbounded_send(&self, item: bytes::BytesMut) -> Result<(), SendError<OutboundPacket>> {
+        match self.signals.pass(item) {
+            Some(item) => self.send_past_hold(item),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn send_past_hold(&self, item: BytesMut) -> Result<(), SendError<OutboundPacket>> {
         self.send(OutboundPacket::Contiguous(item), Class::Control)
+    }
+
+    /// Peer signals wait from here on, until the server's answer to `ticket`
+    /// ([`Self::end_signal_hold`]); see `proto::address_wish`.
+    pub(crate) fn hold_signals(&self, ticket: Ticket) {
+        self.signals.begin(ticket);
+    }
+
+    /// Whether signals waited on `ticket`: they are queued now.
+    pub(crate) fn end_signal_hold(&self, ticket: Ticket) -> bool {
+        // A stream whose writer is gone takes nothing any more.
+        self.signals
+            .end(ticket, |packet| drop(self.send_past_hold(packet)))
     }
 
     /// Queues a file payload packet this node relays: it waits behind every other packet.
@@ -186,6 +209,7 @@ impl From<UnboundedSender<OutboundPacket>> for OutboundPrimaryStreamSender {
             bulk: None,
             budget: None,
             ends_with_reply: Arc::default(),
+            signals: Arc::default(),
         }
     }
 }

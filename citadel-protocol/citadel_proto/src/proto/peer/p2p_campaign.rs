@@ -103,7 +103,7 @@ async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
         peer_cid,
         &plan,
         direct_impossible,
-        session.local_nat_type.class(),
+        crate::proto::address_wish::client::nat_given(&session).class(),
         peer_nat_info.peer_nat.class(),
         !transports::can_choose(peer_protocol_version),
     );

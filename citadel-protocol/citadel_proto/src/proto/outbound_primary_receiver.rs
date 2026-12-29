@@ -37,6 +37,7 @@ pub(crate) fn windowed_primary_channel(
             bulk: Some(bulk),
             budget: Some(budget.clone()),
             ends_with_reply: Arc::default(),
+            signals: Arc::default(),
         },
         OutboundPrimaryStreamReceiver(BudgetedReceiver::new(
             UnboundedReceiverStream::new(control_rx),

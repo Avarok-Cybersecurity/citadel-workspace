@@ -1594,13 +1594,15 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
         }
     }
 
-    /// The NAT type session `key` reported at connect, while it is connected here.
+    /// The NAT type session `key` reported at connect, as its member lets others know it, while
+    /// it is connected here.
     pub(crate) fn adjacent_nat_type_of(
         &self,
         key: SessionKey,
     ) -> Option<citadel_wire::nat_identification::NatType> {
         let this = inner!(self);
-        this.sessions.get(&key)?.1.adjacent_nat_type.clone()
+        let (_, nat) = crate::proto::address_wish::server::given(&this.sessions.get(&key)?.1)?;
+        Some(nat)
     }
 
     /// The protocol version session `key` reported at connect, while it is connected here.
