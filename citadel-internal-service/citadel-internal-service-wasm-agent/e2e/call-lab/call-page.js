@@ -19,6 +19,8 @@ const heard = { audio: [], video: [] };
 const events = [];
 const note = (what) => events.push({ at: Date.now(), what });
 let call = null;
+/** Ends the wait between two asks, as the app does (citadel-workspaces path-wait.ts). */
+let pathFound = () => {};
 
 /** Every message the agent sends from now on, seen as it arrives; page.js keeps the queue. */
 function onEveryMessage(see) {
@@ -34,6 +36,7 @@ function onEveryMessage(see) {
 
 function see(kind, body) {
     if (kind === 'MediaFrameNotification') return void heard[body.kind === AUDIO.kind ? 'audio' : 'video'].push(Date.now());
+    if (kind === 'PeerPathChangedNotification' && body.path !== 'server_relay') pathFound();
     if (kind === 'PeerPathChangedNotification') return note(`path ${body.path}${body.upgrading ? ' (upgrading)' : ''}`);
     if (kind === 'MediaFramesDroppedNotification') return void (call.keyframeDue = true);
     // An answer to an open is `ask`'s; any other refusal says the agent no longer sends for this call.
@@ -53,7 +56,7 @@ async function reopen(why) {
         if (refused === null) break;
         call.refusals += 1;
         call.lastRefusal = refused;
-        await sleep(wait);
+        await Promise.race([sleep(wait), new Promise((resolve) => { pathFound = resolve; })]);
         wait = Math.min(wait * 2, ASK_AGAIN_MAX_MS);
     }
     call.opening = false;
