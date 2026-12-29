@@ -8,6 +8,7 @@ use citadel_io::tokio::sync::oneshot::{channel, Receiver};
 use citadel_types::prelude::{SessionSecuritySettings, UdpMode};
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 
+use super::route_connection::RouteConnection;
 use super::standby::{RouteRevival, UdpRevival};
 use crate::functional::IfTrueConditional;
 use crate::proto::misc;
@@ -71,8 +72,8 @@ pub(crate) struct WrappedP2pStream<R: Ratchet, T: PlatformOps> {
     pub(crate) stopper_rx: Receiver<()>,
     /// The QUIC connection's round-trip estimate once its handshake completed.
     pub(crate) handshake_rtt: std::time::Duration,
-    /// The QUIC connection itself, for the route's measurement (`sampler`).
-    pub(crate) quic_conn: citadel_wire::exports::Connection,
+    /// The QUIC connection itself, closed with the route.
+    pub(crate) quic_conn: RouteConnection,
 }
 
 /// Wraps `p2p_stream` for the P2P connection to `facts.v_conn`'s peer.
@@ -97,6 +98,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
     let quic_conn = p2p_stream
         .take_p2p_connection()
         .ok_or_else(|| generic_error("P2P Stream did not have QUIC connection loaded"))?;
+    let owned_conn = RouteConnection::new(quic_conn.clone());
     let handshake_rtt = quic_conn.rtt();
     let measured_conn = quic_conn.clone();
     let framing = facts
@@ -156,7 +158,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
     );
     remote.revival = Some(Box::new(revival(
         &facts,
-        measured_conn.clone(),
+        measured_conn,
         local_bind_addr,
         route_meter.clone(),
         handshake_rtt,
@@ -180,7 +182,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         remote,
         stopper_rx,
         handshake_rtt,
-        quic_conn: measured_conn,
+        quic_conn: owned_conn,
     })
 }
 

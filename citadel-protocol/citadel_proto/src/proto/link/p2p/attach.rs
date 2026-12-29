@@ -99,9 +99,9 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
             };
             endpoint.p2p_path.set_attached(facts.path, quality);
             if let Some(link) = &facts.volunteer {
-                link.live(quic_conn.clone());
+                link.live(quic_conn.handle());
             }
-            super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn);
+            super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn.handle());
             if let (Some(renewal), Some(relay)) = (facts.renewal.clone(), facts.relay.relay.clone())
             {
                 super::drain::drain_when_going_away(endpoint.p2p_path.clone(), relay, renewal);
@@ -142,7 +142,11 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         peer_cid,
         route_id,
         connection_id,
-        writer: writer_future,
+        writer: async move {
+            // Dropped with the route's task, however that ends: the connection closes with it.
+            let _route = quic_conn;
+            writer_future.await
+        },
         reader: reader_future,
         stopper: stopper_rx,
     });

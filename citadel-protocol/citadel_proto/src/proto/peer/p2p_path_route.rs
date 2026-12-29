@@ -156,6 +156,7 @@ impl P2pPathCell {
     /// The P2P connection was lost: traffic is back on the server relay, and the campaign (if it
     /// is still alive) decides whether to try again.
     pub(crate) fn fall_back_to_server_relay(&self) {
+        self.let_go_of_the_leg();
         self.0
             .quality
             .attach(super::super::p2p_path_quality::RouteQuality::UNKNOWN);
@@ -164,6 +165,13 @@ impl P2pPathCell {
             status.relayed_both = false;
             status.upgrading = shared.campaign_alive.load(Ordering::Acquire) && !status.closed;
         });
+    }
+
+    /// The volunteer leg held the route that ended: it holds none until the next one attaches.
+    fn let_go_of_the_leg(&self) {
+        if let Some(link) = self.volunteer_slot().link.lock().as_ref() {
+            link.no_route();
+        }
     }
 
     /// The campaign gave up upgrading (its retry budget is spent) but may still be alive.
@@ -180,6 +188,7 @@ impl P2pPathCell {
 
     /// The virtual connection is gone: no path, and nothing will upgrade it.
     pub(crate) fn close(&self) {
+        self.let_go_of_the_leg();
         self.publish(|_, status| {
             status.closed = true;
             status.path = P2pPath::ServerRelay;
