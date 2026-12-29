@@ -1464,7 +1464,7 @@
   },
   {
    "name": "an unknown capability",
-   "expect": "Json",
+   "expect": "Newer",
    "set": [
     {
      "path": [
@@ -1473,6 +1473,23 @@
      ],
      "value": {
       "cap": "roles.edit",
+      "why": "x",
+      "optional": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "a capability whose name is none",
+   "expect": "Json",
+   "set": [
+    {
+     "path": [
+      "capabilities",
+      0
+     ],
+     "value": {
+      "cap": "Roles Edit!",
       "why": "x",
       "optional": false
      }

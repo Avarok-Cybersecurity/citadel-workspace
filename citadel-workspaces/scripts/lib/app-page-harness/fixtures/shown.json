@@ -3,7 +3,7 @@
   "context": {
     "acting_username": "alice",
     "app_id": "work.synchronized.app",
-    "client_build": "sw-app/0.2.0",
+    "client_build": "sw-app/0.5.0",
     "install_id": "inst-0123456789",
     "node_id": "node-7",
     "server": "synchronized.work"
@@ -26,7 +26,7 @@
   },
   "steps": [
     {
-      "expect": "a2010102a36c636c69656e745f6275696c646c73772d6170702f302e322e306d656e64706f696e745f6b696e64667669657765727070726f746f636f6c5f76657273696f6e01",
+      "expect": "a2010102a36c636c69656e745f6275696c646c73772d6170702f302e352e306d656e64706f696e745f6b696e64667669657765727070726f746f636f6c5f76657273696f6e01",
       "what": "hello"
     },
     {
@@ -38,7 +38,7 @@
       "what": "receipt"
     },
     {
-      "expect": "a2010102a36c636c69656e745f6275696c646c73772d6170702f302e322e306d656e64706f696e745f6b696e64667669657765727070726f746f636f6c5f76657273696f6e01",
+      "expect": "a2010102a36c636c69656e745f6275696c646c73772d6170702f302e352e306d656e64706f696e745f6b696e64667669657765727070726f746f636f6c5f76657273696f6e01",
       "what": "hello"
     },
     {

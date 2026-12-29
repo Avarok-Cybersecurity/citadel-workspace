@@ -60,8 +60,7 @@ pub fn verify_listing_with(
     signature: &str,
     trusted: &[&str],
 ) -> Result<AppManifest, AppsRefusal> {
-    let manifest = AppManifest::from_bytes(manifest_bytes)
-        .map_err(|why| AppsRefusal::InvalidManifest(why.to_string()))?;
+    let manifest = AppManifest::from_bytes(manifest_bytes).map_err(AppsRefusal::from)?;
     let key = &manifest.publisher.mldsa65_public_key;
     if manifest.sdk.abi == ABI_FIRST_PARTY_GLUE && !is_first_party_in(trusted, key) {
         return Err(AppsRefusal::InvalidManifest(

@@ -6,11 +6,18 @@
  * query, fragment, wildcard or userinfo; matching is exact.
  */
 
+/** Where a client without an address of its own sends the person: the page shows the code to type. */
+const CODE_PAGE = "https://work.avarok.net/sign-in/code";
+
 export const SIGN_IN_CLIENTS = Object.freeze({
   v: 1,
   clients: Object.freeze({
-    "sw-mcp": Object.freeze({ display_name: "synchronized.work MCP", aud: "sw-mcp", returns: Object.freeze(["https://work.avarok.net/sign-in/code"]) }),
-    "synchronized.work": Object.freeze({ display_name: "synchronized.work", aud: "synchronized.work", returns: Object.freeze(["https://synchronized.work/auth/return"]) }),
+    "sw-mcp": Object.freeze({ display_name: "synchronized.work MCP", aud: "sw-mcp", returns: Object.freeze([CODE_PAGE]) }),
+    "synchronized.work": Object.freeze({ display_name: "synchronized.work", aud: "synchronized.work", returns: Object.freeze([
+      "https://synchronized.work/auth/return",
+      // Its app inside Citadel Workspace.
+      CODE_PAGE,
+    ]) }),
   }),
 });
 

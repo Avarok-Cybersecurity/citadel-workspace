@@ -24,6 +24,8 @@ mod revocable;
 mod send;
 
 #[cfg(test)]
+mod exec_path_tests;
+#[cfg(test)]
 mod exec_records_tests;
 #[cfg(test)]
 mod exec_rejoin_tests;

@@ -37,7 +37,7 @@ describe('opening', () => {
 
   it('a closed session is opened again (control: while open it is returned)', () => {
     const rules: SessionRules = held();
-    expect(rules.changed(7, { closed: { reason: 'server_gone' } })).toBe(true);
+    expect(rules.changed({ session: 7, cid: 900n, state: { closed: { reason: 'server_gone' } } })).toBe(true);
     expect(rules.open('a.example').kind).toBe('dial');
   });
 });
@@ -75,7 +75,7 @@ describe('sending and closing', () => {
     const rules: SessionRules = held();
     expect(rules.hears(7)).toBe(true);
     expect(rules.hears(8)).toBe(false);
-    expect(rules.changed(8, 'connected')).toBe(false);
+    expect(rules.changed({ session: 8, cid: 900n, state: 'connected' })).toBe(false);
     rules.close(7);
     expect(rules.hears(7)).toBe(false);
   });

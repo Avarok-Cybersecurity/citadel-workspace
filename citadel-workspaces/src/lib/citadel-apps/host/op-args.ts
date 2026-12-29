@@ -5,12 +5,12 @@
  * a schema.
  */
 import type { OpArgs } from '../sdk/generated/AbiConstants';
-import type { DialogAction } from '../sdk/generated/DialogAction';
 import type { KvEntry } from '../sdk/generated/KvEntry';
 import type { MenuItem } from '../sdk/generated/MenuItem';
 import type { ServeOn } from '../sdk/generated/ServeOn';
 import type { ToolbarItem } from '../sdk/generated/ToolbarItem';
 import type { CborMap } from './cbor';
+import { conversationAnswer, conversationRows, conversationShow, dialogAction } from './conversation-schemas';
 import { array, bool, bytes, empty, float, literal, nullable, omittable, str, struct, u32, u64, type Parsed, type Schema } from './schema';
 import { address, caller, drawCommand, httpRequest, ihttpFrame, kvBackend, route } from './wire-schemas';
 
@@ -19,7 +19,6 @@ export type OpName = keyof OpArgs;
 const s: typeof struct = struct;
 const toolbarItem: Schema<ToolbarItem> = s<ToolbarItem>({ id: str, label: str, icon_name: nullable(str) });
 const menuItem: Schema<MenuItem> = s<MenuItem>({ id: str, label: str });
-const dialogAction: Schema<DialogAction> = s<DialogAction>({ id: str, label: str });
 const kvEntry: Schema<KvEntry> = s<KvEntry>({ key: str, value: bytes });
 const serveOn: Schema<ServeOn> = s<ServeOn>({ relay: bool, p2p: bool });
 const transport: Schema<OpArgs['IhttpCall']['transport']> = literal('p2p', 'relay', 'prefer_p2p_then_relay');
@@ -87,6 +86,12 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   SessionOpen: s<OpArgs['SessionOpen']>({ server: str }),
   SessionSend: s<OpArgs['SessionSend']>({ session: u32, body: bytes }),
   SessionClose: s<OpArgs['SessionClose']>({ session: u32 }),
+  RandomBytes: s<OpArgs['RandomBytes']>({ len: u32 }),
+  ClockNow: empty,
+  ConversationShow: conversationShow,
+  ConversationRows: conversationRows,
+  ConversationAnswer: conversationAnswer,
+  ConversationHide: empty,
   LogWrite: s<OpArgs['LogWrite']>({ level: literal('debug', 'info', 'warn', 'error'), message: str }),
 };
 

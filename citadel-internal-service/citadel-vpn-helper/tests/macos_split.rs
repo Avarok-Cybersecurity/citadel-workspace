@@ -19,8 +19,11 @@ const ROUTES: [(&str, &str, &str); 2] = [
     ("-inet6", "2001:db8::/32", "fd29:8::1"),
 ];
 
-/// The system's check of a new IPv6 address, which takes about a second.
+/// The system asks for an IPv6 neighbour three times, a second apart, before it uses the one
+/// entered by hand, and a look is hardly longer than that.
 const SETTLES_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+/// Behind the same neighbour as the networks looked at, and in none of them.
+const FIRST_SENT_TO: &str = "2001:db8:1::1";
 
 /// The helper's side. Without CVH_ROLE it does nothing.
 #[test]
@@ -37,17 +40,16 @@ struct Link;
 impl Link {
     fn up() -> Self {
         sh("ifconfig feth260 create && ifconfig feth261 create && ifconfig feth260 peer feth261");
-        let (link, began) = (Self, std::time::Instant::now());
+        let link = Self;
         sh("ifconfig feth261 up && ifconfig feth260 inet 172.29.8.2/24 up && ifconfig feth260 inet6 fd29:8::2 prefixlen 64 alias");
         std::thread::sleep(std::time::Duration::from_secs(3));
-        // An address still being checked for a duplicate is no source to send from.
-        while sh("ifconfig feth260 inet6").contains("tentative") {
-            assert!(began.elapsed() < SETTLES_WITHIN, "{}", Self::state());
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
         sh("arp -s 172.29.8.1 02:00:00:00:00:01 && ndp -s fd29:8::1 02:00:00:00:00:01");
         for (family, net, hop) in ROUTES {
             sh(&format!("route -n add {family} -net {net} {hop}"));
+        }
+        let began = std::time::Instant::now();
+        while !leaves(FIRST_SENT_TO) {
+            assert!(began.elapsed() < SETTLES_WITHIN, "the link carries no IPv6");
         }
         link
     }

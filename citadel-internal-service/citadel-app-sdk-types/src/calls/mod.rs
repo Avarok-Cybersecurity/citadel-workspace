@@ -1,12 +1,14 @@
 //! The argument and reply structs of every op, by group. The op table itself is [`crate::ops`].
 
 mod canvas;
+pub mod conversation;
 mod files;
 mod ihttp;
 mod misc;
 mod net;
 mod nodes;
 mod storage;
+pub mod system;
 pub mod topic;
 mod ui;
 
@@ -14,12 +16,19 @@ pub mod canvas_check;
 pub mod session;
 
 pub use canvas::*;
+pub use conversation::{
+    ConversationAck, ConversationAnswer, ConversationAside, ConversationCard, ConversationComposer,
+    ConversationCopy, ConversationEvent, ConversationFace, ConversationField, ConversationHide,
+    ConversationItem, ConversationParty, ConversationRow, ConversationRows, ConversationShow,
+    ConversationView,
+};
 pub use files::*;
 pub use ihttp::*;
 pub use misc::*;
 pub use net::*;
 pub use nodes::*;
 pub use storage::*;
+pub use system::{ClockNow, RandomBytes, UnixTime};
 pub use topic::{TopicClose, TopicEvent, TopicOpen, TopicOpened, TopicPublish};
 pub use ui::*;
 

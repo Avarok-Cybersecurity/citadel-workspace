@@ -129,6 +129,9 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
     "https://github.com/Avarok-Cybersecurity/Citadel-Protocol",
     "https://github.com/Avarok-Cybersecurity/citadel-docs",
+    # This repository's agent folder, where it is published from. The synchronized.work app pins its
+    # citadel-identity by revision, as synchronized.work's node and daemon do. Reviewed 2026-12-28.
+    "https://github.com/Avarok-Cybersecurity/citadel-internal-service",
     "https://github.com/Avarok-Cybersecurity/quinn",
     "https://github.com/Avarok-Cybersecurity/synchronized.work",
     "https://github.com/Avarok-Cybersecurity/wtransport",

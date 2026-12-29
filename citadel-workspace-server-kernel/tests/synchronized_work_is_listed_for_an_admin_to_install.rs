@@ -126,7 +126,7 @@ async fn listed_then_installed_by_an_admin_at_a_node_from_the_stored_module() {
     assert_eq!(
         grant.session,
         Some(SessionLimits {
-            max_msg_bytes: 65536,
+            max_msg_bytes: 262_144,
             max_msgs_per_s: 8,
         })
     );

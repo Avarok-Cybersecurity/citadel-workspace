@@ -19,6 +19,7 @@ import type { SessionArrival, TopicArrival } from '../host/ports';
 import type { HostChannel } from '../host/worker-protocol';
 import type { ArtifactVerifierPort } from '../host/verify-artifact';
 import type { CloseReason } from '../sdk/generated/CloseReason';
+import type { ConversationEvent } from '../sdk/generated/ConversationEvent';
 import type { SuspendReason } from '../sdk/generated/SuspendReason';
 import { hostPortsFor, sessionBindingOf, type BoundPorts, type PortWorld } from './host-ports';
 import type { InstallPlaneRegistry } from './install-plane-registry';
@@ -122,6 +123,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
         for (const stop of watching.splice(0)) stop();
         stopInput();
         toolbar.dispose();
+        slots.conversation.end();
       },
     }, reason, deps).catch((error: unknown): void => {
       if (!leaving) deps.report(`[apps] closing ${name} failed`, error);
@@ -164,7 +166,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     const world: PortWorld = { ...(await deps.portWorld()), policy: deps.policy };
     const scopeKey: string = await scopeKeyOf(install.scope, world.sha256Hex);
     if (closing !== null) return;
-    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar) }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me), {
+    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar), conversation: slots.conversation.port }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me), {
       id: loaded.manifest.id, name: loaded.manifest.name, nodeId: placed.nodeId,
     });
     const closeGraceMs: number = loaded.manifest.limits.close_grace_ms;
@@ -189,6 +191,9 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
       if (closing === null && running.state === 'running') running.postEvent({ session: { session: a.session, event: a.event } });
     });
     if (offSession !== undefined) watching.push(offSession);
+    slots.conversation.connect((event: ConversationEvent): void => {
+      if (closing === null && running.state === 'running') running.postEvent({ conversation: event });
+    });
     watching.push(running.onRegions(surface.regions));
     running.attachCanvas(deps.offscreen(surface.canvas), dpr);
     running.onState((state: InstanceState): void => {
@@ -208,6 +213,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
       }
       stopInput();
       toolbar.dispose();
+      slots.conversation.end();
       const why: string | null = stoppedCopy(name, state);
       if (why !== null) surface.show({ kind: 'stopped', why });
     });

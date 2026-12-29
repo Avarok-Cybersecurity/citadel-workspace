@@ -49,8 +49,9 @@ struct Client<K> {
 
 type Arrival = (u64, u64, Option<io::Result<Packet>>);
 
-/// Runs the exit until the egress ends. A client whose stream ends, or whose sink fails, is
-/// dropped alone; the clients stream ending only stops new clients.
+/// Runs the exit until the egress ends. A client leaves when its stream ends. What cannot be sent
+/// to it is lost, as a datagram may be: its path may not carry VPN now and may again, and its ends
+/// move to a newer channel. The clients stream ending only stops new clients.
 pub async fn exec<C, S, K, V>(
     mut clients: C,
     serve: V,
@@ -103,7 +104,7 @@ where
                         continue;
                     }
                 };
-                let step = match frame {
+                match frame {
                     Ok(Frame::Ask(want)) => {
                         // Half a packet of an earlier tunnel is not completed by this one's.
                         if !table.is_open(cid) {
@@ -114,7 +115,9 @@ where
                             Frame::Grant(_) => open.granted(cid),
                             _ => open.closed(cid),
                         }
-                        send_frame(&mut client.sink, &answer).await
+                        if let Err(why) = send_frame(&mut client.sink, &answer).await {
+                            log::debug!(target: "citadel", "vpn exit: {cid}'s ask is not answered now: {why:?}");
+                        }
                     }
                     Ok(frame @ (Frame::Packet(_) | Frame::Fragment { .. })) => {
                         let Some(packet) = client.reassembler.inbound(frame, now()) else { continue };
@@ -126,20 +129,15 @@ where
                             continue;
                         }
                         kept.count(cid, packet.len());
-                        match requests.send(Packet(BytesMut::from(&packet[..]))).await {
-                            Ok(()) => Ok(()),
-                            Err(err) => return Ended::Io(err),
+                        if let Err(err) = requests.send(Packet(BytesMut::from(&packet[..]))).await {
+                            return Ended::Io(err);
                         }
                     }
                     Ok(Frame::Close(_)) => {
                         table.close(cid);
                         open.closed(cid);
-                        Ok(())
                     }
-                    Ok(_) | Err(_) => Ok(()),
-                };
-                if step.is_err() {
-                    let _ = live.remove(&cid);
+                    Ok(_) | Err(_) => {}
                 }
             },
             response = responses.next() => {
@@ -161,8 +159,8 @@ where
                         table.close(cid);
                         open.closed(cid);
                     }
-                    Err(_) => {
-                        let _ = live.remove(&cid);
+                    Err(why) => {
+                        log::trace!(target: "citadel", "vpn exit: a response to {cid} is lost: {why:?}");
                     }
                 }
             },

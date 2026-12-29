@@ -53,6 +53,7 @@
     "check:doc-dock": "node scripts/check-doc-dock-geometry.mjs",
     "check:chat-tab-memory": "node scripts/check-chat-tab-memory.mjs",
     "check:app-zone": "node scripts/check-app-zone-geometry.mjs",
+    "check:app-conversation": "node scripts/check-app-conversation.mjs",
     "check:app-page": "node scripts/check-app-page.mjs",
     "check:calendar-grid": "node scripts/check-calendar-grid-keyboard.mjs",
     "check:calendar-guide": "node scripts/check-calendar-guide.mjs",

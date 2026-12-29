@@ -74,6 +74,7 @@
   "src/components/Login.tsx:role-alert": 1,
   "src/components/mdx/MediaUploader.tsx:toast-destructive": 2,
   "src/components/notification/OsNotificationsControl.tsx:role-alert": 1,
+  "src/components/office/app-zone/app-conversation/AppCard.tsx:role-alert": 1,
   "src/components/office/app-zone/app-tab-hosts.tsx:role-alert": 2,
   "src/components/office/app-zone/AppPagePane.tsx:role-alert": 1,
   "src/components/office/app-zone/AppTabPane.tsx:role-alert": 1,

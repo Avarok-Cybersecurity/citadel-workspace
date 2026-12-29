@@ -1,6 +1,8 @@
 //! What the host delivers through `app_event`, one CBOR [`AppEvent`] per call.
 
-use crate::calls::{Caller, IhttpFrame, SessionEvent, StorageBackend, TopicEvent};
+use crate::calls::{
+    Caller, ConversationEvent, IhttpFrame, SessionEvent, StorageBackend, TopicEvent,
+};
 use crate::lifecycle::SuspendReason;
 use crate::Bytes;
 use alloc::string::String;
@@ -93,5 +95,7 @@ abi_types! {
         Session { session: u32, event: SessionEvent },
         /// The user activated the canvas `Region` `id` (keyboard or pointer). ABI minor 1.
         Activate { id: String },
+        /// The person did something in the conversation the app shows. ABI minor 2.
+        Conversation(ConversationEvent),
     }
 }

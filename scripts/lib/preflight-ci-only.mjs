@@ -33,19 +33,26 @@ export function leaveToCi(check) {
 }
 
 /**
- * The codec's vendored module and binary against its source (CI: app-sdk). Run as CI runs it, so
- * check-preflight-runs-what-ci-runs compares the two; selected only when what the codec is built
- * from changed: it embeds citadel-workspace-types, which is how bot/types-bump kept going red.
- * `serial`: it builds with cargo, so it runs alone (hook-slots.mjs) rather than in the node pool.
- * @param {string} root
+ * A vendored module rebuilt from its source and compared (CI: app-sdk). Run as CI runs it, so
+ * check-preflight-runs-what-ci-runs compares the two; selected only when what it is built from
+ * changed. `serial`: it builds with cargo, so it runs alone (hook-slots.mjs), not in the node pool.
+ * @param {string} name @param {string} script @param {string[]} reads
  */
-export const CODEC_CHECK = (root) => ({
-  name: 'workspace codec matches its source',
+const vendored = (name, script, reads) => (/** @type {string} */ root) => ({
+  name,
   cmd: 'node',
-  args: ['scripts/build-workspace-codec.mjs', '--check'],
+  args: [script, '--check'],
   cwd: root,
   env: {},
   tiers: new Set(['not-pre-commit']),
-  reads: ['citadel-workspace-codec', 'citadel-workspace-types', 'citadel-workspace-client-ts/codec', 'citadel-workspaces/public/workspace-codec'],
+  reads,
   serial: true,
 });
+
+/** The codec embeds citadel-workspace-types, which is how bot/types-bump kept going red. */
+export const CODEC_CHECK = vendored('workspace codec matches its source', 'scripts/build-workspace-codec.mjs',
+  ['citadel-workspace-codec', 'citadel-workspace-types', 'citadel-workspace-client-ts/codec', 'citadel-workspaces/public/workspace-codec']);
+
+/** The Calendar's glue embeds the app SDK's types, so a change to the app ABI makes it stale. */
+export const CALENDAR_GLUE_CHECK = vendored('calendar glue matches its source', 'scripts/build-calendar-glue.mjs',
+  ['apps/first-party/calendar', 'citadel-internal-service/citadel-app-sdk-types', 'citadel-workspaces/public/calendar', 'citadel-workspaces/vendor/calendar']);

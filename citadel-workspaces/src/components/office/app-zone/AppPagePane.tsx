@@ -18,6 +18,7 @@ import { AppZoneContext, type AppZoneEnvironment, type AppZoneHandle, type AppZo
 import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZoneRequired';
 import type { ZoneProps, ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
+import { AppPlace } from './app-conversation/AppPlace';
 import { TopicJoinNotice } from './TopicJoinNotice';
 import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
@@ -68,17 +69,15 @@ function PageRuntimeHost({ runtime, view, reasonFor, nodeId, me }: PageHostProps
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mountPage(slots, { install, manifest: app.manifest, nodeId, me }),
   [runtime, install, app.manifest, nodeId, me]);
-  const { host, toolbar } = useRuntimeMount(install, mount, reasonFor);
+  const { host, toolbar, conversation } = useRuntimeMount(install, mount, reasonFor);
   const state: HostState = useHostState(host);
   return (
     <div className="flex h-full min-h-0 w-full flex-col" data-testid="app-page-pane" data-app-id={app.manifest.id} data-page-state={state}>
       <div ref={toolbar} data-testid="app-page-toolbar-slot" className="flex-shrink-0 px-[8px]" />
       <div className="flex-shrink-0 px-[8px]"><TopicJoinNotice installId={install.id} appName={app.manifest.name} /></div>
-      <div className="relative min-h-0 w-full flex-1 overflow-hidden">
-        {/* In flow, not absolute: the surface makes its host `position: relative` to place the status over the canvas. */}
-        <div ref={host} data-testid="app-page-host" className="h-full w-full" />
+      <AppPlace host={host} testId="app-page-host" conversation={conversation} appName={app.manifest.name} className="min-h-0 w-full flex-1 overflow-hidden">
         {state === 'starting' && <PageSkeleton label={`Starting ${app.manifest.name}…`} />}
-      </div>
+      </AppPlace>
     </div>
   );
 }

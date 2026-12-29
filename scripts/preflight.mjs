@@ -42,7 +42,7 @@ import { prerequisiteProblem } from './lib/prerequisites.mjs';
 import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
 import { printFailures, runChecks } from './lib/preflight-run.mjs';
-import { CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
+import { CALENDAR_GLUE_CHECK, CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
 import { afterBuild, afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
@@ -165,6 +165,7 @@ const CHECKS = [
   check('typecheck', 'npx', ['tsc', '-p', 'tsconfig.app.json', '--noEmit'], UI, tag('ui')),
   { ...check('unit tests', 'npx', ['vitest', 'run'], UI, tag('ui')), reads: uiTestReadsIn(ROOT) },
   CODEC_CHECK(ROOT),
+  CALENDAR_GLUE_CHECK(ROOT),
   ...preCommitOnly(),
   ...cargo,
 ].map(leaveToCi);
