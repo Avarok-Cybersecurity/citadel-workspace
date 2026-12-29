@@ -44,6 +44,34 @@ async fn a_route_that_sends_nothing_is_not_judged() {
     assert!(quiet.await.is_err());
 }
 
+/// How long until a call fails on a route that answers as `answers` says of each reading.
+async fn call_fails(answers: impl Fn(u64) -> u64) -> Option<Duration> {
+    let started = tokio::time::Instant::now();
+    let failing = fails_a_call(route(2, answers), || true);
+    let failed = tokio::time::timeout(Duration::from_secs(60), failing).await;
+    failed.is_ok().then(|| started.elapsed())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_leaves_a_route_that_stops_answering_while_the_address_stays() {
+    let took = call_fails(|n| n.min(20)).await.expect("left");
+    let answered_for = READ_CALL_EVERY * 20;
+    assert!(took < answered_for + Duration::from_millis(900), "{took:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_rides_out_a_route_that_pauses_for_half_a_second() {
+    assert_eq!(call_fails(|n| n - n % 10).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_route_without_a_call_is_left_to_its_idle_limit() {
+    let quiet = fails_a_call(route(2, |_| 0), || false);
+    assert!(tokio::time::timeout(Duration::from_secs(60), quiet)
+        .await
+        .is_err());
+}
+
 fn on(route: P2pRoute) -> P2pPathCell {
     let cell = P2pPathCell::server_relayed();
     let quality = RouteQuality {

@@ -1,13 +1,18 @@
-//! Leaving a peer route that a change of this device's network killed, at once rather than when
-//! the route's own idle limit notices (`citadel_wire::quic_liveness`).
+//! Leaving a peer route that no longer carries what this end sends, at once rather than when the
+//! route's own idle limit notices (`citadel_wire::quic_liveness`).
 //!
-//! A route is suspected only when the OS would now send its packets from another address
+//! A route is suspected when the OS would now send its packets from another address
 //! (`citadel_wire::foothold`), so a change that concerns another interface costs nothing. A
 //! suspected route is then asked, not judged: a QUIC client that moved to the new address, or an
 //! old interface that still works, may well carry on. Its peer acknowledges what it receives, so
 //! a route whose packets go unacknowledged ([`UNANSWERED`] of them, past the time an answer
 //! takes) is dead for what this end sends. The packets are the route's own: a call's media, or
 //! on a quiet route its keep-alives.
+//!
+//! The address stays and the network stops passing the route's packets, as when it begins to
+//! block UDP: nothing here is told. So a route under a call is dead, too, once its packets have
+//! gone unanswered for [`CALL_PATIENCE`], a pause in the call already heard. Without a call a
+//! route is left to its idle limit: a short break costs nobody anything.
 //!
 //! A dead route is left by means every managed peer already takes part in, over the server relay:
 //! - a direct one by a sideways move to TURN (`moves`), where the pair carries moves;
@@ -33,6 +38,13 @@ const UNANSWERED: u64 = 3;
 /// What an answer may take beyond its round trips: the peer holds an acknowledgement back for up
 /// to 25 ms, and a phone's radio adds its own.
 const ANSWER_MARGIN: Duration = Duration::from_millis(100);
+/// How long a call's packets go unanswered, over a route nothing else speaks against, before it is
+/// dead. A radio that scans or changes its access point is back sooner as a rule.
+const CALL_PATIENCE: Duration = Duration::from_millis(700);
+/// How often the counters of a route under a call are read, and how often one without a call is
+/// looked at for having one.
+const READ_CALL_EVERY: Duration = Duration::from_millis(50);
+const CALL_LOOKED_FOR_EVERY: Duration = Duration::from_millis(500);
 /// How often a suspected route's counters are read.
 const READ_EVERY: Duration = Duration::from_millis(20);
 
@@ -85,6 +97,7 @@ pub(crate) fn spawn(
         };
         let dead = citadel_io::tokio::select! {
             dead = following => dead,
+            () = fails_a_call(|| Answers::of(&conn), || cell.release_slot().is_held()) => true,
             _ = conn.closed() => false,
         };
         if dead && cell.route_epoch() == epoch {
@@ -119,10 +132,33 @@ pub(crate) async fn is_dead(read: impl Fn() -> Answers) -> bool {
     }
 }
 
+/// Resolves once a call's packets on the route `read` tells of have gone unanswered too long.
+pub(crate) async fn fails_a_call(read: impl Fn() -> Answers, in_call: impl Fn() -> bool) {
+    let mut answered = read();
+    let mut unanswered_since = None;
+    loop {
+        if !in_call() {
+            citadel_io::time::sleep(CALL_LOOKED_FOR_EVERY).await;
+            (answered, unanswered_since) = (read(), None);
+            continue;
+        }
+        citadel_io::time::sleep(READ_CALL_EVERY).await;
+        let now = read();
+        if now.rtt != answered.rtt {
+            (answered, unanswered_since) = (now, None);
+        } else if now.asked >= answered.asked + UNANSWERED {
+            let since = *unanswered_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= CALL_PATIENCE.max(answered.rtt * 2 + ANSWER_MARGIN) {
+                return;
+            }
+        }
+    }
+}
+
 /// Leaves the connection's dead route for the next one.
 pub(crate) async fn leave(cell: &P2pPathCell) {
     let path = cell.status().path;
-    log::info!(target: "citadel", "This device's network changed and its {path:?} route no longer answers; leaving it");
+    log::info!(target: "citadel", "The {path:?} route no longer answers; leaving it");
     let slot = cell.move_slot();
     let move_to_turn = || {
         slot.dead.found(cell.route_epoch());
