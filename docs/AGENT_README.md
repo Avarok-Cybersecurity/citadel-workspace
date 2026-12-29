@@ -105,6 +105,11 @@ says so if that could not be saved. An agent that starts its VPN
 from a file (`--vpn-startup`) needs `citadel-agent --turn-vpn-on` first, and then a
 restart of the agent.
 
+Such a file's `[client]` must say `include_citadel`: `true` sends Citadel's own traffic
+through the VPN too, apart from what the VPN itself runs over; `false` leaves it outside,
+and the people the account is connected to directly see this computer's address. `true`
+has an effect on Linux only, and only with `send_through = ["all"]`.
+
 With `on_agent_gone = "hold"` in that file the kill switch is on, and on a machine
 nobody watches blocking can last until somebody comes: if the VPN does not return, only
 one of the commands above ends it. The agent's log says so at every start. Choose

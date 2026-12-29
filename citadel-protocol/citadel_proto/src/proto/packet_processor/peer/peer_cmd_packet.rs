@@ -62,6 +62,7 @@ use netbeam::sync::RelativeNodeType;
 use super::server::relay_consent::unconsented_relay;
 use super::server::sender_binding;
 use crate::error::NetworkError;
+use crate::proto::address_wish;
 use crate::proto::link::p2p::launch::{launch_link, LaunchedPair};
 use crate::proto::link::reattach::v3::p2p::link::P2pLink;
 use crate::proto::link::reattach::v3::p2p::seed::{seed, signer_id};
@@ -182,6 +183,9 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                 if !session.is_server {
                     // forward the signal to the kernel, with some exceptions.
                     match &signal {
+                        PeerSignal::AddressWish { .. } => {
+                            address_wish::client::on_answer(session, ticket);
+                        }
                         // A resume of a parked link is this node's, never the application's.
                         #[cfg(not(target_family = "wasm"))]
                         PeerSignal::P2pResume {
@@ -1269,9 +1273,9 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         };
                                         let (needs_turn, bob_predicted_socket_addr) = bob_nat_info
                                             .generate_proper_listener_connect_addr(
-                                                &session.local_nat_type,
+                                                &address_wish::client::nat_given(session),
                                             );
-                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", bob_predicted_socket_addr, needs_turn);
+                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", address_wish::as_given(bob_predicted_socket_addr), needs_turn);
                                         let udp_rx_opt = kem_state.udp_channel_sender.rx.take();
                                         let local_is_file_transfer_compat = session
                                             .account_manager
@@ -1512,14 +1516,14 @@ pub async fn process_peer_cmd<R: Ratchet, T: PlatformOps>(
                                         };
                                         let (needs_turn, alice_predicted_socket_addr) =
                                             alice_nat_info.generate_proper_listener_connect_addr(
-                                                &session.local_nat_type,
+                                                &address_wish::client::nat_given(session),
                                             );
                                         let local_is_file_transfer_compat = session
                                             .account_manager
                                             .get_backend_type()
                                             .stores_streamed_objects();
 
-                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", alice_predicted_socket_addr, needs_turn);
+                                        log::debug!(target: connect_stage::PEER_CONNECT_TARGET, "[NAT] Peer addr as observed by the Citadel server (diagnostic, unverified): {:?} || needs TURN? {}", address_wish::as_given(alice_predicted_socket_addr), needs_turn);
 
                                         let p2p_connection_id = kem.p2p_connection_id;
                                         let answered_ticket = kem.answered_ticket;
@@ -1928,6 +1932,22 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
             );
         }
     };
+    if let PeerSignal::AddressWish {
+        session_cid,
+        withhold,
+        ..
+    } = signal
+    {
+        // Before anything is awaited: a later signal of this session finds it set.
+        session.address_withheld.set(withhold);
+        let kept = Some(true);
+        let signal = PeerSignal::AddressWish {
+            session_cid,
+            withhold,
+            kept,
+        };
+        return reply_to_sender(signal, &sess_ratchet, ticket, timestamp, security_level);
+    }
     if let PeerSignal::SignInManagement { message, .. } = signal {
         let session_cid = return_if_none!(session.session_cid.get());
         let reply = pq_sign_in::manage::on_message(session, message).await;
@@ -1951,7 +1971,9 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
         return reply_to_sender(refusal, &sess_ratchet, ticket, timestamp, security_level);
     }
     match signal {
-        PeerSignal::SignInManagement { .. } => Ok(PrimaryProcessorResult::Void),
+        PeerSignal::SignInManagement { .. } | PeerSignal::AddressWish { .. } => {
+            Ok(PrimaryProcessorResult::Void)
+        }
         PeerSignal::GetEndedPairs { session_cid, .. } => {
             let reply = (&sess_ratchet, ticket, timestamp, security_level);
             super::server::ended_pairs::answer(session, session_cid, reply).await
@@ -1986,11 +2008,10 @@ async fn process_signal_command_as_server<R: Ratchet, T: PlatformOps>(
             // to allow for STUN-like NAT traversal
             // this gives peer A the socket of peer B and vice versa
 
-            let peer_nat = return_if_none!(
-                session.adjacent_nat_type.clone(),
+            let (peer_remote_addr_visible_from_server, peer_nat) = return_if_none!(
+                address_wish::server::given(session),
                 "Adjacent NAT type not loaded"
             );
-            let peer_remote_addr_visible_from_server = session.remote_peer;
             let tls_domain = return_if_none!(
                 session.peer_only_connect_protocol.get(),
                 "Peer only connect protocol not loaded"

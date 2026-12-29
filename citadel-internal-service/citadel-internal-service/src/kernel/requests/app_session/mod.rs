@@ -2,6 +2,7 @@
 //! must be attached to the member session it names and act as its user; the workspace server's
 //! grant decides the rest, before the agent dials anything.
 
+mod own_traffic;
 mod transport;
 
 use crate::kernel::apps::session::core;

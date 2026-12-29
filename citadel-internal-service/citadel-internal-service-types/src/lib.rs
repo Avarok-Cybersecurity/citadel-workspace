@@ -102,6 +102,7 @@ pub mod vpn;
 mod vpn_act;
 mod vpn_block;
 mod vpn_live;
+mod vpn_own_traffic;
 mod vpn_status;
 #[cfg(test)]
 mod vpn_wire_tests;

@@ -57,9 +57,13 @@ pub use native::LiveQuicEndpoints;
 mod native {
     use super::{RebindFailure, RebindReport, Rebound};
     use crate::socket_helpers::get_udp_socket;
+    use citadel_io::egress_use::{made_for, Use};
     use quinn::Endpoint;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
     use std::sync::Arc;
+
+    /// An endpoint, and what it is for.
+    type Live = (Endpoint, Option<Use>);
 
     /// The client-role QUIC endpoints a node holds open. Cloning shares the set.
     ///
@@ -68,7 +72,7 @@ mod native {
     /// [`Self::len`], [`Self::rebind_all`]) also drops endpoints with no open connection.
     #[derive(Clone)]
     pub struct LiveQuicEndpoints {
-        endpoints: Arc<citadel_io::Mutex<Vec<Endpoint>>>,
+        endpoints: Arc<citadel_io::Mutex<Vec<Live>>>,
     }
 
     impl LiveQuicEndpoints {
@@ -80,12 +84,13 @@ mod native {
         }
 
         /// Tracks a client endpoint whose connection is established, until its connections
-        /// have all closed. Must be called within the runtime: it spawns the wait for that.
-        pub fn track(&self, endpoint: Endpoint) {
+        /// have all closed. Each socket it moves to is for `what`, as its first was. Must be
+        /// called within the runtime: it spawns the wait for that.
+        pub fn track(&self, endpoint: Endpoint, what: Option<Use>) {
             {
                 let mut endpoints = self.endpoints.lock();
                 prune(&mut endpoints);
-                endpoints.push(endpoint.clone());
+                endpoints.push((endpoint.clone(), what));
             }
             let set = Arc::downgrade(&self.endpoints);
             drop(citadel_io::tokio::spawn(async move {
@@ -117,8 +122,8 @@ mod native {
                 endpoints.clone()
             };
             let mut report = RebindReport::empty();
-            for endpoint in &endpoints {
-                match rebind(endpoint) {
+            for (endpoint, what) in &endpoints {
+                match made_for(*what, || rebind(endpoint)) {
                     Ok(moved) => report.rebound.push(moved),
                     Err(failure) => report.failed.push(failure),
                 }
@@ -127,8 +132,8 @@ mod native {
         }
     }
 
-    fn prune(endpoints: &mut Vec<Endpoint>) {
-        endpoints.retain(|endpoint| endpoint.open_connections() > 0);
+    fn prune(endpoints: &mut Vec<Live>) {
+        endpoints.retain(|(endpoint, _)| endpoint.open_connections() > 0);
     }
 
     fn rebind(endpoint: &Endpoint) -> Result<Rebound, RebindFailure> {

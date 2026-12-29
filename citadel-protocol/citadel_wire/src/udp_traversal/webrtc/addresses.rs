@@ -26,7 +26,7 @@ pub trait AddressSource {
     fn interfaces(&self) -> std::io::Result<Vec<InterfaceAddr>>;
 }
 
-/// The OS's own answers.
+/// The OS's own answers, but for what the connection being made hides.
 pub struct SystemAddresses;
 
 impl AddressSource for SystemAddresses {
@@ -37,6 +37,7 @@ impl AddressSource for SystemAddresses {
     fn interfaces(&self) -> std::io::Result<Vec<InterfaceAddr>> {
         Ok(if_addrs::get_if_addrs()?
             .into_iter()
+            .filter(|interface| citadel_io::egress::offers(interface.ip()))
             .map(|interface| InterfaceAddr {
                 ip: interface.ip(),
                 up: interface.is_oper_up(),

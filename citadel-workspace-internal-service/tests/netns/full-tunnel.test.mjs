@@ -40,6 +40,9 @@ test("the script reports exactly the cases verdict.mjs names", () => {
   const named = new Set([...script.matchAll(/(?:result|reads_target|blocked_state|exit_goes_under \S+|name=)\s*([a-z][a-z0-9]*(?:-[a-z0-9]+)+)/g)].map((m) => m[1]));
   assert.deepEqual([...named].sort(), [...new Set([...CASES.split, ...CASES.full])].sort());
 
+  const own = [...read("own-traffic.sh").matchAll(/^result ([a-z][a-z0-9-]+)/gm)].map((m) => m[1]);
+  assert.deepEqual(own.sort(), [...CASES.included].sort());
+
   // Those of the restarted agent end with how its client was started.
   const restarts = [...read("restarted-cases.sh").matchAll(/(?:result|name=) ?"?([a-z][a-z0-9-]*[a-z0-9])(-\$\(by "\$host"\))?"?[ ;\n]/g)];
   const reported = restarts.flatMap(([whole, name, by]) => (by || whole.startsWith("name=") ? [`${name}-with-a-start-up-file`, `${name}-from-the-page`] : [name]));
@@ -48,10 +51,10 @@ test("the script reports exactly the cases verdict.mjs names", () => {
 
 test("the restarted agent's scripts use no function that only full-tunnel.sh defines", () => {
   const defined = (...names) => names.flatMap((name) => [...read(name).matchAll(/^([a-z_]+)\(\)/gm)].map((m) => m[1]));
-  const reached = defined("lab.sh", "hosts.sh", "nodes.sh", "blocked-cases.sh", "restarted-agent.sh", "restarted-cases.sh");
+  const reached = defined("own-traffic.sh", "lab.sh", "hosts.sh", "nodes.sh", "blocked-cases.sh", "restarted-agent.sh", "restarted-cases.sh");
   const elsewhere = defined("full-tunnel.sh", "relay-case.sh").filter((name) => !reached.includes(name));
   assert.ok(elsewhere.includes("through_tunnel"));
-  const code = ["restarted-agent.sh", "restarted-cases.sh"].map(read).join("").replace(/^\s*#.*$/gm, "");
+  const code = ["restarted-agent.sh", "restarted-cases.sh", "own-traffic.sh"].map(read).join("").replace(/^\s*#.*$/gm, "");
   assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
 });
 

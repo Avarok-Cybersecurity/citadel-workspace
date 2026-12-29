@@ -75,6 +75,8 @@ pub struct ClientRole {
     /// The exit's username: a peer this account is registered to.
     pub exit: String,
     pub choices: ClientChoices,
+    /// Citadel's own traffic goes through the tunnel too, but for what the tunnel runs over.
+    pub include_citadel: bool,
     pub profile: VpnProfile,
     pub path: VpnPath,
     pub helper_socket: PathBuf,

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use super::core::TurnedOnBy;
 use super::machine::unix_ms;
-use super::ports::{device_mtu, Device, Helper, HelperFailure, InPlace, News};
+use super::ports::{addresses, device_mtu, Device, Helper, HelperFailure, InPlace, News};
 use crate::kernel::vpn::own_connections::OwnConnections;
 
 #[path = "helper_news.rs"]
@@ -143,6 +143,7 @@ impl Helper for HelperSocket {
             self.own.tunnel_refused();
         }
         let applied = applied?;
+        self.own.is_up(&applied.device, addresses(plan));
         let (source, sink, guard) = get_from_os(OsPackets {
             device: DeviceSource::Adopt(applied.fd),
             mtu,

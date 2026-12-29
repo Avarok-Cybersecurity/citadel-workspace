@@ -105,8 +105,10 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let Some((kernel_tx, volunteer_hubs, verdict)) =
             CitadelSession::upgrade_weak(&self.session).map(|session| {
                 let hubs = session.session_manager.volunteer_hubs();
-                let verdict =
-                    DirectVerdict::of(&session.local_nat_type, &self.peer_nat_info.peer_nat);
+                let verdict = DirectVerdict::of(
+                    &crate::proto::address_wish::client::nat_given(&session),
+                    &self.peer_nat_info.peer_nat,
+                );
                 (
                     session.kernel_tx.clone(),
                     hubs.subscribe(local_cid),

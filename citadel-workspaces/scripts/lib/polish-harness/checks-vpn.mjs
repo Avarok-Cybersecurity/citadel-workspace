@@ -103,7 +103,30 @@ const aStopKeepsItsWaysOn = async ({ page, url, viewport }) => {
   assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'the two buttons overlap');
 };
 
+/** Who sees the address is said in the VPN switch's own row; the second switch answers a click and the keyboard. */
+const citadelsOwnTraffic = async ({ page, url, viewport }) => {
+  const own = page.locator('#vpn-own-traffic-switch');
+  await open(page, url, viewport, 'vpn-own-traffic');
+  const row = await page.getByTestId('vpn-switch-row').boundingBox();
+  const said = await page.getByTestId('vpn-address-seen').boundingBox();
+  assert.ok(said.y >= row.y && said.y + said.height <= row.y + row.height, 'the notice is not beside the VPN switch');
+  const words = await page.getByTestId('vpn-own-traffic').locator('p').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().right));
+  const at = await own.boundingBox();
+  assert.ok(words.length === 2 && words.every((right) => right <= at.x), 'the second switch covers its own words');
+  assert.equal(await own.getAttribute('aria-checked'), 'true');
+  await own.focus();
+  await page.keyboard.press('Space');
+  await page.locator('#vpn-own-traffic-switch[aria-checked="false"]').waitFor();
+  await page.locator('label[for="vpn-own-traffic-switch"]').click();
+  await page.locator('#vpn-own-traffic-switch[aria-checked="true"]').waitFor();
+  await open(page, url, viewport, 'vpn-own-traffic-cannot');
+  assert.ok(await own.isDisabled());
+  assert.equal(await page.getByTestId('vpn-own-traffic').locator('p').count(), 1);
+  assert.equal(await page.getByTestId('vpn-address-seen').count(), 0);
+};
+
 export const VPN_CHECKS = {
+  citadelsOwnTraffic,
   vpnPathOff: theCardHoldsItsPath('vpn-off', 3),
   vpnPathDirect: theCardHoldsItsPath('vpn-direct', 3),
   vpnPathLongName: theCardHoldsItsPath('vpn-long-name', 3),

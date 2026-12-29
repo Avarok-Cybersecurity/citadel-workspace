@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by full-tunnel.sh and restarted-agent.sh with their own arguments, once MODE and OUT are
+# Sourced by full-tunnel.sh, restarted-agent.sh and own-traffic.sh with their own arguments, once MODE and OUT are
 # set: the programs installed in a folder of the run's own, and what both report with.
 # shellcheck disable=SC2034 # read by the scripts that source it
 HERE="$(cd "$(dirname "$0")" && pwd)"

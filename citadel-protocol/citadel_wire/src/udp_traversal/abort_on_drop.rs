@@ -44,7 +44,7 @@ impl<T> AbortOnDrop<T> {
         T: Send + 'static,
     {
         Self {
-            handle: citadel_io::tokio::task::spawn(future),
+            handle: citadel_io::tokio::task::spawn(citadel_io::egress_use::carried(future)),
         }
     }
 }

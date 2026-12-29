@@ -29,6 +29,7 @@ use crate::proto::session::{CitadelSession, WeakSession};
 use crate::proto::state_container::StateContainerInner;
 use citadel_crypt::endpoint_crypto_container::PeerSessionCrypto;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::tokio::sync::Mutex;
 use citadel_types::crypto::SecurityLevel;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
@@ -130,21 +131,22 @@ async fn punched<R: Ratchet, T: PlatformOps>(
     weak: &WeakSession<R, T>,
     punch: C2sPunch<R>,
 ) -> Option<UdpSplittableTypes> {
-    let (stun_servers, ipv6_head_start) = {
+    let (server, stun_servers, ipv6_head_start) = {
         let session = CitadelSession::upgrade_weak(weak)?;
         let mode = session.session_manager.link_mode();
         (
+            session.use_of_server(),
             session.stun_servers.clone(),
             crate::proto::link::ipv6_head_start(mode),
         )
     };
-    T::c2s_hole_punch(
+    let punching = T::c2s_hole_punch(
         punch.endpoint,
         punch.ratchet,
         SecurityLevel::Standard,
         C2S_IDENTITY_CID,
         stun_servers,
         ipv6_head_start,
-    )
-    .await
+    );
+    for_use(server, punching).await
 }

@@ -1,0 +1,75 @@
+//! What every window of an account is told of its VPN by itself.
+
+use citadel_internal_service_connector::io_interface::IOInterface;
+use citadel_internal_service_types::{InternalServiceResponse, VpnSupport};
+use citadel_sdk::prelude::Ratchet;
+use tokio::sync::watch;
+
+use super::respond::{current, Context};
+use super::tunnel::ask::TunnelStatus;
+use crate::kernel::conversations::kv::HostKv;
+use crate::kernel::session_route::SessionRoute;
+use crate::kernel::CitadelWorkspaceService;
+
+/// Sends each change of the tunnel to every window of account `cid`, whichever session it has
+/// then, until the tunnel ends.
+pub(crate) async fn tell_changes<T: IOInterface + Sync, R: Ratchet>(
+    this: CitadelWorkspaceService<T, R>,
+    cid: u64,
+    mut status: watch::Receiver<TunnelStatus>,
+) {
+    while status.changed().await.is_ok() {
+        let tunnel = status.borrow_and_update().clone();
+        tell_of(&this, cid, tunnel).await;
+    }
+}
+
+/// Tells them where something else changed, if account `cid` has a tunnel.
+pub(crate) async fn tell<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) {
+    if let Some(tunnel) = super::drive::tunnel_status(this, cid) {
+        tell_of(this, cid, tunnel).await;
+    }
+}
+
+async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    tunnel: TunnelStatus,
+) {
+    let store = HostKv::account(this.host_io(), cid);
+    let session = this.server_connection_map.read().get(&cid).map(|conn| {
+        (
+            conn.subscribers.clone(),
+            conn.vpn_list.clone(),
+            super::drive::server_key(conn),
+        )
+    });
+    // Signed out: no window shows the account, and the next one to asks for its view.
+    let Some((subscribers, advertised, key)) = session else {
+        return;
+    };
+    let workspace_servers = super::advertised::listed(advertised.as_ref());
+    let cx = Context {
+        store: &store,
+        support: VpnSupport::Ready, // A tunnel runs only over a helper that was ready.
+        unfit: None,
+        held: false,
+        elsewhere: None,
+        server: key.as_deref(),
+        workspace_servers: &workspace_servers,
+        tunnel: Some(tunnel),
+        advertised: advertised.as_ref(),
+        unsaved: this.vpn_block.unsaved.of(cid),
+        own_traffic: this.vpn_block.wishes.now(cid),
+    };
+    let route = SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone());
+    match current(cx, cid).await {
+        Ok(view) => {
+            route.send(InternalServiceResponse::VpnNotification(view));
+        }
+        Err(why) => log::warn!(target: "citadel", "[VPN] no view for {cid}: {why:?}"),
+    }
+}

@@ -60,19 +60,39 @@ pub(crate) async fn load(store: &dyn ConversationKv) -> Result<VpnSettings, Stor
     let Some(bytes) = store.get(VPN_KEY).await.map_err(StoreError::Io)? else {
         return Ok(VpnSettings::unchosen());
     };
-    serde_json::from_slice(&bytes)
-        .map_err(|why| StoreError::Io(format!("{VPN_KEY} is unreadable: {why}")))
+    let mut settings: VpnSettings = serde_json::from_slice(&bytes)
+        .map_err(|why| StoreError::Io(format!("{VPN_KEY} is unreadable: {why}")))?;
+    // Saved before there was this choice, when none of Citadel's own traffic went through.
+    if settings.include_citadel.is_none() {
+        settings.include_citadel = Some(false);
+        write(store, &settings).await?;
+    }
+    Ok(settings)
 }
 
-/// Stores `settings` after checking them against the account's `consents`.
+async fn write(store: &dyn ConversationKv, settings: &VpnSettings) -> Result<(), StoreError> {
+    let bytes = serde_json::to_vec(settings).map_err(|why| StoreError::Io(why.to_string()))?;
+    store.set(VPN_KEY, bytes).await.map_err(StoreError::Io)
+}
+
+/// Stores `settings` after checking them against the account's `consents`, and gives what is
+/// stored: a choice they do not make stays as it was.
 pub(crate) async fn save(
     store: &dyn ConversationKv,
     settings: &VpnSettings,
     consents: &Consents,
-) -> Result<(), StoreError> {
+) -> Result<VpnSettings, StoreError> {
     check(settings, consents).map_err(StoreError::Refused)?;
-    let bytes = serde_json::to_vec(settings).map_err(|why| StoreError::Io(why.to_string()))?;
-    store.set(VPN_KEY, bytes).await.map_err(StoreError::Io)
+    let include_citadel = match settings.include_citadel {
+        None => load(store).await?.include_citadel,
+        chosen => chosen,
+    };
+    let settings = VpnSettings {
+        include_citadel,
+        ..settings.clone()
+    };
+    write(store, &settings).await?;
+    Ok(settings)
 }
 
 /// Whether an "off" that is there already is written again. A store that failed to write keeps
@@ -96,8 +116,7 @@ pub(crate) async fn turn_off(
         enabled: false,
         ..settings
     };
-    let bytes = serde_json::to_vec(&off).map_err(|why| StoreError::Io(why.to_string()))?;
-    store.set(VPN_KEY, bytes).await.map_err(StoreError::Io)
+    write(store, &off).await
 }
 
 /// The agent's own note that VPN was turned off with no account to save it for: each account
@@ -220,3 +239,7 @@ pub(crate) async fn turned_on(
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "store_choice_tests.rs"]
+mod choice_tests;

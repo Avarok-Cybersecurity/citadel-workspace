@@ -22,6 +22,9 @@ pub(crate) enum Refusal {
     NotConfigured,
     Session,
     Authority,
+    /// A VPN is on that the session could not be held to.
+    #[cfg(feature = "vpn")]
+    VpnOn,
     /// Allowed, and the external server could not be reached; the detail is logged only.
     Unavailable(String),
 }
@@ -38,6 +41,8 @@ impl Refusal {
             Self::NotConfigured => r::NOT_CONFIGURED,
             Self::Session => r::SESSION,
             Self::Authority => r::AUTHORITY,
+            #[cfg(feature = "vpn")]
+            Self::VpnOn => r::VPN_ON,
             Self::Unavailable(_) => r::UNAVAILABLE,
         }
     }

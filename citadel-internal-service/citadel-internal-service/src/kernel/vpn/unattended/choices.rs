@@ -9,8 +9,10 @@ use citadel_internal_service_types::VolunteerSettings;
 use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
 
 use super::super::ended::turned_off;
-use super::super::startup::{ClientRole, Role};
+use super::super::own_choice::included;
+use super::super::startup::{ClientRole, Role, Startup};
 use super::super::KeyDoubt;
+use citadel_sdk::types::user::username_to_cid;
 use citadel_vpn_helper_client::wire::Ended;
 use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON};
 
@@ -35,7 +37,19 @@ pub(super) fn client_settings(client: &ClientRole, exit: u64) -> VpnSettings {
         block_when_dropped: client.choices.on_agent_gone == OnAgentGone::Hold,
         path: client.path,
         profile: client.profile,
+        include_citadel: Some(client.include_citadel),
     }
+}
+
+/// The account `startup` has a VPN on for, and whether Citadel's own traffic goes through it.
+pub(in crate::kernel::vpn) fn asks_for(startup: &Startup) -> Option<(u64, bool)> {
+    let Role::Client(client) = &startup.role else {
+        return None;
+    };
+    let cid = username_to_cid(&startup.account.username);
+    // The exit's number is not known yet, and says nothing of this.
+    let settings = client_settings(client, 0);
+    included(&settings).map(|include| (cid, include))
 }
 
 /// `stored` with VPN forwarding `on`. Forwarding needs Volunteer Mode, so turning it on turns
@@ -133,6 +147,7 @@ mod tests {
                 on_agent_gone,
                 accept_overlap: false,
             },
+            include_citadel: true,
             profile: VpnProfile::Balanced,
             path: VpnPath::Automatic,
             helper_socket: "/run/helper.sock".into(),
@@ -155,6 +170,7 @@ mod tests {
             let asked = asked_of(&settings).unwrap();
             assert_eq!(asked.choices, client.choices);
             assert_eq!(asked.block_when_dropped, gone == OnAgentGone::Hold);
+            assert_eq!(settings.include_citadel, Some(true));
         }
     }
 

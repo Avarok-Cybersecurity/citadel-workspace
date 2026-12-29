@@ -93,9 +93,12 @@ something. Decision 6.
 - Anonymity against someone who can watch both ends of a path.
 - Protection from the exit you chose.
 - Protection from other programs already running as you.
-- Hiding that you use Citadel: the agent's own connections stay outside the tunnel.
-- Hiding your address from the people you connect to directly, for chat, files or calls: they
-  still see your real address, and no setting changes that today.
+- Hiding that you use Citadel: what the tunnel runs over stays outside it.
+- Hiding your address from your workspace's own server: the connection to it carries the tunnel.
+- Hiding your address from the people you connect to directly, for chat, files or calls, unless
+  Citadel's own traffic is sent through the VPN too ([06](06-client-os.md), section 6.4). With
+  that on, whoever was given the address before keeps it, and a workspace server that is too old
+  to be asked goes on giving it.
 - Per-app tunnelling, port forwarding, exits on macOS and Windows.
 
 ## 11.5 Before it ships

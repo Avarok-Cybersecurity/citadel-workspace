@@ -5,7 +5,7 @@ mod account;
 mod again;
 mod answer;
 mod audience;
-mod choices;
+pub(super) mod choices;
 mod egress;
 mod exit;
 mod follow;
@@ -200,6 +200,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
             let reading = crate::kernel::requests::vpn_reading_now(this, me).await;
             if super::ended::turned_off(reading.ended) {
                 log::info!(target: "citadel", "[VPN] unattended: no tunnel is made: VPN was turned off");
+                super::own_choice::chose(this, me, None);
             } else if key::may_start(this, me, !resuming).await {
                 let wanted = choices::client_settings(client, exit);
                 super::drive::set(this, me, &wanted, Some(exit), reading.held).await;

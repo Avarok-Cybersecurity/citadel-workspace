@@ -100,6 +100,7 @@ mod tests {
                 on_agent_gone: OnAgentGone::Restore,
                 accept_overlap: false,
             },
+            include_citadel: false,
             profile: VpnProfile::Balanced,
             path: VpnPath::Automatic,
             // No helper here: the tunnel is not started, and the client's pair stays waiting.

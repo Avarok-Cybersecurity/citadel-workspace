@@ -5,25 +5,23 @@
 #![cfg(target_os = "linux")]
 
 mod common;
+#[path = "common/reach.rs"]
+mod reach;
 
 use std::io::{BufRead, BufReader};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::process::{Command, Stdio};
 
 use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
-use citadel_vpn_helper_client::own_sockets::OwnSockets;
-use nix::sys::socket::sockopt::{BindToDevice, ReceiveTimeout, SendTimeout};
-use nix::sys::socket::{
-    connect, recv, send, setsockopt, socket, AddressFamily, MsgFlags, SockFlag, SockType,
-    SockaddrStorage,
-};
-use nix::sys::time::TimeVal;
+use citadel_vpn_helper_client::own_sockets::{OwnSockets, Way};
+use nix::sys::socket::SockType;
 use nix::unistd::{setresgid, Gid};
 
 use common::*;
+use reach::*;
 
 const TCP: &str = "10.200.0.99:7000";
 const TCP6: &str = "[fd20::99]:7000";
@@ -34,53 +32,52 @@ const UDP: &str = "10.200.0.99:7001";
 /// Where the leak rules stop everyone's names: the agent looks its own servers up itself.
 const DNS: &str = "10.200.0.99:53";
 
-fn fresh(to: &str, kind: SockType) -> std::io::Result<OwnedFd> {
-    let family = match to.starts_with('[') {
-        true => AddressFamily::Inet6,
-        false => AddressFamily::Inet,
-    };
-    let s = socket(family, kind, SockFlag::SOCK_CLOEXEC, None)?;
-    setsockopt(&s, SendTimeout, &TimeVal::new(2, 0))?;
-    setsockopt(&s, ReceiveTimeout, &TimeVal::new(2, 0))?;
-    Ok(s)
+/// What the sockets are for: the first two change their way in the middle.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum For {
+    Friend,
+    Server,
+    App,
 }
 
-fn reach(s: &OwnedFd, to: &str) -> bool {
-    let to: std::net::SocketAddr = to.parse().unwrap();
-    connect(s.as_raw_fd(), &SockaddrStorage::from(to)).is_ok() && says(s)
+fn first(what: &For) -> Way {
+    match what {
+        For::Friend | For::Server => Way::Outside,
+        For::App => Way::Through,
+    }
 }
 
-/// Whether what it sends comes back.
-fn says(s: &OwnedFd) -> bool {
-    let mut back = [0u8; 8];
-    send(s.as_raw_fd(), b"hello", MsgFlags::MSG_NOSIGNAL).is_ok()
-        && matches!(recv(s.as_raw_fd(), &mut back, MsgFlags::empty()), Ok(5))
+/// Only the tunnel's server stays outside.
+fn then(what: &For) -> Way {
+    match what {
+        For::Server => Way::Outside,
+        For::Friend | For::App => Way::Through,
+    }
 }
 
-fn make(sockets: &OwnSockets, near: bool, to: &str, kind: SockType) -> OwnedFd {
+type Sockets = OwnSockets<For>;
+
+fn make(sockets: &Sockets, what: For, way: Way, to: &str, kind: SockType) -> OwnedFd {
     let mut made = None;
-    sockets.making(|| made = Some(fresh(to, kind))).unwrap();
+    sockets
+        .making(way, || made = Some(fresh(to, kind)))
+        .unwrap();
     let made = made.unwrap().unwrap();
-    sockets.made(made.as_fd(), near).unwrap();
+    sockets.made(made.as_fd(), what, way, || way).unwrap();
     made
 }
 
-fn own(sockets: &OwnSockets, to: &str, kind: SockType) -> bool {
-    let near = to.starts_with("127.");
-    let made = make(sockets, near, to, kind);
-    reach(&made, to)
+fn own(sockets: &Sockets, to: &str, kind: SockType) -> bool {
+    reach(&make(sockets, For::Server, Way::Outside, to, kind), to)
 }
 
-fn ordinary(to: &str, link: Option<&str>) -> bool {
-    let s = fresh(to, SockType::Stream).unwrap();
-    if let Some(link) = link {
-        setsockopt(&s, BindToDevice, &link.into()).unwrap();
-    }
-    reach(&s, to)
+/// One that goes through the tunnel, which ends at nobody here.
+fn through(sockets: &Sockets, to: &str, kind: SockType) -> bool {
+    reach(&make(sockets, For::App, Way::Through, to, kind), to)
 }
 
 /// Everything the agent needs, and what no other program may have.
-fn as_it_must_be(own_sockets: &OwnSockets, when: &str) {
+fn as_it_must_be(own_sockets: &Sockets, when: &str) {
     use SockType::{Datagram, Stream};
     for (to, kind) in [
         (TCP, Stream),
@@ -90,6 +87,9 @@ fn as_it_must_be(own_sockets: &OwnSockets, when: &str) {
         (DNS, Datagram),
     ] {
         assert!(own(own_sockets, to, kind), "{when}: its own to {to}");
+    }
+    for (to, kind) in [(TCP, Stream), (BEYOND, Stream), (UDP, Datagram)] {
+        assert!(!through(own_sockets, to, kind), "{when}: through, to {to}");
     }
     assert!(!ordinary(TCP, None), "{when}: another program's");
     assert!(!ordinary(TCP, Some("vc")), "{when}: bound to the link");
@@ -117,30 +117,66 @@ fn child() {
     });
     let near = here.local_addr().unwrap().to_string();
 
-    let sockets = OwnSockets::default();
-    let early = |to: &str, kind| {
-        let s = make(&sockets, false, to, kind);
+    let sockets = Sockets::default();
+    let early = |what, to: &str, kind| {
+        let s = make(&sockets, what, first(&what), to, kind);
         assert!(reach(&s, to), "before the tunnel: {to}");
         s
     };
-    let open = [early(TCP, SockType::Stream), early(UDP, SockType::Datagram)];
+    let of = |what| {
+        [(TCP, SockType::Stream), (UDP, SockType::Datagram)].map(|(to, kind)| early(what, to, kind))
+    };
+    let (open, friend, app) = (of(For::Server), of(For::Friend), of(For::App));
     assert!(ordinary(TCP, None), "the network answers everyone");
     // What was open and is closed is not in the way.
-    drop(early(TCP6, SockType::Stream));
+    drop(early(For::Server, TCP6, SockType::Stream));
 
     let mut helper = Engine::new(
         LinuxOs::new(Some(AGENT_GROUP)).unwrap(),
         FileJournal::open(std::path::Path::new(JOURNAL)).unwrap(),
     );
     // The control: the tunnel takes a socket that is only in the group.
-    let never_told = OwnSockets::default();
-    let failures = sockets.turn_on().unwrap();
+    let never_told = Sockets::default();
+    let failures = sockets.turn_on(first).unwrap();
     assert!(failures.is_empty(), "{failures:?}");
+    assert!(
+        !app.iter().any(says),
+        "made before the tunnel, it is made again"
+    );
+    let soon = fresh(TCP, SockType::Stream).unwrap();
+    let refused = sockets.made(soon.as_fd(), For::App, Way::Through, || Way::Through);
+    assert!(refused.is_err(), "its routes may not be there yet");
     let up = helper.apply(plan(OnAgentGone::Hold)).unwrap();
+    sockets.is_up(&up.device);
     assert!(!own(&never_told, BEYOND, SockType::Stream), "the control");
     as_it_must_be(&sockets, "up");
-    assert!(own(&sockets, &near, SockType::Stream), "this computer");
+    assert!(
+        reach(&fresh(&near, SockType::Stream).unwrap(), &near),
+        "this computer"
+    );
     assert!(open.iter().all(says), "what was open goes on");
+    assert!(
+        friend.iter().all(says),
+        "a friend's too, as long as it is outside"
+    );
+    let inside = make(&sockets, For::App, Way::Through, BEYOND, SockType::Datagram);
+    assert_eq!(
+        link_of(&inside),
+        up.device,
+        "the tunnel's own device has it"
+    );
+
+    sockets.ways_changed(then).unwrap();
+    assert!(
+        !friend.iter().any(says),
+        "a friend's is cut once it goes through"
+    );
+    assert!(open.iter().all(says), "and nothing else is");
+    let late = make(&sockets, For::Friend, Way::Through, UDP, SockType::Datagram);
+    assert_eq!(link_of(&late), up.device);
+    let stale = fresh(UDP, SockType::Datagram).unwrap();
+    let stale = sockets.made(stale.as_fd(), For::Friend, Way::Outside, || Way::Through);
+    assert!(stale.is_err(), "made for the way it went before");
 
     drop(up);
     helper.agent_gone().unwrap();
@@ -148,9 +184,13 @@ fn child() {
     assert!(open.iter().all(says), "and while blocked");
 
     helper.stop().unwrap();
-    sockets.turn_off();
+    sockets.turn_off(then).unwrap();
     assert!(ordinary(TCP, None), "put back");
     assert!(own(&sockets, TCP, SockType::Stream));
+    assert!(
+        through(&sockets, TCP, SockType::Stream),
+        "the network again"
+    );
     assert!(open.iter().all(says), "and after it");
     println!("CVH DONE");
 }

@@ -29,10 +29,14 @@ impl LocalRebinder {
         }
     }
 
-    /// Tracks the endpoint of an established client-role QUIC connection.
+    /// Tracks the endpoint of an established client-role QUIC connection, which is for `what`.
     #[cfg(not(target_family = "wasm"))]
-    pub(crate) fn track_quic_client(&self, endpoint: citadel_wire::exports::Endpoint) {
-        self.quic.track(endpoint)
+    pub(crate) fn track_quic_client(
+        &self,
+        endpoint: citadel_wire::exports::Endpoint,
+        what: Option<citadel_io::egress_use::Use>,
+    ) {
+        self.quic.track(endpoint, what)
     }
 
     /// Moves every tracked endpoint with an open connection to a fresh socket on the current

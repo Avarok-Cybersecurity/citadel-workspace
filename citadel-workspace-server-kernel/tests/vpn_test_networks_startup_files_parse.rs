@@ -58,6 +58,16 @@ fn the_clients_files_parse() {
             "P",
         ),
     ] {
-        assert!(matches!(written_by(call, host).role, Role::Client(_)));
+        for included in [false, true] {
+            let chosen = format!("INCLUDE_CITADEL={included}; {call}");
+            let Role::Client(client) = written_by(&chosen, host).role else {
+                panic!("`{chosen}` is no client's")
+            };
+            assert_eq!(client.include_citadel, included);
+        }
+        let Role::Client(client) = written_by(call, host).role else {
+            panic!("`{call}` is no client's")
+        };
+        assert!(!client.include_citadel, "unless a run chooses it");
     }
 }

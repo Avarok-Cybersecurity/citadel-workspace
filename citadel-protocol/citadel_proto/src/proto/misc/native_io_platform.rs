@@ -80,7 +80,7 @@ impl PlatformOps for NativeIO {
         rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
     ) {
         if let Some(endpoint) = stream.p2p_endpoint() {
-            rebinder.track_quic_client(endpoint);
+            rebinder.track_quic_client(endpoint, citadel_io::egress_use::current());
         }
     }
 

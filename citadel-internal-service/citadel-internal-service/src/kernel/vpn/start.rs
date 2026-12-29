@@ -1,5 +1,4 @@
-//! Starting a session's tunnel with the agent's own ports, and telling the session's windows of
-//! each change it goes through.
+//! Starting a session's tunnel with the agent's own ports.
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings};
@@ -89,7 +88,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
     let listed_only = listed_only(&settings);
     let ends = toward(
         SessionTaps::new(this.server_connection_map.clone(), cid),
-        vet(this.server_connection_map.clone(), cid, listed_only),
+        vet(this.clone(), cid, listed_only),
         super::meet::reach(this.clone(), cid, listed_only),
     );
     let paths = Box::new(AccountPaths {
@@ -105,7 +104,12 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         save_end,
     };
     let (asks, status) = super::tunnel::shell::start(core, helper, ends, around);
-    crate::rt::spawn(tell_windows(this.clone(), cid, status.clone()));
+    crate::rt::spawn(super::windows::tell_changes(
+        this.clone(),
+        cid,
+        status.clone(),
+    ));
+    crate::rt::spawn(super::own_choice::follow(this.clone(), cid, status.clone()));
     crate::rt::spawn(super::block::follow(this.vpn_block.clone(), status.clone()));
     let handle = TunnelHandle::new(settings, asks, status, carriers);
     first.into_iter().for_each(|ask| handle.ask(ask));
@@ -146,23 +150,23 @@ fn listed_only(settings: &VpnSettings) -> bool {
 /// The check session `cid` makes before it uses a server: the list and what the node said and
 /// proved, as the session holds them when the tunnel opens toward it.
 #[cfg(unix)]
-fn vet<R: Ratchet>(
-    sessions: std::sync::Arc<
-        parking_lot::RwLock<std::collections::HashMap<u64, crate::kernel::Connection<R>>>,
-    >,
+fn vet<T: IOInterface + Sync, R: Ratchet>(
+    this: CitadelWorkspaceService<T, R>,
     cid: u64,
     listed_only: bool,
 ) -> Box<dyn Fn(u64) -> Result<(), super::tunnel::ports::NotTaken> + Send> {
     use super::tunnel::ports::NotTaken;
     Box::new(move |server| {
-        let sessions = sessions.read();
-        let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
-        super::usable::vet(
-            conn.vpn_list.as_ref(),
-            listed_only,
-            server,
-            conn.hellos.heard_from(server),
-        )
+        {
+            let sessions = this.server_connection_map.read();
+            let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
+            let heard = conn.hellos.heard_from(server);
+            super::usable::vet(conn.vpn_list.as_ref(), listed_only, server, heard)?;
+        }
+        match super::own_choice::toward(&this, cid, server) {
+            true => Ok(()),
+            false => Err(NotTaken::NotYet),
+        }
     })
 }
 
@@ -194,55 +198,6 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
     _carriers: super::tunnel::machine::Carriers,
 ) -> Option<TunnelHandle> {
     None
-}
-
-/// Sends each change of the tunnel to every window of account `cid`, whichever session it has
-/// then, until the tunnel ends.
-#[cfg(unix)]
-async fn tell_windows<T: IOInterface + Sync, R: Ratchet>(
-    this: CitadelWorkspaceService<T, R>,
-    cid: u64,
-    mut status: tokio::sync::watch::Receiver<super::tunnel::ask::TunnelStatus>,
-) {
-    use super::respond::{current, Context};
-    use crate::kernel::conversations::kv::HostKv;
-    use crate::kernel::session_route::SessionRoute;
-    use citadel_internal_service_types::{InternalServiceResponse, VpnSupport};
-    while status.changed().await.is_ok() {
-        let tunnel = status.borrow_and_update().clone();
-        let store = HostKv::account(this.host_io(), cid);
-        let session = this.server_connection_map.read().get(&cid).map(|conn| {
-            (
-                conn.subscribers.clone(),
-                conn.vpn_list.clone(),
-                super::drive::server_key(conn),
-            )
-        });
-        // Signed out: no window shows the account, and the next one to asks for its view.
-        let Some((subscribers, advertised, key)) = session else {
-            continue;
-        };
-        let workspace_servers = super::advertised::listed(advertised.as_ref());
-        let cx = Context {
-            store: &store,
-            support: VpnSupport::Ready, // A tunnel runs only over a helper that was ready.
-            unfit: None,
-            held: false,
-            elsewhere: None,
-            server: key.as_deref(),
-            workspace_servers: &workspace_servers,
-            tunnel: Some(tunnel),
-            advertised: advertised.as_ref(),
-            unsaved: this.vpn_block.unsaved.of(cid),
-        };
-        let route = SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone());
-        match current(cx, cid).await {
-            Ok(view) => {
-                route.send(InternalServiceResponse::VpnNotification(view));
-            }
-            Err(why) => log::warn!(target: "citadel", "[VPN] no view for {cid}: {why:?}"),
-        }
-    }
 }
 
 #[cfg(all(test, unix))]

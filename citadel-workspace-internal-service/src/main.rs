@@ -68,7 +68,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 #[tokio::main]
 async fn serve() -> Result<(), Box<dyn Error>> {
-    #[cfg(all(feature = "vpn", target_os = "linux"))]
+    #[cfg(all(feature = "vpn", unix))]
     citadel_internal_service::keep_own_connections_apart()?;
     // Before anything that uses TLS: the agent's one crypto provider (agent_tls.rs).
     agent_tls::install()?;

@@ -3,12 +3,12 @@
 #![cfg(unix)]
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
-use citadel_io::egress::{self, Egress};
+use citadel_io::egress::{self, Egress, Made, Side, Use};
 use citadel_io::tokio;
 use citadel_io::tokio::net::UdpSocket;
 use citadel_wire::nat_identification::NatType;
@@ -22,15 +22,24 @@ static TUNNEL: AtomicBool = AtomicBool::new(false);
 struct Way;
 
 impl Egress for Way {
-    fn making(&self, make: &mut dyn FnMut()) -> io::Result<()> {
+    fn side(&self, _what: Option<Use>) -> Side {
+        Side::Outside
+    }
+    fn making(&self, _side: Side, make: &mut dyn FnMut()) -> io::Result<()> {
         make();
         Ok(())
     }
-    fn made(&self, _: BorrowedFd<'_>, _: bool) -> io::Result<()> {
+    fn made(&self, _: BorrowedFd<'_>, _: Made) -> io::Result<()> {
         Ok(())
     }
     fn restricted(&self) -> bool {
         TUNNEL.load(SeqCst)
+    }
+    fn hides_address_of(&self, _session_cid: u64) -> bool {
+        false
+    }
+    fn offers(&self, _what: Option<Use>, _address: IpAddr) -> bool {
+        true
     }
 }
 

@@ -113,7 +113,7 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
         security: facts.security,
         udp_mode: facts.udp_mode,
         peer_nat_info: facts.peer_nat_info.clone(),
-        local_nat: at.session.local_nat_type.class(),
+        local_nat: crate::proto::address_wish::client::nat_given(&at.session).class(),
         endpoint_ratchet: facts.endpoint_ratchet.clone(),
         turn: facts.turn.clone(),
         plan: facts.plan.clone(),

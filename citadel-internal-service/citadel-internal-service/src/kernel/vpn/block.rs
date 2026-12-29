@@ -33,6 +33,7 @@ pub(crate) struct BlockNotes {
     pub(super) heard: Arc<citadel_io::tokio::sync::Mutex<Option<super::store::Known>>>,
     pub(super) untold: Arc<Untold>,
     pub(crate) unsaved: Arc<Unsaved>,
+    pub(crate) wishes: Arc<super::address_seen::Wishes>,
 }
 
 #[derive(Debug, Default)]

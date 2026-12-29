@@ -109,7 +109,7 @@ pub(super) async fn dialer_candidates(
     // connect() on a UDP socket only resolves the route; nothing is sent.
     if let Ok(route) = citadel_io::egress::bind_std_udp(unspecified_like(relayed)) {
         if let Ok(local) = route.connect(relayed).and_then(|_| route.local_addr()) {
-            out.push(local.ip());
+            out.extend(Some(local.ip()).filter(|ip| citadel_io::egress::offers(*ip)));
         }
     }
     let udp_servers = config

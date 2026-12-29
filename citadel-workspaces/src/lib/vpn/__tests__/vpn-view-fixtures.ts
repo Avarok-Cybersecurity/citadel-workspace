@@ -11,14 +11,14 @@ export const LISBON: VpnOfferedServer = { cid: 9002n, label: 'Lisbon', region: n
 export const MIRA: VpnOfferedServer = { cid: 9003n, label: 'Mira Okafor', region: null, source: 'Person', records: 'Counts', online: true, agreed: true, new_since_agreed: false };
 
 export const UNCHOSEN: VpnSettings = {
-  enabled: false, server: 'Automatic', send_through: 'All', local_network: true, block_when_dropped: true,
+  enabled: false, server: 'Automatic', send_through: 'All', local_network: true, include_citadel: false, block_when_dropped: true,
   path: 'Automatic', profile: 'Balanced',
 };
 
 const IDLE: VpnStatus = { state: 'Off', server: null, resolvers: [] };
 
 export function offView(over: Partial<VpnView> = {}): VpnView {
-  return { cid: SESSION, request_id: null, settings: UNCHOSEN, status: IDLE, support: 'Ready', offered: [FRANKFURT, LISBON, MIRA], workspace_agreed: true, families: null, turn_off_command: null, may_come_back: false, ...over };
+  return { cid: SESSION, request_id: null, settings: UNCHOSEN, status: IDLE, support: 'Ready', offered: [FRANKFURT, LISBON, MIRA], workspace_agreed: true, families: null, turn_off_command: null, may_come_back: false, own_traffic: { can_include: true, address_seen: 'CitadelIsOutside' }, ...over };
 }
 
 export function connectedView(over: Partial<VpnStatus> = {}): VpnView {

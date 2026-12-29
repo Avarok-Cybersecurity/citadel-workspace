@@ -50,6 +50,7 @@ fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
             on_agent_gone: OnAgentGone::Restore,
             accept_overlap: false,
         },
+        include_citadel: false,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: store.join("no-helper.sock"),

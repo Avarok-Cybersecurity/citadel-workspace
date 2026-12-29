@@ -84,7 +84,7 @@ async fn a_rebound_client_keeps_its_connection_and_the_server_follows_it() {
     assert_eq!(server_conn.remote_address(), old_local);
 
     let live = LiveQuicEndpoints::new();
-    live.track(client.endpoint.clone());
+    live.track(client.endpoint.clone(), None);
     let id_before = conn.stable_id();
     let report = live.rebind_all();
 
@@ -119,7 +119,7 @@ async fn an_endpoint_whose_connections_closed_is_not_rebound() {
         .await
         .unwrap();
     let live = LiveQuicEndpoints::new();
-    live.track(client.endpoint.clone());
+    live.track(client.endpoint.clone(), None);
     assert_eq!(live.len(), 1);
 
     conn.close(0u32.into(), b"done");
@@ -151,7 +151,7 @@ async fn a_closed_endpoint_releases_its_socket_without_another_read() {
         .await
         .unwrap();
     let live = LiveQuicEndpoints::new();
-    live.track(client.endpoint.clone());
+    live.track(client.endpoint.clone(), None);
 
     conn.close(0u32.into(), b"done");
     tokio::time::timeout(STEP, client.endpoint.wait_idle())

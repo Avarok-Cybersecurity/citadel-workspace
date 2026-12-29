@@ -9,7 +9,7 @@ use citadel_types::proto::PathClasses;
 
 use super::context::P2pLinkContext;
 use super::volunteer_route::asks_for_tunnel;
-use super::volunteer_vpn::has_vpn_channel;
+use super::volunteer_vpn::{has_vpn_channel, outside_own_tunnel};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPath;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;
@@ -81,12 +81,12 @@ fn decide<R: Ratchet, T: PlatformOps>(
         return Exploring::NotUsing;
     }
     let forwarders = hub.forwarders_to(ctx.peer_cid, avoided);
-    let relays = |f| has_vpn_channel(ctx.peer_protocol_version, hub, f) && hub.relays_vpn(f);
-    let found = match for_vpn {
-        false => forwarders.first().copied(),
-        true => relaying_forwarder(&forwarders, ctx.cell.volunteer_via(), relays),
+    let relays = |f| {
+        has_vpn_channel(ctx.peer_protocol_version, hub, f)
+            && hub.relays_vpn(f)
+            && outside_own_tunnel(ctx.local_cid, f)
     };
-    match found {
+    match forwarder_for(for_vpn, &forwarders, ctx.cell.volunteer_via(), relays) {
         Some(forwarder) => Exploring::Asking { forwarder, classes },
         None => Exploring::NoForwarder {
             advertised: hub.advertised_volunteers(),
@@ -112,6 +112,20 @@ pub(crate) fn explores_for_vpn(
 ) -> bool {
     let moves = matches!(path, P2pPath::Turn | P2pPath::PeerRelay);
     moves && wanted && refusal.is_some()
+}
+
+/// The volunteer to ask, of `forwarders`, best first. Only a pair that carries this machine's VPN
+/// needs one who `relays` it: chats, files and calls go over any, also while a VPN is on.
+pub(crate) fn forwarder_for(
+    for_vpn: bool,
+    forwarders: &[u64],
+    on: Option<u64>,
+    relays: impl Fn(u64) -> bool,
+) -> Option<u64> {
+    match for_vpn {
+        false => forwarders.first().copied(),
+        true => relaying_forwarder(forwarders, on, relays),
+    }
 }
 
 /// The first of `forwarders`, best first, that `relays` VPN and is not the volunteer `on` the

@@ -64,6 +64,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         advertised: advertised.as_ref(),
         // Turned on, it is saved over.
         unsaved: this.vpn_block.unsaved.of(cid).filter(|_| !turns_on),
+        own_traffic: this.vpn_block.wishes.now(cid),
     };
     let answer = respond(cx(), request.clone()).await;
     if let InternalServiceRequest::SetVpnSettings { settings, .. } = &request {

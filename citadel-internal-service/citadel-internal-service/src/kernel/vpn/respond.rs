@@ -11,6 +11,7 @@ use citadel_vpn_helper_client::TURN_VPN_OFF;
 use uuid::Uuid;
 
 use super::act;
+use super::address_seen::OwnTrafficNow;
 use super::consents::{self, Consents};
 use super::off::Lasts;
 use super::store::{self, StoreError};
@@ -37,6 +38,8 @@ pub(crate) struct Context<'a> {
     pub(crate) advertised: Option<&'a citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
     /// The person turned the VPN off and that is not saved: how long it lasts.
     pub(crate) unsaved: Option<Lasts>,
+    /// What is known of Citadel's own traffic.
+    pub(crate) own_traffic: OwnTrafficNow,
 }
 
 /// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
@@ -152,8 +155,8 @@ async fn settle(
                 }
                 reachable(cx, &settings, &consents).map_err(StoreError::Refused)?;
             }
-            store::save(cx.store, &settings, &consents).await?;
-            Ok((settings, consents))
+            let saved = store::save(cx.store, &settings, &consents).await?;
+            Ok((saved, consents))
         }
         InternalServiceRequest::VpnAct { action, .. } => {
             let consents = act::apply(cx, consents, action).await?;
@@ -170,6 +173,7 @@ pub(super) fn view(
     settings: VpnSettings,
     consents: &Consents,
 ) -> VpnView {
+    let own_traffic = cx.own_traffic.view(&settings);
     VpnView {
         cid,
         request_id,
@@ -189,6 +193,7 @@ pub(super) fn view(
         families: None,
         turn_off_command: turn_off_command(),
         may_come_back: cx.unsaved == Some(Lasts::WhileThisAgentRuns),
+        own_traffic: Some(own_traffic),
     }
 }
 

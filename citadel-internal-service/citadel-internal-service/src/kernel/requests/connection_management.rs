@@ -253,7 +253,7 @@ async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
                     // every other site takes and the only order any site takes.
                     this.prune_cid_scoped_state(session_cid, None);
                     #[cfg(feature = "vpn")]
-                    crate::kernel::vpn::drive::signed_out(this, session_cid);
+                    crate::kernel::vpn::signed_out::signed_out(this, session_cid);
                     let subscribers = connection.subscribers.clone();
                     removed.push(DisconnectedConnection::C2S {
                         connection: Box::new(connection),
@@ -289,7 +289,7 @@ async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
                     // Beside the removal — see the single-session branch above.
                     this.prune_cid_scoped_state(cid, None);
                     #[cfg(feature = "vpn")]
-                    crate::kernel::vpn::drive::signed_out(this, cid);
+                    crate::kernel::vpn::signed_out::signed_out(this, cid);
                     let subscribers = connection.subscribers.clone();
                     removed.push(DisconnectedConnection::C2S {
                         connection: Box::new(connection),

@@ -56,6 +56,7 @@ ${peers}
 exit = ${JSON.stringify(entry.exitUsername)}
 send_through = ${list(routes)}
 local_network = false
+include_citadel = false
 on_agent_gone = "hold"
 profile = ${JSON.stringify(VPN_PROOF.profile)}
 path = ${JSON.stringify(VPN_PROOF.clientPath)}

@@ -13,6 +13,7 @@ fn settings() -> VpnSettings {
         block_when_dropped: true,
         path: VpnPath::Automatic,
         profile: VpnProfile::Balanced,
+        include_citadel: Some(true),
     }
 }
 
@@ -55,6 +56,10 @@ fn the_view_round_trips_as_the_page_reads_it() {
         families: Some(VpnFamilies::Ipv4WithIpv6Blocked),
         turn_off_command: Some("citadel-agent --turn-vpn-off".into()),
         may_come_back: true,
+        own_traffic: Some(VpnOwnTraffic {
+            can_include: true,
+            address_seen: Some(VpnAddressSeen::OlderWorkspace),
+        }),
     };
     let json = serde_json::to_string(&view).unwrap();
     assert_eq!(serde_json::from_str::<VpnView>(&json).unwrap(), view);
@@ -62,6 +67,16 @@ fn the_view_round_trips_as_the_page_reads_it() {
     assert_ne!(without, json);
     let older: VpnView = serde_json::from_str(&without).unwrap();
     assert!(!older.may_come_back, "an agent that does not say so");
+}
+
+/// A page from before the choice still saves the others, and does not make this one.
+#[test]
+fn settings_without_the_choice_for_citadels_own_traffic_do_not_make_it() {
+    let json = serde_json::to_string(&settings()).unwrap();
+    let without = json.replace(",\"include_citadel\":true", "");
+    assert_ne!(without, json);
+    let older: VpnSettings = serde_json::from_str(&without).unwrap();
+    assert_eq!(older.include_citadel, None);
 }
 
 #[test]

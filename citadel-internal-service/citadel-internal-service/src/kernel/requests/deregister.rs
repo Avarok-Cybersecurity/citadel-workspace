@@ -126,7 +126,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             this.account_removed(cid);
             this.prune_cid_scoped_state(cid, None);
             #[cfg(feature = "vpn")]
-            crate::kernel::vpn::drive::signed_out(this, cid);
+            crate::kernel::vpn::signed_out::signed_out(this, cid);
             if let Ok(files) = this.files() {
                 removal::remove(files.as_ref(), received).await;
             }

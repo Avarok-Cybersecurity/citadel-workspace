@@ -48,6 +48,7 @@ pub fn member_file(server: SocketAddr, names: &Names, helper_socket: PathBuf) ->
             on_agent_gone: OnAgentGone::Hold,
             accept_overlap: false,
         },
+        include_citadel: false,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket,
