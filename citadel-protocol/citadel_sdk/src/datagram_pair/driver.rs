@@ -5,8 +5,7 @@ use citadel_io::time::{sleep_until, Instant};
 use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_negotiation::settings::DatagramPair;
 use citadel_negotiation::{
-    Command, Input, Millis, NegotiationPolicy, NegotiationState, Negotiator, NegotiatorConfig,
-    PeerSupport, SettingId,
+    Command, Input, Millis, NegotiationPolicy, Negotiator, NegotiatorConfig, PeerSupport, SettingId,
 };
 use citadel_proto::prelude::*;
 use std::sync::Arc;
@@ -138,11 +137,7 @@ async fn run<R: Ratchet>(
                             epoch,
                             result: Ok(()),
                         }),
-                        Command::Report(event) => {
-                            if let NegotiationState::Applied { agreed, .. } = event.state {
-                                events.push(PairEvent::Agreed(agreed));
-                            }
-                        }
+                        Command::Report(event) => events.extend(PairEvent::of(event.state)),
                         Command::Drop { reason, .. } => {
                             log::info!(target: "citadel", "No datagram pair with peer {peer} on this connection: {reason:?}");
                             events.push(PairEvent::Dropped);
