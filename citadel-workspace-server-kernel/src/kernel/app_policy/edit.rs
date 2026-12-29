@@ -10,6 +10,7 @@ use citadel_workspace_types::app_policy_answers::{PolicyRefusal, SubjectChange};
 use citadel_workspace_types::app_policy_protocol::{
     DefaultChange, PolicyChange, MAX_LAYER_ENTRIES, MAX_POLICY_BYTES, MAX_STANDING_ENTRIES,
 };
+use std::collections::BTreeSet;
 
 /// The rules a change makes, and what it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +97,24 @@ pub fn apply(
     next.table_version = GRANT_TABLE_VERSION;
     within_policy_bounds(&next)?;
     Ok(Edited {
+        policy: next,
+        changes,
+    })
+}
+
+/// `policy` without the rules of `people`; None when they have none.
+pub fn without(policy: &AppPolicy, people: &BTreeSet<String>) -> Option<Edited> {
+    let mut next = policy.clone();
+    let mut changes = Vec::new();
+    for username in people {
+        if let Some(layer) = next.members.remove(username) {
+            let subject = PolicySubject::Member(username.clone());
+            changes.push(difference(&subject, &layer, &PolicyLayer::default()));
+        }
+    }
+    next.revision += 1;
+    let dropped = !changes.is_empty();
+    dropped.then_some(Edited {
         policy: next,
         changes,
     })

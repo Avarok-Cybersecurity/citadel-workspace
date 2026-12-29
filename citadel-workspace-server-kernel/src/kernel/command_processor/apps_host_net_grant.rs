@@ -13,9 +13,27 @@ use crate::kernel::apps::facts::authority_node;
 use crate::kernel::apps::host_net::host_net_grant;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::WORKSPACE_ROOT_ID;
+use citadel_logging::warn;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
+use citadel_workspace_types::apps_install::AppInstall;
 use citadel_workspace_types::apps_manifest::AppManifest;
 use citadel_workspace_types::apps_responses::AppsResponse;
+
+/// The manifest of the release `install` runs; None if there is none that reads.
+pub(super) async fn running_manifest<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    install: &AppInstall,
+) -> Result<Option<AppManifest>, NetworkError> {
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let release = backend.app_release(&install.manifest_sha256).await?;
+    Ok(release.and_then(|release| {
+        AppManifest::from_bytes(release.manifest.as_bytes())
+            .inspect_err(|why| {
+                warn!(target: "citadel", "[APPS] The manifest install {} runs does not read: {why}", install.id)
+            })
+            .ok()
+    }))
+}
 
 pub(super) async fn grant<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
@@ -32,14 +50,10 @@ pub(super) async fn grant<R: Ratchet + Send + Sync + 'static>(
                 effective_reach(kernel, &install, caller.user, authority).await?;
             let mine = backend.user_apps(caller.user).await?;
             let missing =
-                || NetworkError::msg(format!("The release of install {} is missing", install.id));
-            let release = backend
-                .app_release(&install.manifest_sha256)
+                || NetworkError::msg(format!("Install {} has no release to read", install.id));
+            let running = running_manifest(kernel, &install)
                 .await?
                 .ok_or_else(missing)?;
-            let running = AppManifest::from_bytes(release.manifest.as_bytes()).map_err(|why| {
-                NetworkError::msg(format!("A stored manifest does not read: {why}"))
-            })?;
             let disabled = mine.disabled.contains(&install.id);
             let allowed = |cap, listed| allowed_of(reach.as_ref(), cap, listed);
             host_net_grant(&install, &running, &effective, &allowed, disabled)

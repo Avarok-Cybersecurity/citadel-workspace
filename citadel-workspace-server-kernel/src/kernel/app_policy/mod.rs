@@ -31,6 +31,8 @@ mod kernel_install_policy_tests;
 #[cfg(test)]
 mod kernel_narrowing_tests;
 #[cfg(test)]
+mod kernel_people_tests;
+#[cfg(test)]
 mod kernel_setup_tests;
 #[cfg(test)]
 mod kernel_unset_tests;

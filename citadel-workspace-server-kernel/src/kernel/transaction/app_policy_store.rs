@@ -47,6 +47,22 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.backend_get(&earlier_key(revision)).await
     }
 
+    /// The rules kept to be put back, as they were up to `revision`.
+    pub(crate) async fn app_policies_kept(
+        &self,
+        revision: u32,
+    ) -> Result<Vec<AppPolicy>, NetworkError> {
+        let mut kept = Vec::new();
+        for at in revision.saturating_sub(KEPT_POLICIES)..=revision {
+            kept.extend(self.app_policy_at(at).await?);
+        }
+        Ok(kept)
+    }
+
+    pub(crate) async fn save_kept_app_policy(&self, kept: &AppPolicy) -> Result<(), NetworkError> {
+        self.backend_save(&earlier_key(kept.revision), kept).await
+    }
+
     /// Save `policy` and what made it, dropping the history past what is kept.
     pub(crate) async fn save_app_policy(
         &self,

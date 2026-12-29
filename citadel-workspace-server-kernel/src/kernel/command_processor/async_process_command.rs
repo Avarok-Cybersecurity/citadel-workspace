@@ -2,6 +2,7 @@
 //!
 //! This module provides the async command processing for AsyncWorkspaceServerKernel
 
+use super::app_policy_people::{drop_rules_after, may_make_an_owner};
 use crate::handlers::domain::async_ops::AsyncWorkspaceOperations;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::push_targets::{PushRequest, PushSubscriptionIn};
@@ -24,6 +25,19 @@ pub async fn process_command_with_user<R: Ratchet + Send + Sync + 'static>(
 
 /// Process a command asynchronously with a specific user context and CID for broadcast exclusion
 pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    command: &WorkspaceProtocolRequest,
+    actor_user_id: &str,
+    requester_cid: Option<u64>,
+) -> Result<WorkspaceProtocolResponse, NetworkError> {
+    let answer = process(kernel, command, actor_user_id, requester_cid).await;
+    if may_make_an_owner(command) {
+        drop_rules_after(kernel, actor_user_id, None).await;
+    }
+    answer
+}
+
+async fn process<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     command: &WorkspaceProtocolRequest,
     actor_user_id: &str,

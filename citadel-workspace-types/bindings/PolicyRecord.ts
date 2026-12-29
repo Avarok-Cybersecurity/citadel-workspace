@@ -5,4 +5,8 @@ import type { SubjectChange } from "./SubjectChange";
 /**
  * One saved change, as the history keeps it.
  */
-export type PolicyRecord = { revision: number, by: string, at_ms: bigint, request_id: string, cause: ChangeCause, changes: Array<SubjectChange>, };
+export type PolicyRecord = { revision: number, 
+/**
+ * Empty when nobody of this workspace made the change.
+ */
+by: string, at_ms: bigint, request_id: string, cause: ChangeCause, changes: Array<SubjectChange>, };

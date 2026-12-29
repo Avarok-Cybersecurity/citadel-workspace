@@ -107,6 +107,7 @@ mod app_policy_draft;
 mod app_policy_editor;
 mod app_policy_facts;
 mod app_policy_known;
+pub(crate) mod app_policy_people;
 mod app_policy_read;
 mod app_policy_save;
 /// Citadel Apps: the registry, installs, their artifacts and the audit log.

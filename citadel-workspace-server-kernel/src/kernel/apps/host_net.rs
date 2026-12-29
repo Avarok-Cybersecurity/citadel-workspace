@@ -54,7 +54,7 @@ pub fn host_net_grant(
 }
 
 /// The servers `manifest`'s `citadel.session` request names, empty when it makes none.
-fn session_servers(manifest: &AppManifest) -> Vec<String> {
+pub(super) fn session_servers(manifest: &AppManifest) -> Vec<String> {
     manifest
         .capabilities
         .iter()

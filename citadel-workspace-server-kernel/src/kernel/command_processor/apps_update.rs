@@ -5,6 +5,7 @@ use super::app_policy_facts::consenting_reach;
 use super::app_policy_save::grow_for;
 use super::apps::{audit_entry, finish, Answer, Caller, Halt, Step};
 use super::apps_gather::{gather, installer_snapshot, snapshot};
+use super::apps_host_net_grant::running_manifest;
 use super::apps_ihttp_end::end_install_relay;
 use super::apps_install::people;
 use super::apps_lifecycle::{authorised, reread};
@@ -114,7 +115,8 @@ async fn update_steps<R: Ratchet + Send + Sync + 'static>(
     };
     let stale = backend.app_pending(&install.id).await?;
     let mut sweep = stale.map(|p| p.release).into_iter().collect::<Vec<_>>();
-    match decide_update(&install, manifest) {
+    let running = running_manifest(kernel, &install).await?;
+    match decide_update(&install, running.as_ref(), manifest) {
         UpdateOutcome::Apply { granted, details } => {
             let from = install.version.clone();
             if let Some(replaced) = advance(&mut install, &next) {

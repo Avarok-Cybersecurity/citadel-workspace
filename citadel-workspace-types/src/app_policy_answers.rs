@@ -105,6 +105,7 @@ pub enum AppEffectKind {
 #[ts(export)]
 pub struct PolicyRecord {
     pub revision: u32,
+    /// Empty when nobody of this workspace made the change.
     pub by: String,
     #[ts(type = "bigint")]
     pub at_ms: u64,
@@ -125,6 +126,10 @@ pub enum ChangeCause {
     Grew {
         app_id: String,
     },
+    /// The accounts these rules were about are no longer registered.
+    AccountGone,
+    /// The people these rules were about became Owners, whose rules nobody may edit.
+    BecameOwner,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

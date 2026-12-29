@@ -11,7 +11,7 @@ use crate::kernel::app_policy::setup::{set_up, SetupFacts};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_sdk::prelude::Ratchet;
 use citadel_workspace_types::app_needs::needs_of;
-use citadel_workspace_types::app_policy::AppPolicy;
+use citadel_workspace_types::app_policy::{AppPolicy, PolicySubject};
 use citadel_workspace_types::app_policy_answers::{AppPolicyResponse, ChangeCause, PolicyRefusal};
 use citadel_workspace_types::app_policy_protocol::{DraftSelector, EntryDraft, PolicyDraft};
 
@@ -77,6 +77,12 @@ pub(super) async fn draft_policy<R: Ratchet + Send + Sync + 'static>(
             Ok((edited, ChangeCause::Setup))
         }
         (PolicyDraft::Change(change), Some(policy)) => {
+            if let PolicySubject::Member(username) = &change.subject {
+                let backend = &kernel.domain_operations.backend_tx_manager;
+                if !backend.account_is_registered(username).await? {
+                    return Err(PolicyRefusal::NoSuchSubject(change.subject.clone()).into());
+                }
+            }
             let edited = apply(policy, change, editor, &apps, &maker)?;
             Ok((edited, ChangeCause::Edit))
         }
