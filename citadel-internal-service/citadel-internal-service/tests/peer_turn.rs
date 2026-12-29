@@ -12,6 +12,7 @@
 mod tests {
     use crate::common::coturn::{Coturn, PASSWORD, USER};
     use crate::common::setup_log;
+    use crate::common::turn_accept::*;
     use crate::common::turn_harness::*;
     use citadel_internal_service_types::{IceServer, P2pPathReport, PeerTurnConfig, TurnPolicy};
     use std::error::Error;
@@ -32,6 +33,7 @@ mod tests {
             unix_now() + 300,
         );
         let mut agents = two_registered_agents().await?;
+        acceptors_window_gives(&mut agents, &turn).await;
         let paths = connect(&mut agents, [Some(turn.clone()), Some(turn)]).await?;
         assert_eq!(paths, [P2pPathReport::Turn, P2pPathReport::Turn]);
         message_each_way(&mut agents).await;
@@ -56,6 +58,7 @@ mod tests {
             unix_now() + 300,
         );
         let mut agents = two_registered_agents().await?;
+        acceptors_window_gives(&mut agents, &turn).await;
         let paths = connect(&mut agents, [Some(turn.clone()), Some(turn)]).await?;
         assert_eq!(
             paths,
@@ -221,6 +224,7 @@ mod tests {
             expires_at: unix_now() + 300,
         };
         let mut agents = two_registered_agents().await?;
+        acceptors_window_gives(&mut agents, &turn).await;
         let paths = connect(&mut agents, [Some(turn.clone()), Some(turn)]).await?;
         assert_eq!(paths, [P2pPathReport::Turn, P2pPathReport::Turn]);
         message_each_way(&mut agents).await;
