@@ -49,6 +49,9 @@ pub(crate) fn left_behind(mine: Terms, theirs: Terms, dead: bool) -> bool {
 /// (`pair_role::leads`), so the two ends pass opposite values. `renews` is whether both can
 /// replace a TURN route by another.
 pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool, renews: bool) -> Option<PathStage> {
+    if renews && opens_next_relayed(mine, theirs) {
+        return Some(PathStage::Turn);
+    }
     if mine.on != theirs.on || mine.on == Leg::ServerRelay {
         return None;
     }
@@ -60,12 +63,22 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool, renews: bool) -> Op
     match (mine.on, to) {
         (Leg::Turn, Leg::Direct) => Some(PathStage::Direct),
         (Leg::Direct | Leg::PeerRelay, Leg::Turn) => Some(PathStage::Turn),
-        (Leg::Turn, Leg::Turn) if renews => Some(PathStage::Turn),
         // The PeerRelay stage takes the route both ends hold through the volunteer, and confirms
         // over it that each took it (`volunteer_route_take`): both attach it, or neither does.
         (Leg::Turn, Leg::PeerRelay) => Some(PathStage::PeerRelay),
         _ => None,
     }
+}
+
+/// Whether an end asks for a new relayed route while one is on a relayed route already. Only a
+/// dead route is left so, and its end's ask goes before any other. The two ends need not be on
+/// one route: one may have gone over to its spare while the network of the other changed.
+fn opens_next_relayed(mine: Terms, theirs: Terms) -> bool {
+    let ends = [mine, theirs];
+    ends.iter()
+        .all(|end| matches!(end.on, Leg::Direct | Leg::Turn))
+        && ends.iter().any(|end| end.on == Leg::Turn)
+        && ends.iter().any(|end| end.to == Some(Leg::Turn))
 }
 
 /// The path a leg names, for a P2P leg.

@@ -46,6 +46,23 @@ fn a_dead_turn_route_moves_onto_another_only_where_both_ends_can() {
     assert_eq!(agree(on, asks, false, false), None);
 }
 
+/// One end went over to its spare when the direct route died; the other, whose network changed,
+/// asks for a new relayed route. Both open it, wherever each is by then.
+#[test]
+fn a_new_relayed_route_is_opened_from_different_routes() {
+    let (moved, spared) = (terms(Some(Leg::Turn), Leg::Direct), terms(None, Leg::Turn));
+    assert_eq!(both(moved, spared), Some(PathStage::Turn));
+    let spare_died = terms(Some(Leg::Turn), Leg::Turn);
+    assert_eq!(both(moved, spare_died), Some(PathStage::Turn));
+    let tries_direct = terms(Some(Leg::Direct), Leg::Turn);
+    assert_eq!(both(spare_died, tries_direct), Some(PathStage::Turn));
+    assert_eq!(both(tries_direct, spare_died), Some(PathStage::Turn));
+    // An older end computes no move from these terms, and neither does an end already cut off.
+    assert_eq!(agree(moved, spared, true, false), None);
+    assert_eq!(both(moved, terms(None, Leg::ServerRelay)), None);
+    assert_eq!(both(spare_died, terms(None, Leg::ServerRelay)), None);
+}
+
 #[test]
 fn crossing_asks_follow_the_leading_end() {
     use Leg::*;

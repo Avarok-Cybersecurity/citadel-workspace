@@ -103,19 +103,21 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
                 }
                 continue;
             }
-            if left_behind(mine, theirs, dead) {
+            let stage = agree(mine, theirs, leads, settings.renews_turn);
+            if stage.is_none() && left_behind(mine, theirs, dead) {
                 log::info!(target: "citadel", "Peer {} left the {on:?} route that no longer answers here ({theirs:?}); ending it", ctx.peer_cid);
                 spare::stop(ctx);
                 keep::cut(ctx);
                 continue;
             }
-            let Some(stage) = agree(mine, theirs, leads, settings.renews_turn) else {
+            let Some(stage) = stage else {
                 log::info!(target: "citadel", "No move for the route to peer {}: {mine:?} / {theirs:?}", ctx.peer_cid);
                 continue;
             };
             if steps.sync().await.is_err() {
                 return;
             }
+            let _replacing = (stage == PathStage::Turn).then(|| slot.dead.replacing());
             let left = move_once(&establisher, stage, mine.on, &settings, dead).await;
             let moved = left.is_some();
             let Ok(peer_moved) = steps.sync_exchange_payload(moved).await else {
@@ -171,8 +173,8 @@ async fn move_once<R: Ratchet, T: PlatformOps>(
             log::info!(target: "citadel", "The route to peer {} left {from:?} during a move; abandoned", ctx.peer_cid);
             return None;
         }
-        // The next route is what matters then, not the one this move is for.
-        _ = ctx.cell.move_slot().dead.is_found(ctx.cell.route_epoch()) => {
+        // A direct route waits when the relayed one it would relieve has to be replaced first.
+        _ = ctx.cell.move_slot().dead.is_found(ctx.cell.route_epoch()), if stage == PathStage::Direct => {
             log::info!(target: "citadel", "The route to peer {} died during a move; abandoned", ctx.peer_cid);
             return None;
         }

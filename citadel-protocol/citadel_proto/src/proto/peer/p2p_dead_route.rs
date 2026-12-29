@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use citadel_io::tokio::sync::Notify;
+use citadel_io::tokio::sync::{watch, Notify};
 use citadel_io::Mutex;
 
 #[derive(Default)]
@@ -15,6 +15,17 @@ pub(crate) struct DeadRoute {
     /// The last direct route was found dead, and none has replaced it.
     direct: AtomicBool,
     renews: AtomicBool,
+    /// Both ends are opening the relayed route that takes the current one's place.
+    replacing: watch::Sender<bool>,
+}
+
+/// Lasts as long as the pair is opening its next route.
+pub(crate) struct Replacing<'a>(&'a DeadRoute);
+
+impl Drop for Replacing<'_> {
+    fn drop(&mut self) {
+        self.0.replacing.send_replace(false);
+    }
 }
 
 impl DeadRoute {
@@ -33,6 +44,21 @@ impl DeadRoute {
             }
             found.await;
         }
+    }
+
+    pub(crate) fn replacing(&self) -> Replacing<'_> {
+        self.replacing.send_replace(true);
+        Replacing(self)
+    }
+
+    /// Resolves once no route is being opened in the current one's place.
+    pub(crate) async fn replaced(&self) {
+        // Its sender is `self`.
+        let _ = self
+            .replacing
+            .subscribe()
+            .wait_for(|opening| !opening)
+            .await;
     }
 
     /// The direct route died (`true`), or a new one is in place.

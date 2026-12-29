@@ -119,17 +119,7 @@ pub(crate) fn spawn(
             _ = conn.closed() => (false, false),
         };
         if dead && cell.route_epoch() == epoch {
-            if cell.get() == P2pPath::Direct {
-                cell.move_slot().dead.set_direct(true);
-            }
-            // A standby stands on the network that is gone, where the device left one.
-            match cell.warm_standby() {
-                Some(standby) if !moved => {
-                    log::info!(target: "citadel", "The {:?} route no longer answers; going on over its warm {standby:?} standby", cell.get());
-                    conn.close(NO_ANSWER.into(), b"");
-                }
-                _ => leave(&cell).await,
-            }
+            give_up(&cell, moved, || conn.close(NO_ANSWER.into(), b"")).await;
         }
         drop(foothold);
     });
@@ -192,6 +182,28 @@ pub(crate) async fn fails_a_call(read: impl Fn() -> Answers, in_call: impl Fn() 
                 return;
             }
         }
+    }
+}
+
+/// Gives the connection's dead route up. `end` ends it, which puts its standby in its place.
+pub(crate) async fn give_up(cell: &P2pPathCell, moved: bool, end: impl FnOnce()) {
+    let (slot, epoch) = (cell.move_slot(), cell.route_epoch());
+    slot.dead.found(epoch);
+    if cell.get() == P2pPath::Direct {
+        slot.dead.set_direct(true);
+    }
+    // The pair may be opening its next route already: an end that goes elsewhere ends that.
+    slot.dead.replaced().await;
+    if cell.route_epoch() != epoch {
+        return;
+    }
+    // A standby stands on the network that is gone, where the device left one.
+    match cell.warm_standby() {
+        Some(standby) if !moved => {
+            log::info!(target: "citadel", "The {:?} route no longer answers; going on over its warm {standby:?} standby", cell.get());
+            end();
+        }
+        _ => leave(cell).await,
     }
 }
 

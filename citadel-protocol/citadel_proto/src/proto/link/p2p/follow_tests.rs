@@ -182,3 +182,50 @@ async fn a_dead_turn_route_is_released_and_the_next_one_asked_for() {
     assert_eq!(cell.rearm().take_udp(), (true, true));
     assert!(cell.move_slot().take_media_attempt());
 }
+
+/// Under a call on a direct route with a spare, `cell`'s end finds the route dead.
+fn spared() -> P2pPathCell {
+    let cell = on(P2pRoute::Direct);
+    cell.move_slot().enable_moves();
+    let spare = P2pRoute::Turn {
+        relayed_both: false,
+    };
+    cell.standby_slot().kept(spare, None);
+    cell
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dead_route_with_a_spare_is_ended_unless_this_end_s_network_changed() {
+    let (cell, ended) = (spared(), Cell::new(false));
+    give_up(&cell, false, || ended.set(true)).await;
+    assert!(ended.get(), "its spare takes over");
+    assert_eq!(cell.move_slot().take_ask(), None);
+    give_up(&cell, true, || unreachable!("the spare is gone too")).await;
+    assert_eq!(cell.move_slot().take_ask(), Some(P2pPath::Turn));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dead_route_the_pair_is_replacing_already_is_left_to_that() {
+    let (cell, ended) = (spared(), Cell::new(false));
+    let opening = cell.move_slot().dead.replacing();
+    let given_up = give_up(&cell, false, || ended.set(true));
+    tokio::pin!(given_up);
+    let soon = Duration::from_secs(1);
+    assert!(tokio::time::timeout(soon, &mut given_up).await.is_err());
+    assert!(!ended.get(), "the peer is opening the next route with it");
+    drop(opening);
+    given_up.await;
+    assert!(ended.get(), "none came of it");
+
+    let cell = spared();
+    let opening = cell.move_slot().dead.replacing();
+    let replaced = async {
+        cell.set_attached(P2pRoute::Direct, RouteQuality::default());
+        drop(opening);
+    };
+    tokio::join!(
+        give_up(&cell, false, || unreachable!("another route is in place")),
+        replaced
+    );
+    assert_eq!(cell.move_slot().take_ask(), None);
+}
