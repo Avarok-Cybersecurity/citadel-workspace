@@ -51,13 +51,17 @@ fn the_inspector_accepts_the_module_against_its_manifest() {
     assert!(verdict.is_accepted(), "{:?}", verdict.reasons());
 }
 
-fn context(granted: &[Capability]) -> AppContext {
+fn page() -> AppScope {
+    AppScope::Node {
+        node_id: NODE.into(),
+    }
+}
+
+fn context(scope: AppScope, granted: &[Capability]) -> AppContext {
     AppContext {
         app_id: manifest()["id"].as_str().unwrap().into(),
         install_id: "install-1".into(),
-        scope: AppScope::Node {
-            node_id: NODE.into(),
-        },
+        scope,
         granted: granted.to_vec(),
         surface: Surface::NodePage {},
         size: Size {
@@ -76,6 +80,15 @@ fn context(granted: &[Capability]) -> AppContext {
 
 /// `app_init` as a node page, the start, and every reply settled; the calls it made.
 fn run(granted: &[Capability], seed: Option<(&str, Vec<u8>)>) -> Vec<HostCall> {
+    run_for(page(), granted, seed)
+}
+
+/// `run`, of an install at `scope`.
+fn run_for(
+    scope: AppScope,
+    granted: &[Capability],
+    seed: Option<(&str, Vec<u8>)>,
+) -> Vec<HostCall> {
     let wasm = module();
     let initial = inspect(&wasm).unwrap().memory().unwrap().initial_pages as u32;
     let limits = Limits {
@@ -92,7 +105,12 @@ fn run(granted: &[Capability], seed: Option<(&str, Vec<u8>)>) -> Vec<HostCall> {
         inst.seed_user_kv(key, value);
     }
     let log = |i: &Instance| i.state().log.clone();
-    assert_eq!(inst.init(&context(granted)), Ok(0), "{:?}", log(&inst));
+    assert_eq!(
+        inst.init(&context(scope, granted)),
+        Ok(0),
+        "{:?}",
+        log(&inst)
+    );
     assert_eq!(inst.pump(), Ok(()));
     assert_eq!(inst.start(), Ok(()), "{:?}", log(&inst));
     assert_eq!(inst.pump(), Ok(()), "{:?}", log(&inst));
@@ -163,4 +181,25 @@ fn with_only_net_host_it_long_polls_over_https_with_no_websocket_header() {
         assert!(!forbidden, "{name}");
     }
     assert!(drew(&calls), "{calls:?}");
+}
+
+/// Added for the member alone it is linked once, wherever it is opened: under `sw-link/self`,
+/// and what a page is linked to is not theirs.
+#[test]
+fn added_for_oneself_it_reads_the_project_linked_for_oneself() {
+    let granted = [Capability::NetHost, Capability::StorageUser];
+    let mine = AppScope::SelfOnly {
+        username: "alice".into(),
+    };
+    let (of_a_page, record) = linked_record();
+    let calls = run_for(
+        mine.clone(),
+        &granted,
+        Some(("sw-link/self", record.clone())),
+    );
+    let requests = fetches(&calls);
+    assert_eq!(requests.len(), 1, "{calls:?}");
+    assert!(requests[0].url.contains("/v1/projects/p-1/stream"));
+    let calls = run_for(mine, &granted, Some((&of_a_page, record)));
+    assert!(fetches(&calls).is_empty(), "{calls:?}");
 }
