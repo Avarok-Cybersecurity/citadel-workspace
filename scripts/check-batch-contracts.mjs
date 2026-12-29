@@ -26,7 +26,7 @@ import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './lib/contracts/schema.mjs';
 import { decodeCanonical, encodeCanonical, hexToBytes, bytesToHex } from './lib/contracts/cbor.mjs';
-import { checkIdentityKat, checkSignInKat, checkTrayKat, checkSwWireKat } from './lib/contracts/kat.mjs';
+import { checkIdentityKat, checkSignInKat, checkSignInV2Kat, checkTrayKat, checkSwWireKat } from './lib/contracts/kat.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'docs/contracts/batch-1116');
@@ -106,6 +106,7 @@ function kats() {
   const runs = [
     ['identity-kat.json', checkIdentityKat(identityKat, readFixture)],
     ['sign-in-kat.json', checkSignInKat(readFixture('sign-in-kat.json'), identityKat, readFixture)],
+    ['sign-in-v2-kat.json', checkSignInV2Kat(readFixture('sign-in-v2-kat.json'), readFixture)],
     ['tray-tab-kat.json', checkTrayKat(readFixture('tray-tab-kat.json'), readFixture)],
     ['sw-wire-kat.json', checkSwWireKat(readFixture('sw-wire-kat.json'), identityKat)],
   ];
