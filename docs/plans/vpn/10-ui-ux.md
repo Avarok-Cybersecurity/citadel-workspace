@@ -264,3 +264,19 @@ and one turned off because the workspace could not be reached
 ([21](21-without-the-workspace-server.md), section 21.5). The account a member's server names
 as its operator is told of a failed record the same way, and Settings → VPN shows a notice
 while it lasts.
+
+## 10.12 Sharing this computer's connection
+
+Below the VPN's own rows, "Share this computer's connection": a switch, off by default, and how it
+stands in one sentence, with the names of who uses it now.
+
+- **Who may use it.** People the account is connected with, each by name and username, since a name
+  is not unique and a username is; or everybody the workspace lets use VPN.
+- **Asked first.** Turning it on, each person added while it is on, and "everybody" each ask with the
+  names ([03](03-roles-and-capabilities.md), section 3.7). Taking somebody off does not ask, and
+  taking the last one off turns it off.
+- **How much.** All together and each person, in Mbit/s.
+- **Where a computer cannot**, the reason stands in place of the choices. One that ended by itself
+  says why and offers "Try again".
+- Every window of the account shows the same: the agent sends each change
+  (`VpnOfferNotification`), and nothing is shown as saved before the agent has said so.

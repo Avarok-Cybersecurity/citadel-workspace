@@ -105,6 +105,11 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
       status: { state: 'Blocked', server: sender_cid, relay: 77n, rtt_ms: null, sent_bps: 0n, received_bps: 0n, resolvers: ['9.9.9.9'] },
       support: 'Ready', offered: [{ cid: sender_cid, label: 'Frankfurt', region: null, source: 'Workspace', records: 'Counts', online: true }],
     },
+    // The generated binding (agent types vpn_offer.rs): `used_by` and the people chosen are other accounts.
+    VpnOfferNotification: {
+      cid: targetCid, request_id: null, cannot_lend: null, state: 'On', used_by: [sender_cid],
+      offer: { enabled: true, to: { Chosen: { people: [sender_cid], rooms: [] } }, limits: { total_kbps: 50_000, per_person_kbps: 20_000 }, blocked_ports: [] },
+    },
     AppNoticeNotification: { cid: targetCid, request_id: null, late: false, shown_natively: false, notice: { id: 'reminder:e1:1', app_id: 'net.avarok.calendar', node_id: 'n1', title: 'Standup', body: 'Starts at 9:00' } },
   };
 
@@ -161,6 +166,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'SupervisorNotification',
         'VolunteerTunnelNotification',
         'VpnNotification',
+        'VpnOfferNotification',
       ].sort(),
     );
   });
