@@ -218,6 +218,11 @@ in memory, only while that computer is connected, and neither stores nor logs th
   does not count. A room whose members the computer's own account may not see counts nobody. The
   people a computer names itself are not told to the server: the computer checks its own list
   beside the server's word.
+- **Who is in the rooms.** A computer offered in rooms is also told which people are named in them,
+  asked or not, so that they can hear of the offer: exactly those the rooms' member lists show its
+  own account, by the same check, at most 256, and again when somebody joins, leaves or is banned
+  or a list is hidden. Whether one of them holds *Use VPN* is not said, because no member list
+  says it: that is told only of an account that asked.
 - **What the member hears back** is that it was heard, at once and before the computer is looked
   up: the same whether that computer exists, is connected, offers anything or a limit was met.
 - **Limits.** An account can ask for 256 computers, thirty new ones a minute, and a computer is
@@ -304,3 +309,44 @@ switch, because nothing of this computer depends on it.
   refused, or ends, with that reason.
 
 `can_share` says whether the computer could lend its line now, or why not, and changes nothing.
+
+## 7.14 The setting that lends it
+
+`SetVpnOffer` saves an account's offer on its agent and applies it before it answers; `GetVpnOffer`
+reads it with the state it is in. It is off until the person turns it on. It says to whom, the
+limits in all and per person, and ports to block besides those of section 7.6. An offer is for at
+most 256 people and 64 rooms.
+
+| Offered to | Who hears of it | Who is served |
+|---|---|---|
+| everybody | every connected contact | each who asked and holds *Use VPN* |
+| chosen people | those people | those of them who asked and hold *Use VPN* |
+| the people of chosen rooms | the people the rooms' member lists show the lender | those of them who asked, hold *Use VPN* and are in a room |
+
+- **Hearing of an offer is not being served.** A member asks to be confirmed only once they know
+  of an offer, so the offer goes first, and to people of whom the workspace server has said
+  nothing yet. It holds the computer's label, the addresses it gives out, its resolvers and its
+  limits. The server's no takes it back from that person.
+- **A change takes effect at once,** for people who are connected too, and the others keep their
+  connection. A person taken off is told that the exit is not for them. When a room is taken off,
+  everybody who was served by a room alone waits until the server has answered for the rooms that
+  are left. New limits or ports start the exit anew.
+- **It is lent again** when the agent starts and its account signs in, if it still can be.
+- **Every window of the account is told** of a change, whichever window made it, and of an end.
+
+What ends it. Each person who used it is told once that it is no longer offered.
+
+| End | State |
+|---|---|
+| The person turns it off or signs out | `Off` |
+| The helper or the computer cannot any more: another administrator's choice, no uplink, a firewall, a network that overlaps, a helper that stopped | `Ended`, with the helper's reason |
+| The computer slept | `Ended`, `ComputerSlept` |
+| The server that answers is not known to be the workspace's | `Ended`, `ServerNotKnown` |
+| The workspace server is of a version that confirms nobody | `Ended`, `WorkspaceTooOld`; asked to lend there, the agent refuses with that reason |
+
+After an `Ended` the setting stays as chosen and nothing is lent until the person turns it on
+again or signs in anew; after `WorkspaceTooOld` it is lent again once the server confirms members.
+
+No permission of the workspace governs lending. *Use VPN* is about using a line. An account that is
+banned lends on to those the server confirms until its session ends; the server names it nobody in
+its rooms.

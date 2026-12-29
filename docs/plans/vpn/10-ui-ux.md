@@ -163,7 +163,7 @@ page learns from the view whether one is due, and does not find out by trying. T
 
 1. First use of a workspace's servers.
 2. First use of a person as server.
-3. Offering to be a named person's server (not in phase 1's UI).
+3. Lending this computer's line (section 10.12).
 4. First use of a server that would keep connection records of this member, and again if it
    starts to or keeps them for longer. While connected through one, the status says so on a
    line of its own ([20](20-connection-records-in-use.md), section 20.1).
@@ -252,3 +252,20 @@ and one turned off because the workspace could not be reached
 ([21](21-without-the-workspace-server.md), section 21.5). The account a member's server names
 as its operator is told of a failed record the same way, and Settings → VPN shows a notice
 while it lasts.
+
+## 10.12 Lending this computer's line
+
+The agent has the setting and answers for it ([07](07-exit.md), section 7.14); there is no page for
+it yet. What a page of it reads:
+
+- **Whether it can be turned on.** `cannot_lend` holds the reason when it cannot, before anybody
+  tries. Turning it on anyway is refused with the same reason.
+- **Its state:** `Off`, `On`, or `Ended` with the reason. An end is a line on the page that stays
+  until the person acts, not a message that passes.
+- **Who uses it now,** by account.
+- **To whom:** everybody, or people and rooms. A room stands for the people its member list shows.
+
+The person who uses it sees one of three ends: it is not for them, it is no longer offered, or the
+server changed. The page of a person's server sends back the identity and the records it showed;
+where the offer has changed meanwhile: "What this person offers has changed. Check it, then agree
+again."
