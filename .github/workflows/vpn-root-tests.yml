@@ -1,9 +1,9 @@
-# The VPN helper's Linux root tests on a lane's own branch, before it is folded into feat/vpn, whose
+# The VPN helper's Linux root tests on a branch of their own, before it is folded into feat/vpn, whose
 # pull request runs them in validate.yml (job vpn-helper).
 name: VPN - root tests
 on:
   push:
-    branches: [vpn/lan]
+    branches: [vpn/lan, vpn/helper-shares]
 permissions:
   contents: read
 concurrency:
