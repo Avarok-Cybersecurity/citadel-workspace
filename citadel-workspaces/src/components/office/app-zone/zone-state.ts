@@ -10,6 +10,7 @@
  * (app-zone-runtime.ts); until it does, `ready` draws a placeholder too.
  */
 import type { AppInstall, PeerForMe } from 'citadel-workspace-client-ts';
+import { scopeKindOf } from '@/lib/citadel-apps/chat-scope';
 import { covers } from '@/lib/citadel-apps/install-covers';
 import { compareVersions, isAppId, parseAppVersion, type AppVersion } from '@/lib/citadel-apps/app-identity';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
@@ -84,6 +85,16 @@ export function boundTo(f: ZoneFacts, installId: string | null): ZoneFacts {
   return { ...f, installs: f.installs.filter((i: AppInstall): boolean => i.id === installId) };
 }
 
+/**
+ * The installs that may run on a page: a member's own ("just for me") gives way to any made for the
+ * page or its people, so a page never shows one of them something of their own instead. Theirs
+ * stays in their Scratchpad (placement.ts), and runs on a page that has no other.
+ */
+function forThePage(covering: readonly AppInstall[]): readonly AppInstall[] {
+  const shared: AppInstall[] = covering.filter((i: AppInstall): boolean => scopeKindOf(i.scope) !== 'self');
+  return shared.length > 0 ? shared : covering;
+}
+
 export function zoneView(props: ZoneProps, f: ZoneFacts, placed: Placement['kind']): ZoneView {
   if (f.listing === 'failed' || f.installs === 'failed') return { kind: 'failed' };
   if (f.listing === 'unavailable' || f.installs === 'unavailable') return { kind: 'not-available' };
@@ -92,7 +103,7 @@ export function zoneView(props: ZoneProps, f: ZoneFacts, placed: Placement['kind
   if (!runsOn(f.listing.manifest, placed)) return { kind: 'wrong-surface', name };
   const me: string = f.me;
   const ofApp: AppInstall[] = f.installs.filter((i: AppInstall) => i.app_id === props.app);
-  const covering: AppInstall[] = ofApp.filter((i: AppInstall) => covers(i.scope, me, f.nodeId, f.ancestors));
+  const covering: readonly AppInstall[] = forThePage(ofApp.filter((i: AppInstall) => covers(i.scope, me, f.nodeId, f.ancestors)));
   if (covering.length === 0) {
     const elsewhere: boolean = ofApp.length > 0;
     return f.mayInstall === 'yes' ? { kind: 'install', name, elsewhere } : f.mayInstall === 'no' ? { kind: 'ask-admin', name, elsewhere } : { kind: 'loading' };
