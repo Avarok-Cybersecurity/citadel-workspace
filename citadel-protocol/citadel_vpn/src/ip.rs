@@ -59,14 +59,43 @@ pub(crate) const INTERNAL_V6: [([u16; 8], u8); 10] = [
     ([0xff00, 0, 0, 0, 0, 0, 0, 0], 8),
 ];
 
-/// Whether `ip` is a destination an exit blocks by default: in one of the ranges above.
+/// What no exit ever lets a client reach, whatever its operator opens: link-local, and the
+/// addresses at which a cloud hands a machine its credentials
+/// (docs/plans/vpn/23-bypass-list-in-use.md §23.4): Alibaba's, Azure's platform, and all link-local.
+pub(crate) const NEVER_V4: [([u8; 4], u8); 3] = [
+    ([100, 100, 100, 200], 32),
+    ([168, 63, 129, 16], 32),
+    ([169, 254, 0, 0], 16),
+];
+
+/// The IPv6 ones: the IPv4 link-local ones behind NAT64, those of AWS, Google, Oracle and Akamai,
+/// and link-local.
+pub(crate) const NEVER_V6: [([u16; 8], u8); 6] = [
+    ([0x64, 0xff9b, 0, 0, 0, 0, 0xa9fe, 0], 112),
+    ([0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254], 128),
+    ([0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254], 128),
+    ([0xfd00, 0xc1, 0, 0, 0, 0, 0xa9fe, 0xa9fe], 128),
+    ([0xfd00, 0xa9fe, 0xa9fe, 0, 0, 0, 0, 1], 128),
+    ([0xfe80, 0, 0, 0, 0, 0, 0, 0], 10),
+];
+
+/// Whether `ip` is a destination an exit blocks by default: private and the like.
 pub fn is_internal(ip: IpAddr) -> bool {
+    among(ip, &INTERNAL_V4, &INTERNAL_V6)
+}
+
+/// Whether `ip` is a destination an exit always blocks.
+pub fn is_never_served(ip: IpAddr) -> bool {
+    among(ip, &NEVER_V4, &NEVER_V6)
+}
+
+fn among(ip: IpAddr, v4: &[([u8; 4], u8)], v6: &[([u16; 8], u8)]) -> bool {
     match ip {
-        IpAddr::V4(a) => INTERNAL_V4.iter().any(|(net, prefix)| {
+        IpAddr::V4(a) => v4.iter().any(|(net, prefix)| {
             let differs = u32::from(a) ^ u32::from(Ipv4Addr::from(*net));
             differs >> (32 - prefix) == 0
         }),
-        IpAddr::V6(a) => INTERNAL_V6.iter().any(|(net, prefix)| {
+        IpAddr::V6(a) => v6.iter().any(|(net, prefix)| {
             let differs = u128::from(a) ^ u128::from(Ipv6Addr::from(*net));
             differs >> (128 - prefix) == 0
         }),

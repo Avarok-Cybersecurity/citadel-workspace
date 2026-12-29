@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use crate::frame::{Frame, Grant, RefuseReason, Want};
-use crate::ip::{addresses, is_internal};
+use crate::ip::{addresses, is_internal, is_never_served};
 use crate::net::IpNet;
 use crate::offer::{ServerOffer, Serves};
 use crate::standing::Standing;
@@ -134,7 +134,8 @@ impl ExitTable {
             return Err(AdmitRefusal::Spoofed);
         }
         let resolver = self.offer.resolvers.contains(&dst);
-        if self.block_internal && is_internal(dst) && !resolver {
+        let blocked = is_never_served(dst) || (self.block_internal && is_internal(dst));
+        if blocked && !resolver {
             return Err(AdmitRefusal::Blocked);
         }
         Ok(())

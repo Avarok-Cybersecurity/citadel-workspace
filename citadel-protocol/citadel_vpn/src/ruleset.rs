@@ -5,7 +5,7 @@
 use std::fmt::Write;
 use std::net::Ipv4Addr;
 
-use crate::ip::{INTERNAL_V4, INTERNAL_V6};
+use crate::ip::{INTERNAL_V4, INTERNAL_V6, NEVER_V4, NEVER_V6};
 use crate::own_networks::OwnNetworks;
 use crate::plan::{ExitRules, MasqueradePorts};
 
@@ -44,10 +44,16 @@ fn listed<A: Copy>(ranges: &[(A, u8)], text: impl Fn(A) -> String) -> String {
 }
 
 /// The IPv6 ranges, every group in hexadecimal: the usual form ends some in an IPv4 address.
-fn listed_v6() -> String {
-    listed(&INTERNAL_V6, |groups| {
-        groups.map(|g| format!("{g:x}")).join(":")
-    })
+fn listed_v6(ranges: &[([u16; 8], u8)]) -> String {
+    listed(ranges, |groups| groups.map(|g| format!("{g:x}")).join(":"))
+}
+
+/// Drops what a client sends into `v4` and `v6`.
+fn drop_ranges(w: &mut String, tun: &str, v4: &[([u8; 4], u8)], v6: &[([u16; 8], u8)]) {
+    let v4 = listed(v4, |a| Ipv4Addr::from(a).to_string());
+    let _ = writeln!(w, "    iifname \"{tun}\" ip daddr {{ {v4} }} drop");
+    let v6 = listed_v6(v6);
+    let _ = writeln!(w, "    iifname \"{tun}\" ip6 daddr {{ {v6} }} drop");
 }
 
 /// What opens a connection: each client's limits, in each family it has an address in, and behind
@@ -119,11 +125,9 @@ pub fn ruleset(
             let _ = writeln!(w, "    iifname \"{tun}\" {family} daddr {r} {l4} dport 53 oifname \"{uplink}\" accept");
         }
     }
+    drop_ranges(w, tun, &NEVER_V4, &NEVER_V6);
     if rules.block_private_destinations {
-        let v4 = listed(&INTERNAL_V4, |a| Ipv4Addr::from(a).to_string());
-        let v6 = listed_v6();
-        let _ = writeln!(w, "    iifname \"{tun}\" ip daddr {{ {v4} }} drop");
-        let _ = writeln!(w, "    iifname \"{tun}\" ip6 daddr {{ {v6} }} drop");
+        drop_ranges(w, tun, &INTERNAL_V4, &INTERNAL_V6);
         let _ = writeln!(w, "    iifname \"{tun}\" ip daddr @own4 drop");
         let _ = writeln!(w, "    iifname \"{tun}\" ip6 daddr @own6 drop");
     }

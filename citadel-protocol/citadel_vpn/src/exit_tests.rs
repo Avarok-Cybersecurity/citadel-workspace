@@ -120,3 +120,31 @@ proptest! {
         prop_assert_eq!(t.owner_of(IpAddr::V6(mine)), Some(cid));
     }
 }
+
+#[test]
+fn an_exit_that_opens_private_destinations_opens_no_metadata_address() {
+    let mut t = ExitTable::new(sample_offer(), false);
+    let own = granted(&mut t, 7);
+    let v4 = own.v4.unwrap().0.octets();
+    let to = |dst| t.admit(7, &v4_packet(v4, dst, 40));
+    assert_eq!(to([192, 168, 1, 1]), Ok(()));
+    for metadata in [
+        [169, 254, 169, 254],
+        [100, 100, 100, 200],
+        [168, 63, 129, 16],
+    ] {
+        assert_eq!(to(metadata), Err(AdmitRefusal::Blocked), "{metadata:?}");
+    }
+    let six = |dst: &str| t.admit(7, &v6_packet(own.v6.unwrap(), dst.parse().unwrap()));
+    assert_eq!(six("fd00:1::1"), Ok(()));
+    for metadata in [
+        "fd00:ec2::254",
+        "fd20:ce::254",
+        "fd00:c1::a9fe:a9fe",
+        "fd00:a9fe:a9fe::1",
+        "fe80::a9fe:a9fe",
+        "64:ff9b::a9fe:a9fe",
+    ] {
+        assert_eq!(six(metadata), Err(AdmitRefusal::Blocked), "{metadata}");
+    }
+}

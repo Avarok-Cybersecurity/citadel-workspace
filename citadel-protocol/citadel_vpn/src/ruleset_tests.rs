@@ -67,7 +67,7 @@ fn what_the_operator_turned_off_is_not_rendered() {
     r.block_private_destinations = false;
     let t = ruleset(&r, &own(), "citun0", "eth0").unwrap();
     assert!(!t.contains("dport 25"));
-    assert!(!t.contains("169.254.0.0/16"));
+    assert!(!t.contains("10.0.0.0/8") && !t.contains("fc00:"));
 }
 
 #[test]
@@ -189,6 +189,22 @@ fn the_machines_own_networks_are_blocked_before_any_other_rule_lets_them_pass() 
     open_to_all.block_private_destinations = false;
     let t = ruleset(&open_to_all, &OwnNetworks::new(&nets), "citun0", "eth0").unwrap();
     assert!(!t.contains("daddr @own"));
+}
+
+/// An operator who opens private destinations never means their cloud's credentials.
+#[test]
+fn metadata_and_link_local_stay_blocked_with_private_destinations_open() {
+    let mut open = rules();
+    open.block_private_destinations = false;
+    let t = ruleset(&open, &own(), "citun0", "eth0").unwrap();
+    let passes = t.find("oifname \"eth0\" accept\n    iifname \"citun0\" drop");
+    for drop in [
+        "ip daddr { 100.100.100.200/32, 168.63.129.16/32, 169.254.0.0/16 } drop",
+        "ip6 daddr { 64:ff9b:0:0:0:0:a9fe:0/112, fd00:ec2:0:0:0:0:0:254/128, ",
+    ] {
+        let at = t.find(drop);
+        assert!(at.is_some() && at < passes, "{drop} in\n{t}");
+    }
 }
 
 /// The granted resolver may stand in one of the machine's own networks, which can change while
