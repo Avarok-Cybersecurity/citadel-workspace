@@ -216,7 +216,8 @@ where
                 if attached_at.elapsed() >= STABLE_ROUTE {
                     schedule = Schedule::fresh(true);
                 }
-                schedule.wait_first = true;
+                // A path looked for again in vain has been waited for already.
+                schedule.wait_first = !cell.move_slot().restart().fell_short();
                 // Released: no retry on either side (the peer agrees to the smaller budget).
                 if cell.release_slot().take() {
                     schedule.budget = 0;

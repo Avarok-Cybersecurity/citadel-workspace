@@ -1,5 +1,8 @@
 //! The ask that a WebRTC pair look for its peer again ([`restart`](super::restart)), and when it
-//! is made: never again for the reason a restart under way already answers.
+//! is made: once for one silence. A browser goes over to the pair a restart found only one to three
+//! seconds later, and a restart before that puts it back on the pair that is dead. So a path that
+//! stays silent after its restart is let go instead ([`RestartAsk::unheard`]): a connection opened
+//! anew has no pair to hold on to and answers within half a second.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -12,14 +15,12 @@ use citadel_io::Mutex;
 pub(crate) enum Why {
     /// This device's network changed under a path.
     NetworkChanged,
-    /// Nothing answers over a path, on which an answer takes `patience` at the most.
-    Silent { patience: Duration },
+    /// Nothing answers over the path that carries the connection.
+    Silent,
 }
 
-/// How long what a restart found has to be heard over, on a line whose answers take `patience` at
-/// the most: what waited behind the old path is sent again within a second, and answered. Starting
-/// again sooner throws away the path that is about to work; later leaves the pair silent where a
-/// restart found nothing, as one does that a browser makes before it has noticed its new network.
+/// How long after a restart the path is given to be heard from, on a line whose answers take
+/// `patience` at the most: what waited behind the old path is sent again within a second.
 fn settles(patience: Duration) -> Duration {
     const SENT_AGAIN_WITHIN: Duration = Duration::from_secs(1);
     SENT_AGAIN_WITHIN + patience
@@ -41,15 +42,11 @@ enum Stage {
 }
 
 impl RestartAsk {
-    /// Asks for a restart, unless one that may still answer `why` is under way or has just ended.
-    /// A network that changed again is answered by none that began before. `true` when asked now.
+    /// Asks for a restart. Silence asks for one only, until the path has answered again
+    /// ([`Self::proved`]); a network that changed again is answered by none that began before.
+    /// `true` when asked now.
     pub(crate) fn ask(&self, why: Why) -> bool {
-        let answered = |patience| match *self.stage.lock() {
-            Stage::None => false,
-            Stage::UnderWay => true,
-            Stage::Ended(at) => at.elapsed() < settles(patience),
-        };
-        if matches!(why, Why::Silent { patience } if answered(patience)) {
+        if why == Why::Silent && !matches!(*self.stage.lock(), Stage::None) {
             return false;
         }
         let new = !self.asked.swap(true, Ordering::AcqRel);
@@ -80,6 +77,17 @@ impl RestartAsk {
         if matches!(*stage, Stage::Ended(_)) {
             *stage = Stage::None;
         }
+    }
+
+    /// Whether a restart has ended and the path stayed silent for as long as its line needs.
+    pub(super) fn unheard(&self, patience: Duration) -> bool {
+        matches!(*self.stage.lock(), Stage::Ended(at) if at.elapsed() >= settles(patience))
+    }
+
+    /// Whether the path just lost had been looked for again and not been heard since. Asked once:
+    /// what comes next is another path.
+    pub(crate) fn fell_short(&self) -> bool {
+        matches!(std::mem::take(&mut *self.stage.lock()), Stage::Ended(_))
     }
 
     pub(super) fn ended(&self) {

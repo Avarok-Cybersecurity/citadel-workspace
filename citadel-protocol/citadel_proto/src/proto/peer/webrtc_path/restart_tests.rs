@@ -14,9 +14,6 @@ use crate::proto::peer::p2p_plan::plan_p2p;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
 use crate::proto::peer::webrtc_path::restart_ask::Why;
 
-const SILENT: Why = Why::Silent {
-    patience: Duration::from_secs(1),
-};
 /// The test's path certificates, by end and path.
 const ALICE: [u8; 2] = [0xa1, 0xa2];
 const BOB: [u8; 2] = [0xb1, 0xb2];
@@ -129,7 +126,7 @@ async fn either_end_asks_and_every_path_of_the_pair_starts_again() {
                 if alice_asks { a } else { b }
                     .move_slot()
                     .restart()
-                    .ask(SILENT)
+                    .ask(Why::Silent)
             },
         )
         .await;
@@ -155,7 +152,7 @@ async fn a_path_only_one_end_still_has_is_left_out() {
             ]
         },
         |said| vec![path(BOB[1], ALICE[1], true, said)],
-        |a, _| a.move_slot().restart().ask(SILENT),
+        |a, _| a.move_slot().restart().ask(Why::Silent),
     )
     .await;
     assert!(!said
@@ -170,7 +167,7 @@ async fn a_description_by_another_certificate_is_put_on_no_path() {
         |said| vec![path(ALICE[0], BOB[0], false, said)],
         // Bob's path knows Alice by another certificate than she names.
         |said| vec![path(BOB[0], ALICE[1], false, said)],
-        |a, _| a.move_slot().restart().ask(SILENT),
+        |a, _| a.move_slot().restart().ask(Why::Silent),
     )
     .await;
     assert_eq!(said, ["offer a1 relay_only=false"]);
