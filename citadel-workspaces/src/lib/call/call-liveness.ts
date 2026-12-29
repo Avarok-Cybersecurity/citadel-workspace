@@ -6,10 +6,11 @@
  * and the other person sits in a dead call with their camera on, because
  * nothing ever tells them otherwise.
  *
- * Absence of media frames cannot be used as the signal: a participant who muted
- * and turned their camera off sends nothing at all and is still very much
- * present. So presence is announced explicitly, on the reliable path, and
- * silence is what means gone.
+ * Arriving media proves presence, and its absence proves nothing: a participant
+ * who muted and turned their camera off sends no frame and is still very much
+ * present. So presence is also announced explicitly, on a road of its own that
+ * can fail while media flows. Only when signals and media have both been away
+ * is somebody gone.
  */
 
 import { CALL_HEARTBEAT_INTERVAL_MS, CALL_HEARTBEAT_TIMEOUT_MS } from './call-constants';
@@ -20,7 +21,9 @@ export interface CallLivenessOptions {
   schedule: (fn: () => void, delayMs: number) => () => void;
   /** Announce that we are still here. */
   sendHeartbeat: () => void;
-  /** A participant has gone silent for too long. */
+  /** When this participant's last media frame arrived, or null before the first. */
+  lastFrameAt: (cid: bigint) => number | null;
+  /** A participant has gone silent for too long: neither a signal nor a frame. */
   onPeerLost: (cid: bigint) => void;
   /**
    * Every tick, before the silence sweep.
@@ -71,7 +74,8 @@ export class CallLiveness {
       const now: number = this.options.now();
       this.options.onTick?.(now);
       for (const [cid, seen] of [...this.lastSeen]) {
-        if (now - seen >= CALL_HEARTBEAT_TIMEOUT_MS) {
+        const heard: number = Math.max(seen, this.options.lastFrameAt(cid) ?? seen);
+        if (now - heard >= CALL_HEARTBEAT_TIMEOUT_MS) {
           // Removed BEFORE notifying: the callback ends the call for this peer,
           // which can re-enter here, and a peer reported lost twice would be
           // removed from a participant list it is no longer in.

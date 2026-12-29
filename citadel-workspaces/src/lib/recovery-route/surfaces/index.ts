@@ -12,6 +12,7 @@ import { GROUP_SURFACES } from './groups';
 import { NETWORK_PATH_SURFACES } from './network-path';
 import { OAUTH_SURFACES } from './oauth';
 import { PHOTO_SURFACES } from './photo';
+import { PUBLISHING_SURFACES } from './publishing';
 import { PUSH_SURFACES } from './push';
 import { SAVED_FILE_SURFACES } from './saved-file';
 import { SESSION_SURFACES } from './session';
@@ -27,6 +28,7 @@ export const SURFACES = {
   ...WAVE1_SURFACES,
   ...CALENDAR_SURFACES,
   ...PHOTO_SURFACES,
+  ...PUBLISHING_SURFACES,
   ...PUSH_SURFACES,
   ...DEVICES_SURFACES,
   ...SAVED_FILE_SURFACES,

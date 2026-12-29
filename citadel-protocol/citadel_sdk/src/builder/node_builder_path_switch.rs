@@ -57,6 +57,7 @@ mod tests {
 
     fn custom() -> PathSwitchConfig {
         PathSwitchConfig {
+            pin_patience: Duration::from_secs(9),
             improvement_ratio: 0.5,
             min_improvement: Duration::from_millis(40),
             sustain: Duration::from_secs(3),

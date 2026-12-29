@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 import { failer, writeOrCheck } from './lib/wasm-glue-vendor.mjs';
 import { PLACES, vendoredEngine } from './lib/cdoc-engine-vendor.mjs';
 import { reader, withBuild } from './lib/cdoc-engine-source.mjs';
+import { ENGINE, buildsTheCommittedBytes, otherHost } from './lib/linux-builds.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const UI = join(ROOT, 'citadel-workspaces');
@@ -31,10 +32,7 @@ const fail = failer(TAG);
 
 const [mode, ...rest] = process.argv.slice(2);
 if (rest.length > 0 || !['--check', '--rebuild'].includes(mode)) fail('usage: build-cdoc-engine.mjs --check | --rebuild');
-if (process.platform !== 'linux' || process.arch !== 'x64') {
-  fail(`the committed engine is the Linux x86_64 build, and ${process.platform} ${process.arch} builds other bytes from the same source. ` +
-    "CI judges it; when the source moved, commit the 'cdoc-engine-vendored' artifact of validate's browser job.");
-}
+if (!buildsTheCommittedBytes(process)) fail(otherHost(ENGINE, process));
 
 try {
   const read = (built) => (dir, file) => (dir === 'built' ? reader(built)(file) : reader(join(SOURCE, dir))(file));

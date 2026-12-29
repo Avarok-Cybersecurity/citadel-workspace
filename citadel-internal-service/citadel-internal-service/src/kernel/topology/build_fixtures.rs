@@ -41,6 +41,7 @@ pub(super) fn peer(peer_cid: u64, current: RankedPath, relay: Option<&str>) -> P
         failure: (current == RankedPath::ServerRelay).then(|| "Timeout".to_string()),
         in_call: false,
         webrtc: false,
+        relay_transport: relay.map(|_| TurnTransport::Udp),
     }
 }
 

@@ -18,3 +18,9 @@ export interface NetworkPathAgent {
   /** Asks the workspace for this session's relays; the answer is recorded in the relay lookup log. */
   askRelays(sessionCid: bigint): Promise<void>;
 }
+
+/** What the chat header and the call window need: whether the route was chosen, and the way back to Auto. */
+export interface RouteChoiceAgent extends Pick<NetworkPathAgent, 'send'> {
+  /** Feeds the store with the session's path choices alone until the returned function is called. */
+  followChoices(sessionCid: bigint): () => void;
+}

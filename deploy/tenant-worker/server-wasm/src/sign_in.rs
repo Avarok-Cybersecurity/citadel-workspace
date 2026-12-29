@@ -9,10 +9,13 @@
 use crate::host_promise::{parse, HostPromise};
 use citadel_sdk::prelude::async_trait;
 use citadel_workspace_server_kernel::kernel::billing::BillingPortalHost;
+use citadel_workspace_server_kernel::kernel::deployment::DeployIo;
 use citadel_workspace_server_kernel::kernel::sign_in::admission::{
     CHECK_UNAVAILABLE, RESUME_GRACE,
 };
-use citadel_workspace_server_kernel::kernel::sign_in::pq::{pq_sign_in_settings, ResumeMaxLifetime};
+use citadel_workspace_server_kernel::kernel::sign_in::pq::{
+    pq_sign_in_settings, ResumeMaxLifetime,
+};
 use citadel_workspace_server_kernel::kernel::sign_in::{
     AdmissionChallenge, AdmissionContext, AdmissionKind, AdmissionPolicy, AdmissionRefusal,
     KsfParams, PqAuthServerSettings, SignInSettingsStore, SignInSettingsUnavailable,
@@ -83,11 +86,12 @@ unsafe impl Send for DurableObjectSignIn {}
 unsafe impl Sync for DurableObjectSignIn {}
 
 /// What the kernel and the node reach through `host`: the sign-in settings store, the admission
-/// check, and the billing portal (`billing`).
+/// check, the billing portal (`billing`) and the published pages (`publishing`).
 pub struct HostCapabilities {
     pub settings: Arc<dyn SignInSettingsStore>,
     pub admission: Arc<dyn AdmissionPolicy>,
     pub billing_portal: Arc<dyn BillingPortalHost>,
+    pub deploy_io: Arc<dyn DeployIo>,
 }
 
 pub fn host_capabilities(host: SignInHost) -> HostCapabilities {
@@ -95,7 +99,8 @@ pub fn host_capabilities(host: SignInHost) -> HostCapabilities {
     HostCapabilities {
         settings: host.clone(),
         admission: host.clone(),
-        billing_portal: host,
+        billing_portal: host.clone(),
+        deploy_io: host,
     }
 }
 

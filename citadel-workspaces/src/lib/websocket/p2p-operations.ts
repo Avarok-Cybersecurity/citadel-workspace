@@ -9,14 +9,14 @@ import type { AgentRequestBody } from '@/types/agent-request';
 import { requestResponse, requestResponseSoft } from './request-response';
 import { debugLog, errorLog } from '../debug-config';
 import { getDefaultSecuritySettings } from '../security-utils';
-import { sendP2PMessage, sendP2PMessageBytes } from './p2p-message-dispatch';
+import { sendP2PMessageBytes } from './p2p-message-dispatch';
 import { disconnectP2P } from './p2p-disconnect';
 import { TIMEOUT } from '../timeout-constants';
 import type { SessionSecuritySettings } from '@/lib/security-utils';
 import { withTurn, type TurnSource } from '../ice-servers/peer-connect-turn';
 import type { InternalServiceRequest, PeerTurnConfig, UdpMode } from 'citadel-workspace-client-ts';
 import type { ChatSecurityLevel } from '@/lib/p2p/chat-advanced-settings';
-import type { SendDelivery } from '@/lib/p2p/send-failure';
+import type { AutomaticFrame } from '@/lib/p2p/delivery-class';
 
 export interface P2PConfig {
   sendMessage: (message: unknown) => Promise<void>;
@@ -38,14 +38,9 @@ export class P2POperations {
     this.config = config;
   }
 
-  /** Send a P2P message to a peer. Delegates to the dispatch module. */
-  async sendP2PMessage(cid: bigint, targetCid: bigint, message: string): Promise<void> {
-    return sendP2PMessage(this.config, cid, targetCid, message);
-  }
-
-  /** Send raw bytes over the P2P channel. Delegates to the dispatch module. */
-  async sendP2PMessageBytes(cid: bigint, targetCid: bigint, message: Uint8Array, delivery: SendDelivery): Promise<void> {
-    return sendP2PMessageBytes(this.config, cid, targetCid, message, delivery);
+  /** Send a frame nobody wrote straight onto the P2P link. Delegates to the dispatch module. */
+  async sendP2PMessageBytes(cid: bigint, targetCid: bigint, message: Uint8Array, frame: AutomaticFrame): Promise<void> {
+    return sendP2PMessageBytes(this.config, cid, targetCid, message, frame);
   }
 
   /**

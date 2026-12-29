@@ -52,6 +52,7 @@ fn a_reply_carries_an_error_or_a_description() {
         failure: None,
         description: Some(description),
         route: None,
+        relay: None,
     } = ok
     else {
         panic!("{ok:?}")
@@ -101,8 +102,13 @@ fn a_reply_names_a_gathering_that_found_no_candidate() {
 #[test]
 fn a_route_is_asked_for_and_answered() {
     assert_eq!(
-        serde_json::to_value(ToPage::Route { id: 5, peer: 2 }).unwrap(),
-        json!({"op": "route", "id": 5, "peer": 2})
+        serde_json::to_value(ToPage::Route {
+            id: 5,
+            peer: 2,
+            with_relay: true
+        })
+        .unwrap(),
+        json!({"op": "route", "id": 5, "peer": 2, "with_relay": true})
     );
     for (wire, route) in [
         ("direct", WireRoute::Direct),
@@ -146,4 +152,34 @@ fn anything_else_from_the_page_is_refused() {
             "{bad}"
         );
     }
+}
+
+/// The page of an agent from before the question answers with the route alone (as above).
+#[test]
+fn a_relay_is_reported_beside_the_route_with_what_the_browser_knows_of_it() {
+    let answered = |relay: serde_json::Value| -> FromPage {
+        serde_json::from_value(
+            json!({"kind": "reply", "id": 5, "error": null, "failure": null,
+            "description": null, "route": "relayed", "relay": relay}),
+        )
+        .unwrap()
+    };
+    let said = |reply| match reply {
+        FromPage::Reply { relay, .. } => relay,
+        other => panic!("{other:?}"),
+    };
+    let chrome = json!({"url": "turns:r.example:443?transport=tcp", "transport": "tls"});
+    assert_eq!(
+        said(answered(chrome)),
+        Some(WireRelay {
+            url: Some("turns:r.example:443?transport=tcp".into()),
+            transport: Some(WireTurnTransport::Tls),
+        })
+    );
+    let firefox = said(answered(json!({"url": null, "transport": "udp"}))).unwrap();
+    assert_eq!(
+        (firefox.url, firefox.transport),
+        (None, Some(WireTurnTransport::Udp))
+    );
+    assert_eq!(said(answered(json!(null))), None);
 }

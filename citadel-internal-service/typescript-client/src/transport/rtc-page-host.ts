@@ -14,10 +14,11 @@ import type {
     WireCandidate,
     WireChannel,
     WireDescription,
+    WireRelay,
     WireRoute,
     WorkerToPage,
 } from './rtc-page-types.js';
-import { addCandidates, field, isArrayBuffer, selectedRoute } from './rtc-page-util.js';
+import { addCandidates, field, isArrayBuffer, selectedRelay, selectedRoute } from './rtc-page-util.js';
 import { candidatesOf, gatherCandidates, GATHER_PATIENCE_MS, NoIceCandidatesError } from './rtc-gather.js';
 
 /** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
@@ -28,7 +29,7 @@ const UNRELIABLE_ID = 101;
 const MAX_UNSENT = 4096;
 
 /** What a request is answered with, apart from its error. */
-type Answer = { description?: WireDescription; route?: WireRoute };
+type Answer = { description?: WireDescription; route?: WireRoute; relay?: WireRelay | null };
 const NOTHING = { failure: null, description: null, route: null };
 
 interface Peer {
@@ -170,7 +171,7 @@ export class RtcPageHost {
                 return {};
             }
             case 'route':
-                return { route: await selectedRoute(pc) };
+                return { route: await selectedRoute(pc), ...(m.with_relay === true ? { relay: await selectedRelay(pc) } : {}) };
         }
     }
 

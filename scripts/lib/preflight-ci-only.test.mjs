@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CALENDAR_GLUE_CHECK, CI_ONLY, CODEC_CHECK, leaveToCi } from './preflight-ci-only.mjs';
+import { CALENDAR_GLUE_CHECK, CI_ONLY, leaveToCi } from './preflight-ci-only.mjs';
 import { selectChecks } from './change-tiers.mjs';
-import { readsPath } from './ui-test-reads.mjs';
 import { wasmChecks } from './preflight-wasm-checks.mjs';
 import { parallelSafe } from './preflight-run.mjs';
 
@@ -25,7 +24,6 @@ test('the cheap and the late-failing stay in the hooks', () => {
   assert.equal(isCiOnly(check('npx', ['eslint', '.', '--max-warnings', '0'])), false);
   assert.equal(isCiOnly(check('npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'])), false, 'the generated bindings typecheck is seconds');
   assert.equal(isCiOnly(check('npm', ['run', 'check:bundle'], { relevance: { browser: false } })), false);
-  assert.equal(isCiOnly(CODEC_CHECK('.')), false);
 });
 
 test('a WASM staleness gate never blocks the push that gets its binary built', () => {
@@ -51,20 +49,6 @@ test('a CI-only check runs in neither hook, and in a full preflight', () => {
   assert.deepEqual(names('full'), ['npx vitest run']);
 });
 
-test('the codec check runs at pre-push when what the codec is built from changes, and not otherwise', () => {
-  const codec = CODEC_CHECK('.');
-  const at = (path) => selectChecks([codec], 'pre-push', [path], ['citadel-workspace-types']).length === 1;
-  assert.equal(at('citadel-workspace-types/src/lib.rs'), true, 'bot/types-bump: the vendored codec embeds these types');
-  assert.equal(at('citadel-workspace-codec/src/lib.rs'), true);
-  assert.equal(at('citadel-workspace-client-ts/codec/workspace_codec.js'), true);
-  assert.equal(at('citadel-workspaces/public/workspace-codec/workspace_codec_bg.wasm'), true);
-  assert.equal(at('docs/README.md'), false);
-  assert.equal(at('citadel-workspaces/src/App.tsx'), false);
-  assert.equal(selectChecks([codec], 'pre-commit', ['citadel-workspace-codec/src/lib.rs'], []).length, 0, 'a wasm build is not a commit-time cost');
-  assert.ok(codec.reads.every((r) => readsPath(codec.reads, `${r}/x`)));
-  assert.equal(codec.serial, true, 'it runs cargo: under the hook lock, not in the parallel node pool');
-});
-
 test('the Calendar glue check runs at pre-push when the Calendar or the app SDK types change', () => {
   const glue = CALENDAR_GLUE_CHECK('.');
   assert.equal(isCiOnly(glue), false);
@@ -74,7 +58,7 @@ test('the Calendar glue check runs at pre-push when the Calendar or the app SDK 
   assert.ok(picked('pre-push', 'citadel-workspaces/public/calendar/calendar_glue_bg.wasm'));
   assert.equal(picked('pre-push', 'citadel-workspaces/src/App.tsx'), false);
   assert.equal(picked('pre-commit', 'apps/first-party/calendar/core/src/lib.rs'), false);
-  assert.equal(glue.serial, true);
+  assert.equal(glue.serial, true, 'it runs cargo: under the hook lock, not in the parallel node pool');
 });
 
 test('a change to the protocol builds it for wasm32 before the push, not the commit', () => {

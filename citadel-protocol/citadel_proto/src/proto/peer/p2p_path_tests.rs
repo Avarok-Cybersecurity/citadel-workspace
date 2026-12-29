@@ -56,6 +56,66 @@ fn a_fall_back_with_no_live_campaign_does_not_claim_an_upgrade() {
     assert!(poll_once(fut).unwrap().is_err());
 }
 
+/// A resumed link's new campaign begins while the one before it ends, and that one may still have a
+/// failed attempt to report, or a retry to announce.
+#[test]
+fn a_replaced_campaign_says_nothing_of_the_later_ones_work() {
+    let cell = P2pPathCell::server_relayed();
+    let replaced = CampaignEndGuard::start(cell.clone());
+    let latest = CampaignEndGuard::start(cell.clone());
+    replaced.cell().stop_upgrading();
+    assert!(cell.status().upgrading, "the later campaign's work goes on");
+    latest.cell().stop_upgrading();
+    assert!(!cell.status().upgrading, "the later campaign gave up");
+    replaced.cell().resume_upgrading();
+    assert!(!cell.status().upgrading, "nothing it retries is the link's");
+    latest.cell().resume_upgrading();
+    drop(replaced);
+    assert!(cell.status().upgrading);
+    drop(latest);
+    assert!(!cell.status().upgrading);
+}
+
+/// The later campaign ends first: a wait on the link does not hold for the one it replaced.
+#[test]
+fn the_latest_campaigns_end_ends_the_wait() {
+    let cell = P2pPathCell::server_relayed();
+    let _replaced = CampaignEndGuard::start(cell.clone());
+    drop(CampaignEndGuard::start(cell.clone()));
+    assert!(!cell.status().upgrading);
+}
+
+/// The route ends while only the replaced campaign is still on its way out: whatever is claimed
+/// then ends with it, as nothing else is left to say otherwise.
+#[test]
+fn a_route_that_ends_after_the_latest_campaign_claims_no_upgrade_for_good() {
+    let cell = P2pPathCell::server_relayed();
+    let replaced = CampaignEndGuard::start(cell.clone());
+    let latest = CampaignEndGuard::start(cell.clone());
+    cell.set(P2pRoute::Direct);
+    drop(latest);
+    cell.fall_back_to_server_relay();
+    drop(replaced);
+    assert!(
+        !cell.status().upgrading,
+        "no campaign is left to upgrade it"
+    );
+}
+
+/// The route ends while the latest campaign is alive, whatever the one before it does.
+#[test]
+fn a_route_that_ends_is_upgraded_by_the_campaign_that_is_left() {
+    let cell = P2pPathCell::server_relayed();
+    let replaced = CampaignEndGuard::start(cell.clone());
+    let latest = CampaignEndGuard::start(cell.clone());
+    cell.set(P2pRoute::Direct);
+    cell.fall_back_to_server_relay();
+    drop(replaced);
+    assert!(cell.status().upgrading, "the latest campaign still runs");
+    drop(latest);
+    assert!(!cell.status().upgrading);
+}
+
 #[test]
 fn closing_the_connection_ends_every_wait() {
     let cell = P2pPathCell::server_relayed();

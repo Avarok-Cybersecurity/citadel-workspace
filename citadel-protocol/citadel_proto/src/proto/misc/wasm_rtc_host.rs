@@ -20,7 +20,9 @@ use futures::future::LocalBoxFuture;
 
 pub use super::wasm_io::IceServerConfig;
 pub use crate::proto::peer::webrtc_path::end::SessionDescription;
-pub use citadel_wire::udp_traversal::webrtc_types::{RtcChannelKind, RtcRole, RtcRoute};
+pub use citadel_wire::udp_traversal::webrtc_types::{
+    ReportedRelay, RtcChannelKind, RtcRole, RtcRoute,
+};
 
 /// What a peer connection is opened with.
 #[derive(Clone, Debug)]
@@ -90,6 +92,13 @@ pub trait RtcPeer {
     fn route(&self) -> LocalBoxFuture<'_, io::Result<RtcRoute>> {
         Box::pin(std::future::ready(Err(unsupported(
             "this WebRTC host does not report its route",
+        ))))
+    }
+    /// The relay this end sends through. Asked of a relayed route; a host that cannot tell fails,
+    /// and the route is then shown as through a relay, unnamed.
+    fn relay(&self) -> LocalBoxFuture<'_, io::Result<ReportedRelay>> {
+        Box::pin(std::future::ready(Err(unsupported(
+            "this WebRTC host does not report its relay",
         ))))
     }
 }

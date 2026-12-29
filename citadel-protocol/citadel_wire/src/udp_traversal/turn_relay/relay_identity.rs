@@ -36,16 +36,26 @@ pub struct AllocationSample {
     pub allocated: bool,
 }
 
-/// The relay a TURN route was allocated on, by name, and what the race that chose it measured.
-/// Empty when the peer allocated.
+/// The relay a TURN route was allocated on, by name, how this end reaches it, and what the race
+/// that chose it measured. Empty when the peer allocated, and where the end cannot tell.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RelayChoice {
     pub relay: Option<TurnRelayIdentity>,
+    pub transport: Option<super::TurnTransport>,
     pub samples: Vec<AllocationSample>,
 }
 
 #[cfg(not(target_family = "wasm"))]
 impl super::TurnAllocation {
+    /// What a route on this allocation reports of it, no race having been measured.
+    pub fn choice(&self) -> RelayChoice {
+        RelayChoice {
+            relay: self.relay.clone(),
+            transport: Some(self.transport()),
+            samples: Vec::new(),
+        }
+    }
+
     /// The name of the server this allocation is on, when its credential carried one.
     pub fn relay(&self) -> Option<&TurnRelayIdentity> {
         self.relay.as_ref()
@@ -57,8 +67,8 @@ impl super::RankedAllocation {
     /// What a route on this allocation reports of it.
     pub fn choice(&self) -> RelayChoice {
         RelayChoice {
-            relay: self.allocation.relay().cloned(),
             samples: self.samples.clone(),
+            ..self.allocation.choice()
         }
     }
 }

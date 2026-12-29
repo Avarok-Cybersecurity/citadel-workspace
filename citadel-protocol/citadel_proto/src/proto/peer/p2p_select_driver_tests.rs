@@ -112,7 +112,7 @@ fn each_move_is_the_existing_mechanism_and_never_repeated_while_under_way() {
 }
 
 /// The pure half and the selector together: a TURN route far below messaging's floor is released
-/// once the breach has lasted, and a call on the same route is not (it has nowhere to go).
+/// once the breach has lasted, and a call on the same route is not (it has nowhere to go, and no other path is said to have failed).
 #[test]
 fn a_sick_turn_route_is_released_for_messaging_but_kept_for_a_call() {
     let run = |traffic| sick_turn(traffic, false);
@@ -124,10 +124,8 @@ fn a_sick_turn_route_is_released_for_messaging_but_kept_for_a_call() {
     );
     let call = run(TrafficClass::Unreliable);
     assert_eq!(call.move_to, None);
-    assert_eq!(
-        call.selection.warning,
-        Some(citadel_types::proto::SelectWarning::NoWorkingAlternative)
-    );
+    // Found live: "no other path works right now" was said where no other had been tried.
+    assert_eq!(call.selection.warning, None);
 }
 
 /// What the selector decides of a TURN route far below the floors, once the breach has lasted.

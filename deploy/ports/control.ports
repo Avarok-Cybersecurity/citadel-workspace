@@ -1,6 +1,7 @@
 package citadel.control@1;
 
-// Seams a15 (control-plane effects), a6 (billing portal), a7 (push wake), a21 (email).
+// Seams a15 (control-plane effects), a6 (billing portal), a7 (push wake), a21 (email),
+// and the published pages' host.
 
 use citadel.common.{Cid, Seconds};
 
@@ -11,6 +12,9 @@ enum IoError { Unavailable @retryable, Refused @final, }
 enum BillingError { Disabled @final, Unavailable @retryable, }
 enum PushError { Gone @final, Unavailable @retryable, }
 enum NotifyPath { Delivered, NoNotify, }
+type PagePath = string @len(1..2048) @class(id);
+type ReleaseId = string @len(1..64) @class(id);
+enum PlaceError { NotSetUp @final, Unavailable @retryable, }
 enum MailError { Refused @final, Unavailable @retryable, }
 
 /// Every effect the control plane has: fetches, clocks, stores, tenants (dispatch.mjs ioFor).
@@ -40,6 +44,18 @@ port push@1 {
   semantics { no_notify_is_stated: a deployment that cannot wake devices answers NoNotify, never silence; }
   observe {}
   suite "deploy/ports/suites/push" { runner: "vitest", manifest: "cases.json" }
+}
+
+/// Puts a workspace's published page up on its own domain, and takes it down (kernel deployment DeployIo).
+port published-pages@1 {
+  @idempotent(by: release) @timeout(10s)
+  fn place(path: PagePath, release: ReleaseId, placement: bytes @class(content)) ! PlaceError;
+  @timeout(10s)
+  fn remove(path: PagePath) ! PlaceError;
+
+  semantics { never_on_the_workspace_host: a published byte is answered from the published pages' domain and from no other; }
+  observe {}
+  suite "deploy/ports/suites/published-pages" { runner: "vitest", manifest: "cases.json" }
 }
 
 /// Mail to a member. Declared ahead of its code (the billing and email branches).
@@ -80,6 +96,16 @@ adapter web-push-vapid implements push@1 {
 /// No push host: the kernel answers NoNotify.
 adapter no-push implements push@1 {
   lang: rust; module: "citadel-workspace-server-kernel/src/kernel/push_targets.rs"; vendor: none;
+}
+
+/// The published pages' own Worker, one object a workspace.
+adapter published-worker implements published-pages@1 {
+  lang: js; module: "deploy/tenant-worker/publish-worker/worker.mjs"; vendor: cloudflare;
+}
+
+/// No domain for published pages: drafts are kept, and publishing answers NotSetUp.
+adapter no-published-pages implements published-pages@1 {
+  lang: rust; module: "citadel-workspace-server-kernel/src/kernel/publishing/publish.rs"; vendor: none;
 }
 
 adapter cloudflare-email implements email@1 {

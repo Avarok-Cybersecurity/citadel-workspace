@@ -1,4 +1,5 @@
-//! Warm standby promotion (topology P3c). A call made relay-first moves to Direct, and its TURN
+//! Warm standby promotion (topology P3c). A call made relay-first (both ends ask for that order;
+//! the owner's is direct first since `1dbdf345f`) moves to Direct, and its TURN
 //! route is kept warm, carrying nothing (`relay_keepalive_until_call_end`). When Direct then dies
 //! mid-call, the warm TURN route takes its place at once: the path goes Direct to TURN without
 //! touching the server relay, the call's UDP channel follows it, and an ordered stream across the
@@ -40,7 +41,7 @@ mod tests {
                 relay_keepalive_until_call_end: keep_warm,
                 ..quick()
             };
-            node(me, builder, true, cfg);
+            relay_first_node(me, builder, true, cfg);
         };
         run_pair_for(
             server_info::<StackedRatchet>(),
@@ -62,7 +63,7 @@ mod tests {
         let mut restored = conn.channel.take_restored_udp().expect("restored channels");
         let hold = conn.channel.path_control().hold();
         let (mut tx, mut rx) = conn.channel.split();
-        // Made for a call: relay-first from the first attempt.
+        // Made for a call, in a workspace that is relay-first: so from the first attempt.
         reaches(&cell, P2pPath::Turn, me).await;
         wait_for_peers().await;
         let pin_direct = || {

@@ -34,7 +34,7 @@ fn send_message(stream: &OutboundPrimaryStreamSender, sender: &StackedRatchet, g
     let target = VirtualTargetType::LocalGroupServer {
         session_cid: sender.get_cid(),
     };
-    ObjectTransmitter::transmit_message(
+    let _ = ObjectTransmitter::transmit_message(
         stream.clone(),
         ObjectId(group as u128),
         sender.clone(),

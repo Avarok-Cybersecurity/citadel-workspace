@@ -27,6 +27,7 @@ fn edge(from: Coordinate, to: Coordinate) -> NetworkEdge<LinkWeight> {
         weight: weight(),
         edge_attributes: EdgeMetadata {
             transport: EdgeTransport::TurnUdp,
+            transport_known: Some(true),
             path_kind: EdgePathKind::Turn,
             state: EdgeState::Active,
             in_use_by: vec![UsageClass::Msg, UsageClass::Media],
@@ -126,6 +127,7 @@ fn peer() -> NetworkTopologicalNode<LinkWeight> {
                 jitter: false,
             },
         }],
+        measured: Some(weight()),
     });
     peer
 }

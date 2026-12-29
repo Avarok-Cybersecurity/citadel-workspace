@@ -34,9 +34,9 @@ mod watch_restarts;
 mod watch_restarts_tests;
 mod wire;
 
-pub(crate) use adapters::dial_as_agent;
 pub use adapters::NetworkHints;
+pub(crate) use adapters::{dial_as_agent, outcome_of};
 pub use policy::{Backoff, SupervisorPolicy, AGENT_SUPERVISOR};
 pub(crate) use registry::Supervisors;
 pub(crate) use shell::Signal;
-pub(crate) use types::LinkStatus;
+pub(crate) use types::{DialOutcome, LinkStatus};

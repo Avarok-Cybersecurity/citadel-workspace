@@ -192,7 +192,7 @@ export class CallSession {
   /** Route one received frame to the peer it came from. */
   acceptFrame(peerCid: bigint, frame: WireFrame): void {
     if (this.closed) return;
-    this.callbacks.stats.frameReceived(peerCid, frame.kind);
+    this.callbacks.stats.frameReceived(peerCid, frame.kind, Date.now());
     this.receivers.accept(peerCid, frame);
   }
 

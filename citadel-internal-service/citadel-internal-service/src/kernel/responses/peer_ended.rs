@@ -10,11 +10,18 @@
 //!
 //! The end is matched to the connection it is about (`PeerEnd`), so a late end of a replaced
 //! connection never takes the live one with it, and a second report of one end is a no-op.
+//!
+//! The agent ends a connection itself to dial the peer anew (`redial_begins`): a call that needs a
+//! datagram path, or a dial that found the entry's link gone from the SDK. The supervisor hears of
+//! those too, and hears how the dial went (`Signal::Dialled`). Taken out without a word, the peer
+//! stayed connected in the supervisor's eyes, and when the dial failed nobody dialled again.
+//! scripts/check-peer-removals-are-reported.mjs holds every removal to that.
 
 use super::peer_event::send_response_for_session;
-use crate::kernel::reconnect::instance::PeerEnd;
+use crate::kernel::reconnect::instance::{Instance, PeerEnd};
 use crate::kernel::requests::peer::cleanup_reported_peer;
 use crate::kernel::requests::peer::disconnect::DisconnectedConnection;
+use crate::kernel::session_subscribers::SessionSubscribers;
 use crate::kernel::supervisor::Signal;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -60,18 +67,47 @@ pub(crate) async fn peer_gone<T: IOInterface + Sync, R: Ratchet>(
     peer_cid: u64,
     disconnected: DisconnectedConnection<R>,
 ) -> Result<(), NetworkError> {
-    let link = match &disconnected {
-        DisconnectedConnection::P2P {
-            peer_connection, ..
-        } => peer_connection.instance,
-        DisconnectedConnection::C2S { .. } => None,
-    };
+    let link = link_of(&disconnected);
     this.supervisors
         .signal(session_cid, Signal::PeerLost(peer_cid, link));
     let subscribers = disconnected.subscribers().clone();
     // The SDK already let go of the connection (or was told to), so dropping it disconnects
     // nothing more.
     drop(disconnected);
+    tell_windows(this, session_cid, peer_cid, subscribers).await
+}
+
+/// `peer_cid`'s connection, already taken out of `session_cid`, for a dial the caller makes now:
+/// the supervisor leaves the dialling to it and the windows hear the peer is gone. The caller
+/// owes the supervisor `Signal::Dialled` when that dial ends, however it ends.
+pub(crate) async fn redial_begins<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    session_cid: u64,
+    peer_cid: u64,
+    disconnected: &DisconnectedConnection<R>,
+) -> Result<(), NetworkError> {
+    let link = link_of(disconnected);
+    this.supervisors
+        .signal(session_cid, Signal::PeerRedialling(peer_cid, link));
+    let subscribers = disconnected.subscribers().clone();
+    tell_windows(this, session_cid, peer_cid, subscribers).await
+}
+
+fn link_of<R: Ratchet>(disconnected: &DisconnectedConnection<R>) -> Option<Instance> {
+    match disconnected {
+        DisconnectedConnection::P2P {
+            peer_connection, ..
+        } => peer_connection.instance,
+        DisconnectedConnection::C2S { .. } => None,
+    }
+}
+
+async fn tell_windows<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    session_cid: u64,
+    peer_cid: u64,
+    subscribers: SessionSubscribers,
+) -> Result<(), NetworkError> {
     let response = InternalServiceResponse::DisconnectNotification(DisconnectNotification {
         cid: session_cid,
         peer_cid: Some(peer_cid),

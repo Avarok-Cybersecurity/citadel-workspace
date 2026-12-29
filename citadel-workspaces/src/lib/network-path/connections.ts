@@ -4,8 +4,8 @@
  * lines are in use. Pure.
  */
 import type { GraphEdge, GraphNode, PathCategory, PathChoice, PathChoices, TopologyGraph, TrafficClass, UsageClass } from './model';
-import { pathAlong, type PathOption } from './paths';
-import { choiceOf } from './selection';
+import type { PathOption } from './paths';
+import { choiceOf, pathOfChoice } from './selection';
 import { serverConnection, type ServerConnectionView } from './server-paths';
 
 /** A connection's far end, with the figures of the path it uses now. */
@@ -28,7 +28,7 @@ function peerConnection(graph: TopologyGraph, choices: PathChoices, node: GraphN
   }
   // Messages always have a path; a call's exists only while there is one to carry.
   const used: PathChoice | null = choiceOf(choices, node.id, 'messaging') ?? choiceOf(choices, node.id, 'media');
-  const path: PathOption | null = used === null ? null : pathAlong(graph, used.nodeIds);
+  const path: PathOption | null = used === null ? null : pathOfChoice(graph, [], used);
   return { node, categories, rttMs: path?.metrics.rttMs ?? null, lossPct: path?.metrics.lossPct ?? null };
 }
 

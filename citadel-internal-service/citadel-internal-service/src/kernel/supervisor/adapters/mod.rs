@@ -2,7 +2,7 @@
 
 mod clock;
 mod dialer;
-pub(crate) use dialer::dial_as_agent;
+pub(crate) use dialer::{dial_as_agent, outcome_of};
 #[cfg(test)]
 mod dialer_tests;
 mod hints;

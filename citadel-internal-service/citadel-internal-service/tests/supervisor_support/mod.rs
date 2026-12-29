@@ -126,11 +126,22 @@ pub async fn pair(
     a_policy: Option<SupervisorPolicy>,
     b_policy: Option<SupervisorPolicy>,
 ) -> Result<Pair, Box<dyn Error>> {
+    pair_with(a_policy, b_policy, |kernel| kernel).await
+}
+
+/// As `pair`, `a`'s service set up further by `set_up`.
+pub async fn pair_with(
+    a_policy: Option<SupervisorPolicy>,
+    b_policy: Option<SupervisorPolicy>,
+    set_up: impl FnOnce(
+        CitadelWorkspaceService<TcpIOInterface, StackedRatchet>,
+    ) -> CitadelWorkspaceService<TcpIOInterface, StackedRatchet>,
+) -> Result<Pair, Box<dyn Error>> {
     common::setup_log();
     let (server, server_addr) = common::server_info_skip_cert_verification::<StackedRatchet>();
     tokio::spawn(server);
     let proxy = Proxy::start(server_addr).await?;
-    let (a_agent, a_node) = spawn_agent(&temp_store(), a_policy).await?;
+    let (a_agent, a_node) = spawn_agent_as(&temp_store(), a_policy, set_up).await?;
     let (b_agent, b_node) = spawn_agent(&temp_store(), b_policy).await?;
     let mut a = open(a_agent).await?;
     let mut b = open(b_agent).await?;

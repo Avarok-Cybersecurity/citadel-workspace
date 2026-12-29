@@ -93,6 +93,7 @@ export class CallMediaStats {
 
   private readonly sentTo: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
   private readonly receivedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
+  private readonly lastFrame: Map<bigint, number> = new Map<bigint, number>();
   /** Audio frames decoded per peer, in `audio`; video is not counted here. */
   private readonly decodedFrom: Map<bigint, MediaCounts> = new Map<bigint, MediaCounts>();
   private readonly decodeErrors: Map<bigint, { count: number; last: string }> = new Map();
@@ -117,11 +118,15 @@ export class CallMediaStats {
     this.sentTo.set(peer, counts);
   }
 
-  frameReceived(peer: bigint, frameKind: number): void {
+  frameReceived(peer: bigint, frameKind: number, at: number): void {
     const counts: MediaCounts = this.receivedFrom.get(peer) ?? zero();
     counts[kindOf(frameKind)] += 1;
     this.receivedFrom.set(peer, counts);
+    this.lastFrame.set(peer, at);
   }
+
+  /** When `peer`'s last frame arrived, or null before the first: presence, for call-liveness.ts. */
+  lastFrameAt(peer: bigint): number | null { return this.lastFrame.get(peer) ?? null; }
 
   /** One decoded block from `peer`, with its level, or null where the level cannot be measured. */
   audioDecoded(peer: bigint, level: number | null, at: number): void {
@@ -176,6 +181,7 @@ export class CallMediaStats {
   forget(peer: bigint): void {
     this.sentTo.delete(peer);
     this.receivedFrom.delete(peer);
+    this.lastFrame.delete(peer);
     this.decodedFrom.delete(peer);
     this.decodeErrors.delete(peer);
     this.decodedSilence.delete(peer);

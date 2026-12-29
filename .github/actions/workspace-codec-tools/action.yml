@@ -1,0 +1,18 @@
+name: Workspace codec tools
+description: >
+  What scripts/build-workspace-codec.mjs builds with: the compiler citadel-workspace-codec's
+  rust-toolchain.toml pins, and the wasm-bindgen CLI of exactly the version its Cargo.lock names.
+runs:
+  using: composite
+  steps:
+    - name: The codec's compiler (rust-toolchain.toml)
+      shell: bash
+      working-directory: citadel-workspace-codec
+      run: rustup toolchain install && rustc --version
+    - name: The codec's wasm-bindgen (Cargo.lock)
+      shell: bash
+      run: |
+        version=$(awk '/^name = "wasm-bindgen"$/{getline; gsub(/version = |"/,""); print; exit}' citadel-workspace-codec/Cargo.lock)
+        test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
+        cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
+        echo "$RUNNER_TEMP/wasm-bindgen-$version/bin" >> "$GITHUB_PATH"

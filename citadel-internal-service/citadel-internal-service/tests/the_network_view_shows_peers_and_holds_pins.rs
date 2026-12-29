@@ -9,7 +9,7 @@ mod tests {
     use crate::common::turn_harness::*;
     use citadel_internal_service_types::{
         InternalServiceRequest, InternalServiceResponse, NodeKind, P2pPathReport, PathCategory,
-        PathSelection, PathWarning, SelectionReason, TrafficClassReport,
+        PathSelection, SelectionReason, TrafficClassReport,
     };
     use std::error::Error;
     use uuid::Uuid;
@@ -44,6 +44,7 @@ mod tests {
         tx.send(InternalServiceRequest::GetNetworkTopology {
             request_id: Uuid::new_v4(),
             cid,
+            once: None,
         })?;
         // The view the agent keeps current, not the answer alone: a connect reports Direct while
         // the agent may still be moving the pair off the server relay, and the view follows by push.
@@ -95,9 +96,9 @@ mod tests {
             path,
         };
         // The pin names a path the ranking would not choose: messaging ranks Direct first, and
-        // Direct is up. No relay runs in this harness, so the class cannot move there; the pin is
-        // held all the same, reported over the ranking's choice, and warns that its path is not
-        // working. (Moving onto a working pinned path: path_selector_pin_tests.)
+        // Direct is up. A pin gives up no route that works, so the route stays, the pin is held and
+        // named, and nothing is said to have failed. (Moving onto a pinned path, and leaving a
+        // broken one: path_selector_pin_tests, path_selector_pin_outage_tests.)
         tx.send(pin(TrafficClassReport::Reliable, PathCategory::ServerRelay))?;
         next_matching(rx, "the pin's answer", |r| {
             matches!(r, InternalServiceResponse::PinPathSuccess(_)).then_some(())
@@ -110,17 +111,26 @@ mod tests {
         )
         .await;
         assert_eq!(
-            (pinned.pinned, pinned.reason, pinned.warning),
+            (
+                pinned.pinned,
+                pinned.pinned_path,
+                pinned.reason,
+                pinned.category,
+                pinned.warning
+            ),
             (
                 true,
+                Some(PathCategory::ServerRelay),
                 SelectionReason::Pinned,
-                Some(PathWarning::PinnedPathFailing)
+                PathCategory::Direct,
+                None
             ),
-            "a pin the ranking would not choose is held, and says its path is not working"
+            "a pin the ranking would not choose is held, and the working route stays"
         );
         tx.send(InternalServiceRequest::GetNetworkTopology {
             request_id: Uuid::new_v4(),
             cid,
+            once: None,
         })?;
         let held = next_matching(rx, "the view while pinned", |r| match r {
             InternalServiceResponse::GetNetworkTopologySuccess(s) => s
@@ -131,8 +141,8 @@ mod tests {
         })
         .await;
         assert_eq!(
-            (held.pinned, held.warning),
-            (true, Some(PathWarning::PinnedPathFailing)),
+            (held.pinned, held.overridden, held.warning),
+            (true, Some(false), None),
             "the pin is still held, not dropped for the ranking's Direct"
         );
 
@@ -178,6 +188,7 @@ mod tests {
         tx.send(InternalServiceRequest::GetNetworkTopology {
             request_id: Uuid::new_v4(),
             cid: *cid ^ 1,
+            once: None,
         })?;
         next_matching(rx, "the refusal", |r| {
             matches!(r, InternalServiceResponse::GetNetworkTopologyFailure(_)).then_some(())

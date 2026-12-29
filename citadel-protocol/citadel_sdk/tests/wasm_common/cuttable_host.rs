@@ -80,6 +80,9 @@ impl RtcPeer for CuttablePeer {
     fn route(&self) -> LocalBoxFuture<'_, std::io::Result<RtcRoute>> {
         self.inner.route()
     }
+    fn relay(&self) -> LocalBoxFuture<'_, std::io::Result<ReportedRelay>> {
+        self.inner.relay()
+    }
     fn open_channel(
         &self,
         kind: RtcChannelKind,

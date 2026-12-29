@@ -7,7 +7,8 @@
  * UI typecheck and the browser gates, every one of which CI runs. CI now runs every cheap gate
  * in a tier-0 job that every expensive job waits for, so a red one costs ~8 minutes of CI, not 60.
  * Pre-push keeps the cheap gates and the ones that used to fail late (the bundle budget, the
- * codec's vendored module); the slow kinds below run in a full `node scripts/preflight.mjs` and in CI.
+ * Calendar's vendored glue); the slow kinds below run in a full `node scripts/preflight.mjs` and in CI.
+ * The modules committed as their Linux build are compared in CI alone (linux-builds.mjs).
  *
  * So do the two WASM staleness gates, which are quick: a change to the agent's source makes them
  * red until the pinned Linux build of it is committed, and CI makes that build from the pushed
@@ -48,10 +49,6 @@ const vendored = (name, script, reads) => (/** @type {string} */ root) => ({
   reads,
   serial: true,
 });
-
-/** The codec embeds citadel-workspace-types, which is how bot/types-bump kept going red. */
-export const CODEC_CHECK = vendored('workspace codec matches its source', 'scripts/build-workspace-codec.mjs',
-  ['citadel-workspace-codec', 'citadel-workspace-types', 'citadel-workspace-client-ts/codec', 'citadel-workspaces/public/workspace-codec']);
 
 /** The Calendar's glue embeds the app SDK's types, so a change to the app ABI makes it stale. */
 export const CALENDAR_GLUE_CHECK = vendored('calendar glue matches its source', 'scripts/build-calendar-glue.mjs',
