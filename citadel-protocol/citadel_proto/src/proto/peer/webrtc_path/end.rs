@@ -70,8 +70,12 @@ pub(crate) trait WebRtcEnd: Sized + ContextRequirements {
 
 /// A connected end: its channels, the route under them, and the certificates their DTLS is
 /// bound to.
-pub(crate) struct OpenedPath<S> {
-    pub(crate) stream: S,
+pub(crate) struct OpenedPath<E: WebRtcEnd> {
+    /// Kept to be asked again: ICE may move the route.
+    pub(crate) end: E,
+    /// Only a relay may carry the route.
+    pub(crate) relay_only: bool,
+    pub(crate) stream: E::Stream,
     pub(crate) datagrams: Option<UdpSplittableTypes>,
     pub(crate) route: crate::proto::peer::p2p_path::P2pRoute,
     /// The relay this end sends through, for a relayed route.

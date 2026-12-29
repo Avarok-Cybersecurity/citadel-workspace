@@ -127,6 +127,7 @@ impl Driver {
                         self.relayed_to = peer;
                         self.paths.bind(peer);
                     }
+                    self.say_moved();
                 }
                 Step::Opened(kind) => {
                     self.route.send_replace(self.in_use());
@@ -150,6 +151,20 @@ impl Driver {
                     }
                 }
             }
+        }
+    }
+
+    /// Says the route again when ICE has moved it: the first pair to answer is often a relay's,
+    /// and a better one follows. Nothing is said before a channel opened.
+    fn say_moved(&self) {
+        let now = self.connection.route.kind();
+        let moved = self
+            .route
+            .borrow()
+            .as_ref()
+            .is_some_and(|(said, _)| now.is_some_and(|now| now != *said));
+        if moved {
+            self.route.send_replace(self.in_use());
         }
     }
 

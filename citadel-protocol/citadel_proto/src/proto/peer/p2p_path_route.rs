@@ -124,6 +124,13 @@ impl P2pPathCell {
         self.publish_route(route);
     }
 
+    /// The current route's own connection moved onto `route`, through `relay`: ICE chose another
+    /// pair of addresses under it. The route itself, and what was measured of it, stay.
+    pub(crate) fn moved_under(&self, route: P2pRoute, relay: RelayChoice) {
+        self.0.quality.moved_under(relay);
+        self.publish_route(route);
+    }
+
     /// [`Self::set`], with what is known of the new route. Recorded before the change is
     /// published, so a reader woken by it sees the new route's relay and round trip. Native
     /// links attach through it; a browser's WebRTC route is published by `set_carried`.

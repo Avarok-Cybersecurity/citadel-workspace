@@ -57,3 +57,7 @@ impl Route {
             .map(|(_, destination)| destination)
     }
 }
+
+#[cfg(test)]
+#[path = "route_tests.rs"]
+mod tests;

@@ -94,6 +94,11 @@ impl PathQuality {
         state.epoch = state.epoch.wrapping_add(1);
     }
 
+    /// The route goes through `relay` now; it is the same route.
+    pub(super) fn moved_under(&self, relay: RelayChoice) {
+        self.state.lock().relay = relay;
+    }
+
     /// How far the estimate's clock has run.
     pub(crate) fn now(&self) -> Duration {
         self.origin.elapsed()

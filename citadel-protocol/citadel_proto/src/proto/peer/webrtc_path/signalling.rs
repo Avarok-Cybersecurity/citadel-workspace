@@ -8,10 +8,10 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::timeout;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use citadel_types::crypto::SecurityLevel;
-use citadel_wire::udp_traversal::turn_relay::RelayChoice;
-use citadel_wire::udp_traversal::webrtc_types::{Fingerprints, RtcRole, RtcRoute};
+use citadel_wire::udp_traversal::webrtc_types::{Fingerprints, RtcRole};
 
 use super::end::{EndSpec, OpenedPath, SessionDescription, WebRtcEnd};
+use super::route_watch::{read, relay_of};
 use crate::error::NetworkError;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -96,7 +96,7 @@ impl<R: Ratchet, T: PlatformOps> Signalling<R, T> {
         spec: EndSpec,
         relay_only: bool,
         open: F,
-    ) -> io::Result<OpenedPath<E::Stream>>
+    ) -> io::Result<OpenedPath<E>>
     where
         F: Future<Output = io::Result<E>>,
     {
@@ -163,12 +163,18 @@ impl<R: Ratchet, T: PlatformOps> Signalling<R, T> {
             true => open_datagrams(&mut end).await,
             false => None,
         };
-        let route = route(&mut end, relay_only).await?;
-        let relay = match route {
-            P2pRoute::Turn { .. } => end.relay().await,
-            _ => RelayChoice::default(),
+        let route = match read(&mut end, relay_only).await? {
+            Some(route) => route,
+            // Said to be what the attempt allowed, until the end can tell.
+            None if relay_only => P2pRoute::Turn {
+                relayed_both: false,
+            },
+            None => P2pRoute::Direct,
         };
+        let relay = relay_of(&mut end, route).await;
         Ok(OpenedPath {
+            end,
+            relay_only,
             stream,
             datagrams,
             route,
@@ -208,28 +214,6 @@ async fn open_datagrams<E: WebRtcEnd>(
         Err(_) => {
             log::warn!(target: "citadel", "[WebRTC P2P] the channel for datagrams did not open within {DATAGRAM_CHANNEL_TIMEOUT:?}");
             None
-        }
-    }
-}
-
-/// The route under a connected end. A relay-only exchange that came out direct is refused: its
-/// host did not honour the rule, and the path must not be used.
-async fn route<E: WebRtcEnd>(end: &mut E, relay_only: bool) -> io::Result<P2pRoute> {
-    match end.route().await {
-        Ok(RtcRoute::Relayed { both }) => Ok(P2pRoute::Turn { relayed_both: both }),
-        Ok(RtcRoute::Direct) if relay_only => Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "the connection is direct although only a relay was allowed",
-        )),
-        Ok(RtcRoute::Direct) => Ok(P2pRoute::Direct),
-        Err(err) => {
-            log::warn!(target: "citadel", "[WebRTC P2P] the route is unknown ({err}); reported as what the attempt allowed");
-            Ok(match relay_only {
-                true => P2pRoute::Turn {
-                    relayed_both: false,
-                },
-                false => P2pRoute::Direct,
-            })
         }
     }
 }

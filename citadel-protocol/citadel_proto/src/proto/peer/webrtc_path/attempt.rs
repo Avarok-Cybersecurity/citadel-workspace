@@ -155,7 +155,7 @@ impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
             })
         };
         let met = timeout(P2P_STAGE_TIMEOUT, meeting).await;
-        let opened: OpenedPath<E::Stream> = match met {
+        let opened: OpenedPath<E> = match met {
             Ok(opened) => opened?,
             Err(_) if !signalling.heard() => {
                 log::warn!(target: "citadel", "[WebRTC P2P] peer {peer_cid} sent no description within {P2P_STAGE_TIMEOUT:?}; staying on the server relay");

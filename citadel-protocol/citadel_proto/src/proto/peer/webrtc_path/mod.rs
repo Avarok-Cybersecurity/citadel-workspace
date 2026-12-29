@@ -17,6 +17,9 @@ mod prover;
 pub(crate) use prover::CarriedAs;
 #[cfg(any(test, target_family = "wasm"))]
 pub(crate) mod reported_relay;
+mod route_watch;
+#[cfg(test)]
+mod scripted_end;
 mod signalling;
 pub mod transports;
 pub(crate) mod volunteer_leg;
