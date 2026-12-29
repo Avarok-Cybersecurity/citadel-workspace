@@ -34,8 +34,9 @@ fn the_exit_the_renderer_writes_is_read_whole() {
     assert_eq!(startup.vpn_relay, None);
     assert_eq!(startup.client, None);
     let exit = startup.exit.expect("an exit");
+    let ends = exit.machine.as_ref().expect("this machine's ends");
     assert_eq!(
-        (exit.device.as_str(), exit.uplink.as_str()),
+        (ends.device.as_str(), ends.uplink.as_str()),
         ("cvpnproof0", "ens3")
     );
     assert_eq!(exit.rules.v4_pool, Some(net("10.77.0.0/24")));
@@ -50,7 +51,7 @@ fn the_exit_the_renderer_writes_is_read_whole() {
     assert_eq!(exit.limit.total, Bound::AtMost(300_000));
     assert_eq!(exit.limit.per_peer, Bound::Unlimited);
     assert_eq!(exit.profile, Performance::Balanced);
-    assert_eq!(exit.offload, Offload::Off);
+    assert_eq!(ends.offload, Offload::Off);
 }
 
 #[test]

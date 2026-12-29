@@ -15,6 +15,8 @@ pub(crate) struct FakeKernel {
     pub values: Values,
     pub force_forwarding: bool,
     pub fail_install: bool,
+    /// The table installed last.
+    pub table: Arc<Mutex<String>>,
     /// The default route's router, and whether the table and the rule are there.
     pub router: Arc<Mutex<String>>,
     pub there: Arc<Mutex<(bool, bool)>>,
@@ -27,6 +29,7 @@ impl FakeKernel {
             values: Default::default(),
             force_forwarding: false,
             fail_install: false,
+            table: Default::default(),
             router: Arc::new(Mutex::new("192.0.2.1".into())),
             there: Default::default(),
         }
@@ -69,11 +72,12 @@ impl EgressPort for FakeKernel {
         self.note("check".into());
         Ok(())
     }
-    fn install_table(&mut self, _: &str) -> io::Result<()> {
+    fn install_table(&mut self, table: &str) -> io::Result<()> {
         if self.fail_install {
             return Err(io::Error::other("nft refused"));
         }
         self.note("install".into());
+        *self.table.lock().unwrap() = table.into();
         self.there.lock().unwrap().0 = true;
         Ok(())
     }

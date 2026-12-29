@@ -15,6 +15,7 @@ use crate::vet::vet_table;
 /// An egress worked out for one uplink, and what it needs to stay true.
 #[derive(Clone, Debug)]
 pub struct Egress {
+    rules: ExitRules,
     table: String,
     tun: String,
     uplink: String,
@@ -23,8 +24,8 @@ pub struct Egress {
     families: Vec<Family>,
     /// The machine's own networks, as the installed table blocks them.
     own: OwnNetworks,
-    /// The host-wide IPv4 switch as it was: whoever writes it resets every device's.
-    host_v4: i64,
+    /// The families this machine forwards in for the exit alone: the table drops everyone else's.
+    closes: Vec<Family>,
     /// The routes last copied.
     routes: Vec<(Family, Vec<UplinkRoute>)>,
 }
@@ -61,13 +62,16 @@ impl Egress {
                 Sysctl::ForceForwardingV6 { device } if device == uplink => Family::V6,
                 _ => continue,
             };
-            if port.read(&switch.sysctl)? != 1 {
+            // `force_forwarding` adds to the host-wide switch; IPv4's own switch is the last word.
+            let by_host = family == Family::V6 && port.read(&Sysctl::AllForwardingV6)? == 1;
+            if port.read(&switch.sysctl)? != 1 && !by_host {
                 closes.push(family);
             }
         }
         let table =
             ruleset_closing(rules, &own, tun, uplink, &closes).map_err(EgressError::Render)?;
         Ok(Self {
+            rules: rules.clone(),
             table,
             tun: tun.into(),
             uplink: uplink.into(),
@@ -75,10 +79,7 @@ impl Egress {
             plan,
             families,
             own,
-            host_v4: match v4 {
-                true => port.read(&Sysctl::AllForwardingV4)?,
-                false => 0,
-            },
+            closes,
             routes: Vec::new(),
         })
     }
@@ -145,8 +146,8 @@ impl Egress {
         Ok(())
     }
 
-    /// Every switch this exit relies on still has the value it set, nobody has switched the whole
-    /// host over, and the table is there.
+    /// Every switch this exit relies on still has the value it set, and the table is there: what
+    /// clients send is confined by the table, whoever else has the machine forward.
     pub fn check(&self, port: &mut impl EgressPort) -> Result<(), EgressError> {
         let required = self.plan.require.iter().map(|s| (s, 1));
         let set = self
@@ -159,23 +160,36 @@ impl Egress {
                 return Err(EgressError::ForwardingReset(sysctl.clone()));
             }
         }
-        let host = Sysctl::AllForwardingV4;
-        if self.families.contains(&Family::V4) && port.read(&host)? != self.host_v4 {
-            return Err(EgressError::ForwardingReset(host));
-        }
         match port.has_table()? {
             true => Ok(()),
             false => Err(EgressError::TableGone),
         }
     }
 
-    /// Has the table block `own`, and the exit's routes be the uplink's, where either differs.
+    /// Has the table block `own`, and the exit's routes be the uplink's, where either differs. Once
+    /// the machine forwards for all, others' packets are its own matter and the table lets them be.
     pub fn follow(
         &mut self,
         port: &mut impl EgressPort,
         own: OwnNetworks,
     ) -> Result<(), EgressError> {
-        if own != self.own {
+        let mut closes = self.closes.clone();
+        for family in &self.closes {
+            let host = match family {
+                Family::V4 => Sysctl::AllForwardingV4,
+                Family::V6 => Sysctl::AllForwardingV6,
+            };
+            if port.read(&host)? == 1 {
+                closes.retain(|f| f != family);
+            }
+        }
+        if closes != self.closes {
+            let (tun, uplink) = (&self.tun, &self.uplink);
+            self.table = ruleset_closing(&self.rules, &own, tun, uplink, &closes)
+                .map_err(EgressError::Render)?;
+            apply_table(port, &self.table)?;
+            (self.own, self.closes) = (own, closes);
+        } else if own != self.own {
             port.refill_sets(&own.refill())?;
             self.own = own;
         }

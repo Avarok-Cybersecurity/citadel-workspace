@@ -177,20 +177,53 @@ fn an_uplink_with_a_new_router_and_a_rule_somebody_removed_are_put_right() {
 }
 
 #[test]
-fn a_table_removed_behind_the_exit_and_a_host_that_forwards_for_all_end_it() {
+fn a_table_removed_behind_the_exit_ends_it() {
     let k = FakeKernel::new(Log::default());
-    let (values, there) = (k.values.clone(), k.there.clone());
+    let there = k.there.clone();
     let mut guard = OsGuard::new();
     let watch = add_egress(&mut guard, &rules(false), own(), ("citun0", "eth0"), k).unwrap();
+    assert!(watch.check().is_ok());
     there.lock().unwrap().0 = false;
     assert!(matches!(watch.check(), Err(EgressError::TableGone)));
-    there.lock().unwrap().0 = true;
-    assert!(watch.check().is_ok());
+}
+
+/// As a container engine does when it starts: the switch, and with it every device's, is on.
+#[test]
+fn a_host_that_begins_to_forward_for_all_keeps_its_exit_and_its_own_forwarding() {
+    let k = FakeKernel::new(Log::default());
+    let (values, table) = (k.values.clone(), k.table.clone());
+    let mut guard = OsGuard::new();
+    let mut watch = add_egress(&mut guard, &rules(false), own(), ("citun0", "eth0"), k).unwrap();
+    let for_others = "iifname \"eth0\" oifname != \"citun0\" meta nfproto ipv4 drop";
+    assert!(table.lock().unwrap().contains(for_others));
     values.lock().unwrap().insert(Sysctl::AllForwardingV4, 1);
-    assert!(watch.check().is_err());
+    watch.check().unwrap();
+    watch.follow(own()).unwrap();
+    watch.check().unwrap();
+    let now = table.lock().unwrap().clone();
+    assert!(!now.contains(for_others), "others are the host's: {now}");
+    assert!(now.contains("iifname \"citun0\" drop"), "{now}");
     drop(guard);
     let kept = values.lock().unwrap()[&v4("eth0")];
     assert_eq!(kept, 1, "whoever switched the host over keeps it");
+}
+
+/// `force_forwarding` adds to the host-wide switch: a machine that routes IPv6 goes on doing so.
+#[test]
+fn a_router_of_ipv6_stays_one_beside_the_exits_own_switch() {
+    for (routes, closed) in [(0, true), (1, false)] {
+        let mut k = FakeKernel::new(Log::default());
+        k.force_forwarding = true;
+        k.values
+            .lock()
+            .unwrap()
+            .insert(Sysctl::AllForwardingV6, routes);
+        let table = k.table.clone();
+        let mut guard = OsGuard::new();
+        let _watch = add_egress(&mut guard, &rules(true), own(), ("citun0", "eth0"), k).unwrap();
+        let for_others = "iifname \"eth0\" oifname != \"citun0\" meta nfproto ipv6 drop";
+        assert_eq!(table.lock().unwrap().contains(for_others), closed);
+    }
 }
 
 /// Answers to clients come from addresses the machine's own tunnel is the way to.

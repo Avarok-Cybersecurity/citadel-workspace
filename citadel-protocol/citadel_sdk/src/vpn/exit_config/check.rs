@@ -5,7 +5,7 @@ use citadel_vpn::{ruleset, ExitRules, IpNet, MasqueradePorts, OwnNetworks, Recor
 use std::net::IpAddr;
 
 use super::raw::{ExitSection, RawBound, RawOffload, RawProfile, RawRecords};
-use super::{ExitConfigError, ExitRole};
+use super::{ExitConfigError, ExitRole, MachineEnds};
 use crate::prelude::volunteer_relay::{Bound, ResourceLimit};
 
 fn invalid(key: &'static str, why: impl ToString) -> ExitConfigError {
@@ -107,8 +107,6 @@ impl ExitSection {
         Ok(ExitRole {
             label: raw.label,
             region: raw.region,
-            device: raw.device,
-            uplink: raw.uplink,
             rules,
             limit: ResourceLimit {
                 total: bound("bandwidth_kbps_total", raw.bandwidth_kbps_total)?,
@@ -121,11 +119,15 @@ impl ExitSection {
                 RawProfile::Balanced => Performance::Balanced,
                 RawProfile::MaxThroughput => Performance::MaxThroughput,
             },
-            offload: match raw.offload {
-                RawOffload::On => Offload::On,
-                RawOffload::Off => Offload::Off,
-            },
-            nft: raw.nft,
+            machine: Some(MachineEnds {
+                device: raw.device,
+                uplink: raw.uplink,
+                offload: match raw.offload {
+                    RawOffload::On => Offload::On,
+                    RawOffload::Off => Offload::Off,
+                },
+                nft: raw.nft,
+            }),
         })
     }
 }

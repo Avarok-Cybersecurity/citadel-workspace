@@ -62,7 +62,7 @@ pub use guard::OsGuard;
 #[cfg(unix)]
 pub use ends::{OsPacketSink, OsPacketSource};
 #[cfg(unix)]
-pub use exit::{exit_serve, gateway_addresses, ExitServe, GatewayError};
+pub use exit::{adopt_exit, exit_serve, gateway_addresses, ExitServe, GatewayError};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use helper_device::{HelperDevice, LINUX_CLIENT_DEVICE};
 #[cfg(target_os = "linux")]
