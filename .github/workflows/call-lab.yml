@@ -46,7 +46,7 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs
+      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/meter.test.mjs
       - name: Install coturn
         run: sudo apt-get update && sudo apt-get install -y coturn
       - name: Each knob, off and on
@@ -125,7 +125,7 @@ jobs:
           - { a: page, b: page }
         cases:
           - { name: The network changes, times: 2, list: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
-          - { name: The network is poor, times: 1, list: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
+          - { name: The network is poor, times: 1, list: steady-open steady-only-443 steady-loss-5 steady-rate-300 steady-rate-600 steady-rate-1000 steady-rate-2000 steady-mtu-1280 }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
