@@ -9,11 +9,15 @@ import { field } from './rtc-page-util.js';
  */
 export const GATHER_PATIENCE_MS = 4000;
 
-/** How long a gathering may run, once it has a candidate and once it has a relay's; `null` when a
- * relay's is waited for like any other. */
-export interface GatherPace { patienceMs: number; afterRelayMs: number | null }
+/** How long a gathering may run, once it has a candidate and once it has a relay's. */
+export interface GatherPace { patienceMs: number; afterRelayMs: number }
 
-export const OPENING: GatherPace = { patienceMs: GATHER_PATIENCE_MS, afterRelayMs: null };
+/**
+ * For a new connection. An address of this device's own takes one round trip to learn and a
+ * relay two or more: half a second later there is room for a question that was lost, and where
+ * UDP does not pass nothing else is coming.
+ */
+export const OPENING: GatherPace = { patienceMs: GATHER_PATIENCE_MS, afterRelayMs: 500 };
 
 /**
  * For ICE started again under a call, which is silent meanwhile. Where UDP is blocked a browser
@@ -75,7 +79,7 @@ export function gatherCandidates(pc: PeerConnectionLike, { patienceMs, afterRela
                 sdp_mline_index: candidate.sdpMLineIndex ?? null,
             });
             if (impatient) finish();
-            else if (afterRelayMs !== null && candidate.candidate.includes(' typ relay')) setTimeout(finish, afterRelayMs);
+            else if (candidate.candidate.includes(' typ relay')) setTimeout(finish, afterRelayMs);
         });
     });
 }
