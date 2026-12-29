@@ -40,8 +40,9 @@ const READ_EVERY: Duration = Duration::from_millis(20);
 pub(crate) struct Answers {
     /// Packets' frames sent that the peer must acknowledge.
     pub(crate) asked: u64,
-    /// Acknowledgements received.
-    pub(crate) heard: u64,
+    /// The estimate of a round trip. It changes with each acknowledgement of something newer than
+    /// all before, and only then. The count of acknowledgement frames would not do: a peer whose
+    /// own packets still arrive repeats its last one with them.
     pub(crate) rtt: Duration,
 }
 
@@ -51,7 +52,6 @@ impl Answers {
         let sent = stats.frame_tx;
         Self {
             asked: sent.datagram + sent.stream + sent.ping,
-            heard: stats.frame_rx.acks,
             rtt: stats.path.rtt,
         }
     }
@@ -95,22 +95,25 @@ pub(crate) fn spawn(
 
 /// Whether the route `read` tells of no longer carries what this end sends.
 pub(crate) async fn is_dead(read: impl Fn() -> Answers) -> bool {
-    // Acknowledgements of what was sent before the change may still be under way.
-    citadel_io::time::sleep(read().rtt).await;
-    let start = read();
+    let mut answered = read();
+    // An answer that comes sooner may be to a packet that left before the change.
+    let patience = answered.rtt * 2 + ANSWER_MARGIN;
+    let asked_at = Instant::now();
     let mut unanswered_since = None;
     loop {
         citadel_io::time::sleep(READ_EVERY).await;
         let now = read();
-        if now.heard > start.heard {
-            return false;
-        }
-        if now.asked < start.asked + UNANSWERED {
-            continue;
-        }
-        let since = *unanswered_since.get_or_insert_with(Instant::now);
-        if since.elapsed() >= start.rtt * 2 + ANSWER_MARGIN {
-            return true;
+        if now.rtt != answered.rtt {
+            if asked_at.elapsed() > patience {
+                return false;
+            }
+            answered = now;
+            unanswered_since = None;
+        } else if now.asked >= answered.asked + UNANSWERED {
+            let since = *unanswered_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= patience {
+                return true;
+            }
         }
     }
 }
@@ -143,3 +146,7 @@ pub(crate) async fn leave(cell: &P2pPathCell) {
 #[cfg(test)]
 #[path = "follow_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "follow_quic_tests.rs"]
+mod quic_tests;
