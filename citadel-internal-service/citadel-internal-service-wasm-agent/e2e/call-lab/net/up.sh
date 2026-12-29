@@ -23,6 +23,11 @@ ip -n "$NS_NET" link set internet up
 for addr in "$STUN_1" "$STUN_2" "$STUN_3" "$TURN_443" "$SERVER_TCP" "$SERVER_WS"; do
     ip -n "$NS_NET" addr add "$addr/24" dev internet
 done
+# What a relay sends to a private address is lost out there without a word. With no route it would be
+# an error the relay sees at once, which no real relay does.
+ip -n "$NS_NET" link add nowhere type dummy
+ip -n "$NS_NET" link set nowhere up
+ip -n "$NS_NET" route add default dev nowhere
 ip netns exec "$NS_NET" sysctl -qw net.ipv4.ip_unprivileged_port_start=0
 
 # router <ns> <wan address> <lan prefix> <nat>, with its LAN side in <machine ns> as <dev>
@@ -42,8 +47,10 @@ router() {
     ip -n "$ns" addr add "$lan.1/24" dev lan
     ip -n "$ns" link set lan up
     ip netns exec "$ns" sysctl -qw net.ipv4.ip_forward=1 net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.wan.rp_filter=0 net.ipv4.conf.lan.rp_filter=0
+    # INPUT drops, as home routers do. Accepting a stranger's packet would have the router remember it
+    # as a connection of its own, and give the machine behind it another outside port for that peer.
     ip netns exec "$ns" iptables-restore <<<"*filter
-:INPUT ACCEPT [0:0]
+:INPUT DROP [0:0]
 :FORWARD DROP [0:0]
 :OUTPUT ACCEPT [0:0]
 :KNOBS - [0:0]
