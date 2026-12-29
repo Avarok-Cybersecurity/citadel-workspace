@@ -22,6 +22,9 @@ const through = (carrier) => withLive(up({}), reported(carrier, Date.UTC(2026, 1
 const VIEWS = {
   'vpn-off': offView({ offered, settings: { ...UNCHOSEN, server } }),
   'vpn-direct': through('Direct'),
+  // Citadel's own traffic goes through too, with the longest reason the address is still seen.
+  'vpn-own-traffic': { ...through('Direct'), settings: { ...UNCHOSEN, enabled: true, server, include_citadel: true }, own_traffic: { can_include: true, address_seen: 'OlderWorkspace' } },
+  'vpn-own-traffic-cannot': offView({ offered, settings: { ...UNCHOSEN, server }, own_traffic: { can_include: false, address_seen: null } }),
   'vpn-long-name': { ...through('Direct'), offered: [GATEWAY, ...offered.slice(1)] },
   'vpn-relay': through({ Relay: { name: null } }),
   'vpn-blocked': { ...up({ state: 'Blocked', blocking: true }), turn_off_command: 'citadel-agent --turn-vpn-off' },
@@ -33,8 +36,8 @@ const signedIn = async () => SESSION;
 
 function Panel({ view }) {
   registerConversationSender(async (request) => {
-    const { request_id } = /** @type {{ request_id: string }} */ (Object.values(request)[0]);
-    queueMicrotask(() => { eventEmitter.emit('websocket-message', asTheClientGives({ VpnSettings: { ...view, request_id } })); });
+    const { request_id, settings = view.settings } = /** @type {{ request_id: string, settings?: typeof view.settings }} */ (Object.values(request)[0]);
+    queueMicrotask(() => { eventEmitter.emit('websocket-message', asTheClientGives({ VpnSettings: { ...view, settings, request_id } })); });
   });
   return (
     <MemoryRouter>

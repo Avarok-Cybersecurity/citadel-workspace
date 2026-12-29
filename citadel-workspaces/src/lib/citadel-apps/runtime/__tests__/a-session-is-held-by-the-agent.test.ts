@@ -72,9 +72,9 @@ describe('opening a session', () => {
     expect(agent.sent).toHaveLength(1);
   });
 
-  it('no_identity is its own refusal, apart from ungranted and from an agent that never answers', async () => {
-    const noIdentity: FakeAgent = new FakeAgent((r: Json) => [{ AppSessionFailure: { cid: 42n, request_id: bodyOf(r).request_id, install_id: 'inst-1', reason: 'no_identity' } }]);
-    expect(await open(dispatcher(agentSessionPort(noIdentity, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: 'no_identity' } });
+  it.each<[string]>([['no_identity'], ['vpn_on']])('%s reaches the app as the reason, apart from ungranted and from an agent that never answers', async (reason: string) => {
+    const refusing: FakeAgent = new FakeAgent((r: Json) => [{ AppSessionFailure: { cid: 42n, request_id: bodyOf(r).request_id, install_id: 'inst-1', reason } }]);
+    expect(await open(dispatcher(agentSessionPort(refusing, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: reason } });
     const silent: FakeAgent = new FakeAgent(() => []);
     expect(await open(dispatcher(agentSessionPort(silent, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: 'agent' } });
   });

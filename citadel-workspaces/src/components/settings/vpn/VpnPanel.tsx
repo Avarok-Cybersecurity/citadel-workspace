@@ -26,6 +26,7 @@ import { VpnSwitchRow } from './VpnSwitchRow';
 import { VpnServerSelect } from './VpnServerSelect';
 import { VpnPathCard } from './VpnPathCard';
 import { VpnRoutingRows } from './VpnRoutingRows';
+import { VpnOwnTrafficRow } from './VpnOwnTraffic';
 import { VpnProtectionRows } from './VpnProtectionRows';
 import { VpnAdvanced } from './VpnAdvanced';
 import { VpnConsentDialog } from './VpnConsentDialog';
@@ -87,6 +88,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, policyApi, hos
       <VpnConsentsGiven given={consentsGiven(view, workspace)} busy={held.saving} onWithdraw={(subject: ConsentSubject): void => held.act(withdrawAction(subject), null)} />
       <VpnPathCard view={view} graph={graph} path={path} />
       <VpnRoutingRows settings={view.settings} saving={held.saving} onChange={set} />
+      <VpnOwnTrafficRow view={view} saving={held.saving} onChange={set} />
       <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families} holdSecs={view.kill_switch_hold_secs}
         server={serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer} saving={held.saving} onChange={set} />
       <VpnAdvanced view={view} graph={graph} path={path} saving={held.saving} onChange={set} />

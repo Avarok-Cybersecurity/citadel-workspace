@@ -23,6 +23,7 @@ import type { LivePath } from '@/lib/vpn/live';
 import { SETTING_BLOCK } from '../setting-row';
 import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
 import type { VpnHeld } from './use-vpn';
+import { addressNoticeId, VpnAddressNotice } from './VpnOwnTraffic';
 import type { ServerVpnHeld } from './use-server-vpn';
 
 interface Props {
@@ -114,6 +115,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
             <span data-testid="vpn-pill" className={cn('rounded-full px-[8px] py-[1px] text-xs font-medium tabular-nums', TONE[line.tone])}>{line.pill}</span>
           </div>
           <p className="text-xs text-muted-foreground">{VPN_COPY.what(server)}</p>
+          <VpnAddressNotice view={view} />
           {line.sentence !== null && <p className="text-sm text-foreground" data-testid="vpn-sentence">{line.sentence}</p>}
           {command !== null && line.pill === STATE_COPY.blocked && (
             <p className="break-words text-xs text-muted-foreground" data-testid="vpn-off-without-agent">{STATE_COPY.withoutTheAgent.before}<code>{command}</code>{STATE_COPY.withoutTheAgent.after}</p>
@@ -123,7 +125,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
           {blocked !== null && blocked.sentence !== line.sentence && <BlockedLine blocked={blocked} busy={held.saving} onAct={onAct} onAskAgain={serverVpn.askAgain} />}
           {refusal !== null && <p className="text-xs text-destructive" data-testid="vpn-refusal">{refusal}</p>}
         </div>
-        <Switch id="vpn-switch" checked={on} disabled={(blocked !== null && !on) || held.saving} onCheckedChange={onEnabled} />
+        <Switch id="vpn-switch" aria-describedby={addressNoticeId(view)} checked={on} disabled={(blocked !== null && !on) || held.saving} onCheckedChange={onEnabled} />
       </div>
       {line.actions.length > 0 && (
         <div className="flex flex-wrap gap-[8px]">

@@ -22,9 +22,10 @@ export interface SessionTarget {
 /**
  * `app_session_reason` (citadel-internal-service-types app_session.rs): every name but these
  * three is the agent's own trouble, read as `{unavailable: <reason>}`. `no_identity` among them is
- * how a guest learns to fall back to `net.host`.
+ * how a guest learns to fall back to `net.host`; `vpn_on`, that a VPN is on which this system cannot
+ * hold the session to.
  */
-const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set<string>(['no_identity', 'identity_locked', 'not_configured', 'session', 'authority', 'unavailable']);
+const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set<string>(['no_identity', 'identity_locked', 'not_configured', 'session', 'authority', 'unavailable', 'vpn_on']);
 
 export function sessionRefusal(reason: unknown): Refused {
   if (reason === 'ungranted') return 'ungranted';
