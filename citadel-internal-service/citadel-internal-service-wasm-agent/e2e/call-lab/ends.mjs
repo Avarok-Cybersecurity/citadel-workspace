@@ -21,7 +21,7 @@ const IN_PAGE_AGENT = { stun_servers: STUN, backend: { kind: 'in_memory' }, serv
 
 /** `command` on machine `ns`, its output in `log`, each line with the time it was said; resolves with it once it has printed `ready`. */
 export async function startUntil(ready, log, ns, command, args) {
-    const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info,sctp_proto=debug' } });
+    const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info,sctp_proto=debug,is=debug' } });
     const file = createWriteStream(log);
     await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`${command} did not say "${ready}" within ${READY_MS} ms (${log})`)), READY_MS);
@@ -36,6 +36,31 @@ export async function startUntil(ready, log, ns, command, args) {
         child.on('exit', (code) => reject(new Error(`${command} exited: ${code} (${log})`)));
     });
     return child;
+}
+
+/** Runs in the page before its own code: says in the console where each peer connection's ICE is, and over which pair. */
+function sayWhereIceIs() {
+    const Real = window.RTCPeerConnection;
+    let opened = 0;
+    window.RTCPeerConnection = class extends Real {
+        constructor(...args) {
+            super(...args);
+            const id = opened += 1;
+            const say = (what) => console.log(`[ice ${id}] ${what}`);
+            this.addEventListener('iceconnectionstatechange', () => say(`connection ${this.iceConnectionState}`));
+            this.addEventListener('icegatheringstatechange', () => say(`gathering ${this.iceGatheringState}`));
+            this.addEventListener('icecandidate', ({ candidate }) => say(`candidate ${candidate?.candidate ?? 'none left'}`));
+            this.addEventListener('connectionstatechange', () => {
+                const ice = this.sctp?.transport?.iceTransport;
+                if (!ice || ice.saysItsPair) return;
+                ice.saysItsPair = true;
+                ice.addEventListener('selectedcandidatepairchange', () => {
+                    const pair = ice.getSelectedCandidatePair();
+                    say(`pair ${pair?.local?.candidate} to ${pair?.remote?.candidate}`);
+                });
+            });
+        }
+    };
 }
 
 /** A launcher that puts Chromium on machine `ns`: Playwright starts it like any other browser. */
@@ -63,6 +88,7 @@ export async function startEnd({ name, kind, ns, build, out }) {
     const consoleLog = createWriteStream(join(dir, 'console.log'));
     page.on('console', (m) => consoleLog.write(`${new Date().toISOString()} ${m.text()}\n`));
     page.on('worker', (w) => w.on('console', (m) => consoleLog.write(`${new Date().toISOString()} worker ${m.text()}\n`)));
+    await page.addInitScript(sayWhereIceIs);
     await openE2ePage(page, ORIGIN, name);
     if (kind === 'installed') {
         await page.evaluate(([url, agent, ms]) => window.e2e.bindInstalled(url, agent, ms), [`ws://127.0.0.1:${AGENT_PORT}`, IN_PAGE_AGENT, READY_MS]);
