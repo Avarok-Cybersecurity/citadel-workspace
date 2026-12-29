@@ -42,7 +42,7 @@ import { prerequisiteProblem } from './lib/prerequisites.mjs';
 import { crateOf, selectChecks } from './lib/change-tiers.mjs';
 import { pushedPaths, stagedPaths } from './lib/changed-paths.mjs';
 import { printFailures, runChecks } from './lib/preflight-run.mjs';
-import { CALENDAR_GLUE_CHECK, CODEC_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
+import { CALENDAR_GLUE_CHECK, leaveToCi } from './lib/preflight-ci-only.mjs';
 import { STAMP_DIR, distStaleness, planStamps, recordPasses } from './lib/preflight-stamp-io.mjs';
 import { afterBuild, afterFailedBuild, buildFirst } from './lib/preflight-build-first.mjs';
 import { stampedLine } from './lib/preflight-stamp.mjs';
@@ -164,7 +164,6 @@ const CHECKS = [
   check('generated bindings typecheck', 'npx', ['tsc', '--noEmit', '-p', 'tsconfig.json'], join(IS, 'typescript-client'), tag('ui', 'rust:agent')),
   check('typecheck', 'npx', ['tsc', '-p', 'tsconfig.app.json', '--noEmit'], UI, tag('ui')),
   { ...check('unit tests', 'npx', ['vitest', 'run'], UI, tag('ui')), reads: uiTestReadsIn(ROOT) },
-  CODEC_CHECK(ROOT),
   CALENDAR_GLUE_CHECK(ROOT),
   ...preCommitOnly(),
   ...cargo,
@@ -245,5 +244,5 @@ if (failed.length > 0) {
   console.error(`(${took}; bypass for one commit or push, deliberately: --no-verify)`);
   process.exit(1);
 }
-for (const [name, reason] of skipped) console.log(`  ${name} … skipped here (${reason})`);
+for (const [name, reason] of skipped) console.log(`  ${name} … skipped here (${typeof reason === 'function' ? reason(ROOT) : reason})`);
 console.log(`\nAll ${total} checks passed in ${took}.`);

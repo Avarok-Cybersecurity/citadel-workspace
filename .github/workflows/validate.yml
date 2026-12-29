@@ -346,16 +346,12 @@ jobs:
           test -n "$version" || { echo "::error::no wasm-bindgen in crates/photo-decode/Cargo.lock"; exit 1; }
           cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
           PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-photo-decode.mjs --check
-      # The workspace protocol's codec (citadel-workspace-codec): its native tests, clippy for the
-      # page's wasm32, and the module and binary vendored into the client and the UI must be what
-      # the source builds.
-      - name: Workspace codec - tests, clippy for wasm32, and vendored module match the source
+      # The workspace protocol's codec (citadel-workspace-codec): its native tests, and clippy for the
+      # page's wasm32. This job may run on a Mac, and the vendored module is the Linux build, so
+      # wt-edge-tests compares that.
+      - name: Workspace codec - fmt, tests, and clippy for wasm32
         run: |
           (cd citadel-workspace-codec && cargo fmt --check && cargo test --locked && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings)
-          version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' citadel-workspace-codec/Cargo.lock)"
-          test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
-          cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
-          PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-workspace-codec.mjs --check
       # The wake seal (citadel-wake-seal): a push's wake notice sealed to the device's ML-KEM-768
       # key. One raw binary serves the service worker and the tenant object; it must be what the
       # source builds.
@@ -1062,7 +1058,7 @@ jobs:
         run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs scripts/lib/preflight-build-traced.test.mjs scripts/lib/read-trace.test.mjs scripts/lib/read-trace-spawn.test.mjs
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock queues its waiters, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
+        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs scripts/lib/linux-builds.test.mjs
       - name: The flaky-spec report counts only attempts that failed
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/retry-passes.test.mjs
@@ -4534,9 +4530,9 @@ jobs:
   # budgets in seconds.
   wt-edge-tests:
     needs: [fast-gates]
-    name: WebTransport edge - tests
+    name: WebTransport edge - tests, and the vendored workspace codec
     # A hung job otherwise runs to GitHub's 360-minute default. The edge builds and tests in about
-    # half a minute; this is headroom, not a target.
+    # half a minute, the codec and its tool in a few; this is headroom, not a target.
     timeout-minutes: 20
     # GitHub-hosted, never the shared Mac: the tests' results depend on wall-clock time, and the
     # edge ships for Linux only (wt-edge-release.yml), so Linux's sockets are the ones to test.
@@ -4548,6 +4544,29 @@ jobs:
         uses: ./.github/actions/rust-toolchain
       - run: cargo test --locked --manifest-path deploy/wt-edge/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The module and binary vendored into the client and the UI must be, byte for byte, what
+      # citadel-workspace-codec/ builds on Linux x86_64. Here because this job is always hosted Linux
+      # and in every run, whatever the change touches (scripts/lib/linux-builds.test.mjs holds it so).
+      - name: The workspace codec's compiler and its exact wasm-bindgen
+        id: codec-tools
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/workspace-codec-tools
+      - name: The vendored workspace codec is what its source builds
+        id: codec-check
+        if: ${{ !cancelled() && steps.codec-tools.outcome == 'success' }}
+        run: node scripts/build-workspace-codec.mjs --check
+      - name: The codec this source builds, to commit
+        id: codec-rebuilt
+        if: ${{ failure() && steps.codec-check.outcome == 'failure' }}
+        run: node scripts/build-workspace-codec.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && steps.codec-rebuilt.outcome == 'success' }}
+        with:
+          name: workspace-codec-vendored
+          path: |
+            citadel-workspace-client-ts/codec/
+            citadel-workspaces/public/workspace-codec/
+          if-no-files-found: error
 
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml

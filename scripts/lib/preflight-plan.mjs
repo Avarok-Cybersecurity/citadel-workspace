@@ -13,17 +13,21 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { deriveGates, nodeRequirement } from './ci-gates.mjs';
+import { codecLeftToCi } from './codec-source.mjs';
+import { ENGINE, comparedInCi } from './linux-builds.mjs';
 
 /** The package whose production build is dist/ (preflight-build-first.mjs). */
 const BUNDLE_AREA = 'citadel-workspaces';
 
 /**
  * Gates that genuinely cannot run on a checkout, keyed by command, with what they need.
- * The key is the script path (`scripts/x.mjs`) or the whole npm command.
+ * The key is the script path (`scripts/x.mjs`) or the whole npm command. A reason that depends on
+ * the checkout is a function of its root, asked when it is printed.
  */
 export const NEEDS_MORE_THAN_A_CHECKOUT = new Map([
   ['scripts/check-production-image.mjs', 'drives a real browser against a built production Docker image'],
-  ['scripts/build-cdoc-engine.mjs', 'the committed engine is the Linux x86_64 build, made with tools its job installs'],
+  ['scripts/build-cdoc-engine.mjs', comparedInCi(ENGINE)],
+  ['scripts/build-workspace-codec.mjs', codecLeftToCi],
   ['scripts/ui-sweep-shards.mjs', "joins what the browser gates' sweep shards ran, which only their CI jobs leave"],
   ['scripts/lib/assert-pe-subsystem.mjs', 'inspects the Windows release binary, which only the cross-compile job produces'],
 ]);
