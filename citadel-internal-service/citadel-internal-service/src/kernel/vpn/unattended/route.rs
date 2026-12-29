@@ -48,6 +48,11 @@ impl<T: IOInterface + Sync, R: Ratchet> Route<T, R> {
         Ok(route)
     }
 
+    /// The agent it asks.
+    pub(super) fn agent(&self) -> CitadelWorkspaceService<T, R> {
+        self.this.clone()
+    }
+
     /// Sends `request` and waits up to `within` for its answer: the first response carrying its
     /// request id. What arrives meanwhile is kept, in order, for [`Self::next`].
     pub(super) async fn ask(

@@ -3,15 +3,17 @@
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, ListAllPeersResponse, PeerRegisterFailure,
-    VolunteerSettingsInfo,
+    InternalServiceRequest, InternalServiceResponse, ListAllPeersResponse, PeerConnectFailure,
+    PeerRegisterFailure, VolunteerSettingsInfo,
 };
 use citadel_sdk::prelude::{Ratchet, SessionSecuritySettings};
+use std::future::Future;
 use std::time::Duration;
 use uuid::Uuid;
 
 use super::choices::with_vpn_relay;
 use super::route::Route;
+use crate::kernel::requests::peer::dial::ALREADY_CONNECTED;
 
 /// How long one request may wait for its answer: signing in and connecting a peer each take a
 /// key exchange, over a server that may be far away.
@@ -20,6 +22,8 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 /// sign in after the client.
 const REACH_FOR: Duration = Duration::from_secs(600);
 const REACH_EVERY: Duration = Duration::from_secs(10);
+/// How often it is looked whether the exit connected while it is dialled.
+const LOOK_EVERY: Duration = Duration::from_millis(500);
 
 pub(super) async fn ask<T: IOInterface + Sync, R: Ratchet>(
     route: &mut Route<T, R>,
@@ -131,9 +135,42 @@ async fn attempt<T: IOInterface + Sync, R: Ratchet>(
             if message.contains("already registered") => {}
         other => return Err(format!("registering was refused: {other:?}")),
     }
+    let agent = route.agent();
     let connect = super::answer::connect(me, exit, settings);
-    match ask(route, connect, "connecting to the exit").await? {
-        InternalServiceResponse::PeerConnectSuccess(_) => Ok(()),
-        other => Err(format!("connecting was refused: {other:?}")),
+    let dialled = ask(route, connect, "connecting to the exit");
+    joined(dialled, || {
+        let sessions = agent.server_connection_map.read();
+        let session = sessions.get(&me);
+        session.is_some_and(|conn| conn.peers.contains_key(&exit))
+    })
+    .await
+}
+
+/// Done once `dialled` succeeds or the link is `listed`, whoever made it: of two nodes that dial
+/// each other at once, one's dial makes the link and the other's is never answered.
+async fn joined(
+    dialled: impl Future<Output = Result<InternalServiceResponse, String>>,
+    listed: impl Fn() -> bool,
+) -> Result<(), String> {
+    let made_by_the_exit = async {
+        loop {
+            tokio::time::sleep(LOOK_EVERY).await;
+            if listed() {
+                return;
+            }
+        }
+    };
+    tokio::select! {
+        answer = dialled => match answer? {
+            InternalServiceResponse::PeerConnectSuccess(_) => Ok(()),
+            InternalServiceResponse::PeerConnectFailure(PeerConnectFailure { message, .. })
+                if message.starts_with(ALREADY_CONNECTED) => Ok(()),
+            other => Err(format!("connecting was refused: {other:?}")),
+        },
+        () = made_by_the_exit => Ok(()),
     }
 }
+
+#[cfg(test)]
+#[path = "peers_tests.rs"]
+mod tests;
