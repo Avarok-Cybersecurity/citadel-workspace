@@ -1,13 +1,12 @@
 //! The helper's one sequence of changes (06 §6.1, §6.6): each step is written to the journal
 //! before it is taken, so whatever stops this process, the next start undoes exactly what was
 //! begun. The order is the logic; the ports do the I/O. Applying is in engine_apply.rs, taking
-//! back in engine_undo.rs, the kill switch over time in engine_hold.rs.
+//! back in engine_undo.rs, what an agent that goes or says nothing leaves in engine_hold.rs.
 
 use std::io;
-use std::time::Duration;
 
 use citadel_vpn::IpNet;
-use citadel_vpn_helper_client::wire::{Stuck, Why};
+use citadel_vpn_helper_client::wire::Stuck;
 
 use crate::core::journal::{Journal, State};
 use crate::core::record::Record;
@@ -16,6 +15,7 @@ use crate::core::route::{Gateways, Row};
 use crate::core::rules::Rules;
 use crate::engine_hold::OUTSIDE;
 pub use crate::engine_undo::Unrestored;
+use crate::engine_unread::Unread;
 use crate::ports::{JournalStore, Os};
 
 pub struct Engine<O: Os, J: JournalStore> {
@@ -30,11 +30,8 @@ pub struct Engine<O: Os, J: JournalStore> {
     pub(crate) seen: Option<(Gateways, Vec<Row>)>,
     /// The last look found nothing left to put right.
     pub(crate) settled: bool,
-    /// The clock of the hold in force was started for the connected agent, whose block it still
-    /// is: when that agent goes, its setting decides.
-    pub(crate) agents_clock: bool,
-    /// Since when the saved state cannot be read (engine_unread.rs).
-    pub(crate) unread: Option<u64>,
+    /// The saved state cannot be read (engine_unread.rs).
+    pub(crate) unread: Option<Unread>,
     /// What outlives the journal, once read (engine_end.rs).
     pub(crate) record: Option<Record>,
     /// The record holds what is not on disk.
@@ -59,7 +56,6 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
             covers: Vec::new(),
             seen: None,
             settled: false,
-            agents_clock: false,
             unread: None,
             record: None,
             unwritten: false,
@@ -69,11 +65,6 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
 
     pub(crate) fn state(&self) -> Option<&State> {
         self.journal.as_ref().map(|j| &j.state)
-    }
-
-    /// The clock that runs, if one does.
-    pub(crate) fn clock(&self) -> Option<(u64, Why)> {
-        self.journal.as_ref().and_then(Journal::clock)
     }
 
     /// Nothing is in force and nothing is left to undo.
@@ -87,47 +78,38 @@ impl<O: Os, J: JournalStore> Engine<O, J> {
     }
 
     /// What start-up does before accepting a connection (12.3), and each later try while a
-    /// restore is unfinished: the journal is read again every time. Returns how long a hold has
-    /// left.
-    pub fn recover(&mut self, now: u64) -> Result<Option<Duration>, Unrestored> {
+    /// restore is unfinished: the journal is read again every time.
+    pub fn recover(&mut self) -> Result<(), Unrestored> {
         let loaded = match self.store.load() {
             Ok(bytes) => bytes.map(|b| Journal::decode(&b)).transpose(),
             Err(err) => Err(err.to_string()),
         };
-        if loaded.is_ok() && self.record().unread_since.is_some() {
-            self.unread = None;
-            self.remember(|r| r.unread_since = None);
+        let todo = recovery(loaded.clone());
+        if todo == Recovery::Unreadable {
+            return self.cannot_read();
         }
-        match recovery(loaded.clone(), now) {
-            Recovery::Clean => {
-                self.journal = None;
-                self.settle(Ok(None))
-            }
-            Recovery::Unreadable => self.cannot_read(now).map(|_| None),
+        self.journal = loaded.ok().flatten();
+        // Asked off while it could not be read: off is off.
+        if self.unread.take() == Some(Unread::TurnedOff) {
+            return self.off();
+        }
+        match todo {
+            Recovery::Unreadable | Recovery::Clean => self.settle(Ok(())),
             Recovery::Restore => {
-                self.journal = loaded.ok().flatten();
-                let let_out = matches!(&self.journal, Some(j) if matches!(j.state, State::Up | State::Holding { .. }));
-                if let Some((_, why)) = self.clock() {
-                    self.remember_end(why, now);
-                }
+                let let_out = self.state() == Some(&State::Up);
                 self.restore()?;
                 if let_out {
                     log::warn!(target: "citadel", "VPN helper: started after its agent went: {OUTSIDE}");
                 }
-                Ok(None)
+                Ok(())
             }
-            Recovery::Hold(left) => {
-                self.journal = loaded.ok().flatten();
-                let (since, why) = self.clock().unwrap_or((now, Why::AgentGone));
-                self.hold(since, why).map(|_| Some(left))
-            }
-            Recovery::BackToHold(left) => {
-                self.journal = loaded.ok().flatten();
+            Recovery::Hold => self.hold(),
+            Recovery::BackToHold => {
                 self.back_to_hold()?;
-                if matches!(&self.journal, Some(j) if j.state == State::Blocked) {
-                    self.hold(now, Why::AgentGone)?;
+                match self.state() {
+                    Some(State::Blocked) => self.hold(),
+                    _ => Ok(()),
                 }
-                Ok(Some(left))
             }
         }
     }

@@ -86,7 +86,7 @@ fn a_helper_that_went_after_a_notice_is_seen_to_have_gone() {
     let mut client = HelperClient {
         sock,
         queued: vec![],
-        hold_left: None,
+        found_a_block: false,
         ended: None,
     };
     assert!(client.is_open(), "both ends are open");
@@ -108,7 +108,7 @@ fn a_notice_is_taken_without_waiting_and_also_after_the_helper_closed() {
     let mut client = HelperClient {
         sock,
         queued: vec![],
-        hold_left: None,
+        found_a_block: false,
         ended: None,
     };
     assert_eq!(client.take_notice().unwrap(), None, "nothing said");

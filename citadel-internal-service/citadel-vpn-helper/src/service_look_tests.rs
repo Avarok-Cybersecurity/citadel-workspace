@@ -4,7 +4,7 @@ use std::num::NonZeroU64;
 use std::time::Duration;
 
 use citadel_vpn::OnAgentGone;
-use citadel_vpn_helper_client::wire::{Request, Workspace, HELPER_PROTOCOL};
+use citadel_vpn_helper_client::wire::{Request, HELPER_PROTOCOL};
 
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, World};
@@ -30,10 +30,6 @@ fn up(world: &World) -> S {
     drop(s.handle(Request::Apply(plan), true, 900));
     s
 }
-
-const HOLD: Request = Request::Hold {
-    workspace: Workspace::There,
-};
 
 #[test]
 fn with_the_vpn_off_nothing_is_asked_of_the_machine() {
@@ -67,14 +63,14 @@ fn a_tunnel_that_is_up_is_looked_after_and_the_table_read_once() {
 fn a_blocked_agent_is_told_of_a_new_network_and_an_absent_one_is_not_looked_for() {
     let world = World::new();
     let mut s = up(&world);
-    s.handle(HOLD, true, 1000);
+    s.handle(Request::Hold, true, 1000);
     assert_eq!(s.look_every(true), Some(Duration::from_secs(30)));
     let before = world.asked.get();
     assert!(!s.look());
     world.moved.set(true);
     assert!(s.look() && !s.look(), "said once");
     assert_eq!(world.asked.get() - before, 3, "the defaults alone");
-    s.agent_gone(Gone::Closed, 1100);
+    s.agent_gone(Gone::Closed);
     assert_eq!(s.look_every(false), None, "nobody to tell");
     assert!(s.look_every(true).is_some(), "an agent that is back");
 }

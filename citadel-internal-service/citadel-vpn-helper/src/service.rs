@@ -4,11 +4,8 @@
 //! default). Pure over the ports; `server` does the socket.
 
 use std::num::NonZeroU64;
-use std::time::Duration;
 
-use citadel_vpn_helper_client::wire::{
-    Apply, Refusal, Request, Response, Why, Workspace, HELPER_PROTOCOL,
-};
+use citadel_vpn_helper_client::wire::{Apply, Refusal, Request, Response, Why, HELPER_PROTOCOL};
 
 use crate::core::route::Gateways;
 use crate::engine::{Engine, Unrestored, Up};
@@ -30,10 +27,6 @@ pub struct Service<O: Os, J: JournalStore> {
     pub(crate) gateways: Option<Gateways>,
 }
 
-fn secs(d: Duration) -> u32 {
-    u32::try_from(d.as_secs()).unwrap_or(u32::MAX)
-}
-
 impl<O: Os, J: JournalStore> Service<O, J> {
     /// Recovers once, first thing. A failure is kept and logged, never returned.
     pub fn start(engine: Engine<O, J>, retry_every: NonZeroU64, now: u64) -> Self {
@@ -49,12 +42,15 @@ impl<O: Os, J: JournalStore> Service<O, J> {
 
     pub(crate) fn try_recover(&mut self, now: u64) {
         self.last_try = now;
-        match self.engine.again(now) {
-            Ok(Some(left)) => {
-                log::info!("VPN helper: holding the rules for {}s more", left.as_secs())
-            }
-            Ok(None) => {}
+        match self.engine.again() {
+            Ok(()) => self.say_if_blocking(),
             Err(u) => log::error!("VPN helper: recovery failed, trying again later: {u}"),
+        }
+    }
+
+    pub(crate) fn say_if_blocking(&self) {
+        if self.engine.is_blocking() {
+            log::info!("VPN helper: blocking until the VPN is back or a person turns it off");
         }
     }
 
@@ -67,7 +63,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
         };
         let changes = matches!(
             request,
-            Request::Apply(_) | Request::Hold { .. } | Request::Alive { .. } | Request::Stop
+            Request::Apply(_) | Request::Hold | Request::Alive | Request::Stop
         );
         if changes && !self.engine.is_the_callers_to_change() {
             return only(Response::Refused(Refusal::AnotherPersons));
@@ -90,26 +86,23 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             }),
             (Request::Hello { .. }, true)
             | (
-                Request::Apply(_)
-                | Request::Hold { .. }
-                | Request::Alive { .. }
-                | Request::EndHeard { .. },
+                Request::Apply(_) | Request::Hold | Request::Alive | Request::EndHeard { .. },
                 false,
             ) => only(Response::Refused(Refusal::NotGreeted)),
             (Request::EndHeard { tunnel }, true) => {
                 self.engine.forget_end(|end| end.tunnel == tunnel);
-                only(Response::Heard { left_secs: None })
+                only(Response::Heard)
             }
             (Request::AllowOn, _) => {
                 self.engine.forget_end(|end| end.why == Why::TurnedOff);
-                only(Response::Heard { left_secs: None })
+                only(Response::Heard)
             }
             (Request::KeepOff, _) => only(match self.engine.keep_off(now) {
                 Some(on_disk) => Response::Kept { on_disk },
                 None => Response::Refused(Refusal::StillOn),
             }),
-            (Request::Hold { workspace }, true) => only(self.hold(workspace, now)),
-            (Request::Alive { workspace }, true) => only(self.alive(workspace, now)),
+            (Request::Hold, true) => only(self.hold(now)),
+            (Request::Alive, true) => only(self.alive(now)),
             (Request::Apply(apply), true) => match self.apply(apply, now) {
                 Ok(up) => Answer {
                     response: Response::Applied { device: up.device },
@@ -140,7 +133,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
             Some(at) => Response::RecoveryFailed { at },
             None => Response::Welcome {
                 protocol,
-                hold_left_secs: self.engine.hold_left(now).map(secs),
+                blocking: self.engine.is_blocking(),
                 ended: self.engine.untold(now),
             },
         }
@@ -149,7 +142,6 @@ impl<O: Os, J: JournalStore> Service<O, J> {
     pub fn apply(&mut self, apply: Apply, now: u64) -> Result<Up<O::Handover>, Refusal> {
         self.retry(now);
         let up = self.engine.apply(apply)?;
-        self.engine.agents_clock = false; // Up: a block's clock is over.
         self.engine.forget_own_end();
         self.gateways = None; // The next look compares with what this apply read.
         Ok(up)
@@ -185,20 +177,20 @@ impl<O: Os, J: JournalStore> Service<O, J> {
         })
     }
 
-    fn hold(&mut self, workspace: Workspace, now: u64) -> Response {
+    fn hold(&mut self, now: u64) -> Response {
         self.over_a_block(now, |s| {
-            let held = s.engine.agent_blocks(workspace, now)?;
-            let left_secs = s.engine.hold_left(now).map(secs);
-            log::info!("VPN helper: blocking for the agent; the clock has {left_secs:?}s left");
-            Ok(held.then_some(Response::Held { left_secs }))
+            let held = s.engine.agent_blocks()?;
+            if held {
+                log::info!("VPN helper: blocking for the agent");
+            }
+            Ok(held.then_some(Response::Held))
         })
     }
 
-    fn alive(&mut self, workspace: Workspace, now: u64) -> Response {
+    fn alive(&mut self, now: u64) -> Response {
         self.over_a_block(now, |s| {
-            let there = s.engine.agent_says(workspace, now)?;
-            let left_secs = s.engine.hold_left(now).map(secs);
-            Ok(there.then_some(Response::Heard { left_secs }))
+            let there = s.engine.agent_says()?;
+            Ok(there.then_some(Response::Heard))
         })
     }
 

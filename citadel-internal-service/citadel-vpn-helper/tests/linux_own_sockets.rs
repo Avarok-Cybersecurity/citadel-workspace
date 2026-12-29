@@ -143,7 +143,7 @@ fn child() {
     assert!(open.iter().all(says), "what was open goes on");
 
     drop(up);
-    helper.agent_gone(now()).unwrap();
+    helper.agent_gone().unwrap();
     as_it_must_be(&sockets, "blocked");
     assert!(open.iter().all(says), "and while blocked");
 
@@ -153,11 +153,6 @@ fn child() {
     assert!(own(&sockets, TCP, SockType::Stream));
     assert!(open.iter().all(says), "and after it");
     println!("CVH DONE");
-}
-
-fn now() -> u64 {
-    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    since.unwrap().as_secs()
 }
 
 #[test]

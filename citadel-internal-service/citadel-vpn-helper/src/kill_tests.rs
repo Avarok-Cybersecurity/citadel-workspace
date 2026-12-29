@@ -11,8 +11,6 @@ use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, Machine, World};
 use crate::test_plan::{apply, plan_with};
 
-const NOW: u64 = 10_000;
-
 fn engine(world: &World) -> Engine<FakeOs, FakeJournal> {
     Engine::new(FakeOs::new(world), FakeJournal(world.clone()))
 }
@@ -39,7 +37,7 @@ fn run(world: &World, gone: OnAgentGone, v6: bool, phase: Phase, budget: usize) 
             Phase::Apply => agent = e.apply(apply(plan.clone())).ok(),
             Phase::AgentGone => {
                 agent = None;
-                e.agent_gone(NOW).unwrap();
+                e.agent_gone().unwrap();
             }
             Phase::Stop => e.stop().unwrap(),
         }
@@ -64,15 +62,15 @@ fn run(world: &World, gone: OnAgentGone, v6: bool, phase: Phase, budget: usize) 
 
 fn check_clean_after_restart(world: &World, before: &Machine, gone: OnAgentGone, why: &str) {
     let mut e = engine(world);
-    let left = e.recover(NOW).unwrap();
-    if gone == OnAgentGone::Hold && left.is_some() {
+    e.recover().unwrap();
+    if gone == OnAgentGone::Hold && e.is_blocking() {
         let held = world.machine.borrow().clone();
         assert!(
             held.devices.is_empty() && held.routes.is_empty(),
             "{why}: {held:?}"
         );
         assert_eq!(held.dns, before.dns, "{why}");
-        e.tick(NOW + 301).unwrap();
+        e.stop().unwrap();
     }
     assert_eq!(*world.machine.borrow(), *before, "{why}");
     assert!(world.journal.borrow().is_none(), "{why}");

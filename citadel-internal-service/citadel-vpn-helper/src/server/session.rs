@@ -1,6 +1,6 @@
 //! The service loop: one thread owns the engine. It waits on the listener and the agent's
-//! connection together, watches the default route, ends a hold when its time is up, and tries an
-//! unfinished restore again on schedule. Nothing a restore does ends this loop.
+//! connection together, watches the default route, puts back what a silent agent left without the
+//! kill switch, and tries an unfinished restore again on schedule. Nothing a restore does ends this loop.
 
 use std::io;
 use std::num::NonZeroU64;
@@ -25,7 +25,7 @@ use crate::server::{listen, now, peer, stop_file};
 use crate::service::Service;
 use crate::service_time::Gone;
 
-/// Between two looks at the clock: a hold's end, a restore to try again.
+/// Between two looks at the clock: an agent's silence, a restore to try again.
 const TICK_EVERY: Duration = Duration::from_secs(2);
 /// The least time between two looks: a link that comes up says so many times.
 const LOOK_APART: Duration = Duration::from_millis(250);
@@ -114,7 +114,7 @@ where
             if agent.as_ref().is_some_and(|a| hung_up(&a.sock)) {
                 agent = None;
                 readable = false;
-                service.agent_gone(Gone::Closed, now());
+                service.agent_gone(Gone::Closed);
             }
             match (caller, &agent) {
                 (Ok(Some(new)), None) => agent = Some(new),
@@ -131,7 +131,7 @@ where
             let a = agent.as_mut().expect("polled");
             if let Err(e) = a.handle(service) {
                 agent = None;
-                service.agent_gone(how(&e), now());
+                service.agent_gone(how(&e));
             }
         }
         beside.hear(&spoke, service, &mut agent);
@@ -144,12 +144,11 @@ where
         if ticked.elapsed() >= TICK_EVERY {
             ticked = Instant::now();
             let silent = agent.as_ref().map(|a| a.heard.elapsed());
-            let ended = service.tick(now())
-                || silent.is_some_and(|silent| service.heard_nothing(silent, now()));
-            match &agent {
-                Some(a) if ended => a.tell_end(service),
-                None if ended => log::info!("VPN helper: no agent is there to hear that it ended"),
-                _ => {}
+            service.tick(now());
+            if silent.is_some_and(|silent| service.heard_nothing(silent, now())) {
+                if let Some(a) = &agent {
+                    a.tell_end(service);
+                }
             }
             ear.mend();
             service.asked_by(Some(0)); // Only root can leave that word.

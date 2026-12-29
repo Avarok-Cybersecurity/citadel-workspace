@@ -32,7 +32,7 @@ fn stuck_start() -> (World, Service<FakeOs, FakeJournal>) {
 fn welcome() -> Response {
     Response::Welcome {
         protocol: HELPER_PROTOCOL,
-        hold_left_secs: None,
+        blocking: false,
         ended: None,
     }
 }
@@ -110,7 +110,7 @@ fn a_stop_that_fails_is_reported_and_the_helper_carries_on() {
     drop(up.unwrap());
     *world.fail_on.borrow_mut() = Some("remove_route");
     assert!(matches!(s.stop(), Err(Refusal::RecoveryFailed { .. })));
-    s.agent_gone(Gone::Closed, NOW);
+    s.agent_gone(Gone::Closed);
     s.tick(NOW + EVERY);
     assert!(s.engine.stuck().is_some());
     assert!(matches!(

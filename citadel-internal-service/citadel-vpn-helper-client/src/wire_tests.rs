@@ -36,7 +36,6 @@ fn apply() -> Request {
     Request::Apply(Apply {
         plan: plan(),
         carriers: vec!["203.0.113.7".parse().unwrap()],
-        hold_limit_secs: 300,
         tunnel: 7,
     })
 }
@@ -47,12 +46,8 @@ fn every_request_round_trips_and_trailing_bytes_are_refused() {
         Request::Hello { protocol: 1 },
         apply(),
         Request::Stop,
-        Request::Hold {
-            workspace: Workspace::There,
-        },
-        Request::Alive {
-            workspace: Workspace::Away { for_secs: 7 },
-        },
+        Request::Hold,
+        Request::Alive,
         Request::EndHeard { tunnel: 7 },
         Request::AllowOn,
         Request::KeepOff,

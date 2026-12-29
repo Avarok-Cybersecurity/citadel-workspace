@@ -12,9 +12,7 @@ use crate::wire::{Request, Response};
 pub fn status(socket: &Path, deadline: Duration) -> HelperStatus {
     match HelperClient::connect(socket, deadline) {
         Ok(c) => HelperStatus::Ready {
-            hold_left_secs: c
-                .hold_left()
-                .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX)),
+            blocking: c.found_a_block(),
             ended: c.ended(),
         },
         Err(e) => status_of(e),
@@ -31,7 +29,7 @@ pub fn allow_on(socket: &Path, deadline: Duration) -> Result<(), HelperError> {
     let mut client = HelperClient::open(socket, deadline)?;
     client.send(&Request::AllowOn)?;
     match client.answer()? {
-        (Response::Heard { .. }, _) => Ok(()),
+        (Response::Heard, _) => Ok(()),
         (other, _) => Err(unexpected(other)),
     }
 }

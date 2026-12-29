@@ -4,7 +4,7 @@ use citadel_vpn::OnAgentGone::Hold;
 use citadel_vpn_helper_client::wire::{Refusal, Request, Response, Why, HELPER_PROTOCOL};
 
 use crate::fake::World;
-use crate::service_block_tests::{leaves, plan_request, start, ASKED, BACK, LIMIT, S};
+use crate::service_block_tests::{leaves, plan_request, start, ASKED, S};
 use crate::service_time::Gone;
 
 const PERSON: Option<u32> = Some(1000);
@@ -16,7 +16,7 @@ fn blocked(world: &World) -> S {
     let mut s = start(world, 900);
     s.asked_by(PERSON);
     drop(s.handle(plan_request(Hold, false), true, 900));
-    s.handle(BACK, true, 900);
+    s.handle(Request::Hold, true, 900);
     assert!(!leaves(world));
     s
 }
@@ -30,7 +30,7 @@ fn another_person_turns_nothing_off_and_replaces_nothing() {
     let world = World::new();
     let mut s = blocked(&world);
     let before = world.machine.borrow().clone();
-    for request in [Request::Stop, plan_request(Hold, true), BACK] {
+    for request in [Request::Stop, plan_request(Hold, true), Request::Hold] {
         s.asked_by(ANOTHER);
         let answer = s.handle(request, true, ASKED);
         assert_eq!(answer.response, Response::Refused(Refusal::AnotherPersons));
@@ -65,7 +65,7 @@ fn a_journal_that_cannot_be_read_does_not_make_it_anybodys() {
 fn a_turn_off_outside_the_agent_is_told_to_its_own_person_until_it_is_allowed_on() {
     let world = World::new();
     let mut s = blocked(&world);
-    s.agent_gone(Gone::Closed, ASKED);
+    s.agent_gone(Gone::Closed);
     s.handle(Request::Stop, false, ASKED);
     assert_eq!(why(&mut s, ANOTHER), None);
     assert_eq!(why(&mut s, PERSON), Some(Why::TurnedOff));
@@ -117,24 +117,25 @@ fn each_person_is_told_of_their_own_last_end() {
     s.handle(Request::Stop, false, ASKED);
     s.asked_by(ANOTHER);
     drop(s.handle(plan_request(Hold, false), true, ASKED));
-    s.agent_gone(Gone::Closed, ASKED);
-    s.tick(ASKED + LIMIT);
+    s.agent_gone(Gone::Closed);
+    s.asked_by(ANOTHER);
+    s.handle(Request::Stop, false, ASKED);
     assert!(leaves(&world));
     drop(s);
-    let mut s = start(&world, ASKED + LIMIT);
+    let mut s = start(&world, ASKED);
     assert_eq!(why(&mut s, PERSON), Some(Why::TurnedOff));
-    assert_eq!(why(&mut s, ANOTHER), Some(Why::AgentGone));
+    assert_eq!(why(&mut s, ANOTHER), Some(Why::TurnedOff));
 
     // What one of them was told, or turns on again, takes nothing from the other.
     s.asked_by(ANOTHER);
-    s.handle(Request::EndHeard { tunnel: 7 }, true, ASKED + LIMIT);
+    s.handle(Request::EndHeard { tunnel: 7 }, true, ASKED);
     assert_eq!(why(&mut s, ANOTHER), None);
     assert_eq!(why(&mut s, PERSON), Some(Why::TurnedOff));
     for (person, left) in [(ROOT, Some(Why::TurnedOff)), (PERSON, None)] {
         s.asked_by(person);
-        drop(s.handle(plan_request(Hold, false), true, ASKED + LIMIT));
+        drop(s.handle(plan_request(Hold, false), true, ASKED));
         assert_eq!(why(&mut s, PERSON), left, "{person:?} turned it on");
         s.asked_by(ROOT);
-        s.handle(Request::Stop, true, ASKED + LIMIT);
+        s.handle(Request::Stop, true, ASKED);
     }
 }
