@@ -50,9 +50,9 @@ impl DatagramRoom {
     }
 
     /// The page measured `peer`'s round trip.
-    pub fn took(&mut self, peer: u32, round_trip: Duration) {
+    pub fn took(&mut self, peer: u32, millis: u32) {
         if let Some(held) = self.0.get_mut(&peer) {
-            held.round_trip = Some(round_trip);
+            held.round_trip = Some(Duration::from_millis(millis.into()));
         }
     }
 
@@ -117,5 +117,17 @@ mod tests {
         room.let_go(1).unwrap();
         assert!(room.poll_paced(1, waker).is_ready());
         assert!(room.poll(1, waker).is_pending());
+    }
+
+    #[test]
+    fn a_round_trip_is_the_last_one_the_page_measured_for_that_peer() {
+        let mut room = DatagramRoom::default();
+        room.open(1);
+        room.open(2);
+        assert_eq!(room.round_trip(1), None);
+        room.took(1, 42);
+        room.took(1, 40);
+        assert_eq!(room.round_trip(1), Some(Duration::from_millis(40)));
+        assert_eq!(room.round_trip(2), None);
     }
 }

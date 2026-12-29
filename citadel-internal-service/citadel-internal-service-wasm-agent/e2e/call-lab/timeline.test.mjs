@@ -37,7 +37,7 @@ test('one stray frame does not end a silence', () => {
 
 test('delivery counts each frame once and says how late the ones that came were', () => {
     const sentAt = [1_000, 1_020, 1_040, 1_060];
-    const got = delivery({ at: [1_050, 1_051, 1_100], number: [0, 0, 2] }, sentAt, 1_000, 2_000);
+    const got = delivery({ at: [1_050, 1_200, 1_100], number: [0, 0, 2] }, sentAt, 1_000, 2_000);
     assert.deepEqual(got, { sent: 4, arrived: 2, lost: 2, delayMs: { median: 60, p95: 60, max: 60 } });
 });
 

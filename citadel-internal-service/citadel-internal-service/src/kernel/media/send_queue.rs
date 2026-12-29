@@ -125,7 +125,11 @@ impl SendQueue {
                 false => Pushed::Queued,
             });
         }
-        Ok(self.picture.push(&mut self.fragments, now, frame))
+        let pushed = self.picture.push(&mut self.fragments, now, frame);
+        if pushed == Pushed::Dropped {
+            self.rate.left_out();
+        }
+        Ok(pushed)
     }
 
     /// What to send next. Sound has a rate of its own and does not wait for the room the picture

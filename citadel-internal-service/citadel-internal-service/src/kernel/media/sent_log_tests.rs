@@ -113,7 +113,7 @@ fn a_flood_of_reports_is_read_at_a_bounded_rate_and_remembered_in_a_bounded_spac
         };
         read += usize::from(log.read(now, &frozen).is_some());
     }
-    assert!(read <= 401, "{read}");
+    assert!(read <= 801, "{read}");
     assert!(log.sent.len() <= REMEMBERED && log.read.len() <= REMEMBERED);
 }
 

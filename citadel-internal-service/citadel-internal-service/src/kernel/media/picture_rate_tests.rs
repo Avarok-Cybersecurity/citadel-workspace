@@ -171,7 +171,7 @@ fn the_picture_waits_while_there_is_a_queue_on_the_line_and_no_longer() {
     assert!(!peer.rate.is_full(peer.now));
     // Its last word was of a queue, and then it says nothing.
     peer.says(1, 100, 0.0, 400_000.0);
-    peer.is_silent(2, 40);
+    peer.is_silent(4, 40);
     assert!(!peer.rate.is_full(peer.now));
 }
 
@@ -204,4 +204,35 @@ fn without_reports_or_a_round_trip_there_is_no_limit_of_ours() {
     rate.sent(now);
     assert_eq!(rate.limit(now), Some(FIRST as u32));
     assert_eq!(rate.limit(now + ms(1_001)), None);
+}
+
+#[test]
+fn a_peer_that_falls_silent_holds_the_picture_until_it_is_plain_that_it_will_not_report() {
+    let mut peer = Peer::new();
+    peer.is_silent(1, 40);
+    assert!(!peer.rate.is_full(peer.now), "it never said anything");
+    peer.says(1, 0, 0.0, 400_000.0);
+    peer.is_silent(1, 40);
+    assert!(peer.rate.is_full(peer.now));
+    peer.is_silent(3, 40);
+    assert!(!peer.rate.is_full(peer.now));
+}
+
+/// What the best picture takes with everything around it, and the size below it.
+const WHOLE: f64 = 1_200_000.0 / 0.9 / 0.75 + 113_000.0;
+const ONE_BELOW: f64 = 792_000.0 * 1.18 + 113_000.0;
+
+#[test]
+fn a_picture_made_smaller_by_the_opening_is_told_of_the_room_for_the_whole_one() {
+    let mut peer = Peer::new();
+    peer.says(4, 0, 0.0, ONE_BELOW);
+    assert_eq!(peer.rate.found(peer.now), None, "nothing was left out");
+    peer.rate.left_out();
+    let told = peer.rate.found(peer.now).unwrap();
+    assert!(f64::from(told) >= WHOLE, "{told}");
+    // Still opening: not while it might be the rate that keeps the picture small.
+    let mut peer = Peer::new();
+    peer.rate.left_out();
+    peer.says(1, 0, 0.0, 400_000.0);
+    assert_eq!(peer.rate.found(peer.now), None);
 }
