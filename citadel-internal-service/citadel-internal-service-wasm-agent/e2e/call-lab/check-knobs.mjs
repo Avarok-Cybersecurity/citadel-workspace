@@ -16,8 +16,9 @@ const OTHER_PORT = 9000;
 /** The routers' MTU rule counts whole IPv4 packets: 20 bytes of IPv4 header, 8 of UDP or ICMP. */
 const HEADERS = 28;
 
-const probe = (...args) => {
-    const { code, out } = net.run(plan.NS_A, process.execPath, [PROBE, ...args]);
+const probe = (...args) => probeOn(plan.NS_A, ...args);
+const probeOn = (ns, ...args) => {
+    const { code, out } = net.run(ns, process.execPath, [PROBE, ...args]);
     assert.equal(code, 0, `probe ${args.join(' ')} failed: ${out}`);
     return JSON.parse(out.trim().split('\n').at(-1));
 };
@@ -29,6 +30,17 @@ const tcp = (port) => probe('tcp', ECHO, port).connected;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const ping = (size) => net.run(plan.NS_A, 'ping', ['-M', 'do', '-c', 3, '-i', 0.2, '-W', 1, '-s', size - HEADERS, ECHO]).code === 0;
 const between = (value, low, high, what) => assert.ok(value >= low && value <= high, `${what}: ${value} is not within ${low}..${high}`);
+
+/** One end of a hole punch: the address it is seen at, `tell` for the other's, and what it heard. */
+function knocker(ns, waitMs) {
+    const child = net.start(ns, process.execPath, [PROBE, 'punch', `${plan.STUN_1}:${plan.STUN_PORT}`, waitMs], { stdio: ['pipe', 'pipe', 'inherit'] });
+    let said = '';
+    const address = new Promise((resolve) => {
+        child.stdout.on('data', (chunk) => { said += chunk; if (said.includes('\n')) resolve(said.split('\n')[0]); });
+    });
+    const result = new Promise((resolve) => { child.on('close', () => resolve(JSON.parse(said.trim().split('\n').at(-1)))); });
+    return { address, result, tell: (peer) => child.stdin.write(`${peer}\n`) };
+}
 
 /** Needs no knob: these hold in `inert` too. */
 const always = {
@@ -43,6 +55,19 @@ const always = {
             const seen = probe('stun', '0.0.0.0', ...servers).mapped;
             assert.ok(seen.every((at) => at?.startsWith(`${plan.WAN_HOME_A}:`)), `seen as ${seen}`);
             assert.equal(new Set(seen).size, 1, `one address from every server: ${seen}`);
+        }
+    },
+    // Agents list their home addresses to each other, and a relay is asked to send there.
+    "what the relay sends to a home's private address is lost without an error, as on the internet": () => {
+        assert.deepEqual(probeOn(plan.NS_NET, 'send', `${plan.LAN_HOME_A}.10`, OTHER_PORT).errors, []);
+    },
+    'two homes reach each other directly, whichever knocks first': async () => {
+        for (const [waitA, waitB] of [[0, 500], [500, 0]]) {
+            const ends = [[plan.NS_A, waitA], [plan.NS_B, waitB]].map(([ns, waitMs]) => knocker(ns, waitMs));
+            const [a, b] = await Promise.all(ends.map((end) => end.address));
+            ends[0].tell(b);
+            ends[1].tell(a);
+            for (const { heard } of await Promise.all(ends.map((end) => end.result))) between(heard, 15, 20, 'knocks heard');
         }
     },
 };
