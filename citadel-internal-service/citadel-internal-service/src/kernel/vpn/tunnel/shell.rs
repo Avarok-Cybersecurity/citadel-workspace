@@ -27,11 +27,11 @@ enum Note<S, K> {
     Unusable(VpnStopReason),
     Due(Event),
     /// Of the machine, not of one tunnel: true whatever was started since.
-    Standing(Standing),
+    Standing(HelperNote),
 }
 
 /// What is true whichever tunnel is being made.
-enum Standing {
+enum HelperNote {
     Held(Result<InPlace, HelperFailure>),
     Heard(Result<InPlace, HelperFailure>),
     PutBack(Result<(), HelperFailure>),

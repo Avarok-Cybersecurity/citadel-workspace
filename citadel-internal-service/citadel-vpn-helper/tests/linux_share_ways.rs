@@ -40,9 +40,9 @@ fn counted(name: &str) -> u64 {
     words.nth(1).unwrap().parse().unwrap()
 }
 
-/// One datagram from the network's side, out of `from`.
+/// One datagram from the network's side, out of `from`, also when `world` answers at that port.
 fn sends(from: &str, from_port: u16, to: &str, port: u16) {
-    outside(&format!("python3 -c \"import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(('{from}',{from_port})); s.sendto(b'in',('{to}',{port}))\""));
+    outside(&format!("python3 -c \"import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('{from}',{from_port})); s.sendto(b'in',('{to}',{port}))\""));
 }
 
 /// Whether the borrower hears `from` while `sending` sends to it.

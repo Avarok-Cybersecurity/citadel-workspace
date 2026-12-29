@@ -84,11 +84,11 @@ fn a_yes_is_good_ten_minutes_from_when_it_was_asked_for() {
     all.heard(&says(round, &[(PEER, YES)]), clock.at(3 * MIN));
     let last = clock.at(WORD_GOOD_FOR - Duration::from_millis(1));
     assert_eq!(all.standing(PEER, last), Some(Standing::Served));
-    assert_eq!(all.told(last), [PEER].into());
+    assert_eq!(all.told(), [PEER].into());
     assert_eq!(all.next_to_run_out(last), Some(Duration::from_millis(1)));
     let over = clock.at(WORD_GOOD_FOR);
     assert_eq!(all.standing(PEER, over), Some(Standing::CouldNotCheck));
-    assert!(all.told(over).is_empty());
+    assert_eq!(all.told(), [PEER].into(), "it may be served again");
 }
 
 /// Every reconnect asks anew; without an answer that names the account its word ages on. A
@@ -128,20 +128,62 @@ fn a_no_ends_at_once_whatever_it_answers() {
     assert_eq!(undated, Some(Standing::NotForYou), "a yes nobody can date");
 }
 
-/// One that asks no more is served no more, and is not told that it may not: it may come back.
+/// The server's words come another way than the member's packets do. One that turned its VPN off
+/// and on is served as its new ask is on its way; one that asks no more is served no more.
 #[test]
-fn a_withdrawn_account_is_served_no_more_and_may_ask_again() {
+fn a_withdrawn_account_is_served_until_a_new_yes_cannot_be_on_its_way() {
+    let clock = Clock::new();
+    let start = clock.at(Duration::ZERO);
+    let mut all = to_workspace();
+    all.arrived(PEER, start);
+    let round = all.asking(start);
+    all.heard(&says(round, &[(PEER, YES)]), start);
+    let off = clock.at(MIN);
+    all.heard(&says(round, &[(PEER, Word::Withdrawn)]), off);
+    assert_eq!(all.standing(PEER, off), Some(Standing::Served));
+    assert_eq!(all.told(), [PEER].into());
+    assert_eq!(all.next_to_run_out(off), Some(FIRST_WORD_WAITS));
+
+    // The server says it with every answer: that does not put the end off.
+    let later = clock.at(MIN + FIRST_WORD_WAITS / 2);
+    all.heard(&says(round, &[(PEER, Word::Withdrawn)]), later);
+    let over = clock.at(MIN + FIRST_WORD_WAITS);
+    assert_eq!(all.standing(PEER, over), Some(Standing::CouldNotCheck));
+    assert_eq!(all.told(), [PEER].into(), "it may ask again");
+    assert_eq!(all.next_to_run_out(over), None);
+    all.left(PEER);
+    all.arrived(PEER, over);
+    assert_eq!(all.standing(PEER, over), None, "it may ask as it arrives");
+
+    let round = all.asking(over);
+    all.heard(&says(round, &[(PEER, YES)]), over);
+    let long_after = clock.at(3 * MIN);
+    assert_eq!(all.standing(PEER, long_after), Some(Standing::Served));
+}
+
+#[test]
+fn a_withdrawal_gives_nobody_what_the_servers_word_did_not() {
     let clock = Clock::new();
     let now = clock.at(Duration::ZERO);
+    for before in [None, Some(Word::No)] {
+        let mut all = to_workspace();
+        let round = all.asking(now);
+        let words: Vec<_> = before.map(|word| (PEER, word)).into_iter().collect();
+        all.heard(&says(round, &words), now);
+        all.heard(&says(round, &[(PEER, Word::Withdrawn)]), now);
+        assert_eq!(all.standing(PEER, now), Some(Standing::CouldNotCheck));
+        all.arrived(PEER, now);
+        assert_eq!(all.standing(PEER, now), None, "its word may be on its way");
+    }
     let mut all = to_workspace();
     let round = all.asking(now);
     all.heard(&says(round, &[(PEER, YES)]), now);
-    all.heard(&says(round, &[(PEER, Word::Withdrawn)]), now);
-    assert_eq!(all.standing(PEER, now), Some(Standing::CouldNotCheck));
-    all.arrived(PEER, now);
-    assert_eq!(all.standing(PEER, now), None, "its word may be on its way");
-    all.left(PEER);
-    assert_eq!(all.standing(PEER, now), Some(Standing::CouldNotCheck));
+    let last = clock.at(WORD_GOOD_FOR - Duration::from_millis(1));
+    all.heard(&says(round, &[(PEER, Word::Withdrawn)]), last);
+    let over = clock.at(WORD_GOOD_FOR);
+    assert_eq!(all.standing(PEER, over), Some(Standing::CouldNotCheck));
+    all.heard(&says(round, &[(PEER, Word::No)]), last);
+    assert_eq!(all.standing(PEER, last), Some(Standing::NotForYou));
 }
 
 /// A computer that slept, and one whose clock was set back: neither keeps a word longer.
@@ -171,11 +213,12 @@ fn a_chosen_person_is_told_of_the_offer_until_the_server_says_no() {
     let now = At::now();
     let mut chosen = Confirmed::default();
     chosen.offer_to(OfferedTo::Chosen([PEER].into()));
-    assert_eq!(chosen.told(now), [PEER].into());
+    assert_eq!(chosen.told(), [PEER].into());
     assert_ne!(chosen.standing(PEER, now), Some(Standing::Served));
-    chosen.words.insert(PEER, (Word::No, now));
-    assert!(chosen.told(now).is_empty());
+    let round = chosen.asking(now);
+    chosen.heard(&says(round, &[(PEER, Word::No)]), now);
+    assert!(chosen.told().is_empty());
     let mut all = Confirmed::default();
     all.offer_to(OfferedTo::Workspace);
-    assert!(all.told(now).is_empty(), "nobody is named");
+    assert!(all.told().is_empty(), "nobody is named");
 }

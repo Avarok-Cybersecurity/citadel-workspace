@@ -119,15 +119,12 @@ pub(super) fn vet(heard: Heard<'_>, agreed: &Agreed) -> Result<(), NotTaken> {
         NotTaken::Unusable(VpnStopReason::NoLongerOffered) => NotTaken::NotYet,
         why => why,
     });
+    let changed = NotTaken::Unusable(VpnStopReason::ServerChanged);
     match agreed {
-        Agreed::To(terms) => match terms
-            .as_ref()
-            .is_some_and(|terms| now.as_ref().is_ok_and(|now| terms.cover(now)))
-        {
+        Agreed::To(None) => Err(changed),
+        Agreed::To(Some(terms)) => match terms.cover(&now?) {
             true => Ok(()),
-            false => Err(now
-                .err()
-                .unwrap_or(NotTaken::Unusable(VpnStopReason::ServerChanged))),
+            false => Err(changed),
         },
         Agreed::InFile => now.map(|_| ()),
     }

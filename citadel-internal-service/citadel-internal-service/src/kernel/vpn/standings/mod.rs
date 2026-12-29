@@ -72,7 +72,7 @@ impl Standings {
 
     /// The peers that hear the offer now.
     pub(crate) fn told(&self) -> BTreeSet<u64> {
-        self.confirmed.lock().told(At::now())
+        self.confirmed.lock().told()
     }
 
     /// Those of the `connected` peers that hear of an exit offered to everybody: all but the ones

@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 
 use super::super::core::Event;
 use super::super::ports::{CitadelEnds, Helper, HelperFailure, InPlace, Surroundings};
-use super::{Due, Note, Shell, Stamped, Standing};
+use super::{Due, HelperNote, Note, Shell, Stamped};
 
 #[derive(Debug)]
 pub(super) enum Call {
@@ -53,11 +53,11 @@ pub(super) fn answered<H: Helper, S: Send + 'static, K: Send + 'static>(
 fn make<H: Helper, S, K>(helper: &mut H, call: Call) -> Option<Note<S, K>> {
     Some(match call {
         Call::Apply(plan, carriers) => Note::Applied(helper.apply(&plan, carriers)),
-        Call::Hold => Note::Standing(Standing::Held(helper.hold())),
+        Call::Hold => Note::Standing(HelperNote::Held(helper.hold())),
         Call::Alive => match helper.alive() {
             // No connection to say it on: its end is news of its own.
             Err(HelperFailure::NotReached(_)) => return None,
-            heard => Note::Standing(Standing::Heard(heard)),
+            heard => Note::Standing(HelperNote::Heard(heard)),
         },
         Call::EndHeard => {
             if let Err(why) = helper.end_heard() {
@@ -71,37 +71,37 @@ fn make<H: Helper, S, K>(helper: &mut H, call: Call) -> Option<Note<S, K>> {
         }
         Call::Block(plan, carriers) => {
             let there = helper.apply(&plan, carriers);
-            Note::Standing(Standing::Held(match there {
+            Note::Standing(HelperNote::Held(match there {
                 Ok(_) | Err(HelperFailure::NoDevice(_)) => helper.hold(),
                 Err(why) => Err(why),
             }))
         }
-        Call::Stop => Note::Standing(Standing::PutBack(helper.stop())),
+        Call::Stop => Note::Standing(HelperNote::PutBack(helper.stop())),
     })
 }
 
 impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
-    pub(super) fn take_standing(&self, standing: Standing) -> Event {
+    pub(super) fn take_standing(&self, standing: HelperNote) -> Event {
         match standing {
-            Standing::Held(Ok(there)) => Event::Held {
+            HelperNote::Held(Ok(there)) => Event::Held {
                 blocks: there == InPlace::Rules,
             },
-            Standing::Heard(Ok(there)) => Event::Heard {
+            HelperNote::Heard(Ok(there)) => Event::Heard {
                 in_force: there == InPlace::Rules,
             },
-            Standing::Held(Err(why)) | Standing::Heard(Err(why)) => {
+            HelperNote::Held(Err(why)) | HelperNote::Heard(Err(why)) => {
                 log::warn!(target: "citadel", "[VPN] the helper did not answer: {why:?}");
                 Event::HelperGone {
                     now_ms: self.around.now_ms(),
                 }
             }
-            Standing::PutBack(Ok(())) => Event::PutBack,
-            Standing::PutBack(Err(why)) => {
+            HelperNote::PutBack(Ok(())) => Event::PutBack,
+            HelperNote::PutBack(Err(why)) => {
                 log::warn!(target: "citadel", "[VPN] the helper did not put everything back: {why:?}");
                 Event::NotPutBack
             }
-            Standing::Due(Due::Stop) => Event::StopDue,
-            Standing::Due(Due::Hold) => Event::HoldDue,
+            HelperNote::Due(Due::Stop) => Event::StopDue,
+            HelperNote::Due(Due::Hold) => Event::HoldDue,
         }
     }
 }

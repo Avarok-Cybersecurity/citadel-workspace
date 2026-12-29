@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::super::core::{Command, Event};
 use super::super::live::counted;
 use super::super::ports::{CitadelEnds, Helper, NotTaken, Surroundings};
-use super::{Call, Due, Note, Shell, Standing};
+use super::{Call, Due, HelperNote, Note, Shell};
 
 impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
     /// Whatever was started for the tunnel so far stops speaking for it.
@@ -42,7 +42,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
         let (generation, notes) = (self.generation, self.notes.clone());
         drop(tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(wait)).await;
-            let _gone = notes.send((generation, Note::Standing(Standing::Due(due))));
+            let _gone = notes.send((generation, Note::Standing(HelperNote::Due(due))));
         }));
     }
 

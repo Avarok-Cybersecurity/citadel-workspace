@@ -111,12 +111,9 @@ fn another_identity_or_another_offer_is_the_server_changed() {
 }
 
 #[test]
-fn a_node_that_does_not_say_server_to_us_is_not_offered() {
+fn a_listed_node_that_does_not_say_server_to_us_may_say_it_yet() {
     let off = hello(false, None);
-    assert_eq!(
-        vetted(Some(PROVED), Some(&off)),
-        Err(NotTaken::Unusable(VpnStopReason::NoLongerOffered))
-    );
+    assert_eq!(vetted(Some(PROVED), Some(&off)), Err(NotTaken::NotYet));
 }
 
 #[test]
@@ -139,6 +136,15 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
         assert_eq!(vet(list, Some(&agreed), NODE, heard, true), Ok(()));
         assert_eq!(vet(list, Some(&nobody), NODE, heard, true), changed);
     }
+    // The offer may be late; an agreement taken back is over at once.
+    let silent = hello(false, None);
+    let heard = Heard {
+        hello: Some(&silent),
+        ..heard
+    };
+    let vetted = |agreed| vet(None, Some(agreed), NODE, heard, true);
+    assert_eq!(vetted(&agreed), Err(NotTaken::NotYet));
+    assert_eq!(vetted(&nobody), changed);
 }
 
 /// A workspace's server is used only while the session holds a list naming it: with the list
