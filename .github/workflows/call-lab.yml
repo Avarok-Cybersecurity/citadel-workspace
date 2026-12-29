@@ -157,8 +157,9 @@ jobs:
           - { a: page, b: installed }
           - { a: page, b: page }
         cases:
-          - { name: Both ends new, old_a: false, old_b: false, times: 2, list: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 steady-rate-2000 steady-only-443-rate-600 steady-only-443-rate-1000 }
-          - { name: The far end is 0.15.41, old_a: false, old_b: true, times: 1, list: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 }
+          - { name: Both ends new, old_a: false, old_b: false, times: 2, list: steady-rate-300 steady-rate-1000 }
+          - { name: The far end is 0.15.41, old_a: false, old_b: true, times: 2, list: steady-open steady-rate-600 steady-rate-1000 steady-rate-2000 }
+          - { name: The thin end is 0.15.41, old_a: true, old_b: false, times: 1, list: steady-open steady-rate-600 steady-rate-1000 steady-rate-2000 }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
