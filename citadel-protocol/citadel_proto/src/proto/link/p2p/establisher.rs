@@ -25,6 +25,7 @@ use super::wrap::wrap_p2p_stream;
 use crate::proto::misc::hole_punch_crypt::generate_hole_punch_crypt_container;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
+use crate::proto::peer::own_relays;
 use crate::proto::peer::quic_binding::{seen, QuicBinding};
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
@@ -110,7 +111,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                         SecurityLevel::Standard,
                         ctx.peer_cid,
                     ),
-                    stun_servers: session.stun_servers.clone(),
+                    stun_servers: own_relays::stun_servers(&session.stun_servers, ctx.turn.iter()),
                     liveness: session
                         .direct_path
                         .liveness()

@@ -29,6 +29,7 @@ use crate::macros::ContextRequirements;
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::ws_ping::WsPinger;
 use crate::proto::peer::hole_punch_compat_sink_stream::ReliableOrderedCompatStream;
+use crate::proto::peer::own_relays;
 use crate::proto::peer::p2p_conn_handler;
 use crate::proto::peer::p2p_outcome::AttemptReport;
 use crate::proto::peer::p2p_plan::P2pPlan;
@@ -199,7 +200,8 @@ impl PlatformOps for NativeIO {
                 SecurityLevel::Standard,
                 peer_cid,
             );
-            let stun_servers = session.stun_servers.clone();
+            let stun_servers =
+                own_relays::stun_servers(&session.stun_servers, own_relays::of_plan(&plan));
             let session_cid = session.session_cid.clone();
             let kernel_tx = session.kernel_tx.clone();
             let session_alive = session.alive_tracker();

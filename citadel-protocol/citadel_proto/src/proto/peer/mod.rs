@@ -114,6 +114,8 @@ pub mod peer_crypt;
 
 pub mod message_group;
 
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod own_relays;
 pub mod p2p_conn_handler;
 
 pub mod class_gates;

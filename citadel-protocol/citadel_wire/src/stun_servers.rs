@@ -9,6 +9,8 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use crate::udp_traversal::turn_relay::{TurnServerCredential, TurnTransport};
+
 /// The fewest distinct servers a list may name: NAT classification needs three observations.
 pub const MIN_STUN_SERVERS: usize = 3;
 
@@ -16,9 +18,12 @@ const MAX_DNS_NAME_LEN: usize = 253;
 const MAX_DNS_LABEL_LEN: usize = 63;
 
 /// A validated list of at least [`MIN_STUN_SERVERS`] distinct `host:port` STUN endpoints, in
-/// the order given. Cheap to clone.
+/// the order given, and for one attempt the relays that may stand in for them. Cheap to clone.
 #[derive(Clone, PartialEq, Eq)]
-pub struct StunServers(Arc<[String]>);
+pub struct StunServers {
+    listed: Arc<[String]>,
+    own_relays: Arc<[String]>,
+}
 
 /// Why a STUN server list was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +86,34 @@ impl StunServers {
                 distinct: seen.len(),
             });
         }
-        Ok(Self(servers.into()))
+        Ok(Self {
+            listed: servers.into(),
+            own_relays: Arc::new([]),
+        })
+    }
+
+    /// The same list for an attempt that may use `relays`, all of them the workspace's own. A TURN
+    /// server answers a binding request too (RFC 8656 §3), over UDP.
+    pub fn with_own_relays(mut self, relays: &[TurnServerCredential]) -> Self {
+        let mut names: Vec<String> = Vec::new();
+        for url in relays.iter().map(|relay| &relay.url) {
+            let name = format!("{}:{}", url.host, url.port);
+            if url.transport == TurnTransport::Udp && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        self.own_relays = names.into();
+        self
+    }
+
+    /// Whom to ask for this node's outside address. While the machine's traffic is in a tunnel or
+    /// held back by one (`restricted`), nobody but the workspace's own relays: the listed servers
+    /// may be anyone's, and would learn the address the tunnel is there to hide.
+    pub fn to_ask(&self, restricted: bool) -> &[String] {
+        match restricted {
+            true => &self.own_relays,
+            false => &self.listed,
+        }
     }
 
     /// [`Self::new`] for a list that may not have been configured at all.
@@ -91,11 +123,11 @@ impl StunServers {
 
     /// The endpoints, in the order given.
     pub fn as_slice(&self) -> &[String] {
-        &self.0
+        &self.listed
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(String::as_str)
+        self.listed.iter().map(String::as_str)
     }
 }
 
@@ -114,7 +146,7 @@ impl std::str::FromStr for StunServers {
 
 impl From<StunServers> for Vec<String> {
     fn from(servers: StunServers) -> Self {
-        servers.0.to_vec()
+        servers.listed.to_vec()
     }
 }
 

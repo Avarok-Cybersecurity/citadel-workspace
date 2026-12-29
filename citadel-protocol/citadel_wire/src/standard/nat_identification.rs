@@ -508,6 +508,9 @@ mod native {
         /// (where prediction is impossible). The socket is probed un-connected, so it stays
         /// usable for the subsequent hole-punch barrage.
         ///
+        /// Behind a tunnel or a block only the workspace's own relays are asked
+        /// ([`StunServers::to_ask`]).
+        ///
         /// Returns `None` when no server answers — the caller then relies solely on the
         /// predicted bands, preserving prior behavior. IPv6 sockets are skipped: IPv6 is
         /// typically un-NATed and is already covered by the `ip_info`-derived band.
@@ -524,10 +527,21 @@ mod native {
                 return None;
             }
 
-            citadel_io::time::timeout(STUN_PROBE_WINDOW, stun_probe_socket(socket, stun_servers))
+            let restricted = citadel_io::egress::restricted();
+            let asking = async {
+                citadel_io::time::timeout(
+                    STUN_PROBE_WINDOW,
+                    stun_probe_socket(socket, stun_servers.to_ask(restricted)),
+                )
                 .await
                 .ok()
                 .flatten()
+            };
+            match restricted {
+                true => asking.await,
+                // A tunnel that comes up meanwhile ends the question.
+                false => citadel_io::egress::while_outside(asking).await.flatten(),
+            }
         }
     }
 
@@ -535,12 +549,9 @@ mod native {
     /// observed XOR-mapped (external) address from the first to answer. Asking them in turn
     /// gave each silent server a full window before the next was asked, which the hole punch
     /// pays out of its attempt. IPv4 only; the caller bounds it by [`STUN_PROBE_WINDOW`].
-    async fn stun_probe_socket(
-        socket: &UdpSocket,
-        stun_servers: &StunServers,
-    ) -> Option<SocketAddr> {
+    async fn stun_probe_socket(socket: &UdpSocket, servers: &[String]) -> Option<SocketAddr> {
         let requests = futures::future::join_all(
-            stun_servers
+            servers
                 .iter()
                 .map(|server| send_binding_request(socket, server)),
         )
@@ -612,7 +623,7 @@ mod native {
         tracing::instrument(level = "trace", target = "citadel", skip_all, ret, err(Debug))
     )]
     async fn get_nat_type(stun_servers: &StunServers) -> Result<NatType, anyhow::Error> {
-        let nat_type = async move {
+        let mappings = async move {
             let mut msg = Message::new();
             msg.build(&[
                 Box::<stun::agent::TransactionId>::default(),
@@ -669,6 +680,16 @@ mod native {
             let nat_type = NatType::new(pair0, pair1, pair2);
             log::trace!(target: "citadel", "NAT type: {nat_type:?}");
             Ok::<_, anyhow::Error>(nat_type)
+        };
+        // The mapping takes three observers, and behind a tunnel or a block the listed servers are
+        // not asked.
+        let nat_type = async {
+            let found = citadel_io::egress::while_outside(mappings).await;
+            found.unwrap_or_else(|| {
+                Err(anyhow::Error::msg(
+                    "behind a tunnel no STUN server is asked",
+                ))
+            })
         };
 
         let ip_info_future = async move {

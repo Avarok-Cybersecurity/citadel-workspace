@@ -15,6 +15,7 @@ use citadel_wire::udp_traversal::webrtc_types::{RtcChannelKind, RtcRoute};
 use super::native_rtc_stream::RtcByteStream;
 use super::platform_ops::PlatformOps;
 use super::udp_internal_interface::{RtcDatagrams, UdpSplittableTypes};
+use crate::proto::peer::own_relays;
 use crate::proto::peer::p2p_ice_plan::IcePlan;
 use crate::proto::peer::p2p_outcome::AttemptReport;
 use crate::proto::peer::p2p_plan::P2pPlan;
@@ -55,7 +56,8 @@ pub(super) async fn run<R: Ratchet, T: PlatformOps>(
     plan: &P2pPlan,
     tls: Arc<rustls::ClientConfig>,
 ) -> AttemptReport {
-    let stun_servers = attempt.session.stun_servers.clone();
+    let stun_servers =
+        own_relays::stun_servers(&attempt.session.stun_servers, own_relays::of_plan(plan));
     attempt
         .run(plan, SystemTime::now(), |spec: EndSpec, ice| async move {
             let spec = RtcPeerSpec {

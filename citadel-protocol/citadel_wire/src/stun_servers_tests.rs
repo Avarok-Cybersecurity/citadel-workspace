@@ -103,3 +103,27 @@ fn a_comma_separated_spec_parses_like_a_list() {
     let round_trip: Vec<String> = servers.clone().into();
     assert_eq!(StunServers::new(round_trip).unwrap(), servers);
 }
+
+#[test]
+fn behind_a_tunnel_only_the_workspaces_own_udp_relays_are_asked() {
+    let relay = |url: &str| TurnServerCredential::new(url, "user", "credential", None).unwrap();
+    let listed = [
+        "stun1.example.com:3478",
+        "stun2.example.com:3478",
+        "stun3.example.com:3478",
+    ];
+    let alone = StunServers::new(listed).unwrap();
+    assert_eq!(alone.to_ask(false), listed);
+    assert!(
+        alone.to_ask(true).is_empty(),
+        "nobody, with no relay to ask"
+    );
+    let servers = alone.with_own_relays(&[
+        relay("turn:relay.example.net:3478?transport=udp"),
+        relay("turn:relay.example.net:3478?transport=tcp"),
+        relay("turns:relay.example.net:5349?transport=tcp"),
+        relay("turn:relay.example.net:3478?transport=udp"),
+    ]);
+    assert_eq!(servers.to_ask(true), ["relay.example.net:3478"]);
+    assert_eq!(servers.to_ask(false), listed);
+}
