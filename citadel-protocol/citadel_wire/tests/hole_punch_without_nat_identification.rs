@@ -77,6 +77,14 @@ async fn an_attempt_does_not_have_to_hold_a_nat_identification() {
     punch_and_exchange(servers, PunchBudget::per_attempt(IDENTIFY_TIMEOUT)).await;
 }
 
+/// Two ends on one network that lets no UDP out reach each other in the one attempt they make.
+#[tokio::test]
+async fn a_single_attempt_without_udp_to_the_outside_finds_a_peer_on_the_same_network() {
+    citadel_logging::setup_log();
+    let (_silent, servers) = silent_stun_servers();
+    punch_and_exchange(servers, budget().stopping_without_udp(true)).await;
+}
+
 /// Punches between two local endpoints with `servers` and `budget` on both sides, then
 /// exchanges a datagram each way over the punched sockets.
 async fn punch_and_exchange(servers: StunServers, budget: PunchBudget) {

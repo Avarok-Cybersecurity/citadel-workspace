@@ -15,7 +15,8 @@ use crate::nat_identification::NatType;
 /// no UDP. What follows it, the two ends agreeing on a socket over their server, has the rest of
 /// the attempt either way.
 pub(crate) const ANSWER_WITHIN: Duration = Duration::from_secs(3);
-const ANSWER_WITHIN_ONE_NETWORK: Duration = Duration::from_secs(1);
+/// Both ends begin together and a packet crosses one network in milliseconds.
+const ANSWER_WITHIN_ONE_NETWORK: Duration = Duration::from_millis(500);
 
 pub(crate) fn answer_within(no_udp: Option<NoUdp>) -> Duration {
     match no_udp {
