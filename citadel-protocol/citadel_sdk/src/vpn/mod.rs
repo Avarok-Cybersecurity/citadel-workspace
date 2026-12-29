@@ -4,6 +4,9 @@
 //! is [`citadel_vpn`], pure. Starting a pipeline is spawning it; stopping it is dropping it.
 
 #[cfg(not(target_family = "wasm"))]
+mod connection_files;
+mod connection_log;
+#[cfg(not(target_family = "wasm"))]
 mod egress;
 mod ended;
 mod exec;
@@ -52,6 +55,9 @@ pub use citadel_tun as os;
 pub use citadel_types::proto::vpn::VpnPathRefusal;
 pub use citadel_vpn;
 pub use citadel_vpn::{Packet, PacketSink, PacketSource, Serve};
+#[cfg(not(target_family = "wasm"))]
+pub use connection_files::ConnectionFiles;
+pub use connection_log::{CannotRecord, ConnectionLog, Keeping, RecordFiles};
 #[cfg(not(target_family = "wasm"))]
 pub use egress::{ExitEgress, ExitRun, MachineExit, ReadyExit};
 pub use ended::Ended;
