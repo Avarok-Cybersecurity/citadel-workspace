@@ -11,7 +11,7 @@ fn direct() -> (P2pPathCell, CampaignEndGuard) {
     let cell = P2pPathCell::server_relayed();
     let guard = CampaignEndGuard::start(cell.clone());
     cell.set(P2pRoute::Direct);
-    (cell, guard)
+    (guard.cell().clone(), guard)
 }
 
 /// One side loses the route and the other's transport never notices: the worst case of the two
@@ -82,8 +82,8 @@ async fn a_live_route_wakes_nobody() {
 
 #[tokio::test(start_paused = true)]
 async fn the_server_is_looked_at_from_a_loss_until_the_pair_has_a_route_or_gives_up() {
-    let cell = P2pPathCell::server_relayed();
-    let _campaign = CampaignEndGuard::start(cell.clone());
+    let campaign = CampaignEndGuard::start(P2pPathCell::server_relayed());
+    let cell = campaign.cell().clone();
     let looks = std::cell::Cell::new(0);
     let watch = watch_server(&cell, || looks.set(looks.get() + 1));
     let events = async {

@@ -908,6 +908,8 @@ fn name_policy(
 /// subscriptions and delivers wake notices to them (`kernel::push_targets::HostedPush`), each
 /// `None` for a host that cannot.
 /// `mailbox` keeps what waits for members' offline devices and wakes them (`kernel::mailbox`).
+/// `deploy_io` puts published pages at the tenant's public addresses (`kernel::deployment`), or
+/// `None` for a host that has none.
 #[allow(clippy::too_many_arguments)]
 pub async fn run_server_on<T: PlatformOps>(
     config: ServerConfig,
@@ -926,6 +928,7 @@ pub async fn run_server_on<T: PlatformOps>(
     billing_portal: kernel::billing::BillingPortalHandle,
     push: kernel::push_targets::HostedPush,
     mailbox: std::sync::Arc<dyn kernel::mailbox::MailboxHost>,
+    deploy_io: kernel::deployment::DeployIoHandle,
 ) -> Result<(), NetworkError> {
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel on an injected listener...");
     let server_id = server_identity.resume_id();
@@ -964,6 +967,7 @@ pub async fn run_server_on<T: PlatformOps>(
         billing_portal,
         push,
         mailbox,
+        deploy_io,
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;

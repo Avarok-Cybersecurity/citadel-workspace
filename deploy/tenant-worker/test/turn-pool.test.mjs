@@ -202,7 +202,7 @@ describe("the scheduled check", () => {
 
   it("runs on exactly the schedules wrangler.toml has; another is an error, not a silent nothing", async () => {
     expect(production().triggers.crons.toSorted()).toEqual(SCHEDULES.toSorted());
-    await runScheduled("* * * * *", io(null), null, { servers: [] });
+    await runScheduled("* * * * *", io(null), { publishedDomain: null }, { servers: [] });
     await expect(runScheduled("0 0 * * *", io(null), null, { servers: [] })).rejects.toThrow(/no job for the schedule/);
   });
 });

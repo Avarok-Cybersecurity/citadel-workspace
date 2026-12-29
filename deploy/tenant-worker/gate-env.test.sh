@@ -6,7 +6,7 @@
 #
 # Runs the real deploy.sh, --dry-run, from a copy of its directory: the build scripts and gates are
 # fakes that record the CLOUDFLARE_ENV they were given, so nothing is built and nothing is sent.
-# deploy-plan.mjs and wrangler.toml are the real ones (links), so it needs this directory's
+# deploy-plan.mjs, check-publish-separation.mjs and both wrangler.toml are the real ones (links), so it needs this directory's
 # `npm ci` and Node >= 22, as deploy.sh does.
 #
 # Usage: bash deploy/tenant-worker/gate-env.test.sh
@@ -36,7 +36,8 @@ tree() { # <deploy.sh> : a copy of deploy/tenant-worker in which only <deploy.sh
   local dir="$WORK/tree/deploy/tenant-worker"
   rm -rf "$WORK/tree"; mkdir -p "$dir"
   ln -s "$WORK/scripts" "$WORK/tree/scripts"
-  for f in deploy-plan.mjs deploy-targets.mjs control node_modules wrangler.toml cf-retry.sh smoke.sh; do ln -s "$HERE/$f" "$dir/$f"; done
+  for f in deploy-plan.mjs deploy-targets.mjs check-publish-separation.mjs publish-separation-rule.mjs publish-worker \
+    control node_modules wrangler.toml cf-retry.sh smoke.sh; do ln -s "$HERE/$f" "$dir/$f"; done
   cp "$1" "$dir/deploy.sh"
   fake "$dir/build.sh" "build.sh"
   fake "$dir/build-ui.sh" "build-ui.sh"

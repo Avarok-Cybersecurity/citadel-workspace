@@ -15,6 +15,7 @@ import type { GroupReadCursor } from "./GroupReadCursor";
 import type { IceServer } from "./IceServer";
 import type { MessagingTrustResponse } from "./MessagingTrustResponse";
 import type { Permission } from "./Permission";
+import type { PublishingResponse } from "./PublishingResponse";
 import type { RolesResponse } from "./RolesResponse";
 import type { SecureLinksResponse } from "./SecureLinksResponse";
 import type { ServerFeatureRefusal } from "./ServerFeatureRefusal";
@@ -118,4 +119,4 @@ wake_verifying_key?: string, } } | { "PushTargetRegistered": { device_id: string
 /**
  * IDs of child nodes that were also deleted (if cascade was true)
  */
-children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "WakeNotices": WakeNoticesResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity } | { "WorkspaceTurn": WorkspaceTurnResponse };
+children_deleted: Array<string>, } } | { "NodeMoved": { node_id: string, old_parent_id: string | null, new_parent_id: string | null, } } | { "ServerShutdown": { message: string, drain_seconds: bigint, } } | { "Telemetry": TelemetryResponse } | { "MessagingTrust": MessagingTrustResponse } | { "AdminRequests": AdminRequestsResponse } | { "Roles": RolesResponse } | { "Documents": DocumentsResponse } | { "ChatDocuments": ChatDocumentsResponse } | { "ChatAttachments": ChatAttachmentsResponse } | { "DocumentPictures": DocumentPicturesResponse } | { "SecureLinks": SecureLinksResponse } | { "WakeNotices": WakeNoticesResponse } | { "Apps": AppsResponse } | { "ExternalApps": ExternalAppsResponse } | { "ServerIdentity": ServerIdentity } | { "WorkspaceTurn": WorkspaceTurnResponse } | { "Publishing": PublishingResponse };

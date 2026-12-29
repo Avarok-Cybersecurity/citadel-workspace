@@ -1392,6 +1392,109 @@
         }
       ]
     },
+    "binding.published-pages": {
+      "description": "Puts a workspace's published page up on its own domain, and takes it down (kernel deployment DeployIo).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "no-published-pages",
+              "description": "No domain for published pages: drafts are kept, and publishing answers NotSetUp."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "place": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "remove": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "const": "published-worker",
+              "description": "The published pages' own Worker, one object a workspace."
+            },
+            "criticality": {
+              "$ref": "#/$defs/criticality"
+            },
+            "readiness": {
+              "$ref": "#/$defs/readiness"
+            },
+            "require": {
+              "additionalProperties": false,
+              "properties": {
+                "place": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "remove": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "timeout": {
+                      "pattern": "^[0-9]+(ms|s|m|h|d)$",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "slo": {
+              "$ref": "#/$defs/slo"
+            }
+          },
+          "required": [
+            "adapter",
+            "criticality"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "binding.push": {
       "description": "Wakes a member's devices (kernel push_targets.rs PushTargetHost; control/push).",
       "oneOf": [
@@ -2839,11 +2942,28 @@
       ],
       "type": "string"
     },
+    "citadel.control.PagePath": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+    },
+    "citadel.control.PlaceError": {
+      "enum": [
+        "not_set_up",
+        "unavailable"
+      ],
+      "type": "string"
+    },
     "citadel.control.PushError": {
       "enum": [
         "gone",
         "unavailable"
       ],
+      "type": "string"
+    },
+    "citadel.control.ReleaseId": {
+      "maxLength": 64,
+      "minLength": 1,
       "type": "string"
     },
     "citadel.control.StripeId": {
@@ -3163,6 +3283,9 @@
         "product-telemetry": {
           "$ref": "#/$defs/binding.product-telemetry"
         },
+        "published-pages": {
+          "$ref": "#/$defs/binding.published-pages"
+        },
         "push": {
           "$ref": "#/$defs/binding.push"
         },
@@ -3201,6 +3324,7 @@
         "mailbox",
         "plan-limits",
         "product-telemetry",
+        "published-pages",
         "push",
         "relay",
         "release-channel",

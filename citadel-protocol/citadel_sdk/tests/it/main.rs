@@ -94,6 +94,7 @@ mod a_refused_connect_reads_the_same;
 mod a_refused_login_can_be_retried_at_once;
 mod a_registration_above_the_servers_maximum_is_refused;
 mod a_rekey_across_a_migrate_completes;
+mod a_rekey_asked_for_during_another_is_answered;
 mod a_relayed_peer_channel_survives_a_migrate;
 mod a_relayed_stage_order_cannot_be_altered;
 mod a_relayed_version_cannot_make_a_signed_peer_older;

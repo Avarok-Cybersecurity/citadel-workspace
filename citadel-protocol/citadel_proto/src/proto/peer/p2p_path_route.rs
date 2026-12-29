@@ -181,18 +181,6 @@ impl P2pPathCell {
         }
     }
 
-    /// The campaign gave up upgrading (its retry budget is spent) but may still be alive.
-    pub(crate) fn stop_upgrading(&self) {
-        self.publish(|_, status| status.upgrading = false);
-    }
-
-    /// The campaign is about to retry after a fall-back.
-    pub(crate) fn resume_upgrading(&self) {
-        self.publish(|shared, status| {
-            status.upgrading = shared.campaigns.load(Ordering::Acquire) > 0 && !status.closed;
-        });
-    }
-
     /// The virtual connection is gone: no path, and nothing will upgrade it.
     pub(crate) fn close(&self) {
         self.let_go_of_the_leg();

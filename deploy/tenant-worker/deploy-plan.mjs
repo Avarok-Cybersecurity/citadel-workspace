@@ -5,8 +5,8 @@
  *   node deploy-plan.mjs <production|staging> <field>
  *
  * wrangler-env, required-secrets, forbidden-secrets and stripe-audit need nothing but the name, so deploy.sh asks for
- * them before installing anything; d1-name, d1-id, d1-placeholder, control-host and
- * smoke-tenant-host are read from wrangler.toml as wrangler itself reads it, so they need the
+ * them before installing anything; d1-name, d1-id, d1-placeholder, control-host,
+ * smoke-tenant-host and published-domain are read from wrangler.toml as wrangler itself reads it, so they need the
  * Worker's dependencies installed. Any refusal exits non-zero with the reason on stderr.
  */
 import { configPlan, targetOf } from "./deploy-targets.mjs";
@@ -23,6 +23,7 @@ const CONFIG_FIELDS = {
   "d1-placeholder": (p) => (p.d1Placeholder ? "1" : "0"),
   "control-host": (p) => p.controlHost,
   "smoke-tenant-host": (p) => p.smokeTenantHost,
+  "published-domain": (p) => p.publishedDomain,
 };
 
 async function main([name, field]) {
