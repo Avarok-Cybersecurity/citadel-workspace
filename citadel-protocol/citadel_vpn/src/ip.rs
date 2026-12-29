@@ -26,28 +26,50 @@ pub fn addresses(packet: &[u8]) -> Option<(IpAddr, IpAddr)> {
     }
 }
 
-/// Whether `ip` is a destination an exit blocks by default (07 §7.6): private, shared, loopback,
-/// link-local (which holds the cloud metadata address), multicast, unspecified or unique-local.
+/// The IPv4 destinations an exit blocks by default (07 §7.6), none overlapping another: "this"
+/// network, private, shared, loopback, link-local (which holds the cloud metadata address),
+/// protocol assignments, benchmarking, multicast, and reserved with broadcast.
+pub(crate) const INTERNAL_V4: [([u8; 4], u8); 11] = [
+    ([0, 0, 0, 0], 8),
+    ([10, 0, 0, 0], 8),
+    ([100, 64, 0, 0], 10),
+    ([127, 0, 0, 0], 8),
+    ([169, 254, 0, 0], 16),
+    ([172, 16, 0, 0], 12),
+    ([192, 0, 0, 0], 24),
+    ([192, 168, 0, 0], 16),
+    ([198, 18, 0, 0], 15),
+    ([224, 0, 0, 0], 4),
+    ([240, 0, 0, 0], 4),
+];
+
+/// The IPv6 ones: unspecified, loopback, unique-local, link-local and multicast, and those that
+/// carry an IPv4 address inside, by which a blocked one could be named (mapped, NAT64 well-known
+/// and local, Teredo, 6to4).
+pub(crate) const INTERNAL_V6: [([u16; 8], u8); 10] = [
+    ([0, 0, 0, 0, 0, 0, 0, 0], 128),
+    ([0, 0, 0, 0, 0, 0, 0, 1], 128),
+    ([0, 0, 0, 0, 0, 0xffff, 0, 0], 96),
+    ([0x64, 0xff9b, 0, 0, 0, 0, 0, 0], 96),
+    ([0x64, 0xff9b, 1, 0, 0, 0, 0, 0], 48),
+    ([0x2001, 0, 0, 0, 0, 0, 0, 0], 32),
+    ([0x2002, 0, 0, 0, 0, 0, 0, 0], 16),
+    ([0xfc00, 0, 0, 0, 0, 0, 0, 0], 7),
+    ([0xfe80, 0, 0, 0, 0, 0, 0, 0], 10),
+    ([0xff00, 0, 0, 0, 0, 0, 0, 0], 8),
+];
+
+/// Whether `ip` is a destination an exit blocks by default: in one of the ranges above.
 pub fn is_internal(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(a) => {
-            let shared = a.octets()[0] == 100 && (a.octets()[1] & 0xc0) == 64;
-            a.is_private()
-                || shared
-                || a.is_loopback()
-                || a.is_link_local()
-                || a.is_multicast()
-                || a.is_broadcast()
-                || a.is_unspecified()
-        }
-        IpAddr::V6(a) => {
-            let first = a.segments()[0];
-            a.is_loopback()
-                || a.is_multicast()
-                || a.is_unspecified()
-                || (first & 0xfe00) == 0xfc00
-                || (first & 0xffc0) == 0xfe80
-        }
+        IpAddr::V4(a) => INTERNAL_V4.iter().any(|(net, prefix)| {
+            let differs = u32::from(a) ^ u32::from(Ipv4Addr::from(*net));
+            differs >> (32 - prefix) == 0
+        }),
+        IpAddr::V6(a) => INTERNAL_V6.iter().any(|(net, prefix)| {
+            let differs = u128::from(a) ^ u128::from(Ipv6Addr::from(*net));
+            differs >> (128 - prefix) == 0
+        }),
     }
 }
 
@@ -102,10 +124,26 @@ mod tests {
             "fe80::1",
             "::1",
             "ff02::1",
+            "0.1.2.3",
+            "192.0.0.8",
+            "198.19.255.255",
+            "255.255.255.255",
+            "::",
+            "::ffff:9.9.9.9",
+            "64:ff9b::909:909",
+            "2001::1",
+            "2002:909:909::1",
         ] {
             assert!(is_internal(s.parse().unwrap()), "{s}");
         }
-        for s in ["1.1.1.1", "9.9.9.9", "2001:4860::8888"] {
+        for s in [
+            "1.1.1.1",
+            "9.9.9.9",
+            "192.0.1.1",
+            "198.20.0.1",
+            "2001:4860::8888",
+            "2003:e1:1::7",
+        ] {
             assert!(!is_internal(s.parse().unwrap()), "{s}");
         }
     }

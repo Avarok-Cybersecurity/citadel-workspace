@@ -111,12 +111,13 @@ One policy per exit. All of it is rendered into the rule file.
 
 | Rule | Default | Why |
 |---|---|---|
-| Private, loopback and multicast destinations | blocked | a client must not reach the exit's own network through it |
+| Private, loopback and multicast destinations, every other range that is no place on the internet, and the IPv6 ranges that carry an IPv4 address inside (mapped, NAT64, 6to4, Teredo) | blocked | a client must not reach the exit's own network through it, by any name |
+| The machine's own networks: the public IPv6 network it is on and each public address of its own | blocked with the private ones | a home's devices and its router hold public addresses. Read as the exit starts and every five seconds, and refilled in the running table without resetting what the limits have counted |
 | Link-local destinations and the cloud metadata addresses | blocked, and not the operator's to open | an operator who opens private destinations never means their cloud's credentials ([23](23-bypass-list-in-use.md), section 23.4) |
 | The exit host's own services, except the granted resolver | blocked | the tunnel is not a way into the machine |
 | Outgoing mail (TCP 25) | blocked | the commonest abuse of any exit |
 | A list of further blocked ports | empty | the operator's |
-| New connections per client per second, and tracked connections per client | capped | one client cannot exhaust the table |
+| New connections per second and tracked connections, per client and for all clients together | capped, each a key of the exit section with no default | one client cannot exhaust the table, nor can many. A client's own limit is spent first, so what it refuses takes nothing from the others |
 | Bandwidth per member and in total | **unlimited**, stated explicitly | the relay's own limit type and token bucket, reused |
 | Connections it does not know | answered with a reset | fast fail-over after a change of server |
 

@@ -11,6 +11,8 @@ mod exit;
 pub mod exit_config;
 mod heal;
 mod link;
+#[cfg(not(target_family = "wasm"))]
+mod machine_networks;
 mod read;
 mod records;
 mod revocable;
@@ -49,6 +51,8 @@ pub use exec::{exec, ClientStream, ExecPolicy};
 pub use exit::{serve_exit, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
 pub use link::{get_vpn_packets, Budget, Room, VpnPacketSink, VpnPacketSource, Wants};
+#[cfg(not(target_family = "wasm"))]
+pub use machine_networks::{MachineNetworks, ThisMachine};
 pub use read::{open, read};
 pub use records::{Recording, RecordsPort, WallClock};
 pub use revocable::{Admission, Admitted, ExitClients, Lease, SharedSink};

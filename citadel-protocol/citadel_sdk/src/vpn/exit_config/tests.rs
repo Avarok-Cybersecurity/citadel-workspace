@@ -15,7 +15,9 @@ fn section() -> serde_json::Value {
         "block_outgoing_mail": true,
         "blocked_ports": [25],
         "new_connections_per_second": 50,
+        "new_connections_per_second_total": 500,
         "tracked_connections": 2000,
+        "tracked_connections_total": 8000,
         "masquerade_ports": "50000-59999",
         "bandwidth_kbps_total": 300000,
         "bandwidth_kbps_per_peer": "unlimited",
@@ -87,6 +89,8 @@ fn each_unusable_value_is_named_by_its_key() {
             "bandwidth_kbps_per_peer",
         ),
         ("nft", serde_json::json!("nft"), "nft"),
+        ("uplink", serde_json::json!("citvpn0"), "device, uplink"),
+        ("device", serde_json::json!("citvpn0"), "device, uplink"),
         (
             "device",
             serde_json::json!("citun0\"; flush"),
@@ -104,9 +108,15 @@ fn each_unusable_value_is_named_by_its_key() {
 
 #[test]
 fn a_key_missing_or_unknown_is_refused() {
-    let mut missing = section();
-    let _removed = missing.as_object_mut().unwrap().remove("uplink");
-    assert!(checked(missing).unwrap_err().contains("uplink"));
+    for key in [
+        "uplink",
+        "new_connections_per_second_total",
+        "tracked_connections_total",
+    ] {
+        let mut missing = section();
+        let _removed = missing.as_object_mut().unwrap().remove(key);
+        assert!(checked(missing).unwrap_err().contains(key));
+    }
     let unknown = with("hold_limit_secs", serde_json::json!(600));
     assert!(checked(unknown).unwrap_err().contains("hold_limit_secs"));
 }

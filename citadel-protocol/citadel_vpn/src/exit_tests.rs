@@ -78,6 +78,23 @@ fn admit_binds_the_source_to_the_sender() {
     assert_eq!(t.admit(7, &v4_packet(mine, [10, 0, 0, 53], 40)), Ok(()));
 }
 
+/// An IPv4 address written as an IPv6 one is still where the packet goes.
+#[test]
+fn an_address_that_carries_another_is_blocked_like_the_one_it_carries() {
+    let mut t = ExitTable::new(sample_offer(), true);
+    let mine = granted(&mut t, 7).v6.unwrap();
+    for to in [
+        "::ffff:192.168.0.1",
+        "64:ff9b::c0a8:1",
+        "2002:c0a8:1::1",
+        "2001:0:c0a8:1::1",
+    ] {
+        let dst: Ipv6Addr = to.parse().unwrap();
+        let refused = Err(AdmitRefusal::Blocked);
+        assert_eq!(t.admit(7, &v6_packet(mine, dst)), refused, "{to}");
+    }
+}
+
 #[test]
 fn owner_of_answers_only_for_opened_clients() {
     let mut t = ExitTable::new(sample_offer(), true);

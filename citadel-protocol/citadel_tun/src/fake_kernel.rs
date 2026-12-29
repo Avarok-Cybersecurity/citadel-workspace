@@ -70,6 +70,10 @@ impl EgressPort for FakeKernel {
         self.note("install".into());
         Ok(())
     }
+    fn refill_sets(&mut self, refill: &str) -> io::Result<()> {
+        self.note(refill.into());
+        Ok(())
+    }
     fn remove_table(&mut self) -> io::Result<()> {
         self.note("remove".into());
         Ok(())
@@ -85,7 +89,9 @@ pub(crate) fn rules(v6: bool) -> ExitRules {
         block_outgoing_mail: true,
         blocked_ports: vec![],
         new_connections_per_second: 50,
+        new_connections_per_second_total: 500,
         tracked_connections: 2000,
+        tracked_connections_total: 8000,
         masquerade_ports: citadel_vpn::MasqueradePorts::Any,
     }
 }

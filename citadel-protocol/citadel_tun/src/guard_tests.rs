@@ -4,7 +4,7 @@
 use crate::egress::*;
 use crate::fake_kernel::{rules, FakeKernel, Log};
 use crate::guard::OsGuard;
-use citadel_vpn::ruleset;
+use citadel_vpn::{ruleset, OwnNetworks};
 
 /// A guard holding a device whose closing is recorded, as `get_from_os()` leaves it.
 fn device_guard(log: &Log) -> OsGuard {
@@ -24,8 +24,8 @@ fn the_egress_comes_off_newest_first_and_the_device_closes_last() {
     let _watch = add_egress(
         &mut guard,
         &rules(false),
-        "citun0",
-        "eth0",
+        OwnNetworks::default(),
+        ("citun0", "eth0"),
         FakeKernel::new(log.clone()),
     )
     .unwrap();
@@ -58,14 +58,14 @@ fn a_failing_undo_does_not_stop_the_ones_after_it() {
 #[test]
 fn the_rendered_table_passes_the_vet() {
     for v6 in [false, true] {
-        let t = ruleset(&rules(v6), "citun0", "eth0").unwrap();
+        let t = ruleset(&rules(v6), &OwnNetworks::default(), "citun0", "eth0").unwrap();
         vet_table(&t).unwrap();
     }
 }
 
 #[test]
 fn a_malformed_table_never_reaches_the_firewall() {
-    let good = ruleset(&rules(false), "citun0", "eth0").unwrap();
+    let good = ruleset(&rules(false), &OwnNetworks::default(), "citun0", "eth0").unwrap();
     let cases = [
         "flush ruleset\n".to_string(),
         good.replace("table inet citadel_vpn", "table inet filter"),

@@ -5,6 +5,7 @@
 
 use super::exec::{exec, ClientStream, ExecPolicy};
 use super::link::Budget;
+use super::machine_networks::MachineNetworks;
 use super::records::Recording;
 use super::Ended;
 use citadel_io::time::Duration;
@@ -28,8 +29,11 @@ pub struct ExitSetup {
     pub policy: ExecPolicy,
     /// What the exit records, and where.
     pub recording: Recording,
-    /// How often the forwarding switches the exit set are checked; one found reset ends it.
-    pub forwarding_check: Duration,
+    /// The networks this machine stands in, blocked with the private ones.
+    pub own: Box<dyn MachineNetworks>,
+    /// How often the machine is looked at: a forwarding switch the exit set and finds reset ends
+    /// it, and a network the machine joined is blocked too.
+    pub machine_check: Duration,
 }
 
 /// Opens the device, installs the egress and serves `clients` until the egress ends, the
@@ -53,17 +57,27 @@ where
         profile: setup.profile,
         offload: setup.offload,
     };
-    let (serve, _guard, watch) =
-        exit_serve(device, &setup.device, &setup.rules, &setup.uplink, port)?;
+    let own = setup.own;
+    let names = (setup.device.as_str(), setup.uplink.as_str());
+    let (serve, _guard, mut watch) = exit_serve(device, &setup.rules, own.own()?, names, port)?;
     let served = exec(clients, serve, setup.policy, setup.recording);
     futures::pin_mut!(served);
-    let mut every = citadel_io::time::interval(setup.forwarding_check);
+    let mut every = citadel_io::time::interval(setup.machine_check);
     loop {
         citadel_io::tokio::select! {
             ended = &mut served => return Ok(ended),
             _ = every.tick() => {
                 if let Err(reset) = watch.check() {
                     return Ok(Ended::Io(io::Error::other(reset.to_string())));
+                }
+                match own.own() {
+                    Ok(now) => {
+                        if let Err(why) = watch.follow(now) {
+                            return Ok(Ended::Io(io::Error::other(why.to_string())));
+                        }
+                    }
+                    // Those it was last known to stand in stay blocked.
+                    Err(why) => log::warn!(target: "citadel", "vpn exit: the machine's networks are unreadable: {why}"),
                 }
             }
         }
@@ -98,6 +112,9 @@ mod tests {
         fn install_table(&mut self, _: &str) -> io::Result<()> {
             unreachable!("the firewall was asked")
         }
+        fn refill_sets(&mut self, _: &str) -> io::Result<()> {
+            unreachable!("the firewall was asked")
+        }
         fn remove_table(&mut self) -> io::Result<()> {
             unreachable!("the firewall was asked")
         }
@@ -116,7 +133,9 @@ mod tests {
                 block_outgoing_mail: true,
                 blocked_ports: vec![],
                 new_connections_per_second: 50,
+                new_connections_per_second_total: 500,
                 tracked_connections: 2000,
+                tracked_connections_total: 8000,
                 masquerade_ports: MasqueradePorts::Any,
             },
             mtu: citadel_tun::MIN_MTU,
@@ -126,7 +145,10 @@ mod tests {
                 offer: offer(),
                 block_internal: true,
             },
-            forwarding_check: Duration::from_secs(5),
+            own: Box::new(crate::vpn::ThisMachine {
+                seen_as: std::sync::Arc::new(Vec::new),
+            }),
+            machine_check: Duration::from_secs(5),
             recording: crate::vpn::exec_records_tests::recording(0).0,
         };
         let clients = futures::stream::pending::<ClientStream<Source, MemSink>>();

@@ -125,6 +125,10 @@ impl EgressPort for NftEgress {
         self.run(&["-f", "-"], &Self::replacing(table))
     }
 
+    fn refill_sets(&mut self, refill: &str) -> io::Result<()> {
+        self.run(&["-f", "-"], refill)
+    }
+
     fn remove_table(&mut self) -> io::Result<()> {
         self.run(&["-f", "-"], &format!("delete table inet {TABLE}\n"))
     }

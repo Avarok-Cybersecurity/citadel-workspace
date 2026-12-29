@@ -68,15 +68,16 @@ impl ExitRole {
         }
     }
 
-    /// What [`super::serve_exit`] is started with for `audience`, its forwarding checked every
-    /// `forwarding_check`, recording as `recording` says. Internal destinations are refused as the
+    /// What [`super::serve_exit`] is started with for `audience`, the machine looked at every
+    /// `machine_check` and its networks read from `own`, recording as `recording` says. Internal destinations are refused as the
     /// section's rules say.
     #[cfg(unix)]
     pub fn setup(
         &self,
         audience: Audience,
-        forwarding_check: citadel_io::time::Duration,
+        machine_check: citadel_io::time::Duration,
         recording: super::Recording,
+        own: Box<dyn super::MachineNetworks>,
     ) -> super::ExitSetup {
         super::ExitSetup {
             device: self.device.clone(),
@@ -89,7 +90,8 @@ impl ExitRole {
                 offer: self.offer(audience),
                 block_internal: self.rules.block_private_destinations,
             },
-            forwarding_check,
+            own,
+            machine_check,
             recording,
         }
     }

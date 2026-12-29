@@ -46,8 +46,11 @@ impl ExitEgress for MachineExit {
         let port = citadel_sdk::vpn::os::NftEgress::new(exit.nft.clone())
             .map_err(|why| format!("{}: {why}", exit.nft.display()))?;
         let exit = exit.clone();
+        let own = citadel_sdk::vpn::ThisMachine {
+            seen_as: std::sync::Arc::new(Vec::new),
+        };
         Ok(Box::new(move |audience, recording, clients| {
-            let setup = exit.setup(audience, FORWARDING_CHECK, recording);
+            let setup = exit.setup(audience, FORWARDING_CHECK, recording, Box::new(own));
             Box::pin(citadel_sdk::vpn::serve_exit(setup, port, clients))
         }))
     }

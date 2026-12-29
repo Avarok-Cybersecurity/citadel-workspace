@@ -14,7 +14,7 @@ use citadel_internal_service::vpn_startup::{
 use citadel_internal_service_test_common::stored_agent::StoredAgent;
 use citadel_sdk::prelude::SecBuffer;
 use citadel_sdk::vpn::citadel_vpn::{CloseReason, Frame};
-use citadel_sdk::vpn::{exec, Packet, Serve, VpnPacketSink, VpnPacketSource};
+use citadel_sdk::vpn::{exec, Packet, Serve, ThisMachine, VpnPacketSink, VpnPacketSource};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::{SinkExt, StreamExt};
 use std::io;
@@ -87,7 +87,14 @@ impl ExitEgress for MemoryEgress {
         let requests = out.sink_map_err(io::Error::other);
         let exit = exit.clone();
         Ok(Box::new(move |audience, recording, clients| {
-            let setup = exit.setup(audience, Duration::from_secs(5), recording);
+            let setup = exit.setup(
+                audience,
+                Duration::from_secs(5),
+                recording,
+                Box::new(ThisMachine {
+                    seen_as: Arc::new(Vec::new),
+                }),
+            );
             Box::pin(async move {
                 let serve = Served(requests, responses);
                 Ok(exec(clients, serve, setup.policy, setup.recording).await)

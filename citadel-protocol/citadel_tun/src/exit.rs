@@ -2,7 +2,7 @@
 //! configured as a gateway, and the kernel's forwarding and NAT from the rendered ruleset. The
 //! kernel does the routing; this file only wires the pieces and their order.
 
-use citadel_vpn::{ExitRules, IfAddr, IpNet, Serve};
+use citadel_vpn::{ExitRules, IfAddr, IpNet, OwnNetworks, Serve};
 use std::io;
 use std::net::IpAddr;
 
@@ -85,17 +85,17 @@ pub fn gateway_addresses(rules: &ExitRules) -> Result<Vec<IfAddr>, GatewayError>
 }
 
 /// Opens the gateway device named `tun`, then switches on forwarding and installs the egress
-/// table for traffic leaving by `uplink`. The guard undoes the egress first and closes the device
+/// table for traffic leaving by `uplink` on a machine whose own networks are `own`. The guard undoes the egress first and closes the device
 /// last; the watch says whether the forwarding switches are still on.
 pub fn exit_serve<P: EgressPort>(
     device: OsPackets,
-    tun: &str,
     rules: &ExitRules,
-    uplink: &str,
+    own: OwnNetworks,
+    (tun, uplink): (&str, &str),
     port: P,
 ) -> io::Result<(ExitServe, OsGuard, EgressWatch<P>)> {
     let (responses, requests, mut guard) = get_from_os(device)?;
-    let watch = add_egress(&mut guard, rules, tun, uplink, port)?;
+    let watch = add_egress(&mut guard, rules, own, (tun, uplink), port)?;
     Ok((
         ExitServe {
             requests,

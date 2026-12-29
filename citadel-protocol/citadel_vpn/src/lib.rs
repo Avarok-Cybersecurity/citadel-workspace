@@ -36,6 +36,7 @@ pub mod other_vpn;
 pub mod overlap;
 #[cfg(test)]
 mod overlap_tests;
+pub mod own_networks;
 pub mod plan;
 pub mod plan_build;
 #[cfg(test)]
@@ -63,6 +64,7 @@ pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
 pub use opening::{Opening, OpeningEvent, OpeningState};
 pub use other_vpn::{macos_kind, other_vpns, Link, LinkKind};
 pub use overlap::{against_chosen, overlaps, Overlap};
+pub use own_networks::OwnNetworks;
 pub use plan::{
     ExitRules, FirewallRule, MasqueradePorts, OnAgentGone, Plan, PlanRole, Step, Undo, Via,
     PLAN_VERSION,
