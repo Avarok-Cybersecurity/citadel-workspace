@@ -84,7 +84,9 @@ export interface PeerConnectionLike extends RtcEventTarget {
         label: string,
         init: { ordered: boolean; maxRetransmits?: number; negotiated?: boolean; id?: number },
     ): DataChannelLike;
-    createOffer(): Promise<{ sdp?: string }>;
+    /** Set once the peer was met. */
+    readonly remoteDescription: unknown;
+    createOffer(options: { iceRestart: boolean }): Promise<{ sdp?: string }>;
     createAnswer(): Promise<{ sdp?: string }>;
     setLocalDescription(description: { type: 'offer' | 'answer'; sdp: string }): Promise<void>;
     setRemoteDescription(description: { type: 'offer' | 'answer'; sdp: string }): Promise<void>;

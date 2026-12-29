@@ -137,6 +137,7 @@ web-sys = { workspace = true, features = [
     "BinaryType",
     "Event",
     # WebRTC DataChannel (unordered mode = UDP equivalent)
+    "RtcOfferOptions",
     "RtcPeerConnection",
     "RtcDataChannel",
     "RtcDataChannelInit",

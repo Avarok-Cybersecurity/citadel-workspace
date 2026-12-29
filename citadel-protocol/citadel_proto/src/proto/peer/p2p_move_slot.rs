@@ -38,6 +38,7 @@ pub(crate) struct MoveSlot {
     /// The path the last sideways move could not reach, until one is made.
     unreached: Mutex<Option<P2pPath>>,
     media_attempt: AtomicBool,
+    restart: super::webrtc_path::restart_ask::RestartAsk,
     /// This end of the link's resumption, once both ends' offers were exchanged.
     resume: Mutex<Option<LinkEnd>>,
     /// Set once the offers' exchange ended, held or not (native: a browser offers nothing).
@@ -59,6 +60,11 @@ impl std::fmt::Debug for MoveSlot {
 }
 
 impl MoveSlot {
+    /// What asks a WebRTC pair to look for its peer again.
+    pub(crate) fn restart(&self) -> &super::webrtc_path::restart_ask::RestartAsk {
+        &self.restart
+    }
+
     pub(crate) fn set_kex_terms(&self, terms: KexTerms) {
         *self.kex.lock() = terms;
     }

@@ -57,6 +57,8 @@ async fn an_end_that_moved_is_met_again_and_its_channel_goes_on() {
     for offerer_moved in [true, false] {
         let [(alice, mut a), (bob, mut b)] = connected().await;
         crosses(&a, &mut b, "before").await;
+        let met_at = [alice.first_hop(), bob.first_hop()];
+        assert!(met_at.iter().all(Option::is_some));
         let moved = |did: bool| did.then(reach);
 
         let offer = alice.restart_offer(moved(offerer_moved)).await.unwrap();
@@ -68,6 +70,9 @@ async fn an_end_that_moved_is_met_again_and_its_channel_goes_on() {
 
         crosses(&a, &mut b, "after").await;
         crosses(&b, &mut a, "and back").await;
+        // The end that stayed sends to where the other is now.
+        let stayed = if offerer_moved { &bob } else { &alice };
+        assert_ne!(stayed.first_hop(), met_at[usize::from(offerer_moved)]);
     }
 }
 

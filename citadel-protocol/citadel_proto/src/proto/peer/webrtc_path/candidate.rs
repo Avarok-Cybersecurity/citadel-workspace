@@ -106,6 +106,7 @@ where
             answers: answers_tx,
             security_level: security.security_level,
             proof,
+            restart: None,
         });
         (connection_id, endpoint.p2p_path.byte_counters().clone())
     };

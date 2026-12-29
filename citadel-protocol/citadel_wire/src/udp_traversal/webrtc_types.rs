@@ -80,7 +80,7 @@ impl Fingerprints {
 
 /// The one certificate `sdp` names. A description that names several is refused: which of them
 /// the DTLS below would accept is not this code's to guess.
-pub(super) fn certificate(sdp: &str) -> io::Result<[u8; 32]> {
+pub fn certificate(sdp: &str) -> io::Result<[u8; 32]> {
     let mut named = sdp
         .lines()
         .filter_map(|line| line.trim_end().strip_prefix("a=fingerprint:"))

@@ -76,7 +76,9 @@ pub struct RtcChannel {
 
 /// One peer connection, held by a host. Dropping it (and every channel it opened) releases it.
 pub trait RtcPeer {
-    /// Initiator: the offer, with the candidates gathered for it.
+    /// Initiator: the offer, with the candidates gathered for it. Asked again of a connection
+    /// that is up, an offer that starts ICE again on it (`restartIce`); `accept_offer` and
+    /// `apply_answer` then follow as before.
     fn create_offer(&self) -> LocalBoxFuture<'_, io::Result<SessionDescription>>;
     /// Responder: applies the offer and returns the answer, with its candidates.
     fn accept_offer(

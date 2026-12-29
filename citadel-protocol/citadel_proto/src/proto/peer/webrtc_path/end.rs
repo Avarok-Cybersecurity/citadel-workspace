@@ -6,9 +6,11 @@ use std::io;
 use crate::proto::misc::citadel_stream::CitadelStream;
 use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 use citadel_wire::udp_traversal::webrtc_types::{Fingerprints, RtcRole, RtcRoute};
+use serde::{Deserialize, Serialize};
 
 use crate::macros::{ContextRequirements, LocalContextRequirements};
 use crate::proto::misc::udp_internal_interface::UdpSplittableTypes;
+use crate::proto::peer::p2p_ice_plan::IcePlan;
 use crate::proto::peer::peer_crypt::IceCandidateData;
 
 /// The most one message of the reliable channel carries. SCTP sends a message whole before the
@@ -19,7 +21,7 @@ pub(crate) const RELIABLE_MESSAGE_LEN: usize = 16 * 1024;
 pub(crate) const DATAGRAM_LEN: usize = u16::MAX as usize;
 
 /// One side of the SDP exchange: the description and every ICE candidate gathered for it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SessionDescription {
     pub sdp: String,
     pub ice_candidates: Vec<IceCandidateData>,
@@ -66,6 +68,13 @@ pub(crate) trait WebRtcEnd: Sized + ContextRequirements {
     /// The relay this end sends through, as far as it can tell; empty when the route starts at
     /// this end's own address. Asked of a relayed route.
     fn relay(&mut self) -> impl Future<Output = RelayChoice> + LocalContextRequirements<'_>;
+    /// The next offer, or the answer to the next one, starts ICE again on the connection as it
+    /// stands, with what `ice` allows. `silent` says that nothing comes back over the path, so
+    /// this end's addresses are not to be relied on even if the network looks the same.
+    fn start_again(&mut self, ice: IcePlan, silent: bool);
+    /// Resolves each time this device's network changes so that the route's packets would no
+    /// longer leave as they did. Never on an end that cannot tell.
+    fn uprooted(&mut self) -> impl Future<Output = ()> + LocalContextRequirements<'_>;
 }
 
 /// A connected end: its channels, the route under them, and the certificates their DTLS is

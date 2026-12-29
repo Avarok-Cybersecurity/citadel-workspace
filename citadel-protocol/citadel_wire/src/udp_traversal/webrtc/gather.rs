@@ -15,16 +15,33 @@ use crate::exports::tokio_rustls::rustls;
 use crate::nat_identification::NatType;
 use crate::stun_servers::StunServers;
 use crate::udp_traversal::turn_relay::{
-    allocate_first, TransportOrder, TurnAllocation, TurnServerCredential,
+    allocate_raced, TransportOrder, TurnAllocation, TurnServerCredential, RECOVERING_STAGGER,
+    STAGGER,
 };
 
 /// How long an end with addresses of its own waits for a relay as well: what a browser waits.
 const RELAY_PATIENCE: Duration = Duration::from_secs(4);
 
-/// How long an end that moved to another network waits to learn its public address there: its
-/// call is silent meanwhile, a server that answers does so in one round trip, and where UDP is
-/// blocked none ever will.
-const MOVED_PATIENCE: Duration = Duration::from_millis(400);
+/// How long gathering waits for what may never answer.
+#[derive(Clone, Copy)]
+struct Pace {
+    /// For the public address; `None` is as long as asking for it takes.
+    stun: Option<Duration>,
+    /// Before the next relay is tried beside the ones that have not answered.
+    stagger: Duration,
+}
+
+const OPENING: Pace = Pace {
+    stun: None,
+    stagger: STAGGER,
+};
+
+/// An end that moved to another network has a silent call meanwhile. A STUN server that answers
+/// does so in one round trip, and where UDP is blocked none ever will.
+const RECOVERING: Pace = Pace {
+    stun: Some(Duration::from_millis(400)),
+    stagger: RECOVERING_STAGGER,
+};
 
 /// The TURN servers a relayed path may use, and the TLS their `turns:` forms are checked with.
 #[derive(Clone)]
@@ -47,14 +64,15 @@ pub enum RtcReach {
     },
 }
 
-async fn allocate(relay: RelaySource) -> io::Result<TurnAllocation> {
+async fn allocate(relay: RelaySource, stagger: Duration) -> io::Result<TurnAllocation> {
     let now = SystemTime::now();
     let usable: Vec<_> = relay
         .servers
         .iter()
         .filter(|server| !server.is_expired_at(now))
         .collect();
-    allocate_first(&usable, Some(relay.tls.clone()), TransportOrder::UdpFirst).await
+    let tls = Some(relay.tls.clone());
+    allocate_raced(&usable, tls, TransportOrder::UdpFirst, stagger).await
 }
 
 fn relayed(allocation: &TurnAllocation) -> io::Result<Candidate> {
@@ -91,21 +109,18 @@ async fn listen(
 
 /// The addresses to open a connection at.
 pub(super) async fn gather(reach: RtcReach) -> io::Result<(Paths, Vec<Candidate>)> {
-    gather_within(reach, None).await
+    gather_at(reach, OPENING).await
 }
 
 /// The addresses to go on at, with a connection that is up and silent.
 pub(super) async fn gather_after_a_move(reach: RtcReach) -> io::Result<(Paths, Vec<Candidate>)> {
-    gather_within(reach, Some(MOVED_PATIENCE)).await
+    gather_at(reach, RECOVERING).await
 }
 
-async fn gather_within(
-    reach: RtcReach,
-    patience: Option<Duration>,
-) -> io::Result<(Paths, Vec<Candidate>)> {
+async fn gather_at(reach: RtcReach, pace: Pace) -> io::Result<(Paths, Vec<Candidate>)> {
     let (local_ips, stun_servers, relay) = match reach {
         RtcReach::RelayOnly(relay) => {
-            let allocation = allocate(relay).await?;
+            let allocation = allocate(relay, pace.stagger).await?;
             let candidate = relayed(&allocation)?;
             return Ok((Paths::new(Vec::new(), Some(allocation)), vec![candidate]));
         }
@@ -118,12 +133,12 @@ async fn gather_within(
     let listening = futures::future::join_all(
         local_ips
             .iter()
-            .map(|ip| listen(*ip, &stun_servers, patience)),
+            .map(|ip| listen(*ip, &stun_servers, pace.stun)),
     );
     let allocating = async {
         match relay {
             Some(relay) => Some(
-                timeout(RELAY_PATIENCE, allocate(relay))
+                timeout(RELAY_PATIENCE, allocate(relay, pace.stagger))
                     .await
                     .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into())),
             ),

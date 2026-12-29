@@ -165,6 +165,19 @@ impl DirectProbe {
         ProbeStep::Probe(nonce)
     }
 
+    /// Whether the probe before the newest is still unanswered: a whole interval of silence.
+    pub fn is_silent(&self) -> bool {
+        self.outstanding.len() > 1
+    }
+
+    /// The path under the route is new: a probe goes out at the next tick, and the silence of
+    /// those before it says nothing. When a probe was last answered stays as it was, so a route
+    /// that never delivers again is let go no later for being tried again.
+    pub fn restarted(&mut self) {
+        self.outstanding.clear();
+        self.last_probe = None;
+    }
+
     /// An answer to the probe `nonce` arrived at `now`. An answer to a probe this route did not
     /// send changes nothing.
     pub fn on_answer(&mut self, nonce: u64, now: Duration) -> ProbeStep {

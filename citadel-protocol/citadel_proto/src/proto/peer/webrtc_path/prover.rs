@@ -9,6 +9,7 @@ use citadel_io::tokio::sync::{mpsc::UnboundedReceiver, oneshot};
 use citadel_io::RngCore;
 
 use super::end::WebRtcEnd;
+use super::kept::keep_carrying;
 use super::proof::RouteProof;
 use super::route_watch::RouteWatch;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -17,7 +18,6 @@ use crate::proto::peer::direct_probe_link::{forget, send_probe};
 use crate::proto::peer::p2p_conn_handler::DirectP2PRemote;
 use crate::proto::peer::p2p_outcome::StageFailure;
 use crate::proto::session::CitadelSession;
-use crate::proto::state_container::live_standby::StandbyTook;
 
 /// What a proven candidate becomes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub(super) struct ProbedRoute<E> {
 
 /// How often the prober looks at the clock: a quarter of the probe interval keeps every
 /// threshold within a quarter interval of its configured value.
-fn tick(policy: DirectPathPolicy) -> Duration {
+pub(super) fn tick(policy: DirectPathPolicy) -> Duration {
     policy.probe_interval / 4
 }
 
@@ -80,7 +80,7 @@ pub(super) async fn promote_when_proven<R: Ratchet, T: PlatformOps, E: WebRtcEnd
     match promoted {
         Ok(probe) => {
             log::info!(target: "citadel", "[WebRTC P2P] a probe to {} came back over the data channel; it is now the connection's {carried_as:?}", route.peer_cid);
-            spawn!(watch(session.clone(), probe, route, started));
+            spawn!(keep_carrying(session.clone(), probe, route, started));
             Ok(())
         }
         Err(failure) => {
@@ -186,86 +186,4 @@ fn keep<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
         route.watch.on,
     );
     kept.then_some(()).ok_or(StageFailure::SessionGone)
-}
-
-/// Watches a proven route until it ends or stops delivering, then lets it go: a standby is
-/// forgotten, a current route is replaced by its standby or falls back to the relay.
-async fn watch<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
-    session: CitadelSession<R, T>,
-    mut probe: DirectProbe,
-    mut route: ProbedRoute<E>,
-    started: Instant,
-) {
-    let policy = session.direct_path;
-    let mut times = super::volunteer_leg::ProbeTimes::default();
-    loop {
-        let step = citadel_io::tokio::select! {
-            Some(nonce) = route.answers.recv() => {
-                if let Some(rtt) = times.answered(nonce, Instant::now()) {
-                    super::volunteer_leg::observe_rtt(&session, route.peer_cid, route.route_id, rtt);
-                }
-                probe.on_answer(nonce, started.elapsed())
-            }
-            _ = &mut route.ended => break,
-            _ = sleep(tick(policy)) => {
-                // Only the route carrying the messages answers for their acks.
-                let state = inner_state!(session.state_container);
-                let oldest = state
-                    .carries(route.peer_cid, route.route_id)
-                    .then(|| state.journal_for(route.peer_cid))
-                    .flatten()
-                    .and_then(|journal| journal.lock().oldest_wait(Instant::now()));
-                probe.on_tick(started.elapsed(), oldest)
-            }
-        };
-        match step {
-            ProbeStep::Probe(nonce) => {
-                if !send_probe(
-                    &inner_state!(session.state_container),
-                    route.peer_cid,
-                    route.route_id,
-                    nonce,
-                ) {
-                    break;
-                }
-                times.sent(nonce, Instant::now());
-                match route.watch.moved(policy.probe_interval).await {
-                    Ok(None) => {}
-                    Ok(Some((on, relay))) => inner_mut_state!(session.state_container)
-                        .route_moved_under(route.peer_cid, route.route_id, on, relay),
-                    Err(err) => {
-                        log::warn!(target: "citadel", "[WebRTC P2P] leaving the data channel to {}: {err}", route.peer_cid);
-                        let_go(&session, &route);
-                        break;
-                    }
-                }
-            }
-            ProbeStep::Demote(reason) => {
-                log::warn!(target: "citadel", "[WebRTC P2P] the data channel to {} stopped delivering ({reason:?}); letting it go", route.peer_cid);
-                let_go(&session, &route);
-                break;
-            }
-            ProbeStep::Wait | ProbeStep::Promote | ProbeStep::Abandon => {}
-        }
-    }
-    forget(
-        &mut inner_mut_state!(session.state_container),
-        route.peer_cid,
-        route.route_id,
-    );
-}
-
-/// Takes the connection off `route`: onto its standby, or back to the server relay.
-fn let_go<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
-    session: &CitadelSession<R, T>,
-    route: &ProbedRoute<E>,
-) {
-    let mut state = inner_mut_state!(session.state_container);
-    let took = state.standby_took_loss(route.peer_cid, route.route_id);
-    if matches!(took, StandbyTook::Nothing) {
-        let _ = state.fall_back_to_server_relay(route.peer_cid, route.route_id);
-    } else {
-        drop(state);
-        let _ = super::datagrams::after_standby(session, route.peer_cid, took);
-    }
 }

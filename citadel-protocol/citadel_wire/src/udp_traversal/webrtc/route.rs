@@ -55,6 +55,14 @@ impl Route {
         })
     }
 
+    /// Where the route's packets go next, once DTLS has gone over it: `None` for the relay's
+    /// own, which go to its server.
+    pub(super) fn sends_to(&self) -> Option<SocketAddr> {
+        self.chosen
+            .filter(|(source, _)| self.local_relay != Some(*source))
+            .map(|(_, destination)| destination)
+    }
+
     /// The peer this side's relay sends to, when the route starts there.
     pub(super) fn relayed_to(&self) -> Option<SocketAddr> {
         self.chosen

@@ -245,4 +245,5 @@ mod udp_media;
 mod udp_media_burst;
 mod udp_media_modes;
 mod webrtc_path;
+mod webrtc_path_restart;
 mod with_an_earlier_server_an_ended_exchange_is_not_refused;

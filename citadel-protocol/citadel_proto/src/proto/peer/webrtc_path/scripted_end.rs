@@ -9,6 +9,7 @@ use citadel_wire::udp_traversal::turn_relay::{RelayChoice, TurnRelayIdentity};
 use citadel_wire::udp_traversal::webrtc_types::RtcRoute;
 
 use super::end::{SessionDescription, WebRtcEnd};
+use crate::proto::peer::p2p_ice_plan::IcePlan;
 
 /// An end whose route and datagram channel are what a test says; nothing else is asked of it.
 pub(super) struct Scripted {
@@ -60,6 +61,10 @@ impl WebRtcEnd for Scripted {
     async fn route(&mut self) -> io::Result<RtcRoute> {
         let route = self.routes.lock().unwrap().pop_front();
         route.unwrap_or_else(unused)
+    }
+    fn start_again(&mut self, _: IcePlan, _: bool) {}
+    async fn uprooted(&mut self) {
+        std::future::pending().await
     }
     async fn relay(&mut self) -> RelayChoice {
         RelayChoice {

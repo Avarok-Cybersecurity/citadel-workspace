@@ -13,6 +13,9 @@ use crate::proto::peer::p2p_outcome::StageFailure;
 /// browser gathering for many seconds, and everything that does answer does so well within this.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) const GATHER_PATIENCE: Duration = Duration::from_secs(4);
+/// The same for ICE started again under a call, which is silent meanwhile.
+#[cfg(target_family = "wasm")]
+pub(crate) const RESTART_GATHER_PATIENCE: Duration = Duration::from_secs(1);
 /// How often a gathering past its patience is looked at again.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) const GATHER_POLL: Duration = Duration::from_millis(250);
@@ -70,15 +73,16 @@ pub(crate) enum GatherStep {
     Finish,
 }
 
-/// The next step for a gathering that has not completed: patient while it has candidates, waiting
-/// on for the first one until `deadline`, and failing at `deadline` if none came.
+/// The next step for a gathering that has not completed: patient (for `patience`) while it has
+/// candidates, waiting on for the first one until `deadline`, and failing at `deadline` if none came.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) fn next_step(
     elapsed: Duration,
     found_any: bool,
+    patience: Duration,
     deadline: Duration,
 ) -> Result<GatherStep, NoIceCandidates> {
-    let patience_left = GATHER_PATIENCE.saturating_sub(elapsed);
+    let patience_left = patience.saturating_sub(elapsed);
     match (found_any, patience_left.is_zero()) {
         (true, true) => Ok(GatherStep::Finish),
         (true, false) => Ok(GatherStep::Wait(patience_left)),

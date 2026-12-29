@@ -46,6 +46,11 @@ impl Paths {
             .map_or_else(RelayChoice::default, |relay| relay.choice())
     }
 
+    /// Where what the relay carries is sent first.
+    pub(super) fn relay_server(&self) -> Option<SocketAddr> {
+        self.relay.as_ref().map(|relay| relay.server_addr())
+    }
+
     /// Lets the relay forward what comes from `ips`. Each is asked for alone, because a server
     /// refuses the whole request for one private address, and the others are still wanted.
     pub(super) fn permit(&self, ips: impl IntoIterator<Item = IpAddr>) {

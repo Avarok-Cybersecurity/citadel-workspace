@@ -17,14 +17,14 @@ const names = (gathered: Awaited<ReturnType<typeof gatherCandidates>>) => candid
 describe('gatherCandidates', () => {
     it('does not wait for a relay that never answers once it has a candidate', async () => {
         const { pc, found } = gathering();
-        const gathered = gatherCandidates(pc, 20, 1000);
+        const gathered = gatherCandidates(pc, { patienceMs: 20, afterRelayMs: null }, 1000);
         found('host');
         assert.deepEqual(names(await gathered), ['host']);
     });
 
     it('waits past its patience for the first candidate', async () => {
         const { pc, found } = gathering();
-        const gathered = gatherCandidates(pc, 10, 1000);
+        const gathered = gatherCandidates(pc, { patienceMs: 10, afterRelayMs: null }, 1000);
         await wait(40);
         found('relay');
         assert.deepEqual(names(await gathered), ['relay']);
@@ -33,7 +33,7 @@ describe('gatherCandidates', () => {
     it('gives up at its deadline when no candidate ever comes, and says so by name', async () => {
         const { pc } = gathering();
         const started = Date.now();
-        const gathered = await gatherCandidates(pc, 10, 60);
+        const gathered = await gatherCandidates(pc, { patienceMs: 10, afterRelayMs: null }, 60);
         assert.ok(Date.now() - started >= 55, 'ended before its deadline');
         assert.deepEqual(gathered, { noneWithinMs: 60 });
         assert.throws(() => candidatesOf(gathered), (err: unknown) =>
@@ -42,9 +42,20 @@ describe('gatherCandidates', () => {
 
     it('a candidate found before the deadline is offered, not refused', async () => {
         const { pc, found } = gathering();
-        const gathered = gatherCandidates(pc, 10, 60);
+        const gathered = gatherCandidates(pc, { patienceMs: 10, afterRelayMs: null }, 60);
         await wait(30);
         found('srflx');
         assert.deepEqual(names(await gathered), ['srflx']);
+    });
+
+    it('waits for nothing more, when told so, soon after it has a relay', async () => {
+        const { pc, found } = gathering();
+        const started = Date.now();
+        const gathered = gatherCandidates(pc, { patienceMs: 2000, afterRelayMs: 20 }, 3000);
+        found('a typ host');
+        found('b typ relay');
+        found('c typ srflx');
+        assert.deepEqual(names(await gathered), ['a typ host', 'b typ relay', 'c typ srflx']);
+        assert.ok(Date.now() - started < 1000, 'the browser is still gathering');
     });
 });

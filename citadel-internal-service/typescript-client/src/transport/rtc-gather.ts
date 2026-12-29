@@ -9,6 +9,19 @@ import { field } from './rtc-page-util.js';
  */
 export const GATHER_PATIENCE_MS = 4000;
 
+/** How long a gathering may run, once it has a candidate and once it has a relay's; `null` when a
+ * relay's is waited for like any other. */
+export interface GatherPace { patienceMs: number; afterRelayMs: number | null }
+
+export const OPENING: GatherPace = { patienceMs: GATHER_PATIENCE_MS, afterRelayMs: null };
+
+/**
+ * For ICE started again under a call, which is silent meanwhile. Where UDP is blocked a browser
+ * waits many seconds for STUN servers that cannot answer. An address of this device's own is known
+ * in one round trip and a relay in several, so what comes long after the relay is not coming.
+ */
+export const RESTARTING: GatherPace = { patienceMs: 1000, afterRelayMs: 100 };
+
 /** What a gathering found: its candidates, or none before its deadline. Never a rejection, so a
  * gathering whose request already failed for another reason leaves nothing unhandled. */
 export type Gathered = { candidates: WireCandidate[] } | { noneWithinMs: number };
@@ -30,9 +43,9 @@ export function candidatesOf(gathered: Gathered): WireCandidate[] {
 /**
  * The ICE candidates `pc` gathers: all of them once gathering completes (the null candidate), or
  * those found when `patienceMs` is spent, waiting on for the first when there is none yet, until
- * `deadlineMs`. Listen before setting the local description, so no candidate is missed.
+ * `deadlineMs`; or `afterRelayMs` after a relay's was found, if that is sooner. Listen before setting the local description, so no candidate is missed.
  */
-export function gatherCandidates(pc: PeerConnectionLike, patienceMs: number, deadlineMs: number): Promise<Gathered> {
+export function gatherCandidates(pc: PeerConnectionLike, { patienceMs, afterRelayMs }: GatherPace, deadlineMs: number): Promise<Gathered> {
     const gathered: WireCandidate[] = [];
     return new Promise((resolve) => {
         let done = false;
@@ -62,6 +75,7 @@ export function gatherCandidates(pc: PeerConnectionLike, patienceMs: number, dea
                 sdp_mline_index: candidate.sdpMLineIndex ?? null,
             });
             if (impatient) finish();
+            else if (afterRelayMs !== null && candidate.candidate.includes(' typ relay')) setTimeout(finish, afterRelayMs);
         });
     });
 }

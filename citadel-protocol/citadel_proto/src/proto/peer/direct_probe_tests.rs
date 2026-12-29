@@ -132,3 +132,33 @@ fn natively_the_policy_keeps_alive_each_interval_and_gives_up_at_the_shorter_tim
     assert_eq!(conservative.keep_alive(), s(2));
     assert_eq!(conservative.idle_timeout(), s(10));
 }
+
+#[test]
+fn a_probe_unanswered_by_the_next_is_silence_until_the_route_starts_again() {
+    let mut probe = DirectProbe::new(POLICY, 1, s(0));
+    let first = probe_nonce(probe.on_tick(s(0), None));
+    let _ = probe.on_answer(first, s(0));
+    let _ = probe_nonce(probe.on_tick(s(2), None));
+    assert!(!probe.is_silent(), "its answer may be under way");
+    let _ = probe_nonce(probe.on_tick(s(4), None));
+    assert!(probe.is_silent());
+
+    probe.restarted();
+    assert!(!probe.is_silent());
+    let again = probe_nonce(probe.on_tick(s(5), None));
+    assert!(!probe.is_silent(), "the probe goes out at once, and alone");
+    let _ = probe.on_answer(again, s(5));
+    assert_eq!(probe.on_tick(s(6), None), ProbeStep::Wait);
+}
+
+#[test]
+fn starting_again_does_not_keep_a_route_that_never_answers() {
+    let mut probe = DirectProbe::new(POLICY, 1, s(0));
+    let first = probe_nonce(probe.on_tick(s(0), None));
+    let _ = probe.on_answer(first, s(0));
+    probe.restarted();
+    assert_eq!(
+        probe.on_tick(s(10), None),
+        ProbeStep::Demote(DemoteReason::ProbeTimeout)
+    );
+}

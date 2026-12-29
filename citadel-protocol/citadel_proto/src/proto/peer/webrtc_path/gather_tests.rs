@@ -12,7 +12,7 @@ fn run(first: Option<Duration>) -> (Result<GatherStep, NoIceCandidates>, Duratio
     let mut elapsed = Duration::ZERO;
     loop {
         let found_any = first.is_some_and(|at| at <= elapsed);
-        match next_step(elapsed, found_any, DEADLINE) {
+        match next_step(elapsed, found_any, GATHER_PATIENCE, DEADLINE) {
             Ok(GatherStep::Wait(wait)) => {
                 assert!(!wait.is_zero(), "a zero wait would spin at {elapsed:?}");
                 elapsed += wait;
@@ -47,11 +47,11 @@ fn a_late_first_candidate_before_the_deadline_still_ends_the_gathering() {
 fn the_deadline_bounds_the_patience_when_it_is_shorter() {
     let short = Duration::from_secs(1);
     assert_eq!(
-        next_step(Duration::ZERO, false, short),
+        next_step(Duration::ZERO, false, GATHER_PATIENCE, short),
         Ok(GatherStep::Wait(short))
     );
     assert_eq!(
-        next_step(short, false, short),
+        next_step(short, false, GATHER_PATIENCE, short),
         Err(NoIceCandidates { deadline: short })
     );
 }

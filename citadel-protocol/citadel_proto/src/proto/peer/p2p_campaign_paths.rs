@@ -5,6 +5,7 @@
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::Instant;
 use citadel_types::proto::UdpMode;
+use netbeam::sync::RelativeNodeType;
 
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_campaign::STABLE_ROUTE;
@@ -15,6 +16,7 @@ use crate::proto::peer::p2p_release;
 use crate::proto::peer::p2p_retry::{wait_for_shared_fall_back, Retry, RetryEnd, Schedule};
 use crate::proto::peer::p2p_return;
 use crate::proto::peer::p2p_standby_open;
+use crate::proto::peer::webrtc_path::restart::{self, Restarts};
 use crate::proto::peer::webrtc_path::transports::{self, PathTransport};
 use crate::proto::peer::webrtc_path::CarriedAs;
 use crate::proto::session::CitadelSession;
@@ -180,51 +182,69 @@ where
         udp_mode,
         peer_cid,
     };
-    let mut attached = attempt(sync_instant, udp_mode, started).await;
-    let mut schedule = Schedule::fresh(true);
-    loop {
-        if attached {
-            let attached_at = Instant::now();
-            let cut = || {
-                if let Some(session) = CitadelSession::upgrade_weak(&weak_session) {
-                    let mut state_container = inner_mut_state!(session.state_container);
-                    let _ = state_container.cut_direct_route(peer_cid);
+    // For as long as the connection: a restart asked for as a route is lost still ends on both ends.
+    let restarts = Restarts {
+        app: &app,
+        cell: &cell,
+        peer_cid,
+        offers: node_type == RelativeNodeType::Initiator,
+        plan: || {
+            let session = CitadelSession::upgrade_weak(&weak_session);
+            super::p2p_plan_refresh::current_plan(&plan, session.as_ref(), peer_cid)
+        },
+        links: || restart::links_to(&weak_session, peer_cid),
+    };
+    let paths = async {
+        let mut attached = attempt(sync_instant, udp_mode, started).await;
+        let mut schedule = Schedule::fresh(true);
+        loop {
+            if attached {
+                let attached_at = Instant::now();
+                let cut = || {
+                    if let Some(session) = CitadelSession::upgrade_weak(&weak_session) {
+                        let mut state_container = inner_mut_state!(session.state_container);
+                        let _ = state_container.cut_direct_route(peer_cid);
+                    }
+                };
+                let fell_back = citadel_io::tokio::select! {
+                    fell_back = wait_for_shared_fall_back(&cell, &app, &cut) => fell_back,
+                    never = p2p_release::release_when_due(&cell, &cut) => match never {},
+                    never = standby() => match never {},
+                    () = back_to_direct() => continue,
+                };
+                if !fell_back {
+                    return;
                 }
-            };
-            let fell_back = citadel_io::tokio::select! {
-                fell_back = wait_for_shared_fall_back(&cell, &app, &cut) => fell_back,
-                never = p2p_release::release_when_due(&cell, &cut) => match never {},
-                never = standby() => match never {},
-                () = back_to_direct() => continue,
-            };
-            if !fell_back {
-                return;
+                if attached_at.elapsed() >= STABLE_ROUTE {
+                    schedule = Schedule::fresh(true);
+                }
+                schedule.wait_first = true;
+                // Released: no retry on either side (the peer agrees to the smaller budget).
+                if cell.release_slot().take() {
+                    schedule.budget = 0;
+                }
+            } else {
+                // Out of attempts: stay on the relay and wait to be re-armed.
+                cell.stop_upgrading();
+                if !p2p_rearm::park(&app, slot).await {
+                    return;
+                }
+                log::info!(target: "citadel", "P2P campaign for peer {peer_cid} re-armed");
+                schedule = Schedule::fresh(false);
             }
-            if attached_at.elapsed() >= STABLE_ROUTE {
-                schedule = Schedule::fresh(true);
+            match retry.run(&mut schedule, &attempt).await {
+                RetryEnd::Attached => attached = true,
+                RetryEnd::Exhausted => attached = false,
+                RetryEnd::Unmet { failure, elapsed } => {
+                    publish(outcomes.unmet(next_attempt(), failure, elapsed));
+                    return;
+                }
+                RetryEnd::Ended => return,
             }
-            schedule.wait_first = true;
-            // Released: no retry on either side (the peer agrees to the smaller budget).
-            if cell.release_slot().take() {
-                schedule.budget = 0;
-            }
-        } else {
-            // Out of attempts: stay on the relay and wait to be re-armed.
-            cell.stop_upgrading();
-            if !p2p_rearm::park(&app, slot).await {
-                return;
-            }
-            log::info!(target: "citadel", "P2P campaign for peer {peer_cid} re-armed");
-            schedule = Schedule::fresh(false);
         }
-        match retry.run(&mut schedule, &attempt).await {
-            RetryEnd::Attached => attached = true,
-            RetryEnd::Exhausted => attached = false,
-            RetryEnd::Unmet { failure, elapsed } => {
-                publish(outcomes.unmet(next_attempt(), failure, elapsed));
-                return;
-            }
-            RetryEnd::Ended => return,
-        }
+    };
+    citadel_io::tokio::select! {
+        () = paths => {}
+        never = restarts.carry(&transport, peer_protocol_version) => match never {},
     }
 }
