@@ -8,7 +8,7 @@ mod common;
 #[path = "common/reach.rs"]
 mod reach;
 
-use std::io::{BufRead, BufReader};
+use std::io::{self, BufRead, BufReader};
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::{Command, Stdio};
 
@@ -17,6 +17,7 @@ use citadel_vpn_helper::engine::Engine;
 use citadel_vpn_helper::os::journal_file::FileJournal;
 use citadel_vpn_helper::os::linux::LinuxOs;
 use citadel_vpn_helper_client::own_sockets::{OwnSockets, Way};
+use nix::errno::Errno;
 use nix::sys::socket::SockType;
 use nix::unistd::{setresgid, Gid};
 
@@ -57,23 +58,40 @@ fn then(what: &For) -> Way {
 
 type Sockets = OwnSockets<For>;
 
-fn make(sockets: &Sockets, what: For, way: Way, to: &str, kind: SockType) -> OwnedFd {
+fn try_make(
+    sockets: &Sockets,
+    what: For,
+    way: Way,
+    to: &str,
+    kind: SockType,
+) -> io::Result<OwnedFd> {
     let mut made = None;
     sockets
         .making(way, || made = Some(fresh(to, kind)))
         .unwrap();
     let made = made.unwrap().unwrap();
-    sockets.made(made.as_fd(), what, way, || way).unwrap();
-    made
+    sockets.made(made.as_fd(), what, way, || way)?;
+    Ok(made)
+}
+
+fn make(sockets: &Sockets, what: For, way: Way, to: &str, kind: SockType) -> OwnedFd {
+    try_make(sockets, what, way, to, kind).unwrap()
 }
 
 fn own(sockets: &Sockets, to: &str, kind: SockType) -> bool {
     reach(&make(sockets, For::Server, Way::Outside, to, kind), to)
 }
 
-/// One that goes through the tunnel, which ends at nobody here.
+/// One that goes through the tunnel, which ends at nobody here. While the tunnel's device is gone
+/// it is refused, and so goes nowhere.
 fn through(sockets: &Sockets, to: &str, kind: SockType) -> bool {
-    reach(&make(sockets, For::App, Way::Through, to, kind), to)
+    match try_make(sockets, For::App, Way::Through, to, kind) {
+        Ok(made) => reach(&made, to),
+        Err(e) => {
+            assert_eq!(e.raw_os_error(), Some(Errno::ENODEV as i32), "{e}");
+            false
+        }
+    }
 }
 
 /// Everything the agent needs, and what no other program may have.
