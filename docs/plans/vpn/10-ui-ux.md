@@ -31,7 +31,7 @@ pill, the recovery notice for errors.
 | Send Citadel's own traffic through the VPN too | switch, off | "People you're connected to see the VPN server's address, not yours. Calls may be slower." and "Your workspace's server still sees your real address, and anyone who already has it keeps it." Where the system cannot do it, disabled with one sentence: "Citadel can't do this on this computer's system, so apps can't connect to other Citadel servers while the VPN is on." The agent says which; the page never infers it from the system ([06](06-client-os.md), section 6.4) |
 | *Protection* | | |
 | Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If the VPN drops, Citadel stops or the workspace can't be reached, this computer's internet stays blocked until the VPN is back or you turn it off." No time ends it ([24](24-when-blocking-lifts.md), section 24.1) |
-| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, Citadel stops or the workspace can't be reached, traffic for the networks you chose stays blocked until the VPN is back or you turn it off." The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
+| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, Citadel stops or the workspace can't be reached, traffic for the networks you chose stays blocked until the VPN is back or you turn it off." The switch never says "internet" here, and the switch outside the page says "Traffic is blocked" ([24](24-when-blocking-lifts.md), section 24.4) |
 | Connection records | a select: *Each server's setting* / *On for me* / *Off for me* | the member's own choice, which comes before any server's default. Its words, and what happens when it changes while connected, are in [20](20-connection-records-in-use.md), section 20.1 |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
@@ -96,8 +96,9 @@ already uses.
 **A tunnel that stopped is blocked, not off.** With the kill switch on, once a tunnel's rules
 were in force, no state above in which the tunnel is not carrying shows *Off* or *Stopped*
 while the block is on. One that is tried again by itself shows *Reconnecting…*. One that
-needs the person shows *Blocked*, and the menu bar panel says "VPN stopped. Blocking
-internet", or "Blocking your chosen networks" with "Only these networks". Each sentence says
+needs the person shows *Blocked*, and the switch outside the page says "Traffic is blocked.
+Turn off to end that" (section 10.11), true of all traffic and of chosen networks alike. Each
+sentence on the page says
 that internet is blocked, or with "Only these networks" "Traffic for the networks you chose", and *Turn VPN off* and *Pause for 5 minutes* stand beside the state's
 own action. *Stopped* is shown where nothing is blocked and the setting is still on: when a
 tunnel stops with the kill switch off, when its rules are gone and nobody lifted them, and when
@@ -238,12 +239,23 @@ harness (every control 44 by 44 at phone width, every section through axe), and 
 
 ## 10.11 The tray
 
-A proposal, to align with the change in flight (`feat/tray-network-row`, which adds a Volunteer
-Mode switch and a live traffic row to the macOS panel behind the launch token):
+**VPN**, a switch to the right of Volunteer in the macOS panel, with how the VPN stands below it.
+One click turns the VPN on with what the account has, and asks nothing else.
 
-- one more row under it: **VPN**, a switch, with "{server}" or the state beside it;
-- two more token-gated requests of the same family, calling the same handler a window calls;
-- built after that change lands, not alongside it.
+- **One setting.** `NoticeVpn` and `NoticeSetVpn` are answered on the notice plane, by the launch
+  token, and go through the same handler as the page's own switch (agent `kernel/vpn/tray`). The
+  agent picks and words everything; a panel only shows it.
+- **Whose VPN.** The account that holds the tunnel; else one whose switch is on; else the one that
+  had it on last; else the first. With more than one signed in, the account's name is shown.
+- **Which server.** The one used last, then the workspace's own, then a person's computer the account
+  has agreed to on the page. No click agrees to anything for the first time.
+- **When a click is not enough**, it says why, with one button: nobody signed in, nobody offers a
+  server, none agreed to yet, or no permission for VPN support on this computer.
+- **Off** also ends a block, whoever is signed in.
+- The macOS panel shows it only in a build that contains the VPN's helper.
+- **Linux** has no panel. The `.deb` adds "Turn on Citadel VPN" to the applications menu beside "Turn
+  off Citadel VPN". It asks the running agent for the same, by a token the launcher made for this
+  person alone, and notifications say "Connecting" and then how it went.
 
 Turning the VPN on from a page also raises a native notice, "VPN on through {server}", so a switch
 flipped by a page nobody is looking at is never silent. So does a tunnel its server ended

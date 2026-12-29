@@ -94,6 +94,7 @@ mod sign_in_wire;
 mod supervisor;
 mod topology;
 mod tray_network;
+mod tray_vpn;
 mod turn;
 mod turn_test;
 mod volunteer;
@@ -191,6 +192,7 @@ pub use sign_in_wire::{
 pub use supervisor::{RetryReason, RetryTarget, SupervisorNotification, SupervisorState};
 pub use topology::*;
 pub use tray_network::{NetworkUsage, TrafficBytes};
+pub use tray_vpn::{TrayVpn, TrayVpnAction};
 pub use turn::{IceServer, P2pPathReport, PeerTurnConfig, RelayReport, TurnPolicy};
 pub use turn_test::{
     summarize as summarize_turn_test, TurnTestAttempt, TurnTestFailure, TurnTestRefusal,
@@ -1581,6 +1583,8 @@ pub enum InternalServiceResponse {
     NoticeRows(NoticeRows),
     NoticeFailure(NoticeFailure),
     NoticeNetworkUsage(NetworkUsage),
+    /// The answer to `NoticeVpn` and `NoticeSetVpn`.
+    NoticeVpn(TrayVpn),
     NoticesHeardNotification(NoticesHeardNotification),
     UpdateAvailable(UpdateAvailable),
     UpdateStatus(UpdateStatus),
@@ -2499,6 +2503,21 @@ pub enum InternalServiceRequest {
     /// app: each account's stored choice changes as its own window would change it. Answered with
     /// `NoticeNetworkUsage`, or `NoticeFailure`.
     NoticeSetVolunteering {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+        enabled: bool,
+    },
+    /// How this computer's VPN stands, for a switch outside the page; answered with `NoticeVpn`,
+    /// or `NoticeFailure`.
+    NoticeVpn {
+        request_id: Uuid,
+        #[debug(with = plaintext_debug_fmt)]
+        token: String,
+    },
+    /// Turn the VPN on, with the settings and the server the account has, or off: what the account
+    /// chose changes as its own window would change it. Answered as `NoticeVpn` is.
+    NoticeSetVpn {
         request_id: Uuid,
         #[debug(with = plaintext_debug_fmt)]
         token: String,
@@ -3488,7 +3507,9 @@ impl InternalServiceRequest {
             //   NoticeSubscribe /
             //   NoticeSetMuted /
             //   NoticeNetworkUsage /
-            //   NoticeSetVolunteering  — the native app's plane, gated by its
+            //   NoticeSetVolunteering /
+            //   NoticeVpn /
+            //   NoticeSetVpn           — the native app's plane, gated by its
             //                            launch token (kernel/notices).
             //   *AccountRecords /
             //   GetWriterLease /
@@ -3539,6 +3560,8 @@ impl InternalServiceRequest {
             | Self::NoticeSetMuted { .. }
             | Self::NoticeNetworkUsage { .. }
             | Self::NoticeSetVolunteering { .. }
+            | Self::NoticeVpn { .. }
+            | Self::NoticeSetVpn { .. }
             | Self::ExportAccountRecords { .. }
             | Self::ImportAccountRecords { .. }
             | Self::GetWriterLease { .. }

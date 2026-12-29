@@ -64,6 +64,9 @@ pub(crate) async fn after<T: IOInterface + Sync, R: Ratchet>(
                 if let Err(why) = super::store::turned_on(&agent, &account).await {
                     log::error!(target: "citadel", "[VPN] a turn-off from before this choice may undo it at the next start: {why:?}");
                 }
+                if let Err(why) = super::tray::last::note(&agent, cid).await {
+                    log::warn!(target: "citadel", "[VPN] whose VPN was on last is not saved: {why:?}");
+                }
             }
             let server = match settings.server {
                 VpnServerChoice::Automatic => {

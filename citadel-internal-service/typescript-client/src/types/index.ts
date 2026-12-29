@@ -384,6 +384,8 @@ export * from './TrafficBytes.js';
 export * from './TrafficClassReport.js';
 export * from './TransferMode.js';
 export * from './TransferState.js';
+export * from './TrayVpn.js';
+export * from './TrayVpnAction.js';
 export * from './TurnPolicy.js';
 export * from './TurnTestAttempt.js';
 export * from './TurnTestFailure.js';

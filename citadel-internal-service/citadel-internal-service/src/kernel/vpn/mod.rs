@@ -42,6 +42,7 @@ pub(crate) mod store;
 pub(crate) mod support;
 pub(crate) mod tap_udp;
 pub(crate) mod taps;
+pub(crate) mod tray;
 pub(crate) mod tunnel;
 #[cfg(unix)]
 pub(crate) mod turn_off;

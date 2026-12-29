@@ -3,11 +3,12 @@
 
 use super::outage::{Ground, Names};
 use super::*;
+use citadel_internal_service::kernel::notices::NoticeToken;
 use citadel_internal_service::{AGENT_SUPERVISOR, SERVER_RECONNECT};
-use citadel_internal_service_test_common::open_localhost_connection;
 use citadel_internal_service_test_common::stored_agent::stored_agent_reconnecting;
+use citadel_internal_service_test_common::{open_localhost_connection, TEST_NOTICE_TOKEN};
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, VpnBlock, VpnView,
+    InternalServiceRequest, InternalServiceResponse, TrayVpn, VpnBlock, VpnView,
 };
 use citadel_sdk::prelude::{default_session_security_settings, ConnectMode, UdpMode};
 use tokio::sync::mpsc;
@@ -52,6 +53,28 @@ impl Person {
         self.answer(|response| match response {
             InternalServiceResponse::VpnSettings(view) if view.request_id == Some(id) => Some(view),
             InternalServiceResponse::VpnSettingsFailure(why) => panic!("refused: {why:?}"),
+            _ => None,
+        })
+        .await
+    }
+
+    /// What the switch outside the page is answered: with `set`, once it was clicked.
+    pub async fn tray(&mut self, set: Option<bool>) -> TrayVpn {
+        let (request_id, token) = (uuid::Uuid::new_v4(), TEST_NOTICE_TOKEN.to_owned());
+        let ask = match set {
+            Some(enabled) => InternalServiceRequest::NoticeSetVpn {
+                request_id,
+                token,
+                enabled,
+            },
+            None => InternalServiceRequest::NoticeVpn { request_id, token },
+        };
+        self.window.0.send(ask).unwrap();
+        self.answer(|response| match response {
+            InternalServiceResponse::NoticeVpn(shown) if shown.request_id == Some(request_id) => {
+                Some(shown)
+            }
+            InternalServiceResponse::NoticeFailure(why) => panic!("refused: {why:?}"),
             _ => None,
         })
         .await
@@ -102,6 +125,7 @@ pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBu
             .with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_helper(socket)
             .with_lists_from_uncertified_servers()
+            .with_notice_token(NoticeToken::new(TEST_NOTICE_TOKEN.to_owned()).unwrap())
     };
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let store = store.to_path_buf();

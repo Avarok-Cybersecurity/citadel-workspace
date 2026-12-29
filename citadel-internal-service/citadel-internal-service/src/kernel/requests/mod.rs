@@ -62,6 +62,7 @@ mod sign_in_management;
 pub(crate) mod signed_in;
 pub(crate) mod topology;
 mod tray_network;
+mod tray_vpn;
 mod turn_test;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
@@ -75,7 +76,7 @@ mod vpn_block;
 mod vpn_helper;
 mod vpn_offer;
 pub(crate) use agent_own::{answer_local_db, send_message};
-#[cfg(all(feature = "vpn", feature = "test-seams"))]
+#[cfg(feature = "vpn")]
 pub(crate) use vpn::answer as vpn_answer;
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
 #[cfg(feature = "vpn")]
@@ -307,9 +308,9 @@ where
         InternalServiceRequest::NoticeSubscribe { .. }
         | InternalServiceRequest::NoticeSetMuted { .. }
         | InternalServiceRequest::NoticeNetworkUsage { .. }
-        | InternalServiceRequest::NoticeSetVolunteering { .. } => {
-            notices::handle(this, uuid, command).await
-        }
+        | InternalServiceRequest::NoticeSetVolunteering { .. }
+        | InternalServiceRequest::NoticeVpn { .. }
+        | InternalServiceRequest::NoticeSetVpn { .. } => notices::handle(this, uuid, command).await,
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
         | InternalServiceRequest::GetWriterLease { .. }
