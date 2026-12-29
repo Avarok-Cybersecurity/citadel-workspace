@@ -26,11 +26,16 @@ use citadel_sdk::prelude::SessionInfo;
 use std::time::Duration;
 use uuid::Uuid;
 
+const STILL_HELD: &str = "SDK disconnect was answered, and the session is still held";
+
 /// How the SDK's disconnect attempt ended.
 #[derive(Debug)]
 pub enum SdkDisconnect {
     /// The protocol session is gone.
     Succeeded,
+    /// The disconnect was answered. The answer comes before the session is let go, so whether it
+    /// is gone is still to be asked.
+    Answered,
     /// The SDK refused; carries its rendered error.
     Failed(String),
     /// The SDK did not answer within the budget.
@@ -55,7 +60,7 @@ pub fn session_is_live(sessions: &[SessionInfo], cid: u64) -> bool {
 impl SdkDisconnect {
     /// Decides by state, not by the error text: a failure (or timeout) while the SDK no longer
     /// holds the session live means the sign-out happened, whatever the error said. `live` is
-    /// `None` when the SDK could not be asked, and then the failure stands.
+    /// `None` when the SDK could not be asked, and then the outcome stands.
     pub fn settle(self, live: Option<bool>) -> Self {
         match (self.needs_local_end(), live) {
             (true, Some(false)) => SdkDisconnect::Succeeded,
@@ -63,14 +68,17 @@ impl SdkDisconnect {
         }
     }
 
-    /// The outcome once an SDK failure has been followed by abandoning the session locally.
-    /// A refused or timed-out disconnect becomes `EndedLocally` when the abandon worked; when
-    /// it did not, the session survives and the failure stands, with the abandon's error added.
-    /// An outcome that was not a failure is returned unchanged.
+    /// The outcome once a session that was still held has been abandoned locally.
+    /// A refused or timed-out disconnect becomes `EndedLocally` when the abandon worked, and an
+    /// answered one `Succeeded`: the server knows. When the abandon did not work, the session
+    /// survives and that is a failure, with the abandon's error added.
+    /// An outcome that needed no local end is returned unchanged.
     pub fn after_abandon(self, abandoned: Result<(), String>, budget: Duration) -> Self {
         let why = match &self {
             SdkDisconnect::Failed(err) => format!("SDK disconnect failed: {err}"),
             SdkDisconnect::TimedOut => format!("SDK disconnect timed out after {budget:?}"),
+            SdkDisconnect::Answered if abandoned.is_ok() => return SdkDisconnect::Succeeded,
+            SdkDisconnect::Answered => STILL_HELD.to_string(),
             SdkDisconnect::Succeeded
             | SdkDisconnect::EndedLocally(_)
             | SdkDisconnect::NotWrittenDown(_) => return self,
@@ -83,9 +91,12 @@ impl SdkDisconnect {
         }
     }
 
-    /// Whether the SDK failed in a way the session survived, so it still has to be ended here.
+    /// Whether the SDK may still hold the session, so it still has to be ended here.
     pub fn needs_local_end(&self) -> bool {
-        matches!(self, SdkDisconnect::Failed(_) | SdkDisconnect::TimedOut)
+        matches!(
+            self,
+            SdkDisconnect::Answered | SdkDisconnect::Failed(_) | SdkDisconnect::TimedOut
+        )
     }
 
     /// The outcome once the sign-out was to be written down. A session that did not end says so
@@ -102,6 +113,7 @@ impl SdkDisconnect {
         match self {
             SdkDisconnect::Succeeded | SdkDisconnect::EndedLocally(_) => None,
             SdkDisconnect::NotWrittenDown(why) => Some(why.clone()),
+            SdkDisconnect::Answered => Some(STILL_HELD.to_string()),
             SdkDisconnect::Failed(err) => Some(format!("SDK disconnect failed: {err}")),
             SdkDisconnect::TimedOut => Some(format!("SDK disconnect timed out after {budget:?}")),
         }

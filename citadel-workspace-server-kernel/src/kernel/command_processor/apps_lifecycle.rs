@@ -142,8 +142,8 @@ pub(super) async fn rollback<R: Ratchet + Send + Sync + 'static>(
             .app_release(&previous.manifest_sha256)
             .await?
             .ok_or(AppsRefusal::Unavailable)?;
-        let manifest = AppManifest::from_bytes(release.manifest.as_bytes())
-            .map_err(|why| AppsRefusal::InvalidManifest(why.to_string()))?;
+        let manifest =
+            AppManifest::from_bytes(release.manifest.as_bytes()).map_err(AppsRefusal::from)?;
         let pending = backend.app_pending(&install.id).await?;
         let dropped = (
             install.manifest_sha256.clone(),

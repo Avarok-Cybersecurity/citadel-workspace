@@ -123,6 +123,11 @@ site keeps `verifier` and `state` in `sessionStorage`, receives the POST (§1 st
 allows exactly the allowlisted origins). `device` is `browser#<kid>` of the browser's Controller
 key. The site holds no identity seed; it is view-only until paired (SW §5.4).
 
+The synchronized.work app inside Citadel Workspace has no address a page could return to, so it
+signs in as `sw-mcp` does: `client=synchronized.work` with
+`return=https://work.avarok.net/sign-in/code`, three words to compare, and the code typed into the
+app. `device` is `citadel-app#<kid>` of the key the app made on that computer.
+
 ## 6. What the assertion is for: enrolment without the seed (C0 decision, needs owner sign-off)
 
 Under D-B the MCP never holds the identity seed, so it cannot derive the Endpoint password

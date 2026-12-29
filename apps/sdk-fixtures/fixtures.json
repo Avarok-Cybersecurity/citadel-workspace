@@ -97,7 +97,10 @@
         "documents",
         "group.topic.subscribe",
         "group.topic.publish",
-        "citadel.session"
+        "citadel.session",
+        "random",
+        "clock",
+        "ui.conversation"
       ],
       "inspect": {"accepted": true},
       "run": {"granted": [], "host": {"max_memory_pages": 64, "close_grace_ms": 500}, "init": 0},

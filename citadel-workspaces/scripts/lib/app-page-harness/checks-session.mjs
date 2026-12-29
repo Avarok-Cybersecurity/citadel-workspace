@@ -10,6 +10,9 @@ const opensFor = (r, server) => r.agent.opens.filter((o) => o.server === server)
 /** The tail's NOTIFY is delivered this many times (the host must still show one notification). */
 const NOTIFY_TIMES = 2;
 
+/** The app's own button over the tree, which no recording of the tree has. */
+const APP_BUTTONS = ['Find a task'];
+
 export async function theAgentHoldsTheSession(page, label, check, t) {
   const { server, install_id: install, acting_username: me } = t.context;
   const before = await record(page);
@@ -61,7 +64,7 @@ export async function theJoinIsOneNotification(page, label, check, t) {
   const deliveries = t.tail.reduce((n, step) => n + (step.what === 'notify' ? NOTIFY_TIMES : 1), 0);
   const handled = w.eventsDone - eventsBefore;
   const labels = list.map((x) => x.label);
-  const extra = missingFrom(t.expected.labels_after_join, labels);
+  const extra = missingFrom([...t.expected.labels_after_join, ...APP_BUTTONS], labels);
   const missing = missingFrom(labels, t.expected.labels_after_join);
   check(handled >= deliveries && rested && settled && missing.length === 0 && extra.length === 0, `${label}: 6. after the join the tree comes to rest with the recorded labels (the app handled ${handled} of the tail's ${deliveries} deliveries; ${labels.length} of ${t.expected.labels_after_join.length}${missing.length ? `; missing ${JSON.stringify(missing)}` : ''}${extra.length ? `; extra ${JSON.stringify(extra)}` : ''}; ${w.frames} frames delivered, ${w.fromWorker.regions ?? 0} region sets drawn${rested ? '' : ', still arriving after 10 s'}${settled ? '' : ', overlay still moving'})`);
 }

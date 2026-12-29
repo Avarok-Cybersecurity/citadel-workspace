@@ -63,8 +63,8 @@ async fn first_party_admits<R: Ratchet + Send + Sync + 'static>(
     caller: &Caller<'_>,
     release: &StoredRelease,
 ) -> Step<bool> {
-    let manifest = AppManifest::from_bytes(release.manifest.as_bytes())
-        .map_err(|why| AppsRefusal::InvalidManifest(why.to_string()))?;
+    let manifest =
+        AppManifest::from_bytes(release.manifest.as_bytes()).map_err(AppsRefusal::from)?;
     Ok(audience_admitted(kernel, caller, &manifest.audience).await?)
 }
 

@@ -16,6 +16,8 @@ import { MAX_ARTIFACT_BYTES, type ArtifactBundle, type ArtifactRefusal, type Art
 export type ReleaseFailure =
   | { readonly step: 'release' | 'artifact'; readonly refusal: AppsFailure }
   | { readonly step: 'manifest'; readonly why: string }
+  /** The app asks for this capability, which a later release of the page has. */
+  | { readonly step: 'newer'; readonly capability: string }
   | { readonly step: 'signature-text' }
   | { readonly step: 'integrity'; readonly refusal: ArtifactRefusal }
   | { readonly step: 'abi'; readonly reasons: readonly string[] };
@@ -49,6 +51,7 @@ export async function loadRelease(t: AppsTransport, install: AppInstall, verifie
   if (!release.ok) return failed({ step: 'release', refusal: release.refusal });
   const manifestBytes: Uint8Array = release.value.current.manifest_bytes.slice();
   const reading: ManifestReading = readManifestBytes(manifestBytes);
+  if (!reading.ok && reading.field === 'Newer') return failed({ step: 'newer', capability: reading.why });
   if (!reading.ok) return failed({ step: 'manifest', why: `${reading.field}: ${reading.why}` });
   const manifest: AppManifest = reading.manifest;
   const signature: Uint8Array | null = signatureBytes(release.value.current.signature);

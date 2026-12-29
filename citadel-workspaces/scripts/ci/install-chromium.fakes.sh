@@ -16,7 +16,8 @@
 #             the .deb paths given, or fails if one is not on disk.
 #             Every call reads the sources Dir::Etc::sourcelist/sourceparts name (the runner's,
 #             $FAKE_APT_ETC, unless overridden) and logs those naming a URI; `update` fails with
-#             exit 100, as on the runner, when one of them names $FAKE_BROKEN_SOURCE.
+#             exit 100, as on the runner, when one of them names $FAKE_BROKEN_SOURCE. The first
+#             mirror of the list an Ubuntu source names is logged too: the one apt asks first.
 #   dpkg-query  answers from $STATE/installed.
 #   fuser, pgrep  report the foreign lock and any live apt-get holding lock.pid.
 #             Each call first waits $FAKE_CALL_SECONDS of real time when set: a loaded runner, where a
@@ -48,7 +49,7 @@ make_fakes() { # <dir> <with-fuser:yes|no> <with-pgrep:yes|no>
   local bin=$1 tool
   mkdir -p "$bin"
   ln -s "$FAKES_REAL_TIMEOUT" "$bin/timeout"
-  for tool in mkdir mktemp rm chown id tee sed cat grep tail; do ln -s "$(command -v "$tool")" "$bin/$tool"; done
+  for tool in mkdir mktemp rm chmod chown id tee sed cat grep head tail; do ln -s "$(command -v "$tool")" "$bin/$tool"; done
   printf '#!/bin/bash\ntrap : TERM INT HUP\nset -m\n"$@" &\npid=$!\n%s\n' \
     'while :; do wait "$pid"; s=$?; kill -0 "$pid" 2>/dev/null || exit "$s"; done' >"$bin/sudo"
   cat >"$bin/sleep" <<'EOF'
@@ -84,6 +85,8 @@ for o in "${opts[@]}"; do case "$o" in
 for f in "$list" "$parts"/*.list "$parts"/*.sources; do
   [ -f "$f" ] && grep -qE '^(deb|URIs:)' "$f" && srcs+=("$f"); done
 echo "  read sources: ${srcs[*]##*/}" >>"$STATE/log"
+mirrors=$([ "${#srcs[@]}" -eq 0 ] || sed -n 's/^URIs: mirror+file://p' "${srcs[@]}")
+[ -z "$mirrors" ] || echo "  first mirror: $(head -1 "$mirrors")" >>"$STATE/log"
 dir=$STATE/system-archives  # where apt would download without the redirect
 [ -f "$FAKE_APT_CONF" ] && dir=$(sed -n 's/^Dir::Cache::Archives "\(.*\)\/";$/\1/p' "$FAKE_APT_CONF")
 case " ${args[*]} " in
@@ -168,7 +171,9 @@ FAKE_APT_ETC="$WORK/etc/apt"
 mkdir -p "$FAKE_APT_ETC/sources.list.d"
 echo "# Ubuntu sources have moved to /etc/apt/sources.list.d/ubuntu.sources" >"$FAKE_APT_ETC/sources.list"
 printf 'Types: deb\nURIs: %s\nSuites: noble noble-updates noble-backports noble-security\nComponents: main universe\n' \
-  mirror+file:/etc/apt/apt-mirrors.txt >"$FAKE_APT_ETC/sources.list.d/ubuntu.sources"
+  "mirror+file:$FAKE_APT_ETC/apt-mirrors.txt" >"$FAKE_APT_ETC/sources.list.d/ubuntu.sources"
+printf '%s\tpriority:%s\n' http://azure.archive.ubuntu.com/ubuntu/ 1 https://archive.ubuntu.com/ubuntu/ 2 \
+  https://security.ubuntu.com/ubuntu/ 3 >"$FAKE_APT_ETC/apt-mirrors.txt"
 echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/24.04/prod noble main" \
   >"$FAKE_APT_ETC/sources.list.d/microsoft-prod.list"
 printf 'Types: deb\nURIs: https://ppa.launchpadcontent.net/git-core/ppa/ubuntu/\nSuites: noble\nComponents: main\n' \
@@ -191,7 +196,7 @@ never_locked() { ! logged "LOCKED"; }
 count_in() { local n; read -r n <"$STATE/$1"; [ "$n" -eq "$2" ]; }
 installed() { local p; for p in $FAKE_PKGS ${INSTALLED_EXTRA:-}; do grep -q "^$p " "$STATE/installed" || return 1; done; }
 
-# The scripts as they ship, but for six lines: the apt.conf and apt sources paths move into the
+# The scripts as they ship, but for seven lines: the apt.conf, apt sources and mirror list paths move into the
 # scratch dir, attempt 1's deadline becomes <first> and every later attempt's <retry>, and the
 # kill grace is one second. Two deadlines keep a hang case's kill (attempt 1, short) apart from
 # the retry that must then succeed (WORK, which nothing reaches).
@@ -206,6 +211,7 @@ subject_copy() { # <dir> <first> <retry>: each WORK_DEADLINE_SECONDS or HANG_DEA
   mutate "$1/apt-bounded.sh" 's/^readonly KILL_GRACE_SECONDS=30$/readonly KILL_GRACE_SECONDS=1/'
   mutate "$1/apt-bounded.sh" "s|^readonly APT_SOURCE_LIST=/etc/apt/|readonly APT_SOURCE_LIST=$FAKE_APT_ETC/|"
   mutate "$1/apt-bounded.sh" "s|^readonly APT_SOURCE_PARTS=/etc/apt/|readonly APT_SOURCE_PARTS=$FAKE_APT_ETC/|"
+  mutate "$1/apt-bounded.sh" "s|^readonly APT_MIRROR_LIST=/etc/apt/|readonly APT_MIRROR_LIST=$FAKE_APT_ETC/|"
 }
 # Two deadlines, because a case either waits for one or must never meet one.
 #   WORK: for a case in which nothing hangs. The fakes finish in milliseconds, but on a loaded

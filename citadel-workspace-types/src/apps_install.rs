@@ -155,6 +155,8 @@ pub enum AppsRefusal {
     Ungranted(Capability),
     /// The manifest is malformed; the reason says which field.
     InvalidManifest(String),
+    /// The app asks for this capability, which this workspace does not have yet.
+    NewerWorkspaceNeeded(String),
     /// The signature does not verify under the publisher key.
     BadSignature,
     /// The artifact's bytes do not match the manifest's digest or size.
@@ -188,4 +190,13 @@ pub enum AppsRefusal {
     NoSurfaceChosen,
     /// An install's choice of surfaces named one the manifest does not declare.
     SurfaceNotDeclared(crate::apps_surfaces::AppSurface),
+}
+
+impl From<crate::apps_manifest::ManifestRefusal> for AppsRefusal {
+    fn from(refusal: crate::apps_manifest::ManifestRefusal) -> Self {
+        match refusal {
+            crate::apps_manifest::ManifestRefusal::Newer(cap) => Self::NewerWorkspaceNeeded(cap),
+            other => Self::InvalidManifest(other.to_string()),
+        }
+    }
 }

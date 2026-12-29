@@ -15,7 +15,7 @@
 //! instead); a module with a start function is refused.
 //!
 //! The module then reaches nothing but its host, through the groups in [`types::Group`].
-//! `canvas` and `log` answer at once (`Result<_, Refused>`); every other call answers a
+//! `canvas`, `log` and `system` answer at once (`Result<_, Refused>`); every other call answers a
 //! [`Pending`], because a browser worker cannot block on a port: attach [`Pending::then`] (it
 //! runs with the app once the reply is in) or keep it and take it on `AppEvent::ReplyReady`.
 //! A refusal, `ungranted` included, is ready at once ([`Pending::take_ready`]). A panic is

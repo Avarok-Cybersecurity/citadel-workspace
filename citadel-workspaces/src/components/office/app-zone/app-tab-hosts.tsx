@@ -14,6 +14,7 @@ import type { AppTabMount, AppZoneEnvironment, AppZoneHandle, AppZoneRuntime, Zo
 import { AppBoundary } from './boundary/AppBoundary';
 import { useGlueBinding, type GlueBinding } from './use-glue-binding';
 import { useRuntimeMount } from './use-placed-app';
+import { AppPlace } from './app-conversation/AppPlace';
 import { TopicJoinNotice } from './TopicJoinNotice';
 
 interface TabRuntimeHostProps {
@@ -30,12 +31,12 @@ function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, nodeId, 
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mountPane(slots, { install, manifest, tabId, nodeId, me }),
   [runtime, install, manifest, tabId, nodeId, me]);
-  const { host, toolbar } = useRuntimeMount(install, mount, reasonFor);
+  const { host, toolbar, conversation } = useRuntimeMount(install, mount, reasonFor);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col" data-testid="app-tab-pane" data-app-id={manifest.id}>
       <div ref={toolbar} data-testid="app-tab-toolbar-slot" className="flex-shrink-0 px-[8px]" />
       <div className="flex-shrink-0 px-[8px]"><TopicJoinNotice installId={install.id} appName={manifest.name} /></div>
-      <div ref={host} data-testid="app-tab-host" className="relative min-h-[320px] w-full flex-1" />
+      <AppPlace host={host} testId="app-tab-host" conversation={conversation} appName={manifest.name} className="min-h-[320px] w-full flex-1" />
     </div>
   );
 }

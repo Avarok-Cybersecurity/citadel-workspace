@@ -73,6 +73,9 @@ capabilities! {
     GroupTopicSubscribe = "group.topic.subscribe" => Topic,
     GroupTopicPublish = "group.topic.publish" => Topic,
     CitadelSession = "citadel.session" => Session,
+    Random = "random" => System,
+    Clock = "clock" => System,
+    UiConversation = "ui.conversation" => Conversation,
 }
 
 impl Capability {

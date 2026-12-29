@@ -8,6 +8,7 @@ import { createContext } from 'react';
 import type { AppInstall, AppManifest, PeerConsent } from 'citadel-workspace-client-ts';
 import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import type { AppLink } from '@/lib/citadel-apps/app-link';
+import type { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import type { GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import type { RosterRead } from '@/lib/citadel-apps/runtime/first-party-ports';
 import type { TreeRead } from '@/lib/citadel-apps/runtime/nodes-port';
@@ -75,6 +76,8 @@ export interface ZoneHost {
   readonly canvas: HTMLElement;
   /** Where the host draws the app's toolbar buttons (`ui.set_toolbar`); empty until the app sets one. */
   readonly toolbar: HTMLElement;
+  /** Where the app's conversation is shown (`ui.conversation`), over the canvas. */
+  readonly conversation: ConversationStore;
 }
 
 /**

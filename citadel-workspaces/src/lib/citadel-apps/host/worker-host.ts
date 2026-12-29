@@ -29,18 +29,19 @@ import { Lifecycle, lifecycleRefusal } from './lifecycle';
 import type { OpEntry } from './ops';
 import type { HostPorts, LogPort, PortAnswer, PortKey } from './ports';
 import { ReplyTable } from './reply-table';
+import { systemPort, type SystemSources } from './system-port';
 import { bindGuest, withBytes, type Guest } from './worker-guest';
 import type { LoadMessage, ToWorker, WorkerChannel } from './worker-protocol';
 import { isToWorker } from './worker-protocol';
 
-/** Answered in the worker: the canvas it owns, and log (which also tells the page). */
-const LOCAL_PORTS: ReadonlySet<PortKey | 'host'> = new Set<PortKey | 'host'>(['canvas', 'log', 'host']);
+/** Answered in the worker: the canvas it owns, random bytes and the time, and log (which also tells the page). */
+const LOCAL_PORTS: ReadonlySet<PortKey | 'host'> = new Set<PortKey | 'host'>(['canvas', 'log', 'system', 'host']);
 const ROUTER_TICK_MS: number = 1000;
 
 /** Surfaces for an attached OffscreenCanvas; the worker entry passes the real `getContext`. */
 export type SurfaceOf = (canvas: OffscreenCanvas, dpr: number) => CanvasSurface | null;
 
-export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, surfaceOf: SurfaceOf): void {
+export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, surfaceOf: SurfaceOf, sources: SystemSources): void {
   let guest: Guest | null = null;
   let dead: boolean = false;
   let canvas: OffscreenCanvas | null = null;
@@ -145,7 +146,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     replies = table;
     router = new IhttpRouter(msg.appId, msg.policy.ihttp, msg.limits.p2p);
     const painted = (regions: readonly CanvasRegion[]): void => channel.post({ kind: 'regions', regions });
-    const local: HostPorts = { canvas: canvasPort(() => surface, painted), ...(msg.hasLogPort ? { log: logToPage } : {}) };
+    const local: HostPorts = { canvas: canvasPort(() => surface, painted), system: systemPort(sources), ...(msg.hasLogPort ? { log: logToPage } : {}) };
     const invoker: PortInvoker = splitInvoker(local, LOCAL_PORTS, remote);
     const topics: TopicGate | null = msg.limits.topics === null ? null : new TopicGate(msg.limits.topics);
     const dispatcher: Dispatcher = new Dispatcher({ granted, policy: msg.policy, clock, invoker, router, pageUrl: msg.pageUrl, routerActions, topics });

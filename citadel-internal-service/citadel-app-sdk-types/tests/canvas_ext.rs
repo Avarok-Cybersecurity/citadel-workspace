@@ -102,7 +102,7 @@ fn activate_is_tagged_activate_with_its_region_id() {
 #[test]
 fn the_canvas_extension_is_abi_minor_1_of_abi_1() {
     assert_eq!(abi::ABI_MINOR_CANVAS_EXT, 1);
-    assert_eq!(abi::ABI_MINOR, 1, "the minor this crate defines");
+    const { assert!(abi::ABI_MINOR >= abi::ABI_MINOR_CANVAS_EXT) };
     assert_eq!(abi::ABI_ID, "citadel-app-abi-1");
 }
 

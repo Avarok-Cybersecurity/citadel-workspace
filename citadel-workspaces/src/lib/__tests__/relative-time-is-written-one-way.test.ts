@@ -4,7 +4,7 @@
  * the list stamp is the only deliberate exception (a row shows WHEN, not how long ago).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { formatRelative, formatListStamp, formatClock, formatDateTime } from '../format-time';
+import { formatRelative, formatListStamp, formatClock, formatDateTime, formatWhen } from '../format-time';
 import { formatPresence } from '../date-utils';
 
 const NOW: number = new Date(2026, 9, 8, 15, 0, 0).getTime();
@@ -15,6 +15,13 @@ const DAY: number = 24 * HOUR;
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
 afterEach(() => { vi.useRealTimers(); });
+
+describe('formatWhen', () => {
+  it('is the clock on the same day, and the date before it', () => {
+    expect(formatWhen(ago(14 * HOUR))).toBe(formatClock(ago(14 * HOUR)));
+    expect(formatWhen(ago(16 * HOUR))).toBe(new Date(ago(16 * HOUR)).toLocaleDateString([], { month: 'short', day: 'numeric' }));
+  });
+});
 
 describe('formatRelative', () => {
   it('says Just now inside a minute, then counts', () => {

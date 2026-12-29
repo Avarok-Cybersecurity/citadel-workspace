@@ -31,6 +31,13 @@ export function formatDay(timestamp: number | bigint): string {
   return date.toLocaleDateString();
 }
 
+/** When something was, inside a sentence ("last heard 4:43 AM"): the clock today, else the date. */
+export function formatWhen(timestamp: number | bigint): string {
+  const date: Date = new Date(Number(timestamp));
+  if (date.toDateString() === new Date().toDateString()) return formatClock(timestamp);
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
 /** Day and time together: list rows, properties panels, file metadata. */
 export function formatDateTime(timestamp: number | bigint): string {
   return new Date(Number(timestamp)).toLocaleString([], {

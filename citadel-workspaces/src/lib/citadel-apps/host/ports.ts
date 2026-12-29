@@ -51,6 +51,10 @@ export type NotifyPort = Port<'Notify'>;
 /** The CRDT relay; first-party key only (the install grant decides, not this port). */
 export type DocumentsPort = Port<'DocOpen' | 'DocApply' | 'DocPull'>;
 export type LogPort = Port<'LogWrite'>;
+/** Random bytes and the time, answered in the worker (system-port.ts). */
+export type SystemPort = Port<'RandomBytes' | 'ClockNow'>;
+/** A conversation the page draws in the app's place (../conversation). */
+export type ConversationPort = Port<'ConversationShow' | 'ConversationRows' | 'ConversationAnswer' | 'ConversationHide'>;
 /** App topics over the install's own Citadel group, never a chat group (runtime/topic-port.ts). */
 export type TopicPort = Port<'TopicOpen' | 'TopicPublish' | 'TopicClose'> & {
   /** Events on the topics this instance opened; returns the unsubscribe. */
@@ -123,6 +127,8 @@ export interface HostPorts {
   readonly topic?: TopicPort;
   readonly session?: SessionPort;
   readonly log?: LogPort;
+  readonly system?: SystemPort;
+  readonly conversation?: ConversationPort;
 }
 
 export type PortKey = keyof HostPorts;

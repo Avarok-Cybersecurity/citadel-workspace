@@ -18,6 +18,8 @@ pub fn required_installer_permission(cap: Capability) -> Permission {
         // Intrinsic: installing at all is enough. `documents` is gated by the publisher key
         // instead (`first_party_only`).
         Canvas | Ui | Events | Navigate | Log | Documents => Permission::AppInstall,
+        // They reach nothing of the workspace; whoever installs reads them on the consent screen.
+        Random | Clock | UiConversation => Permission::AppInstall,
         NodesRead => Permission::AppInstallAllowNodeRead,
         NodesWrite => Permission::AppInstallAllowNodeWrite,
         MdEdit => Permission::AppInstallAllowMdEdit,
@@ -76,7 +78,7 @@ pub fn acting_user_requirement(cap: Capability) -> &'static [Permission] {
         MembersList => &[Permission::ViewMembers],
         ClipboardRead | ClipboardWrite | Notifications | NetHost | NetHostPrivate | NetServer
         | IhttpServe | IhttpCall | IhttpP2pServe | IhttpP2pCall | GroupTopicSubscribe
-        | GroupTopicPublish | CitadelSession => &[],
+        | GroupTopicPublish | CitadelSession | Random | Clock | UiConversation => &[],
     }
 }
 
