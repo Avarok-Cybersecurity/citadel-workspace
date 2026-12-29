@@ -9,6 +9,12 @@ pub mod accept;
 mod accept_tests;
 pub mod choose;
 pub mod codec;
+pub mod connection_record;
+#[cfg(test)]
+mod connection_record_tests;
+pub mod connections;
+#[cfg(test)]
+mod connections_tests;
 pub mod count;
 pub mod exit;
 pub mod exit_records;
@@ -16,6 +22,9 @@ pub mod exit_records;
 mod exit_records_tests;
 #[cfg(test)]
 mod exit_tests;
+pub mod flow;
+#[cfg(test)]
+mod flow_tests;
 pub mod fragment;
 #[cfg(test)]
 mod fragment_tests;
@@ -49,9 +58,12 @@ pub mod ruleset_v6;
 
 pub use accept::{accept_list, usable_entry, EntryRefusal, ListRefusal};
 pub use choose::{choose, Choice};
+pub use connection_record::{first_line, kept_on, ConnectionRecord};
+pub use connections::{Connections, PerMember};
 pub use count::{Counted, Meter};
 pub use exit::{AdmitRefusal, ExitTable};
 pub use exit_records::{ExitRecords, MemberDay};
+pub use flow::{flow, Flow, Way};
 pub use fragment::{outbound, OutboundError, Reassembler};
 pub use frame::{CloseReason, Frame, FrameError, Grant, RefuseReason, Want};
 pub use if_addr::IfAddr;

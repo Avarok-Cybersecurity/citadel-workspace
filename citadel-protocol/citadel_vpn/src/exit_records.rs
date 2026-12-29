@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
-const SECS_PER_DAY: u64 = 24 * 60 * 60;
+pub(crate) const SECS_PER_DAY: u64 = 24 * 60 * 60;
 
 /// One member's bytes on one day.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -31,7 +31,7 @@ impl fmt::Display for MemberDay {
 }
 
 /// A count of days since the Unix epoch, written as its UTC date.
-struct Date(u64);
+pub(crate) struct Date(pub(crate) u64);
 
 impl fmt::Display for Date {
     /// The proleptic Gregorian date of a day count, by whole 400-year eras.
