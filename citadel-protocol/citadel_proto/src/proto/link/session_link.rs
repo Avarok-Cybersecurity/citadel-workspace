@@ -20,6 +20,8 @@ use std::sync::Arc;
 /// dials one, and the attempt counter every reattach proof binds.
 pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     swaps: UnboundedSender<Swapped<T>>,
+    /// Server side: the attempt whose stream was handed over last ([`SessionLink::offer`]).
+    offered: citadel_io::Mutex<u64>,
     incoming: DualRwLock<Option<UnboundedReceiver<Swapped<T>>>>,
     attempts: AtomicU64,
     /// Client side: how the server was dialled, to dial it again the same way.
@@ -56,6 +58,7 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
         let (handoffs, handoffs_rx) = unbounded_channel();
         Self {
             swaps,
+            offered: citadel_io::Mutex::new(0),
             incoming: DualRwLock::from(Some(incoming)),
             attempts: AtomicU64::new(0),
             dial,
@@ -119,9 +122,25 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
         self.ledger.clone()
     }
 
-    /// Server side: hands the session the stream its client reattached over. `false` once the
-    /// session no longer runs.
-    pub(crate) fn offer(&self, stream: T::Stream, preface: Option<Preface>) -> bool {
+    /// Server side: hands the session the stream its client's resume `attempt` came on, which
+    /// first sends every frame after `resend_after` when it is given. `false` once the session no
+    /// longer runs, or was handed a later attempt's: the tasks that serve two resumes may finish
+    /// in either order, and the client left the earlier path.
+    pub(crate) fn offer(
+        &self,
+        attempt: u64,
+        stream: T::Stream,
+        preface: Option<Preface>,
+        resend_after: Option<u64>,
+    ) -> bool {
+        let mut offered = self.offered.lock();
+        if attempt <= *offered {
+            return false;
+        }
+        *offered = attempt;
+        if let (Some(ledger), Some(received)) = (self.ledger.as_ref(), resend_after) {
+            ledger.resend_after(received);
+        }
         self.swaps.send((stream, preface)).is_ok()
     }
 

@@ -71,8 +71,11 @@ pub(crate) async fn serve<R: Ratchet, T: PlatformOps>(
         .map_err(|err| NetworkError::generic(err.to_string()))?;
     match (answer, session) {
         (ReattachAnswer::Reattached(_) | ReattachAnswer::Sealed(_), Some(session)) => {
-            if !session.link.offer(stream, None) {
-                log::warn!(target: "citadel", "C2S session {} ended before its reattached stream reached it", frame.binding.cid);
+            if !session
+                .link
+                .offer(frame.binding.attempt, stream, None, None)
+            {
+                log::warn!(target: "citadel", "C2S session {} ended, or reattached again, before this stream reached it", frame.binding.cid);
             }
         }
         (answer, _) => {

@@ -131,7 +131,7 @@ impl LinkEnd {
             return false;
         };
         self.resuming = Some(Resuming {
-            state: ClientResume::new(self.peer, Challenge(offer.c0), self.scheme, signing),
+            state: ClientResume::new(self.peer, (Challenge(offer.c0), 0), self.scheme, signing),
             token: ResumeToken::from_bytes(offer.token),
         });
         true

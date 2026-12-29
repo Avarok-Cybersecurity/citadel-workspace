@@ -55,9 +55,9 @@ pub(super) async fn serve_migrate<R: Ratchet, T: PlatformOps>(
         attempt: b.attempt,
         path_nonce: b.path_nonce,
     };
-    if !session.link.offer(stream, Some(preface)) {
+    if !session.link.offer(b.attempt, stream, Some(preface), None) {
         session.link.migrating().store(false, Ordering::SeqCst);
-        log::warn!(target: "citadel", "{} ended before its migrated stream reached it", b.link);
+        log::warn!(target: "citadel", "{} ended, or resumed again, before its migrated stream reached it", b.link);
     }
     Ok(())
 }
