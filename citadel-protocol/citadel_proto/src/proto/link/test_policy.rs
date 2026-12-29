@@ -34,6 +34,11 @@ pub(crate) fn policy() -> LinkPolicy {
             factor: 2,
             max_wait: s(300),
         },
+        relay_remake: Backoff {
+            first_wait: s(30),
+            factor: 2,
+            max_wait: s(600),
+        },
         journal: JournalPolicy {
             max_frames: 64,
             max_bytes: 1024 * 1024,
@@ -44,5 +49,6 @@ pub(crate) fn policy() -> LinkPolicy {
             burst: 8,
             per: Duration::from_secs(60),
         },
+        family: super::production::PRODUCTION_FAMILY_POLICY,
     }
 }

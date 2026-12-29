@@ -29,6 +29,8 @@ pub(crate) enum LaneFrame {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LaneState {
     pub(crate) peer_hello: Option<Hello>,
+    /// How many Hellos the peer has sent that were kept: a watcher waits for it to move.
+    pub(crate) peer_hellos: u64,
     pub(crate) closing_seen: bool,
     /// The connection's reliable stream has ended.
     pub(crate) closed: bool,

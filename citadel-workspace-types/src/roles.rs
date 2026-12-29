@@ -168,6 +168,8 @@ pub fn seed_roles() -> Vec<RoleDefinition> {
                 AppInstall,
                 // Signing in to outside apps with this account (pq-oauth); Guests may not.
                 UseExternalApps,
+                // Being shown the advertised VPN servers; Guests never are (vpn plan 03 §3.4).
+                UseVpn,
             ],
         ),
         // Read-only.

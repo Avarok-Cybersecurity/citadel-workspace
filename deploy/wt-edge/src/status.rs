@@ -1,7 +1,7 @@
-//! The status socket: `GET /healthz` for a health check, `GET /metrics` for a scraper, and
-//! `GET /load` for the relay's heartbeat to the control plane (deploy/turn), which chooses relays
-//! for clients by it.
-//! Plain HTTP on a private port that must never be published; it answers those two paths only.
+//! The status socket: `GET /healthz` for a health check, `GET /metrics` for a scraper, `GET /load`
+//! for the relay's heartbeat to the control plane (deploy/turn), which chooses relays for clients
+//! by it, and `GET /pair-usage` for the relay's usage report, which meters pair traffic.
+//! Plain HTTP on a private port that must never be published; it answers those paths only.
 
 use std::sync::Arc;
 
@@ -47,20 +47,31 @@ fn answer(head: &[u8], shared: &Shared) -> (&'static str, String) {
     match line {
         b"GET /healthz HTTP/1.1" | b"GET /healthz HTTP/1.0" => ("200 OK", "ok\n".into()),
         b"GET /metrics HTTP/1.1" | b"GET /metrics HTTP/1.0" => {
-            ("200 OK", shared.metrics.render(shared.admission.active()))
+            let sessions = shared.metrics.render(shared.admission.active());
+            let pairs = shared.pair_metrics.render(shared.pair_pool.active());
+            ("200 OK", sessions + &pairs)
         }
         b"GET /load HTTP/1.1" | b"GET /load HTTP/1.0" => ("200 OK", load(shared)),
+        b"GET /pair-usage HTTP/1.1" | b"GET /pair-usage HTTP/1.0" => ("200 OK", pair_usage(shared)),
         _ => ("404 Not Found", String::new()),
     }
 }
 
-/// `{"active","max","refused_total"}`: sessions now (the admission state is their SSOT), the cap,
-/// and refusals since start, from which the reader can tell a full edge from a quiet one.
+/// `{"active","max","refused_total","pair_active","pair_max"}`: sessions now (the admission state
+/// is their SSOT), the cap, and refusals since start, from which the reader can tell a full edge
+/// from a quiet one; then the same for pair sides, which are sessions too and have their own pool.
 pub fn load(shared: &Shared) -> String {
     format!(
-        "{{\"active\":{},\"max\":{},\"refused_total\":{}}}",
+        "{{\"active\":{},\"max\":{},\"refused_total\":{},\"pair_active\":{},\"pair_max\":{}}}",
         shared.admission.active(),
         shared.limits.max_sessions,
-        shared.metrics.refused_total()
+        shared.metrics.refused_total(),
+        shared.pair_pool.active(),
+        shared.limits.max_pair_sessions
     )
+}
+
+/// Bytes relayed between pair sides by workspace tag since the edge started (`pair_usage`).
+pub fn pair_usage(shared: &Shared) -> String {
+    shared.pair_usage.render()
 }

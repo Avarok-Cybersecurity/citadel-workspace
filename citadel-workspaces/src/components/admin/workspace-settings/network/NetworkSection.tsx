@@ -1,9 +1,11 @@
 /**
  * Settings → Network as the Settings page loads it: this tab's session, the relays its grant names,
  * the round trips its agent measured, and the workspace server's TURN server requests
- * (lib/turn-servers/turn-servers-wire.ts). The I/O half; NetworkSettings draws.
+ * (lib/turn-servers/turn-servers-wire.ts), and in a build with VPN the VPN servers card
+ * (lib/vpn/advertise-wire.ts). The I/O half; NetworkSettings draws.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useWorkspaceIsHosted } from '@/hooks/use-workspace-is-hosted';
 import { connectionManager } from '@/lib/connection/service';
 import { networkPathAgent } from '@/lib/network-path/wiring';
 import { callRelayFor } from '@/lib/ice-servers/call-relay';
@@ -15,9 +17,15 @@ import { workspaceTurnServersApi } from '@/lib/turn-servers/turn-servers-wire';
 import type { TurnServersApi } from '@/lib/turn-servers/types';
 import type { StoredSession } from '@/types/session-types';
 import type { PeerTurnConfig } from 'citadel-workspace-client-ts';
+import { workspaceVpnPolicyApi } from '@/lib/vpn/advertise-wire';
+import type { VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { useOpenConversation } from '@/components/layout/sidebar/use-open-conversation';
 import type { NetworkMapSource } from './map/NetworkMapCard';
 import { NetworkSettings } from './NetworkSettings';
+
+// Loaded by import(), and only in a build with VPN: a build without it holds none of its words.
+const VpnServers: ComponentType<{ api: VpnPolicyApi; hosted: boolean | null }> | null = __VPN__
+  ? lazy(() => import('./VpnServersCard').then((m) => ({ default: m.VpnServersCard }))) : null;
 
 function useSessionCid(): bigint | null {
   const [cid, setCid] = useState<bigint | null>(null);
@@ -49,6 +57,8 @@ function useCitadelRelays(cid: bigint | null): readonly CitadelRelayView[] | und
 export function NetworkSection(): JSX.Element {
   const cid: bigint | null = useSessionCid();
   const api: TurnServersApi | null = useMemo((): TurnServersApi | null => (cid === null ? null : workspaceTurnServersApi(cid)), [cid]);
+  const vpn: VpnPolicyApi | null = useMemo((): VpnPolicyApi | null => (!__VPN__ || cid === null ? null : workspaceVpnPolicyApi(cid)), [cid]);
+  const hosted: boolean | null = useWorkspaceIsHosted();
   const lookup: RelayLookup | null = useRelayLookup(cid);
   const openConversation: (cid: string, username: string) => Promise<void> = useOpenConversation();
   // The map follows the agent's network graph, which also carries the round trips to the relays.
@@ -56,5 +66,10 @@ export function NetworkSection(): JSX.Element {
     cid, agent: networkPathAgent,
     openChat: (peer): void => { void openConversation(peer.cid.toString(), peer.username); },
   };
-  return <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} map={map} />;
+  return (
+    <div className="grid gap-[16px]">
+      <NetworkSettings relays={useCitadelRelays(cid)} rtts={useRelayRtts(cid)} whyNone={lookup === null ? null : whyNoRelays(lookup, Date.now())} api={api} map={map} />
+      {vpn !== null && VpnServers !== null && <Suspense fallback={null}><VpnServers api={vpn} hosted={hosted} /></Suspense>}
+    </div>
+  );
 }

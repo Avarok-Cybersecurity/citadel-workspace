@@ -18,13 +18,13 @@ pub const POLICY: NegotiationPolicy = NegotiationPolicy {
 
 /// A Hello offering `settings` in band.
 pub fn hello(settings: &[SettingId]) -> Hello {
-    Hello {
-        protocol: *citadel_proto::constants::PROTOCOL_VERSION,
-        settings: settings
+    Hello::new(
+        *citadel_proto::constants::PROTOCOL_VERSION,
+        settings
             .iter()
             .map(|id| (*id, CapabilityBits::IN_BAND))
             .collect(),
-    }
+    )
 }
 
 /// Opens a P2P link at `level`: the end whose name starts with `a_` dials, the other accepts.

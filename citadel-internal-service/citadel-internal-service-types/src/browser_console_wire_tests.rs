@@ -16,6 +16,7 @@ fn greeting(browser_console: bool) -> ServiceConnectionAccepted {
             browser_console,
             false,
             false,
+            None,
         )
     else {
         panic!("not a greeting")

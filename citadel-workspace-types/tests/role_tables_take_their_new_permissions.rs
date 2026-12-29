@@ -2,17 +2,23 @@
 //! permission existed is read with it on every role but Guest, once; a table of the current
 //! format is read as stored, so an admin's removal stands.
 //!
-//! - Format 2 gains `UseExternalApps` (pq-oauth contract §7), and `SendWakeNotice` on the way to 4.
-//! - Format 3 gains `SendWakeNotice` (wake notifications, W7).
+//! - Format 2 gains `UseExternalApps` (pq-oauth contract §7), and the later ones on the way to 5.
+//! - Format 3 gains `SendWakeNotice` (wake notifications, W7), and `UseVpn` on the way to 5.
+//! - Format 4 gains `UseVpn` (the VPN plan, 03 §3.4).
 //!
-//! Control: make `upgrade_from_2` or `upgrade_from_3` return the roles unchanged → its row in
+//! Control: make `upgrade_from_2`, `upgrade_from_3` or `upgrade_from_4` return the roles
+//! unchanged → its row in
 //! `an_older_table_gains_what_its_format_lacked_on_every_role_but_guest` goes red.
 
 use citadel_workspace_types::roles::{seed_roles, RoleDefinition, GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use citadel_workspace_types::roles_stored::{StoredRoles, ROLE_TABLE_VERSION};
 use citadel_workspace_types::structs::Permission;
 
-const ADDED: [Permission; 2] = [Permission::UseExternalApps, Permission::SendWakeNotice];
+const ADDED: [Permission; 3] = [
+    Permission::UseExternalApps,
+    Permission::SendWakeNotice,
+    Permission::UseVpn,
+];
 
 fn editable_seeds_without(missing: &[Permission]) -> Vec<RoleDefinition> {
     seed_roles()
@@ -45,7 +51,7 @@ fn stored(version: u32, roles: Vec<RoleDefinition>) -> StoredRoles {
 #[test]
 fn an_older_table_gains_what_its_format_lacked_on_every_role_but_guest() {
     // (format, the permissions that format's tables never held)
-    for (version, missing) in [(2, &ADDED[..]), (3, &ADDED[1..])] {
+    for (version, missing) in [(2, &ADDED[..]), (3, &ADDED[1..]), (4, &ADDED[2..])] {
         let (table, _) = stored(version, editable_seeds_without(missing))
             .into_table()
             .unwrap();

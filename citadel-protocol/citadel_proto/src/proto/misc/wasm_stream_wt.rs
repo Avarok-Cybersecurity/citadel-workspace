@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
+use std::rc::Rc;
 use std::task::{Context, Poll};
 
 use citadel_io::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -19,6 +20,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 
+use super::udp_internal_interface::WasmWtDatagrams;
 use super::wasm_promise::settle;
 
 #[wasm_bindgen]
@@ -27,6 +29,8 @@ extern "C" {
     type JsWebTransport;
     #[wasm_bindgen(constructor, js_class = "WebTransport", catch)]
     fn new(url: &str) -> Result<JsWebTransport, JsValue>;
+    #[wasm_bindgen(constructor, js_class = "WebTransport", catch)]
+    fn new_with_options(url: &str, options: &JsValue) -> Result<JsWebTransport, JsValue>;
     #[wasm_bindgen(method, getter)]
     fn ready(this: &JsWebTransport) -> Promise;
     #[wasm_bindgen(method, getter)]
@@ -35,13 +39,31 @@ extern "C" {
     fn create_bidirectional_stream(this: &JsWebTransport) -> Promise;
     #[wasm_bindgen(method)]
     fn close(this: &JsWebTransport);
+    #[wasm_bindgen(method, getter)]
+    fn datagrams(this: &JsWebTransport) -> JsValue;
+}
+
+/// A browser WebTransport session, closed once the last of its stream and its datagrams is gone.
+pub(crate) struct WtSession(JsWebTransport);
+
+impl WtSession {
+    /// The session's `WebTransportDatagramDuplexStream`, `undefined` in a browser without one.
+    pub(crate) fn datagrams(&self) -> JsValue {
+        self.0.datagrams()
+    }
+}
+
+impl Drop for WtSession {
+    fn drop(&mut self) {
+        self.0.close();
+    }
 }
 
 type Settling = Pin<Box<dyn Future<Output = Result<JsValue, JsValue>>>>;
 
 /// A browser WebTransport session's bidirectional stream.
 pub struct WasmWebTransportStream {
-    transport: JsWebTransport,
+    session: Rc<WtSession>,
     reader: JsValue,
     writer: JsValue,
     read_buf: VecDeque<u8>,
@@ -56,11 +78,11 @@ unsafe impl Send for WasmWebTransportStream {}
 unsafe impl Sync for WasmWebTransportStream {}
 impl Unpin for WasmWebTransportStream {}
 
-fn js_error(what: &str, err: JsValue) -> io::Error {
+pub(crate) fn js_error(what: &str, err: JsValue) -> io::Error {
     io::Error::other(format!("{what}: {err:?}"))
 }
 
-fn call(target: &JsValue, method: &str, args: &[&JsValue]) -> Result<JsValue, JsValue> {
+pub(crate) fn call(target: &JsValue, method: &str, args: &[&JsValue]) -> Result<JsValue, JsValue> {
     let function: js_sys::Function = Reflect::get(target, &method.into())?.dyn_into()?;
     let args: js_sys::Array = args.iter().map(|arg| (*arg).clone()).collect();
     function.apply(target, &args)
@@ -74,13 +96,23 @@ impl WasmWebTransportStream {
 
     /// Opens a session to `url` and its one bidirectional stream.
     pub async fn connect(url: &str) -> io::Result<Self> {
+        Self::connect_pinned(url, &[]).await
+    }
+
+    /// As [`Self::connect`], trusting a certificate with one of `hashes` (DER SHA-256) when any
+    /// are given (`WebTransportEndpoint::with_server_certificate_hash`).
+    pub async fn connect_pinned(url: &str, hashes: &[[u8; 32]]) -> io::Result<Self> {
         if !Self::supported() {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "this browser has no WebTransport",
             ));
         }
-        let transport = JsWebTransport::new(url).map_err(|e| js_error("WebTransport", e))?;
+        let transport = match hashes.is_empty() {
+            true => JsWebTransport::new(url),
+            false => JsWebTransport::new_with_options(url, &super::wasm_wt_dial::pinned(hashes)),
+        }
+        .map_err(|e| js_error("WebTransport", e))?;
         // Every failure of the session is read off `ready` and the stream. `closed` rejects beside
         // them, and Firefox and WebKit report that to the page unless something handles it.
         drop(JsFuture::from(transport.closed()));
@@ -96,7 +128,7 @@ impl WasmWebTransportStream {
         let reader = call(&readable, "getReader", &[]).map_err(|e| js_error("getReader", e))?;
         let writer = call(&writable, "getWriter", &[]).map_err(|e| js_error("getWriter", e))?;
         Ok(Self {
-            transport,
+            session: Rc::new(WtSession(transport)),
             reader,
             writer,
             read_buf: VecDeque::new(),
@@ -125,9 +157,10 @@ impl WasmWebTransportStream {
     }
 }
 
-impl Drop for WasmWebTransportStream {
-    fn drop(&mut self) {
-        self.transport.close();
+impl WasmWebTransportStream {
+    /// The session's datagrams, sharing it with this stream; `None` if it takes none.
+    pub(crate) fn datagrams(&self) -> Option<WasmWtDatagrams> {
+        WasmWtDatagrams::new(self.session.clone())
     }
 }
 
@@ -195,33 +228,4 @@ impl AsyncWrite for WasmWebTransportStream {
         let settled = std::task::ready!(closing.as_mut().poll(cx));
         Poll::Ready(settled.map(|_| ()).map_err(|e| js_error("close", e)))
     }
-}
-
-/// Dial the server known as `endpoint`: its WebTransport route raced against its WebSocket when
-/// `routes` name one and the page has WebTransport (`route_race`), the WebSocket alone otherwise.
-pub(crate) async fn connect_web(
-    routes: Option<citadel_io::WebTransportRoutes>,
-    endpoint: &citadel_io::WebSocketEndpoint,
-) -> io::Result<super::wasm_stream::WasmStream> {
-    use super::wasm_stream::{WasmStream, WasmWebSocketStream};
-    let websocket = || async {
-        WasmWebSocketStream::connect(endpoint.as_str())
-            .await
-            .map(WasmStream::WebSocket)
-    };
-    let route = routes
-        .as_ref()
-        .filter(|_| WasmWebTransportStream::supported())
-        .and_then(|routes| Some((routes.route_for(endpoint)?, routes.head_start())));
-    let Some((route, head_start)) = route else {
-        return websocket().await;
-    };
-    let webtransport = async {
-        WasmWebTransportStream::connect(route.as_str())
-            .await
-            .map(WasmStream::WebTransport)
-    };
-    let (stream, taken) = super::route_race::race(webtransport, websocket, head_start).await?;
-    log::debug!(target: "citadel", "C2S to {endpoint} over {taken:?}");
-    Ok(stream)
 }

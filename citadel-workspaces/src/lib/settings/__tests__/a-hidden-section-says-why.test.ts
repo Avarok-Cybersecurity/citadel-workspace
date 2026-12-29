@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { whySectionIsHidden, type SettingsStanding } from '@/lib/settings/sections';
 
 // An owner of a workspace with no plan (self-hosted, or a host with billing off): every permission, no billing.
-const OWNER_WITHOUT_A_PLAN: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: false, adminAnswered: true };
+const OWNER_WITHOUT_A_PLAN: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: false, adminAnswered: true, agentHasVpn: false };
 // A member whose answers have come back: not an administrator, and known not to be.
-const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: true, adminAnswered: true };
+const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: true, adminAnswered: true, agentHasVpn: false };
 // Someone whose permission answers are still on their way.
 const NOT_YET_KNOWN: SettingsStanding = { ...MEMBER, adminAnswered: false };
 

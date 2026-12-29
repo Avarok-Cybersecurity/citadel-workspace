@@ -22,6 +22,7 @@
 
 use crate::kernel::account_proof::begins::Way;
 use crate::kernel::account_server::Refusal;
+use crate::kernel::identity::signed_up_here;
 use crate::kernel::requests::{handle_request, HandledRequestResult};
 use crate::kernel::session_route::deliver;
 use crate::kernel::CitadelWorkspaceService;
@@ -39,10 +40,20 @@ pub(crate) const NO_PHRASE: &str = "The server registered the account but issued
      phrase. This agent registers only on servers that recover accounts with a phrase; update \
      the server, then register again under another username";
 
-pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
+/// Who a registration is made for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignUp {
+    /// A window's or a start-up file's `Register`.
+    Plain,
+    /// `RegisterIdentity`, which pins the server's key itself.
+    Identity,
+}
+
+pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     uuid: Uuid,
     request: InternalServiceRequest,
+    sign_up: SignUp,
 ) -> Option<HandledRequestResult> {
     let InternalServiceRequest::Register {
         request_id,
@@ -197,6 +208,11 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 res.cid, server_host, err
             );
         }
+        if sign_up == SignUp::Plain {
+            if let Err(err) = signed_up_here::store(remote.account_manager(), res.cid).await {
+                citadel_sdk::logging::warn!(target: "citadel", "[Register] {} registered, but that it signed up here was not recorded: {err}", res.cid);
+            }
+        }
     }
 
     drop(begins);
@@ -247,7 +263,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 security_key: false,
                 recovery_phrase: None,
                 keep_alive_timeout: None,
-                udp_mode: Default::default(),
+                udp_mode: citadel_internal_service_types::SIGN_IN_UDP_MODE,
                 // The Connect handler sets force_login by origin (requests/connect_mode.rs).
                 connect_mode: ConnectMode::Standard { force_login: false },
                 session_security_settings,

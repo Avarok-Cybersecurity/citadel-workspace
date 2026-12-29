@@ -10,7 +10,7 @@ This document catalogs all `InternalServiceResponse` variants, their handlers (i
 | **ConnectFailure** | `src/kernel/requests/connect.rs` | Reports connection failure | N/A | Contains error message; no resources allocated |
 | **RegisterSuccess** | `src/kernel/requests/register.rs` | Confirms successful registration | N/A | May be followed by ConnectSuccess if `connect_after_register=true` |
 | **RegisterFailure** | `src/kernel/requests/register.rs` | Reports registration failure | N/A | Contains error message; no resources allocated |
-| **ServiceConnectionAccepted** | `src/kernel/ext.rs:32-36` | Confirms TCP/WebSocket connection established | N/A | Sent immediately after client connects to internal service |
+| **ServiceConnectionAccepted** | `src/kernel/ext.rs:32-36` | Confirms TCP/WebSocket connection established | N/A | Sent immediately after client connects to internal service; `vpn` is this agent's `VpnSupport` (`NoDevice`, `NeedsHelper`, `HelperOutdated`, `Ready`), absent from an agent built without VPN |
 | **MessageSendSuccess** | `src/kernel/requests/message.rs` | Confirms message sent | N/A | Acknowledgment only |
 | **MessageSendFailure** | `src/kernel/requests/message.rs` | Reports message send failure | N/A | Error acknowledgment |
 | **MessageNotification** | `src/kernel/requests/connect.rs:107-115` | Incoming message from server/peer | N/A | Delivered from connection read stream |
@@ -88,6 +88,9 @@ This document catalogs all `InternalServiceResponse` variants, their handlers (i
 | **ListRegisteredPeersFailure** | List peers handler | List registered peers failed | N/A | Query error |
 | **ConnectionManagementSuccess** | Connection management handler | Orphan session operation succeeded | May remove session if DisconnectOrphanSession | Orphan mode operation |
 | **ConnectionManagementFailure** | Connection management handler | Orphan session operation failed | N/A | Operation error |
+| **VpnSettings** | `src/kernel/requests/vpn.rs` | Answers GetVpnSettings/SetVpnSettings with a `VpnView` | N/A | Carries the settings, the tunnel's status, `support` and the offered servers |
+| **VpnSettingsFailure** | `src/kernel/requests/vpn.rs` | Why a VPN request failed (`VpnFailureReason`) | N/A | `NotBuilt` from an agent without the `vpn` feature |
+| **VpnNotification** | VPN tunnel driver | The tunnel changed: the same `VpnView`, `request_id` none | N/A | Routed by `cid` |
 
 ## Response Handler Locations
 

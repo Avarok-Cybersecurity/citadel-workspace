@@ -1,0 +1,74 @@
+//! The VPN's pure half (docs/plans/vpn/02-pipelines.md §2.3): frames, offers, the advertised list,
+//! the helper's `Plan`, and the transforms the three pipelines are built from. No I/O, no clock,
+//! no runtime: time is passed in, and the list's signature check is injected by its caller.
+//! Compiled only with the `vpn` feature of the crates above it.
+#![forbid(unsafe_code)]
+
+pub mod accept;
+#[cfg(test)]
+mod accept_tests;
+pub mod choose;
+pub mod codec;
+pub mod count;
+pub mod exit;
+pub mod exit_records;
+#[cfg(test)]
+mod exit_records_tests;
+#[cfg(test)]
+mod exit_tests;
+pub mod fragment;
+#[cfg(test)]
+mod fragment_tests;
+pub mod frame;
+#[cfg(test)]
+mod frame_tests;
+pub mod if_addr;
+pub mod ip;
+pub mod list;
+pub mod local_net;
+#[cfg(test)]
+mod local_net_tests;
+pub mod member_query;
+pub mod net;
+pub mod offer;
+pub mod opening;
+pub mod other_vpn;
+pub mod overlap;
+#[cfg(test)]
+mod overlap_tests;
+pub mod plan;
+pub mod plan_build;
+#[cfg(test)]
+mod plan_build_tests;
+mod plan_check;
+#[cfg(test)]
+mod plan_tests;
+pub mod ports;
+pub mod ruleset;
+pub mod ruleset_v6;
+
+pub use accept::{accept_list, usable_entry, EntryRefusal, ListRefusal};
+pub use choose::{choose, Choice};
+pub use count::{Counted, Meter};
+pub use exit::{AdmitRefusal, ExitTable};
+pub use exit_records::{ExitRecords, MemberDay};
+pub use fragment::{outbound, OutboundError, Reassembler};
+pub use frame::{CloseReason, Frame, FrameError, Grant, RefuseReason, Want};
+pub use if_addr::IfAddr;
+pub use list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
+pub use local_net::{is_local, local_ranges, tunnel_covers, widest};
+pub use member_query::{answer, Verdicts, MAX_ASKED};
+pub use net::{IpNet, IpNetError};
+pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
+pub use opening::{Opening, OpeningEvent, OpeningState};
+pub use other_vpn::{macos_kind, other_vpns, Link, LinkKind};
+pub use overlap::{against_chosen, overlaps, Overlap};
+pub use plan::{
+    ExitRules, FirewallRule, MasqueradePorts, OnAgentGone, Plan, PlanRole, Step, Undo, Via,
+    PLAN_VERSION,
+};
+pub use plan_build::{plan, ClientChoices, PlanBuildError, SendThrough};
+pub use plan_check::PlanError;
+pub use ports::{Packet, PacketSink, PacketSource, Serve};
+pub use ruleset::{ruleset, RulesetError};
+pub use ruleset_v6::{v6_forward_only_tunnel, V6_GUARD_TABLE};

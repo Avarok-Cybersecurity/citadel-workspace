@@ -13,4 +13,10 @@ reason_code?: FailureReason | null,
  * published one (PUBLIC: see `AdmissionChallengeWire`). Absent for every other failure,
  * from a server that publishes none, and from an older agent.
  */
-admission_challenge?: AdmissionChallengeWire | null, };
+admission_challenge?: AdmissionChallengeWire | null, 
+/**
+ * Whether asking again may be answered otherwise: the server was not reached or not ready,
+ * rather than refusing. This agent always says (`ConnectFailure::new`); absent only from an
+ * older one, and then read as a refusal: nothing said that asking again helps.
+ */
+retryable?: boolean | null, };

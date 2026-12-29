@@ -17,7 +17,7 @@ use super::driver::VolunteerReport;
 use super::hubs::VolunteerHubs;
 use super::link::{LinkEnds, VolunteerLink};
 use super::pair::serve;
-use crate::constants::PEER_RELAY_SINCE;
+use crate::constants::{PEER_RELAY_SINCE, VOLUNTEER_VPN_SINCE};
 use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
 use crate::proto::peer::p2p_path_quality::RouteQuality;
 use citadel_types::proto::volunteer::{AcceptedTunnel, AvoidedVolunteers, ReadyTunnel};
@@ -28,8 +28,18 @@ pub(super) const C: u64 = 3;
 pub(super) const BOUND: Duration = Duration::from_secs(10);
 
 pub(super) fn gate() -> Option<u32> {
-    let (_, _, patch) = PEER_RELAY_SINCE;
-    Some(Semver::new(0, 12, patch as usize).to_u32().unwrap())
+    version(PEER_RELAY_SINCE)
+}
+
+/// The release whose volunteer routes carry VPN frames on their own channel.
+pub(super) fn vpn_tag() -> Option<u32> {
+    version(VOLUNTEER_VPN_SINCE)
+}
+
+fn version((major, minor, patch): (u8, u8, u8)) -> Option<u32> {
+    Semver::new(major as usize, minor as usize, patch as usize)
+        .to_u32()
+        .ok()
 }
 
 pub(super) fn direct_cell(datagram: usize) -> P2pPathCell {
@@ -52,11 +62,11 @@ pub(super) struct Session {
 }
 
 impl Session {
-    /// The application gives the session its settings.
-    pub(super) fn start(&self) {
+    /// The application gives the session its settings, a volunteer's VPN relay `vpn_relay`.
+    pub(super) fn start_with(&self, vpn_relay: bool) {
         let settings = NodeSettings {
             volunteer: match self.volunteer {
-                true => VolunteerRelayConfig::CONSERVATIVE,
+                true => VolunteerRelayConfig::CONSERVATIVE.with_vpn_relay(vpn_relay),
                 false => VolunteerRelayConfig::DISABLED,
             },
             use_policy: PeerRelayUse::Volunteers(RelayScope::SameWorkspace),
@@ -86,7 +96,12 @@ pub(super) fn no_routes() -> LinkEnds {
 }
 
 /// Joins `x` and `y` by a pair, on a direct route or on the server relay; returns each end's cell.
-async fn pair(x: (u64, &Session), y: (u64, &Session), direct: bool) -> (P2pPathCell, P2pPathCell) {
+async fn pair(
+    x: (u64, &Session),
+    y: (u64, &Session),
+    direct: bool,
+    at: Option<u32>,
+) -> (P2pPathCell, P2pPathCell) {
     let (ex, ey) = create_streams_with_addrs().await;
     let cell = || match direct {
         true => direct_cell(1252),
@@ -97,10 +112,10 @@ async fn pair(x: (u64, &Session), y: (u64, &Session), direct: bool) -> (P2pPathC
     let (cellx, celly) = (cx.clone(), cy.clone());
     let (px, py) = (y.0, x.0);
     drop(tokio::task::spawn_local(async move {
-        serve(&ex, hx, px, gate(), cellx, no_routes()).await
+        serve(&ex, hx, px, at, cellx, no_routes()).await
     }));
     drop(tokio::task::spawn_local(async move {
-        serve(&ey, hy, py, gate(), celly, no_routes()).await
+        serve(&ey, hy, py, at, celly, no_routes()).await
     }));
     (cx, cy)
 }
@@ -130,15 +145,20 @@ pub(super) enum Settings {
 }
 
 pub(super) async fn tunnel_up(when: Settings) -> World {
+    tunnel_up_at(when, gate(), false).await
+}
+
+/// [`tunnel_up`] with every session on `at`, and B's VPN relay `b_vpn`.
+pub(super) async fn tunnel_up_at(when: Settings, at: Option<u32>, b_vpn: bool) -> World {
     let (mut a, mut b, mut c) = (session(A, false), session(B, true), session(C, false));
-    let start = || [&a, &b, &c].into_iter().for_each(Session::start);
+    let start = || [&a, &b, &c].into_iter().for_each(|s| s.start_with(b_vpn));
     if when == Settings::First {
         start();
     }
-    let (_, b_to_a) = pair((A, &a), (B, &b), true).await;
-    let (b_to_c, _) = pair((B, &b), (C, &c), true).await;
+    let (_, b_to_a) = pair((A, &a), (B, &b), true, at).await;
+    let (b_to_c, _) = pair((B, &b), (C, &c), true, at).await;
     // A reaches C only over the server relay: the case a tunnel is for.
-    let _ = pair((A, &a), (C, &c), false).await;
+    let _ = pair((A, &a), (C, &c), false, at).await;
     if when == Settings::Late {
         tokio::time::sleep(Duration::from_millis(300)).await;
         start();

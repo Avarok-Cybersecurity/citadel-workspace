@@ -28,9 +28,26 @@ fn credentials_are_never_printed() {
 /// Cloudflare's 10 (deploy/tenant-worker/control/turn/cloudflare.mjs).
 #[test]
 fn each_priority_has_its_rank() {
-    assert_eq!(WorkspaceTurnPriority::BeforeCitadel.relay_rank(), 0);
-    assert_eq!(WorkspaceTurnPriority::OnlyOurs.relay_rank(), 0);
-    assert!(WorkspaceTurnPriority::AfterCitadel.relay_rank() > 10);
+    assert_eq!(WorkspaceTurnPriority::BeforeCitadel.relay_rank(true), 0);
+    assert_eq!(WorkspaceTurnPriority::OnlyOurs.relay_rank(true), 0);
+    assert!(WorkspaceTurnPriority::AfterCitadel.relay_rank(true) > 10);
+}
+
+/// With no Citadel relays to come after, every server the admin added is the workspace's own:
+/// ranked below a third party's 10, "after" included.
+#[test]
+fn without_citadels_relays_every_admins_server_ranks_as_ours() {
+    for priority in [
+        WorkspaceTurnPriority::BeforeCitadel,
+        WorkspaceTurnPriority::AfterCitadel,
+        WorkspaceTurnPriority::OnlyOurs,
+    ] {
+        assert_eq!(
+            priority.relay_rank(false),
+            TURN_PRIORITY_BEFORE_CITADEL,
+            "{priority:?}"
+        );
+    }
 }
 
 /// The before rank is the rank deploy/turn/inventory.json gives Citadel's own relays, read from

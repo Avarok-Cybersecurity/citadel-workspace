@@ -18,6 +18,7 @@ import { SecuritySettingsTab } from '../SecuritySettingsTab';
 import { VolunteerPage } from '../volunteer/VolunteerPage';
 import { getCurrentCid } from '@/lib/p2p/current-cid';
 import { VOLUNTEER_PAGE_COPY } from '@/lib/volunteer/copy';
+import { VPN_COPY } from '@/lib/vpn/copy';
 
 export interface PanelProps {
   /** False on the first screen: rows that ask the workspace's server are left out. */
@@ -46,6 +47,8 @@ const Members: Later = lazy(() => import('@/components/members/MembersAndRoles')
 const Network: Later = lazy(() => import('@/components/admin/workspace-settings/network/NetworkSection').then((m) => ({ default: m.NetworkSection })));
 const Apps: Later = lazy(() => import('./AppsSection').then((m) => ({ default: m.AppsSection })));
 const Billing: Later = lazy(() => import('./BillingSection').then((m) => ({ default: m.BillingSection })));
+// Its own chunk, and none at all in a build with the VPN flag off (09 §9.3).
+const Vpn: Later | null = __VPN__ ? lazy(() => import('../vpn/VpnSection')) : null;
 
 /** The open section's controls. */
 export function SectionPanel({ section, signedIn }: PanelProps & { section: SettingsSection }): JSX.Element {
@@ -54,6 +57,7 @@ export function SectionPanel({ section, signedIn }: PanelProps & { section: Sett
     case 'appearance': return <AppearanceSettingsTab />;
     case 'notifications': return <NotificationsPanel />;
     case 'privacy': return <PrivacyPanel signedIn={signedIn} />;
+    case 'vpn': return Vpn === null ? <></> : <Vpn />;
     case 'volunteer': return <VolunteerPage resolveCid={getCurrentCid} />;
     case 'security': return <SecuritySettingsTab />;
     case 'advanced': return <AdvancedPanel />;
@@ -72,6 +76,7 @@ export function sectionSummary(section: SettingsSection, workspaceName: string):
     case 'appearance': return 'How Citadel looks on this device. What you read and write is never see-through.';
     case 'notifications': return 'What may tell you something, and how.';
     case 'privacy': return 'What other people can see about you, and who may connect with you.';
+    case 'vpn': return __VPN__ ? VPN_COPY.summary : '';
     case 'volunteer': return VOLUNTEER_PAGE_COPY.summary;
     case 'security': return 'How you sign in, the devices you sign in on, and what this device keeps.';
     case 'advanced': return 'For this device: updates to the local agent, and internals.';

@@ -17,6 +17,7 @@ use super::standby::MEASURE_EVERY;
 use super::turn::RelayedPath;
 use super::volunteer_explore::explore;
 use super::volunteer_route::{agree_route, listens, HeldTunnel, RouteHello, TunnelEndpoint};
+use super::volunteer_vpn::{has_vpn_channel, VolunteerCarrier};
 use crate::proto::misc::native_connect::{p2p_connect_over_tunnel, p2p_listener_over_tunnel};
 use crate::proto::misc::net::GenericNetworkStream;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -99,6 +100,11 @@ async fn hold_and_measure<R: Ratchet, T: PlatformOps>(
         _ => return,
     };
     let epoch = held.epoch;
+    let channel = held
+        .path
+        .volunteer
+        .as_ref()
+        .is_some_and(|v| v.has_channel());
     ctx.volunteer_route.hold(held);
     let slot = ctx.cell.volunteer_slot();
     loop {
@@ -107,6 +113,7 @@ async fn hold_and_measure<R: Ratchet, T: PlatformOps>(
         if !ctx.volunteer_route.holds(epoch) {
             return;
         }
+        ctx.cell.record_held_vpn(hub, notice.forwarder, channel);
         let lost = conn.close_reason().is_some() || !slot.observe(epoch, |at| reading(&conn, at));
         if lost || faulty(ctx, hub, notice.forwarder, avoided) {
             ctx.volunteer_route.drop_epoch(epoch);
@@ -128,7 +135,11 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
     let exchange = topic.sync_exchange_payload(mine);
     let theirs: RouteHello = timeout(P2P_STAGE_TIMEOUT, exchange).await.ok()?.ok()?;
     let agreed = agree_route(&mine, &theirs)?;
-    let socket = hub.open_endpoint(agreed.forwarder, notice.tid)?;
+    let vpn_mtu = has_vpn_channel(ctx.peer_protocol_version, hub, agreed.forwarder)
+        .then_some(usize::from(agreed.mtu));
+    let mut end = hub.open_endpoint(agreed.forwarder, notice.tid, vpn_mtu)?;
+    let volunteer = VolunteerCarrier::of(&mut end, hub.clone(), agreed.forwarder);
+    let socket = end.socket;
     let endpoint = TunnelEndpoint::new(hub.clone(), agreed.forwarder, notice.tid);
     // A route through someone else's device is always bound to the pair's session.
     if ctx.quic_proof == PeerProof::PredatesCertificates {
@@ -152,6 +163,8 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
     if bound.await.ok()? != TransportBinding::Bound {
         return None;
     }
+    ctx.cell
+        .record_held_vpn(hub, agreed.forwarder, volunteer.has_channel());
     let epoch = ctx
         .cell
         .volunteer_slot()
@@ -165,6 +178,7 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
             route: P2pRoute::PeerRelay,
             relay: Default::default(),
             renewal: None,
+            volunteer: Some(volunteer),
         },
         local_digest: binding.identity.digest(),
         epoch,

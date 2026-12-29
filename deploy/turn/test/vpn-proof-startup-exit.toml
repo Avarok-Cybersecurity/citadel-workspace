@@ -1,0 +1,30 @@
+# Rendered by deploy/turn/render-vpn-proof.mjs for turn1. Do not edit: the next setup replaces it.
+version = 1
+
+[account]
+server = "proof.staging.example.net:12349"
+username = "vpnproof-turn1"
+password_file = "/run/credentials/citadel-vpn-proof.service/password"
+
+[peers]
+accept = ["vpnproof-turn2"]
+
+[exit]
+label = "VPN proof exit (turn1)"
+device = "cvpnproof0"
+uplink = "ens3"
+v4_pool = "10.77.0.0/24"
+v6_prefix = "fd43:7661:7072::/64"
+resolvers = ["9.9.9.9", "2620:fe::fe"]
+block_private_destinations = true
+block_outgoing_mail = true
+blocked_ports = []
+new_connections_per_second = 50
+tracked_connections = 2000
+masquerade_ports = "10000-48999"
+bandwidth_kbps_total = 300000
+bandwidth_kbps_per_peer = "unlimited"
+records = "counts"
+profile = "balanced"
+offload = "off"
+nft = "/usr/sbin/nft"

@@ -13,6 +13,7 @@ import { DockedCall } from './DockedCall';
 import { usePeerFilesOpener } from './hooks/use-peer-files-opener';
 import { usePeerIdentity, type PeerIdentityBinding } from './hooks/use-peer-identity';
 import { acceptPeerIdentityKey } from '@/lib/peer-identity/requests';
+import { keyChangeSettled } from '@/lib/peer-identity/key-changed-notice';
 import { peerLink } from '@/lib/p2p-pause';
 import { callCapabilityWhile } from '@/lib/p2p-pause/pause-copy';
 import type { DirectCallBinding } from './hooks/use-direct-call';
@@ -46,6 +47,7 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
   const acceptKey = async (fingerprint: string): Promise<void> => {
     if (sessionCid === null) throw new Error('no session');
     await acceptPeerIdentityKey(sessionCid, peer.cid, fingerprint);
+    keyChangeSettled(sessionCid, peer.cid);
     identity.refresh();
     await peerLink.reconnect(peer.cid);
   };

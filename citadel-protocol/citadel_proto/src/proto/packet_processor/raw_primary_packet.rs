@@ -182,6 +182,12 @@ pub async fn process_raw_packet<R: Ratchet, T: PlatformOps>(
                 super::file_packet::process_file_packet(session, packet, endpoint_cid_info)
             }
 
+            packet_flags::cmd::primary::UDP => crate::proto::misc::udp_over_stream::receive(
+                session,
+                packet,
+                header_entropy_bank_vers,
+            ),
+
             packet_flags::cmd::primary::HOLE_PUNCH => super::hole_punch::process_hole_punch(
                 session,
                 packet,
@@ -199,7 +205,7 @@ pub async fn process_raw_packet<R: Ratchet, T: PlatformOps>(
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ReceivePortType {
     OrderedReliable,
     UnorderedUnreliable,
@@ -254,6 +260,14 @@ pub(crate) fn check_proxy<R: Ratchet, T: PlatformOps>(
                     log::warn!(target: "citadel", "Dropping a {cmd_primary}:{cmd_aux} packet for {target_cid}: a client relays nothing");
                     return None;
                 }
+                let Some(forward_on) = session.vpn_relay_drops.forwards(
+                    recv_port_type,
+                    (cmd_primary, cmd_aux),
+                    packet.get_length(),
+                ) else {
+                    log::debug!(target: "citadel", "Dropping a VPN packet from {this_session_cid} for {target_cid}: the server relays no VPN");
+                    return None;
+                };
                 log::trace!(target: "citadel", "Proxying {cmd_primary}:{cmd_aux} packet from {this_session_cid} to {target_cid}");
                 // Proxy will only occur if there exists a virtual connection, in which case, we get the TcpSender (since these are primary packets)
 
@@ -272,7 +286,7 @@ pub(crate) fn check_proxy<R: Ratchet, T: PlatformOps>(
                         .last_delivered_message_timestamp
                         .set(Some(Instant::now()));
                     // into_packet is a cheap operation the freezes the internal packet; we attain zero-copy when proxying here
-                    match recv_port_type {
+                    match forward_on {
                         ReceivePortType::OrderedReliable => {
                             #[cfg(all(
                                 feature = "localhost-testing",

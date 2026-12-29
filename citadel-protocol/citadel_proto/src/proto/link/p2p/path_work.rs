@@ -101,6 +101,7 @@ fn managed_pair<R: Ratchet, T: PlatformOps>(
     if !node.direct_transports().has(DirectTransports::QUIC) {
         return None;
     }
+    super::moves::read_by_both(at.guard.cell(), facts.peer_protocol_version);
     Some(ManagedPair {
         links,
         session: at.session.as_weak(),

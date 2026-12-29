@@ -111,7 +111,7 @@ pub(crate) async fn run(
             },
             Some(done) = done_rx.recv() => shell.finished(done),
             change = watch.next_change() => match change {
-                Some(()) => vec![Input::NetworkChanged { now: clock.now() }],
+                Some(change) => vec![Input::NetworkChanged { now: clock.now(), change }],
                 None => {
                     watch.ended(clock.now());
                     Vec::new()

@@ -61,6 +61,8 @@ pub(crate) struct VolunteerHub {
     plane: Arc<plane::DataPlane>,
     /// The tunnel end this session holds towards each peer.
     pub(crate) tunnels: Arc<TunnelNotices>,
+    /// Bumped on each volunteer's word on VPN relay (`relays_vpn`).
+    vpn_words: watch::Sender<u64>,
     /// The node's counters: what this hub forwards for others is counted there.
     traffic: NodeTraffic,
 }
@@ -81,11 +83,13 @@ impl VolunteerHub {
         let peers = LivePeers::new(trusted);
         let node = Arc::new(Mutex::new(node));
         let plane = Arc::new(plane::DataPlane::new(node.clone(), epoch));
+        let vpn_words = watch::Sender::new(0);
         let driver = Driver {
             node,
             sink: links.clone(),
             dir: peers.clone(),
             reports,
+            vpn_words: vpn_words.clone(),
             epoch,
         };
         spawn!(driver.run(inputs_rx));
@@ -108,8 +112,26 @@ impl VolunteerHub {
             peers,
             plane,
             tunnels,
+            vpn_words,
             traffic,
         })
+    }
+
+    /// Whether `volunteer` relays VPN frames now, by its last word; off until it said, and always
+    /// off in a build without the `vpn` feature, which reads no word.
+    pub(crate) fn relays_vpn(&self, volunteer: u64) -> bool {
+        #[cfg(feature = "vpn")]
+        return self.plane.node.lock().vpn_relays(volunteer);
+        #[cfg(not(feature = "vpn"))]
+        return {
+            let _ = volunteer;
+            false
+        };
+    }
+
+    /// Each word a volunteer says of its VPN relay, from now on.
+    pub(crate) fn vpn_words(&self) -> watch::Receiver<u64> {
+        self.vpn_words.subscribe()
     }
 
     pub(crate) fn input(&self, input: DriverInput) {

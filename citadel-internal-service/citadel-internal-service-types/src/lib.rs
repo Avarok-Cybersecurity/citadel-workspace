@@ -5,6 +5,7 @@ pub use citadel_types::prelude::{
     SecurityLevel, SessionSecuritySettings, TransferType, UdpMode, UserIdentifier,
     VirtualObjectMetadata,
 };
+
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,6 +13,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use uuid::Uuid;
+
+/// The UDP mode of every sign-in the agent makes for itself: after registering, by identity, on
+/// recovery and for a paired device. Enabled: the session's datagram channel rides its
+/// WebTransport datagrams where both ends have them, and falls back to the reliable path where
+/// not. The page's own sign-in asks the same (`auth-operations.ts`).
+pub const SIGN_IN_UDP_MODE: UdpMode = UdpMode::Enabled;
 
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
@@ -57,6 +64,7 @@ mod apps_kv;
 mod apps_net;
 mod apps_settings;
 mod browser_console;
+mod connect_failure;
 mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
@@ -89,6 +97,14 @@ mod tray_network;
 mod turn;
 mod turn_test;
 mod volunteer;
+/// VPN: this account's choices, the tunnel's state, and this agent's support.
+pub mod vpn;
+mod vpn_act;
+mod vpn_block;
+mod vpn_live;
+mod vpn_status;
+#[cfg(test)]
+mod vpn_wire_tests;
 pub use chat_level::{ChatSecurityLevel, PeerSecurityMinimum};
 mod updates;
 pub mod wire_bytes;
@@ -183,6 +199,8 @@ pub use volunteer::{
     PeerRelayConsent, VolunteerMode, VolunteerSettings, VolunteerSettingsFailure,
     VolunteerSettingsInfo, VolunteerStopReason, VolunteerTunnelEvent, VolunteerTunnelNotification,
 };
+pub use vpn::{VpnFailure, VpnSettings, VpnSupport, VpnView};
+pub use vpn_block::{VpnBlock, VpnBlockFailure, VpnBlockFailureReason};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -362,6 +380,12 @@ pub struct ConnectFailure {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub admission_challenge: Option<AdmissionChallengeWire>,
+    /// Whether asking again may be answered otherwise: the server was not reached or not ready,
+    /// rather than refusing. This agent always says (`ConnectFailure::new`); absent only from an
+    /// older one, and then read as a refusal: nothing said that asking again helps.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    retryable: Option<bool>,
 }
 
 /// Returned when a Connect request is made for a session that is already active.
@@ -485,6 +509,10 @@ pub struct ServiceConnectionAccepted {
     /// (`AccountProof`). False from an agent that does not say.
     #[serde(default)]
     pub takes_account_proofs: bool,
+    /// This agent's VPN support. Absent from an agent built without VPN, and from one that does
+    /// not say: a window shows no VPN section then.
+    #[serde(default)]
+    pub vpn: Option<VpnSupport>,
 }
 
 impl ServiceConnectionAccepted {
@@ -499,6 +527,7 @@ impl ServiceConnectionAccepted {
         browser_console: bool,
         link_previews: bool,
         connection_owner_checked: bool,
+        vpn: Option<VpnSupport>,
     ) -> InternalServiceResponse {
         InternalServiceResponse::ServiceConnectionAccepted(Self {
             cid: 0,
@@ -518,6 +547,7 @@ impl ServiceConnectionAccepted {
             lists_record_copies: cfg!(not(target_arch = "wasm32")),
             connection_owner_checked,
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
+            vpn,
         })
     }
 }
@@ -1576,6 +1606,14 @@ pub enum InternalServiceResponse {
     VolunteerSettings(VolunteerSettingsInfo),
     VolunteerSettingsFailure(VolunteerSettingsFailure),
     VolunteerTunnelNotification(VolunteerTunnelNotification),
+    /// The answer to `GetVpnSettings` and `SetVpnSettings`.
+    VpnSettings(VpnView),
+    VpnSettingsFailure(VpnFailure),
+    /// The tunnel changed: the same view, `request_id` `None`, routed by `cid`.
+    VpnNotification(VpnView),
+    /// The answer to `GetVpnBlock` and `EndVpnBlock`.
+    VpnBlock(VpnBlock),
+    VpnBlockFailure(VpnBlockFailure),
     AppNoticeAccepted(AppNoticeAccepted),
     AppNoticeFailure(AppNoticeFailure),
     AppNoticeNotification(Box<AppNoticeNotification>),
@@ -2505,6 +2543,38 @@ pub enum InternalServiceRequest {
         cid: u64,
         settings: VolunteerSettings,
     },
+    /// This account's VPN choices on this agent, the tunnel's state, this agent's support and the
+    /// servers offered; answered with `VpnSettings` or `VpnSettingsFailure`.
+    GetVpnSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Replaces the stored choices and applies them at once; answered as `GetVpnSettings` is.
+    SetVpnSettings {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        settings: VpnSettings,
+    },
+    /// Pause, resume, agree, withdraw, acknowledge, or prepare the helper; answered as
+    /// `GetVpnSettings` is.
+    VpnAct {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        action: vpn::VpnAction,
+    },
+    /// Whether the kill switch blocks this computer, for a page with no signed-in account;
+    /// answered with `VpnBlock` or `VpnBlockFailure`.
+    GetVpnBlock {
+        request_id: Uuid,
+    },
+    /// Ends that block, unless an account signed in on this agent has it; answered as
+    /// `GetVpnBlock` is.
+    EndVpnBlock {
+        request_id: Uuid,
+    },
     /// Show an app's notice natively now (kernel/reminders); answered with `AppNoticeAccepted`,
     /// or `AppNoticeFailure` (`Unheard`: the page shows it itself).
     AppNoticePost {
@@ -3368,6 +3438,9 @@ impl InternalServiceRequest {
             | Self::AppsSetAgentSettings { cid, .. }
             | Self::GetVolunteerSettings { cid, .. }
             | Self::SetVolunteerSettings { cid, .. }
+            | Self::GetVpnSettings { cid, .. }
+            | Self::SetVpnSettings { cid, .. }
+            | Self::VpnAct { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.
@@ -3413,6 +3486,10 @@ impl InternalServiceRequest {
             //                            session yet (kernel/identity).
             //   OperatorStats          — the agent's own operator key, no session's;
             //                            read-only counts (kernel/operator.rs).
+            //   GetVpnBlock /
+            //   EndVpnBlock            — the computer is blocked and nobody can sign in:
+            //                            names no account, and refused while one signed
+            //                            in here has the block (kernel/vpn/block.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3453,6 +3530,8 @@ impl InternalServiceRequest {
             | Self::UpdateInstallResult { .. }
             | Self::SecurityKeyAnswer { .. }
             | Self::SecurityKeyDecline { .. }
+            | Self::GetVpnBlock { .. }
+            | Self::EndVpnBlock { .. }
             | Self::OperatorStats { .. } => None,
         }
     }
@@ -3511,13 +3590,12 @@ mod tests {
             resume_valid_until_utc: None,
             resume_max_lifetime_s: None,
         });
-        let error_response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-            cid: 0,
-            message: "test".to_string(),
-            request_id: None,
-            reason_code: None,
-            admission_challenge: None,
-        });
+        let error_response = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+            0,
+            None,
+            "test".to_string(),
+            false,
+        ));
         assert!(!success_response.is_error());
         assert!(error_response.is_error());
     }

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::bound::{VpnRelayLimits, VpnRelayLimitsError};
 use super::limits::{VolunteerLimits, VolunteerLimitsError};
 use crate::proto::{PathClass, PathClasses};
 
@@ -37,6 +38,11 @@ pub struct VolunteerRelayConfig {
     scope: RelayScope,
     idle_timeout: Duration,
     requests_per_minute: u16,
+    /// Also forward VPN-tagged frames (docs/plans/vpn/08-relay-and-paths.md §8.2). Off by
+    /// default, and only ever on while volunteering is.
+    vpn_relay: bool,
+    /// The VPN class's own bandwidth limits while VPN relay is on (08 §8.4).
+    vpn_limits: VpnRelayLimits,
 }
 
 /// Why a [`VolunteerRelayConfig`] was refused.
@@ -48,6 +54,7 @@ pub enum VolunteerConfigError {
     NoRequests,
     /// A disabled config that is not exactly [`VolunteerRelayConfig::DISABLED`].
     DisabledWithCaps,
+    VpnLimits(VpnRelayLimitsError),
 }
 
 /// The serde form, checked on the way in so a config read from the wire or disk holds the same
@@ -60,6 +67,12 @@ struct UncheckedVolunteerRelayConfig {
     scope: RelayScope,
     idle_timeout: Duration,
     requests_per_minute: u16,
+    /// Appended: a record written before it existed reads as off.
+    #[serde(default, deserialize_with = "crate::wire_compat::ok_or_default")]
+    vpn_relay: bool,
+    /// Appended: a record written before it existed reads as unlimited, the owner's default.
+    #[serde(default, deserialize_with = "crate::wire_compat::ok_or_default")]
+    vpn_limits: VpnRelayLimits,
 }
 
 impl TryFrom<UncheckedVolunteerRelayConfig> for VolunteerRelayConfig {
@@ -73,7 +86,9 @@ impl TryFrom<UncheckedVolunteerRelayConfig> for VolunteerRelayConfig {
                 u.scope,
                 u.idle_timeout,
                 u.requests_per_minute,
-            )?,
+            )?
+            .with_vpn_relay(u.vpn_relay)
+            .with_vpn_limits(u.vpn_limits)?,
             false => Self {
                 enabled: false,
                 limits: u.limits,
@@ -81,6 +96,8 @@ impl TryFrom<UncheckedVolunteerRelayConfig> for VolunteerRelayConfig {
                 scope: u.scope,
                 idle_timeout: u.idle_timeout,
                 requests_per_minute: u.requests_per_minute,
+                vpn_relay: u.vpn_relay,
+                vpn_limits: u.vpn_limits,
             },
         };
         match checked.enabled || checked == Self::DISABLED {
@@ -111,6 +128,8 @@ impl VolunteerRelayConfig {
         scope: RelayScope::SameWorkspace,
         idle_timeout: Self::MIN_IDLE_TIMEOUT,
         requests_per_minute: 0,
+        vpn_relay: false,
+        vpn_limits: VpnRelayLimits::UNLIMITED,
     };
 
     /// The owner's defaults (decisions V12, 10): [`VolunteerLimits::DEFAULTS`], control, messages
@@ -123,6 +142,8 @@ impl VolunteerRelayConfig {
         scope: RelayScope::SameWorkspace,
         idle_timeout: Duration::from_secs(60),
         requests_per_minute: 4,
+        vpn_relay: false,
+        vpn_limits: VpnRelayLimits::UNLIMITED,
     };
 
     /// An enabled volunteer with these limits, each checked. Control traffic must be carried: a
@@ -151,7 +172,31 @@ impl VolunteerRelayConfig {
             scope,
             idle_timeout,
             requests_per_minute,
+            vpn_relay: false,
+            vpn_limits: VpnRelayLimits::UNLIMITED,
         })
+    }
+
+    /// This config with VPN relay `on`. A disabled config stays off: VPN relay can only be on
+    /// while volunteering is.
+    pub fn with_vpn_relay(mut self, on: bool) -> Self {
+        self.vpn_relay = on && self.enabled;
+        self
+    }
+
+    pub fn vpn_relay(&self) -> bool {
+        self.vpn_relay
+    }
+
+    /// This config with VPN relay limits `limits`, which must pass [`VpnRelayLimits::check`].
+    pub fn with_vpn_limits(mut self, limits: VpnRelayLimits) -> Result<Self, VolunteerConfigError> {
+        limits.check().map_err(VolunteerConfigError::VpnLimits)?;
+        self.vpn_limits = limits;
+        Ok(self)
+    }
+
+    pub fn vpn_limits(&self) -> VpnRelayLimits {
+        self.vpn_limits
     }
 
     pub fn enabled(&self) -> bool {

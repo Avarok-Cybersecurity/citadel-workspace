@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use citadel_io::tokio;
-use citadel_io::tokio::sync::mpsc;
+use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_io::tokio::time::Instant;
 use citadel_io::Mutex;
 use citadel_types::proto::volunteer::{
@@ -44,6 +44,9 @@ impl KnownPeers for Dir {
 
 impl PeerDirectory for Dir {
     fn at_gate(&self, _: u64) -> bool {
+        true
+    }
+    fn at_vpn_tag(&self, _: u64) -> bool {
         true
     }
     fn leg(&self, _: u64) -> LegState {
@@ -116,6 +119,7 @@ fn net(b_volunteers: bool) -> Net {
             },
             dir: Dir,
             reports: rtx,
+            vpn_words: watch::Sender::new(0),
             epoch,
         };
         drop(tokio::spawn(driver.run(rx)));

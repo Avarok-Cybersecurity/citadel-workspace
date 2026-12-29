@@ -15,17 +15,20 @@ publish = false
 # (plan D3), on the browser-facing QUIC and on the edge's own wss:// dial alike.
 # citadel-wtransport: wtransport 0.7.2 plus the split-SETTINGS fixes (#327, #331) the root
 # workspace patches in too; a server on upstream 0.7.2 drops some browsers' CONNECTs.
-wtransport = { package = "citadel-wtransport", version = "=0.7.2", default-features = false, features = ["aws-lc-rs"] }
+# `quinn`: the QUIC transport configuration, for the datagram send buffer (tls.rs).
+wtransport = { package = "citadel-wtransport", version = "=0.7.2", default-features = false, features = ["aws-lc-rs", "quinn"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "logging"] }
 webpki-roots = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync", "signal", "fs"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 log = "0.4"
+# HMAC for pairing tokens (src/pair_token.rs); already in the tree under rustls.
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
 env_logger = { version = "0.11", default-features = false }
 
 [dev-dependencies]
-wtransport = { package = "citadel-wtransport", version = "=0.7.2", default-features = false, features = ["aws-lc-rs", "self-signed", "dangerous-configuration"] }
+wtransport = { package = "citadel-wtransport", version = "=0.7.2", default-features = false, features = ["aws-lc-rs", "quinn", "self-signed", "dangerous-configuration"] }
 
 [profile.release]
 overflow-checks = true

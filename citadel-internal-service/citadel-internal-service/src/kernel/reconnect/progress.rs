@@ -19,6 +19,7 @@ pub(super) fn attempt_failed(
         FailureKind::Refused => RetryReason::Refused,
         FailureKind::Transient => RetryReason::Unreachable,
         FailureKind::ServerHoldsSession => RetryReason::ServerBusy,
+        FailureKind::ServerNotConfirmed => RetryReason::ServerNotConfirmed,
     };
     told(
         cid,

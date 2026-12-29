@@ -4,6 +4,11 @@
  * earlier) is still reached. It needs the shared certificate whose private key ships in every
  * agent, which is why it is going.
  *
+ * Not yet: for now this is browsers' only route to a post-quantum-only agent. Chromium 147 offers
+ * no post-quantum key-exchange group in a WebTransport session (classical only, while its TCP TLS
+ * offers X25519MLKEM768), so the hybrid-only loopback WebTransport refuses it and the page reaches
+ * the agent here. Keep it until the owner rules (finding of 2026-12-25 on PR #564).
+ *
  * Removal, one commit: delete this file and its test, its one call in core.ts, the
  * `citadel-loopback-bridge` meta in index.html, and LOOPBACK_BRIDGE_ORIGIN wherever the hosting
  * builds the page and its CSP (grep the name). Nothing else reads it.

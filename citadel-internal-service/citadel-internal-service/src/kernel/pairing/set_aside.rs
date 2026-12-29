@@ -6,6 +6,7 @@
 //! the new record in one write: an agent stopped in between puts it back when it starts. Where
 //! both have an entry, the new record's stands.
 
+use crate::kernel::identity::signed_up_here;
 use citadel_sdk::prelude::Ratchet;
 use citadel_user::backend::PersistenceHandler;
 use citadel_user::misc::AccountError;
@@ -50,7 +51,11 @@ pub(crate) async fn put_back<R: Ratchet>(
     let Some(kept) = kept else {
         return Ok(());
     };
-    let kept: ByteMap = bincode2::deserialize(&kept).map_err(|err| err.to_string())?;
+    let mut kept: ByteMap = bincode2::deserialize(&kept).map_err(|err| err.to_string())?;
+    // Of the old copy alone: the new one was not made by a sign-up here.
+    for keys in kept.values_mut() {
+        let _of_the_old_copy = keys.remove(signed_up_here::KEY);
+    }
     if let Some(account) = accounts.get_cnac_by_cid(cid).await.map_err(text)? {
         fill(&mut account.write().byte_map, kept);
         accounts.save_cnac(&account).await.map_err(text)?;

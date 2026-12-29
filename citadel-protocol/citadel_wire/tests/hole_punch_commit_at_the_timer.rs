@@ -56,7 +56,7 @@ fn container() -> HolePunchConfigContainer {
 
 /// `(server punched, client punched)` for one punch with `attempt` per attempt on both sides.
 async fn punch(servers: StunServers, attempt: Duration) -> (bool, bool) {
-    let budget = PunchBudget::per_attempt(attempt);
+    let budget = PunchBudget::per_attempt(attempt, PunchBudget::NO_IPV6_HEAD_START);
     let (server_stream, client_stream) = create_streams_with_addrs_and_lag(LAG_MS).await;
     let server_servers = servers.clone();
     let server = tokio::task::spawn(async move {

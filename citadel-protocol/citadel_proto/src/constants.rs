@@ -91,8 +91,15 @@ pub const MINOR_VERSION: u8 = 12;
 // a server keeps a pair's routes for the exchange accepted last
 // (`LATER_EXCHANGE_ROUTES_KEPT_SINCE`); a resume names the resumes its client gave up on, and so
 // does the acknowledgement of a link a rekey sent (`GIVEN_UP_SINCE`).
+// 19 -> 20: a client-server connection runs the negotiation lane, so roles travel in `Hello` on
+// every connection (`C2S_NEGOTIATION_SINCE`).
+// 20 -> 21: a server's connect SUCCESS carries the listener addresses it advertises, so a client
+// races, heals onto and upgrades to its other address family (`LISTENER_ADVERT_SINCE`), and a
+// managed pair moves onto IPv6, back when it is worse, and off a relay to either
+// (`PEER_IPV6_MOVE_SINCE`). The end that allocates a TURN relay says whether it is ours, so VPN
+// traffic crosses only our relays (`RELAY_CLASS_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
-pub const PATCH_VERSION: u8 = 19;
+pub const PATCH_VERSION: u8 = 21;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).
 #[cfg(feature = "nat-lab")]
 pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
@@ -101,14 +108,24 @@ pub const PATCH_VERSION: u8 = PEER_RELAY_SINCE.2;
 #[cfg(feature = "nat-lab")]
 const NAT_LAB_MARKER: &str = "citadel-test-surface:nat-lab-protocol-version";
 
+/// What the release scan finds in a build with the `vpn` feature, and must not find in one
+/// without (docs/plans/vpn/09-build-flag.md §9.4): read whenever the version is.
+#[cfg(feature = "vpn")]
+pub const VPN_MARKER: &str = "citadel-vpn-surface:compiled-in";
+
 #[path = "constants_since.rs"]
 mod since;
 pub use since::*;
+#[path = "constants_since_vpn.rs"]
+mod since_vpn;
+pub use since_vpn::*;
 
 lazy_static! {
     pub static ref PROTOCOL_VERSION: u32 = {
         #[cfg(feature = "nat-lab")]
         log::warn!(target: "citadel", "{}", std::hint::black_box(NAT_LAB_MARKER));
+        #[cfg(feature = "vpn")]
+        let _ = std::hint::black_box(VPN_MARKER);
         Semver::new(MAJOR_VERSION as _, MINOR_VERSION as _, PATCH_VERSION as _)
             .to_u32()
             .unwrap()

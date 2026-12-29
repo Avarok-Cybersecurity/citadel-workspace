@@ -26,6 +26,9 @@ use super::AllocationSample;
 #[derive(Debug)]
 pub struct RankedAllocation {
     pub allocation: TurnAllocation,
+    /// The rank of the server the allocation is on: which side of the third-party line it is
+    /// (`RelayClass::of_priority`), whatever the server is called.
+    pub priority: Option<u8>,
     pub samples: Vec<AllocationSample>,
 }
 
@@ -61,15 +64,16 @@ pub async fn allocate_ranked(
                     elapsed,
                     allocated: allocated.is_ok(),
                 });
-                allocated.map(|a| (a, elapsed))
+                allocated.map(|a| ((a, server.priority), elapsed))
             }
         })
     };
     let won = tiered(attempts(preferred), attempts(rest), STAGGER, preference).await;
     let samples = std::mem::take(&mut *samples.lock());
     won.unwrap_or_else(|| Err(no_server()))
-        .map(|allocation| RankedAllocation {
+        .map(|(allocation, priority)| RankedAllocation {
             allocation,
+            priority,
             samples,
         })
 }

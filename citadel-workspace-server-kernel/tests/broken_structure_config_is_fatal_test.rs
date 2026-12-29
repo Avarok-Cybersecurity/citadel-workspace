@@ -37,6 +37,8 @@ fn config_naming(content_dir: Option<&str>) -> ServerConfig {
         peer_resumes: None,
         peer_exchanges: None,
         wake: None,
+        advertise: None,
+        vpn_exit: None,
     }
 }
 

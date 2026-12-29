@@ -121,13 +121,9 @@ pub(crate) async fn connect_identity<T: IOInterface + Sync, R: Ratchet>(
     resume_lifetime_s: Option<u32>,
 ) -> Option<HandledRequestResult> {
     let fail = |reason: Option<FailureReason>, message: String| {
-        let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-            cid,
-            message,
-            request_id: Some(request_id),
-            reason_code: reason,
-            admission_challenge: None,
-        });
+        let response = InternalServiceResponse::ConnectFailure(
+            ConnectFailure::new(cid, Some(request_id), message, false).because(reason),
+        );
         Some(HandledRequestResult { response, uuid })
     };
     let (host, identity, pin, username) = match account(this, cid).await {
@@ -153,7 +149,7 @@ pub(crate) async fn connect_identity<T: IOInterface + Sync, R: Ratchet>(
         recovery_phrase: None,
         admission_token: None,
         connect_mode: ConnectMode::Standard { force_login: false },
-        udp_mode: Default::default(),
+        udp_mode: citadel_internal_service_types::SIGN_IN_UDP_MODE,
         keep_alive_timeout: None,
         session_security_settings,
         server_password,

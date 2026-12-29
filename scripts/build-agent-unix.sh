@@ -5,10 +5,17 @@
 # (validate.yml's unix-agents), so a PR builds exactly what the release gate will judge.
 # scripts/build-agent-windows.ps1 is the Windows counterpart.
 #
-#   scripts/build-agent-unix.sh <target-triple>
+#   scripts/build-agent-unix.sh <target-triple> [--vpn-preview]
+#
+# --vpn-preview: the agent with the VPN in it, for .github/workflows/vpn-linux.yml alone, which
+# publishes nothing. It leaves self-update out: a preview must not replace itself with the released
+# agent, which has no VPN (scripts/check-releases-have-no-vpn.mjs holds every other caller to one
+# argument).
 set -euo pipefail
 
-target="${1:?usage: build-agent-unix.sh <target-triple>}"
+usage="usage: build-agent-unix.sh <target-triple> [--vpn-preview]"
+target="${1:?$usage}"
+case "$#:${2:-}" in 1:) preview= ;; 2:--vpn-preview) preview=yes ;; *) echo "$usage" >&2; exit 2 ;; esac
 
 # native-dialogs: the PickFile request opens the OS file dialog (reported to the UI in the
 # greeting as native_picker). Linux goes through the desktop portal (rfd's xdg-portal backend,
@@ -21,6 +28,10 @@ case "$(uname -s)" in
   Darwin) ;;
   *) echo "build-agent-unix.sh: unsupported host $(uname -s)" >&2; exit 1 ;;
 esac
+
+# What this file names is what ships (scripts/check-vpn-builds-agree.mjs reads it here).
+# shellcheck source=lib/vpn-preview-features.sh
+if [ -n "$preview" ]; then . scripts/lib/vpn-preview-features.sh; fi
 
 # Source paths mapped: agent-v0.13.0 carried 6,318 /Users/runner/.cargo/... strings. rustc's
 # flags name this directory's toolchain, whose std sources they map. Each is assigned before it
@@ -41,6 +52,7 @@ case "$target" in
     ;;
 esac
 
+node scripts/check-agent-has-no-test-features.mjs "$target" "$features"
 cargo build --release --target "$target" -p citadel-workspace-internal-service \
   --bin citadel-workspace-internal-service --features "$features"
 
@@ -48,4 +60,9 @@ cargo build --release --target "$target" -p citadel-workspace-internal-service \
 # compiler flag maps, under the checkout, which is under /home/runner on Linux.
 node scripts/check-no-home-paths-shipped.mjs \
   --allow-under "$PWD/target/$target/release/build/openssl-sys/" \
+  "target/$target/release/citadel-workspace-internal-service"
+
+# The VPN code is in the binary exactly when the build turned `vpn` on (docs/plans/vpn/09-build-flag.md
+# §9.4): citadel_proto's VPN_MARKER is compiled in with the feature and nowhere else.
+node citadel-protocol/ci/vpn-build-flag.mjs scan --native --built-with "$features" \
   "target/$target/release/citadel-workspace-internal-service"

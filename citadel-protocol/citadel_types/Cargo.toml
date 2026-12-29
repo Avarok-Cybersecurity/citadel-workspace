@@ -42,6 +42,9 @@ serde_json = { workspace = true, features = ["std"] }
 
 [features]
 typescript = ["ts-rs"]
+# A volunteer's word on VPN relay, told and read (docs/plans/vpn/09-build-flag.md): off, the node
+# never says it and ignores one it receives. citadel_proto's `vpn` turns it on.
+vpn = []
 
 [[bin]]
 name = "export_ts"

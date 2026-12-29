@@ -3,4 +3,4 @@
 /**
  * Why an attempt did not succeed, in words a UI can choose its own copy for.
  */
-export type RetryReason = "Unreachable" | "Interrupted" | "TimedOut" | "Refused" | "ServerBusy" | "Local" | "Relayed" | "WatchStopped";
+export type RetryReason = "Unreachable" | "Interrupted" | "TimedOut" | "Refused" | "ServerBusy" | "ServerNotConfirmed" | "Local" | "Relayed" | "WatchStopped";

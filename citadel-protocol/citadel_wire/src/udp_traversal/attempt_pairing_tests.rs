@@ -27,7 +27,7 @@ async fn punch(endpoint: &netbeam::sync::network_endpoint::NetworkEndpoint) -> R
         endpoint,
         crate::udp_traversal::linear::encrypted_config_container::identity_for_tests(),
         crate::stun_servers::unanswered_loopback(),
-        PunchBudget::per_attempt(ATTEMPT),
+        PunchBudget::per_attempt(ATTEMPT, PunchBudget::NO_IPV6_HEAD_START),
     )
     .await
     .map(|_| ())

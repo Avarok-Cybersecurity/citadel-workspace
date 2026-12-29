@@ -13,6 +13,11 @@ description = "The portable Citadel identity: handle@domain names, the ML-DSA-65
 # Pure and wasm32-unknown-unknown clean: nothing here draws randomness, reads a clock or does I/O.
 # Seeds, nonces and the current time are the caller's. ML-DSA signing is deterministic from the
 # 32-byte seed, so `ml-dsa` builds without `rand_core`'s OS source.
+[features]
+# The VPN advertised list's signature purpose (docs/plans/vpn/03-roles-and-capabilities.md §3.4):
+# off, the server key signs and verifies no list.
+vpn = []
+
 [dependencies]
 # The version and features citadel-app-signature uses; `zeroize` wipes the signing key on drop.
 ml-dsa = { version = "0.1.1", default-features = false, features = ["alloc", "zeroize"] }

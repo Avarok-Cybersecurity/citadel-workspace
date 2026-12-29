@@ -1,0 +1,20 @@
+{
+  "$comment": "Pair ids as the tenant Worker derives them (control/wt/pair-token.mjs pairId), computed independently in Python: HMAC-SHA256 under HMAC-SHA256(edge secret, \"citadel-wt-edge pair id v1\") over the tenant id, the first and second member ids (in the kernel's order, by UTF-8 bytes) and the nonce, each as a 4-byte big-endian length and its UTF-8 bytes; the first 16 bytes. The secret is a test value, never a real relay's.",
+  "edge_secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "cases": [
+    {
+      "tenant_id": "t_7f3a",
+      "first": "alice",
+      "second": "bob",
+      "nonce": "00112233445566778899aabbccddeeff",
+      "pair": "41422624c5c86f720428054e7404bce6"
+    },
+    {
+      "tenant_id": "t_7f3a",
+      "first": "｡member",
+      "second": "😀member",
+      "nonce": "ffeeddccbbaa99887766554433221100",
+      "pair": "ca91ff91fac0a67be1eaafec1773cbca"
+    }
+  ]
+}

@@ -34,7 +34,8 @@ function peerConnection(graph: TopologyGraph, choices: PathChoices, node: GraphN
 
 /** The workspace server first, then each peer by name. */
 export function connections(graph: TopologyGraph, choices: PathChoices): ConnectionView[] {
-  const server: ServerConnectionView | null = serverConnection(graph);
+  // Only the path in use is read, and that one is in use whatever this browser refuses.
+  const server: ServerConnectionView | null = serverConnection(graph, false);
   const active: ServerConnectionView['paths'][number] | undefined = server?.paths.find((p): boolean => p.status === 'use');
   const first: ConnectionView[] = server === null ? [] : [{ node: server.server, categories: new Map(), rttMs: active?.metrics.rttMs ?? null, lossPct: active?.metrics.lossPct ?? null }];
   return [...first, ...ofKind(graph, 'peer').map((n: GraphNode): ConnectionView => peerConnection(graph, choices, n))];

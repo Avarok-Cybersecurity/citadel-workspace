@@ -184,6 +184,19 @@ cost_weight = 3
 classes = ["Control", "Msg", "File", "Media"]
 
 # =============================================================================
+# Advertised listeners (required): whether this server tells its clients the
+# addresses it listens on, so a client reached over IPv4 can race, heal onto and
+# move to IPv6 (and back). No default: the server refuses to start without this
+# section. `enabled = true` needs `addresses`, the public `ip:port` clients dial
+# (not the bind address when a NAT or forwarded port sits in front), e.g.
+#   addresses = ["203.0.113.5:12349", "[2001:db8::5]:12349"]
+# Off here: this file serves the dev stack, whose addresses no client outside it
+# could reach. A hosted tenant is reached through its host's edge and refuses it.
+# =============================================================================
+[advertise]
+enabled = false
+
+# =============================================================================
 # Mailbox (MultipathMessenger part 3.3)
 # =============================================================================
 # What the server keeps for a member's device that is offline: sealed envelopes it

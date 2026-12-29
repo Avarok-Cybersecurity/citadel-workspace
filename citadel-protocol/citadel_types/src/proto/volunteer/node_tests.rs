@@ -34,7 +34,7 @@ fn a_tunnel_comes_up_and_the_volunteer_forwards_between_its_ends() {
     assert_eq!(out, PlaneOutcome::Forwarded);
     let sent = to_c.0.borrow();
     match classify(&sent[0]) {
-        Framed::Tunnel { tid, payload } => {
+        Framed::Tunnel { tid, payload, .. } => {
             assert_eq!(tid, accepted.tid);
             assert_eq!(payload, b"opaque");
         }

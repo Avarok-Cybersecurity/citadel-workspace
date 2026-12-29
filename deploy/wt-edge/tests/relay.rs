@@ -199,6 +199,7 @@ async fn the_status_socket_answers_health_and_nothing_else_it_was_not_asked() {
         ("/healthz", "200 OK"),
         ("/metrics", "200 OK"),
         ("/load", "200 OK"),
+        ("/pair-usage", "200 OK"),
         ("/", "404"),
     ] {
         let mut tcp = TcpStream::connect(status).await.unwrap();
@@ -213,7 +214,9 @@ async fn the_status_socket_answers_health_and_nothing_else_it_was_not_asked() {
         );
         if path == "/load" {
             assert!(
-                reply.ends_with("{\"active\":0,\"max\":8,\"refused_total\":0}"),
+                reply.ends_with(
+                    "{\"active\":0,\"max\":8,\"refused_total\":0,\"pair_active\":0,\"pair_max\":4}"
+                ),
                 "{reply}"
             );
         }

@@ -39,12 +39,17 @@ test("its own name and key, from the authority, with time left, is installed", (
 });
 
 test("anything else is refused, and says why", () => {
+  const expiring = issue("expiring.pem", { days: 1 });
+  // Checked in the second it was issued, a one-day certificate has exactly a day left, which
+  // OpenSSL 3's -checkend counts as more than none; a second later it has less. `-not_after`, to
+  // issue a shorter one, needs OpenSSL 3.4, newer than CI's.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
   for (const [cert, why] of [
     [issue("other-name.pem", { names: ["turn2.wt.avarok.net"] }), /not exactly DNS:turn1/],
     [issue("extra-name.pem", { names: [HOST, "evil.example"] }), /not exactly DNS:turn1/],
     [issue("other-key.pem", { keyName: "other.key" }), /not for this server's key/],
     [issue("placeholder.pem", { selfSigned: true }), /no public authority/],
-    [issue("expiring.pem", { days: 1 }), /a day or less left/],
+    [expiring, /a day or less left/],
   ]) {
     const { ok, said } = check(cert);
     assert.equal(ok, false, cert);

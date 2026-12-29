@@ -49,6 +49,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         InternalServiceRequest::NoticeSubscribe { .. } => {
             this.notices.subscribe(uuid);
             this.watch_notice_subscriber(uuid);
+            #[cfg(feature = "vpn")]
+            crate::kernel::vpn::ended::listener_came(this);
         }
         InternalServiceRequest::NoticeSetMuted { cid, muted, .. } => {
             if let Err(e) = this.set_muted(cid, muted).await {

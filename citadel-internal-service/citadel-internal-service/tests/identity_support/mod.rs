@@ -38,9 +38,11 @@ pub use crate::support::{expect, Stream};
 pub const UNLOCK: &str = "a long unlock passphrase";
 
 mod codec;
+mod front;
 pub mod p2p;
 mod requests;
 pub use codec::{JsonCodec, NoFetch};
+pub use front::spawn_front;
 pub use requests::*;
 
 /// A server answering every challenge with the key `seed` currently holds.
@@ -51,11 +53,23 @@ pub struct ChallengeServer {
     pub bound: SocketAddr,
     pub seed: Arc<Mutex<[u8; 32]>>,
     pub task: JoinHandle<()>,
+    /// The node, once somebody signed in.
+    remote: Arc<Mutex<Option<NodeRemote<StackedRatchet>>>>,
 }
 
 impl ChallengeServer {
     pub fn fp(&self) -> String {
         fingerprint(ServerKey::from_seed(&self.seed.lock()).public_key())
+    }
+
+    /// Ends the server as its host does, so another can open its store.
+    pub async fn stop(self) {
+        let remote = self.remote.lock().clone().expect("somebody signed in");
+        remote.shutdown().await.expect("shutdown");
+        tokio::time::timeout(Duration::from_secs(30), self.task)
+            .await
+            .expect("the server did not stop")
+            .expect("server task");
     }
 }
 
@@ -74,6 +88,21 @@ pub async fn spawn_challenge_server_admitting(
     seed: Arc<Mutex<[u8; 32]>>,
     admission: Option<Arc<dyn AdmissionPolicy>>,
 ) -> Result<ChallengeServer, Box<dyn Error>> {
+    spawn_challenge_server_with(named_port, seed, |builder| {
+        let _ = builder.with_server_misc_settings(ServerMiscSettings {
+            admission,
+            ..common::pq::pq_server_misc()
+        });
+    })
+    .await
+}
+
+/// As [`spawn_challenge_server`], its node set up further by `configure`.
+pub async fn spawn_challenge_server_with(
+    named_port: Option<u16>,
+    seed: Arc<Mutex<[u8; 32]>>,
+    configure: impl FnOnce(&mut NodeBuilder<StackedRatchet>),
+) -> Result<ChallengeServer, Box<dyn Error>> {
     let first = tokio::net::lookup_host("localhost:0")
         .await?
         .next()
@@ -83,9 +112,12 @@ pub async fn spawn_challenge_server_admitting(
     let addr = format!("localhost:{port}");
     let domain = canonical_domain(&addr)?;
     let answering = seed.clone();
+    let remote = Arc::new(Mutex::new(None));
+    let heard = remote.clone();
     let kernel = ClientConnectListenerKernel::new(
         move |conn: CitadelClientServerConnection<StackedRatchet>| {
             let (seed, domain) = (answering.clone(), domain.clone());
+            *heard.lock() = Some(conn.remote.remote().clone());
             async move {
                 let cid = conn.cid;
                 let (mut sink, mut stream) = conn.split();
@@ -124,10 +156,7 @@ pub async fn spawn_challenge_server_admitting(
         listener,
         |builder| {
             let _ = builder.with_server_id(citadel_sdk::prelude::ServerId::new(resumes_under));
-            let _ = builder.with_server_misc_settings(ServerMiscSettings {
-                admission,
-                ..common::pq::pq_server_misc()
-            });
+            configure(builder);
         },
     );
     let task = tokio::spawn(async move {
@@ -138,33 +167,8 @@ pub async fn spawn_challenge_server_admitting(
         bound,
         seed,
         task,
+        remote,
     })
-}
-
-/// A TCP front on a fixed port forwarding to whichever server `target` names, so a server can
-/// be "re-created" at the same address with a fresh database.
-pub async fn spawn_front(
-    target: SocketAddr,
-) -> Result<(u16, Arc<Mutex<SocketAddr>>), Box<dyn Error>> {
-    let first = tokio::net::lookup_host("localhost:0")
-        .await?
-        .next()
-        .ok_or("localhost resolves to nothing")?;
-    let listener = tokio::net::TcpListener::bind(first).await?;
-    let port = listener.local_addr()?.port();
-    let target = Arc::new(Mutex::new(target));
-    let routed = target.clone();
-    tokio::spawn(async move {
-        while let Ok((mut inbound, _)) = listener.accept().await {
-            let to = *routed.lock();
-            tokio::spawn(async move {
-                if let Ok(mut outbound) = tokio::net::TcpStream::connect(to).await {
-                    let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
-                }
-            });
-        }
-    });
-    Ok((port, target))
 }
 
 pub type Sink = WrappedSink<TcpIOInterface>;

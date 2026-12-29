@@ -106,10 +106,21 @@ describe("TURN usage", () => {
   });
 
   it("counts against the same relay quota as the bytes the node relayed", () => {
-    const period = { bytes_in: 99e9, relayed_p2p_bytes: 40e9, group_fanout_bytes: 0, app_relay_ihttp_bytes: 0, turn_bytes: 22.5e9, app_egress_bytes: 0 };
+    const period = { bytes_in: 99e9, relayed_p2p_bytes: 40e9, group_fanout_bytes: 0, app_relay_ihttp_bytes: 0, turn_bytes: 22.5e9, app_egress_bytes: 0, wt_pair_bytes: 0 };
     expect(relayBytes(period)).toBe(62.5e9);
     expect(overageGb(relayBytes(period), 60)).toBe(overageGb(62.5e9, 60));
     expect(() => relayBytes({ relayed_p2p_bytes: 1 })).toThrow(/group_fanout_bytes/);
+  });
+});
+
+describe("datagram pair usage", () => {
+  it("is the edges' measure, set absolute and never lowered, and counts against the relay quota", () => {
+    const m = new Meter(period, null, T0);
+    m.wtPairs(5000);
+    m.wtPairs(4000);
+    expect(m.snapshot(T0)).toMatchObject({ wt_pair_bytes: 5000 });
+    expect(relayBytes(m.snapshot(T0))).toBe(5000);
+    for (const bad of [-1, 1.5, Number.NaN, "7", undefined]) expect(() => m.wtPairs(bad)).toThrow(/pair usage/);
   });
 });
 

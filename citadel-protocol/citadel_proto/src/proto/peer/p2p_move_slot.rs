@@ -10,20 +10,13 @@ use citadel_io::Mutex;
 use citadel_types::proto::{DrainReason, StageOrders};
 use citadel_wire::udp_traversal::turn_relay::TurnRelayIdentity;
 
+pub(crate) use super::kex_terms::KexTerms;
+use super::p2p_move_ipv6::{Ipv6Moves, MoveAsk};
 use super::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::link::reattach::v3::p2p::end::LinkEnd;
-use crate::proto::link::reattach::v3::p2p::seed::ResumeSeed;
 use crate::proto::peer::kex_auth::PeerKexIdentity;
-
-/// What each end proved at the key exchange: whether it signed its own stage, the order the
-/// peer's signed stage asked for, and what this end resumes the link as, when both signed and the
-/// peer is at reattach v3. Read once, by the launch, which agrees the order and offers resumption.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct KexTerms {
-    pub(crate) own_signed: bool,
-    pub(crate) peer: Option<StageOrders>,
-    pub(crate) resume: Option<ResumeSeed>,
-}
+#[cfg(not(target_family = "wasm"))]
+use citadel_types::proto::Family;
 
 #[derive(Default)]
 pub(crate) struct MoveSlot {
@@ -32,8 +25,10 @@ pub(crate) struct MoveSlot {
     peer_identity: Mutex<Option<PeerKexIdentity>>,
     orders: Mutex<Option<StageOrders>>,
     movable: AtomicBool,
-    asked: Mutex<Option<P2pPath>>,
+    asked: Mutex<Option<MoveAsk>>,
     asked_changed: Notify,
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    ipv6: Ipv6Moves,
     draining: Mutex<Option<(P2pPath, DrainReason)>>,
     media_attempt: AtomicBool,
     /// This end of the link's resumption, once both ends' offers were exchanged.
@@ -43,6 +38,9 @@ pub(crate) struct MoveSlot {
     resume_settled: AtomicBool,
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     resume_settled_changed: Notify,
+    /// Whether a tunnel wants VPN carried, which a route on a third party's relay is made again
+    /// for (`vpn_want`).
+    vpn: super::vpn_want::VpnWants,
 }
 
 // By hand: the browser's `Mutex` has no `Debug`.
@@ -130,13 +128,38 @@ impl MoveSlot {
 
     /// Asks for the route to move to `to`; a later ask replaces one not yet taken.
     pub(crate) fn ask(&self, to: P2pPath) {
-        *self.asked.lock() = Some(to);
+        self.ask_for(MoveAsk::To(to));
+    }
+
+    /// Asks for a direct route punched over `family` alone (`link::p2p::family_move`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn ask_direct_over(&self, family: Family) {
+        self.ask_for(MoveAsk::DirectOver(family));
+    }
+
+    /// Asks for the TURN route to be made again on our relays alone (`link::p2p::relay_remake`).
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn ask_our_relay(&self) {
+        self.ask_for(MoveAsk::OurRelay);
+    }
+
+    fn ask_for(&self, ask: MoveAsk) {
+        *self.asked.lock() = Some(ask);
         self.asked_changed.notify_one();
     }
 
     #[cfg(not(target_family = "wasm"))]
-    pub(crate) fn take_ask(&self) -> Option<P2pPath> {
+    pub(crate) fn take_ask(&self) -> Option<MoveAsk> {
         self.asked.lock().take()
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn ipv6(&self) -> &Ipv6Moves {
+        &self.ipv6
+    }
+
+    pub(crate) fn vpn_wants(&self) -> &super::vpn_want::VpnWants {
+        &self.vpn
     }
 
     /// Resolves once a move is asked for, leaving it for [`Self::take_ask`].

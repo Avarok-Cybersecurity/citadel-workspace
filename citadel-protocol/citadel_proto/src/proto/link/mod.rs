@@ -12,6 +12,10 @@ mod clock;
 pub(crate) mod cutover;
 mod deadline;
 pub(crate) mod drain;
+#[cfg(not(target_family = "wasm"))]
+mod family_upgrade;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod family_upgrade_ports;
 pub(crate) mod journal;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod manager;
@@ -19,6 +23,7 @@ pub(crate) mod merge;
 mod mode;
 pub(crate) mod p2p;
 pub(crate) mod path_dialer;
+mod path_record;
 mod production;
 pub(crate) mod reattach;
 pub(crate) mod rewind;
@@ -39,7 +44,16 @@ pub(crate) use c2s_establisher::{C2sEstablisher, C2sPath};
 pub use clock::RuntimeClock;
 pub(crate) use deadline::{is_login_deadline, login_deadline, login_deadline_error, LoginDeadline};
 pub use mode::{LinkManagerMode, ManagedLinks, ManagedLinksError};
-pub use production::PRODUCTION_LINK_POLICY;
+pub use production::{PRODUCTION_FAMILY_POLICY, PRODUCTION_LINK_POLICY};
+
+/// How long IPv4 waits behind IPv6 in a race or a punch on a node in `mode`: its family policy's
+/// head start; a legacy node has no policy and starts both at once, as it always did.
+pub(crate) fn ipv6_head_start(mode: LinkManagerMode) -> std::time::Duration {
+    mode.managed()
+        .map_or(citadel_types::proto::NO_IPV6_HEAD_START, |links| {
+            links.policy().family.ipv6_head_start
+        })
+}
 pub use server_id::{ResponderId, ServerId};
 
 /// The port a managed node's deadlines read, and the time it speaks in.

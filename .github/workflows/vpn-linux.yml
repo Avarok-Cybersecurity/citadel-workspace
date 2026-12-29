@@ -1,0 +1,155 @@
+# The Linux VPN as a person would install it, and the proof that a member can turn it on:
+# the .deb with the agent, the VPN and the privileged helper in it, the page with its VPN section,
+# and citadel-workspace-internal-service/tests/member-journey run with that .deb.
+#
+# It publishes nothing: workflow artefacts, kept a few days. Released builds have no VPN
+# (scripts/check-releases-have-no-vpn.mjs). GitHub-hosted, never the shared Mac: the proof is root
+# and changes routes, DNS and firewall tables, in a computer of its own.
+#
+# Not a required check: it is red until a member can really do it, and says which step fails.
+name: VPN on Linux
+
+on:
+  push:
+    branches: [feat/vpn]
+    paths:
+      - '.github/workflows/vpn-linux.yml'
+      - '.github/workflows/vpn-journey.yml'
+      - 'citadel-workspace-internal-service/**'
+      - 'citadel-workspace-server-kernel/**'
+      - 'citadel-workspace-types/**'
+      - 'citadel-internal-service/**'
+      - 'citadel-protocol/**'
+      - 'docker/workspace-server/**'
+      - 'packaging/linux/**'
+      - 'scripts/build-agent-unix.sh'
+      - 'scripts/package-linux-agent.sh'
+      - 'Cargo.lock'
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Which kind of VPN server the member uses
+        type: choice
+        options: [advertised, member, workspace, both]
+        default: advertised
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpn-linux-${{ github.ref }}-${{ inputs.server || 'advertised' }}
+  cancel-in-progress: true
+
+env:
+  TARGET: x86_64-unknown-linux-musl
+
+jobs:
+  package:
+    name: The .deb with the VPN and its helper
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      # Compiled in, so it must be valid now; the 30-day floor is for a build that is published.
+      - name: The certificate compiled in is valid now
+        run: node scripts/verify-agent-certificate.mjs --floor-days 0
+      - run: rustup target add "$TARGET"
+      # The release's dependency cache, read only.
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: release-agent-${{ env.TARGET }}
+          save-if: false
+      - run: bash citadel-workspaces/scripts/ci/apt-bounded.sh 600 musl-tools
+      - name: The agent, as the release builds it, with the VPN
+        run: ./scripts/build-agent-unix.sh "$TARGET" --vpn-preview
+      # Static like the agent, so the package needs no library of the machine it lands on.
+      - name: The helper
+        working-directory: citadel-internal-service
+        run: |
+          set -euo pipefail
+          rustup target add "$TARGET"
+          cargo build --release --locked --target "$TARGET" -p citadel-vpn-helper
+      - name: Fetch the pinned AppImage tools
+        uses: ./.github/actions/appimage-tools
+      - name: Package
+        env:
+          VPN_HELPER: citadel-internal-service/target/x86_64-unknown-linux-musl/release/citadel-vpn-helper
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+          APPIMAGE_RUNTIME: ${{ runner.temp }}/runtime-x86_64
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          set -euo pipefail
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "citadel-workspace-internal-service").version')"
+          ./scripts/package-linux-agent.sh "target/$TARGET/release/citadel-workspace-internal-service" "$version" dist
+          mv "dist/citadel-agent_${version}_amd64.deb" dist/citadel-agent-vpn-preview.deb
+          mv dist/Citadel-Agent-x86_64.AppImage dist/Citadel-Agent-vpn-preview.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citadel-agent-vpn-preview-linux
+          path: dist
+          retention-days: 5
+          if-no-files-found: error
+
+  page:
+    name: The page with its VPN section
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: ./.github/actions/rust-toolchain
+      - run: npm ci
+        timeout-minutes: 15
+      - name: The clients the page imports, from their committed packages
+        run: |
+          set -euo pipefail
+          # public/wasm/ too: the page fetches its client from there as it starts.
+          scripts/place-committed-wasm-glue.sh citadel-workspaces/public/wasm
+          (cd citadel-internal-service/typescript-client && npm run build)
+          (cd citadel-workspace-client-ts && npm run build)
+      - name: The page
+        env:
+          CITADEL_VPN: '1'
+        run: |
+          set -euo pipefail
+          (cd citadel-workspaces && npm run build)
+          node scripts/check-vpn-ui-bundle.mjs citadel-workspaces/dist
+          node citadel-workspace-internal-service/tests/member-journey/start-files.mjs citadel-workspaces/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: citadel-page-vpn-preview
+          path: citadel-workspaces/dist
+          retention-days: 5
+          if-no-files-found: error
+
+  server:
+    name: The workspace server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: ./.github/actions/rust-toolchain
+      - run: cargo build --release --locked -p citadel-workspace-server-kernel --bin citadel-workspace-server-kernel --features vpn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vpn-journey-server
+          path: target/release/citadel-workspace-server-kernel
+          retention-days: 1
+          if-no-files-found: error
+
+  journey:
+    name: The journey
+    needs: [package, page, server]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/vpn-journey.yml
+    with:
+      server: ${{ inputs.server || 'advertised' }}
+      built_by: ${{ github.run_id }}

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use super::*;
+use crate::proto::volunteer::{Bound, ResourceLimit, VpnRelayLimits, VpnRelayLimitsError};
 use crate::proto::{PathClass, PathClasses};
 
 fn classes() -> PathClasses {
@@ -114,4 +115,65 @@ fn deserialising_checks_the_same_bounds() {
     let off_with_caps = off.replace("\"tunnels\":{\"total\":0", "\"tunnels\":{\"total\":3");
     assert_ne!(off_with_caps, off, "the edit applied");
     assert!(serde_json::from_str::<VolunteerRelayConfig>(&off_with_caps).is_err());
+}
+
+#[test]
+fn vpn_relay_is_off_by_default_and_only_on_while_volunteering() {
+    assert!(!VolunteerRelayConfig::CONSERVATIVE.vpn_relay());
+    assert!(!VolunteerRelayConfig::DISABLED.vpn_relay());
+    assert!(!build(4, 5_000, 2_000).unwrap().vpn_relay());
+    assert!(VolunteerRelayConfig::CONSERVATIVE
+        .with_vpn_relay(true)
+        .vpn_relay());
+    assert!(!VolunteerRelayConfig::DISABLED
+        .with_vpn_relay(true)
+        .vpn_relay());
+}
+
+#[test]
+fn a_record_from_before_vpn_relay_reads_as_off() {
+    // The fields this release wrote, in order, without the appended boolean.
+    let c = VolunteerRelayConfig::CONSERVATIVE;
+    let old = bincode::serialize(&(
+        c.enabled(),
+        c.limits(),
+        c.classes(),
+        c.scope(),
+        c.idle_timeout(),
+        c.requests_per_minute(),
+    ))
+    .unwrap();
+    let read: VolunteerRelayConfig = citadel_io::decode::deserialize(&old).unwrap();
+    assert_eq!(read, c);
+    assert!(!read.vpn_relay());
+    let on = c.with_vpn_relay(true);
+    let round: VolunteerRelayConfig =
+        citadel_io::decode::deserialize(&bincode::serialize(&on).unwrap()).unwrap();
+    assert!(round.vpn_relay());
+}
+
+#[test]
+fn vpn_limits_default_to_unlimited_and_are_checked() {
+    let c = VolunteerRelayConfig::CONSERVATIVE;
+    assert_eq!(c.vpn_limits(), VpnRelayLimits::UNLIMITED);
+    let zero = VpnRelayLimits {
+        bandwidth_kbps: ResourceLimit {
+            total: Bound::AtMost(0),
+            per_peer: Bound::AtMost(0),
+        },
+    };
+    assert_eq!(
+        c.clone().with_vpn_limits(zero),
+        Err(VolunteerConfigError::VpnLimits(VpnRelayLimitsError::Zero))
+    );
+    let some = VpnRelayLimits {
+        bandwidth_kbps: ResourceLimit {
+            total: Bound::AtMost(10_000),
+            per_peer: Bound::AtMost(2_000),
+        },
+    };
+    let limited = c.with_vpn_limits(some).unwrap();
+    let round: VolunteerRelayConfig =
+        citadel_io::decode::deserialize(&bincode::serialize(&limited).unwrap()).unwrap();
+    assert_eq!(round.vpn_limits(), some);
 }

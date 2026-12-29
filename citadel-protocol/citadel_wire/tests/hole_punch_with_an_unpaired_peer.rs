@@ -49,7 +49,7 @@ async fn a_peer_on_the_unpaired_protocol_is_refused_without_waiting_on_a_timer()
         // An identity cipher (rationale: these tests read the punch, not its sealing).
         HolePunchConfigContainer::new(|p| BytesMut::from(p), |p| Some(BytesMut::from(p))),
         stun,
-        PunchBudget::per_attempt(ATTEMPT_TIMEOUT),
+        PunchBudget::per_attempt(ATTEMPT_TIMEOUT, PunchBudget::NO_IPV6_HEAD_START),
     );
     let result = tokio::select! {
         result = tokio::time::timeout(HANG_GUARD, punch) => {

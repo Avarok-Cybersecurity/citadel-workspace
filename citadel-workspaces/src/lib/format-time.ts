@@ -49,6 +49,11 @@ export function formatDateTime(timestamp: number | bigint): string {
   });
 }
 
+/** Since when something holds: the clock today, with the day before that. */
+export function formatSince(timestamp: number | bigint): string {
+  return formatDay(timestamp) === 'Today' ? formatClock(timestamp) : formatDateTime(timestamp);
+}
+
 /**
  * Day and time to the second, for diagnostics.
  *

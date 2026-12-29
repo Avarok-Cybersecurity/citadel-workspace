@@ -2,14 +2,14 @@
  * The list of Settings' sections: "You", then the workspace under its own name. Each row is a
  * link with the section's whole name, at every width; the one on screen is filled.
  */
-import { Bell, Building2, CreditCard, Eye, HeartHandshake, KeyRound, LayoutGrid, Network, Palette, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Building2, CreditCard, Eye, HeartHandshake, KeyRound, LayoutGrid, Network, Palette, Shield, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { rowClass } from '@/components/layout/sidebar/selected-row';
 import { settingsPath, type SectionInfo, type SettingsGroup, type SettingsSection } from '@/lib/settings/sections';
 
 const ICONS: Record<SettingsSection, LucideIcon> = {
-  profile: User, appearance: Palette, notifications: Bell, privacy: Eye, volunteer: HeartHandshake, security: KeyRound, advanced: SlidersHorizontal,
+  profile: User, appearance: Palette, notifications: Bell, privacy: Eye, vpn: Shield, volunteer: HeartHandshake, security: KeyRound, advanced: SlidersHorizontal,
   general: Building2, members: Users, network: Network, apps: LayoutGrid, billing: CreditCard,
 };
 

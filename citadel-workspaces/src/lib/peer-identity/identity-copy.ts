@@ -25,6 +25,7 @@ export const IDENTITY_COPY: {
   readonly theirKey: (peer: string) => string;
   readonly changedTitle: (peer: string) => string;
   readonly changedBody: (peer: string) => string;
+  readonly changedNotice: string;
   readonly previousKey: string;
   readonly newKey: string;
   readonly accept: string;
@@ -54,6 +55,7 @@ export const IDENTITY_COPY: {
   changedTitle: (peer: string): string => `${peer}'s key changed`,
   changedBody: (peer: string): string =>
     `${peer} connected with a different key. That happens when they sign in on another device or set their account up again, and also when someone is pretending to be them. Nothing is sent until you decide. Check the new key with ${peer} in person or on a call before you accept it.`,
+  changedNotice: 'Check with them before you accept it.',
   previousKey: 'Key you had',
   newKey: 'New key',
   accept: 'Accept new key',

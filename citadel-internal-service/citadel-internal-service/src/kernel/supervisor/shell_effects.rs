@@ -49,6 +49,14 @@ impl Shell {
                     }
                 });
             }
+            Command::WakeHeal => {
+                let wake = self.ports.link.wake_heal();
+                crate::rt::spawn_into(&mut self.effects, async move {
+                    if let Err(reason) = wake.await {
+                        warn!(target: LOG, "the heal could not be woken: {reason}");
+                    }
+                });
+            }
             Command::RebindTransports => {
                 let rebind = self.ports.paths.rebind();
                 self.path_effect("rebind_local", rebind, None);

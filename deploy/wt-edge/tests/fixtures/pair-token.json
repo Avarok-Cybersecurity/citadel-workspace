@@ -1,0 +1,13 @@
+{
+  "$comment": "A pairing token (deploy/wt-edge/src/pair_token.rs) and what it was made from. The edge's tests verify it; the tenant Worker's minter must produce `token` byte for byte from the same inputs. The secret is a test value, never a real relay's.",
+  "edge_secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "relay_id": "turn1",
+  "version": 1,
+  "pair": "07070707070707070707070707070707",
+  "side": 1,
+  "expires": 1800000000,
+  "tag": "a1b2c3d4e5f60718293a4b5c",
+  "bytes_per_second": 250000,
+  "now": 1799999940,
+  "token": "010707070707070707070707070707070701000000006b49d200a1b2c3d4e5f60718293a4b5c0003d090be271bcc4083a0c4a1f40bd0b2a0fe8d40ec587b6d17492f4fd498a7af539b99"
+}

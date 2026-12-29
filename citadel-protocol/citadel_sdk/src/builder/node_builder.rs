@@ -724,6 +724,8 @@ mod level_cap;
 mod revfs;
 #[path = "node_builder_transient.rs"]
 mod transient;
+#[path = "node_builder_vpn_relay.rs"]
+mod vpn_relay;
 #[path = "node_builder_web_endpoint.rs"]
 mod web_endpoint;
 #[path = "node_builder_webtransport.rs"]

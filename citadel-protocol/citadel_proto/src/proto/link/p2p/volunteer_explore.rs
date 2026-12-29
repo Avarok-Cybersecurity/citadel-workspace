@@ -4,10 +4,12 @@
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_types::proto::volunteer::{AvoidedVolunteers, LegState, PeerDirectory};
+use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_types::proto::PathClasses;
 
 use super::context::P2pLinkContext;
 use super::volunteer_route::asks_for_tunnel;
+use super::volunteer_vpn::has_vpn_channel;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_path::P2pPath;
 use crate::proto::peer::volunteer::hubs::VolunteerHub;
@@ -54,7 +56,8 @@ pub(crate) fn explore<R: Ratchet, T: PlatformOps>(
     }
 }
 
-/// Asks while the pair is on a path a volunteer may replace, this end is the one that asks, this
+/// Asks while the pair is on a path a volunteer may replace (or on one that refuses the VPN it
+/// wants, for a volunteer who relays it), this end is the one that asks, this
 /// session uses volunteers, the server's plan permits the path, and a volunteer the pair does not avoid serves the peer.
 fn decide<R: Ratchet, T: PlatformOps>(
     ctx: &P2pLinkContext<R, T>,
@@ -63,7 +66,9 @@ fn decide<R: Ratchet, T: PlatformOps>(
 ) -> Exploring {
     let path = ctx.cell.status().path;
     let classes = ctx.cell.class_gates().on(P2pPath::PeerRelay);
-    if !explores_from(path) {
+    let wanted = ctx.cell.move_slot().vpn_wants().wanted();
+    let for_vpn = explores_for_vpn(path, wanted, ctx.cell.vpn_refusal());
+    if !explores_from(path) && !for_vpn {
         return Exploring::NotFrom(path);
     }
     if !asks_for_tunnel(ctx.local_cid, ctx.peer_cid) {
@@ -75,8 +80,14 @@ fn decide<R: Ratchet, T: PlatformOps>(
     if !hub.uses_peer_relay() {
         return Exploring::NotUsing;
     }
-    match hub.forwarders_to(ctx.peer_cid, avoided).first() {
-        Some(&forwarder) => Exploring::Asking { forwarder, classes },
+    let forwarders = hub.forwarders_to(ctx.peer_cid, avoided);
+    let relays = |f| has_vpn_channel(ctx.peer_protocol_version, hub, f) && hub.relays_vpn(f);
+    let found = match for_vpn {
+        false => forwarders.first().copied(),
+        true => relaying_forwarder(&forwarders, ctx.cell.volunteer_via(), relays),
+    };
+    match found {
+        Some(forwarder) => Exploring::Asking { forwarder, classes },
         None => Exploring::NoForwarder {
             advertised: hub.advertised_volunteers(),
             peer_leg: hub.peers.leg(ctx.peer_cid),
@@ -91,3 +102,31 @@ fn decide<R: Ratchet, T: PlatformOps>(
 pub(crate) fn explores_from(path: P2pPath) -> bool {
     matches!(path, P2pPath::ServerRelay | P2pPath::Turn)
 }
+
+/// Whether a pair explores for a volunteer who relays VPN (`relay_remake` may move onto the route
+/// found): VPN is wanted and refused, for any reason, on a route that moves sideways.
+pub(crate) fn explores_for_vpn(
+    path: P2pPath,
+    wanted: bool,
+    refusal: Option<VpnPathRefusal>,
+) -> bool {
+    let moves = matches!(path, P2pPath::Turn | P2pPath::PeerRelay);
+    moves && wanted && refusal.is_some()
+}
+
+/// The first of `forwarders`, best first, that `relays` VPN and is not the volunteer `on` the
+/// route now.
+pub(crate) fn relaying_forwarder(
+    forwarders: &[u64],
+    on: Option<u64>,
+    relays: impl Fn(u64) -> bool,
+) -> Option<u64> {
+    forwarders
+        .iter()
+        .copied()
+        .find(|&f| Some(f) != on && relays(f))
+}
+
+#[cfg(test)]
+#[path = "volunteer_explore_tests.rs"]
+mod tests;

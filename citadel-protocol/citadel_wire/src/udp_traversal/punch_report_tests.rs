@@ -16,7 +16,7 @@ async fn a_punch_reports_its_attempt_duration_and_nat() {
             endpoint,
             identity_for_tests(),
             crate::stun_servers::unanswered_loopback(),
-            PunchBudget::per_attempt(Duration::from_secs(4)),
+            PunchBudget::per_attempt(Duration::from_secs(4), PunchBudget::NO_IPV6_HEAD_START),
         )
         .reported()
     };

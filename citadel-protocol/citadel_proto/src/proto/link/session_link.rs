@@ -2,8 +2,10 @@
 //! new stream, how a client dials one, and the journal both ends resume from.
 
 use super::journal::LinkLedger;
+use super::path_record::PathRecord;
 use super::reattach::frame::Preface;
 use super::reattach::heal::HealDial;
+use super::reattach::heal_schedule::HealWakes;
 use super::reattach::v3::client::ClientResume;
 use super::reattach::v3::zero_rtt::{PendingResume, Unanswered};
 use super::swap_cut::MigrateHandoff;
@@ -28,6 +30,8 @@ pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     dial: Option<HealDial>,
     /// Ends the stream the session runs on as though it dropped ([`SessionLink::repath`]).
     pub(super) repath: Notify,
+    /// Client side: ends the wait before the next heal attempt (`reattach::heal_schedule`).
+    wakes: HealWakes,
     /// A managed session's journal and count (`super::journal`); `None` on a legacy node.
     ledger: Option<Arc<LinkLedger>>,
     /// Client side: the session's v3 resumption, once its server issued one (`reattach::v3`).
@@ -47,6 +51,8 @@ pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     obfuscator: citadel_io::Mutex<Option<HeaderObfuscator>>,
     /// The ratchet a Migrate's attempt was answered under, for its cutover (`swap_cut`).
     migrate_ratchet: citadel_io::Mutex<Option<(u64, R)>>,
+    /// Where the stream runs now, and how many times the client healed (`path_record`).
+    path: PathRecord,
 }
 
 /// A stream the session moves to, and what was already read from it, to be read again first.
@@ -63,6 +69,7 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
             attempts: AtomicU64::new(0),
             dial,
             repath: Notify::new(),
+            wakes: HealWakes::default(),
             ledger: ledger.map(Arc::new),
             resume: citadel_io::Mutex::new(None),
             pending: citadel_io::Mutex::new(None),
@@ -72,6 +79,7 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
             migrating: Arc::default(),
             obfuscator: citadel_io::Mutex::new(None),
             migrate_ratchet: citadel_io::Mutex::new(None),
+            path: PathRecord::default(),
         }
     }
 
@@ -163,6 +171,14 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
     /// neither end has heard end. A session between streams (healing) has none to end.
     pub(crate) fn repath(&self) {
         self.repath.notify_waiters();
+    }
+
+    pub(crate) fn path(&self) -> &PathRecord {
+        &self.path
+    }
+
+    pub(crate) fn wakes(&self) -> &HealWakes {
+        &self.wakes
     }
 
     pub(crate) fn dial(&self) -> Option<&HealDial> {

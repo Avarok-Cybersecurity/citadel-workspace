@@ -83,7 +83,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   AppInstallAllowGroupTopics: 'Let an app keep its own topics with members',
   ManageExternalApps: 'Manage outside apps',
   UseExternalApps: 'Sign in to outside apps',
-  ManageNetwork: 'Manage TURN servers',
+  ManageNetwork: 'Manage TURN and VPN servers',
+  UseVpn: 'Use VPN',
 };
 
 /** Every permission, in declaration order. Mirrors `Permission::ALL_VARIANTS`. */
@@ -130,6 +131,7 @@ export const PERMISSION_CATEGORIES = {
       'ViewTelemetry',
       'Themes',
       'ManageNetwork',
+      'UseVpn',
     ],
   },
   users: {

@@ -115,11 +115,10 @@ fn has_session<T, R: Ratchet>(
 }
 
 /// Whether `path` can carry `class` at all: a pin to a path that never could is refused, rather
-/// than held as a warning forever. Media rides datagrams, which the server relay does not carry,
-/// and no volunteer path exists yet.
+/// than held as a warning forever. Media rides datagrams, which the server relay does not carry.
+/// A volunteer's route carries both; while none is up, the pin is held with its warning.
 pub(crate) fn pinnable(class: TrafficClassReport, path: PathCategory) -> Result<(), &'static str> {
     match (class, path) {
-        (_, PathCategory::Volunteer) => Err("no volunteer paths exist yet"),
         (TrafficClassReport::Unreliable, PathCategory::ServerRelay) => {
             Err("media cannot ride the server relay")
         }
@@ -165,9 +164,8 @@ mod tests {
         use PathCategory::*;
         use TrafficClassReport::*;
         assert!(pinnable(Unreliable, ServerRelay).is_err());
-        assert!(pinnable(Reliable, Volunteer).is_err() && pinnable(Unreliable, Volunteer).is_err());
-        // Control: every other pairing is held.
-        for path in [Direct, OwnedRelay, CloudflareTurn] {
+        // Control: every other pairing is held, a volunteer's route for either class too.
+        for path in [Direct, Volunteer, OwnedRelay, CloudflareTurn] {
             assert!(pinnable(Unreliable, path).is_ok() && pinnable(Reliable, path).is_ok());
         }
         assert!(pinnable(Reliable, ServerRelay).is_ok());

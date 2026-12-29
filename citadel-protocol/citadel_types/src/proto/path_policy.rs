@@ -53,14 +53,26 @@ pub enum PathClass {
     File,
     /// Real-time media.
     Media,
+    /// VPN packets (docs/plans/vpn/08-relay-and-paths.md §8.3). Optional: unlike the four
+    /// above, a policy need not place it, and a policy that carries it nowhere has no VPN.
+    Vpn,
 }
 
 impl PathClass {
+    /// The classes every policy must place: denied, or carried by an enabled path.
     pub const ALL: [PathClass; 4] = [
         PathClass::Control,
         PathClass::Msg,
         PathClass::File,
         PathClass::Media,
+    ];
+    /// Every class this build knows, including the optional [`PathClass::Vpn`].
+    pub const EVERY: [PathClass; 5] = [
+        PathClass::Control,
+        PathClass::Msg,
+        PathClass::File,
+        PathClass::Media,
+        PathClass::Vpn,
     ];
 
     const fn bit(self) -> u8 {
@@ -74,7 +86,11 @@ pub struct PathClasses(u8);
 
 impl PathClasses {
     pub const NONE: PathClasses = PathClasses(0);
+    /// The four classes a policy must place. Excludes [`PathClass::Vpn`], so a path written as
+    /// `ALL` before VPN existed does not start carrying it.
     pub const ALL: PathClasses = PathClasses::of(&PathClass::ALL);
+    /// Every bit this build reads; an unknown bit from a later peer is masked off.
+    const KNOWN: PathClasses = PathClasses::of(&PathClass::EVERY);
 
     /// The set holding exactly `classes`.
     pub const fn of(classes: &[PathClass]) -> Self {
@@ -92,20 +108,20 @@ impl PathClasses {
     }
 
     pub const fn union(self, other: PathClasses) -> Self {
-        PathClasses((self.0 | other.0) & PathClasses::ALL.0)
+        PathClasses((self.0 | other.0) & PathClasses::KNOWN.0)
     }
 
     pub const fn intersection(self, other: PathClasses) -> Self {
-        PathClasses(self.0 & other.0 & PathClasses::ALL.0)
+        PathClasses(self.0 & other.0 & PathClasses::KNOWN.0)
     }
 
     pub const fn is_empty(self) -> bool {
-        self.0 & PathClasses::ALL.0 == 0
+        self.0 & PathClasses::KNOWN.0 == 0
     }
 
-    /// The classes in this set, in [`PathClass::ALL`] order.
+    /// The classes in this set, in [`PathClass::EVERY`] order.
     pub fn iter(self) -> impl Iterator<Item = PathClass> {
-        PathClass::ALL
+        PathClass::EVERY
             .into_iter()
             .filter(move |c| self.contains(*c))
     }
@@ -185,8 +201,9 @@ impl PathPolicy {
             return Err(PathPolicyError::UnreachableAfterServerRelay(late.kind));
         }
         let enabled = || rules.iter().filter(|r| r.enabled);
-        for class in PathClass::ALL {
+        for class in PathClass::EVERY {
             let carrier = enabled().find(|r| r.classes.contains(class));
+            let required = class != PathClass::Vpn;
             match (denied.contains(class), carrier) {
                 (true, Some(rule)) => {
                     return Err(PathPolicyError::DeniedClassAllowed {
@@ -194,7 +211,7 @@ impl PathPolicy {
                         kind: rule.kind,
                     })
                 }
-                (false, None) => return Err(PathPolicyError::ClassUncovered(class)),
+                (false, None) if required => return Err(PathPolicyError::ClassUncovered(class)),
                 _ => {}
             }
         }

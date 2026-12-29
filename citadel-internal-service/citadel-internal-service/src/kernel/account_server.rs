@@ -136,13 +136,9 @@ impl Refusal {
             ),
             Refusal::InvalidServer(err) => (None, format!("Cannot sign in to {server}: {err}")),
         };
-        InternalServiceResponse::ConnectFailure(ConnectFailure {
-            cid: 0,
-            message,
-            request_id: Some(request_id),
-            reason_code,
-            admission_challenge: None,
-        })
+        InternalServiceResponse::ConnectFailure(
+            ConnectFailure::new(0, Some(request_id), message, false).because(reason_code),
+        )
     }
 }
 

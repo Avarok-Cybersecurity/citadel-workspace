@@ -1,11 +1,11 @@
 //! Native client dial of a Citadel server's WebTransport route (`https://`).
 
 use std::io;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use wtransport::config::{DnsLookupFuture, DnsResolver, Ipv6DualStackConfig};
+use wtransport::config::{DnsLookupFuture, DnsResolver};
 use wtransport::stream::BiStream;
 use wtransport::{ClientConfig, Endpoint};
 
@@ -25,9 +25,17 @@ pub(crate) async fn c2s_connect_web(
     config: &NativeClientConfig,
     endpoint: &citadel_io::WebSocketEndpoint,
     verification: citadel_io::CertVerification,
+    ipv6_head_start: std::time::Duration,
 ) -> io::Result<GenericNetworkStream> {
-    let websocket =
-        || super::native_ws_connect::c2s_connect_endpoint(None, endpoint, config, verification);
+    let websocket = || {
+        super::native_ws_connect::c2s_connect_endpoint(
+            None,
+            endpoint,
+            config,
+            verification,
+            ipv6_head_start,
+        )
+    };
     let Some(routes) = &config.webtransport else {
         return websocket().await;
     };
@@ -95,7 +103,7 @@ async fn within(
 }
 
 /// What the server's certificate is checked against.
-enum Tls<'a> {
+pub(crate) enum Tls<'a> {
     /// The node's client config: its roots, or its accept-any verifier.
     Custom(&'a NativeClientConfig),
     /// A certificate whose SHA-256 is one of these.
@@ -125,23 +133,40 @@ async fn dial(
     timings: WebTransportTimings,
 ) -> io::Result<GenericNetworkStream> {
     log::trace!(target: "citadel", "C2S WebTransport connect to {endpoint}");
-    let destination =
-        citadel_io::tokio::net::lookup_host((endpoint.host().as_str(), endpoint.port()))
-            .await?
-            .next()
-            .ok_or_else(|| generic_error(format!("{endpoint} resolves to no address")))?;
+    let (connection, client, local_addr) = session_at(endpoint, tls, timings).await?;
+    let opening = connection.open_bi().await.map_err(io::Error::other)?;
+    let (send, recv) = opening.await.map_err(io::Error::other)?;
+    let stream = WebTransportByteStream::new(
+        BiStream::join((send, recv)),
+        connection,
+        Some(client),
+        local_addr,
+    );
+    Ok(GenericNetworkStream::WebTransport(Box::new(stream)))
+}
+
+/// A WebTransport session at `endpoint`, its client endpoint and local address. Errors name the
+/// host alone: a URL's path may be a credential (a datagram pair's token).
+pub(crate) async fn session_at(
+    endpoint: &citadel_io::WebTransportEndpoint,
+    tls: Tls<'_>,
+    timings: WebTransportTimings,
+) -> io::Result<(
+    wtransport::Connection,
+    Endpoint<wtransport::endpoint::endpoint_side::Client>,
+    SocketAddr,
+)> {
+    let host = endpoint.host();
+    let destination = citadel_io::egress::lookup_host_port(&host, endpoint.port())
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| generic_error(format!("{host} resolves to no address")))?;
     // The socket is of the destination's own family. A dual-stack socket would reach an IPv4
     // server as IPv4-mapped IPv6, and where the OS lets an IPv4 socket hold the same port (macOS
     // does), every reply goes to that socket instead: the dial hears nothing and times out.
-    let builder = match destination {
-        SocketAddr::V4(_) => {
-            ClientConfig::builder().with_bind_address((Ipv4Addr::UNSPECIFIED, 0).into())
-        }
-        SocketAddr::V6(_) => ClientConfig::builder().with_bind_address_v6(
-            SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0),
-            Ipv6DualStackConfig::Deny,
-        ),
-    };
+    let socket = citadel_wire::socket_helpers::udp_towards(destination)?;
+    let builder = ClientConfig::builder().with_bind_socket(socket);
     let builder = match tls {
         Tls::Custom(client_config) => {
             // HTTP/3 is the only protocol a WebTransport session runs on.
@@ -162,18 +187,10 @@ async fn dial(
     let connection = client.connect(endpoint.as_str()).await.map_err(|err| {
         io::Error::new(
             io::ErrorKind::ConnectionRefused,
-            format!("WebTransport session to {endpoint} failed: {err}"),
+            format!("WebTransport session to {host} failed: {err}"),
         )
     })?;
-    let opening = connection.open_bi().await.map_err(io::Error::other)?;
-    let (send, recv) = opening.await.map_err(io::Error::other)?;
-    let stream = WebTransportByteStream::new(
-        BiStream::join((send, recv)),
-        connection,
-        Some(client),
-        local_addr,
-    );
-    Ok(GenericNetworkStream::WebTransport(Box::new(stream)))
+    Ok((connection, client, local_addr))
 }
 
 /// The address the socket was bound for, so the session dials that one and not another the name

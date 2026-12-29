@@ -15,7 +15,9 @@ pub mod pq_files;
 pub mod pq_window;
 mod pq_window_bridge;
 pub mod slow_downlink;
+pub mod stored_agent;
 pub mod takeover;
+pub mod unattended;
 /// The session settings a test names when the test is not about them: the SDK's named choice
 /// for a session whose application chooses none.
 pub use citadel_sdk::prelude::default_session_security_settings;
@@ -24,7 +26,7 @@ pub use ports::{get_free_port, get_free_port_block};
 /// The launch token every test agent's notice plane admits (kernel/notices).
 pub const TEST_NOTICE_TOKEN: &str = "test-notice-token-for-the-menu-bar-app";
 
-fn test_notice_token() -> citadel_internal_service::kernel::notices::NoticeToken {
+pub fn test_notice_token() -> citadel_internal_service::kernel::notices::NoticeToken {
     citadel_internal_service::kernel::notices::NoticeToken::new(TEST_NOTICE_TOKEN.to_string())
         .expect("a non-empty token")
 }

@@ -7,7 +7,7 @@ use crate::kernel::volunteer::store;
 use citadel_internal_service_types::{
     PeerRelayConsent, TrafficBytes, VolunteerMode, VolunteerSettings,
 };
-use citadel_sdk::prelude::volunteer_relay::{ResourceLimit, VolunteerLimits};
+use citadel_sdk::prelude::volunteer_relay::{ResourceLimit, VolunteerLimits, VpnRelayLimits};
 use citadel_sdk::prelude::{ByteCount, NodeTrafficSnapshot};
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -46,6 +46,8 @@ fn chosen(enabled: bool) -> VolunteerSettings {
             enabled,
             limits,
             help_with_calls: true,
+            vpn_relay: false,
+            vpn_limits: VpnRelayLimits::UNLIMITED,
         },
         relay_use: PeerRelayConsent::Never,
     }

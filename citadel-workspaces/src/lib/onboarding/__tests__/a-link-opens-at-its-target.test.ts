@@ -19,6 +19,7 @@ describe('the link target', () => {
     });
     expect(parse('account=alice&open=requests')).toEqual({ username: 'alice', open: { kind: 'requests' } });
     expect(parse('account=alice&open=settings:notifications')).toEqual({ username: 'alice', open: { kind: 'settings' } });
+    expect(parse('account=alice&open=settings:vpn')).toEqual({ username: 'alice', open: { kind: 'vpn-settings' } });
   });
 
   it('reads the node an app\'s notice names, and nothing that is not a node id', () => {

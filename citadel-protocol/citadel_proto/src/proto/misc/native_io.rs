@@ -102,8 +102,10 @@ impl ProtocolIO for NativeIO {
         _addr: Self::Addr,
         endpoint: citadel_io::WebSocketEndpoint,
         verification: citadel_io::CertVerification,
+        ipv6_head_start: std::time::Duration,
     ) -> io::Result<Self::Stream> {
-        super::native_wt_connect::c2s_connect_web(config, &endpoint, verification).await
+        super::native_wt_connect::c2s_connect_web(config, &endpoint, verification, ipv6_head_start)
+            .await
     }
 
     fn with_webtransport_routes(

@@ -27,6 +27,7 @@ pub(crate) mod heal;
 pub(crate) mod instance;
 mod link;
 mod lost_peers;
+pub(crate) mod pinned_server;
 pub(crate) mod policy;
 mod progress;
 mod refusals;

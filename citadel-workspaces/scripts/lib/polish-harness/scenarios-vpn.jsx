@@ -1,0 +1,48 @@
+/**
+ * Settings → VPN as the app draws it: the real panel, its requests and its answers, with the agent's
+ * side of the socket answering one view per scene in the shape the WASM client gives (an absent value
+ * is `undefined`). The servers carry the names and records that are longest in practice.
+ */
+import { MemoryRouter } from 'react-router-dom';
+import { VpnPanel } from '@/components/settings/vpn/VpnPanel';
+import { registerConversationSender } from '@/lib/agent-conversations/sender';
+import { eventEmitter } from '@/lib/event-emitter';
+import { asTheClientGives } from '@/lib/vpn/__tests__/client-shape';
+import { reported, withLive } from '@/lib/vpn/__tests__/live-path-fixtures';
+import { connectedView, FRANKFURT, LISBON, MIRA, offView, SESSION, UNCHOSEN } from '@/lib/vpn/__tests__/vpn-view-fixtures';
+
+const FULL_TUNNEL = { ...FRANKFURT, cid: 9_004n, label: 'full-tunnel test', region: null };
+const offered = [FULL_TUNNEL, FRANKFURT, LISBON, { ...MIRA, label: 'Bartholomew Extraordinarily-Long-Surname', records: { Connections: { days: 365 } } }];
+const server = { WorkspaceServer: { cid: FULL_TUNNEL.cid } };
+
+const up = (over) => ({ ...connectedView({ server: FULL_TUNNEL.cid, ...over }), offered, settings: { ...UNCHOSEN, enabled: true, server } });
+const GATEWAY = { ...FULL_TUNNEL, label: 'Frankfurt production gateway' };
+const through = (carrier) => withLive(up({}), reported(carrier, Date.UTC(2026, 11, 26, 14, 5)));
+
+const VIEWS = {
+  'vpn-off': offView({ offered, settings: { ...UNCHOSEN, server } }),
+  'vpn-direct': through('Direct'),
+  'vpn-long-name': { ...through('Direct'), offered: [GATEWAY, ...offered.slice(1)] },
+  'vpn-relay': through({ Relay: { name: null } }),
+  'vpn-blocked': { ...up({ state: 'Blocked', blocking: true }), turn_off_command: 'citadel-agent --turn-vpn-off' },
+  // The longest a stop is said: why, that a block may remain, and both ways on.
+  'vpn-stopped': { ...up({ state: { Stopped: 'RelayRuleClosed' }, blocking: null }), offered: [GATEWAY, ...offered.slice(1)], turn_off_command: 'citadel-agent --turn-vpn-off' },
+};
+
+const signedIn = async () => SESSION;
+
+function Panel({ view }) {
+  registerConversationSender(async (request) => {
+    const { request_id } = /** @type {{ request_id: string }} */ (Object.values(request)[0]);
+    queueMicrotask(() => { eventEmitter.emit('websocket-message', asTheClientGives({ VpnSettings: { ...view, request_id } })); });
+  });
+  return (
+    <MemoryRouter>
+      <div style={{ padding: 16, maxWidth: 672 }} data-testid="vpn-harness">
+        <VpnPanel resolveCid={signedIn} workspace="Tidewater Labs" managesNetwork={false} policyApi={null} hosted={false} graph={null} />
+      </div>
+    </MemoryRouter>
+  );
+}
+
+export const VPN_SCENARIOS = Object.fromEntries(Object.entries(VIEWS).map(([name, view]) => [name, () => <Panel view={view} />]));

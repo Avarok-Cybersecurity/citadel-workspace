@@ -1,0 +1,10 @@
+{
+  "why": "Terms v5 (VPN) is approved, but its effective date is the VPN release day, pinned at the version-move step just before merging. Until then the documents carry this placeholder. At that step: write the release day into every document below, re-pin PLATFORM_TERMS_VERSION 5's FNV-1a in citadel-workspace-types/tests/platform_terms_version.rs, update the date in the UI's parity and modal tests, and delete this file.",
+  "placeholder": "January 14, 2027",
+  "documents": [
+    "citadel-workspace-types/src/platform_terms.md",
+    "citadel-workspace-types/src/privacy_notice.md",
+    "citadel-workspaces/src/lib/terms/documents/platform_terms.md",
+    "citadel-workspaces/src/lib/terms/documents/privacy_notice.md"
+  ]
+}

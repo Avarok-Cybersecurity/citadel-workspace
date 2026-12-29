@@ -10,8 +10,9 @@
 //! static pair, the pair itself, held in the agent's memory.
 
 use crate::ice::IceServer;
-use crate::web_transport_route::WebTransportRoute;
-pub use crate::workspace_turn_answers::{WorkspaceTurnLimits, WorkspaceTurnRefusal};
+pub use crate::workspace_turn_answers::{
+    WorkspaceTurnLimits, WorkspaceTurnRefusal, WorkspaceTurnResponse,
+};
 use custom_debug::Debug;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -56,11 +57,15 @@ pub enum WorkspaceTurnPriority {
 }
 
 impl WorkspaceTurnPriority {
-    /// The rank a member's agent races this server at.
-    pub fn relay_rank(self) -> u8 {
+    /// The rank a member's agent races this server at, when the workspace offers Citadel's relays
+    /// beside it (`citadel_relays`). With none to come after, every server ranks as the
+    /// workspace's own: below a third party's rank, "after" included.
+    pub fn relay_rank(self, citadel_relays: bool) -> u8 {
         match self {
-            Self::BeforeCitadel | Self::OnlyOurs => TURN_PRIORITY_BEFORE_CITADEL,
-            Self::AfterCitadel => TURN_PRIORITY_AFTER_CITADEL,
+            Self::AfterCitadel if citadel_relays => TURN_PRIORITY_AFTER_CITADEL,
+            Self::BeforeCitadel | Self::OnlyOurs | Self::AfterCitadel => {
+                TURN_PRIORITY_BEFORE_CITADEL
+            }
         }
     }
 }
@@ -194,35 +199,15 @@ pub enum WorkspaceTurnRequest {
         #[ts(type = "bigint")]
         tag: u64,
     },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub enum WorkspaceTurnResponse {
-    /// The list, with the limits a draft is checked against.
-    Servers {
-        servers: Vec<WorkspaceTurnServer>,
-        limits: WorkspaceTurnLimits,
-    },
-    /// For an agent; carries credentials, so an agent never forwards it to a window. `None`
-    /// with `reason` and `refusal` when there is nothing for this account, or the server failed.
-    Relays {
+    /// Asked by a member's agent, never a window: one seat of a datagram pair with `peer`
+    /// (crate::datagram_pair has who opens and how to renew). `nonce` is 32 lowercase hex digits;
+    /// `relay_id` is `None` to open and the opener's relay otherwise. Gated as `GetIceServers` is,
+    /// for both members. Answered with `DatagramPair`. An older server answers with an error.
+    DatagramPair {
         #[ts(type = "bigint")]
         tag: u64,
-        grant: Option<WorkspaceRelayGrant>,
-        reason: Option<String>,
-        refusal: Option<WorkspaceTurnRefusal>,
-    },
-    /// `None` when no relay offers WebTransport to this member now; `reason` says why.
-    WebTransportRoute {
-        #[ts(type = "bigint")]
-        tag: u64,
-        route: Option<WebTransportRoute>,
-        reason: Option<String>,
-    },
-    /// Every failed admin request, including the server's own failures (`Internal`).
-    Refused {
-        reason: String,
-        refusal: WorkspaceTurnRefusal,
+        peer: String,
+        nonce: String,
+        relay_id: Option<String>,
     },
 }

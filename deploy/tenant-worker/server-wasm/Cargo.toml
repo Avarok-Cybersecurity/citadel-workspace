@@ -7,6 +7,11 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# VPN advertising only (docs/plans/vpn/07 §7.8): the hosted server reads members' VPN roles and
+# sends them the signed list of other nodes. It never carries VPN packets itself.
+vpn = ["citadel-workspace-server-kernel/vpn"]
+
 [dependencies]
 citadel_sdk = { workspace = true }
 citadel_crypt = { workspace = true }

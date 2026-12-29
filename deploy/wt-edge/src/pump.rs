@@ -17,18 +17,25 @@ use crate::limits::ByteBucket;
 use crate::metrics::{Ended, Metrics};
 use crate::settings::{Limits, CHUNK_BYTES};
 
-/// When the session last relayed a byte, in milliseconds since `start`.
-struct Activity {
+/// When the session last relayed a byte (or a pair side a datagram), in milliseconds since
+/// `start`.
+pub(crate) struct Activity {
     start: Instant,
     last_ms: AtomicU64,
 }
 
 impl Activity {
-    fn touch(&self) {
+    pub(crate) fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            last_ms: AtomicU64::new(0),
+        }
+    }
+    pub(crate) fn touch(&self) {
         let ms = u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX);
         self.last_ms.store(ms, Relaxed);
     }
-    fn quiet_for(&self) -> Duration {
+    pub(crate) fn quiet_for(&self) -> Duration {
         self.start
             .elapsed()
             .saturating_sub(Duration::from_millis(self.last_ms.load(Relaxed)))
@@ -48,10 +55,7 @@ where
     W: AsyncWrite + Unpin,
     S: Stream<Item = Result<Message, WsError>> + Sink<Message, Error = WsError> + Unpin,
 {
-    let activity = Activity {
-        start: Instant::now(),
-        last_ms: AtomicU64::new(0),
-    };
+    let activity = Activity::new();
     let (mut up_tx, mut up_rx) = upstream.split();
     let up_tx_lock = tokio::sync::Mutex::new(&mut up_tx);
 

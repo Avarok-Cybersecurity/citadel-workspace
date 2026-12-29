@@ -9,12 +9,29 @@ use crate::kernel::supervisor::{LinkStatus, Signal};
 use crate::kernel::{c2s_reader, create_client_server_remote, CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{InternalServiceResponse, ServerReconnected};
-use citadel_sdk::logging::info;
+use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{
-    CitadelClientServerConnection, ProtocolRemoteTargetExt, Ratchet, SessionSecuritySettings,
+    CitadelClientServerConnection, ProtocolRemoteTargetExt, Ratchet, ServerId,
+    SessionSecuritySettings,
 };
 use std::sync::Arc;
 use uuid::Uuid;
+
+/// The session's server is the one the new link's sign-in named, or none if it named none. A VPN
+/// list is one server's: it goes with the id it was accepted under.
+fn names_server<R: Ratchet>(cid: u64, conn: &mut Connection<R>, server: Option<ServerId>) {
+    if conn.resumes_under == server {
+        return;
+    }
+    if conn.resumes_under.is_some() && server.is_some() {
+        warn!(target: LOG_TARGET, "[Reconnect] {cid}: the server names another identity than before");
+    }
+    conn.resumes_under = server;
+    #[cfg(feature = "vpn")]
+    {
+        conn.vpn_list = None;
+    }
+}
 
 /// Install `connected` into `cid`'s entry if `admit` accepts it, under the map lock;
 /// `admit` may also update the entry (a sign-in re-points its owner). The entry keeps its
@@ -29,7 +46,13 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     connect_request_id: Uuid,
     admit: impl FnOnce(&mut Connection<R>) -> bool,
 ) -> bool {
-    let (sink, stream, handle) = match crate::kernel::sign_in::open(connected) {
+    let says = crate::kernel::negotiation::session_says(&this.server_connection_map, cid);
+    // The server's current policy, never the one the dropped link signed in under: it alone
+    // decides whether VPN traffic may ride our relays (kernel/datagram_pair_io).
+    let server_policy = connected.path_policy.clone();
+    let server = connected.server_id;
+    let (sink, stream, handle, server_hello) = match crate::kernel::sign_in::open(connected, &says)
+    {
         Ok(opened) => opened,
         Err(err) => {
             logged(cid, "opening the new link", Err(err));
@@ -46,6 +69,9 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.instance = instance;
                 conn.client_server_remote = remote.clone();
                 conn.sign_in.handle = handle;
+                conn.hellos.server_link(server_hello);
+                conn.server_policy = server_policy;
+                names_server(cid, conn, server);
                 conn.link = LinkState::Up;
                 conn.heal.installed();
                 conn.handoff.taken_over().settled();
@@ -59,6 +85,8 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
         logged(cid, "closing an unowned link", remote.disconnect().await);
         return false;
     };
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::signed_in::on_sign_in(this, cid);
     c2s_reader::spawn(
         SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone()),
         cid,
@@ -67,6 +95,10 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
         this.c2s_readers(),
     );
     this.supervisors.signal(cid, Signal::Link(LinkStatus::Up));
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::advertised_watch::watch(this, cid);
+    #[cfg(all(feature = "vpn", unix))]
+    crate::kernel::vpn::server_addresses::signed_in(this, cid).await;
     super::carried::watch(this, cid);
     let windows = crate::kernel::membership::windows_of(this, cid);
     crate::kernel::peer_sync::sync_after_connect(this.remote(), cid, windows);

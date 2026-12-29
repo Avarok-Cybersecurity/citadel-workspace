@@ -1,6 +1,8 @@
 //! The agent's start: every setting resolved, then the service built and run (main.rs calls it).
 
 use crate::browser_transports;
+#[cfg(feature = "deadlock-detection")]
+use crate::deadlock_detection::DEADLOCK_INIT;
 #[cfg(windows)]
 use crate::startup_config::origin_spec;
 use crate::startup_config::{
@@ -11,8 +13,6 @@ use crate::update_setup;
 #[cfg(windows)]
 use crate::windows_shell;
 use crate::workspace_relays::{CitadelRelaysCodec, WorkspaceRelaysCodec};
-#[cfg(feature = "deadlock-detection")]
-use crate::DEADLOCK_INIT;
 use crate::{
     app_net, apps_authority, fresh_start, identity_setup, log_setup, notice_token, operator_key,
     p2p_kex_setup, parse_options, server_certificate, telemetry, web_transport_route, Options,
@@ -52,7 +52,6 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let browser_transfers = BrowserTransferRoot::in_system_temp_dir();
     sweep_stale_browser_transfers(&browser_transfers);
 
-    // Initialize deadlock detector if feature is enabled
     #[cfg(feature = "deadlock-detection")]
     {
         let _ = *DEADLOCK_INIT;
@@ -124,6 +123,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let (tenant_hosts, web_transport) = (opts.tenant_hosts()?, opts.web_transport()?);
     let connection_owner = opts.connection_owner()?;
     let operator = operator_key::reads_for(&backend_type, &tenant_hosts)?; // operator_key.rs
+    let vpn_startup = crate::vpn_startup_setup::resolve(&opts)?;
 
     let skips_verification = server_certificate::skips_verification(
         opts.dangerous.unwrap_or(false),
@@ -213,7 +213,6 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     // Each identity session signs its P2P key exchanges, and peers' keys are pinned.
     let kex_identity = p2p_kex_setup::kex_identity(&service, &backend_type).await?;
 
-    // Initialize the node builder with StackedRatchet, which is a concrete implementation of the Ratchet trait
     let mut node_builder = NodeBuilder::<StackedRatchet>::default();
     let mut builder = stun_servers
         .apply(&mut node_builder)
@@ -240,6 +239,7 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
 
     let service = operator_key::applied(identity_setup::applied(service, identity), operator);
     let service = web_transport_route::configured(notice_token::applied(service), web_transport);
+    let service = crate::vpn_startup_setup::applied(service, vpn_startup, skips_verification);
     #[cfg(feature = "self-update")]
     let service = update_setup::applied(service, opts.bind)?;
     // A stop (SIGTERM, ctrl-c, an update) ends the node; its TURN allocations are released first.

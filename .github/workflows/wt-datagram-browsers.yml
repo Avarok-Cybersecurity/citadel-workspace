@@ -1,0 +1,97 @@
+# WebTransport datagrams through our relays' edges, measured from each browser engine.
+#
+# WebTransport datagrams are on by default in a browser only once that browser is measured
+# (docs/plans/vpn/15-webtransport-datagrams.md §15.5, decision 11). Chromium and WebKit were
+# measured by hand from a home path; Firefox was not, and it is never installed on the shared Mac
+# (Playwright writes its browsers under ~/Library there). This job measures all three, on GitHub's
+# runners, against the live edges' `/probe`: for each relay deploy/turn/inventory.json marks
+# `webtransport` and each of 200, 800, 1150, 1200 and 1250 bytes, a fresh session sends 400
+# numbered datagrams 10 ms apart from the moment it is ready (no settle), and counts the echoes.
+# The job summary has a table per engine: loss per 100 ms in the first 3 s, after 3 s, and whether
+# 1200 bytes is carried. A leg fails if any size at or under the 1200-byte budget lost more than
+# 1% through any relay (deploy/wt-edge/datagram-verdict.mjs MAX_LOSS).
+#
+# WHERE THE RESULT IS RECORDED. The SDK holds Firefox on the reliable fallback until this job's
+# firefox leg has passed; the run that first passes it is cited in deploy/turn/README.md
+# "Datagrams", beside the Chromium and WebKit figures, and in docs/plans/vpn/15-webtransport-datagrams.md §15.5.
+#
+# It sends to the production relays, so it runs rarely: by hand, and when the edge, the SDK's
+# WebTransport datagram code or this measurement changes. Each leg is about 70 s of probes.
+#
+#   gh workflow run wt-datagram-browsers.yml --ref <branch>
+name: WebTransport datagrams by browser
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'deploy/wt-edge/**'
+      - 'citadel-protocol/citadel_proto/src/proto/misc/udp_internal_interface/**'
+      - 'citadel-protocol/citadel_proto/src/proto/misc/*webtransport*'
+      - 'citadel-protocol/citadel_proto/src/proto/misc/wasm_stream_wt.rs'
+      - '.github/workflows/wt-datagram-browsers.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'deploy/wt-edge/**'
+      - 'citadel-protocol/citadel_proto/src/proto/misc/udp_internal_interface/**'
+      - 'citadel-protocol/citadel_proto/src/proto/misc/*webtransport*'
+      - 'citadel-protocol/citadel_proto/src/proto/misc/wasm_stream_wt.rs'
+      - '.github/workflows/wt-datagram-browsers.yml'
+
+permissions:
+  contents: read
+
+# One measurement at a time per branch; a newer push replaces a pending one. The relays see at most
+# three engines' probes at once.
+concurrency:
+  group: wt-datagram-browsers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  measure:
+    name: ${{ matrix.engine }} carries 1200-byte datagrams through every edge
+    # WebKit runs on macOS: Playwright's Linux WebKit opens no WebTransport session (run on
+    # 2026-12-24: "the session did not open" through both relays), while the macOS build, the one
+    # Safari ships, carried 1200 bytes when measured from a Mac.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: firefox
+            os: ubuntu-24.04
+          - engine: chromium
+            os: ubuntu-24.04
+          - engine: webkit
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The verdict and the page loop pass their own tests
+        run: node --test deploy/wt-edge/datagram-verdict.test.mjs deploy/wt-edge/datagram-page.test.mjs
+      # The root lock's playwright, whose browser builds the install below fetches.
+      - run: npm ci --no-audit --no-fund
+      # The install script bounds each attempt with GNU `timeout`, which macOS lacks.
+      - if: runner.os == 'macOS'
+        run: |
+          brew install coreutils
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >>"$GITHUB_PATH"
+      - uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: .
+          browsers: ${{ matrix.engine }}
+      - name: Measure ${{ matrix.engine }} through every relay, with no settle
+        env:
+          ENGINE: ${{ matrix.engine }}
+        # macOS has no `timeout`; the job's own limit bounds it there.
+        run: |
+          bound=()
+          if command -v timeout >/dev/null; then bound=(timeout 10m); fi
+          "${bound[@]}" node deploy/wt-edge/browser-datagrams.mjs --engine "$ENGINE" --environment production

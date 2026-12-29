@@ -115,22 +115,24 @@ impl ProtocolIO for WasmIO {
             refuse_plaintext(&url, verification)?;
             let endpoint = citadel_io::WebSocketEndpoint::parse(&url)
                 .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err.into_string()))?;
-            super::wasm_stream_wt::connect_web(routes, &endpoint).await
+            super::wasm_wt_dial::connect_web(routes, &endpoint).await
         })
     }
 
-    /// The browser resolves the URL's hostname and verifies its `wss://` certificate itself; a
-    /// connection that requires a verified certificate refuses a `ws://` URL, which has none.
+    /// The browser resolves the URL's hostname (racing the families its own way) and verifies its
+    /// `wss://` certificate itself; a connection that requires a verified certificate refuses a
+    /// `ws://` URL, which has none.
     fn connect_endpoint(
         config: &Self::ClientConfig,
         _addr: SocketAddr,
         endpoint: citadel_io::WebSocketEndpoint,
         verification: citadel_io::CertVerification,
+        _ipv6_head_start: std::time::Duration,
     ) -> impl Future<Output = io::Result<Self::Stream>> + Send {
         let routes = config.webtransport.clone();
         SendFuture(async move {
             refuse_plaintext(endpoint.as_str(), verification)?;
-            super::wasm_stream_wt::connect_web(routes, &endpoint).await
+            super::wasm_wt_dial::connect_web(routes, &endpoint).await
         })
     }
 

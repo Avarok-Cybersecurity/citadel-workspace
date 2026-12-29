@@ -17,6 +17,10 @@ use citadel_wire::udp_traversal::udp_hole_puncher::{
 };
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
+#[path = "direct_families.rs"]
+mod families;
+pub(crate) use families::Families;
+
 use crate::proto::misc::native_connect::{p2p_connect_from_socket, p2p_listener_from_socket};
 use crate::proto::misc::net::{GenericNetworkListener, GenericNetworkStream};
 use crate::proto::peer::coordination::DIRECT_READY;

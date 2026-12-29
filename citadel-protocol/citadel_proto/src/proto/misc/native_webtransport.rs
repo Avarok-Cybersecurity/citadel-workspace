@@ -19,15 +19,15 @@ use wtransport::{Connection, Endpoint};
 use super::accept_loop::within_handshake_deadline;
 use super::native_wt_endpoint::{endpoint_closed, ServerEndpoint};
 use super::net::{GenericNetworkListener, GenericNetworkStream};
+use super::udp_internal_interface::WtDatagrams;
 use crate::proto::peer::p2p_conn_handler::generic_error;
 
 /// One WebTransport session's bidirectional stream, as a byte stream.
 pub struct WebTransportByteStream {
     stream: BiStream,
-    // Held so the session lives as long as its stream: dropping it closes the connection.
-    _connection: Connection,
-    // A client owns its endpoint; dropping it would end the connection under the stream.
-    _client_endpoint: Option<Endpoint<Client>>,
+    // Held so the session lives as long as its stream and its datagrams: dropping the connection
+    // closes it, and a client owns its endpoint, whose drop would end the connection.
+    handles: WebTransportHandles,
     peer_addr: SocketAddr,
     local_addr: SocketAddr,
 }
@@ -42,8 +42,7 @@ impl WebTransportByteStream {
         Self {
             stream,
             peer_addr: connection.remote_address(),
-            _connection: connection,
-            _client_endpoint: client_endpoint,
+            handles: Arc::new((connection, client_endpoint)),
             local_addr,
         }
     }
@@ -59,8 +58,12 @@ impl WebTransportByteStream {
     /// The stream's two directions, each holding what keeps the session open (`citadel_stream`).
     pub(crate) fn into_halves(self) -> (RecvStream, SendStream, WebTransportHandles) {
         let (send, recv) = self.stream.split();
-        let handles = Arc::new((self._connection, self._client_endpoint));
-        (recv, send, handles)
+        (recv, send, self.handles)
+    }
+
+    /// The session's datagrams, sharing it with this stream; `None` if it takes none.
+    pub(crate) fn datagrams(&self) -> Option<WtDatagrams> {
+        WtDatagrams::new(self.handles.clone(), self.local_addr)
     }
 }
 

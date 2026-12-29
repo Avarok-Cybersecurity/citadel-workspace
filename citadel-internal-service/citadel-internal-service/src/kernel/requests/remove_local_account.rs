@@ -69,5 +69,7 @@ pub(super) async fn remove<T: IOInterface + Sync, R: Ratchet>(
     }
     this.account_removed(cid);
     let _pruned = this.prune_cid_scoped_state(cid, None);
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::drive::signed_out(this, cid);
     Ok(())
 }

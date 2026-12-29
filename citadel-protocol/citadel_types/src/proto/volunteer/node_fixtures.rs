@@ -32,6 +32,7 @@ impl Leg for Link {
 #[derive(Clone)]
 pub(super) struct Dir {
     pub(super) old: HashSet<u64>,
+    pub(super) before_vpn_tag: HashSet<u64>,
     pub(super) direct: HashSet<u64>,
     pub(super) outside: HashSet<u64>,
     pub(super) datagram: usize,
@@ -41,6 +42,7 @@ impl Dir {
     pub(super) fn all_direct() -> Self {
         Self {
             old: HashSet::new(),
+            before_vpn_tag: HashSet::new(),
             direct: [A, B, C].into(),
             outside: HashSet::new(),
             datagram: 1252,
@@ -51,6 +53,9 @@ impl Dir {
 impl PeerDirectory for Dir {
     fn at_gate(&self, peer: u64) -> bool {
         !self.old.contains(&peer)
+    }
+    fn at_vpn_tag(&self, peer: u64) -> bool {
+        !self.old.contains(&peer) && !self.before_vpn_tag.contains(&peer)
     }
     fn leg(&self, peer: u64) -> LegState {
         match self.direct.contains(&peer) {

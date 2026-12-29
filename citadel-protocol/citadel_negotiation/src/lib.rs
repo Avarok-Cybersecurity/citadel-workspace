@@ -16,6 +16,7 @@ mod policy;
 pub mod ports;
 mod setting;
 pub mod settings;
+mod vpn_roles;
 
 #[cfg(any(test, feature = "harness"))]
 pub mod schedule;
@@ -33,3 +34,4 @@ pub use policy::{NegotiationPolicy, PolicyError};
 pub use setting::{
     decode_value, encode_value, is_below, value_digest, ApplyPath, Setting, ValueCodecError,
 };
+pub use vpn_roles::VpnRoles;

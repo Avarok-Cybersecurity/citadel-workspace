@@ -29,12 +29,13 @@ mod apps_settings;
 mod browser_console;
 mod connect;
 pub(crate) mod connect_install;
+mod connect_install_names;
 pub(crate) mod connect_mode;
 mod connect_open;
 mod conversation;
 mod deregister;
 mod device_certificate;
-mod device_identity_publish;
+pub(crate) mod device_identity_publish;
 pub(crate) mod device_pairing;
 mod disconnect;
 mod get_account_information;
@@ -68,7 +69,19 @@ mod update;
 #[path = "update_in_page.rs"]
 mod update;
 mod volunteer;
+mod vpn;
+mod vpn_block;
+#[cfg(feature = "vpn")]
+mod vpn_helper;
 pub(crate) use agent_own::{answer_local_db, send_message};
+pub(crate) use vpn::greeting_support as vpn_greeting_support;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::reading_now as vpn_reading_now;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn_helper::{
+    end_heard as vpn_end_heard, helper_now as vpn_helper_now, helper_stops as vpn_helper_stops,
+    keep_off as vpn_keep_off,
+};
 
 mod connection_management;
 mod connection_management_attach;
@@ -257,7 +270,7 @@ where
         }
         InternalServiceRequest::Register { .. } => {
             let showing = this.account_proofs.showing();
-            let answered = register::handle(this, uuid, command).await?;
+            let answered = register::handle(this, uuid, command, register::SignUp::Plain).await?;
             sign_ins::note_registered(&showing, uuid, &answered.response);
             Some(answered)
         }
@@ -540,6 +553,12 @@ where
         InternalServiceRequest::GetVolunteerSettings { .. }
         | InternalServiceRequest::SetVolunteerSettings { .. } => {
             volunteer::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::GetVpnSettings { .. }
+        | InternalServiceRequest::SetVpnSettings { .. }
+        | InternalServiceRequest::VpnAct { .. } => vpn::handle(this, uuid, command).await,
+        InternalServiceRequest::GetVpnBlock { .. } | InternalServiceRequest::EndVpnBlock { .. } => {
+            vpn_block::handle(this, uuid, command).await
         }
         InternalServiceRequest::AppNoticePost { .. }
         | InternalServiceRequest::AppRemindersSync { .. } => {
@@ -1372,6 +1391,13 @@ fn refusal_response(
             request_id: Some(*request_id),
             message: message.to_string(),
         }),
+        InternalServiceRequest::GetVpnSettings { request_id, cid }
+        | InternalServiceRequest::SetVpnSettings {
+            request_id, cid, ..
+        }
+        | InternalServiceRequest::VpnAct {
+            request_id, cid, ..
+        } => vpn::not_yours(*cid, *request_id),
         InternalServiceRequest::AppNoticePost {
             request_id, cid, ..
         }
@@ -1475,6 +1501,10 @@ pub(crate) fn requires_owned_session(command: &InternalServiceRequest) -> bool {
             // Its Volunteer Mode and consent on this agent (kernel/volunteer).
             | InternalServiceRequest::GetVolunteerSettings { .. }
             | InternalServiceRequest::SetVolunteerSettings { .. }
+            // Its VPN choices on this agent (kernel/requests/vpn.rs).
+            | InternalServiceRequest::GetVpnSettings { .. }
+            | InternalServiceRequest::SetVpnSettings { .. }
+            | InternalServiceRequest::VpnAct { .. }
             // An account's reminders: only its own windows set them (kernel/reminders).
             | InternalServiceRequest::AppNoticePost { .. }
             | InternalServiceRequest::AppRemindersSync { .. }

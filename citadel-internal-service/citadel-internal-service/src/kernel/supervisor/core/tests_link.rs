@@ -1,6 +1,8 @@
 //! A forced link that could not be ended, and one that then dropped.
 
-use super::super::types::{Command, Input, LinkStatus, ProbeOutcome, SupervisorEvent};
+use super::super::types::{
+    Command, Input, LinkStatus, NetworkChange, ProbeOutcome, SupervisorEvent,
+};
 use super::tests::{core, secs, tick, timeout, TEST_POLICY};
 use std::time::Duration;
 
@@ -12,7 +14,10 @@ fn a_link_that_could_not_be_ended_is_probed_again_and_healed_by_an_answer() {
     assert!(timeout(&mut core, 25).contains(&Command::ForceReconnect));
     assert_eq!(core.next_wake(), None, "waiting on the force");
     assert_eq!(
-        core.step(Input::NetworkChanged { now: secs(26) }),
+        core.step(Input::NetworkChanged {
+            change: NetworkChange::Lost,
+            now: secs(26)
+        }),
         vec![Command::RebindTransports]
     );
     assert!(core.step(Input::ForceFailed { now: secs(30) }).is_empty());
@@ -45,4 +50,26 @@ fn a_forced_link_that_then_drops_is_not_announced_twice() {
         }),
         vec![Command::Report(SupervisorEvent::Healed)]
     );
+}
+
+#[test]
+fn a_network_that_may_be_back_wakes_the_heal_and_one_that_went_does_not() {
+    for state in [LinkStatus::Up, LinkStatus::Reconnecting] {
+        for (change, wakes) in [
+            (NetworkChange::MaybeBack, true),
+            (NetworkChange::Lost, false),
+        ] {
+            let mut core = core(TEST_POLICY);
+            core.step(Input::ServerLink {
+                now: secs(1),
+                state,
+            });
+            let told = core.step(Input::NetworkChanged {
+                now: secs(2),
+                change,
+            });
+            let woke = told.contains(&Command::WakeHeal);
+            assert_eq!(woke, wakes, "{state:?} {change:?}: {told:?}");
+        }
+    }
 }

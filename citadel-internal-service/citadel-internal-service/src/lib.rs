@@ -28,10 +28,31 @@ pub use tenant_host::TenantHostSuffix;
 #[cfg(not(target_arch = "wasm32"))]
 pub use updater::UpdaterConfig;
 
+/// The group the VPN helper knows the installed agent by: the binary's first act puts it down.
+#[cfg(all(feature = "vpn", target_os = "linux"))]
+pub use citadel_vpn_helper_client::agent_group as vpn_agent_group;
 pub use kernel::multipath::{MessengerConfig, AGENT_MESSENGER};
+/// Sets the agent's own connections apart, so a tunnel it runs for the machine never carries them.
+#[cfg(all(feature = "vpn", target_os = "linux"))]
+pub use kernel::vpn::own_connections::install as keep_own_connections_apart;
+
+/// A person's way to turn the VPN off without a running agent, and to allow it on again.
+#[cfg(all(feature = "vpn", unix))]
+pub mod vpn_by_hand {
+    pub use crate::kernel::vpn::turn_off::{allow_on, turn_off};
+    pub use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON};
+}
+
+/// The unattended VPN start-up file (`--vpn-startup`): parsed and checked here, read by the binary.
+#[cfg(feature = "vpn")]
+pub mod vpn_startup {
+    pub use crate::kernel::vpn::startup::*;
+}
 pub use kernel::reconnect::policy::{ReconnectPolicy, SERVER_RECONNECT};
 pub use kernel::reconnect::LOG_TARGET as RECONNECT_LOG_TARGET;
-pub use kernel::supervisor::{Backoff, NetworkHints, SupervisorPolicy, AGENT_SUPERVISOR};
+pub use kernel::supervisor::{
+    Backoff, NetworkChange, NetworkHints, SupervisorPolicy, AGENT_SUPERVISOR,
+};
 
 // Re-export the browser-transfer startup sweep so the binary entrypoint
 // can call it before the runtime spins up, without exposing the full

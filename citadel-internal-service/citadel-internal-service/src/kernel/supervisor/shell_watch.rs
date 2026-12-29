@@ -5,7 +5,7 @@
 use super::policy::SupervisorPolicy;
 use super::ports::{NetworkWatch, NetworkWatchSource};
 use super::shell::LOG;
-use super::types::{Input, Millis, SupervisorEvent};
+use super::types::{Input, Millis, NetworkChange, SupervisorEvent};
 use super::watch_restarts::{RestartLoop, WatchRestarts};
 use citadel_sdk::logging::{error, warn};
 use futures::future::BoxFuture;
@@ -97,13 +97,16 @@ impl Watch {
     /// A change may have come while nothing was watching, so a reopen counts as one.
     pub fn reopen(&mut self, now: Millis) -> Vec<Input> {
         if self.try_open(now) {
-            vec![Input::NetworkChanged { now }]
+            vec![Input::NetworkChanged {
+                now,
+                change: NetworkChange::MaybeBack,
+            }]
         } else {
             Vec::new()
         }
     }
 
-    pub fn next_change(&mut self) -> BoxFuture<'_, Option<()>> {
+    pub fn next_change(&mut self) -> BoxFuture<'_, Option<NetworkChange>> {
         match &mut self.current {
             Some(watch) => watch.next_change(),
             None => futures::future::pending().boxed(),

@@ -21,6 +21,7 @@ pub struct ServerSetup {
     pub bind: SocketAddr,
     pub files: TlsFiles,
     pub idle_timeout: Duration,
+    pub datagram_send_buffer: usize,
 }
 
 impl ServerSetup {
@@ -34,6 +35,7 @@ impl ServerSetup {
             &read(&self.files.cert)?,
             &read(&self.files.key)?,
             self.idle_timeout,
+            self.datagram_send_buffer,
         )
     }
 }
@@ -83,13 +85,14 @@ pub fn post_quantum(groups: &[rustls::NamedGroup]) -> Arc<rustls::crypto::Crypto
 
 /// The QUIC server: the edge's certificate, TLS 1.3 with the WebTransport ALPN, the post-quantum
 /// groups of [`LISTENER_GROUPS`], and keep-alives so a quiet session's QUIC path stays open as
-/// long as the relay's own idle cap allows. An IPv6 address is bound dual stack, so `[::]:443`
-/// takes IPv4 clients too.
+/// long as the relay's own idle cap allows, and a datagram send buffer of `datagram_send_buffer`
+/// bytes. An IPv6 address is bound dual stack, so `[::]:443` takes IPv4 clients too.
 pub fn server_config(
     bind: SocketAddr,
     cert_pem: &str,
     key_pem: &str,
     idle_timeout: Duration,
+    datagram_send_buffer: usize,
 ) -> Result<wtransport::ServerConfig, String> {
     use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -117,10 +120,31 @@ pub fn server_config(
     };
     // QUIC's own idle timer must outlast the relay's: the relay decides when a session is idle.
     let quic_idle = idle_timeout + Duration::from_secs(30);
+    let mut transport = wtransport::config::QuicTransportConfig::default();
+    transport.datagram_send_buffer_size(datagram_send_buffer);
     builder
-        .with_custom_tls(tls)
+        .with_custom_tls_and_transport(tls, transport)
         .keep_alive_interval(Some(Duration::from_secs(15)))
         .max_idle_timeout(Some(quic_idle))
         .map_err(|_| "EDGE_IDLE_TIMEOUT_SECS is too long for QUIC".to_string())
         .map(|b| b.build())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_datagram_send_buffer_is_the_one_configured_not_quics_default() {
+        let identity = wtransport::Identity::self_signed(["localhost"]).unwrap();
+        let cert = identity.certificate_chain().as_slice()[0].to_pem();
+        let key = identity.private_key().to_secret_pem();
+        let bind = SocketAddr::from(([127, 0, 0, 1], 0));
+        let config = server_config(bind, &cert, &key, Duration::from_secs(60), 65_536).unwrap();
+        let transport = format!("{:?}", config.quic_config().transport);
+        assert!(
+            transport.contains("datagram_send_buffer_size: 65536"),
+            "{transport}"
+        );
+    }
 }

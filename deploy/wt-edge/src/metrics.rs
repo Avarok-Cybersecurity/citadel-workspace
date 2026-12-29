@@ -16,12 +16,14 @@ pub enum Ended {
     Error,
 }
 
-const REFUSALS: [Refusal; 5] = [
+const REFUSALS: [Refusal; 7] = [
     Refusal::NotRelayed,
     Refusal::AtCapacity,
     Refusal::PerIpCap,
     Refusal::UpstreamRefused(0),
     Refusal::UpstreamUnreachable,
+    Refusal::PairUnauthorised,
+    Refusal::PairsFull,
 ];
 const ENDINGS: [Ended; 5] = [
     Ended::ClientClosed,
@@ -35,7 +37,7 @@ const ENDINGS: [Ended; 5] = [
 pub struct Metrics {
     relayed: AtomicU64,
     probed: AtomicU64,
-    refused: [AtomicU64; 5],
+    refused: [AtomicU64; 7],
     ended: [AtomicU64; 5],
     bytes_up: AtomicU64,
     bytes_down: AtomicU64,

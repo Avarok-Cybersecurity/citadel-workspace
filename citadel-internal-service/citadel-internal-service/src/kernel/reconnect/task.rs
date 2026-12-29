@@ -76,6 +76,8 @@ pub(crate) fn spawn<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
     lost_peers: &[u64],
 ) -> Result<(), NetworkError> {
+    #[cfg(feature = "vpn")]
+    crate::kernel::vpn::drive::session_away(this, cid);
     notify(
         this,
         cid,

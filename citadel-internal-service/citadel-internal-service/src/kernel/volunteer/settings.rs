@@ -32,7 +32,9 @@ pub(crate) fn volunteer_config(
         RelayScope::SameWorkspace,
         IDLE,
         REQUESTS_PER_MINUTE,
-    )?;
+    )?
+    .with_vpn_relay(mode.vpn_relay)
+    .with_vpn_limits(mode.vpn_limits)?;
     Ok(match mode.enabled {
         true => on,
         false => VolunteerRelayConfig::DISABLED,

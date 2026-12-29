@@ -56,6 +56,8 @@ pub(super) fn adopt<R: Ratchet, T: PlatformOps>(
     {
         *inner_mut!(session.primary_stream_quic_conn) = Some(*quic);
     }
+    *inner_mut!(session.primary_stream_datagrams) = T::session_datagrams(stream);
+    misc::c2s_rearm::offer(session);
     *inner_mut!(session.ws_pinger) = T::ws_pinger(stream);
 }
 
@@ -159,8 +161,10 @@ impl<R: Ratchet, T: PlatformOps> Paths<'_, '_, R, T> {
             return Ok(());
         }
         let mut done = Some(done);
+        let to = super::swap::stream_peer::<T>(&stream);
         let moved = self.client_moves_to(stream, &b, confirm, &mut done).await;
         if moved.is_ok() {
+            self.session.link.path().ran_on(to);
             moves_on(self.session, &b, next);
             log::info!(target: "citadel", "{} migrated; its chain is at link {}", b.link, b.epoch + 1);
         }

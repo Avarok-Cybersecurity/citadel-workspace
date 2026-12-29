@@ -252,6 +252,8 @@ async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
                     // is connection map then CID-scoped maps, which is the order
                     // every other site takes and the only order any site takes.
                     this.prune_cid_scoped_state(session_cid, None);
+                    #[cfg(feature = "vpn")]
+                    crate::kernel::vpn::drive::signed_out(this, session_cid);
                     let subscribers = connection.subscribers.clone();
                     removed.push(DisconnectedConnection::C2S {
                         connection: Box::new(connection),
@@ -286,6 +288,8 @@ async fn disconnect_orphan<T: IOInterface + Sync, R: Ratchet>(
                 if let Some(connection) = server_connection_map.remove(&cid) {
                     // Beside the removal — see the single-session branch above.
                     this.prune_cid_scoped_state(cid, None);
+                    #[cfg(feature = "vpn")]
+                    crate::kernel::vpn::drive::signed_out(this, cid);
                     let subscribers = connection.subscribers.clone();
                     removed.push(DisconnectedConnection::C2S {
                         connection: Box::new(connection),

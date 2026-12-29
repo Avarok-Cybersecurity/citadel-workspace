@@ -66,7 +66,10 @@ pub(super) async fn process<R: Ratchet + Send + Sync + 'static>(
                 Ok(())
             }
         }
-        Req::MemberRelays { .. } | Req::WebTransportRoute { .. } | Req::CitadelRelays { .. } => {
+        Req::MemberRelays { .. }
+        | Req::WebTransportRoute { .. }
+        | Req::CitadelRelays { .. }
+        | Req::DatagramPair { .. } => {
             unreachable!("answered before the permission check")
         }
     };
@@ -167,7 +170,15 @@ fn test_relay(
     let Some(server) = stored.servers.iter().find(|s| s.id == id) else {
         return no_relays(tag, not_found());
     };
-    let (grant, failures) = grant::grant(identity.at_rest_key(), [server], actor, now_s);
+    // A test allocates; how the server ranks among others does not matter to it.
+    const RANKED_AS_SET: bool = true;
+    let (grant, failures) = grant::grant(
+        identity.at_rest_key(),
+        [server],
+        actor,
+        now_s,
+        RANKED_AS_SET,
+    );
     report_unopened(&failures);
     match grant {
         Some(grant) => WorkspaceTurnResponse::Relays {

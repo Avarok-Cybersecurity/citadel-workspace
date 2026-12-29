@@ -2,7 +2,8 @@
 # listed or `unsupported`, so a new one cannot go unbuilt by being forgotten.
 [wasm32-unknown-unknown]
 # firebase-rtdb builds its HTTP client on rustls, which reqwest has no use for in a browser.
-unsupported = ["firebase-rtdb"]
+# citadel_tun is the OS packet device: a browser has none, so the crate holds nothing for one.
+unsupported = ["citadel_tun", "firebase-rtdb"]
 crate = [
     { name = "async_ip" },
     { name = "citadel_crypt" },
@@ -22,6 +23,8 @@ crate = [
     { name = "citadel_treekem" },
     { name = "citadel_types" },
     { name = "citadel_user" },
+    # The pure VPN crate: the in-page agent relays VPN frames with it (citadel_sdk's `vpn`).
+    { name = "citadel_vpn" },
     { name = "citadel_wire" },
     { name = "netbeam" },
 ]

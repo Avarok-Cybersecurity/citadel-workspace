@@ -146,6 +146,18 @@ pub(crate) fn established_volunteer(
     }
 }
 
+/// The held route through a volunteer selection may take: none while VPN is wanted, the current
+/// route carries it, and the held one would not, so no move by choice lands on a route that
+/// refuses VPN (the remake would move it back, and each round is an outage).
+pub(crate) fn selectable_volunteer(
+    held: Option<TunnelRoute>,
+    vpn_wanted: bool,
+    vpn_carried: bool,
+    held_carries_vpn: bool,
+) -> Option<TunnelRoute> {
+    held.filter(|_| !(vpn_wanted && vpn_carried) || held_carries_vpn)
+}
+
 /// The move selection may act on: a move onto the route through a volunteer waits until both
 /// ends want it (`takes_stage`), and meanwhile the connection keeps the path it is on.
 pub(crate) fn agreed_move(wanted: Option<RankedPath>, takes_stage: bool) -> Option<RankedPath> {

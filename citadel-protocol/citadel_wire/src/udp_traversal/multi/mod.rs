@@ -19,6 +19,7 @@
 //! ```rust
 //! use citadel_wire::udp_traversal::attempt_commit::AttemptCommit;
 //! use citadel_wire::udp_traversal::multi::DualStackUdpHolePuncher;
+//! use citadel_wire::udp_traversal::punch_budget::{PunchBudget, PunchFamilies};
 //! use citadel_wire::udp_traversal::hole_punched_socket::HolePunchedUdpSocket;
 //! use citadel_wire::udp_traversal::hole_punch_config::HolePunchConfig;
 //! use citadel_wire::udp_traversal::linear::encrypted_config_container::HolePunchConfigContainer;
@@ -38,6 +39,9 @@
 //!         hole_punch_config,
 //!         network,
 //!         commit,
+//!         PunchFamilies::Both {
+//!             ipv4_after: PunchBudget::NO_IPV6_HEAD_START,
+//!         },
 //!     )?;
 //!     
 //!     puncher.await
@@ -66,6 +70,7 @@ use crate::udp_traversal::hole_punch_config::HolePunchConfig;
 use crate::udp_traversal::hole_punched_socket::HolePunchedUdpSocket;
 use crate::udp_traversal::linear::encrypted_config_container::HolePunchConfigContainer;
 use crate::udp_traversal::linear::SingleUDPHolePuncher;
+use crate::udp_traversal::punch_budget::PunchFamilies;
 use crate::udp_traversal::{HolePunchID, NatTraversalMethod};
 // Still used by the loser-rebuild race below, where "first socket wins and the
 // other attempt is abandoned" IS the intended meaning. It is NOT the intended
@@ -85,6 +90,7 @@ use std::time::Duration;
 
 mod commanded;
 mod coordination;
+mod families;
 
 /// Punches a hole using IPv4/6 addrs. IPv6 is more traversal-friendly since IP-translation between external and internal is not needed (unless the NAT admins are evil)
 ///
@@ -107,6 +113,7 @@ impl DualStackUdpHolePuncher {
         mut hole_punch_config: HolePunchConfig,
         napp: NetworkEndpoint,
         commit: AttemptCommit,
+        families: PunchFamilies,
     ) -> Result<Self, anyhow::Error> {
         let mut hole_punchers = Vec::new();
         let sockets = hole_punch_config
@@ -127,9 +134,11 @@ impl DualStackUdpHolePuncher {
             )));
         }
 
+        let starts = families::start_times(&sockets, &addrs_to_ping, families)?;
         // each individual hole puncher fans-out from 1 bound socket to n many peer addrs (determined by addrs_to_ping)
-        for (socket, addrs_to_ping) in sockets.into_iter().zip(addrs_to_ping) {
+        for ((socket, addrs_to_ping), start) in sockets.into_iter().zip(addrs_to_ping).zip(starts) {
             let socket_local_addr = socket.local_addr()?;
+            let Some(start_after) = start else { continue };
             log::trace!(target: "citadel", "Hole punching with socket: {socket_local_addr} | addrs to ping: {addrs_to_ping:?}");
             let hole_puncher = SingleUDPHolePuncher::new(
                 relative_node_type,
@@ -137,7 +146,7 @@ impl DualStackUdpHolePuncher {
                 socket,
                 addrs_to_ping.clone(),
             )?;
-            hole_punchers.push(hole_puncher);
+            hole_punchers.push((hole_puncher, start_after));
         }
 
         // TODO: Setup concurrent UPnP AND NAT-PMP async https://docs.rs/natpmp/latest/natpmp/struct.NatpmpAsync.html
@@ -172,7 +181,7 @@ impl Future for DualStackUdpHolePuncher {
     tracing::instrument(level = "trace", target = "citadel", skip_all, ret, err(Display))
 )]
 async fn drive(
-    hole_punchers: Vec<SingleUDPHolePuncher>,
+    hole_punchers: Vec<(SingleUDPHolePuncher, Duration)>,
     node_type: RelativeNodeType,
     app: NetworkEndpoint,
     commit: AttemptCommit,
@@ -228,7 +237,7 @@ async fn drive(
     });
 
     let mut futures = FuturesUnordered::new();
-    for (kill_switch_rx, mut hole_puncher) in hole_punchers
+    for (kill_switch_rx, (mut hole_puncher, start_after)) in hole_punchers
         .into_iter()
         .map(|r| (kill_signal_tx.subscribe(), r))
     {
@@ -236,6 +245,7 @@ async fn drive(
         // the background still can send its results to the background rebuilder
         let post_rebuild_tx = post_rebuild_tx.clone();
         let task = async move {
+            citadel_io::time::sleep(start_after).await;
             let res = hole_puncher
                 .try_method(NatTraversalMethod::Method3, kill_switch_rx, post_rebuild_tx)
                 .await;
@@ -563,6 +573,9 @@ async fn drive(
 #[cfg(test)]
 #[path = "drive_tests.rs"]
 mod drive_tests;
+#[cfg(test)]
+#[path = "family_order_tests.rs"]
+mod family_order_tests;
 
 #[cfg(test)]
 mod sender_reader_combo_tests {

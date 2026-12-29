@@ -3,14 +3,18 @@
 
 use super::attempt;
 use super::link::put_link;
+use super::pinned_server::{standing, stopped_naming, Standing, NAMES_NO_KEY};
 use super::policy::{self, FailureKind, GiveUp, Next};
 use super::progress;
 use super::report::{fail, logged, notify};
 use super::sign_in;
 use super::{Credentials, Handoff, LOG_TARGET};
+#[cfg(feature = "vpn")]
+use crate::kernel::vpn;
 use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::SupervisorState;
+use citadel_internal_service_types::{FailureReason, SupervisorState};
+use citadel_io::ErrorCode;
 use citadel_sdk::logging::{info, warn};
 use citadel_sdk::prelude::{CitadelClientServerConnection, ProtocolRemoteTargetExt, Ratchet};
 use parking_lot::RwLock;
@@ -45,7 +49,7 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
         };
         // Held until this attempt's outcome is installed or discarded.
         let _attempt = gate.hold_attempts().await;
-        let Some((username, credentials)) =
+        let Some((username, credentials, named_a_key)) =
             still_reconnecting(&this.server_connection_map, cid, generation)
         else {
             info!(target: LOG_TARGET, "[Reconnect] {cid} is no longer this run's to reconnect (ended, signed in to, or handed to a newer run); stopping");
@@ -61,39 +65,58 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
         let connect_request_id = credentials.connect_request_id;
         let settings = credentials.session_security_settings;
         let reauth = credentials.reauth.clone();
-        let failure = match attempt::once(this, &policy, auth, credentials, origin).await {
-            Ok(connected) if connected.cid == cid => {
-                return install(
-                    this,
-                    cid,
-                    generation,
-                    attempt,
-                    connected,
-                    settings,
-                    connect_request_id,
-                )
-                .await;
-            }
-            Ok(connected) => {
-                // Should be impossible (a CID is permanent per account); never adopt it.
-                logged(
-                    cid,
-                    "closing a link under another CID",
-                    connected.remote.disconnect().await,
-                );
-                return fail(
-                    this,
-                    cid,
-                    generation,
-                    format!("the server answered as {}", connected.cid),
-                    None,
-                );
-            }
-            Err(err) => err,
-        };
-        let code = failure.code();
-        let message = failure.into_string();
-        let kind = policy::classify(code, &message);
+        let (code, message, kind) =
+            match attempt::once(this, &policy, auth, credentials, origin).await {
+                Ok(connected) if connected.cid == cid => {
+                    let standing = standing(this, cid, connected.server_id).await;
+                    if let Standing::Another(why) = standing {
+                        let closed = connected.remote.disconnect().await;
+                        logged(cid, "closing a link to another server", closed);
+                        #[cfg(feature = "vpn")]
+                        vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::Another);
+                        let code = FailureReason::ServerIdentityMismatch;
+                        return fail(this, cid, generation, why, Some(code));
+                    }
+                    if !stopped_naming(&standing, named_a_key) {
+                        return install(
+                            this,
+                            cid,
+                            generation,
+                            attempt,
+                            connected,
+                            settings,
+                            connect_request_id,
+                        )
+                        .await;
+                    }
+                    let closed = connected.remote.disconnect().await;
+                    logged(cid, "closing a link to a server that names no key", closed);
+                    #[cfg(feature = "vpn")]
+                    vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::NotNamed);
+                    let kind = FailureKind::ServerNotConfirmed;
+                    (ErrorCode::Generic, NAMES_NO_KEY.to_string(), kind)
+                }
+                Ok(connected) => {
+                    // Should be impossible (a CID is permanent per account); never adopt it.
+                    logged(
+                        cid,
+                        "closing a link under another CID",
+                        connected.remote.disconnect().await,
+                    );
+                    return fail(
+                        this,
+                        cid,
+                        generation,
+                        format!("the server answered as {}", connected.cid),
+                        None,
+                    );
+                }
+                Err(err) => {
+                    let (code, message) = (err.code(), err.into_string());
+                    let kind = policy::classify(code, &message);
+                    (code, message, kind)
+                }
+            };
         warn!(target: LOG_TARGET, "[Reconnect] attempt {attempt} for {cid} failed ({kind:?}, {code:?}): {message}");
         let next = policy.after_failure(attempt, started.elapsed(), kind);
         let told = match next {
@@ -120,7 +143,9 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
                     FailureKind::ServerHoldsSession => {
                         format!("the server still held the previous session after {budget:?}: {message}")
                     }
-                    FailureKind::Refused | FailureKind::Transient => {
+                    FailureKind::Refused
+                    | FailureKind::Transient
+                    | FailureKind::ServerNotConfirmed => {
                         format!("no answer from the server in {budget:?}: {message}")
                     }
                 };
@@ -135,11 +160,13 @@ fn still_reconnecting<R: Ratchet>(
     map: &Arc<RwLock<HashMap<u64, Connection<R>>>>,
     cid: u64,
     generation: u64,
-) -> Option<(String, Credentials)> {
+) -> Option<(String, Credentials, bool)> {
     let lock = map.read();
     let conn = lock.get(&cid)?;
-    sign_in::attempt_wanted(conn.link, conn.handoff.generation(), generation)
-        .then(|| (conn.username.clone(), conn.reconnect.clone()))
+    sign_in::attempt_wanted(conn.link, conn.handoff.generation(), generation).then(|| {
+        let named_a_key = conn.resumes_under.is_some();
+        (conn.username.clone(), conn.reconnect.clone(), named_a_key)
+    })
 }
 
 async fn install<T: IOInterface + Sync, R: Ratchet>(

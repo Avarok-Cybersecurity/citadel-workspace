@@ -57,6 +57,9 @@ pub enum FailureKind {
     Refused,
     /// The server is unreachable or not ready yet.
     Transient,
+    /// A server answered that names no key, where the account's named the one it pinned: no
+    /// session is made with it, and the account stays signed in until one does.
+    ServerNotConfirmed,
     /// The server still holds this account's session -- the one that dropped -- and
     /// refuses a second. It happens when only this side saw the link die: a reset that
     /// never reached the server leaves its end open, and it keeps the session until its
@@ -104,7 +107,9 @@ pub fn refusal_reason(refused: ErrorCode) -> Option<FailureReason> {
 pub fn out_of_time_reason(last: FailureKind) -> Option<FailureReason> {
     match last {
         FailureKind::Transient => Some(FailureReason::ServerUnreachable),
-        FailureKind::Refused | FailureKind::ServerHoldsSession => None,
+        FailureKind::Refused
+        | FailureKind::ServerHoldsSession
+        | FailureKind::ServerNotConfirmed => None,
     }
 }
 
@@ -165,6 +170,7 @@ impl ReconnectPolicy {
             FailureKind::ServerHoldsSession => {
                 self.give_up_after.max(self.server_holds_session_for)
             }
+            FailureKind::ServerNotConfirmed => Duration::MAX,
             FailureKind::Refused | FailureKind::Transient => self.give_up_after,
         }
     }

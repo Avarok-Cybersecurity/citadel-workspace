@@ -22,6 +22,7 @@
 
 use crate::kernel::credential_fingerprint;
 use crate::kernel::handover::THIS_AGENT;
+use crate::kernel::reconnect::policy::{classify, FailureKind};
 use crate::kernel::reconnect::sign_in::{self, SignIn};
 use crate::kernel::reconnect::LinkState;
 use crate::kernel::requests::{connect_open, HandledRequestResult};
@@ -129,13 +130,12 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         let mut connecting = this.connecting_usernames.lock();
         if connecting.contains(&username) {
             citadel_sdk::logging::warn!(target: "citadel", "[Connect] BLOCKED: Connection already in progress for user {}", username);
-            let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-                cid: 0,
-                message: format!("Connection already in progress for user {}", username),
-                request_id: Some(request_id),
-                reason_code: None,
-                admission_challenge: None,
-            });
+            let response = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+                0,
+                Some(request_id),
+                format!("Connection already in progress for user {}", username),
+                true,
+            ));
             return Some(HandledRequestResult { response, uuid });
         }
         connecting.insert(username.clone());
@@ -177,17 +177,16 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                     // cost the user a live session.
                     citadel_sdk::logging::warn!(target: "citadel", "[Connect] Failed to query SDK sessions: {:?}; refusing rather than assuming the session is gone", e);
                     cleanup_username(this, &username);
-                    let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
+                    let response = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
                         cid,
-                        message: format!(
+                        Some(request_id),
+                        format!(
                             "Could not determine whether session {} is still active: {:?}. \
                          Nothing was changed; try again.",
                             cid, e
                         ),
-                        request_id: Some(request_id),
-                        reason_code: None,
-                        admission_challenge: None,
-                    });
+                        true,
+                    ));
                     return Some(HandledRequestResult { response, uuid });
                 }
             },
@@ -231,19 +230,19 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 // account gets, and no CID: telling the caller that a session
                 // exists for this username would make the handler an oracle for
                 // who is signed in on this agent.
-                let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-                    cid: 0,
-                    message: match verdict {
+                let unchecked = matches!(verdict, Verdict::Unchecked(_));
+                let response = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+                    0,
+                    Some(request_id),
+                    match verdict {
                         Verdict::KeyNeeded => KEY_NEEDED.to_string(),
                         Verdict::Unchecked(why) => why,
                         Verdict::Proven | Verdict::Refused => {
                             "Invalid username or password".to_string()
                         }
                     },
-                    request_id: Some(request_id),
-                    reason_code: None,
-                    admission_challenge: None,
-                });
+                    unchecked,
+                ));
                 return Some(HandledRequestResult { response, uuid });
             }
             SignIn::AlreadyActive => {
@@ -282,6 +281,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 citadel_sdk::logging::info!(target: "citadel", "[Connect] Clearing stale session {} for user {} (SDK session disconnected)", cid, username);
                 this.server_connection_map.write().remove(&cid);
                 this.prune_cid_scoped_state(cid, None);
+                #[cfg(feature = "vpn")]
+                crate::kernel::vpn::drive::session_away(this, cid);
                 // Allow SDK protocol layer to stabilize after stale session cleanup
                 citadel_io::time::sleep(std::time::Duration::from_millis(200)).await;
             }
@@ -334,7 +335,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     let _dialing = this.revfs_dialing.publish(dialled_cid, revfs_key.clone());
 
     // Proceed with new connection (no existing session or stale session was cleaned)
-    match remote
+    let connected = remote
         .connect(
             AuthenticationRequest::sign_in(username, factors),
             connect_mode,
@@ -344,8 +345,8 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             server_password.clone(),
             this.server_certificate,
         )
-        .await
-    {
+        .await;
+    match this.server_dialled(connected) {
         Ok(conn_success) => {
             let cid = conn_success.cid;
             citadel_sdk::logging::info!(target: "citadel", "[Connect] SUCCESS: cid={}", cid);
@@ -405,13 +406,17 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
 
         Err(err) => {
-            let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-                cid: 0,
-                reason_code: pq_sign_in::failure_reason(err.code),
-                admission_challenge: pq_sign_in::admission_challenge(&err),
-                message: err.into_string(),
-                request_id: Some(request_id),
-            });
+            let kind = classify(err.code, &err.to_string());
+            let retryable = kind != FailureKind::Refused;
+            let (reason, challenge) = (
+                pq_sign_in::failure_reason(err.code),
+                pq_sign_in::admission_challenge(&err),
+            );
+            let response = InternalServiceResponse::ConnectFailure(
+                ConnectFailure::new(0, Some(request_id), err.into_string(), retryable)
+                    .because(reason)
+                    .challenged(challenge),
+            );
 
             cleanup_username(this, &username_for_cleanup);
             Some(HandledRequestResult { response, uuid })
@@ -435,13 +440,12 @@ async fn takes_the_phrase<T: IOInterface + Sync, R: Ratchet>(
 
 fn no_revfs_key(username: &str, err: String, request_id: Uuid, uuid: Uuid) -> HandledRequestResult {
     citadel_sdk::logging::warn!(target: "citadel", "[Connect] REFUSED {}: no RE-VFS key: {}", username, err);
-    let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
-        cid: 0,
-        message: format!("The account's storage key is unavailable: {err}"),
-        request_id: Some(request_id),
-        reason_code: None,
-        admission_challenge: None,
-    });
+    let response = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+        0,
+        Some(request_id),
+        format!("The account's storage key is unavailable: {err}"),
+        false,
+    ));
     HandledRequestResult { response, uuid }
 }
 

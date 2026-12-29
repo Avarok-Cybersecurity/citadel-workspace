@@ -9,7 +9,8 @@ fn a_tunnel_frame_round_trips() {
         classify(&out),
         Framed::Tunnel {
             tid: 0xDEAD_BEEF,
-            payload: b"opaque"
+            payload: b"opaque",
+            vpn: false
         }
     );
 }
@@ -32,7 +33,8 @@ fn udp_and_malformed_frames_are_told_apart() {
         classify(&[CHANNEL_TUNNEL, 0, 0, 0, 1]),
         Framed::Tunnel {
             tid: 1,
-            payload: &[]
+            payload: &[],
+            vpn: false
         }
     );
 }
@@ -46,7 +48,8 @@ fn rewriting_changes_only_the_tunnel_id() {
         classify(&frame),
         Framed::Tunnel {
             tid: 77,
-            payload: b"payload"
+            payload: b"payload",
+            vpn: false
         }
     );
     let mut udp = vec![CHANNEL_UDP, 1, 2, 3, 4, 5];

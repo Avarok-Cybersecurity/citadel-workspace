@@ -51,6 +51,25 @@ pub enum DialOutcome {
     InProgress,
 }
 
+/// What a change of network says about reaching the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NetworkChange {
+    /// A network went away, and nothing says another is there.
+    Lost,
+    /// There may be a network now: an address came, or the host says it is worth a try.
+    MaybeBack,
+}
+
+impl NetworkChange {
+    /// One change for two heard together.
+    pub fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Lost, Self::Lost) => Self::Lost,
+            _ => Self::MaybeBack,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
     Tick {
@@ -59,6 +78,7 @@ pub enum Input {
     /// The set of interfaces or addresses changed.
     NetworkChanged {
         now: Millis,
+        change: NetworkChange,
     },
     ServerProbe {
         now: Millis,
@@ -130,6 +150,8 @@ pub enum Command {
     ProbeServer,
     /// Hand the link to `kernel/reconnect` now, instead of waiting out the keep-alive.
     ForceReconnect,
+    /// If the server link is being healed, try now instead of at the next attempt's time.
+    WakeHeal,
     /// QUIC endpoints rebind to the new local address.
     RebindTransports,
     DialPeer {

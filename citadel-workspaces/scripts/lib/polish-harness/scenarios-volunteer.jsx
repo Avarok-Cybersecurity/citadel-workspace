@@ -14,7 +14,7 @@ const limits = (totalKbps, peerKbps, tunnels, peerTunnels) => ({
   network: { bandwidth_kbps: { total: totalKbps, per_peer: peerKbps }, tunnels: { total: tunnels, per_peer: peerTunnels } },
 });
 const BOUNDS = { defaults: limits(5_000, 2_000, 4, 4), maxima: limits(1_000_000, 1_000_000, 16, 16) };
-const mode = (enabled) => ({ mode: { enabled, limits: limits(12_500, 2_500, 8, 2), help_with_calls: false }, relay_use: 'workspace' });
+const mode = (enabled) => ({ mode: { enabled, limits: limits(12_500, 2_500, 8, 2), help_with_calls: false, vpn_relay: false, vpn_limits: { bandwidth_kbps: { total: 'Unlimited', per_peer: 'Unlimited' } } }, relay_use: 'workspace' });
 let busy = withEvent(NO_ACTIVITY, { started: { between: [3n, 5n] } }, Date.UTC(2026, 11, 20, 14, 2));
 busy = withEvent(busy, { started: { between: [7n, 9n] } }, Date.UTC(2026, 11, 20, 14, 5));
 busy = withEvent(busy, { stopped: { between: [11n, 13n], reason: 'link_lost', bytes: 3_100_000n, seconds: 60 } }, Date.UTC(2026, 11, 20, 14, 8));

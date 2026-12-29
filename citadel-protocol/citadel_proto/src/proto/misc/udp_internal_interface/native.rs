@@ -1,9 +1,13 @@
-//! Native `UdpSplittableTypes`: QUIC datagrams, a raw hole-punched socket, or a WebRTC channel,
-//! each a [`DatagramCitadelSocket`], and the enum one too.
+//! Native `UdpSplittableTypes`: QUIC datagrams, a raw hole-punched socket, a WebRTC channel or a
+//! WebTransport session's datagrams or a datagram pair seat, each a [`DatagramCitadelSocket`], and the enum one too.
 
+use super::pair::PairDatagrams;
 use super::quic::QuicUdpSocketConnector;
 use super::raw::RawUdpSocketConnector;
+use super::stream_carried::StreamCarried;
+use super::volunteer::VolunteerDatagrams;
 use super::webrtc::RtcDatagrams;
+use super::webtransport::WtDatagrams;
 use super::{DatagramCitadelSocket, UdpSink, UdpStream};
 use crate::functional::PairMap;
 use citadel_io::NetworkError;
@@ -17,6 +21,13 @@ pub enum UdpSplittableTypes {
     Quic(QuicUdpSocketConnector),
     Raw(RawUdpSocketConnector),
     WebRtc(RtcDatagrams),
+    WebTransport(WtDatagrams),
+    /// A datagram pair seat on one of our relays' edges: a peer channel through our relay.
+    Pair(PairDatagrams),
+    /// The reliable stream, while a heal has left a C2S channel no datagram transport.
+    Stream(StreamCarried),
+    /// A route through a volunteer's tunnel: its inner connection, and its VPN channel.
+    Volunteer(VolunteerDatagrams),
 }
 
 /// Runs `$body` with `$socket` bound to whichever transport `$this` holds.
@@ -26,6 +37,10 @@ macro_rules! each {
             UdpSplittableTypes::Quic($socket) => $body,
             UdpSplittableTypes::Raw($socket) => $body,
             UdpSplittableTypes::WebRtc($socket) => $body,
+            UdpSplittableTypes::WebTransport($socket) => $body,
+            UdpSplittableTypes::Pair($socket) => $body,
+            UdpSplittableTypes::Stream($socket) => $body,
+            UdpSplittableTypes::Volunteer($socket) => $body,
         }
     };
 }

@@ -148,6 +148,19 @@ pub(crate) fn mark(identity: Option<&PeerKexIdentity>) -> PeerIdentityMark {
     }
 }
 
+/// The identity digest the key exchange proved for the peer (`server_id` of its key): what a
+/// workspace's advertised entry names. `None` when nothing was signed.
+#[cfg(feature = "vpn")]
+pub(crate) fn proved_identity(identity: Option<&PeerKexIdentity>) -> Option<[u8; 32]> {
+    match identity {
+        Some(PeerKexIdentity::Signed { identity_key, .. }) => {
+            let pk = citadel_identity::MlDsa65Pk::from_bytes(identity_key).ok()?;
+            Some(citadel_identity::server_id(&pk))
+        }
+        Some(PeerKexIdentity::Unsigned) | None => None,
+    }
+}
+
 /// The peer's device a channel reaches: the certified device its key exchange was signed by;
 /// the account's first device when the account key signed it itself, or nothing was signed
 /// (a peer from before device certificates).

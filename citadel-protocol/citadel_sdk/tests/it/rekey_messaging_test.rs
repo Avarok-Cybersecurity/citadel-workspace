@@ -55,14 +55,14 @@ mod tests {
             .build()
             .unwrap(),
             move |mut conn| async move {
-                log::info!("[Client] Connected, waiting for peers");
-                citadel_sdk::test_common::wait_for_peers().await;
-
-                log::info!("[Client] Starting rekey...");
-                // Rekey to advance ratchet version
+                log::info!("[Client] Connected, starting rekey...");
+                // Rekey to advance ratchet version. Before the barrier, which the server passes
+                // before it splits its channel: a split starts a round of its own, and this one
+                // would be refused or come second.
                 let rekey_result = conn.rekey().await?;
                 log::info!("[Client] Rekey result: {:?}", rekey_result);
                 assert_eq!(rekey_result, Some(1), "First rekey should give version 1");
+                citadel_sdk::test_common::wait_for_peers().await;
 
                 log::info!("[Client] Taking channel...");
                 // Take channel and send messages

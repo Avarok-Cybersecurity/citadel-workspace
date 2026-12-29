@@ -41,6 +41,7 @@ pub trait IOInterfaceExt: IOInterface {
         browser_console: bool,
         link_previews: bool,
         connection_owner_checked: bool,
+        #[cfg(feature = "vpn")] vpn_tunnels: crate::kernel::vpn::drive::Tunnels,
     ) {
         crate::rt::spawn(async move {
             let write_task = async {
@@ -51,6 +52,11 @@ pub trait IOInterfaceExt: IOInterface {
                     browser_console,
                     link_previews,
                     connection_owner_checked,
+                    super::requests::vpn_greeting_support(
+                        #[cfg(feature = "vpn")]
+                        &vpn_tunnels,
+                    )
+                    .await,
                 );
 
                 if let Err(err) = sink_send_payload::<Self>(response, &mut sink).await {

@@ -25,6 +25,8 @@ mod phrase;
 mod pin;
 mod proof;
 mod server;
+#[cfg(feature = "vpn")]
+mod vpn_list;
 mod well_known;
 mod well_known_error;
 mod wordlist;
@@ -82,6 +84,8 @@ pub use server::{
     challenge_message, verify_server_challenge, ChallengeError, ServerKey, CHALLENGE_DOMAIN,
     NONCE_LEN, SERVER_KEY_LABEL,
 };
+#[cfg(feature = "vpn")]
+pub use vpn_list::{verify_vpn_list, vpn_list_message, VPN_LIST_DOMAIN};
 pub use well_known::{
     parse_well_known, well_known_message, WellKnownCitadel, WellKnownError, SERVER_KEY_ALG,
     WELL_KNOWN_DOMAIN, WELL_KNOWN_PATH, WELL_KNOWN_VERSION,

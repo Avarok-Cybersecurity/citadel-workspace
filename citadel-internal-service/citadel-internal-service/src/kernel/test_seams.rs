@@ -6,11 +6,15 @@ use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::LeaseHolder;
+use citadel_proto::prelude::NegotiationLane;
 use citadel_sdk::prelude::{P2pPathStatus, Ratchet};
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use std::sync::Arc;
 use tokio::sync::watch;
+
+#[cfg(feature = "vpn")]
+mod vpn;
 
 /// Whether session `cid`'s protocol holds a live connection to `peer_cid`: what the SDK knows,
 /// which the agent's own records learn of later.
@@ -39,6 +43,10 @@ pub trait DialSeam: Send + Sync + 'static {
 #[derive(Clone, Default)]
 pub(crate) struct Seams {
     dial: Option<Arc<dyn DialSeam>>,
+    #[cfg(feature = "vpn")]
+    vpn_helper: Option<std::path::PathBuf>,
+    #[cfg(feature = "vpn")]
+    recorded_machine: bool,
     plays_the_browser: bool,
 }
 
@@ -87,6 +95,41 @@ impl Seams {
         if let Some(seam) = &self.dial {
             seam.before_answer(cid, peer_cid, path).await;
         }
+    }
+}
+
+impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// The lane session `cid`'s client-server link said its Hello on (kernel/negotiation.rs).
+    pub fn server_lane_of(&self, cid: u64) -> Option<NegotiationLane<R>> {
+        let sessions = self.server_connection_map.read();
+        sessions.get(&cid)?.hellos.server_lane().cloned()
+    }
+
+    /// The path policy session `cid` holds from its server (kernel/datagram_pair_io).
+    pub fn server_policy_of(&self, cid: u64) -> Option<citadel_sdk::prelude::PathPolicy> {
+        let sessions = self.server_connection_map.read();
+        sessions.get(&cid)?.server_policy.clone()
+    }
+
+    /// Forgets session `cid`'s policy, as a link from before any policy would have left it.
+    pub fn forget_server_policy(&self, cid: u64) {
+        if let Some(conn) = self.server_connection_map.write().get_mut(&cid) {
+            conn.server_policy = None;
+        }
+    }
+
+    /// Whether session `cid`'s channel with `peer_cid` holds an up datagram pair.
+    pub fn pair_up_of(&self, cid: u64, peer_cid: u64) -> bool {
+        let sessions = self.server_connection_map.read();
+        sessions
+            .get(&cid)
+            .is_some_and(|conn| conn.hellos.pair_up(peer_cid))
+    }
+
+    /// The lane session `cid`'s channel with `peer_cid` said its Hello on.
+    pub fn peer_lane_of(&self, cid: u64, peer_cid: u64) -> Option<NegotiationLane<R>> {
+        let sessions = self.server_connection_map.read();
+        sessions.get(&cid)?.hellos.peer_lane(peer_cid).cloned()
     }
 }
 

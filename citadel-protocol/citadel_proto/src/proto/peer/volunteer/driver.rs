@@ -6,11 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use citadel_io::time::{sleep_until, Instant};
-use citadel_io::tokio::sync::mpsc;
+use citadel_io::tokio::sync::{mpsc, watch};
 use citadel_io::{Mutex, Rng};
 use citadel_types::proto::volunteer::{
     AcceptedTunnel, AttemptRefusal, Leg, NodeSettings, NodeStep, ReadyTunnel, TunnelEnd,
-    TunnelWish, VolunteerEvent, VolunteerNode,
+    TunnelWish, VolunteerControl, VolunteerEvent, VolunteerNode,
 };
 use citadel_types::proto::PathClasses;
 
@@ -74,6 +74,8 @@ pub(crate) struct Driver<L: Leg, S: ControlSink, D: KnownPeers> {
     pub(crate) sink: S,
     pub(crate) dir: D,
     pub(crate) reports: mpsc::UnboundedSender<VolunteerReport>,
+    /// Bumped on each volunteer's word on VPN relay, which the node keeps (`VpnRoleBook`).
+    pub(crate) vpn_words: watch::Sender<u64>,
     pub(crate) epoch: Instant,
 }
 
@@ -102,14 +104,17 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
         }
     }
 
-    /// Timeouts and expiry, and the advert due to each direct peer (paced by the node).
+    /// Timeouts and expiry, and the advert and (with the `vpn` feature) the word on VPN relay
+    /// due to each direct peer (paced by the node).
     fn tick(&self) -> NodeStep {
         let now = self.now();
         let mut node = self.node.lock();
         let mut step = node.tick(&self.dir, entropy(), now);
-        let adverts = self.dir.known().into_iter();
-        step.out
-            .extend(adverts.filter_map(|peer| node.advert_for(&self.dir, peer, now)));
+        for peer in self.dir.known() {
+            step.out.extend(node.advert_for(&self.dir, peer, now));
+            #[cfg(feature = "vpn")]
+            step.out.extend(node.vpn_role_for(&self.dir, peer, now));
+        }
         step
     }
 
@@ -121,9 +126,16 @@ impl<L: Leg, S: ControlSink, D: KnownPeers> Driver<L, S, D> {
                     log::debug!(target: LOG_TARGET, "Dropped an unreadable volunteer control frame from {from}");
                     return;
                 };
-                self.node
+                let word =
+                    cfg!(feature = "vpn") && matches!(msg, VolunteerControl::VpnRelay { .. });
+                let step = self
+                    .node
                     .lock()
-                    .on_message(&self.dir, from, msg, entropy(), now)
+                    .on_message(&self.dir, from, msg, entropy(), now);
+                if word {
+                    self.vpn_words.send_modify(|n| *n = n.wrapping_add(1));
+                }
+                step
             }
             DriverInput::Attempt {
                 target,

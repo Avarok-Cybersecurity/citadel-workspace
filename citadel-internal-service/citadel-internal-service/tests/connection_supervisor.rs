@@ -16,13 +16,16 @@ use citadel_internal_service_types::{
 };
 use std::error::Error;
 use std::time::{Duration, Instant};
-use supervised::{connect_peers, delivered_to, interest, pair};
+use supervised::{connect_peers, delivered_to, interest, pair, peer_connect};
 use support::expect;
 use uuid::Uuid;
 
 /// The point of the supervisor: a path that dies without a word is noticed in seconds, where
 /// the protocol keep-alive takes 45 minutes.
 const SILENT_DEATH_BUDGET: Duration = Duration::from_secs(30);
+
+/// Longer than the losing one of two dials takes to be answered.
+const SETTLES_IN: Duration = Duration::from_secs(10);
 
 /// A path that dies silently is noticed, and the protocol heals it over a new path
 /// (`repath_session`): the same session, never signed in again, then the peer's messages flow.
@@ -191,6 +194,27 @@ async fn an_open_chat_makes_the_agent_dial_for_it() -> Result<(), Box<dyn Error>
     })
     .await?;
     Ok(())
+}
+
+/// What wants a peer (an open chat, a VPN tunnel) has the agent dial it while a page may dial it
+/// too: the two make one connection, reported once, and it stays up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_windows_dial_and_the_agents_own_make_one_connection() -> Result<(), Box<dyn Error>> {
+    let mut pair = pair(Some(AGENT_SUPERVISOR), None).await?;
+    let (a, b) = (pair.a.cid, pair.b.cid);
+    common::send(&mut pair.a.sink, interest(a, b, Uuid::new_v4())).await?;
+    common::send(&mut pair.a.sink, peer_connect(a, b)).await?;
+    let changed = |r| match r {
+        InternalServiceResponse::PeerConnectSuccess(s) if s.peer_cid == b => Some("connected"),
+        InternalServiceResponse::DisconnectNotification(n) if n.peer_cid == Some(b) => {
+            Some("disconnected")
+        }
+        _ => None,
+    };
+    assert_eq!(expect(&mut pair.a.stream, changed).await?, "connected");
+    let more = tokio::time::timeout(SETTLES_IN, expect(&mut pair.a.stream, changed)).await;
+    assert!(more.is_err(), "then a second change: {more:?}");
+    delivered_to(&mut pair.a, b, "over the one connection").await
 }
 
 #[tokio::test(flavor = "multi_thread")]

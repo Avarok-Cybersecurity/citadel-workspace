@@ -16,6 +16,8 @@ export type LinkTarget =
   | { readonly kind: 'conversation' | 'call'; readonly peerCid: bigint }
   | { readonly kind: 'requests' }
   | { readonly kind: 'settings' }
+  /** Settings at VPN: what the agent's "VPN turned off" notice opens. */
+  | { readonly kind: 'vpn-settings' }
   /** The node an app's notice was raised on (the agent's `node:<id>`), opened as its card opens it. */
   | { readonly kind: 'node'; readonly nodeId: string }
   /**
@@ -44,6 +46,7 @@ const WAKE_TARGET: RegExp = /^wake:([A-Za-z0-9_-]{43})$/;
 export function parseLinkTarget(raw: string): LinkTarget | null {
   if (raw === 'requests') return { kind: 'requests' };
   if (raw === 'settings:notifications') return { kind: 'settings' };
+  if (raw === 'settings:vpn') return { kind: 'vpn-settings' };
   if (raw === SIGN_IN_TARGET) return { kind: 'sign-in' };
   const node: RegExpExecArray | null = NODE_TARGET.exec(raw);
   if (node) return { kind: 'node', nodeId: node[1] };
@@ -68,6 +71,8 @@ export function linkTargetText(target: LinkTarget): string {
       return `wake:${target.token}`;
     case 'settings':
       return 'settings:notifications';
+    case 'vpn-settings':
+      return 'settings:vpn';
     case 'requests':
     case 'sign-in':
       return target.kind;

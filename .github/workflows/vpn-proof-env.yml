@@ -1,0 +1,200 @@
+# The VPN proof environment: a third copy of the hosted Worker beside production and staging, for a
+# few hours on a proof night, on a random name under staging's wildcard record and certificate. It
+# has its own Worker, Durable Objects and database, and touches none of production's or staging's.
+#
+#   by hand, from feat/vpn only, one of
+#     check   read-only: the deploy token, the account's plan, the month's usage
+#     create  build feat/vpn's Worker, make the environment, note each thing made with its id
+#     delete  remove what was noted, and prove it gone
+#   and printed only, unless `send` is ticked: the same code, with nothing sent (dry.mjs).
+#
+#   every hour, from master: `due` reads the notes, with no Cloudflare token. If they say an
+#   environment has been up for 12 hours, `overdue` deletes it, whatever became of the run that
+#   made it. GitHub may start a schedule many hours late, so this is the last resort of three: the
+#   operator deletes after the night, and the operator's machine asks for a delete at 20 hours.
+#   With no note, `overdue` does not start. A create also opens an issue, which only a proven delete
+#   closes: open with nothing noted, it makes `due` fail. A failure of either job opens an issue.
+#
+# TEMPORARY: this file, deploy/vpn-proof-env/ and deploy/adapters/cloudflare/vpn-proof.mjs are
+# removed from master after the second proof night.
+#
+# What may be named, and the gate every request passes, are deploy/vpn-proof-env/names.mjs and
+# guard.mjs. On master that directory holds the delete only; the create's part is on feat/vpn.
+#
+#   gh workflow run vpn-proof-env.yml --ref feat/vpn -f action=delete -f send=true
+name: VPN proof environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'What to do.'
+        required: true
+        type: choice
+        options: [check, create, delete]
+        default: check
+      send:
+        description: 'Really do it. Off: print every request and command instead.'
+        type: boolean
+        default: false
+      proof_salt:
+        description: "create: the operator's salt, 64 hex characters (public)."
+        type: string
+        default: ''
+      proof_verifier:
+        description: "create: SHA3-256 of the operator's token, 64 hex characters (public)."
+        type: string
+        default: ''
+  schedule:
+    - cron: '23 * * * *'
+
+permissions: {}
+
+jobs:
+  refused:
+    name: Refuse any branch but feat/vpn
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/feat/vpn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::the VPN proof environment is run by hand from feat/vpn only"
+          exit 1
+
+  dispatched:
+    name: ${{ inputs.action }}${{ !inputs.send && ' (printed only)' || '' }}
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/vpn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    environment: staging
+    # One at a time with `overdue`, and never cancelled halfway.
+    concurrency:
+      group: vpn-proof-env
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: write
+      issues: write
+    env:
+      ACTION: ${{ inputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The tool's own tests
+        run: node --test deploy/vpn-proof-env/test/*.test.mjs
+      - name: What the tenant worker needs
+        if: inputs.action == 'create'
+        working-directory: deploy/tenant-worker
+        run: timeout 15m npm ci --no-audit --no-fund
+      - uses: ./.github/actions/wasm-pack
+        if: inputs.action == 'create' && inputs.send
+      # The hosted build as deploy.sh makes it, before any token is loaded. No first-party app is
+      # embedded: only the shared signing key could sign one, and the proof uses none.
+      - name: Build the Worker and the site
+        if: inputs.action == 'create' && inputs.send
+        env:
+          CITADEL_DEPLOY: '1'
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          timeout 15m npm ci --no-audit --no-fund
+          deploy/tenant-worker/build.sh
+          scripts/ci-first-party-key.sh absent deploy/tenant-worker/server-wasm/pkg/*.wasm
+          deploy/tenant-worker/build-ui.sh
+      - name: ${{ inputs.action }}, printed only
+        if: ${{ !inputs.send }}
+        run: node deploy/vpn-proof-env/cli.mjs "$ACTION" --target vpn-proof
+      - name: ${{ inputs.action }}
+        if: ${{ inputs.send }}
+        env:
+          CITADEL_CF_TOKEN: ${{ secrets.CITADEL_CF_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PROOF_SALT: ${{ inputs.proof_salt }}
+          PROOF_VERIFIER: ${{ inputs.proof_verifier }}
+        run: node deploy/vpn-proof-env/cli.mjs "$ACTION" --target vpn-proof --send
+      - name: Say when it must be gone
+        if: always() && inputs.action == 'create' && inputs.send
+        run: |
+          {
+            echo "### Delete this environment by $(date -u -d '+24 hours' '+%Y-%m-%d %H:%M') UTC"
+            echo
+            echo 'Whether or not this run finished: run this workflow again from feat/vpn, with action delete and send ticked.'
+            echo 'The hourly check deletes it from 12 hours on if nobody has, as late as GitHub starts it. By hand: the issue "The VPN proof environment is up".'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  due:
+    name: Is an environment overdue
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+      issues: write
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    outputs:
+      due: ${{ steps.read.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          answer="$(node deploy/vpn-proof-env/cli.mjs due --target vpn-proof)"
+          echo "$answer" | tee -a "$GITHUB_OUTPUT"
+      - name: Open or update the alert
+        if: ${{ failure() || cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: deploy/turn/alert.sh failing "VPN proof environment check failing" "$RUN_URL could not tell whether an environment is overdue. If the issue 'The VPN proof environment is up' is open, follow it."
+      - name: Close the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: deploy/turn/alert.sh passing "VPN proof environment check failing" "$RUN_URL passed."
+
+  overdue:
+    name: Delete the overdue environment
+    needs: due
+    if: needs.due.outputs.due == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: vpn-proof-env
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: write
+      issues: write
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: The tool's own tests
+        # Told, never in the way: a test that an unrelated edit broke must not stop a deletion.
+        continue-on-error: true
+        run: node --test deploy/vpn-proof-env/test/*.test.mjs
+      - name: Delete it
+        env:
+          CITADEL_CF_TOKEN: ${{ secrets.CITADEL_CF_DEPLOY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node deploy/vpn-proof-env/cli.mjs delete --target vpn-proof --send --if-due
+      - name: Open or update the alert
+        if: ${{ failure() || cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: deploy/turn/alert.sh failing "VPN proof environment not deleted" "$RUN_URL did not delete the overdue environment. Follow the issue 'The VPN proof environment is up'."
+      - name: Close the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: deploy/turn/alert.sh passing "VPN proof environment not deleted" "$RUN_URL passed."

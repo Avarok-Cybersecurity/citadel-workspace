@@ -192,7 +192,7 @@ async fn a_failed_punch_is_reported_without_a_backtrace() {
         // An identity cipher (rationale: these tests read the punch, not its sealing).
         HolePunchConfigContainer::new(|p| BytesMut::from(p), |p| Some(BytesMut::from(p))),
         stun,
-        PunchBudget::per_attempt(Duration::from_secs(20)),
+        PunchBudget::per_attempt(Duration::from_secs(20), PunchBudget::NO_IPV6_HEAD_START),
     );
     let result = tokio::select! {
         result = tokio::time::timeout(Duration::from_secs(60), punch) => {

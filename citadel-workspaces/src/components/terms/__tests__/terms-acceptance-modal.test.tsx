@@ -51,7 +51,7 @@ describe('the document', () => {
     open();
     const dialog: HTMLElement = screen.getByRole('dialog', { name: 'Terms of Use' });
     expect(within(dialog).getByTestId('terms-document-facts')).toHaveTextContent(documentFacts(PLATFORM_TERMS_DOCUMENT));
-    expect(documentFacts(PLATFORM_TERMS_DOCUMENT)).toMatch(/^Version 4 · Effective December 23, 2026$/);
+    expect(documentFacts(PLATFORM_TERMS_DOCUMENT)).toMatch(/^Version 5 · Effective January 14, 2027$/);
   });
 
   it('is rendered as Markdown: headings, lists and bold, not asterisks and hashes', () => {

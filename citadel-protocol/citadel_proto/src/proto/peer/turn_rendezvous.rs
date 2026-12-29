@@ -107,7 +107,7 @@ pub(super) async fn dialer_candidates(
 ) -> (Vec<IpAddr>, bool) {
     let mut out = Vec::new();
     // connect() on a UDP socket only resolves the route; nothing is sent.
-    if let Ok(route) = std::net::UdpSocket::bind(unspecified_like(relayed)) {
+    if let Ok(route) = citadel_io::egress::bind_std_udp(unspecified_like(relayed)) {
         if let Ok(local) = route.connect(relayed).and_then(|_| route.local_addr()) {
             out.push(local.ip());
         }
@@ -116,12 +116,12 @@ pub(super) async fn dialer_candidates(
         .usable_servers(SystemTime::now())
         .filter(|s| s.url.transport == TurnTransport::Udp);
     for server in udp_servers {
-        let Ok(mut addrs) =
-            citadel_io::tokio::net::lookup_host((server.url.host.as_str(), server.url.port)).await
+        let Ok(addrs) =
+            citadel_io::egress::lookup_host_port(&server.url.host, server.url.port).await
         else {
             continue;
         };
-        let Some(addr) = addrs.find(|a| a.is_ipv4() == relayed.is_ipv4()) else {
+        let Some(addr) = addrs.into_iter().find(|a| a.is_ipv4() == relayed.is_ipv4()) else {
             continue;
         };
         if let Ok(reflexive) = reflexive_address(socket, addr, REFLEXIVE_TIMEOUT).await {

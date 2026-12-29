@@ -137,6 +137,7 @@ fn routes_that_name_no_webtransport_for_a_server_dial_its_websocket() {
             &config,
             &endpoint,
             CertVerification::SelfSignedAccepted,
+            citadel_types::proto::NO_IPV6_HEAD_START,
         );
         let both = async { citadel_io::tokio::join!(dial, accept_one(&mut listener)) };
         let (client, _server) = citadel_io::tokio::time::timeout(Duration::from_secs(10), both)

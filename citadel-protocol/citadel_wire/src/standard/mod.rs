@@ -3,6 +3,7 @@
 //! This module provides core networking components and utilities that form the
 //! foundation of the Citadel Protocol's network stack.
 
+pub mod direct_verdict;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod external_ip;
 #[cfg(not(target_family = "wasm"))]

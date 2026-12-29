@@ -344,6 +344,8 @@ pub mod prelude {
 mod answer_wait;
 pub mod backend_kv_store;
 mod builder;
+#[cfg(not(target_family = "wasm"))]
+pub mod datagram_pair;
 /// Convenience functions for interacting with the remote encrypted virtual filesystem (RE-VFS)
 pub mod fs;
 /// Extension implementations endowed upon the [NodeRemote](crate::prelude::NodeRemote)
@@ -366,6 +368,10 @@ mod server_probe;
 pub mod sign_in;
 #[doc(hidden)]
 pub mod test_common;
+
+/// A tunnel over any connection: the `read` and `exec` pipelines (the `vpn` feature).
+#[cfg(feature = "vpn")]
+pub mod vpn;
 
 /// Browser-to-browser serverless connections (WASM only).
 #[cfg(target_family = "wasm")]

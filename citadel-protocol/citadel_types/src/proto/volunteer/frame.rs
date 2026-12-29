@@ -11,6 +11,8 @@
 pub const CHANNEL_UDP: u8 = 0;
 /// The channel of a tunnelled datagram, version 1: `[CHANNEL_TUNNEL][tid: u32 BE][payload]`.
 pub const CHANNEL_TUNNEL: u8 = 1;
+/// The channel of a tunnelled VPN datagram, the same layout as [`CHANNEL_TUNNEL`]'s.
+pub use crate::proto::vpn::CHANNEL_TUNNEL_VPN;
 /// The bytes a tunnel frame adds in front of its payload.
 pub const TUNNEL_HEADER_LEN: usize = 5;
 /// QUIC's smallest datagram (RFC 9000 §14): an inner connection needs at least this much.
@@ -23,6 +25,8 @@ pub enum Framed<'a> {
     Tunnel {
         tid: u32,
         payload: &'a [u8],
+        /// Sent on [`CHANNEL_TUNNEL_VPN`]: the end says the payload is VPN traffic.
+        vpn: bool,
     },
     /// An unknown channel, or a tunnel frame too short for its header: dropped.
     Malformed,
@@ -32,10 +36,15 @@ pub enum Framed<'a> {
 pub fn classify(datagram: &[u8]) -> Framed<'_> {
     match datagram.split_first() {
         Some((&CHANNEL_UDP, rest)) => Framed::Udp(rest),
-        Some((&CHANNEL_TUNNEL, _)) if datagram.len() >= TUNNEL_HEADER_LEN => Framed::Tunnel {
-            tid: u32::from_be_bytes(datagram[1..5].try_into().expect("four bytes")),
-            payload: &datagram[TUNNEL_HEADER_LEN..],
-        },
+        Some((&channel @ (CHANNEL_TUNNEL | CHANNEL_TUNNEL_VPN), _))
+            if datagram.len() >= TUNNEL_HEADER_LEN =>
+        {
+            Framed::Tunnel {
+                tid: u32::from_be_bytes(datagram[1..5].try_into().expect("four bytes")),
+                payload: &datagram[TUNNEL_HEADER_LEN..],
+                vpn: channel == CHANNEL_TUNNEL_VPN,
+            }
+        }
         _ => Framed::Malformed,
     }
 }
@@ -50,8 +59,14 @@ pub fn on_udp_channel(payload: &[u8]) -> Vec<u8> {
 
 /// Writes the tunnel header for `tid` in front of `payload` into `out`.
 pub fn encode_tunnel(tid: u32, payload: &[u8], out: &mut Vec<u8>) {
+    encode_tunnel_on(CHANNEL_TUNNEL, tid, payload, out)
+}
+
+/// [`encode_tunnel`] on `channel`: [`CHANNEL_TUNNEL`], or [`CHANNEL_TUNNEL_VPN`] for an end
+/// sending VPN traffic, so a volunteer whose VPN relay is off can drop it unread.
+pub fn encode_tunnel_on(channel: u8, tid: u32, payload: &[u8], out: &mut Vec<u8>) {
     out.reserve(TUNNEL_HEADER_LEN + payload.len());
-    out.push(CHANNEL_TUNNEL);
+    out.push(channel);
     out.extend_from_slice(&tid.to_be_bytes());
     out.extend_from_slice(payload);
 }
@@ -59,7 +74,8 @@ pub fn encode_tunnel(tid: u32, payload: &[u8], out: &mut Vec<u8>) {
 /// Puts `tid` in place of a tunnel frame's own: the forwarder's whole job on a datagram, with no
 /// copy and no allocation. False, and nothing changed, when `frame` is not a tunnel frame.
 pub fn rewrite_tid(frame: &mut [u8], tid: u32) -> bool {
-    if frame.len() < TUNNEL_HEADER_LEN || frame[0] != CHANNEL_TUNNEL {
+    let tunnel = matches!(frame.first(), Some(&(CHANNEL_TUNNEL | CHANNEL_TUNNEL_VPN)));
+    if frame.len() < TUNNEL_HEADER_LEN || !tunnel {
         return false;
     }
     frame[1..5].copy_from_slice(&tid.to_be_bytes());

@@ -1,11 +1,12 @@
 use super::*;
+use citadel_link::PathStage;
 
-fn terms(to: Option<Leg>, on: Leg) -> Terms {
+pub(super) fn terms(to: Option<Leg>, on: Leg) -> Terms {
     Terms { to, on }
 }
 
 /// Both ends compute the same move from the same two terms, passing opposite `leads`.
-fn both(a: Terms, b: Terms) -> Option<PathStage> {
+pub(super) fn both_agreed(a: Terms, b: Terms) -> Option<Agreed> {
     let at_a = agree(a, b, true);
     assert_eq!(
         at_a,
@@ -13,6 +14,10 @@ fn both(a: Terms, b: Terms) -> Option<PathStage> {
         "the two ends must agree on {a:?} / {b:?}"
     );
     at_a
+}
+
+fn both(a: Terms, b: Terms) -> Option<PathStage> {
+    both_agreed(a, b).map(|agreed| agreed.stage)
 }
 
 #[test]

@@ -18,6 +18,7 @@ mod tests {
     use citadel_sdk::test_common::wait_for_peers;
     use futures::StreamExt;
     use std::sync::Arc;
+    use std::time::Duration;
 
     /// The pair is direct, with its first datagram channel, before anything is cut.
     async fn on_a_direct_route(end: &mut End) -> UdpChannel<StackedRatchet> {
@@ -60,6 +61,16 @@ mod tests {
         wait_for_peers().await;
     }
 
+    async fn parks(cell: &P2pPathCell) {
+        tokio::time::timeout(STEP_WITHIN, async {
+            while !cell.is_parked() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the link was never parked");
+    }
+
     /// The status `cell` has as its link is no longer parked, looked at without a pause.
     fn as_it_unparks(cell: &P2pPathCell) -> tokio::task::JoinHandle<P2pPathStatus> {
         assert!(cell.is_parked());
@@ -90,6 +101,8 @@ mod tests {
         wait_for_peers().await;
         end.proxy.refuse(false);
         heal_runs_out(&end.state, &end.clock).await;
+        // The session's end may be told before its link is parked.
+        parks(&end.cell).await;
         drop(first);
         let seen = as_it_unparks(&end.cell);
         let fresh =

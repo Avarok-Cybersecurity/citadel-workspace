@@ -86,6 +86,30 @@ Every flag matters:
   one the installers use), so it is the same account wherever you start the
   agent from.
 
+## If the VPN blocks the internet
+
+This applies only to an agent with VPN support. With the VPN's kill switch on and
+the tunnel down, this computer reaches nothing else. The block ends by itself ten
+minutes after your workspace, or the agent, went away. To end it at once, without
+Citadel and without a password:
+
+- On Debian or Ubuntu, search your apps for "Turn off Citadel VPN", or run
+  `citadel-agent --turn-vpn-off` in a terminal, with the account that turned the
+  VPN on.
+- With any other account, an administrator runs
+  `sudo /usr/libexec/citadel-agent/citadel-vpn-helper stop --journal-dir /var/lib/citadel-vpn-helper`.
+
+Both say "The VPN is off. Your traffic leaves without the VPN." It then stays off,
+also after a restart, until you turn it on in Citadel; `citadel-agent --turn-vpn-off`
+says so if that could not be saved. An agent that starts its VPN
+from a file (`--vpn-startup`) needs `citadel-agent --turn-vpn-on` first, and then a
+restart of the agent.
+
+If your workspace's server presents another key than the one the account knows, no
+tunnel is made. An agent that starts its VPN from a file makes it again only when the
+known key is back and you have restarted the agent; its log says both. Everyone else
+turns the VPN on again in Citadel, after checking with whoever runs the workspace.
+
 ## That directory is your account
 
 Not a cache. Your account's identity and key material live there, on your

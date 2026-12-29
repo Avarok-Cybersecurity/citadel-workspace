@@ -175,6 +175,8 @@ pub(crate) mod packet_flags {
                 pub(crate) const STREAM: u8 = 0;
                 pub(crate) const KEEP_ALIVE: u8 = 1;
                 pub(crate) const HOLE_PUNCH: u8 = 2;
+                /// A VPN frame (vocabulary: a build without the `vpn` feature handles none).
+                pub(crate) const VPN: u8 = citadel_types::proto::vpn::UDP_CMD_AUX_VPN;
             }
 
             /// Under `primary::HOLE_PUNCH`: a direct route's probe and its answer, each an
@@ -189,6 +191,12 @@ pub(crate) mod packet_flags {
     pub(crate) mod payload_identifiers {
         pub(crate) mod do_preconnect {
             pub(crate) const TCP_ONLY: u8 = 1;
+            /// SYN_ACK: the server offers its WebTransport session's datagrams; SUCCESS: the
+            /// client took them (`packet_processor::preconnect_datagrams`).
+            pub(crate) const TRANSPORT_DATAGRAMS: u8 = 2;
+            /// SYN_ACK: the server takes channel datagrams over the stream; SUCCESS: the client
+            /// does too (`misc::udp_over_stream`). A bit beside the others, sent with a channel.
+            pub(crate) const STREAM_CARRIAGE: u8 = 4;
         }
     }
 }

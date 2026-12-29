@@ -33,9 +33,13 @@ impl<R: Ratchet> Driver<R> {
         mut outbound: mpsc::UnboundedReceiver<LaneFrame>,
     ) {
         let mut local = self.shared.local.subscribe();
+        // Marked changed so the first pass sends a Hello decided before the driver started.
+        local.mark_changed();
         let mut hello_sent = false;
         loop {
-            if !hello_sent {
+            // The first Hello goes before any other frame; a later one (a role changed) as soon
+            // as it is set, in order with what was queued before it.
+            if local.has_changed().unwrap_or(false) {
                 let decided = local.borrow_and_update().clone();
                 if let Some(hello) = decided {
                     hello_sent = true;
@@ -57,10 +61,12 @@ impl<R: Ratchet> Driver<R> {
                         }
                     }
                 },
-                changed = local.changed(), if !hello_sent => {
+                changed = local.changed() => {
                     if changed.is_err() {
                         break;
                     }
+                    // Marked again so the top of the loop sends it.
+                    local.mark_changed();
                 },
                 frame = outbound.recv(), if hello_sent => match frame {
                     Some(frame) => self.send(&frame).await,
@@ -80,11 +86,15 @@ impl<R: Ratchet> Driver<R> {
             }
         };
         match frame {
-            LaneFrame::Hello(hello) => self.shared.update(|state| {
-                if state.peer_hello.is_none() {
-                    state.peer_hello = Some(hello);
-                }
-            }),
+            LaneFrame::Hello(hello) => {
+                let _ = self.shared.state.send_if_modified(|state| {
+                    super::hello_update::take_peer_hello(
+                        &mut state.peer_hello,
+                        &mut state.peer_hellos,
+                        hello,
+                    )
+                });
+            }
             LaneFrame::Negotiation(envelope) => self.shared.route(envelope),
             LaneFrame::Closing(reason) => {
                 self.shared.closing.record(reason);

@@ -231,8 +231,11 @@ pub enum Permission {
     /// needed at consent and at every use, so taking it away cuts every grant at once
     UseExternalApps,
     /// Add, edit, disable and delete the workspace's own TURN servers (Workspace settings →
-    /// Network) and test them; their credentials are write-only, even to this permission
+    /// Network) and test them; their credentials are write-only, even to this permission. Also
+    /// choose which nodes are advertised to members as VPN servers.
     ManageNetwork,
+    /// Be shown the workspace's advertised VPN servers and use them (docs/plans/vpn/03 §3.4)
+    UseVpn,
 }
 
 impl Permission {
@@ -243,7 +246,7 @@ impl Permission {
     /// when reporting a user's effective permissions. `exhaustiveness_guard`
     /// below stops compiling when a variant is added to the enum, which is what
     /// keeps this list honest.
-    pub const ALL_VARIANTS: [Permission; 56] = [
+    pub const ALL_VARIANTS: [Permission; 57] = [
         Self::All,
         Self::CreateNode,
         Self::DeleteNode,
@@ -300,6 +303,7 @@ impl Permission {
         Self::ManageExternalApps,
         Self::UseExternalApps,
         Self::ManageNetwork,
+        Self::UseVpn,
     ];
 
     /// Not called at runtime. Adding a variant to `Permission` fails to compile
@@ -363,6 +367,7 @@ impl Permission {
             Self::ManageExternalApps => (),
             Self::UseExternalApps => (),
             Self::ManageNetwork => (),
+            Self::UseVpn => (),
         }
     }
 
@@ -700,6 +705,8 @@ impl DomainPermissions {
             Permission::ManageExternalApps | Permission::UseExternalApps => false,
             // Workspace-wide: the workspace's relays serve every member, not one node.
             Permission::ManageNetwork => false,
+            // Workspace-wide: the advertised list is the workspace's, not one node's.
+            Permission::UseVpn => false,
         }
     }
 }

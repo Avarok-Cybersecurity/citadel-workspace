@@ -81,7 +81,8 @@ export class AuthOperations {
       // How long this device asks to stay signed in across dropped connections (lib/resume).
       resume_lifetime_s: loadResumeLifetime(),
       connect_mode: { Standard: { force_login: true } },
-      udp_mode: "Disabled",
+      // The agent's own sign-ins ask the same (SIGN_IN_UDP_MODE): unsupported means reliable.
+      udp_mode: "Enabled",
       keep_alive_timeout: null,
       server_password: null,
       session_security_settings: {

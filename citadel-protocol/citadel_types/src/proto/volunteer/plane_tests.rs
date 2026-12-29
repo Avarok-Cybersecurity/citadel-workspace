@@ -74,7 +74,8 @@ fn a_frame_crosses_with_the_other_legs_tunnel_id_and_its_payload_untouched() {
         classify(&sent[0]),
         Framed::Tunnel {
             tid: r.c_end.tid,
-            payload: b"sealed by A for C"
+            payload: b"sealed by A for C",
+            vpn: false
         }
     );
     drop(sent);
@@ -86,7 +87,8 @@ fn a_frame_crosses_with_the_other_legs_tunnel_id_and_its_payload_untouched() {
         classify(&r.a.sent.borrow()[0]),
         Framed::Tunnel {
             tid: r.a_end.tid,
-            payload: b"back"
+            payload: b"back",
+            vpn: false
         }
     );
 }

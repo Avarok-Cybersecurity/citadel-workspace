@@ -14,7 +14,7 @@ import { sampleTopologyWithWebTransport, WT_RELAY_ADDRESS, WT_RELAY_LABEL } from
 
 const graphIn = (state: 'standby' | 'probing' | 'unreachable' | 'active'): TopologyGraph => toGraph(sampleTopologyWithWebTransport(1n, 0, state));
 const connection = (g: TopologyGraph): ServerConnectionView => {
-  const v: ServerConnectionView | null = serverConnection(g);
+  const v: ServerConnectionView | null = serverConnection(g, false);
   if (v === null) throw new Error('the sample has a workspace server');
   return v;
 };

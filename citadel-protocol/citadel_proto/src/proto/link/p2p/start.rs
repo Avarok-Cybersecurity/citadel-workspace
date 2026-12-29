@@ -10,6 +10,7 @@ use citadel_link::{
     ConnectionId, LinkConfig, LinkCore, LinkKind, LinkSettings, NatClass, PeerCaps,
 };
 use citadel_types::proto::{SessionSecuritySettings, UdpMode};
+use citadel_wire::direct_verdict::DirectVerdict;
 use citadel_wire::udp_traversal::turn_relay::TurnRelayConfig;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
@@ -101,10 +102,16 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
                 return;
             }
         };
-        let Some((kernel_tx, volunteer_hubs)) =
+        let Some((kernel_tx, volunteer_hubs, verdict)) =
             CitadelSession::upgrade_weak(&self.session).map(|session| {
                 let hubs = session.session_manager.volunteer_hubs();
-                (session.kernel_tx.clone(), hubs.subscribe(local_cid))
+                let verdict =
+                    DirectVerdict::of(&session.local_nat_type, &self.peer_nat_info.peer_nat);
+                (
+                    session.kernel_tx.clone(),
+                    hubs.subscribe(local_cid),
+                    verdict,
+                )
             })
         else {
             log::trace!(target: "citadel", "P2P link to {peer_cid}: the session ended before its manager started");
@@ -117,6 +124,11 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             connection_id: Ticket(self.connection.0),
             peer_nat,
         };
+        let direct = self
+            .plan
+            .tries(crate::proto::peer::p2p_outcome::PathStage::Direct);
+        let ipv6 = self.cell.move_slot().ipv6();
+        ipv6.set_plan(direct, direct && verdict.ipv4, direct && verdict.ipv6);
         let plan = super::order::link_plan(&self.plan, self.direct_impossible);
         let ports = P2pPorts::new(app.clone(), plan, peer_cid, self.rebinder, sink);
         let (offer_app, latest) = (app.clone(), self.endpoint_ratchet.version());
@@ -149,6 +161,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             sync_time: self.sync_time,
             cell: self.cell.clone(),
             volunteer: volunteer_link,
+            peer_protocol_version,
             volunteer_route: super::volunteer_route::HeldVolunteerRoute::empty(),
         };
         let clock = self.links.clock().clone();

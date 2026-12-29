@@ -48,6 +48,7 @@ fn success(server_id: Option<ServerId>, resumption: Option<ResumptionChallenge>)
         web_endpoint: None,
         server_id,
         resumption,
+        listeners: None,
     }
     .serialize_to_vector()
     .unwrap()

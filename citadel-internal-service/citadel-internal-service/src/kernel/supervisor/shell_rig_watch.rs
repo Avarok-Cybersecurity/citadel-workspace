@@ -3,6 +3,7 @@
 
 use super::ports::{NetworkWatch, NetworkWatchSource};
 use super::shell_rig::Call;
+use super::types::NetworkChange;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use std::sync::Arc;
@@ -60,11 +61,11 @@ struct ChannelWatch {
 }
 
 impl NetworkWatch for ChannelWatch {
-    fn next_change(&mut self) -> BoxFuture<'_, Option<()>> {
+    fn next_change(&mut self) -> BoxFuture<'_, Option<NetworkChange>> {
         async move {
             let event = self.events.lock().await.recv().await;
             match event {
-                Some(WatchEvent::Change) => Some(()),
+                Some(WatchEvent::Change) => Some(NetworkChange::Lost),
                 Some(WatchEvent::End) | None => {
                     let _ = self.log.send(Call::WatchEnded);
                     None

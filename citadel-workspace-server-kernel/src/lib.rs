@@ -24,6 +24,9 @@ mod hosted_kernel_tests;
 #[cfg(test)]
 mod hosted_kernel_wake_tests;
 pub mod kernel;
+pub mod listener_advert;
+#[cfg(test)]
+mod listener_advert_tests;
 pub mod network;
 #[cfg(test)]
 mod network_tests;
@@ -160,6 +163,14 @@ pub mod config {
         /// `[web]`: the WebSocket listener a native server opens for browsers and the URL it
         /// advertises. Absent: neither. Refused by a hosted server. See `crate::web_listener`.
         pub web: Option<crate::web_listener::WebConfig>,
+        /// `[advertise]`: whether a native server tells its clients the addresses it listens on,
+        /// and which. Required by the native server, with no default; refused by a hosted one.
+        /// See `crate::listener_advert`.
+        pub advertise: Option<crate::listener_advert::AdvertiseConfig>,
+        /// `[vpn_exit]`: this server as a VPN exit to members who hold Use VPN
+        /// (`kernel::workspace_vpn::exit_config`). Off without it; refused by a build without VPN
+        /// and by a hosted server.
+        pub vpn_exit: Option<toml::Table>,
     }
 
     /// What server egress must know about the deployment it runs in: the host its pages are
@@ -213,6 +224,7 @@ pub mod config {
                 .field("peer_exchanges", &self.peer_exchanges)
                 .field("wake", &self.wake)
                 .field("web", &self.web)
+                .field("advertise", &self.advertise)
                 .finish()
         }
     }
@@ -939,6 +951,7 @@ pub async fn run_server_on<T: PlatformOps>(
     network::refuse_configured_stun_servers(config.stun_servers.as_deref())?;
     path_policy::refuse_configured_path_policy(config.path_policy.as_ref())?;
     web_listener::refuse_configured_web(config.web.as_ref())?;
+    listener_advert::refuse_configured_advertise(config.advertise.as_ref())?;
     if config.sign_in.is_some() {
         return Err(NetworkError::msg(
             "[sign_in] is a native server's; a hosted server's host supplies its sign-in",
@@ -967,10 +980,17 @@ pub async fn run_server_on<T: PlatformOps>(
     )
     .await?;
     let admission = name_policy(&kernel, sign_in.admission)?;
+    // A hosted server is never a VPN exit: a `[vpn_exit]` in its config is refused.
+    let _ = kernel::workspace_vpn::exit_config::resolve(config.vpn_exit.as_ref(), true)
+        .map_err(NetworkError::msg)?;
 
     let node_type =
         NodeType::server(bind_address).map_err(|e| NetworkError::generic(e.to_string()))?;
-    NodeBuilder::<StackedRatchet, T>::default()
+    let mut builder = NodeBuilder::<StackedRatchet, T>::default();
+    // The admin's switch reaches the policy a hosted node's clients are sent too.
+    #[cfg(feature = "vpn")]
+    kernel.set_vpn_policy(builder.vpn_policy());
+    builder
         .with_node_type(node_type)
         .with_stun_servers(network::builder_list(&network.stun_servers))
         .with_direct_path(citadel_sdk::prelude::PRODUCTION_DIRECT_PATH_POLICY)
@@ -1128,6 +1148,9 @@ pub async fn run_server_with_site_verify(
     // name. Kept in the backend chosen above, so a stored backend keeps it across a restart.
     let mailbox = kernel::mailbox::config::resolve(config.mailbox.as_ref())?;
     kernel.set_wake_policy(kernel::wake_notices::config::resolve(config.wake.as_ref())?);
+    // Last of the required sections, for the same reason.
+    let advertised_listeners =
+        listener_advert::native_advertised_listeners(config.advertise.as_ref())?;
     let rows = kernel.domain_operations.backend_tx_manager.clone();
     let keys = kernel::mailbox::verifier::CertifiedKeys::new(kernel.published_identities());
     kernel.set_mailbox(kernel::mailbox::KernelMailbox::native(
@@ -1156,6 +1179,7 @@ pub async fn run_server_with_site_verify(
             pq_sign_in: sign_in.pq_sign_in,
             admission: Some(admission),
             ended_pairs: Some(kernel::ended_pairs::resolve(config.ended_pairs.as_ref())?),
+            advertised_listeners,
             held_resumes: Some(kernel::peer_resumes::resolve(config.peer_resumes.as_ref())),
             unanswered_exchanges: kernel::peer_exchanges::resolve(config.peer_exchanges.as_ref()),
             ..production_server_misc_settings()
@@ -1198,6 +1222,14 @@ pub async fn run_server_with_site_verify(
             }
         }
     });
+
+    #[cfg(feature = "vpn")]
+    kernel.set_vpn_policy(builder.vpn_policy());
+    let vpn_exit = kernel::workspace_vpn::exit_config::resolve(config.vpn_exit.as_ref(), false)
+        .map_err(NetworkError::msg)?;
+    if let Some(role) = vpn_exit {
+        kernel::workspace_vpn::exit_config::start(&kernel, role).map_err(NetworkError::msg)?;
+    }
 
     // Build and await server execution
     builder
@@ -1345,6 +1377,8 @@ mod server_config_debug_tests {
             peer_exchanges: None,
             wake: None,
             web: None,
+            advertise: None,
+            vpn_exit: None,
         }
     }
 

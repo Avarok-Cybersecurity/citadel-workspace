@@ -10,4 +10,5 @@
 /// (`citadel-workspaces/src/components/new-features/registry.ts`): each account is shown the set
 /// once more on its next sign-in.
 /// 1: Volunteer Mode.
-pub const NEW_FEATURES_VERSION: u32 = 1;
+/// 2: VPN (in a page built with the VPN flag; without it the page finds nothing due).
+pub const NEW_FEATURES_VERSION: u32 = 2;

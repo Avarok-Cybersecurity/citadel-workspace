@@ -60,6 +60,17 @@ fi
 if put wt-edge.env $ETC/edge.env 644 root; then RESTART=yes; fi
 put wt-ops.env $ETC/ops.env 644 root || true
 if put wt-edge.service /etc/systemd/system/wt-edge.service 644 root; then RESTART=yes; fi
+# The previous secret, while one is being replaced (README.md "A new secret"): loaded while its
+# file exists, and dropped once it is removed.
+DROP_IN=/etc/systemd/system/wt-edge.service.d/previous-secret.conf
+PREVIOUS="$(sed -n 's/^LoadCredential=edge-secret-previous://p' wt-edge-previous-secret.conf)"
+[ -n "$PREVIOUS" ] || fail "wt-edge-previous-secret.conf names no previous secret"
+if [ -s "$PREVIOUS" ]; then
+  if put wt-edge-previous-secret.conf "$DROP_IN" 644 root; then RESTART=yes; fi
+elif [ -e "$DROP_IN" ]; then
+  act rm -f "$DROP_IN"
+  RESTART=yes
+fi
 put wt-edge-ops.py /usr/local/lib/citadel/wt-edge-ops.py 755 root || true
 for unit in wt-status.service wt-status.timer wt-cert.service wt-cert.timer; do
   put "$unit" "/etc/systemd/system/$unit" 644 root || true

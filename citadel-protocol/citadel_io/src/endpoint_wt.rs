@@ -17,6 +17,7 @@ use crate::NetworkError;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct WebTransportEndpoint {
     url: Url,
+    server_certificate_hashes: Vec<[u8; 32]>,
 }
 
 impl WebTransportEndpoint {
@@ -25,7 +26,26 @@ impl WebTransportEndpoint {
     ///
     /// [`WebSocketEndpoint`]: crate::WebSocketEndpoint
     pub fn parse(input: &str) -> Result<Self, NetworkError> {
-        parse_url(input, &["https"], "a WebTransport").map(|url| Self { url })
+        parse_url(input, &["https"], "a WebTransport").map(|url| Self {
+            url,
+            server_certificate_hashes: Vec::new(),
+        })
+    }
+
+    /// Test only: a page trusts the server's certificate whose DER has this SHA-256, in place of a
+    /// CA (WebTransport's `serverCertificateHashes`), as a browser test reaches a local server.
+    /// Browsers pin only short-lived ECDSA P-256 certificates, a classical signature of our own,
+    /// so a shipped build has no way to ask for it (`ci/no-classical-signatures.sh`). A native
+    /// client verifies as its `CertVerification` says, and ignores it.
+    #[cfg(feature = "localhost-testing")]
+    pub fn with_server_certificate_hash(mut self, sha256: [u8; 32]) -> Self {
+        self.server_certificate_hashes.push(sha256);
+        self
+    }
+
+    /// The certificate hashes a page is to trust for this route; empty: the browser's own trust.
+    pub fn server_certificate_hashes(&self) -> &[[u8; 32]] {
+        &self.server_certificate_hashes
     }
 
     /// The host to dial and to present as TLS SNI, without IPv6 brackets.

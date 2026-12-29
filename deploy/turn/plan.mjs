@@ -4,16 +4,19 @@
  * render.mjs and server/ give it, against what they gave it at a base revision, and what each
  * change makes install.sh do. `setup.sh <id> relay --dry-run` asks the server itself.
  *
- *   node plan.mjs <id> [--base <git-ref>] [--inventory <path>]
+ *   node plan.mjs <id> [--base <git-ref>] [--inventory <path>] [--vpn-proof]
  *
  * --base is the revision the server was last set up from (default origin/master); --inventory
- * renders from another inventory (for example one that turns webtransport on) instead of ours.
+ * renders from another inventory (for example one that turns webtransport on) instead of ours;
+ * --vpn-proof plans the VPN proof's verb instead of the relay's (plan-vpn-proof.mjs), for the
+ * staging workspace in VPN_PROOF_SERVER.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compare } from "./plan-compare.mjs";
 import { render } from "./render.mjs";
 
 /** What install.sh does when a rendered file changes (install.sh and install-wt.sh decide; kept in step by test/plan.test.mjs). */
@@ -28,29 +31,10 @@ export const EFFECTS = {
   "wt-edge.env": "the WebTransport edge (re)starts",
   "wt-ops.env": "the edge's heartbeat and certificate timers are told their settings",
   "wt-edge.service": "the WebTransport edge (re)starts",
+  "wt-edge-previous-secret.conf": "while /etc/wt-edge/secret.previous exists, the edge (re)starts accepting pairing tokens under it",
 };
 
-/** `[{name, status, diff}]` for every name in either set: added, removed, changed or same. */
-export function compare(before, after) {
-  const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-  return names.map((name) => {
-    const [a, b] = [before[name], after[name]];
-    const status = a === undefined ? "added" : b === undefined ? "removed" : a === b ? "same" : "changed";
-    return { name, status, diff: status === "same" ? "" : unified(name, a ?? "", b ?? "") };
-  });
-}
-
-function unified(name, a, b) {
-  const dir = mkdtempSync(join(tmpdir(), "citadel-plan-"));
-  try {
-    writeFileSync(join(dir, "a"), a);
-    writeFileSync(join(dir, "b"), b);
-    const out = spawnSync("diff", ["-u", "--label", `before/${name}`, "--label", `after/${name}`, join(dir, "a"), join(dir, "b")], { encoding: "utf8" });
-    return out.stdout;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+export { compare };
 
 const readDir = (dir) => Object.fromEntries(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")]));
 
@@ -96,7 +80,8 @@ export function plan(id, { base, inventory }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [id, ...rest] = process.argv.slice(2);
   const flag = (name, fallback) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : fallback);
-  if (!id) throw new Error("usage: node plan.mjs <id> [--base <git-ref>] [--inventory <path>]");
+  if (!id) throw new Error("usage: node plan.mjs <id> [--base <git-ref>] [--inventory <path>] [--vpn-proof]");
   const inventory = JSON.parse(readFileSync(flag("--inventory", new URL("./inventory.json", import.meta.url)), "utf8"));
-  console.log(plan(id, { base: flag("--base", "origin/master"), inventory }));
+  const options = { base: flag("--base", "origin/master"), inventory, workspaceServer: process.env.VPN_PROOF_SERVER, targets: process.env.VPN_PROOF_TARGETS };
+  console.log(rest.includes("--vpn-proof") ? (await import("./plan-vpn-proof.mjs")).planVpnProof(id, options) : plan(id, options));
 }

@@ -16,32 +16,14 @@ mod tests {
     use crate::common::journal_rig::{run, PATIENCE};
     use crate::common::link_kill::link_delay::DelayProxy;
     use crate::common::link_kill::KillableProxy;
+    use crate::common::rekeyed::rekeyed;
     use citadel_io::tokio;
-    use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::localhost_link_policy;
     use std::time::Duration;
 
     const N: usize = 40;
     const EVERY: Duration = Duration::from_millis(3);
     const SLOW: Duration = Duration::from_millis(60);
-
-    /// The C2S ratchet's version after a rekey that went through (one that met another in flight
-    /// is asked again).
-    async fn rekeyed(
-        conn: &CitadelClientServerConnection<StackedRatchet>,
-    ) -> Result<u32, NetworkError> {
-        let rekeyed = async {
-            loop {
-                if let Some(version) = conn.rekey().await? {
-                    return Ok(version);
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        };
-        tokio::time::timeout(PATIENCE, rekeyed)
-            .await
-            .expect("the rekey never completed")
-    }
 
     #[citadel_io::tokio::test(flavor = "multi_thread")]
     async fn a_rekey_in_flight_across_a_migrate_completes() {

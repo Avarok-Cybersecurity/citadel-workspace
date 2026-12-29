@@ -4,8 +4,8 @@ import { takeLinkTarget } from '@/lib/onboarding/link-target';
 import { settingsRequest } from '@/lib/settings-request';
 
 /**
- * Opens Settings for whoever asked: a native notice's "settings" link (at Privacy, once, on
- * mount; lib/onboarding/link-target.ts) and every requestSettings(section) from the page. Each
+ * Opens Settings for whoever asked: a native notice's "settings" link (at Privacy or VPN,
+ * once, on mount; lib/onboarding/link-target.ts) and every requestSettings(section) from the page. Each
  * request is taken when answered, so it opens Settings once.
  */
 export function useSettingsRequests(open: (section: SettingsSection) => void): void {
@@ -13,6 +13,7 @@ export function useSettingsRequests(open: (section: SettingsSection) => void): v
   opener.current = open;
   useEffect((): (() => void) => {
     if (takeLinkTarget(['settings'])) opener.current('privacy');
+    if (takeLinkTarget(['vpn-settings'])) opener.current('vpn');
     const answer = (): void => {
       const section: SettingsSection | null = settingsRequest.get();
       if (section === null) return;

@@ -154,20 +154,24 @@ impl TunnelTable {
     /// Where a datagram of `len` bytes arriving on `from` goes at `now`. Both peers' shares and
     /// the volunteer's total must hold it; none is charged for a dropped datagram.
     pub fn forward(&mut self, from: TunnelEnd, len: usize, now: Duration) -> Forward {
-        let Some(id) = self.by_end.get(&from).copied() else {
+        let Some(to) = self.destination(from) else {
             return Forward::Unknown;
         };
-        let tunnel = self
-            .tunnels
-            .get_mut(&id)
-            .expect("by_end names live tunnels");
-        let peers = [tunnel.a.peer, tunnel.c.peer];
-        let fits = self.shares.fit(peers, len, now) && self.total.available(now) >= len as u64;
-        if !fits {
+        let peers = [from.peer, to.peer];
+        if !(self.shares.fit(peers, len, now) && self.total.available(now) >= len as u64) {
             return Forward::OverCap;
         }
         self.shares.take(peers, len, now);
         let _ = self.total.take(len, now);
+        self.carry(from, len, now)
+    }
+
+    /// As [`Self::forward`] for a VPN frame, which only the VPN gate's own limits charge.
+    pub fn carry(&mut self, from: TunnelEnd, len: usize, now: Duration) -> Forward {
+        let id = self.by_end.get(&from).copied();
+        let Some(tunnel) = id.and_then(|id| self.tunnels.get_mut(&id)) else {
+            return Forward::Unknown;
+        };
         tunnel.last_active = now;
         match from == tunnel.a {
             true => {

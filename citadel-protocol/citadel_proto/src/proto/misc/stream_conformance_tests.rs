@@ -76,6 +76,7 @@ impl Connect for WebSocket {
             &self.endpoint,
             &client_config,
             CertVerification::SelfSignedAccepted,
+            citadel_types::proto::NO_IPV6_HEAD_START,
         );
         let (client, server) = citadel_io::tokio::join!(dial, accept_one(&mut self.listener));
         (client.expect("WebSocket dial"), server)

@@ -24,6 +24,19 @@ pub struct IceServerGrant {
     pub expires_at: u64,
 }
 
+/// One seat of a datagram pair, as the kernel asks the host to mint it (`WorkspaceTurn::DatagramPair`,
+/// citadel_workspace_types::datagram_pair). The two members are ordered here and nowhere else, by
+/// their bytes, so the host never compares account ids; `seat` is the requester's, 0 for `first`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DatagramPairAsk {
+    pub member_id: String,
+    pub first: String,
+    pub second: String,
+    pub seat: u8,
+    pub nonce: String,
+    pub relay_id: Option<String>,
+}
+
 /// The host minted nothing, and why, in words fit to show the member.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IceServersUnavailable(pub String);
@@ -41,6 +54,13 @@ pub trait IceServerSource: Send + Sync {
         &self,
         member: &IceServerMember,
     ) -> Option<citadel_workspace_types::web_transport_route::WebTransportRoute>;
+
+    /// One seat of a datagram pair, behind the host's relay allowance and rate limit; the kernel
+    /// has already checked both members. Required: a host that has none says so.
+    async fn datagram_pair(
+        &self,
+        ask: &DatagramPairAsk,
+    ) -> Result<citadel_workspace_types::datagram_pair::DatagramPairGrant, IceServersUnavailable>;
 }
 
 /// The capability as the kernel holds it: absent unless the host passed one.

@@ -20,6 +20,7 @@
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:event-pairs": "node scripts/check-event-listeners-have-emitters.mjs",
     "check:pwa": "node scripts/check-pwa-installable.mjs",
+    "check:vpn-bundle": "node ../scripts/check-vpn-ui-bundle.mjs dist",
     "check:lighthouse": "node scripts/check-lighthouse.mjs",
     "check:pwa-offline": "node scripts/check-pwa-offline.mjs",
     "check:pwa-push": "node scripts/check-pwa-push.mjs",

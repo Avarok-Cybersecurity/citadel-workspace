@@ -1,6 +1,6 @@
 [package]
 name = "citadel-workspace-internal-service"
-version = "0.15.42"
+version = "0.16.0"
 edition = "2021"
 publish = false
 license.workspace = true
@@ -21,6 +21,9 @@ self-update = []
 # the local development image (docker/internal-service/Dockerfile, its `dev` stage) turns this
 # on; every shipped agent verifies the server's certificate.
 self-signed-servers = []
+# VPN (docs/plans/vpn/09-build-flag.md), forwarded to the kernel crate. Off by default: only the
+# builds the VPN ships in turn it on.
+vpn = ["citadel-internal-service/vpn"]
 
 [[bin]]
 name = "citadel-workspace-internal-service"
@@ -89,6 +92,10 @@ citadel-workspace-server-kernel-test-common = { workspace = true }
 # apps_authority_session_tests.rs: the kernel's own `HostNetGrant` decision, read as the agent
 # reads it. Unix only, for the reason above.
 citadel-workspace-server-kernel = { workspace = true }
+
+# own_group.rs: the group the Linux package gives the agent.
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.30.1", default-features = false, features = ["user"] }
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = { version = "0.24", default-features = false }

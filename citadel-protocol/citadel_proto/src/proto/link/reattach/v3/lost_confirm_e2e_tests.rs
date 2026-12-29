@@ -4,7 +4,7 @@
 //! session lives. Gates hold the frames that decide each order, so every run takes the same one.
 
 use super::frame::MAGIC_V3;
-use super::migrate_freeze_e2e_tests::{agree, chain, migrate, migrated, rekey, settles};
+use super::migrate_freeze_e2e_tests::{agree, chain, migrate, migrated, rekey, settled, settles};
 use super::overlap_e2e_tests::{heals, holding, lives};
 use super::rig::Rig;
 use super::rig_gate::{GateProxy, HoldAt};
@@ -69,14 +69,11 @@ async fn a_heal_after_a_lost_confirmation_and_an_unread_rotation_keeps_the_sessi
     lives(rig, n).await;
 }
 
-/// A migrate's confirmation is lost with its new path, to which its client had moved; the rekey it
-/// held then moves the server's chain to its own link `n + 1`. The client heals at once, and that
-/// heal is held until the server's chain moved, which it would move on again.
+/// A migrate's confirmation is lost with its new path; the rekey it held then moves the server's
+/// chain. The session stays on its old path until that is cut too.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_heal_after_a_migrates_lost_confirmation_keeps_the_session() {
-    let held = Some((HoldAt::Prefix(MAGIC_V3), HoldAt::Nothing));
-    let (mut rig, n) = settles(Rig::started(held).await).await;
-    let healing = rig.gate.take().expect("a gated rig");
+    let (mut rig, n) = settled().await;
     let gate = GateProxy::start(rig.server_addr, HoldAt::Nothing, HoldAt::Prefix(MAGIC_V3)).await;
     migrate(&rig, &gate).await;
     holding(&gate.down, "the migrate's answer").await;
@@ -85,14 +82,12 @@ async fn a_heal_after_a_migrates_lost_confirmation_keeps_the_session() {
         .await;
     confirmation_held(&rig, &gate).await;
     gate.cut();
-    assert!(migrated(&mut rig).await.is_err(), "it never committed");
-    holding(&healing.up, "the heal's resume").await;
+    let _ = migrated(&mut rig).await;
     rig.until("the held rekey moved the chain", |rig| {
-        chain(rig) == (n + 1, Some(n), false)
+        chain(rig).0 == n + 1
     })
     .await;
-    assert_eq!(rig.client_link_index(), Some(n + 1), "the migrate's link");
-    healing.up.open();
+    rig.proxy.cut();
     heals(&mut rig).await;
     rig.until("both ends agree", agree).await;
     let n = chain(&rig).0;

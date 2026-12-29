@@ -162,3 +162,12 @@ fn a_session_being_reconnected_is_claimed_without_an_sdk_session() {
     assert!(claim_requires_sdk_session(LinkState::Up));
     assert!(claim_requires_sdk_session(LinkState::Ending));
 }
+
+#[test]
+fn a_server_not_confirmed_is_asked_again_for_as_long_as_it_takes() {
+    let day = Duration::from_secs(24 * 3600);
+    assert_eq!(
+        P.after_failure(9_999, day, FailureKind::ServerNotConfirmed),
+        Next::RetryAfter(P.max_delay)
+    );
+}

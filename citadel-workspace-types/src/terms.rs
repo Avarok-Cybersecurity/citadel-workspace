@@ -12,7 +12,8 @@ use ts_rs::TS;
 /// change is matched by a bump here and a pin there.
 /// 2: diagnostic logs include the web app's browser console warnings and errors.
 /// 4: volunteer relaying, in the release that turns it on (`PEER_RELAY_SINCE`).
-pub const PLATFORM_TERMS_VERSION: u32 = 4;
+/// 5: VPN: what a server sees, relaying VPN traffic, and running a server (docs/plans/vpn/17-decisions.md #9).
+pub const PLATFORM_TERMS_VERSION: u32 = 5;
 /// Avarok's platform terms.
 pub const PLATFORM_TERMS_TEXT: &str = include_str!("platform_terms.md");
 /// Bump with every change to `CUSTOMER_TERMS_TEXT`; creating a workspace requires the current one.

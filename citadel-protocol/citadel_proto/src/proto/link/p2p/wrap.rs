@@ -47,6 +47,8 @@ pub(crate) struct RouteFacts {
     pub(crate) renewal: Option<super::turn::Renewal>,
     /// The pair's volunteer link, when its datagrams are framed (both ends at the gate).
     pub(crate) volunteer: Option<VolunteerLink>,
+    /// A route through a volunteer: its VPN carriage (`RelayedPath::volunteer`).
+    pub(crate) volunteer_vpn: Option<super::volunteer_vpn::VolunteerCarrier>,
 }
 
 /// A wrapped P2P stream, ready to be attached. Dropping it closes the stream.

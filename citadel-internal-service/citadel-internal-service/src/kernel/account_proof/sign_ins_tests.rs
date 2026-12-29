@@ -38,13 +38,12 @@ fn a_sign_in_that_offers_nothing_offers_no_secret() {
 fn only_a_sign_in_that_opened_an_account_shows_it() {
     let (proofs, me) = (Arc::new(AccountProofs::default()), Uuid::new_v4());
     let _entry = proofs.admit(me);
-    let refused = InternalServiceResponse::ConnectFailure(ConnectFailure {
-        cid: CID,
-        message: "Invalid username or password".into(),
-        request_id: None,
-        reason_code: None,
-        admission_challenge: None,
-    });
+    let refused = InternalServiceResponse::ConnectFailure(ConnectFailure::new(
+        CID,
+        None,
+        "Invalid username or password".into(),
+        false,
+    ));
     note(&proofs.showing(), me, &refused);
     assert!(proofs.accounts(me).is_empty());
     let open_already = InternalServiceResponse::SessionAlreadyActive(SessionAlreadyActive {

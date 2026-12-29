@@ -2,9 +2,10 @@
 //!
 //! A connection whose server stamped a plan (see `kex_path`) may carry, on each path, only the
 //! classes the plan gives that path: an operator can, for example, keep media off the server
-//! relay. A connection without a stamped plan (its server has no path policy) has every class
-//! open on every path but a volunteer peer's: only a server's stamped plan permits that one
-//! (VOLUNTEER-RELAY.md, V5). Pure: no I/O.
+//! relay. A connection without a stamped plan (its server has no path policy) has every required
+//! class open on every path but a volunteer peer's: only a server's stamped plan permits that one
+//! (VOLUNTEER-RELAY.md, V5). The optional `Vpn` class rides only its direct path: a relay carries
+//! VPN traffic only where a policy says so (docs/plans/vpn/08-relay-and-paths.md §8.3). Pure.
 
 use citadel_types::proto::{EffectivePlan, PathClass, PathClasses, PathKind};
 
@@ -20,10 +21,10 @@ pub struct ClassGates {
 }
 
 impl ClassGates {
-    /// A connection without a stamped plan: every class on every path but a volunteer peer's,
-    /// which no server permitted.
+    /// A connection without a stamped plan: every required class on every path but a volunteer
+    /// peer's, which no server permitted, and VPN traffic on the direct path alone.
     pub const OPEN: ClassGates = ClassGates {
-        direct: PathClasses::ALL,
+        direct: PathClasses::of(&PathClass::EVERY),
         turn: PathClasses::ALL,
         server_relay: PathClasses::ALL,
         peer_relay: PathClasses::NONE,
@@ -57,6 +58,18 @@ impl ClassGates {
 
     pub fn permits(&self, path: P2pPath, class: PathClass) -> bool {
         self.on(path).contains(class)
+    }
+}
+
+impl P2pPath {
+    /// The policy's name for this path.
+    pub fn kind(self) -> PathKind {
+        match self {
+            Self::Direct => PathKind::Direct,
+            Self::Turn => PathKind::Turn,
+            Self::ServerRelay => PathKind::ServerRelay,
+            Self::PeerRelay => PathKind::PeerRelay,
+        }
     }
 }
 
@@ -110,6 +123,15 @@ mod tests {
         };
         let gates = ClassGates::from_stamped(Some(&plan));
         assert_eq!(gates.on(P2pPath::PeerRelay), msg);
+    }
+
+    #[test]
+    fn without_a_stamped_plan_vpn_rides_the_direct_path_alone() {
+        let gates = ClassGates::OPEN;
+        assert!(gates.permits(P2pPath::Direct, PathClass::Vpn));
+        for relay in [P2pPath::Turn, P2pPath::ServerRelay, P2pPath::PeerRelay] {
+            assert!(!gates.permits(relay, PathClass::Vpn), "{relay:?}");
+        }
     }
 
     #[test]

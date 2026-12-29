@@ -12,6 +12,6 @@ export type NoticeTarget = { account: string,
 server_host: string | null, 
 /**
  * `conversation:<peer>`, `call:<peer>`, `requests`, `node:<node id>` for an app's notice, or
- * `sign-in` for the account's sign-in.
+ * `sign-in` for the account's sign-in, or `settings:vpn`.
  */
 open: string, };

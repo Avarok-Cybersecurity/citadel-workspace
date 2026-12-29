@@ -13,6 +13,10 @@ pub enum Refusal {
     UpstreamRefused(u16),
     /// The workspace could not be reached in time.
     UpstreamUnreachable,
+    /// A pairing token that is malformed, not this relay's, or expired (answered 403).
+    PairUnauthorised,
+    /// The edge holds `max_pair_sessions` pair sides already.
+    PairsFull,
 }
 
 /// What the WebTransport CONNECT is answered with.
@@ -27,6 +31,8 @@ impl Refusal {
     pub fn answer(self) -> Answer {
         match self {
             Refusal::NotRelayed => Answer::NotFound,
+            Refusal::PairUnauthorised => Answer::Forbidden,
+            Refusal::PairsFull => Answer::TooManyRequests,
             Refusal::AtCapacity | Refusal::PerIpCap => Answer::TooManyRequests,
             Refusal::UpstreamRefused(403) => Answer::Forbidden,
             Refusal::UpstreamRefused(429 | 503) => Answer::TooManyRequests,
@@ -42,6 +48,8 @@ impl Refusal {
             Refusal::PerIpCap => "per_ip_cap",
             Refusal::UpstreamRefused(_) => "upstream_refused",
             Refusal::UpstreamUnreachable => "upstream_unreachable",
+            Refusal::PairUnauthorised => "pair_unauthorised",
+            Refusal::PairsFull => "pairs_full",
         }
     }
 }
@@ -60,5 +68,7 @@ mod tests {
         assert_eq!(Refusal::UpstreamRefused(404).answer(), Answer::NotFound);
         assert_eq!(Refusal::NotRelayed.answer(), Answer::NotFound);
         assert_eq!(Refusal::PerIpCap.answer(), Answer::TooManyRequests);
+        assert_eq!(Refusal::PairUnauthorised.answer(), Answer::Forbidden);
+        assert_eq!(Refusal::PairsFull.answer(), Answer::TooManyRequests);
     }
 }

@@ -22,6 +22,9 @@ deadlock-detection = []
 # The hooks a test holds the agent at (kernel/test_seams.rs, and its ILM's). Only the test crate
 # turns it on.
 test-seams = ["intersession-layer-messaging/test-seams"]
+# VPN (docs/plans/vpn/09-build-flag.md): the SDK's VPN pipelines and OS device, and the server
+# key's signed VPN list. Off by default; the agent binary forwards its own `vpn` here.
+vpn = ["citadel_sdk/vpn", "citadel-identity/vpn", "dep:citadel-vpn-helper-client", "dep:if-addrs", "dep:toml"]
 
 [dependencies]
 # The supervisor's NetworkWatch (kernel/supervisor/adapters/network.rs): route sockets on
@@ -32,6 +35,12 @@ citadel_io = { workspace = true }
 # The keep-alive constants that bound how long a server holds a dead session
 # (kernel/reconnect/policy.rs), from the SDK rather than copied.
 citadel_proto = { workspace = true }
+# The agent's end of the VPN helper's socket (06 §6.1); only with `vpn`.
+citadel-vpn-helper-client = { workspace = true, optional = true }
+# The machine's own networks, for the tunnel's overlap check; only with `vpn`.
+if-addrs = { version = "0.15.0", default-features = false, optional = true }
+# The unattended start-up file (kernel/vpn/startup); only with `vpn`.
+toml = { version = "0.8", default-features = false, features = ["parse"], optional = true }
 # device_roster (enrolment grants): not yet in citadel_sdk's prelude.
 citadel_user = { workspace = true }
 bincode2 = { workspace = true }

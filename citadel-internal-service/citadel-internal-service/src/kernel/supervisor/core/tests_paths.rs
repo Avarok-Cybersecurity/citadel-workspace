@@ -1,6 +1,6 @@
 //! Path healing, flapping, the backoff's reset and a peer the user let go.
 
-use super::super::types::{Command, Input, Millis, ProbeOutcome};
+use super::super::types::{Command, Input, Millis, NetworkChange, ProbeOutcome};
 use super::tests::{core, secs, tick, PEER, TEST_POLICY};
 use super::tests_peers::{dials, failed, lost, up, upgrades, QUIET};
 use citadel_internal_service_types::P2pPathReport;
@@ -70,7 +70,10 @@ fn a_direct_peer_is_not_upgraded() {
 fn a_network_change_rearms_every_relayed_peer_once_the_server_answers() {
     let mut core = core(TEST_POLICY);
     up(&mut core, 1, P2pPathReport::ServerRelay);
-    core.step(Input::NetworkChanged { now: secs(30) });
+    core.step(Input::NetworkChanged {
+        change: NetworkChange::Lost,
+        now: secs(30),
+    });
     let told = core.step(Input::ServerProbe {
         now: secs(31),
         outcome: ProbeOutcome::Ok {

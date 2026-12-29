@@ -1,0 +1,145 @@
+# A member turns the VPN on, with programs that are already built: the last job of vpn-linux.yml,
+# and by itself on a branch named vpn-journey/<id of a run of vpn-linux.yml>, which tries the test
+# again in minutes. Only tests and workflows may differ from the commit that run built
+# (tests/member-journey/built_by.py); the run that counts is vpn-linux.yml's own.
+#
+# It publishes nothing and is not a required check. GitHub-hosted, never the shared Mac: it is root
+# and changes routes, DNS and firewall tables, in a computer of its own.
+name: VPN member journey
+
+on:
+  push:
+    branches: ['vpn-journey/**']
+  workflow_call:
+    inputs:
+      server:
+        description: Which kind of VPN server the member uses
+        type: string
+        required: true
+      built_by:
+        description: The run whose programs are tested
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  journey:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: A member turns the VPN on
+            by: requests
+          - name: A person turns it on in the page
+            by: page
+    env:
+      JOURNEY: citadel-workspace-internal-service/tests/member-journey
+      SERVER_KIND: ${{ inputs.server || 'advertised' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: The proof's own checks
+        run: python3 -m unittest "$JOURNEY/test_journey.py"
+      # Refuses programs built from other sources, and says which run and commit are tested.
+      - name: The programs are this checkout's own
+        id: programs
+        env:
+          BUILT_BY: ${{ inputs.built_by || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 "$JOURNEY/built_by.py" "$BUILT_BY"
+      - uses: actions/download-artifact@v4
+        with:
+          name: citadel-agent-vpn-preview-linux
+          path: dl
+          run-id: ${{ steps.programs.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: vpn-journey-server
+          path: dl
+          run-id: ${{ steps.programs.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: ${{ matrix.by == 'page' }}
+        with:
+          name: citadel-page-vpn-preview
+          path: page
+          run-id: ${{ steps.programs.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        if: ${{ matrix.by == 'page' }}
+        with:
+          node-version: 20
+          cache: npm
+      # The client the page fetches as it starts, from its committed package, for a page built
+      # without it; then every file it starts with, by name, before anything slower.
+      - name: The page has every file it starts with
+        if: ${{ matrix.by == 'page' }}
+        run: |
+          set -euo pipefail
+          node --test "$JOURNEY/start-files.test.mjs"
+          [ -e page/wasm/citadel_internal_service_wasm_client_bg.wasm ] || scripts/place-committed-wasm-glue.sh page/wasm
+          node "$JOURNEY/start-files.mjs" page
+      - name: The test in the page
+        if: ${{ matrix.by == 'page' }}
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          npm ci
+          npx tsc --noEmit -p "$JOURNEY/tsconfig.json"
+      - name: Its browser
+        if: ${{ matrix.by == 'page' }}
+        timeout-minutes: 15
+        uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: citadel-workspaces
+          browsers: chromium
+      - name: What serves the page
+        if: ${{ matrix.by == 'page' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nginx gettext-base
+          printf 'BY_PAGE=--page %s %s\n' "$PWD/page" "$(command -v node)" >> "$GITHUB_ENV"
+      - name: Fetch the pinned Caddy
+        uses: ./.github/actions/pinned-caddy
+      - name: What the journey runs on
+        run: |
+          set -euo pipefail
+          chmod +x dl/citadel-workspace-server-kernel
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq debootstrap systemd-container nftables
+          test -c /dev/net/tun
+      # A setting one of the programs refuses ends the job here, not after a computer is made.
+      - name: Every program takes its settings
+        timeout-minutes: 5
+        run: |
+          # shellcheck disable=SC2086 # three words or none
+          sudo "$JOURNEY/journey.sh" ${BY_PAGE:-} --set-up "$SERVER_KIND" dl/citadel-agent-vpn-preview.deb \
+            dl/citadel-workspace-server-kernel "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/computer" "$RUNNER_TEMP/person-password" "$RUNNER_TEMP/set-up"
+      - name: The member's computer
+        run: |
+          set -euo pipefail
+          sudo "$JOURNEY/make-computer.sh" "$RUNNER_TEMP/computer" "$RUNNER_TEMP/person-password"
+      - name: The journey
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086 # three words or none
+          sudo --preserve-env=GITHUB_STEP_SUMMARY "$JOURNEY/journey.sh" ${BY_PAGE:-} "$SERVER_KIND" dl/citadel-agent-vpn-preview.deb \
+            dl/citadel-workspace-server-kernel "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/computer" "$RUNNER_TEMP/person-password" "$RUNNER_TEMP/journey"
+      # Addresses of the namespaces and accounts of this run only.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vpn-member-journey-${{ matrix.by }}-${{ inputs.server || 'advertised' }}
+          path: |
+            ${{ runner.temp }}/set-up
+            ${{ runner.temp }}/journey
+          if-no-files-found: warn

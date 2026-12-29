@@ -10,6 +10,7 @@
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
     use crate::common::journal_rig::{next_step, run_dying_at, PATIENCE};
+    use crate::common::link_kill::KillableProxy;
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::test_common::localhost_link_policy;
@@ -17,6 +18,30 @@ mod tests {
 
     /// A keep-alive (`cmd_primary` 0) carrying the session's resume key.
     const RESUME_KEY: (u8, u8) = (0, 4);
+
+    /// The link the heals run over, armed as they arm it, ends as TCP does: a server that closed
+    /// its side goes on reading, and what the client still sends reaches it.
+    #[tokio::test]
+    async fn a_link_one_end_closed_still_carries_the_other_way() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = KillableProxy::start(server.local_addr().unwrap()).await;
+        proxy.withhold_down.arm(255, 255);
+        let mut client = tokio::net::TcpStream::connect(proxy.addr).await.unwrap();
+        let (mut accepted, _) = server.accept().await.unwrap();
+        accepted.write_all(b"\0\0\0\x03no.").await.unwrap();
+        accepted.shutdown().await.unwrap();
+
+        let mut answer = Vec::new();
+        client.read_to_end(&mut answer).await.unwrap();
+        assert_eq!(answer, b"\0\0\0\x03no.");
+        client.write_all(b"\0\0\0\x04late").await.unwrap();
+        client.shutdown().await.unwrap();
+        let mut late = Vec::new();
+        let read = accepted.read_to_end(&mut late);
+        tokio::time::timeout(PATIENCE, read).await.unwrap().unwrap();
+        assert_eq!(late, b"\0\0\0\x04late");
+    }
 
     async fn echoes(
         tx: &mut PeerChannelSendHalf<StackedRatchet>,

@@ -44,9 +44,11 @@ describe('a Connect', () => {
     ]);
   });
 
-  it('asks for no C2S UDP, a forced login and no keep-alive override', async () => {
+  // C2S UDP rides the session's WebTransport datagrams where both ends have them, and falls back
+  // to the reliable path where not (the SDK's preconnect_datagrams), so a sign-in always asks.
+  it('asks for C2S UDP, a forced login and no keep-alive override', async () => {
     const body: Body = await connectPayload();
-    expect(body.udp_mode).toBe('Disabled');
+    expect(body.udp_mode).toBe('Enabled');
     expect(body.connect_mode).toEqual({ Standard: { force_login: true } });
     expect(body.keep_alive_timeout).toBeNull();
     expect(body.server_address).toBe('bench.work.avarok.net');

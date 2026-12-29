@@ -80,8 +80,7 @@ pub(crate) fn launch_link<R: Ratchet, T: PlatformOps>(pair: LaunchedPair<R, T>) 
     } else {
         UdpMode::Disabled
     };
-    // The dialler answers its own request's ticket; a side that did not dial answers the
-    // exchange's.
+    // The dialler answers its own request's ticket; a side that did not dial, the exchange's.
     let (init_ticket, session_security_settings) = match outgoing {
         Some(OutgoingPeerConnectionAttempt {
             ticket: stored_ticket,

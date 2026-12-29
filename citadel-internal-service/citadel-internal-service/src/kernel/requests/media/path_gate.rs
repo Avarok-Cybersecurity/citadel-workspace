@@ -8,7 +8,7 @@
 use super::wake::{on_parked, Parked};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_types::MediaRefusal;
-use citadel_sdk::prelude::{Ratchet, TrafficClass};
+use citadel_sdk::prelude::{P2pPath, Ratchet, TrafficClass};
 use web_time::Instant;
 
 /// The window's reason for a call refused by the server's path policy.
@@ -40,6 +40,15 @@ pub(crate) const PEER_OUTDATED: (&str, MediaRefusal) = if cfg!(target_family = "
 
 type Refusal = (&'static str, Option<MediaRefusal>);
 
+/// Whether media rides a connection on `path` whose policy `permits` media there, with its
+/// datagram pair `pair_up` or not. Media rides the connection's datagram channel: on the server
+/// relay the only one is a datagram pair through our relay, which carries media under the rule the
+/// policy gives the relay. Without an up pair a call there waits for a path, exactly as one the
+/// policy keeps off the relay does.
+pub(crate) fn media_rides(permits: bool, path: P2pPath, pair_up: bool) -> bool {
+    permits && (path != P2pPath::ServerRelay || pair_up)
+}
+
 /// The refusal for a path that `permits_media` or not, to a peer that is `outdated` or not, and
 /// that may still change while `pending`. An outdated peer comes first: it is what the user can do
 /// something about.
@@ -65,7 +74,12 @@ pub(super) fn media_path_refusal<T, R: Ratchet>(
     cid: u64,
     peer_cid: u64,
 ) -> Option<Refusal> {
-    let permits = this.peer_paths.carries_media(cid, peer_cid)?;
+    let pair_up = this
+        .server_connection_map
+        .read()
+        .get(&cid)
+        .is_some_and(|conn| conn.hellos.pair_up(peer_cid));
+    let permits = this.peer_paths.carries_media(cid, peer_cid, pair_up)?;
     let outdated = this.peer_paths.peer_outdated(cid, peer_cid);
     let parked = !permits && !outdated && this.peer_paths.path_parked(cid, peer_cid);
     let woken = match parked.then(|| wake_parked(this, cid, peer_cid)) {
@@ -105,6 +119,25 @@ fn wake_parked<T, R: Ratchet>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_rides_the_relay_only_on_an_up_pair_the_policy_lets_our_relay_carry() {
+        use citadel_sdk::prelude::P2pPath::{Direct, ServerRelay};
+        assert!(
+            !media_rides(true, ServerRelay, false),
+            "the relay alone has no datagrams"
+        );
+        assert!(
+            media_rides(true, ServerRelay, true),
+            "an up pair carries them"
+        );
+        assert!(
+            !media_rides(false, ServerRelay, true),
+            "the pair is our relay: its rule holds"
+        );
+        assert!(media_rides(true, Direct, false));
+        assert!(!media_rides(false, Direct, true));
+    }
 
     #[test]
     fn a_path_without_media_is_refused_with_its_reason() {

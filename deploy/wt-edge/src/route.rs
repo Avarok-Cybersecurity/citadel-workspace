@@ -2,7 +2,9 @@
 //! `turn1.wt.avarok.net`, the one its certificate names):
 //!
 //! - `/t/<org>` is relayed to the upstream template with `{org}` filled in;
-//! - `/probe` is a measurement session the edge answers itself (`probe`), never relayed.
+//! - `/probe` is a measurement session the edge answers itself (`probe`), never relayed;
+//! - `/p/<token>` is one side of a datagram pair (`pair_pump`), relayed to the other side only.
+//!   Only the token's shape is checked here; whether it is genuine needs the clock and keys.
 //!
 //! Nothing else is relayed, so the edge is never an open proxy.
 
@@ -10,6 +12,7 @@ use crate::refusal::Refusal;
 
 const ORG_PLACEHOLDER: &str = "{org}";
 const TENANT_PREFIX: &str = "/t/";
+const PAIR_PREFIX: &str = "/p/";
 pub const PROBE_PATH: &str = "/probe";
 /// A DNS label: what a workspace's slug can be (and nothing that could reshape the upstream URL).
 const MAX_LABEL: usize = 63;
@@ -21,6 +24,8 @@ pub enum Route {
     Workspace(String),
     /// Echo locally, for the client's measurement of this path.
     Probe,
+    /// One side of a datagram pair, by this (not yet verified) token.
+    Pair(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +62,17 @@ impl Router {
         }
         if path == PROBE_PATH {
             return Ok(Route::Probe);
+        }
+        if let Some(token) = path.strip_prefix(PAIR_PREFIX) {
+            let shaped = token.len() == crate::pair_token::HEX_LEN
+                && token
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+            return if shaped {
+                Ok(Route::Pair(token.to_string()))
+            } else {
+                Err(Refusal::NotRelayed)
+            };
         }
         let org = path
             .strip_prefix(TENANT_PREFIX)
@@ -124,6 +140,33 @@ mod tests {
             router().route("turn1.wt.avarok.net", "/probe").unwrap(),
             Route::Probe
         );
+    }
+
+    #[test]
+    fn a_pair_path_carries_its_token_only_if_it_has_the_shape_of_one() {
+        let r = router();
+        let token = "0a".repeat(crate::pair_token::HEX_LEN / 2);
+        assert_eq!(
+            r.route("turn1.wt.avarok.net", &format!("/p/{token}"))
+                .unwrap(),
+            Route::Pair(token.clone())
+        );
+        for path in [
+            "/p/".to_string(),
+            format!("/p/{}", &token[1..]),
+            format!("/p/{token}0"),
+            format!("/p/{}", token.to_uppercase()),
+            format!("/p/{token}/x"),
+            format!("/p/{}g", &token[1..]),
+        ] {
+            assert_eq!(
+                r.route("turn1.wt.avarok.net", &path),
+                Err(Refusal::NotRelayed),
+                "{path}"
+            );
+        }
+        let elsewhere = r.route("turn2.wt.avarok.net", &format!("/p/{token}"));
+        assert_eq!(elsewhere, Err(Refusal::NotRelayed));
     }
 
     #[test]

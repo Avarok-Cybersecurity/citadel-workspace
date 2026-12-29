@@ -15,6 +15,7 @@
 //! was only asleep, sees the run number moved and stays stopped.
 
 use super::link::put_link;
+use super::pinned_server::{standing, stopped_naming, Standing, NAMES_NO_KEY};
 use super::report::logged;
 use super::{sign_in, task, Credentials, LinkState, Reauth, LOG_TARGET};
 use crate::kernel::{CitadelWorkspaceService, Connection};
@@ -40,13 +41,12 @@ pub(crate) async fn take_over<T: IOInterface + Sync, R: Ratchet>(
     credentials: Credentials,
 ) -> InternalServiceResponse {
     let failure = |message: String| {
-        InternalServiceResponse::ConnectFailure(ConnectFailure {
+        InternalServiceResponse::ConnectFailure(ConnectFailure::new(
             cid,
+            Some(request_id),
             message,
-            request_id: Some(request_id),
-            reason_code: None,
-            admission_challenge: None,
-        })
+            true,
+        ))
     };
     let success = InternalServiceResponse::ConnectSuccess(ConnectSuccess {
         cid,
@@ -116,7 +116,7 @@ pub(crate) async fn take_over<T: IOInterface + Sync, R: Ratchet>(
             this.server_certificate,
         )
         .await;
-    let connected = match connect {
+    let connected = match this.server_dialled(connect) {
         Ok(connected) if connected.cid == cid => connected,
         Ok(connected) => {
             logged(
@@ -133,6 +133,25 @@ pub(crate) async fn take_over<T: IOInterface + Sync, R: Ratchet>(
             return hand_back(this, cid, caller, request_id, message);
         }
     };
+
+    // The reconnect that takes the session back meets the same server and decides on it.
+    let names = standing(this, cid, connected.server_id).await;
+    let named_a_key = {
+        let sessions = this.server_connection_map.read();
+        sessions
+            .get(&cid)
+            .is_some_and(|conn| conn.resumes_under.is_some())
+    };
+    let why = match names {
+        Standing::Another(why) => Some(why),
+        other if stopped_naming(&other, named_a_key) => Some(NAMES_NO_KEY.to_string()),
+        Standing::Holds | Standing::NamesNoKey | Standing::Unreadable => None,
+    };
+    if let Some(why) = why {
+        let closed = connected.remote.disconnect().await;
+        logged(cid, "closing a link to a server not known", closed);
+        return hand_back(this, cid, caller, request_id, why);
+    }
 
     let admit = |conn: &mut Connection<R>| {
         if conn.link != LinkState::SigningIn {
@@ -176,13 +195,12 @@ fn hand_back<T: IOInterface + Sync, R: Ratchet>(
         }
     };
     let Some((generation, username)) = handed else {
-        return InternalServiceResponse::ConnectFailure(ConnectFailure {
+        return InternalServiceResponse::ConnectFailure(ConnectFailure::new(
             cid,
-            message: format!("Session {cid} was ended during the sign-in"),
-            request_id: Some(request_id),
-            reason_code: None,
-            admission_challenge: None,
-        });
+            Some(request_id),
+            format!("Session {cid} was ended during the sign-in"),
+            true,
+        ));
     };
     task::resume(this, cid, generation);
     InternalServiceResponse::SessionAlreadyActive(SessionAlreadyActive {

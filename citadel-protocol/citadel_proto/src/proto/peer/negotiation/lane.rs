@@ -56,6 +56,52 @@ impl<R: Ratchet> NegotiationLane<R> {
             .ok_or_else(|| NetworkError::msg("the connection ended before the peer's Hello"))
     }
 
+    /// The peer's Hello once it has sent more than `seen` of them, with the new count: how a
+    /// role the peer changes on a live connection is noticed. Start with `seen = 0`.
+    pub async fn peer_hello_after(&self, seen: u64) -> Result<(u64, Hello), NetworkError> {
+        let state = self
+            .shared
+            .reached(|s| s.peer_hellos > seen || s.closed)
+            .await?;
+        match state.peer_hello {
+            Some(hello) if state.peer_hellos > seen => Ok((state.peer_hellos, hello)),
+            _ => Err(NetworkError::msg(
+                "the connection ended before the peer's next Hello",
+            )),
+        }
+    }
+
+    /// Sends this side's Hello again, replacing the one sent (a role changed). Refused before
+    /// the lane is opened, for another protocol, or if a setting taken in band would lose its
+    /// in-band offer (`hello_update::may_replace`).
+    pub fn resend_hello(&self, hello: Hello) -> Result<(), NetworkError> {
+        let taken: Vec<SettingId> = self
+            .shared
+            .routes
+            .lock()
+            .iter()
+            .filter(|(_, route)| matches!(route, Route::Taken(_)))
+            .map(|(setting, _)| *setting)
+            .collect();
+        let mut refused = None;
+        self.shared.local.send_if_modified(|local| {
+            match super::hello_update::may_replace(local.as_ref(), &hello, taken) {
+                Ok(()) => {
+                    *local = Some(hello);
+                    true
+                }
+                Err(err) => {
+                    refused = Some(err);
+                    false
+                }
+            }
+        });
+        match refused {
+            Some(err) => Err(NetworkError::msg(format!("Hello not sent again: {err:?}"))),
+            None => Ok(()),
+        }
+    }
+
     /// Whether this side's Hello offers `setting` in band.
     pub fn local_offers(&self, setting: SettingId) -> bool {
         self.shared.local.borrow().as_ref().is_some_and(|hello| {

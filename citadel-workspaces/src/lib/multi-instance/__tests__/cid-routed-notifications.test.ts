@@ -97,6 +97,14 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
     // The generated binding (agent types volunteer.rs): `cid` is the volunteering session; the
     // pair it helps is in `between`, never the route.
     VolunteerTunnelNotification: { cid: targetCid, request_id: null, event: { started: { between: [sender_cid, 77n] } } },
+    // The generated binding (agent types vpn.rs): `cid` is the session; `status.server`, `status.relay`
+    // and each offered server's cid are other accounts, never the route.
+    VpnNotification: {
+      cid: targetCid, request_id: null,
+      settings: { enabled: true, server: { WorkspaceServer: { cid: sender_cid } }, send_through: 'All', local_network: true, block_when_dropped: true, path: 'Automatic', profile: 'Balanced', consents: { workspaces: [], people: [] } },
+      status: { state: 'Blocked', server: sender_cid, relay: 77n, rtt_ms: null, sent_bps: 0n, received_bps: 0n, resolvers: ['9.9.9.9'] },
+      support: 'Ready', offered: [{ cid: sender_cid, label: 'Frankfurt', region: null, source: 'Workspace', records: 'Counts', online: true }],
+    },
     AppNoticeNotification: { cid: targetCid, request_id: null, late: false, shown_natively: false, notice: { id: 'reminder:e1:1', app_id: 'net.avarok.calendar', node_id: 'n1', title: 'Standup', body: 'Starts at 9:00' } },
   };
 
@@ -152,6 +160,7 @@ describe('CID_ROUTED_NOTIFICATIONS — every entry has extractable CID', () => {
         'SessionRoleNotification',
         'SupervisorNotification',
         'VolunteerTunnelNotification',
+        'VpnNotification',
       ].sort(),
     );
   });

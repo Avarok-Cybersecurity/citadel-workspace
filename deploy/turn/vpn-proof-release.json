@@ -1,0 +1,12 @@
+{
+  "$comment": "The agent the pre-deploy VPN proof runs (README.md \"VPN proof\"): citadel-workspace-internal-service with the vpn feature, its benchmark and the client's citadel-vpn-helper, for x86_64 Linux, built and attested by .github/workflows/vpn-proof-release.yml, never on a relay. setup.sh downloads `asset` of `tag` and refuses it unless its SHA-256 is `sha256` and GitHub attests it; install-vpn-proof.sh checks the hash again on the server. \"unpinned\" until the first release: nothing installs before one is pinned here.",
+  "version": "unpinned",
+  "tag": "unpinned",
+  "asset": "citadel-vpn-proof-agent-x86_64-linux",
+  "features": "vendored,vpn",
+  "sha256": "unpinned",
+  "bench_asset": "tun_profile_bench-x86_64-linux",
+  "bench_sha256": "unpinned",
+  "helper_asset": "citadel-vpn-proof-helper-x86_64-linux",
+  "helper_sha256": "unpinned"
+}

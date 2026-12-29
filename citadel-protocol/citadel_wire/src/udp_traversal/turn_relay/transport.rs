@@ -7,8 +7,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use citadel_io::egress;
 use citadel_io::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use citadel_io::tokio::net::{TcpStream, UdpSocket};
+use citadel_io::tokio::net::UdpSocket;
 use citadel_io::tokio::sync::mpsc;
 use rustls::pki_types::ServerName;
 use tokio_rustls::TlsConnector;
@@ -50,7 +51,7 @@ pub(crate) async fn connect(
             } else {
                 "[::]:0".parse().expect("static")
             };
-            let socket = Arc::new(UdpSocket::bind(bind).await?);
+            let socket = Arc::new(egress::bind_udp(bind)?);
             socket.connect(server_addr).await?;
             let local_addr = socket.local_addr()?;
             let (out, out_rx) = mpsc::channel(LINK_QUEUE_FRAMES);
@@ -70,7 +71,7 @@ pub(crate) async fn connect(
         }
         TurnTransport::Tcp | TurnTransport::Tls => {
             let tcp =
-                citadel_io::tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(server_addr))
+                citadel_io::tokio::time::timeout(CONNECT_TIMEOUT, egress::connect(server_addr))
                     .await
                     .map_err(timeout)??;
             tcp.set_nodelay(true)?;
@@ -100,8 +101,8 @@ pub(crate) async fn connect(
 /// `url`'s addresses, the two families alternating, IPv4 first: the family every TURN deployment
 /// serves leads, and a network without it (IPv6-only, with or without NAT64) reaches the other.
 pub(crate) async fn resolve(url: &TurnUrl) -> io::Result<Vec<SocketAddr>> {
-    let found = citadel_io::tokio::net::lookup_host((url.host.as_str(), url.port)).await?;
-    let (v4, v6): (Vec<_>, Vec<_>) = found.partition(SocketAddr::is_ipv4);
+    let found = egress::lookup_host_port(&url.host, url.port).await?;
+    let (v4, v6): (Vec<_>, Vec<_>) = found.into_iter().partition(SocketAddr::is_ipv4);
     if v4.is_empty() && v6.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,

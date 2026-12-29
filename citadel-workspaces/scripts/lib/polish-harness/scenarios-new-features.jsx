@@ -12,7 +12,7 @@ import { VOLUNTEER_INVITE_IMAGE } from '@/lib/new-features/volunteer-invite';
 
 const limits = { network: { bandwidth_kbps: { total: 5_000, per_peer: 2_000 }, tunnels: { total: 4, per_peer: 3 } } };
 /** @type {import('citadel-internal-service-wasm-client').VolunteerSettings} */
-const OFF = { mode: { enabled: false, limits, help_with_calls: false }, relay_use: 'workspace' };
+const OFF = { mode: { enabled: false, limits, help_with_calls: false, vpn_relay: false, vpn_limits: { bandwidth_kbps: { total: 'Unlimited', per_peer: 'Unlimited' } } }, relay_use: 'workspace' };
 
 function Invitation({ inPage }) {
   const [settings, setSettings] = useState(OFF);

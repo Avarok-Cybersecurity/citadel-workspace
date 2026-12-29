@@ -1,5 +1,5 @@
 [Unit]
-Description=Report the WebTransport edge's load and readiness to the control plane
+Description=Report the WebTransport edge's load, readiness and pair usage to the control plane
 Wants=network-online.target
 After=network-online.target wt-edge.service
 
@@ -10,6 +10,8 @@ EnvironmentFile=/etc/wt-edge/ops.env
 LoadCredential=secret:/etc/wt-edge/secret
 User=wt-edge
 Group=wt-edge
+# What pair usage was last written down, and reports not yet accepted (wt-edge-ops.py).
+StateDirectory=wt-edge-ops
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
