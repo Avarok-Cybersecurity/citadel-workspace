@@ -1,6 +1,7 @@
 //! QUIC unreliable-datagram UDP transport (all P2P, and C2S when the primary stream is QUIC).
 
-use super::DatagramCitadelSocket;
+use super::{DatagramCitadelSocket, UdpSink};
+use crate::proto::misc::datagram_backlog::DatagramLane;
 use crate::proto::traffic::meter::RouteMeter;
 use bytes::{Bytes, BytesMut};
 use citadel_io::{error, ErrorCode, NetworkError};
@@ -74,6 +75,7 @@ impl QuicUdpSocketConnector {
             sink: QuicUdpSendHalf {
                 sink: conn,
                 waiting: None,
+                waiting_paced: None,
                 meter: None,
                 framed: false,
             },
@@ -97,6 +99,8 @@ pub struct QuicUdpSendHalf {
     sink: Connection,
     /// A datagram the connection had no room for yet.
     waiting: Option<WaitingDatagram>,
+    /// The same, for a paced one.
+    waiting_paced: Option<WaitingDatagram>,
     meter: DatagramMeter,
     /// Every datagram carries the volunteer channel byte (`quic_framed`).
     framed: bool,
@@ -113,13 +117,48 @@ type ReceiverStream =
     Pin<Box<dyn Stream<Item = Result<(BytesMut, SocketAddr), std::io::Error>> + Send + 'static>>;
 
 impl QuicUdpSendHalf {
-    fn poll_waiting(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
-        let Some(waiting) = self.waiting.as_mut() else {
+    fn waiting(&mut self, lane: DatagramLane) -> &mut Option<WaitingDatagram> {
+        match lane {
+            DatagramLane::Waits => &mut self.waiting,
+            DatagramLane::Paced => &mut self.waiting_paced,
+        }
+    }
+
+    fn poll_waiting(
+        &mut self,
+        lane: DatagramLane,
+        cx: &mut Context<'_>,
+    ) -> Poll<Result<(), NetworkError>> {
+        let Some(waiting) = self.waiting(lane).as_mut() else {
             return Poll::Ready(Ok(()));
         };
         let sent = ready!(waiting.as_mut().poll(cx));
-        self.waiting = None;
+        *self.waiting(lane) = None;
         Poll::Ready(sent.map_err(|err| self.failed(err, 0)))
+    }
+
+    /// The connection holds a few kilobytes: past that, the datagram is the one its lane waits on.
+    fn give(&mut self, lane: DatagramLane, item: Bytes) -> Result<(), NetworkError> {
+        let item = match self.framed {
+            true => framed::on_udp_channel(&item),
+            false => item,
+        };
+        let len = item.len();
+        if self.sink.datagram_send_buffer_space() >= len {
+            self.sink
+                .send_datagram(item)
+                .map_err(|err| self.failed(err, len))?;
+        } else if self.sink.max_datagram_size().is_some_and(|max| len > max) {
+            return Err(self.failed(SendDatagramError::TooLarge, len));
+        } else {
+            let conn = self.sink.clone();
+            *self.waiting(lane) =
+                Some(Box::pin(async move { conn.send_datagram_wait(item).await }));
+        }
+        if let Some(meter) = &self.meter {
+            meter.sent(len);
+        }
+        Ok(())
     }
 
     fn failed(&self, err: SendDatagramError, len: usize) -> NetworkError {
@@ -139,37 +178,30 @@ impl Sink<Bytes> for QuicUdpSendHalf {
 
     /// Ready once the connection has put what it was given on the wire, but for a few kilobytes.
     fn poll_ready(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.poll_waiting(cx)
+        self.poll_waiting(DatagramLane::Waits, cx)
     }
 
     fn start_send(mut self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
-        let item = match self.framed {
-            true => framed::on_udp_channel(&item),
-            false => item,
-        };
-        let len = item.len();
-        if self.sink.datagram_send_buffer_space() >= len {
-            self.sink
-                .send_datagram(item)
-                .map_err(|err| self.failed(err, len))?;
-        } else if self.sink.max_datagram_size().is_some_and(|max| len > max) {
-            return Err(self.failed(SendDatagramError::TooLarge, len));
-        } else {
-            let conn = self.sink.clone();
-            self.waiting = Some(Box::pin(async move { conn.send_datagram_wait(item).await }));
-        }
-        if let Some(meter) = &self.meter {
-            meter.sent(len);
-        }
-        Ok(())
+        self.give(DatagramLane::Waits, item)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.poll_waiting(cx)
+        ready!(self.poll_waiting(DatagramLane::Paced, cx))?;
+        self.poll_waiting(DatagramLane::Waits, cx)
     }
 
     fn poll_close(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         Poll::Ready(Ok(()))
+    }
+}
+
+impl UdpSink for QuicUdpSendHalf {
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
+        self.poll_waiting(DatagramLane::Paced, cx)
+    }
+
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
+        self.give(DatagramLane::Paced, item)
     }
 }
 

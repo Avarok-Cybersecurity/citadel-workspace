@@ -17,6 +17,8 @@ use super::wasm_rtc_host::{RtcChannel, RtcChannelEvent, RtcChannelSender};
 /// How much the browser may hold unsent before its channel takes no more: a few datagrams. What
 /// waits there can no longer be overtaken or left out.
 const MAX_BUFFERED: u32 = 4 * 1024;
+/// The same for paced datagrams: the browser holds this much only on a line that carries nothing.
+const MAX_BUFFERED_PACED: u32 = 16 * 1024;
 
 /// The channel, its listeners and the connection it rides on, kept alive together.
 struct DataChannelSender {
@@ -31,6 +33,19 @@ struct DataChannelSender {
     _peer_connection: Arc<RtcPeerConnection>,
 }
 
+impl DataChannelSender {
+    /// Ready while the browser holds no more than `most`; also once the channel is over, so that
+    /// its end is found out.
+    fn poll_below(&self, most: u32, cx: &mut Context<'_>) -> Poll<()> {
+        let open = self.dc.ready_state() == RtcDataChannelState::Open;
+        if !open || self.dc.buffered_amount() <= most {
+            return Poll::Ready(());
+        }
+        self.waiting.set(Some(cx.waker().clone()));
+        Poll::Pending
+    }
+}
+
 impl RtcChannelSender for DataChannelSender {
     fn send(&self, bytes: &[u8]) -> io::Result<()> {
         self.dc
@@ -39,12 +54,11 @@ impl RtcChannelSender for DataChannelSender {
     }
 
     fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
-        let open = self.dc.ready_state() == RtcDataChannelState::Open;
-        if !open || self.dc.buffered_amount() <= MAX_BUFFERED {
-            return Poll::Ready(());
-        }
-        self.waiting.set(Some(cx.waker().clone()));
-        Poll::Pending
+        self.poll_below(MAX_BUFFERED, cx)
+    }
+
+    fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
+        self.poll_below(MAX_BUFFERED_PACED, cx)
     }
 
     fn backlog(&self) -> Option<(usize, usize)> {

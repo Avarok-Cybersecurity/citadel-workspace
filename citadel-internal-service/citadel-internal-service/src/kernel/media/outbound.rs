@@ -6,8 +6,9 @@ use bytes::BytesMut;
 use citadel_internal_service_types::MediaDelivery;
 use citadel_sdk::citadel_media::{FrameFlags, TrackKind};
 use citadel_sdk::logging::warn;
-use citadel_sdk::prelude::{NetworkError, OutboundUdpSender};
+use citadel_sdk::prelude::{DatagramLane, NetworkError, OutboundUdpSender};
 use parking_lot::Mutex;
+use std::convert::Infallible;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -17,18 +18,18 @@ use web_time::Instant;
 /// Destination for packetized fragments. Abstracted so the outbound path can be
 /// exercised in tests without constructing the SDK's UDP subsystem (SBIO).
 pub trait FragmentSink: Send + Sync + 'static {
-    /// Returns once the link takes another fragment; fails once it never will.
-    fn room(&self) -> impl Future<Output = Result<(), NetworkError>> + Send;
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError>;
+    /// Returns once the link takes another fragment on `lane`; fails once it never will.
+    fn room(&self, lane: DatagramLane) -> impl Future<Output = Result<(), NetworkError>> + Send;
+    fn send(&self, lane: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError>;
 }
 
 impl FragmentSink for OutboundUdpSender {
-    fn room(&self) -> impl Future<Output = Result<(), NetworkError>> + Send {
-        OutboundUdpSender::room(self)
+    fn room(&self, lane: DatagramLane) -> impl Future<Output = Result<(), NetworkError>> + Send {
+        self.room_on(lane)
     }
 
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError> {
-        self.unbounded_send(fragment)
+    fn send(&self, lane: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError> {
+        self.send_on(lane, fragment)
     }
 }
 
@@ -109,40 +110,52 @@ impl Drop for MediaOutbound {
     }
 }
 
+/// Whether there is room on `lane` now; fails once there never will be.
+fn has_room(sink: &impl FragmentSink, lane: DatagramLane) -> Result<bool, NetworkError> {
+    let room = futures::FutureExt::now_or_never(sink.room(lane));
+    room.transpose().map(|room| room.is_some())
+}
+
 /// Ends with the sink. What to send is chosen only once there is room for it, so the choice is
 /// made with everything that arrived while the link was busy.
 async fn send_all(outbox: Arc<Outbox>, sink: impl FragmentSink) {
-    let ended = loop {
-        let room = match futures::FutureExt::now_or_never(sink.room()) {
-            Some(Ok(())) => Room::Open,
-            Some(Err(err)) => break err,
-            None => match sink.room().await {
-                Ok(()) => Room::WasFull,
-                Err(err) => break err,
-            },
-        };
-        let now = Instant::now();
-        let next = outbox.queue.lock().next(now, room);
-        match next {
-            Ok(Next::Send(fragment)) => {
-                if let Err(err) = sink.send(fragment) {
-                    break err;
-                }
-            }
-            Ok(Next::At(due)) => {
-                let wait = citadel_io::time::sleep(due.duration_since(now));
-                tokio::select! {
-                    _ = wait => {}
-                    _ = outbox.pushed.notified() => {}
-                }
-            }
-            Ok(Next::Empty) => outbox.pushed.notified().await,
-            Err(err) => break err,
-        }
-    };
+    let Err(ended) = send_until_ended(&outbox, &sink).await;
     // Warn: the peer stops hearing this end while it still hears them, and telemetry keeps only
     // warnings.
     warn!(target: "citadel", "[Media] outbound channel ended: {ended}");
+}
+
+async fn send_until_ended(
+    outbox: &Outbox,
+    sink: &impl FragmentSink,
+) -> Result<Infallible, NetworkError> {
+    loop {
+        let room = Room {
+            paced: has_room(sink, DatagramLane::Paced)?,
+            waits: has_room(sink, DatagramLane::Waits)?,
+        };
+        let now = Instant::now();
+        let next = outbox.queue.lock().next(now, room)?;
+        let wait = match next {
+            Next::Send(lane, fragment) => {
+                sink.send(lane, fragment)?;
+                continue;
+            }
+            Next::Wait(wait) => wait,
+        };
+        let due = async {
+            match wait.until {
+                Some(until) => citadel_io::time::sleep(until.duration_since(now)).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = outbox.pushed.notified() => {}
+            _ = due => {}
+            room = sink.room(DatagramLane::Paced), if wait.paced_room => room?,
+            room = sink.room(DatagramLane::Waits), if wait.room => room?,
+        }
+    }
 }
 
 fn track_kind(kind: u8) -> TrackKind {

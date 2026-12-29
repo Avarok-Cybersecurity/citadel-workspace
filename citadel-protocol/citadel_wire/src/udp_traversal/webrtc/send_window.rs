@@ -29,6 +29,9 @@ pub(super) struct SendWindow {
     sent: VecDeque<(Instant, u64)>,
     base: Shortest,
     shrunk: Option<Instant>,
+    /// Since when it has always held something.
+    busy_since: Option<Instant>,
+    heard: Option<Instant>,
 }
 
 /// The shortest time of this period and of the one before it.
@@ -59,6 +62,8 @@ impl Default for SendWindow {
             sent: VecDeque::new(),
             base: Shortest::default(),
             shrunk: None,
+            busy_since: None,
+            heard: None,
         }
     }
 }
@@ -69,7 +74,20 @@ impl SendWindow {
         buffered < self.limit
     }
 
+    /// Something came from the peer.
+    pub(super) fn heard(&mut self, now: Instant) {
+        self.heard = Some(now);
+    }
+
+    /// How long the peer has said nothing while there was something for it.
+    pub(super) fn unanswered(&self, now: Instant) -> Duration {
+        self.busy_since
+            .map(|since| self.heard.map_or(since, |heard| heard.max(since)))
+            .map_or(Duration::ZERO, |last| now.saturating_duration_since(last))
+    }
+
     pub(super) fn sent(&mut self, now: Instant, len: usize) {
+        self.busy_since.get_or_insert(now);
         self.total += len as u64;
         self.sent.push_back((now, self.total));
     }
@@ -87,6 +105,9 @@ impl SendWindow {
             released += (next - total) as usize;
             took = Some(now.saturating_duration_since(at));
             self.sent.pop_front();
+        }
+        if self.sent.is_empty() {
+            self.busy_since = None;
         }
         if let Some(took) = took {
             let full = buffered + released >= self.limit;

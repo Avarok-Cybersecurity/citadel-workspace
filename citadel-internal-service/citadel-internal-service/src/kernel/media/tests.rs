@@ -11,7 +11,7 @@ pub(super) const TEST_EPOCH: u16 = 7;
 use bytes::BytesMut;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::{FrameFlags, Packetizer, TrackId, TrackKind};
-use citadel_sdk::prelude::{NetworkError, SecBuffer};
+use citadel_sdk::prelude::{DatagramLane, NetworkError, SecBuffer};
 use futures::channel::mpsc as futures_mpsc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -22,11 +22,11 @@ type ClientTx = tokio::sync::mpsc::UnboundedSender<InternalServiceResponse>;
 struct FakeSink(tokio::sync::mpsc::UnboundedSender<BytesMut>);
 
 impl FragmentSink for FakeSink {
-    async fn room(&self) -> Result<(), NetworkError> {
+    async fn room(&self, _: DatagramLane) -> Result<(), NetworkError> {
         Ok(())
     }
 
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError> {
+    fn send(&self, _: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError> {
         self.0
             .send(fragment)
             .map_err(|e| NetworkError::msg(e.to_string()))

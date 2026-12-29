@@ -48,7 +48,11 @@ async fn carries(from: &mut UdpSplittableTypes, to: &mut UdpSplittableTypes) {
 fn placeholder() -> UdpSplittableTypes {
     let (sender, _) = mpsc::channel(1);
     let (_, messages) = mpsc::channel(1);
-    UdpSplittableTypes::WebRtc(RtcDatagrams::new(RtcChannel { sender, messages }))
+    UdpSplittableTypes::WebRtc(RtcDatagrams::new(RtcChannel {
+        paced: sender.clone(),
+        sender,
+        messages,
+    }))
 }
 
 async fn raw_pair() -> (UdpSplittableTypes, UdpSplittableTypes) {
@@ -116,6 +120,7 @@ async fn a_webrtc_datagram_is_received_without_a_copy() {
     let (to_link, _link_rx) = mpsc::channel(4);
     let (link_tx, messages) = mpsc::channel(4);
     let socket = UdpSplittableTypes::WebRtc(RtcDatagrams::new(RtcChannel {
+        paced: to_link.clone(),
         sender: to_link,
         messages,
     }));
@@ -155,6 +160,7 @@ async fn a_webrtc_channel_has_no_socket_address_and_sends_through_its_link() {
     let (to_link, mut link_rx) = mpsc::channel(4);
     let (_link_tx, messages) = mpsc::channel(4);
     let socket = UdpSplittableTypes::WebRtc(RtcDatagrams::new(RtcChannel {
+        paced: to_link.clone(),
         sender: to_link,
         messages,
     }));

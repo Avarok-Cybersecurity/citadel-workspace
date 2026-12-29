@@ -22,8 +22,10 @@
 //! so the second and every later call on the same connection can still open.
 
 mod binding;
+mod budget;
 #[cfg(test)]
 mod delivers_tests;
+mod fragments;
 pub(crate) mod lane;
 mod live_offer;
 mod outbound;
@@ -34,6 +36,7 @@ mod pump_epoch_tests;
 mod pump_restart_tests;
 mod send_queue;
 mod sender_restart;
+mod sound_queue;
 pub(crate) mod tagged_offer;
 #[cfg(test)]
 mod tests;

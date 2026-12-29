@@ -8,6 +8,32 @@ use citadel_io::{error, ErrorCode, NetworkError};
 /// Datagrams that may wait while the transport still counts as having room.
 const FEW: usize = 2;
 
+/// How a datagram goes to the transport.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramLane {
+    /// Once the link has room for it.
+    Waits,
+    /// Ahead of those that wait, full link or not: its sender limits the rate itself. The
+    /// transport takes it until far too much is on its way.
+    Paced,
+}
+
+/// One backlog for each lane.
+#[derive(Default)]
+pub(crate) struct Backlogs {
+    waits: DatagramBacklog,
+    paced: DatagramBacklog,
+}
+
+impl Backlogs {
+    pub(crate) fn of(&self, lane: DatagramLane) -> &DatagramBacklog {
+        match lane {
+            DatagramLane::Waits => &self.waits,
+            DatagramLane::Paced => &self.paced,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct DatagramBacklog {
     waiting: AtomicUsize,
@@ -42,11 +68,13 @@ impl DatagramBacklog {
 }
 
 /// Held by the task that sends them: whoever waits for room is told when it ends.
-pub(crate) struct SendsDatagrams(pub(crate) std::sync::Arc<DatagramBacklog>);
+pub(crate) struct SendsDatagrams(pub(crate) std::sync::Arc<Backlogs>);
 
 impl Drop for SendsDatagrams {
     fn drop(&mut self) {
-        self.0.ended.store(true, Ordering::Release);
-        self.0.changed.notify_waiters();
+        for backlog in [&self.0.waits, &self.0.paced] {
+            backlog.ended.store(true, Ordering::Release);
+            backlog.changed.notify_waiters();
+        }
     }
 }

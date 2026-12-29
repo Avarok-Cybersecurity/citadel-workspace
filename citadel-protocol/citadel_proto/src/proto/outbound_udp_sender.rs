@@ -3,7 +3,7 @@
 
 use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::error::NetworkError;
-use crate::proto::misc::datagram_backlog::DatagramBacklog;
+use crate::proto::misc::datagram_backlog::{Backlogs, DatagramLane};
 use crate::proto::outbound_sender::UnboundedSender;
 use crate::proto::packet::{packet_flags, packet_sizes};
 use crate::proto::remote::Ticket;
@@ -21,8 +21,14 @@ use std::sync::Arc;
 /// For keeping the firewall open
 pub const KEEP_ALIVE: &[u8; 2] = b"KA";
 
-/// One queued UDP payload: command aux flag, the AEAD level to seal it at, and the plaintext.
-pub type UdpQueueItem = (u8, SecurityLevel, BytesMut);
+/// One queued UDP payload.
+pub struct UdpQueueItem {
+    pub(crate) cmd_aux: u8,
+    /// The AEAD level to seal it at.
+    pub(crate) level: SecurityLevel,
+    pub(crate) lane: DatagramLane,
+    pub(crate) payload: BytesMut,
+}
 
 #[derive(Clone)]
 pub struct OutboundUdpSender {
@@ -32,7 +38,7 @@ pub struct OutboundUdpSender {
     security_level: SecurityLevel,
     max_datagram_len: usize,
     dropped: Arc<AtomicU64>,
-    backlog: Arc<DatagramBacklog>,
+    backlog: Arc<Backlogs>,
     pub(crate) needs_manual_ka: bool,
     /// The peer connection this channel belongs to, set when it is made a [`UdpChannel`].
     ///
@@ -78,19 +84,38 @@ impl OutboundUdpSender {
     /// Enqueues one datagram payload. Fails fast if it cannot fit in a datagram at the current
     /// security level; the subsystem itself is never torn down by an oversized payload.
     pub fn unbounded_send<T: Into<BytesMut>>(&self, packet: T) -> Result<(), NetworkError> {
+        self.send_on(DatagramLane::Waits, packet)
+    }
+
+    /// [`Self::unbounded_send`], on `lane`.
+    pub fn send_on<T: Into<BytesMut>>(
+        &self,
+        lane: DatagramLane,
+        packet: T,
+    ) -> Result<(), NetworkError> {
         let packet = packet.into();
         let max = self.max_payload_len();
         if packet.len() > max {
             return Err(error!(ErrorCode::UdpDatagramTooLarge, packet.len(), max));
         }
-        self.queue(packet_flags::cmd::aux::udp::STREAM, packet)
+        self.queue(lane, packet_flags::cmd::aux::udp::STREAM, packet)
     }
 
-    fn queue(&self, cmd_aux: u8, packet: BytesMut) -> Result<(), NetworkError> {
+    fn queue(
+        &self,
+        lane: DatagramLane,
+        cmd_aux: u8,
+        payload: BytesMut,
+    ) -> Result<(), NetworkError> {
         // Before it is sent: the task that sends it may be done with it by the next line.
-        self.backlog.added();
+        self.backlog.of(lane).added();
         self.sender
-            .unbounded_send((cmd_aux, self.security_level, packet))
+            .unbounded_send(UdpQueueItem {
+                cmd_aux,
+                level: self.security_level,
+                lane,
+                payload,
+            })
             .map_err(|err| NetworkError::generic(err.to_string()))
     }
 
@@ -98,15 +123,21 @@ impl OutboundUdpSender {
     /// with more than the link can carry chooses what to leave out. What is sent without waiting
     /// is queued, and the oldest is dropped when too much is. Fails once the channel is over.
     pub async fn room(&self) -> Result<(), NetworkError> {
-        self.backlog.room().await
+        self.room_on(DatagramLane::Waits).await
     }
 
-    pub(crate) fn backlog(&self) -> Arc<DatagramBacklog> {
+    /// [`Self::room`], for what is sent on `lane`.
+    pub async fn room_on(&self, lane: DatagramLane) -> Result<(), NetworkError> {
+        self.backlog.of(lane).room().await
+    }
+
+    pub(crate) fn backlog(&self) -> Arc<Backlogs> {
         self.backlog.clone()
     }
 
     pub fn send_keep_alive(&self) -> bool {
         self.queue(
+            DatagramLane::Waits,
             packet_flags::cmd::aux::udp::KEEP_ALIVE,
             BytesMut::from(&KEEP_ALIVE[..]),
         )
@@ -164,9 +195,14 @@ impl Sink<BytesMut> for OutboundUdpSender {
             return Err(error!(ErrorCode::UdpDatagramTooLarge, item.len(), max));
         }
         let level = self.security_level;
-        self.backlog.added();
+        self.backlog.of(DatagramLane::Waits).added();
         Pin::new(&mut self.sender)
-            .start_send((packet_flags::cmd::aux::udp::STREAM, level, item))
+            .start_send(UdpQueueItem {
+                cmd_aux: packet_flags::cmd::aux::udp::STREAM,
+                level,
+                lane: DatagramLane::Waits,
+                payload: item,
+            })
             .map_err(|err| NetworkError::generic(err.to_string()))
     }
 
@@ -190,66 +226,5 @@ impl std::fmt::Debug for OutboundUdpSender {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::proto::outbound_sender::unbounded;
-
-    type Rx = crate::proto::outbound_sender::UnboundedReceiver<UdpQueueItem>;
-
-    fn sender(level: SecurityLevel, max_datagram_len: usize) -> (OutboundUdpSender, Rx) {
-        let (tx, rx) = unbounded();
-        let addr = SocketAddr::from(([127, 0, 0, 1], 0));
-        let sender = OutboundUdpSender::new(
-            tx,
-            addr,
-            addr,
-            false,
-            level,
-            max_datagram_len,
-            Arc::new(AtomicU64::new(0)),
-        );
-        (sender, rx)
-    }
-
-    #[test]
-    fn payload_budget_subtracts_header_and_one_trailer_per_layer() {
-        let (mut s, _rx) = sender(SecurityLevel::Standard, 1248);
-        assert_eq!(s.max_payload_len(), 1248 - HDP_HEADER_BYTE_LEN - 32);
-        s.set_security_level(SecurityLevel::Reinforced);
-        assert_eq!(s.max_payload_len(), 1248 - HDP_HEADER_BYTE_LEN - 64);
-    }
-
-    #[test]
-    fn oversized_payload_is_rejected_before_queueing() {
-        let (s, _rx) = sender(SecurityLevel::Standard, 1248);
-        let max = s.max_payload_len();
-        assert!(s.unbounded_send(BytesMut::zeroed(max)).is_ok());
-        let err = s.unbounded_send(BytesMut::zeroed(max + 1)).unwrap_err();
-        assert_eq!(err.code(), ErrorCode::UdpDatagramTooLarge);
-    }
-
-    #[citadel_io::tokio::test]
-    async fn a_keep_alive_is_queued_and_an_empty_backlog_has_room() {
-        let (s, mut rx) = sender(SecurityLevel::Standard, 1248);
-        s.room().await.unwrap();
-        assert!(s.send_keep_alive());
-        let (cmd, _, packet) = rx.recv().await.unwrap();
-        assert_eq!(cmd, packet_flags::cmd::aux::udp::KEEP_ALIVE);
-        assert_eq!(&packet[..], &KEEP_ALIVE[..]);
-    }
-
-    #[test]
-    fn the_sink_refuses_an_oversized_datagram_and_queues_the_rest() {
-        let (mut s, _rx) = sender(SecurityLevel::Standard, 1248);
-        let max = s.max_payload_len();
-        let mut s = Pin::new(&mut s);
-        assert!(s.as_mut().start_send(BytesMut::zeroed(max)).is_ok());
-        let err = s.start_send(BytesMut::zeroed(max + 1)).unwrap_err();
-        assert_eq!(err.code(), ErrorCode::UdpDatagramTooLarge);
-    }
-
-    #[test]
-    fn tiny_transport_budget_saturates_to_zero() {
-        assert_eq!(sender(SecurityLevel::Standard, 10).0.max_payload_len(), 0);
-    }
-}
+#[path = "outbound_udp_sender_tests.rs"]
+mod tests;

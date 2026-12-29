@@ -57,6 +57,9 @@ pub trait RtcChannelSender {
     fn poll_ready(&self, _cx: &mut Context<'_>) -> Poll<()> {
         Poll::Ready(())
     }
+    /// Ready while the browser holds less than far too much: for datagrams whose sender limits
+    /// their rate itself, which do not wait with the others.
+    fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()>;
     /// Bytes the browser holds unsent and the most it should hold, for a volunteer forwarding
     /// over this channel: it sheds forwarded datagrams before its own traffic would wait
     /// (VOLUNTEER-RELAY.md §2.4a). `None` from a host that cannot tell; such a channel is never a
