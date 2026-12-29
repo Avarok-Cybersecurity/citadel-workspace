@@ -2,6 +2,7 @@
 //! the route changes that attach, fall back, pause and close it.
 
 use super::*;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 
 impl P2pRoute {
     /// The path this route is on.
@@ -114,14 +115,12 @@ impl P2pPathCell {
         self.set_attached(route, super::super::p2p_path_quality::RouteQuality::UNKNOWN);
     }
 
-    /// [`Self::set`], for a route carried by a WebRTC data channel when `webrtc`: called by
-    /// whatever makes the route the connection's, from the route itself
-    /// (`DirectP2PRemote::webrtc`). Recorded before the change is published, as below.
-    pub(crate) fn set_carried(&self, route: P2pRoute, webrtc: bool) {
-        self.0.quality.attach_carried(
-            super::super::p2p_path_quality::RouteQuality::UNKNOWN,
-            webrtc,
-        );
+    /// [`Self::set`], for a route through `relay` and carried by a WebRTC data channel when
+    /// `webrtc`: called by whatever makes the route the connection's, from the route itself
+    /// (`DirectP2PRemote`). Recorded before the change is published, as below.
+    pub(crate) fn set_carried(&self, route: P2pRoute, webrtc: bool, relay: RelayChoice) {
+        let quality = super::super::p2p_path_quality::RouteQuality { relay, rtt: None };
+        self.0.quality.attach_carried(quality, webrtc);
         self.publish_route(route);
     }
 
@@ -157,6 +156,7 @@ impl P2pPathCell {
     /// The P2P connection was lost: traffic is back on the server relay, and the campaign (if it
     /// is still alive) decides whether to try again.
     pub(crate) fn fall_back_to_server_relay(&self) {
+        self.let_go_of_the_leg();
         self.0
             .quality
             .attach(super::super::p2p_path_quality::RouteQuality::UNKNOWN);
@@ -165,6 +165,13 @@ impl P2pPathCell {
             status.relayed_both = false;
             status.upgrading = shared.campaigns.load(Ordering::Acquire) > 0 && !status.closed;
         });
+    }
+
+    /// The volunteer leg held the route that ended: it holds none until the next one attaches.
+    fn let_go_of_the_leg(&self) {
+        if let Some(link) = self.volunteer_slot().link.lock().as_ref() {
+            link.no_route();
+        }
     }
 
     /// The campaign gave up upgrading (its retry budget is spent) but may still be alive.
@@ -181,6 +188,7 @@ impl P2pPathCell {
 
     /// The virtual connection is gone: no path, and nothing will upgrade it.
     pub(crate) fn close(&self) {
+        self.let_go_of_the_leg();
         self.publish(|_, status| {
             status.closed = true;
             status.path = P2pPath::ServerRelay;

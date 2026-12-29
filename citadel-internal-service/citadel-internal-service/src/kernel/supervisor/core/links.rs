@@ -3,7 +3,7 @@
 //! an answer can describe a connection that has already ended. Each connection the SDK names
 //! is remembered once it ends, and nothing about it afterwards can make the peer connected.
 
-use super::super::types::{Cid, Command, Millis};
+use super::super::types::{Cid, Command, Millis, SupervisorEvent};
 use super::Core;
 use crate::kernel::reconnect::instance::Instance;
 use citadel_internal_service_types::P2pPathReport;
@@ -29,6 +29,27 @@ impl Core {
             entry.dial.in_flight = dialling;
             self.rng = rng;
         }
+    }
+
+    /// `link` ended for a dial the agent has already begun: that dial counts as the supervisor's
+    /// own, so none is made beside it and its failure is followed by the next one.
+    pub(super) fn redialling(
+        &mut self,
+        peer: Cid,
+        link: Option<Instance>,
+        now: Millis,
+    ) -> Vec<Command> {
+        self.lost_link(peer, link, now);
+        let entry = self.peer(peer);
+        entry.dial.in_flight = true;
+        entry.answer_owed = true;
+        entry.lost_while_dialling = false;
+        if std::mem::replace(&mut entry.dialing_reported, true) {
+            return Vec::new();
+        }
+        vec![Command::Report(SupervisorEvent::PeerDialing {
+            peer_cid: peer,
+        })]
     }
 
     /// `link` came up. One already ended is not up, whatever order the reports came in; one

@@ -56,6 +56,23 @@ pub enum WireRoute {
     RelayedBoth,
 }
 
+/// The TURN server a page's half of a route runs on, as its browser reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireRelay {
+    /// The URL it was configured with; some browsers give none.
+    pub url: Option<String>,
+    pub transport: Option<WireTurnTransport>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireTurnTransport {
+    Udp,
+    Tcp,
+    Tls,
+}
+
 /// A failure the protocol names, beside a reply's error text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -99,10 +116,12 @@ pub enum ToPage {
         peer: u32,
         channel: WireChannel,
     },
-    /// Answered with the route in use, once a channel is open.
+    /// Answered with the route in use, once a channel is open; and with this end's relay when
+    /// `with_relay` asks for it, by a page that knows the question.
     Route {
         id: u32,
         peer: u32,
+        with_relay: bool,
     },
     CloseChannel {
         peer: u32,
@@ -126,6 +145,10 @@ pub enum FromPage {
         failure: Option<WireFailure>,
         description: Option<WireDescription>,
         route: Option<WireRoute>,
+        /// This end's relay, when it was asked for and the route starts on one. A page from
+        /// before the question leaves it out.
+        #[serde(default)]
+        relay: Option<WireRelay>,
     },
     /// The browser has sent one more of the datagrams the worker gave this peer, or refused it.
     /// One for each, so the worker knows how many still wait here.

@@ -8,6 +8,7 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::timeout;
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use citadel_types::crypto::SecurityLevel;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 use citadel_wire::udp_traversal::webrtc_types::{Fingerprints, RtcRole, RtcRoute};
 
 use super::end::{EndSpec, OpenedPath, SessionDescription, WebRtcEnd};
@@ -162,10 +163,16 @@ impl<R: Ratchet, T: PlatformOps> Signalling<R, T> {
             true => open_datagrams(&mut end).await,
             false => None,
         };
+        let route = route(&mut end, relay_only).await?;
+        let relay = match route {
+            P2pRoute::Turn { .. } => end.relay().await,
+            _ => RelayChoice::default(),
+        };
         Ok(OpenedPath {
             stream,
             datagrams,
-            route: route(&mut end, relay_only).await?,
+            route,
+            relay,
             certificates,
         })
     }

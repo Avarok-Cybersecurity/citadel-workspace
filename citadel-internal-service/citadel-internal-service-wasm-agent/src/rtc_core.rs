@@ -3,7 +3,9 @@
 //! MessagePort; everything here is pure and tested natively.
 
 use crate::rtc_room::DatagramRoom;
-use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireDescription, WireFailure, WireRoute};
+use crate::rtc_wire::{
+    FromPage, ToPage, WireChannel, WireDescription, WireFailure, WireRelay, WireRoute,
+};
 use citadel_sdk::prelude::NoIceCandidates;
 use std::collections::HashMap;
 use std::io;
@@ -11,11 +13,13 @@ use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 
-/// What the page answers a request with: a description for `offer`/`accept`, a route for `route`.
+/// What the page answers a request with: a description for `offer`/`accept`, a route (and a relay)
+/// for `route`.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Answer {
     pub description: Option<WireDescription>,
     pub route: Option<WireRoute>,
+    pub relay: Option<WireRelay>,
 }
 
 /// Why a request failed: the page's words, and the failure's name when the protocol has one.
@@ -157,6 +161,7 @@ impl<E: ChannelEvents> BridgeCore<E> {
                 failure,
                 description,
                 route,
+                relay,
             } => {
                 let tx = self
                     .pending
@@ -164,7 +169,11 @@ impl<E: ChannelEvents> BridgeCore<E> {
                     .ok_or_else(|| format!("a reply to request {id}, which is not pending"))?;
                 let reply = match error {
                     Some(reason) => Err(Refusal { reason, failure }),
-                    None => Ok(Answer { description, route }),
+                    None => Ok(Answer {
+                        description,
+                        route,
+                        relay,
+                    }),
                 };
                 let _ = tx.send(reply);
                 Ok(())

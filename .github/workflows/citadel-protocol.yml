@@ -378,6 +378,23 @@ jobs:
         env:
           CITADEL_OFFLINE: "1"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED"
+      # The tests ignored for want of coturn's `turnserver`: a call over a relay, its moves, its
+      # release. They ran in no job, and eleven went red unnoticed. Here, on the macOS leg, because
+      # both crates' test binaries are built above and ci/coturn-macos.sh builds the relays' coturn;
+      # ci/turnserver-tests.sh finds the tests by their ignore text, so a new one runs too.
+      - name: coturn for the relayed tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' }}
+        id: coturn
+        run: |
+          brew list libevent >/dev/null 2>&1 || brew install libevent
+          ci/coturn-macos.sh "$RUNNER_TEMP/coturn"
+          echo "CITADEL_TURNSERVER_BIN=$RUNNER_TEMP/coturn/bin/turnserver" >> "$GITHUB_ENV"
+      - name: citadel_wire over a real relay
+        if: ${{ !cancelled() && steps.coturn.outcome == 'success' }}
+        run: ci/turnserver-tests.sh citadel_wire --release --package citadel_wire --features="localhost-testing$VENDORED"
+      - name: citadel_sdk over a real relay
+        if: ${{ !cancelled() && steps.coturn.outcome == 'success' }}
+        run: ci/turnserver-tests.sh citadel_sdk --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED" --test it
 
   citadel_sdk:
     needs: [static_gates, clippy]

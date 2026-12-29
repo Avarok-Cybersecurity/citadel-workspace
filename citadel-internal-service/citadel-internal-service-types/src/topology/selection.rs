@@ -62,7 +62,7 @@ pub enum SelectionReason {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
 pub enum PathWarning {
-    /// The pinned path failed; it is kept because it is pinned.
+    /// The pinned path does not work (`PathSelection::overridden`: whether it was left).
     PinnedPathFailing,
     /// The pinned path is below its class's floor; it is kept because it is pinned.
     PinnedPathBelowFloor,
@@ -85,11 +85,20 @@ pub struct PathSelection {
     pub category: PathCategory,
     /// The nodes the path crosses, from this device to the peer, both included.
     pub hops: Vec<Coordinate>,
-    /// Whether the user pinned it (Manual) rather than automatic selection choosing it.
+    /// Whether the user pinned a path for the class (Manual): `category` when that path is in use.
     pub pinned: bool,
     pub reason: SelectionReason,
     #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub warning: Option<PathWarning>,
+    /// The path the user pinned. Absent without a pin, and from an agent before 0.15.43.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub pinned_path: Option<PathCategory>,
+    /// Whether the pinned path has failed too long and automatic selection chooses until it is
+    /// back. Absent from an agent before 0.15.43, which stays on a failed pin.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub overridden: Option<bool>,
 }
 
 /// The session's topology changed. Unsolicited: route it by `cid`.
@@ -138,8 +147,8 @@ pub struct GetNetworkTopologyFailure {
     pub request_id: Option<Uuid>,
 }
 
-/// The pin is held: `path` carries this peer's `traffic_class` until unpinned or the session
-/// ends, even while failing (a warning says so).
+/// The pin is held until unpinned or the session ends: `path` is preferred for this peer's
+/// `traffic_class`. It gives up no route that works, and is left while it stays broken.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
@@ -185,3 +194,7 @@ pub struct UnpinPathFailure {
     pub message: String,
     pub request_id: Option<Uuid>,
 }
+
+#[cfg(test)]
+#[path = "selection_tests.rs"]
+mod tests;

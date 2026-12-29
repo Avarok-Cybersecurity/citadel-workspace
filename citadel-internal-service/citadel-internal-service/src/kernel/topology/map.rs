@@ -109,9 +109,11 @@ pub(crate) fn selection(
         traffic_class: traffic_report(traffic),
         category: category(selection.path),
         hops,
-        pinned: selection.pinned,
+        pinned: selection.pinned(),
         reason: reason(selection.reason),
         warning: selection.warning.map(warning),
+        pinned_path: selection.pin.map(category),
+        overridden: Some(selection.overridden),
     }
 }
 
@@ -127,6 +129,28 @@ mod tests {
         for class in [TrafficClass::Reliable, TrafficClass::Unreliable] {
             assert_eq!(traffic(traffic_report(class)), class);
         }
+    }
+
+    #[test]
+    fn a_selection_names_the_pinned_path_and_whether_it_was_left() {
+        use citadel_sdk::prelude::RankedPath::{Direct, OwnedRelay};
+        let sent = |pin, overridden| {
+            let of = Selection {
+                path: OwnedRelay,
+                pin,
+                overridden,
+                reason: SelectReason::Failed,
+                warning: None,
+            };
+            let to = Coordinate { x: 1, y: 0, z: 0 };
+            let sent = selection(7, to, vec![], TrafficClass::Unreliable, of);
+            (sent.pinned, sent.pinned_path, sent.overridden)
+        };
+        assert_eq!(
+            sent(Some(Direct), true),
+            (true, Some(PathCategory::Direct), Some(true))
+        );
+        assert_eq!(sent(None, false), (false, None, Some(false)));
     }
 
     #[test]

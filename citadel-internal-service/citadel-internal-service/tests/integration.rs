@@ -136,6 +136,7 @@ mod a_pulled_file_is_read_into_the_page;
 mod a_recovered_account_is_the_account;
 mod a_recovery_comes_back_after_a_reload;
 mod a_recovery_is_admitted_twice;
+mod a_redial_that_fails_is_dialled_again;
 mod a_registration_needs_a_recovery_phrase;
 mod a_registration_never_overwrites_another_servers_account;
 mod a_relayed_peers_sign_out_reaches_the_other_side;

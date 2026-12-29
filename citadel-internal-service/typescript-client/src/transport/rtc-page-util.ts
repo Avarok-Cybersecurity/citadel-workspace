@@ -1,5 +1,5 @@
 /** Small, pure helpers for the WebRTC page host (rtc-page-host.ts). */
-import type { IceCandidateLike, PeerConnectionLike, WireCandidate, WireRoute } from './rtc-page-types.js';
+import type { IceCandidateLike, PeerConnectionLike, WireCandidate, WireRelay, WireRoute } from './rtc-page-types.js';
 
 /** `event[name]`, or undefined when `event` is not an object. */
 export function field(event: unknown, name: string): unknown {
@@ -51,22 +51,42 @@ export async function addCandidates(pc: PeerConnectionLike, candidates: WireCand
 }
 
 /**
- * The route `pc` uses, from the candidates of its selected pair: a `relay` one belongs to a TURN
- * server. The pair is the one the transport names, or (Firefox names none) the succeeded pair
- * marked selected or nominated.
+ * The two candidates of the pair `pc` has selected: the pair the transport names, or (Firefox
+ * names none) the succeeded pair marked selected or nominated.
  */
-export async function selectedRoute(pc: PeerConnectionLike): Promise<WireRoute> {
+async function selectedCandidates(pc: PeerConnectionLike): Promise<{ local: unknown; remote: unknown }> {
     const stats = [...(await pc.getStats()).values()];
     const named = stats.filter((s) => field(s, 'type') === 'transport').map((s) => field(s, 'selectedCandidatePairId')).find((id) => id !== undefined);
     const pair = stats.find((s) => field(s, 'type') === 'candidate-pair' && (named === undefined
         ? field(s, 'state') === 'succeeded' && (field(s, 'selected') === true || field(s, 'nominated') === true)
         : field(s, 'id') === named));
     if (pair === undefined) throw new Error('the statistics name no selected candidate pair');
-    const relayed = ['localCandidateId', 'remoteCandidateId'].map((key) => {
-        const kind = field(stats.find((s) => field(s, 'id') === field(pair, key)), 'candidateType');
-        if (typeof kind !== 'string') throw new Error(`the selected pair has no ${key}`);
-        return kind === 'relay';
-    });
-    if (relayed.every(Boolean)) return 'relayed_both';
-    return relayed.some(Boolean) ? 'relayed' : 'direct';
+    const candidate = (key: string): unknown => {
+        const found = stats.find((s) => field(s, 'id') === field(pair, key));
+        if (typeof field(found, 'candidateType') !== 'string') throw new Error(`the selected pair has no ${key}`);
+        return found;
+    };
+    return { local: candidate('localCandidateId'), remote: candidate('remoteCandidateId') };
+}
+
+const isRelay = (candidate: unknown): boolean => field(candidate, 'candidateType') === 'relay';
+
+/** The route `pc` uses: a `relay` candidate of its selected pair belongs to a TURN server. */
+export async function selectedRoute(pc: PeerConnectionLike): Promise<WireRoute> {
+    const { local, remote } = await selectedCandidates(pc);
+    if (isRelay(local) && isRelay(remote)) return 'relayed_both';
+    return isRelay(local) || isRelay(remote) ? 'relayed' : 'direct';
+}
+
+const RELAY_TRANSPORTS: readonly NonNullable<WireRelay['transport']>[] = ['udp', 'tcp', 'tls'];
+
+/** The TURN server this page sends through; null when it sends to the peer, or to the peer's relay. */
+export async function selectedRelay(pc: PeerConnectionLike): Promise<WireRelay | null> {
+    const { local } = await selectedCandidates(pc);
+    if (!isRelay(local)) return null;
+    const url = field(local, 'url');
+    return {
+        url: typeof url === 'string' ? url : null,
+        transport: RELAY_TRANSPORTS.find((t) => t === field(local, 'relayProtocol')) ?? null,
+    };
 }

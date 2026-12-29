@@ -324,7 +324,9 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         }
     }
 
-    if peer_cid.is_some() && !peer_session_exists {
+    if let (Some(peer), false) = (peer_cid, peer_session_exists) {
+        // There is nothing to end, and still a wish to keep: the contact may be being dialled.
+        this.supervisors.signal(cid, Signal::PeerReleased(peer));
         return Some(HandledRequestResult {
             response: InternalServiceResponse::PeerDisconnectFailure(PeerDisconnectFailure {
                 cid,

@@ -54,6 +54,7 @@ where
         stream,
         datagrams,
         route,
+        relay,
         certificates,
     } = opened;
     let CandidateFacts {
@@ -77,6 +78,7 @@ where
         route_id,
         revival: None,
         webrtc: true,
+        relay,
     };
     let proof = RouteProof {
         peer: peer_proof,

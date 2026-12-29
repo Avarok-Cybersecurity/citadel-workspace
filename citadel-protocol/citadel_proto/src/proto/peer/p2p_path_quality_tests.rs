@@ -14,6 +14,7 @@ fn relay() -> TurnRelayIdentity {
 fn choice() -> RelayChoice {
     RelayChoice {
         relay: Some(relay()),
+        transport: Some(TurnTransport::Tls),
         samples: vec![AllocationSample {
             relay: Some(relay()),
             priority: Some(0),
@@ -42,6 +43,7 @@ fn a_turn_route_names_its_relay_until_the_route_is_lost() {
     assert!(rx.has_changed().unwrap());
     assert_eq!(cell.get(), P2pPath::Turn);
     assert_eq!(cell.relay(), Some(relay()));
+    assert_eq!(cell.relay_transport(), Some(TurnTransport::Tls));
     assert_eq!(cell.smoothed_rtt(), Some(Duration::from_millis(48)));
     assert_eq!(cell.relay_samples(), choice().samples);
     cell.fall_back_to_server_relay();
@@ -83,11 +85,11 @@ fn a_webrtc_route_is_named_until_the_route_moves() {
     let cell = P2pPathCell::server_relayed();
     cell.set_attached(P2pRoute::Direct, RouteQuality::default());
     assert!(!cell.on_webrtc(), "a QUIC route is not WebRTC");
-    cell.set_carried(P2pRoute::Direct, true);
+    cell.set_carried(P2pRoute::Direct, true, RelayChoice::default());
     assert!(cell.on_webrtc());
-    cell.set_carried(P2pRoute::Direct, false);
+    cell.set_carried(P2pRoute::Direct, false, RelayChoice::default());
     assert!(!cell.on_webrtc());
-    cell.set_carried(P2pRoute::Direct, true);
+    cell.set_carried(P2pRoute::Direct, true, RelayChoice::default());
     cell.fall_back_to_server_relay();
     assert!(!cell.on_webrtc());
 }

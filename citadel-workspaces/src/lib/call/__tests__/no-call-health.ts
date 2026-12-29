@@ -11,6 +11,7 @@ import type { IncompatibleInvite } from '../media-wire-mismatch';
 
 export const NO_CALL_HEALTH: CallHealthPort = {
   reportFor: () => ({ sent: { audio: 0, video: 0 }, received: { audio: 0, video: 0 }, playback: 'none' }),
+  lastFrameAt: () => null,
   reported: (): void => undefined,
   sessionOpened: (): void => undefined,
   sendRefused: (): void => undefined,

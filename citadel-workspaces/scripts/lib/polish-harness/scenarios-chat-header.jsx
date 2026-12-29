@@ -10,17 +10,18 @@ import { CHAT_HEADER_STATES, DIRECT, ONLINE, PEER, VERIFIED } from './chat-heade
 /**
  * @typedef {{ name?: string, presence?: import('@/lib/p2p').PeerPresence, connected?: boolean, paused?: boolean,
  *   route?: import('@/types/ice-servers').PeerPathReport | null, supervisor?: import('@/types/agent-supervisor').SupervisorPhase | null,
- *   view?: import('@/lib/peer-identity/wire').PeerIdentityView, typing?: boolean }} HeaderProps
+ *   view?: import('@/lib/peer-identity/wire').PeerIdentityView, typing?: boolean,
+ *   chosenRoute?: import('@/components/network-path/use-chosen-route').ChosenRouteView | null }} HeaderProps
  */
 
 /** @param {HeaderProps} props */
-function Header({ name = PEER, presence = ONLINE, connected = true, paused = false, route = DIRECT, supervisor = null, view = VERIFIED, typing = false }) {
+function Header({ name = PEER, presence = ONLINE, connected = true, paused = false, route = DIRECT, supervisor = null, view = VERIFIED, typing = false, chosenRoute = null }) {
   return (
     <MemoryRouter>
       <TooltipProvider>
         <P2PChatHeader onBack={() => {}}
           peerName={name} peerUsername="alejandro" peerPresence={presence} peerTyping={typing}
-          isConnected={connected} isRegistered paused={paused} connectionRoute={route} supervisor={supervisor}
+          isConnected={connected} isRegistered paused={paused} connectionRoute={route} supervisor={supervisor} chosenRoute={chosenRoute}
           identity={{ view, onAccept: async () => {} }}
           onSettingsClick={() => {}} onOpenFiles={() => {}} onShare={() => {}}
           call={{ canCall: true, capability: { supported: true }, onStartCall: () => {} }}
@@ -30,6 +31,9 @@ function Header({ name = PEER, presence = ONLINE, connected = true, paused = fal
   );
 }
 
-export const CHAT_HEADER_SCENARIOS = Object.fromEntries(
-  Object.entries(CHAT_HEADER_STATES).map(([name, [props]]) => [name, () => <Header {...(/** @type {HeaderProps} */ (props))} />]),
-);
+export const CHAT_HEADER_SCENARIOS = {
+  ...Object.fromEntries(Object.entries(CHAT_HEADER_STATES).map(([name, [props]]) => [name, () => <Header {...(/** @type {HeaderProps} */ (props))} />])),
+  // The person chose the route (checks-chosen-route); a phone gives the choice its own line.
+  'chat-header-chosen-route': () => <Header chosenRoute={{ route: { overridden: false }, back: () => {} }} />,
+  'chat-header-chosen-route-lost': () => <Header chosenRoute={{ route: { overridden: true }, back: () => {} }} />,
+};

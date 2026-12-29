@@ -6,8 +6,9 @@ use citadel_types::proto::volunteer::Leg;
 use citadel_wire::quic::QUIC_DATAGRAM_SEND_BUFFER_BYTES;
 use std::time::Duration;
 
-use super::QuicLeg;
+use super::{QuicLeg, VolunteerLink};
 use crate::proto::misc::udp_internal_interface::loopback;
+use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::volunteer::pair::{leg_change, LegChange};
 
 #[test]
@@ -80,4 +81,22 @@ async fn a_webrtc_leg_holds_a_burst_its_channel_cannot() {
             }
         })
         .await
+}
+
+#[tokio::test]
+async fn a_pair_back_on_the_server_relay_holds_no_route() {
+    let l = loopback().await;
+    let (link, ends) = VolunteerLink::new();
+    let cell = P2pPathCell::server_relayed();
+    *cell.volunteer_slot().link.lock() = Some(link.clone());
+    link.live(l.client.clone());
+    assert!(ends.legs.borrow().is_some());
+    cell.fall_back_to_server_relay();
+    assert!(ends.legs.borrow().is_none(), "the lost route is still held");
+    link.live(l.client.clone());
+    cell.close();
+    assert!(
+        ends.legs.borrow().is_none(),
+        "the closed pair's route is still held"
+    );
 }

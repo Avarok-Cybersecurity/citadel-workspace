@@ -1,7 +1,8 @@
 //! Media intent on the very first attempt (topology P3c). A connection made for a call
 //! (`with_connect_intent(TrafficClass::Unreliable)` on either end) runs media's agreed order on
-//! its first attempt, so it attaches TURN first, both ends alike. The control, with no intent,
-//! runs messaging's order and attaches Direct.
+//! its first attempt, both ends alike: Direct by the owner's ranking (since 0.15.31, `1dbdf345f`),
+//! TURN where both ends ask for relay-first. The control, with no intent, runs messaging's order
+//! and attaches Direct.
 //!
 //! An application drains a relay it has stopped trusting (a workspace relay an admin disabled
 //! or deleted) with `PathControl::drain_relay`: the call moves off it, make-before-break, with
@@ -24,6 +25,13 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
+
+    /// How both ends rank media's paths.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Media {
+        Owners,
+        RelayFirst,
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Then {
@@ -51,7 +59,7 @@ mod tests {
         TurnRelayConfig::new(vec![server], TurnPolicy::Fallback)
     }
 
-    async fn run(intent: Option<TrafficClass>, then: Then) -> [Option<P2pPath>; 2] {
+    async fn run(media: Media, intent: Option<TrafficClass>, then: Then) -> [Option<P2pPath>; 2] {
         let coturn = Coturn::start(Duration::from_secs(600));
         let drained = Arc::new(AtomicUsize::new(0));
         let ends_drained = drained.clone();
@@ -68,10 +76,13 @@ mod tests {
             UdpMode::Enabled,
             Arc::new(move |me, conn: PeerConnectSuccess<StackedRatchet>| {
                 let drained = drained.clone();
-                Box::pin(async move { one_end(intent, then, me, conn, &drained).await })
+                Box::pin(async move { one_end(media, intent, then, me, conn, &drained).await })
             }),
             observe,
-            |me, builder| node(me, builder, true, quick()),
+            move |me, builder| match media {
+                Media::Owners => node(me, builder, true, quick()),
+                Media::RelayFirst => relay_first_node(me, builder, true, quick()),
+            },
             [intent, None],
         )
         .await;
@@ -86,6 +97,7 @@ mod tests {
     }
 
     async fn one_end(
+        media: Media,
         intent: Option<TrafficClass>,
         then: Then,
         me: usize,
@@ -93,8 +105,8 @@ mod tests {
         drained: &AtomicUsize,
     ) {
         let cell = conn.channel.p2p_path_cell();
-        let first = match intent {
-            Some(TrafficClass::Unreliable) => P2pPath::Turn,
+        let first = match (intent, media) {
+            (Some(TrafficClass::Unreliable), Media::RelayFirst) => P2pPath::Turn,
             _ => P2pPath::Direct,
         };
         reaches(&cell, first, me).await;
@@ -133,28 +145,51 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs turnserver on PATH"]
     async fn a_connection_made_for_a_call_attaches_turn_on_its_first_attempt() {
-        let firsts = run(Some(TrafficClass::Unreliable), Then::Nothing).await;
+        let firsts = run(
+            Media::RelayFirst,
+            Some(TrafficClass::Unreliable),
+            Then::Nothing,
+        )
+        .await;
         assert_eq!(firsts, [Some(P2pPath::Turn); 2]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs turnserver on PATH"]
+    async fn by_the_owners_ranking_a_connection_made_for_a_call_attaches_direct_first() {
+        let intent = Some(TrafficClass::Unreliable);
+        let firsts = run(Media::Owners, intent, Then::Nothing).await;
+        assert_eq!(firsts, [Some(P2pPath::Direct); 2]);
     }
 
     /// The control: without an intent the first attempt runs messaging's order.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs turnserver on PATH"]
     async fn a_connection_made_for_nothing_in_particular_attaches_direct_first() {
-        let firsts = run(None, Then::Nothing).await;
+        let firsts = run(Media::RelayFirst, None, Then::Nothing).await;
         assert_eq!(firsts, [Some(P2pPath::Direct); 2]);
     }
 
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs turnserver on PATH"]
     async fn a_relay_an_admin_disabled_is_drained_and_the_call_moves_off_it() {
-        run(Some(TrafficClass::Unreliable), Then::DrainItsRelay).await;
+        run(
+            Media::RelayFirst,
+            Some(TrafficClass::Unreliable),
+            Then::DrainItsRelay,
+        )
+        .await;
     }
 
     /// The control: draining a relay the call is not on leaves it where it is.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "needs turnserver on PATH"]
     async fn draining_a_relay_the_call_is_not_on_changes_nothing() {
-        run(Some(TrafficClass::Unreliable), Then::DrainAnother).await;
+        run(
+            Media::RelayFirst,
+            Some(TrafficClass::Unreliable),
+            Then::DrainAnother,
+        )
+        .await;
     }
 }

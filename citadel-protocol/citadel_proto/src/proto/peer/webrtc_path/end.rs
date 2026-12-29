@@ -4,6 +4,7 @@ use std::future::Future;
 use std::io;
 
 use crate::proto::misc::citadel_stream::CitadelStream;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 use citadel_wire::udp_traversal::webrtc_types::{Fingerprints, RtcRole, RtcRoute};
 
 use crate::macros::{ContextRequirements, LocalContextRequirements};
@@ -62,6 +63,9 @@ pub(crate) trait WebRtcEnd: Sized + ContextRequirements {
     fn route(
         &mut self,
     ) -> impl Future<Output = io::Result<RtcRoute>> + LocalContextRequirements<'_>;
+    /// The relay this end sends through, as far as it can tell; empty when the route starts at
+    /// this end's own address. Asked of a relayed route.
+    fn relay(&mut self) -> impl Future<Output = RelayChoice> + LocalContextRequirements<'_>;
 }
 
 /// A connected end: its channels, the route under them, and the certificates their DTLS is
@@ -70,5 +74,7 @@ pub(crate) struct OpenedPath<S> {
     pub(crate) stream: S,
     pub(crate) datagrams: Option<UdpSplittableTypes>,
     pub(crate) route: crate::proto::peer::p2p_path::P2pRoute,
+    /// The relay this end sends through, for a relayed route.
+    pub(crate) relay: RelayChoice,
     pub(crate) certificates: Fingerprints,
 }

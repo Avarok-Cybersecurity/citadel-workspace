@@ -7,7 +7,7 @@ use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::proto::outbound_sender::{unbounded, OutboundPacket, OutboundPrimaryStreamSender};
 use crate::proto::packet::HdpHeader;
 use crate::proto::packet_crafter::group::{reseal, seal};
-use crate::proto::packet_crafter::ObjectTransmitter;
+use crate::proto::packet_crafter::{MessageAt, ObjectTransmitter};
 use crate::proto::peer::link_journal::LinkJournal;
 use crate::proto::remote::Ticket;
 use crate::proto::state_container::virtual_connections::resealer;
@@ -118,7 +118,7 @@ fn more_than_a_window_of_unacknowledged_messages_crosses_to_the_relay_once_and_i
     let (direct_tx, mut direct_rx) = unbounded();
     let direct = OutboundPrimaryStreamSender::from(direct_tx);
     for group in 0..TOTAL {
-        ObjectTransmitter::transmit_message(
+        let at = ObjectTransmitter::transmit_message(
             direct.clone(),
             ObjectId(group as u128),
             sender.clone(),
@@ -131,6 +131,7 @@ fn more_than_a_window_of_unacknowledged_messages_crosses_to_the_relay_once_and_i
             Some(&journal),
         )
         .unwrap();
+        assert_eq!(at, MessageAt::Stream);
     }
     let originals: Vec<BytesMut> = std::iter::from_fn(|| direct_rx.try_recv().ok())
         .map(contiguous)
@@ -164,4 +165,45 @@ fn more_than_a_window_of_unacknowledged_messages_crosses_to_the_relay_once_and_i
         .count();
     assert_eq!(refused, 0, "the receiver refused re-sent messages");
     assert_eq!(peer.delivered, (0..TOTAL).collect::<Vec<_>>());
+}
+
+/// A message sent as its route dies: the route's writer is gone, its end not yet handled. It is
+/// kept, and goes out first on the route that follows; without a journal it is an error.
+#[test]
+fn a_message_that_finds_its_route_closed_goes_out_on_the_next() {
+    let (sender, receiver) = connected_pair(LEVEL);
+    let time_tracker = TimeTracker::new();
+    let target = VirtualTargetType::LocalGroupPeer {
+        session_cid: sender.get_cid(),
+        peer_cid: receiver.get_cid(),
+    };
+    let journal = citadel_io::Mutex::new(LinkJournal::new(None));
+    let (closed_tx, writer) = unbounded();
+    drop(writer);
+    let closed = OutboundPrimaryStreamSender::from(closed_tx);
+    let send = |journal| {
+        ObjectTransmitter::transmit_message(
+            closed.clone(),
+            ObjectId(0),
+            sender.clone(),
+            RatchetMessage::Truncate(0),
+            LEVEL,
+            0,
+            Ticket(0),
+            time_tracker,
+            target,
+            journal,
+        )
+    };
+    assert!(send(None).is_err());
+    assert_eq!(send(Some(&journal)).unwrap(), MessageAt::Journal);
+
+    let (next_tx, mut next_rx) = unbounded();
+    let next = OutboundPrimaryStreamSender::from(next_tx);
+    let _ = journal
+        .lock()
+        .replay_onto(&next, resealer(Some(sender.clone()), time_tracker));
+    let mut peer = OrderedReceiver::default();
+    assert!(peer.take(&receiver, contiguous(next_rx.try_recv().unwrap())));
+    assert_eq!(peer.delivered, [0]);
 }
