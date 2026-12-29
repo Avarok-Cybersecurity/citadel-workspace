@@ -1,18 +1,19 @@
 //! The word on each account that asked to be confirmed to a computer (07 §7.10), read from this
 //! server's own roles and rooms as they are now.
 
-use super::reads::holds_use_vpn;
+use super::reads::{belongs, holds_use_vpn};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::command_processor::members_visibility::{is_listed, may_see_roster};
 use crate::kernel::workspace_vpn::confirm::ToTell;
 use citadel_logging::warn;
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_sdk::vpn::citadel_vpn::{ServerSays, Word, MAX_CONFIRMED};
 use citadel_types::user::username_to_cid;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// What the computer of `tell` is told. An account whose permission cannot be read is left out:
-/// the computer goes on by the last word it has, for as long as that is good.
+/// the computer goes on by the last word it has, for as long as that is good. A computer whose own
+/// account does not belong to the workspace is confirmed nobody.
 pub(super) async fn words<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     tell: ToTell,
@@ -23,13 +24,13 @@ pub(super) async fn words<R: Ratchet + Send + Sync + 'static>(
     for (cid, user_id) in tell.asked {
         let word = match user_id {
             None => Word::Withdrawn,
-            Some(user_id) => match holds_use_vpn(kernel, &user_id).await {
+            Some(user_id) => match may_use(kernel, &user_id, &tell.computer).await {
                 Ok(true) => Word::Yes {
                     in_rooms: in_rooms.contains(&user_id),
                 },
                 Ok(false) => Word::No,
                 Err(err) => {
-                    warn!(target: "citadel", "[WorkspaceVpn] a member's UseVpn is unreadable, so nothing is said of it: {err}");
+                    warn!(target: "citadel", "[WorkspaceVpn] a member's UseVpn or a computer's standing is unreadable, so nothing is said of it: {err}");
                     continue;
                 }
             },
@@ -43,6 +44,15 @@ pub(super) async fn words<R: Ratchet + Send + Sync + 'static>(
     }
 }
 
+/// Whether member `user_id` holds `UseVpn` and `computer`'s account belongs to the workspace.
+async fn may_use<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    user_id: &str,
+    computer: &str,
+) -> Result<bool, NetworkError> {
+    Ok(holds_use_vpn(kernel, user_id).await? && belongs(kernel, computer).await?)
+}
+
 /// The accounts of `people` but the computer's own `computer`, the first [`MAX_CONFIRMED`].
 fn entitled(people: &HashSet<String>, computer: &str) -> BTreeSet<u64> {
     let others = people.iter().filter(|user_id| *user_id != computer);
@@ -54,10 +64,10 @@ fn entitled(people: &HashSet<String>, computer: &str) -> BTreeSet<u64> {
 }
 
 /// The people a member list shows the computer's account as named in the rooms and offices the
-/// computer is offered to, or in one that holds them. Everybody in the workspace is in all of its rooms, so being in the workspace does not
-/// count here: that is the offer to the whole workspace. A room whose members the computer's own
-/// account may not see counts nobody, or its offers would tell who is in there, and one the list
-/// leaves out does not count either.
+/// computer is offered to, or in one that holds them. Everybody in the workspace is in all of its
+/// rooms, so being in the workspace does not count here: that is the offer to the whole workspace.
+/// A room whose members the computer's own account may not see counts nobody, or its offers would
+/// tell who is in there, and one the list leaves out does not count either.
 async fn named_in<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     tell: &ToTell,

@@ -2,6 +2,7 @@
 //! published, whose digest the list binds.
 
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
+use crate::kernel::external_apps::facts::member_facts;
 use citadel_identity::{server_id, MlDsa65Pk};
 use citadel_logging::{debug, warn};
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -17,6 +18,14 @@ pub(crate) async fn holds_use_vpn<R: Ratchet + Send + Sync + 'static>(
         .domain_operations
         .holds_workspace_permission(user_id, Permission::UseVpn)
         .await
+}
+
+/// Whether `user_id` is a member in good standing now.
+pub(super) async fn belongs<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    user_id: &str,
+) -> Result<bool, NetworkError> {
+    Ok(member_facts(kernel, user_id).await?.live)
 }
 
 pub(super) async fn uses_vpn<R: Ratchet + Send + Sync + 'static>(

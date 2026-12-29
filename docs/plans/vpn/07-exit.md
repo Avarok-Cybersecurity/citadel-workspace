@@ -348,5 +348,5 @@ After an `Ended` the setting stays as chosen and nothing is lent until the perso
 again or signs in anew; after `WorkspaceTooOld` it is lent again once the server confirms members.
 
 No permission of the workspace governs lending. *Use VPN* is about using a line. An account that is
-banned lends on to those the server confirms until its session ends; the server names it nobody in
-its rooms.
+banned or removed serves nobody from then on: the server answers No for everybody who asked to be
+confirmed to its computer, and names it nobody in its rooms.

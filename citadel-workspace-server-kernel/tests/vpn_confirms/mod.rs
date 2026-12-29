@@ -199,6 +199,11 @@ pub async fn set_role(kernel: &GateKernel, user: &str, role: &str) {
     commands(kernel, request).await;
 }
 
+pub async fn bans(kernel: &GateKernel, user: &str) {
+    let user_id = user.to_string();
+    commands(kernel, WorkspaceProtocolRequest::Ban { user_id }).await;
+}
+
 /// A new node named `name` below `parent`; its id.
 pub async fn node(kernel: &GateKernel, kind: &str, name: &str, parent: &str) -> String {
     let request = WorkspaceProtocolRequest::CreateNode {

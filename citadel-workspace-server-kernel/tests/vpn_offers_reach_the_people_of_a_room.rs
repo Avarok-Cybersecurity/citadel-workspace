@@ -91,10 +91,7 @@ async fn the_people_a_rooms_list_shows_are_told_of_as_they_come_and_go() {
     joins_as(&kernel, GUS, &office, GUEST_ROLE_ID).await;
     is_told(with(&[GUS, MIA.1])).await;
     assert!(node.last().expect("told").confirmed.is_empty());
-    let ban = Request::Ban {
-        user_id: GUS.into(),
-    };
-    commands(&kernel, ban).await;
+    bans(&kernel, GUS).await;
     is_told(with(&[MIA.1])).await;
     leaves(&kernel, MIA.1, &room).await;
     is_told(with(&[])).await;

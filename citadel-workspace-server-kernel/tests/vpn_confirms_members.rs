@@ -83,10 +83,21 @@ async fn permission_removed_ends_at_once() {
     settled().await;
     set_role(&kernel, MIA.1, MEMBER_ROLE_ID).await;
     node.until_told(MIA.0, YES).await;
-    let ban = WorkspaceProtocolRequest::Ban {
-        user_id: MIA.1.into(),
-    };
-    commands(&kernel, ban).await;
+    bans(&kernel, MIA.1).await;
+    node.until_told(MIA.0, Word::No).await;
+}
+
+/// Its owner's ban ends it as a server too: nobody is confirmed to it, in a room or not.
+#[tokio::test(start_paused = true)]
+async fn a_banned_accounts_computer_is_confirmed_nobody() {
+    let kernel = workspace().await;
+    let node = connect(&kernel, NODE, 1);
+    node.offers(&[]).await;
+    let mia = connect(&kernel, MIA, 2);
+    mia.asks_for(&[NODE.0]).await;
+    node.until_told(MIA.0, YES).await;
+    settled().await;
+    bans(&kernel, NODE.1).await;
     node.until_told(MIA.0, Word::No).await;
 }
 
