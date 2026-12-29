@@ -2,6 +2,8 @@
 # What runs on the hosts of full-tunnel.sh, sourced by it after hosts.sh: the workspace server, the
 # agents with their start-up files, the helper, and what the network itself answers.
 EXIT_DEVICE=cvftexit0
+# Whether a client's start-up file sends Citadel's own traffic through the VPN too.
+INCLUDE_CITADEL=false
 
 # `install_agent <file>`: as the package installs it, set-group-id to its own group.
 install_agent() { install -o 0 -g "$AGENT_GID" -m 2755 "$1" "$WORK/bin/agent"; }

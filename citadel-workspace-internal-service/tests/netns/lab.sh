@@ -16,8 +16,6 @@ install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/window.py" "$WORK/bin/"
 # shellcheck source=nodes.sh
 . "$HERE/nodes.sh"
 install_agent "$2"
-# Whether a client's start-up file sends Citadel's own traffic through the VPN too.
-INCLUDE_CITADEL=false
 trap 'cp "$WORK"/net-*.log "$OUT/" 2>/dev/null || true; take_down' EXIT
 : > "$OUT/results.tsv"
 say() { printf '== %s\n' "$*"; }
