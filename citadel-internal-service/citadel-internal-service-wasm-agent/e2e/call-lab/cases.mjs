@@ -14,9 +14,10 @@ const STEADY_CALL_S = 45;
 
 /**
  * What an agent says when it opens a route in place of a lost one, and how far into it the change
- * comes: the ends have described the addresses they have by then, and no route is proven.
+ * comes: a page has gathered the last of its addresses after 0.28 s, and connects 0.2 s later at the
+ * soonest. A change before that is gathered on the new network, and nothing is lost by it.
  */
-const OPENS_A_ROUTE = { said: /Opening a new P2P route|route no longer answers; leaving it/, afterMs: 200 };
+const OPENS_A_ROUTE = { said: /Opening a new P2P route|route no longer answers; leaving it/, afterMs: 320 };
 
 const vpnCall = (corp) => ({
     home: HOME,
