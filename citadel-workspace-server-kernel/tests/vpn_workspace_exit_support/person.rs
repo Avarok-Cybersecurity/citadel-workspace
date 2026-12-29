@@ -38,12 +38,15 @@ impl Drop for OwnRuntime {
 pub struct Person {
     pub agent: StoredAgent,
     pub cid: u64,
+    pub addr: SocketAddr,
     runs_on: OwnRuntime,
-    window: (
-        mpsc::UnboundedSender<InternalServiceRequest>,
-        mpsc::UnboundedReceiver<InternalServiceResponse>,
-    ),
+    window: Window,
 }
+
+pub type Window = (
+    mpsc::UnboundedSender<InternalServiceRequest>,
+    mpsc::UnboundedReceiver<InternalServiceResponse>,
+);
 
 impl Person {
     /// What the window is answered to `ask` about the VPN.
@@ -93,7 +96,13 @@ impl Person {
         .await
     }
 
-    async fn answer<A>(&mut self, is: impl Fn(InternalServiceResponse) -> Option<A>) -> A {
+    /// The window asks `request`.
+    pub fn asks(&self, request: InternalServiceRequest) {
+        self.window.0.send(request).unwrap();
+    }
+
+    /// What `is` makes of the first response the window gets that it takes.
+    pub async fn answer<A>(&mut self, is: impl Fn(InternalServiceResponse) -> Option<A>) -> A {
         let answered = async {
             loop {
                 let response = self.window.1.recv().await.expect("the window stays open");
@@ -120,13 +129,21 @@ pub async fn signed_in(ground: &Ground, names: &Names) -> Person {
 
 /// An agent on `store` with nobody signed in, its helper the one on `socket`, and its window.
 pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBuf) -> Person {
-    let configure = |agent: StoredAgent| {
+    let with_helper = |agent: StoredAgent| {
         agent
-            .with_supervisor(AGENT_SUPERVISOR)
             .with_vpn_helper(socket)
             .with_lists_from_uncertified_servers()
             .with_notice_token(NoticeToken::new(TEST_NOTICE_TOKEN.to_owned()).unwrap())
     };
+    nobody_signed_in_to(store, with_helper).await
+}
+
+/// As [`nobody_signed_in`], on an agent `configured` so.
+pub async fn nobody_signed_in_to(
+    store: &std::path::Path,
+    configured: impl FnOnce(StoredAgent) -> StoredAgent + Send + 'static,
+) -> Person {
+    let configure = |agent: StoredAgent| configured(agent.with_supervisor(AGENT_SUPERVISOR));
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let store = store.to_path_buf();
     let starts = async move {
@@ -138,6 +155,7 @@ pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBu
     Person {
         agent,
         cid: 0,
+        addr,
         runs_on: OwnRuntime(Some(runtime)),
         window,
     }
@@ -146,11 +164,17 @@ pub async fn nobody_signed_in(store: &std::path::Path, socket: std::path::PathBu
 /// As [`signed_in`], its helper the one on `socket`.
 pub async fn signed_in_over(ground: &Ground, names: &Names, socket: std::path::PathBuf) -> Person {
     let mut person = nobody_signed_in(ground.stores.1.path(), socket).await;
+    signs_in(&mut person, ground.server.addr, names.member).await;
+    person
+}
+
+/// `person`'s window signs `username` in at `server`.
+pub async fn signs_in(person: &mut Person, server: SocketAddr, username: &str) {
     let connect = InternalServiceRequest::Connect {
         request_id: uuid::Uuid::new_v4(),
-        username: names.member.into(),
-        server_address: ground.server.addr.to_string(),
-        password: Some(password(names.member)),
+        username: username.into(),
+        server_address: server.to_string(),
+        password: Some(password(username)),
         security_key: false,
         recovery_phrase: None,
         admission_token: None,
@@ -169,5 +193,4 @@ pub async fn signed_in_over(ground: &Ground, names: &Names, socket: std::path::P
             _ => None,
         })
         .await;
-    person
 }

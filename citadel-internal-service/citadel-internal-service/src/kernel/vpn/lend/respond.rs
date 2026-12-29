@@ -28,12 +28,15 @@ pub(super) async fn saved<T: IOInterface + Sync, R: Ratchet>(
     }
 }
 
-/// Answers a request for account `cid`: with `set`, once that is saved and applied.
+/// Answers `window`'s request for account `cid`: with `set`, once that is saved and applied, and
+/// told to the account's other windows.
 pub(crate) async fn respond<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
+    window: Uuid,
     (cid, request_id): (u64, Uuid),
     set: Option<VpnOffer>,
 ) -> InternalServiceResponse {
+    let sets = set.is_some();
     let changed = match set {
         Some(offer) => save_and_apply(this, cid, offer).await,
         None => Ok(()),
@@ -43,7 +46,18 @@ pub(crate) async fn respond<T: IOInterface + Sync, R: Ratchet>(
         Err(reason) => Err(reason),
     };
     match view {
-        Ok(view) => InternalServiceResponse::VpnOffer(view),
+        Ok(view) => {
+            if sets {
+                let request_id = None;
+                let told = VpnOfferView {
+                    request_id,
+                    ..view.clone()
+                };
+                let told = InternalServiceResponse::VpnOfferNotification(told);
+                let _told = route(this, cid).map(|route| route.send_to_others(window, told));
+            }
+            InternalServiceResponse::VpnOffer(view)
+        }
         Err(reason) => InternalServiceResponse::VpnOfferFailure(VpnOfferFailure {
             cid,
             request_id: Some(request_id),
@@ -67,24 +81,36 @@ async fn save_and_apply<T: IOInterface + Sync, R: Ratchet>(
             return Err(VpnOfferRefusal::Unavailable);
         }
         if session.lent.state() != VpnOfferState::On {
-            let can = machine::can_lend(this).await;
+            let can = machine::can_lend(this, cid).await;
             can.map_err(VpnOfferRefusal::CannotLend)?;
         }
     } else {
         // Before anything that may fail: turned off is off, saved or not.
         apply(this, cid, &offer).await;
     }
-    let unavailable = |why: String| {
-        log::error!(target: "citadel", "[VPN] {cid}'s lending could not be saved: {why}");
-        VpnOfferRefusal::Unavailable
-    };
-    let bytes = serde_json::to_vec(&offer).map_err(|why| unavailable(why.to_string()))?;
-    let store = HostKv::account(this.host_io(), cid);
-    store.set(OFFER_KEY, bytes).await.map_err(unavailable)?;
+    let saved = save(this, cid, &offer).await;
+    if saved.is_err() && !offer.enabled {
+        tell(this, cid).await;
+    }
+    saved?;
     if offer.enabled {
         apply(this, cid, &offer).await;
     }
     Ok(())
+}
+
+async fn save<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    offer: &VpnOffer,
+) -> Result<(), VpnOfferRefusal> {
+    let unavailable = |why: String| {
+        log::error!(target: "citadel", "[VPN] {cid}'s lending could not be saved: {why}");
+        VpnOfferRefusal::Unavailable
+    };
+    let bytes = serde_json::to_vec(offer).map_err(|why| unavailable(why.to_string()))?;
+    let store = HostKv::account(this.host_io(), cid);
+    store.set(OFFER_KEY, bytes).await.map_err(unavailable)
 }
 
 async fn view<T: IOInterface + Sync, R: Ratchet>(
@@ -100,7 +126,9 @@ async fn view<T: IOInterface + Sync, R: Ratchet>(
     let state = session.lent.state();
     let cannot_lend = match state {
         VpnOfferState::On => None,
-        VpnOfferState::Off | VpnOfferState::Ended { .. } => machine::can_lend(this).await.err(),
+        VpnOfferState::Off | VpnOfferState::Ended { .. } => {
+            machine::can_lend(this, cid).await.err()
+        }
     };
     Ok(VpnOfferView {
         cid,
@@ -112,22 +140,27 @@ async fn view<T: IOInterface + Sync, R: Ratchet>(
     })
 }
 
+fn route<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) -> Option<SessionRoute> {
+    let sessions = this.server_connection_map.read();
+    let subscribers = sessions.get(&cid)?.subscribers.clone();
+    let clients = this.tx_to_localhost_clients.clone();
+    Some(SessionRoute::new(subscribers, clients))
+}
+
 /// Tells every window of account `cid` how its lending stands.
 pub(crate) async fn tell<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
 ) {
-    let subscribers = {
-        let sessions = this.server_connection_map.read();
-        sessions.get(&cid).map(|conn| conn.subscribers.clone())
-    };
     // Signed out: no window shows the account.
-    let Some(subscribers) = subscribers else {
+    let Some(route) = route(this, cid) else {
         return;
     };
     match view(this, cid, None).await {
         Ok(view) => {
-            let route = SessionRoute::new(subscribers, this.tx_to_localhost_clients.clone());
             route.send(InternalServiceResponse::VpnOfferNotification(view));
         }
         Err(why) => log::warn!(target: "citadel", "[VPN] no view of {cid}'s lending: {why:?}"),

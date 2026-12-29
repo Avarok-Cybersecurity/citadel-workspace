@@ -124,6 +124,8 @@ mod a_late_resume_leaves_its_session_up;
 mod a_left_group_can_be_joined_again;
 mod a_leftover_copy_is_paired_again;
 mod a_leftover_copy_is_refused_without_a_key_prompt;
+#[cfg(feature = "vpn")]
+mod a_lent_line_ends_with_a_server_that_names_no_key;
 mod a_member_who_stops_acknowledging_is_woken_once;
 mod a_members_app_grant_is_their_own;
 mod a_page_keeps_the_sessions_it_signed_in;

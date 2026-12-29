@@ -162,7 +162,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         peers::forward_vpn(&mut route, me, on).await?;
     }
     let (standings, offering) = exit::offering_of(this, me)?;
-    standings.offer_to(who.offered());
+    standings.offer_to(who.offered(), Default::default());
     let serving = match &startup.exit {
         Some(exit) => {
             exit::publish_identity(this, me).await;

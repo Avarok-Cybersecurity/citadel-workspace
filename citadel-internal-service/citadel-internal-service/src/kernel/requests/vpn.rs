@@ -31,15 +31,14 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let (cid, request_id) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
     use crate::kernel::vpn::{drive, off};
-    let (server, advertised, people) =
-        this.server_connection_map
-            .read()
-            .get(&cid)
-            .map_or((None, None, Vec::new()), |conn| {
-                let names = this.peer_username_cache.read();
-                let people = crate::kernel::vpn::people::offering_to(cid, conn, &names);
-                (drive::server_key(conn), conn.vpn_list.clone(), people)
-            });
+    let people = crate::kernel::vpn::people::offering(this, cid).await;
+    let (server, advertised) = this
+        .server_connection_map
+        .read()
+        .get(&cid)
+        .map_or((None, None), |conn| {
+            (drive::server_key(conn), conn.vpn_list.clone())
+        });
     let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
     let mut reading = reading_now(this, cid).await;
     if crate::kernel::vpn::helper_approval::is_for(&request, reading) {

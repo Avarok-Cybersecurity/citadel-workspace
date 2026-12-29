@@ -26,9 +26,12 @@ impl Confirmations {
         all.map(|(id, _)| *id).collect()
     }
 
-    /// Every computer an account asked for.
+    /// Every computer that hears of accounts: one an account asked for, or offered in rooms.
     pub fn computers(&self) -> BTreeSet<u64> {
-        self.computers.keys().copied().collect()
+        let in_rooms = |link: &&Link| link.offered_in.as_ref().is_some_and(|in_| !in_.is_empty());
+        let offered = self.links.values().filter(in_rooms);
+        let asked = self.computers.keys().copied();
+        asked.chain(offered.map(|link| link.whose.cid)).collect()
     }
 
     /// What connection `link` is to be told; `None` for one that said nothing.

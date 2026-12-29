@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod admin;
+pub mod lender;
 pub mod member_machine;
 pub mod not_saved;
 pub mod outage;

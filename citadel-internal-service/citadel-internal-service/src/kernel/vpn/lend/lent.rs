@@ -51,22 +51,31 @@ impl Lent {
         self.end(VpnOfferState::Off).await;
     }
 
+    /// Whoever asks for the end tells the windows.
     pub(super) async fn end(&self, state: VpnOfferState) {
-        let running = self.inner.lock().running.take();
+        let running = {
+            let mut inner = self.inner.lock();
+            // First: whoever reads it while the exit goes reads what it comes to.
+            inner.state = state;
+            inner.running.take()
+        };
         if let Some(running) = running {
             let _ = running.stop.send(state);
             let _over = running.over.await;
         }
-        self.inner.lock().state = state;
     }
 }
 
-/// Notes an end that nobody asked for; one that was asked for is noted by who did.
-pub(super) fn by_itself(lent: &Weak<Mutex<Inner>>, state: VpnOfferState) {
-    if let Some(lent) = lent.upgrade() {
-        let mut inner = lent.lock();
-        if inner.running.take().is_some() {
-            inner.state = state;
-        }
+/// Notes an end that nobody asked for; one that was asked for is noted by whoever did. Whether it is
+/// the first.
+pub(super) fn by_itself(lent: &Weak<Mutex<Inner>>, state: VpnOfferState) -> bool {
+    let Some(lent) = lent.upgrade() else {
+        return false;
+    };
+    let mut inner = lent.lock();
+    if inner.running.take().is_none() {
+        return false;
     }
+    inner.state = state;
+    true
 }

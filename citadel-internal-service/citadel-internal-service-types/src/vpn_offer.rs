@@ -91,6 +91,8 @@ pub enum VpnCannotLend {
     Unrestored,
     /// The helper stopped.
     HelperGone,
+    /// The workspace's server is of a version that confirms nobody to this computer.
+    WorkspaceTooOld,
 }
 
 /// Why lending ended though it is turned on.

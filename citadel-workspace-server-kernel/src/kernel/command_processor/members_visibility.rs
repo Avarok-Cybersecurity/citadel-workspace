@@ -64,6 +64,20 @@ pub(crate) async fn may_list_members<R: Ratchet + Send + Sync + 'static>(
                 .await))
 }
 
+/// Whether `user_id`, named on `node_id` or above it, is shown on its member list: a ban leaves
+/// an account in the lists and takes its access.
+pub(crate) async fn is_listed<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    user_id: &str,
+    node_id: &str,
+) -> bool {
+    kernel
+        .domain_ops()
+        .check_entity_permission(user_id, node_id, Permission::ViewContent)
+        .await
+        .unwrap_or(false)
+}
+
 /// Whether a roster that is switched off still shows for `user_id`.
 pub(crate) async fn switches_visibility<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,

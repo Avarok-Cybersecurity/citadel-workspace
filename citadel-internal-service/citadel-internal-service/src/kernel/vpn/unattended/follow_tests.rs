@@ -34,7 +34,7 @@ struct Loop {
 impl Loop {
     fn of(who: Who) -> Self {
         let standings = Standings::default();
-        standings.offer_to(who.offered());
+        standings.offer_to(who.offered(), Default::default());
         let round = standings.asking();
         let (tx, rx) = unbounded_channel();
         Self {
@@ -55,6 +55,7 @@ impl Loop {
 
     fn server_says(&self, word: Word) {
         self.standings.heard(&ServerSays {
+            entitled: Default::default(),
             heard: self.round,
             confirmed: [(PEER, word)].into(),
         });

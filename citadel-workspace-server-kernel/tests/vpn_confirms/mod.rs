@@ -219,10 +219,14 @@ pub async fn office(kernel: &GateKernel, name: &str) -> String {
 }
 
 pub async fn joins(kernel: &GateKernel, user: &str, node: &str) {
+    joins_as(kernel, user, node, MEMBER_ROLE_ID).await;
+}
+
+pub async fn joins_as(kernel: &GateKernel, user: &str, node: &str, role: &str) {
     let request = WorkspaceProtocolRequest::AddMember {
         user_id: user.into(),
         domain_id: Some(node.into()),
-        role: MEMBER_ROLE_ID.into(),
+        role: role.into(),
         metadata: None,
     };
     commands(kernel, request).await;

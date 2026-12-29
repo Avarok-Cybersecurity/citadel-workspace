@@ -3,4 +3,4 @@
 /**
  * Why this computer cannot lend its line, as its VPN helper says.
  */
-export type VpnCannotLend = "NotOnThisSystem" | "NotInstalledThisWay" | "NeedsUpdate" | "NotAllowed" | "AnotherPersons" | "AlreadyShared" | "NoUplink" | "FirewallForbids" | "Overlap" | "Failed" | "Unrestored" | "HelperGone";
+export type VpnCannotLend = "NotOnThisSystem" | "NotInstalledThisWay" | "NeedsUpdate" | "NotAllowed" | "AnotherPersons" | "AlreadyShared" | "NoUplink" | "FirewallForbids" | "Overlap" | "Failed" | "Unrestored" | "HelperGone" | "WorkspaceTooOld";

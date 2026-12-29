@@ -48,16 +48,16 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
     tunnel: Option<TunnelStatus>,
 ) {
     let store = HostKv::account(this.host_io(), cid);
+    let people = super::people::offering(this, cid).await;
     let session = this.server_connection_map.read().get(&cid).map(|conn| {
         (
             conn.subscribers.clone(),
             conn.vpn_list.clone(),
             super::drive::server_key(conn),
-            super::people::offering_to(cid, conn, &this.peer_username_cache.read()),
         )
     });
     // Signed out: no window shows the account, and the next one to asks for its view.
-    let Some((subscribers, advertised, key, people)) = session else {
+    let Some((subscribers, advertised, key)) = session else {
         return;
     };
     let workspace_servers = super::advertised::listed(advertised.as_ref());

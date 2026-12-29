@@ -45,6 +45,10 @@ pub struct ServerSays {
     /// To an account whose exit is offered: the word on each account that asked to be confirmed
     /// to it. One not in here did not ask, or is not known since the server started.
     pub confirmed: BTreeMap<u64, Word>,
+    /// To an account whose exit is offered in rooms: the people named in them whom it may see on
+    /// their member lists, asked or not, at most [`MAX_CONFIRMED`]. They are told of the offer;
+    /// whether one may use it is said once it asked.
+    pub entitled: BTreeSet<u64>,
 }
 
 /// Whether an account that asked for it is confirmed to a computer.

@@ -85,8 +85,8 @@ pub(super) fn tell_soon<R: Ratchet + Send + Sync + 'static>(
     }));
 }
 
-/// A member's permission or a room may have changed: every computer somebody asked for is told
-/// what changed for it.
+/// A member's permission or a room may have changed: every computer that hears of accounts is
+/// told what changed for it.
 pub fn tell_all_soon<R: Ratchet + Send + Sync + 'static>(kernel: &AsyncWorkspaceServerKernel<R>) {
     let computers = kernel
         .vpn_advertiser()

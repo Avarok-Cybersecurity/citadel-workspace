@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "confirmed_rooms_tests.rs"]
+mod by_room;
+
 const MIN: Duration = Duration::from_secs(60);
 const PEER: u64 = 7;
 const YES: Word = Word::Yes { in_rooms: false };
@@ -22,14 +25,19 @@ impl Clock {
 
 fn says(heard: u64, words: &[(u64, Word)]) -> ServerSays {
     ServerSays {
+        entitled: Default::default(),
         heard,
         confirmed: words.iter().copied().collect(),
     }
 }
 
+fn rooms(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
 fn to_workspace() -> Confirmed {
     let mut all = Confirmed::default();
-    all.offer_to(OfferedTo::Workspace);
+    all.offer_to(OfferedTo::Workspace, BTreeSet::new());
     all
 }
 
@@ -61,7 +69,7 @@ fn a_yes_counts_with_whom_the_exit_is_offered_to() {
         (OfferedTo::default(), YES, Standing::NotForYou),
     ] {
         let mut all = Confirmed::default();
-        all.offer_to(offered.clone());
+        all.offer_to(offered.clone(), rooms(&["r"]));
         let round = all.asking(now);
         all.heard(&says(round, &[(PEER, word)]), now);
         assert_eq!(
@@ -71,7 +79,7 @@ fn a_yes_counts_with_whom_the_exit_is_offered_to() {
         );
     }
     let mut named = Confirmed::default();
-    named.offer_to(chosen(&[PEER]));
+    named.offer_to(chosen(&[PEER]), BTreeSet::new());
     assert_eq!(named.standing(PEER, now), Some(Standing::CouldNotCheck));
 }
 
@@ -212,13 +220,13 @@ fn the_ten_minutes_hold_whichever_clock_stands_still() {
 fn a_chosen_person_is_told_of_the_offer_until_the_server_says_no() {
     let now = At::now();
     let mut chosen = Confirmed::default();
-    chosen.offer_to(OfferedTo::Chosen([PEER].into()));
+    chosen.offer_to(OfferedTo::Chosen([PEER].into()), BTreeSet::new());
     assert_eq!(chosen.told(), [PEER].into());
     assert_ne!(chosen.standing(PEER, now), Some(Standing::Served));
     let round = chosen.asking(now);
     chosen.heard(&says(round, &[(PEER, Word::No)]), now);
     assert!(chosen.told().is_empty());
     let mut all = Confirmed::default();
-    all.offer_to(OfferedTo::Workspace);
+    all.offer_to(OfferedTo::Workspace, BTreeSet::new());
     assert!(all.told().is_empty(), "nobody is named");
 }

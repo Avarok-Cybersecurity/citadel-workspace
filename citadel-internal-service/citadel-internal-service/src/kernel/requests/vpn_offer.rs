@@ -14,12 +14,13 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
     uuid: Uuid,
     request: InternalServiceRequest,
 ) -> Option<HandledRequestResult> {
-    let response = answer(this, request).await;
+    let response = answer(this, uuid, request).await;
     Some(HandledRequestResult { response, uuid })
 }
 
 pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
+    window: Uuid,
     request: InternalServiceRequest,
 ) -> InternalServiceResponse {
     let (ids, set) = match request {
@@ -31,7 +32,7 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
         } => ((cid, request_id), Some(offer)),
         _ => unreachable!("dispatched by variant"),
     };
-    respond(this, ids, set).await
+    respond(this, window, ids, set).await
 }
 
 #[cfg(feature = "vpn")]
@@ -40,6 +41,7 @@ use crate::kernel::vpn::lend::respond;
 #[cfg(not(feature = "vpn"))]
 async fn respond<T: IOInterface + Sync, R: Ratchet>(
     _this: &CitadelWorkspaceService<T, R>,
+    _window: Uuid,
     (cid, request_id): (u64, Uuid),
     _set: Option<citadel_internal_service_types::VpnOffer>,
 ) -> InternalServiceResponse {

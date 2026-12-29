@@ -57,6 +57,7 @@ const CANNOT: Readonly<Record<VpnCannotLend, string>> = {
   Overlap: "This computer's networks leave no addresses free for it.",
   Failed: "This computer's network settings could not be changed.",
   Unrestored: 'An earlier change to this computer\'s network could not be undone yet. Try again soon.',
+  WorkspaceTooOld: "Your workspace's server is too old for this. Ask your workspace admin to update it.",
   HelperGone: 'VPN support on this computer stopped.',
 };
 

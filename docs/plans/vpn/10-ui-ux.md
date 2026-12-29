@@ -164,7 +164,7 @@ page learns from the view whether one is due, and does not find out by trying. T
 
 1. First use of a workspace's servers.
 2. First use of a person as server.
-3. Offering to be a named person's server (not in phase 1's UI).
+3. Lending this computer's line (section 10.12).
 4. First use of a server that would keep connection records of this member, and again if it
    starts to or keeps them for longer. While connected through one, the status says so on a
    line of its own ([20](20-connection-records-in-use.md), section 20.1).
@@ -282,3 +282,9 @@ stands in one sentence, with the names of who uses it now.
   says why and offers "Try again".
 - Every window of the account shows the same: the agent sends each change
   (`VpnOfferNotification`), and nothing is shown as saved before the agent has said so.
+- **What the page reads:** `cannot_lend` holds the reason before anybody tries, and turning it on
+  anyway is refused with the same one. The state is `Off`, `On`, or `Ended` with the reason, which
+  stays until the person acts ([07](07-exit.md), section 7.14).
+- **The person who uses it** sees one of three ends: it is not for them, it is no longer offered, or
+  the server changed. Their consent sends back the identity and the records the page showed; where
+  the offer has changed meanwhile: "What this person offers has changed. Check it, then agree again."

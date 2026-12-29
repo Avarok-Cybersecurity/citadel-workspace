@@ -37,12 +37,12 @@ pub(crate) struct Standings {
 }
 
 impl Standings {
-    /// Whom the exit is offered to from now on, besides the rooms and offices that its lanes name
-    /// to the workspace server (`ExitSays::rooms`).
-    pub(crate) fn offer_to(&self, offered: OfferedTo) {
+    /// Whom the exit is offered to from now on, and the rooms and offices, which its lanes name to
+    /// the workspace server first (`ExitSays::rooms`).
+    pub(crate) fn offer_to(&self, offered: OfferedTo, rooms: BTreeSet<String>) {
         let everybody = offered == OfferedTo::Workspace;
         self.everybody.store(everybody, Ordering::Release);
-        self.confirmed.lock().offer_to(offered);
+        self.confirmed.lock().offer_to(offered, rooms);
         self.changed.send_replace(());
     }
 
