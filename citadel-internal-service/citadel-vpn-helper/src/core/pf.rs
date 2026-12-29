@@ -127,10 +127,13 @@ pub fn render(rules: &Rules) -> Result<Option<String>, String> {
     if rules.refuses_ipv6() {
         let _ = writeln!(w, "block return out quick inet6 all");
     }
+    if let Some(d) = dev {
+        // Whoever runs the VPN server is at the tunnel's other end: only what the state of a
+        // connection from here lets in comes in.
+        let _ = writeln!(w, "pass out quick on {d} all {IN_TUNNEL}");
+        let _ = writeln!(w, "block drop in quick on {d} all");
+    }
     if rules.tunnel_only().is_some() {
-        if let Some(d) = dev {
-            let _ = writeln!(w, "pass out quick on {d} all {IN_TUNNEL}");
-        }
         let _ = writeln!(w, "block return out quick all");
     }
     Ok(Some(t))
