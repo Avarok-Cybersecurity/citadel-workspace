@@ -98,17 +98,23 @@ export async function account(page, server, name, username, resumeLifetimeS, ms)
     return BigInt(connected.cid);
 }
 
-/** PeerRegister then PeerConnect, `from` asking and `to` accepting. */
-export async function pair(from, to, ms) {
+/** PeerRegister then PeerConnect, `from` asking and `to` accepting: messages only, no relay servers. */
+export const pair = (from, to, ms) => pairOver(from, to, { udpMode: 'Disabled', turn: 'null' }, ms);
+
+/**
+ * As `pair`, on the connection a call needs: `udpMode` 'Enabled', and `turn` the PeerTurnConfig both
+ * ends are given, as source text (its u64 is built in the page, like the requests').
+ */
+export async function pairOver(from, to, { udpMode, turn }, ms) {
     await act(from.page, `() => ({ PeerRegister: { request_id: crypto.randomUUID(), cid: ${from.cid}n, peer_cid: ${to.cid}n,
         session_security_settings: ${JSON.stringify(SECURITY)}, connect_after_register: false, peer_session_password: null } })`);
     expect(await waitFor(to.page, ['PeerRegisterNotification'], ms), 'PeerRegisterNotification', to.name, 'PeerRegister arrives');
     await act(to.page, `() => ({ PeerRegisterRespond: { request_id: crypto.randomUUID(), cid: ${to.cid}n, peer_cid: ${from.cid}n, accept: true } })`);
     expect(await waitFor(from.page, ['PeerRegisterSuccess', 'PeerRegisterFailure'], ms), 'PeerRegisterSuccess', from.name, 'PeerRegister');
-    await act(from.page, `() => ({ PeerConnect: { request_id: crypto.randomUUID(), cid: ${from.cid}n, peer_cid: ${to.cid}n, udp_mode: 'Disabled',
-        session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: null } })`);
+    await act(from.page, `() => ({ PeerConnect: { request_id: crypto.randomUUID(), cid: ${from.cid}n, peer_cid: ${to.cid}n, udp_mode: '${udpMode}',
+        session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: ${turn} } })`);
     expect(await waitFor(to.page, ['PeerConnectNotification'], ms), 'PeerConnectNotification', to.name, 'PeerConnect arrives');
     await act(to.page, `() => ({ PeerConnectAccept: { request_id: crypto.randomUUID(), cid: ${to.cid}n, peer_cid: ${from.cid}n, accept: true,
-        udp_mode: 'Disabled', session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: null } })`);
+        udp_mode: '${udpMode}', session_security_settings: ${JSON.stringify(SECURITY)}, peer_session_password: null, turn: ${turn} } })`);
     return expect(await waitFor(from.page, ['PeerConnectSuccess', 'PeerConnectFailure'], ms), 'PeerConnectSuccess', from.name, 'PeerConnect');
 }
