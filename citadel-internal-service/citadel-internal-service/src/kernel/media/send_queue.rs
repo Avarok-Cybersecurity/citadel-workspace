@@ -20,6 +20,9 @@ use web_time::Instant;
 /// The picture leaves this evenly: a keyframe sent at once is a queue the sound waits in.
 const PICTURE_BURST: Duration = Duration::from_millis(30);
 
+/// How soon the picture asks again whether the queue on the line is gone.
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
 /// What a call's sound takes, in bits a second, with what carries it; twice that when it is repeated.
 const SOUND_TAKES: u32 = (102 + OVERHEAD as u32) * 8 * 50;
 /// How much of the rest is the picture itself, in hundredths: its fragments are carried too.
@@ -130,6 +133,9 @@ impl SendQueue {
     /// take the place of what has not been sent once.
     pub fn next(&mut self, now: Instant, room: Room) -> Result<Next, NetworkError> {
         let mut wait = Wait::default();
+        if room.paced {
+            self.rate.takes();
+        }
         if let Some(sound) = self.sound.next(&mut self.fragments, now, room, &mut wait)? {
             return Ok(self.send(now, DatagramLane::Paced, sound));
         }
@@ -186,6 +192,9 @@ impl SendQueue {
     }
 
     fn picture_due(&mut self, now: Instant) -> Instant {
+        if self.rate.is_full(now) {
+            return now + LOOK_AGAIN;
+        }
         let Some(limit) = self.rate.limit(now) else {
             return now;
         };

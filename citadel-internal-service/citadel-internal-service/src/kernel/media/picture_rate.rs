@@ -8,17 +8,18 @@
 //! no clock are here.
 
 use super::sent_log::Told;
+use super::shortest::Shortest;
 use citadel_sdk::prelude::DatagramLane;
-use std::collections::VecDeque;
 use std::time::Duration;
 use web_time::Instant;
 
-/// What a call begins with, in bits a second.
-const FIRST: f64 = 600_000.0;
+/// What a call begins with, in bits a second. A line that takes more is found out in the first
+/// second, and one that takes less has little to get rid of by then.
+const FIRST: f64 = 400_000.0;
 /// Room for a call's sound and little picture.
 const LEAST: f64 = 160_000.0;
 /// The same while the peer reports nothing: less is known, so less is taken away.
-const LEAST_UNTOLD: f64 = 240_000.0;
+const LEAST_UNTOLD: f64 = 200_000.0;
 /// More than a camera and a shared screen at their best.
 const MOST: f64 = 6_000_000.0;
 
@@ -51,36 +52,12 @@ const ROUND_TRIP_CUT: f64 = 0.6;
 const ROUND_TRIP_OPENING_GROWTH: f64 = 1.4;
 const ROUND_TRIP_GROWTH: f64 = 1.1;
 
-/// How long the shortest time seen is believed: a route can change.
-const BASE_LIFE: Duration = Duration::from_secs(20);
-
 /// The line is given less until its queue is gone, which takes no longer than this. A wait that is
 /// still there is the line's own: the route changed.
 const QUEUE_GONE: Duration = Duration::from_secs(3);
 
-/// The shortest time of late.
-#[derive(Default)]
-struct Shortest(VecDeque<(Instant, i64)>);
-
-impl Shortest {
-    /// How much longer than the shortest `micros` is.
-    fn wait(&mut self, now: Instant, micros: i64) -> i64 {
-        while self.0.back().is_some_and(|(_, other)| *other >= micros) {
-            self.0.pop_back();
-        }
-        self.0.push_back((now, micros));
-        while self
-            .0
-            .front()
-            .is_some_and(|(at, _)| now.duration_since(*at) > BASE_LIFE)
-        {
-            self.0.pop_front();
-        }
-        self.0
-            .front()
-            .map_or(0, |(_, shortest)| micros.saturating_sub(*shortest))
-    }
-}
+/// A transport that takes nothing for less than this is busy with a burst.
+const STALLED: Duration = Duration::from_millis(100);
 
 pub struct PictureRate {
     bits_per_second: f64,
@@ -99,6 +76,10 @@ pub struct PictureRate {
     round_trips: Shortest,
     /// When the round trip was last looked at; `None` while the transport tells none.
     round_trip_at: Option<Instant>,
+    /// Since when the transport has not taken even what is paced.
+    taken_none_since: Option<Instant>,
+    /// There was a queue on the line when the last report was made.
+    full: bool,
 }
 
 impl Default for PictureRate {
@@ -114,6 +95,8 @@ impl Default for PictureRate {
             long_since: None,
             round_trips: Shortest::default(),
             round_trip_at: None,
+            taken_none_since: None,
+            full: false,
         }
     }
 }
@@ -155,6 +138,7 @@ impl PictureRate {
             self.new_line();
         }
         let wait = self.waited(now, told.took_micros);
+        self.full = wait > LONG_WAIT;
         let before_the_cut = self.cut_at.is_some_and(|at| told.sent_at <= at);
         if wait > LONG_WAIT || told.lost > MANY_LOST {
             if !before_the_cut {
@@ -203,12 +187,24 @@ impl PictureRate {
         self.cut_at = Some(now);
     }
 
-    /// The transport takes not even what is paced: too much is on its way.
+    /// The picture is to wait until the queue on the line is gone: whatever else is sent makes the
+    /// sound later.
+    pub fn is_full(&self, now: Instant) -> bool {
+        self.full && self.is_told(now)
+    }
+
+    /// The transport takes what is paced.
+    pub fn takes(&mut self) {
+        self.taken_none_since = None;
+    }
+
+    /// The transport takes not even what is paced: once that lasts, too much is on its way.
     pub fn stalled(&mut self, now: Instant) {
-        if self
+        let since = *self.taken_none_since.get_or_insert(now);
+        let cut_lately = self
             .cut_at
-            .is_none_or(|at| now.duration_since(at) >= REPORTS_WITHIN / 2)
-        {
+            .is_some_and(|at| now.duration_since(at) < REPORTS_WITHIN / 2);
+        if now.duration_since(since) >= STALLED && !cut_lately {
             self.cut(now, self.bits_per_second * CUT, LEAST);
         }
     }

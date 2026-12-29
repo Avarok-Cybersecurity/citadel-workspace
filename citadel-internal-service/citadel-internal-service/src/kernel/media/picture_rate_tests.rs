@@ -141,12 +141,38 @@ fn one_late_fragment_is_not_a_queue() {
 }
 
 #[test]
-fn a_transport_that_takes_nothing_lowers_it_twice_a_second_at_most() {
+fn a_transport_that_takes_nothing_for_a_while_lowers_it_twice_a_second_at_most() {
     let mut peer = Peer::new();
-    for n in 0..100 {
+    for n in 0..300 {
         peer.rate.stalled(peer.now + ms(n));
     }
     assert_eq!(peer.bits(), (FIRST * CUT).floor());
+}
+
+#[test]
+fn a_transport_that_is_busy_with_a_burst_is_not_a_full_line() {
+    let mut peer = Peer::new();
+    for n in 0..100 {
+        peer.rate.stalled(peer.now + ms(n * 40));
+        peer.rate.takes();
+    }
+    assert_eq!(peer.bits(), FIRST);
+    assert_eq!(peer.rate.found(peer.now), None);
+}
+
+#[test]
+fn the_picture_waits_while_there_is_a_queue_on_the_line_and_no_longer() {
+    let mut peer = Peer::new();
+    peer.says(1, 0, 0.0, 400_000.0);
+    assert!(!peer.rate.is_full(peer.now));
+    peer.says(1, 100, 0.0, 400_000.0);
+    assert!(peer.rate.is_full(peer.now));
+    peer.says(1, 20, 0.0, 200_000.0);
+    assert!(!peer.rate.is_full(peer.now));
+    // Its last word was of a queue, and then it says nothing.
+    peer.says(1, 100, 0.0, 400_000.0);
+    peer.is_silent(2, 40);
+    assert!(!peer.rate.is_full(peer.now));
 }
 
 #[test]

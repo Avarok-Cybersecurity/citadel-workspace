@@ -195,3 +195,20 @@ fn a_flood_of_sound_leaves_at_the_rate_of_sound() {
     assert!((38..=42).contains(&first), "{first}");
     assert!((18..=22).contains(&a_moment_later), "{a_moment_later}");
 }
+
+#[test]
+fn a_keyframe_that_fills_the_transport_for_a_moment_is_not_a_full_line() {
+    let start = Instant::now();
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    let busy = Room {
+        paced: false,
+        waits: false,
+    };
+    for n in 0..20 {
+        let now = start + ms(n * 40);
+        queue.push(now, video(true)).unwrap();
+        assert!(sent(&queue.next(now, busy).unwrap()).is_none());
+        queue.next(now + ms(20), OPEN).unwrap();
+    }
+    assert_eq!(queue.picture_rate(start + ms(800)), None);
+}
