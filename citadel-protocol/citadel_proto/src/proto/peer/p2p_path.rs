@@ -124,23 +124,26 @@ impl P2pPathCell {
             upgrading: false,
             closed: false,
         });
-        Self(Arc::new(PathShared {
-            status,
-            campaigns: AtomicUsize::new(0),
-            begun: AtomicUsize::new(0),
-            rearm: Default::default(),
-            release: Default::default(),
-            outcomes: watch::channel(None).0,
-            bytes: Default::default(),
-            gates: watch::Sender::new(super::class_gates::ClassGates::OPEN),
-            files_on_relay: AtomicBool::new(false),
-            quality: Default::default(),
-            select: Default::default(),
-            moves: Default::default(),
-            standby: Default::default(),
-            volunteer: Default::default(),
-            park: Default::default(),
-        }), 0)
+        Self(
+            Arc::new(PathShared {
+                status,
+                campaigns: AtomicUsize::new(0),
+                begun: AtomicUsize::new(0),
+                rearm: Default::default(),
+                release: Default::default(),
+                outcomes: watch::channel(None).0,
+                bytes: Default::default(),
+                gates: watch::Sender::new(super::class_gates::ClassGates::OPEN),
+                files_on_relay: AtomicBool::new(false),
+                quality: Default::default(),
+                select: Default::default(),
+                moves: Default::default(),
+                standby: Default::default(),
+                volunteer: Default::default(),
+                park: Default::default(),
+            }),
+            0,
+        )
     }
 
     pub(super) fn quality(&self) -> &super::p2p_path_quality::PathQuality {
