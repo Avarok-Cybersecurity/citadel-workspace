@@ -7,7 +7,8 @@
  * Owed terms need no action: the terms gate is already up.
  */
 import type { VpnFailureReason, VpnSupport } from 'citadel-internal-service-wasm-client';
-import { BLOCKED_COPY, failureSentence, STUCK_COPY, STUCK_RESTART } from './copy';
+import { BLOCKED_COPY, failureSentence } from './copy';
+import { STUCK_COPY, STUCK_RESTART } from './stuck-copy';
 import { noServerVpnSentence, type ServerVpn } from './server-vpn';
 
 export type BlockedAction = 'get-app' | 'open-network' | 'allow' | 'update' | 'retry-helper' | 'ask-again';

@@ -152,7 +152,7 @@ fn listed_only(settings: &VpnSettings) -> bool {
 
 /// By what account `cid` uses person `server`'s computer.
 #[cfg(unix)]
-fn agreed_to<T: IOInterface, R: Ratchet>(
+pub(super) fn agreed_to<T: IOInterface, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     server: u64,

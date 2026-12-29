@@ -2,8 +2,9 @@
  * The VPN's words, one copy each (docs/plans/vpn/10-ui-ux.md). It says "server" and "relay", never
  * "exit node" or "hop", and never claims "anonymous" (17-decisions.md #12).
  */
-import type { VpnStuck, VpnFailureReason } from 'citadel-internal-service-wasm-client';
+import type { VpnFailureReason } from 'citadel-internal-service-wasm-client';
 import { BLOCK_COPY } from './block-copy';
+import { STUCK_COPY, STUCK_RESTART } from './stuck-copy';
 
 /** What the kill switch blocks, as a sentence starts: all traffic, or only what goes through the VPN. */
 const CHOSEN: string = 'traffic for the networks you chose';
@@ -160,19 +161,6 @@ export const FAMILIES_COPY = {
   Ipv4WithIpv6Blocked: (server: string): string => `${server} has no IPv6, so this computer's IPv6 is blocked while connected.`,
 } as const;
 
-/** 10 §10.3: what VPN support could not put back after an earlier tunnel. Only Rules leaves the internet blocked. */
-export const STUCK_COPY: Readonly<Record<VpnStuck, string>> = {
-  Device: 'VPN support could not close its network device. It keeps trying.',
-  Route: 'VPN support could not remove a route. It keeps trying.',
-  Dns: 'VPN support could not put back your DNS settings. It keeps trying.',
-  Rules: 'VPN support could not remove its firewall rules, so the internet is still blocked.',
-  Journal: 'VPN support could not clear its own record. It keeps trying.',
-  Tool: 'VPN support could not run a system tool it needs.',
-};
-
-/** Said after every stuck sentence: the rules live only in the kernel, and the next start undoes rather than holds. */
-export const STUCK_RESTART: string = 'If it stays, restart your computer.';
-
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
   if (typeof reason === 'object' && 'LinuxTooOld' in reason) return BLOCKED_COPY.linuxTooOld(`${reason.LinuxTooOld.major}.${reason.LinuxTooOld.minor}`);
@@ -186,6 +174,7 @@ export function failureSentence(reason: VpnFailureReason, workspace: string): st
     case 'HelperNotAllowed': return BLOCKED_COPY.notAllowed;
     case 'NeedsPackage': return BLOCKED_COPY.needsPackage;
     case 'NotOffered': return BLOCKED_COPY.notOffered(workspace);
+    case 'OfferChanged': return 'What this person offers has changed. Check it, then agree again.';
     case 'NoConsent': return 'Confirm who will handle your traffic first.';
     case 'BadNetwork': return VPN_COPY.networkInvalid;
     case 'TermsNotAccepted': return BLOCKED_COPY.terms;

@@ -43,6 +43,14 @@ impl Offering {
         Ok(())
     }
 
+    /// The peers with a tunnel through the exit now.
+    pub(crate) fn users(&self) -> Vec<u64> {
+        let known = self.host.known().into_iter().map(|(peer, (), _)| peer);
+        let mut users: Vec<u64> = known.filter(|peer| self.host.serves(*peer)).collect();
+        users.sort_unstable();
+        users
+    }
+
     /// `peer`'s channel ended: it is forgotten.
     pub(crate) fn left(&self, peer: u64) {
         let _ = self.aside.lock().remove(&peer);

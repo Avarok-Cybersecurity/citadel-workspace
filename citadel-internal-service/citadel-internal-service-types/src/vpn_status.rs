@@ -180,6 +180,8 @@ pub enum VpnFailureReason {
     NeedsHelper,
     /// The chosen server is not offered to this account.
     NotOffered,
+    /// The person offers something else than the row that was agreed to showed.
+    OfferChanged,
     /// A person chosen without this account's consent to them, or a workspace without its.
     NoConsent,
     /// A network in `OnlyNetworks` is not `addr/prefix` with the host bits zero.

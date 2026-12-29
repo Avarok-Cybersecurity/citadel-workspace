@@ -102,6 +102,7 @@ pub mod vpn;
 mod vpn_act;
 mod vpn_block;
 mod vpn_live;
+pub mod vpn_offer;
 mod vpn_own_traffic;
 mod vpn_status;
 #[cfg(test)]
@@ -202,6 +203,7 @@ pub use volunteer::{
 };
 pub use vpn::{VpnFailure, VpnSettings, VpnSupport, VpnView};
 pub use vpn_block::{VpnBlock, VpnBlockFailure, VpnBlockFailureReason};
+pub use vpn_offer::{VpnOffer, VpnOfferFailure, VpnOfferView};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.
@@ -1612,6 +1614,11 @@ pub enum InternalServiceResponse {
     VpnSettingsFailure(VpnFailure),
     /// The tunnel changed: the same view, `request_id` `None`, routed by `cid`.
     VpnNotification(VpnView),
+    /// The answer to `GetVpnOffer` and `SetVpnOffer`.
+    VpnOffer(VpnOfferView),
+    VpnOfferFailure(VpnOfferFailure),
+    /// Lending changed: the same view, `request_id` `None`, routed by `cid`.
+    VpnOfferNotification(VpnOfferView),
     /// The answer to `GetVpnBlock` and `EndVpnBlock`.
     VpnBlock(VpnBlock),
     VpnBlockFailure(VpnBlockFailure),
@@ -2566,6 +2573,20 @@ pub enum InternalServiceRequest {
         cid: u64,
         action: vpn::VpnAction,
     },
+    /// Whether and to whom this account lends this computer's line; answered with `VpnOffer` or
+    /// `VpnOfferFailure`.
+    GetVpnOffer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+    },
+    /// Replaces that and applies it at once; answered as `GetVpnOffer` is.
+    SetVpnOffer {
+        request_id: Uuid,
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        offer: VpnOffer,
+    },
     /// Whether the kill switch blocks this computer, for a page with no signed-in account;
     /// answered with `VpnBlock` or `VpnBlockFailure`.
     GetVpnBlock {
@@ -3442,6 +3463,8 @@ impl InternalServiceRequest {
             | Self::GetVpnSettings { cid, .. }
             | Self::SetVpnSettings { cid, .. }
             | Self::VpnAct { cid, .. }
+            | Self::GetVpnOffer { cid, .. }
+            | Self::SetVpnOffer { cid, .. }
             | Self::AppNoticePost { cid, .. }
             | Self::AppRemindersSync { cid, .. } => Some(*cid),
             // Exhaustive on purpose: no `_` arm.

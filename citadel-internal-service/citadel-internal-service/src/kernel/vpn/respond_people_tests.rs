@@ -3,7 +3,7 @@ use super::Context;
 use crate::kernel::conversations::kv::MemoryKv;
 use crate::kernel::vpn::people::{PersonOffer, Terms};
 use citadel_internal_service_types::vpn::{
-    VpnAction, VpnFailureReason, VpnServerChoice, VpnSettings, VpnSupport,
+    VpnAction, VpnFailureReason, VpnRecords, VpnServerChoice, VpnSettings, VpnSupport,
 };
 use citadel_sdk::vpn::citadel_vpn::Records;
 
@@ -38,7 +38,13 @@ fn through_sam() -> VpnSettings {
 #[tokio::test]
 async fn a_person_is_used_only_as_agreed_to_and_agreed_to_only_while_offering() {
     let store = MemoryKv::default();
-    let agree = || act(VpnAction::AgreePerson { cid: SAM });
+    let agree = || {
+        act(VpnAction::AgreePerson {
+            cid: SAM,
+            identity: "ab".into(),
+            records: VpnRecords::Counts,
+        })
+    };
     let not_offered = refusal(with(&store, &[]), agree()).await;
     assert_eq!(not_offered, VpnFailureReason::NotOffered);
 
@@ -59,6 +65,9 @@ async fn a_person_is_used_only_as_agreed_to_and_agreed_to_only_while_offering() 
     ] {
         let refused = refusal(with(&store, &worse), set(through_sam())).await;
         assert_eq!(refused, VpnFailureReason::NoConsent);
+        // The page showed the row from before.
+        let agreed = refusal(with(&store, &worse), agree()).await;
+        assert_eq!(agreed, VpnFailureReason::OfferChanged);
         let row = view(with(&store, &worse), get()).await.offered.remove(0);
         assert!(!row.agreed, "{worse:?}");
     }

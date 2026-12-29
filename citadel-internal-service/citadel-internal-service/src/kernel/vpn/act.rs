@@ -24,9 +24,20 @@ pub(crate) async fn apply(
             consents::acknowledge(current, server, cid)
                 .ok_or(StoreError::Refused(VpnFailureReason::NoConsent))?
         }
-        VpnAction::AgreePerson { cid } => {
+        VpnAction::AgreePerson {
+            cid,
+            identity,
+            records,
+        } => {
             let offered = cx.people.iter().find(|person| person.cid == cid);
             let person = offered.ok_or(StoreError::Refused(VpnFailureReason::NotOffered))?;
+            let now = (
+                &person.terms.identity,
+                super::advertised::records(person.terms.records),
+            );
+            if now != (&identity, records) {
+                return Err(StoreError::Refused(VpnFailureReason::OfferChanged));
+            }
             consents::agree_person(current, cid, person.terms.clone())
         }
         VpnAction::WithdrawPerson { cid } => consents::withdraw_person(current, cid),

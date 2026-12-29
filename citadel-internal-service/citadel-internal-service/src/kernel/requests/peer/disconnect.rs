@@ -230,6 +230,8 @@ pub async fn disconnect_removed<R: Ratchet>(
                 cid
             );
             #[cfg(feature = "vpn")]
+            connection.vpn_lent.turn_off().await;
+            #[cfg(feature = "vpn")]
             if let Some(goodbye) = connection.hellos.goodbye() {
                 goodbye.heard().await;
             }

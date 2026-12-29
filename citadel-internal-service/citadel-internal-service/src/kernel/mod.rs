@@ -839,6 +839,9 @@ pub struct Connection<R: Ratchet> {
     /// The account's exit for its peers, off until it is started.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_offering: vpn::offering::Offering,
+    /// The person's lending of this computer's line, over with the session.
+    #[cfg(feature = "vpn")]
+    pub(crate) vpn_lent: vpn::lend::Lent,
 }
 
 #[allow(dead_code)]
@@ -953,6 +956,8 @@ impl<R: Ratchet> Connection<R> {
             vpn_taps: Default::default(),
             #[cfg(feature = "vpn")]
             vpn_offering: Default::default(),
+            #[cfg(feature = "vpn")]
+            vpn_lent: Default::default(),
         }
     }
 

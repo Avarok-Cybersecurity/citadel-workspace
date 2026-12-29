@@ -117,7 +117,15 @@ async fn a_person_is_chosen_only_after_the_agent_recorded_the_agreement() {
         refusal(ready(), set(person.clone())).await,
         VpnFailureReason::NoConsent
     );
-    view(ready(), act(VpnAction::AgreePerson { cid: 9 })).await;
+    view(
+        ready(),
+        act(VpnAction::AgreePerson {
+            cid: 9,
+            identity: sam[0].terms.identity.clone(),
+            records: citadel_internal_service_types::vpn::VpnRecords::Counts,
+        }),
+    )
+    .await;
     assert_eq!(view(ready(), set(person.clone())).await.settings, person);
     view(ready(), act(VpnAction::WithdrawPerson { cid: 9 })).await;
     assert_eq!(

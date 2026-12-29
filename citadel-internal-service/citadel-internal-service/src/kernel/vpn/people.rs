@@ -95,6 +95,7 @@ pub(crate) fn rows(people: &[PersonOffer], consents: &Consents) -> Vec<VpnOffere
         region: None,
         source: VpnServerSource::Person,
         records: super::advertised::records(person.terms.records),
+        identity: Some(person.terms.identity.clone()),
         online: true,
         agreed: consents.covers(person.cid, &person.terms),
         new_since_agreed: false,
@@ -113,7 +114,11 @@ pub(crate) enum Agreed {
 
 /// Whether a person's server, of which this was `heard`, may be used as `agreed`.
 pub(super) fn vet(heard: Heard<'_>, agreed: &Agreed) -> Result<(), NotTaken> {
-    let now = terms_of(heard);
+    // The offer may only be late: a server that ended it says so itself.
+    let now = terms_of(heard).map_err(|why| match why {
+        NotTaken::Unusable(VpnStopReason::NoLongerOffered) => NotTaken::NotYet,
+        why => why,
+    });
     match agreed {
         Agreed::To(terms) => match terms
             .as_ref()
@@ -124,11 +129,7 @@ pub(super) fn vet(heard: Heard<'_>, agreed: &Agreed) -> Result<(), NotTaken> {
                 .err()
                 .unwrap_or(NotTaken::Unusable(VpnStopReason::ServerChanged))),
         },
-        // Nobody is there to choose again, so it waits for the offer.
-        Agreed::InFile => match now {
-            Err(NotTaken::Unusable(VpnStopReason::NoLongerOffered)) => Err(NotTaken::NotYet),
-            now => now.map(|_| ()),
-        },
+        Agreed::InFile => now.map(|_| ()),
     }
 }
 

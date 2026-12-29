@@ -102,6 +102,7 @@ fn row(cid: u64, new_since_agreed: bool) -> VpnOfferedServer {
         region: None,
         source: VpnServerSource::Workspace,
         records: VpnRecords::Counts,
+        identity: None,
         online: true,
         agreed: false,
         new_since_agreed,

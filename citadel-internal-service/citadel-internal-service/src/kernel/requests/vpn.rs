@@ -72,6 +72,7 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let answer = respond(cx(), request.clone()).await;
     if let InternalServiceRequest::VpnAct { .. } = &request {
         this.vpn_block.people.read(cid, &store).await;
+        crate::kernel::vpn::person_news::hold_to_agreement(this, cid);
     }
     if let InternalServiceRequest::SetVpnSettings { settings, .. } = &request {
         if off::refused(&answer) && turns_off {

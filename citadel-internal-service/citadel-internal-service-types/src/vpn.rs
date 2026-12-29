@@ -1,8 +1,7 @@
 //! VPN, as the page sees it (docs/plans/vpn/10-ui-ux.md): what this account chose, what the tunnel
 //! is doing, what this agent can do, and which servers are offered. Views for the UI only: none
 //! embeds a `Hello` body (this crate is always compiled; the VPN crate is not), and none holds a
-//! physical network's address, name or resolver. The granted resolvers are allowed: the DNS row
-//! shows them.
+//! physical network's address, name or resolver, but the granted resolvers.
 //!
 //! The requests are `InternalServiceRequest::{GetVpnSettings, SetVpnSettings, VpnAct}`; the answers
 //! `InternalServiceResponse::{VpnSettings, VpnSettingsFailure}`, and `VpnNotification` when the
@@ -196,6 +195,10 @@ pub struct VpnOfferedServer {
     pub region: Option<String>,
     pub source: VpnServerSource,
     pub records: VpnRecords,
+    /// A person's row: the identity their computer proved.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub identity: Option<String>,
     pub online: bool,
     /// A person's row: this account agreed to use this person's server. Always false for a
     /// workspace row, whose agreement is `VpnView::workspace_agreed`.

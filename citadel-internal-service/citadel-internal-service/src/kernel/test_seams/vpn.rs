@@ -4,12 +4,18 @@
 use super::Seams;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::vpn::{VpnAction, VpnServerChoice, VpnSettings};
+use citadel_internal_service_types::vpn::{
+    VpnAction, VpnOfferedServer, VpnServerChoice, VpnSettings,
+};
 use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::prelude::{NodeRemote, Ratchet};
 use uuid::Uuid;
 
 impl Seams {
+    pub(crate) fn vpn_line(&self) -> Option<Box<dyn citadel_sdk::vpn::ExitEgress>> {
+        self.vpn_line.as_ref().map(|open| open())
+    }
+
     pub(crate) fn vpn_helper(&self) -> Option<std::path::PathBuf> {
         self.vpn_helper.clone()
     }
@@ -39,6 +45,16 @@ impl crate::kernel::vpn::own_connections::OwnConnections for NoneToKeep {
 }
 
 impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// This computer can lend its line, by what `open` gives: the helper that sets a real one up
+    /// needs root.
+    pub fn with_vpn_line(
+        mut self,
+        open: impl Fn() -> Box<dyn citadel_sdk::vpn::ExitEgress> + Send + Sync + 'static,
+    ) -> Self {
+        self.seams.vpn_line = Some(std::sync::Arc::new(open));
+        self
+    }
+
     /// The helper a person's tunnel uses listens at `socket`: the system's own path belongs to
     /// the machine the test runs on.
     pub fn with_vpn_helper(mut self, socket: std::path::PathBuf) -> Self {
@@ -114,16 +130,27 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
 
     /// Account `cid` agrees to `person`'s server as soon as it is offered it, as its page asks.
     async fn agree_to_person(&self, cid: u64, person: u64) {
-        let action = VpnAction::AgreePerson { cid: person };
-        let ask = || InternalServiceRequest::VpnAct {
-            request_id: Uuid::new_v4(),
+        let request_id = Uuid::new_v4();
+        let agree = |row: &VpnOfferedServer| InternalServiceRequest::VpnAct {
+            request_id,
             cid,
-            action,
+            action: VpnAction::AgreePerson {
+                cid: person,
+                identity: row.identity.clone().expect("a person's row"),
+                records: row.records,
+            },
         };
-        while !matches!(
-            self.vpn_answer(cid, ask()).await,
-            InternalServiceResponse::VpnSettings(_)
-        ) {
+        loop {
+            let get = InternalServiceRequest::GetVpnSettings { request_id, cid };
+            let InternalServiceResponse::VpnSettings(view) = self.vpn_answer(cid, get).await else {
+                panic!("no view of the VPN");
+            };
+            if let Some(row) = view.offered.iter().find(|row| row.cid == person) {
+                let agreed = self.vpn_answer(cid, agree(row)).await;
+                if matches!(agreed, InternalServiceResponse::VpnSettings(_)) {
+                    return;
+                }
+            }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
     }
@@ -136,6 +163,16 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     ) -> InternalServiceResponse {
         let this = self.with_remote_of(cid);
         crate::kernel::requests::vpn_answer(&this, request).await
+    }
+
+    /// What the agent answers a window of account `cid` that asks `request` about lending its line.
+    pub async fn vpn_offer_answer(
+        &self,
+        cid: u64,
+        request: InternalServiceRequest,
+    ) -> InternalServiceResponse {
+        let this = self.with_remote_of(cid);
+        crate::kernel::requests::vpn_offer_answer(&this, request).await
     }
 
     async fn turn_vpn_on_with(&self, cid: u64, choice: VpnServerChoice, block_when_dropped: bool) {

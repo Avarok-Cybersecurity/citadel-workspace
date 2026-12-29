@@ -131,7 +131,8 @@ async fn an_exit_is_open_before_it_is_offered_and_ends_with_the_helpers_reason()
     });
     let ended = tokio::time::timeout(SOON * 4, runs).await.unwrap();
     let ended = ended.unwrap().unwrap();
-    assert_eq!(why_it_ended(&ended), Some(CannotShare::FirewallForbids));
+    let why = why_it_ended(&ended);
+    assert_eq!(why, Some(CannotShare::FirewallForbids), "{ended:?}");
     assert_eq!(host.offer(), None);
     drop(end.await.unwrap());
 }

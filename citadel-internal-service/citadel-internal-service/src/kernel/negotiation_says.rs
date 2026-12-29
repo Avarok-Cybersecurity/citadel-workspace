@@ -38,6 +38,9 @@ pub(crate) struct Says {
     /// Whether the workspace server of the session's link confirms members.
     #[cfg(feature = "vpn")]
     pub(crate) server_confirms: bool,
+    /// Whether it is known to be the account's workspace: until then it hears of no computer.
+    #[cfg(feature = "vpn")]
+    pub(crate) server_known: bool,
 }
 
 /// A running exit, as its lanes hear of it.
@@ -110,7 +113,7 @@ impl Says {
     #[cfg(feature = "vpn")]
     fn account(&self) -> Option<AccountSays> {
         let speaks = self.exit.is_some() || !self.confirm_me_to.is_empty();
-        (self.server_confirms && speaks).then(|| AccountSays {
+        (self.server_confirms && self.server_known && speaks).then(|| AccountSays {
             round: self.round,
             confirm_me_to: self.confirm_me_to.clone(),
             offered_in: self
@@ -124,7 +127,7 @@ impl Says {
     /// server names once it heard it. `None` when nothing was told.
     #[cfg(feature = "vpn")]
     pub(crate) fn goodbye(&self, said: &Hello) -> Option<(Hello, u64)> {
-        if !self.server_confirms || said.body(SettingId::VPN).is_none() {
+        if !self.server_confirms || !self.server_known || said.body(SettingId::VPN).is_none() {
             return None;
         }
         let round = self.round + 1;

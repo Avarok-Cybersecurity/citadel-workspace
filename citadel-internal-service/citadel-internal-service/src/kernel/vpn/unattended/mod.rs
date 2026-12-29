@@ -167,8 +167,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         Some(exit) => {
             exit::publish_identity(this, me).await;
             let egress = (exit, unattended.egress.as_ref());
-            let on = (&standings, &offering);
-            Some(exit::serve_exit(this, me, egress, who.audience(), on)?)
+            Some(exit::serve_exit(this, me, egress, who.audience())?)
         }
         None => None,
     };

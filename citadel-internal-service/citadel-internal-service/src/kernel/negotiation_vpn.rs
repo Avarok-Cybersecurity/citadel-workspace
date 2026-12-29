@@ -61,6 +61,12 @@ impl<R: Ratchet> Hellos<R> {
         self.say_again();
     }
 
+    /// The link's server is the account's workspace: it hears what was held back until then.
+    pub(crate) fn server_is_known(&mut self) {
+        self.says.server_known = true;
+        self.say_again();
+    }
+
     /// Asks the workspace server for its answer anew, as `round`.
     pub(crate) fn ask_anew(&mut self, round: u64) {
         self.says.round = round;

@@ -100,6 +100,7 @@ pub(crate) fn offered(
             records: records(entry.records),
             online: true,
             agreed: false,
+            identity: None,
             new_since_agreed: server.is_some_and(|s| consents.new_since_agreed(s, entry.cid)),
         })
         .collect()

@@ -58,16 +58,31 @@ async fn follow_words(
 }
 
 /// Sets every peer the exit knows to how it stands. One whose first word may still come is left
-/// as it is.
-async fn recheck(standings: &Standings, offering: &Offering) {
+/// as it is, but for a refusal: it was of an earlier word, and who hears it asks no more.
+pub(crate) async fn recheck(standings: &Standings, offering: &Offering) {
+    let _one_at_a_time = standings.setting.lock().await;
     let known = offering.host.known().into_iter();
     let standings: Vec<(u64, Standing)> = known
-        .filter_map(|(peer, (), _)| Some((peer, standings.standing(peer)?)))
+        .filter_map(|(peer, (), was)| {
+            let now = standings.standing(peer);
+            let passing = (was == Standing::NotForYou).then_some(Standing::CouldNotCheck);
+            Some((peer, now.or(passing)?))
+        })
         .collect();
     offering.host.set(standings).await;
 }
 
-/// Says the running exit to exactly `users`.
+/// Sets every peer the exit knows to how it stands before the exit starts: one that has no word
+/// yet is not served on what it was told in an earlier run.
+pub(crate) async fn settle(standings: &Standings, offering: &Offering) {
+    let _one_at_a_time = standings.setting.lock().await;
+    let known = offering.host.known().into_iter();
+    let now = |peer| standings.standing(peer).unwrap_or(Standing::CouldNotCheck);
+    let standings: Vec<(u64, Standing)> = known.map(|(peer, (), _)| (peer, now(peer))).collect();
+    offering.host.set(standings).await;
+}
+
+/// Says the running exit to exactly `users`, and to each connected peer where it is everybody's.
 fn say_users<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     me: u64,
@@ -77,6 +92,9 @@ fn say_users<T: IOInterface + Sync, R: Ratchet>(
     let Some(conn) = sessions.get_mut(&me) else {
         return;
     };
+    let connected: Vec<u64> = conn.hellos.peers_heard().map(|(peer, _)| peer).collect();
+    let mut users = users;
+    users.extend(conn.vpn_standings.told_of(connected));
     let news = conn.hellos.says().exit.clone();
     if let Some(exit) = news.filter(|exit| exit.users != users) {
         conn.hellos.set_exit(Some(ExitSays { users, ..exit }));
