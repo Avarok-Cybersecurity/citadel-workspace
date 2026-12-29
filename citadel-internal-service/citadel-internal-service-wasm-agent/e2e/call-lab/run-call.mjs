@@ -35,6 +35,10 @@ const starts = (end, peer) => end.page.evaluate(([cid, of, turn, ms]) => Promise
     new Promise((_, reject) => { setTimeout(() => reject(new Error(`no media session within ${ms} ms`)), ms); }),
 ]), [String(end.cid), String(peer.cid), turnConfig(), CALL_OPENS_MS]);
 
+/** When a path of the pair's own, not the server's, carried `end`, in ms after `since`; `null` when none did in time. */
+const pathOpens = (end, since) => end.page.waitForFunction(() => window.e2e.paths().some((path) => path !== 'server_relay'), undefined, { timeout: SETTLE_MS })
+    .then(() => Date.now() - since, (error) => { if (error.name === 'TimeoutError') return null; throw error; });
+
 /** What `listener` missed of the other's audio and video, per change. */
 function summary(listener, report, from, changes, end) {
     return Object.entries(report.heard).map(([track, arrivals]) => ({
@@ -65,7 +69,11 @@ try {
     const connectAt = Date.now();
     const connected = await pairOver(a, b, { udpMode: 'Enabled', turn: turnConfig() }, STEP_MS);
     step('a', `path at connect: ${connected.path}, after ${Date.now() - connectAt} ms`);
-    await sleep(SETTLE_MS);
+    const settled = sleep(SETTLE_MS);
+    const opened = await Promise.all([a, b].map((end) => pathOpens(end, connectAt)));
+    const connectMs = opened.includes(null) ? null : Math.max(...opened);
+    step('both', `a path of their own after ${connectMs} ms`);
+    await settled;
     const placedAt = Date.now();
     await Promise.all([starts(a, b), starts(b, a)]);
     const from = Date.now();
@@ -86,7 +94,7 @@ try {
         name, ...(await page.evaluate(() => ({ ...window.call.end(), paths: window.e2e.paths() }))) })));
     const missed = ends.flatMap((report) => summary(report.name, report, from, changes, end));
     const said = ends.flatMap(({ name, events }) => events.map(({ at, what: w }) => ({ end: name, atS: (at - from) / 1_000, what: w }))).sort((x, y) => x.atS - y.atS);
-    writeFileSync(join(out, 'result.json'), JSON.stringify({ case: caseName, a: kindA, b: kindB, connectPath: connected.path,
+    writeFileSync(join(out, 'result.json'), JSON.stringify({ case: caseName, a: kindA, b: kindB, connectPath: connected.path, connectMs,
         opensMs: from - placedAt, changes: changes.map((c) => ({ ...c, atS: (c.madeAt - from) / 1_000 })), missed, said,
         ends: ends.map(({ name, sent, refusals, lastRefusal, paths }) => ({ name, sent, refusals, lastRefusal, paths })) }, null, 1));
     for (const { listener, track, perSecond: counts, away } of missed) {
