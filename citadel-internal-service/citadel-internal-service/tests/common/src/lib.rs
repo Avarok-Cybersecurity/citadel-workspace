@@ -852,6 +852,18 @@ pub fn server_test_node_on_listener<'a, K: NetKernel<R> + 'a, R: Ratchet>(
     tcp_listener: TcpListener,
     opts: impl FnOnce(&mut NodeBuilder<R>),
 ) -> (NodeFuture<'a, K>, SocketAddr) {
+    let id = Some(citadel_sdk::test_common::TEST_SERVER_ID);
+    server_test_node_named(kernel, tcp_listener, id, opts)
+}
+
+/// As [`server_test_node_on_listener`], its sessions resuming under `id`. One with none holds no
+/// session either: only a server without managed links may leave its name out.
+pub fn server_test_node_named<'a, K: NetKernel<R> + 'a, R: Ratchet>(
+    kernel: K,
+    tcp_listener: TcpListener,
+    id: Option<ServerId>,
+    opts: impl FnOnce(&mut NodeBuilder<R>),
+) -> (NodeFuture<'a, K>, SocketAddr) {
     let mut builder = NodeBuilder::<R>::default();
     let bind_addr = tcp_listener.local_addr().unwrap();
     let builder = builder
@@ -859,7 +871,6 @@ pub fn server_test_node_on_listener<'a, K: NetKernel<R> + 'a, R: Ratchet>(
         .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
         .with_backend(test_backend())
         .with_node_type(NodeType::Server(bind_addr))
-        .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
         .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
         .with_server_limits(citadel_sdk::test_common::localhost_server_limits())
         .with_server_misc_settings(crate::pq::pq_server_misc())
@@ -869,6 +880,10 @@ pub fn server_test_node_on_listener<'a, K: NetKernel<R> + 'a, R: Ratchet>(
             NativeOrderedReliableConfig::from_std_listener(tcp_listener).unwrap(),
         ));
 
+    match id {
+        Some(id) => builder.with_server_id(id),
+        None => builder.with_link_manager(LinkManagerMode::Legacy),
+    };
     (opts)(builder);
 
     (builder.build(kernel).unwrap(), bind_addr)

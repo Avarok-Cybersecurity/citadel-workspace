@@ -92,7 +92,10 @@ pub(super) async fn run<T: IOInterface + Sync, R: Ratchet>(
                     let closed = connected.remote.disconnect().await;
                     logged(cid, "closing a link to a server that names no key", closed);
                     #[cfg(feature = "vpn")]
-                    vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::NotNamed);
+                    {
+                        vpn::drive::doubt_server(this, cid, vpn::KeyDoubt::NotNamed);
+                        vpn::lend::server_doubted(this, cid).await;
+                    }
                     let kind = FailureKind::ServerNotConfirmed;
                     (ErrorCode::Generic, NAMES_NO_KEY.to_string(), kind)
                 }

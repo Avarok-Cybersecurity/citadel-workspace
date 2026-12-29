@@ -53,8 +53,8 @@ fn entitled(people: &HashSet<String>, computer: &str) -> BTreeSet<u64> {
     all.into_iter().take(MAX_CONFIRMED).collect()
 }
 
-/// The people a member list shows the computer's account as named in the rooms and offices the computer is offered to, or in one that holds
-/// them. Everybody in the workspace is in all of its rooms, so being in the workspace does not
+/// The people a member list shows the computer's account as named in the rooms and offices the
+/// computer is offered to, or in one that holds them. Everybody in the workspace is in all of its rooms, so being in the workspace does not
 /// count here: that is the offer to the whole workspace. A room whose members the computer's own
 /// account may not see counts nobody, or its offers would tell who is in there, and one the list
 /// leaves out does not count either.

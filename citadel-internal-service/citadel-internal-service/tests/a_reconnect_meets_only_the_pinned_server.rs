@@ -17,26 +17,41 @@ use std::path::Path;
 use std::sync::Arc;
 use uuid::Uuid;
 
-const PINNED: [u8; 32] = [31; 32];
+pub const PINNED: [u8; 32] = [31; 32];
 
 /// The workspace server under `key`, reached at `port`, over the accounts kept in `store`.
 async fn server(port: u16, key: [u8; 32], store: &Path) -> Result<ChallengeServer, Box<dyn Error>> {
+    server_that(true, port, key, store).await
+}
+
+/// As [`server`]; one that does not `names_itself` tells no client whose it is.
+pub async fn server_that(
+    names_itself: bool,
+    port: u16,
+    key: [u8; 32],
+    store: &Path,
+) -> Result<ChallengeServer, Box<dyn Error>> {
     let store = BackendType::Filesystem(store.to_string_lossy().into_owned());
-    spawn_challenge_server_with(Some(port), Arc::new(Mutex::new(key)), |builder| {
-        let sign_in = PqAuthServerSettings::new(
-            OprfSeed::from_bytes([0x5a; 32]),
-            KsfParams::FLOOR,
-            ThrottlePolicy::RECOMMENDED,
-        )
-        .and_then(|settings| settings.with_security_key_rp_id(common::pq::RP_ID))
-        .expect("the floor parameters are accepted");
-        let _ = builder
-            .with_backend(store)
-            .with_server_misc_settings(ServerMiscSettings {
-                pq_sign_in: Some(sign_in),
-                ..Default::default()
-            });
-    })
+    spawn_challenge_server_with(
+        Some(port),
+        Arc::new(Mutex::new(key)),
+        names_itself,
+        |builder| {
+            let sign_in = PqAuthServerSettings::new(
+                OprfSeed::from_bytes([0x5a; 32]),
+                KsfParams::FLOOR,
+                ThrottlePolicy::RECOMMENDED,
+            )
+            .and_then(|settings| settings.with_security_key_rp_id(common::pq::RP_ID))
+            .expect("the floor parameters are accepted");
+            let _ = builder
+                .with_backend(store)
+                .with_server_misc_settings(ServerMiscSettings {
+                    pq_sign_in: Some(sign_in),
+                    ..Default::default()
+                });
+        },
+    )
     .await
 }
 

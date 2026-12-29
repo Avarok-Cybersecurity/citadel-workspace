@@ -16,6 +16,10 @@ impl Seams {
         self.vpn_line.as_ref().map(|open| open())
     }
 
+    pub(crate) fn vpn_slept(&self) -> std::time::Duration {
+        *self.vpn_slept.lock()
+    }
+
     pub(crate) fn vpn_helper(&self) -> Option<std::path::PathBuf> {
         self.vpn_helper.clone()
     }
@@ -53,6 +57,11 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
     ) -> Self {
         self.seams.vpn_line = Some(std::sync::Arc::new(open));
         self
+    }
+
+    /// This computer slept for `lasts`, by the clock that goes on meanwhile.
+    pub fn vpn_sleeps(&self, lasts: std::time::Duration) {
+        *self.seams.vpn_slept.lock() += lasts;
     }
 
     /// The helper a person's tunnel uses listens at `socket`: the system's own path belongs to
@@ -172,7 +181,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
         request: InternalServiceRequest,
     ) -> InternalServiceResponse {
         let this = self.with_remote_of(cid);
-        crate::kernel::requests::vpn_offer_answer(&this, request).await
+        crate::kernel::requests::vpn_offer_answer(&this, Uuid::new_v4(), request).await
     }
 
     async fn turn_vpn_on_with(&self, cid: u64, choice: VpnServerChoice, block_when_dropped: bool) {
