@@ -11,7 +11,8 @@ import { pairOver, step } from '../drive.mjs';
 import { CASES, ENDS } from './cases.mjs';
 import { startEnd, startUntil } from './ends.mjs';
 import { HERE, net, plan, sleep } from './plan.mjs';
-import { awayAfter, perSecond } from './timeline.mjs';
+import { startMeter } from './meter.mjs';
+import { awayAfter, delivery, perSecond } from './timeline.mjs';
 
 const [caseName, kindA, kindB, buildA, buildB, buildServer, out] = process.argv.slice(2);
 const what = CASES[caseName];
@@ -24,6 +25,8 @@ const CALL_OPENS_MS = 120_000;
 /** A connection settles on its path before the call is placed, as between people who chatted first. */
 const SETTLE_MS = 8_000;
 const TURN_VALID_S = 3_600;
+/** A frame sent this long before the end had its chance to arrive. */
+const ARRIVES_MS = 2_000;
 
 const build = (dir) => ({ root: join(dir, 'root'), bin: join(dir, 'bin') });
 const turnConfig = () => `{ policy: 'fallback', expires_at: ${Math.floor(Date.now() / 1000) + TURN_VALID_S}n, ice_servers: [{
@@ -35,10 +38,12 @@ const starts = (end, peer) => end.page.evaluate(([cid, of, turn, ms]) => Promise
     new Promise((_, reject) => { setTimeout(() => reject(new Error(`no media session within ${ms} ms`)), ms); }),
 ]), [String(end.cid), String(peer.cid), turnConfig(), CALL_OPENS_MS]);
 
-/** What `listener` missed of the other's audio and video, per change. */
-function summary(listener, report, from, changes, end) {
+/** What `listener` missed of what `speaker` sent, per change. */
+function summary({ name: listener, ...report }, speaker, from, changes, end) {
     return Object.entries(report.heard).map(([track, arrivals]) => ({
         listener, track,
+        ...delivery({ at: arrivals, number: report.heardNumber[track] }, speaker.sentAt[track], from, end - ARRIVES_MS),
+        saidLeftOut: perSecond(speaker.leftOut[track], from, end),
         perSecond: perSecond(arrivals, from, end),
         away: changes.map((change, i) => ({ change: change.name, ...awayAfter(arrivals, change.madeAt, changes[i + 1]?.madeAt ?? end) })),
     }));
@@ -69,6 +74,7 @@ try {
     const placedAt = Date.now();
     await Promise.all([starts(a, b), starts(b, a)]);
     const from = Date.now();
+    const stopMeter = startMeter(plan.NS_HOME_A);
     step('both', `in the call ${from - placedAt} ms after placing it`);
     writeFileSync(join(out, 'call-started'), `${from}\n`);
 
@@ -82,17 +88,21 @@ try {
     }
     await sleep(from + what.callS * 1_000 - Date.now());
     const end = Date.now();
+    const wire = stopMeter().map(({ at, ...rest }) => ({ atS: (at - from) / 1_000, ...rest }));
     const ends = await Promise.all([a, b].map(async ({ name, page }) => ({
         name, ...(await page.evaluate(() => ({ ...window.call.end(), paths: window.e2e.paths() }))) })));
-    const missed = ends.flatMap((report) => summary(report.name, report, from, changes, end));
+    const missed = ends.flatMap((report, i) => summary(report, ends[1 - i], from, changes, end));
     const said = ends.flatMap(({ name, events }) => events.map(({ at, what: w }) => ({ end: name, atS: (at - from) / 1_000, what: w }))).sort((x, y) => x.atS - y.atS);
     writeFileSync(join(out, 'result.json'), JSON.stringify({ case: caseName, a: kindA, b: kindB, connectPath: connected.path,
-        opensMs: from - placedAt, changes: changes.map((c) => ({ ...c, atS: (c.madeAt - from) / 1_000 })), missed, said,
+        opensMs: from - placedAt, changes: changes.map((c) => ({ ...c, atS: (c.madeAt - from) / 1_000 })), missed, said, wire,
         ends: ends.map(({ name, sent, refusals, lastRefusal, paths }) => ({ name, sent, refusals, lastRefusal, paths })) }, null, 1));
-    for (const { listener, track, perSecond: counts, away } of missed) {
+    for (const { listener, track, perSecond: counts, away, sent, arrived, lost, delayMs, saidLeftOut } of missed) {
         console.log(`${listener} hears ${track}: ${counts.join(' ')}`);
+        console.log(`  ${arrived} of ${sent} arrived, ${lost} lost, delay ms ${JSON.stringify(delayMs)}; the sender said it left some out: ${saidLeftOut.join(' ')}`);
         for (const { change, longestMs, startedMs, back } of away) console.log(`  after ${change}: away ${longestMs} ms from ${startedMs} ms${back ? '' : ', NOT BACK'}`);
     }
+    for (const way of ['peer', 'relay', 'server']) for (const dir of ['out', 'in']) console.log(`a's router, kbit/s ${dir} ${way}: ${wire.map((s) => Math.round(s[way][dir] * 8 / 1_000)).join(' ')}`);
+    for (const dir of ['up', 'down']) console.log(`a's line dropped ${dir}: ${wire.map((s) => s[dir]).join(' ')}`);
     for (const { end: who, atS, what: w } of said) console.log(`  ${atS.toFixed(1)}s ${who}: ${w}`);
     for (const { name, sent, refusals, lastRefusal, paths } of ends) console.log(`${name} sent ${JSON.stringify(sent)}, refused ${refusals} times (${lastRefusal}), paths ${paths}`);
     code = 0;

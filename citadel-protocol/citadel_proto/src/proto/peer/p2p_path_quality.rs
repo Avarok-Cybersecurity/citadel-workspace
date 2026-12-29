@@ -9,7 +9,9 @@ use citadel_io::Mutex;
 #[cfg(not(target_family = "wasm"))]
 use citadel_types::proto::LinkSample;
 use citadel_types::proto::{LinkEstimator, PathMeasurement};
-use citadel_wire::udp_traversal::turn_relay::{AllocationSample, RelayChoice, TurnRelayIdentity};
+use citadel_wire::udp_traversal::turn_relay::{
+    AllocationSample, RelayChoice, TurnRelayIdentity, TurnTransport,
+};
 
 use super::p2p_path::P2pPathCell;
 
@@ -26,6 +28,7 @@ impl RouteQuality {
     pub(crate) const UNKNOWN: Self = Self {
         relay: RelayChoice {
             relay: None,
+            transport: None,
             samples: Vec::new(),
         },
         rtt: None,
@@ -102,6 +105,12 @@ impl P2pPathCell {
     /// `None` off TURN, when the peer allocated, or when the server was given no name.
     pub fn relay(&self) -> Option<TurnRelayIdentity> {
         self.quality().state.lock().relay.relay.clone()
+    }
+
+    /// How this end reaches [`Self::relay`]'s server; `None` off TURN, when the peer allocated,
+    /// and where the browser does not say.
+    pub fn relay_transport(&self) -> Option<TurnTransport> {
+        self.quality().state.lock().relay.transport
     }
 
     /// How long each relay took to allocate in the race that chose the current TURN route: kept

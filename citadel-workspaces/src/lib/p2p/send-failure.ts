@@ -10,19 +10,21 @@
  * such refusals in one session while both directions of a conversation showed
  * `sent` and neither arrived.
  *
- * What this can and cannot do, stated plainly. The failure carries the sender's
- * own `cid`, a human-readable `message`, and a `request_id` that belongs to the
- * transport frame rather than to any one chat message the person typed -- the
- * reliable path wraps sends in the messaging layer, which retries on its own.
- * So this does NOT mark a particular bubble failed: that would need the peer's
- * cid on the response, which is the follow-up. It reports the failure through
- * the one channel a person can see, once per peer-session and not per frame,
- * so a transport that is down stops being invisible.
+ * What is said to a person, and what is not (`judgeSendFailure`). A failure that
+ * answers a request belongs to whoever made the request: a chat message's is
+ * shown on the message, by the send that awaits it; a frame nobody wrote -- a
+ * heartbeat, a receipt, a document's sync -- is written to the trace. Neither is
+ * announced here. Before, an answer this window could not place was taken for
+ * the person's own message, and "Message not sent" was shown for frames another
+ * window sent, for an answer that came twice, and during calls with nothing
+ * typed. Only the agent's own word that a queued message was lost, which answers
+ * no request, is announced.
  */
 import { eventEmitter } from '../event-emitter';
 import { refusedSession } from '@/lib/sessions/ownership-refusal';
 import { failureClass } from '@/lib/bug-report/connection-trace';
-import { noteAutomaticSendFailure } from './automatic-send-failure';
+import { noteAutomaticSendFailure, noteSendFailureElsewhere } from './automatic-send-failure';
+import type { AutomaticFrame } from './delivery-class';
 
 /** The shape the agent sends. `peer_cid` is not part of it; see the note above. */
 export interface SendFailure {
@@ -39,19 +41,9 @@ export function readSendFailure(response: unknown): SendFailure | null {
   return variant as SendFailure;
 }
 
-/**
- * The reason the agent gave, trimmed to something a person can read.
- *
- * The agent's own wording is kept: "Peer connection for 123 not found" says
- * more than "send failed", and a reason nobody wrote by hand cannot drift from
- * what actually happened.
- */
+/** What the agent said, as it said it; a blank reason still has to say something. */
 export function failureReason(failure: SendFailure): string {
   const raw: string = (failure.message ?? '').trim();
-  // Except the missing-channel reason, whose only detail is the peer's CID -- a routing
-  // number, never something a person can use (see peer-display). The channel reopens
-  // on the next send, so that is what the person is told.
-  if (NO_CHANNEL.test(raw)) return 'The connection to this contact is not open yet. It reopens on its own; try again in a moment.';
   return raw.length > 0 ? raw : 'The connection service could not send the message.';
 }
 
@@ -71,45 +63,63 @@ const NO_CHANNEL: RegExp = /^Peer connection for \d+ not found$/;
  */
 const NO_SESSION: RegExp = /^Connection for (\d+) not found$/;
 
-/**
- * How long the same session's failures stay quiet after one is reported.
- *
- * A dead channel produces one of these per frame -- the live-server run
- * produced 125 -- and 125 toasts is not a better experience than silence.
- */
+/** How long the same session's lost-message notices stay quiet after one is shown. */
 export const REPORT_INTERVAL_MS: number = 15_000;
 
 const lastReported: Map<string, number> = new Map();
 
-/**
- * Who a send is for. A 'background' send is traffic the person did not write --
- * a Live Doc's sync, typing, presence, the readiness probe, receipts, call
- * liveness -- whose failure is not "Message not sent": opening a document with
- * an offline contact said exactly that, with nothing typed (live, 2026-09-29).
- * It is logged and traced instead (automatic-send-failure.ts).
- */
-export type SendDelivery = 'user' | 'background';
+/** A frame nobody wrote that this window handed to the link, until it is answered. */
+export interface AutomaticSend {
+  readonly peer: bigint;
+  readonly frame: AutomaticFrame;
+}
 
-/** Background sends still awaiting an answer, request id to peer; oldest dropped past the cap. */
-const backgroundRequests: Map<string, bigint> = new Map();
-const BACKGROUND_REQUESTS_KEPT: number = 512;
+/** This window's automatic frames awaiting an answer, by request id; oldest dropped past the cap. */
+const automaticSends: Map<string, AutomaticSend> = new Map();
+const AUTOMATIC_SENDS_KEPT: number = 512;
 
-export function markBackgroundSend(requestId: string, peerCid: bigint): void {
-  backgroundRequests.set(requestId, peerCid);
-  if (backgroundRequests.size > BACKGROUND_REQUESTS_KEPT) {
-    const oldest: string | undefined = backgroundRequests.keys().next().value;
-    if (oldest !== undefined) backgroundRequests.delete(oldest);
+/** Only so its failure is traced by kind: what is announced never depends on this record. */
+export function noteAutomaticSend(requestId: string, send: AutomaticSend): void {
+  automaticSends.set(requestId, send);
+  if (automaticSends.size > AUTOMATIC_SENDS_KEPT) {
+    const oldest: string | undefined = automaticSends.keys().next().value;
+    if (oldest !== undefined) automaticSends.delete(oldest);
   }
 }
 
 /** Reset the throttle. Tests use this; nothing else should need it. */
 export function resetSendFailureThrottle(): void {
   lastReported.clear();
-  backgroundRequests.clear();
+  automaticSends.clear();
+}
+
+/** What a send failure is, and so who hears of it. */
+export type SendFailureVerdict =
+  /** This window's own frame nobody wrote: traced by its kind. */
+  | { readonly kind: 'automatic'; readonly send: AutomaticSend; readonly cause: string }
+  /** The window has lost its place in the session: use-detached-window.tsx takes it up again, or says so. */
+  | { readonly kind: 'window-detached' }
+  /** The agent holds no session for the sender. */
+  | { readonly kind: 'no-session'; readonly cid: bigint }
+  /** The agent's own word, answering no request, that a queued message was lost: said to the person. */
+  | { readonly kind: 'lost-from-queue'; readonly failure: SendFailure }
+  /** It answers a request, and this window holds no automatic frame by that id: the requester's to show. */
+  | { readonly kind: 'answers-a-request'; readonly cause: string };
+
+/** The verdict on `response`, a send failure, given this window's record of the request (if any). */
+export function judgeSendFailure(response: unknown, own: AutomaticSend | undefined): SendFailureVerdict | null {
+  const failure: SendFailure | null = readSendFailure(response);
+  if (!failure) return null;
+  if (own !== undefined) return { kind: 'automatic', send: own, cause: failureCause(failure) };
+  if (refusedSession(response) !== null) return { kind: 'window-detached' };
+  const noSession: RegExpExecArray | null = NO_SESSION.exec((failure.message ?? '').trim());
+  if (noSession) return { kind: 'no-session', cid: BigInt(noSession[1]) };
+  if (typeof failure.request_id !== 'string') return { kind: 'lost-from-queue', failure };
+  return { kind: 'answers-a-request', cause: failureCause(failure) };
 }
 
 /**
- * Report a send failure once per session per interval.
+ * Report a lost message once per session per interval.
  *
  * Returns true when it was reported, false when throttled -- so a caller (and a
  * test) can tell the difference between "nothing happened" and "we already
@@ -125,34 +135,35 @@ export function reportSendFailure(failure: SendFailure, now: number = Date.now()
 }
 
 /**
- * Read a response and, if it is a send failure, report it.
+ * Read a response and, if it is a send failure, act on its verdict.
  *
  * Returns true when the response WAS a failure, so the caller can stop. One
  * call rather than two keeps the handler at its length limit and keeps the
- * decision -- what counts as a failure, how often to speak -- in this file.
+ * decision -- what counts as a failure, who hears of it -- in this file.
  */
 export function consumeSendFailure(response: unknown): boolean {
   const failure: SendFailure | null = readSendFailure(response);
   if (!failure) return false;
-  // A background send's failure is shown to nobody: logged and traced, never toasted.
   const requestId: string = typeof failure.request_id === 'string' ? failure.request_id : '';
-  const backgroundPeer: bigint | undefined = backgroundRequests.get(requestId);
-  if (backgroundPeer !== undefined) {
-    backgroundRequests.delete(requestId);
-    noteAutomaticSendFailure(backgroundPeer, 'background', failureCause(failure), failure.message, Date.now());
-    return true;
+  const verdict: SendFailureVerdict | null = judgeSendFailure(response, automaticSends.get(requestId));
+  if (verdict === null) return false;
+  switch (verdict.kind) {
+    case 'automatic':
+      automaticSends.delete(requestId);
+      noteAutomaticSendFailure(verdict.send.peer, verdict.send.frame, verdict.cause, failure.message, Date.now());
+      return true;
+    case 'window-detached':
+      return true;
+    case 'no-session':
+      eventEmitter.emit('agent:session-refused', verdict.cid);
+      return true;
+    case 'lost-from-queue': {
+      // `false` only means this session was told within REPORT_INTERVAL_MS.
+      const _told: boolean = reportSendFailure(verdict.failure);
+      return true;
+    }
+    case 'answers-a-request':
+      noteSendFailureElsewhere(verdict.cause, failure.message, Date.now());
+      return true;
   }
-  // The window has lost its place in the session: use-detached-window.tsx takes it up again, or says so.
-  if (refusedSession(response) !== null) return true;
-  const noSession: RegExpExecArray | null = NO_SESSION.exec((failure.message ?? '').trim());
-  if (noSession) {
-    eventEmitter.emit('agent:session-refused', BigInt(noSession[1]));
-    return true;
-  }
-  // The discarded boolean is the RATE LIMIT, not the failure: `false` means this
-  // peer's failure was already reported within REPORT_INTERVAL_MS, so the user
-  // has the toast on screen. The failure itself is what this function returns,
-  // and the caller acts on that.
-  reportSendFailure(failure);
-  return true;
 }

@@ -26,6 +26,8 @@ mod tests_paths;
 #[cfg(test)]
 mod tests_peer_redial;
 #[cfg(test)]
+mod tests_peer_redialled_for_it;
+#[cfg(test)]
 mod tests_peers;
 #[cfg(test)]
 mod tests_rearm_reports;
@@ -108,6 +110,7 @@ impl Core {
             | Input::ServerLink { now, .. }
             | Input::ForceFailed { now }
             | Input::PeerLost { now, .. }
+            | Input::PeerRedialling { now, .. }
             | Input::PeerReleased { now, .. }
             | Input::PeerUp { now, .. }
             | Input::PeerNoLink { now, .. }

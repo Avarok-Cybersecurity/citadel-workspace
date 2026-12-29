@@ -3,16 +3,17 @@
 //! cells and the clock. No address, port or hostname reaches any field but a relay's own
 //! `relay_address`, read from the entry that listed it.
 
-use super::edges::{c2s_edge, direct_edge, relay_edge, server_relay_edge, turn_edge, Edges};
+use super::edges::{c2s_edge, direct_edge, server_relay_edge, Edges};
 use super::layout::{label_identity, Layout, ME};
 use super::nodes::{infrastructure, metadata, peer_node, relay_node};
 use super::policy::Policy;
+use super::relay_legs::{relay_edge, turn_edge};
 pub(crate) use super::route_nodes::RouteNodes;
 use citadel_internal_service_types::{
     Coordinate, EdgeTransport, LinkWeight, LiveNetworkTopology, NetworkTopologicalNode, NodeKind,
     NodeOperator, NodePlatform, RelayReport, RouteHop, TOPOLOGY_SCHEMA_VERSION,
 };
-use citadel_sdk::prelude::{NatClass, P2pPathStatus, PathMeasurement, RankedPath};
+use citadel_sdk::prelude::{NatClass, P2pPathStatus, PathMeasurement, RankedPath, TurnTransport};
 use std::collections::BTreeMap;
 
 /// The most peers one snapshot carries; the rest are counted in `omitted_peers`.
@@ -66,6 +67,8 @@ pub(crate) struct PeerView {
     pub(crate) in_call: bool,
     /// The direct route is a WebRTC data channel (a browser's), not hole-punched QUIC.
     pub(crate) webrtc: bool,
+    /// How this end reaches `relay`; `None` off TURN, and where the route does not say.
+    pub(crate) relay_transport: Option<TurnTransport>,
 }
 
 pub(crate) struct Built {

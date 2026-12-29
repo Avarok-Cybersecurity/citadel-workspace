@@ -26,7 +26,7 @@ class Call {
     this.at += 1000;
     this.theySent += 50;
     for (let i: number = 0; i < arrived; i += 1) {
-      this.stats.frameReceived(BOB, CALL_KIND_AUDIO);
+      this.stats.frameReceived(BOB, CALL_KIND_AUDIO, 0);
       this.stats.audioDecoded(BOB, 0.05, this.at);
     }
     this.stats.peerReported(BOB, { sent: { audio: this.theySent, video: 0 }, received: { audio: 0, video: 0 }, playback: 'playing' }, this.at);

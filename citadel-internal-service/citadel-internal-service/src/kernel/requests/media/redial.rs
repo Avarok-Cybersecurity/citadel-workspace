@@ -7,7 +7,8 @@
 
 use super::renegotiate::{on_no_channel, redialling, NoChannel, Redial, REDIAL_BUDGET};
 use crate::kernel::requests::peer::disconnect::{cleanup_state, disconnect_removed};
-use crate::kernel::supervisor::dial_as_agent;
+use crate::kernel::responses::peer_ended::redial_begins;
+use crate::kernel::supervisor::{dial_as_agent, DialOutcome, Signal};
 use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::MediaRefusal;
@@ -107,20 +108,28 @@ async fn redial<T: IOInterface + Sync, R: Ratchet>(
             // The link's per-peer state goes with it, as at any peer teardown; the re-dial's own
             // record is not part of it (peer_paths.rs).
             this.prune_cid_scoped_state(cid, Some(peer_cid));
+            if let Err(err) = redial_begins(&this, cid, peer_cid, &removed).await {
+                warn!(target: "citadel", "[Media] {cid}: telling the windows the link to {peer_cid} ended: {err:?}");
+            }
             if let Err(err) = disconnect_removed(this.remote(), &removed).await {
                 warn!(target: "citadel", "[Media] {cid}: ending the link to {peer_cid} before re-dialling: {err:?}");
             }
         }
         dial_as_agent(this.clone(), cid, peer_cid, TrafficClass::Unreliable).await
     };
-    match citadel_io::time::timeout(REDIAL_BUDGET, ended).await {
+    let outcome = match citadel_io::time::timeout(REDIAL_BUDGET, ended).await {
         Ok(outcome) => {
-            info!(target: "citadel", "[Media] {cid}: re-dialled {peer_cid} for a UDP channel: {outcome:?}")
+            info!(target: "citadel", "[Media] {cid}: re-dialled {peer_cid} for a UDP channel: {outcome:?}");
+            outcome
         }
         Err(_) => {
-            warn!(target: "citadel", "[Media] {cid}: re-dialling {peer_cid} did not finish within {REDIAL_BUDGET:?}")
+            warn!(target: "citadel", "[Media] {cid}: re-dialling {peer_cid} did not finish within {REDIAL_BUDGET:?}");
+            DialOutcome::Failed
         }
-    }
+    };
+    // However it went: a dial that failed is the supervisor's to follow.
+    this.supervisors
+        .signal(cid, Signal::Dialled(peer_cid, outcome));
     if let Some(redial) = this.peer_paths.redials().get_mut(&(cid, peer_cid)) {
         if redial.at == at {
             redial.ended = true;

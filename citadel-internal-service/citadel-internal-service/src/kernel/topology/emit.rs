@@ -120,6 +120,7 @@ impl<R: Ratchet> Sources<R> {
                     .map(|f| format!("{f:?}")),
                 in_call: in_call.contains(peer_cid),
                 webrtc: cell.on_webrtc(),
+                relay_transport: cell.relay_transport(),
             })
             .collect();
         drop(usernames);

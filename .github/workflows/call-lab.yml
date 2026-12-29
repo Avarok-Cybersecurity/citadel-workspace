@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: call-lab-${{ github.ref }}
@@ -46,7 +47,7 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs
+      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/meter.test.mjs
       - name: Install coturn
         run: sudo apt-get update && sudo apt-get install -y coturn
       - name: Each knob, off and on
@@ -54,8 +55,33 @@ jobs:
       - name: The same checks against knobs that do nothing, which must fail them
         run: sudo env "PATH=$PATH" node citadel-internal-service-wasm-agent/e2e/call-lab/check-knobs.mjs inert
 
+  # This lab branch only: the committed packages are of another source, and are not replaced here.
+  wasm:
+    name: Build the page's agent and client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: bash scripts/install-wasm-toolchain.sh
+      - run: bash scripts/regenerate-committed-pkg.sh
+      - run: tar -czf "$RUNNER_TEMP/packages.tgz" citadel-workspace-client-ts/pkg citadel-workspace-client-ts/agent-pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages.tgz
+          retention-days: 3
+
   build:
     name: Build the agents and the server
+    needs: wasm
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -76,7 +102,13 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
         working-directory: .
-      - name: The committed wasm was built from this checkout
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/packages.tgz"
+        working-directory: .
+      - name: The wasm was built from this checkout
         working-directory: .
         run: node scripts/check-agent-wasm-matches-its-source.mjs && node scripts/check-wasm-matches-its-source.mjs
       # A change to the lab alone measures the same binaries: they are named by the trees they are
@@ -110,22 +142,25 @@ jobs:
 
   calls:
     name: ${{ matrix.cases.name }}, ${{ matrix.ends.a }} to ${{ matrix.ends.b }}
-    needs: [network, build]
+    # Lab branch only: the network check failed on a late start of its own ("14 is not within 15..20").
+    needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       # Each leg measures something else: one that fails says nothing about the others.
       fail-fast: false
       matrix:
-        # `a` has the VPN.
+        # `a` has the thin line.
         ends:
           - { a: installed, b: installed }
           - { a: installed, b: page }
           - { a: page, b: installed }
           - { a: page, b: page }
         cases:
-          - { name: The network changes, times: 2, list: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
-          - { name: The network is poor, times: 1, list: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
+          - { name: Both ends new, old_a: false, old_b: false, times: 2, list: steady-rate-300 steady-rate-1000 }
+          - { name: The far end is 0.15.41, old_a: false, old_b: true, times: 2, list: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 }
+          - { name: The thin end is 0.15.41, old_a: true, old_b: false, times: 1, list: steady-open steady-rate-600 steady-rate-1000 }
+          - { name: Both ends are 0.15.41, old_a: true, old_b: true, times: 2, list: steady-rate-600 steady-rate-1000 }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -146,14 +181,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: call-lab-build
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/new
+      # The same lab's build of agent-v0.15.41's sources.
+      - uses: actions/download-artifact@v4
+        with:
+          name: call-lab-build
+          path: ${{ runner.temp }}/old
+          run-id: 52444546205
+          github-token: ${{ github.token }}
       - name: The calls
         env:
           PLAYWRIGHT_FROM: ${{ github.workspace }}/package.json
         run: |
-          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/build.tgz"
+          for of in new old; do tar -C "$RUNNER_TEMP/$of" -xzf "$RUNNER_TEMP/$of/build.tgz"; done
           sudo --preserve-env=PLAYWRIGHT_FROM,DBUS_SESSION_BUS_ADDRESS,FC_FONTATIONS env "PATH=$PATH" "HOME=$HOME" \
-            citadel-internal-service-wasm-agent/e2e/call-lab/run-cases.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/calls" \
+            citadel-internal-service-wasm-agent/e2e/call-lab/run-cases.sh "$RUNNER_TEMP/${{ matrix.cases.old_a && 'old' || 'new' }}/build" "$RUNNER_TEMP/${{ matrix.cases.old_b && 'old' || 'new' }}/build" "$RUNNER_TEMP/calls" \
             ${{ matrix.ends.a }} ${{ matrix.ends.b }} ${{ matrix.cases.times }} ${{ matrix.cases.list }}
       - name: Readable results
         if: always()

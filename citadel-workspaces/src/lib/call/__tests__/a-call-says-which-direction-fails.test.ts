@@ -29,7 +29,7 @@ function twoReadings(stats: CallMediaStats, send: { audio: number; video: number
 function second(stats: CallMediaStats, send: { audio: number; video: number }, receive: { audio: number; decoded: number }): void {
   for (let i: number = 0; i < send.audio; i += 1) stats.frameSent(BOB, CALL_KIND_AUDIO);
   for (let i: number = 0; i < send.video; i += 1) stats.frameSent(BOB, CALL_KIND_VIDEO);
-  for (let i: number = 0; i < receive.audio; i += 1) stats.frameReceived(BOB, CALL_KIND_AUDIO);
+  for (let i: number = 0; i < receive.audio; i += 1) stats.frameReceived(BOB, CALL_KIND_AUDIO, 0);
   for (let i: number = 0; i < receive.decoded; i += 1) stats.audioDecoded(BOB, null, 0);
 }
 

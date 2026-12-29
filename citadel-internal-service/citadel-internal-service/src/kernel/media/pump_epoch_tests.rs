@@ -7,6 +7,7 @@ use super::lane::media_lane;
 use super::pump::pump_inbound;
 use super::pump_restart_tests::send;
 use super::sender_restart::SENDER_RESTART_STREAK;
+use super::tests::unread_reports;
 use super::MEDIA_CONFIG;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::{Packetizer, TrackId, TrackKind};
@@ -44,6 +45,7 @@ async fn a_new_epoch_is_heard_at_once_and_the_ended_one_is_not_heard_again() {
         2,
         client_tx,
         lane_tx,
+        unread_reports(),
     ));
 
     let mut ended = Packetizer::new(MEDIA_CONFIG, ENDED).expect("packetizer");

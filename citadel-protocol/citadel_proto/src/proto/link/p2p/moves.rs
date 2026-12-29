@@ -140,6 +140,9 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
             let Ok(peer_moved) = steps.sync_exchange_payload(moved).await else {
                 return;
             };
+            if let Some(to) = keep::stage_path(stage) {
+                cell.move_slot().move_ended(to, moved && peer_moved);
+            }
             settle(&establisher, left, moved, peer_moved, mine.on, &settings);
             if moved && peer_moved {
                 keep::drop_standby_on(ctx, stage);

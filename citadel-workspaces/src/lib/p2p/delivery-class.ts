@@ -23,7 +23,7 @@ import type { CallSignalPayload } from '@/types/call-signals';
 
 export type DeliveryClass = 'reliable' | 'plain';
 
-export const CLASS_BY_LAYER: Record<MessagingLayerType, DeliveryClass> = {
+export const CLASS_BY_LAYER = {
   [MessagingLayerType.Message]: 'reliable',
   // Momentary state: the next one replaces it, and late it says something untrue.
   [MessagingLayerType.Typing]: 'plain',
@@ -45,9 +45,9 @@ export const CLASS_BY_LAYER: Record<MessagingLayerType, DeliveryClass> = {
   [MessagingLayerType.MessageDelete]: 'reliable',
   [MessagingLayerType.MessageReaction]: 'reliable',
   [MessagingLayerType.ScreenshotNotice]: 'reliable',
-};
+} as const satisfies Record<MessagingLayerType, DeliveryClass>;
 
-export const CLASS_BY_CALL_SIGNAL: Record<CallSignalPayload['kind'], DeliveryClass> = {
+export const CLASS_BY_CALL_SIGNAL = {
   // Call control: losing "call ended" leaves both sides in a call that is over.
   CallInvite: 'reliable',
   CallAccept: 'reliable',
@@ -58,18 +58,18 @@ export const CLASS_BY_CALL_SIGNAL: Record<CallSignalPayload['kind'], DeliveryCla
   CallAnnotate: 'plain',
   CallKeyframeRequest: 'plain',
   CallHeartbeat: 'plain',
-};
+} as const satisfies Record<CallSignalPayload['kind'], DeliveryClass>;
 
 /** A receipt, by what it says. Ticks come from ILM's own acknowledgement, so none is retried. */
-export const CLASS_BY_ACK: Record<'delivered' | 'read' | 'failed', DeliveryClass> = {
+export const CLASS_BY_ACK = {
   delivered: 'plain',
   read: 'plain',
   failed: 'plain',
-};
+} as const satisfies Record<'delivered' | 'read' | 'failed', DeliveryClass>;
 
 type OtherCommand = Exclude<P2PCommandType, P2PCommandType.MessagingLayerCommand | P2PCommandType.CallSignal | P2PCommandType.MessageAck>;
 
-export const CLASS_BY_COMMAND: Record<OtherCommand, DeliveryClass> = {
+export const CLASS_BY_COMMAND = {
   [P2PCommandType.FileTransferRequest]: 'reliable',
   [P2PCommandType.FileTransferChunk]: 'reliable',
   [P2PCommandType.FileTransferComplete]: 'reliable',
@@ -77,7 +77,23 @@ export const CLASS_BY_COMMAND: Record<OtherCommand, DeliveryClass> = {
   [P2PCommandType.YjsP2PSync]: 'plain',
   [P2PCommandType.CdocChatSync]: 'plain',
   [P2PCommandType.GroupInviteDetails]: 'reliable',
-};
+} as const satisfies Record<OtherCommand, DeliveryClass>;
+
+type PlainIn<T> = { [K in keyof T]: T[K] extends 'plain' ? K : never }[keyof T];
+/** A receipt is one command whatever it says; it is automatic only while every receipt is plain. */
+type PlainAck = PlainIn<typeof CLASS_BY_ACK> extends never ? never : P2PCommandType.MessageAck;
+
+/**
+ * A kind of frame nobody wrote: the ones the tables above send `plain`, and nothing else. The road
+ * straight onto the link takes one of these (websocket/p2p-message-dispatch.ts), so a message a
+ * person wrote cannot be handed to a road with no queue to keep it, and a failure there is never
+ * theirs to be told about (send-failure.ts).
+ */
+export type AutomaticFrame =
+  | PlainIn<typeof CLASS_BY_LAYER>
+  | PlainIn<typeof CLASS_BY_CALL_SIGNAL>
+  | PlainIn<typeof CLASS_BY_COMMAND>
+  | PlainAck;
 
 /** The class of a command, or undefined for a shape no table knows. */
 export function deliveryClassOf(command: P2PCommand): DeliveryClass | undefined {
@@ -106,6 +122,14 @@ export function mustTravel(command: P2PCommand, road: DeliveryClass): void {
   throw new Error(decided === undefined
     ? `${kind} has no delivery class (lib/p2p/delivery-class.ts): decide whether it is worth anything late before sending it`
     : `${kind} travels ${decided}, and was handed to the ${road} road (lib/p2p/delivery-class.ts)`);
+}
+
+/** The automatic kind of `command`; refuses, as `mustTravel` does, one that must arrive. */
+export function automaticFrameOf(command: P2PCommand): AutomaticFrame {
+  mustTravel(command, 'plain');
+  if (command.type === P2PCommandType.MessagingLayerCommand && isMessagingLayerPayload(command.payload)) return command.payload.layer.type as AutomaticFrame;
+  if (command.type === P2PCommandType.CallSignal && isCallSignalPayload(command.payload)) return command.payload.kind as AutomaticFrame;
+  return command.type as AutomaticFrame;
 }
 
 /** What the agent's tests read: every kind and its class, in a stable order. */

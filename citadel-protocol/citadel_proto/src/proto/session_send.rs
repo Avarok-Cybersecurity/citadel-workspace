@@ -10,7 +10,7 @@ use citadel_types::crypto::{SecBuffer, SecurityLevel};
 use crate::error::NetworkError;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::node_result::NodeResult;
-use crate::proto::packet_crafter::ObjectTransmitter;
+use crate::proto::packet_crafter::{MessageAt, ObjectTransmitter};
 use crate::proto::remote::Ticket;
 use crate::proto::session::{CitadelSession, UserMessage};
 use crate::proto::state_container::{StateContainerInner, VirtualConnectionType};
@@ -130,9 +130,14 @@ pub(super) fn send_ratchet_message<R: Ratchet, T: PlatformOps>(
             ));
         }
     };
-    // A closed stream refuses the message while it is still whole; past this point
-    // it is consumed by the crafter, and only a close racing the send loses it.
-    if preferred_stream.is_closed() {
+    // The message has its place in the peer's ordered channel, which waits for it: refused here, it
+    // would hold back every later one for good. So one that finds a live link's route just closed
+    // goes into the link's journal, and the route's end, which waits for this guard, sends it again
+    // on the route that follows. Only one that nothing would send again is refused, while it is
+    // still whole; past this point it is consumed by the crafter.
+    let sent_again =
+        session.state.is_connected() && state_container.route_end_resends(v_conn.get_target_cid());
+    if preferred_stream.is_closed() && !sent_again {
         return Err(refuse(
             error!(ErrorCode::GroupHeaderTransmitFailed, "the stream is closed"),
             ratchet_message,
@@ -152,7 +157,7 @@ pub(super) fn send_ratchet_message<R: Ratchet, T: PlatformOps>(
     let time_tracker = state_container.time_tracker;
 
     // TODO: micro-optimize this unnecessary cloning
-    ObjectTransmitter::transmit_message(
+    let at = ObjectTransmitter::transmit_message(
         preferred_stream.clone(),
         object_id,
         ratchet,
@@ -168,5 +173,15 @@ pub(super) fn send_ratchet_message<R: Ratchet, T: PlatformOps>(
     )
     .map_err(|err| (err, attributed_ticket, None))?;
 
-    Ok(())
+    match at {
+        MessageAt::Journal if !sent_again => Err((
+            error!(
+                ErrorCode::GroupHeaderTransmitFailed,
+                "the stream closed under the message"
+            ),
+            attributed_ticket,
+            None,
+        )),
+        _ => Ok(()),
+    }
 }

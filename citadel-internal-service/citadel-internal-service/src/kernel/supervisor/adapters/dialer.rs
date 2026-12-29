@@ -120,7 +120,8 @@ pub(super) fn chat_dial_settings(
 /// wrapped in the SDK's own prefix, so it is looked for, not matched at the start.
 pub(super) const ALREADY_EXCHANGING_KEYS: &str = "Already exchanging keys with peer";
 
-pub(super) fn outcome_of(response: &InternalServiceResponse) -> DialOutcome {
+/// What a dial's answer says of the peer.
+pub(crate) fn outcome_of(response: &InternalServiceResponse) -> DialOutcome {
     match response {
         InternalServiceResponse::PeerConnectSuccess(_) => DialOutcome::Connected,
         InternalServiceResponse::PeerConnectFailure(failure)

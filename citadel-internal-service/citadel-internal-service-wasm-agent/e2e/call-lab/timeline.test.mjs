@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awayAfter, perSecond } from './timeline.mjs';
+import { awayAfter, delivery, perSecond } from './timeline.mjs';
 
 const every = (from, to, step) => Array.from({ length: Math.ceil((to - from) / step) }, (_, i) => from + i * step);
 
@@ -33,4 +33,19 @@ test('nothing heard at all is a silence from the change to the end', () => {
 test('one stray frame does not end a silence', () => {
     const heard = [...every(0, 10_000, 20), 12_000, ...every(19_980, 40_000, 20)];
     assert.deepEqual(awayAfter(heard, 10_000, 40_000), { longestMs: 10_000, startedMs: -20, back: true });
+});
+
+test('delivery counts each frame once and says how late the ones that came were', () => {
+    const sentAt = [1_000, 1_020, 1_040, 1_060];
+    const got = delivery({ at: [1_050, 1_200, 1_100], number: [0, 0, 2] }, sentAt, 1_000, 2_000);
+    assert.deepEqual(got, { sent: 4, arrived: 2, lost: 2, delayMs: { median: 60, p95: 60, max: 60 } });
+});
+
+test('delivery leaves out frames sent outside the time asked for', () => {
+    const got = delivery({ at: [990, 1_030], number: [0, 1] }, [980, 1_000, 2_500], 1_000, 2_000);
+    assert.deepEqual(got, { sent: 1, arrived: 1, lost: 0, delayMs: { median: 30, p95: 30, max: 30 } });
+});
+
+test('delivery of nothing has no delay to state', () => {
+    assert.deepEqual(delivery({ at: [], number: [] }, [1_000], 1_000, 2_000), { sent: 1, arrived: 0, lost: 1, delayMs: null });
 });

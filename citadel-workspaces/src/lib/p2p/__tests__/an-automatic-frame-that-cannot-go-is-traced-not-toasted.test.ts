@@ -9,7 +9,7 @@
  * as a paused contact or a lost socket does) and the socket beneath the dispatch (records).
  *
  * Controls: make `sendPlainCommand` rethrow instead of noting → the first case fails; drop the
- * `noteAutomaticSendFailure` call in `consumeSendFailure`'s background branch → the second does;
+ * `noteAutomaticSendFailure` call in `consumeSendFailure`'s automatic branch → the second does;
  * drop the per-contact interval check in `noteAutomaticSendFailure` → the third does.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
@@ -69,12 +69,12 @@ describe('an automatic frame that cannot go', () => {
   });
 
   it('is traced when the agent answers that the link is not there, without a toast', async () => {
-    await sendP2PMessageBytes(socket, OURS, 8203n, new Uint8Array([1]), 'background');
+    await sendP2PMessageBytes(socket, OURS, 8203n, new Uint8Array([1]), 'CallHeartbeat');
     const answer: unknown = { MessageSendFailure: { cid: OURS, message: 'Peer connection for 8203 not found', request_id: sent[0].Message.request_id } };
     let consumed: boolean = false;
     expect(await toastsDuring(async () => { consumed = consumeSendFailure(answer); })).toBe(0);
     expect(consumed).toBe(true);
-    expect(failed()).toContain('background:no-channel');
+    expect(failed()).toContain('CallHeartbeat:no-channel');
   });
 
   it('is traced once per contact per interval, not once per frame', async () => {

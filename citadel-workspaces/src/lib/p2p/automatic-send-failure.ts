@@ -13,19 +13,12 @@
  */
 import { debugLog } from '@/lib/debug-config';
 import { traceConnection } from '@/lib/bug-report/connection-trace';
-import { P2PCommandType, isMessagingLayerPayload, isCallSignalPayload, type P2PCommand } from '@/types/p2p-commands';
 
 /** How long one contact's automatic-send failures stay out of the trace after one is noted. */
 export const AUTOMATIC_FAILURE_TRACE_INTERVAL_MS: number = 30_000;
 
 const lastTraced: Map<bigint, number> = new Map();
-
-/** The frame's kind for the trace: the layer, the call signal, or the command type. */
-export function frameKindOf(command: P2PCommand): string {
-  if (command.type === P2PCommandType.MessagingLayerCommand && isMessagingLayerPayload(command.payload)) return command.payload.layer.type;
-  if (command.type === P2PCommandType.CallSignal && isCallSignalPayload(command.payload)) return command.payload.kind;
-  return command.type;
-}
+let lastTracedElsewhere: number | undefined;
 
 /**
  * Note that an automatic frame to `peerCid` could not go. Always logged; traced at most once per
@@ -37,4 +30,16 @@ export function noteAutomaticSendFailure(peerCid: bigint, frame: string, cause: 
   if (previous !== undefined && now - previous < AUTOMATIC_FAILURE_TRACE_INTERVAL_MS) return;
   lastTraced.set(peerCid, now);
   traceConnection('auto-send-failed', `${frame}:${cause}`);
+}
+
+/**
+ * Note a send failure that answers a request this window holds no automatic frame for: another
+ * window's frame, an answer that came twice, or a queued send whose own caller shows the refusal.
+ * Always logged; traced at most once per interval, as `elsewhere:<cause>`.
+ */
+export function noteSendFailureElsewhere(cause: string, detail: unknown, now: number): void {
+  debugLog('AutomaticSend', `[P2P] a send answered here was not this window's automatic frame (${cause}):`, detail);
+  if (lastTracedElsewhere !== undefined && now - lastTracedElsewhere < AUTOMATIC_FAILURE_TRACE_INTERVAL_MS) return;
+  lastTracedElsewhere = now;
+  traceConnection('auto-send-failed', `elsewhere:${cause}`);
 }

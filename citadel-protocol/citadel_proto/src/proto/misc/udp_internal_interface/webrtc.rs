@@ -3,6 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::sync::mpsc;
@@ -12,7 +13,7 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::webrtc::RtcChannel;
 use futures::{Sink, Stream};
 
-use super::DatagramCitadelSocket;
+use super::{DatagramCitadelSocket, UdpSink};
 use crate::error::NetworkError;
 
 /// The address reported for a WebRTC channel, whose real ones ICE owns and may change.
@@ -38,10 +39,15 @@ impl DatagramCitadelSocket for RtcDatagrams {
     type Receiver = RtcDatagramStream;
 
     fn into_split(self) -> (Self::Sender, Self::Receiver) {
-        let RtcChannel { sender, messages } = self.channel;
+        let RtcChannel {
+            sender,
+            paced,
+            messages,
+        } = self.channel;
         (
             RtcDatagramSink {
                 sender: PollSender::new(sender),
+                paced: PollSender::new(paced),
                 framed: self.framed,
             },
             RtcDatagramStream(messages),
@@ -68,7 +74,17 @@ impl DatagramCitadelSocket for RtcDatagrams {
 
 pub struct RtcDatagramSink {
     sender: PollSender<Vec<u8>>,
+    paced: PollSender<Vec<u8>>,
     framed: bool,
+}
+
+impl RtcDatagramSink {
+    fn datagram(&self, item: Bytes) -> Vec<u8> {
+        match self.framed {
+            true => on_udp_channel(&item),
+            false => item.into(),
+        }
+    }
 }
 
 fn closed<E>(_: E) -> NetworkError {
@@ -85,10 +101,7 @@ impl Sink<Bytes> for RtcDatagramSink {
 
     fn start_send(self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
         let this = self.get_mut();
-        let datagram: Vec<u8> = match this.framed {
-            true => on_udp_channel(&item),
-            false => item.into(),
-        };
+        let datagram = this.datagram(item);
         this.sender.send_item(datagram).map_err(closed)
     }
 
@@ -98,6 +111,22 @@ impl Sink<Bytes> for RtcDatagramSink {
 
     fn poll_close(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         Poll::Ready(Ok(()))
+    }
+}
+
+impl UdpSink for RtcDatagramSink {
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
+        self.paced.poll_reserve(cx).map_err(closed)
+    }
+
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
+        let datagram = self.datagram(item);
+        self.paced.send_item(datagram).map_err(closed)
+    }
+
+    /// The connection's own window follows it.
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 

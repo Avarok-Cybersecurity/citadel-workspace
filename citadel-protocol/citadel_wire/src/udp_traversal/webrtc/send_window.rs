@@ -13,6 +13,12 @@ use super::limits::MAX_BUFFERED_UNRELIABLE;
 
 /// Always allowed: three full datagrams, so a loss can be noticed without a timer.
 const LEAST: usize = 4 * 1024;
+/// Allowed on any line that carries a call, in bytes a second: its sound and a little picture. What
+/// the peer sends makes the round trip longer too, and that is no reason for less. Much more than
+/// this makes the sound late on a line whose way back is full.
+const LEAST_A_SECOND: f64 = 20_000.0;
+/// A round trip longer than this gets no more for it.
+const LONGEST: Duration = Duration::from_millis(400);
 /// A wait this long adds nothing a listener hears.
 const SHORT_WAIT: Duration = Duration::from_millis(25);
 /// A wait past this is one the sender should be told of.
@@ -29,6 +35,9 @@ pub(super) struct SendWindow {
     sent: VecDeque<(Instant, u64)>,
     base: Shortest,
     shrunk: Option<Instant>,
+    /// Since when it has always held something.
+    busy_since: Option<Instant>,
+    heard: Option<Instant>,
 }
 
 /// The shortest time of this period and of the one before it.
@@ -59,8 +68,15 @@ impl Default for SendWindow {
             sent: VecDeque::new(),
             base: Shortest::default(),
             shrunk: None,
+            busy_since: None,
+            heard: None,
         }
     }
+}
+
+/// What has to be on its way for [`LEAST_A_SECOND`] when a datagram takes this long.
+fn least(took: Duration) -> usize {
+    LEAST.max((took.min(LONGEST).as_secs_f64() * LEAST_A_SECOND) as usize)
 }
 
 impl SendWindow {
@@ -69,7 +85,20 @@ impl SendWindow {
         buffered < self.limit
     }
 
+    /// Something came from the peer.
+    pub(super) fn heard(&mut self, now: Instant) {
+        self.heard = Some(now);
+    }
+
+    /// How long the peer has said nothing while there was something for it.
+    pub(super) fn unanswered(&self, now: Instant) -> Duration {
+        self.busy_since
+            .map(|since| self.heard.map_or(since, |heard| heard.max(since)))
+            .map_or(Duration::ZERO, |last| now.saturating_duration_since(last))
+    }
+
     pub(super) fn sent(&mut self, now: Instant, len: usize) {
+        self.busy_since.get_or_insert(now);
         self.total += len as u64;
         self.sent.push_back((now, self.total));
     }
@@ -88,6 +117,9 @@ impl SendWindow {
             took = Some(now.saturating_duration_since(at));
             self.sent.pop_front();
         }
+        if self.sent.is_empty() {
+            self.busy_since = None;
+        }
         if let Some(took) = took {
             let full = buffered + released >= self.limit;
             self.learn(now, took, released, full);
@@ -102,7 +134,7 @@ impl SendWindow {
             // Once a round trip: what was sent before the last change still says nothing of it.
             if self.shrunk.is_none_or(|at| now >= at + took) {
                 self.shrunk = Some(now);
-                self.limit = (self.limit * 3 / 4).max(LEAST);
+                self.limit = (self.limit * 3 / 4).max(least(took));
             }
         } else if wait < SHORT_WAIT && full {
             let grown = match self.opening {

@@ -7,14 +7,17 @@
  * answered MessageSendFailure (no channel), and every failure was reported as a
  * message the person had sent. The document shows its own sync state.
  *
+ * Since then no failure that answers a request is announced at all, marked or not.
+ *
  * Real: the dispatch that builds the request, the failure reader and its
  * throttle, and the event bus. Stood in: the socket (`sendMessage` records).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { sendP2PMessage, sendP2PMessageBytes } from '@/lib/websocket/p2p-message-dispatch';
+import { sendP2PMessageBytes } from '@/lib/websocket/p2p-message-dispatch';
 import type { P2PConfig } from '@/lib/websocket/p2p-operations';
 import { consumeSendFailure, resetSendFailureThrottle } from '../send-failure';
 import { eventEmitter } from '@/lib/event-emitter';
+import { P2PCommandType } from '@/types/p2p-commands';
 
 let sent: Array<{ Message: { request_id: string } }> = [];
 const config: P2PConfig = {
@@ -40,20 +43,17 @@ beforeEach((): void => { sent = []; resetSendFailureThrottle(); });
 
 describe('a send failure', () => {
   it('for a background send is consumed without a toast', async () => {
-    await sendP2PMessageBytes(config, 7n, 42n, new Uint8Array([1, 2]), 'background');
+    await sendP2PMessageBytes(config, 7n, 42n, new Uint8Array([1, 2]), P2PCommandType.YjsP2PSync);
     const failure: unknown = noChannelFailureFor(sent[0].Message.request_id);
     let consumed: boolean = false;
     expect(toastsDuring((): void => { consumed = consumeSendFailure(failure); })).toBe(0);
     expect(consumed).toBe(true);
   });
 
-  it('for something the person sent is still reported', async () => {
-    await sendP2PMessage(config, 7n, 42n, 'hello');
-    expect(toastsDuring((): void => { consumeSendFailure(noChannelFailureFor(sent[0].Message.request_id)); })).toBe(1);
-  });
-
-  it('for bytes the person sent is still reported', async () => {
-    await sendP2PMessageBytes(config, 7n, 42n, new Uint8Array([3]), 'user');
-    expect(toastsDuring((): void => { consumeSendFailure(noChannelFailureFor(sent[0].Message.request_id)); })).toBe(1);
+  // What a person sent is shown on the message itself; see nothing-nobody-wrote-is-announced.
+  it('whose record this window has lost is not taken for a message the person sent', async () => {
+    await sendP2PMessageBytes(config, 7n, 42n, new Uint8Array([3]), P2PCommandType.YjsP2PSync);
+    resetSendFailureThrottle();
+    expect(toastsDuring((): void => { consumeSendFailure(noChannelFailureFor(sent[0].Message.request_id)); })).toBe(0);
   });
 });

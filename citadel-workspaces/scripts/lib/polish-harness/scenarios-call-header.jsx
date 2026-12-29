@@ -61,8 +61,8 @@ function Conversation() {
   );
 }
 
-/** @param {{ live: import('@/lib/call/call-state').CallState | null, route?: import('@/types/ice-servers').PeerPathReport, qualities?: Map<bigint, import('@/components/call/ParticipantTile').ConnectionQuality>, below?: import('react').ReactNode }} props */
-function DirectChat({ live, route = DIRECT, qualities, below }) {
+/** @param {{ live: import('@/lib/call/call-state').CallState | null, route?: import('@/types/ice-servers').PeerPathReport, qualities?: Map<bigint, import('@/components/call/ParticipantTile').ConnectionQuality>, below?: import('react').ReactNode, chosenRoute?: import('@/components/network-path/use-chosen-route').ChosenRouteView | null }} props */
+function DirectChat({ live, route = DIRECT, qualities, below, chosenRoute = null }) {
   const value = context(live ?? call({ status: 'ended' }), qualities);
   return (
     <MemoryRouter>
@@ -71,7 +71,7 @@ function DirectChat({ live, route = DIRECT, qualities, below }) {
           <div className="min-h-screen bg-background" data-testid="call-scenario">
             <P2PChatHeader onBack={() => {}} peerName={PEER} peerUsername="alejandro" peerPresence={ONLINE} peerTyping={false}
               isConnected isRegistered paused={false} connectionRoute={route} supervisor={null} identity={{ view: VERIFIED, onAccept: ASYNC_NOTHING }}
-              onSettingsClick={NOTHING} onOpenFiles={NOTHING} onShare={NOTHING}
+              onSettingsClick={NOTHING} onOpenFiles={NOTHING} onShare={NOTHING} chosenRoute={chosenRoute}
               call={{ canCall: true, capability: { supported: true }, onStartCall: NOTHING }} liveCall={live} />
             {below}
             {live !== null && <CallDock call={live} />}
@@ -190,6 +190,8 @@ export const CALL_HEADER_SCENARIOS = {
   'call-header-connected-narrow': () => <div style={{ width: 504 }}><DirectChat live={call({ selfSpeaking: false })} /></div>,
   // Just wide enough for the desktop row and its path chip.
   'call-header-connected-720': () => <div style={{ width: 720 }}><DirectChat live={call({ selfSpeaking: false })} /></div>,
+  'call-header-chosen-route': () => <DirectChat live={call({})} chosenRoute={{ route: { overridden: false }, back: NOTHING }} />,
+  'call-header-chosen-route-lost': () => <DirectChat live={call({})} chosenRoute={{ route: { overridden: true }, back: NOTHING }} />,
   'call-header-muted': () => <DirectChat live={call({ selfMedia: MUTED })} />,
   'call-header-they-muted': () => <DirectChat live={call({}, [person(2n, 'alejandro', { media: MUTED })])} />,
   'call-header-reconnecting': () => <DirectChat live={call({})} route={RELAYED} qualities={new Map([[2n, 'lost']])} />,

@@ -46,7 +46,7 @@ export function PeerPaths({ graph, choices, peerId, cls, onClass, send, refusal,
       <ClassTabs cls={cls} onChange={onClass} />
       <section role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(cls)} className="grid gap-[10px]" data-testid="np-tabpanel" data-class={cls}>
         <ModeControls view={view} cls={cls} peerLabel={label} onMode={send === null ? null : (mode): void => ask({ mode })} />
-        <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} status={view.inUseStatus} />
+        <PathSummaryCard cls={cls} peerLabel={label} path={view.inUse} status={view.inUseStatus} breach={view.inUseBreach} />
         <h3 className={cn(SECTION_HEADING, 'mt-[4px]')}>{view.ranked ? 'Paths, best first' : 'Paths the agent reports'}</h3>
         {order !== null && <p className="m-0 text-[12px] text-muted-foreground" data-testid="np-order">{order}</p>}
         {relays !== null && (

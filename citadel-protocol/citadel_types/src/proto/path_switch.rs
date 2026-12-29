@@ -32,14 +32,16 @@ pub struct PathSwitchConfig {
     /// Whether a working path above its floor is left for one better by the margins. `false`
     /// (the owner's default) keeps it.
     pub opportunistic_upgrade: bool,
+    /// How long a pinned path may fail before automatic selection takes over for the outage.
+    pub pin_patience: Duration,
     /// The worst quality a path may show, per traffic class, before it must be left.
     pub floors: QualityFloors,
 }
 
 impl PathSwitchConfig {
     /// The owner's agreed thresholds: at least 20 % and 15 ms better for 10 s, 30 s minimum stay,
-    /// the relay kept warm until the call ends, no opportunistic upgrades, and the documented
-    /// floors ([`QualityFloors::OWNER_DEFAULT`]).
+    /// the relay kept warm until the call ends, no opportunistic upgrades, 15 s before a failed
+    /// pin is left, and the documented floors ([`QualityFloors::OWNER_DEFAULT`]).
     pub const OWNER_DEFAULT: Self = Self {
         improvement_ratio: 0.20,
         min_improvement: Duration::from_millis(15),
@@ -47,6 +49,7 @@ impl PathSwitchConfig {
         min_stay: Duration::from_secs(30),
         relay_keepalive_until_call_end: true,
         opportunistic_upgrade: false,
+        pin_patience: Duration::from_secs(15),
         floors: QualityFloors::OWNER_DEFAULT,
     };
 }
@@ -73,6 +76,7 @@ mod tests {
         assert_eq!(config.min_stay, Duration::from_secs(30));
         assert!(config.relay_keepalive_until_call_end);
         assert!(!config.opportunistic_upgrade);
+        assert_eq!(config.pin_patience, Duration::from_secs(15));
         assert_eq!(config.floors, QualityFloors::OWNER_DEFAULT);
         assert_eq!(config, PathSwitchConfig::OWNER_DEFAULT);
     }

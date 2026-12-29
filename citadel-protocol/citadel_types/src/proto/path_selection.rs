@@ -38,10 +38,18 @@ pub enum SelectWarning {
 pub struct Selection {
     /// The path carrying the class now.
     pub path: RankedPath,
-    /// Whether the class is pinned (to `path`, or to a path it cannot reach: see `warning`).
-    pub pinned: bool,
+    /// The path the class is pinned to, which `path` is not while the pin waits or is overridden.
+    pub pin: Option<RankedPath>,
+    /// Whether automatic selection chooses for now, the pinned path having failed too long.
+    pub overridden: bool,
     pub reason: SelectReason,
     pub warning: Option<SelectWarning>,
+}
+
+impl Selection {
+    pub fn pinned(&self) -> bool {
+        self.pin.is_some()
+    }
 }
 
 /// One step's result.

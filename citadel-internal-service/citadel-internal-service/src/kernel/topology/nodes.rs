@@ -61,6 +61,10 @@ pub(super) fn infrastructure(
     node(point, meta)
 }
 
+/// A relay this device cannot name: the peer allocated on it, or the browser does not say which it
+/// is. Whose it is, is as unknown as its name.
+pub(crate) const UNNAMED_RELAY: &str = "A relay";
+
 pub(super) fn relay_node(
     at: Coordinate,
     relay: Option<&RelayReport>,
@@ -70,7 +74,7 @@ pub(super) fn relay_node(
 ) -> NetworkTopologicalNode<LinkWeight> {
     let (label, region) = match relay {
         Some(r) => (r.label.as_str(), r.region.clone()),
-        None => ("The peer's relay", None),
+        None => (UNNAMED_RELAY, None),
     };
     let mut meta = metadata(NodeKind::TurnRelay, label.to_owned(), None, None, None);
     meta.region = region;
@@ -99,6 +103,7 @@ pub(super) fn peer_node(
         current: map::category(peer.current),
         upgrading: peer.status.upgrading,
         relayed_both: peer.status.relayed_both,
+        measured: super::edges::whole_route(peer),
         breaches: policy.map_or_else(Vec::new, |p| super::policy::breaches(&peer.measurement, p)),
     });
     node(at, meta)

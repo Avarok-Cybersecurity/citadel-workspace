@@ -29,7 +29,7 @@ describe('the WebSocket handler consumes send failures', () => {
     const { reportSendFailure } = await import('../send-failure');
     const seen: Array<{ reason?: string }> = [];
     eventEmitter.on('p2p:send-failed', (e: unknown) => seen.push(e as { reason?: string }));
-    reportSendFailure({ cid: 1n, message: 'Peer connection for 42 not found' });
-    expect(seen[0]?.reason).toMatch(/not open/i);
+    reportSendFailure({ cid: 1n, message: 'A message to ada could not be delivered.' });
+    expect(seen[0]?.reason).toMatch(/could not be delivered/i);
   });
 });

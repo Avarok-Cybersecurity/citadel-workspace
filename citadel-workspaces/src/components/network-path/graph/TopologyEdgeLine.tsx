@@ -11,7 +11,7 @@ import { memo, type MemoExoticComponent } from 'react';
 import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
 import { Lock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ms, TRANSPORT_COPY } from '@/lib/network-path/copy';
+import { ms, transportName } from '@/lib/network-path/copy';
 import { dotSpeed, type EdgeGeometry, type Point } from '@/lib/network-path/layout';
 import type { GraphEdge } from '@/lib/network-path/model';
 
@@ -80,7 +80,7 @@ function TopologyEdgeLineInner({ id, data }: EdgeProps<TopologyFlowEdge>): JSX.E
         ) : labelled && (onPath || draining) ? (
           <span data-testid="np-edge-label" className={cn('pointer-events-none absolute flex items-center gap-[4px] whitespace-nowrap rounded-full border border-border bg-card px-[7px] py-[2px] text-xs font-medium text-foreground shadow-sm', draining && 'border-dashed opacity-75')}
             style={{ transform: `translate(-50%, -50%) translate(${g.mid[0]}px, ${g.mid[1]}px)` }}>
-            {draining ? 'draining…' : <><Lock className="h-[12px] w-[12px] text-success-emphasis" aria-hidden="true" />{TRANSPORT_COPY[e.transport]}{ms(e.metrics.rttMs) === null ? '' : ` · ${ms(e.metrics.rttMs) ?? ''}`}</>}
+            {draining ? 'draining…' : <><Lock className="h-[12px] w-[12px] text-success-emphasis" aria-hidden="true" />{[transportName(e), ms(e.metrics.rttMs)].filter((said) => said !== null).join(' · ')}</>}
           </span>
         ) : caption !== null ? (
           <span data-testid="np-edge-caption" className="pointer-events-none absolute whitespace-nowrap rounded-full border border-border bg-card px-[7px] py-[1px] text-xs font-medium tabular-nums text-foreground shadow-sm"

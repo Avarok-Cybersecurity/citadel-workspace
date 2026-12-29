@@ -36,3 +36,20 @@ export function awayAfter(arrivals, change, end) {
 /** Whether frame `i` starts, or ends, a run of RETURNED_FRAMES within WINDOW_MS. */
 const steadyFrom = (heard, i) => heard[i + RETURNED_FRAMES - 1] - heard[i] <= WINDOW_MS;
 const steadyUpTo = (heard, i) => heard[i] - heard[i - RETURNED_FRAMES + 1] <= WINDOW_MS;
+
+/** The value `share` of the way up `sorted`. */
+const at = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
+
+/**
+ * What became of the frames sent in [from, to): `sentAt[n]` is when frame n was given to the
+ * sender's agent, `came` when each arrival was and which frame it was. A frame that came twice
+ * counts once, by its first arrival.
+ */
+export function delivery(came, sentAt, from, to) {
+    const first = new Map();
+    came.number.forEach((n, i) => { if (!first.has(n)) first.set(n, came.at[i]); });
+    const sent = sentAt.map((when, n) => ({ when, n })).filter(({ when }) => when >= from && when < to);
+    const delays = sent.filter(({ n }) => first.has(n)).map(({ when, n }) => first.get(n) - when).sort((x, y) => x - y);
+    const delayMs = delays.length === 0 ? null : { median: at(delays, 0.5), p95: at(delays, 0.95), max: delays.at(-1) };
+    return { sent: sent.length, arrived: delays.length, lost: sent.length - delays.length, delayMs };
+}

@@ -35,6 +35,8 @@ pub(crate) struct MoveSlot {
     asked: Mutex<Option<P2pPath>>,
     asked_changed: Notify,
     draining: Mutex<Option<(P2pPath, DrainReason)>>,
+    /// The path the last sideways move could not reach, until one is made.
+    unreached: Mutex<Option<P2pPath>>,
     media_attempt: AtomicBool,
     /// This end of the link's resumption, once both ends' offers were exchanged.
     resume: Mutex<Option<LinkEnd>>,
@@ -148,6 +150,17 @@ impl MoveSlot {
             }
             self.asked_changed.notified().await;
         }
+    }
+
+    /// A sideways move to `to` ended, `moved` or not.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn move_ended(&self, to: P2pPath, moved: bool) {
+        *self.unreached.lock() = (!moved).then_some(to);
+    }
+
+    /// Whether the last sideways move was to `path` and could not reach it.
+    pub(crate) fn could_not_reach(&self, path: P2pPath) -> bool {
+        *self.unreached.lock() == Some(path)
     }
 
     /// Why `path` is being drained, if it is the path a drain was asked for.
