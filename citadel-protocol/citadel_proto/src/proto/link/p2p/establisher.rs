@@ -114,7 +114,8 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                         .map_err(|_| failed(at, StageFailure::Unsupported))?,
                     tls,
                     binding,
-                    budget: PunchBudget::within_stage(stage.timeout),
+                    budget: PunchBudget::within_stage(stage.timeout)
+                        .stopping_without_udp(ctx.both_stop_without_udp),
                     no_udp_here: self.no_udp_here.clone(),
                 };
                 drop(session);

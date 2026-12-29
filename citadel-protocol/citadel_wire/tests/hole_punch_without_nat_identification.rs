@@ -20,6 +20,8 @@ use citadel_wire::udp_traversal::linear::encrypted_config_container::HolePunchCo
 use citadel_wire::udp_traversal::udp_hole_puncher::{
     EndpointHolePunchExt, PunchBudget, STANDALONE_ATTEMPT_TIMEOUT,
 };
+use citadel_wire::udp_traversal::without_udp::NoUdp;
+use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::test_utils::create_streams_with_addrs_and_lag;
 
 /// Three bound sockets that swallow every request. Kept alive by the caller so that the
@@ -118,4 +120,33 @@ async fn punch_and_exchange(servers: StunServers, budget: PunchBudget) {
         let (len, _) = server.recv_from(buf).await.unwrap();
         assert_eq!(&buf[..len], b"client to server");
     }
+}
+
+/// How a punch fails at each end when neither can read what the other sends and no STUN server
+/// answers: whether for want of UDP.
+async fn fails_for_want_of_udp(both_stop: bool) -> [bool; 2] {
+    let deaf = || HolePunchConfigContainer::new(|plaintext| plaintext.into(), |_| None);
+    let (_silent, servers) = silent_stun_servers();
+    let (server_stream, client_stream) = create_streams_with_addrs_and_lag(0).await;
+    let budget = PunchBudget::per_attempt(IDENTIFY_TIMEOUT).stopping_without_udp(both_stop);
+    let punch = |stream: NetworkEndpoint| {
+        let (cipher, servers) = (deaf(), servers.clone());
+        async move {
+            let punched = stream.begin_udp_hole_punch(cipher, servers, budget).await;
+            punched.expect_err("nothing was heard").is::<NoUdp>()
+        }
+    };
+    let (server, client) = tokio::join!(punch(server_stream), punch(client_stream));
+    [server, client]
+}
+
+#[tokio::test]
+async fn a_punch_without_udp_is_tried_once_only_where_both_ends_stop_there() {
+    citadel_logging::setup_log();
+    assert_eq!(fails_for_want_of_udp(true).await, [true; 2]);
+    assert_eq!(
+        fails_for_want_of_udp(false).await,
+        [false; 2],
+        "the peer still has attempts to meet"
+    );
 }

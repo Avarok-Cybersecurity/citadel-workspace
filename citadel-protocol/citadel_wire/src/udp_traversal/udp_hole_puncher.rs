@@ -180,6 +180,7 @@ async fn driver(
                 encrypted_config_container.clone(),
                 local_nat_type,
                 stun_servers,
+                budget.stops_without_udp(),
             );
             let next = match until_committed(timeout, &commit, task).await {
                 Some(AttemptOutcome::Punched(socket)) => {
@@ -257,6 +258,7 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
     encrypted_config_container: HolePunchConfigContainer,
     local_nat_type: &NatType,
     stun_servers: &StunServers,
+    stops_without_udp: bool,
 ) -> AttemptOutcome {
     let peer = attempts.peer_reached(attempt).await;
     if peer > attempt {
@@ -271,6 +273,7 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
             local_nat_type,
             stun_servers,
             commit,
+            stops_without_udp,
         )
         .await
     };
@@ -290,6 +293,7 @@ async fn driver_inner(
     local_nat_type: &NatType,
     stun_servers: &StunServers,
     commit: AttemptCommit,
+    stops_without_udp: bool,
 ) -> Result<HolePunchedUdpSocket, anyhow::Error> {
     log::trace!(target: "citadel", "[driver] Starting hole puncher ...");
 
@@ -378,7 +382,8 @@ async fn driver_inner(
             nat: peer_nat_type,
             seen: &peer_candidates.reflexive_addrs,
         },
-    );
+    )
+    .filter(|_| stops_without_udp);
     let peer_internal_bind_addrs = peer_candidates.internal_bind_addrs;
     log::info!(target: "citadel", "\n~~~~~~~~~~~~\n [driver] Local NAT type: {local_nat_type:?}\n Peer NAT type: {peer_nat_type:?}");
     log::info!(target: "citadel", "[driver] Local internal bind addr: {internal_bind_addr_optimal:?}\nPeer internal bind addr: {peer_internal_bind_addrs:?}");

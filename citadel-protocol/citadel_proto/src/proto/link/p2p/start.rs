@@ -131,6 +131,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             }
             false => (None, None),
         };
+        let peer_is_current = protocol_version_at_least(peer_protocol_version, TURN_RENEWAL_SINCE);
         let ctx = P2pLinkContext {
             session: self.session,
             session_cid: self.session_cid,
@@ -146,6 +147,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             app,
             endpoint_ratchet: self.endpoint_ratchet,
             quic_proof,
+            both_stop_without_udp: peer_is_current,
             turn: self.turn,
             sync_time: self.sync_time,
             cell: self.cell.clone(),
@@ -164,7 +166,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let moves = self.cell.stage_orders().map(|_| MoveSettings {
             udp_mode: self.udp_mode,
             keep_relay_for_calls: self.relay_keepalive_until_call_end,
-            renews_turn: protocol_version_at_least(peer_protocol_version, TURN_RENEWAL_SINCE),
+            renews_turn: peer_is_current,
         });
         let resume = self.cell.move_slot().kex_terms().resume;
         let offers = async {
