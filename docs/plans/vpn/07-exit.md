@@ -233,5 +233,5 @@ now. The advertised list only decides who is shown a server; it admits nobody.
 
 A tunnel through a member's exit crosses no server, yet it lasts only as long as both ends'
 sessions with their workspace server: about a minute after the server is lost. It comes back by
-itself when the session does, and with the kill switch on the block in between lasts ten minutes
-at most. All of it is in [21](21-without-the-workspace-server.md).
+itself when the session does, and with the kill switch on the machine is blocked in
+between. All of it is in [21](21-without-the-workspace-server.md).

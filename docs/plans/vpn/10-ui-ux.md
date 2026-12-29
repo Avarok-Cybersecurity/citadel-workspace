@@ -28,8 +28,8 @@ pill, the recovery notice for errors.
 | Send through the VPN | All traffic / Only these networks | the second opens a list of networks |
 | *Bypass the VPN* | *Local network*, a switch, on; the person's own entries; a field to add one | "Everything goes through the VPN except what is listed here." Shown with "All traffic". The rows, previews, warnings and refusals are in [23](23-bypass-list-in-use.md), section 23.1 |
 | *Protection* | | |
-| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it, in the owner's words: "If Citadel stops or your workspace can't be reached, blocking ends after 10 minutes." The number is not written into the page: it comes with the settings view. The line speaks for two cases with one number: the helper's hold when Citadel stops, and the limit on blocking when the workspace cannot be reached ([21](21-without-the-workspace-server.md), section 21.3). With "All traffic", and only then, a second line follows, in the approved words: "If only the VPN server can't be reached, blocking stays on until the VPN is back or you turn it off." |
-| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, nothing is sent to the networks above until it is back. Everything else keeps working. It is not protected in this mode, and neither is looking up names." The ten-minute sentence follows it; the sentence about the VPN server alone does not. The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
+| Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If the VPN drops, Citadel stops or the workspace can't be reached, this computer's internet stays blocked until the VPN is back or you turn it off." No time ends it ([24](24-when-blocking-lifts.md), section 24.1) |
+| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, nothing is sent to the networks above until it is back. Everything else keeps working. It is not protected in this mode, and neither is looking up names." The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
 | Connection records | a select: *Each server's setting* / *On for me* / *Off for me* | the member's own choice, which comes before any server's default. Its words, and what happens when it changes while connected, are in [20](20-connection-records-in-use.md), section 20.1 |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
@@ -78,8 +78,9 @@ already uses.
 | Access removed | Blocked | "{workspace} no longer gives your role VPN access." Reconnecting would not help, so nothing is retried | Turn VPN off |
 | The server could not check access | Reconnecting… | "{server} could not check your access right now." | Turn VPN off |
 | The server could not write its records | Blocked | "{server} couldn't write its connection records, so it ended your connection." Nothing is retried: the server refuses until it can write again. Under *Automatic* the next server is tried ([19](19-connection-records.md), section 19.8) | Turn records off for me · Choose another · Turn VPN off |
-| The workspace could not be reached | Stopped | "{workspace} couldn't be reached for {limit}, so the VPN turned off and blocking ended." The limit's number comes with the view ([21](21-without-the-workspace-server.md), section 21.3) | Try again |
-| Citadel did not respond | Stopped | "The Citadel Agent did not respond for {minutes} minutes, so blocking ended and the VPN stopped. Your traffic leaves without the VPN." With "Only these networks" the last sentence is "Traffic for the networks you chose leaves without the VPN." The helper ended the block ([24](24-when-blocking-lifts.md), section 24.6) | Try again · Turn VPN off |
+| The workspace cannot be reached, kill switch off, an unattended machine | Stopped | "{workspace} can't be reached, so the VPN is off until it is back. Your traffic goes out without it." | Try again |
+| Citadel did not respond, kill switch off | Stopped | "The Citadel Agent did not respond for a while, so the VPN was turned off. Your traffic leaves without the VPN." With "Only these networks" the last sentence is "Traffic for the networks you chose leaves without the VPN." The helper put everything back ([24](24-when-blocking-lifts.md), section 24.6) | Try again · Turn VPN off |
+| The rules are gone and nobody lifted them | Stopped | "The VPN stopped on this computer, and Citadel could not find out why. Your traffic goes out without it." ([24](24-when-blocking-lifts.md), section 24.1) | Try again |
 | Network needs sign-in | Waiting | "This network needs you to sign in first." | Pause for 5 minutes |
 | No datagram path | Blocked, or Stopped | "This network blocks the kind of connection the VPN needs." | Try again |
 | Only a path that cannot carry VPN is left | Reconnecting… | "Only a relay reaches {server} right now, and {workspace} does not send VPN through relays." Said at once, from the client's own check; nothing is sent first. It is a wait, not a refusal: VPN resumes by itself when a path that carries it stands | Choose another · Turn VPN off |
@@ -95,10 +96,10 @@ while the block is on. One that is tried again by itself shows *Reconnecting…*
 needs the person shows *Blocked*, and the menu bar panel says "VPN stopped. Blocking
 internet", or "Blocking your chosen networks" with "Only these networks". Each sentence ends
 "Internet is blocked.", and *Turn VPN off* and *Pause for 5 minutes* stand beside the state's
-own action. *Stopped* is shown where nothing is blocked and the setting is still on: after
-every end by the limit, when a tunnel stops with the kill switch off, and when the first
-start failed. *Off* is only for a VPN the person turned off. An end by the limit also raises
-a native notice, kept until it can be given ([24](24-when-blocking-lifts.md), section 24.6).
+own action. *Stopped* is shown where nothing is blocked and the setting is still on: when a
+tunnel stops with the kill switch off, when its rules are gone and nobody lifted them, and when
+the first start failed. *Off* is only for a VPN the person turned off. An end nobody asked for
+raises a native notice, kept until it can be given ([24](24-when-blocking-lifts.md), section 24.6).
 
 **Approved by the lead on 26 December 2026:** the Linux sentence of *Blocked*, and the row
 *Citadel did not respond* with both forms of its last sentence.

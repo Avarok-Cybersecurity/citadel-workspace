@@ -54,10 +54,10 @@ Start with [02-pipelines.md](02-pipelines.md).
 | [18-ipv6.md](18-ipv6.md) | IPv6 as an upgrade to IPv4: a transport rule for the whole stack |
 | [19-connection-records.md](19-connection-records.md) | What an exit records of a connection, who decides, how a member's choice reaches it, where the records are |
 | [20-connection-records-in-use.md](20-connection-records-in-use.md) | The words and switches for records, the notifications, threats, tests, size and build order |
-| [21-without-the-workspace-server.md](21-without-the-workspace-server.md) | What a tunnel does when its workspace server is lost, and the ten-minute limit on blocking |
+| [21-without-the-workspace-server.md](21-without-the-workspace-server.md) | What a tunnel does when its workspace server is lost, and why blocking has no time limit |
 | [22-bypass-list.md](22-bypass-list.md) | What goes outside the VPN: the bypass list, its built-in *Local network* entry, what a person may add, what wins over it, where bypassed traffic goes |
 | [23-bypass-list-in-use.md](23-bypass-list-in-use.md) | The page and its words for the list, an unattended node's keys, what no exit forwards, sizes |
-| [24-when-blocking-lifts.md](24-when-blocking-lifts.md) | The kill switch's whole rule: the three things that lift a block, what every other ending does, an unattended machine's keys, the two proofs before release |
+| [24-when-blocking-lifts.md](24-when-blocking-lifts.md) | The kill switch's whole rule: what lifts a block, what every other ending does, an unattended machine's keys, the two proofs before release |
 
 ## Summary
 
@@ -95,9 +95,8 @@ from the recommendation. Details and options are in [17-decisions.md](17-decisio
    a NetworkExtension tunnel later, when the iOS app needs one anyway.
 6. **Windows.** A system service and Wintun need signed binaries. **Turn code signing on first;
    Windows follows in phase 2.**
-7. **Kill switch default.** **On**: if the tunnel drops, traffic waits instead of leaking. Decided
-   since: if Citadel itself stops, or the workspace cannot be reached, the block ends after
-   **ten minutes**.
+7. **Kill switch default.** **On**: if the tunnel drops, traffic waits instead of leaking, until
+   the VPN is back or the person turns it off.
 8. **VPN through our TURN relays when nothing else connects.** **No by default; an admin may
    allow it, counted against the relay allowance.** On a hosted workspace only relays known to be
    ours carry it, never Cloudflare's (17, decision 8).
@@ -127,19 +126,15 @@ The owner added directions during planning, and decisions after it. All are fold
 - IPv6 is an upgrade to IPv4 everywhere: start on what works, then move up ([18](18-ipv6.md));
 - the order a client-server connection tries for datagrams is kept
   ([15](15-webtransport-datagrams.md), section 15.5);
-- with Citadel itself stopped, the kill switch holds for ten minutes
-  ([12](12-robustness.md), section 12.3);
 - during a call the address family changes only when the link must be replaced anyway
   ([18](18-ipv6.md), section 18.4);
 - on a hosted workspace an admin may allow VPN through relays in this release, on relays known to
   be ours only ([08](08-relay-and-paths.md), section 8.3);
 - connection records are in this release, by the operator's default and each member's own choice
   ([19](19-connection-records.md));
-- a block held because the workspace cannot be reached ends after ten minutes
-  ([21](21-without-the-workspace-server.md));
 - everything goes through the VPN except a bypass list, whose built-in entry is the local
   network ([22](22-bypass-list.md));
-- with the kill switch on, only the person, a pause and the ten-minute limit lift a block
+- with the kill switch on, only the person lifts a block, and no time ends it
   ([24](24-when-blocking-lifts.md)).
 
 What that removed from earlier drafts is listed at the end of [02-pipelines.md](02-pipelines.md).

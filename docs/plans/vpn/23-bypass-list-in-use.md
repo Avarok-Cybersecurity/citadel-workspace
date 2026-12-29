@@ -74,7 +74,7 @@ Nobody is there to ask, so the start-up file says it all. Neither key has a defa
 | Value | At start | A tunnel already up |
 |---|---|---|
 | `"continue"` | the tunnel starts. One log line names the overlapping ranges and says that local devices in them become unreachable | an overlap that appears later is logged the same way, once for each new one |
-| `"stop"` | one error naming the ranges, and the agent ends with exit status 1, as a refused sign-in does. It never waits at the question | the tunnel ends. With the kill switch on the overlap is blocked for ten minutes at most ([24](24-when-blocking-lifts.md), section 24.5). A node that also relays goes on relaying; any other ends with status 1, after those ten minutes when the kill switch is on. The tunnel stays off until the agent is started again |
+| `"stop"` | one error naming the ranges, and the agent ends with exit status 1, as a refused sign-in does. It never waits at the question | the tunnel ends. With the kill switch on it is blocked until the VPN is back or somebody turns it off ([24](24-when-blocking-lifts.md), section 24.5). A node that also relays goes on relaying; any other ends with status 1. The tunnel stays off until the agent is started again |
 
 Limits that remain, and are said in the runbook: another VPN that uses a `ppp` interface is not
 recognised as one; and on macOS a route a hostile network announces for one single address

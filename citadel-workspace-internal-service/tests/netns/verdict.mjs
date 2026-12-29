@@ -21,11 +21,11 @@ export const CASES = {
     "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-exit-is-gone-in-use", "traffic-over-a-relay-and-back-to-direct"],
   restarts: [
     ...["with-a-start-up-file", "from-the-page"].flatMap((by) => [
-      `a-killed-agents-block-holds-ten-minutes-${by}`, `a-stopped-agents-block-holds-ten-minutes-${by}`, `a-restart-after-the-block-ended-says-so-once-and-has-its-vpn-${by}`,
-      `an-agent-that-goes-on-after-its-block-ended-blocks-nothing-${by}`, `turned-off-with-the-command-after-a-kill-it-stays-off-${by}`,
+      `a-killed-agents-block-stays-${by}`, `a-stopped-agents-block-stays-${by}`, `an-agent-started-under-its-block-brings-the-vpn-back-${by}`,
+      `an-agent-that-goes-on-under-its-block-brings-the-vpn-back-${by}`, `turned-off-with-the-command-after-a-kill-it-stays-off-${by}`,
       `turned-off-with-the-command-beside-a-stopped-agent-it-stays-off-${by}`,
       `turned-off-with-the-command-beside-an-agent-killed-while-stopped-it-stays-off-${by}`]),
-    "a-notice-that-comes-late-says-the-vpn-is-on-again", "turned-on-with-the-command-the-next-start-has-its-vpn",
+    "a-block-whose-agent-is-long-gone-ends-with-the-command", "turned-on-with-the-command-the-next-start-has-its-vpn",
   ],
 };
 
