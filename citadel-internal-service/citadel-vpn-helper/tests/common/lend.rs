@@ -140,7 +140,7 @@ pub fn world() -> Running {
     for addr in [OUTSIDE, "203.0.113.7", "169.254.169.254", "100.64.0.9"] {
         sh(&format!("ip netns exec {NET} ip addr add {addr}/32 dev vn"));
     }
-    let py = format!("import socket\nl=[socket.create_server(('',p)) for p in ({PORT},25)]\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.setsockopt(0,8,1)\ns.bind(('',{PORT}))\nwhile True:\n d,c,_,a=s.recvmsg(99,99)\n s.sendmsg([d],[(0,8,b'\\0'*4+c[0][2][4:8]+b'\\0'*4)],0,a)\n");
+    let py = format!("import socket\nl=[socket.create_server(('',p)) for p in ({PORT},25)]\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.setsockopt(0,8,1)\ns.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\ns.bind(('',{PORT}))\nwhile True:\n d,c,_,a=s.recvmsg(99,99)\n s.sendmsg([d],[(0,8,b'\\0'*4+c[0][2][4:8]+b'\\0'*4)],0,a)\n");
     let echo = Command::new("ip")
         .args(["netns", "exec", NET, "python3", "-c", &py])
         .spawn()
