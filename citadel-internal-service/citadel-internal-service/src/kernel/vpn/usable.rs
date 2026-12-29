@@ -73,7 +73,9 @@ pub(crate) fn vet(
     };
     match refusal {
         None => Ok(()),
-        Some(EntryRefusal::NotServer) => Err(NotTaken::Unusable(VpnStopReason::NoLongerOffered)),
+        // It says so only to an account the workspace server has confirmed to it, and that may be
+        // on its way. One that ends its exit tells the accounts it serves.
+        Some(EntryRefusal::NotServer) => Err(NotTaken::NotYet),
         Some(EntryRefusal::IdentityMismatch | EntryRefusal::OfferChanged) => {
             Err(NotTaken::Unusable(VpnStopReason::ServerChanged))
         }

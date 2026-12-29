@@ -6,10 +6,13 @@
 //! 1. The VPN is turned on with the workspace's server: the agent registers the account with it,
 //!    connects, and a packet from the member's machine leaves by the exit.
 //! 2. Off and on five times, then paused and resumed: a packet leaves by the exit after each.
+//! 3. Off until the exit serves and tells the account no more, then on over the same connection:
+//!    a packet leaves by the exit.
 //!
 //! Controls: want the server without registering (vpn/meet.rs) → step 1 times out; ask for it
 //! only once it is vetted (vpn/start.rs) → the same; take the tunnel's ends with `TapEnds`
-//! (vpn/start.rs) → step 2 times out.
+//! (vpn/start.rs) → step 2 times out; stop for good where the node's `Hello` has no offer
+//! (vpn/usable.rs) → step 3 times out.
 //!
 //! On macOS alone: the recorded machine's device is a socket pair, and Linux asks a device what it is
 //! (`TUNGETIFF`). There vpn-linux.yml and vpn-full-tunnel.yml run the shipped helper instead.
@@ -20,11 +23,16 @@ mod vpn_workspace_exit_support;
 
 use citadel_internal_service::SERVER_RECONNECT;
 use citadel_internal_service_types::vpn::VpnState;
+use std::time::Duration;
 use vpn_members::WITHIN;
 use vpn_workspace_exit_support::cid_of;
 use vpn_workspace_exit_support::member_machine::Watch;
 use vpn_workspace_exit_support::outage::{leaves_by_the_exit, Ground, Names};
 use vpn_workspace_exit_support::person::signed_in;
+
+/// Longer than an exit serves an account that asks no more (`FIRST_WORD_WAITS`), with its word to
+/// the member after it.
+const LET_GO: Duration = Duration::from_secs(8);
 
 const NAMES: Names = Names {
     admin: common::test_user!("olive3m"),
@@ -65,5 +73,13 @@ async fn a_member_that_never_met_the_exit_turns_the_vpn_on_and_its_traffic_leave
             states.iter().any(paused) && connected(states)
         })
         .await;
+    leaves_by_the_exit(&ground.helper, &ground.egress).await;
+
+    // 3. Off for a while.
+    let opened = ground.helper.machine.opened();
+    member.turn_vpn_off(me).await;
+    tokio::time::sleep(LET_GO).await;
+    member.turn_vpn_on(me, exit, true).await;
+    ground.helper.runs_anew(member, me, opened).await;
     leaves_by_the_exit(&ground.helper, &ground.egress).await;
 }

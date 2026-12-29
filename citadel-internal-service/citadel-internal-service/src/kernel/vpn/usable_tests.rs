@@ -111,12 +111,9 @@ fn another_identity_or_another_offer_is_the_server_changed() {
 }
 
 #[test]
-fn a_node_that_does_not_say_server_to_us_is_not_offered() {
+fn a_listed_node_that_does_not_say_server_to_us_may_say_it_yet() {
     let off = hello(false, None);
-    assert_eq!(
-        vetted(Some(PROVED), Some(&off)),
-        Err(NotTaken::Unusable(VpnStopReason::NoLongerOffered))
-    );
+    assert_eq!(vetted(Some(PROVED), Some(&off)), Err(NotTaken::NotYet));
 }
 
 #[test]
