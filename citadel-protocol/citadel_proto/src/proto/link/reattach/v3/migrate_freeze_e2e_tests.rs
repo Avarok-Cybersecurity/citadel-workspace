@@ -41,21 +41,35 @@ pub(super) fn agree(rig: &Rig) -> bool {
     previous.is_none() && !held && rig.client_link_index() == Some(n)
 }
 
-pub(super) async fn rekey(rig: &Rig) {
+pub(super) async fn rekey(rig: &Rig) -> Ticket {
     let v_conn_type = VirtualTargetType::LocalGroupServer {
         session_cid: rig.cid,
     };
     let rekey = NodeRequest::ReKey(ReKey { v_conn_type });
-    let _ = rig.client.remote.send(rekey).await.unwrap();
+    rig.client.remote.send(rekey).await.unwrap()
 }
 
-/// A rig whose chain has rotated once and settled: no rekey of the login is still landing.
+/// The client's rekey `asked` for is over. The chain settles before that, and until then the
+/// client refuses another as already in progress.
+async fn concluded(rig: &mut Rig, asked: Ticket) {
+    let status = event(&mut rig.client, |e| match e {
+        NodeResult::ReKeyResult(result) if result.ticket == asked => Some(result.status),
+        _ => None,
+    })
+    .await;
+    assert!(
+        matches!(status, ReKeyReturnType::Success { .. }),
+        "{status:?}"
+    );
+}
+
+/// A rig whose chain has rotated once and settled: no rekey is still landing at either end.
 pub(super) async fn settled() -> (Rig, u64) {
     settles(Rig::start().await).await
 }
 
 /// [`settled`], for a rig already started.
-pub(super) async fn settles(rig: Rig) -> (Rig, u64) {
+pub(super) async fn settles(mut rig: Rig) -> (Rig, u64) {
     let key = rig.key();
     rig.until("the server registered the resume key", |rig| {
         rig.server.manager.resumes_only_by_v3(&key)
@@ -63,7 +77,8 @@ pub(super) async fn settles(rig: Rig) -> (Rig, u64) {
     .await;
     rig.until("the login's chain settled", agree).await;
     let (n, ..) = chain(&rig);
-    rekey(&rig).await;
+    let asked = rekey(&rig).await;
+    concluded(&mut rig, asked).await;
     rig.until("a rekey moved the chain and both ends agree", |rig| {
         chain(rig).0 > n && agree(rig)
     })
