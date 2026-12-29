@@ -17,6 +17,8 @@ import { appendTab, moveTab, removeTab, type TabEdit } from '@/lib/node-tabs/tab
 import { chooseOpenTab, deepLinkedTab, rememberTab, rememberedTab, TAB_ASKED_EVENT, type TabAsked } from '@/lib/node-tabs/tab-memory';
 import { useEventListener } from '@/hooks/use-event-listener';
 import { shownTabs, type InstallsHere } from '@/lib/node-tabs/installed-tabs';
+import { splitHidden, type AppTab, type SplitTabs } from '@/lib/node-tabs/hidden-tabs';
+import { useHiddenTabKeys, type HiddenTabKeys } from './use-hidden-tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
 import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import type { TabState } from '@/lib/chat/tab-memory/tab-memory-rules';
@@ -33,8 +35,12 @@ export type TabChange = { kind: 'left' | 'right' | 'remove' | 'add'; appId: stri
 export interface NodeTabsModel {
   /** The stored tabs, which every edit starts from. */
   readonly list: TabList;
-  /** What the row shows: `list` without the app tabs whose app is not here (installed-tabs.ts). */
+  /** What the row shows: `list` without the app tabs whose app is not here (installed-tabs.ts) or that this person hid. */
   readonly tabs: readonly NodeTab[];
+  /** The app tabs this person hid here, for themselves only (hidden-tabs.ts): each can be shown again. */
+  readonly hidden: readonly AppTab[];
+  readonly hide: (tab: AppTab) => void;
+  readonly show: (tab: AppTab) => void;
   readonly active: NodeTabKey;
   readonly select: (key: NodeTabKey) => void;
   /** May add, remove and reorder this node's app tabs (`UpdateNodeSettings`). */
@@ -75,7 +81,13 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
     workspace: storedTabs(workspaceMetadata, DEFAULT_APP_TABS_KEY),
   }), [chatEnabled, nodeMetadata, workspaceMetadata]);
 
-  const tabs: readonly NodeTab[] = useMemo((): readonly NodeTab[] => shownTabs(list.tabs, here), [list, here]);
+  const hiddenKeys: HiddenTabKeys = useHiddenTabKeys(memory);
+  const split: SplitTabs = useMemo((): SplitTabs => splitHidden(shownTabs(list.tabs, here), hiddenKeys.keys), [list, here, hiddenKeys.keys]);
+  const tabs: readonly NodeTab[] = split.shown;
+  const hideKey: (key: string) => void = hiddenKeys.hide;
+  const showKey: (key: string) => void = hiddenKeys.show;
+  const hide: (tab: AppTab) => void = useCallback((tab: AppTab): void => hideKey(tab.key), [hideKey]);
+  const show: (tab: AppTab) => void = useCallback((tab: AppTab): void => showKey(tab.key), [showKey]);
 
   // What the reader asked for; the open tab is the first of these still shown, so a tab not loaded
   // yet opens once it does, and a removed one, or one whose app was uninstalled, falls back to the
@@ -130,5 +142,5 @@ export function useNodeTabs({ nodeId, chatEnabled, nodeMetadata, workspaceMetada
     }
   }, [list, writer, nodeId, select]);
 
-  return { list, tabs, active, select, canConfigure: permits(configure), canSetDefault: permits(setDefault), busy, change };
+  return { list, tabs, hidden: split.hidden, hide, show, active, select, canConfigure: permits(configure), canSetDefault: permits(setDefault), busy, change };
 }
