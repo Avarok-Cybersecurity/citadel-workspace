@@ -225,6 +225,8 @@ jobs:
           - { name: The network changes and b is not updated, a: installed, b: page, a_runs: build, b_runs: released, times: 1, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
           - { name: The network changes and b is not updated, a: page, b: installed, a_runs: build, b_runs: released, times: 1, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
           - { name: The network changes and a is not updated, a: installed, b: installed, a_runs: released, b_runs: build, times: 1, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          # Whether an answer lies waiting when a machine stops is chance, and decides what it finds on waking.
+          - { name: The machine sleeps, a: installed, b: installed, a_runs: build, b_runs: build, times: 6, cases: sleep-30 }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
