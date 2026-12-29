@@ -176,7 +176,7 @@ fn apply<R: Ratchet, T: PlatformOps>(
         let made = client
             .made_over(client.n)
             .filter(|made| names && !made.is_empty());
-        client.rotated(next.n, link);
+        client.rotated(next.n, link, next.version);
         made
     };
     let naming = given_up.map(|given_up| ack_naming(next.n, &given_up));
