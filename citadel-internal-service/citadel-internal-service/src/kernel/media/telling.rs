@@ -5,6 +5,8 @@ use web_time::Instant;
 
 /// A peer that reports is heard from within this long.
 pub const REPORTS_WITHIN: Duration = Duration::from_secs(1);
+/// One that never did would have by now, a round trip aside.
+const FIRST_WORD: Duration = Duration::from_millis(250);
 /// One that did report and is silent for this long hears nothing, or cannot say so.
 const SILENT: Duration = Duration::from_millis(400);
 /// The line is given less until its queue is gone, which takes no longer than this. A wait that is
@@ -17,6 +19,8 @@ pub struct Telling {
     told_at: Option<Instant>,
     /// Since when something was sent and no report has come.
     untold_since: Option<Instant>,
+    /// As the transport tells it, if it does.
+    pub round_trip: Duration,
 }
 
 impl Telling {
@@ -30,6 +34,10 @@ impl Telling {
         self.told_at.replace(now)
     }
 
+    pub fn ever_did(&self) -> bool {
+        self.told_at.is_some()
+    }
+
     fn silent_for(&self, now: Instant) -> Duration {
         self.untold_since
             .map_or(Duration::ZERO, |since| now.duration_since(since))
@@ -37,7 +45,12 @@ impl Telling {
 
     /// Also until a new peer had the time to say something.
     pub fn reports(&self, now: Instant) -> bool {
-        self.silent_for(now) < REPORTS_WITHIN
+        let within = match self.told_at {
+            // It is held to its word until it is plain that it will say no more.
+            Some(_) => QUEUE_GONE,
+            None => REPORTS_WITHIN.min(FIRST_WORD + self.round_trip),
+        };
+        self.silent_for(now) < within
     }
 
     /// It did report, and is silent while there is something to report.

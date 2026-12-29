@@ -50,6 +50,12 @@ impl PictureQueue {
         oldest.map_or(Duration::ZERO, |(since, _)| now.duration_since(*since))
     }
 
+    /// How long the picture that is next has waited; nothing while one is being sent.
+    pub fn oldest(&self, now: Instant) -> Duration {
+        let oldest = self.waiting.front();
+        oldest.map_or(Duration::ZERO, |(since, _)| now.duration_since(*since))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.started.is_empty() && self.waiting.is_empty()
     }

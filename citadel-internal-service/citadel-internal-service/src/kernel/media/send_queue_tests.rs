@@ -24,10 +24,9 @@ fn ms(ms: u64) -> Duration {
 
 fn frame(kind: TrackKind, keyframe: bool, bytes: usize) -> Frame {
     Frame {
-        track: if kind == TrackKind::Audio {
-            AUDIO
-        } else {
-            VIDEO
+        track: match kind {
+            TrackKind::Audio => AUDIO,
+            _ => VIDEO,
         },
         kind,
         timestamp: 0,
@@ -53,7 +52,7 @@ fn video(keyframe: bool) -> Frame {
 /// The queue to a peer that has long reported nothing: the transport's room is all there is to go by.
 fn untold(now: Instant) -> SendQueue {
     let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
-    queue.rate.sent(now - ms(2_000));
+    queue.rate.sent(now - ms(2_000), 0);
     queue
 }
 
@@ -236,4 +235,16 @@ fn a_window_whose_picture_was_left_out_is_told_once_the_line_has_ample_room() {
         let said = queue.picture_rate(start + late + ms(3_900));
         assert_eq!(said.is_some(), left_out);
     }
+}
+
+#[test]
+fn a_picture_the_transport_does_not_take_counts_as_a_queue_of_this_end() {
+    let start = Instant::now();
+    let mut queue = untold(start);
+    queue.push(start, video(true)).unwrap();
+    for at in (0..700).step_by(10).map(|at| start + ms(at)) {
+        queue.next(at, FULL).unwrap();
+        queue.look(at, Some(ms(if at == start { 20 } else { 400 })));
+    }
+    assert!(queue.rate.limit(start + ms(700)).is_some());
 }

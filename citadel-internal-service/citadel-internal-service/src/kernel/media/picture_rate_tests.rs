@@ -23,7 +23,8 @@ impl Peer {
     fn says(&mut self, seconds: u64, wait: i64, lost: f64, sent: f64) -> f64 {
         for _ in 0..seconds * 10 {
             self.now += ms(100);
-            self.rate.sent(self.now);
+            self.rate.sent(self.now, sent as usize / 80);
+            self.rate.look(self.now, None);
             let told = Told {
                 sent_at: self.now - ms(50),
                 took_micros: 1_000_000 + wait * 1_000,
@@ -37,12 +38,12 @@ impl Peer {
         self.bits()
     }
 
-    /// One that says nothing.
+    /// One that says nothing while 1.3 Mbit/s are sent.
     fn is_silent(&mut self, seconds: u64, round_trip: u64) -> f64 {
         for _ in 0..seconds * 10 {
             self.now += ms(100);
-            self.rate.sent(self.now);
-            self.rate.round_trip(self.now, ms(round_trip));
+            self.rate.sent(self.now, 16_250);
+            self.rate.look(self.now, Some(ms(round_trip)));
         }
         self.bits()
     }
@@ -176,34 +177,40 @@ fn the_picture_waits_while_there_is_a_queue_on_the_line_and_no_longer() {
 }
 
 #[test]
-fn a_peer_that_reports_nothing_leaves_the_transport_and_its_round_trip_to_go_by() {
+fn a_peer_that_never_reports_is_not_limited_after_the_first_moment() {
     let mut peer = Peer::new();
     assert_eq!(peer.rate.lane(peer.now), DatagramLane::Paced);
-    peer.is_silent(3, 40);
+    peer.is_silent(1, 40);
     assert_eq!(peer.rate.lane(peer.now), DatagramLane::Waits);
-    let open = peer.is_silent(10, 40);
-    assert!(open > FIRST * 2.0, "{open}");
-    let full = peer.is_silent(12, 300);
-    assert_eq!(full, LEAST_UNTOLD);
-    // It reports after all.
-    peer.says(1, 0, 0.0, 300_000.0);
-    assert_eq!(peer.rate.lane(peer.now), DatagramLane::Paced);
-    let told = peer.bits();
-    peer.rate.round_trip(peer.now + ms(5_000), ms(2_000));
-    assert_eq!(
-        peer.rate.limit(peer.now),
-        Some(told as u32),
-        "the reports go first"
+    assert_eq!(peer.rate.limit(peer.now), None);
+    peer.rate.left_out();
+    let told = peer.rate.found(peer.now).unwrap();
+    assert!(
+        f64::from(told) >= WHOLE,
+        "a smaller picture may grow: {told}"
     );
+    peer.rate.behind(peer.now);
+    assert_eq!(peer.rate.found(peer.now), None, "not while it waits here");
 }
 
 #[test]
-fn without_reports_or_a_round_trip_there_is_no_limit_of_ours() {
-    let mut rate = PictureRate::default();
-    let now = Instant::now();
-    rate.sent(now);
-    assert_eq!(rate.limit(now), Some(FIRST as u32));
-    assert_eq!(rate.limit(now + ms(1_001)), None);
+fn a_first_word_that_comes_late_does_not_take_the_picture_back_to_the_beginning() {
+    let mut peer = Peer::new();
+    peer.is_silent(2, 40);
+    peer.says(1, 0, 0.0, 1_300_000.0);
+    assert!(peer.bits() > 1_250_000.0, "{}", peer.bits());
+    assert_eq!(peer.rate.lane(peer.now), DatagramLane::Paced);
+}
+
+#[test]
+fn a_peer_that_stops_reporting_is_sent_what_it_was_and_then_soon_more() {
+    let mut peer = Peer::new();
+    peer.says(1, 100, 0.0, 400_000.0);
+    let last = peer.bits();
+    peer.is_silent(4, 40);
+    assert!(peer.bits() < last * 2.0, "{last} to {}", peer.bits());
+    peer.is_silent(20, 40);
+    assert_eq!(peer.rate.limit(peer.now), None);
 }
 
 #[test]
