@@ -20,24 +20,17 @@
 //! with that estimate, past a minute after half a minute's sleep. So the route is asked then, too,
 //! by the round trip known before.
 //!
-//! A dead route is left by means every managed peer already takes part in, over the server relay:
-//! - a direct one by a sideways move to TURN (`moves`), where the pair carries moves;
-//! - a TURN one by the same move to another TURN route, where both ends can;
-//! - any other TURN one by releasing it on both ends (`release`) and asking for the next route
-//!   (`PathControl::upgrade_for`), a call's in media's order.
-//!
-//! A direct route of a pair that carries no moves waits for its idle limit, as it always did.
+//! How a dead route is left: `leaving`.
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use citadel_io::time::Instant;
-use citadel_types::proto::TrafficClass;
 use citadel_wire::exports::Connection;
 
+use super::leaving;
 use crate::proto::misc::local_rebind::LocalRebinder;
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
-use crate::proto::peer::p2p_rearm::PathControl;
 
 /// How many packets that ask for an acknowledgement go without one before a route is dead.
 const UNANSWERED: u64 = 3;
@@ -111,7 +104,7 @@ pub(crate) fn spawn(
             false
         };
         let waking = async { while !is_dead(read, stood_still(read).await).await {} };
-        let in_call = || cell.release_slot().is_held();
+        let in_call = || leaving::for_a_call(&cell);
         let (dead, moved) = citadel_io::tokio::select! {
             dead = following => (dead, true),
             () = waking => (true, true),
@@ -119,7 +112,7 @@ pub(crate) fn spawn(
             _ = conn.closed() => (false, false),
         };
         if dead && cell.route_epoch() == epoch {
-            give_up(&cell, moved, || conn.close(NO_ANSWER.into(), b"")).await;
+            leaving::give_up(&cell, moved, || conn.close(NO_ANSWER.into(), b"")).await;
         }
         drop(foothold);
     });
@@ -182,62 +175,6 @@ pub(crate) async fn fails_a_call(read: impl Fn() -> Answers, in_call: impl Fn() 
                 return;
             }
         }
-    }
-}
-
-/// Gives the connection's dead route up. `end` ends it, which puts its standby in its place.
-pub(crate) async fn give_up(cell: &P2pPathCell, moved: bool, end: impl FnOnce()) {
-    let (slot, epoch) = (cell.move_slot(), cell.route_epoch());
-    slot.dead.found(epoch);
-    if cell.get() == P2pPath::Direct {
-        slot.dead.set_direct(true);
-    }
-    // The pair may be opening its next route already: an end that goes elsewhere ends that.
-    slot.dead.replaced().await;
-    if cell.route_epoch() != epoch {
-        return;
-    }
-    // A standby stands on the network that is gone, where the device left one.
-    match cell.warm_standby() {
-        Some(standby) if !moved => {
-            log::info!(target: "citadel", "The {:?} route no longer answers; going on over its warm {standby:?} standby", cell.get());
-            end();
-        }
-        _ => leave(cell).await,
-    }
-}
-
-/// Leaves the connection's dead route for the next one.
-pub(crate) async fn leave(cell: &P2pPathCell) {
-    let path = cell.status().path;
-    log::info!(target: "citadel", "The {path:?} route no longer answers; leaving it");
-    let slot = cell.move_slot();
-    let move_to_turn = || {
-        slot.dead.found(cell.route_epoch());
-        slot.ask(P2pPath::Turn);
-    };
-    match path {
-        P2pPath::Direct if slot.can_move() => move_to_turn(),
-        P2pPath::Turn if slot.can_move() && slot.dead.renews() => move_to_turn(),
-        P2pPath::Turn => start_over(cell).await,
-        P2pPath::Direct | P2pPath::PeerRelay | P2pPath::ServerRelay => {}
-    }
-}
-
-/// Releases the TURN route on both ends and asks for the next one, from the server relay.
-pub(crate) async fn start_over(cell: &P2pPathCell) {
-    let control = PathControl::new(cell.clone());
-    control.release();
-    let _ = cell
-        .subscribe()
-        .wait_for(|s| s.closed || s.path != P2pPath::Turn)
-        .await;
-    let traffic = match cell.release_slot().is_held() {
-        true => TrafficClass::Unreliable,
-        false => TrafficClass::Reliable,
-    };
-    if let Err(err) = control.upgrade_for(traffic, true) {
-        log::info!(target: "citadel", "No new route after the network changed: {err:?}");
     }
 }
 

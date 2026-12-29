@@ -137,7 +137,7 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
                 spare.then_some(&settings),
             );
             if dead && !moved && !peer_moved && on == P2pPath::Turn {
-                super::follow::start_over(&cell).await;
+                super::leaving::start_over(&cell).await;
             }
             if moved && peer_moved {
                 keep::drop_standby_on(ctx, stage);
