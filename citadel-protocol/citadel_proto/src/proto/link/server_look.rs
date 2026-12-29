@@ -53,7 +53,12 @@ impl ServerReach {
         self.up.load(Ordering::Acquire)
     }
 
-    #[cfg(test)]
+    #[cfg(all(
+        test,
+        feature = "localhost-testing",
+        feature = "multi-threaded",
+        not(target_family = "wasm")
+    ))]
     pub(crate) fn is_looking(&self) -> bool {
         self.looking.load(Ordering::Acquire)
     }
