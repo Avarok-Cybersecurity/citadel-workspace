@@ -33,6 +33,35 @@ fn a_room_taken_off_serves_nobody_until_the_server_answered_anew() {
     assert!(one.told().is_empty());
 }
 
+/// Whom the server names in the rooms hears of the offer without having asked, and is served only
+/// on a yes. A no takes it back, and so does the next answer that names them no more.
+#[test]
+fn the_people_of_a_room_are_told_until_a_no_or_out_of_it() {
+    let now = At::now();
+    let names = |heard: u64, words: &[(u64, Word)], entitled: &[u64]| ServerSays {
+        entitled: entitled.iter().copied().collect(),
+        ..says(heard, words)
+    };
+    let mut one = Confirmed::default();
+    one.offer_to(OfferedTo::default(), rooms(&["r"]));
+    let round = one.asking(now);
+    one.heard(&names(round, &[], &[PEER, 8]), now);
+    assert_eq!(one.told(), [PEER, 8].into());
+    assert_eq!(one.standing(PEER, now), Some(Standing::CouldNotCheck));
+    one.heard(&names(round, &[(PEER, Word::No)], &[PEER, 8]), now);
+    assert_eq!(one.told(), [8].into(), "a no");
+    one.heard(&names(round, &[], &[]), now);
+    assert!(one.told().is_empty(), "out of the room");
+
+    one.offer_to(OfferedTo::default(), rooms(&["other"]));
+    one.heard(&names(round, &[], &[8]), now);
+    assert!(one.told().is_empty(), "an answer about the rooms before");
+    one.offer_to(OfferedTo::Workspace, BTreeSet::new());
+    let round = one.asking(now);
+    one.heard(&names(round, &[], &[8]), now);
+    assert!(one.told().is_empty(), "offered in no room");
+}
+
 /// Named besides, a person keeps the exit whatever happens to the rooms.
 #[test]
 fn a_room_taken_off_leaves_those_named_served() {

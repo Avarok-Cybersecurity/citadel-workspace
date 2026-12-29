@@ -25,6 +25,7 @@ impl Clock {
 
 fn says(heard: u64, words: &[(u64, Word)]) -> ServerSays {
     ServerSays {
+        entitled: Default::default(),
         heard,
         confirmed: words.iter().copied().collect(),
     }

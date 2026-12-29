@@ -39,6 +39,7 @@ async fn said_over(
 fn yes(standings: &Standings, round: u64) {
     let yes = Word::Yes { in_rooms: false };
     standings.heard(&ServerSays {
+        entitled: Default::default(),
         heard: round,
         confirmed: [(PEER, yes)].into(),
     });

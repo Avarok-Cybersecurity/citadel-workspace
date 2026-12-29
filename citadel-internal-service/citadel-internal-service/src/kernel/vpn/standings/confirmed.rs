@@ -92,6 +92,8 @@ pub(super) struct Confirmed {
     /// When each round the server may still answer was asked.
     asked: BTreeMap<u64, At>,
     words: BTreeMap<u64, Said>,
+    /// The people of `rooms`, by the server's last answer about these rooms.
+    entitled: BTreeSet<u64>,
     /// The accounts whose connection has arrived, or that ask to connect, and since when.
     arrived: BTreeMap<u64, At>,
 }
@@ -147,6 +149,9 @@ impl Confirmed {
                     );
                 }
             }
+        }
+        if says.heard > self.rooms_changed {
+            self.entitled = says.entitled.clone();
         }
         let named = &says.confirmed;
         self.words
@@ -208,23 +213,28 @@ impl Confirmed {
     }
 
     /// The accounts that hear the offer: each it is offered to that the server has not said no
-    /// to. A chosen one asks to be confirmed only once it knows of the offer, and one whose yes
-    /// ran out is not served, but may be again.
+    /// to. One asks to be confirmed only once it knows of the offer, and one whose yes ran out is
+    /// not served, but may be again.
     pub(super) fn told(&self) -> BTreeSet<u64> {
+        let in_a_room = |cid: &u64, word: Option<Word>| {
+            let said_so = word == Some(Word::Yes { in_rooms: true });
+            !self.rooms.is_empty() && (said_so || self.entitled.contains(cid))
+        };
         let offered = |cid: &u64| match (&self.offered, self.words.get(cid).map(|said| said.word)) {
             (_, Some(Word::No)) => false,
             (OfferedTo::Workspace, word) => matches!(word, Some(Word::Yes { .. })),
-            (OfferedTo::Chosen(people), word) => {
-                let in_a_room = word == Some(Word::Yes { in_rooms: true });
-                people.contains(cid) || (in_a_room && !self.rooms.is_empty())
-            }
+            (OfferedTo::Chosen(people), word) => people.contains(cid) || in_a_room(cid, word),
         };
         let named = match &self.offered {
             OfferedTo::Workspace => None,
             OfferedTo::Chosen(people) => Some(people.iter()),
         };
         let known = self.words.keys().chain(named.into_iter().flatten());
-        known.copied().filter(offered).collect()
+        known
+            .chain(&self.entitled)
+            .copied()
+            .filter(offered)
+            .collect()
     }
 
     /// How long until the next yes runs out.

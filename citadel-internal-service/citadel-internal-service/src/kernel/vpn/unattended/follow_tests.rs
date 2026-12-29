@@ -55,6 +55,7 @@ impl Loop {
 
     fn server_says(&self, word: Word) {
         self.standings.heard(&ServerSays {
+            entitled: Default::default(),
             heard: self.round,
             confirmed: [(PEER, word)].into(),
         });
