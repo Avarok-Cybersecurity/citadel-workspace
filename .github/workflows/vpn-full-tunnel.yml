@@ -11,7 +11,7 @@ name: VPN full tunnel
 
 on:
   push:
-    branches: [feat/vpn]
+    branches: [feat/vpn, feat/vpn-member-server]
     paths:
       - '.github/workflows/vpn-full-tunnel.yml'
       - 'citadel-workspace-internal-service/**'
