@@ -4,8 +4,8 @@
  * slowly when it may be larger.
  */
 import { describe, expect, it } from 'vitest';
-import { AUDIO_ONLY_RUNG, CLIMB_AFTER_MS, INITIAL_CONGESTION, QUALITY_LADDER, type CongestionState } from '../congestion';
-import { MAX_CLIMB_AFTER_MS, PictureRates, applyRate, rungThatFits } from '../picture-rate';
+import { AUDIO_ONLY_RUNG, CLIMB_AFTER_MS, INITIAL_CONGESTION, MAX_CLIMB_AFTER_MS, QUALITY_LADDER, applyDrop, type CongestionState } from '../congestion';
+import { PictureRates, applyRate, rungThatFits } from '../picture-rate';
 import { SendEncoder } from '../send-encoder';
 
 const FULL: number = 1_200_000;
@@ -49,6 +49,19 @@ describe('the picture that fits a link', () => {
     for (let i: number = 1; i < waits.length; i += 1) expect(waits[i]).toBeGreaterThanOrEqual(waits[i - 1]);
     expect(waits[3]).toBeGreaterThan(waits[0] * 4);
     expect(waits[5]).toBeLessThanOrEqual(MAX_CLIMB_AFTER_MS + 1_000);
+  });
+
+  it('waits its turn again after frames were dropped, and longer when the last step up was why', () => {
+    const smaller: CongestionState = applyDrop(told(INITIAL_CONGESTION, 0, 0, 4), 4_000);
+    expect(smaller.rung).toBe(1);
+    expect(told(smaller, 0, 5_000, 4).rung).toBe(1);
+    const larger: CongestionState = told(smaller, 0, 5_000, 5);
+    expect(larger.rung).toBe(0);
+    const again: CongestionState = applyDrop(applyDrop(larger, 11_000), 12_000);
+    expect(again.rung).toBe(2);
+    expect(again.climbAfterMs).toBe(CLIMB_AFTER_MS * 2);
+    expect(told(again, 0, 13_000, 9).rung).toBe(2);
+    expect(told(again, 0, 13_000, 10).rung).toBe(1);
   });
 
   it('is that of the thinnest link, of those whose agent still says something', () => {

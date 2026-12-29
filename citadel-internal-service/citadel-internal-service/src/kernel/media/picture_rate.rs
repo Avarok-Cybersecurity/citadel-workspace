@@ -4,12 +4,12 @@
 //! While the peer reports what arrives (`ArrivalReport`), the rate follows how long the line holds
 //! what it is given: it falls at once when that grows, and rises slowly while it does not. A report
 //! can lower the rate; it raises it only as far as what this end has been sending allows. A peer
-//! that reports nothing leaves the round trip to go by, which also counts the way back. No I/O and
-//! no clock are here.
+//! that reports nothing is sent what the transport takes ([`Untold`]). No I/O and no clock are here.
 
 use super::sent_log::Told;
 use super::shortest::Shortest;
 use super::telling::{Telling, QUEUE_GONE, REPORTS_WITHIN};
+use super::untold::Untold;
 use citadel_sdk::prelude::DatagramLane;
 use std::time::Duration;
 use web_time::Instant;
@@ -19,8 +19,6 @@ use web_time::Instant;
 const FIRST: f64 = 400_000.0;
 /// Room for a call's sound and little picture.
 const LEAST: f64 = 160_000.0;
-/// The same while the peer reports nothing: less is known, so less is taken away.
-const LEAST_UNTOLD: f64 = 200_000.0;
 /// More than a camera and a shared screen at their best.
 const MOST: f64 = 6_000_000.0;
 
@@ -42,15 +40,6 @@ const GROWTH: f64 = 1.08;
 const AHEAD: f64 = 1.75;
 const AHEAD_AT_LEAST: f64 = 200_000.0;
 
-/// How often the round trip is looked at, and what it says.
-const ROUND_TRIP_EVERY: Duration = Duration::from_secs(2);
-const SHORT_ROUND_TRIP_WAIT: i64 = 50_000;
-const LONG_ROUND_TRIP_WAIT: i64 = 150_000;
-const ROUND_TRIP_CUT: f64 = 0.6;
-/// Each time it is looked at, until the line was first full and since.
-const ROUND_TRIP_OPENING_GROWTH: f64 = 1.4;
-const ROUND_TRIP_GROWTH: f64 = 1.1;
-
 /// A transport that takes nothing for less than this is busy with a burst.
 const STALLED: Duration = Duration::from_millis(100);
 
@@ -65,9 +54,9 @@ pub struct PictureRate {
     last_wait: i64,
     /// Since when every report has told of a long one.
     long_since: Option<Instant>,
-    round_trips: Shortest,
-    /// When the round trip was last looked at; `None` while the transport tells none.
-    round_trip_at: Option<Instant>,
+    untold: Untold,
+    /// The peer reported when it was last looked at.
+    reported: bool,
     /// Since when the transport has not taken even what is paced.
     taken_none_since: Option<Instant>,
     /// There was a queue on the line when the last report was made.
@@ -88,8 +77,8 @@ impl Default for PictureRate {
             took: Shortest::default(),
             last_wait: 0,
             long_since: None,
-            round_trips: Shortest::default(),
-            round_trip_at: None,
+            untold: Untold::default(),
+            reported: false,
             taken_none_since: None,
             full: false,
             ample: false,
@@ -99,8 +88,10 @@ impl Default for PictureRate {
 }
 
 impl PictureRate {
-    pub fn sent(&mut self, now: Instant) {
+    /// `bytes` left, with what carries them.
+    pub fn sent(&mut self, now: Instant, bytes: usize) {
         self.peer.sent(now);
+        self.untold.sent(now, bytes);
     }
 
     /// The lane for the picture: paced while the peer's reports set its rate. Without them it
@@ -114,13 +105,20 @@ impl PictureRate {
 
     /// What may be sent, in bits a second; `None` when the transport's room is all there is to go by.
     pub fn limit(&self, now: Instant) -> Option<u32> {
-        let limited = self.peer.reports(now) || self.round_trip_at.is_some();
-        limited.then_some(self.bits_per_second as u32)
+        match self.peer.reports(now) {
+            true => Some(self.bits_per_second as u32),
+            false => self.untold.limit().map(|limit| limit as u32),
+        }
     }
 
     /// The limit once the line has been full. Until then it is a guess that only grows, and worth
     /// saying only when a picture made smaller for it may grow again.
     pub fn found(&self, now: Instant) -> Option<u32> {
+        if !self.peer.reports(now) {
+            // While nothing says how much is too much, a smaller picture may try the next size.
+            let tries = self.left_out && !self.untold.was_behind(now);
+            return self.limit(now).or(tries.then_some(MOST as u32));
+        }
         let known = !self.opening || (self.left_out && self.ample);
         self.limit(now).filter(|_| known)
     }
@@ -131,6 +129,10 @@ impl PictureRate {
     }
 
     pub fn told(&mut self, now: Instant, told: Told) {
+        if !self.peer.reports(now) && !self.untold.was_behind(now) {
+            // Its first word comes late: what went well until now goes on.
+            self.bits_per_second = self.bits_per_second.max(self.untold.sending().min(MOST));
+        }
         let since = self.peer.reported(now);
         if told.anew {
             self.new_line();
@@ -167,7 +169,7 @@ impl PictureRate {
     /// What was learnt of how long the line takes says nothing of it any more.
     pub fn new_line(&mut self) {
         self.took = Shortest::default();
-        self.round_trips = Shortest::default();
+        self.untold.new_line();
         (self.last_wait, self.long_since) = (0, None);
     }
 
@@ -208,29 +210,23 @@ impl PictureRate {
         }
     }
 
-    /// The transport's round trip, for a peer that reports nothing.
-    pub fn round_trip(&mut self, now: Instant, round_trip: Duration) {
-        if self
-            .round_trip_at
-            .is_some_and(|at| now.duration_since(at) < ROUND_TRIP_EVERY)
-        {
-            return;
-        }
-        self.round_trip_at = Some(now);
-        let wait = self.round_trips.wait(now, round_trip.as_micros() as i64);
+    /// The picture has waited long for the transport to take it.
+    pub fn behind(&mut self, now: Instant) {
+        self.untold.behind(now);
+    }
+
+    /// The transport's round trip, where it tells one: all there is to go by for a peer that
+    /// reports nothing.
+    pub fn look(&mut self, now: Instant, round_trip: Option<Duration>) {
+        self.peer.round_trip = round_trip.unwrap_or_default();
         if self.peer.reports(now) {
+            self.reported = self.peer.ever_did();
             return;
         }
-        self.bits_per_second = self.bits_per_second.max(LEAST_UNTOLD);
-        if wait > LONG_ROUND_TRIP_WAIT {
-            self.cut(now, self.bits_per_second * ROUND_TRIP_CUT, LEAST_UNTOLD);
-        } else if wait < SHORT_ROUND_TRIP_WAIT {
-            let growth = match self.opening {
-                true => ROUND_TRIP_OPENING_GROWTH,
-                false => ROUND_TRIP_GROWTH,
-            };
-            self.bits_per_second = (self.bits_per_second * growth).min(MOST);
+        if std::mem::take(&mut self.reported) {
+            self.untold.begin(self.bits_per_second);
         }
+        self.untold.look(now, round_trip);
     }
 }
 

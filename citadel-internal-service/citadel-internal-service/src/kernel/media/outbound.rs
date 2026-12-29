@@ -170,9 +170,7 @@ async fn send_until_ended(
         let now = Instant::now();
         let next = {
             let mut queue = outbox.queue.lock();
-            if let Some(round_trip) = sink.round_trip() {
-                queue.round_trip(now, round_trip);
-            }
+            queue.look(now, sink.round_trip());
             queue.next(now, room)?
         };
         let wait = match next {

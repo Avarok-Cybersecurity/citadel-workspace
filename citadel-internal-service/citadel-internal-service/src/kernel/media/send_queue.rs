@@ -9,6 +9,7 @@ use super::picture_queue::PictureQueue;
 use super::picture_rate::PictureRate;
 use super::sent_log::{SentLog, OVERHEAD};
 use super::sound_queue::SoundQueue;
+use super::untold::BEHIND;
 use super::window_rate::WindowRate;
 use super::MEDIA_CONFIG;
 use bytes::{Bytes, BytesMut};
@@ -172,7 +173,12 @@ impl SendQueue {
                     self.rate.stalled(now);
                     wait.paced_room = true;
                 }
-                DatagramLane::Waits => wait.room = true,
+                DatagramLane::Waits => {
+                    if self.picture.oldest(now) >= BEHIND {
+                        self.rate.behind(now);
+                    }
+                    wait.room = true;
+                }
             }
             return Ok(Next::Wait(wait));
         }
@@ -190,7 +196,7 @@ impl SendQueue {
     /// `fragment` leaves for the first time.
     fn send(&mut self, now: Instant, lane: DatagramLane, fragment: BytesMut) -> Next {
         self.sent.sent(now, &fragment);
-        self.rate.sent(now);
+        self.rate.sent(now, fragment.len() + OVERHEAD);
         self.budget.spend(fragment.len() + OVERHEAD);
         Next::Send(lane, fragment)
     }
@@ -226,8 +232,8 @@ impl SendQueue {
     }
 
     /// The transport's round trip, where it tells one.
-    pub fn round_trip(&mut self, now: Instant, round_trip: Duration) {
-        self.rate.round_trip(now, round_trip);
+    pub fn look(&mut self, now: Instant, round_trip: Option<Duration>) {
+        self.rate.look(now, round_trip);
     }
 
     /// `report` goes to the peer with the next fragment there is room for; a newer one replaces it.

@@ -52,6 +52,9 @@ mod tests;
 #[cfg(test)]
 mod thin_line_tests;
 mod udp_state;
+mod untold;
+#[cfg(test)]
+mod virtual_line;
 mod window_rate;
 mod wire_terms;
 
