@@ -22,7 +22,7 @@ a byte layout or a rule. Format and tone follow `../batch-1116/`.
 | What | Value |
 |---|---|
 | Apps ABI group | **19 = `Fs`**, import `fs` (17 stays reserved for identity) |
-| Apps ABI minor | `ABI_MINOR_FS = 2`; `ABI_MINOR = 2` |
+| Apps ABI minor | `ABI_MINOR_FS = 2`; `ABI_MINOR = 2`. **Since 2026-12-28, 2 is `ui.conversation`'s (`../rel-1228/ui-conversation-abi.md`), which shipped first: `fs` takes the next minor free when it lands.** |
 | `Fs` op numbers | 1..=31 (`fs-abi.md` §3) |
 | Capabilities (appended, in this order) | `fs.app`, `fs.read`, `fs.write`, `fs.volume.read`, `fs.volume.write` |
 | Retired | group `Files = 6`; `Storage` ops 6..=11; capabilities `files.read`, `files.write`, `storage.files`, `storage.blob` (numbers never reused) |

@@ -161,6 +161,7 @@ mod link_resend;
 pub(crate) mod live_standby;
 mod liveness;
 mod monitoring;
+pub(crate) mod next_path;
 mod outbound_group_expiry;
 mod outbound_transfer;
 pub(crate) mod peer_keys;
@@ -520,6 +521,9 @@ pub struct EndpointChannelContainer<R: Ratchet> {
     /// P2P: where the link's outbound feed is handed over when its session ends involuntarily.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     pub(crate) feed_carry: Option<crate::proto::link::p2p::feed_carry::FeedCarry>,
+    /// P2P: what the connection's path work begins anew with when it resumes.
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) next_path: Option<Box<next_path::NextPath<R>>>,
 }
 
 pub(crate) struct UnorderedChannelContainer {

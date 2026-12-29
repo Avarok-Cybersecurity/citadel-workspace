@@ -13,6 +13,9 @@ pub(crate) struct ClientResume {
     /// The index of `link`.
     pub(crate) n: u64,
     pub(crate) link: Challenge,
+    /// The ratchet version `link` was derived under: the server refuses a resume over it sealed
+    /// under an earlier one.
+    since: u32,
     pub(crate) scheme: ResumeSigScheme,
     pub(crate) signing: SigningKey,
     /// A link a rotation sent while a resume over this client's own was in flight, applied once
@@ -47,7 +50,7 @@ pub(crate) struct DeferredLink {
 impl ClientResume {
     pub(crate) fn new(
         server: ResponderId,
-        link: Challenge,
+        (link, since): (Challenge, u32),
         scheme: ResumeSigScheme,
         signing: SigningKey,
     ) -> Self {
@@ -55,6 +58,7 @@ impl ClientResume {
             server,
             n: 0,
             link,
+            since,
             scheme,
             signing,
             deferred: None,
@@ -84,6 +88,13 @@ impl ClientResume {
             .is_some_and(|asked| asked.mode == ResumeMode::Redial)
     }
 
+    /// The version a resume over the client's link is sealed under, when the session's latest usable
+    /// one is `usable`. A rekey's link can be read before that rekey concludes here: its version is
+    /// held then, and not yet usable for messages.
+    pub(crate) fn seals_under(&self, usable: u32) -> u32 {
+        usable.max(self.since)
+    }
+
     /// The link `b` answered, while `b` is the resume waited for; `None` once a later one, or a
     /// move of the chain, superseded it.
     pub(crate) fn answered(&self, b: &ResumeBinding) -> Option<Challenge> {
@@ -96,7 +107,7 @@ impl ClientResume {
     pub(crate) fn advance(&mut self, b: &ResumeBinding, next: Challenge) -> bool {
         let answered = self.answered(b).is_some();
         if answered {
-            self.follow(b.epoch + 1, next);
+            self.follow(b.epoch + 1, next, b.ratchet_version);
         }
         answered
     }
@@ -124,16 +135,17 @@ impl ClientResume {
 
     /// Link `n`, which a rotation sent, follows the client's own. What was made so far goes on
     /// being named over it.
-    pub(crate) fn rotated(&mut self, n: u64, link: Challenge) {
+    pub(crate) fn rotated(&mut self, n: u64, link: Challenge, version: u32) {
         let named = self.named();
-        self.follow(n, link);
+        self.follow(n, link, version);
         self.earlier = named;
     }
 
     /// Link `n` follows the client's own, with nothing left to name.
-    fn follow(&mut self, n: u64, link: Challenge) {
+    fn follow(&mut self, n: u64, link: Challenge, version: u32) {
         self.n = n;
         self.link = link;
+        self.since = version;
         self.made = GivenUp::default();
         self.earlier = GivenUp::default();
         self.asked = None;

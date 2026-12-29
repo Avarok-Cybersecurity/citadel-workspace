@@ -181,6 +181,14 @@ describe("must_fail: the code's checks", () => {
     expect(await io.signIn.attempt(b64(new Uint8Array(16).fill(7)))).toBeNull();
   });
 
+  it("synchronized.work signs in its site by return and its app by a typed code, and nowhere else", async () => {
+    const io = katIo({ now: T_BEGIN });
+    const begin = (to) => beginSignIn(io, issuer(), beginBody({ client: "synchronized.work", return: to }));
+    expect((await begin(BROWSER_RETURN)).status).toBe(200);
+    expect((await begin("https://work.avarok.net/sign-in/code")).status).toBe(200);
+    expect(await read(await begin("https://work.avarok.net/sign-in/codes"))).toMatchObject({ status: 400, body: { error: "return_not_allowlisted" } });
+  });
+
   it("a mismatched audience: a code issued to sw-mcp, completed as synchronized.work", async () => {
     const { io, code } = await provenCode();
     const aud = KAT.must_fail.find((c) => c.case === "mismatched audience").verify_with_aud;

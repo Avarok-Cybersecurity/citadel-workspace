@@ -24,6 +24,8 @@ extern "C" {
     fn log(op: i32, ptr: i32, len: i32) -> i32;
     fn topic(op: i32, ptr: i32, len: i32) -> i32;
     fn session(op: i32, ptr: i32, len: i32) -> i32;
+    fn system(op: i32, ptr: i32, len: i32) -> i32;
+    fn conversation(op: i32, ptr: i32, len: i32) -> i32;
     fn reply_len(handle: i32) -> i32;
     fn reply_read(handle: i32, ptr: i32, cap: i32) -> i32;
 }
@@ -58,6 +60,8 @@ impl RawAbi for Wasm {
                 Group::Log => log(op, p, l),
                 Group::Topic => topic(op, p, l),
                 Group::Session => session(op, p, l),
+                Group::System => system(op, p, l),
+                Group::Conversation => conversation(op, p, l),
             }
         }
     }
@@ -79,7 +83,7 @@ pub fn call<O: HostOp + 'static>(op: &O) -> Pending<O::Reply> {
     start(&WASM, op)
 }
 
-/// Make a call the host answers at once (`canvas`, `log`).
+/// Make a call the host answers at once (`canvas`, `log`, `system`).
 pub fn call_now<O: HostOp>(op: &O) -> Result<O::Reply, Refused> {
     now(&WASM, op)
 }

@@ -2,9 +2,11 @@
 //! exist; every other op is `unavailable`, which is distinct from `ungranted` on purpose.
 
 use crate::state::State;
+use citadel_app_sdk_types::calls::system::{LIMIT_RANDOM_BYTES, RANDOM_MAX_BYTES};
 use citadel_app_sdk_types::calls::*;
 use citadel_app_sdk_types::ops::{
-    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, TopicOps, UiOps,
+    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, SystemOps, TopicOps,
+    UiOps,
 };
 use citadel_app_sdk_types::{encode, Bytes, HostCall, HostReply, Refused};
 
@@ -56,10 +58,31 @@ pub fn respond(state: &mut State, call: &HostCall) -> Vec<u8> {
         }
         HostCall::Storage(op) => storage(state, op),
         HostCall::Topic(op) => topic(state, op),
+        HostCall::System(op) => system(op),
+        HostCall::Conversation(_) => ok(()),
         HostCall::Files(FilesOps::FilesRead(r)) => ok(BytesValue {
             bytes: Bytes(vec![0; r.len as usize]),
         }),
         _ => refused(Refused::Unavailable("no port in the reference host".into())),
+    }
+}
+
+/// The time every run starts and stays at, so that a run's report is the same each time.
+const NOW_MS: u64 = 1_798_000_000_000;
+
+fn system(op: &SystemOps) -> Vec<u8> {
+    match op {
+        SystemOps::RandomBytes(r) if r.len == 0 || r.len > RANDOM_MAX_BYTES => {
+            refused(Refused::Limit(LIMIT_RANDOM_BYTES.into()))
+        }
+        // Counting bytes: a reference run is repeatable, and nobody's keys come from one.
+        SystemOps::RandomBytes(r) => ok(BytesValue {
+            bytes: Bytes((0..r.len).map(|i| i as u8).collect()),
+        }),
+        SystemOps::ClockNow(_) => ok(UnixTime {
+            unix_ms: NOW_MS,
+            offset_min: 0,
+        }),
     }
 }
 

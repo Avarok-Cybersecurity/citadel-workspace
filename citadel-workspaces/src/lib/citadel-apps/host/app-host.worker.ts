@@ -6,6 +6,7 @@
 import type { DispatchClock } from './dispatch';
 import type { CanvasSurface } from './canvas-port';
 import { AMBIENT_AUTHORITY, captureChannel, scrubAmbientAuthority } from './scrub';
+import type { SystemSources } from './system-port';
 import { startWorkerHost } from './worker-host';
 import type { FromWorker, WorkerChannel } from './worker-protocol';
 
@@ -15,6 +16,8 @@ interface HostScope {
   setTimeout(fire: () => void, ms: number): number;
   clearTimeout(id: number): void;
   performance: { now(): number };
+  crypto: { getRandomValues(into: Uint8Array): Uint8Array };
+  Date: DateConstructor;
 }
 
 const scope: HostScope = self as unknown as HostScope;
@@ -22,6 +25,13 @@ const channel: WorkerChannel = captureChannel(scope);
 const setTimer: HostScope['setTimeout'] = scope.setTimeout.bind(scope);
 const clearTimer: HostScope['clearTimeout'] = scope.clearTimeout.bind(scope);
 const perf: HostScope['performance'] = scope.performance;
+const cryptography: HostScope['crypto'] = scope.crypto;
+const WallClock: HostScope['Date'] = scope.Date;
+
+const sources: SystemSources = {
+  random: (len: number): Uint8Array => cryptography.getRandomValues(new Uint8Array(len)),
+  now: (): Date => new WallClock(),
+};
 
 const clock: DispatchClock = {
   now: (): number => perf.now(),
@@ -69,5 +79,5 @@ const survivors: string[] = scrubAmbientAuthority(self, AMBIENT_AUTHORITY);
 if (survivors.length > 0) {
   channel.post({ kind: 'trapped', seq: 0, message: `the worker could not remove ${survivors.join(', ')}`, memoryPages: 0 });
 } else {
-  startWorkerHost(channel, clock, surfaceOf);
+  startWorkerHost(channel, clock, surfaceOf, sources);
 }

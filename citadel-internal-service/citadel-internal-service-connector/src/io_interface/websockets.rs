@@ -6,7 +6,7 @@ use citadel_internal_service_types::InternalServicePayload;
 // anywhere, so every `log::` macro here went nowhere in the browser. The
 // dependency was already added for this fix; the `use` was never changed.
 use citadel_io::tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
-use futures::{Sink, SinkExt, Stream, StreamExt};
+use futures::{FutureExt, Sink, SinkExt, Stream, StreamExt};
 use log;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -17,9 +17,9 @@ use std::time::Duration;
 use crate::io_interface::handshake_guard::{handshake_check, Arrival, HostPolicy};
 use crate::io_interface::handshake_log::log_handshake_failure;
 use crate::io_interface::legacy_wss_bridge::LegacyWssBridge;
-use crate::io_interface::local_owner::{Connection, OwnerCheck, Protocol, NOT_YOUR_AGENT};
+use crate::io_interface::local_owner::{Caller, Connection, OwnerCheck, Protocol, NOT_YOUR_AGENT};
 use crate::io_interface::origin_policy::OriginPolicy;
-use citadel_io::tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use citadel_io::tokio::io::{AsyncRead, AsyncWrite, Interest, ReadBuf};
 use citadel_io::tokio::net::{TcpListener, TcpStream};
 use citadel_io::tokio::sync::Semaphore;
 use std::io;
@@ -199,6 +199,26 @@ async fn arrive(stream: TcpStream, listening: &Listening) -> io::Result<(AgentTr
     }
 }
 
+/// The client of `stream`, before a byte of it is read.
+struct TcpCaller<'a> {
+    connection: Connection,
+    stream: &'a TcpStream,
+}
+
+impl Caller for TcpCaller<'_> {
+    fn connection(&self) -> Connection {
+        self.connection
+    }
+
+    /// Whatever it sent before. Nothing is read.
+    fn has_gone(&self) -> bool {
+        self.stream
+            .ready(Interest::READABLE)
+            .now_or_never()
+            .is_some_and(|ready| ready.is_ok_and(|ready| ready.is_read_closed()))
+    }
+}
+
 /// Everything a refused page is told.
 fn turned_away() -> CloseFrame<'static> {
     CloseFrame {
@@ -304,7 +324,10 @@ impl IOInterface for WebSocketInterface {
                         let upgrade = async {
                             // Whose connection it is, before a byte of it is read.
                             let agent = stream.local_addr().map_err(TungsteniteError::Io)?;
-                            let asked = Connection::new(Protocol::Tcp, addr, agent);
+                            let asked = TcpCaller {
+                                connection: Connection::new(Protocol::Tcp, addr, agent),
+                                stream: &stream,
+                            };
                             let verdict = owners.admit(asked).await;
                             // Held while a refused page is told why; without one it is dropped.
                             let _telling = match &verdict {

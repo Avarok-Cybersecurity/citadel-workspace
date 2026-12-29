@@ -98,10 +98,10 @@ pub async fn pair(
     })
 }
 
-/// `a` dials `b` until their link is up.
+/// `a` dials `b` until their link is up, with datagrams, as the page does.
 async fn dials(a: &mut Window, cid: u64, peer_cid: u64) -> Result<(), Box<dyn Error>> {
     for _ in 0..10 {
-        common::send(&mut a.0, supervised::peer_connect(cid, peer_cid)).await?;
+        common::send(&mut a.0, supervised::call::dial(cid, peer_cid)).await?;
         let up = expect(&mut a.1, |response| match response {
             InternalServiceResponse::PeerConnectSuccess(s) if s.peer_cid == peer_cid => Some(true),
             InternalServiceResponse::PeerConnectFailure(_) => Some(false),

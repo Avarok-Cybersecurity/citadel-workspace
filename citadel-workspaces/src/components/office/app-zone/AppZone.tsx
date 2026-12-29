@@ -14,6 +14,7 @@ import { AppZoneContext, type AppZoneEnvironment, type AppZoneHandle, type AppZo
 import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZoneRequired';
 import { readZoneProps, type ZoneProps, type ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
+import { AppPlace } from './app-conversation/AppPlace';
 import { TopicJoinNotice } from './TopicJoinNotice';
 import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
@@ -42,12 +43,12 @@ function RuntimeHost({ runtime, view, reasonFor, props, nodeId, me }: RuntimeHos
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mount(slots, { install, manifest: app.manifest, zoneId: props.zone, nodeId, me, height: props.height }),
   [runtime, install, app.manifest, props.zone, props.height, nodeId, me]);
-  const { host, toolbar } = useRuntimeMount(install, mount, reasonFor);
+  const { host, toolbar, conversation } = useRuntimeMount(install, mount, reasonFor);
   return (
     <div className="not-prose my-4 w-full">
       <div ref={toolbar} data-testid="app-zone-toolbar-slot" />
       <TopicJoinNotice installId={install.id} appName={app.manifest.name} />
-      <div ref={host} data-testid="app-zone-host" className="w-full" style={{ height: `${props.height}px` }} />
+      <AppPlace host={host} testId="app-zone-host" conversation={conversation} appName={app.manifest.name} className="w-full overflow-hidden" style={{ height: `${props.height}px` }} />
     </div>
   );
 }

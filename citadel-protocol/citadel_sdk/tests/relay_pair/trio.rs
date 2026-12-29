@@ -51,7 +51,7 @@ async fn link_in_turn(
 ) -> Result<Option<Linked>, NetworkError> {
     let linked = if me == 0 || me == other {
         let peer = if me == 0 { other } else { 0 };
-        let p2p = connect(conn, &usernames[peer]).await?;
+        let p2p = connect(conn, &usernames[peer], UdpMode::Disabled).await?;
         resumable(&p2p, me).await;
         let cell = p2p.channel.p2p_path_cell();
         let peer_cid = p2p.channel.get_peer_cid();

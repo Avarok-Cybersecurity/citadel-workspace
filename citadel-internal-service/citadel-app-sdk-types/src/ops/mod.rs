@@ -142,4 +142,14 @@ groups! {
         SessionSend = 2 -> (), CitadelSession;
         SessionClose = 3 -> (), CitadelSession;
     }
+    System = 20, "system", SystemOps {
+        RandomBytes = 1 -> BytesValue, Random;
+        ClockNow = 2 -> UnixTime, Clock;
+    }
+    Conversation = 21, "conversation", ConversationOps {
+        ConversationShow = 1 -> (), UiConversation;
+        ConversationRows = 2 -> (), UiConversation;
+        ConversationAnswer = 3 -> (), UiConversation;
+        ConversationHide = 4 -> (), UiConversation;
+    }
 }

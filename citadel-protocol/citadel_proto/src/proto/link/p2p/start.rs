@@ -163,7 +163,11 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             udp_mode: self.udp_mode,
             keep_relay_for_calls: self.relay_keepalive_until_call_end,
         });
-        let resume = self.cell.move_slot().kex_terms().resume;
+        // A link that resumed holds the chains its first offers made; it makes no new ones.
+        let resume = match self.cell.resumes_by_proof() {
+            true => None,
+            false => self.cell.move_slot().kex_terms().resume,
+        };
         let offers = async {
             if let Some(seed) = resume {
                 exchange(&offer_app, &self.cell, seed, &self.links, latest).await;

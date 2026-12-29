@@ -135,7 +135,10 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
    end was never reported and the application never signed in again (found by looping the cut
    test under load: every failure was a pair that had gone direct;
    `a_link_carried_off_a_live_direct_route_resumes_and_loses_nothing`). What the direct route had
-   not delivered is journaled and re-sent after the relayed resume; the pair may go direct again.
+   not delivered is journaled and re-sent after the relayed resume. The path work of both ends
+   ends before the resume commits and begins anew after it, on the coordination endpoint of the
+   sessions the link is on then (`link::p2p::resumed_path`), so the pair goes direct again and its
+   datagram channel comes back (`a_resumed_link_leaves_the_relay_again`).
 
    **Same node only, by design.** `ParkedLinks` is keyed by the account's CID and lives in the
    node's memory: the per-link chains, ratchets and journal it carries are never written to disk
@@ -163,7 +166,7 @@ Every route change is a v3 resume of the vconn, run by whichever end opens the n
      ended (`a_resume_answered_but_never_confirmed_ends_at_the_seal_deadline`).
    - No answer at all: the resuming end ends the link at `P2P_STAGE_TIMEOUT`.
 
-   **Lost confirmation (decided 2026-12-19, A; owner to review, PQ9).** The resumer advances on the answer; a lost confirmation left the issuer one link behind (`UnknownEpoch`, 2/200 in the park loop after a direct join). P2P issuers only (`ResumeHolds::with_lookahead`; C2S keeps SWAP.md's limitation) admit the next link of the one attempt they answered sealed, for seal deadline + grace, and admitting it commits that attempt as if confirmed: link n is consumed, so a later valid proof over n is theft, as for any consumed link. n+2 stays unknown; a proof over n+1 that fails is refused `UnknownEpoch`, as before (`lost_confirm_tests`).
+   **Lost confirmation (decided 2026-12-19, A; owner to review, PQ9).** The resumer advances on the answer; a lost confirmation left the issuer one link behind (`UnknownEpoch`, 2/200 in the park loop after a direct join). Issuers (P2P first; C2S servers since 0.15.42, SWAP.md §2) admit the next link of the one attempt they answered sealed, for seal deadline + grace, and admitting it commits that attempt as if confirmed: link n is consumed, so a later valid proof over n is theft, as for any consumed link. n+2 stays unknown; a proof over n+1 that fails is refused `UnknownEpoch`, as before (`lost_confirm_tests`).
    Rejected, **C** (advance only on the issuer's sealed acknowledgement): a lost acknowledgement leaves the resumer behind, and its next proof, over consumed n, *is* theft — by honest C2S drops at today's rate, and at will by a relay that drops the ack then the session. **B** (C, plus "try n+1, fall back to n on `UnknownEpoch`"): needs sealed refusals that name the check, a second relayed attempt, and still reads theft if n+1 is refused for any other reason. No ordering of messages removes the split (two generals); A only chooses that the issuer may be behind, and makes that side recoverable.
 
    **Threat model: a relay can block a resume.** The server carries every step, so a malicious

@@ -29,6 +29,9 @@ const UNIT_COPY: Record<Extract<AppsRefusal, string>, string> = {
   NoSurfaceChosen: 'Choose at least one place for the app to appear.',
 };
 
+/** An app asking for something a later release has: said by the server at install, and by the page at start. */
+export const NEWER_WORKSPACE_NEEDED: string = 'This app needs a newer version of Citadel Workspace, so it cannot be installed here yet. Ask a workspace admin to update.';
+
 export function refusalCopy(refusal: AppsFailure): string {
   if (refusal === 'Malformed') return 'The server’s answer could not be read. Try again.';
   if (refusal === 'NoAnswer') return 'The server did not answer. Check your connection and try again.';
@@ -39,6 +42,7 @@ export function refusalCopy(refusal: AppsFailure): string {
   if ('NotRequested' in refusal) return 'The app did not ask for one of the permissions sent.';
   if ('RequiredCapabilityLeftOut' in refusal) return `The app cannot work without being able to ${CAPABILITY_COPY[refusal.RequiredCapabilityLeftOut].label.toLowerCase()}.`;
   if ('Ungranted' in refusal) return 'The app was not allowed to do that.';
+  if ('NewerWorkspaceNeeded' in refusal) return NEWER_WORKSPACE_NEEDED;
   if ('InvalidManifest' in refusal) return 'The app’s description is not valid, so it cannot be installed.';
   if ('SurfaceNotDeclared' in refusal) return `This app does not offer to appear as ${SURFACE_LABEL[refusal.SurfaceNotDeclared]}.`;
   if ('AlreadyInstalled' in refusal) return 'This app is already installed there.';

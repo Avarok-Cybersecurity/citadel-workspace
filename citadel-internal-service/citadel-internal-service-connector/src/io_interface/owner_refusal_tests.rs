@@ -1,6 +1,8 @@
 //! Another user's connection, on every way in. The system's answer is scripted, since a second
 //! user cannot be made here; the listeners, the handshakes and the clients are real.
 
+use citadel_io::tokio::io::AsyncWriteExt;
+
 use super::guard_tests::{dial, Outcome};
 use super::*;
 use crate::io_interface::local_owner::{ConnectionOwners, Lookup, LookupError};
@@ -98,6 +100,29 @@ async fn a_connection_whose_lookup_failed_is_not_served() {
         other => panic!("told {other:?}"),
     }
     nothing_reached(reached).await;
+}
+
+/// The real lookup and real sockets: a caller that closed, with a request sent or without, is known
+/// to have gone, and one that is only silent is not.
+#[tokio::test]
+async fn a_caller_that_closed_is_known_from_one_that_waits() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let bound = listener.local_addr().unwrap();
+    for (sends, closes) in [(false, true), (true, true), (false, false), (true, false)] {
+        let mut client = TcpStream::connect(bound).await.unwrap();
+        let (agents_end, from) = listener.accept().await.unwrap();
+        if sends {
+            client.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+        }
+        let kept = (!closes).then_some(client);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let caller = TcpCaller {
+            connection: Connection::new(Protocol::Tcp, from, bound),
+            stream: &agents_end,
+        };
+        assert_eq!(caller.has_gone(), closes, "sends {sends}, {closes}");
+        drop(kept);
+    }
 }
 
 /// Origin and Host come before the code: a page that is not admitted learns nothing new.

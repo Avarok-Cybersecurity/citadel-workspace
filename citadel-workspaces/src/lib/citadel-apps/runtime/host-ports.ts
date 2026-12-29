@@ -10,7 +10,7 @@
 import type { AppInstall, AppLimits, AppManifest, Capability, CapabilityRequest } from 'citadel-workspace-client-ts';
 import type { AppsResult } from '@/lib/workspace-service/apps-operations';
 import { advertiseService, callHost, ihttpSend, withdrawService } from '@/lib/workspace-service/apps-runtime-operations';
-import type { EventsPort, HostNetPort, HostPorts, LogPort, NotifyPort, StoragePort, UiPort } from '../host/ports';
+import type { ConversationPort, EventsPort, HostNetPort, HostPorts, LogPort, NotifyPort, StoragePort, UiPort } from '../host/ports';
 import { badgedNotifyPort, type NoticeOrigin, type NoticeSink } from './first-party-ports';
 import { onStorageChanged } from './storage-changed';
 import { toldAuthors, type ToldAuthors } from './told-authors';
@@ -43,10 +43,11 @@ export interface BoundPorts {
   readonly stop: () => Promise<void>;
 }
 
-/** The ports a zone owns: its input (zone-input.ts) and its toolbar (ui-port.ts). A glue tab has neither (null). */
+/** The ports a zone owns: its input (zone-input.ts), its toolbar (ui-port.ts) and its conversation (../conversation). A glue tab has none (null). */
 export interface ZonePorts {
   readonly events: EventsPort;
   readonly ui: UiPort;
+  readonly conversation: ConversationPort;
 }
 
 /**
@@ -94,7 +95,7 @@ export function hostPortsFor(install: AppInstall, limits: AppLimits, instance: s
   const ports: HostPorts = {
     storage: w.ownWrites === null ? storage : announcingStorage(storage, install.id, w.ownWrites), blob: serverBlob(call), storeFiles: serverFiles(call),
     serverNet: serverNet(call), ihttp: peer.ihttp, log: w.log,
-    ...(zone === null ? {} : { events: zone.events, ui: zone.ui }),
+    ...(zone === null ? {} : { events: zone.events, ui: zone.ui, conversation: zone.conversation }),
     ...(hostNet === null ? {} : { hostNet }), ...(peer.topic === null ? {} : { topic: peer.topic }),
     ...(session === null ? {} : { session }), ...(notify === null ? {} : { notify }),
   };

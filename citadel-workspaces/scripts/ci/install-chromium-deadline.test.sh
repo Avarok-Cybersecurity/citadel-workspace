@@ -32,6 +32,23 @@ case_dead_mirror() { # <scripts> : update hangs on attempt 1; the kill frees the
     && has "attempt 1/3 failed: hit its" && ! has "waiting for apt's locks" && never_locked \
     && has "chromium installed (attempt 2/3)"
 }
+asked_first() { # <mirror host>... : the first mirror of each network round, in order
+  local host hosts=''
+  while read -r _ _ host _; do host=${host#*//}; host=${host%%/*}
+    [ "${hosts##* }" = "$host" ] || hosts="$hosts $host"; done < <(grep '^  first mirror: ' "$STATE/log")
+  [ "$hosts" = " $*" ]
+}
+readonly AZURE=azure.archive.ubuntu.com ARCHIVE=archive.ubuntu.com
+# Merge queue run 52421790666 (2026-12-29): the first mirror sent a trickle, never silent for the
+# connection timeout, and all three attempts asked it first.
+case_slow_mirror() { # <scripts> : a kill moves the next attempt to the other mirrors, the next kill back
+  FAKE_UPDATE="hang ok" run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
+  [ "$CODE" -eq 0 ] && installed && asked_first "$AZURE" "$ARCHIVE" && has "the next attempt leaves out the first mirror"
+}
+case_mirror_kept() { # <scripts> : with no kill the image's own order stands
+  run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
+  [ "$CODE" -eq 0 ] && asked_first "$AZURE"
+}
 case_bounded_connections() { # <scripts> : every network apt-get carries the per-connection timeout and per-file retries
   run "$1" "$BIN" 0 "$(mktemp -d "$WORK/archives.XXXX")"
   local t='[Acquire::http::Timeout=30 Acquire::https::Timeout=30 Acquire::Retries=3'
@@ -83,7 +100,7 @@ mutate "$NO_UBUNTU/apt-bounded.sh" "s|^readonly APT_SOURCE_LIST=.*|readonly APT_
 mutate "$NO_UBUNTU/apt-bounded.sh" "s|^readonly APT_SOURCE_PARTS=.*|readonly APT_SOURCE_PARTS=$NO_UBUNTU_ETC/sources.list.d|"
 case_no_ubuntu_source() { # <scripts>
   run_script "$1/apt-bounded.sh" "$BIN" 0 "$WORK_DEADLINE_SECONDS" musl-tools
-  [ "$CODE" -ne 0 ] && has "::error::no apt source names only mirror+file:/etc/apt/apt-mirrors.txt" \
+  [ "$CODE" -ne 0 ] && has "::error::no apt source names only mirror+file:$FAKE_APT_ETC/apt-mirrors.txt" \
     && has "Read: $NO_UBUNTU_ETC/sources.list $NO_UBUNTU_ETC/sources.list.d/microsoft-prod.list" \
     && ! logged "apt-get"
 }
@@ -119,6 +136,11 @@ run_script "$SUBJECT/apt-bounded.sh" "$BIN" 0 musl-tools
 expect "apt-bounded.sh with no budget: usage, exit 64, no apt-get" eval '[ "$CODE" -eq 64 ] && ! logged "apt-get"'
 
 expect "case_dead_mirror" case_dead_mirror "$HUNG"
+expect "case_slow_mirror" case_slow_mirror "$HUNG"
+expect "case_mirror_kept" case_mirror_kept "$SUBJECT"
+SAME_MIRROR="$WORK/same-mirror"; subject_copy "$SAME_MIRROR" "$HANG_DEADLINE_SECONDS" "$WORK_DEADLINE_SECONDS"
+mutate "$SAME_MIRROR/apt-bounded.sh" 's/^  if \[ "\$skip_first_mirror" = yes \]; then$/  if false; then/'
+control "case_slow_mirror passed asking the same mirror first again" case_slow_mirror "$SAME_MIRROR"
 # A loaded runner again, now after a kill: the retry's three apt-get calls take 2 s each, 6 s
 # in all, past the hang deadline. The retry has WORK; when it shared the hang deadline it failed.
 case_slow_retry() { FAKE_CALL_SECONDS=2 case_dead_mirror "$1"; }

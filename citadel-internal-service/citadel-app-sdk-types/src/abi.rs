@@ -8,10 +8,11 @@
 //!   The app never keeps a pointer into it. `app_alloc` answers 0 when it cannot allocate.
 //!   Pointers are the guest's u32 values (a host reads them `>>> 0`).
 //! - A group call answers a reply handle (>= 0) or an [`AbiError`] code (< 0). A handle is
-//!   either ready at once (refusals, `ungranted`, size and rate limits, `canvas`, `log`) or
+//!   either ready at once (refusals, `ungranted`, size and rate limits, `canvas`, `log`,
+//!   `system`) or
 //!   PENDING: `reply_len` and `reply_read` answer [`AbiError::Pending`] until it resolves, and the
 //!   host then delivers `AppEvent::ReplyReady { handle }` through `app_event`. A browser worker
-//!   cannot block on a port, so no call except `canvas` and `log` may be assumed immediate.
+//!   cannot block on a port, so no call except `canvas`, `log` and `system` may be assumed immediate.
 //! - `reply_len` answers the length of a ready reply. `reply_read(handle, ptr, cap)` is one-shot:
 //!   with `cap >= len` it copies the whole reply, answers its length and releases the handle;
 //!   with `cap < len` it copies nothing, answers [`AbiError::BufferTooSmall`] and keeps it.
@@ -26,9 +27,11 @@ pub const ABI_ID: &str = "citadel-app-abi-1";
 /// The minor that added the CW-5 canvas commands and `AppEvent::Activate`. A guest paints them
 /// only when `AppContext::sdk_abi_minor` is at least this; an older host refuses the frame.
 pub const ABI_MINOR_CANVAS_EXT: u32 = 1;
+/// The minor that added the groups `system` and `conversation` and `AppEvent::Conversation`.
+pub const ABI_MINOR_CONVERSATION: u32 = 2;
 /// The ABI minor this crate defines: additive changes within `ABI_ID`. A host sends it as
 /// `AppContext::sdk_abi_minor`.
-pub const ABI_MINOR: u32 = ABI_MINOR_CANVAS_EXT;
+pub const ABI_MINOR: u32 = ABI_MINOR_CONVERSATION;
 /// The memory import's field name. The module must import it, never define it.
 pub const MEMORY: &str = "memory";
 /// `(handle: i32) -> i32`: the reply's length, or an [`AbiError`].

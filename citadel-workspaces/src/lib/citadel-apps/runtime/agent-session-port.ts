@@ -54,7 +54,7 @@ export function agentSessionPort(link: AgentLink, d: SessionDeps): OwnedSessionP
       d.report(`[apps] ${d.appId} (install ${d.installId}): the agent refused a session request`, w.refused);
       return;
     }
-    if (rules.changed(w.session, w.state)) emit({ session: w.session, event: { state: { state: w.state } } });
+    if (rules.changed({ session: w.session, cid: w.serverCid, state: w.state })) emit({ session: w.session, event: { state: { state: w.state } } });
   });
 
   const ask = async (build: (requestId: string) => Json): Promise<AgentOutcome<Answer>> => {

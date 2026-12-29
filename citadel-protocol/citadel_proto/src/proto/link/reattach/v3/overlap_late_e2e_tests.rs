@@ -153,7 +153,7 @@ async fn a_confirmation_that_arrived_though_its_write_failed_keeps_the_session()
     })
     .await;
     if let (Some(client), Some((n, link))) = (session.link.resume().as_mut(), held) {
-        client.rotated(n, link);
+        client.rotated(n, link, 0);
     }
     session.link.repath();
     let end = heal_ended(&mut rig).await;

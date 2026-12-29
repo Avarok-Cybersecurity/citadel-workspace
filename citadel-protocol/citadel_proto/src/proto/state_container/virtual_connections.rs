@@ -465,6 +465,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             message_floor,
             wave_binding: WaveBinding::Bound,
             feed_carry,
+            next_path: None,
         });
         if let VirtualConnectionType::LocalGroupPeer { .. } = virtual_connection_type {
             self.peer_closings

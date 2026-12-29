@@ -90,9 +90,7 @@ impl LinkEnd {
         terms: EndTerms,
     ) -> (Self, P2pResumeOffer) {
         let (key, signing) = terms.keys;
-        let lookahead = terms.seal_deadline + terms.grace;
-        let issued = ResumeHolds::new(terms.grace, terms.rate, terms.seal_deadline);
-        let mut issued = issued.with_lookahead(lookahead);
+        let mut issued = ResumeHolds::new(terms.grace, terms.rate, terms.seal_deadline);
         let peers = link.chain(side.other());
         // A peer names no resume it gave up on, and none is excused: as on every link before
         // `GIVEN_UP_SINCE`, an unknown valid proof over a consumed link ends it.
@@ -133,7 +131,7 @@ impl LinkEnd {
             return false;
         };
         self.resuming = Some(Resuming {
-            state: ClientResume::new(self.peer, Challenge(offer.c0), self.scheme, signing),
+            state: ClientResume::new(self.peer, (Challenge(offer.c0), 0), self.scheme, signing),
             token: ResumeToken::from_bytes(offer.token),
         });
         true

@@ -116,7 +116,7 @@ describe('an app zone', () => {
     await waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
     const [host, mounted] = mount.mock.calls[0] as unknown as [ZoneHost, { zoneId: string; height: number; install: AppInstall }];
     expect(host.canvas.style.height).toBe('300px');
-    expect(host.toolbar.nextElementSibling).toBe(host.canvas);
+    expect(host.toolbar.nextElementSibling).toBe(host.canvas.parentElement);
     expect(host.toolbar.style.height).toBe('');
     expect(mounted).toMatchObject({ zoneId: 'board', height: 300, install: { id: 'a' } });
   });

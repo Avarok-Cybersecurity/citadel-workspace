@@ -134,7 +134,7 @@ pub(super) fn issued_on(ends: &Ends, link: P2pLink, resumer: Side) -> (Issuer, R
     let (key, signing) = generate(ResumeSigScheme::FnDsa512Pornin03).unwrap();
     let chain = link.chain(resumer);
     let grace = Duration::from_secs(300);
-    let mut holds = ResumeHolds::new(grace, RATE, SEAL).with_lookahead(SEAL + grace);
+    let mut holds = ResumeHolds::new(grace, RATE, SEAL);
     holds.issue(chain, token(), C0, 0, T0, FirstUnknown::Theft);
     assert!(holds.register_key(&chain, &token(), key.clone()));
     let issuer = Issuer {

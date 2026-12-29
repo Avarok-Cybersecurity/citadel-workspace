@@ -127,12 +127,12 @@ pub(crate) fn server_resumes<R: Ratchet, T: PlatformOps>(
         rekey_abandoned: binding.rekey_abandoned,
     };
     let received = server_admits(session, &client)?;
-    server_resends(session, client.received)?;
+    ledger(session)?.resend_after(client.received);
     Ok(received)
 }
 
 /// Server, before a resume commits: [`server_resumes`] without sending anything again, which
-/// waits for the commit ([`server_resends`]).
+/// waits for the commit (`SessionLink::offer`).
 pub(crate) fn server_admits<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     client: &ClientJournal,
@@ -148,16 +148,6 @@ pub(crate) fn server_admits<R: Ratchet, T: PlatformOps>(
         return Err(ReattachRefusal::JournalOverflow);
     }
     Ok(received)
-}
-
-/// Server, once a resume commits: the new stream first sends every frame after the client's
-/// count.
-pub(crate) fn server_resends<R: Ratchet, T: PlatformOps>(
-    session: &CitadelSession<R, T>,
-    client_received: u64,
-) -> Result<(), ReattachRefusal> {
-    ledger(session)?.resend_after(client_received);
-    Ok(())
 }
 
 /// Whether a refusal means the session cannot carry on whole, so the server ends it: the client

@@ -22,13 +22,21 @@ impl Sessions for Fake {
 }
 
 async fn after(live: &[Option<bool>], abandons: Result<(), String>) -> (SdkDisconnect, bool) {
+    let refused = SdkDisconnect::Failed("link down".to_string());
+    settling(refused, live, abandons).await
+}
+
+async fn settling(
+    outcome: SdkDisconnect,
+    live: &[Option<bool>],
+    abandons: Result<(), String>,
+) -> (SdkDisconnect, bool) {
     let fake = Fake {
         live: Mutex::new(live.to_vec()),
         abandons,
         abandoned: Mutex::new(false),
     };
-    let still = "C2S session 7 still in protocol after disconnect".to_string();
-    let outcome = settled(&fake, CID, SdkDisconnect::Failed(still)).await;
+    let outcome = settled(&fake, CID, outcome).await;
     let abandoned = *fake.abandoned.lock();
     (outcome, abandoned)
 }
@@ -62,4 +70,28 @@ async fn one_that_stays_up_is_a_failure() {
         outcome.failure(SDK_DISCONNECT_TIMEOUT).is_some(),
         "nobody could say"
     );
+}
+
+/// The protocol answers before it lets go of the session. Seen in between, it is let go here, and
+/// the person is not told that the server does not know: it does.
+#[tokio::test]
+async fn one_the_server_confirmed_is_signed_out_there_too_however_long_it_is_held() {
+    for (live, let_go_here) in [
+        (vec![Some(false)], false),
+        (vec![Some(true), Some(false)], true),
+    ] {
+        let (outcome, abandoned) = settling(SdkDisconnect::Answered, &live, Ok(())).await;
+        assert!(matches!(outcome, SdkDisconnect::Succeeded), "{outcome:?}");
+        assert_eq!(abandoned, let_go_here);
+    }
+}
+
+/// An answer is no proof that it is gone.
+#[tokio::test]
+async fn one_that_was_confirmed_and_stays_up_is_a_failure() {
+    let refused = Err("refused".to_string());
+    let live = [Some(true), Some(true)];
+    let (outcome, _) = settling(SdkDisconnect::Answered, &live, refused).await;
+    let why = outcome.failure(SDK_DISCONNECT_TIMEOUT);
+    assert!(why.is_some_and(|why| why.contains("refused")));
 }

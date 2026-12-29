@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A session survives a path that dies as its resume is confirmed.** The client moves its resume
+  chain on when it reads the answer; a server that never read the confirmation refused the next
+  resume (`UnknownEpoch`, or `ProofInvalid` after a rekey) and the session ended. The server now
+  admits the link it answered with, as P2P links do. Server side only; the wire is unchanged.
+- **A session survives a path that dies while a rekey lands.** An honest resume was refused
+  `OutsideWindow`: the client sealed it under a version older than its link's, or the server dated
+  a resumed link by a version its client had yet to reach.
+- **Two resumes served at once keep their order.** An earlier resume's stream, handed over after a
+  later one's, took the session onto a path its client had left, and the session ended
+  (`JournalOverflow`).
+
 ### Added
 
 - **A resumed session sends without waiting a round trip (protocol 0.12.16).** A resuming client
@@ -106,6 +119,10 @@
 
 ### Fixed
 
+- **A P2P link that resumed by proof leaves the server relay again.** Both ends begin the link's
+  path work anew once the resume commits, so it takes a direct or TURN route as a new link does,
+  its UDP channel comes back on `PeerChannel::take_restored_udp`, and `PathControl::upgrade` works
+  on it.
 - **A recovered account pairs devices and sets up notifications.** A server takes the
   recovered device's identity as the account's when that device first publishes it, and a
   recovery ends the account's sign-ins under way along with its sessions.

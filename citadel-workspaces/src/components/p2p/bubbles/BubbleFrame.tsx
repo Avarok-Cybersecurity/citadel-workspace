@@ -10,7 +10,8 @@ import type { ReactNode } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { getBubbleStyles, BUBBLE_BOX, BUBBLE_MAX_WIDTH, type ReplyableBubbleProps } from './types';
 import { ReplyQuote } from '@/components/chat/shared/ReplyQuote';
-import { BubbleColumn, BUBBLE_ROW } from './BubbleColumn';
+import { BubbleColumn } from './BubbleColumn';
+import { BUBBLE_ROW } from './BubbleStand';
 import { ReactionChips } from '@/components/chat/shared/reactions/ReactionChips';
 import { BubbleMenu } from '@/components/chat/shared/bubble-menu/BubbleMenu';
 

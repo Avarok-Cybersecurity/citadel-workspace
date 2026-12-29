@@ -15,7 +15,7 @@ import type { Typist } from '@/lib/chat/transport/chat-transport';
 import { AvatarGroup, type AvatarGroupPerson } from '@/components/shared/avatar-group/AvatarGroup';
 import type { GroupNoun } from '@/components/shared/avatar-group/avatar-group-layout';
 import { BUBBLE_BOX, getBubbleStyles } from '@/components/p2p/bubbles/types';
-import { BUBBLE_ROW } from '@/components/p2p/bubbles/BubbleColumn';
+import { BUBBLE_ROW } from '@/components/p2p/bubbles/BubbleStand';
 import { TYPING_AVATARS_MAX, typistsLabel } from '@/lib/chat/typing/typing-words';
 
 /** How long a closed bubble keeps its contents: the slot's longest transition (typing-pill.css), and a frame. */

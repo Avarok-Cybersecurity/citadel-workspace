@@ -30,7 +30,7 @@ fn the_capability_list() {
             0,
             json!({ "cap": "roles.edit", "why": "x", "optional": false })
         ),
-        Err(R::Json(_))
+        Err(R::Newer(cap)) if cap == "roles.edit"
     ));
     assert!(
         matches!(

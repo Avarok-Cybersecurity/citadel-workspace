@@ -64,11 +64,14 @@ export class SessionRules {
     this.held.set(state.session, { server, state, bucket: new TokenBucket(this.grant.limits.max_msgs_per_s, now) });
   }
 
-  /** A later change of a session; false when it is not one this instance opened. */
-  changed(session: number, status: SessionStatus): boolean {
+  /**
+   * A later change of a session; false when it is not one this instance opened. One opened while
+   * the agent still connected it for another window had CID 0, and learns its own here.
+   */
+  changed({ session, cid, state }: SessionState): boolean {
     const h: Held | undefined = this.held.get(session);
     if (h === undefined) return false;
-    h.state = { ...h.state, state: status };
+    h.state = { session, cid: cid === 0n ? h.state.cid : cid, state };
     return true;
   }
 

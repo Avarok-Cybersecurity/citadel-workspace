@@ -36,7 +36,11 @@ describe('every chat surface', () => {
     for (const file of ['components/p2p/P2PChat.tsx', 'components/chat/PeerGroupChat.tsx', 'components/office/NodeChat.tsx']) {
       expect(readFileSync(join(SRC, file), 'utf-8'), `${file} should render the chat pane`).toContain('<ChatPane');
     }
-    expect(readFileSync(join(SRC, 'components/chat/pane/MessageList.tsx'), 'utf-8')).toContain('<DateSeparator');
+    // The one transcript body: the pane's list, and a conversation an app shows, both draw their days with it.
+    for (const file of ['components/chat/pane/MessageList.tsx', 'components/office/app-zone/app-conversation/AppTranscript.tsx']) {
+      expect(readFileSync(join(SRC, file), 'utf-8'), `${file} should render the shared days`).toContain('<TranscriptDays');
+    }
+    expect(readFileSync(join(SRC, 'components/chat/shared/TranscriptDays.tsx'), 'utf-8')).toContain('<DateSeparator');
   });
 
   it('uses the received-bubble surface with the documented contrast reason', () => {

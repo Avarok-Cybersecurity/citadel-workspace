@@ -72,6 +72,18 @@ describe('opening a session', () => {
     expect(agent.sent).toHaveLength(1);
   });
 
+  it('one opened while the agent connected it for another window has its cid once connected', async () => {
+    const state = (request_id: string | undefined, server_cid: bigint, now: string, b: Json = { cid: 42n, install_id: 'inst-1' }): Json =>
+      ({ AppSessionState: { cid: b.cid, request_id, install_id: b.install_id, session: 7, server_cid, state: now } });
+    const agent: FakeAgent = new FakeAgent((r: Json): unknown[] => [state(bodyOf(r).request_id as string, 0n, 'connecting', bodyOf(r))]);
+    const d: Dispatcher = dispatcher(agentSessionPort(agent, DEPS));
+    expect(await open(d, 'synchronized.work')).toEqual({ ok: { session: 7, cid: 0, state: 'connecting' } });
+    agent.emitSoon(state(undefined, 900n, 'connected'));
+    await settle();
+    expect(await open(d, 'synchronized.work')).toEqual({ ok: { session: 7, cid: 900, state: 'connected' } });
+    expect(agent.sent).toHaveLength(1);
+  });
+
   it('no_identity is its own refusal, apart from ungranted and from an agent that never answers', async () => {
     const noIdentity: FakeAgent = new FakeAgent((r: Json) => [{ AppSessionFailure: { cid: 42n, request_id: bodyOf(r).request_id, install_id: 'inst-1', reason: 'no_identity' } }]);
     expect(await open(dispatcher(agentSessionPort(noIdentity, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: 'no_identity' } });

@@ -1,7 +1,7 @@
 //! One line per kind of refusal at once, then at most one a minute with the count, so a program
 //! that keeps trying cannot fill the log.
 
-use super::{Protocol, Refusal};
+use super::{Connection, Protocol, Refusal};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::mem::{discriminant, Discriminant};
@@ -43,17 +43,34 @@ impl RefusalLog {
         }
     }
 
-    pub(super) fn write(&self, protocol: Protocol, refusal: &Refusal) {
-        let Some(unwritten) = self.due(protocol, refusal, Instant::now()) else {
+    pub(super) fn write(&self, connection: &Connection, refusal: &Refusal) {
+        let Some(unwritten) = self.due(connection.protocol, refusal, Instant::now()) else {
             return;
         };
-        let way = match protocol {
-            Protocol::Tcp => "WebSocket",
-            Protocol::Udp => "WebTransport",
-        };
-        log::warn!(target: OWNER_LOG_TARGET,
-            "Local {way} connection REFUSED: {refusal}. {unwritten} more like it since the last line.");
+        let said = line(
+            connection.protocol,
+            connection.client.port,
+            refusal,
+            unwritten,
+        );
+        log::warn!(target: OWNER_LOG_TARGET, "{said}");
     }
+}
+
+/// A caller that had gone was not turned away, so its line does not say REFUSED.
+fn line(protocol: Protocol, port: u16, refusal: &Refusal, unwritten: u64) -> String {
+    let way = match protocol {
+        Protocol::Tcp => "WebSocket",
+        Protocol::Udp => "WebTransport",
+    };
+    let what = match refusal {
+        Refusal::Gone => "connection not served",
+        _ => "connection REFUSED",
+    };
+    format!(
+        "Local {way} {what}: {refusal}. It came from port {port}. {unwritten} more like it since \
+         the last line."
+    )
 }
 
 #[cfg(test)]
@@ -87,5 +104,22 @@ mod tests {
             .is_some());
         assert!(log.due(Protocol::Tcp, &Refusal::NotFound, now).is_some());
         assert!(log.due(Protocol::Udp, &Refusal::NotFound, now).is_some());
+    }
+
+    /// two-users.sh reads a refusal by this word.
+    #[test]
+    fn a_caller_that_had_gone_is_not_called_refused() {
+        let said = |refusal| line(Protocol::Tcp, 49452, &refusal, 0);
+        let refused = said(Refusal::NotFound);
+        assert!(
+            refused.contains("Local WebSocket connection REFUSED: "),
+            "{refused}"
+        );
+        assert!(refused.contains("49452"), "{refused}");
+        let gone = said(Refusal::Gone);
+        assert!(gone.contains("49452"), "{gone}");
+        assert!(!gone.contains("REFUSED"), "{gone}");
+        assert!(gone.contains("had closed"), "{gone}");
+        assert!(!gone.contains("another user"), "{gone}");
     }
 }

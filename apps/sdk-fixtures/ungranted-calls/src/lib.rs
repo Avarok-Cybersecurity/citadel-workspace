@@ -60,6 +60,9 @@ fn every_group() -> Vec<(Group, Option<Result<(), Refused>>)> {
             now(topic::open("pool", |_: &mut UngrantedCalls, _| {})),
         ),
         (Group::Session, now(session::open("example.com"))),
+        (Group::System, Some(system::random_bytes(16).map(drop))),
+        (Group::System, Some(system::now().map(drop))),
+        (Group::Conversation, now(conversation::hide())),
     ]
 }
 
