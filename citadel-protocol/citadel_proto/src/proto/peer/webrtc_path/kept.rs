@@ -108,7 +108,7 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
                     look_at_server(&session);
                 }
                 if probe.is_silent(now, patience) {
-                    look_again(Why::Silent);
+                    look_again(Why::Silent { patience });
                 }
                 // The relay behind the server is what a silent route is let go for, and what the
                 // peer is found again over.

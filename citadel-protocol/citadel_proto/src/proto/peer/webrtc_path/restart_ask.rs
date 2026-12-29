@@ -12,14 +12,18 @@ use citadel_io::Mutex;
 pub(crate) enum Why {
     /// This device's network changed under a path.
     NetworkChanged,
-    /// Nothing answers over a path.
-    Silent,
+    /// Nothing answers over a path, on which an answer takes `patience` at the most.
+    Silent { patience: Duration },
 }
 
-/// How long what a restart found has to be heard over: the ends still have to reach each other
-/// there, and what waited behind the old path is sent again on a timer of up to three seconds.
-/// Starting again sooner throws away the path that is about to work.
-const SETTLES: Duration = Duration::from_secs(3);
+/// How long what a restart found has to be heard over, on a line whose answers take `patience` at
+/// the most: what waited behind the old path is sent again within a second, and answered. Starting
+/// again sooner throws away the path that is about to work; later leaves the pair silent where a
+/// restart found nothing, as one does that a browser makes before it has noticed its new network.
+fn settles(patience: Duration) -> Duration {
+    const SENT_AGAIN_WITHIN: Duration = Duration::from_secs(1);
+    SENT_AGAIN_WITHIN + patience
+}
 
 #[derive(Default)]
 pub(crate) struct RestartAsk {
@@ -40,12 +44,12 @@ impl RestartAsk {
     /// Asks for a restart, unless one that may still answer `why` is under way or has just ended.
     /// A network that changed again is answered by none that began before. `true` when asked now.
     pub(crate) fn ask(&self, why: Why) -> bool {
-        let answered = match *self.stage.lock() {
+        let answered = |patience| match *self.stage.lock() {
             Stage::None => false,
             Stage::UnderWay => true,
-            Stage::Ended(at) => at.elapsed() < SETTLES,
+            Stage::Ended(at) => at.elapsed() < settles(patience),
         };
-        if why == Why::Silent && answered {
+        if matches!(why, Why::Silent { patience } if answered(patience)) {
             return false;
         }
         let new = !self.asked.swap(true, Ordering::AcqRel);
