@@ -114,7 +114,7 @@ const IO = {
 function useRoomTabs() {
   const [active, setActive] = useState(`app:${CHAT_APP}`);
   const list = deriveTabList({ chatEnabled: false, node: { kind: 'list', appIds: ['net.avarok.calendar', CHAT_APP] }, workspace: { kind: 'absent' } });
-  return { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  return { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), hidden: [], hide: () => undefined, show: () => undefined, active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
 }
 
 function DocDock() {
