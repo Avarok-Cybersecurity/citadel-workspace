@@ -2,7 +2,7 @@
 //!
 //! A report is the peer's word, and the peer may lie or be wrong: it counts only when it names a
 //! fragment that was sent and none earlier than the last one named, it cannot claim more than was
-//! sent, and it is read at most twenty times a second. Nothing in it makes this end remember more.
+//! sent, and it is read at most forty times a second. Nothing in it makes this end remember more.
 
 use citadel_sdk::citadel_media::wire::{parse, WireMessage};
 use citadel_sdk::citadel_media::ArrivalReport;
@@ -13,7 +13,7 @@ use web_time::Instant;
 /// Fragments remembered: over a second of the most a call sends.
 const REMEMBERED: usize = 2_048;
 /// Reports that come faster than this are not read.
-const LEAST_APART: Duration = Duration::from_millis(50);
+const LEAST_APART: Duration = Duration::from_millis(25);
 /// Over how much of the peer's time what it received is counted.
 const COUNTED_OVER: i64 = 400_000;
 /// What carrying a fragment costs beyond itself: Citadel's header and seal, SCTP, DTLS, UDP and IP.

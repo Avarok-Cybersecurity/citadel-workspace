@@ -5,11 +5,15 @@ use citadel_sdk::citadel_media::{ArrivalReport, MediaInstant, ReassembleOutcome}
 
 /// The peer is told this often while something comes.
 const EVERY_MICROS: u64 = 100_000;
+/// The same while the call is new: the peer does not know yet what the line takes.
+const AT_FIRST_MICROS: u64 = 50_000;
+const NEW_FOR_MICROS: u64 = 3_000_000;
 
 #[derive(Default)]
 pub struct Arrivals {
     fragments: u32,
     bytes: u32,
+    first: Option<MediaInstant>,
     told: Option<MediaInstant>,
 }
 
@@ -30,10 +34,12 @@ impl Arrivals {
         };
         self.fragments = self.fragments.wrapping_add(1);
         self.bytes = self.bytes.wrapping_add(datagram.len() as u32);
-        if self
-            .told
-            .is_some_and(|told| now.micros_since(told) < EVERY_MICROS)
-        {
+        let first = *self.first.get_or_insert(now);
+        let every = match now.micros_since(first) < NEW_FOR_MICROS {
+            true => AT_FIRST_MICROS,
+            false => EVERY_MICROS,
+        };
+        if self.told.is_some_and(|told| now.micros_since(told) < every) {
             return None;
         }
         self.told = Some(now);

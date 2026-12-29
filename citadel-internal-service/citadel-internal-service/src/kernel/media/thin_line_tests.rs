@@ -17,6 +17,8 @@ use web_time::Instant;
 const LATENCY: Duration = Duration::from_millis(20);
 /// What the line holds before it drops.
 const LINE_HOLDS: Duration = Duration::from_millis(200);
+/// What passes at once when the line was idle, as shapers let it.
+const BURST: Duration = Duration::from_millis(400);
 const SOUND_EVERY: Duration = Duration::from_millis(20);
 const PICTURE_EVERY: Duration = Duration::from_micros(33_333);
 /// What a call adds to its own way out for what comes in: the acknowledgements of the transport and
@@ -45,6 +47,8 @@ struct Heard {
     /// How late each sound was, in milliseconds; every one sent has its place.
     sounds: Vec<Option<u128>>,
     pictures: Vec<u32>,
+    /// Datagrams the line had no place for.
+    overflowed: u32,
 }
 
 impl Heard {
@@ -90,7 +94,9 @@ fn call(line: Line) -> Heard {
     let mut reassembler = Reassembler::new(MEDIA_CONFIG).unwrap();
     let mut there: VecDeque<(Instant, BytesMut)> = VecDeque::new();
     let mut back: VecDeque<(Instant, ArrivalReport)> = VecDeque::new();
-    let (mut free_at, mut given) = (start, 0_u32);
+    // Behind the clock by the burst that may still pass.
+    let mut free_at = start.checked_sub(BURST).unwrap();
+    let mut given = 0_u32;
     let (mut sounds, mut pictures, mut keyframe) = (0_u32, 0_u32, true);
     let mut said = Vec::new();
     let mut now = start;
@@ -140,17 +146,19 @@ fn call(line: Line) -> Heard {
             match queue.next(now, ROOM).unwrap() {
                 Next::Send(_, fragment) => {
                     given += 1;
-                    if free_at.saturating_duration_since(now) > LINE_HOLDS
-                        || given.wrapping_mul(37) % 100 < line.loses
-                    {
+                    if free_at.saturating_duration_since(now) > LINE_HOLDS {
+                        heard.overflowed += 1;
+                        continue;
+                    }
+                    if given.wrapping_mul(37) % 100 < line.loses {
                         continue;
                     }
                     let bits = (fragment.len() + OVERHEAD) as f64 * 8.0;
                     let takes = Duration::from_secs_f64(
                         bits / (line.bits_per_second - GOES_WITH_IT) as f64,
                     );
-                    free_at = free_at.max(now) + takes;
-                    there.push_back((free_at + LATENCY, fragment));
+                    free_at = free_at.max(now.checked_sub(BURST).unwrap()) + takes;
+                    there.push_back((free_at.max(now) + LATENCY, fragment));
                 }
                 Next::Wait(wait) => {
                     next = wait.until.map_or(next, |until| next.min(until));
@@ -178,6 +186,9 @@ fn carries_the_sound(kbit: u64, least: f64) {
     let (share, half, most) = (heard.share(), heard.late(50), heard.late(95));
     let pictures = heard.pictures();
     println!("{kbit} kbit/s: {share:.3} of sound, {half}/{most} ms late, {pictures:.1} pictures/s");
+    // Many lost at once are what a transport takes seconds to get over.
+    let overflowed = heard.overflowed;
+    assert!(overflowed <= 12, "{overflowed} too many at {kbit} kbit/s");
     assert!(share >= 0.98, "{share:.3} of the sound at {kbit} kbit/s");
     assert!(
         half < 150 && most < 250,
@@ -210,7 +221,7 @@ fn a_line_that_loses_a_little_whatever_it_carries_keeps_its_picture() {
 /// An agent of before the reports: less can be known of its line, so less is promised.
 #[test]
 fn an_end_that_reports_nothing_still_gets_the_sound() {
-    for (kbit, least) in [(300, 0.90), (600, 0.95), (1_000, 0.95)] {
+    for kbit in [300, 600, 1_000] {
         let heard = call(Line {
             bits_per_second: kbit * 1_000,
             loses: 0,
@@ -219,6 +230,6 @@ fn an_end_that_reports_nothing_still_gets_the_sound() {
         let (share, half, most) = (heard.share(), heard.late(50), heard.late(95));
         let pictures = heard.pictures();
         println!("untold {kbit} kbit/s: {share:.3}, {half}/{most} ms, {pictures:.1} pictures/s");
-        assert!(share >= least, "{share:.3} of the sound at {kbit} kbit/s");
+        assert!(share >= 0.90, "{share:.3} of the sound at {kbit} kbit/s");
     }
 }

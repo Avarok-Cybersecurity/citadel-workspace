@@ -9,6 +9,7 @@
 
 use super::sent_log::Told;
 use super::shortest::Shortest;
+use super::telling::{Telling, QUEUE_GONE, REPORTS_WITHIN};
 use citadel_sdk::prelude::DatagramLane;
 use std::time::Duration;
 use web_time::Instant;
@@ -34,15 +35,13 @@ const MANY_LOST: f64 = 0.10;
 /// A cut goes below what the line delivered, so that what waits on it leaves.
 const CUT: f64 = 0.85;
 /// Growth a second, until the line was first full and since.
-const OPENING_GROWTH: f64 = 9.0;
+const OPENING_GROWTH: f64 = 2.0;
 const GROWTH: f64 = 1.08;
 /// How far past what is being sent the rate may go: by a share of it, and by enough for the next
 /// size of picture when little is sent.
-const AHEAD: f64 = 1.5;
+const AHEAD: f64 = 1.75;
 const AHEAD_AT_LEAST: f64 = 200_000.0;
 
-/// A peer that reports is heard from within this long.
-const REPORTS_WITHIN: Duration = Duration::from_secs(1);
 /// How often the round trip is looked at, and what it says.
 const ROUND_TRIP_EVERY: Duration = Duration::from_secs(2);
 const SHORT_ROUND_TRIP_WAIT: i64 = 50_000;
@@ -52,10 +51,6 @@ const ROUND_TRIP_CUT: f64 = 0.6;
 const ROUND_TRIP_OPENING_GROWTH: f64 = 1.4;
 const ROUND_TRIP_GROWTH: f64 = 1.1;
 
-/// The line is given less until its queue is gone, which takes no longer than this. A wait that is
-/// still there is the line's own: the route changed.
-const QUEUE_GONE: Duration = Duration::from_secs(3);
-
 /// A transport that takes nothing for less than this is busy with a burst.
 const STALLED: Duration = Duration::from_millis(100);
 
@@ -64,10 +59,7 @@ pub struct PictureRate {
     /// The line has not been full yet.
     opening: bool,
     cut_at: Option<Instant>,
-    /// When the last report was read.
-    told_at: Option<Instant>,
-    /// Since when something was sent and no report has come.
-    untold_since: Option<Instant>,
+    peer: Telling,
     took: Shortest,
     /// The wait the last report told of: one late fragment is not a queue, two are.
     last_wait: i64,
@@ -80,6 +72,10 @@ pub struct PictureRate {
     taken_none_since: Option<Instant>,
     /// There was a queue on the line when the last report was made.
     full: bool,
+    /// The rate is as far past what is sent as it may go: more is not needed.
+    ample: bool,
+    /// Some of the picture was left out.
+    left_out: bool,
 }
 
 impl Default for PictureRate {
@@ -88,8 +84,7 @@ impl Default for PictureRate {
             bits_per_second: FIRST,
             opening: true,
             cut_at: None,
-            told_at: None,
-            untold_since: None,
+            peer: Telling::default(),
             took: Shortest::default(),
             last_wait: 0,
             long_since: None,
@@ -97,24 +92,21 @@ impl Default for PictureRate {
             round_trip_at: None,
             taken_none_since: None,
             full: false,
+            ample: false,
+            left_out: false,
         }
     }
 }
 
 impl PictureRate {
     pub fn sent(&mut self, now: Instant) {
-        self.untold_since.get_or_insert(now);
-    }
-
-    fn is_told(&self, now: Instant) -> bool {
-        self.untold_since
-            .is_none_or(|since| now.duration_since(since) < REPORTS_WITHIN)
+        self.peer.sent(now);
     }
 
     /// The lane for the picture: paced while the peer's reports set its rate. Without them it
     /// waits for the transport to have room.
     pub fn lane(&self, now: Instant) -> DatagramLane {
-        match self.is_told(now) {
+        match self.peer.reports(now) {
             true => DatagramLane::Paced,
             false => DatagramLane::Waits,
         }
@@ -122,18 +114,24 @@ impl PictureRate {
 
     /// What may be sent, in bits a second; `None` when the transport's room is all there is to go by.
     pub fn limit(&self, now: Instant) -> Option<u32> {
-        let limited = self.is_told(now) || self.round_trip_at.is_some();
+        let limited = self.peer.reports(now) || self.round_trip_at.is_some();
         limited.then_some(self.bits_per_second as u32)
     }
 
-    /// The limit once the line has been full. Until then it is a guess that only grows.
+    /// The limit once the line has been full. Until then it is a guess that only grows, and worth
+    /// saying only when a picture made smaller for it may grow again.
     pub fn found(&self, now: Instant) -> Option<u32> {
-        self.limit(now).filter(|_| !self.opening)
+        let known = !self.opening || (self.left_out && self.ample);
+        self.limit(now).filter(|_| known)
+    }
+
+    /// Some of the picture waited too long for its turn and was dropped.
+    pub fn left_out(&mut self) {
+        self.left_out = true;
     }
 
     pub fn told(&mut self, now: Instant, told: Told) {
-        let since = self.told_at.replace(now);
-        self.untold_since = None;
+        let since = self.peer.reported(now);
         if told.anew {
             self.new_line();
         }
@@ -177,6 +175,7 @@ impl PictureRate {
         let most = sending.map_or(self.bits_per_second, |sending| {
             sending * AHEAD + AHEAD_AT_LEAST
         });
+        self.ample = self.bits_per_second * by >= most;
         let grown = (self.bits_per_second * by).min(most).min(MOST);
         self.bits_per_second = self.bits_per_second.max(grown);
     }
@@ -190,7 +189,7 @@ impl PictureRate {
     /// The picture is to wait until the queue on the line is gone: whatever else is sent makes the
     /// sound later.
     pub fn is_full(&self, now: Instant) -> bool {
-        self.full && self.is_told(now)
+        self.peer.fell_silent(now) || (self.full && self.peer.reports(now))
     }
 
     /// The transport takes what is paced.
@@ -219,7 +218,7 @@ impl PictureRate {
         }
         self.round_trip_at = Some(now);
         let wait = self.round_trips.wait(now, round_trip.as_micros() as i64);
-        if self.is_told(now) {
+        if self.peer.reports(now) {
             return;
         }
         self.bits_per_second = self.bits_per_second.max(LEAST_UNTOLD);

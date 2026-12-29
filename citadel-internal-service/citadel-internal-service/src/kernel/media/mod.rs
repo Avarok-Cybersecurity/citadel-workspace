@@ -46,6 +46,7 @@ mod sent_log;
 mod shortest;
 mod sound_queue;
 pub(crate) mod tagged_offer;
+mod telling;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

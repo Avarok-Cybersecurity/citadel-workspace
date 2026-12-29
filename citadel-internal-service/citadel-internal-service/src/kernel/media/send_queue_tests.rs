@@ -1,5 +1,6 @@
 use super::super::picture_queue::VIDEO_PATIENCE;
 use super::*;
+use crate::kernel::media::sent_log::Told;
 use crate::kernel::media::sound_queue::{AUDIO_PATIENCE, COPY_AFTER, COPY_LIFE};
 use crate::kernel::media::tests::TEST_EPOCH;
 use citadel_sdk::citadel_media::wire::{parse, WireMessage};
@@ -211,4 +212,28 @@ fn a_keyframe_that_fills_the_transport_for_a_moment_is_not_a_full_line() {
         queue.next(now + ms(20), OPEN).unwrap();
     }
     assert_eq!(queue.picture_rate(start + ms(800)), None);
+}
+
+#[test]
+fn a_window_whose_picture_was_left_out_is_told_once_the_line_has_ample_room() {
+    let start = Instant::now();
+    for left_out in [false, true] {
+        let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+        queue.push(start, video(true)).unwrap();
+        let late = VIDEO_PATIENCE + ms(u64::from(left_out));
+        queue.push(start + late, video(false)).unwrap();
+        for n in 1..40 {
+            let told = Told {
+                sent_at: start,
+                took_micros: 0,
+                bits_per_second: None,
+                sent_bits_per_second: Some(900_000.0),
+                anew: false,
+                lost: 0.0,
+            };
+            queue.rate.told(start + late + ms(100) * n, told);
+        }
+        let said = queue.picture_rate(start + late + ms(3_900));
+        assert_eq!(said.is_some(), left_out);
+    }
 }
