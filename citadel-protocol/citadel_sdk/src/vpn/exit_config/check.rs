@@ -1,7 +1,7 @@
 //! From the section as written to the exit it describes: every value checked.
 
-use citadel_tun::{Offload, Performance};
-use citadel_vpn::{ruleset, ExitRules, IpNet, MasqueradePorts, Records};
+use citadel_tun::{Offload, Performance, LINUX_CLIENT_DEVICE};
+use citadel_vpn::{ruleset, ExitRules, IpNet, MasqueradePorts, OwnNetworks, Records};
 use std::net::IpAddr;
 
 use super::raw::{ExitSection, RawBound, RawOffload, RawProfile, RawRecords};
@@ -70,6 +70,15 @@ impl ExitSection {
         if !(1..=4).contains(&raw.resolvers.len()) {
             return Err(invalid("resolvers", "names one to four resolvers"));
         }
+        // The device of this computer's own tunnel. The exit has one of its own, and what it
+        // forwards leaves by the machine's uplink, whatever the computer's own traffic does.
+        if [&raw.device, &raw.uplink]
+            .iter()
+            .any(|name| *name == LINUX_CLIENT_DEVICE)
+        {
+            let why = format!("{LINUX_CLIENT_DEVICE} is this computer's own tunnel");
+            return Err(invalid("device, uplink", why));
+        }
         let resolvers = raw
             .resolvers
             .iter()
@@ -86,12 +95,14 @@ impl ExitSection {
             block_outgoing_mail: raw.block_outgoing_mail,
             blocked_ports: raw.blocked_ports,
             new_connections_per_second: raw.new_connections_per_second,
+            new_connections_per_second_total: raw.new_connections_per_second_total,
             tracked_connections: raw.tracked_connections,
+            tracked_connections_total: raw.tracked_connections_total,
             masquerade_ports: ports(&raw.masquerade_ports)?,
         };
         // The renderer is the judge of the devices, the pools and the range: the table it would
         // write is the table the exit installs.
-        let _table = ruleset(&rules, &raw.device, &raw.uplink)
+        let _table = ruleset(&rules, &OwnNetworks::default(), &raw.device, &raw.uplink)
             .map_err(|e| invalid("device, uplink, pools", format!("{e:?}")))?;
         Ok(ExitRole {
             label: raw.label,

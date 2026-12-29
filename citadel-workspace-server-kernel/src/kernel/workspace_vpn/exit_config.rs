@@ -25,21 +25,12 @@ pub fn resolve(section: Option<&toml::Table>, hosted: bool) -> Result<Option<Exi
 }
 
 /// Starts the exit `role` describes.
-#[cfg(all(feature = "vpn", target_os = "linux"))]
+#[cfg(all(feature = "vpn", not(target_family = "wasm")))]
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
 ) -> Result<(), String> {
     super::exit::start(kernel, role)
-}
-
-/// A VPN exit's egress is nftables: elsewhere the section is refused.
-#[cfg(all(feature = "vpn", not(target_family = "wasm"), not(target_os = "linux")))]
-pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
-    _kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
-    _role: ExitRole,
-) -> Result<(), String> {
-    Err("[vpn_exit] is set, but a VPN exit runs on Linux only".into())
 }
 
 /// A build that cannot be an exit has no role to start.

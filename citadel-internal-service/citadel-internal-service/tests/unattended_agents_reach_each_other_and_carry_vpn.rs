@@ -14,12 +14,12 @@ mod tests {
     use crate::common::{server_info_skip_cert_verification, setup_log};
     use bytes::BytesMut;
     use citadel_internal_service::vpn_startup::{
-        Account, ClientRole, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
+        Account, ClientRole, Peers, Startup, Then, UnattendedVpn,
     };
     use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
     use citadel_sdk::prelude::*;
     use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
-    use citadel_sdk::vpn::Packet;
+    use citadel_sdk::vpn::{MachineExit, Packet};
     use futures::{SinkExt, StreamExt};
     use std::error::Error;
     use std::path::{Path, PathBuf};
@@ -32,7 +32,12 @@ mod tests {
     const CLIENT: &str = "unattended.client";
     const EXIT: &str = "unattended.exit";
 
-    fn startup(username: &str, server: &str, accept: Vec<String>, role: Role) -> UnattendedVpn {
+    fn startup(
+        username: &str,
+        server: &str,
+        accept: Vec<String>,
+        client: Option<ClientRole>,
+    ) -> UnattendedVpn {
         let startup = Startup {
             account: Account {
                 server: server.to_string(),
@@ -40,7 +45,8 @@ mod tests {
                 password_file: "/unused/the-test-passes-the-password".into(),
             },
             peers: Peers::Named(accept),
-            role,
+            client,
+            exit: None,
             vpn_relay: Some(false),
         };
         UnattendedVpn {
@@ -88,11 +94,11 @@ mod tests {
     ) -> Result<(), Box<dyn Error>> {
         let checks = verification_of(server);
         let accept = vec![client_name.to_string()];
-        let exit_file = startup(exit_name, server, accept, Role::RelayOnly);
+        let exit_file = startup(exit_name, server, accept, None);
         let (_, exit, exits) =
             agent_of(&stores.1, checks, |s| s.with_vpn_startup(exit_file)).await?;
         running.push(exits);
-        let client_role = Role::Client(ClientRole {
+        let client_role = Some(ClientRole {
             exit: exit_name.into(),
             choices: ClientChoices {
                 send_through: SendThrough::All,
@@ -212,7 +218,7 @@ mod tests {
             ended: Arc::new(move |result| {
                 let _ = ended_tx.send(result);
             }),
-            ..startup(username, server, vec![], Role::RelayOnly)
+            ..startup(username, server, vec![], None)
         };
         let checks = verification_of(server);
         let (_, _service, running) = agent_of(store, checks, |s| s.with_vpn_startup(file)).await?;

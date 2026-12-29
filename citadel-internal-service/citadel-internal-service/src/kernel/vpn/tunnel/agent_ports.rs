@@ -2,7 +2,8 @@
 
 use citadel_sdk::prelude::{Ratchet, VpnWant};
 use citadel_sdk::vpn::{
-    healing, HealingSink, HealingSource, VpnPacketSink, VpnPacketSource, Wants,
+    healing, no_loop, HealingSink, HealingSource, NoLoopSink, NoLoopSource, VpnPacketSink,
+    VpnPacketSource, Wants,
 };
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -51,14 +52,16 @@ impl<R: Ratchet> SessionTaps<R> {
     }
 }
 
+/// A server's ends, its own asks to go through this account refused (07 §7.12).
 impl<R: Ratchet> CitadelEnds for SessionTaps<R> {
-    type Source = Followed;
-    type Sink = HealingSink<VpnPacketSink>;
+    type Source = NoLoopSource<Followed, HealingSink<VpnPacketSink>>;
+    type Sink = NoLoopSink<HealingSink<VpnPacketSink>>;
     type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
         let taps = self.taps().ok_or(NotTaken::NotYet)?;
-        TunnelTaps(taps).take(server)
+        let ends = TunnelTaps(taps).take(server)?;
+        Ok(no_loop((self.cid, server), ends))
     }
 
     fn want(sink: &Self::Sink) -> VpnWant {

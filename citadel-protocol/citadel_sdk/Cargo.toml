@@ -32,7 +32,7 @@ webrtc = ["citadel_proto/webrtc"]
 # VPN (docs/plans/vpn/09-build-flag.md): `citadel_sdk::vpn`, the pure `citadel_vpn` core, and on
 # native targets `citadel_tun` (the OS packet device on tun-rs, and a Linux exit's egress).
 # Off: the VPN vocabulary only (the tag, the roles in Hello, a relay that drops VPN traffic).
-vpn = ["citadel_proto/vpn", "dep:citadel_vpn", "dep:citadel_tun", "dep:serde"]
+vpn = ["citadel_proto/vpn", "dep:citadel_vpn", "dep:citadel_tun", "dep:if-addrs", "dep:serde"]
 # Linux-only io_uring inbound UDP backend (no-op on other targets); see citadel_proto's feature.
 io-uring = ["citadel_proto/io-uring"]
 
@@ -97,6 +97,8 @@ citadel_media = { workspace = true }
 # The OS packet device. Native only, like quinn in citadel_wire: a wasm32 build never resolves tun-rs.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 citadel_tun = { workspace = true, optional = true }
+# The networks an exit's own machine stands in (vpn::machine_networks).
+if-addrs = { workspace = true, optional = true }
 
 [dev-dependencies]
 citadel_io = { workspace = true }

@@ -45,6 +45,7 @@ pub mod other_vpn;
 pub mod overlap;
 #[cfg(test)]
 mod overlap_tests;
+pub mod own_networks;
 pub mod plan;
 pub mod plan_build;
 #[cfg(test)]
@@ -55,6 +56,7 @@ mod plan_tests;
 pub mod ports;
 pub mod ruleset;
 pub mod ruleset_v6;
+pub mod standing;
 
 pub use accept::{accept_list, usable_entry, EntryRefusal, ListRefusal};
 pub use choose::{choose, Choice};
@@ -65,16 +67,20 @@ pub use exit::{AdmitRefusal, ExitTable};
 pub use exit_records::{ExitRecords, MemberDay};
 pub use flow::{flow, Flow, Way};
 pub use fragment::{outbound, OutboundError, Reassembler};
-pub use frame::{CloseReason, Frame, FrameError, Grant, RefuseReason, Want};
+pub use frame::{
+    CloseReason, Frame, FrameError, Grant, RefuseReason, Want, KIND_ASK, KIND_CLOSE, KIND_GRANT,
+    KIND_REFUSE,
+};
 pub use if_addr::IfAddr;
 pub use list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
 pub use local_net::{is_local, local_ranges, tunnel_covers, widest};
 pub use member_query::{answer, Verdicts, MAX_ASKED};
 pub use net::{IpNet, IpNetError};
 pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
-pub use opening::{Opening, OpeningEvent, OpeningState};
+pub use opening::{Opening, OpeningEvent, OpeningState, KEEP_ALIVE};
 pub use other_vpn::{macos_kind, other_vpns, Link, LinkKind};
 pub use overlap::{against_chosen, overlaps, Overlap};
+pub use own_networks::OwnNetworks;
 pub use plan::{
     ExitRules, FirewallRule, MasqueradePorts, OnAgentGone, Plan, PlanRole, Step, Undo, Via,
     PLAN_VERSION,
@@ -84,3 +90,4 @@ pub use plan_check::PlanError;
 pub use ports::{Packet, PacketSink, PacketSource, Serve};
 pub use ruleset::{ruleset, RulesetError};
 pub use ruleset_v6::{v6_forward_only_tunnel, V6_GUARD_TABLE};
+pub use standing::Standing;

@@ -17,18 +17,21 @@ mod vpn_members;
 mod vpn_workspace_exit_support;
 
 use citadel_internal_service::vpn_startup::{
-    Account, ClientRole, Peers, Role, Startup, Then, UnattendedVpn,
+    Account, ClientRole, Peers, Startup, Then, UnattendedVpn,
 };
 use citadel_internal_service_test_common::stored_agent::{register_from_store, stored_agent};
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-use citadel_sdk::vpn::citadel_vpn::{ClientChoices, CloseReason, OnAgentGone, SendThrough, Want};
-use citadel_sdk::vpn::open;
+use citadel_sdk::vpn::citadel_vpn::{
+    ClientChoices, CloseReason, OnAgentGone, RefuseReason, SendThrough, Want,
+};
+use citadel_sdk::vpn::{open, Ended};
 use citadel_workspace_types::roles::{GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use common::production_server::{sign_in_dir, test_identity_toml};
 use common::production_server_process::ServerProcess;
 use futures::SinkExt;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::time::Duration;
 use tokio::time::timeout;
 use vpn_members::WITHIN;
 use vpn_workspace_exit_support::admin::{admin, ask, Ask};
@@ -42,7 +45,7 @@ const RESTATE: u64 = 1;
 
 /// The member's file: a client of the exit, with no helper, so its tunnel's ends are the test's.
 fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
-    let role = Role::Client(ClientRole {
+    let client = Some(ClientRole {
         exit: EXIT_USER.into(),
         choices: ClientChoices {
             send_through: SendThrough::All,
@@ -62,10 +65,11 @@ fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
             password_file: "/unused/the-test-passes-the-password".into(),
         },
         peers: Peers::Named(vec![]),
-        role,
+        client,
+        exit: None,
         vpn_relay: Some(false),
     };
-    let egress = std::sync::Arc::new(citadel_internal_service::vpn_startup::MachineExit);
+    let egress = std::sync::Arc::new(citadel_sdk::vpn::MachineExit);
     UnattendedVpn {
         startup,
         password: password(MEMBER),
@@ -126,11 +130,19 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_or_the_server_c
         .expect("closed in time");
     assert_eq!(reason, Some(CloseReason::NotForYou));
 
-    // 3. A member again: taken back, and a new ask granted.
+    // 3. A member again: refused until the exit hears of it, then a new ask is granted.
     ask(&asks, Ask::Role(MEMBER, MEMBER_ROLE_ID)).await;
-    timeout(WITHIN, open(&mut ends, Want::Everything))
+    let granted = async {
+        while let Err(why) = open(&mut ends, Want::Everything).await {
+            assert!(
+                matches!(why, Ended::Refused(RefuseReason::NotForYou)),
+                "{why:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    timeout(WITHIN, granted)
         .await
-        .expect("answered in time")
         .expect("the exit granted the member again");
 
     // 4. The server gone: the last yes goes stale.

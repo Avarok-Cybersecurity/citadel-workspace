@@ -8,9 +8,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use crate::frame::{Frame, Grant, RefuseReason, Want};
-use crate::ip::{addresses, is_internal};
+use crate::ip::{addresses, is_internal, is_never_served};
 use crate::net::IpNet;
 use crate::offer::{ServerOffer, Serves};
+use crate::standing::Standing;
 
 /// How long a v4 address stays with an account after its last use, so a reconnect keeps it.
 pub const V4_HOLD: Duration = Duration::from_secs(24 * 60 * 60);
@@ -74,14 +75,14 @@ impl ExitTable {
         Some((addr, pool.prefix()))
     }
 
-    /// The exit's answer to `cid`'s `ask`. `in_audience` is the caller's check of the offer's
+    /// The exit's answer to `cid`'s `ask`. `standing` is the caller's check of the offer's
     /// audience against the authenticated sender.
-    pub fn answer(&mut self, cid: u64, want: Want, in_audience: bool, now: Duration) -> Frame {
+    pub fn answer(&mut self, cid: u64, want: Want, standing: Standing, now: Duration) -> Frame {
         if !self.accepting {
             return Frame::Refuse(RefuseReason::Closing);
         }
-        if !in_audience {
-            return Frame::Refuse(RefuseReason::NotForYou);
+        if let Some(refusal) = standing.refusal() {
+            return Frame::Refuse(refusal);
         }
         let v4 = self.v4_for(cid, now);
         let v6 = self.offer.v6_prefix.and_then(|p| p.v6_with_interface(cid));
@@ -133,7 +134,8 @@ impl ExitTable {
             return Err(AdmitRefusal::Spoofed);
         }
         let resolver = self.offer.resolvers.contains(&dst);
-        if self.block_internal && is_internal(dst) && !resolver {
+        let blocked = is_never_served(dst) || (self.block_internal && is_internal(dst));
+        if blocked && !resolver {
             return Err(AdmitRefusal::Blocked);
         }
         Ok(())

@@ -4,10 +4,16 @@
 use crate::egress::*;
 use crate::fake_kernel::{rules, FakeKernel, Log};
 use crate::guard::OsGuard;
+use citadel_vpn::OwnNetworks;
+
 use crate::sysctl::{forwarding_plan, Sysctl, V6Probe};
 
 fn entries(log: &Log) -> Vec<String> {
     log.lock().unwrap().clone()
+}
+
+fn own() -> OwnNetworks {
+    OwnNetworks::default()
 }
 
 fn v4(device: &str) -> Sysctl {
@@ -23,7 +29,7 @@ fn a_failed_install_leaves_every_switch_as_it_was() {
     let mut k = FakeKernel::new(log.clone());
     k.fail_install = true;
     let mut guard = OsGuard::new();
-    assert!(add_egress(&mut guard, &rules(false), "citun0", "eth0", k).is_err());
+    assert!(add_egress(&mut guard, &rules(false), own(), ("citun0", "eth0"), k).is_err());
     let want = [
         "citun0 V4 forwarding=1",
         "eth0 V4 forwarding=1",
@@ -44,7 +50,7 @@ fn a_switch_that_was_already_on_is_left_on() {
     let k = FakeKernel::new(log.clone());
     k.values.lock().unwrap().insert(v4("eth0"), 1);
     let mut guard = OsGuard::new();
-    let _watch = add_egress(&mut guard, &rules(false), "citun0", "eth0", k).unwrap();
+    let _watch = add_egress(&mut guard, &rules(false), own(), ("citun0", "eth0"), k).unwrap();
     drop(guard);
     assert!(!entries(&log).iter().any(|e| e.starts_with("eth0")));
 }
@@ -56,7 +62,7 @@ fn v6_uses_the_per_device_switch_where_the_kernel_has_one() {
     k.force_forwarding = true;
     let values = k.values.clone();
     let mut guard = OsGuard::new();
-    let _watch = add_egress(&mut guard, &rules(true), "citun0", "eth0", k).unwrap();
+    let _watch = add_egress(&mut guard, &rules(true), own(), ("citun0", "eth0"), k).unwrap();
     let e = entries(&log);
     assert!(e.contains(&"citun0 force_forwarding=1".into()));
     assert!(e.contains(&"eth0 force_forwarding=1".into()));
@@ -74,7 +80,7 @@ fn v6_rides_the_host_wide_switch_set_up_turned_on_and_never_writes_it() {
     let values = k.values.clone();
     values.lock().unwrap().insert(Sysctl::AllForwardingV6, 1);
     let mut guard = OsGuard::new();
-    let watch = add_egress(&mut guard, &rules(true), "citun0", "eth0", k).unwrap();
+    let watch = add_egress(&mut guard, &rules(true), own(), ("citun0", "eth0"), k).unwrap();
     assert!(!entries(&log)
         .iter()
         .any(|e| e.contains("V6") || e.contains("force")));
@@ -97,7 +103,7 @@ fn v6_where_the_kernel_will_not_forward_refuses_to_start_and_changes_nothing() {
     let log = Log::default();
     let mut guard = OsGuard::new();
     let k = FakeKernel::new(log.clone());
-    let err = add_egress(&mut guard, &rules(true), "citun0", "eth0", k)
+    let err = add_egress(&mut guard, &rules(true), own(), ("citun0", "eth0"), k)
         .err()
         .unwrap();
     assert!(matches!(err, EgressError::V6NotForwarded));
@@ -116,7 +122,7 @@ fn the_watch_sees_a_forwarding_switch_reset_behind_its_back() {
     let k = FakeKernel::new(Log::default());
     let values = k.values.clone();
     let mut guard = OsGuard::new();
-    let watch = add_egress(&mut guard, &rules(false), "citun0", "eth0", k).unwrap();
+    let watch = add_egress(&mut guard, &rules(false), own(), ("citun0", "eth0"), k).unwrap();
     assert!(watch.check().is_ok());
     values.lock().unwrap().insert(v4("eth0"), 0);
     match watch.check() {
@@ -138,4 +144,22 @@ fn a_running_exit_never_plans_a_host_wide_write() {
             "{probe:?}: {plan:?}"
         );
     }
+}
+
+/// The table stays, and what its limits have counted with it: only its sets are refilled, and
+/// only when the networks are others.
+#[test]
+fn networks_the_machine_joins_are_blocked_without_a_new_table() {
+    let log = Log::default();
+    let k = FakeKernel::new(log.clone());
+    let mut guard = OsGuard::new();
+    let mut watch = add_egress(&mut guard, &rules(false), own(), ("citun0", "eth0"), k).unwrap();
+    let before = entries(&log).len();
+    watch.follow(own()).unwrap();
+    assert_eq!(entries(&log).len(), before, "nothing changed");
+    let net = citadel_vpn::IpNet::new("2003:e1:1::".parse().unwrap(), 64).unwrap();
+    let joined = OwnNetworks::new(&[net]);
+    watch.follow(joined.clone()).unwrap();
+    watch.follow(joined.clone()).unwrap();
+    assert_eq!(entries(&log)[before..], [joined.refill()]);
 }

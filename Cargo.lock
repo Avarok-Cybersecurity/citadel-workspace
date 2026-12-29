@@ -1574,6 +1574,7 @@ dependencies = [
  "citadel_wire",
  "dirs2",
  "futures",
+ "if-addrs",
  "lazy_static",
  "log",
  "serde",

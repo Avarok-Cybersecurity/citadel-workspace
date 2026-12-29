@@ -1,14 +1,12 @@
 //! The unattended start-up file (`--vpn-startup`): an account the agent signs in to by itself,
-//! the peers it accepts, and the one role it takes, a client of an exit or an exit. Parsing and
+//! the peers it accepts, and what it does: use an exit, be one, or both at once. Parsing and
 //! checking are pure; reading the file and the password is the binary's.
 
 mod check;
 mod password;
 mod raw;
 
-pub use super::unattended::{
-    Ended, ExitClient, ExitEgress, MachineExit, ReadyExit, Then, UnattendedVpn,
-};
+pub use super::unattended::{Ended, Then, UnattendedVpn};
 pub use password::{password, password_file_is_private, PasswordError};
 
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
@@ -24,7 +22,10 @@ pub struct Startup {
     pub account: Account,
     /// Whose peer requests are accepted.
     pub peers: Peers,
-    pub role: Role,
+    /// The exit its own traffic goes through, over connections of its own.
+    pub client: Option<ClientRole>,
+    /// The exit it is for its peers.
+    pub exit: Option<ExitRole>,
     /// Whether this node forwards other members' VPN; absent leaves its volunteer choice alone.
     pub vpn_relay: Option<bool>,
 }
@@ -62,15 +63,6 @@ pub struct Account {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
-pub enum Role {
-    Client(ClientRole),
-    Exit(ExitRole),
-    /// Only `[relay]`: it forwards, and has no tunnel of its own.
-    RelayOnly,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct ClientRole {
     /// The exit's username: a peer this account is registered to.
     pub exit: String,
@@ -100,8 +92,8 @@ pub enum StartupError {
     /// A value of `[exit]` that cannot be used (the SDK's exit section, shared with the
     /// workspace server).
     Exit(ExitConfigError),
-    /// No `[client]`, `[exit]` or `[relay]`; or both `[client]` and `[exit]`.
-    Roles(&'static str),
+    /// No `[client]`, `[exit]` or `[relay]`.
+    NoRole,
 }
 
 impl std::fmt::Display for StartupError {
@@ -115,7 +107,10 @@ impl std::fmt::Display for StartupError {
             Self::Retired { key, why } => write!(f, "`{key}` is no longer read: {why}"),
             Self::Invalid { key, why } => write!(f, "`{key}` in the VPN start-up file: {why}"),
             Self::Exit(e) => write!(f, "`exit.{}` in the VPN start-up file: {}", e.key, e.why),
-            Self::Roles(why) => write!(f, "the VPN start-up file {why}"),
+            Self::NoRole => write!(
+                f,
+                "the VPN start-up file names no [client], [exit] or [relay]"
+            ),
         }
     }
 }

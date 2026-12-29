@@ -4,7 +4,7 @@
 //! and its first agent ends at once.
 #![cfg(all(feature = "vpn", unix))]
 
-use citadel_internal_service::vpn_startup::{parse, Role, Startup};
+use citadel_internal_service::vpn_startup::{parse, Startup};
 use std::process::Command;
 
 const NODES: &str = concat!(
@@ -45,7 +45,7 @@ fn written_by(call: &str, host: &str) -> Startup {
 fn the_exits_files_parse() {
     for audience in ["accepts_its_workspace", r#"accepts '"vpn-e2e-client"'"#] {
         let file = written_by(&format!(r#"start_exit "$({audience})""#), "X");
-        assert!(matches!(file.role, Role::Exit(_)), "{audience}");
+        assert!(file.exit.is_some(), "{audience}");
     }
 }
 
@@ -60,14 +60,10 @@ fn the_clients_files_parse() {
     ] {
         for included in [false, true] {
             let chosen = format!("INCLUDE_CITADEL={included}; {call}");
-            let Role::Client(client) = written_by(&chosen, host).role else {
-                panic!("`{chosen}` is no client's")
-            };
+            let client = written_by(&chosen, host).client.unwrap();
             assert_eq!(client.include_citadel, included);
         }
-        let Role::Client(client) = written_by(call, host).role else {
-            panic!("`{call}` is no client's")
-        };
+        let client = written_by(call, host).client.unwrap();
         assert!(!client.include_citadel, "unless a run chooses it");
     }
 }

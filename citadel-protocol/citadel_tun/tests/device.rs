@@ -9,7 +9,7 @@
 mod common;
 
 use citadel_tun::*;
-use citadel_vpn::{ExitRules, IfAddr, IpNet, Packet};
+use citadel_vpn::{ExitRules, IfAddr, IpNet, OwnNetworks, Packet};
 use common::{next_udp_to, udp};
 use futures::{SinkExt, StreamExt};
 use std::net::{Ipv4Addr, UdpSocket};
@@ -93,7 +93,9 @@ fn exit_rules() -> ExitRules {
         block_outgoing_mail: true,
         blocked_ports: vec![],
         new_connections_per_second: 50,
+        new_connections_per_second_total: 500,
         tracked_connections: 2000,
+        tracked_connections_total: 8000,
         masquerade_ports: citadel_vpn::MasqueradePorts::Any,
     }
 }
@@ -115,6 +117,14 @@ fn table_exists() -> bool {
         .success()
 }
 
+fn table_text() -> String {
+    let listed = std::process::Command::new(nft())
+        .args(["list", "table", "inet", "citadel_vpn"])
+        .output()
+        .unwrap();
+    String::from_utf8(listed.stdout).unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs CAP_NET_ADMIN and nft: CI's Linux VPN job runs it under sudo"]
 async fn an_exit_installs_its_table_and_its_guard_takes_everything_back() {
@@ -134,17 +144,28 @@ async fn an_exit_installs_its_table_and_its_guard_takes_everything_back() {
         std::fs::read_to_string(format!("/proc/sys/net/ipv4/conf/{dev}/forwarding")).unwrap()
     };
     let uplink_before = fwd("lo");
-    let (serve, guard, watch) = exit_serve(
+    let (serve, guard, mut watch) = exit_serve(
         config,
-        "citunx",
         &rules,
-        "lo",
+        OwnNetworks::default(),
+        ("citunx", "lo"),
         NftEgress::new(nft()).unwrap(),
     )
     .unwrap();
     assert!(table_exists());
     assert_eq!(fwd("citunx").trim(), "1");
     watch.check().unwrap();
+    let net = |a: &str, p| IpNet::new(a.parse().unwrap(), p).unwrap();
+    for (own, listed) in [
+        (vec![net("2003:e1:1::", 64), net("203.0.113.7", 32)], true),
+        (vec![], false),
+    ] {
+        watch.follow(OwnNetworks::new(&own)).unwrap();
+        let table = table_text();
+        for net in ["2003:e1:1::/64", "203.0.113.7"] {
+            assert_eq!(table.contains(net), listed, "{net} in\n{table}");
+        }
+    }
     drop(guard);
     assert!(!table_exists(), "the table outlived the guard");
     assert_eq!(
@@ -176,9 +197,9 @@ async fn a_dual_stack_exit_starts_only_where_v6_forwards_and_writes_nothing_host
     let before = (read("all/forwarding"), read("lo/forwarding"));
     let started = exit_serve(
         config,
-        "citunx6",
         &rules,
-        "lo",
+        OwnNetworks::default(),
+        ("citunx6", "lo"),
         NftEgress::new(nft()).unwrap(),
     );
     if !forced && before.0.trim() == "0" {

@@ -43,6 +43,7 @@ pub use crate::udp_traversal::paired_attempts::PAIRED_ATTEMPTS_HELLO;
 use crate::udp_traversal::paired_attempts::{self, AttemptCoordinator, AttemptLane};
 pub use crate::udp_traversal::punch_budget::{PunchBudget, PunchFamilies};
 pub use crate::udp_traversal::punch_report::{PunchReport, Punched};
+use crate::udp_traversal::seen_at::SEEN_AT;
 use citadel_io::tokio::net::UdpSocket;
 use futures::Future;
 use netbeam::reliable_conn::{
@@ -361,6 +362,7 @@ async fn driver_inner(
     // succeed for endpoint-independent NATs that randomize the external port. Failure to probe
     // is non-fatal: we simply fall back to the predicted bands.
     let local_reflexive_addrs = probe_reflexive_addrs(&sockets, stun_servers).await;
+    SEEN_AT.put(local_reflexive_addrs.iter().map(|addr| addr.ip()));
     log::info!(target: "citadel", "[driver] Local reflexive (srflx) addrs: {local_reflexive_addrs:?}");
 
     // Step 4: Exchange address candidates, synchronizing the beginning of the hole punch process

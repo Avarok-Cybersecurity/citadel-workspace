@@ -80,6 +80,7 @@ pub mod peer_relay;
 pub mod punch_budget;
 #[cfg(not(target_family = "wasm"))]
 pub mod punch_report;
+pub mod seen_at;
 #[cfg(not(target_family = "wasm"))]
 pub mod udp_hole_puncher;
 #[cfg(not(target_family = "wasm"))]

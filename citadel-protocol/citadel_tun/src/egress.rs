@@ -7,7 +7,7 @@
 use std::io;
 use std::sync::{Arc, Mutex};
 
-use citadel_vpn::{ruleset, ExitRules, RulesetError};
+use citadel_vpn::{ruleset, ExitRules, OwnNetworks, RulesetError};
 
 use crate::guard::OsGuard;
 use crate::sysctl::{forwarding_plan, ForwardingPlan, Sysctl, V6Probe};
@@ -30,6 +30,8 @@ pub trait EgressPort: Send + 'static {
     fn check_table(&mut self, table: &str) -> io::Result<()>;
     /// Installs `table`, replacing any table of the same name in one transaction.
     fn install_table(&mut self, table: &str) -> io::Result<()>;
+    /// Refills the sets of the installed table with `refill`'s commands, in one transaction.
+    fn refill_sets(&mut self, refill: &str) -> io::Result<()>;
     /// Removes the table whole.
     fn remove_table(&mut self) -> io::Result<()>;
 }
@@ -95,6 +97,8 @@ pub fn apply_table(port: &mut impl EgressPort, table: &str) -> Result<(), Egress
 pub struct EgressWatch<P: EgressPort> {
     port: Arc<Mutex<P>>,
     plan: ForwardingPlan,
+    /// The machine's own networks, as the installed table blocks them.
+    own: OwnNetworks,
 }
 
 impl<P: EgressPort> EgressWatch<P> {
@@ -105,6 +109,16 @@ impl<P: EgressPort> EgressWatch<P> {
             if port.read(sysctl)? != 1 {
                 return Err(EgressError::ForwardingReset(sysctl.clone()));
             }
+        }
+        Ok(())
+    }
+
+    /// Has the installed table block `own`, if it blocks others now.
+    pub fn follow(&mut self, own: OwnNetworks) -> Result<(), EgressError> {
+        if own != self.own {
+            let mut port = self.port.lock().map_err(|_| poisoned())?;
+            port.refill_sets(&own.refill())?;
+            self.own = own;
         }
         Ok(())
     }
@@ -149,11 +163,11 @@ fn restore<P: EgressPort>(p: &mut P, changed: Vec<(Sysctl, i64)>) -> io::Result<
 pub fn add_egress<P: EgressPort>(
     guard: &mut OsGuard,
     rules: &ExitRules,
-    tun: &str,
-    uplink: &str,
+    own: OwnNetworks,
+    (tun, uplink): (&str, &str),
     port: P,
 ) -> Result<EgressWatch<P>, EgressError> {
-    let table = ruleset(rules, tun, uplink).map_err(EgressError::Render)?;
+    let table = ruleset(rules, &own, tun, uplink).map_err(EgressError::Render)?;
     vet_table(&table)?;
     let port = Arc::new(Mutex::new(port));
     let mut p = port.lock().map_err(|_| poisoned())?;
@@ -181,7 +195,7 @@ pub fn add_egress<P: EgressPort>(
     match result {
         Ok(()) => {
             guard.push("exit egress", undo);
-            Ok(EgressWatch { port, plan })
+            Ok(EgressWatch { port, plan, own })
         }
         Err(e) => {
             if let Err(undo_err) = undo() {

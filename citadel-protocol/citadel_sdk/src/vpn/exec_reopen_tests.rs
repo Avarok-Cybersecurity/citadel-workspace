@@ -6,7 +6,7 @@ use super::exec_tests::{offer, Egress};
 use super::mem::{framed, sink, source, unframe, v4, MemSink};
 use super::{exec, open, ClientStream, Ended, ExecPolicy};
 use citadel_io::tokio;
-use citadel_vpn::{outbound, CloseReason, Frame, MemberDay, Packet, Want};
+use citadel_vpn::{outbound, CloseReason, Frame, MemberDay, Packet, Standing, Want};
 use futures::channel::mpsc::unbounded;
 use futures::StreamExt;
 use std::time::Duration;
@@ -28,7 +28,7 @@ async fn a_second_tunnel_on_the_same_connection_is_granted_counted_and_its_own()
     let budget = Ok(1200);
     let client = ClientStream {
         cid: 7,
-        in_audience: true,
+        standing: Standing::Served,
         source: exit_in.map(Ok),
         sink: MemSink {
             tx: exit_out,
@@ -39,6 +39,7 @@ async fn a_second_tunnel_on_the_same_connection_is_granted_counted_and_its_own()
     let policy = ExecPolicy {
         offer: offer(),
         block_internal: true,
+        open: Default::default(),
     };
     let (recorded, _clock, lines) = recording(100 * DAY);
     let egress = Egress(requests, responses);

@@ -10,7 +10,7 @@ use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
 
 use super::super::ended::turned_off;
 use super::super::own_choice::included;
-use super::super::startup::{ClientRole, Role, Startup};
+use super::super::startup::{ClientRole, Startup};
 use super::super::KeyDoubt;
 use citadel_sdk::types::user::username_to_cid;
 use citadel_vpn_helper_client::wire::Ended;
@@ -43,9 +43,7 @@ pub(super) fn client_settings(client: &ClientRole, exit: u64) -> VpnSettings {
 
 /// The account `startup` has a VPN on for, and whether Citadel's own traffic goes through it.
 pub(in crate::kernel::vpn) fn asks_for(startup: &Startup) -> Option<(u64, bool)> {
-    let Role::Client(client) = &startup.role else {
-        return None;
-    };
+    let client = startup.client.as_ref()?;
     let cid = username_to_cid(&startup.account.username);
     // The exit's number is not known yet, and says nothing of this.
     let settings = client_settings(client, 0);
@@ -100,18 +98,18 @@ pub(super) fn after_key_change<E>(
 
 /// The line for a start whose file asks for the kill switch: with nobody at the machine it has no
 /// end that anyone here would bring about.
-pub(super) fn may_stay_blocked(role: &Role) -> Option<String> {
-    match role {
-        Role::Client(client) if client.choices.on_agent_gone == OnAgentGone::Hold => Some(format!(
-            "[VPN] unattended: if the VPN drops, {} stays blocked until the VPN is back or somebody \
-             runs `{TURN_VPN_OFF}` on this machine, however long that takes",
-            match client.choices.send_through {
-                SendThrough::All => "this machine's internet",
-                SendThrough::OnlyNetworks(_) => "traffic for the file's networks",
-            }
-        )),
-        Role::Client(_) | Role::Exit(_) | Role::RelayOnly => None,
-    }
+pub(super) fn may_stay_blocked(client: Option<&ClientRole>) -> Option<String> {
+    let choices = &client?.choices;
+    let what = match choices.send_through {
+        SendThrough::All => "this machine's internet",
+        SendThrough::OnlyNetworks(_) => "traffic for the file's networks",
+    };
+    (choices.on_agent_gone == OnAgentGone::Hold).then(|| {
+        format!(
+            "[VPN] unattended: if the VPN drops, {what} stays blocked until the VPN is back or \
+             somebody runs `{TURN_VPN_OFF}` on this machine, however long that takes"
+        )
+    })
 }
 
 /// Whether an account's loop says that traffic goes out without the VPN. A tunnel says for itself
@@ -176,16 +174,16 @@ mod tests {
 
     #[test]
     fn only_the_kill_switch_may_block_until_somebody_comes_and_the_line_says_how_to_end_it() {
-        let line = |gone| may_stay_blocked(&Role::Client(client(SendThrough::All, gone)));
+        let line = |gone| may_stay_blocked(Some(&client(SendThrough::All, gone)));
         let said = line(OnAgentGone::Hold).unwrap();
         assert!(said.contains("until the VPN is back") && said.contains(TURN_VPN_OFF));
         assert!(said.contains("this machine's internet stays blocked"));
         let net = IpNet::new("10.0.0.0".parse().unwrap(), 8).unwrap();
         let some = client(SendThrough::OnlyNetworks(vec![net]), OnAgentGone::Hold);
-        let said = may_stay_blocked(&Role::Client(some)).unwrap();
+        let said = may_stay_blocked(Some(&some)).unwrap();
         assert!(said.contains("traffic for the file's networks stays blocked"));
         assert_eq!(line(OnAgentGone::Restore), None);
-        assert_eq!(may_stay_blocked(&Role::RelayOnly), None);
+        assert_eq!(may_stay_blocked(None), None);
     }
 
     #[test]

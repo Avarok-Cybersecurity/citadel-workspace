@@ -1,4 +1,4 @@
-use super::super::startup::{ClientRole, Role};
+use super::super::startup::ClientRole;
 use super::super::tunnel::core::TurnedOnBy;
 use super::*;
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
@@ -8,7 +8,7 @@ use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
 /// never does.
 #[test]
 fn only_a_start_up_client_is_turned_on_by_its_file() {
-    let client = Role::Client(ClientRole {
+    let client = ClientRole {
         exit: "exit".into(),
         choices: ClientChoices {
             send_through: SendThrough::All,
@@ -20,8 +20,7 @@ fn only_a_start_up_client_is_turned_on_by_its_file() {
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: "/unused".into(),
-    });
+    };
     assert_eq!(turned_on_by(Some(&client)), TurnedOnBy::StartUpFile);
-    assert_eq!(turned_on_by(Some(&Role::RelayOnly)), TurnedOnBy::Person);
     assert_eq!(turned_on_by(None), TurnedOnBy::Person);
 }

@@ -16,10 +16,9 @@ mod tests {
         server_info_skip_cert_verification, server_info_skip_cert_verification_with_password,
         setup_log,
     };
-    use citadel_internal_service::vpn_startup::{
-        Account, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
-    };
+    use citadel_internal_service::vpn_startup::{Account, Peers, Startup, Then, UnattendedVpn};
     use citadel_sdk::prelude::*;
+    use citadel_sdk::vpn::MachineExit;
     use std::error::Error;
     use std::net::SocketAddr;
     use std::path::{Path, PathBuf};
@@ -41,7 +40,8 @@ mod tests {
                 password_file: "/unused/the-test-passes-the-password".into(),
             },
             peers: Peers::Named(vec![]),
-            role: Role::RelayOnly,
+            client: None,
+            exit: None,
             vpn_relay: Some(false),
         };
         let unattended = UnattendedVpn {

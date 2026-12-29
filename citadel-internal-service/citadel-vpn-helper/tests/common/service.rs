@@ -36,7 +36,7 @@ impl Helper {
             .unwrap();
         let helper = Self(Running(child));
         for _ in 0..100 {
-            if socket().exists() {
+            if listens(&socket()) {
                 return helper;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -103,4 +103,10 @@ pub fn the_agent_as(pid: u32) -> Running {
         panic!("process {pid} never became the agent");
     }
     panic!("the process number {pid} never came round again");
+}
+
+/// The helper opens its socket to callers once it listens: a file that is only there refuses them.
+fn listens(socket: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(socket).is_ok_and(|file| file.permissions().mode() & 0o777 == 0o666)
 }

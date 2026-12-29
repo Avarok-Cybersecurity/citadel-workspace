@@ -3,15 +3,14 @@
 //! the helper is asked for nothing, and the log says why. With no such end the same start makes
 //! its tunnel, and so it does after the helper took an agent for dead: the log says that, and the
 //! helper is told that it is known. Each is said once, whichever of the agent's first three looks
-//! the helper answers "busy": one before it signs in, then two at the same time.
-//!
-//! Each start is a process of its own, whose log is read: the tests of one process share a log.
+//! the helper answers "busy": one before it signs in, then two at the same time. Each start is a
+//! process of its own, whose log is read: the tests of one process share a log.
 
 use crate::common::stored_agent::StoredAgent;
 use crate::common::unattended::{agent_of, cid_of, password, register, WAIT};
 use crate::common::{server_info_skip_cert_verification, setup_log, TEST_SERVER_CERTIFICATE};
 use citadel_internal_service::vpn_startup::{
-    Account, ClientRole, MachineExit, Peers, Role, Startup, Then, UnattendedVpn,
+    Account, ClientRole, Peers, Startup, Then, UnattendedVpn,
 };
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
 use citadel_sdk::prelude::*;
@@ -92,7 +91,12 @@ fn helper(socket: &Path, mut ended: Option<Ended>, busy_at: Option<usize>) -> As
     asked
 }
 
-fn file(username: &str, server: &str, peers: Vec<String>, role: Role) -> UnattendedVpn {
+fn file(
+    username: &str,
+    server: &str,
+    peers: Vec<String>,
+    client: Option<ClientRole>,
+) -> UnattendedVpn {
     UnattendedVpn {
         startup: Startup {
             account: Account {
@@ -101,18 +105,19 @@ fn file(username: &str, server: &str, peers: Vec<String>, role: Role) -> Unatten
                 password_file: "/unused/the-test-passes-the-password".into(),
             },
             peers: Peers::Named(peers),
-            role,
+            client,
+            exit: None,
             vpn_relay: Some(false),
         },
         password: password(username),
-        egress: Arc::new(MachineExit),
+        egress: Arc::new(citadel_sdk::vpn::MachineExit),
         then: Then::Run,
         ended: Arc::new(|_| {}),
     }
 }
 
-fn client_role(socket: PathBuf) -> Role {
-    Role::Client(ClientRole {
+fn client_role(socket: PathBuf) -> Option<ClientRole> {
+    Some(ClientRole {
         exit: EXIT.into(),
         choices: ClientChoices {
             send_through: SendThrough::All,
@@ -169,7 +174,7 @@ async fn starts(how: &str) -> Result<(), Box<dyn Error>> {
     let socket = base.join("h.sock");
     let asked = helper(&socket, ended, busy_at);
     let server = address.to_string();
-    let exit_file = file(EXIT, &server, vec![CLIENT.into()], Role::RelayOnly);
+    let exit_file = file(EXIT, &server, vec![CLIENT.into()], None);
     let (_, _exit, _exits) = agent_of(&theirs, TEST_SERVER_CERTIFICATE, |s| {
         s.with_vpn_startup(exit_file)
     })
