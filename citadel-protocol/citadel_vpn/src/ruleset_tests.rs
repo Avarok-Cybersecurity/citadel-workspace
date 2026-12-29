@@ -5,7 +5,7 @@ fn own() -> OwnNetworks {
     OwnNetworks::default()
 }
 
-fn rules() -> ExitRules {
+pub(crate) fn rules() -> ExitRules {
     ExitRules {
         v4_pool: Some(IpNet::new("10.77.0.0".parse().unwrap(), 16).unwrap()),
         v6_prefix: None,

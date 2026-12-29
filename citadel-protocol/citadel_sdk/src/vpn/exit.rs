@@ -91,8 +91,8 @@ mod tests {
     use crate::vpn::exec_tests::offer;
     use crate::vpn::mem::{MemSink, Source};
     use citadel_io::tokio;
-    use citadel_tun::{Sysctl, V6Probe};
-    use citadel_vpn::{IpNet, MasqueradePorts};
+    use citadel_tun::{Family, Sysctl, V6Probe};
+    use citadel_vpn::{IpNet, MasqueradePorts, UplinkRoute};
 
     /// A firewall that must never be reached.
     struct Untouched;
@@ -118,6 +118,27 @@ mod tests {
         }
         fn remove_table(&mut self) -> io::Result<()> {
             unreachable!("the firewall was asked")
+        }
+        fn has_table(&mut self) -> io::Result<bool> {
+            unreachable!("the firewall was asked")
+        }
+        fn uplink_routes(&mut self, _: Family, _: &str) -> io::Result<Vec<UplinkRoute>> {
+            unreachable!("the routes were asked")
+        }
+        fn put_routes(&mut self, _: Family, _: &str, _: &[UplinkRoute]) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
+        fn clear_routes(&mut self, _: Family) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
+        fn put_rule(&mut self, _: Family, _: &str) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
+        fn has_rule(&mut self, _: Family, _: &str) -> io::Result<bool> {
+            unreachable!("the routes were asked")
+        }
+        fn remove_rule(&mut self, _: Family, _: &str) -> io::Result<()> {
+            unreachable!("the routes were asked")
         }
     }
 

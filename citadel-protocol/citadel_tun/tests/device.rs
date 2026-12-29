@@ -117,6 +117,16 @@ fn table_exists() -> bool {
         .success()
 }
 
+/// The rule and the routes of the exit's own table, as `ip` shows them.
+fn own_routes() -> String {
+    let ip = |args: &[&str]| {
+        let out = std::process::Command::new("ip").args(args).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let table = citadel_vpn::EXIT_ROUTES.to_string();
+    ip(&["-4", "rule", "show", "pref", &table]) + &ip(&["-4", "route", "show", "table", &table])
+}
+
 fn table_text() -> String {
     let listed = std::process::Command::new(nft())
         .args(["list", "table", "inet", "citadel_vpn"])
@@ -154,6 +164,11 @@ async fn an_exit_installs_its_table_and_its_guard_takes_everything_back() {
     .unwrap();
     assert!(table_exists());
     assert_eq!(fwd("citunx").trim(), "1");
+    let routes = own_routes();
+    assert!(
+        routes.contains("iif citunx") && routes.contains("unreachable default"),
+        "{routes}"
+    );
     watch.check().unwrap();
     let net = |a: &str, p| IpNet::new(a.parse().unwrap(), p).unwrap();
     for (own, listed) in [
@@ -168,6 +183,7 @@ async fn an_exit_installs_its_table_and_its_guard_takes_everything_back() {
     }
     drop(guard);
     assert!(!table_exists(), "the table outlived the guard");
+    assert_eq!(own_routes(), "", "the exit's routes outlived the guard");
     assert_eq!(
         fwd("lo"),
         uplink_before,

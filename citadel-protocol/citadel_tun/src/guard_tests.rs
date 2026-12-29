@@ -34,13 +34,17 @@ fn the_egress_comes_off_newest_first_and_the_device_closes_last() {
     assert_eq!(
         log.lock().unwrap().clone(),
         [
-            "citun0 V4 forwarding=1",
-            "eth0 V4 forwarding=1",
             "check",
             "install",
-            "remove",
+            "V4 routes by eth0 [192.0.2.1]",
+            "V4 rule citun0",
+            "citun0 V4 forwarding=1",
+            "eth0 V4 forwarding=1",
             "eth0 V4 forwarding=0",
             "citun0 V4 forwarding=0",
+            "V4 no rule citun0",
+            "V4 no routes",
+            "remove",
             "close device",
         ]
     );

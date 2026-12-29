@@ -12,10 +12,10 @@
 pub mod batch;
 pub mod config;
 pub mod egress;
+mod egress_state;
 mod guard;
 #[cfg(unix)]
 mod stop;
-pub mod sysctl;
 mod vet;
 
 #[cfg(unix)]
@@ -36,6 +36,8 @@ mod helper_device;
 mod nft;
 #[cfg(unix)]
 mod open;
+#[cfg(target_os = "linux")]
+mod routing;
 #[cfg(unix)]
 mod threads;
 
@@ -48,13 +50,14 @@ mod fake_kernel;
 #[cfg(test)]
 mod guard_tests;
 
+pub use citadel_vpn::{Family, Sysctl, V6Probe};
 pub use config::{
     provisional_defaults, ConfigError, DeviceSource, NodeKind, Offload, OpenDevice, OsPackets,
     Performance, Setup, MIN_MTU,
 };
-pub use egress::{add_egress, EgressError, EgressPort, EgressWatch, Family};
+pub use egress::{add_egress, EgressError, EgressPort, EgressWatch};
+pub use egress_state::{undo_step, Egress};
 pub use guard::OsGuard;
-pub use sysctl::{Sysctl, V6Probe};
 
 #[cfg(unix)]
 pub use ends::{OsPacketSink, OsPacketSource};
