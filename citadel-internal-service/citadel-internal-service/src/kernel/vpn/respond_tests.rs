@@ -7,7 +7,6 @@ use citadel_vpn_helper_client::TURN_VPN_OFF;
 use super::test_support::{act, cx, get, on, refusal, set, view, ALICE, SERVER};
 use super::Context;
 use crate::kernel::conversations::kv::MemoryKv;
-use crate::kernel::vpn::KILL_SWITCH_HOLD_SECS;
 
 #[tokio::test]
 async fn a_saved_choice_is_answered_with_the_view_and_read_back() {
@@ -25,14 +24,6 @@ async fn a_saved_choice_is_answered_with_the_view_and_read_back() {
         view(cx(&store, VpnSupport::Ready), get()).await.settings,
         on()
     );
-}
-
-#[tokio::test]
-async fn the_page_is_told_the_agents_hold_of_ten_minutes() {
-    let store = MemoryKv::default();
-    let read = view(cx(&store, VpnSupport::Ready), get()).await;
-    assert_eq!(read.kill_switch_hold_secs, 600);
-    assert_eq!(KILL_SWITCH_HOLD_SECS, 600);
 }
 
 #[tokio::test]

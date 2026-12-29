@@ -7,8 +7,7 @@
  */
 import type { VpnAction, VpnOfferedServer, VpnRetryReason, VpnState, VpnStopReason, VpnStatus } from 'citadel-internal-service-wasm-client';
 import { STATE_COPY, VPN_COPY } from './copy';
-import { holdWords } from './duration';
-import { isKeyStop, isKeyWait, keyStopCopy, keyWaitCopy, type KeyContext } from './server-key-copy';
+import { isKeyWait, keyChangedCopy, keyWaitCopy, type KeyContext } from './server-key-copy';
 import { agentSilent, GOES_OUTSIDE, LEFT_OUTSIDE, RETRY_COPY, STOP_COPY } from './why-copy';
 
 export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again' | 'pause' | 'resume' | 'continue' | 'open-system-settings';
@@ -45,8 +44,6 @@ export interface StateContext {
   receivedAtMs: number;
   /** The measured round trip through the tunnel; null where the agent reports none. */
   rttMs: number | null;
-  /** How long the kill switch holds without the agent (VpnView.kill_switch_hold_secs). */
-  holdSecs: number;
   /** Only the networks the person chose go through the VPN. */
   onlyNetworks: boolean;
 }
@@ -82,11 +79,10 @@ const keyContext = (status: VpnStatus, ctx: StateContext): KeyContext => ({
   workspace: ctx.workspace,
   blocks: status.blocking ?? null,
   onlyNetworks: ctx.onlyNetworks,
-  held: ctx.holdSecs > 0 ? holdWords(ctx.holdSecs) : null,
 });
 
 /** What a new try with the same server may get past. */
-const RETRIED: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['NoDatagramPath', 'PathTooNarrow', 'WorkspaceAway', 'ExitUnreachable', 'CouldNotStart', 'HelperRefused']);
+const RETRIED: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['NoDatagramPath', 'PathTooNarrow', 'WorkspaceAway', 'ExitUnreachable', 'CouldNotStart', 'HelperRefused', 'NothingInForce']);
 
 export function describeState(status: VpnStatus, offered: readonly VpnOfferedServer[], ctx: StateContext): StateLine {
   const server: string = serverLabel(offered, status.server) ?? VPN_COPY.aServer;
@@ -115,12 +111,11 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
       return line(STATE_COPY.paused(clock(Math.ceil((ms(state.Paused.until_ms) - ctx.nowMs) / 1000))), 'warn', STATE_COPY.pausedWhy, ['resume']);
     }
     if (state.Stopped === 'AgentSilent') {
-      return line(STATE_COPY.stopped, 'bad', agentSilent(ctx.holdSecs > 0 ? holdWords(ctx.holdSecs) : null, ctx.onlyNetworks), ['try-again', 'turn-off']);
+      return line(STATE_COPY.stopped, 'bad', agentSilent(ctx.onlyNetworks), ['try-again', 'turn-off']);
     }
-    if (isKeyStop(state.Stopped)) {
-      // Another key: only the person's own check gets past it, so no try is offered.
-      const actions: readonly StateAction[] = state.Stopped === 'WorkspaceKeyChanged' ? ['turn-off'] : ['try-again', 'turn-off'];
-      return line(blocks ? STATE_COPY.blocked : STATE_COPY.stopped, 'bad', sentences(keyStopCopy(state.Stopped, keyContext(status, ctx)), status.blocking == null && STATE_COPY.maybeBlocked), actions);
+    // Another key: only the person's own check gets past it, so no try is offered.
+    if (state.Stopped === 'WorkspaceKeyChanged') {
+      return line(blocks ? STATE_COPY.blocked : STATE_COPY.stopped, 'bad', sentences(keyChangedCopy(keyContext(status, ctx)), status.blocking == null && STATE_COPY.maybeBlocked), ['turn-off']);
     }
     // The agent's one word for a path the policy closes. With a server that has no VPN every path
     // is closed, the direct one too, so "only a relay reaches it" would be false.

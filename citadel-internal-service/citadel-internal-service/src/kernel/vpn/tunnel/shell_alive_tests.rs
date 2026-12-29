@@ -6,14 +6,13 @@ use super::fakes::*;
 use super::rig::*;
 use super::*;
 use crate::kernel::vpn::store::Known;
-use crate::kernel::vpn::tunnel::core::Because;
 use crate::kernel::vpn::tunnel::core::TurnedOnBy;
 use crate::kernel::vpn::tunnel::ports::News;
-use citadel_vpn_helper_client::wire::{Workspace, ALIVE_EVERY_SECS, SILENT_AFTER_SECS};
+use citadel_vpn_helper_client::wire::ALIVE_EVERY_SECS;
 use futures::{FutureExt, StreamExt};
 
 fn words(r: &Rig) -> usize {
-    r.machine.lock().heard.len()
+    r.machine.lock().heard
 }
 
 #[tokio::test(start_paused = true)]
@@ -36,24 +35,6 @@ async fn it_is_said_with_a_tunnel_up_and_with_a_block_and_not_once_it_is_off() {
     assert_eq!(words(&r), off, "nothing of it is in force");
 }
 
-#[tokio::test(start_paused = true)]
-async fn the_word_says_how_long_the_workspace_has_been_away() {
-    let mut r = rig(true);
-    let _ends = r.connected().await;
-    r.pass(10).await;
-    assert_eq!(r.machine.lock().heard.last(), Some(&Workspace::There));
-    r.ask(Ask::SessionAway);
-    r.pass(60).await;
-    let last = r.machine.lock().heard.last().copied();
-    let Some(Workspace::Away { for_secs }) = last else {
-        panic!("away for a minute, and it said {last:?}");
-    };
-    assert!((50..=61).contains(&for_secs), "{for_secs}");
-    r.ask(Ask::SessionBack);
-    r.pass(10).await;
-    assert_eq!(r.machine.lock().heard.last(), Some(&Workspace::There));
-}
-
 /// The loop stands still in the test's hands, everything else of the agent running.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_that_hangs_goes_silent_and_speaks_again_once_it_runs() {
@@ -62,7 +43,7 @@ async fn a_loop_that_hangs_goes_silent_and_speaks_again_once_it_runs() {
     let heard = |r: &Rig, more: usize| {
         let machine = r.machine.clone();
         let wait = async move {
-            while machine.lock().heard.len() < more {
+            while machine.lock().heard < more {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         };
@@ -78,10 +59,10 @@ async fn a_loop_that_hangs_goes_silent_and_speaks_again_once_it_runs() {
         let _ = stood.recv();
     });
     took.recv().unwrap();
-    // The helper ends the block, and telling the person of it is where the loop stands still.
-    r.machine.lock().said = Some(News::Ended(1, Because::AgentSilent));
-    // The runtime's own clock may stand still with the loop.
-    std::thread::sleep(Duration::from_secs(2));
+    // The block is gone, and telling the person of it is where the loop stands still.
+    r.machine.lock().in_force = false;
+    // The runtime's own clock may stand still with the loop: past the next word, which finds it gone.
+    std::thread::sleep(Duration::from_secs(u64::from(ALIVE_EVERY_SECS) + 2));
     let before = words(&r);
     let silence = Duration::from_secs(u64::from(ALIVE_EVERY_SECS) + 2);
     std::thread::sleep(silence);
@@ -93,14 +74,11 @@ async fn a_loop_that_hangs_goes_silent_and_speaks_again_once_it_runs() {
     heard(&r, before + 1).await.expect("it runs again");
 }
 
-/// Turned off by the person outside this agent, or ended by the helper's clock.
+/// Turned off by the person outside this agent, or taken away with no word of it.
 #[tokio::test(start_paused = true)]
-async fn what_the_helper_ended_is_never_blocked_again() {
-    let ended = VpnState::Stopped(VpnStopReason::AgentSilent);
-    for (news, state) in [
-        (News::TurnedOff(1), VpnState::Off),
-        (News::Ended(1, Because::AgentSilent), ended),
-    ] {
+async fn what_is_not_in_force_any_more_is_never_blocked_again() {
+    let gone = VpnState::Stopped(VpnStopReason::NothingInForce);
+    for (news, state) in [(Some(News::TurnedOff(1)), VpnState::Off), (None, gone)] {
         let mut r = rig(true);
         drop(r.connected().await);
         r.until("blocking", |s| s.blocking == Some(true)).await;
@@ -109,7 +87,7 @@ async fn what_the_helper_ended_is_never_blocked_again() {
         r.calls_so_far();
         {
             let mut machine = r.machine.lock();
-            (machine.in_force, machine.said) = (false, Some(news));
+            (machine.in_force, machine.said) = (false, news);
         }
         r.reaches(state).await;
         // It closed the connection behind its word.
@@ -120,27 +98,27 @@ async fn what_the_helper_ended_is_never_blocked_again() {
         assert!(!calls.iter().any(blocks), "{news:?}: {calls:?}");
         assert_eq!(r.status.borrow().state, state);
         assert_eq!(r.status.borrow().blocking, Some(false));
+        let told = news.map_or(vec![VpnStopReason::NothingInForce], |_| vec![]);
+        assert_eq!(*r.told.lock(), told, "once, and not what the person did");
     }
 }
 
-/// An agent that was stopped and runs again finds everything that waited for it at once.
+/// It hung with a tunnel up and without the kill switch, so the helper put everything back.
 #[tokio::test(start_paused = true)]
-async fn an_agent_that_wakes_hears_what_the_helper_did_before_it_does_anything() {
-    let mut r = rig(true);
-    drop(r.connected().await);
-    r.until("blocking", |s| s.blocking == Some(true)).await;
-    r.pass(1).await;
-    r.calls_so_far();
+async fn without_the_kill_switch_an_agent_taken_for_dead_makes_its_tunnel_again() {
+    let mut r = rig(false);
+    let _ends = r.connected().await;
     {
         let mut machine = r.machine.lock();
-        (machine.in_force, machine.said) = (false, Some(News::Ended(1, Because::AgentSilent)));
+        (machine.in_force, machine.said) = (false, Some(News::Ended(1)));
     }
-    r.ask(Ask::SessionAway);
-    r.reaches(VpnState::Stopped(VpnStopReason::AgentSilent))
-        .await;
-    r.pass(10).await;
-    assert_eq!(r.calls_so_far(), []);
-    assert_eq!(*r.told.lock(), [VpnStopReason::AgentSilent], "told once");
+    let _again = r.exit_grants().await;
+    assert!(matches!(next(&mut r.calls).await, Made::Apply { .. }));
+    let end = Known {
+        tunnel: 1,
+        turned_off: false,
+    };
+    assert_eq!(r.saves.0.lock().0, [end]);
 }
 
 /// The person turned the VPN off while the agent hung in its tries. It wakes with everything that
@@ -197,6 +175,3 @@ async fn a_turn_off_from_outside_is_known_here_only_once_it_is_saved() {
         assert!(r.told.lock().is_empty(), "the person did it");
     }
 }
-
-/// The helper gives an agent up only after several words did not come.
-const _: () = assert!(SILENT_AFTER_SECS >= 3 * ALIVE_EVERY_SECS);

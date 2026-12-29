@@ -11,7 +11,7 @@
 //!    member on a fresh yes, and the tunnel is connected again. No window takes part.
 //! 3. A packet from the machine leaves by the exit again.
 //! 4. The server comes back without its accounts and refuses the session: the agent gives it up,
-//!    and the block stays, to end ten minutes after the server was lost.
+//!    and the block stays.
 //!
 //! Controls: make `SessionBack` reopen nothing (tunnel/core_away.rs) → step 2 times out still
 //! waiting; make `SessionAway` stop where it holds → the block is lifted during the gap; take the
@@ -110,9 +110,8 @@ async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_
     // 3. Admitted again: the machine's traffic leaves by the exit.
     w.leaves_by_the_exit().await;
 
-    // 4. The session is given up: the block stays, and ends ten minutes after the server went.
+    // 4. The session is given up: the block stays.
     w.server.kill();
-    let killed = now_ms();
     std::fs::remove_dir_all(w.data.path()).unwrap();
     std::fs::create_dir(w.data.path()).unwrap();
     w.server.restart();
@@ -125,14 +124,5 @@ async fn a_members_tunnel_holds_its_block_while_the_server_restarts_and_returns_
     assert!(given_up.is_ok(), "still signed in");
     let left = w.helper.machine.recorded();
     assert!(left.rules.is_some(), "the block went with the session");
-    let (blocking, ends) = w.member.vpn_block_of(member).expect("the tunnel is there");
-    assert_eq!(blocking, Some(true));
-    let ends = ends.expect("the workspace is away");
-    let limit = killed + 600_000;
-    assert!(ends.abs_diff(limit) < 90_000, "{ends}, not about {limit}");
-}
-
-fn now_ms() -> u64 {
-    let since = std::time::UNIX_EPOCH.elapsed().unwrap();
-    since.as_millis() as u64
+    assert_eq!(w.member.vpn_block_of(member), Some(Some(true)));
 }

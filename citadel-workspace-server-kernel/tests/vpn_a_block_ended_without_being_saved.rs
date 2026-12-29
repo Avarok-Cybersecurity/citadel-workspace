@@ -31,7 +31,6 @@ const NAMES: Names = Names {
     member: common::test_user!("mia8b"),
 };
 const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
-const LIMIT: Duration = Duration::from_secs(600);
 
 /// A helper that blocks for a tunnel whose agent went away.
 fn blocking() -> Helper {
@@ -51,7 +50,7 @@ fn blocking() -> Helper {
     let helper = helper();
     let mut client = HelperClient::connect(&helper.socket, ANSWERS_WITHIN).unwrap();
     let plan = plan(&grant, &choices, &[]).unwrap();
-    client.apply(1, &plan, vec![], LIMIT).unwrap();
+    client.apply(1, &plan, vec![]).unwrap();
     drop(client);
     assert!(helper.machine.recorded().rules.is_some(), "it blocks");
     helper
@@ -93,7 +92,7 @@ fn helper_with_its_note(socket: &Path, on_disk: bool) -> Asked {
                 let answer = match decode(&frame) {
                     Ok(Request::Hello { protocol }) => Response::Welcome {
                         protocol,
-                        hold_left_secs: (!stopped).then_some(600),
+                        blocking: !stopped,
                         ended: stopped.then_some(Ended {
                             tunnel: 7,
                             why: Why::TurnedOff,
@@ -106,7 +105,7 @@ fn helper_with_its_note(socket: &Path, on_disk: bool) -> Asked {
                         seen.lock().unwrap().push(other);
                         match stops {
                             true => Response::Stopped,
-                            false => Response::Heard { left_secs: None },
+                            false => Response::Heard,
                         }
                     }
                     Err(_) => break,

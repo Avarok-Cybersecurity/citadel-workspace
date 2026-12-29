@@ -1,23 +1,16 @@
 //! The agent's own connections stay outside its tunnel (06 §6.4), the ones that carry the tunnel
 //! among them. The SDK makes each through `citadel_io::egress`; on Linux this is what it asks.
 
-use std::time::Duration;
-
 /// The agent's own connections, the tunnel's own among them.
 pub(crate) trait OwnConnections: Send + 'static {
     /// Before the tunnel takes the machine's traffic.
     fn keep_outside(&self) -> Result<(), String>;
     /// The helper refused the tunnel `keep_outside` was for.
     fn tunnel_refused(&self);
-    /// A block is on with no tunnel: for `left` more, or with no clock running.
-    fn blocked(&self, left: Option<Duration>);
+    /// A block is on with no tunnel.
+    fn blocked(&self);
     /// Once nothing of a tunnel's or a block's is left.
     fn let_go(&self);
-}
-
-/// What is left of a block, `said` by its helper in whole seconds, rounded down.
-pub(crate) fn as_the_helper_counts(said: Duration) -> Duration {
-    said + Duration::from_secs(1)
 }
 
 /// Linux: made in the agent's reserved group, and bound to the machine's own link while a tunnel
@@ -27,12 +20,10 @@ mod linux {
     use std::io;
     use std::os::fd::BorrowedFd;
     use std::sync::OnceLock;
-    use std::time::{Duration, Instant};
 
     use citadel_internal_service_types::vpn::VpnFailureReason;
     use citadel_io::egress::Egress;
     use citadel_vpn_helper_client::own_sockets::{kernel::cannot_bind, OwnSockets};
-    use citadel_vpn_helper_client::restriction::Block;
 
     static OWN: OnceLock<OwnSockets> = OnceLock::new();
 
@@ -88,11 +79,10 @@ mod linux {
         Ok(())
     }
 
-    /// A block is on with no tunnel: for `left` more, or with no clock running.
-    pub(super) fn blocked(left: Option<Duration>) {
-        let end = left.and_then(|left| Instant::now().checked_add(left));
+    /// A block is on with no tunnel.
+    pub(super) fn blocked() {
         if let Some(own) = OWN.get() {
-            own.blocked(end.map_or(Block::UntilOver, Block::Until));
+            own.blocked();
         }
     }
 
@@ -137,9 +127,9 @@ impl OwnConnections for ThisProcess {
         linux::tunnel_refused();
     }
 
-    fn blocked(&self, _left: Option<Duration>) {
+    fn blocked(&self) {
         #[cfg(target_os = "linux")]
-        linux::blocked(_left);
+        linux::blocked();
     }
 
     fn let_go(&self) {

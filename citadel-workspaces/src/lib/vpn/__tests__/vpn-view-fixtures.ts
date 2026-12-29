@@ -18,7 +18,7 @@ export const UNCHOSEN: VpnSettings = {
 const IDLE: VpnStatus = { state: 'Off', server: null, resolvers: [] };
 
 export function offView(over: Partial<VpnView> = {}): VpnView {
-  return { cid: SESSION, request_id: null, settings: UNCHOSEN, status: IDLE, support: 'Ready', offered: [FRANKFURT, LISBON, MIRA], workspace_agreed: true, families: null, kill_switch_hold_secs: 600, turn_off_command: null, may_come_back: false, ...over };
+  return { cid: SESSION, request_id: null, settings: UNCHOSEN, status: IDLE, support: 'Ready', offered: [FRANKFURT, LISBON, MIRA], workspace_agreed: true, families: null, turn_off_command: null, may_come_back: false, ...over };
 }
 
 export function connectedView(over: Partial<VpnStatus> = {}): VpnView {

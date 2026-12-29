@@ -29,24 +29,20 @@ pub enum VpnStopReason {
     /// The node is not what its workspace's list said: another identity answered, or its own
     /// offer differs from the one the admin advertised (03 §3.4, checks 4 and 5).
     ServerChanged,
-    /// The workspace stayed away longer than the kill switch may block: everything was put back,
-    /// and the tunnel stays off until the person turns it on.
+    /// The workspace is out of reach, on a computer whose agent turns its VPN on by itself:
+    /// traffic goes out without the VPN until the workspace is back. Only without the kill switch.
     WorkspaceAway,
     /// A server answered for the workspace with another key than the account knows it by: the
-    /// session was refused. The block ends as for `WorkspaceAway`; the tunnel stays off until
-    /// the person turns it on.
+    /// session was refused, and the tunnel stays off until the person turns it on. With the kill
+    /// switch the internet stays blocked meanwhile.
     WorkspaceKeyChanged,
-    /// A server answered for the workspace and named no key, for as long as the kill switch may
-    /// block: as for `WorkspaceAway`.
-    WorkspaceNotConfirmed,
-    /// The key this account knows its workspace's server by could not be read on this device, for
-    /// as long as the kill switch may block: as for `WorkspaceAway`.
-    WorkspaceKeyUnreadable,
-    /// The agent did not answer the helper for as long as the kill switch may block, its computer
-    /// awake and the workspace there: as for `WorkspaceAway`.
+    /// Without the kill switch: the agent did not answer the helper for so long that the helper put
+    /// everything back.
     AgentSilent,
-    /// The session was back, and the server stayed out of reach for as long as the agent tries:
-    /// it stays off as for `WorkspaceAway`.
+    /// Nothing of the tunnel's or its block's is on this computer any more, and nobody told the
+    /// agent who took it away: traffic goes out without the VPN until the person turns it on.
+    NothingInForce,
+    /// The session was back, and the server stayed out of reach for as long as the agent tries.
     ExitUnreachable,
     /// Turned on, and the server never answered: nothing was changed on this computer.
     CouldNotStart,
@@ -157,10 +153,6 @@ pub struct VpnStatus {
     /// The resolvers the server granted.
     #[cfg_attr(feature = "typescript", ts(type = "Array<string>"))]
     pub resolvers: Vec<IpAddr>,
-    /// When the block ends by itself, in Unix milliseconds: only while the workspace is away.
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(optional = nullable, type = "bigint | null"))]
-    pub block_ends_utc_ms: Option<u64>,
     /// Whether the kill switch blocks now, as the helper last confirmed. `None`: nobody
     /// confirmed either, or an older agent. The page claims protection from nothing else.
     #[serde(default)]

@@ -1,7 +1,7 @@
 //! The person turned the VPN off outside the agent, and the agent starts with a start-up file
 //! that asks for it (docs/plans/vpn/24): the helper greets with that end, so no tunnel is made,
 //! the helper is asked for nothing, and the log says why. With no such end the same start makes
-//! its tunnel, and so it does after a block that ended by its limit: the log says that, and the
+//! its tunnel, and so it does after the helper took an agent for dead: the log says that, and the
 //! helper is told that it is known. Each is said once, whichever of the agent's first three looks
 //! the helper answers "busy": one before it signs in, then two at the same time.
 //!
@@ -33,10 +33,10 @@ const BY_HAND: &str = "by hand";
 const BY_HAND_FIRST_BUSY: &str = "by hand, busy at the first look";
 const BY_HAND_SECOND_BUSY: &str = "by hand, busy at the second look";
 const BY_HAND_THIRD_BUSY: &str = "by hand, busy at the third look";
-const BY_ITS_LIMIT: &str = "by its limit";
-const FIRST_BUSY: &str = "by its limit, busy at the first look";
-const SECOND_BUSY: &str = "by its limit, busy at the second look";
-const THIRD_BUSY: &str = "by its limit, busy at the third look";
+const TAKEN_FOR_DEAD: &str = "taken for dead";
+const FIRST_BUSY: &str = "taken for dead, busy at the first look";
+const SECOND_BUSY: &str = "taken for dead, busy at the second look";
+const THIRD_BUSY: &str = "taken for dead, busy at the third look";
 const NOT: &str = "not";
 const HERE: &str = concat!(
     module_path!(),
@@ -72,7 +72,7 @@ fn helper(socket: &Path, mut ended: Option<Ended>, busy_at: Option<usize>) -> As
                         }
                         let welcome = Response::Welcome {
                             protocol,
-                            hold_left_secs: None,
+                            blocking: false,
                             ended,
                         };
                         let _gone = write_frame(&agent, &encode(&welcome), None);
@@ -80,8 +80,7 @@ fn helper(socket: &Path, mut ended: Option<Ended>, busy_at: Option<usize>) -> As
                     Ok(other) => {
                         if matches!(other, Request::EndHeard { .. }) {
                             ended = None;
-                            let heard = Response::Heard { left_secs: None };
-                            let _gone = write_frame(&agent, &encode(&heard), None);
+                            let _gone = write_frame(&agent, &encode(&Response::Heard), None);
                         }
                         seen.lock().unwrap().0.push(other);
                     }
@@ -152,7 +151,7 @@ async fn starts(how: &str) -> Result<(), Box<dyn Error>> {
     let why = match how {
         _ if by_hand(how) => Some(Why::TurnedOff),
         NOT => None,
-        _ => Some(Why::AgentGone),
+        _ => Some(Why::AgentSilent),
     };
     let busy_at = match how {
         FIRST_BUSY | BY_HAND_FIRST_BUSY => Some(1),
@@ -212,7 +211,7 @@ async fn a_start_after_a_turn_off_by_hand_makes_no_tunnel() -> Result<(), Box<dy
         BY_HAND_FIRST_BUSY,
         BY_HAND_SECOND_BUSY,
         BY_HAND_THIRD_BUSY,
-        BY_ITS_LIMIT,
+        TAKEN_FOR_DEAD,
         FIRST_BUSY,
         SECOND_BUSY,
         THIRD_BUSY,
@@ -235,6 +234,8 @@ async fn a_start_after_a_turn_off_by_hand_makes_no_tunnel() -> Result<(), Box<dy
             let said = log.matches(line).count();
             assert_eq!(said, usize::from(by_hand(how)), "{line}: {how}");
         }
+        let may_block = "stays blocked until the VPN is back or somebody runs";
+        assert_eq!(log.matches(may_block).count(), 1, "ended {how}");
         let said = log.matches("what was in force ended").count();
         assert_eq!(
             said,

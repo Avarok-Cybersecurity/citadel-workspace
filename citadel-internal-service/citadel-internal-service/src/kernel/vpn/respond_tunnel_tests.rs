@@ -53,7 +53,6 @@ async fn a_running_tunnel_is_what_the_view_says() {
             server: Some(9),
             resolvers: vec!["10.77.0.1".parse().unwrap()],
             live: Some(live.clone()),
-            block_ends_utc_ms: Some(7),
             blocking: Some(true),
         }),
         ..cx(&store, VpnSupport::Ready)
@@ -64,10 +63,7 @@ async fn a_running_tunnel_is_what_the_view_says() {
         (VpnState::Connected, Some(9))
     );
     assert_eq!(status.live, Some(live));
-    assert_eq!(
-        (status.block_ends_utc_ms, status.blocking),
-        (Some(7), Some(true))
-    );
+    assert_eq!(status.blocking, Some(true));
     assert_eq!(
         status.resolvers,
         vec!["10.77.0.1".parse::<std::net::IpAddr>().unwrap()]

@@ -1,6 +1,7 @@
-//! The kill switch's block with nobody signed in, as after the computer restarted (docs/plans/vpn/24): a page that knows no account sees the block and ends it, and a block that ends by its
-//! own clock is told to the person. The agent is the installed one with an empty store; its
-//! helper is the shipped service over a recorded machine, left blocking by an agent that went.
+//! The kill switch's block with nobody signed in, as after the computer restarted (docs/plans/vpn/24): a page that knows no
+//! account sees the block and ends it, and an end nobody was there for is told to the person. The
+//! agent is the installed one with an empty store; its helper is the shipped service over a
+//! recorded machine, left blocking by an agent that went.
 #![cfg(all(feature = "vpn", unix))]
 
 mod vpn_members;
@@ -16,8 +17,12 @@ use citadel_internal_service_types::{
 use citadel_sdk::vpn::citadel_vpn::{
     plan, ClientChoices, Grant, IpNet, OnAgentGone, Plan, SendThrough,
 };
+use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
+use citadel_vpn_helper_client::wire::{decode, encode, Ended, Request, Response, Why};
 use citadel_vpn_helper_client::HelperClient;
-use std::time::{Duration, UNIX_EPOCH};
+use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
+use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::time::timeout;
 use uuid::Uuid;
@@ -47,11 +52,11 @@ fn full_tunnel() -> Plan {
     plan(&grant, &choices, &[]).unwrap()
 }
 
-/// A helper whose agent went away under a tunnel, its block to end after `limit`.
-fn blocked_for(limit: Duration) -> Helper {
+/// A helper whose agent went away under a tunnel.
+fn blocking() -> Helper {
     let helper = helper();
     let mut client = HelperClient::connect(&helper.socket, ANSWERS_WITHIN).unwrap();
-    client.apply(TUNNEL, &full_tunnel(), vec![], limit).unwrap();
+    client.apply(TUNNEL, &full_tunnel(), vec![]).unwrap();
     drop(client);
     assert!(helper.machine.recorded().rules.is_some(), "it blocks");
     helper
@@ -65,9 +70,8 @@ struct Page {
 }
 
 impl Page {
-    async fn open(helper: &Helper) -> Self {
+    async fn open(socket: PathBuf) -> Self {
         let store = tempfile::tempdir().unwrap();
-        let socket = helper.socket.clone();
         let (addr, _, _) = stored_agent(store.path(), |agent| {
             agent
                 .with_vpn_helper(socket)
@@ -132,21 +136,17 @@ fn get(request_id: Uuid) -> Ask {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_page_with_no_account_sees_the_block_and_ends_it() {
     citadel_logging::setup_log();
-    let limit = Duration::from_secs(600);
-    let helper = blocked_for(limit);
-    let mut page = Page::open(&helper).await;
+    let helper = blocking();
+    let mut page = Page::open(helper.socket.clone()).await;
 
     let block = page.block(get).await;
     assert_eq!((block.blocked, block.workspace_answered), (true, None));
-    let now = UNIX_EPOCH.elapsed().unwrap().as_millis() as u64;
-    let left = block.ends_utc_ms.expect("a clock runs").saturating_sub(now);
-    assert!((500_000..=600_000).contains(&left), "{left} ms left");
 
     let ended = page
         .block(|request_id| Ask::EndVpnBlock { request_id })
         .await;
-    let open = (false, None, None);
-    let of = |b: VpnBlock| (b.blocked, b.workspace_answered, b.ends_utc_ms);
+    let open = (false, None);
+    let of = |b: VpnBlock| (b.blocked, b.workspace_answered);
     assert_eq!(of(ended), open);
     let left = helper.machine.recorded();
     assert_eq!((left.rules, left.device), (None, None), "put back");
@@ -157,15 +157,57 @@ async fn a_page_with_no_account_sees_the_block_and_ends_it() {
     assert!(told.is_err(), "told of what they did: {told:?}");
 }
 
+/// A helper that took its agent for dead and put everything back, `Restore` being the plan's: it
+/// greets with that end.
+fn ended_with_no_agent(socket: PathBuf) {
+    let listener = UnixListener::bind(socket).unwrap();
+    std::thread::spawn(move || {
+        for agent in listener.incoming().map_while(Result::ok) {
+            while let Ok((frame, _)) = read_frame(&agent) {
+                let answer = match decode(&frame) {
+                    Ok(Request::Hello { protocol }) => Response::Welcome {
+                        protocol,
+                        blocking: false,
+                        ended: Some(Ended {
+                            tunnel: TUNNEL,
+                            why: Why::AgentSilent,
+                            secs_ago: 60,
+                            on_disk: true,
+                        }),
+                    },
+                    Ok(_) => Response::Heard,
+                    Err(_) => break,
+                };
+                let _gone = write_frame(&agent, &encode(&answer), None);
+            }
+        }
+    });
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_block_that_ends_by_its_clock_after_a_restart_is_told_and_names_no_account() {
+async fn an_end_nobody_was_there_for_is_told_and_names_no_account() {
     citadel_logging::setup_log();
-    let helper = blocked_for(Duration::from_secs(5));
-    let mut page = Page::open(&helper).await;
+    let run = tempfile::tempdir().unwrap();
+    let socket = run.path().join("helper.sock");
+    ended_with_no_agent(socket.clone());
+    let mut page = Page::open(socket).await;
     let notice = timeout(ANSWERS_WITHIN, page.notice()).await.expect("told");
     assert_eq!((notice.cid, notice.kind), (0, NoticeKind::VpnTurnedOff));
     assert_eq!(notice.target.account, "");
-    let told = "Blocking has ended: traffic leaves without the VPN.";
+    let told = "Your traffic leaves without the VPN.";
     assert!(notice.body.ends_with(told), "{notice:?}");
-    assert_eq!(helper.machine.recorded().rules, None);
+}
+
+/// The agent, its account and its sessions are gone, and no time ends it: each look finds it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_block_outlasts_each_restart_of_the_agent_and_nobody_is_told_that_it_ended() {
+    citadel_logging::setup_log();
+    let helper = blocking();
+    for _ in 0..2 {
+        let mut page = Page::open(helper.socket.clone()).await;
+        let told = timeout(LOOKS_WITHIN, page.notice()).await;
+        assert!(told.is_err(), "told of an end: {told:?}");
+        assert!(page.block(get).await.blocked);
+        assert!(helper.machine.recorded().rules.is_some());
+    }
 }

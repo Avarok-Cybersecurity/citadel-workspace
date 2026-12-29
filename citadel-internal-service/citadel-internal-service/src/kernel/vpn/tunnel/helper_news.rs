@@ -4,7 +4,7 @@
 use citadel_vpn_helper_client::wire::{Ended, Why};
 use citadel_vpn_helper_client::Notice;
 
-use super::super::core::{Because, TurnedOnBy};
+use super::super::core::TurnedOnBy;
 use super::super::machine::unix_ms;
 use super::super::ports::{HelperFailure, News};
 use super::HelperSocket;
@@ -54,9 +54,7 @@ impl HelperSocket {
         self.end = Some(end.tunnel);
         self.said = Some(match end.why {
             Why::TurnedOff => News::TurnedOff(end.tunnel),
-            Why::WorkspaceAway => News::Ended(end.tunnel, Because::WorkspaceAway),
-            Why::AgentSilent | Why::AgentGone => News::Ended(end.tunnel, Because::AgentSilent),
-            Why::Unread => News::Ended(end.tunnel, Because::Unread),
+            Why::AgentSilent => News::Ended(end.tunnel),
         });
         self.nothing_left();
     }

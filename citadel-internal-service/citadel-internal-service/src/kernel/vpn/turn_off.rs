@@ -97,9 +97,10 @@ fn said(before: HelperStatus, stopped: Result<(), HelperError>) -> Result<String
                 .into(),
         ),
         Err(_) => Err(format!(
-            "The VPN was not turned off: VPN support did not answer. If the internet is blocked, \
-             restart this computer; what is left of the block ends within {} minutes after that.",
-            super::KILL_SWITCH_HOLD_SECS / 60
+            "The VPN was not turned off: VPN support did not answer. If the internet is blocked, it \
+             stays blocked, also after a restart of this computer. Restart it, then run this \
+             command again.{}",
+            administrator()
         )),
     }
 }
@@ -121,7 +122,7 @@ mod tests {
     use super::*;
 
     const READY: HelperStatus = HelperStatus::Ready {
-        hold_left_secs: None,
+        blocking: false,
         ended: None,
     };
 

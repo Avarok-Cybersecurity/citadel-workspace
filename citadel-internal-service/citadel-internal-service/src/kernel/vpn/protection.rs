@@ -1,6 +1,6 @@
 //! Whether a machine nobody watches goes without its VPN, said once per outage in the agent's log:
-//! by the tunnel at its limit or by the account's loop as the session is given up, whichever is
-//! first, and by the tunnel that carries packets again.
+//! by the tunnel that blocks nothing or by the account's loop as the session is given up, whichever
+//! is first, and by the tunnel that carries packets again.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -14,7 +14,7 @@ impl Protection {
     pub(crate) fn lost(&self) -> bool {
         let first = !self.0.swap(true, Ordering::Relaxed);
         if first {
-            log::warn!(target: "citadel", "[VPN] unattended: the workspace is away; the VPN is OFF and traffic is UNPROTECTED until it is back");
+            log::warn!(target: "citadel", "[VPN] unattended: the VPN is OFF and traffic is UNPROTECTED until it is back");
         }
         first
     }

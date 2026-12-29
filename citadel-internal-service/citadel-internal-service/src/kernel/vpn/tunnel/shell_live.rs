@@ -29,7 +29,6 @@ pub(super) fn status_of(
         server: core.server(),
         resolvers,
         live,
-        block_ends_utc_ms: core.block_ends_ms(),
         blocking: core.blocking(),
     }
 }
@@ -59,8 +58,8 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             Some(News::Gone) => self.feed(Event::HelperGone {
                 now_ms: self.around.now_ms(),
             }),
-            Some(News::Ended(tunnel, because)) => {
-                self.feed(Event::BlockEnded(because));
+            Some(News::Ended(tunnel)) => {
+                self.feed(Event::TookForDead);
                 self.saves_the_end(tunnel, false);
             }
             // From outside this agent, and the person's all the same.
@@ -91,8 +90,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             self.said_alive = None;
         } else if self.said_alive.is_none_or(|last| last.elapsed() >= every) {
             self.said_alive = Some(Instant::now());
-            let workspace = self.workspace(self.core.away_since_ms());
-            self.call(Call::Alive(workspace));
+            self.call(Call::Alive);
         }
     }
 

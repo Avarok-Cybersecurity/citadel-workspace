@@ -3,9 +3,8 @@
  * traffic goes meanwhile, and what the person can do. No key is shown, and no server is called
  * confirmed.
  */
-import type { VpnRetryReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
+import type { VpnRetryReason } from 'citadel-internal-service-wasm-client';
 
-export type KeyStop = Extract<VpnStopReason, 'WorkspaceKeyChanged' | 'WorkspaceNotConfirmed' | 'WorkspaceKeyUnreadable'>;
 export type KeyWait = Extract<VpnRetryReason, 'ServerNotConfirmed' | 'ServerKeyUnreadable'>;
 
 export interface KeyContext {
@@ -13,12 +12,7 @@ export interface KeyContext {
   /** As the helper last confirmed; null where the agent does not say, and then neither is claimed. */
   blocks: boolean | null;
   onlyNetworks: boolean;
-  /** How long the block held ("10 minutes"); null where the agent gave no figure. */
-  held: string | null;
 }
-
-export const isKeyStop = (reason: VpnStopReason): reason is KeyStop =>
-  reason === 'WorkspaceKeyChanged' || reason === 'WorkspaceNotConfirmed' || reason === 'WorkspaceKeyUnreadable';
 
 export const isKeyWait = (reason: VpnRetryReason): reason is KeyWait => reason === 'ServerNotConfirmed' || reason === 'ServerKeyUnreadable';
 
@@ -44,17 +38,9 @@ export function keyWaitCopy(reason: KeyWait, cx: KeyContext): string {
   }
 }
 
-export function keyStopCopy(reason: KeyStop, cx: KeyContext): string {
-  switch (reason) {
-    case 'WorkspaceKeyChanged': {
-      const stopped: string = cx.blocks === true
-        ? `${cx.workspace}'s key changed, so the VPN stopped and ${paused(cx)}.`
-        : [`${cx.workspace}'s key changed, so the VPN stopped.`, ...traffic(cx, false)].join(' ');
-      return `${stopped} Its server presented a different key than the one this account knows. Check with the person who runs ${cx.workspace} before you turn the VPN on again.`;
-    }
-    case 'WorkspaceNotConfirmed':
-      return [`${cx.workspace}'s server didn't confirm that it is the right one${cx.held === null ? '' : ` for ${cx.held}`}, so the VPN stopped.`, ...traffic(cx, false)].join(' ');
-    case 'WorkspaceKeyUnreadable':
-      return [`The VPN stopped, ${UNREAD}`, ...traffic(cx, false)].join(' ');
-  }
+export function keyChangedCopy(cx: KeyContext): string {
+  const stopped: string = cx.blocks === true
+    ? `${cx.workspace}'s key changed, so the VPN stopped and ${paused(cx)}.`
+    : [`${cx.workspace}'s key changed, so the VPN stopped.`, ...traffic(cx, false)].join(' ');
+  return `${stopped} Its server presented a different key than the one this account knows. Check with the person who runs ${cx.workspace} before you turn the VPN on again.`;
 }

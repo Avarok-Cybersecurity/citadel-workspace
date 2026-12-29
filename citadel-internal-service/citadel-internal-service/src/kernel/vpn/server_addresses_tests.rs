@@ -135,16 +135,13 @@ fn a_server_with_many_addresses_keeps_the_first_ones() {
 }
 
 #[test]
-fn a_block_found_at_the_start_lasts_as_long_as_its_helper_says_or_its_limit() {
-    let ready = |hold_left_secs| HelperStatus::Ready {
-        hold_left_secs,
+fn a_block_may_be_on_when_its_helper_says_so_or_cannot_tell() {
+    let ready = |blocking| HelperStatus::Ready {
+        blocking,
         ended: None,
     };
-    let secs = |secs| Some(Duration::from_secs(secs));
-    assert_eq!(block_left(&ready(Some(90))), secs(91));
-    assert_eq!(block_left(&ready(None)), None);
-    let unfinished = |at| block_left(&HelperStatus::RecoveryFailed { at });
-    assert_eq!(unfinished(Stuck::Journal), secs(600), "it cannot say");
-    assert_eq!(unfinished(Stuck::Dns), None);
-    assert_eq!(block_left(&HelperStatus::Missing), None);
+    assert!(may_block(&ready(true)) && !may_block(&ready(false)));
+    let unfinished = |at| may_block(&HelperStatus::RecoveryFailed { at });
+    assert!(unfinished(Stuck::Journal) && !unfinished(Stuck::Dns));
+    assert!(!may_block(&HelperStatus::Missing));
 }

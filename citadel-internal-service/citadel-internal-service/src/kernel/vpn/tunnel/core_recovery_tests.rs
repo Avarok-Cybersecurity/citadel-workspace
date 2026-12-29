@@ -1,7 +1,9 @@
-//! A machine nobody watches: past the limit its traffic goes out, its log says so, and the
-//! session's return turns the VPN on again.
+//! A machine nobody watches: where its traffic goes out its log says so, and the session's return
+//! turns the VPN on again.
 
 use super::*;
+
+const GONE: Event = Event::Heard { in_force: false };
 
 fn unwatched(block: bool) -> Tunnel {
     connected_of(TurnedOnBy::StartUpFile, block)
@@ -15,18 +17,16 @@ fn over() -> VpnState {
     VpnState::Stopped(VpnStopReason::WorkspaceAway)
 }
 
+/// The helper has nothing in force any more, and nobody told the agent.
 #[test]
-fn it_goes_off_at_the_limit_and_comes_back_with_its_session() {
+fn one_whose_block_is_gone_goes_off_and_comes_back_with_its_session() {
     let mut t = unwatched(true);
-    after(&mut t, Event::SessionAway { now_ms: 0 });
-    assert_eq!(
-        t.on(Event::BlockEnded(Because::WorkspaceAway)),
-        unprotected()
-    );
+    after(&mut t, Event::SessionAway);
+    assert_eq!(t.on(GONE), unprotected());
     assert_eq!(t.state(), over());
     assert_eq!(t.on(Event::SessionBack), vec![open(EXIT)]);
-    let again = Event::SessionAway { now_ms: 9 };
-    assert_eq!(t.on(again), vec![Command::Quiet], "said once");
+    let again = t.on(Event::SessionAway);
+    assert_eq!(again, vec![Command::Quiet], "said once");
     assert_eq!(t.on(Event::SessionBack), vec![open(EXIT)]);
     for _ in 0..200 {
         t.on(LOST);
@@ -36,27 +36,27 @@ fn it_goes_off_at_the_limit_and_comes_back_with_its_session() {
 }
 
 #[test]
-fn one_whose_block_ended_as_its_session_came_back_opens_at_once() {
+fn one_whose_block_is_gone_while_its_session_is_there_opens_at_once() {
     let mut t = unwatched(true);
-    after(&mut t, Event::SessionAway { now_ms: 0 });
+    after(&mut t, Event::SessionAway);
     after(&mut t, Event::SessionBack);
-    let commands = t.on(Event::BlockEnded(Because::WorkspaceAway));
+    let commands = t.on(GONE);
     assert_eq!(commands, [unprotected(), vec![open(EXIT)]].concat());
 }
 
 #[test]
 fn without_the_kill_switch_it_is_unprotected_from_the_start() {
     let mut t = unwatched(false);
-    let away = Event::SessionAway { now_ms: 0 };
     let put_back = vec![Command::Quiet, Command::Stop, Command::Unprotected];
-    assert_eq!(after(&mut t, away), put_back);
+    assert_eq!(after(&mut t, Event::SessionAway), put_back);
+    assert_eq!(t.state(), over());
 }
 
 #[test]
-fn turned_off_after_the_limit_it_stays_off() {
+fn turned_off_while_it_waits_for_its_session_it_stays_off() {
     let mut t = unwatched(true);
-    after(&mut t, Event::SessionAway { now_ms: 0 });
-    t.on(Event::BlockEnded(Because::WorkspaceAway));
+    after(&mut t, Event::SessionAway);
+    t.on(GONE);
     assert_eq!(t.on(Event::TurnOff), vec![Command::Quiet]);
     assert!(t.on(Event::SessionBack).is_empty());
 }
@@ -95,31 +95,23 @@ fn a_tunnel_made_again_after_a_restart_keeps_the_block_it_found() {
 }
 
 /// The tunnel is made while the workspace is not there: its session ended meanwhile, or the server
-/// is not confirmed. A word that it is there ends the block's clock, and an agent that starts again
-/// and again would keep the computer blocked without end.
+/// is not confirmed.
 #[test]
-fn a_tunnel_made_while_the_workspace_is_away_never_says_that_it_is_there() {
+fn a_tunnel_made_while_the_workspace_is_away_blocks_and_opens_nothing() {
     use crate::kernel::reconnect::LinkState::*;
-    use crate::kernel::vpn::{drive::first_asks, KeyDoubt};
-    let there = |doubt, link| {
+    use crate::kernel::vpn::drive::first_asks;
+    let asked = |doubt, link| {
         let mut t = tunnel(true).resumed(true);
         let asks = first_asks(EXIT, doubt, link).into_iter();
-        let said: Vec<_> = asks
-            .flat_map(|ask| t.on(ask.event(5_000)))
-            .filter_map(|command| match command {
-                Command::Hold { away_since_ms } => Some(away_since_ms.is_none()),
-                Command::Open { .. } => panic!("opened over {doubt:?}, {link:?}"),
-                _ => None,
-            })
-            .collect();
-        assert!(!said.is_empty(), "it blocks: {doubt:?}, {link:?}");
-        said.contains(&true)
+        let commands = asks.flat_map(|ask| t.on(ask.event(5_000)));
+        commands.collect::<Vec<_>>()
     };
-    for link in [Some(Reconnecting), Some(SigningIn), Some(Ending), None] {
-        assert!(!there(None, link), "{link:?}");
+    let away = [Reconnecting, SigningIn, Ending].map(|link| (None, Some(link)));
+    let doubts = [KeyDoubt::NotNamed, KeyDoubt::Unreadable, KeyDoubt::Another];
+    let doubted = doubts.map(|doubt| (Some(doubt), Some(Up)));
+    for (doubt, link) in away.into_iter().chain(doubted).chain([(None, None)]) {
+        let blocks = [Command::Quiet, HOLD];
+        assert_eq!(asked(doubt, link), blocks, "{doubt:?}, {link:?}");
     }
-    for doubt in [KeyDoubt::NotNamed, KeyDoubt::Unreadable, KeyDoubt::Another] {
-        assert!(!there(Some(doubt), Some(Up)), "{doubt:?}");
-    }
-    assert_eq!(first_asks(EXIT, None, Some(Up)).len(), 1);
+    assert!(asked(None, Some(Up)).contains(&open(EXIT)));
 }

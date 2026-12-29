@@ -1,6 +1,6 @@
 //! Where each account's `wss://` server last answered, kept over a restart of the agent. A block
-//! that outlives the agent drops DNS, and the agent has to reach its server through it before the
-//! block's ten minutes are up (12 §12.3).
+//! that outlives the agent drops DNS, and only a server the agent reaches through it brings the
+//! VPN back (12 §12.3).
 //!
 //! An address says only where to dial. Who answers is decided by the server's certificate and its
 //! pinned identity, as on any other sign-in, so only a server that shows a certificate is saved,
@@ -10,7 +10,6 @@
 //! file is this person's alone, and an account that is removed takes it along.
 
 use std::net::SocketAddr;
-use std::time::Duration;
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_io::egress;
@@ -18,7 +17,7 @@ use citadel_sdk::prelude::{load_server_endpoint, Ratchet, WebSocketEndpoint};
 use citadel_user::account_manager::AccountManager;
 use citadel_vpn_helper_client::{HelperStatus, Stuck};
 
-use super::own_connections::as_the_helper_counts;
+use super::tunnel::handle::TunnelHandle;
 use crate::kernel::CitadelWorkspaceService;
 
 const KEY: &str = "_AGENT_SERVER_ADDRESSES";
@@ -53,35 +52,30 @@ pub(crate) fn block_is_on<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     helper: &HelperStatus,
 ) {
-    if let Some(left) = block_left(helper) {
-        super::start::own_connections(this).blocked(Some(left));
+    if may_block(helper) {
+        super::start::own_connections(this).blocked();
     }
 }
 
 /// The block this agent found as it started is over: it may ask the network again, unless a tunnel
-/// of its own has begun since.
+/// of its own has the helper.
 pub(crate) fn block_is_over<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) {
     let tunnels = this.vpn_tunnels.lock();
-    if tunnels.is_empty() {
+    if !tunnels.values().any(TunnelHandle::holds_the_helper) {
         super::start::own_connections(this).let_go();
     }
 }
 
-/// The most that is left of a block, by what its helper says. One whose saved state cannot be read
-/// says no time: a block that is there lasts no longer than its limit.
-fn block_left(helper: &HelperStatus) -> Option<Duration> {
-    match helper {
-        HelperStatus::Ready {
-            hold_left_secs: Some(left),
-            ..
-        } => Some(as_the_helper_counts(Duration::from_secs((*left).into()))),
-        HelperStatus::RecoveryFailed { at: Stuck::Journal } => {
-            Some(Duration::from_secs(super::KILL_SWITCH_HOLD_SECS.into()))
-        }
-        _ => None,
-    }
+/// Whether a block may be on, by what its helper says. One whose saved state cannot be read does
+/// not know.
+fn may_block(helper: &HelperStatus) -> bool {
+    matches!(
+        helper,
+        HelperStatus::Ready { blocking: true, .. }
+            | HelperStatus::RecoveryFailed { at: Stuck::Journal }
+    )
 }
 
 /// The account signed in, so its server answered.

@@ -1,4 +1,4 @@
-//! The notice that blocking ended, while nothing that shows notices is connected: it waits for the
+//! The notice that the VPN stopped by itself, while nothing that shows notices is connected: it waits for the
 //! first listener that comes, and only then does the end count as told.
 
 use citadel_internal_service_types::vpn::VpnStopReason;
@@ -20,7 +20,7 @@ pub(crate) struct Waiting {
 pub(crate) struct Untold(Mutex<Option<Waiting>>);
 
 impl Untold {
-    /// Tells that blocking ended: whether a listener took it, for which it waits otherwise.
+    /// Tells that the VPN stopped by itself: whether a listener took it, for which it waits otherwise.
     pub(crate) fn tell(
         &self,
         hub: &NoticeHub,

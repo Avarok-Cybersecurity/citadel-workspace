@@ -25,8 +25,8 @@ impl OwnConnections for Told {
     fn tunnel_refused(&self) {
         self.is("refused");
     }
-    fn blocked(&self, left: Option<Duration>) {
-        self.is(&format!("blocked {left:?}"));
+    fn blocked(&self) {
+        self.is("blocked");
     }
     fn let_go(&self) {
         self.is("let go");
@@ -47,7 +47,7 @@ fn helper(name: &str, answers: Vec<Response>) -> (HelperSocket, Told) {
         };
         let welcome = Response::Welcome {
             protocol,
-            hold_left_secs: None,
+            blocking: false,
             ended: None,
         };
         for answer in std::iter::once(welcome).chain(answers) {
@@ -83,15 +83,15 @@ fn everything() -> Plan {
     citadel_vpn::plan(&grant, &choices, &[]).unwrap()
 }
 
-/// The agent's own lookups know for how long the machine is blocked.
+/// The agent's own lookups know that the machine is blocked, until nothing blocks it.
 #[test]
-fn a_block_is_told_to_the_agents_own_connections_with_its_clock() {
-    let held = |left_secs| Response::Held { left_secs };
-    let (mut helper, own) = helper("block", vec![held(Some(90)), held(None)]);
-    let away = Workspace::Away { for_secs: 510 };
-    assert!(helper.hold(away).is_ok() && helper.hold(Workspace::There).is_ok());
-    let said = own.0.lock().unwrap().clone();
-    assert_eq!(said, ["blocked Some(91s)", "blocked None"]);
+fn a_block_is_told_to_the_agents_own_connections_until_it_is_gone() {
+    let gone = Response::Refused(Refusal::NothingToHold);
+    let (mut helper, own) = helper("block", vec![Response::Held, gone]);
+    assert_eq!(helper.hold(), Ok(InPlace::Rules));
+    assert_eq!(*own.0.lock().unwrap(), ["blocked"]);
+    assert_eq!(helper.alive(), Ok(InPlace::Nothing));
+    assert_eq!(*own.0.lock().unwrap(), ["blocked", "let go"]);
 }
 
 /// A tunnel that is refused may have been to replace a block, which is on again.
@@ -99,7 +99,7 @@ fn a_block_is_told_to_the_agents_own_connections_with_its_clock() {
 fn a_refused_tunnel_lets_go_of_the_tunnel_only() {
     let refused = Response::Refused(Refusal::Failed { step: 0 });
     let (mut helper, own) = helper("refused", vec![refused]);
-    let applied = helper.apply(&everything(), Vec::new(), 600);
+    let applied = helper.apply(&everything(), Vec::new());
     assert!(matches!(applied, Err(HelperFailure::Refused(_))));
     assert_eq!(*own.0.lock().unwrap(), ["outside", "refused"]);
 }
