@@ -6,13 +6,14 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use citadel_io::tokio;
-use citadel_io::tokio::sync::watch;
+use citadel_io::tokio::sync::{mpsc, watch};
 
 use super::super::turn_relay::RelayChoice;
 use super::super::webrtc_types::{RtcChannelKind, RtcRoute};
 use super::channel::ChannelPort;
 use super::connection::{Connection, Step};
 use super::paths::{Arrived, Paths};
+use super::restart::{Pending, Restart};
 
 pub(super) struct Driver {
     pub(super) connection: Connection,
@@ -23,6 +24,8 @@ pub(super) struct Driver {
     pub(super) route: watch::Sender<Option<(RtcRoute, RelayChoice)>>,
     /// The peer the relay has been given a channel to.
     pub(super) relayed_to: Option<SocketAddr>,
+    pub(super) restarts: mpsc::UnboundedReceiver<Restart>,
+    pub(super) pending: Pending,
 }
 
 /// How long a connection this side is done with waits for the peer to have all of it.
@@ -83,6 +86,7 @@ impl Driver {
                 biased;
                 arrived = self.paths.recv() => self.take(arrived?),
                 _ = tokio::time::sleep_until(deadline.into()) => self.connection.tick(Instant::now())?,
+                Some(restart) = self.restarts.recv() => self.restart(restart),
                 datagram = next(&mut self.unreliable), if room => match datagram {
                     Some(datagram) => { let _ = self.connection.send_datagram(Instant::now(), &datagram); }
                     None => self.unreliable = None,

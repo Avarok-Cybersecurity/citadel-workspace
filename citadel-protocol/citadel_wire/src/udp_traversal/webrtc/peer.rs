@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::io;
 use std::time::Instant;
 
-use citadel_io::tokio::sync::watch;
+use citadel_io::tokio::sync::{mpsc, watch};
 use str0m::change::SdpPendingOffer;
 use str0m::Candidate;
 
@@ -16,6 +16,7 @@ use super::connection::Connection;
 use super::driver::Driver;
 use super::gather::{gather, RtcReach};
 use super::paths::Paths;
+use super::restart::Restart;
 
 /// What a peer connection is opened with.
 #[derive(Clone)]
@@ -41,11 +42,12 @@ pub struct RtcLink {
     unreliable: Option<OpeningChannel>,
     route: watch::Receiver<Option<(RtcRoute, RelayChoice)>>,
     fingerprints: Fingerprints,
+    pub(super) restarts: mpsc::UnboundedSender<Restart>,
 }
 
 /// The candidates a description's peer listed, in its SDP lines and beside it. What cannot be
 /// parsed is a form this node does not speak (a `.local` name, TCP) and is left out.
-fn remote_candidates(sdp: &str, beside: &[String]) -> Vec<Candidate> {
+pub(super) fn remote_candidates(sdp: &str, beside: &[String]) -> Vec<Candidate> {
     let lines = sdp.lines().filter_map(|line| line.strip_prefix("a="));
     lines
         .chain(beside.iter().map(String::as_str))
@@ -117,6 +119,7 @@ impl RtcPeer {
             false => (None, None),
         };
         let (route_tx, route) = watch::channel(None);
+        let (restarts, asked) = mpsc::unbounded_channel();
         citadel_io::tokio::spawn(
             Driver {
                 connection: self.connection,
@@ -125,6 +128,8 @@ impl RtcPeer {
                 unreliable: unreliable_port,
                 route: route_tx,
                 relayed_to: None,
+                restarts: asked,
+                pending: None,
             }
             .run(),
         );
@@ -133,6 +138,7 @@ impl RtcPeer {
             unreliable,
             route,
             fingerprints,
+            restarts,
         })
     }
 }

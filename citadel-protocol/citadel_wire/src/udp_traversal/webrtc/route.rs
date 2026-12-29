@@ -24,6 +24,11 @@ impl Route {
         }
     }
 
+    /// This side has left its addresses; the relay it had goes with them.
+    pub(super) fn left(&mut self) {
+        self.local_relay = None;
+    }
+
     pub(super) fn learned(&mut self, candidate: &Candidate) {
         if candidate.kind() == CandidateKind::Relayed {
             self.remote_relays.insert(candidate.addr());

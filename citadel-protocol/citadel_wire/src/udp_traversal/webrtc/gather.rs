@@ -21,6 +21,11 @@ use crate::udp_traversal::turn_relay::{
 /// How long an end with addresses of its own waits for a relay as well: what a browser waits.
 const RELAY_PATIENCE: Duration = Duration::from_secs(4);
 
+/// How long an end that moved to another network waits to learn its public address there: its
+/// call is silent meanwhile, a server that answers does so in one round trip, and where UDP is
+/// blocked none ever will.
+const MOVED_PATIENCE: Duration = Duration::from_millis(400);
+
 /// The TURN servers a relayed path may use, and the TLS their `turns:` forms are checked with.
 #[derive(Clone)]
 pub struct RelaySource {
@@ -64,12 +69,17 @@ fn relayed(allocation: &TurnAllocation) -> io::Result<Candidate> {
 async fn listen(
     ip: IpAddr,
     stun_servers: &StunServers,
+    patience: Option<Duration>,
 ) -> io::Result<(SocketAddr, UdpSocket, Vec<Candidate>)> {
     let socket = UdpSocket::bind(SocketAddr::new(ip, 0)).await?;
     let local = socket.local_addr()?;
     let mut candidates =
         vec![Candidate::host(local, "udp").map_err(|e| failed("a local address", e))?];
-    let seen = NatType::get_reflexive_addr(&socket, stun_servers).await;
+    let asking = NatType::get_reflexive_addr(&socket, stun_servers);
+    let seen = match patience {
+        Some(patience) => timeout(patience, asking).await.unwrap_or(None),
+        None => asking.await,
+    };
     if let Some(public) = seen.filter(|public| *public != local) {
         candidates.push(
             Candidate::server_reflexive(public, local, "udp")
@@ -79,7 +89,20 @@ async fn listen(
     Ok((local, socket, candidates))
 }
 
+/// The addresses to open a connection at.
 pub(super) async fn gather(reach: RtcReach) -> io::Result<(Paths, Vec<Candidate>)> {
+    gather_within(reach, None).await
+}
+
+/// The addresses to go on at, with a connection that is up and silent.
+pub(super) async fn gather_after_a_move(reach: RtcReach) -> io::Result<(Paths, Vec<Candidate>)> {
+    gather_within(reach, Some(MOVED_PATIENCE)).await
+}
+
+async fn gather_within(
+    reach: RtcReach,
+    patience: Option<Duration>,
+) -> io::Result<(Paths, Vec<Candidate>)> {
     let (local_ips, stun_servers, relay) = match reach {
         RtcReach::RelayOnly(relay) => {
             let allocation = allocate(relay).await?;
@@ -92,8 +115,11 @@ pub(super) async fn gather(reach: RtcReach) -> io::Result<(Paths, Vec<Candidate>
             relay,
         } => (local_ips, stun_servers, relay),
     };
-    let listening =
-        futures::future::join_all(local_ips.iter().map(|ip| listen(*ip, &stun_servers)));
+    let listening = futures::future::join_all(
+        local_ips
+            .iter()
+            .map(|ip| listen(*ip, &stun_servers, patience)),
+    );
     let allocating = async {
         match relay {
             Some(relay) => Some(
