@@ -62,9 +62,14 @@ COMMIT"
     ip netns exec "$ns" iptables -t nat -A POSTROUTING -o wan -j MASQUERADE "${how[@]}"
 }
 
-# machine <ns>: a computer whose loopback STUN addresses lead to the lab's STUN servers
+# machine <ns>: a computer whose loopback STUN addresses lead to the lab's STUN servers. There are no
+# names out here, and it is told so at once: with the runner's own resolver, which not every runner
+# sets up alike, each look for an outside address takes two seconds on some and none on others.
 machine() {
     ns "$1"
+    mkdir -p "/etc/netns/$1"
+    echo 'nameserver 127.0.0.1' > "/etc/netns/$1/resolv.conf"
+    echo 'hosts: files dns' > "/etc/netns/$1/nsswitch.conf"
     ip netns exec "$1" sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0 \
         net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.default.route_localnet=1
     local i=0 stun

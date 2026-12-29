@@ -214,10 +214,10 @@ jobs:
           - { name: The network changes, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
           - { name: The network changes, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
           - { name: The network changes, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
-          - { name: The changes are awkward, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back sleep-30 other-interface }
-          - { name: The changes are awkward, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back sleep-30 other-interface }
-          - { name: The changes are awkward, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back sleep-30 other-interface }
-          - { name: The changes are awkward, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back sleep-30 other-interface }
+          - { name: The changes are awkward, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The changes are awkward, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The changes are awkward, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The changes are awkward, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
           - { name: The network is poor, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
           - { name: The network is poor, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
           - { name: The network is poor, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }

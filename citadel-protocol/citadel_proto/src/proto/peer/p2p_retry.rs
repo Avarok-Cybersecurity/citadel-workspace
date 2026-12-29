@@ -102,6 +102,7 @@ impl Retry<'_> {
             }
             schedule.budget = retry.budget - 1;
             self.cell.resume_upgrading();
+            log::info!(target: "citadel", "Opening a new P2P route to peer {peer_cid}");
             // The UDP channel belonged to the lost route; a retry restores it only when asked.
             if attempt(Instant::now(), retry.udp_mode, coordinating_since).await {
                 log::info!(target: "citadel", "P2P route to peer {peer_cid} restored");

@@ -20,12 +20,12 @@ const IN_PAGE_AGENT = { stun_servers: STUN, backend: { kind: 'in_memory' }, serv
     store_lock_wait_ms: 1000, role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'page_host', direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX };
 
 /** `command` on machine `ns`, its output in `log`, each line with the time it was said; resolves with it once it has printed `ready`. */
-export async function startUntil(ready, log, ns, command, args) {
+export async function startUntil(ready, log, ns, command, args, heard = () => {}) {
     const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info,sctp_proto=debug,is=debug' } });
     const file = createWriteStream(log);
     await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`${command} did not say "${ready}" within ${READY_MS} ms (${log})`)), READY_MS);
-        const keep = (line) => file.write(`${new Date().toISOString()} ${line}\n`);
+        const keep = (line) => { file.write(`${new Date().toISOString()} ${line}\n`); heard(line); };
         createInterface({ input: child.stderr }).on('line', keep);
         createInterface({ input: child.stdout }).on('line', (line) => {
             keep(line);
@@ -79,15 +79,19 @@ function browserOn(ns, dir) {
 export async function startEnd({ name, kind, ns, build, out }) {
     const dir = join(out, name);
     mkdirSync(dir, { recursive: true });
+    const waiting = new Set();
+    /** Every line this end's agent says passes here. */
+    const heard = (line) => { for (const { pattern, resolve } of waiting) if (pattern.test(line)) resolve(); };
     const children = [await startUntil('serving', join(dir, 'page-server.log'), ns, process.execPath, [join(HERE, '../serve.mjs'), build.root, PAGE_PORT])];
     if (kind === 'installed') {
-        children.push(await startUntil('e2e agent on', join(dir, 'agent.log'), ns, join(build.bin, 'e2e_agent'), [`127.0.0.1:${AGENT_PORT}`, ORIGIN, join(dir, 'data')]));
+        children.push(await startUntil('e2e agent on', join(dir, 'agent.log'), ns, join(build.bin, 'e2e_agent'), [`127.0.0.1:${AGENT_PORT}`, ORIGIN, join(dir, 'data')], heard));
     }
     const browser = await browserOn(ns, dir);
     const page = await (await browser.newContext()).newPage();
     const consoleLog = createWriteStream(join(dir, 'console.log'));
-    page.on('console', (m) => consoleLog.write(`${new Date().toISOString()} ${m.text()}\n`));
-    page.on('worker', (w) => w.on('console', (m) => consoleLog.write(`${new Date().toISOString()} worker ${m.text()}\n`)));
+    const says = (from) => (m) => { consoleLog.write(`${new Date().toISOString()} ${from}${m.text()}\n`); heard(m.text()); };
+    page.on('console', says(''));
+    page.on('worker', (w) => w.on('console', says('worker ')));
     await page.addInitScript(sayWhereIceIs);
     await openE2ePage(page, ORIGIN, name);
     if (kind === 'installed') {
@@ -102,6 +106,15 @@ export async function startEnd({ name, kind, ns, build, out }) {
     const cid = await account(page, server, `person ${name}`, `${name}${Date.now()}`, null, STEP_MS);
     return {
         name, page, cid,
+        /** Resolves with `true` once the agent says `pattern` from now on, and with `false` after `ms`. */
+        says(pattern, ms) {
+            return new Promise((resolve) => {
+                const waits = { pattern, resolve: () => settle(true) };
+                const timer = setTimeout(() => settle(false), ms);
+                const settle = (said) => { clearTimeout(timer); waiting.delete(waits); resolve(said); };
+                waiting.add(waits);
+            });
+        },
         async stop() {
             await browser.close();
             for (const child of children) child.removeAllListeners('exit').kill('SIGTERM');

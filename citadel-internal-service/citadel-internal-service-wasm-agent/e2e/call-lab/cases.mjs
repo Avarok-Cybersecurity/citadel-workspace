@@ -1,5 +1,6 @@
 // What happens to each call the lab runs. `a` is the person with the VPN. Times are seconds from
-// the moment both ends had their media session.
+// the moment both ends had their media session. A change with `once` comes sooner: `afterMs` after
+// an agent said `said` following the change before it; `atS` is when it comes if none does.
 import { net, OPEN, plan } from './plan.mjs';
 
 /** Every home line: 10 ms each way, so two homes are some 40 ms apart, there and back. */
@@ -10,6 +11,12 @@ const JOIN_AT_S = 20;
 const LEAVE_AT_S = 80;
 const VPN_CALL_S = 140;
 const STEADY_CALL_S = 45;
+
+/**
+ * What an agent says when it opens a route in place of a lost one, and how far into it the change
+ * comes: the ends have described the addresses they have by then, and no route is proven.
+ */
+const OPENS_A_ROUTE = { said: /Opening a new P2P route|route no longer answers; leaving it/, afterMs: 200 };
 
 const vpnCall = (corp) => ({
     home: HOME,
@@ -46,6 +53,11 @@ export const CASES = {
     'vpn-and-back': changing(
         { atS: JOIN_AT_S, name: 'VPN on', make: () => net.vpnOn('a', COMPANY.MTU) },
         { atS: JOIN_AT_S + 3, name: 'VPN off 3 s later', make: () => net.vpnOff('a') },
+    ),
+    /** The network changes again under the opening of the route that answers its first change. */
+    'vpn-and-back-opening': changing(
+        { atS: JOIN_AT_S, name: 'VPN on', make: () => net.vpnOn('a', COMPANY.MTU) },
+        { atS: JOIN_AT_S + 10, once: OPENS_A_ROUTE, name: 'VPN off while the new connection opens', make: () => net.vpnOff('a') },
     ),
     /** What a hears of the other starts again on waking: `away` counts from before the sleep. */
     'sleep-30': changing(

@@ -12,7 +12,7 @@ const within = (ms, why) => ({ sound: ms, picture: ms, why });
 /** The call's own route does not change, so nothing may be missed but a frame or two. */
 const UNTOUCHED = { sound: 500, picture: 500 };
 const ASLEEP = { unjudged: 'a machine that stands still hears nothing' };
-const CUT_SHORT = { unjudged: 'the next change comes after 3 s, before this one is over' };
+const CUT_SHORT = { unjudged: 'the next change comes before this one is over' };
 
 const NEXT_ROUTE = 'the route went with the old network: meeting the peer over the server and opening the next one takes 1.5 to 2.5 s';
 const SPARE = 'silence is taken for a dead route after 0.7 s, and the spare route is heard 0.2 s later';
@@ -27,6 +27,7 @@ const pair = ({ on, off, blocked, bothOn, bothOff, briefly, back, wakes }) => ({
     'udp-blocked': { 'UDP blocked': blocked, 'UDP allowed': UNTOUCHED },
     'both-vpn': { 'VPN on, both': bothOn, 'VPN off, both': bothOff },
     'vpn-and-back': { 'VPN on': briefly, 'VPN off 3 s later': back },
+    'vpn-and-back-opening': { 'VPN on': briefly, 'VPN off while the new connection opens': back },
     'sleep-30': { 'a sleeps': ASLEEP, 'a wakes': wakes },
     'other-interface': { 'another interface comes': UNTOUCHED, 'and goes': UNTOUCHED },
 });

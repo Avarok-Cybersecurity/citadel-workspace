@@ -57,6 +57,13 @@ const always = {
             assert.equal(new Set(seen).size, 1, `one address from every server: ${seen}`);
         }
     },
+    'no machine finds a name, and each is told so at once': () => {
+        for (const ns of [plan.NS_A, plan.NS_B]) {
+            const since = Date.now();
+            assert.notEqual(net.run(ns, 'getent', ['ahosts', 'api64.ipify.org']).code, 0);
+            between(Date.now() - since, 0, 500, 'ms to be told');
+        }
+    },
     // Agents list their home addresses to each other, and a relay is asked to send there.
     "what the relay sends to a home's private address is lost without an error, as on the internet": () => {
         assert.deepEqual(probeOn(plan.NS_NET, 'send', `${plan.LAN_HOME_A}.10`, OTHER_PORT).errors, []);

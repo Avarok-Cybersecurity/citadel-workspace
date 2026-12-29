@@ -85,7 +85,14 @@ try {
 
     const changes = [];
     for (const change of what.changes) {
-        await sleep(from + change.atS * 1_000 - Date.now());
+        const latestIn = from + change.atS * 1_000 - Date.now();
+        if (change.once === undefined) await sleep(latestIn);
+        else {
+            const { said: pattern, afterMs } = change.once;
+            const said = await Promise.race([a, b].map((end) => end.says(pattern, latestIn)));
+            step('both', said ? `said ${pattern}` : `did not say ${pattern}: the change comes without it`);
+            if (said) await sleep(afterMs);
+        }
         const madeAt = Date.now();
         change.make();
         changes.push({ name: change.name, madeAt });

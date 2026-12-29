@@ -7,4 +7,5 @@ cd "$(dirname "$0")"
 there=" $(ip netns list | awk '{ print $1 }' | tr '\n' ' ') "
 for ns in "$NS_A" "$NS_B" "$NS_HOME_A" "$NS_HOME_B" "$NS_CORP_A" "$NS_CORP_B" "$NS_NET"; do
     if [[ "$there" == *" $ns "* ]]; then ip netns del "$ns"; fi
+    rm -rf "/etc/netns/${ns:?}"
 done
