@@ -19,7 +19,7 @@ use citadel_sdk::vpn::citadel_vpn::{
 };
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
 use citadel_vpn_helper_client::wire::{decode, encode, Ended, Request, Response, Why};
-use citadel_vpn_helper_client::HelperClient;
+use citadel_vpn_helper_client::{status, HelperClient, HelperStatus};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -196,6 +196,38 @@ async fn an_end_nobody_was_there_for_is_told_and_names_no_account() {
     assert_eq!(notice.target.account, "");
     let told = "Your traffic leaves without the VPN.";
     assert!(notice.body.ends_with(told), "{notice:?}");
+}
+
+/// Turned off from a terminal, long after the agent's first look: the helper keeps that end until
+/// an agent has saved it, so only one that still watches the block makes the helper forget it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_block_ended_long_after_the_agent_started_is_heard_of() {
+    citadel_logging::setup_log();
+    let helper = blocking();
+    let mut page = Page::open(helper.socket.clone()).await;
+    tokio::time::sleep(LOOKS_WITHIN).await;
+    assert!(page.block(get).await.blocked);
+
+    let ended = {
+        let socket = helper.socket.clone();
+        move || status(&socket, ANSWERS_WITHIN)
+    };
+    HelperClient::stop_any_version(&helper.socket, ANSWERS_WITHIN).unwrap();
+    let heard = async {
+        // Busy while the agent asks.
+        while !matches!(
+            tokio::task::spawn_blocking(ended.clone()).await.unwrap(),
+            HelperStatus::Ready {
+                blocking: false,
+                ended: None
+            }
+        ) {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    };
+    let heard = timeout(ANSWERS_WITHIN, heard).await;
+    assert!(heard.is_ok(), "{:?}", ended());
+    assert!(!page.block(get).await.blocked);
 }
 
 /// The agent, its account and its sessions are gone, and no time ends it: each look finds it.

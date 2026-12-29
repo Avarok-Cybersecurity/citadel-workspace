@@ -1,11 +1,12 @@
 /**
  * What the first screen says while an earlier tunnel's kill switch blocks this computer and nobody
- * is signed in. No account and no server is named. The command to turn the VPN off is the agent's
+ * is signed in. The agent does not say whether that is all traffic or only some networks, so
+ * neither is claimed. No account and no server is named. The command to turn the VPN off is the agent's
  * own (VpnBlock.turn_off_command), never written here.
  */
 export const BLOCK_COPY = {
-  title: "The VPN is blocking this computer's internet",
-  why: 'It was on when its connection was lost, and Citadel keeps the internet blocked until it is back or you end it.',
+  title: 'The VPN is blocking traffic on this computer',
+  why: 'It was on when its connection was lost, and Citadel keeps the traffic meant for it blocked until it is back or you end it.',
   unanswered: "Your workspace has not answered since then, so signing in may not work until you end it.",
   end: 'End blocking',
   ending: 'Ending…',

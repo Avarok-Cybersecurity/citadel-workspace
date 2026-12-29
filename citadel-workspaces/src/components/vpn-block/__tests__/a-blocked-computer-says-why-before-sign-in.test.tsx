@@ -49,9 +49,11 @@ describe('a computer that is blocked with nobody signed in', () => {
   it('says why, that the workspace does not answer, that no time ends it and both ways to end it', async () => {
     agent(blocked);
     await shown();
-    expect(text('vpn-block-notice')).toContain("The VPN is blocking this computer's internet");
+    expect(text('vpn-block-notice')).toContain('The VPN is blocking traffic on this computer');
     expect(text('vpn-block-unanswered')).toContain('has not answered');
-    expect(text('vpn-block-notice')).toContain('keeps the internet blocked until it is back or you end it.');
+    expect(text('vpn-block-notice')).toContain('keeps the traffic meant for it blocked until it is back or you end it.');
+    // Which traffic is not known here: only some networks may go through the VPN.
+    expect(text('vpn-block-notice')).not.toMatch(/internet/i);
     expect(text('vpn-block-notice')).not.toMatch(/by itself|minute|hour/);
     expect(text('vpn-block-way-out')).toContain(COMMAND);
     expect(screen.getByRole('button', { name: 'End blocking' })).toBeEnabled();

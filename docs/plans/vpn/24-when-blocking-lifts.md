@@ -164,7 +164,7 @@ Keys in `[client]`. None has a default, and they replace `on_agent_gone`.
 - **The notice is kept until a listener takes it, and is given once.** It is titled "The VPN
   stopped" and says why and that traffic leaves without the VPN. If the VPN or a block is back by
   then, it is titled "The VPN was off for a while" and ends "For a while your traffic could leave
-  without the VPN. The VPN is on again.", or, where a block is back, "This computer's internet is
+  without the VPN. The VPN is on again.", or, where a block is back, "What goes through it is
   blocked again."
 
 ## 24.7 Two proofs before the release

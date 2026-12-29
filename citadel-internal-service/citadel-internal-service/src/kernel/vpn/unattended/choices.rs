@@ -89,8 +89,12 @@ pub(super) fn after_key_change<E>(
 pub(super) fn may_stay_blocked(role: &Role) -> Option<String> {
     match role {
         Role::Client(client) if client.choices.on_agent_gone == OnAgentGone::Hold => Some(format!(
-            "[VPN] unattended: if the VPN drops, this machine's internet stays blocked until the \
-             VPN is back or somebody runs `{TURN_VPN_OFF}` on it, however long that takes"
+            "[VPN] unattended: if the VPN drops, {} stays blocked until the VPN is back or somebody \
+             runs `{TURN_VPN_OFF}` on this machine, however long that takes",
+            match client.choices.send_through {
+                SendThrough::All => "this machine's internet",
+                SendThrough::OnlyNetworks(_) => "traffic for the file's networks",
+            }
         )),
         Role::Client(_) | Role::Exit(_) | Role::RelayOnly => None,
     }
@@ -159,6 +163,11 @@ mod tests {
         let line = |gone| may_stay_blocked(&Role::Client(client(SendThrough::All, gone)));
         let said = line(OnAgentGone::Hold).unwrap();
         assert!(said.contains("until the VPN is back") && said.contains(TURN_VPN_OFF));
+        assert!(said.contains("this machine's internet stays blocked"));
+        let net = IpNet::new("10.0.0.0".parse().unwrap(), 8).unwrap();
+        let some = client(SendThrough::OnlyNetworks(vec![net]), OnAgentGone::Hold);
+        let said = may_stay_blocked(&Role::Client(some)).unwrap();
+        assert!(said.contains("traffic for the file's networks stays blocked"));
         assert_eq!(line(OnAgentGone::Restore), None);
         assert_eq!(may_stay_blocked(&Role::RelayOnly), None);
     }

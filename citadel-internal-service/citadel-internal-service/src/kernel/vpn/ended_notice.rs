@@ -56,7 +56,7 @@ impl About {
     pub(crate) fn notice_of_then(&self, why: VpnStopReason, again: Again) -> NativeNotice {
         let now = match again {
             Again::Tunnel => "The VPN is on again.",
-            Again::Block => "This computer's internet is blocked again.",
+            Again::Block => "What goes through it is blocked again.",
         };
         let body = format!(
             "{} For a while your traffic could leave without the VPN. {now}",

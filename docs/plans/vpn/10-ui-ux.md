@@ -29,7 +29,7 @@ pill, the recovery notice for errors.
 | *Bypass the VPN* | *Local network*, a switch, on; the person's own entries; a field to add one | "Everything goes through the VPN except what is listed here." Shown with "All traffic". The rows, previews, warnings and refusals are in [23](23-bypass-list-in-use.md), section 23.1 |
 | *Protection* | | |
 | Block internet if the VPN drops | switch, on | the kill switch, in plain words. Under it: "If the VPN drops, Citadel stops or the workspace can't be reached, this computer's internet stays blocked until the VPN is back or you turn it off." No time ends it ([24](24-when-blocking-lifts.md), section 24.1) |
-| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, nothing is sent to the networks above until it is back. Everything else keeps working. It is not protected in this mode, and neither is looking up names." The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
+| The same switch, with "Only these networks" | "Block these networks if the VPN drops" | under it: "If the VPN drops, Citadel stops or the workspace can't be reached, traffic for the networks you chose stays blocked until the VPN is back or you turn it off." The switch never says "internet" here, and the menu bar panel says "Blocking your chosen networks" ([24](24-when-blocking-lifts.md), section 24.4) |
 | Connection records | a select: *Each server's setting* / *On for me* / *Off for me* | the member's own choice, which comes before any server's default. Its words, and what happens when it changes while connected, are in [20](20-connection-records-in-use.md), section 20.1 |
 | DNS | read-only: "The server's: 9.9.9.9" | no control; shown so it can be checked |
 | IPv6 | read-only: "Through the VPN", or "Blocked while connected: this server has none" | the tunnel is dual-stack by default ([18](18-ipv6.md)); the page says which it is and never infers it |
@@ -94,8 +94,8 @@ already uses.
 were in force, no state above in which the tunnel is not carrying shows *Off* or *Stopped*
 while the block is on. One that is tried again by itself shows *Reconnecting…*. One that
 needs the person shows *Blocked*, and the menu bar panel says "VPN stopped. Blocking
-internet", or "Blocking your chosen networks" with "Only these networks". Each sentence ends
-"Internet is blocked.", and *Turn VPN off* and *Pause for 5 minutes* stand beside the state's
+internet", or "Blocking your chosen networks" with "Only these networks". Each sentence says
+that internet is blocked, or with "Only these networks" "Traffic for the networks you chose", and *Turn VPN off* and *Pause for 5 minutes* stand beside the state's
 own action. *Stopped* is shown where nothing is blocked and the setting is still on: when a
 tunnel stops with the kill switch off, when its rules are gone and nobody lifted them, and when
 the first start failed. *Off* is only for a VPN the person turned off. An end nobody asked for

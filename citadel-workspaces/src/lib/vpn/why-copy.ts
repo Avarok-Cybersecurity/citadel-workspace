@@ -10,7 +10,7 @@ export function agentSilent(onlyNetworks: boolean): string {
 
 /** Said after the reasons in `LEFT_OUTSIDE`, and only where the helper confirmed that nothing is blocked. */
 export const GOES_OUTSIDE: string = 'Your traffic goes out without it.';
-export const LEFT_OUTSIDE: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['WorkspaceAway', 'ExitUnreachable', 'CouldNotStart', 'NothingInForce']);
+export const LEFT_OUTSIDE: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['WorkspaceAway', 'CouldNotStart', 'NothingInForce']);
 
 export const STOP_COPY: Readonly<Record<Exclude<VpnStopReason, 'AgentSilent' | 'WorkspaceKeyChanged'>, (server: string, workspace: string) => string>> = {
   NoLongerOffered: (server: string): string => `${server} is not available right now.`,
@@ -19,7 +19,6 @@ export const STOP_COPY: Readonly<Record<Exclude<VpnStopReason, 'AgentSilent' | '
   NotForYou: (_server: string, workspace: string): string => `${workspace} no longer gives your role VPN access.`,
   RelayRuleClosed: (server: string, workspace: string): string => `Only a relay reaches ${server}, and ${workspace} does not send VPN through relays.`,
   WorkspaceAway: (_server: string, workspace: string): string => `${workspace} can't be reached, so the VPN is off until it is back.`,
-  ExitUnreachable: (server: string): string => `${server} could not be reached for too long, so the VPN turned off.`,
   ServerHasNoVpn: (_server: string, workspace: string): string => `${workspace}'s server has no VPN.`,
   CouldNotStart: (server: string): string => `${server} did not answer, so the VPN did not start.`,
   ExitStopped: (server: string): string => `${server} stopped providing VPN.`,

@@ -75,6 +75,14 @@ describe('Settings → VPN: actions through the agent', () => {
     expect((await screen.findByTestId('vpn-kill-switch')).textContent).toBe(`Block internet if the VPN drops${said}`);
   });
 
+  it('with only some networks through the VPN the kill switch says that only they are blocked', async () => {
+    const chosen: VpnView = offView();
+    fakeVpnAgent({ holds: { ...chosen, settings: { ...chosen.settings, send_through: { OnlyNetworks: [{ addr: '10.0.0.0', prefix: 8 }] } } } });
+    panel();
+    const said: string = "If the VPN drops, Citadel stops or the workspace can't be reached, traffic for the networks you chose stays blocked until the VPN is back or you turn it off.";
+    expect((await screen.findByTestId('vpn-kill-switch')).textContent).toBe(`Block these networks if the VPN drops${said}`);
+  });
+
   it('stuck firewall rules say the internet is still blocked, and Try again asks the agent', async () => {
     const asked: Asked = fakeVpnAgent({ holds: offView({ support: { HelperRecoveryFailed: { at: 'Rules' } } }) });
     panel();

@@ -97,8 +97,8 @@ fn said(before: HelperStatus, stopped: Result<(), HelperError>) -> Result<String
                 .into(),
         ),
         Err(_) => Err(format!(
-            "The VPN was not turned off: VPN support did not answer. If the internet is blocked, it \
-             stays blocked, also after a restart of this computer. Restart it, then run this \
+            "The VPN was not turned off: VPN support did not answer. Anything it \
+             blocks stays blocked, also after a restart of this computer. Restart it, then run this \
              command again.{}",
             administrator()
         )),

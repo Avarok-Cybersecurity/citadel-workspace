@@ -40,6 +40,6 @@ fn told_late_it_is_in_the_past_and_says_what_is_on_again() {
     assert_eq!(
         late(VpnStopReason::NothingInForce, Again::Block).body,
         "The VPN stopped on this computer, and Citadel could not find out why. For a while your \
-         traffic could leave without the VPN. This computer's internet is blocked again."
+         traffic could leave without the VPN. What goes through it is blocked again."
     );
 }

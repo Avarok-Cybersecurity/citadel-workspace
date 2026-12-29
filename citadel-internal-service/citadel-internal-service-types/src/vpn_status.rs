@@ -42,8 +42,6 @@ pub enum VpnStopReason {
     /// Nothing of the tunnel's or its block's is on this computer any more, and nobody told the
     /// agent who took it away: traffic goes out without the VPN until the person turns it on.
     NothingInForce,
-    /// The session was back, and the server stayed out of reach for as long as the agent tries.
-    ExitUnreachable,
     /// Turned on, and the server never answered: nothing was changed on this computer.
     CouldNotStart,
     /// The server's owner stopped it.

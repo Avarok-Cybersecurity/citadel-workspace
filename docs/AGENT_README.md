@@ -90,7 +90,7 @@ Every flag matters:
 
 This applies only to an agent with VPN support. With the VPN's kill switch on and
 the tunnel down, this computer reaches nothing else until the VPN is back or you turn
-it off. No time ends it, and it is there again after a restart of the computer. To end
+it off; with only some networks sent through the VPN, only those are blocked. No time ends it, and it is there again after a restart of the computer. To end
 it without Citadel and without a password:
 
 - On Debian or Ubuntu, search your apps for "Turn off Citadel VPN", or run

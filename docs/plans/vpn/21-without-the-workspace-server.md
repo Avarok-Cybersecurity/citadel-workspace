@@ -23,10 +23,9 @@ person turns the VPN off ([24](24-when-blocking-lifts.md), section 24.1).
 The agent's own reconnect starts when the session ends. When it restores the session, the tunnel
 is opened again with nothing asked of the person: the agent waits for the session, then for its
 connection to the exit, then asks again. It does not run out of tries while the session is still
-being reconnected. Once the session is back, an attended tunnel goes on trying to reach its exit
-for up to ten minutes, and then stops with its reason. With the kill switch on it is then
-blocked, as the person chose. It is not stuck there: when its connection to the exit comes
-back, a blocked tunnel that the member still wants on tries again by itself.
+being reconnected. Once the session is back, a tunnel that was up goes on trying to reach its exit
+until it is there or the person turns the VPN off. With the kill switch on it is blocked
+meanwhile, as the person chose. Only a tunnel that never came up gives up after its tries.
 
 ## 21.3 Blocking has no time limit
 
@@ -67,7 +66,7 @@ tries at its cap: nobody is there to press *Try again*.
 | The first minute | nothing: the tunnel still carries |
 | The session has ended, and the agent is reconnecting | "Reconnecting…", with "Internet is paused." where the kill switch is on, as for any heal ([10](10-ui-ux.md), section 10.4) |
 | The tunnel is back | "Connected", with nothing asked |
-| The session is back, and the exit is not reached in ten minutes | an attended tunnel stops, with the state that says why its server could not be reached. With the kill switch on it is blocked, and tries again by itself when its connection to the exit returns |
+| The session is back, and the exit is not reached | "Reconnecting…", with the number of the try and when the next one is. With the kill switch on it is blocked meanwhile |
 | The agent gave up on the session | the account is signed out, and says why, as it does today. The block stays, and the first screen says so with *End blocking* |
 
 ## 21.6 Two ways to outlast the server

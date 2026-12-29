@@ -20,13 +20,14 @@ interface Props {
 }
 
 export function VpnProtectionRows({ settings, resolvers, families, server, saving, onChange }: Props): JSX.Element {
+  const onlyNetworks: boolean = settings.send_through !== 'All';
   return (
     <>
       <h2 className={SETTING_GROUP_HEADING}>{VPN_COPY.protection}</h2>
       <div className={SETTING_ROW} data-testid="vpn-kill-switch">
         <div className="min-w-0 space-y-[2px]">
-          <Label htmlFor="vpn-block" className="cursor-pointer font-medium">{VPN_COPY.killSwitch}</Label>
-          <p className="text-xs text-muted-foreground">{VPN_COPY.killSwitchWhy}</p>
+          <Label htmlFor="vpn-block" className="cursor-pointer font-medium">{VPN_COPY.killSwitch(onlyNetworks)}</Label>
+          <p className="text-xs text-muted-foreground">{VPN_COPY.killSwitchWhy(onlyNetworks)}</p>
         </div>
         <Switch id="vpn-block" checked={settings.block_when_dropped} disabled={saving}
           onCheckedChange={(block_when_dropped: boolean): void => onChange({ block_when_dropped })} />
