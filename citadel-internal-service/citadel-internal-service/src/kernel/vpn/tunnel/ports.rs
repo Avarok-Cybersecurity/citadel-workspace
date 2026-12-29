@@ -141,3 +141,13 @@ pub(super) fn device_mtu(plan: &Plan) -> Option<u16> {
         _ => None,
     })
 }
+
+/// The addresses the plan gives its device.
+#[cfg(unix)]
+pub(super) fn addresses(plan: &Plan) -> Vec<std::net::IpAddr> {
+    let given = plan.steps.iter().filter_map(|step| match step {
+        citadel_sdk::vpn::citadel_vpn::Step::AddAddress { addr, .. } => Some(*addr),
+        _ => None,
+    });
+    given.collect()
+}

@@ -22,6 +22,9 @@ impl OwnConnections for Told {
         self.is("outside");
         Ok(())
     }
+    fn is_up(&self, device: &str, addresses: Vec<std::net::IpAddr>) {
+        self.is(&format!("up {device} {addresses:?}"));
+    }
     fn tunnel_refused(&self) {
         self.is("refused");
     }

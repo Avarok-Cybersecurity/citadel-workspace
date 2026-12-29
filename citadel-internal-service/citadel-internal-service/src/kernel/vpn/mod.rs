@@ -2,6 +2,7 @@
 //! agent's reserved keys, and what this agent can do. Compiled only with the `vpn` feature.
 
 pub(crate) mod act;
+pub(crate) mod address_seen;
 pub(crate) mod advertised;
 pub(crate) mod advertised_watch;
 pub(crate) mod block;
@@ -14,13 +15,19 @@ pub(crate) mod helper_approval;
 pub(crate) mod list_key;
 pub(crate) mod meet;
 pub(crate) mod off;
+pub(crate) mod own_choice;
 #[cfg(unix)]
 pub(crate) mod own_connections;
+#[cfg(unix)]
+pub(crate) mod own_door;
+pub(crate) mod own_egress;
+pub(crate) mod own_traffic;
 pub(crate) mod protection;
 pub(crate) mod respond;
 #[cfg(unix)]
 pub(crate) mod server_addresses;
 pub(crate) mod signed_in;
+pub(crate) mod signed_out;
 pub(crate) mod start;
 pub(crate) mod startup;
 pub(crate) mod store;
@@ -33,6 +40,7 @@ pub(crate) mod turn_off;
 pub(crate) mod unattended;
 mod untold;
 pub(crate) mod usable;
+pub(crate) mod windows;
 
 pub(crate) use tunnel::core::KeyDoubt;
 

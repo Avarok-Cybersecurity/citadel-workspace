@@ -16,6 +16,7 @@ fn only_a_start_up_client_is_turned_on_by_its_file() {
             on_agent_gone: OnAgentGone::Hold,
             accept_overlap: false,
         },
+        include_citadel: false,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: "/unused".into(),

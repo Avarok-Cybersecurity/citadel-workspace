@@ -105,6 +105,11 @@ says so if that could not be saved. An agent that starts its VPN
 from a file (`--vpn-startup`) needs `citadel-agent --turn-vpn-on` first, and then a
 restart of the agent.
 
+Such a file's `[client]` must say `include_citadel`: `true` sends Citadel's own traffic
+through the VPN too, apart from what the VPN itself runs over; `false` leaves it outside,
+and the people the account is connected to directly see this computer's address. `true`
+has an effect on Linux only, and only with `send_through = ["all"]`.
+
 If your workspace's server presents another key than the one the account knows, no
 tunnel is made. An agent that starts its VPN from a file makes it again only when the
 known key is back and you have restarted the agent; its log says both. Everyone else

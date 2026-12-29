@@ -65,11 +65,21 @@ fn the_client_the_renderer_writes_is_read_whole() {
     assert_eq!(client.profile, VpnProfile::Balanced);
     assert_eq!(client.path, VpnPath::Automatic);
     assert!(!client.choices.local_network);
+    assert!(!client.include_citadel);
     let SendThrough::OnlyNetworks(nets) = client.choices.send_through else {
         panic!("everything sent")
     };
     assert_eq!(nets[0], net("9.9.9.9/32"));
     assert_eq!(nets.len(), 4);
+}
+
+#[test]
+fn a_file_says_whether_citadels_own_traffic_goes_through() {
+    let line = "include_citadel = false\n";
+    let included = parse(&swapped(CLIENT, line, "include_citadel = true\n")).unwrap();
+    assert!(matches!(included.role, Role::Client(client) if client.include_citadel));
+    let unsaid = parse(&swapped(CLIENT, line, "")).unwrap_err();
+    assert!(unsaid.to_string().contains("include_citadel"), "{unsaid}");
 }
 
 #[test]

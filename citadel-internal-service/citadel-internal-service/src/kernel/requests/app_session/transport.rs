@@ -6,6 +6,7 @@
 //! holds): what the session machinery tells it (kernel/apps/session/events.rs) becomes the
 //! member's `AppSessionMessage` and `AppSessionState`, sent to the member session's windows.
 
+use super::own_traffic;
 use crate::kernel::apps::session::core::{AppAccount, SessionTransport};
 use crate::kernel::apps::session::events;
 use crate::kernel::apps::session::rules::{app_handle, Refusal};
@@ -76,6 +77,7 @@ impl<T: IOInterface + Sync, R: Ratchet> ServiceTransport<'_, T, R> {
             .ok_or(Refusal::NotConfigured)?;
         let domain = canonical_domain(&account.server).map_err(|_| Refusal::Invalid)?;
         let username = make_username(&handle, &domain).map_err(|_| Refusal::Invalid)?;
+        own_traffic::set_apart(&username)?;
         let remote = self.this.remote();
         let held = crate::kernel::account_server::held(remote, &username)
             .await

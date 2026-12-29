@@ -73,6 +73,7 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
             on_agent_gone,
             accept_overlap: false,
         },
+        include_citadel: raw.include_citadel,
         profile: match raw.profile {
             RawProfile::Balanced => VpnProfile::Balanced,
             RawProfile::MaxThroughput => VpnProfile::MaxThroughput,

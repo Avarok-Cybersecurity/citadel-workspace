@@ -41,6 +41,7 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
 pub(crate) async fn before_sign_in<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) {
+    super::own_choice::before_sign_in(this).await;
     block_is_on(this, &crate::kernel::requests::vpn_helper_now(this).await);
     if this.saves_server_addresses {
         remember_all(this.remote().account_manager()).await;

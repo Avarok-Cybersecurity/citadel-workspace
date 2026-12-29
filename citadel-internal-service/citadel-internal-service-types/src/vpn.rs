@@ -17,6 +17,7 @@ use ts_rs::TS;
 
 pub use crate::vpn_act::{VpnAction, VpnFamilies};
 pub use crate::vpn_live::{VpnCarrier, VpnLive};
+pub use crate::vpn_own_traffic::{VpnAddressSeen, VpnOwnTraffic};
 pub use crate::vpn_status::{
     VpnFailureReason, VpnRetryReason, VpnState, VpnStatus, VpnStopReason, VpnTurnOffWait,
 };
@@ -142,11 +143,14 @@ pub struct VpnSettings {
     pub block_when_dropped: bool,
     pub path: VpnPath,
     pub profile: VpnProfile,
+    /// Send Citadel's own traffic through the VPN too, but for what the tunnel runs over. `None`
+    /// from a page that does not know of it: what is saved stays.
+    pub include_citadel: Option<bool>,
 }
 
 impl VpnSettings {
-    /// What an account that never chose has: off; when turned on, the automatic server for all
-    /// traffic, the kill switch on (decision 7), the automatic path, and Balanced (decision 12).
+    /// What an account that never chose has: off; when turned on, the automatic server for all but
+    /// Citadel's own traffic, the kill switch (decision 7), the automatic path, Balanced (12).
     pub fn unchosen() -> Self {
         Self {
             enabled: false,
@@ -156,6 +160,7 @@ impl VpnSettings {
             block_when_dropped: true,
             path: VpnPath::Automatic,
             profile: VpnProfile::Balanced,
+            include_citadel: Some(false),
         }
     }
 }
@@ -228,6 +233,9 @@ pub struct VpnView {
     /// The VPN was turned off and that is on no disk: it may be on again once the agent restarts.
     #[serde(default)]
     pub may_come_back: bool,
+    /// What becomes of Citadel's own traffic. An older agent says nothing of it.
+    #[serde(default)]
+    pub own_traffic: Option<VpnOwnTraffic>,
 }
 
 /// The failure answer to any of the three requests.

@@ -55,6 +55,14 @@ impl Supervisors {
         }
     }
 
+    /// Tell every supervisor that the agent's own connections go another way.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn ways_changed(&self) {
+        for slot in self.slots.lock().values() {
+            let _ = slot.signals.send(Signal::WaysChanged);
+        }
+    }
+
     pub(crate) fn is_running(&self, cid: u64) -> bool {
         self.slots.lock().contains_key(&cid)
     }

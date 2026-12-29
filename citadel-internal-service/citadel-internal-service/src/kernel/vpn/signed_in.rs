@@ -49,6 +49,7 @@ pub(crate) fn on_sign_in<T: IOInterface + Sync, R: Ratchet>(
         if doubt.is_none() {
             turn_on_again(&this, cid);
         }
+        super::own_choice::signed_in(&this, cid).await;
     }));
 }
 
@@ -123,11 +124,11 @@ pub(crate) fn turn_on_again<T: IOInterface + Sync, R: Ratchet>(
     drop(crate::rt::spawn(async move {
         let reading = crate::kernel::requests::vpn_reading_now(&this, cid).await;
         if ended::settle(&this, cid, reading.ended).await {
-            return;
+            return super::own_choice::chose(&this, cid, None);
         }
         match saved(&this, cid).await {
             Ok(Some((settings, server))) => start_again(&this, cid, settings, server).await,
-            Ok(None) => {}
+            Ok(None) => super::own_choice::none_starts(&this, cid).await,
             Err(why) => {
                 log::warn!(target: "citadel", "[VPN] {cid}'s saved settings are unreadable, so its tunnel stays off: {why:?}")
             }

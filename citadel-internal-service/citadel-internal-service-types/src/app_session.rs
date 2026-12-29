@@ -92,4 +92,7 @@ pub mod app_session_reason {
     pub const AUTHORITY: &str = "authority";
     /// Allowed, and the external server could not be registered with, signed in to or sent to.
     pub const UNAVAILABLE: &str = "unavailable";
+    /// The VPN is on, or blocks, and this system cannot hold the session to it: made now, it
+    /// would go past the VPN.
+    pub const VPN_ON: &str = "vpn_on";
 }

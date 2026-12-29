@@ -43,6 +43,7 @@ pub(super) struct RawClient {
     pub(super) exit: String,
     pub(super) send_through: Vec<String>,
     pub(super) local_network: bool,
+    pub(super) include_citadel: bool,
     pub(super) on_agent_gone: RawOnAgentGone,
     pub(super) profile: RawProfile,
     pub(super) path: RawPath,

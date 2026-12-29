@@ -30,6 +30,9 @@ pub(crate) enum Signal {
     PeerReachable(Cid),
     /// The user ended it on purpose; it is not redialled.
     PeerReleased(Cid),
+    /// The agent's own connections go another way: each is made again.
+    #[cfg(feature = "vpn")]
+    WaysChanged,
     /// A window has `peer` open for `ttl`.
     Interest {
         peer: Cid,
@@ -184,6 +187,11 @@ impl Shell {
             Signal::PeerLost(peer, link) => Input::PeerLost { now, peer, link },
             Signal::PeerReachable(peer) => Input::PeerReachable { now, peer },
             Signal::PeerReleased(peer) => Input::PeerReleased { now, peer },
+            #[cfg(feature = "vpn")]
+            Signal::WaysChanged => Input::NetworkChanged {
+                now,
+                change: super::types::NetworkChange::MaybeBack,
+            },
             Signal::Interest { peer, ttl } => Input::Interest {
                 peer,
                 until: interest_until(now, ttl, self.policy.interest_ceiling),

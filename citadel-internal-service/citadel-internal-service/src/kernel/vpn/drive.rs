@@ -56,7 +56,8 @@ pub(crate) async fn after<T: IOInterface + Sync, R: Ratchet>(
         return;
     };
     match request {
-        InternalServiceRequest::SetVpnSettings { settings, .. } => {
+        InternalServiceRequest::SetVpnSettings { .. } => {
+            let settings = &view.settings;
             if settings.enabled {
                 let agent = HostKv::global(this.host_io());
                 let account = HostKv::account(this.host_io(), cid);
@@ -94,6 +95,7 @@ pub(crate) async fn set<T: IOInterface + Sync, R: Ratchet>(
     server: Option<u64>,
     held: bool,
 ) {
+    super::own_choice::chose(this, cid, Some(settings));
     match server.filter(|_| settings.enabled) {
         Some(server) => turn_on(this, cid, settings, server, held.then_some(true)).await,
         None if settings.enabled => {
@@ -136,6 +138,8 @@ pub(super) async fn turn_on<T: IOInterface + Sync, R: Ratchet>(
         let account = HostKv::account(this.host_io(), cid);
         doubt = signed_in::doubt_by_itself(doubt, super::store::is_key_changed(&account).await);
     }
+    super::own_choice::chose(this, cid, Some(settings));
+    let _outside = super::own_choice::toward(this, cid, server);
     // The account's supervisor dials the peers it wants; the tunnel's server is one of them.
     this.supervise(cid);
     let found = super::carriers::of(&address).await;
@@ -214,32 +218,6 @@ pub(crate) fn agent_ends_session<T: IOInterface, R: Ratchet>(
 ) {
     if let Some(tunnel) = this.vpn_tunnels.lock().get_mut(&cid) {
         tunnel.agent_ends_session = ends;
-    }
-}
-
-/// What the person signing out, or removing the account, does to its tunnel. Decided here and
-/// nowhere else (docs/plans/vpn/24 §24.3: the owner's to settle).
-const SIGNED_OUT: SignedOut = SignedOut::TurnsOff;
-
-#[allow(dead_code)] // The other answer the owner may give: one word above changes it.
-enum SignedOut {
-    TurnsOff,
-    /// The block stays until the ten minutes of an absent workspace have passed.
-    KeepsBlocking,
-}
-
-/// The person signed account `cid` out, or removed it. The agent giving a session up is no
-/// sign-out: the tunnel goes on waiting for it.
-pub(crate) fn signed_out<T: IOInterface, R: Ratchet>(
-    this: &CitadelWorkspaceService<T, R>,
-    cid: u64,
-) {
-    let mut tunnels = this.vpn_tunnels.lock();
-    if let Some(tunnel) = tunnels.get_mut(&cid).filter(|t| !t.agent_ends_session) {
-        match SIGNED_OUT {
-            SignedOut::TurnsOff => tunnel.turn_off(),
-            SignedOut::KeepsBlocking => tunnel.ask(Ask::SessionAway),
-        }
     }
 }
 

@@ -18,6 +18,7 @@ impl OwnConnections for LetGo {
     fn keep_outside(&self) -> Result<(), String> {
         Ok(())
     }
+    fn is_up(&self, _device: &str, _addresses: Vec<std::net::IpAddr>) {}
     fn tunnel_refused(&self) {}
     fn blocked(&self, _left: Option<Duration>) {}
     fn let_go(&self) {

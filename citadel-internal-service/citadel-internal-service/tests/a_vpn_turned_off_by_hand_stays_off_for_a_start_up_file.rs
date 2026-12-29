@@ -121,6 +121,7 @@ fn client_role(socket: PathBuf) -> Role {
             on_agent_gone: OnAgentGone::Hold,
             accept_overlap: false,
         },
+        include_citadel: false,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: socket,

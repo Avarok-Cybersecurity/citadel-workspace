@@ -358,7 +358,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         );
         this.orphan_sessions.write().remove(&uuid);
         #[cfg(feature = "vpn")]
-        crate::kernel::vpn::drive::signed_out(this, cid);
+        crate::kernel::vpn::signed_out::signed_out(this, cid);
     }
 
     // STEP 1: Remove from internal state FIRST, get back the struct
