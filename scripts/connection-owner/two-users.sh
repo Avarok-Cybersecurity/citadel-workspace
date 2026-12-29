@@ -142,6 +142,13 @@ classical_safari() {
 }
 
 say "== $(uname -sr)"
+# A machine's first Safari takes about as long to start as its driver allows (30 s), and the next one
+# seconds. So it is started once here, before there is an agent; every check of it comes later.
+if $MAC && with_driver first safari; then
+  if node "$HERE/browse.mjs" trace "$DRIVER" safari "$ORIGIN/" >/dev/null 2>"$OUT/browse-first-start.err"; then say "note Safari has started once"
+  else say "note Safari's first start: $(grep -m1 Error: "$OUT/browse-first-start.err" | cut -c1-200)"; fi
+  end_driver
+fi
 start_agent ships
 first="$(ways "$ORIGIN")"
 for way in native bridge; do want "first user, $way" served "$(field "$first" $way)"; done
