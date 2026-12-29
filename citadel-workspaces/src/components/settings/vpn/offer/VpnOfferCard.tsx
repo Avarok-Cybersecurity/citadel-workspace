@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { recovery } from '@/lib/recovery-route/recovery';
-import { namesSomebody, newlyLetIn, personNamed, type NewlyLetIn, type OfferPerson } from '@/lib/vpn/offer';
+import { namesSomebody, newlyLetIn, personNamed, type NewlyLetIn, type OfferChoices, type OfferPerson } from '@/lib/vpn/offer';
 import { cannotLendSentence, OFFER_COPY, offerRefusalSentence, offerSentence } from '@/lib/vpn/offer-copy';
 import { SETTING_BLOCK } from '../../setting-row';
 import { useVpnOffer, type OfferHeld } from './use-vpn-offer';
@@ -22,8 +22,10 @@ import { VpnOfferWho } from './VpnOfferWho';
 interface Props {
   cid: bigint;
   workspace: string;
-  /** Whom the account knows in this workspace. */
-  known: readonly OfferPerson[];
+  /** Whom and which spaces the account can choose from. */
+  known: OfferChoices;
+  /** What the workspace calls its spaces. */
+  spacesLabel: string;
   /** Asks the system for the permission VPN support needs; told whether it was given. */
   onAllow: (settled: (ok: boolean) => void) => void;
 }
@@ -31,7 +33,7 @@ interface Props {
 const WHAT: string = 'vpn-offer-what';
 const STANDS: string = 'vpn-offer-stands';
 
-export function VpnOfferCard({ cid, workspace, known, onAllow }: Props): JSX.Element | null {
+export function VpnOfferCard({ cid, workspace, known, spacesLabel, onAllow }: Props): JSX.Element | null {
   const onLost: (message: string, retry: () => void) => void = useCallback((message: string, retry: () => void): void => {
     recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { retry(); } }), { title: OFFER_COPY.notSaved, description: message });
   }, []);
@@ -44,7 +46,7 @@ export function VpnOfferCard({ cid, workspace, known, onAllow }: Props): JSX.Ele
   if (held.view === null) return null;
   const { offer, cannot_lend: cannot, state, used_by }: VpnOfferView = held.view;
   const ended: boolean = typeof state === 'object';
-  const usedBy: OfferPerson[] = used_by.map((user: bigint): OfferPerson => personNamed(user, known));
+  const usedBy: OfferPerson[] = used_by.map((user: bigint): OfferPerson => personNamed(user, known.people));
   const change = (next: VpnOffer): void => {
     const whom: NewlyLetIn | null = newlyLetIn(offer, next, known);
     if (whom === null) held.save(next);
@@ -81,7 +83,7 @@ export function VpnOfferCard({ cid, workspace, known, onAllow }: Props): JSX.Ele
       )}
       {(cannot === null || offer.enabled) && (
         <>
-          <VpnOfferWho offer={offer} known={known} workspace={workspace} saving={held.saving} onChange={change} />
+          <VpnOfferWho offer={offer} known={known} spacesLabel={spacesLabel} workspace={workspace} saving={held.saving} onChange={change} />
           <VpnOfferLimitsForm key={`${offer.limits.total_kbps}/${offer.limits.per_person_kbps}`} limits={offer.limits} saving={held.saving}
             onChange={(limits): void => held.save({ ...offer, limits })} />
           <p className="text-xs text-muted-foreground">{OFFER_COPY.protected}</p>

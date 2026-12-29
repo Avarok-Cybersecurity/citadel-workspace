@@ -271,7 +271,9 @@ Below the VPN's own rows, "Share this computer's connection": a switch, off by d
 stands in one sentence, with the names of who uses it now.
 
 - **Who may use it.** People the account is connected with, each by name and username, since a name
-  is not unique and a username is; or everybody the workspace lets use VPN.
+  is not unique and a username is; spaces, each by its path from the top, for the people its member
+  list shows; or everybody the workspace lets use VPN. What was chosen stays listed, so it can be
+  taken off after the person or the space is gone.
 - **Asked first.** Turning it on, each person added while it is on, and "everybody" each ask with the
   names ([03](03-roles-and-capabilities.md), section 3.7). Taking somebody off does not ask, and
   taking the last one off turns it off.

@@ -1,6 +1,6 @@
 /** The words of lending this computer's connection to others (10 §10.12). */
 import type { VpnCannotLend, VpnOfferEnd, VpnOfferRefusal, VpnOfferState } from 'citadel-internal-service-wasm-client';
-import type { NewlyLetIn, OfferPerson } from './offer';
+import type { NewlyLetIn, OfferChoices, OfferPerson, OfferSpace } from './offer';
 import { BLOCKED_COPY } from './copy';
 
 export const OFFER_COPY = {
@@ -8,10 +8,12 @@ export const OFFER_COPY = {
   what: (workspace: string): string => `People you choose in ${workspace} can use this computer as their VPN server. Their traffic leaves from your internet connection, under your address.`,
   who: 'Who may use it',
   everybody: (workspace: string): string => `Everybody in ${workspace} who may use VPN`,
-  chosen: 'Only these people',
+  chosen: 'Only these',
+  people: 'People',
   nobodyKnown: 'You are not connected to anybody in this workspace yet. Connect with a person first.',
-  chooseFirst: 'Choose at least one person to turn this on.',
+  chooseFirst: 'Choose who may use it to turn this on.',
   unknown: 'Someone no longer in your contacts',
+  unknownSpace: 'A space you can no longer see',
   protected: 'They cannot reach other devices on your network, and cannot send mail through your connection.',
   limits: 'How much of your connection they may use',
   total: 'All together, Mbit/s',
@@ -34,7 +36,8 @@ function list(names: readonly string[]): string {
 
 /** 03 §3.7, "Offering to be someone's server". */
 export function offerConsent(whom: NewlyLetIn, workspace: string): { title: string; body: string; confirm: string } {
-  const who: string = whom.kind === 'everybody' ? `everybody in ${workspace} who may use VPN, also people who join later,` : list(whom.people.map(personLine));
+  const chosen = (of: OfferChoices): string => list([...of.people.map(personLine), ...of.spaces.map((s: OfferSpace): string => `the people of ${s.label}, also those who join it later`)]);
+  const who: string = whom.kind === 'everybody' ? `everybody in ${workspace} who may use VPN, also people who join later,` : chosen(whom);
   return {
     title: whom.kind === 'everybody' ? 'Share your connection with everybody?' : 'Share your connection?',
     body: `Traffic from ${who} will leave from your internet connection, under your address. You may be held responsible for it.`,

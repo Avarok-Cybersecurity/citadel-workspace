@@ -38,7 +38,7 @@ function agent(first: VpnOfferView, refuse?: VpnOfferRefusal): VpnOffer[] {
 }
 
 const card = async (onAllow: (settled: (ok: boolean) => void) => void = (): void => undefined): Promise<void> => {
-  render(<VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={[ANNA, OTHER_ANNA]} onAllow={onAllow} />);
+  render(<VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={{ people: [ANNA, OTHER_ANNA], spaces: [{ id: 'n1', label: 'Design › Reviews' }] }} spacesLabel="Spaces" onAllow={onAllow} />);
   await screen.findByTestId('vpn-offer');
 };
 const theSwitch = (): HTMLElement => screen.getByRole('switch', { name: "Share this computer's connection" });
@@ -51,7 +51,7 @@ describe("sharing this computer's connection", () => {
     await card();
     expect(theSwitch()).toBeDisabled();
     expect(stands()).toHaveTextContent('Off. Nobody uses your connection.');
-    expect(stands()).toHaveTextContent('Choose at least one person to turn this on.');
+    expect(stands()).toHaveTextContent('Choose who may use it to turn this on.');
   });
 
   it('two people of one name are told apart, and turning it on asks about the one chosen', async () => {
@@ -79,6 +79,18 @@ describe("sharing this computer's connection", () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent('also people who join later');
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(saved).toEqual([]);
+  });
+
+  it('a space lets in its people, and the consent says so', async () => {
+    const saved: VpnOffer[] = agent(holds({ state: 'On', offer: offer({ enabled: true, to: { Chosen: { people: [11n], rooms: ['gone'] } } }) }));
+    await card();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Design › Reviews' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Traffic from the people of Design › Reviews, also those who join it later will leave');
+    agree();
+    await waitFor((): void => expect(saved).toHaveLength(1));
+    expect(saved[0].to).toEqual({ Chosen: { people: [11n], rooms: ['gone', 'n1'] } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'A space you can no longer see' }));
+    await waitFor((): void => expect(saved[1]?.to).toEqual({ Chosen: { people: [11n], rooms: ['n1'] } }));
   });
 
   it('taking the last person off turns it off', async () => {
