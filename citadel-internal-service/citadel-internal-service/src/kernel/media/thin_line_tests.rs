@@ -19,6 +19,9 @@ const LATENCY: Duration = Duration::from_millis(20);
 const LINE_HOLDS: Duration = Duration::from_millis(200);
 const SOUND_EVERY: Duration = Duration::from_millis(20);
 const PICTURE_EVERY: Duration = Duration::from_micros(33_333);
+/// What a call adds to its own way out for what comes in: the acknowledgements of the transport and
+/// the reports. No report counts it.
+const GOES_WITH_IT: u64 = 80_000;
 /// A camera at its best, 1.2 Mbit/s, whatever becomes of it.
 const PICTURE_BYTES: usize = 5_000;
 const SECONDS: u64 = 30;
@@ -143,7 +146,9 @@ fn call(line: Line) -> Heard {
                         continue;
                     }
                     let bits = (fragment.len() + OVERHEAD) as f64 * 8.0;
-                    let takes = Duration::from_secs_f64(bits / line.bits_per_second as f64);
+                    let takes = Duration::from_secs_f64(
+                        bits / (line.bits_per_second - GOES_WITH_IT) as f64,
+                    );
                     free_at = free_at.max(now) + takes;
                     there.push_back((free_at + LATENCY, fragment));
                 }
