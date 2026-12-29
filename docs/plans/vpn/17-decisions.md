@@ -233,8 +233,11 @@ the tunnel needs, and DNS, always win over it ([22](22-bypass-list.md)).
 - A member's node does not start as an exit until the account its file names can be told. If
   that account removes it as a contact later, the exit keeps running, and nobody who runs it is
   told of a failed write.
-- Citadel's own connections stay outside the tunnel, so the people you connect to directly, for
-  chat, files or calls, still see your real address. No setting changes that today.
+- Citadel's own connections stay outside the tunnel unless the account sends them through it too
+  ([06](06-client-os.md), section 6.4). While they are outside, the people you connect to
+  directly, for chat, files or calls, see your real address.
+- With them sent through, a contact is reached over the workspace server while no tunnel is up,
+  and a volunteer can carry the VPN only if it was already carrying it.
 - With *Local network* on, a private address that is not on the network a machine joined goes
   to that network's router. The page says so, and turning the entry off is one step.
 - No exit forwards to a cloud's metadata address, whatever its operator opened

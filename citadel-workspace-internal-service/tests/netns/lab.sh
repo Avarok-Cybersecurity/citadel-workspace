@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by full-tunnel.sh and restarted-agent.sh with their own arguments, once MODE and OUT are
+# Sourced by full-tunnel.sh, restarted-agent.sh and own-traffic.sh with their own arguments, once MODE and OUT are
 # set: the programs installed in a folder of the run's own, and what both report with.
 # shellcheck disable=SC2034 # read by the scripts that source it
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -16,6 +16,8 @@ install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/window.py" "$WORK/bin/"
 # shellcheck source=nodes.sh
 . "$HERE/nodes.sh"
 install_agent "$2"
+# Whether a client's start-up file sends Citadel's own traffic through the VPN too.
+INCLUDE_CITADEL=false
 trap 'cp "$WORK"/net-*.log "$OUT/" 2>/dev/null || true; take_down' EXIT
 : > "$OUT/results.tsv"
 say() { printf '== %s\n' "$*"; }

@@ -145,6 +145,7 @@ start_client() {
 exit = "$3"
 send_through = $2
 local_network = false
+include_citadel = $INCLUDE_CITADEL
 on_agent_gone = "hold"
 profile = "balanced"
 path = "automatic"
