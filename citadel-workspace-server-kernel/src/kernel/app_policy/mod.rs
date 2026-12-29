@@ -15,3 +15,30 @@ pub mod effects;
 pub mod reach;
 pub mod resolve;
 pub mod setup;
+
+#[cfg(test)]
+mod authority_tests;
+#[cfg(test)]
+mod effects_tests;
+#[cfg(test)]
+mod kernel_bypass_tests;
+#[cfg(test)]
+mod kernel_edit_tests;
+#[cfg(test)]
+mod kernel_escalation_tests;
+#[cfg(test)]
+mod kernel_install_policy_tests;
+#[cfg(test)]
+mod kernel_narrowing_tests;
+#[cfg(test)]
+mod kernel_setup_tests;
+#[cfg(test)]
+mod kernel_unset_tests;
+#[cfg(test)]
+mod kernel_update_policy_tests;
+#[cfg(test)]
+mod resolve_tests;
+#[cfg(test)]
+mod setup_tests;
+#[cfg(test)]
+mod test_policy;

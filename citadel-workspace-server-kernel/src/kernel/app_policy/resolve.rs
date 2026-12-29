@@ -99,9 +99,7 @@ fn app_grants(
     grants.insert(identity);
     if effect == PolicyEffect::Allow && like.is_some() {
         let alike = apps.iter().filter(|n| needs_no_more_than(n, &grants));
-        let alike: Vec<AppGrant> = alike
-            .filter_map(|n| AppGrant::app(&n.app_id).ok())
-            .collect();
+        let alike: Vec<_> = alike.flat_map(|n| AppGrant::app(&n.app_id)).collect();
         grants.extend(alike);
     }
     Ok(grants)

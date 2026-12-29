@@ -84,7 +84,7 @@ mod egress_in_flight_tests;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod egress_native_tests;
 #[cfg(test)]
-mod egress_tests;
+pub(crate) mod egress_tests;
 #[cfg(test)]
 mod first_party_key_tests;
 #[cfg(test)]
@@ -116,7 +116,7 @@ mod kernel_authored_tests;
 #[cfg(test)]
 mod kernel_call_backend_tests;
 #[cfg(test)]
-mod kernel_call_tests;
+pub(crate) mod kernel_call_tests;
 #[cfg(test)]
 mod kernel_chat_first_party_tests;
 #[cfg(test)]
@@ -150,7 +150,7 @@ mod kernel_member_tests;
 #[cfg(test)]
 mod kernel_notice_tests;
 #[cfg(test)]
-mod kernel_peer_tests;
+pub(crate) mod kernel_peer_tests;
 #[cfg(test)]
 mod kernel_provisioned_tests;
 #[cfg(test)]
@@ -198,10 +198,10 @@ mod storage_write_tests;
 #[cfg(test)]
 mod test_facts;
 #[cfg(test)]
-mod test_ihttp;
+pub(crate) mod test_ihttp;
 #[cfg(test)]
-mod test_manifests;
+pub(crate) mod test_manifests;
 #[cfg(test)]
-mod test_runtime;
+pub(crate) mod test_runtime;
 #[cfg(test)]
 pub(crate) mod test_support;

@@ -1,8 +1,7 @@
-//! Whose rules an editor may change. The roles' own ladder (`role_edits::outranks`): a role's or a
-//! person's rules only below the editor's position, never the editor's own, and everyone's by any
-//! editor. The Owner is above the ladder, and is still not the one to rule on themself.
+//! Whose rules an editor may change: a role's or a person's only below the editor's position,
+//! never the editor's own, and everyone's by any editor. The Owner is held to it too, which
+//! `role_edits::outranks` is not: an Owner may edit any role, and no Owner's rules.
 
-use crate::kernel::role_edits::outranks;
 use citadel_workspace_types::app_policy::PolicySubject;
 use citadel_workspace_types::app_policy_answers::PolicyRefusal;
 use citadel_workspace_types::roles::RoleDefinition;
@@ -40,7 +39,7 @@ impl Editor<'_> {
             .position_of(subject)
             .ok_or_else(|| PolicyRefusal::NoSuchSubject(subject.clone()))?;
         let own = *subject == PolicySubject::Member(self.username.to_string());
-        if own || !outranks(self.role, position) {
+        if own || position >= self.role.position {
             return Err(PolicyRefusal::NotBelowYou(subject.clone()));
         }
         Ok(())
