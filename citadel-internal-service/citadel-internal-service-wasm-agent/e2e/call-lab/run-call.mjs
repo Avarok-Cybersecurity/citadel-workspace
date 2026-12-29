@@ -26,7 +26,7 @@ const SETTLE_MS = 8_000;
 const TURN_VALID_S = 3_600;
 
 const build = (dir) => ({ root: join(dir, 'root'), bin: join(dir, 'bin') });
-const turnConfig = () => `{ policy: 'Fallback', expires_at: ${Math.floor(Date.now() / 1000) + TURN_VALID_S}n, ice_servers: [{
+const turnConfig = () => `{ policy: 'fallback', expires_at: ${Math.floor(Date.now() / 1000) + TURN_VALID_S}n, ice_servers: [{
     urls: ['turn:${plan.STUN_1}:${plan.STUN_PORT}?transport=udp', 'turn:${plan.TURN_443}:443?transport=tcp'],
     username: '${plan.TURN_USER}', credential: '${plan.TURN_PASSWORD}' }] }`;
 
