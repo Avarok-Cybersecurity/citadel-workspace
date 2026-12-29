@@ -4,13 +4,14 @@
 use super::send_queue::{Frame, Next, Pushed, Room, SendQueue};
 use bytes::BytesMut;
 use citadel_internal_service_types::MediaDelivery;
-use citadel_sdk::citadel_media::{FrameFlags, TrackKind};
+use citadel_sdk::citadel_media::{ArrivalReport, FrameFlags, TrackKind};
 use citadel_sdk::logging::warn;
 use citadel_sdk::prelude::{DatagramLane, NetworkError, OutboundUdpSender};
 use parking_lot::Mutex;
 use std::convert::Infallible;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use web_time::Instant;
@@ -21,6 +22,8 @@ pub trait FragmentSink: Send + Sync + 'static {
     /// Returns once the link takes another fragment on `lane`; fails once it never will.
     fn room(&self, lane: DatagramLane) -> impl Future<Output = Result<(), NetworkError>> + Send;
     fn send(&self, lane: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError>;
+    /// The link's round trip of late; `None` where the transport tells none.
+    fn round_trip(&self) -> Option<Duration>;
 }
 
 impl FragmentSink for OutboundUdpSender {
@@ -30,6 +33,10 @@ impl FragmentSink for OutboundUdpSender {
 
     fn send(&self, lane: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError> {
         self.send_on(lane, fragment)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.round_trip()
     }
 }
 
@@ -46,6 +53,22 @@ pub struct Outgoing {
 struct Outbox {
     queue: Mutex<SendQueue>,
     pushed: Notify,
+}
+
+/// Where the inbound pump leaves the reports of a call: what this end says of the peer's stream goes
+/// out with this end's own, and what the peer says of that is read by whoever sends it.
+#[derive(Clone)]
+pub struct Reports(Arc<Outbox>);
+
+impl Reports {
+    pub fn tell(&self, report: ArrivalReport) {
+        self.0.queue.lock().report(report);
+        self.0.pushed.notify_one();
+    }
+
+    pub fn told(&self, report: &ArrivalReport) {
+        self.0.queue.lock().told(Instant::now(), report);
+    }
 }
 
 /// Held behind its own mutex (see `MediaSession::outbound`) so that per-frame
@@ -72,7 +95,12 @@ impl MediaOutbound {
     /// so the receiver sees one unbroken stream across the change of transport.
     pub fn replace_sink(&mut self, sink: impl FragmentSink) {
         self.sending.abort();
+        self.outbox.queue.lock().new_line();
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));
+    }
+
+    pub fn reports(&self) -> Reports {
+        Reports(self.outbox.clone())
     }
 
     /// Whether frames still leave: false once the sink failed and the sender ended.
@@ -135,7 +163,13 @@ async fn send_until_ended(
             waits: has_room(sink, DatagramLane::Waits)?,
         };
         let now = Instant::now();
-        let next = outbox.queue.lock().next(now, room)?;
+        let next = {
+            let mut queue = outbox.queue.lock();
+            if let Some(round_trip) = sink.round_trip() {
+                queue.round_trip(now, round_trip);
+            }
+            queue.next(now, room)?
+        };
         let wait = match next {
             Next::Send(lane, fragment) => {
                 sink.send(lane, fragment)?;

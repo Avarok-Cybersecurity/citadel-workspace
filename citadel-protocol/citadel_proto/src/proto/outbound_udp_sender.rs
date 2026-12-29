@@ -17,6 +17,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// For keeping the firewall open
 pub const KEEP_ALIVE: &[u8; 2] = b"KA";
@@ -129,6 +130,12 @@ impl OutboundUdpSender {
     /// [`Self::room`], for what is sent on `lane`.
     pub async fn room_on(&self, lane: DatagramLane) -> Result<(), NetworkError> {
         self.backlog.of(lane).room().await
+    }
+
+    /// The link's round trip when the last datagram was sent, with whatever waits on the way in it;
+    /// `None` from a transport that tells none.
+    pub fn round_trip(&self) -> Option<Duration> {
+        self.backlog.round_trip()
     }
 
     pub(crate) fn backlog(&self) -> Arc<Backlogs> {

@@ -37,7 +37,7 @@ impl Default for SoundQueue {
             started: (VecDeque::new(), false),
             copies: VecDeque::new(),
             late: false,
-            budget: Budget::new(SOUND_RATE),
+            budget: Budget::new(SOUND_RATE, AUDIO_PATIENCE),
         }
     }
 }

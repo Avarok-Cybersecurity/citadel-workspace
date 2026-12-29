@@ -106,6 +106,7 @@ pub(crate) async fn udp_outbound_sender<R: Ratchet, S: UdpSink>(
             DatagramLane::Waits => sink.start_send_unpin(packet),
         };
         pending.unflushed = true;
+        sends.0.set_round_trip(sink.round_trip());
         sends.0.of(lane).done(1);
         skip_unsendable(sent)?;
     }

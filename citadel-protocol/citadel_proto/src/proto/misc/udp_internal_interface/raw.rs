@@ -16,6 +16,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{ready, Context, Poll};
+use std::time::Duration;
 
 impl DatagramCitadelSocket for RawUdpSocketConnector {
     type Sender = RawUdpSocketSink;
@@ -131,6 +132,10 @@ impl UdpSink for RawUdpSocketSink {
 
     fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
         Pin::new(self).start_send(item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 

@@ -179,6 +179,10 @@ impl<E: ChannelEvents> BridgeCore<E> {
                 Ok(())
             }
             FromPage::Sent { peer } => self.room.let_go(peer),
+            FromPage::RoundTrip { peer, millis } => {
+                self.room.took(peer, Duration::from_millis(millis.into()));
+                Ok(())
+            }
             FromPage::Closed { peer, channel } => {
                 if channel == WireChannel::Unreliable {
                     self.room.close(peer);

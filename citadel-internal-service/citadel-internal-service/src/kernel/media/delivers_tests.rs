@@ -23,6 +23,10 @@ impl FragmentSink for EndedSink {
     fn send(&self, _: DatagramLane, _fragment: BytesMut) -> Result<(), NetworkError> {
         Err(NetworkError::msg("route released"))
     }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
+    }
 }
 
 struct LiveSink(tokio::sync::mpsc::UnboundedSender<BytesMut>);
@@ -36,6 +40,10 @@ impl FragmentSink for LiveSink {
         self.0
             .send(fragment)
             .map_err(|e| NetworkError::msg(e.to_string()))
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 

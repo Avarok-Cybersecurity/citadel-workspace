@@ -15,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 pub(crate) struct PortPeer {
     guard: Rc<PeerGuard>,
@@ -177,6 +178,10 @@ impl RtcChannelSender for PortChannelSender {
                 room.poll_paced(self.guard.peer, cx.waker())
             }
         }
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.guard.room().round_trip(self.guard.peer)
     }
 
     fn close(&self) {

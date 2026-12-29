@@ -3,6 +3,7 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use citadel_io::tokio::sync::mpsc;
@@ -121,6 +122,11 @@ impl UdpSink for RtcDatagramSink {
     fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
         let datagram = self.datagram(item);
         self.paced.send_item(datagram).map_err(closed)
+    }
+
+    /// The connection's own window follows it.
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 

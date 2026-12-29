@@ -1,0 +1,181 @@
+use super::*;
+
+fn ms(ms: u64) -> Duration {
+    Duration::from_millis(ms)
+}
+
+/// A report every tenth of a second of what was sent 50 ms before it.
+struct Peer {
+    rate: PictureRate,
+    now: Instant,
+}
+
+impl Peer {
+    fn new() -> Self {
+        Self {
+            rate: PictureRate::default(),
+            now: Instant::now(),
+        }
+    }
+
+    /// One that says for `seconds` that the line holds everything `wait` ms and loses `lost`,
+    /// while `sent` bits a second are sent and all of them delivered.
+    fn says(&mut self, seconds: u64, wait: i64, lost: f64, sent: f64) -> f64 {
+        for _ in 0..seconds * 10 {
+            self.now += ms(100);
+            self.rate.sent(self.now);
+            let told = Told {
+                sent_at: self.now - ms(50),
+                took_micros: 1_000_000 + wait * 1_000,
+                bits_per_second: Some(sent),
+                sent_bits_per_second: Some(sent),
+                anew: false,
+                lost,
+            };
+            self.rate.told(self.now, told);
+        }
+        self.bits()
+    }
+
+    /// One that says nothing.
+    fn is_silent(&mut self, seconds: u64, round_trip: u64) -> f64 {
+        for _ in 0..seconds * 10 {
+            self.now += ms(100);
+            self.rate.sent(self.now);
+            self.rate.round_trip(self.now, ms(round_trip));
+        }
+        self.bits()
+    }
+
+    fn bits(&self) -> f64 {
+        self.rate.limit(self.now).map_or(f64::INFINITY, f64::from)
+    }
+}
+
+#[test]
+fn a_queue_on_the_line_lowers_the_rate_below_what_the_line_delivers() {
+    let mut peer = Peer::new();
+    peer.says(1, 0, 0.0, 500_000.0);
+    let before = peer.bits();
+    assert!(peer.says(1, 100, 0.0, 400_000.0) <= 340_000.0, "{before}");
+}
+
+#[test]
+fn the_rate_falls_at_once_and_rises_slowly() {
+    let mut peer = Peer::new();
+    peer.says(2, 0, 0.0, 1_000_000.0);
+    let cut = peer.says(1, 100, 0.0, 400_000.0);
+    let soon = peer.says(2, 0, 0.0, 1_000_000.0);
+    assert!(soon < cut * 1.2, "{cut} to {soon}");
+    let later = peer.says(20, 0, 0.0, 1_000_000.0);
+    assert!(later > cut * 3.0, "{cut} to {later}");
+}
+
+#[test]
+fn a_full_line_that_drops_lowers_it_and_a_line_that_loses_a_little_does_not() {
+    let mut peer = Peer::new();
+    let before = peer.says(2, 0, 0.0, 1_000_000.0);
+    assert_eq!(peer.says(5, 0, 0.05, 1_000_000.0), before);
+    assert!(peer.says(1, 0, 0.2, 800_000.0) < 700_000.0);
+}
+
+/// The most a peer can bring about while 800 kbit/s are sent.
+const MOST_PRAISED: f64 = 800_000.0 * AHEAD + AHEAD_AT_LEAST;
+
+#[test]
+fn a_peer_that_praises_the_line_raises_nothing_past_what_is_sent() {
+    let mut peer = Peer::new();
+    assert!(peer.says(600, 0, 0.0, 800_000.0) <= MOST_PRAISED);
+    // Whatever numbers it makes up.
+    for (took_micros, lost) in [(i64::MIN, -5.0), (i64::MAX, f64::NAN), (0, f64::INFINITY)] {
+        peer.now += ms(100);
+        let told = Told {
+            sent_at: peer.now,
+            took_micros,
+            bits_per_second: Some(f64::INFINITY),
+            sent_bits_per_second: Some(800_000.0),
+            anew: false,
+            lost,
+        };
+        peer.rate.told(peer.now, told);
+        assert!((LEAST..=MOST_PRAISED).contains(&peer.bits()));
+    }
+}
+
+#[test]
+fn however_bad_a_peer_says_the_line_is_sound_has_its_room() {
+    let mut peer = Peer::new();
+    for _ in 0..20 {
+        assert!(peer.says(1, 500, 1.0, 0.0) >= LEAST);
+    }
+}
+
+#[test]
+fn a_wait_that_outlasts_every_cut_is_the_way_there() {
+    let mut peer = Peer::new();
+    peer.says(5, 0, 0.0, 1_000_000.0);
+    // The call moves to a route that takes 80 ms longer.
+    let low = peer.says(3, 80, 0.0, 500_000.0);
+    let later = peer.says(12, 80, 0.0, 1_000_000.0);
+    assert!(later > low * 2.0, "{low} to {later}");
+}
+
+#[test]
+fn one_late_fragment_is_not_a_queue() {
+    let mut peer = Peer::new();
+    let before = peer.says(2, 0, 0.0, 1_000_000.0);
+    for _ in 0..10 {
+        let told = Told {
+            sent_at: peer.now + ms(100),
+            took_micros: 1_150_000,
+            bits_per_second: Some(300_000.0),
+            sent_bits_per_second: Some(300_000.0),
+            anew: false,
+            lost: 0.0,
+        };
+        peer.now += ms(100);
+        peer.rate.told(peer.now, told);
+        peer.says(1, 0, 0.0, 1_000_000.0);
+    }
+    assert!(peer.bits() >= before);
+}
+
+#[test]
+fn a_transport_that_takes_nothing_lowers_it_twice_a_second_at_most() {
+    let mut peer = Peer::new();
+    for n in 0..100 {
+        peer.rate.stalled(peer.now + ms(n));
+    }
+    assert_eq!(peer.bits(), (FIRST * CUT).floor());
+}
+
+#[test]
+fn a_peer_that_reports_nothing_leaves_the_transport_and_its_round_trip_to_go_by() {
+    let mut peer = Peer::new();
+    assert_eq!(peer.rate.lane(peer.now), DatagramLane::Paced);
+    peer.is_silent(3, 40);
+    assert_eq!(peer.rate.lane(peer.now), DatagramLane::Waits);
+    let open = peer.is_silent(10, 40);
+    assert!(open > FIRST * 2.0, "{open}");
+    let full = peer.is_silent(12, 300);
+    assert_eq!(full, LEAST_UNTOLD);
+    // It reports after all.
+    peer.says(1, 0, 0.0, 300_000.0);
+    assert_eq!(peer.rate.lane(peer.now), DatagramLane::Paced);
+    let told = peer.bits();
+    peer.rate.round_trip(peer.now + ms(5_000), ms(2_000));
+    assert_eq!(
+        peer.rate.limit(peer.now),
+        Some(told as u32),
+        "the reports go first"
+    );
+}
+
+#[test]
+fn without_reports_or_a_round_trip_there_is_no_limit_of_ours() {
+    let mut rate = PictureRate::default();
+    let now = Instant::now();
+    rate.sent(now);
+    assert_eq!(rate.limit(now), Some(FIRST as u32));
+    assert_eq!(rate.limit(now + ms(1_001)), None);
+}

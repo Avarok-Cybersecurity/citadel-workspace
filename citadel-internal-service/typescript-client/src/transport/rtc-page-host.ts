@@ -18,7 +18,7 @@ import type {
     WireRoute,
     WorkerToPage,
 } from './rtc-page-types.js';
-import { addCandidates, field, isArrayBuffer, selectedRelay, selectedRoute } from './rtc-page-util.js';
+import { addCandidates, field, isArrayBuffer, roundTripMillis, selectedRelay, selectedRoute } from './rtc-page-util.js';
 import { candidatesOf, gatherCandidates, GATHER_PATIENCE_MS, NoIceCandidatesError } from './rtc-gather.js';
 
 /** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
@@ -27,6 +27,7 @@ const UNRELIABLE_LABEL = 'citadel-udp';
 const UNRELIABLE_ID = 101;
 /** What may wait in the browser: a few datagrams. There they can no longer be overtaken. */
 const MAX_UNSENT = 4096;
+const ROUND_TRIP_EVERY_MS = 1000;
 
 /** What a request is answered with, apart from its error. */
 type Answer = { description?: WireDescription; route?: WireRoute; relay?: WireRelay | null };
@@ -36,6 +37,8 @@ interface Peer {
     pc: PeerConnectionLike;
     channels: Map<WireChannel, Promise<DataChannelLike>>;
     gatherDeadlineMs: number;
+    /** When the worker may next be told the round trip; undefined for one that does not take it. */
+    roundTripDue: number | undefined;
 }
 
 export class RtcPageHost {
@@ -110,7 +113,7 @@ export class RtcPageHost {
             dc.bufferedAmountLowThreshold = MAX_UNSENT;
             channels.set('unreliable', Promise.resolve(this.forward(m.peer, 'unreliable', dc)));
         }
-        this.peers.set(m.peer, { pc, channels, gatherDeadlineMs: m.gather_deadline_ms });
+        this.peers.set(m.peer, { pc, channels, gatherDeadlineMs: m.gather_deadline_ms, roundTripDue: m.round_trips === true ? 0 : undefined });
     }
 
     /** Every message, error and close on `dc`, to the worker; the bytes are transferred. */
@@ -188,7 +191,22 @@ export class RtcPageHost {
 
     private async send({ peer, channel, data }: Extract<WorkerToPage, { op: 'send' }>): Promise<void> {
         await this.withChannel(peer, channel, (dc) => dc.send(data));
-        if (channel === 'unreliable') await this.withChannel(peer, channel, (dc) => whenLow(dc, () => this.post({ kind: 'sent', peer })));
+        if (channel !== 'unreliable') return;
+        await this.withChannel(peer, channel, (dc) => whenLow(dc, () => this.post({ kind: 'sent', peer })));
+        await this.tellRoundTrip(peer);
+    }
+
+    /** While datagrams are sent, the worker is told now and then how long the way there and back takes. */
+    private async tellRoundTrip(id: number): Promise<void> {
+        const peer = this.peers.get(id);
+        if (peer === undefined || !('pc' in peer) || peer.roundTripDue === undefined || peer.roundTripDue > performance.now()) return;
+        peer.roundTripDue = performance.now() + ROUND_TRIP_EVERY_MS;
+        try {
+            const millis = await roundTripMillis(peer.pc);
+            if (millis !== null) this.post({ kind: 'round_trip', peer: id, millis });
+        } catch (err) {
+            console.warn(`[rtc page host] peer connection ${id}: no round trip to tell: ${String(err)}`);
+        }
     }
 
     private closePeer(id: number): void {

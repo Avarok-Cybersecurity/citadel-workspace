@@ -12,6 +12,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 impl DatagramCitadelSocket for QuicUdpSocketConnector {
     type Sender = QuicUdpSendHalf;
@@ -202,6 +203,10 @@ impl UdpSink for QuicUdpSendHalf {
 
     fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
         self.give(DatagramLane::Paced, item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        Some(self.sink.rtt())
     }
 }
 

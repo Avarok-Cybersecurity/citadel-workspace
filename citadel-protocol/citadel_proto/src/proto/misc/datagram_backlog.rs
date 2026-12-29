@@ -1,6 +1,7 @@
 //! How many datagrams wait for the transport, and a way to wait until few do.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use citadel_io::tokio::sync::Notify;
 use citadel_io::{error, ErrorCode, NetworkError};
@@ -23,9 +24,21 @@ pub enum DatagramLane {
 pub(crate) struct Backlogs {
     waits: DatagramBacklog,
     paced: DatagramBacklog,
+    /// In microseconds; zero while the transport tells none.
+    round_trip: AtomicU64,
 }
 
 impl Backlogs {
+    pub(crate) fn set_round_trip(&self, round_trip: Option<Duration>) {
+        let micros = round_trip.map_or(0, |time| time.as_micros() as u64);
+        self.round_trip.store(micros, Ordering::Relaxed);
+    }
+
+    pub(crate) fn round_trip(&self) -> Option<Duration> {
+        let micros = self.round_trip.load(Ordering::Relaxed);
+        (micros > 0).then(|| Duration::from_micros(micros))
+    }
+
     pub(crate) fn of(&self, lane: DatagramLane) -> &DatagramBacklog {
         match lane {
             DatagramLane::Waits => &self.waits,

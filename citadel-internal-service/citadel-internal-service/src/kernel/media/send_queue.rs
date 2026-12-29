@@ -1,21 +1,23 @@
 //! What a call sends next, and what it leaves out when the link is full.
 //!
 //! Audio goes before video whatever is waiting: a call with poor video is a call, and one with
-//! poor audio is not. Video is dropped by whole runs of frames, up to the next keyframe, because
-//! a frame whose predecessor was dropped cannot be shown. No I/O and no clock are here.
+//! poor audio is not. No I/O and no clock are here.
 
+use super::budget::Budget;
 use super::fragments::Fragments;
+use super::picture_queue::PictureQueue;
+use super::picture_rate::PictureRate;
+use super::sent_log::{SentLog, OVERHEAD};
 use super::sound_queue::SoundQueue;
 use super::MEDIA_CONFIG;
 use bytes::{Bytes, BytesMut};
-use citadel_sdk::citadel_media::{FrameFlags, TrackKind};
+use citadel_sdk::citadel_media::{wire, ArrivalReport, FrameFlags, TrackKind};
 use citadel_sdk::prelude::{DatagramLane, NetworkError};
-use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 use web_time::Instant;
 
-/// Video that waits longer than this says the link cannot carry what is being encoded.
-const VIDEO_PATIENCE: Duration = Duration::from_millis(400);
+/// The picture leaves this evenly: a keyframe sent at once is a queue the sound waits in.
+const PICTURE_BURST: Duration = Duration::from_millis(30);
 
 /// One encoded frame, as the window gave it.
 pub struct Frame {
@@ -69,12 +71,15 @@ pub struct Wait {
 pub struct SendQueue {
     fragments: Fragments,
     sound: SoundQueue,
-    video: VecDeque<(Instant, Frame)>,
-    video_started: VecDeque<BytesMut>,
-    /// Tracks that are dropped until their next keyframe.
-    broken: HashSet<u8>,
+    picture: PictureQueue,
     /// Video waited for room the last time there was something to choose.
     was_full: bool,
+    sent: SentLog,
+    rate: PictureRate,
+    /// Everything that is sent pays into it; only the picture waits for it.
+    budget: Budget,
+    /// What the peer is to be told of its own stream.
+    report: Option<ArrivalReport>,
 }
 
 impl SendQueue {
@@ -82,10 +87,12 @@ impl SendQueue {
         Ok(Self {
             fragments: Fragments::new(epoch)?,
             sound: SoundQueue::default(),
-            video: VecDeque::new(),
-            video_started: VecDeque::new(),
-            broken: HashSet::new(),
+            picture: PictureQueue::default(),
             was_full: false,
+            sent: SentLog::new(epoch),
+            rate: PictureRate::default(),
+            budget: Budget::new(0, PICTURE_BURST),
+            report: None,
         })
     }
 
@@ -103,35 +110,7 @@ impl SendQueue {
                 false => Pushed::Queued,
             });
         }
-        Ok(self.push_video(now, frame))
-    }
-
-    fn push_video(&mut self, now: Instant, frame: Frame) -> Pushed {
-        let track = frame.track;
-        if frame.flags.is_keyframe() {
-            // Nothing after a keyframe needs what came before it.
-            self.video.retain(|(_, waiting)| waiting.track != track);
-            self.broken.remove(&track);
-        } else if self.broken.contains(&track) {
-            return Pushed::Skipped;
-        } else if self.waited(now, track) > VIDEO_PATIENCE {
-            let resumes = frame.resumes;
-            let before = self.video.len();
-            self.video.retain(|(_, waiting)| waiting.track != track);
-            if resumes {
-                self.broken.insert(track);
-                return Pushed::Dropped;
-            }
-            let dropped = (before - self.video.len()) as u32;
-            self.fragments.skip(track, dropped);
-        }
-        self.video.push_back((now, frame));
-        Pushed::Queued
-    }
-
-    fn waited(&self, now: Instant, track: u8) -> Duration {
-        let oldest = self.video.iter().find(|(_, frame)| frame.track == track);
-        oldest.map_or(Duration::ZERO, |(since, _)| now.duration_since(*since))
+        Ok(self.picture.push(&mut self.fragments, now, frame))
     }
 
     /// What to send next. Sound has a rate of its own and does not wait for the room the picture
@@ -140,32 +119,88 @@ impl SendQueue {
     pub fn next(&mut self, now: Instant, room: Room) -> Result<Next, NetworkError> {
         let mut wait = Wait::default();
         if let Some(sound) = self.sound.next(&mut self.fragments, now, room, &mut wait)? {
-            return Ok(Next::Send(DatagramLane::Paced, sound));
+            return Ok(self.send(now, DatagramLane::Paced, sound));
         }
-        let video = !self.video_started.is_empty() || !self.video.is_empty();
+        if let Some(report) = self.report.take_if(|_| room.paced) {
+            let report = wire::encode_control(&report.encode());
+            return Ok(Next::Send(DatagramLane::Paced, report[..].into()));
+        }
+        wait.paced_room |= self.report.is_some();
+
+        let lane = self.rate.lane(now);
+        let has_room = match lane {
+            DatagramLane::Paced => room.paced,
+            DatagramLane::Waits => room.waits,
+        };
+        let video = !self.picture.is_empty();
         let was_full = std::mem::take(&mut self.was_full);
-        if !video || (room.waits && !was_full) {
+        if !video || (has_room && !was_full) {
             if let Some(copy) = self.sound.next_copy(now, room, &mut wait) {
+                self.budget.spend(copy.len() + OVERHEAD);
                 return Ok(Next::Send(DatagramLane::Paced, copy));
             }
         }
-        if video && room.waits {
-            if let Some(fragment) = self.next_video()? {
-                return Ok(Next::Send(DatagramLane::Waits, fragment));
-            }
+        if !video {
+            return Ok(Next::Wait(wait));
         }
-        self.was_full = video;
-        wait.room = video;
-        Ok(Next::Wait(wait))
+        if !has_room {
+            self.was_full = true;
+            match lane {
+                DatagramLane::Paced => {
+                    self.rate.stalled(now);
+                    wait.paced_room = true;
+                }
+                DatagramLane::Waits => wait.room = true,
+            }
+            return Ok(Next::Wait(wait));
+        }
+        let due = self.picture_due(now);
+        if due > now {
+            wait.until = Some(wait.until.map_or(due, |until| until.min(due)));
+            return Ok(Next::Wait(wait));
+        }
+        match self.picture.next(&mut self.fragments)? {
+            Some(fragment) => Ok(self.send(now, lane, fragment)),
+            None => Ok(Next::Wait(wait)),
+        }
     }
 
-    fn next_video(&mut self) -> Result<Option<BytesMut>, NetworkError> {
-        if self.video_started.is_empty() {
-            if let Some((_, frame)) = self.video.pop_front() {
-                self.video_started = self.fragments.of(frame)?;
-            }
+    /// `fragment` leaves for the first time.
+    fn send(&mut self, now: Instant, lane: DatagramLane, fragment: BytesMut) -> Next {
+        self.sent.sent(now, &fragment);
+        self.rate.sent(now);
+        self.budget.spend(fragment.len() + OVERHEAD);
+        Next::Send(lane, fragment)
+    }
+
+    fn picture_due(&mut self, now: Instant) -> Instant {
+        let Some(limit) = self.rate.limit(now) else {
+            return now;
+        };
+        self.budget.set_rate(limit);
+        self.budget.due(now)
+    }
+
+    /// The peer says what came of this stream.
+    pub fn told(&mut self, now: Instant, report: &ArrivalReport) {
+        if let Some(told) = self.sent.read(now, report) {
+            self.rate.told(now, told);
         }
-        Ok(self.video_started.pop_front())
+    }
+
+    /// Another line carries the call from here on.
+    pub fn new_line(&mut self) {
+        self.rate.new_line();
+    }
+
+    /// The transport's round trip, where it tells one.
+    pub fn round_trip(&mut self, now: Instant, round_trip: Duration) {
+        self.rate.round_trip(now, round_trip);
+    }
+
+    /// `report` goes to the peer with the next fragment there is room for; a newer one replaces it.
+    pub fn report(&mut self, report: ArrivalReport) {
+        self.report = Some(report);
     }
 }
 

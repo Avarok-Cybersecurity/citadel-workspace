@@ -163,6 +163,7 @@ impl PortRtcHost {
             unreliable: spec.unreliable,
             gather_deadline_ms: u32::try_from(spec.gather_deadline.as_millis())
                 .map_err(|_| io::Error::other("the ICE gathering deadline is too long"))?,
+            round_trips: true,
         });
         Ok(Box::new(crate::rtc_bridge_peer::PortPeer::new(
             PeerGuard {

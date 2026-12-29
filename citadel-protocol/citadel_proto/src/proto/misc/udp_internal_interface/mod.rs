@@ -12,6 +12,7 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use futures::{Sink, Stream};
 use std::net::SocketAddr;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 // ── Platform-independent trait definitions ──────────────────────────────
 
@@ -27,6 +28,10 @@ pub trait UdpSink: Sink<Bytes, Error = NetworkError> + Unpin + ContextRequiremen
 
     /// Sends one, after [`Self::poll_paced_ready`] said it may go.
     fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError>;
+
+    /// The link's round trip of late, with whatever waits on the way in it. `None` from a
+    /// transport that cannot tell, or that already takes less when it grows.
+    fn round_trip(&self) -> Option<Duration>;
 }
 
 impl<T: UdpSink + ?Sized> UdpSink for Box<T> {
@@ -36,6 +41,10 @@ impl<T: UdpSink + ?Sized> UdpSink for Box<T> {
 
     fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
         (**self).send_paced(item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        (**self).round_trip()
     }
 }
 

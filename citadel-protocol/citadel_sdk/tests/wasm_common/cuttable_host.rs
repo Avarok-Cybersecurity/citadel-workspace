@@ -142,6 +142,9 @@ impl RtcChannelSender for CutSender {
     fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
         self.inner.poll_paced_ready(cx)
     }
+    fn round_trip(&self) -> Option<std::time::Duration> {
+        self.inner.round_trip()
+    }
     fn backlog(&self) -> Option<(usize, usize)> {
         self.inner.backlog()
     }

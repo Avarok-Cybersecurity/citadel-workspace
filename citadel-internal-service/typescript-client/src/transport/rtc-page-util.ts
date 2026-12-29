@@ -51,16 +51,21 @@ export async function addCandidates(pc: PeerConnectionLike, candidates: WireCand
 }
 
 /**
- * The two candidates of the pair `pc` has selected: the pair the transport names, or (Firefox
- * names none) the succeeded pair marked selected or nominated.
+ * The candidate pair `pc` has selected: the one the transport names, or (Firefox names none) the
+ * succeeded pair marked selected or nominated.
  */
-async function selectedCandidates(pc: PeerConnectionLike): Promise<{ local: unknown; remote: unknown }> {
+async function selectedPair(pc: PeerConnectionLike): Promise<{ pair: unknown; stats: unknown[] }> {
     const stats = [...(await pc.getStats()).values()];
     const named = stats.filter((s) => field(s, 'type') === 'transport').map((s) => field(s, 'selectedCandidatePairId')).find((id) => id !== undefined);
     const pair = stats.find((s) => field(s, 'type') === 'candidate-pair' && (named === undefined
         ? field(s, 'state') === 'succeeded' && (field(s, 'selected') === true || field(s, 'nominated') === true)
         : field(s, 'id') === named));
     if (pair === undefined) throw new Error('the statistics name no selected candidate pair');
+    return { pair, stats };
+}
+
+async function selectedCandidates(pc: PeerConnectionLike): Promise<{ local: unknown; remote: unknown }> {
+    const { pair, stats } = await selectedPair(pc);
     const candidate = (key: string): unknown => {
         const found = stats.find((s) => field(s, 'id') === field(pair, key));
         if (typeof field(found, 'candidateType') !== 'string') throw new Error(`the selected pair has no ${key}`);
@@ -89,4 +94,10 @@ export async function selectedRelay(pc: PeerConnectionLike): Promise<WireRelay |
         url: typeof url === 'string' ? url : null,
         transport: RELAY_TRANSPORTS.find((t) => t === field(local, 'relayProtocol')) ?? null,
     };
+}
+
+/** The round trip of the pair in use, in whole milliseconds; null until the browser has measured one. */
+export async function roundTripMillis(pc: PeerConnectionLike): Promise<number | null> {
+    const seconds = field((await selectedPair(pc)).pair, 'currentRoundTripTime');
+    return typeof seconds === 'number' && seconds >= 0 ? Math.round(seconds * 1000) : null;
 }

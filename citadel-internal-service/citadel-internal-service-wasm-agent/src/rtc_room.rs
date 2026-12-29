@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::task::{Poll, Waker};
+use std::time::Duration;
 
 /// Datagrams the page may hold at once: what it gets through while the next ones cross the port.
 /// More would only wait in the browser, where they can no longer be overtaken or left out.
@@ -14,6 +15,7 @@ const MOST_HELD_PACED: usize = 32;
 struct Held {
     count: usize,
     waiting: Option<Waker>,
+    round_trip: Option<Duration>,
 }
 
 /// By peer. Only unreliable channels are counted: a reliable one is paced by its stream.
@@ -45,6 +47,17 @@ impl DatagramRoom {
             waker.wake();
         }
         Ok(())
+    }
+
+    /// The page measured `peer`'s round trip.
+    pub fn took(&mut self, peer: u32, round_trip: Duration) {
+        if let Some(held) = self.0.get_mut(&peer) {
+            held.round_trip = Some(round_trip);
+        }
+    }
+
+    pub fn round_trip(&self, peer: u32) -> Option<Duration> {
+        self.0.get(&peer).and_then(|held| held.round_trip)
     }
 
     /// Ready while the page holds few; also once the channel is over, so its end is found out.

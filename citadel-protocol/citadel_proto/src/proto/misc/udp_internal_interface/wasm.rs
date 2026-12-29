@@ -14,6 +14,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 // `pub` for the same reason as the native variant: it is surfaced by the public `PlatformOps`
 // trait and a crate-private type cannot leak through a public interface (E0446).
@@ -147,6 +148,10 @@ impl UdpSink for DataChannelSink {
 
     fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
         self.give(&item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.sender.round_trip()
     }
 }
 

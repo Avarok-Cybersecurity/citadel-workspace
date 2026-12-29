@@ -55,6 +55,10 @@ impl UdpSink for FullLink {
     fn send_paced(&mut self, _: Bytes) -> Result<(), NetworkError> {
         Ok(())
     }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
+    }
 }
 
 #[citadel_io::tokio::test]
