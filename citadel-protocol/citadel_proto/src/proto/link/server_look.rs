@@ -24,7 +24,7 @@ const LEAVES: usize = 4;
 const PER: Duration = Duration::from_secs(60);
 
 /// Looks are at least this far apart: whoever doubts the path goes on doubting it.
-const APART: Duration = Duration::from_millis(500);
+pub(crate) const APART: Duration = Duration::from_millis(500);
 
 /// What a client session knows of its way to the server.
 #[derive(Default)]

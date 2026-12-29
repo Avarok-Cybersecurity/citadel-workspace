@@ -8,6 +8,10 @@ use super::p2p_campaign::{
 use super::p2p_outcome::StageFailure;
 use super::p2p_path::{P2pPath, P2pPathCell};
 use super::p2p_rearm::{self, RearmSlot};
+use crate::proto::link::server_look::APART;
+use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::session::{CitadelSession, WeakSession};
+use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::{Duration, Instant};
 use citadel_types::proto::UdpMode;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
@@ -151,6 +155,31 @@ pub(crate) async fn wait_for_fall_back(cell: &P2pPathCell) -> bool {
         if rx.changed().await.is_err() {
             return false;
         }
+    }
+}
+
+/// Takes the connection to `peer_cid` off its P2P route.
+pub(crate) fn cut_route<R: Ratchet, T: PlatformOps>(session: &WeakSession<R, T>, peer_cid: u64) {
+    if let Some(session) = CitadelSession::upgrade_weak(session) {
+        let _ = inner_mut_state!(session.state_container).cut_direct_route(peer_cid);
+    }
+}
+
+/// Runs `search`, which finds a silent peer again over the server, and looks at once and then every
+/// `APART` whether the server is still in reach: no silent route is left to give a reason to.
+pub(crate) async fn with_server_watched<S: Future, L>(
+    search: S,
+    look: impl Fn() -> L,
+) -> S::Output {
+    let watch = async {
+        loop {
+            let _ = look();
+            citadel_io::time::sleep(APART).await;
+        }
+    };
+    citadel_io::tokio::select! {
+        found = search => found,
+        never = watch => match never {},
     }
 }
 

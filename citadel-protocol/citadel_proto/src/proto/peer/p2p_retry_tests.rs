@@ -1,4 +1,4 @@
-use super::wait_for_shared_fall_back;
+use super::{wait_for_shared_fall_back, with_server_watched, APART};
 use crate::proto::peer::p2p_path::{CampaignEndGuard, P2pPath, P2pPathCell, P2pRoute};
 use citadel_io::tokio;
 use netbeam::sync::test_utils::create_streams_with_addrs;
@@ -78,4 +78,15 @@ async fn a_live_route_wakes_nobody() {
             .is_err(),
         "a route nobody lost ended"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_server_is_looked_at_for_as_long_as_the_peer_is_searched_for() {
+    let looks = std::cell::Cell::new(0);
+    let search = async {
+        citadel_io::time::sleep(APART * 3 + APART / 2).await;
+        "found"
+    };
+    let found = with_server_watched(search, || looks.set(looks.get() + 1)).await;
+    assert_eq!((found, looks.get()), ("found", 4));
 }

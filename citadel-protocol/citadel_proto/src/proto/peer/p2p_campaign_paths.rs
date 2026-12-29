@@ -11,7 +11,9 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_campaign::STABLE_ROUTE;
 use crate::proto::peer::p2p_outcome::{PathAttemptOutcome, StageFailure};
 use crate::proto::peer::p2p_path::P2pPath;
-use crate::proto::peer::p2p_retry::{wait_for_shared_fall_back, Retry, RetryEnd, Schedule};
+use crate::proto::peer::p2p_retry::{
+    cut_route, wait_for_shared_fall_back, with_server_watched, Retry, RetryEnd, Schedule,
+};
 use crate::proto::peer::webrtc_path::restart::{self, Restarts};
 use crate::proto::peer::webrtc_path::transports::{self, PathTransport};
 use crate::proto::peer::webrtc_path::CarriedAs;
@@ -195,15 +197,11 @@ where
     let paths = async {
         let mut attached = attempt(sync_instant, udp_mode, started).await;
         let mut schedule = Schedule::fresh(true);
+        let mut searching;
         loop {
             if attached {
                 let attached_at = Instant::now();
-                let cut = || {
-                    if let Some(session) = CitadelSession::upgrade_weak(&weak_session) {
-                        let mut state_container = inner_mut_state!(session.state_container);
-                        let _ = state_container.cut_direct_route(peer_cid);
-                    }
-                };
+                let cut = || cut_route(&weak_session, peer_cid);
                 let fell_back = citadel_io::tokio::select! {
                     fell_back = wait_for_shared_fall_back(&cell, &app, &cut) => fell_back,
                     never = p2p_release::release_when_due(&cell, &cut) => match never {},
@@ -216,8 +214,9 @@ where
                 if attached_at.elapsed() >= STABLE_ROUTE {
                     schedule = Schedule::fresh(true);
                 }
-                // A path looked for again in vain has been waited for already.
-                schedule.wait_first = !cell.move_slot().restart().fell_short();
+                // Looked for again in vain: it has been waited for already.
+                searching = cell.move_slot().restart().fell_short();
+                schedule.wait_first = !searching;
                 // Released: no retry on either side (the peer agrees to the smaller budget).
                 if cell.release_slot().take() {
                     schedule.budget = 0;
@@ -229,9 +228,11 @@ where
                     return;
                 }
                 log::info!(target: "citadel", "P2P campaign for peer {peer_cid} re-armed");
-                schedule = Schedule::fresh(false);
+                (schedule, searching) = (Schedule::fresh(false), false);
             }
-            match retry.run(&mut schedule, &attempt).await {
+            let look = || searching.then(|| restart::look_from(&weak_session));
+            let search = Box::pin(retry.run(&mut schedule, &attempt));
+            match with_server_watched(search, look).await {
                 RetryEnd::Attached => attached = true,
                 RetryEnd::Exhausted => attached = false,
                 RetryEnd::Unmet { failure, elapsed } => {
