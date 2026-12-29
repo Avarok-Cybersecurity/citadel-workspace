@@ -12,7 +12,7 @@ use crate::proto::peer::p2p_campaign::STABLE_ROUTE;
 use crate::proto::peer::p2p_outcome::{PathAttemptOutcome, StageFailure};
 use crate::proto::peer::p2p_path::P2pPath;
 use crate::proto::peer::p2p_retry::{
-    cut_route, wait_for_shared_fall_back, with_server_watched, Retry, RetryEnd, Schedule,
+    cut_route, wait_for_shared_fall_back, watch_server, Retry, RetryEnd, Schedule,
 };
 use crate::proto::peer::webrtc_path::restart::{self, Restarts};
 use crate::proto::peer::webrtc_path::transports::{self, PathTransport};
@@ -197,7 +197,6 @@ where
     let paths = async {
         let mut attached = attempt(sync_instant, udp_mode, started).await;
         let mut schedule = Schedule::fresh(true);
-        let mut searching;
         loop {
             if attached {
                 let attached_at = Instant::now();
@@ -215,8 +214,7 @@ where
                     schedule = Schedule::fresh(true);
                 }
                 // Looked for again in vain: it has been waited for already.
-                searching = cell.move_slot().restart().fell_short();
-                schedule.wait_first = !searching;
+                schedule.wait_first = !cell.move_slot().restart().fell_short();
                 // Released: no retry on either side (the peer agrees to the smaller budget).
                 if cell.release_slot().take() {
                     schedule.budget = 0;
@@ -228,11 +226,9 @@ where
                     return;
                 }
                 log::info!(target: "citadel", "P2P campaign for peer {peer_cid} re-armed");
-                (schedule, searching) = (Schedule::fresh(false), false);
+                schedule = Schedule::fresh(false);
             }
-            let look = || searching.then(|| restart::look_from(&weak_session));
-            let search = Box::pin(retry.run(&mut schedule, &attempt));
-            match with_server_watched(search, look).await {
+            match retry.run(&mut schedule, &attempt).await {
                 RetryEnd::Attached => attached = true,
                 RetryEnd::Exhausted => attached = false,
                 RetryEnd::Unmet { failure, elapsed } => {
@@ -245,6 +241,7 @@ where
     };
     citadel_io::tokio::select! {
         () = paths => {}
+        never = watch_server(&cell, || restart::look_from(&weak_session)) => match never {},
         never = restarts.carry(&transport, peer_protocol_version) => match never {},
     }
 }

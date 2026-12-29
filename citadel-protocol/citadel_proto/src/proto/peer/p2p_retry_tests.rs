@@ -1,4 +1,4 @@
-use super::{wait_for_shared_fall_back, with_server_watched, APART};
+use super::{wait_for_shared_fall_back, watch_server, APART};
 use crate::proto::peer::p2p_path::{CampaignEndGuard, P2pPath, P2pPathCell, P2pRoute};
 use citadel_io::tokio;
 use netbeam::sync::test_utils::create_streams_with_addrs;
@@ -81,12 +81,33 @@ async fn a_live_route_wakes_nobody() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_server_is_looked_at_for_as_long_as_the_peer_is_searched_for() {
+async fn the_server_is_looked_at_from_a_loss_until_the_pair_has_a_route_or_gives_up() {
+    let cell = P2pPathCell::server_relayed();
+    let _campaign = CampaignEndGuard::start(cell.clone());
     let looks = std::cell::Cell::new(0);
-    let search = async {
-        citadel_io::time::sleep(APART * 3 + APART / 2).await;
-        "found"
+    let watch = watch_server(&cell, || looks.set(looks.get() + 1));
+    let events = async {
+        let span = APART * 3 + APART / 2;
+        let mut seen = vec![];
+        citadel_io::time::sleep(span).await;
+        seen.push(looks.take());
+        cell.set(P2pRoute::Direct);
+        citadel_io::time::sleep(span).await;
+        seen.push(looks.take());
+        cell.fall_back_to_server_relay();
+        citadel_io::time::sleep(span).await;
+        seen.push(looks.take());
+        cell.set(P2pRoute::Direct);
+        citadel_io::time::sleep(span).await;
+        seen.push(looks.take());
+        cell.fall_back_to_server_relay();
+        cell.stop_upgrading();
+        citadel_io::time::sleep(span).await;
+        seen.push(looks.take());
+        seen
     };
-    let found = with_server_watched(search, || looks.set(looks.get() + 1)).await;
-    assert_eq!((found, looks.get()), ("found", 4));
+    tokio::select! {
+        never = watch => match never {},
+        seen = events => assert_eq!(seen, [0, 0, 4, 0, 0]),
+    }
 }

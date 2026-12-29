@@ -15,6 +15,7 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::{Duration, Instant};
 use citadel_types::proto::UdpMode;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
+use std::convert::Infallible;
 use std::future::Future;
 
 /// Where a campaign's retries stand.
@@ -165,21 +166,25 @@ pub(crate) fn cut_route<R: Ratchet, T: PlatformOps>(session: &WeakSession<R, T>,
     }
 }
 
-/// Runs `search`, which finds a silent peer again over the server, and looks at once and then every
-/// `APART` whether the server is still in reach: no silent route is left to give a reason to.
-pub(crate) async fn with_server_watched<S: Future, L>(
-    search: S,
-    look: impl Fn() -> L,
-) -> S::Output {
-    let watch = async {
-        loop {
+/// From each loss of the pair's route until it has one again or gives up, looks at once and then
+/// every `APART` whether the server is in reach: the peer is found over it, and no silent route is
+/// left to give a reason to look. Even the loss itself is told to the peer over the server.
+pub(crate) async fn watch_server<L>(cell: &P2pPathCell, look: impl Fn() -> L) -> Infallible {
+    let mut status = cell.subscribe();
+    let mut had_route = false;
+    loop {
+        let now = *status.borrow_and_update();
+        had_route |= now.is_p2p();
+        let closed = if had_route && !now.is_p2p() && now.upgrading {
             let _ = look();
-            citadel_io::time::sleep(APART).await;
+            let changed = citadel_io::time::timeout(APART, status.changed()).await;
+            matches!(changed, Ok(Err(_)))
+        } else {
+            status.changed().await.is_err()
+        };
+        if closed {
+            std::future::pending::<Infallible>().await;
         }
-    };
-    citadel_io::tokio::select! {
-        found = search => found,
-        never = watch => match never {},
     }
 }
 
