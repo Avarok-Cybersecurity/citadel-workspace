@@ -2,7 +2,7 @@
 // as a window does, sends paced audio and video, and notes when each of the peer's frames came.
 // The frames hold no sound or picture; the lab measures their arrival (call-lab/run-call.mjs).
 import * as client from './client-pkg/citadel_internal_service_wasm_client.js';
-import { INITIAL_CONGESTION, applyDrop, applyRate, levelFor, rungThatFits, videoPaused } from './picture-ladder.js';
+import { INITIAL_CONGESTION, PictureRates, applyDrop, applyRate, applyReport, levelFor, rungThatFits, videoPaused } from './picture-ladder.js';
 
 /** What a 1:1 call sends: 20 ms Opus frames, and at best 30 pictures a second at 1.2 Mbit/s. */
 const AUDIO = { track: 0, kind: 0, everyMs: 20, bytes: 160, ticks: 960, keyframeEvery: 1 };
@@ -14,6 +14,8 @@ const ASK_AGAIN_MS = 1_000;
 const ASK_AGAIN_MAX_MS = 5_000;
 /** One open's answer, as the app waits for it (websocket-call-transport.ts MEDIA_OPEN_TIMEOUT_MS). */
 const OPEN_ANSWER_MS = 10_000;
+/** How often the far side of a call says how it arrives; here what this end left out stands for it. */
+const QUALITY_EVERY_MS = 5_000;
 const FOREVER_MS = 2 ** 31 - 1;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,6 +53,7 @@ function see(kind, body) {
         return void (call.keyframeDue = true);
     }
     if (kind === 'MediaRateNotification') {
+        call.rates.tell(call.peer, body.picture_bits_per_second, Date.now());
         return step(applyRate(call.congestion, rungThatFits(body.picture_bits_per_second, VIDEO_BITS), Date.now()));
     }
     // An answer to an open is `ask`'s; any other refusal says the agent no longer sends for this call.
@@ -66,6 +69,14 @@ function step(congestion) {
     if (congestion.rung === before) return;
     call.keyframeDue = true;
     note(videoPaused(congestion) ? 'no picture' : `a picture of ${levelFor(congestion).height} lines`);
+}
+
+/** What the app makes of the far side's word while no agent says what the link takes. */
+function judged() {
+    const now = Date.now();
+    if (call.rates.knows(call.peer, now)) return;
+    const poor = [...leftOut.audio.slice(-1), ...leftOut.video.slice(-1)].some((at) => now - at < QUALITY_EVERY_MS);
+    step(applyReport(call.congestion, poor ? 'holding' : 'clean'));
 }
 
 /** How often and how large the next frame of `of` is; `null` while there is to be none. */
@@ -124,16 +135,18 @@ function sendDue(stream, now) {
 window.call = {
     /** Opens the call and starts sending; resolves once this end has its media session. */
     async start(cid, peer, turn) {
-        call = { cid, peer, turn, asked: new Set(), opening: false, refusals: 0, lastRefusal: null, keyframeDue: false, congestion: INITIAL_CONGESTION };
+        call = { cid, peer, turn, asked: new Set(), opening: false, refusals: 0, lastRefusal: null, keyframeDue: false, congestion: INITIAL_CONGESTION, rates: new PictureRates() };
         onEveryMessage(see);
         await reopen('the call starts');
         const streams = [AUDIO, VIDEO].map((of) => ({ of, sent: 0, sentAt: [], next: performance.now() }));
         call.streams = streams;
         call.timer = setInterval(() => { for (const stream of streams) sendDue(stream, performance.now()); }, 5);
+        call.judging = setInterval(judged, QUALITY_EVERY_MS);
     },
     /** What this end heard, and what its agent said meanwhile. */
     end() {
         clearInterval(call.timer);
+        clearInterval(call.judging);
         const [audio, video] = call.streams.map((stream) => stream.sent);
         const [audioAt, videoAt] = call.streams.map((stream) => stream.sentAt);
         return { heard, heardNumber, leftOut, events, sent: { audio, video }, sentAt: { audio: audioAt, video: videoAt }, refusals: call.refusals, lastRefusal: call.lastRefusal };
