@@ -125,6 +125,7 @@ pub mod kex_path;
 pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod p2p_dead_route;
 pub(crate) mod p2p_move_slot;
 pub(crate) mod p2p_park_slot;

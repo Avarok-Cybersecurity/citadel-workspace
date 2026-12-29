@@ -38,6 +38,8 @@ pub(crate) struct MoveSlot {
     /// The path the last sideways move could not reach, until one is made.
     unreached: Mutex<Option<P2pPath>>,
     media_attempt: AtomicBool,
+    /// Native only: a browser runs no link manager, so it moves no route.
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) dead: super::p2p_dead_route::DeadRoute,
     restart: super::webrtc_path::restart_ask::RestartAsk,
     /// This end of the link's resumption, once both ends' offers were exchanged.
