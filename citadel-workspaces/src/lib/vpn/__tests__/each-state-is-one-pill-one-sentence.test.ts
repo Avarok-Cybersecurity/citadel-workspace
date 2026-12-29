@@ -115,7 +115,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
       });
       expect(say({ Stopped: 'NotForYou' })).toMatchObject({ sentence: expect.stringContaining(maybe), actions: ['turn-off'] });
       expect(say('Limited')).toMatchObject({ pill: 'Limited', sentence: `You have reached Frankfurt's limit. ${maybe}`, actions: ['turn-off', 'choose-another'] });
-      expect(say({ Stopped: 'NothingInForce' })).toMatchObject({ sentence: expect.stringContaining(maybe), actions: ['try-again', 'turn-off'] });
+      expect(say({ Stopped: 'NothingInForce' })).toMatchObject({ sentence: expect.stringContaining(maybe), actions: ['turn-off', 'try-again'] });
     }
   });
 
