@@ -15,6 +15,7 @@ use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use citadel_wire::udp_traversal::udp_hole_puncher::{
     EndpointHolePunchExt, PunchBudget, STANDALONE_ATTEMPT_TIMEOUT,
 };
+use futures::FutureExt;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::RelativeNodeType;
 
@@ -78,8 +79,18 @@ impl PlatformOps for NativeIO {
         stream: &Self::Stream,
         rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
     ) {
-        if let Some(endpoint) = stream.p2p_endpoint() {
-            rebinder.track_quic_client(endpoint);
+        if let (Some(endpoint), Ok(remote)) = (stream.p2p_endpoint(), stream.peer_addr()) {
+            rebinder.track_quic_client(endpoint, remote);
+        }
+    }
+
+    fn left_behind(
+        stream: &Self::Stream,
+        rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
+    ) -> crate::proto::misc::local_rebind::LeftBehind {
+        match (stream.p2p_endpoint(), stream.peer_addr()) {
+            (None, Ok(remote)) => rebinder.left_behind(remote),
+            _ => std::future::pending().boxed().shared(),
         }
     }
 

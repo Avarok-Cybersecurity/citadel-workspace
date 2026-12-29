@@ -212,6 +212,7 @@ pub(crate) mod native_p2p {
             session_security_settings,
             path,
             relay,
+            first_hop: None, // a campaign's route waits for its own loss
             renewal: None,
             volunteer: None, // a campaign's pair is unmanaged: never framed
         };

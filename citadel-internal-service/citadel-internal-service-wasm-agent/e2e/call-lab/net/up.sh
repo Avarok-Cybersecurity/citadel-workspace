@@ -80,7 +80,8 @@ machine "$NS_A"
 machine "$NS_B"
 router "$NS_HOME_A" "$WAN_HOME_A" "$LAN_HOME_A" cone "$NS_A" home
 router "$NS_HOME_B" "$WAN_HOME_B" "$LAN_HOME_B" cone "$NS_B" home
-router "$NS_CORP" "$WAN_CORP" "$LAN_CORP" symmetric "$NS_A" vpn
+router "$NS_CORP_A" "$WAN_CORP_A" "$LAN_CORP_A" symmetric "$NS_A" vpn
+router "$NS_CORP_B" "$WAN_CORP_B" "$LAN_CORP_B" symmetric "$NS_B" vpn
 for m in "$NS_A:$LAN_HOME_A" "$NS_B:$LAN_HOME_B"; do
     ip -n "${m%%:*}" addr add "${m#*:}.10/24" dev home
     ip -n "${m%%:*}" link set home up

@@ -102,6 +102,12 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
                 link.live(quic_conn.handle());
             }
             super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn.handle());
+            super::follow::spawn(
+                endpoint.p2p_path.clone(),
+                quic_conn.handle(),
+                facts.first_hop,
+                &sess.session_manager.local_rebinder(),
+            );
             if let (Some(renewal), Some(relay)) = (facts.renewal.clone(), facts.relay.relay.clone())
             {
                 super::drain::drain_when_going_away(endpoint.p2p_path.clone(), relay, renewal);

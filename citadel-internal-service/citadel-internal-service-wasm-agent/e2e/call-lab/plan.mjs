@@ -28,8 +28,13 @@ export const net = {
     down: () => script('down.sh', []),
     /** Every condition of `router` (a namespace), replacing what it had. */
     knobs: (router, set) => script('knobs.sh', [router, ...Object.entries(set).map(([k, v]) => `${k}=${v}`)]),
-    vpnOn: (mtu) => script('vpn.sh', ['on', mtu]),
-    vpnOff: () => script('vpn.sh', ['off']),
+    /** `who` is the machine, 'a' or 'b'. */
+    vpnOn: (who, mtu) => script('vpn.sh', [who, 'on', mtu]),
+    vpnOff: (who) => script('vpn.sh', [who, 'off']),
+    /** a's interface that has nothing to do with the call: 'up' or 'down'. */
+    other: (state) => script('other.sh', [state]),
+    /** Machine a 'sleeps' or 'wakes'. */
+    asleep: (state) => script('sleep.sh', [state]),
     /** `command` on machine `ns`; its exit code and output, whatever they are. */
     run(ns, command, args) {
         try {

@@ -1,0 +1,145 @@
+//! Leaving a peer route that a change of this device's network killed, at once rather than when
+//! the route's own idle limit notices (`citadel_wire::quic_liveness`).
+//!
+//! A route is suspected only when the OS would now send its packets from another address
+//! (`citadel_wire::foothold`), so a change that concerns another interface costs nothing. A
+//! suspected route is then asked, not judged: a QUIC client that moved to the new address, or an
+//! old interface that still works, may well carry on. Its peer acknowledges what it receives, so
+//! a route whose packets go unacknowledged ([`UNANSWERED`] of them, past the time an answer
+//! takes) is dead for what this end sends. The packets are the route's own: a call's media, or
+//! on a quiet route its keep-alives.
+//!
+//! A dead route is left by means every managed peer already takes part in, over the server relay:
+//! - a direct one by a sideways move to TURN (`moves`), where the pair carries moves;
+//! - a TURN one by releasing it on both ends (`release`) and asking for the next route
+//!   (`PathControl::upgrade_for`), a call's in media's order.
+//!
+//! A direct route of a pair that carries no moves waits for its idle limit, as it always did.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use citadel_io::time::Instant;
+use citadel_types::proto::TrafficClass;
+use citadel_wire::exports::Connection;
+
+use crate::proto::misc::local_rebind::LocalRebinder;
+use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
+use crate::proto::peer::p2p_rearm::PathControl;
+
+/// How many packets that ask for an acknowledgement go without one before a route is dead.
+const UNANSWERED: u64 = 3;
+/// What an answer may take beyond its round trips: the peer holds an acknowledgement back for up
+/// to 25 ms, and a phone's radio adds its own.
+const ANSWER_MARGIN: Duration = Duration::from_millis(100);
+/// How often a suspected route's counters are read.
+const READ_EVERY: Duration = Duration::from_millis(20);
+
+/// A route's counters, as far as they tell whether what it sends arrives.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Answers {
+    /// Packets' frames sent that the peer must acknowledge.
+    pub(crate) asked: u64,
+    /// Acknowledgements received.
+    pub(crate) heard: u64,
+    pub(crate) rtt: Duration,
+}
+
+impl Answers {
+    fn of(conn: &Connection) -> Self {
+        let stats = conn.stats();
+        let sent = stats.frame_tx;
+        Self {
+            asked: sent.datagram + sent.stream + sent.ping,
+            heard: stats.frame_rx.acks,
+            rtt: stats.path.rtt,
+        }
+    }
+}
+
+/// Follows the route `cell` has just attached, whose packets go to `first_hop` first, until the
+/// route ends or is left.
+pub(crate) fn spawn(
+    cell: P2pPathCell,
+    conn: Connection,
+    first_hop: Option<SocketAddr>,
+    rebinder: &LocalRebinder,
+) {
+    let Some(first_hop) = first_hop else {
+        return;
+    };
+    let foothold = rebinder.foothold(first_hop);
+    spawn!(async move {
+        let mut suspected = foothold.watch();
+        let epoch = cell.route_epoch();
+        let following = async {
+            // `foothold` is held here, so its watch lasts as long as the route.
+            while suspected.wait_for(|lost| *lost).await.is_ok() {
+                if is_dead(|| Answers::of(&conn)).await {
+                    return true;
+                }
+                let _ = suspected.changed().await;
+            }
+            false
+        };
+        let dead = citadel_io::tokio::select! {
+            dead = following => dead,
+            _ = conn.closed() => false,
+        };
+        if dead && cell.route_epoch() == epoch {
+            leave(&cell).await;
+        }
+        drop(foothold);
+    });
+}
+
+/// Whether the route `read` tells of no longer carries what this end sends.
+pub(crate) async fn is_dead(read: impl Fn() -> Answers) -> bool {
+    // Acknowledgements of what was sent before the change may still be under way.
+    citadel_io::time::sleep(read().rtt).await;
+    let start = read();
+    let mut unanswered_since = None;
+    loop {
+        citadel_io::time::sleep(READ_EVERY).await;
+        let now = read();
+        if now.heard > start.heard {
+            return false;
+        }
+        if now.asked < start.asked + UNANSWERED {
+            continue;
+        }
+        let since = *unanswered_since.get_or_insert_with(Instant::now);
+        if since.elapsed() >= start.rtt * 2 + ANSWER_MARGIN {
+            return true;
+        }
+    }
+}
+
+/// Leaves the connection's dead route for the next one.
+pub(crate) async fn leave(cell: &P2pPathCell) {
+    let path = cell.status().path;
+    log::info!(target: "citadel", "This device's network changed and its {path:?} route no longer answers; leaving it");
+    match path {
+        P2pPath::Direct if cell.move_slot().can_move() => cell.move_slot().ask(P2pPath::Turn),
+        P2pPath::Turn => {
+            let control = PathControl::new(cell.clone());
+            control.release();
+            let _ = cell
+                .subscribe()
+                .wait_for(|s| s.closed || s.path != P2pPath::Turn)
+                .await;
+            let traffic = match cell.release_slot().is_held() {
+                true => TrafficClass::Unreliable,
+                false => TrafficClass::Reliable,
+            };
+            if let Err(err) = control.upgrade_for(traffic, true) {
+                log::info!(target: "citadel", "No new route after the network changed: {err:?}");
+            }
+        }
+        P2pPath::Direct | P2pPath::PeerRelay | P2pPath::ServerRelay => {}
+    }
+}
+
+#[cfg(test)]
+#[path = "follow_tests.rs"]
+mod tests;

@@ -51,7 +51,7 @@ try {
     net.up();
     net.knobs(plan.NS_HOME_A, what.home);
     net.knobs(plan.NS_HOME_B, CASES['steady-open'].home);
-    net.knobs(plan.NS_CORP, what.corp);
+    for (const corp of [plan.NS_CORP_A, plan.NS_CORP_B]) net.knobs(corp, what.corp);
     const server = await startUntil('e2e server', join(out, 'server.log'), plan.NS_NET, join(build(buildServer).bin, 'e2e_server'),
         [`${plan.SERVER_TCP}:${plan.SERVER_PORT}`, `${plan.SERVER_WS}:${plan.SERVER_PORT}`, '--no-media-on-relay']);
     stops.push(() => server.removeAllListeners('exit').kill('SIGTERM'));

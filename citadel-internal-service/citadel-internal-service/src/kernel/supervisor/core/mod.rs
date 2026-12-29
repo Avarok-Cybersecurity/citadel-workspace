@@ -34,6 +34,8 @@ mod tests_rearm_reports;
 #[cfg(test)]
 mod tests_relay_rearm;
 #[cfg(test)]
+mod tests_route_rechecks;
+#[cfg(test)]
 mod tests_server_rtt;
 #[cfg(test)]
 mod tests_stale_drop;
@@ -70,6 +72,8 @@ pub struct Core {
     forcing: bool,
     /// The network changed and no probe has since shown the link alive.
     after_change: bool,
+    /// When the network last changed, and how many of its route rechecks have been made.
+    rechecks: Option<(Millis, usize)>,
     /// The server link's round trip, smoothed over every answered probe since the network last
     /// changed.
     server_rtt: citadel_sdk::prelude::SmoothedRtt,
@@ -88,6 +92,7 @@ impl Core {
             healing: false,
             forcing: false,
             after_change: false,
+            rechecks: None,
             server_rtt: Default::default(),
         }
     }

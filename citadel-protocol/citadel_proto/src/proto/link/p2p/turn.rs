@@ -104,6 +104,9 @@ pub(crate) async fn open_bound_relayed_path(
 pub(crate) struct RelayedPath {
     pub(crate) stream: GenericNetworkStream,
     pub(crate) addr: TargettedSocketAddr,
+    /// Where this end's packets go first: its own relay's server, or the peer's relay. `None`
+    /// through a volunteer, whose tunnel follows the network by itself.
+    pub(crate) first_hop: Option<std::net::SocketAddr>,
     pub(crate) from_listener: bool,
     pub(crate) route: P2pRoute,
     /// The relay this end allocated on, by name, and what the race that chose it measured.

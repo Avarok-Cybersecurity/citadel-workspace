@@ -32,6 +32,14 @@ impl super::platform_ops::PlatformOps for WasmIO {
         let _ = (stream, rebinder);
     }
 
+    fn left_behind(
+        stream: &Self::Stream,
+        rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
+    ) -> crate::proto::misc::local_rebind::LeftBehind {
+        let _ = (stream, rebinder);
+        futures::FutureExt::shared(futures::FutureExt::boxed(std::future::pending()))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn p2p_hole_punch<R: citadel_crypt::ratchets::Ratchet>(
         session: crate::proto::session::CitadelSession<R, Self>,

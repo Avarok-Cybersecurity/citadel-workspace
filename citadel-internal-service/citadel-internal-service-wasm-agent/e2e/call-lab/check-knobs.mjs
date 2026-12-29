@@ -23,8 +23,8 @@ const probeOn = (ns, ...args) => {
     return JSON.parse(out.trim().split('\n').at(-1));
 };
 const home = (change) => net.knobs(plan.NS_HOME_A, { ...OPEN, ...(inert ? {} : change) });
-const vpnOn = (mtu) => { if (!inert) net.vpnOn(mtu); };
-const vpnOff = () => { if (!inert) net.vpnOff(); };
+const vpnOn = (who, mtu) => { if (!inert) net.vpnOn(who, mtu); };
+const vpnOff = (who) => { if (!inert) net.vpnOff(who); };
 const udp = (bytes, count, everyMs) => probe('udp', ECHO, OTHER_PORT, bytes, count, everyMs);
 const tcp = (port) => probe('tcp', ECHO, port).connected;
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -116,18 +116,51 @@ const ofKnobs = {
         old.stdout.on('data', (chunk) => { said += chunk; });
         const ended = new Promise((resolve) => { old.on('close', resolve); });
         await sleep(2_000);
-        vpnOn(1400);
+        vpnOn('a', 1400);
         const inside = stunOf();
         await sleep(1_000);
-        vpnOff();
+        vpnOff('a');
         const outside = stunOf();
         await ended;
-        assert.ok(inside.every((at) => at.startsWith(`${plan.WAN_CORP}:`)), `inside: ${inside}`);
+        assert.ok(inside.every((at) => at.startsWith(`${plan.WAN_CORP_A}:`)), `inside: ${inside}`);
         assert.notEqual(inside[0], inside[1], 'the company NAT gives each destination its own port');
         assert.ok(outside.every((at) => at.startsWith(`${plan.WAN_HOME_A}:`)), `outside: ${outside}`);
         const { answered } = JSON.parse(said.trim().split('\n').at(-1));
         const silences = answered.slice(1).map((at, i) => at - answered[i]);
         assert.ok(answered[0] < 1_000 && Math.max(...silences) > 900, `the old socket fell silent and came back: ${answered}`);
+    },
+    'b joins its own company, and leaves it': () => {
+        const seen = () => probeOn(plan.NS_B, 'stun', '0.0.0.0', `${plan.STUN_1}:${plan.STUN_PORT}`).mapped[0];
+        vpnOn('b', 1400);
+        const inside = seen();
+        vpnOff('b');
+        assert.ok(inside.startsWith(`${plan.WAN_CORP_B}:`), `inside: ${inside}`);
+        assert.ok(seen().startsWith(`${plan.WAN_HOME_B}:`), 'outside again');
+    },
+    'a machine asleep answers nothing, and goes on where it stopped when it wakes': async () => {
+        const held = net.start(plan.NS_A, process.execPath, [PROBE, 'held', '0.0.0.0', ECHO, OTHER_PORT, 5_000], { stdio: ['ignore', 'pipe', 'inherit'] });
+        let said = '';
+        held.stdout.on('data', (chunk) => { said += chunk; });
+        const ended = new Promise((resolve) => { held.on('close', resolve); });
+        await sleep(1_500);
+        if (!inert) net.asleep('sleeps');
+        await sleep(1_500);
+        if (!inert) net.asleep('wakes');
+        await ended;
+        const { answered } = JSON.parse(said.trim().split('\n').at(-1));
+        const silences = answered.slice(1).map((at, i) => at - answered[i]);
+        assert.ok(Math.max(...silences) > 1_300, `silent while asleep: ${answered}`);
+        assert.ok(answered.at(-1) > 3_500, `and heard again: ${answered}`);
+    },
+    'another interface brings an address and takes no traffic': () => {
+        const local = () => net.run(plan.NS_A, 'ip', ['-4', 'route', 'get', ECHO]).out;
+        const before = local();
+        if (!inert) net.other('up');
+        const addresses = net.run(plan.NS_A, 'ip', ['-4', 'addr']).out;
+        const during = local();
+        if (!inert) net.other('down');
+        assert.ok(addresses.includes(`${plan.LAN_OTHER}.10/24`), addresses);
+        assert.equal(during, before);
     },
 };
 
@@ -150,7 +183,7 @@ let failed = 0;
 try {
     await sleep(3_000);
     net.knobs(plan.NS_HOME_B, OPEN);
-    net.knobs(plan.NS_CORP, OPEN);
+    for (const corp of [plan.NS_CORP_A, plan.NS_CORP_B]) net.knobs(corp, OPEN);
     for (const [name, check] of Object.entries(always)) if (!await holds(name, check)) failed += 1;
     for (const [name, check] of Object.entries(ofKnobs)) if (await holds(name, check) === inert) failed += 1;
 } finally {

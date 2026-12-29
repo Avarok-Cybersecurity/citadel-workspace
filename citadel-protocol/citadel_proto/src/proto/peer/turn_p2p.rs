@@ -128,6 +128,7 @@ pub(crate) async fn open_relayed_path(
         let relay = ranked.choice();
         let allocation = ranked.allocation;
         let renewal = Some(allocation.renewal());
+        let first_hop = Some(allocation.server_addr());
         let relayed = allocation.relayed_addr();
         let mut nonce = [0u8; 16];
         citadel_io::thread_rng().fill(&mut nonce);
@@ -194,6 +195,7 @@ pub(crate) async fn open_relayed_path(
         Ok(RelayedPath {
             stream,
             addr: hole_punched_like(dialer),
+            first_hop,
             from_listener: true,
             route,
             relay,
@@ -231,17 +233,19 @@ pub(crate) async fn open_relayed_path(
             own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
         }
         // Only a relay this end allocated is known by name: the allocator's is only an address.
-        let (dialer_socket, relayed_both, relay, renewal) = match own_relay {
+        let (dialer_socket, first_hop, relayed_both, relay, renewal) = match own_relay {
             Some(ranked) => {
                 let relay = ranked.choice();
                 let allocation = ranked.allocation;
                 let renewal = Some(allocation.renewal());
+                let server = allocation.server_addr();
                 let leg = ProbeLeg::OwnRelay(&allocation);
                 probe_until_acked(leg, relayed, &nonce, PROBE_TIMEOUT)
                     .await
                     .at(ProbeFailed)?;
                 (
                     RelayDialerSocket::OwnRelay(Arc::new(allocation)),
+                    server,
                     true,
                     relay,
                     renewal,
@@ -249,6 +253,7 @@ pub(crate) async fn open_relayed_path(
             }
             None => (
                 RelayDialerSocket::Udp(socket),
+                relayed,
                 false,
                 RelayChoice::default(),
                 None,
@@ -271,6 +276,7 @@ pub(crate) async fn open_relayed_path(
         Ok(RelayedPath {
             stream: p2p_stream,
             addr: hole_punched_like(relayed),
+            first_hop: Some(first_hop),
             from_listener: false,
             route,
             relay,

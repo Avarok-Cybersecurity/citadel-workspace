@@ -1,6 +1,7 @@
-//! `rebind_local` moves a direct P2P path's QUIC client to a fresh socket and the path stays up:
-//! messages keep flowing both ways, the path cell reports no transition (no fallback to the relay
-//! and no new peer connect), and only the dialing side has an endpoint to move.
+//! A change of the local network that leaves a direct P2P path's own way alone costs it nothing:
+//! `rebind_local` moves no socket (a fresh port could be one the peer's NAT does not let in),
+//! messages keep flowing both ways, and the path cell reports no transition. That an endpoint
+//! whose way did change moves, and keeps its connection, is `citadel_wire`'s `quic_rebind`.
 //!
 //! No assertion here is a latency: each is an ordering or an outcome.
 #![cfg(not(target_family = "wasm"))]
@@ -22,11 +23,10 @@ mod tests {
     const MESSAGES: u32 = 20;
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_rebound_direct_path_keeps_carrying_messages_with_no_transition() {
+    async fn a_change_elsewhere_leaves_a_direct_path_where_it_is() {
         citadel_logging::setup_log();
         TestBarrier::setup(2);
         let finished = Arc::new(AtomicUsize::new(0));
-        let rebound = Arc::new(AtomicUsize::new(0));
         let (server, server_addr) = server_info::<StackedRatchet>();
         let uuids = [Uuid::new_v4(), Uuid::new_v4()];
         let kernels = FuturesUnordered::new();
@@ -43,7 +43,6 @@ mod tests {
             .build()
             .unwrap();
             let finished = finished.clone();
-            let rebound = rebound.clone();
             let kernel = PeerConnectionKernel::new(
                 settings,
                 setup.add(),
@@ -56,16 +55,8 @@ mod tests {
 
                     let report = remote.rebind_local().unwrap();
                     assert!(report.is_complete(), "peer {me}: {report:?}");
-                    for moved in &report.rebound {
-                        assert_ne!(moved.from.port(), moved.to.port(), "peer {me}");
-                    }
-                    let _ = rebound.fetch_add(report.rebound.len(), Ordering::SeqCst);
+                    assert!(report.rebound.is_empty(), "peer {me}: {report:?}");
                     wait_for_peers().await;
-                    assert_eq!(
-                        rebound.load(Ordering::SeqCst),
-                        1,
-                        "exactly the direct path's QUIC client moves (C2S here is TCP)"
-                    );
 
                     let (mut tx, mut rx) = conn.channel.split();
                     for seq in 0..MESSAGES {

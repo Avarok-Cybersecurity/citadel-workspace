@@ -22,7 +22,8 @@ use crate::proto::traffic::meter::StreamMeter;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::NetworkError;
-pub(crate) use hold::{hold_for, Hold};
+pub(super) use hold::client_leaves;
+pub(crate) use hold::{heals_itself, hold_for, Hold};
 
 /// How one stream's run ended.
 pub(super) enum Ended<S> {
