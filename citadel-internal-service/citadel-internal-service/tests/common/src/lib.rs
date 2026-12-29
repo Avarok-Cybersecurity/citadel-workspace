@@ -28,6 +28,7 @@ fn test_notice_token() -> citadel_internal_service::kernel::notices::NoticeToken
     citadel_internal_service::kernel::notices::NoticeToken::new(TEST_NOTICE_TOKEN.to_string())
         .expect("a non-empty token")
 }
+pub mod turn_accept;
 pub mod turn_harness;
 
 use crate::node_settings::TestNode;
