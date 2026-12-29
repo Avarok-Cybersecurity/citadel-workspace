@@ -24,12 +24,12 @@ const FOR_A_WHILE: Duration = Duration::from_millis(300);
 /// What a cut leaves of what was being sent, and how long it has to show.
 const CUT: f64 = 0.7;
 const CUT_EVERY: Duration = Duration::from_secs(1);
-/// Growth a second: soon back to near where the queue was, and slowly past it.
+/// Growth a second, up to near where the queue was: past that the sound is late again.
 const BACK: f64 = 1.5;
 const NEAR: f64 = 0.8;
-const PAST: f64 = 1.04;
-/// The line may have become another one by then.
-const FORGOTTEN: Duration = Duration::from_secs(30);
+/// How long it stays there before more is tried, and the most it does when that keeps failing.
+const HOLD: Duration = Duration::from_secs(60);
+const MOST_HOLD: Duration = Duration::from_secs(240);
 
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 const COUNTED_OVER: Duration = Duration::from_millis(500);
@@ -39,6 +39,8 @@ pub struct Untold {
     limit: Option<f64>,
     /// The last cut, and what was being sent then.
     cut: Option<(Instant, f64)>,
+    /// How long that cut holds; `None` before there was one.
+    hold: Option<Duration>,
     trips: Shortest,
     looked_at: Option<Instant>,
     behind_at: Option<Instant>,
@@ -111,6 +113,12 @@ impl Untold {
             let sent = self
                 .limit
                 .map_or(self.sending, |limit| limit.min(self.sending));
+            self.hold = Some(match (self.cut, self.hold) {
+                // The same queue as before.
+                (Some((at, _)), Some(hold)) if now.duration_since(at) < hold => hold,
+                (_, Some(hold)) => (hold * 2).min(MOST_HOLD),
+                (_, None) => HOLD,
+            });
             self.cut = Some((now, sent));
             self.limit = Some((sent * CUT).max(LEAST));
         }
@@ -120,12 +128,18 @@ impl Untold {
         let Some(limit) = self.limit else {
             return;
         };
-        let near = self
+        let grown = limit * BACK.powf(passed.as_secs_f64());
+        let held = self
             .cut
-            .is_some_and(|(at, sent)| now.duration_since(at) < FORGOTTEN && limit > sent * NEAR);
-        let growth: f64 = if near { PAST } else { BACK };
-        let grown = limit * growth.powf(passed.as_secs_f64());
-        self.limit = Some(grown).filter(|grown| *grown < MOST);
+            .zip(self.hold)
+            .filter(|((at, _), hold)| now.duration_since(*at) < *hold);
+        self.limit = match held {
+            Some(((_, sent), _)) => Some(grown.min(sent * NEAR).max(limit)),
+            None => Some(grown).filter(|grown| *grown < MOST),
+        };
+        if self.limit.is_none() {
+            (self.cut, self.hold) = (None, None);
+        }
     }
 }
 
