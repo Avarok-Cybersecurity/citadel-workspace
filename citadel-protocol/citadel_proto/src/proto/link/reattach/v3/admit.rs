@@ -6,7 +6,6 @@ use crate::proto::link::reattach::v3::chain::Challenge;
 use crate::proto::link::reattach::v3::excuses::same;
 use crate::proto::link::reattach::v3::wire::{LinkName, Resume, ResumeMode, ResumeRefusal};
 use crate::proto::link::Millis;
-use std::time::Duration;
 
 /// What a resume names, once the cheap checks have placed it.
 enum Named {
@@ -52,11 +51,11 @@ impl ResumeHolds {
             let _ = self.held.remove(&session);
             return Err(ResumeRefusal::GraceExpired);
         }
-        if window.is_some_and(|w| {
-            held.tentative
-                .as_ref()
-                .is_some_and(|t| now >= t.at.after(w))
-        }) {
+        if held
+            .tentative
+            .as_ref()
+            .is_some_and(|t| now >= t.at.after(window))
+        {
             held.tentative = None;
         }
         // What was sealed under a version the session holds no more is refused `OutsideWindow`
@@ -64,11 +63,10 @@ impl ResumeHolds {
         let (oldest, latest) = (keys.oldest(), keys.latest());
         held.committed.keep_held(oldest, latest);
         held.given_up.keep_held(oldest, latest);
-        let ahead = remembered(held, b.epoch, window);
+        let ahead = remembered(held, b.epoch)
+            .and_then(|link| Self::judge_live(held, frame, keys, link).ok());
         let verdict = match ahead {
-            Some(link) => {
-                Self::judge_live(held, frame, keys, link).map_err(|_| ResumeRefusal::UnknownEpoch)
-            }
+            Some(link) => Ok(link),
             None => Self::judge(held, frame, keys, tally),
         };
         let verdict = verdict.and_then(|link| Ok((link, digest(frame)?)));
@@ -123,7 +121,7 @@ impl ResumeHolds {
     }
 
     /// The checks a resume over a link still admissible passes: the current one, the previous
-    /// one while unacknowledged, or (P2P) the remembered next one.
+    /// one while unacknowledged, or the remembered next one.
     fn judge_live(
         held: &Held,
         frame: &Resume,
@@ -169,21 +167,15 @@ impl ResumeHolds {
     }
 
     /// `attempt`'s path did not confirm within the seal deadline: nothing consumed, and no
-    /// confirmation commits it any more. A P2P end keeps its next link admissible for the
-    /// lookahead window: the resumer may have read the answer and advanced (P2P.md §6).
+    /// confirmation commits it any more. Its next link stays admissible for the lookahead
+    /// window: the resumer may have read the answer and advanced (P2P.md §6, SWAP.md §2).
     pub(crate) fn abandon(&mut self, session: &LinkName, attempt: u64) {
-        let keep = self.lookahead.is_some();
-        if let Some(held) = self.held.get_mut(session) {
-            if held
-                .tentative
-                .as_ref()
-                .is_some_and(|t| t.attempt == attempt)
-            {
-                match held.tentative.as_mut() {
-                    Some(t) if keep => t.abandoned = true,
-                    _ => held.tentative = None,
-                }
-            }
+        let tentative = self
+            .held
+            .get_mut(session)
+            .and_then(|h| h.tentative.as_mut());
+        if let Some(t) = tentative.filter(|t| t.attempt == attempt) {
+            t.abandoned = true;
         }
     }
 }
@@ -198,18 +190,16 @@ pub(super) fn scheme_key<'a>(
         .ok_or(ResumeRefusal::SchemeMismatch)
 }
 
-/// With a lookahead (P2P), the next link of the one answered attempt, when `n` names it: exactly
-/// one past the current link, which nothing else admits. Expired ones are dropped before this.
-fn remembered(held: &Held, n: u64, window: Option<Duration>) -> Option<Link> {
-    window?;
-    if named(held, n).is_some() {
-        return None;
-    }
+/// The next link of the one answered attempt, when `n` names it. A rekey may have moved the chain
+/// to a link of the same index: then only the proof tells which of the two its client holds. It
+/// is judged from the version its client proved it holds, as the server's latest may be one the
+/// client has yet to reach. Expired ones are dropped before this.
+fn remembered(held: &Held, n: u64) -> Option<Link> {
     let t = held.tentative.as_ref()?;
-    (t.next_n == n && n == held.current.n + 1).then_some(Link {
+    (t.next_n == n).then_some(Link {
         n,
         c: t.pending.next,
-        issued_at: t.pending.latest,
+        issued_at: t.pending.latest.min(t.version),
     })
 }
 

@@ -38,6 +38,8 @@ mod admission_given_up_tests;
 #[cfg(test)]
 mod admission_life_tests;
 #[cfg(test)]
+mod admission_lost_confirm_tests;
+#[cfg(test)]
 mod admission_order_tests;
 #[cfg(test)]
 mod admission_tests;
@@ -65,6 +67,13 @@ mod late_resume_ack_e2e_tests;
     not(target_family = "wasm")
 ))]
 mod late_resume_e2e_tests;
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
+mod lost_confirm_e2e_tests;
 #[cfg(all(
     test,
     feature = "localhost-testing",

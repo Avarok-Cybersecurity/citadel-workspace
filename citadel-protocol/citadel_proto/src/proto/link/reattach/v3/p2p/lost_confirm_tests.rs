@@ -69,7 +69,7 @@ fn resumes_again(
     ))
 }
 
-/// Control: build the issuer's end without `with_lookahead` (`LinkEnd::new`): UnknownEpoch.
+/// Control: have `ResumeHolds::abandon` drop the attempt: UnknownEpoch.
 #[test]
 fn after_a_lost_confirmation_the_next_resume_lands() {
     for abandoned in [false, true] {

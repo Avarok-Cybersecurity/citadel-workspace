@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A session survives a path that dies as its resume is confirmed.** The client moves its resume
+  chain on when it reads the answer; a server that never read the confirmation refused the next
+  resume (`UnknownEpoch`, or `ProofInvalid` after a rekey) and the session ended. The server now
+  admits the link it answered with, as P2P links do. Server side only; the wire is unchanged.
+
 ### Added
 
 - **A resumed session sends without waiting a round trip (protocol 0.12.16).** A resuming client
