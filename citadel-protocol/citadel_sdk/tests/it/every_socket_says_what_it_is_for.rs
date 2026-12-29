@@ -51,8 +51,7 @@ mod tests {
     }
 
     impl Seen {
-        /// Since the last look.
-        fn new(&self) -> Vec<Option<Use>> {
+        fn since_the_last_look(&self) -> Vec<Option<Use>> {
             std::mem::take(&mut self.0.lock().unwrap())
         }
     }
@@ -73,7 +72,7 @@ mod tests {
 
     /// What was made since the last look: something, each for one of `links` and all of them there.
     fn only(seen: &Seen, links: &[Use], when: &str) {
-        let made = seen.new();
+        let made = seen.since_the_last_look();
         let known = |what: &Option<Use>| what.is_some_and(|what| links.contains(&what));
         assert!(made.iter().all(known), "{when}: {made:?}");
         assert!(
@@ -95,7 +94,7 @@ mod tests {
         goes_direct(&end).await;
         wait_for_peers().await;
         if end.me == 0 {
-            let made = seen.new();
+            let made = seen.since_the_last_look();
             for link in pair {
                 assert!(made.contains(&Some(link)), "going direct: {made:?}");
             }
@@ -144,7 +143,7 @@ mod tests {
         end.remote.rebind_local()?;
         wait_for_peers().await;
         if end.me == 0 {
-            let moved = seen.new();
+            let moved = seen.since_the_last_look();
             assert!(!moved.is_empty() && !moved.contains(&None), "{moved:?}");
         }
         wait_for_peers().await;
