@@ -73,7 +73,7 @@ impl P2pPathStatus {
 /// written when a P2P connection is established, lost, or given up on. Every change is published,
 /// so an application can [`subscribe`](Self::subscribe) instead of polling.
 #[derive(Clone, Debug)]
-pub struct P2pPathCell(Arc<PathShared>);
+pub struct P2pPathCell(Arc<PathShared>, usize);
 
 #[derive(Debug)]
 struct PathShared {
@@ -83,6 +83,9 @@ struct PathShared {
     /// closure, so a fall-back and a campaign exit cannot interleave into a stale
     /// `upgrading = true`.
     campaigns: AtomicUsize,
+    /// How many campaigns ever began here: the number of the latest, which each campaign's handle
+    /// of the cell carries (0 on any other handle). Used as `campaigns` is.
+    begun: AtomicUsize,
     /// An upgrade the application asked for (`PeerChannel::upgrade`), for the campaign.
     rearm: super::p2p_rearm::RearmSlot,
     /// A release the application asked for, and what holds the route in use (`p2p_release`).
@@ -124,6 +127,7 @@ impl P2pPathCell {
         Self(Arc::new(PathShared {
             status,
             campaigns: AtomicUsize::new(0),
+            begun: AtomicUsize::new(0),
             rearm: Default::default(),
             release: Default::default(),
             outcomes: watch::channel(None).0,
@@ -136,7 +140,7 @@ impl P2pPathCell {
             standby: Default::default(),
             volunteer: Default::default(),
             park: Default::default(),
-        }))
+        }), 0)
     }
 
     pub(super) fn quality(&self) -> &super::p2p_path_quality::PathQuality {
@@ -213,33 +217,9 @@ impl P2pPathCell {
     }
 }
 
-/// Holds a connection's campaign open: `upgrading` reads `true` from [`Self::start`] until this is
-/// dropped, however the campaign task exits (completion, cancellation, or abort), so
-/// [`P2pPathCell::ensure_direct`] can never wait on a campaign that is gone.
-pub(crate) struct CampaignEndGuard(P2pPathCell);
-
-impl CampaignEndGuard {
-    pub(crate) fn start(cell: P2pPathCell) -> Self {
-        cell.publish(|shared, status| {
-            shared.campaigns.fetch_add(1, Ordering::AcqRel);
-            status.upgrading = !status.closed && !status.is_p2p();
-        });
-        Self(cell)
-    }
-
-    pub(crate) fn cell(&self) -> &P2pPathCell {
-        &self.0
-    }
-}
-
-impl Drop for CampaignEndGuard {
-    fn drop(&mut self) {
-        self.0.publish(|shared, status| {
-            let left = shared.campaigns.fetch_sub(1, Ordering::AcqRel);
-            status.upgrading &= left > 1;
-        });
-    }
-}
+#[path = "p2p_campaign_guard.rs"]
+mod campaign_guard;
+pub(crate) use campaign_guard::CampaignEndGuard;
 
 #[path = "p2p_path_route.rs"]
 mod route;

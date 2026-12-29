@@ -14,6 +14,9 @@
 - **Two resumes served at once keep their order.** An earlier resume's stream, handed over after a
   later one's, took the session onto a path its client had left, and the session ended
   (`JournalOverflow`).
+- **A resumed P2P link's path work is no longer reported over while it runs.** The work it replaces
+  could still publish its last failed attempt, and `ensure_direct` then returned an error at once.
+  Only the latest path work now says whether any is under way.
 
 ### Added
 
