@@ -45,6 +45,8 @@ mod telemetry;
 mod tls_test_support;
 #[cfg(feature = "self-update")]
 mod update_setup;
+#[cfg(all(feature = "vpn", unix))]
+mod vpn_connect;
 mod vpn_startup_setup;
 #[cfg(all(feature = "vpn", unix))]
 mod vpn_turn_off;
@@ -62,7 +64,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     own_group::give_back()?;
     #[cfg(all(feature = "vpn", unix))]
-    vpn_turn_off::run_if_requested();
+    {
+        vpn_turn_off::run_if_requested();
+        vpn_connect::run_if_requested();
+    }
     serve()
 }
 

@@ -1740,6 +1740,9 @@ jobs:
       - name: The Linux launcher says when the VPN blocks and no agent runs
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-linux-vpn-block-notice.sh
+      - name: The Linux applications menu turns the VPN on in the running agent
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-linux-vpn-menu.sh
       - name: A busy disk image is retried; no other hdiutil failure is
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/lib/disk-image-busy.test.sh

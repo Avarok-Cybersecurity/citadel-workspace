@@ -67,6 +67,7 @@ citadel-support-signature = { path = "../citadel-support-signature" }
 release-sign = { path = "../tools/release-sign" }
 citadel-internal-service-types = { path = "../citadel-internal-service/citadel-internal-service-types" }
 async-trait = { workspace = true }
+uuid = { workspace = true }
 getrandom = "0.3"
 # The agent's ONE TLS crypto backend (agent_tls.rs): see the crate's own Cargo.toml.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

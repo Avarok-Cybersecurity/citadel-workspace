@@ -7,6 +7,7 @@
 #   citadel-agent-launch --install-autostart   (AppImage) start this AppImage when you log in
 #   citadel-agent-launch --remove-autostart    (AppImage) stop doing that
 #   citadel-agent-launch --open-workspaces     open the web UI connected to this agent
+#   citadel-agent-launch --connect-vpn         turn the VPN on in the running agent
 #
 # --open-workspaces is the desktop entry's "Open Citadel Workspaces" action, the Mac menu bar's
 # item of that name: the site with the agent's `<port>.<hash>` link (written by the agent to
@@ -17,6 +18,10 @@
 #
 # Beside VPN support (the .deb's), an agent that ended while the VPN was on may leave the computer
 # blocked with nobody to say why. The launcher then says it, with a notification.
+#
+# --connect-vpn is the applications menu's "Turn on Citadel VPN": this desktop has no panel with a
+# switch. Notifications say how it went. The agent answers it by a token made at each start, kept
+# with the agent's address in $XDG_RUNTIME_DIR, which only this person can read.
 set -eu
 : "${HOME:?HOME must be set: your account is kept in \$HOME/@CitadelAgentDataDirectoryName@}"
 here="$(dirname "$(readlink -f "$0")")"
@@ -42,6 +47,15 @@ case "${1:-}" in
       site="$site#wt=$link"
     fi
     exec xdg-open "$site" ;;
+  --connect-vpn)
+    say() { notify-send --icon=citadel-agent --app-name='Citadel Agent' "$@" || printf '%s\n' "$@"; }
+    say 'Citadel VPN' 'Connecting'
+    if told="$("$here/citadel-agent" --connect-vpn 2>&1)"; then
+      say 'Citadel VPN' "$told"
+      exit 0
+    fi
+    say 'The VPN is not on' "$told"
+    exit 1 ;;
 esac
 
 # <process id of the agent>. The agent takes this script's process over, so the id is known now.
@@ -55,6 +69,17 @@ say_a_block_after() {
 }
 if [ "$#" -eq 0 ] && [ -x "$here/../libexec/citadel-agent/citadel-vpn-helper" ]; then
   say_a_block_after "$$" >/dev/null 2>&1 &
+  if [ -d "${XDG_RUNTIME_DIR:-}" ]; then
+    CITADEL_NOTICE_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    export CITADEL_NOTICE_TOKEN
+    # Written anew, so the file is never one with wider rights.
+    (
+      umask 077
+      mkdir -p "$XDG_RUNTIME_DIR/citadel-agent"
+      rm -f "$XDG_RUNTIME_DIR/citadel-agent/notices"
+      printf '%s\n' '@CitadelAgentBind@' "$CITADEL_NOTICE_TOKEN" > "$XDG_RUNTIME_DIR/citadel-agent/notices"
+    ) || echo "citadel-agent-launch: \"Turn on Citadel VPN\" will not reach this agent" >&2
+  fi
 fi
 
 exec "$here/citadel-agent" \
