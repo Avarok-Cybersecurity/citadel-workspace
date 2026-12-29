@@ -27,6 +27,7 @@ mod a_byte_stream_at_its_edges;
 mod a_byte_stream_carries_bytes_between_peers;
 mod a_byte_stream_over_c2s;
 mod a_call_heals_relay_first_and_keeps_its_relay;
+mod a_call_whose_udp_is_blocked_goes_on_over_its_spare;
 mod a_carried_link_waits_for_a_peer_that_returns_later;
 mod a_certified_device_connects_as_its_identity;
 mod a_cleanly_closed_link_frees_its_session;

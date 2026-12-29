@@ -14,6 +14,9 @@ pub(crate) enum Leg {
     /// Only ever named between two ends at `PEER_RELAY_SINCE`: no other end is on it or asks
     /// for it, so an older peer never reads this variant.
     PeerRelay,
+    /// Not a place to go: a spare beside the route (`spare`). Only ever named between two ends
+    /// that renew a dead TURN route.
+    Spare,
 }
 
 impl Leg {
@@ -43,9 +46,10 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool, renews: bool) -> Op
     if mine.on != theirs.on || mine.on == Leg::ServerRelay {
         return None;
     }
+    let moves = |terms: Terms| terms.to.filter(|to| *to != Leg::Spare);
     let to = match leads {
-        true => mine.to.or(theirs.to),
-        false => theirs.to.or(mine.to),
+        true => moves(mine).or(moves(theirs)),
+        false => moves(theirs).or(moves(mine)),
     }?;
     match (mine.on, to) {
         (Leg::Turn, Leg::Direct) => Some(PathStage::Direct),
@@ -64,6 +68,6 @@ pub(super) fn from_path(leg: Leg) -> Option<P2pPath> {
         Leg::Direct => Some(P2pPath::Direct),
         Leg::Turn => Some(P2pPath::Turn),
         Leg::PeerRelay => Some(P2pPath::PeerRelay),
-        Leg::ServerRelay => None,
+        Leg::ServerRelay | Leg::Spare => None,
     }
 }

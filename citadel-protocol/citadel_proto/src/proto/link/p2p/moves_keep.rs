@@ -61,7 +61,7 @@ pub(crate) fn keeps_warm(
     let kind = match from {
         Leg::Turn => keep_relay_for_calls,
         Leg::Direct => true,
-        Leg::ServerRelay | Leg::PeerRelay => false,
+        Leg::ServerRelay | Leg::PeerRelay | Leg::Spare => false,
     };
     call_held && !drained && kind
 }

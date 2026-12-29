@@ -109,8 +109,7 @@ pub(crate) async fn open_relayed_path(
     let hole_punched_like = TargettedSocketAddr::new_invariant;
 
     if crate::proto::peer::pair_role::leads(local_cid, peer_cid) {
-        let ranked = match allocate_first_usable(&config, tls, TransportOrder::UdpFirst, pace).await
-        {
+        let ranked = match allocate_first_usable(&config, tls, pace.order(), pace).await {
             Ok(a) => a,
             Err(err) => {
                 let _ = stream

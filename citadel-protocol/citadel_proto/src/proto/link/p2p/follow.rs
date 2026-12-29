@@ -12,7 +12,8 @@
 //! The address stays and the network stops passing the route's packets, as when it begins to
 //! block UDP: nothing here is told. So a route under a call is dead, too, once its packets have
 //! gone unanswered for [`CALL_PATIENCE`], a pause in the call already heard. Without a call a
-//! route is left to its idle limit: a short break costs nobody anything.
+//! route is left to its idle limit: a short break costs nobody anything. Where a standby is kept
+//! warm the call goes on over it at once: ending the dead route is what promotes it (`standby`).
 //!
 //! A dead route is left by means every managed peer already takes part in, over the server relay:
 //! - a direct one by a sideways move to TURN (`moves`), where the pair carries moves;
@@ -47,6 +48,9 @@ const READ_CALL_EVERY: Duration = Duration::from_millis(50);
 const CALL_LOOKED_FOR_EVERY: Duration = Duration::from_millis(500);
 /// How often a suspected route's counters are read.
 const READ_EVERY: Duration = Duration::from_millis(20);
+
+/// What a route's connection is closed with when the peer no longer answers over it.
+const NO_ANSWER: u32 = 0;
 
 /// A route's counters, as far as they tell whether what it sends arrives.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -95,13 +99,21 @@ pub(crate) fn spawn(
             }
             false
         };
-        let dead = citadel_io::tokio::select! {
-            dead = following => dead,
-            () = fails_a_call(|| Answers::of(&conn), || cell.release_slot().is_held()) => true,
-            _ = conn.closed() => false,
+        let in_call = || cell.release_slot().is_held();
+        let (dead, moved) = citadel_io::tokio::select! {
+            dead = following => (dead, true),
+            () = fails_a_call(|| Answers::of(&conn), in_call) => (true, false),
+            _ = conn.closed() => (false, false),
         };
         if dead && cell.route_epoch() == epoch {
-            leave(&cell).await;
+            // A standby stands on the network that is gone, where the device left one.
+            match cell.warm_standby() {
+                Some(standby) if !moved => {
+                    log::info!(target: "citadel", "The {:?} route no longer answers; going on over its warm {standby:?} standby", cell.get());
+                    conn.close(NO_ANSWER.into(), b"");
+                }
+                _ => leave(&cell).await,
+            }
         }
         drop(foothold);
     });

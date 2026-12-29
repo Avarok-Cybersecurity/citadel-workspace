@@ -46,6 +46,8 @@ use crate::proto::session::CitadelSession;
 
 #[path = "moves_keep.rs"]
 mod keep;
+#[path = "moves_spare.rs"]
+mod spare;
 #[path = "moves_agree.rs"]
 mod terms;
 
@@ -84,13 +86,23 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
             let dead = slot.dead.take(cell.route_epoch());
             // Only a dead route is left for another on the path it is on.
             let to = slot.take_ask().filter(|to| dead || *to != on);
+            let spare = slot.take_spare_ask().then_some(Leg::Spare);
             let mine = Terms {
-                to: to.map(Leg::of),
+                to: to.map(Leg::of).or(spare),
                 on: Leg::of(on),
             };
             let Ok(theirs) = steps.sync_exchange_payload(mine).await else {
                 return;
             };
+            if spare::agree_spare(mine, theirs, settings.renews_turn) {
+                let kept = spare::open(&establisher, &settings).await;
+                match steps.sync_exchange_payload(kept).await {
+                    Ok(true) => {}
+                    Ok(false) => spare::stop(ctx),
+                    Err(_) => return,
+                }
+                continue;
+            }
             let Some(stage) = agree(mine, theirs, leads, settings.renews_turn) else {
                 log::info!(target: "citadel", "No move for the route to peer {}: {mine:?} / {theirs:?}", ctx.peer_cid);
                 continue;
@@ -126,6 +138,7 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
     };
     citadel_io::tokio::select! {
         _ = moving => {}
+        _ = spare::ask_for_calls(ctx, &settings) => {}
         _ = keep::release_when_idle(establisher.ctx.clone()) => {}
     }
     std::future::pending().await
