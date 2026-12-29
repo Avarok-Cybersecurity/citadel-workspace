@@ -1,7 +1,7 @@
 //! What an update does to an install: take the new release under the same grant, or wait for
 //! consent. An update never grows what an install may do on its own: a new required capability,
-//! a new host, server, route, target or topic, or a different publisher key all wait for someone to consent,
-//! and the installed version keeps running meanwhile. Pure.
+//! a new host, server, route, target or topic, or a different publisher key all wait for someone
+//! to consent, and the installed version keeps running meanwhile. Pure.
 
 use super::host_net::session_servers;
 use super::install::grant_details;
