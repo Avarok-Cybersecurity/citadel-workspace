@@ -37,9 +37,13 @@ const always = {
         assert.ok(tcp(443) && tcp(OTHER_PORT) && ping(1500));
     },
     'home NAT keeps one outside port, and the loopback STUN addresses lead to the same servers': () => {
-        const seen = probe('stun', '0.0.0.0', `${plan.STUN_1}:${plan.STUN_PORT}`, `${plan.STUN_2}:${plan.STUN_PORT}`, `127.0.0.1:${plan.AGENT_STUN_PORT}`).mapped;
-        assert.ok(seen[0].startsWith(`${plan.WAN_HOME_A}:`), `seen as ${seen[0]}`);
-        assert.equal(new Set(seen).size, 1, `one address from every server: ${seen}`);
+        const loopback = [0, 1, 2].map((i) => `127.0.0.1:${Number(plan.AGENT_STUN_PORT) + i}`);
+        // Two sockets: one that asked a server under both its addresses would need two outside ports.
+        for (const servers of [[`${plan.STUN_1}:${plan.STUN_PORT}`, `${plan.STUN_2}:${plan.STUN_PORT}`], loopback]) {
+            const seen = probe('stun', '0.0.0.0', ...servers).mapped;
+            assert.ok(seen.every((at) => at?.startsWith(`${plan.WAN_HOME_A}:`)), `seen as ${seen}`);
+            assert.equal(new Set(seen).size, 1, `one address from every server: ${seen}`);
+        }
     },
 };
 const ofKnobs = {
