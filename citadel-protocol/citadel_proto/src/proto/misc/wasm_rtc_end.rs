@@ -52,6 +52,8 @@ impl HostedEnd {
 }
 
 impl WebRtcEnd for HostedEnd {
+    /// A browser goes over to the new pair in this time or not for seconds.
+    const SETTLES: Duration = Duration::from_millis(300);
     type Stream = WasmDataChannelStream;
 
     async fn create_offer(&mut self) -> io::Result<SessionDescription> {

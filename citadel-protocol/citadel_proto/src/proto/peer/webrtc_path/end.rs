@@ -2,6 +2,7 @@
 
 use std::future::Future;
 use std::io;
+use std::time::Duration;
 
 use crate::proto::misc::citadel_stream::CitadelStream;
 use citadel_wire::udp_traversal::turn_relay::RelayChoice;
@@ -38,6 +39,10 @@ pub(crate) struct EndSpec {
 /// One end: a browser's `RTCPeerConnection`, or a native node's `webrtc::RtcPeer`.
 pub(crate) trait WebRtcEnd: Sized + ContextRequirements {
     type Stream: CitadelStream;
+
+    /// How long after ICE started again this end takes to go over to what it found and to send
+    /// again what waited, where it does so at all.
+    const SETTLES: Duration;
 
     /// Initiator: the offer.
     fn create_offer(
