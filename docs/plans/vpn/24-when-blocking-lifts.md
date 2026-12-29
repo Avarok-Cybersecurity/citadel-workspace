@@ -156,6 +156,11 @@ Keys in `[client]`. None has a default, and they replace `on_agent_gone`.
   connection. The command only lifts: it cannot start or change anything. A VPN turned off by
   the command stays off after an agent restart. The documentation names the command, and on
   Linux so does the text of the Blocked state ([10](10-ui-ux.md), section 10.4).
+- **On Linux, a block that no agent is there to explain is said by a notification.** The .deb's
+  launcher waits for the end of the agent it started. If the helper then blocks and no agent has
+  come back, it raises "The VPN is blocking traffic on this computer", with both ways out: open
+  Citadel Agent, or "Turn off Citadel VPN" in the applications menu. An agent started in a terminal has no
+  launcher, and a computer without `notify-send` shows nothing; the menu entry is there for both.
 - **The helper says when it put things back unasked,** which it does for a silent agent with the
   kill switch off. It tells a connected agent, which shows the state and raises the notice. Where the agent cannot take the message, the helper's log says so. An
   agent that returns, started again or answering again, asks the helper for the state before

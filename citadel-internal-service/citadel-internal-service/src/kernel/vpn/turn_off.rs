@@ -22,6 +22,10 @@ const UNREAD: &str =
     "Its saved state could not be read, so network settings it had changed may be \
                       left. If pages do not load, restart this computer.";
 
+const BLOCKED: &str = "Citadel stopped while the VPN was on. Open Citadel Agent to bring the VPN \
+                       back, or search your apps for \"Turn off Citadel VPN\".";
+const NOT_BLOCKED: &str = "No block was found that no agent speaks for.";
+
 const NOT_SAVED: &str =
     "It could not be saved that you turned it off; the disk may be full. After a restart of this \
      computer the VPN may turn on again. Free some space, then run this command again.";
@@ -48,6 +52,21 @@ pub fn allow_on() -> Result<String, String> {
             log::warn!(target: "citadel", "[VPN] allowing it on again failed: {why:?}");
             "Nothing was changed: VPN support did not answer this account.".into()
         })
+}
+
+/// The notice for a computer that is blocked while no agent runs, for `citadel-agent
+/// --vpn-blocks`; an error when there is nothing to say.
+pub fn blocks_alone() -> Result<String, String> {
+    let socket = citadel_vpn_helper_client::socket_path().ok_or(NOT_BLOCKED)?;
+    alone(status(socket, WITHIN))
+}
+
+/// A helper that is busy has an agent, which says it itself.
+fn alone(status: HelperStatus) -> Result<String, String> {
+    match status {
+        HelperStatus::Ready { blocking: true, .. } => Ok(BLOCKED.into()),
+        _ => Err(NOT_BLOCKED.into()),
+    }
 }
 
 fn turn_off_at(socket: &Path) -> Result<String, String> {
@@ -153,6 +172,21 @@ mod tests {
         let at = Stuck::Route;
         let partly = said(READY, Err(HelperError::RecoveryFailed { at })).unwrap_err();
         assert!(partly.contains("could not be put back"), "{partly}");
+    }
+
+    #[test]
+    fn a_block_is_said_only_when_no_agent_is_there_to_say_it() {
+        let blocked = HelperStatus::Ready {
+            blocking: true,
+            ended: None,
+        };
+        let told = alone(blocked).unwrap();
+        let desktop = include_str!("../../../../../packaging/linux/citadel-vpn-off.desktop");
+        let name = desktop.lines().find_map(|l| l.strip_prefix("Name="));
+        assert!(told.contains(name.unwrap()), "{told}");
+        for quiet in [READY, HelperStatus::Busy, HelperStatus::Missing] {
+            assert!(alone(quiet).is_err());
+        }
     }
 
     #[test]

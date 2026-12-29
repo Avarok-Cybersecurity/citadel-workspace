@@ -89,7 +89,8 @@ Section: net
 Priority: optional
 Homepage: https://github.com/Avarok-Cybersecurity/citadel-workspace
 Installed-Size: $(du -sk "$deb/usr" | cut -f1)
-Description: The local agent Citadel Workspaces connects to
+${VPN_HELPER:+Recommends: libnotify-bin
+}Description: The local agent Citadel Workspaces connects to
  Runs on your own machine and holds your Citadel protocol connections. The
  browser talks to it over a WebSocket on 127.0.0.1; it starts when you log in.
 EOF

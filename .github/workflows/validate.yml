@@ -1735,6 +1735,9 @@ jobs:
       - name: The Linux launcher opens the UI with the agent's link and nothing else
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/test-linux-open-workspaces.sh
+      - name: The Linux launcher says when the VPN blocks and no agent runs
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: bash scripts/test-linux-vpn-block-notice.sh
       - name: A busy disk image is retried; no other hdiutil failure is
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bash scripts/lib/disk-image-busy.test.sh

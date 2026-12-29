@@ -59,6 +59,9 @@ pub fn socket_path() -> Option<&'static std::path::Path> {
 /// again. The documents, the page and the log name these.
 pub const TURN_VPN_OFF: &str = "citadel-agent --turn-vpn-off";
 pub const TURN_VPN_ON: &str = "citadel-agent --turn-vpn-on";
+/// What the Linux launcher runs once the agent it started has ended: says whether the computer is
+/// blocked with no agent there to say it.
+pub const VPN_BLOCKS: &str = "citadel-agent --vpn-blocks";
 
 /// The people and programs the helper answers on Linux. The package writes it and only
 /// `authorize-user` adds to it: it takes no other path, so an approval reaches no other file.

@@ -40,8 +40,8 @@ pub use kernel::vpn::own_door::install as keep_own_connections_apart;
 /// A person's way to turn the VPN off without a running agent, and to allow it on again.
 #[cfg(all(feature = "vpn", unix))]
 pub mod vpn_by_hand {
-    pub use crate::kernel::vpn::turn_off::{allow_on, turn_off};
-    pub use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON};
+    pub use crate::kernel::vpn::turn_off::{allow_on, blocks_alone, turn_off};
+    pub use citadel_vpn_helper_client::{TURN_VPN_OFF, TURN_VPN_ON, VPN_BLOCKS};
 }
 
 /// The unattended VPN start-up file (`--vpn-startup`): parsed and checked here, read by the binary.

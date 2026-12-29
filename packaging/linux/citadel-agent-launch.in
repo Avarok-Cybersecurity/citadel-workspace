@@ -14,6 +14,9 @@
 # fragment never reaches a server. Without a well-formed link the site opens without one.
 #
 # The .deb installs its own login entry in /etc/xdg/autostart; the AppImage cannot, so it offers.
+#
+# Beside VPN support (the .deb's), an agent that ended while the VPN was on may leave the computer
+# blocked with nobody to say why. The launcher then says it, with a notification.
 set -eu
 : "${HOME:?HOME must be set: your account is kept in \$HOME/@CitadelAgentDataDirectoryName@}"
 here="$(dirname "$(readlink -f "$0")")"
@@ -40,6 +43,19 @@ case "${1:-}" in
     fi
     exec xdg-open "$site" ;;
 esac
+
+# <process id of the agent>. The agent takes this script's process over, so the id is known now.
+say_a_block_after() {
+  while kill -0 "$1" 2>/dev/null; do sleep 5; done
+  # One that was started again says it itself.
+  sleep 5
+  if pgrep -x -u "$(id -u)" citadel-agent >/dev/null; then return 0; fi
+  told="$("$here/citadel-agent" --vpn-blocks)" || return 0
+  notify-send --urgency=critical --icon=citadel-agent --app-name='Citadel Agent' 'The VPN is blocking traffic on this computer' "$told"
+}
+if [ "$#" -eq 0 ] && [ -x "$here/../libexec/citadel-agent/citadel-vpn-helper" ]; then
+  say_a_block_after "$$" >/dev/null 2>&1 &
+fi
 
 exec "$here/citadel-agent" \
   --bind '@CitadelAgentBind@' \
