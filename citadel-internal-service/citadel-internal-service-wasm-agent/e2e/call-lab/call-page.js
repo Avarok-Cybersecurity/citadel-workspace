@@ -2,10 +2,12 @@
 // as a window does, sends paced audio and video, and notes when each of the peer's frames came.
 // The frames hold no sound or picture; the lab measures their arrival (call-lab/run-call.mjs).
 import * as client from './client-pkg/citadel_internal_service_wasm_client.js';
+import { INITIAL_CONGESTION, applyDrop, applyRate, levelFor, rungThatFits, videoPaused } from './picture-ladder.js';
 
-/** What a 1:1 call sends: 20 ms Opus frames, and 30 pictures a second at about 1.2 Mbit/s. */
+/** What a 1:1 call sends: 20 ms Opus frames, and at best 30 pictures a second at 1.2 Mbit/s. */
 const AUDIO = { track: 0, kind: 0, everyMs: 20, bytes: 160, ticks: 960, keyframeEvery: 1 };
 const VIDEO = { track: 1, kind: 1, everyMs: 1_000 / 30, bytes: 5_000, ticks: 3_000, keyframeEvery: 60 };
+const VIDEO_BITS = VIDEO.bytes * 8 * 1_000 / VIDEO.everyMs;
 const KEYFRAME = 1;
 /** The app's waits between asks while there is no session (citadel-workspaces open-session-retry.ts). */
 const ASK_AGAIN_MS = 1_000;
@@ -45,12 +47,33 @@ function see(kind, body) {
     if (kind === 'PeerPathChangedNotification') return note(`path ${body.path}${body.upgrading ? ' (upgrading)' : ''}`);
     if (kind === 'MediaFramesDroppedNotification') {
         leftOut[body.track === AUDIO.track ? 'audio' : 'video'].push(Date.now());
+        step(applyDrop(call.congestion, Date.now()));
         return void (call.keyframeDue = true);
+    }
+    if (kind === 'MediaRateNotification') {
+        return step(applyRate(call.congestion, rungThatFits(body.picture_bits_per_second, VIDEO_BITS), Date.now()));
     }
     // An answer to an open is `ask`'s; any other refusal says the agent no longer sends for this call.
     if (kind === 'MediaSessionFailed' && !call.asked.has(body.request_id)) return void reopen(body.message);
     if (kind === 'MediaSessionClosed') return void reopen('closed by the agent');
     if (['DisconnectNotification', 'ServerConnectionLost', 'ServerReconnected', 'SupervisorNotification'].includes(kind)) note(kind);
+}
+
+/** The picture becomes what the app would send: another size begins with a keyframe. */
+function step(congestion) {
+    const before = call.congestion.rung;
+    call.congestion = congestion;
+    if (congestion.rung === before) return;
+    call.keyframeDue = true;
+    note(videoPaused(congestion) ? 'no picture' : `a picture of ${levelFor(congestion).height} lines`);
+}
+
+/** How often and how large the next frame of `of` is; `null` while there is to be none. */
+function shape(of) {
+    if (of !== VIDEO) return of;
+    if (videoPaused(call.congestion)) return { everyMs: VIDEO.everyMs, bytes: null };
+    const { framerate, bitrateScale } = levelFor(call.congestion);
+    return { everyMs: 1_000 / framerate, bytes: Math.round(VIDEO_BITS * bitrateScale / 8 / framerate) };
 }
 
 /** Asks until there is a session. One loop at a time. */
@@ -86,20 +109,22 @@ async function ask() {
 
 function sendDue(stream, now) {
     while (stream.next <= now) {
+        const { everyMs, bytes } = shape(stream.of);
+        stream.next += everyMs;
+        if (bytes === null) continue;
         const keyframe = stream.sent % stream.of.keyframeEvery === 0 || (stream.of === VIDEO && call.keyframeDue);
         if (stream.of === VIDEO && keyframe) call.keyframeDue = false;
         client.send_media_frame(String(call.cid), String(call.peer), stream.of.track, stream.of.kind,
-            stream.sent * stream.of.ticks, keyframe ? KEYFRAME : 0, new Uint8Array(stream.of.bytes), false);
+            stream.sent * stream.of.ticks, keyframe ? KEYFRAME : 0, new Uint8Array(bytes), false);
         stream.sentAt.push(Date.now());
         stream.sent += 1;
-        stream.next += stream.of.everyMs;
     }
 }
 
 window.call = {
     /** Opens the call and starts sending; resolves once this end has its media session. */
     async start(cid, peer, turn) {
-        call = { cid, peer, turn, asked: new Set(), opening: false, refusals: 0, lastRefusal: null, keyframeDue: false };
+        call = { cid, peer, turn, asked: new Set(), opening: false, refusals: 0, lastRefusal: null, keyframeDue: false, congestion: INITIAL_CONGESTION };
         onEveryMessage(see);
         await reopen('the call starts');
         const streams = [AUDIO, VIDEO].map((of) => ({ of, sent: 0, sentAt: [], next: performance.now() }));

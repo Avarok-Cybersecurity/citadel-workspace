@@ -153,7 +153,7 @@ jobs:
         run: |
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/build.tgz"
           sudo --preserve-env=PLAYWRIGHT_FROM,DBUS_SESSION_BUS_ADDRESS,FC_FONTATIONS env "PATH=$PATH" "HOME=$HOME" \
-            citadel-internal-service-wasm-agent/e2e/call-lab/run-cases.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/calls" \
+            citadel-internal-service-wasm-agent/e2e/call-lab/run-cases.sh "$RUNNER_TEMP/build" "$RUNNER_TEMP/build" "$RUNNER_TEMP/calls" \
             ${{ matrix.ends.a }} ${{ matrix.ends.b }} ${{ matrix.cases.times }} ${{ matrix.cases.list }}
       - name: Readable results
         if: always()
