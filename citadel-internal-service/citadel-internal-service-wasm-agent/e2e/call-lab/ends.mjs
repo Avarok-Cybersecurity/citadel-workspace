@@ -3,6 +3,7 @@
 // kernel and supervisor).
 import { chmodSync, createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { DIRECT_PATH, TENANT_HOST_SUFFIX, account, openE2ePage, playwrightFrom, step } from '../drive.mjs';
 import { HERE, net, plan, sleep } from './plan.mjs';
 
@@ -18,20 +19,17 @@ const STUN = [plan.STUN_1, plan.STUN_2, plan.STUN_3].map((ip) => `${ip}:${plan.S
 const IN_PAGE_AGENT = { stun_servers: STUN, backend: { kind: 'in_memory' }, server_certificate: 'self_signed_accepted',
     store_lock_wait_ms: 1000, role: { kind: 'active', lease_ttl_ms: 15_000 }, webrtc: 'page_host', direct_path: DIRECT_PATH, tenant_host_suffix: TENANT_HOST_SUFFIX };
 
-/** `command` on machine `ns`, its output in `log`; resolves with it once it has printed `ready`. */
+/** `command` on machine `ns`, its output in `log`, each line with the time it was said; resolves with it once it has printed `ready`. */
 export async function startUntil(ready, log, ns, command, args) {
-    const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info' } });
+    const child = net.start(ns, command, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, RUST_LOG: 'info,sctp_proto=debug' } });
     const file = createWriteStream(log);
     await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`${command} did not say "${ready}" within ${READY_MS} ms (${log})`)), READY_MS);
-        let said = '';
-        child.stderr.pipe(file);
-        child.stdout.on('data', (chunk) => {
-            file.write(chunk);
-            if (said === null) return;
-            said += chunk;
-            if (!said.includes(ready)) return;
-            said = null;
+        const keep = (line) => file.write(`${new Date().toISOString()} ${line}\n`);
+        createInterface({ input: child.stderr }).on('line', keep);
+        createInterface({ input: child.stdout }).on('line', (line) => {
+            keep(line);
+            if (!line.includes(ready)) return;
             clearTimeout(timer);
             resolve();
         });

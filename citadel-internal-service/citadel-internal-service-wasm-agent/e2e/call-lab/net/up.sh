@@ -87,4 +87,13 @@ for m in "$NS_A:$LAN_HOME_A" "$NS_B:$LAN_HOME_B"; do
     ip -n "${m%%:*}" link set home up
     ip -n "${m%%:*}" route add default via "${m#*:}.1" dev home
 done
+# A new interface's own IPv6 address counts as a change of the network once it is known to be unique,
+# and a browser drops what it is loading at each change.
+for _ in $(seq 1 100); do
+    settled=1
+    for m in "$NS_A" "$NS_B"; do [ -z "$(ip -n "$m" -6 addr show tentative)" ] || settled=0; done
+    [ "$settled" -eq 0 ] || break
+    sleep 0.1
+done
+[ "$settled" -eq 1 ] || { echo "up: the machines' addresses did not settle within 10 s" >&2; exit 1; }
 echo "up: the lab's network is built"
