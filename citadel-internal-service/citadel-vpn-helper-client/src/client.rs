@@ -193,6 +193,10 @@ impl HelperClient {
         crate::socket_end::is_open(&self.sock)
     }
 
+    pub(crate) fn has_words(&self) -> bool {
+        crate::socket_end::has_words(&self.sock)
+    }
+
     pub(crate) fn send(&self, request: &Request) -> Result<(), HelperError> {
         write_frame(&self.sock, &encode(request), None).map_err(HelperError::Unreachable)
     }

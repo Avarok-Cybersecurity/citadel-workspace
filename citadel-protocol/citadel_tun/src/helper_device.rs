@@ -31,6 +31,23 @@ impl HelperDevice {
         if cfg!(target_os = "linux") {
             b = b.name(LINUX_CLIENT_DEVICE);
         }
+        Self::build(b)
+    }
+
+    /// Opens an exit's gateway device, named `name`, with its one IPv4 `address`: up with it, so
+    /// it has no moment without.
+    #[cfg(target_os = "linux")]
+    pub fn open_exit(name: &str, mtu: u16, address: &citadel_vpn::IfAddr) -> io::Result<Self> {
+        let std::net::IpAddr::V4(v4) = address.addr() else {
+            let why = "an exit's device takes an IPv4 address";
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+        };
+        let b = DeviceBuilder::new().name(name).mtu(mtu).enable(true);
+        Self::build(b.ipv4(v4, address.prefix(), None))
+    }
+
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    fn build(mut b: DeviceBuilder) -> io::Result<Self> {
         #[cfg(target_os = "linux")]
         {
             b = b.offload(false);

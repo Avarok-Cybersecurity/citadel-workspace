@@ -9,6 +9,7 @@ mod ear;
 #[cfg(feature = "fake-os")]
 pub mod fake_os;
 mod hangup;
+mod lending;
 mod listen;
 pub mod peer;
 #[cfg(target_os = "linux")]

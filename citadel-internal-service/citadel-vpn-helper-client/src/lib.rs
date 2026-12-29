@@ -3,6 +3,9 @@
 //! ([`status`]), and, on Unix, the agent's end of the socket ([`HelperClient`]).
 
 mod ended;
+pub mod share;
+#[cfg(unix)]
+mod sharing;
 #[cfg(unix)]
 mod socket_end;
 pub mod status;
@@ -35,12 +38,16 @@ mod own_sockets {
 pub use status::{judge, HelperStatus};
 pub use wire::{Apply, Ended, Notice, Refusal, Request, Response, Stuck, Why, HELPER_PROTOCOL};
 
+pub use share::{CannotShare, ShareAsk, ShareFault, ShareOn, ShareSays};
+
 #[cfg(unix)]
 pub use client::{Applied, HelperClient};
 #[cfg(unix)]
 pub use client_error::HelperError;
 #[cfg(unix)]
 pub use once::{allow_on, end_heard, keep_off, status};
+#[cfg(unix)]
+pub use sharing::{can_share, Shared};
 
 /// Where the helper listens. Fixed by the install (the launch daemon's plist, the systemd socket
 /// unit); the agent never takes another path from anyone.

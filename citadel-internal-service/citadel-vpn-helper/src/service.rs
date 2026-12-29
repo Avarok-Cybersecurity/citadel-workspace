@@ -97,6 +97,8 @@ impl<O: Os, J: JournalStore> Service<O, J> {
                 self.engine.forget_end(|end| end.why == Why::TurnedOff);
                 only(Response::Heard)
             }
+            // `server::lending` takes it before the connection has greeted.
+            (Request::Share { .. }, _) => only(Response::Refused(Refusal::Busy)),
             (Request::KeepOff, _) => only(match self.engine.keep_off(now) {
                 Some(on_disk) => Response::Kept { on_disk },
                 None => Response::Refused(Refusal::StillOn),

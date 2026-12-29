@@ -55,7 +55,7 @@ pub use config::{
     provisional_defaults, ConfigError, DeviceSource, NodeKind, Offload, OpenDevice, OsPackets,
     Performance, Setup, MIN_MTU,
 };
-pub use egress::{add_egress, EgressError, EgressPort, EgressWatch};
+pub use egress::{add_egress, apply_table, EgressError, EgressPort, EgressWatch};
 pub use egress_state::{undo_step, Egress};
 pub use guard::OsGuard;
 

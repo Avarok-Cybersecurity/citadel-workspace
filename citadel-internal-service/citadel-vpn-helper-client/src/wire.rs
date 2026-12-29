@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
 pub use crate::ended::{Ended, Notice, Why};
+pub use crate::share::{CannotShare, ShareAsk, ShareFault, ShareOn, ShareSays, MAX_OWN};
 
 /// The version the two greet each other with. A helper that differs refuses with `Update`.
 pub const HELPER_PROTOCOL: u16 = 4;
@@ -60,6 +61,11 @@ pub enum Request {
     /// The person turned the VPN off through the agent, and the agent could not save that: the helper
     /// keeps a `TurnedOff` for them. It turns nothing off. Taken like `AllowOn`.
     KeepOff,
+    /// Taken on a connection that greeted with nothing else, also while another is connected.
+    Share {
+        protocol: u16,
+        ask: ShareAsk,
+    },
 }
 
 /// A Plan, and what the helper needs beside it.
@@ -109,6 +115,7 @@ pub enum Response {
     Kept {
         on_disk: bool,
     },
+    Share(ShareSays),
 }
 
 /// What a restore could not undo, by kind: the agent names it to the person (10.3), which a

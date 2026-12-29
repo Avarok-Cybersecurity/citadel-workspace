@@ -103,15 +103,6 @@ impl Caller {
         Ok(request)
     }
 
-    pub fn handle<O, J>(&mut self, service: &mut Service<O, J>) -> io::Result<bool>
-    where
-        O: Os<Handover = std::os::fd::OwnedFd>,
-        J: JournalStore,
-    {
-        let request = self.read()?;
-        self.asks(request, service)
-    }
-
     /// One request; whether it turned the VPN off. An error ends the connection.
     pub fn asks<O, J>(&mut self, request: Request, service: &mut Service<O, J>) -> io::Result<bool>
     where
