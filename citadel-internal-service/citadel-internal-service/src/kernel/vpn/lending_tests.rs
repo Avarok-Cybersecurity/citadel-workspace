@@ -69,6 +69,9 @@ impl Helper {
     /// The exit of `role` opened, with the helper's end of its connection and of its device.
     async fn opens(&self, own: &Nets) -> (HelperExit, UnixStream, UnixDatagram, ShareAsk) {
         let (agents, helpers) = UnixDatagram::pair().unwrap();
+        // macOS may shut a Unix socket for good that is only on its way in a message, so this
+        // end is kept until the agent has its own. A real device is no Unix socket.
+        let _until_it_arrived = agents.try_clone().unwrap();
         let device = "citlend0".into();
         let role = role();
         let (exit, (agent, asked)) = tokio::join!(
