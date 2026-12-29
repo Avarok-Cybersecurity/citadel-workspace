@@ -2,7 +2,7 @@
 
 use std::io;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_wire::exports::tokio_rustls::rustls;
@@ -98,8 +98,6 @@ impl NativeEnd {
 }
 
 impl WebRtcEnd for NativeEnd {
-    /// SCTP sends again what waited within a second.
-    const SETTLES: Duration = Duration::from_secs(1);
     type Stream = RtcByteStream;
 
     async fn create_offer(&mut self) -> io::Result<SessionDescription> {

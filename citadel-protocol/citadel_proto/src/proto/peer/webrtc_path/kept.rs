@@ -111,7 +111,7 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
                 if carries && probe.is_silent(now, patience) {
                     look_again(Why::Silent);
                     if let Some(cell) = cell.as_ref().filter(|_| session.link.reach.is_up()) {
-                        if cell.move_slot().restart().unheard(E::SETTLES, patience) {
+                        if cell.move_slot().restart().unheard(patience) {
                             log::info!(target: "citadel", "[WebRTC P2P] {} is not heard over the data channel since it was looked for again; letting it go for a new one", route.peer_cid);
                             // The next route is opened at once: it brings the call's channel with it.
                             if cell.release_slot().is_held() {

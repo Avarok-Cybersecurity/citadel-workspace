@@ -1,8 +1,8 @@
 //! The ask that a WebRTC pair look for its peer again ([`restart`](super::restart)), and when it
-//! is made: once for one silence. A browser goes over to the pair a restart found at once or only
-//! one to three seconds later, and a restart before that puts it back on the pair that is dead.
-//! So a path that stays silent after its restart is let go instead ([`RestartAsk::unheard`]): a
-//! connection opened anew has no pair to hold on to and answers within a second.
+//! is made: once for one silence. A browser goes over to the pair a restart found only one to three
+//! seconds later, and a restart before that puts it back on the pair that is dead. So a path that
+//! stays silent after its restart is let go instead ([`RestartAsk::unheard`]): a connection opened
+//! anew has no pair to hold on to and answers within half a second.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -17,6 +17,13 @@ pub(crate) enum Why {
     NetworkChanged,
     /// Nothing answers over the path that carries the connection.
     Silent,
+}
+
+/// How long after a restart the path is given to be heard from, on a line whose answers take
+/// `patience` at the most: what waited behind the old path is sent again within a second.
+fn settles(patience: Duration) -> Duration {
+    const SENT_AGAIN_WITHIN: Duration = Duration::from_secs(1);
+    SENT_AGAIN_WITHIN + patience
 }
 
 #[derive(Default)]
@@ -72,10 +79,9 @@ impl RestartAsk {
         }
     }
 
-    /// Whether a restart has ended and the path stayed silent for as long as it needs: until its
-    /// end says something on it (`settles`), and what a line takes to answer (`patience`).
-    pub(super) fn unheard(&self, settles: Duration, patience: Duration) -> bool {
-        matches!(*self.stage.lock(), Stage::Ended(at) if at.elapsed() >= settles + patience)
+    /// Whether a restart has ended and the path stayed silent for as long as its line needs.
+    pub(super) fn unheard(&self, patience: Duration) -> bool {
+        matches!(*self.stage.lock(), Stage::Ended(at) if at.elapsed() >= settles(patience))
     }
 
     /// Whether the path just lost had been looked for again and not been heard since. Asked once:

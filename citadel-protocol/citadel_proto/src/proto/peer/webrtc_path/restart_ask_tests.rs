@@ -4,8 +4,6 @@ use futures::FutureExt;
 use super::*;
 
 const A_FAST_LINE: Duration = Duration::from_millis(400);
-/// What an end takes to go over to what a restart found.
-const SETTLES: Duration = Duration::from_secs(1);
 const A_SLOW_LINE: Duration = Duration::from_secs(2);
 
 fn is_asked(ask: &RestartAsk) -> bool {
@@ -54,22 +52,18 @@ async fn a_network_that_changes_again_is_followed_by_a_restart_of_its_own() {
 #[tokio::test(start_paused = true)]
 async fn a_path_silent_for_what_its_line_needs_after_a_restart_is_unheard() {
     let ask = RestartAsk::default();
-    assert!(!ask.unheard(SETTLES, A_FAST_LINE), "nothing was tried");
+    assert!(!ask.unheard(A_FAST_LINE), "nothing was tried");
     ask.under_way();
     tokio::time::advance(Duration::from_secs(9)).await;
-    assert!(
-        !ask.unheard(SETTLES, A_FAST_LINE),
-        "it is still being tried"
-    );
+    assert!(!ask.unheard(A_FAST_LINE), "it is still being tried");
     ask.ended();
     tokio::time::advance(Duration::from_millis(1_300)).await;
-    assert!(!ask.unheard(SETTLES, A_FAST_LINE));
+    assert!(!ask.unheard(A_FAST_LINE));
     tokio::time::advance(Duration::from_millis(200)).await;
-    assert!(ask.unheard(SETTLES, A_FAST_LINE));
-    assert!(!ask.unheard(2 * SETTLES, A_FAST_LINE), "a slower end");
-    assert!(!ask.unheard(SETTLES, A_SLOW_LINE));
+    assert!(ask.unheard(A_FAST_LINE));
+    assert!(!ask.unheard(A_SLOW_LINE));
     ask.proved();
-    assert!(!ask.unheard(SETTLES, A_FAST_LINE), "it answered");
+    assert!(!ask.unheard(A_FAST_LINE), "it answered");
 }
 
 #[tokio::test(start_paused = true)]

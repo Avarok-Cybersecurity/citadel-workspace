@@ -3,7 +3,6 @@
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Mutex;
-use std::time::Duration;
 
 use citadel_io::tokio;
 use citadel_wire::udp_traversal::turn_relay::{RelayChoice, TurnRelayIdentity};
@@ -34,7 +33,6 @@ fn unused<T>() -> io::Result<T> {
 }
 
 impl WebRtcEnd for Scripted {
-    const SETTLES: Duration = Duration::ZERO;
     type Stream = tokio::io::DuplexStream;
 
     async fn create_offer(&mut self) -> io::Result<SessionDescription> {
