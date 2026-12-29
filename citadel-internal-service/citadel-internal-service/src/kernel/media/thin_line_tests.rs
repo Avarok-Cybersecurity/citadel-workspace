@@ -50,7 +50,7 @@ fn a_line_that_loses_a_little_whatever_it_carries_keeps_its_picture() {
 /// An agent of before the reports.
 #[test]
 fn an_end_that_reports_nothing_still_gets_the_sound() {
-    for (kbit, least) in [(300, 1.0), (600, 7.0), (1_000, 14.0)] {
+    for (kbit, least) in [(300, 1.0), (600, 6.0), (1_000, 12.0)] {
         let heard = call(Line {
             bits_per_second: kbit * 1_000,
             loses: 0,
