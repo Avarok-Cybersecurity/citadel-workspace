@@ -75,7 +75,7 @@ export async function startEnd({ name, kind, ns, build, out }) {
     await page.addScriptTag({ type: 'module', url: './call-page.js' });
     await page.waitForFunction(() => window.call !== undefined, null, { timeout: READY_MS });
     const server = `${kind === 'installed' ? plan.SERVER_TCP : plan.SERVER_WS}:${plan.SERVER_PORT}`;
-    const cid = await account(page, server, name, `${name}${Date.now()}`, null, STEP_MS);
+    const cid = await account(page, server, `person ${name}`, `${name}${Date.now()}`, null, STEP_MS);
     return {
         name, page, cid,
         async stop() {

@@ -79,9 +79,25 @@ jobs:
       - name: The committed wasm was built from this checkout
         working-directory: .
         run: node scripts/check-agent-wasm-matches-its-source.mjs && node scripts/check-wasm-matches-its-source.mjs
-      - name: Build
+      # A change to the lab alone measures the same binaries: they are named by the trees they are
+      # compiled from, everything of the two Rust workspaces but the E2E's own scripts.
+      - name: Name the binaries by their source
+        id: source
         run: |
-          cargo build --release -p citadel-internal-service-wasm-agent --example e2e_server --example e2e_agent
+          trees=$(git ls-tree -r HEAD ../citadel-protocol . | sed '/wasm-agent\/e2e\//d')
+          echo "key=$(sha256sum <<<"$trees" | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: binaries
+        with:
+          path: |
+            citadel-internal-service/target/release/examples/e2e_server
+            citadel-internal-service/target/release/examples/e2e_agent
+          key: call-lab-binaries-${{ steps.source.outputs.key }}
+      - name: Build the server and the agent
+        if: steps.binaries.outputs.cache-hit != 'true'
+        run: cargo build --release -p citadel-internal-service-wasm-agent --example e2e_server --example e2e_agent
+      - name: Lay the build out
+        run: |
           (cd typescript-client && npm run build)
           citadel-internal-service-wasm-agent/e2e/call-lab/assemble.sh "$RUNNER_TEMP/build" \
             ../citadel-workspace-client-ts/agent-pkg ../citadel-workspace-client-ts/pkg target/release/examples
