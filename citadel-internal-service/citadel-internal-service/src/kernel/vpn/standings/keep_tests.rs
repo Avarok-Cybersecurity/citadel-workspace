@@ -12,7 +12,7 @@ async fn said_over(
     answer: impl Fn(&Standings, u64, Duration),
 ) -> Vec<(Duration, BTreeSet<u64>)> {
     let (standings, offering) = (Standings::default(), Offering::default());
-    standings.offer_to(OfferedTo::Workspace);
+    standings.offer_to(OfferedTo::Workspace, BTreeSet::new());
     let start = Instant::now();
     let ask = || {
         answer(&standings, standings.asking(), start.elapsed());

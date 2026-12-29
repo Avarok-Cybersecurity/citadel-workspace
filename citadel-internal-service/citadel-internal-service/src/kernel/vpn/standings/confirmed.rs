@@ -58,6 +58,8 @@ impl Default for OfferedTo {
 #[derive(Clone, Copy, Debug)]
 struct Said {
     word: Word,
+    /// The round it answers, and when that was asked.
+    round: u64,
     at: At,
     /// Since when the account asks no more, after a yes: it may be asking again.
     withdrawn: Option<At>,
@@ -81,6 +83,11 @@ impl Said {
 #[derive(Debug, Default)]
 pub(super) struct Confirmed {
     offered: OfferedTo,
+    /// The rooms and offices it is offered to besides.
+    rooms: BTreeSet<String>,
+    /// The last round asked before `rooms` changed, and before one was taken off.
+    rooms_changed: u64,
+    room_taken_off: u64,
     round: u64,
     /// When each round the server may still answer was asked.
     asked: BTreeMap<u64, At>,
@@ -90,7 +97,16 @@ pub(super) struct Confirmed {
 }
 
 impl Confirmed {
-    pub(super) fn offer_to(&mut self, offered: OfferedTo) {
+    /// The exit is offered to `offered` and in `rooms`, which the server was told already: the
+    /// next round asked is answered by them.
+    pub(super) fn offer_to(&mut self, offered: OfferedTo, rooms: BTreeSet<String>) {
+        if rooms != self.rooms {
+            self.rooms_changed = self.round;
+        }
+        if !self.rooms.is_subset(&rooms) {
+            self.room_taken_off = self.round;
+        }
+        self.rooms = rooms;
         self.offered = offered;
     }
 
@@ -124,6 +140,7 @@ impl Confirmed {
                         *cid,
                         Said {
                             word,
+                            round: says.heard,
                             at,
                             withdrawn,
                         },
@@ -152,13 +169,13 @@ impl Confirmed {
         match said.map(|said| (said.word, said)) {
             Some((Word::No, _)) => Some(Standing::NotForYou),
             Some((Word::Yes { in_rooms }, said)) if said.yes_for(now).is_some() => {
-                let offered = match &self.offered {
+                let named = match &self.offered {
                     OfferedTo::Workspace => true,
-                    OfferedTo::Chosen(people) => in_rooms || people.contains(&cid),
+                    OfferedTo::Chosen(people) => people.contains(&cid),
                 };
-                Some(match offered {
+                Some(match named {
                     true => Standing::Served,
-                    false => Standing::NotForYou,
+                    false => self.by_room(in_rooms, said.round),
                 })
             }
             Some((Word::Yes { .. }, said)) if said.withdrawn.is_none() => {
@@ -172,6 +189,24 @@ impl Confirmed {
         }
     }
 
+    /// How an account that is offered the exit by a room alone stands: `in_rooms` is the server's
+    /// answer to `round`, which says nothing of rooms that changed after it was asked. Only the
+    /// server knows which room it meant.
+    fn by_room(&self, in_rooms: bool, round: u64) -> Standing {
+        if self.rooms.is_empty() {
+            return Standing::NotForYou;
+        }
+        let since = match in_rooms {
+            true => self.room_taken_off,
+            false => self.rooms_changed,
+        };
+        match (round > since, in_rooms) {
+            (false, _) => Standing::CouldNotCheck,
+            (true, true) => Standing::Served,
+            (true, false) => Standing::NotForYou,
+        }
+    }
+
     /// The accounts that hear the offer: each it is offered to that the server has not said no
     /// to. A chosen one asks to be confirmed only once it knows of the offer, and one whose yes
     /// ran out is not served, but may be again.
@@ -180,7 +215,8 @@ impl Confirmed {
             (_, Some(Word::No)) => false,
             (OfferedTo::Workspace, word) => matches!(word, Some(Word::Yes { .. })),
             (OfferedTo::Chosen(people), word) => {
-                people.contains(cid) || word == Some(Word::Yes { in_rooms: true })
+                let in_a_room = word == Some(Word::Yes { in_rooms: true });
+                people.contains(cid) || (in_a_room && !self.rooms.is_empty())
             }
         };
         let named = match &self.offered {

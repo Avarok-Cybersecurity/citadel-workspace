@@ -34,7 +34,7 @@ struct Loop {
 impl Loop {
     fn of(who: Who) -> Self {
         let standings = Standings::default();
-        standings.offer_to(who.offered());
+        standings.offer_to(who.offered(), Default::default());
         let round = standings.asking();
         let (tx, rx) = unbounded_channel();
         Self {

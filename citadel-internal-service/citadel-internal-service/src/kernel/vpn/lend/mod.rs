@@ -91,12 +91,13 @@ async fn change<T: IOInterface + Sync, R: Ratchet>(
 ) {
     if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
         if let Some(mut says) = conn.hellos.says().exit.clone() {
-            says.rooms = rooms;
+            says.rooms = rooms.clone();
             conn.hellos.set_exit(Some(says));
         }
     }
     // Wakes what keeps the exit to its standings, which tells the peers too.
-    session.standings.offer_to(to);
+    let rooms = rooms.into_iter().collect();
+    session.standings.offer_to(to, rooms);
     // In force before the window is answered.
     recheck(&session.standings, &session.offering).await;
     let _asked = ask_anew(this, cid);
@@ -118,7 +119,8 @@ async fn start<T: IOInterface + Sync, R: Ratchet>(
     let pool = pool.ok_or(VpnCannotLend::Overlap)?;
     let role = rules::role(offer, pool, session.username.clone());
     let egress = machine::open(this, &role).await?;
-    session.standings.offer_to(to);
+    let offered_in = rooms.iter().cloned().collect();
+    session.standings.offer_to(to, offered_in);
     settle(&session.standings, &session.offering).await;
     let on = On {
         egress: egress.as_ref(),
@@ -145,7 +147,7 @@ async fn start<T: IOInterface + Sync, R: Ratchet>(
             () = watch_users(&this, cid, &offering) => VpnOfferState::Off,
         };
         say_exit(&this, cid, None);
-        standings.offer_to(OfferedTo::default());
+        standings.offer_to(OfferedTo::default(), Default::default());
         offering.host.stop().await;
         by_itself(&lent, state);
         tell(&this, cid).await;
