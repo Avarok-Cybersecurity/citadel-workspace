@@ -19,6 +19,9 @@ const ROUTES: [(&str, &str, &str); 2] = [
     ("-inet6", "2001:db8::/32", "fd29:8::1"),
 ];
 
+/// The system's check of a new IPv6 address, which takes about a second.
+const SETTLES_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The helper's side. Without CVH_ROLE it does nothing.
 #[test]
 #[ignore]
@@ -34,14 +37,24 @@ struct Link;
 impl Link {
     fn up() -> Self {
         sh("ifconfig feth260 create && ifconfig feth261 create && ifconfig feth260 peer feth261");
-        let link = Self;
+        let (link, began) = (Self, std::time::Instant::now());
         sh("ifconfig feth261 up && ifconfig feth260 inet 172.29.8.2/24 up && ifconfig feth260 inet6 fd29:8::2 prefixlen 64 alias");
         std::thread::sleep(std::time::Duration::from_secs(3));
+        // An address still being checked for a duplicate is no source to send from.
+        while sh("ifconfig feth260 inet6").contains("tentative") {
+            assert!(began.elapsed() < SETTLES_WITHIN, "{}", Self::state());
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         sh("arp -s 172.29.8.1 02:00:00:00:00:01 && ndp -s fd29:8::1 02:00:00:00:00:01");
         for (family, net, hop) in ROUTES {
             sh(&format!("route -n add {family} -net {net} {hop}"));
         }
         link
+    }
+
+    /// The link's addresses, neighbours and routes, for a look that saw nothing.
+    fn state() -> String {
+        sh("ifconfig feth260; arp -an -i feth260; ndp -an | grep feth260; netstat -rn | grep feth260; true")
     }
 }
 
@@ -83,6 +96,9 @@ fn leaves(to: &str) -> bool {
     loop {
         if let Some(status) = watch.try_wait().unwrap() {
             // Done with its one packet, or ended by the alarm without any.
+            if !status.success() {
+                println!("nothing to {to} was seen:\n{}", Link::state());
+            }
             return status.success();
         }
         let sent = Command::new("python3").args(["-c", py, to]).status();
