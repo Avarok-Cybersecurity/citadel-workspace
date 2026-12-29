@@ -12,59 +12,17 @@
 //!   agreement, not when it mints, so both ends sit down together inside the edge's alone limit.
 //!   After a failed attempt only the Leader starts the next, so two ends failing together make one
 //!   new attempt, not two; after [`PAIR_ATTEMPTS`] it proposes `None`.
+//! - One round at a time: a pair minted while the other end's `Wanted` is still being agreed is
+//!   proposed once that round ends.
 //! - A renewal in the same seat, while the pair is up, is not a negotiation.
 //! - The negotiator's drop ends pair negotiation on the connection, never the connection.
 
 use super::lifetime::{SeatEnded, SeatStep};
+use super::shell_io::{PairCoordinates, PairEvent, PairStep};
 use citadel_negotiation::settings::DatagramPair;
 
 /// How many attempts the Leader makes before it proposes `None`.
 pub const PAIR_ATTEMPTS: u8 = 3;
-
-/// The nonce and relay a seat is asked for with.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PairCoordinates {
-    pub nonce: String,
-    pub relay_id: String,
-}
-
-/// What happened.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PairEvent {
-    /// This end wants a pair (no direct path carries its datagrams, and something must go).
-    Wanted,
-    /// Both ends agreed on this value (the negotiator's `Applied`).
-    Agreed(DatagramPair),
-    /// The Leader's opening seat: granted at these coordinates, or not to be had.
-    Minted(Option<PairCoordinates>),
-    /// This end's seat was taken and proven, or not.
-    SeatTaken(bool),
-    /// This end's seat's session ended.
-    SeatEnded(SeatEnded),
-    /// A seat is due for renewal (`lifetime::renew_at`).
-    RenewDue,
-    /// The negotiator dropped: no more pair negotiation on this connection.
-    Dropped,
-}
-
-/// What to do.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PairStep {
-    /// Propose this value on the lane.
-    Propose(DatagramPair),
-    /// (Leader) ask the workspace server for an opening seat, with a fresh nonce and no relay.
-    MintOpening,
-    /// Open and prove this end's seat at these coordinates, asking for it first unless this end
-    /// minted it; then hand it to the connection.
-    TakeSeat {
-        coordinates: PairCoordinates,
-        minted: bool,
-    },
-    /// Ask for the same seat again and open a new session in it, which replaces the old.
-    Renew(PairCoordinates),
-    /// Close this end's seat, if one is open: the channel falls back to the connection's path.
-    CloseSeat,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Phase {
@@ -73,6 +31,8 @@ enum Phase {
     Minting,
     /// (Leader) holding an opening seat, proposed and not yet agreed.
     Proposed(PairCoordinates),
+    /// (Leader) holding an opening seat that waits for the open round to end.
+    Held(PairCoordinates),
     /// Taking the agreed seat.
     Taking(PairCoordinates),
     /// The seat is proven and carries the channel.
@@ -116,6 +76,7 @@ impl PairShell {
             }
             PairEvent::Wanted => self.wanted(),
             PairEvent::Agreed(value) => self.agreed(value),
+            PairEvent::Busy => self.busy(),
             PairEvent::Minted(granted) => self.minted(granted),
             PairEvent::SeatTaken(ok) => self.taken(ok),
             PairEvent::SeatEnded(ended) => self.ended(ended),
@@ -147,7 +108,28 @@ impl PairShell {
         }
     }
 
+    /// The seat stays held, and is proposed when the open round ends. A `Wanted` or `None` needs
+    /// nothing: the open round answers it.
+    fn busy(&mut self) -> Vec<PairStep> {
+        if let Phase::Proposed(at) = &self.phase {
+            self.phase = Phase::Held(at.clone());
+        }
+        Vec::new()
+    }
+
+    fn propose(&mut self, at: PairCoordinates) -> Vec<PairStep> {
+        self.phase = Phase::Proposed(at.clone());
+        vec![PairStep::Propose(DatagramPair::Pair {
+            nonce: at.nonce,
+            relay_id: at.relay_id,
+        })]
+    }
+
     fn agreed(&mut self, value: DatagramPair) -> Vec<PairStep> {
+        if let Phase::Held(at) = &self.phase {
+            let at = at.clone();
+            return self.propose(at);
+        }
         match value {
             DatagramPair::Wanted if self.leader && self.phase == Phase::Idle => {
                 self.attempts = 0;
@@ -193,13 +175,7 @@ impl PairShell {
             return Vec::new();
         }
         match granted {
-            Some(at) => {
-                self.phase = Phase::Proposed(at.clone());
-                vec![PairStep::Propose(DatagramPair::Pair {
-                    nonce: at.nonce,
-                    relay_id: at.relay_id,
-                })]
-            }
+            Some(at) => self.propose(at),
             None => {
                 self.phase = Phase::Idle;
                 vec![PairStep::Propose(DatagramPair::None)]
@@ -257,3 +233,7 @@ impl PairShell {
 #[cfg(test)]
 #[path = "shell_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shell_rounds_tests.rs"]
+mod rounds_tests;

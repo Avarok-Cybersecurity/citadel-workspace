@@ -15,3 +15,4 @@ pub mod lifetime;
 pub mod policy;
 pub mod probe;
 pub mod shell;
+pub mod shell_io;
