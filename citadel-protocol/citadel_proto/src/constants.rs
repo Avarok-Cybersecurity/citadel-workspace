@@ -92,7 +92,7 @@ pub const MINOR_VERSION: u8 = 12;
 // (`LATER_EXCHANGE_ROUTES_KEPT_SINCE`); a resume names the resumes its client gave up on, and so
 // does the acknowledgement of a link a rekey sent (`GIVEN_UP_SINCE`).
 // 19 -> 20: a pair on WebRTC starts ICE again on the connection it has when a device changes its
-// network (`WEBRTC_RESTART_SINCE`).
+// network (`WEBRTC_RESTART_SINCE`); a dead TURN route is moved onto another (`TURN_RENEWAL_SINCE`).
 #[cfg(not(feature = "nat-lab"))]
 pub const PATCH_VERSION: u8 = 20;
 /// The NAT lab's build claims the version that opens volunteer relaying (the `nat-lab` feature).

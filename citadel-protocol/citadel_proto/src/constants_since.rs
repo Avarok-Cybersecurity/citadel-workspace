@@ -231,12 +231,12 @@ pub const LATER_EXCHANGE_ROUTES_KEPT_SINCE: (u8, u8, u8) = (0, 12, 19);
 /// not open.
 pub const GIVEN_UP_SINCE: (u8, u8, u8) = (0, 12, 19);
 
-/// A pair on a WebRTC path starts ICE again over its coordination endpoint when either end's
-/// network changes (`webrtc_path::restart`). An older end never joins the exchange.
+/// A pair on WebRTC starts ICE again when an end's network changes (`webrtc_path::restart`).
 pub const WEBRTC_RESTART_SINCE: (u8, u8, u8) = (0, 12, 20);
+/// A dead TURN route is moved onto another (`link::p2p::moves`).
+pub const TURN_RENEWAL_SINCE: (u8, u8, u8) = (0, 12, 20);
 
-/// Whether an adjacent node's protocol version is known and at least `since`. An unknown or
-/// unparseable version is not.
+/// Whether an adjacent node's version is known, parses, and is at least `since`.
 pub fn protocol_version_at_least(version: Option<u32>, since: (u8, u8, u8)) -> bool {
     let Some(version) = version.and_then(|v| Semver::from_u32(v).ok()) else {
         return false;

@@ -125,6 +125,7 @@ pub mod kex_path;
 pub(crate) mod kex_version;
 /// The SDK adapters of the in-session negotiation layer.
 pub mod negotiation;
+pub(crate) mod p2p_dead_route;
 pub(crate) mod p2p_move_slot;
 pub(crate) mod p2p_park_slot;
 pub mod p2p_path;
@@ -179,6 +180,8 @@ pub(crate) mod quic_binding;
 pub(crate) mod turn_handshake;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod turn_p2p;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod turn_pace;
 #[cfg(not(target_family = "wasm"))]
 mod turn_rendezvous;
 // A browser has no managed pairs: its peers' links are WebRTC, which join the hub with the

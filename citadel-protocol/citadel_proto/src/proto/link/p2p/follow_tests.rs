@@ -69,6 +69,23 @@ async fn a_dead_direct_route_asks_both_ends_to_move_to_turn() {
 }
 
 #[tokio::test]
+async fn a_dead_turn_route_is_kept_until_another_stands_where_both_ends_can() {
+    let cell = on(P2pRoute::Turn {
+        relayed_both: false,
+    });
+    cell.move_slot().enable_moves();
+    cell.move_slot().dead.both_ends_renew();
+    leave(&cell).await;
+    assert_eq!(cell.get(), P2pPath::Turn, "nothing is let go yet");
+    assert_eq!(cell.move_slot().take_ask(), Some(P2pPath::Turn));
+    let epoch = cell.route_epoch();
+    assert!(!cell.move_slot().dead.take(epoch + 1), "another route");
+    leave(&cell).await;
+    assert!(cell.move_slot().dead.take(epoch));
+    assert!(!cell.move_slot().dead.take(epoch), "told once");
+}
+
+#[tokio::test]
 async fn a_dead_turn_route_is_released_and_the_next_one_asked_for() {
     let cell = on(P2pRoute::Turn {
         relayed_both: false,

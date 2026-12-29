@@ -20,6 +20,7 @@ use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::quic_binding::QuicBinding;
 use crate::proto::peer::turn_p2p::open_relayed_path;
+use crate::proto::peer::turn_pace::{Dial, OPENING};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualConnectionType;
@@ -51,7 +52,7 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
         local_cid,
         peer_cid,
         peer_nat_info,
-        tls,
+        Dial { tls, pace: OPENING },
         &binding,
     )
     .await?;
@@ -82,7 +83,7 @@ pub(crate) async fn open_bound_relayed_path(
     local_cid: u64,
     peer_cid: u64,
     peer_nat_info: &PeerNatInfo,
-    tls: Arc<rustls::ClientConfig>,
+    dial: Dial,
     binding: &QuicBinding,
 ) -> Result<RelayedPath, StageError> {
     let identity = &binding.identity;
@@ -92,7 +93,7 @@ pub(crate) async fn open_bound_relayed_path(
         local_cid,
         peer_cid,
         peer_nat_info,
-        tls,
+        dial,
         identity,
     )
     .await?;

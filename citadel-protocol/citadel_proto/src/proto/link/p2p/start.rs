@@ -18,6 +18,7 @@ use super::establisher::P2pEstablisher;
 use super::handles::P2pChannel;
 use super::managed::{run_managed, OutcomeSink, P2pPorts};
 use super::moves::MoveSettings;
+use crate::constants::{protocol_version_at_least, TURN_RENEWAL_SINCE};
 use crate::proto::link::reattach::v3::p2p::offer::exchange;
 use crate::proto::link::ManagedLinks;
 use crate::proto::misc::dual_rwlock::DualRwLock;
@@ -162,6 +163,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let moves = self.cell.stage_orders().map(|_| MoveSettings {
             udp_mode: self.udp_mode,
             keep_relay_for_calls: self.relay_keepalive_until_call_end,
+            renews_turn: protocol_version_at_least(peer_protocol_version, TURN_RENEWAL_SINCE),
         });
         let resume = self.cell.move_slot().kex_terms().resume;
         let offers = async {

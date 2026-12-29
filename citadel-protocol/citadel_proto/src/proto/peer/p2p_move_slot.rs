@@ -38,6 +38,7 @@ pub(crate) struct MoveSlot {
     /// The path the last sideways move could not reach, until one is made.
     unreached: Mutex<Option<P2pPath>>,
     media_attempt: AtomicBool,
+    pub(crate) dead: super::p2p_dead_route::DeadRoute,
     restart: super::webrtc_path::restart_ask::RestartAsk,
     /// This end of the link's resumption, once both ends' offers were exchanged.
     resume: Mutex<Option<LinkEnd>>,

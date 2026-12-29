@@ -11,7 +11,8 @@
 //!
 //! A dead route is left by means every managed peer already takes part in, over the server relay:
 //! - a direct one by a sideways move to TURN (`moves`), where the pair carries moves;
-//! - a TURN one by releasing it on both ends (`release`) and asking for the next route
+//! - a TURN one by the same move to another TURN route, where both ends can;
+//! - any other TURN one by releasing it on both ends (`release`) and asking for the next route
 //!   (`PathControl::upgrade_for`), a call's in media's order.
 //!
 //! A direct route of a pair that carries no moves waits for its idle limit, as it always did.
@@ -122,24 +123,33 @@ pub(crate) async fn is_dead(read: impl Fn() -> Answers) -> bool {
 pub(crate) async fn leave(cell: &P2pPathCell) {
     let path = cell.status().path;
     log::info!(target: "citadel", "This device's network changed and its {path:?} route no longer answers; leaving it");
+    let slot = cell.move_slot();
+    let move_to_turn = || {
+        slot.dead.found(cell.route_epoch());
+        slot.ask(P2pPath::Turn);
+    };
     match path {
-        P2pPath::Direct if cell.move_slot().can_move() => cell.move_slot().ask(P2pPath::Turn),
-        P2pPath::Turn => {
-            let control = PathControl::new(cell.clone());
-            control.release();
-            let _ = cell
-                .subscribe()
-                .wait_for(|s| s.closed || s.path != P2pPath::Turn)
-                .await;
-            let traffic = match cell.release_slot().is_held() {
-                true => TrafficClass::Unreliable,
-                false => TrafficClass::Reliable,
-            };
-            if let Err(err) = control.upgrade_for(traffic, true) {
-                log::info!(target: "citadel", "No new route after the network changed: {err:?}");
-            }
-        }
+        P2pPath::Direct if slot.can_move() => move_to_turn(),
+        P2pPath::Turn if slot.can_move() && slot.dead.renews() => move_to_turn(),
+        P2pPath::Turn => start_over(cell).await,
         P2pPath::Direct | P2pPath::PeerRelay | P2pPath::ServerRelay => {}
+    }
+}
+
+/// Releases the TURN route on both ends and asks for the next one, from the server relay.
+pub(crate) async fn start_over(cell: &P2pPathCell) {
+    let control = PathControl::new(cell.clone());
+    control.release();
+    let _ = cell
+        .subscribe()
+        .wait_for(|s| s.closed || s.path != P2pPath::Turn)
+        .await;
+    let traffic = match cell.release_slot().is_held() {
+        true => TrafficClass::Unreliable,
+        false => TrafficClass::Reliable,
+    };
+    if let Err(err) = control.upgrade_for(traffic, true) {
+        log::info!(target: "citadel", "No new route after the network changed: {err:?}");
     }
 }
 

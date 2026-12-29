@@ -27,6 +27,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::quic_binding::{seen, QuicBinding};
+use crate::proto::peer::turn_pace::{Dial, Pace, OPENING};
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
 
@@ -75,7 +76,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         // A P2P stage is an upgrade in progress, as a campaign's attempt is.
         ctx.cell.resume_upgrading();
         let sync_time = self.meet(trigger, at).await?;
-        self.open_stage(stage, sync_time).await
+        self.open_stage(stage, sync_time, OPENING).await
     }
 
     /// Opens one P2P stage both ends begin at `sync_time`: the punch or the relay, its QUIC
@@ -85,6 +86,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         &self,
         stage: TimedStage,
         sync_time: Instant,
+        pace: Pace,
     ) -> Result<OpenedRoute, PathFailure> {
         let ctx = &self.ctx;
         let at = stage.stage;
@@ -133,7 +135,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                     ctx.local_cid,
                     ctx.peer_cid,
                     &ctx.peer_nat_info,
-                    tls,
+                    Dial { tls, pace },
                     &binding,
                 )
                 .await

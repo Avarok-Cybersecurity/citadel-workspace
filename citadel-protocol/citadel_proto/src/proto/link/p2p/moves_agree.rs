@@ -1,0 +1,69 @@
+//! What the two ends of a pair tell each other before a move, and the one move both compute.
+
+use citadel_link::PathStage;
+use serde::{Deserialize, Serialize};
+
+use crate::proto::peer::p2p_path::P2pPath;
+
+/// A path as the two ends name it to each other.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Leg {
+    Direct,
+    Turn,
+    ServerRelay,
+    /// Only ever named between two ends at `PEER_RELAY_SINCE`: no other end is on it or asks
+    /// for it, so an older peer never reads this variant.
+    PeerRelay,
+}
+
+impl Leg {
+    pub(crate) fn of(path: P2pPath) -> Self {
+        match path {
+            P2pPath::Direct => Leg::Direct,
+            P2pPath::Turn => Leg::Turn,
+            P2pPath::ServerRelay => Leg::ServerRelay,
+            P2pPath::PeerRelay => Leg::PeerRelay,
+        }
+    }
+}
+
+/// What each end brings to a move.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Terms {
+    /// Where this end's driver asked the route to go, if it asked.
+    pub(crate) to: Option<Leg>,
+    /// Where this end's route is.
+    pub(crate) on: Leg,
+}
+
+/// The move both ends make, computed alike on each: `leads` is whether this end leads the pair
+/// (`pair_role::leads`), so the two ends pass opposite values. `renews` is whether both can
+/// replace a TURN route by another.
+pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool, renews: bool) -> Option<PathStage> {
+    if mine.on != theirs.on || mine.on == Leg::ServerRelay {
+        return None;
+    }
+    let to = match leads {
+        true => mine.to.or(theirs.to),
+        false => theirs.to.or(mine.to),
+    }?;
+    match (mine.on, to) {
+        (Leg::Turn, Leg::Direct) => Some(PathStage::Direct),
+        (Leg::Direct | Leg::PeerRelay, Leg::Turn) => Some(PathStage::Turn),
+        (Leg::Turn, Leg::Turn) if renews => Some(PathStage::Turn),
+        // The PeerRelay stage takes the route both ends hold through the volunteer, and confirms
+        // over it that each took it (`volunteer_route_take`): both attach it, or neither does.
+        (Leg::Turn, Leg::PeerRelay) => Some(PathStage::PeerRelay),
+        _ => None,
+    }
+}
+
+/// The path a leg names, for a P2P leg.
+pub(super) fn from_path(leg: Leg) -> Option<P2pPath> {
+    match leg {
+        Leg::Direct => Some(P2pPath::Direct),
+        Leg::Turn => Some(P2pPath::Turn),
+        Leg::PeerRelay => Some(P2pPath::PeerRelay),
+        Leg::ServerRelay => None,
+    }
+}

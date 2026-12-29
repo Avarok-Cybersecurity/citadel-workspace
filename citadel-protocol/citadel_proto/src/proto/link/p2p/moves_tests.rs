@@ -6,10 +6,10 @@ fn terms(to: Option<Leg>, on: Leg) -> Terms {
 
 /// Both ends compute the same move from the same two terms, passing opposite `leads`.
 fn both(a: Terms, b: Terms) -> Option<PathStage> {
-    let at_a = agree(a, b, true);
+    let at_a = agree(a, b, true, true);
     assert_eq!(
         at_a,
-        agree(b, a, false),
+        agree(b, a, false, true),
         "the two ends must agree on {a:?} / {b:?}"
     );
     at_a
@@ -34,6 +34,16 @@ fn either_end_s_ask_moves_the_pair_both_ways() {
         both(terms(None, Turn), terms(Some(Direct), Turn)),
         Some(PathStage::Direct)
     );
+}
+
+#[test]
+fn a_dead_turn_route_moves_onto_another_only_where_both_ends_can() {
+    let (asks, on) = (terms(Some(Leg::Turn), Leg::Turn), terms(None, Leg::Turn));
+    assert_eq!(both(asks, on), Some(PathStage::Turn));
+    assert_eq!(both(on, asks), Some(PathStage::Turn));
+    // An older end computes no move from these terms, so neither does this one.
+    assert_eq!(agree(asks, on, true, false), None);
+    assert_eq!(agree(on, asks, false, false), None);
 }
 
 #[test]
