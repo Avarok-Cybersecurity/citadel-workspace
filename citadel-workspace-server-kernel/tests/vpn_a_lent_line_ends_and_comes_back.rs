@@ -84,7 +84,8 @@ const NO_LONGER: VpnState = VpnState::Stopped(VpnStopReason::NoLongerOffered);
 /// -> the second window reads `On` of a line that is off; `respond` tells no other window -> it
 /// hears of no list; `again` returns at once -> nothing is lent after the restart;
 /// `machine::slept` never returns -> no end; `turn_off` is left out of the sign-out -> the member
-/// stays connected.
+/// stays connected; `people::offering` fills no names -> the member is offered nothing once their
+/// connection had dropped.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lent_line_comes_back_with_its_agent_and_ends_with_sleep_and_sign_out() {
     const LENDER: &str = common::test_user!("lene7v");
