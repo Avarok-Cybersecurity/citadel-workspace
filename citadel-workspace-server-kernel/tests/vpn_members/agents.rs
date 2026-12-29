@@ -83,6 +83,8 @@ async fn signed_in(
     page.cid = page
         .answer(|response| match response {
             InternalServiceResponse::ConnectSuccess(success) => Some(Ok(success.cid)),
+            // The agent held the session already, and gave it to this window too.
+            InternalServiceResponse::SessionAlreadyActive(live) => Some(Ok(live.cid)),
             refused @ (InternalServiceResponse::RegisterFailure(_)
             | InternalServiceResponse::ConnectFailure(_)) => Some(Err(format!("{refused:?}"))),
             _ => None,

@@ -26,10 +26,7 @@ pub(crate) fn offer(label: &str) -> ServerOffer {
 pub(crate) fn exit_hello(roles: VpnRoles, label: &str) -> Hello {
     let body = VpnHelloBody {
         offer: Some(offer(label)),
-        advertised: None,
-        asks: None,
-        verdicts: None,
-        server_key: None,
+        ..VpnHelloBody::default()
     };
     Hello::new(*citadel_proto::constants::PROTOCOL_VERSION, Vec::new())
         .with_vpn_roles(roles)

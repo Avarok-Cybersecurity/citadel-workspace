@@ -69,20 +69,20 @@ impl ServerOffer {
 
 /// The VPN setting's body in a `Hello`. A node with the `SERVER` bit carries `offer`; the
 /// workspace server also carries the list of other nodes it advertises.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VpnHelloBody {
     pub offer: Option<ServerOffer>,
     pub advertised: Option<SignedAdvertisedList>,
-    /// A member's exit to its workspace server only: the accounts asking to be its peers
-    /// (07 §7.10). Never in a `Hello` to a peer.
-    #[serde(default, deserialize_with = "crate::member_query::appended")]
-    pub asks: Option<Vec<u64>>,
-    /// The workspace server to a node that asked: its verdicts.
-    #[serde(default, deserialize_with = "crate::member_query::appended")]
-    pub verdicts: Option<crate::member_query::Verdicts>,
+    /// An account to its own workspace server only: whom it asks to be confirmed to, and the
+    /// rooms its exit is offered to (07 §7.10). Never in a `Hello` to a peer.
+    #[serde(default, deserialize_with = "crate::confirm::appended")]
+    pub account: Option<crate::confirm::AccountSays>,
+    /// The workspace server's answer to it.
+    #[serde(default, deserialize_with = "crate::confirm::appended")]
+    pub server: Option<crate::confirm::ServerSays>,
     /// The workspace server's identity key, which signed `advertised`; only beside a list. A
     /// member that pinned no key checks it against the id the server named at sign-in.
-    #[serde(default, deserialize_with = "crate::member_query::appended")]
+    #[serde(default, deserialize_with = "crate::confirm::appended")]
     pub server_key: Option<Vec<u8>>,
 }
 
@@ -123,10 +123,7 @@ mod tests {
     fn a_body_round_trips_and_garbage_is_refused() {
         let body = VpnHelloBody {
             offer: Some(sample_offer()),
-            advertised: None,
-            asks: None,
-            verdicts: None,
-            server_key: None,
+            ..VpnHelloBody::default()
         };
         assert_eq!(VpnHelloBody::decode(&body.encode()), Ok(body));
         assert!(VpnHelloBody::decode(&[0xff; 7]).is_err());

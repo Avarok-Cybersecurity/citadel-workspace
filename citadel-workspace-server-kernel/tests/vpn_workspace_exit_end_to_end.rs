@@ -1,16 +1,17 @@
 //! An exit serving its whole workspace (docs/plans/vpn/07 §7.10), end to end: the production
 //! server as its own process, the exit and a member as agents started with unattended start-up
-//! files (the exit's is the renderer's `[peers.workspace]` sample), the member's tunnel opened
+//! files (the exit's is the renderer's `workspace = true` sample), the member's tunnel opened
 //! through the SDK. Only the exit's device and firewall are memory: the root jobs test those.
 //!
 //! 1. The member holds Use VPN: the server says yes, the exit grants it, and a packet the member
 //!    sends leaves by the exit's egress.
 //! 2. The admin makes the member a guest: the exit closes the tunnel, NotForYou.
 //! 3. A member again: the exit takes it back, and grants a new ask.
-//! 4. The server is killed: once the last yes is older than it is good for, CouldNotCheck.
+//! 4. The server is killed: the last yes is good for a while (ten minutes, kernel/vpn/standings),
+//!    so the exit goes on serving.
 //!
-//! Controls: in `unattended/held.rs` take every verdict as a yes → step 2 times out; make a
-//! verdict good for ever → step 4 times out.
+//! Controls: in `standings/confirmed.rs` take every word as a yes → step 2 times out; have the
+//! member ask for nobody (`vpn/confirm_me.rs`) → the exit never takes it.
 #![cfg(all(feature = "vpn", unix))]
 
 mod vpn_members;
@@ -40,8 +41,8 @@ use vpn_workspace_exit_support::*;
 const ADMIN: &str = common::test_user!("olive7w");
 const EXIT_USER: &str = common::test_user!("xavier7w");
 const MEMBER: &str = common::test_user!("mia7w");
-/// The exit names its peers to the server every second; a yes stays good two.
-const RESTATE: u64 = 1;
+/// Longer than an exit waits for a first word, or looks whether one ran out.
+const STILL_SERVED: Duration = Duration::from_secs(15);
 
 /// The member's file: a client of the exit, with no helper, so its tunnel's ends are the test's.
 fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
@@ -80,7 +81,7 @@ fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_workspace_exit_serves_a_member_until_its_role_changes_or_the_server_cannot_answer() {
+async fn a_workspace_exit_serves_a_member_until_its_role_changes_and_while_the_server_is_away() {
     citadel_logging::setup_log();
     let binary = Path::new(env!("CARGO_BIN_EXE_citadel-workspace-server-kernel"));
     let identity = test_identity_toml(&sign_in_dir());
@@ -97,7 +98,7 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_or_the_server_c
         .unwrap();
 
     let egress = MemoryEgress::default();
-    let file = exit_file(addr, EXIT_USER, RESTATE, egress.clone());
+    let file = exit_file(addr, EXIT_USER, egress.clone());
     let (_, exit, _exit_running) = stored_agent(exit_store, |s| s.with_vpn_startup(file))
         .await
         .unwrap();
@@ -145,14 +146,8 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_or_the_server_c
         .await
         .expect("the exit granted the member again");
 
-    // 4. The server gone: the last yes goes stale.
+    // 4. The server gone: the last yes is good for a while yet.
     server.kill();
-    let reason = timeout(WITHIN, closed(&mut ends.0))
-        .await
-        .expect("closed in time");
-    assert_eq!(
-        reason,
-        Some(CloseReason::CouldNotCheck),
-        "None: the member's connection to the exit ended with the server"
-    );
+    let ended = timeout(STILL_SERVED, closed(&mut ends.0)).await;
+    assert!(ended.is_err(), "the exit ended it: {ended:?}");
 }

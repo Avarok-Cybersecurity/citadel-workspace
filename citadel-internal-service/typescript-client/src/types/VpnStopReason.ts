@@ -3,4 +3,4 @@
 /**
  * Why the tunnel stopped by itself.
  */
-export type VpnStopReason = "NoLongerOffered" | "NoDatagramPath" | "PathTooNarrow" | "NotForYou" | "RelayRuleClosed" | "ServerHasNoVpn" | "ServerChanged" | "WorkspaceAway" | "WorkspaceKeyChanged" | "AgentSilent" | "NothingInForce" | "CouldNotStart" | "ExitStopped" | "HelperRefused" | "GrantUnusable" | "WouldLoop";
+export type VpnStopReason = "NoLongerOffered" | "NoDatagramPath" | "PathTooNarrow" | "NotForYou" | "RelayRuleClosed" | "ServerHasNoVpn" | "ServerChanged" | "WorkspaceAway" | "WorkspaceKeyChanged" | "AgentSilent" | "NothingInForce" | "CouldNotStart" | "ExitStopped" | "HelperRefused" | "GrantUnusable" | "WouldLoop" | "WorkspaceTooOld" | "ServerTooOld";

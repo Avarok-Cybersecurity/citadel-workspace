@@ -6,9 +6,8 @@ use std::path::Path;
 
 use super::raw::{RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile};
 use super::STARTUP_VERSION;
-use super::{Account, ClientRole, Peers, Startup, StartupError, WorkspaceChecks};
+use super::{Account, ClientRole, Peers, Startup, StartupError};
 use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-use std::time::Duration;
 
 /// Keys an earlier format had: named, with why, rather than refused as unknown.
 pub(super) fn retired(file: &toml::Table) -> Result<(), StartupError> {
@@ -88,27 +87,15 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
 
 fn peers(raw: RawPeers, is_exit: bool) -> Result<Peers, StartupError> {
     match (raw.accept, raw.workspace) {
-        (Some(_), Some(_)) => Err(invalid("peers", "names both accept and [peers.workspace]")),
-        (None, None) => Err(invalid(
-            "peers",
-            "names neither accept nor [peers.workspace]",
-        )),
+        (Some(_), Some(_)) => Err(invalid("peers", "names both accept and workspace")),
+        (None, None) => Err(invalid("peers", "names neither accept nor workspace")),
         (Some(accept), None) => Ok(Peers::Named(accept)),
         (None, Some(_)) if !is_exit => Err(invalid(
             "peers.workspace",
             "is the audience of an [exit] only",
         )),
-        (None, Some(w)) => {
-            if w.restate_every_secs == 0 {
-                return Err(invalid(
-                    "peers.workspace.restate_every_secs",
-                    "must be above 0",
-                ));
-            }
-            Ok(Peers::Workspace(WorkspaceChecks {
-                restate_every: Duration::from_secs(w.restate_every_secs),
-            }))
-        }
+        (None, Some(false)) => Err(invalid("peers.workspace", "takes only true")),
+        (None, Some(true)) => Ok(Peers::Workspace),
     }
 }
 

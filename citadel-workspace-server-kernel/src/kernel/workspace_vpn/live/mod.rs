@@ -4,10 +4,11 @@
 //! servers. A member that never opened a lane, or whose `Hello` does not say `server` with an
 //! offer, is never a candidate.
 
+use citadel_proto::constants::{protocol_version_at_least, MEMBER_CONFIRM_SINCE};
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
-use citadel_sdk::vpn::citadel_vpn::{Records, ServerOffer, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{AccountSays, Records, ServerOffer, VpnHelloBody};
 use citadel_workspace_types::workspace_vpn::{VpnServerCandidate, VpnServerRecords};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// What one member's `Hello` says about VPN.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -15,8 +16,9 @@ pub struct MemberSays {
     pub roles: VpnRoles,
     /// Its offer, read only from a `Hello` with the `SERVER` bit: a body without it says nothing.
     pub offer: Option<ServerOffer>,
-    /// The accounts asking to be its exit's peers (07 §7.10), as it named them.
-    pub asks: Option<Vec<u64>>,
+    /// Whom it asks to be confirmed to, and the rooms its exit is offered to (07 §7.10); `None`
+    /// from an agent older than that.
+    pub account: Option<AccountSays>,
 }
 
 impl MemberSays {
@@ -26,11 +28,19 @@ impl MemberSays {
         let body = hello
             .body(SettingId::VPN)
             .and_then(|body| VpnHelloBody::decode(body).ok());
-        let (offer, asks) = match body {
-            Some(body) => (body.offer.filter(|_| roles.server), body.asks),
+        let confirms = protocol_version_at_least(Some(hello.protocol), MEMBER_CONFIRM_SINCE);
+        let (offer, account) = match body {
+            Some(body) => (
+                body.offer.filter(|_| roles.server),
+                body.account.filter(|_| confirms),
+            ),
             None => (None, None),
         };
-        Self { roles, offer, asks }
+        Self {
+            roles,
+            offer,
+            account,
+        }
     }
 
     fn serves(&self) -> Option<&ServerOffer> {
@@ -41,9 +51,22 @@ impl MemberSays {
 #[derive(Debug)]
 struct Entry {
     user_id: String,
-    says: MemberSays,
-    online: bool,
-    generation: u64,
+    /// What each live connection says. An account may be signed in on several devices, and one
+    /// that serves nobody says nothing for the one that does.
+    links: BTreeMap<u64, MemberSays>,
+    /// What it served when its last connection ended.
+    last: Option<ServerOffer>,
+}
+
+impl Entry {
+    fn serving(&self) -> Option<(VpnRoles, &ServerOffer)> {
+        let mut newest = self.links.values().rev();
+        newest.find_map(|says| Some((says.roles, says.serves()?)))
+    }
+
+    fn offer(&self) -> Option<&ServerOffer> {
+        self.serving().map(|(_, offer)| offer)
+    }
 }
 
 /// Every member heard since the server started, by account id. A member whose link ended keeps
@@ -55,56 +78,51 @@ pub struct LiveMembers {
 }
 
 impl LiveMembers {
-    /// A lane opened for `cid`. Returns the generation its later reports name; a later link of
-    /// the same account replaces it, and the older one's reports are then ignored.
+    /// A lane opened for `cid`, beside any other connection it has. Returns the generation its
+    /// later reports name, which no other lane has.
     pub fn opened(&mut self, cid: u64, user_id: &str) -> u64 {
         self.generations += 1;
-        let generation = self.generations;
-        self.entries.insert(
-            cid,
-            Entry {
-                user_id: user_id.to_string(),
-                says: MemberSays::default(),
-                online: true,
-                generation,
-            },
-        );
-        generation
+        let entry = self.entries.entry(cid).or_insert_with(|| Entry {
+            user_id: user_id.to_string(),
+            links: BTreeMap::new(),
+            last: None,
+        });
+        drop(entry.links.insert(self.generations, MemberSays::default()));
+        self.generations
     }
 
     /// `cid`'s lane delivered a `Hello`. Whether what it serves changed.
     pub fn heard(&mut self, cid: u64, generation: u64, says: MemberSays) -> bool {
-        match self.entries.get_mut(&cid) {
-            Some(entry) if entry.generation == generation => {
-                let changed = entry.says.serves() != says.serves();
-                entry.says = says;
-                changed
-            }
-            _ => false,
-        }
+        let Some(entry) = self.entries.get_mut(&cid) else {
+            return false;
+        };
+        let before = entry.offer().cloned();
+        let Some(link) = entry.links.get_mut(&generation) else {
+            return false;
+        };
+        *link = says;
+        entry.last = None;
+        entry.offer() != before.as_ref()
     }
 
     /// `cid`'s lane ended. Whether a server went offline.
     pub fn ended(&mut self, cid: u64, generation: u64) -> bool {
-        match self.entries.get_mut(&cid) {
-            Some(entry) if entry.generation == generation && entry.online => {
-                entry.online = false;
-                entry.says.serves().is_some()
-            }
-            _ => false,
+        let Some(entry) = self.entries.get_mut(&cid) else {
+            return false;
+        };
+        let before = entry.offer().cloned();
+        if entry.links.remove(&generation).is_none() || entry.offer() == before.as_ref() {
+            return false;
         }
+        if entry.offer().is_none() {
+            entry.last = before;
+        }
+        true
     }
 
-    /// The accounts `cid` last named, while its lane is open.
-    pub fn asks(&self, cid: u64) -> Option<&[u64]> {
-        let entry = self.entries.get(&cid).filter(|e| e.online)?;
-        entry.says.asks.as_deref()
-    }
-
-    /// The offer of `cid` while its lane is open and its `Hello` says `server`.
+    /// The offer of `cid` while a lane of its is open whose `Hello` says `server`.
     pub fn offering(&self, cid: u64) -> Option<(VpnRoles, &ServerOffer)> {
-        let entry = self.entries.get(&cid).filter(|e| e.online)?;
-        Some((entry.says.roles, entry.says.serves()?))
+        self.entries.get(&cid)?.serving()
     }
 
     /// Every member whose last `Hello` said `server` with an offer, by account id.
@@ -113,14 +131,15 @@ impl LiveMembers {
             .entries
             .iter()
             .filter_map(|(cid, entry)| {
-                let offer = entry.says.serves()?;
+                let online = entry.offer();
+                let offer = online.or(entry.last.as_ref())?;
                 Some(VpnServerCandidate {
                     cid: *cid,
                     label: offer.label.clone(),
                     operator: entry.user_id.clone(),
                     region: offer.region.clone(),
                     records: records(offer.records),
-                    online: entry.online,
+                    online: online.is_some(),
                 })
             })
             .collect();

@@ -9,6 +9,7 @@ pub mod accept;
 mod accept_tests;
 pub mod choose;
 pub mod codec;
+pub mod confirm;
 pub mod connection_record;
 #[cfg(test)]
 mod connection_record_tests;
@@ -37,7 +38,6 @@ pub mod list;
 pub mod local_net;
 #[cfg(test)]
 mod local_net_tests;
-pub mod member_query;
 pub mod net;
 pub mod offer;
 pub mod opening;
@@ -60,6 +60,9 @@ pub mod standing;
 
 pub use accept::{accept_list, usable_entry, EntryRefusal, ListRefusal};
 pub use choose::{choose, Choice};
+pub use confirm::{
+    AccountSays, ServerSays, Word, ASK_AGAIN_EVERY, MAX_CONFIRMED, MAX_ROOMS, WORD_GOOD_FOR,
+};
 pub use connection_record::{first_line, kept_on, ConnectionRecord};
 pub use connections::{Connections, PerMember};
 pub use count::{Counted, Meter};
@@ -74,7 +77,6 @@ pub use frame::{
 pub use if_addr::IfAddr;
 pub use list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
 pub use local_net::{is_local, local_ranges, tunnel_covers, widest};
-pub use member_query::{answer, Verdicts, MAX_ASKED};
 pub use net::{IpNet, IpNetError};
 pub use offer::{Audience, Records, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
 pub use opening::{Opening, OpeningEvent, OpeningState, KEEP_ALIVE};

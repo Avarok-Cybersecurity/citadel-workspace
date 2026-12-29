@@ -51,8 +51,8 @@ fn hello_with(list: &AdvertisedList, by: &ServerKey) -> Hello {
             list_bytes,
             signature,
         }),
-        asks: None,
-        verdicts: None,
+        account: None,
+        server: None,
         server_key: None,
     };
     Hello::new(1, Vec::new()).with_body(SettingId::VPN, body.encode())

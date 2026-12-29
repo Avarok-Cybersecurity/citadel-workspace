@@ -18,8 +18,6 @@ use common::production_server_process::ServerProcess;
 use std::path::{Path, PathBuf};
 use tokio::time::timeout;
 
-const RESTATE: u64 = 1;
-
 /// The names of the workspace's admin, its exit's account and the member.
 pub struct Names {
     pub admin: &'static str,
@@ -105,7 +103,7 @@ impl Ground {
         }
 
         let egress = MemoryEgress::default();
-        let file = exit_file(addr, names.exit, RESTATE, egress.clone());
+        let file = exit_file(addr, names.exit, egress.clone());
         let exit = running(stores.0.path(), policy, file).await;
         let exit_cid = timeout(WITHIN, session_of(&exit, names.exit))
             .await

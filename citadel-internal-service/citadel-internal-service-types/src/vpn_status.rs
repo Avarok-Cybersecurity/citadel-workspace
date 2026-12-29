@@ -53,6 +53,10 @@ pub enum VpnStopReason {
     /// The server's own tunnel goes through this account: two that used each other would send
     /// traffic round.
     WouldLoop,
+    /// The workspace server is too old to confirm this account to the server it chose.
+    WorkspaceTooOld,
+    /// The server's agent is too old to be told that this account may use it.
+    ServerTooOld,
 }
 
 /// Why a tunnel that is retrying waits, beyond a lost connection.

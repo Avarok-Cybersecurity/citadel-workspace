@@ -34,3 +34,9 @@ pub const C2S_NEGOTIATION_SINCE: (u8, u8, u8) = (0, 12, 20);
 /// (`PeerSignal::AddressWish`, `proto::address_wish`): asked only of a server at this release or
 /// later, since an older one could not decode it.
 pub const ADDRESS_WISH_SINCE: (u8, u8, u8) = (0, 12, 21);
+
+/// An account asks its own workspace server to confirm it to the computer whose VPN it wants to
+/// use, and the server tells that computer (docs/plans/vpn/07-exit.md §7.10): asked only of a
+/// server at this release or later, and a computer below it is not used, since it could not be
+/// told.
+pub const MEMBER_CONFIRM_SINCE: (u8, u8, u8) = (0, 12, 21);

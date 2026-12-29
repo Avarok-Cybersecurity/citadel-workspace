@@ -30,21 +30,11 @@ pub fn password(username: &str) -> SecBuffer {
     SecBuffer::from(format!("secret of {username}").into_bytes())
 }
 
-/// The rendered exit file, signing `username` in at `server`, restating every `restate` seconds
-/// (a verdict good for two), its traffic leaving by `egress`.
-pub fn exit_file(
-    server: SocketAddr,
-    username: &str,
-    restate: u64,
-    egress: MemoryEgress,
-) -> UnattendedVpn {
+/// The rendered exit file, signing `username` in at `server`, its traffic leaving by `egress`.
+pub fn exit_file(server: SocketAddr, username: &str, egress: MemoryEgress) -> UnattendedVpn {
     let text = EXIT_SAMPLE
         .replace("proof.staging.example.net:12349", &server.to_string())
-        .replace("vpnproof-turn1", username)
-        .replace(
-            "restate_every_secs = 300",
-            &format!("restate_every_secs = {restate}"),
-        );
+        .replace("vpnproof-turn1", username);
     let startup = parse(&text).expect("the rendered exit file parses");
     assert!(startup.exit.is_some());
     UnattendedVpn {

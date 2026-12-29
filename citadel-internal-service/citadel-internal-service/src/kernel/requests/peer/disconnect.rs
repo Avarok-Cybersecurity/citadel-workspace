@@ -226,6 +226,10 @@ pub async fn disconnect_removed<R: Ratchet>(
                 "[disconnect_removed] Calling SDK disconnect on C2S session {} via target-locked ClientServerRemote",
                 cid
             );
+            #[cfg(feature = "vpn")]
+            if let Some(goodbye) = connection.hellos.goodbye() {
+                goodbye.heard().await;
+            }
             connection.client_server_remote.disconnect().await?;
 
             // Sanity check: verify session is no longer in SDK

@@ -10,7 +10,6 @@ pub(super) mod choices;
 mod client;
 mod exit;
 mod follow;
-mod held;
 mod key;
 mod peers;
 mod route;
@@ -29,8 +28,6 @@ use again::Halt;
 use answer::Acceptance;
 use audience::Who;
 use client::Using;
-use held::Held;
-use parking_lot::Mutex;
 use route::Route;
 
 /// A start-up file, the password its `password_file` held, and where an exit's traffic leaves,
@@ -151,7 +148,7 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         log::info!(target: "citadel", "[VPN] unattended: {} is signed in again", startup.account.username);
     }
     let everyone = peers::everyone(&mut route, me).await?;
-    let who = Arc::new(Mutex::new(match &startup.peers {
+    let mut who = match &startup.peers {
         Peers::Named(names) => {
             let mut acceptance = Acceptance::new(names);
             for (cid, username) in &everyone {
@@ -159,26 +156,27 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
             }
             Who::Named(acceptance)
         }
-        Peers::Workspace(checks) => Who::Workspace(Held::new(*checks)),
-    }));
+        Peers::Workspace => Who::Workspace,
+    };
     if let Some(on) = startup.vpn_relay {
         peers::forward_vpn(&mut route, me, on).await?;
     }
-    let named = Arc::new(tokio::sync::Notify::new());
-    let offering = exit::offering_of(this, me)?;
+    let (standings, offering) = exit::offering_of(this, me)?;
+    standings.offer_to(who.offered());
     let serving = match &startup.exit {
         Some(exit) => {
             exit::publish_identity(this, me).await;
             let egress = (exit, unattended.egress.as_ref());
-            let audience = (who.clone(), named.clone());
-            Some(exit::serve_exit(this, me, egress, audience, &offering)?)
+            let on = (&standings, &offering);
+            Some(exit::serve_exit(this, me, egress, who.audience(), on)?)
         }
         None => None,
     };
     let using = startup.client.as_ref();
     let using = using.map(|client| Using::new(client, &everyone, resuming));
     let using = using.transpose().map_err(Halt::Final)?;
-    let follow = follow::follow(this, (me, settings), &mut route, (&who, &named), &offering);
+    let on = (&standings, &offering);
+    let follow = follow::follow((me, settings), &mut route, &mut who, on);
     let halt = match using {
         None => follow.await,
         Some(using) => {

@@ -10,7 +10,7 @@ use citadel_logging::warn;
 use citadel_sdk::citadel_negotiation::frame::MAX_HELLO_BODY_BYTES;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedEntry, AdvertisedList, ServerOffer, SignedAdvertisedList, Verdicts, VpnHelloBody,
+    AdvertisedEntry, AdvertisedList, ServerOffer, ServerSays, SignedAdvertisedList, VpnHelloBody,
 };
 use citadel_workspace_types::workspace_vpn::VpnAdvertisePolicy;
 use std::collections::HashMap;
@@ -99,29 +99,29 @@ pub struct SentList<'a> {
 
 /// The server's `Hello` to one member holding `UseVpn`: the signed list and, when the server is
 /// itself an exit, its own offer with the `SERVER` role, in one body. Any other member is told
-/// neither, and hears the server's role as off. A node that named accounts is sent its
-/// `verdicts` whatever it holds itself (07 §7.10). A body over the limit is dropped whole where it
+/// neither, and hears the server's role as off. What the server `says` to an account that spoke is
+/// sent whatever it holds itself (07 §7.10). A body over the limit is dropped whole where it
 /// arrives, so a list too long for one is left out here, and the rest still reaches the member.
 pub fn member_hello(
     protocol: u32,
     list: Option<SentList<'_>>,
     own: Option<&ServerOffer>,
     uses_vpn: bool,
-    verdicts: Option<Verdicts>,
+    says: Option<ServerSays>,
 ) -> Hello {
     let hello = Hello::new(protocol, Vec::new());
     let (list, own) = match uses_vpn {
         true => (list, own),
         false => (None, None),
     };
-    if list.is_none() && own.is_none() && verdicts.is_none() {
+    if list.is_none() && own.is_none() && says.is_none() {
         return hello;
     }
     let body = VpnHelloBody {
         offer: own.cloned(),
         advertised: list.map(|list| list.signed.clone()),
-        asks: None,
-        verdicts,
+        account: None,
+        server: says,
         server_key: list.map(|list| list.key.as_bytes().to_vec()),
     };
     let encoded = within_limit(body);

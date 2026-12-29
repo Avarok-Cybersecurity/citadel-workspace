@@ -6,8 +6,8 @@ server = "proof.staging.example.net:12349"
 username = "vpnproof-turn1"
 password_file = "/run/credentials/citadel-vpn-proof.service/password"
 
-[peers.workspace]
-restate_every_secs = 300
+[peers]
+workspace = true
 
 [exit]
 label = "VPN proof exit (turn1)"

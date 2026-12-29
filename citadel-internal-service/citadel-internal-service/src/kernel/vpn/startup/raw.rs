@@ -28,13 +28,8 @@ pub(super) struct RawAccount {
 #[serde(deny_unknown_fields)]
 pub(super) struct RawPeers {
     pub(super) accept: Option<Vec<String>>,
-    pub(super) workspace: Option<RawWorkspace>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct RawWorkspace {
-    pub(super) restate_every_secs: u64,
+    /// `true`, the only value it takes.
+    pub(super) workspace: Option<bool>,
 }
 
 #[derive(Deserialize)]
