@@ -3,6 +3,7 @@
 //! used. The identity is the one the key exchange proved; the name shown is the contact's, never
 //! the label their computer gives its offer.
 
+use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnServerSource, VpnStopReason};
 use citadel_sdk::prelude::Ratchet;
 use citadel_sdk::vpn::citadel_vpn::Records;
@@ -14,7 +15,7 @@ use super::consents::Consents;
 use super::tunnel::ports::NotTaken;
 use super::usable::{offer_in, Heard};
 use crate::kernel::conversations::kv::ConversationKv;
-use crate::kernel::Connection;
+use crate::kernel::{CitadelWorkspaceService, Connection};
 
 /// What an account agrees to when it agrees to a person's server.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -62,10 +63,32 @@ pub(crate) struct PersonOffer {
     pub(crate) terms: Terms,
 }
 
+/// The people who offer account `cid` their line now. Whoever offers is named from the account's own
+/// records first: the names at hand go with each dropped connection and with the agent.
+pub(crate) async fn offering<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) -> Vec<PersonOffer> {
+    let offer: Vec<u64> = {
+        let sessions = this.server_connection_map.read();
+        let heard = sessions.get(&cid).map(|conn| conn.hellos.peers_heard());
+        let offers = heard
+            .into_iter()
+            .flatten()
+            .filter(|(_, heard)| terms_of(*heard).is_ok());
+        offers.map(|(peer, _)| peer).collect()
+    };
+    crate::kernel::notices::names::remember_all(this, cid, &offer).await;
+    let sessions = this.server_connection_map.read();
+    let names = this.peer_username_cache.read();
+    let conn = sessions.get(&cid);
+    conn.map_or_else(Vec::new, |conn| offering_to(cid, conn, &names))
+}
+
 /// The people connected to session `cid` who offer it their line. One the workspace's own list
 /// names is the workspace's to offer, and one this account has no name for is left out: nobody
 /// could tell whose computer it is.
-pub(crate) fn offering_to<R: Ratchet>(
+fn offering_to<R: Ratchet>(
     cid: u64,
     conn: &Connection<R>,
     names: &HashMap<(u64, u64), String>,
