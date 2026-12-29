@@ -11,7 +11,7 @@ fn direct() -> (P2pPathCell, CampaignEndGuard) {
     let cell = P2pPathCell::server_relayed();
     let guard = CampaignEndGuard::start(cell.clone());
     cell.set(P2pRoute::Direct);
-    (cell, guard)
+    (guard.cell().clone(), guard)
 }
 
 /// One side loses the route and the other's transport never notices: the worst case of the two
