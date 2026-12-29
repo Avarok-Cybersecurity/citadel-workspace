@@ -27,7 +27,7 @@ use crate::proto::peer::p2p_conn_handler::next_route_id;
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::route_move;
-use crate::proto::peer::turn_pace::SPARE;
+use crate::proto::peer::turn_pace::WITHOUT_UDP;
 use crate::proto::session::CitadelSession;
 
 /// How often a call's route is looked at for having a spare.
@@ -130,7 +130,10 @@ pub(super) async fn open<R: Ratchet, T: PlatformOps>(
         stage: PathStage::Turn,
         timeout: P2P_STAGE_TIMEOUT,
     };
-    let opened = match establisher.open_stage(stage, Instant::now(), SPARE).await {
+    let opened = match establisher
+        .open_stage(stage, Instant::now(), WITHOUT_UDP)
+        .await
+    {
         Ok(opened) => opened,
         Err(failure) => {
             log::info!(target: "citadel", "No spare route to peer {} opened: {failure:?}", ctx.peer_cid);

@@ -3,6 +3,7 @@
 //! route under the pair's keys, `deliver` attaches it and, the first time, hands the kernel its
 //! one `PeerChannel` (the stable handle, §3.4).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use citadel_crypt::ratchets::Ratchet;
@@ -17,7 +18,7 @@ use citadel_wire::udp_traversal::udp_hole_puncher::PunchBudget;
 
 use super::context::{tls_of, P2pLinkContext};
 use super::direct::{open_direct_path, DirectStage};
-use super::failure::link_failure;
+use super::failure::{failed, link_failure};
 use super::handles::{OpenedRoute, P2pChannel, P2pPath, P2pSeal, P2pTarget};
 use super::resume::join_stage;
 use super::turn::open_bound_relayed_path;
@@ -27,7 +28,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::RETRY_RENDEZVOUS;
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::quic_binding::{seen, QuicBinding};
-use crate::proto::peer::turn_pace::{Dial, Pace, OPENING};
+use crate::proto::peer::turn_pace::{opening, Dial, Pace};
 use crate::proto::session::CitadelSession;
 use citadel_io::time::Instant;
 
@@ -35,10 +36,8 @@ use citadel_io::time::Instant;
 pub(crate) struct P2pEstablisher<R: Ratchet, T: PlatformOps> {
     pub(crate) ctx: Arc<P2pLinkContext<R, T>>,
     pub(crate) clock: Arc<dyn Clock>,
-}
-
-fn failed(stage: PathStage, failure: StageFailure) -> PathFailure {
-    PathFailure { stage, failure }
+    /// The last punch found that no UDP leaves this end's network.
+    pub(crate) no_udp_here: Arc<AtomicBool>,
 }
 
 impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
@@ -76,7 +75,8 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
         // A P2P stage is an upgrade in progress, as a campaign's attempt is.
         ctx.cell.resume_upgrading();
         let sync_time = self.meet(trigger, at).await?;
-        self.open_stage(stage, sync_time, OPENING).await
+        let pace = opening(self.no_udp_here.load(Ordering::Acquire));
+        self.open_stage(stage, sync_time, pace).await
     }
 
     /// Opens one P2P stage both ends begin at `sync_time`: the punch or the relay, its QUIC
@@ -115,6 +115,7 @@ impl<R: Ratchet, T: PlatformOps> P2pEstablisher<R, T> {
                     tls,
                     binding,
                     budget: PunchBudget::within_stage(stage.timeout),
+                    no_udp_here: self.no_udp_here.clone(),
                 };
                 drop(session);
                 let direct = open_direct_path(direct)

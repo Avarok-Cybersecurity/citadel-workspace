@@ -48,8 +48,31 @@ pub(crate) const RECOVERING: Pace = Pace {
     udp_servers: 1,
 };
 
-/// For a spare beside a route that sends UDP: each end reaches a relay of its own over TCP or TLS.
-pub(crate) const SPARE: Pace = Pace {
+/// For an end that does without UDP, reaching a relay of its own over TCP or TLS: each end of a
+/// spare beside a route that sends UDP, and one that has just found its UDP goes nowhere.
+pub(crate) const WITHOUT_UDP: Pace = Pace {
     udp_servers: 0,
     ..OPENING
 };
+
+/// How a connection's relay stage opens its path, given whether its punch found no UDP here.
+pub(crate) fn opening(no_udp_here: bool) -> Pace {
+    match no_udp_here {
+        true => WITHOUT_UDP,
+        false => OPENING,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_end_that_found_no_udp_asks_for_none_and_starts_with_streams() {
+        let (without, with) = (opening(true), opening(false));
+        assert_eq!(without.order(), TransportOrder::StreamFirst);
+        assert_eq!(without.udp_servers, 0);
+        assert_eq!(with.order(), TransportOrder::UdpFirst);
+        assert!(with.udp_servers > 0);
+    }
+}

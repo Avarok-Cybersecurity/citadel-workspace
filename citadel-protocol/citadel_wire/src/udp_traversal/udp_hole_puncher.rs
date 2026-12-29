@@ -37,12 +37,14 @@ use crate::udp_traversal::attempt_commit::{until_committed, AttemptCommit};
 use crate::udp_traversal::hole_punch_config::HolePunchConfig;
 use crate::udp_traversal::hole_punched_socket::HolePunchedUdpSocket;
 use crate::udp_traversal::linear::encrypted_config_container::HolePunchConfigContainer;
+use crate::udp_traversal::local_nat::local_nat_type;
 use crate::udp_traversal::multi::DualStackUdpHolePuncher;
-use crate::udp_traversal::nat_cache::{NetworkKey, LOCAL_NAT};
+use crate::udp_traversal::nat_cache::LOCAL_NAT;
 pub use crate::udp_traversal::paired_attempts::PAIRED_ATTEMPTS_HELLO;
 use crate::udp_traversal::paired_attempts::{self, AttemptCoordinator, AttemptLane};
 pub use crate::udp_traversal::punch_budget::PunchBudget;
 pub use crate::udp_traversal::punch_report::{PunchReport, Punched};
+use crate::udp_traversal::without_udp::{self, NoUdp};
 use citadel_io::tokio::net::UdpSocket;
 use futures::Future;
 use netbeam::reliable_conn::{
@@ -190,6 +192,10 @@ async fn driver(
                     };
                     return Ok(Punched { socket, report });
                 }
+                Some(AttemptOutcome::Failed(err)) if err.is::<NoUdp>() => {
+                    log::info!(target: "citadel", "[driver] Attempt {attempt} was the only one: {err}");
+                    return Err(err);
+                }
                 Some(AttemptOutcome::Failed(err)) => {
                     log::warn!(target: "citadel", "[driver] Attempt {attempt}/{MAX_RETRIES} failed with error: {err:#}");
                     attempt + 1
@@ -226,20 +232,6 @@ async fn driver(
                 budget.total()
             ))
         })?
-}
-
-/// The local NAT for one hole punch. A failed identification is not fatal: the peers may still
-/// reach each other at their local addresses (same LAN or host, or no reachable STUN server), so
-/// the punch proceeds with an honest "unidentified" NAT carrying the real internal IP.
-async fn local_nat_type(stun_servers: StunServers) -> NatType {
-    log::trace!(target: "citadel", "[driver] Identifying local NAT type...");
-    let network = NetworkKey::current(&stun_servers).await;
-    let identified = LOCAL_NAT
-        .get_or_identify(network, NatType::identify(&stun_servers))
-        .await;
-    let local_nat_type = NatType::identified_or_local(identified).await;
-    log::trace!(target: "citadel", "[driver] local NAT type: {local_nat_type:?}");
-    local_nat_type
 }
 
 fn remaining(deadline: citadel_io::time::Instant) -> Duration {
@@ -359,6 +351,8 @@ async fn driver_inner(
     let local_reflexive_addrs = probe_reflexive_addrs(&sockets, stun_servers).await;
     log::info!(target: "citadel", "[driver] Local reflexive (srflx) addrs: {local_reflexive_addrs:?}");
 
+    let local_seen = local_reflexive_addrs.clone();
+
     // Step 4: Exchange address candidates, synchronizing the beginning of the hole punch process
     log::trace!(target: "citadel", "[driver] Step 4: Exchanging address candidates...");
     let local_candidates = HolePunchCandidates {
@@ -375,6 +369,16 @@ async fn driver_inner(
             return Err(e);
         }
     };
+    let no_udp = without_udp::no_udp(
+        without_udp::End {
+            nat: local_nat_type,
+            seen: &local_seen,
+        },
+        without_udp::End {
+            nat: peer_nat_type,
+            seen: &peer_candidates.reflexive_addrs,
+        },
+    );
     let peer_internal_bind_addrs = peer_candidates.internal_bind_addrs;
     log::info!(target: "citadel", "\n~~~~~~~~~~~~\n [driver] Local NAT type: {local_nat_type:?}\n Peer NAT type: {peer_nat_type:?}");
     log::info!(target: "citadel", "[driver] Local internal bind addr: {internal_bind_addr_optimal:?}\nPeer internal bind addr: {peer_internal_bind_addrs:?}");
@@ -397,6 +401,7 @@ async fn driver_inner(
         hole_punch_config,
         conn,
         commit,
+        without_udp::answer_within(no_udp),
     ) {
         Ok(hp) => {
             log::trace!(target: "citadel", "[driver] Step 5a: DualStackUdpHolePuncher created successfully");
@@ -417,6 +422,9 @@ async fn driver_inner(
     }
 
     res.map_err(|err| {
+        if let Some(no_udp) = no_udp {
+            return no_udp.into();
+        }
         anyhow::Error::msg(format!(
             "**HOLE-PUNCH-ERR**: {err:#} | local_nat_type: {local_nat_type:?} | peer_nat_type: {peer_nat_type:?}",
         ))

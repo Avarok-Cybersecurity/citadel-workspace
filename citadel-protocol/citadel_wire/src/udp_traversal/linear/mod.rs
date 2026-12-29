@@ -78,12 +78,18 @@ impl SingleUDPHolePuncher {
         encrypted_config_container: HolePunchConfigContainer,
         local_socket: UdpSocket,
         peer_addrs_to_ping: Vec<SocketAddr>,
+        answer_within: Duration,
     ) -> Result<Self, anyhow::Error> {
         let local_bind_addr = local_socket.local_addr()?;
         let unique_id = HolePunchID::new();
         log::trace!(target: "citadel", "Setting up single-udp hole-puncher. Local bind addr: {local_bind_addr:?} | Peer Addrs to ping: {peer_addrs_to_ping:?} | [id = {unique_id:?}]");
 
-        let method3 = Method3::new(relative_node_type, encrypted_config_container, unique_id);
+        let method3 = Method3::new(
+            relative_node_type,
+            encrypted_config_container,
+            unique_id,
+            answer_within,
+        );
 
         Ok(Self {
             method3: (false, method3),

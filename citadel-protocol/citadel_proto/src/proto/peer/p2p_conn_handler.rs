@@ -300,6 +300,7 @@ pub(crate) mod native_p2p {
                 liveness,
                 binding: QuicBinding::new(quic_proof)?,
                 budget: punch_budget,
+                no_udp_here: Arc::default(),
             })
             .await?;
             let punch = direct.punch;

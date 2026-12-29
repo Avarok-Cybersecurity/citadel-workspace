@@ -156,6 +156,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let establisher = P2pEstablisher {
             ctx: Arc::new(ctx),
             clock: clock.clone(),
+            no_udp_here: Arc::default(),
         };
         let route_ctx = establisher.ctx.clone();
         let channel = P2pChannel::held_by_the_kernel();
