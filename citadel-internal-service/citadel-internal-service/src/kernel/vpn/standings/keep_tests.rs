@@ -6,20 +6,22 @@ use parking_lot::Mutex;
 const PEER: u64 = 7;
 
 /// Runs the loop beside a server that answers each question with `answer`, for `lasts`: how long
-/// after the start each change of who may use the exit was said.
+/// after the start who is served was seen to change.
 async fn said_over(
     lasts: Duration,
     answer: impl Fn(&Standings, u64, Duration),
 ) -> Vec<(Duration, BTreeSet<u64>)> {
     let (standings, offering) = (Standings::default(), Offering::default());
-    standings.offer_to(OfferedTo::Workspace);
+    standings.offer_to(OfferedTo::Workspace, BTreeSet::new());
     let start = Instant::now();
     let ask = || {
         answer(&standings, standings.asking(), start.elapsed());
         true
     };
     let said: Mutex<Vec<(Duration, BTreeSet<u64>)>> = Mutex::default();
-    let say = |users: BTreeSet<u64>| {
+    let served = || (standings.standing(PEER) == Some(Standing::Served)).then_some(PEER);
+    let say = |_told| {
+        let users: BTreeSet<u64> = served().into_iter().collect();
         let mut said = said.lock();
         if said
             .last()
@@ -37,6 +39,7 @@ async fn said_over(
 fn yes(standings: &Standings, round: u64) {
     let yes = Word::Yes { in_rooms: false };
     standings.heard(&ServerSays {
+        entitled: Default::default(),
         heard: round,
         confirmed: [(PEER, yes)].into(),
     });

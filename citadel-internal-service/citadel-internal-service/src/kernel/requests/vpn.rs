@@ -22,7 +22,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
 }
 
 #[cfg(feature = "vpn")]
-async fn answer<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: InternalServiceRequest,
 ) -> InternalServiceResponse {
@@ -31,6 +31,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
     let (cid, request_id) = ids(&request);
     let store = HostKv::account(this.host_io(), cid);
     use crate::kernel::vpn::{drive, off};
+    let people = crate::kernel::vpn::people::offering(this, cid).await;
     let (server, advertised) = this
         .server_connection_map
         .read()
@@ -60,6 +61,7 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         elsewhere: drive::holder(&this.vpn_tunnels).filter(|holder| *holder != cid),
         server: server.as_deref(),
         workspace_servers: &workspace_servers,
+        people: &people,
         tunnel: drive::tunnel_status(this, cid),
         advertised: advertised.as_ref(),
         // Turned on, it is saved over.
@@ -67,6 +69,10 @@ async fn answer<T: IOInterface + Sync, R: Ratchet>(
         own_traffic: this.vpn_block.wishes.now(cid),
     };
     let answer = respond(cx(), request.clone()).await;
+    if let InternalServiceRequest::VpnAct { .. } = &request {
+        this.vpn_block.people.read(cid, &store).await;
+        crate::kernel::vpn::person_news::hold_to_agreement(this, cid);
+    }
     if let InternalServiceRequest::SetVpnSettings { settings, .. } = &request {
         if off::refused(&answer) && turns_off {
             off::all_the_same(this, cid, &request, reading.held).await;

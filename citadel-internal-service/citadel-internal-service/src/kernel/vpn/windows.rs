@@ -20,7 +20,7 @@ pub(crate) async fn tell_changes<T: IOInterface + Sync, R: Ratchet>(
 ) {
     while status.changed().await.is_ok() {
         let tunnel = status.borrow_and_update().clone();
-        tell_of(&this, cid, tunnel).await;
+        tell_of(&this, cid, Some(tunnel)).await;
     }
 }
 
@@ -30,16 +30,25 @@ pub(crate) async fn tell<T: IOInterface + Sync, R: Ratchet>(
     cid: u64,
 ) {
     if let Some(tunnel) = super::drive::tunnel_status(this, cid) {
-        tell_of(this, cid, tunnel).await;
+        tell_of(this, cid, Some(tunnel)).await;
     }
+}
+
+/// Tells them who offers this account a server now, whether it has a tunnel or none.
+pub(crate) async fn tell_offered<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+) {
+    tell_of(this, cid, super::drive::tunnel_status(this, cid)).await;
 }
 
 async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
-    tunnel: TunnelStatus,
+    tunnel: Option<TunnelStatus>,
 ) {
     let store = HostKv::account(this.host_io(), cid);
+    let people = super::people::offering(this, cid).await;
     let session = this.server_connection_map.read().get(&cid).map(|conn| {
         (
             conn.subscribers.clone(),
@@ -52,15 +61,21 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
         return;
     };
     let workspace_servers = super::advertised::listed(advertised.as_ref());
+    // A tunnel runs only over a helper that was ready.
+    let reading = match &tunnel {
+        Some(_) => None,
+        None => Some(crate::kernel::requests::vpn_reading(this, cid).await),
+    };
     let cx = Context {
         store: &store,
-        support: VpnSupport::Ready, // A tunnel runs only over a helper that was ready.
-        unfit: None,
-        held: false,
+        support: reading.map_or(VpnSupport::Ready, |reading| reading.support),
+        unfit: reading.and_then(|reading| reading.unfit),
+        held: reading.is_some_and(|reading| reading.held),
         elsewhere: None,
         server: key.as_deref(),
         workspace_servers: &workspace_servers,
-        tunnel: Some(tunnel),
+        people: &people,
+        tunnel,
         advertised: advertised.as_ref(),
         unsaved: this.vpn_block.unsaved.of(cid),
         own_traffic: this.vpn_block.wishes.now(cid),

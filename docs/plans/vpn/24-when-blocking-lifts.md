@@ -94,8 +94,8 @@ does not know keeps it too.
 - **Looking up names is not protected in this mode.** The system's resolvers are not changed,
   so names are looked up outside the VPN while it is up and while it is blocked. A lookup sent
   to a resolver that is inside a chosen network waits like any other traffic there. The page
-  says so, and its switch and the menu bar panel name the networks, never "internet"
-  ([10](10-ui-ux.md), section 10.2).
+  says so, and its switch names the networks, never "internet"; the switch outside the page says
+  "traffic" ([10](10-ui-ux.md), sections 10.2 and 10.11).
 - A network of the machine's own that lies inside a chosen network is blocked with it, not
   carried and not left open. That is the overlap the person continued past
   ([06](06-client-os.md), section 6.3).

@@ -6,6 +6,7 @@
 //! run them on a developer's machine with sudo; macOS's utun would need root as well.
 #![cfg(target_os = "linux")]
 
+mod adopted_exit;
 mod common;
 
 use citadel_tun::*;

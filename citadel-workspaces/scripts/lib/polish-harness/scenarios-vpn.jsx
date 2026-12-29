@@ -4,6 +4,7 @@
  * is `undefined`). The servers carry the names and records that are longest in practice.
  */
 import { MemoryRouter } from 'react-router-dom';
+import { VpnOfferCard } from '@/components/settings/vpn/offer/VpnOfferCard';
 import { VpnPanel } from '@/components/settings/vpn/VpnPanel';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
@@ -48,4 +49,34 @@ function Panel({ view }) {
   );
 }
 
-export const VPN_SCENARIOS = Object.fromEntries(Object.entries(VIEWS).map(([name, view]) => [name, () => <Panel view={view} />]));
+const KNOWN = [
+  { cid: 9_101n, name: 'Bartholomew Extraordinarily-Long-Surname', username: 'bartholomew.extraordinarily-long' },
+  { cid: 9_102n, name: 'Mira Okafor', username: 'mira' },
+];
+const lent = (over, offer) => ({
+  cid: SESSION, request_id: null, cannot_lend: null, state: 'Off', used_by: [], ...over,
+  offer: { enabled: false, to: { Chosen: { people: [], rooms: [] } }, limits: { total_kbps: 50_000, per_person_kbps: 20_000 }, blocked_ports: [], ...offer },
+});
+const OFFERS = {
+  'vpn-offer-off': lent({}),
+  'vpn-offer-on': lent({ state: 'On', used_by: KNOWN.map((p) => p.cid) }, { enabled: true, to: { Chosen: { people: KNOWN.map((p) => p.cid), rooms: [] } } }),
+  'vpn-offer-cannot': lent({ cannot_lend: 'NotOnThisSystem' }),
+  'vpn-offer-ended': lent({ state: { Ended: { because: 'ServerNotKnown' } } }, { enabled: true, to: 'Everybody' }),
+};
+
+function Offer({ holds }) {
+  registerConversationSender(async (request) => {
+    const { request_id, offer = holds.offer } = /** @type {{ request_id: string, offer?: typeof holds.offer }} */ (Object.values(request)[0]);
+    queueMicrotask(() => { eventEmitter.emit('websocket-message', asTheClientGives({ VpnOffer: { ...holds, offer, request_id } })); });
+  });
+  return (
+    <div style={{ padding: 16, maxWidth: 672 }} data-testid="vpn-harness">
+      <VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={{ people: KNOWN, spaces: [{ id: 'n1', label: 'Client engagements › Tidewater production readiness' }] }} spacesLabel="Spaces" onAllow={() => {}} />
+    </div>
+  );
+}
+
+export const VPN_SCENARIOS = Object.fromEntries([
+  ...Object.entries(VIEWS).map(([name, view]) => [name, () => <Panel view={view} />]),
+  ...Object.entries(OFFERS).map(([name, holds]) => [name, () => <Offer holds={holds} />]),
+]);

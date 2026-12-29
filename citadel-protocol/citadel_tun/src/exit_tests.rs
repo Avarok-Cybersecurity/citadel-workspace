@@ -1,8 +1,12 @@
 use super::{adopt_exit, gateway_addresses, GatewayError};
 use crate::fake_kernel::rules;
 use crate::Performance;
-use citadel_vpn::{IfAddr, IpNet, Packet, Serve, VPN_MTU};
-use futures::{SinkExt, StreamExt};
+use citadel_vpn::{IfAddr, IpNet, VPN_MTU};
+#[cfg(not(target_os = "linux"))]
+use {
+    citadel_vpn::{Packet, Serve},
+    futures::{SinkExt, StreamExt},
+};
 
 fn at(s: &str, prefix: u8) -> IfAddr {
     IfAddr::new(s.parse().unwrap(), prefix).unwrap()
@@ -39,7 +43,9 @@ fn a_pool_with_no_gateway_address_is_refused_rather_than_left_off() {
 }
 
 /// A device that a helper opened, here one end of a socket pair: what clients ask goes out of it
-/// and what comes back comes in, and the other end is let go with the guard.
+/// and what comes back comes in, and the other end is let go with the guard. Linux takes a TUN
+/// device alone: tests/adopted_exit has one.
+#[cfg(not(target_os = "linux"))]
 #[tokio::test]
 async fn an_adopted_device_carries_both_ways() {
     let (device, far) = std::os::unix::net::UnixDatagram::pair().unwrap();
@@ -57,4 +63,11 @@ async fn an_adopted_device_carries_both_ways() {
     far.send(&read[..n]).unwrap();
     let back = tokio::time::timeout(std::time::Duration::from_secs(5), responses.next()).await;
     assert_eq!(back.unwrap().unwrap().unwrap(), packet);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_descriptor_that_is_no_tun_device_is_refused() {
+    let (other, _far) = std::os::unix::net::UnixDatagram::pair().unwrap();
+    assert!(adopt_exit(other.into(), VPN_MTU, Performance::Balanced).is_err());
 }

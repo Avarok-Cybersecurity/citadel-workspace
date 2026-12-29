@@ -31,6 +31,7 @@ fn exit(users: &[u64]) -> Says {
             rooms: vec!["finance".into()],
         }),
         server_confirms: true,
+        server_known: true,
         ..Says::default()
     }
 }
@@ -155,6 +156,7 @@ fn an_older_workspace_server_is_asked_nothing() {
     let says = Says {
         confirm_me_to: [BOB].into(),
         server_confirms: false,
+        server_known: true,
         ..exit(&[ALICE])
     };
     let to_server = says.onto(base(), Lane::Server);
@@ -168,12 +170,14 @@ fn an_account_that_asks_no_more_says_so() {
     let asks = Says {
         confirm_me_to: [BOB].into(),
         server_confirms: true,
+        server_known: true,
         ..Says::default()
     };
     let said = asks.onto(base(), Lane::Server);
     assert!(said_account(&said).is_some());
     let quiet = Says {
         server_confirms: true,
+        server_known: true,
         ..Says::default()
     };
     let again = quiet.again(&said, Lane::Server).expect("said again");
@@ -196,4 +200,17 @@ fn a_goodbye_takes_back_all_the_workspace_server_was_told() {
     assert!(account.confirm_me_to.is_empty() && account.offered_in.is_empty());
     assert_eq!(said_offer(&hello), None);
     assert!(!hello.vpn_roles().server);
+}
+
+#[test]
+fn a_server_not_known_to_be_the_workspaces_hears_of_no_computer() {
+    let says = |server_known| Says {
+        confirm_me_to: [7].into(),
+        server_confirms: true,
+        server_known,
+        ..Says::default()
+    };
+    assert_eq!(says(false).account(), None);
+    let known = says(true).account().expect("asks");
+    assert_eq!(known.confirm_me_to, [7].into());
 }

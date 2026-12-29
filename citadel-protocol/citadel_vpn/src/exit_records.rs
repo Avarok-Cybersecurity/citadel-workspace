@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
-pub(crate) const SECS_PER_DAY: u64 = 24 * 60 * 60;
+pub const SECS_PER_DAY: u64 = 24 * 60 * 60;
 
 /// One member's bytes on one day.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -31,7 +31,26 @@ impl fmt::Display for MemberDay {
 }
 
 /// A count of days since the Unix epoch, written as its UTC date.
-pub(crate) struct Date(pub(crate) u64);
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Date(pub u64);
+
+impl Date {
+    /// The date `written` as [`Date`] writes it, and in no other way.
+    pub fn read(written: &str) -> Option<Self> {
+        let mut parts = written.splitn(3, '-').map(|part| part.parse::<u64>().ok());
+        let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+        if !(1970..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day)
+        {
+            return None;
+        }
+        // Counted in years that begin in March, so a leap day is a year's last.
+        let year = year - u64::from(month <= 2);
+        let doy = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+        let days = year * 365 + year / 4 - year / 100 + year / 400 + doy;
+        let date = Self(days.checked_sub(719_468)?);
+        (date.to_string() == written).then_some(date)
+    }
+}
 
 impl fmt::Display for Date {
     /// The proleptic Gregorian date of a day count, by whole 400-year eras.

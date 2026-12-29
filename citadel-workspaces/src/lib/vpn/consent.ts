@@ -3,9 +3,16 @@
  * reads back in the view: the workspace's servers once per workspace, a person's connection once
  * per person. The page never records consent itself; agreeing is the agent's `VpnAct`. Pure.
  */
-import type { VpnAction, VpnOfferedServer, VpnServerChoice, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
+import type { VpnAction, VpnOfferedServer, VpnRecords, VpnServerChoice, VpnSettings, VpnView } from 'citadel-internal-service-wasm-client';
 
-export type ConsentSubject = { kind: 'workspace'; workspace: string } | { kind: 'person'; cid: bigint; name: string };
+export type ConsentSubject = { kind: 'workspace'; workspace: string } | PersonSubject;
+
+/** A person as their row shows them: agreeing names the identity and the records it showed. */
+export interface PersonSubject { kind: 'person'; cid: bigint; name: string; identity: string; records: VpnRecords }
+
+function personOf(s: VpnOfferedServer): PersonSubject | null {
+  return s.identity === undefined ? null : { kind: 'person', cid: s.cid, name: s.label, identity: s.identity, records: s.records };
+}
 
 const fromWorkspace = (s: VpnOfferedServer): boolean => s.source === 'Workspace';
 
@@ -16,14 +23,14 @@ export function consentDue(view: VpnView, next: VpnSettings, workspace: string):
   if (typeof choice === 'object' && 'Person' in choice) {
     const person: VpnOfferedServer | undefined = view.offered.find((s: VpnOfferedServer): boolean => s.cid === choice.Person.cid && !fromWorkspace(s));
     // A person no longer offered is refused by the agent itself; there is no one to name.
-    return person === undefined || person.agreed ? null : { kind: 'person', cid: person.cid, name: person.label };
+    return person === undefined || person.agreed ? null : personOf(person);
   }
   if (view.workspace_agreed || !view.offered.some(fromWorkspace)) return null;
   return { kind: 'workspace', workspace };
 }
 
 export function agreeAction(subject: ConsentSubject): VpnAction {
-  return subject.kind === 'workspace' ? 'AgreeWorkspace' : { AgreePerson: { cid: subject.cid } };
+  return subject.kind === 'workspace' ? 'AgreeWorkspace' : { AgreePerson: { cid: subject.cid, identity: subject.identity, records: subject.records } };
 }
 
 /**
@@ -39,7 +46,8 @@ export function serversToAnnounce(view: VpnView): readonly VpnOfferedServer[] {
 export function consentsGiven(view: VpnView, workspace: string): readonly ConsentSubject[] {
   const people: ConsentSubject[] = view.offered
     .filter((s: VpnOfferedServer): boolean => !fromWorkspace(s) && s.agreed)
-    .map((s: VpnOfferedServer): ConsentSubject => ({ kind: 'person', cid: s.cid, name: s.label }));
+    .map(personOf)
+    .filter((s: PersonSubject | null): s is PersonSubject => s !== null);
   return view.workspace_agreed ? [{ kind: 'workspace', workspace }, ...people] : people;
 }
 

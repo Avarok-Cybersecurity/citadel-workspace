@@ -6,7 +6,7 @@ mod confirmed;
 mod keep;
 
 pub(crate) use confirmed::OfferedTo;
-pub(crate) use keep::keep;
+pub(crate) use keep::{keep, recheck, settle};
 
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::Ratchet;
@@ -14,6 +14,7 @@ use citadel_sdk::vpn::citadel_vpn::{ServerSays, Standing};
 use confirmed::{At, Confirmed};
 use parking_lot::Mutex;
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -27,14 +28,21 @@ const LOOK_AGAIN: Duration = Duration::from_millis(500);
 #[derive(Clone, Default)]
 pub(crate) struct Standings {
     confirmed: Arc<Mutex<Confirmed>>,
+    /// Held from reading how the peers stand until the exit has it: what was read earlier never
+    /// overtakes what was read later.
+    setting: Arc<tokio::sync::Mutex<()>>,
+    /// The exit is offered to everybody in the workspace.
+    everybody: Arc<AtomicBool>,
     changed: watch::Sender<()>,
 }
 
 impl Standings {
-    /// Whom the exit is offered to from now on, besides the rooms and offices that its lanes name
-    /// to the workspace server (`ExitSays::rooms`).
-    pub(crate) fn offer_to(&self, offered: OfferedTo) {
-        self.confirmed.lock().offer_to(offered);
+    /// Whom the exit is offered to from now on, and the rooms and offices, which its lanes name to
+    /// the workspace server first (`ExitSays::rooms`).
+    pub(crate) fn offer_to(&self, offered: OfferedTo, rooms: BTreeSet<String>) {
+        let everybody = offered == OfferedTo::Workspace;
+        self.everybody.store(everybody, Ordering::Release);
+        self.confirmed.lock().offer_to(offered, rooms);
         self.changed.send_replace(());
     }
 
@@ -62,9 +70,17 @@ impl Standings {
         self.confirmed.lock().left(peer);
     }
 
-    /// The peers that may use the exit now.
-    pub(crate) fn users(&self) -> BTreeSet<u64> {
-        self.confirmed.lock().users(At::now())
+    /// The peers that hear the offer now.
+    pub(crate) fn told(&self) -> BTreeSet<u64> {
+        self.confirmed.lock().told()
+    }
+
+    /// Those of the `connected` peers that hear of an exit offered to everybody: all but the ones
+    /// the server said no to. Hearing of it is not being served.
+    pub(crate) fn told_of(&self, connected: impl IntoIterator<Item = u64>) -> BTreeSet<u64> {
+        let everybody = self.everybody.load(Ordering::Acquire);
+        let hears = |peer: &u64| everybody && self.standing(*peer) != Some(Standing::NotForYou);
+        connected.into_iter().filter(hears).collect()
     }
 
     /// The server is asked for its words anew: the round to name to it, dated now.

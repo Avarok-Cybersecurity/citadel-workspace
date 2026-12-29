@@ -5,7 +5,11 @@ import type { VpnServerSource } from "./VpnServerSource";
 /**
  * One row of "Handled by".
  */
-export type VpnOfferedServer = { cid: bigint, label: string, region: string | null, source: VpnServerSource, records: VpnRecords, online: boolean, 
+export type VpnOfferedServer = { cid: bigint, label: string, region: string | null, source: VpnServerSource, records: VpnRecords, 
+/**
+ * A person's row: the identity their computer proved.
+ */
+identity?: string, online: boolean, 
 /**
  * A person's row: this account agreed to use this person's server. Always false for a
  * workspace row, whose agreement is `VpnView::workspace_agreed`.

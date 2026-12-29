@@ -140,3 +140,21 @@ fn finished_days_are_taken_once_and_today_is_kept() {
     );
     assert!(r.take_all().is_empty());
 }
+
+#[test]
+fn a_date_reads_back_as_the_day_it_was_written_for() {
+    for day in (0..60_000).step_by(1) {
+        assert_eq!(Date::read(&Date(day).to_string()), Some(Date(day)));
+    }
+    for no in [
+        "",
+        "2026",
+        "2026-1-2",
+        "2026-02-30",
+        "1969-12-31",
+        "2026-12-29x",
+        "+026-12-29",
+    ] {
+        assert_eq!(Date::read(no), None, "{no}");
+    }
+}

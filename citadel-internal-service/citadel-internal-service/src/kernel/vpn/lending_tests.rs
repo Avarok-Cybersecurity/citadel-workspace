@@ -4,8 +4,12 @@
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 
-use citadel_sdk::vpn::citadel_vpn::{Audience, CloseReason, IpNet};
-use citadel_sdk::vpn::ExitHost;
+use citadel_sdk::vpn::citadel_vpn::IpNet;
+#[cfg(not(target_os = "linux"))]
+use citadel_sdk::vpn::{
+    citadel_vpn::{Audience, CloseReason},
+    ExitHost,
+};
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
 use citadel_vpn_helper_client::wire::{decode, encode, Request, Response};
 use citadel_vpn_helper_client::{ShareAsk, ShareSays};
@@ -69,6 +73,9 @@ impl Helper {
     /// The exit of `role` opened, with the helper's end of its connection and of its device.
     async fn opens(&self, own: &Nets) -> (HelperExit, UnixStream, UnixDatagram, ShareAsk) {
         let (agents, helpers) = UnixDatagram::pair().unwrap();
+        // macOS may shut a Unix socket for good that is only on its way in a message, so this
+        // end is kept until the agent has its own. A real device is no Unix socket.
+        let _until_it_arrived = agents.try_clone().unwrap();
         let device = "citlend0".into();
         let role = role();
         let (exit, (agent, asked)) = tokio::join!(
@@ -97,10 +104,13 @@ fn asks(agent: &UnixStream) -> Option<ShareAsk> {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 fn says(agent: &UnixStream, says: ShareSays) {
     write_frame(agent, &encode(&Response::Share(says)), None).unwrap();
 }
 
+/// Not on Linux, where only a TUN device is adopted and opening one needs root.
+#[cfg(not(target_os = "linux"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_exit_is_open_before_it_is_offered_and_ends_with_the_helpers_reason() {
     let helper = Helper::new("ends");
@@ -131,12 +141,15 @@ async fn an_exit_is_open_before_it_is_offered_and_ends_with_the_helpers_reason()
     });
     let ended = tokio::time::timeout(SOON * 4, runs).await.unwrap();
     let ended = ended.unwrap().unwrap();
-    assert_eq!(why_it_ended(&ended), Some(CannotShare::FirewallForbids));
+    let why = why_it_ended(&ended);
+    assert_eq!(why, Some(CannotShare::FirewallForbids), "{ended:?}");
     assert_eq!(host.offer(), None);
     drop(end.await.unwrap());
 }
 
 /// Turned off, or never started: the helper hears it at once.
+/// Not on Linux, where only a TUN device is adopted and opening one needs root.
+#[cfg(not(target_os = "linux"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn letting_go_of_an_exit_ends_the_helpers() {
     let helper = Helper::new("off");
@@ -190,4 +203,13 @@ async fn whether_the_line_can_be_lent_is_asked_of_the_helper() {
     assert_eq!(can, Err(forbids));
     let none = super::super::can_share(None).await;
     assert_eq!(none, Err(CannotShare::NotOnThisSystem));
+}
+
+#[test]
+fn only_an_end_by_the_helper_has_its_reason() {
+    let by_the_helper = Ended::Io(super::ended(CannotShare::NoUplink));
+    assert_eq!(why_it_ended(&by_the_helper), Some(CannotShare::NoUplink));
+    let by_the_device = Ended::Io(io::ErrorKind::UnexpectedEof.into());
+    assert_eq!(why_it_ended(&by_the_device), None);
+    assert_eq!(why_it_ended(&Ended::OsEnded), None);
 }

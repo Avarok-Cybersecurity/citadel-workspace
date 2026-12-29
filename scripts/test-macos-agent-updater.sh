@@ -18,6 +18,7 @@ swiftc -swift-version 5 -framework AppKit -framework Security -framework SwiftUI
   "$SRC/AgentLink.swift" "$SRC/tests/AgentLinkTests.swift" \
   "$SRC/NoticeClient.swift" "$SRC/tests/NoticeTests.swift" \
   "$SRC/NetworkRate.swift" "$SRC/NetworkMeter.swift" "$SRC/NetworkRows.swift" "$SRC/tests/NetworkTests.swift" \
+  "$SRC/VpnRow.swift" "$SRC/VpnCell.swift" "$SRC/tests/VpnTests.swift" \
   "$SRC/Panel.swift" "$SRC/PanelView.swift" "$SRC/UpdateRow.swift" "$SRC/NotificationsOffRow.swift" "$SRC/SessionBadge.swift" "$SRC/LoginItem.swift" \
   "$SRC/tests/FakeProgram.swift" "$SRC/tests/PortHolderTests.swift" "$SRC/tests/NoticeAccessTests.swift" "$SRC/tests/AgentStartTests.swift" \
   "$SRC/tests/StartFreshTests.swift" "$SRC/tests/BusyRetryTests.swift" "$SRC/tests/main.swift" -o "$out/test-updater"

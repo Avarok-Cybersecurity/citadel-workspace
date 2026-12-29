@@ -30,7 +30,7 @@ pub(crate) enum StoreError {
 pub(crate) fn check(settings: &VpnSettings, consents: &Consents) -> Result<(), VpnFailureReason> {
     send_through(&settings.send_through)?;
     if let VpnServerChoice::Person { cid } = settings.server {
-        if !consents.people.contains(&cid) {
+        if !consents.people.contains_key(&cid) {
             return Err(VpnFailureReason::NoConsent);
         }
     }

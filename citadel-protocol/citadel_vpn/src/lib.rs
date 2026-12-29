@@ -56,6 +56,7 @@ mod plan_check;
 #[cfg(test)]
 mod plan_tests;
 pub mod ports;
+pub mod record_space;
 pub mod ruleset;
 pub mod ruleset_closed;
 pub mod ruleset_v6;

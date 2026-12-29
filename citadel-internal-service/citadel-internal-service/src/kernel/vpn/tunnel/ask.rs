@@ -1,7 +1,7 @@
 //! What a window asks of a tunnel and what it is told, and how a pipeline's end reads to the
 //! decisions.
 
-use citadel_internal_service_types::vpn::{VpnLive, VpnState};
+use citadel_internal_service_types::vpn::{VpnLive, VpnState, VpnStopReason};
 use citadel_sdk::vpn::Ended;
 use std::net::IpAddr;
 
@@ -30,6 +30,10 @@ pub(crate) enum Ask {
     ServerKey {
         doubt: KeyDoubt,
     },
+    /// The person whose server it goes through, or what they offer, is agreed to no longer.
+    NotAgreed {
+        why: VpnStopReason,
+    },
 }
 
 impl Ask {
@@ -45,6 +49,7 @@ impl Ask {
             Self::SessionAway => Event::SessionAway,
             Self::SessionBack => Event::SessionBack,
             Self::ServerKey { doubt } => Event::ServerKey { doubt },
+            Self::NotAgreed { why } => Event::Ended(Ending::Unusable(why)),
         }
     }
 }

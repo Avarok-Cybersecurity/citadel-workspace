@@ -88,7 +88,7 @@ pub async fn spawn_challenge_server_admitting(
     seed: Arc<Mutex<[u8; 32]>>,
     admission: Option<Arc<dyn AdmissionPolicy>>,
 ) -> Result<ChallengeServer, Box<dyn Error>> {
-    spawn_challenge_server_with(named_port, seed, |builder| {
+    spawn_challenge_server_with(named_port, seed, true, |builder| {
         let _ = builder.with_server_misc_settings(ServerMiscSettings {
             admission,
             ..common::pq::pq_server_misc()
@@ -97,10 +97,12 @@ pub async fn spawn_challenge_server_admitting(
     .await
 }
 
-/// As [`spawn_challenge_server`], its node set up further by `configure`.
+/// As [`spawn_challenge_server`], its node set up further by `configure`. One that does not
+/// `names_itself` tells no client whose it is, as only a server without managed links may.
 pub async fn spawn_challenge_server_with(
     named_port: Option<u16>,
     seed: Arc<Mutex<[u8; 32]>>,
+    names_itself: bool,
     configure: impl FnOnce(&mut NodeBuilder<StackedRatchet>),
 ) -> Result<ChallengeServer, Box<dyn Error>> {
     let first = tokio::net::lookup_host("localhost:0")
@@ -151,13 +153,11 @@ pub async fn spawn_challenge_server_with(
     let bound = listener.local_addr()?;
     // As a real server: its sessions resume under the key it first answers with.
     let resumes_under = server_id(ServerKey::from_seed(&seed.lock()).public_key());
-    let (server, _) = common::server_test_node_on_listener(
+    let (server, _) = common::server_test_node_named(
         Box::new(kernel) as Box<dyn NetKernel<StackedRatchet>>,
         listener,
-        |builder| {
-            let _ = builder.with_server_id(citadel_sdk::prelude::ServerId::new(resumes_under));
-            configure(builder);
-        },
+        names_itself.then(|| citadel_sdk::prelude::ServerId::new(resumes_under)),
+        configure,
     );
     let task = tokio::spawn(async move {
         let _ = server.await;

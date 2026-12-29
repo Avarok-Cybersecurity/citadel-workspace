@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "confirmed_rooms_tests.rs"]
+mod by_room;
+
 const MIN: Duration = Duration::from_secs(60);
 const PEER: u64 = 7;
 const YES: Word = Word::Yes { in_rooms: false };
@@ -22,14 +25,19 @@ impl Clock {
 
 fn says(heard: u64, words: &[(u64, Word)]) -> ServerSays {
     ServerSays {
+        entitled: Default::default(),
         heard,
         confirmed: words.iter().copied().collect(),
     }
 }
 
+fn rooms(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
 fn to_workspace() -> Confirmed {
     let mut all = Confirmed::default();
-    all.offer_to(OfferedTo::Workspace);
+    all.offer_to(OfferedTo::Workspace, BTreeSet::new());
     all
 }
 
@@ -61,7 +69,7 @@ fn a_yes_counts_with_whom_the_exit_is_offered_to() {
         (OfferedTo::default(), YES, Standing::NotForYou),
     ] {
         let mut all = Confirmed::default();
-        all.offer_to(offered.clone());
+        all.offer_to(offered.clone(), rooms(&["r"]));
         let round = all.asking(now);
         all.heard(&says(round, &[(PEER, word)]), now);
         assert_eq!(
@@ -71,7 +79,7 @@ fn a_yes_counts_with_whom_the_exit_is_offered_to() {
         );
     }
     let mut named = Confirmed::default();
-    named.offer_to(chosen(&[PEER]));
+    named.offer_to(chosen(&[PEER]), BTreeSet::new());
     assert_eq!(named.standing(PEER, now), Some(Standing::CouldNotCheck));
 }
 
@@ -84,11 +92,11 @@ fn a_yes_is_good_ten_minutes_from_when_it_was_asked_for() {
     all.heard(&says(round, &[(PEER, YES)]), clock.at(3 * MIN));
     let last = clock.at(WORD_GOOD_FOR - Duration::from_millis(1));
     assert_eq!(all.standing(PEER, last), Some(Standing::Served));
-    assert_eq!(all.users(last), [PEER].into());
+    assert_eq!(all.told(), [PEER].into());
     assert_eq!(all.next_to_run_out(last), Some(Duration::from_millis(1)));
     let over = clock.at(WORD_GOOD_FOR);
     assert_eq!(all.standing(PEER, over), Some(Standing::CouldNotCheck));
-    assert!(all.users(over).is_empty());
+    assert_eq!(all.told(), [PEER].into(), "it may be served again");
 }
 
 /// Every reconnect asks anew; without an answer that names the account its word ages on. A
@@ -141,7 +149,7 @@ fn a_withdrawn_account_is_served_until_a_new_yes_cannot_be_on_its_way() {
     let off = clock.at(MIN);
     all.heard(&says(round, &[(PEER, Word::Withdrawn)]), off);
     assert_eq!(all.standing(PEER, off), Some(Standing::Served));
-    assert_eq!(all.users(off), [PEER].into());
+    assert_eq!(all.told(), [PEER].into());
     assert_eq!(all.next_to_run_out(off), Some(FIRST_WORD_WAITS));
 
     // The server says it with every answer: that does not put the end off.
@@ -149,7 +157,7 @@ fn a_withdrawn_account_is_served_until_a_new_yes_cannot_be_on_its_way() {
     all.heard(&says(round, &[(PEER, Word::Withdrawn)]), later);
     let over = clock.at(MIN + FIRST_WORD_WAITS);
     assert_eq!(all.standing(PEER, over), Some(Standing::CouldNotCheck));
-    assert!(all.users(over).is_empty());
+    assert_eq!(all.told(), [PEER].into(), "it may ask again");
     assert_eq!(all.next_to_run_out(over), None);
     all.left(PEER);
     all.arrived(PEER, over);
@@ -205,4 +213,20 @@ fn the_ten_minutes_hold_whichever_clock_stands_still() {
         let stands = all.standing(PEER, now);
         assert_eq!(stands, Some(Standing::CouldNotCheck), "{now:?}");
     }
+}
+
+/// A chosen person hears of the offer before asking to be confirmed, and is not served by it.
+#[test]
+fn a_chosen_person_is_told_of_the_offer_until_the_server_says_no() {
+    let now = At::now();
+    let mut chosen = Confirmed::default();
+    chosen.offer_to(OfferedTo::Chosen([PEER].into()), BTreeSet::new());
+    assert_eq!(chosen.told(), [PEER].into());
+    assert_ne!(chosen.standing(PEER, now), Some(Standing::Served));
+    let round = chosen.asking(now);
+    chosen.heard(&says(round, &[(PEER, Word::No)]), now);
+    assert!(chosen.told().is_empty());
+    let mut all = Confirmed::default();
+    all.offer_to(OfferedTo::Workspace, BTreeSet::new());
+    assert!(all.told().is_empty(), "nobody is named");
 }

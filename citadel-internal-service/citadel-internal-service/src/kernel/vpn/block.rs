@@ -34,6 +34,7 @@ pub(crate) struct BlockNotes {
     pub(super) untold: Arc<Untold>,
     pub(crate) unsaved: Arc<Unsaved>,
     pub(crate) wishes: Arc<super::address_seen::Wishes>,
+    pub(crate) people: Arc<super::people::People>,
 }
 
 #[derive(Debug, Default)]

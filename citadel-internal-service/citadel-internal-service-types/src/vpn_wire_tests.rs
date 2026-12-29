@@ -50,6 +50,7 @@ fn the_view_round_trips_as_the_page_reads_it() {
             records: VpnRecords::Connections { days: 30 },
             online: true,
             agreed: false,
+            identity: None,
             new_since_agreed: true,
         }],
         workspace_agreed: true,
@@ -148,7 +149,11 @@ fn an_action_is_a_session_request_and_round_trips() {
         VpnAction::PrepareHelper,
         VpnAction::AgreeWorkspace,
         VpnAction::WithdrawWorkspace,
-        VpnAction::AgreePerson { cid: 3 },
+        VpnAction::AgreePerson {
+            cid: 3,
+            identity: "ab".into(),
+            records: VpnRecords::Counts,
+        },
         VpnAction::WithdrawPerson { cid: 3 },
         VpnAction::AcknowledgeNewServer { cid: 5 },
     ] {

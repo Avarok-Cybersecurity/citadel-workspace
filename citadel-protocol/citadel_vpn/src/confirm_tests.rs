@@ -25,6 +25,7 @@ fn a_body_with_every_field_round_trips() {
         server: Some(ServerSays {
             heard: 3,
             confirmed: words.into(),
+            entitled: [5, 9].into(),
         }),
         server_key: Some(vec![7; 1952]),
         ..body()
@@ -68,6 +69,7 @@ fn a_full_answer_fits_in_a_hello() {
         server: Some(ServerSays {
             heard: 1,
             confirmed,
+            entitled: (0..MAX_CONFIRMED as u64).collect(),
         }),
         ..body()
     };

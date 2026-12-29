@@ -42,6 +42,13 @@ impl<R: Ratchet> Hellos<R> {
         }
     }
 
+    /// Each connected peer, and what it proved and said.
+    pub(crate) fn peers_heard(&self) -> impl Iterator<Item = (u64, Heard<'_>)> {
+        self.peers
+            .keys()
+            .map(|peer| (*peer, self.heard_from(*peer)))
+    }
+
     /// The exit this session runs, or none, said again on each lane whose Hello it changes.
     pub(crate) fn set_exit(&mut self, exit: Option<ExitSays>) {
         self.says.exit = exit;
@@ -51,6 +58,12 @@ impl<R: Ratchet> Hellos<R> {
     /// The computers the workspace server is asked to confirm this account to, all of them.
     pub(crate) fn confirm_me_to(&mut self, computers: BTreeSet<u64>) {
         self.says.confirm_me_to = computers;
+        self.say_again();
+    }
+
+    /// The link's server is the account's workspace: it hears what was held back until then.
+    pub(crate) fn server_is_known(&mut self) {
+        self.says.server_known = true;
         self.say_again();
     }
 

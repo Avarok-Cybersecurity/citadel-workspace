@@ -15,6 +15,7 @@ use super::address_seen::OwnTrafficNow;
 use super::consents::{self, Consents};
 use super::off::Lasts;
 use super::store::{self, StoreError};
+use super::support::cannot_enable;
 use super::tunnel::ask::TunnelStatus;
 use crate::kernel::conversations::kv::ConversationKv;
 
@@ -32,6 +33,8 @@ pub(crate) struct Context<'a> {
     pub(crate) server: Option<&'a str>,
     /// The VPN servers this session's workspace offers it now.
     pub(crate) workspace_servers: &'a [u64],
+    /// The people who offer this session their computer's line now.
+    pub(crate) people: &'a [super::people::PersonOffer],
     /// The account's tunnel, when one runs.
     pub(crate) tunnel: Option<TunnelStatus>,
     /// The workspace server's signed list those come from, as the agent accepted it.
@@ -89,23 +92,16 @@ fn reachable(
             Err(VpnFailureReason::NotOffered)
         }
         VpnServerChoice::WorkspaceServer { .. } if !agreed => Err(VpnFailureReason::NoConsent),
+        // One not connected now is reached first, and held to the agreement then.
+        VpnServerChoice::Person { cid }
+            if cx
+                .people
+                .iter()
+                .any(|p| p.cid == cid && !consents.covers(cid, &p.terms)) =>
+        {
+            Err(VpnFailureReason::NoConsent)
+        }
         _ => Ok(()),
-    }
-}
-
-/// Why `support` cannot turn VPN on, if it cannot.
-fn cannot_enable(support: VpnSupport) -> Option<VpnFailureReason> {
-    match support {
-        VpnSupport::Ready => None,
-        VpnSupport::NoDevice => Some(VpnFailureReason::NoDevice),
-        VpnSupport::NeedsHelper | VpnSupport::HelperOutdated { .. } => {
-            Some(VpnFailureReason::NeedsHelper)
-        }
-        VpnSupport::NeedsPackage => Some(VpnFailureReason::NeedsPackage),
-        VpnSupport::HelperInUse => Some(VpnFailureReason::HelperInUse),
-        VpnSupport::HelperRecoveryFailed { at } => {
-            Some(VpnFailureReason::HelperRecoveryFailed { at })
-        }
     }
 }
 
@@ -186,7 +182,10 @@ pub(super) fn view(
         offered: cx
             .advertised
             .map(|list| super::advertised::offered(list, consents, cx.server))
-            .unwrap_or_default(),
+            .unwrap_or_default()
+            .into_iter()
+            .chain(super::people::rows(cx.people, consents))
+            .collect(),
         workspace_agreed: cx
             .server
             .is_some_and(|server| consents.workspace_for(server).is_some()),
@@ -236,3 +235,7 @@ mod off_tests;
 #[cfg(test)]
 #[path = "respond_reach_tests.rs"]
 mod reach_tests;
+
+#[cfg(test)]
+#[path = "respond_people_tests.rs"]
+mod people_tests;

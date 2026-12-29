@@ -155,6 +155,7 @@ impl<R: Ratchet> Hellos<R> {
         #[cfg(feature = "vpn")]
         {
             self.says.server_confirms = sent.as_ref().is_some_and(|sent| sent.confirms);
+            self.says.server_known = false;
         }
         self.server = sent;
     }

@@ -125,7 +125,37 @@ const citadelsOwnTraffic = async ({ page, url, viewport }) => {
   assert.equal(await page.getByTestId('vpn-address-seen').count(), 0);
 };
 
+/** Lending: every sentence and control on the page, a finger's room on a phone, and the consent by keyboard. */
+const theOfferIsUsable = async ({ page, url, viewport }) => {
+  for (const scene of ['vpn-offer-cannot', 'vpn-offer-ended', 'vpn-offer-off', 'vpn-offer-on']) {
+    await page.goto(url(scene));
+    const card = page.getByTestId('vpn-offer');
+    await card.waitFor({ state: 'visible' });
+    await page.evaluate(() => document.fonts.ready);
+    await fits(page, viewport);
+    const over = await card.evaluate((c) => [...c.querySelectorAll('button, input, p, span, label')].filter((n) => n.checkVisibility() && n.getBoundingClientRect().right > c.getBoundingClientRect().right + 0.5).map((n) => n.textContent));
+    assert.deepEqual(over, [], `past the card's right edge at ${viewport.width}px in ${scene}`);
+    if (viewport.width < 768) {
+      const low = await card.locator('fieldset label, button[type="submit"], input[type="number"]').evaluateAll((nodes) => nodes.map((n) => Math.round(n.getBoundingClientRect().height)).filter((h) => h < 44));
+      assert.deepEqual(low, [], `too low for a finger in ${scene}`);
+    }
+    if (process.env.VPN_SHOTS) await page.screenshot({ path: `${process.env.VPN_SHOTS}/${scene}-${viewport.width}.png`, fullPage: true });
+  }
+  await page.goto(url('vpn-offer-off'));
+  const mira = page.getByRole('checkbox', { name: 'Mira Okafor (mira)' });
+  await mira.focus();
+  await page.keyboard.press('Space');
+  await page.locator('#vpn-offer-switch:not([disabled])').waitFor();
+  await page.locator('#vpn-offer-switch').focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('alertdialog').getByText('Traffic from Mira Okafor (mira) will leave').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#vpn-offer-switch').getAttribute('aria-checked'), 'false');
+};
+
 export const VPN_CHECKS = {
+  theOfferIsUsable,
   citadelsOwnTraffic,
   vpnPathOff: theCardHoldsItsPath('vpn-off', 3),
   vpnPathDirect: theCardHoldsItsPath('vpn-direct', 3),

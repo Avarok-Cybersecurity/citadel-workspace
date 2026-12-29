@@ -62,6 +62,7 @@ mod sign_in_management;
 pub(crate) mod signed_in;
 pub(crate) mod topology;
 mod tray_network;
+mod tray_vpn;
 mod turn_test;
 #[cfg(not(target_arch = "wasm32"))]
 mod update;
@@ -73,8 +74,13 @@ mod vpn;
 mod vpn_block;
 #[cfg(feature = "vpn")]
 mod vpn_helper;
+mod vpn_offer;
 pub(crate) use agent_own::{answer_local_db, send_message};
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::answer as vpn_answer;
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
+#[cfg(feature = "vpn")]
+pub(crate) use vpn::reading_now as vpn_reading;
 #[cfg(feature = "vpn")]
 pub(crate) use vpn::reading_now as vpn_reading_now;
 #[cfg(feature = "vpn")]
@@ -82,6 +88,8 @@ pub(crate) use vpn_helper::{
     end_heard as vpn_end_heard, helper_now as vpn_helper_now, helper_stops as vpn_helper_stops,
     keep_off as vpn_keep_off,
 };
+#[cfg(all(feature = "vpn", feature = "test-seams"))]
+pub(crate) use vpn_offer::answer as vpn_offer_answer;
 
 mod connection_management;
 mod connection_management_attach;
@@ -300,9 +308,9 @@ where
         InternalServiceRequest::NoticeSubscribe { .. }
         | InternalServiceRequest::NoticeSetMuted { .. }
         | InternalServiceRequest::NoticeNetworkUsage { .. }
-        | InternalServiceRequest::NoticeSetVolunteering { .. } => {
-            notices::handle(this, uuid, command).await
-        }
+        | InternalServiceRequest::NoticeSetVolunteering { .. }
+        | InternalServiceRequest::NoticeVpn { .. }
+        | InternalServiceRequest::NoticeSetVpn { .. } => notices::handle(this, uuid, command).await,
         InternalServiceRequest::ExportAccountRecords { .. }
         | InternalServiceRequest::ImportAccountRecords { .. }
         | InternalServiceRequest::GetWriterLease { .. }
@@ -557,6 +565,9 @@ where
         InternalServiceRequest::GetVpnSettings { .. }
         | InternalServiceRequest::SetVpnSettings { .. }
         | InternalServiceRequest::VpnAct { .. } => vpn::handle(this, uuid, command).await,
+        InternalServiceRequest::GetVpnOffer { .. } | InternalServiceRequest::SetVpnOffer { .. } => {
+            vpn_offer::handle(this, uuid, command).await
+        }
         InternalServiceRequest::GetVpnBlock { .. } | InternalServiceRequest::EndVpnBlock { .. } => {
             vpn_block::handle(this, uuid, command).await
         }
@@ -1398,6 +1409,10 @@ fn refusal_response(
         | InternalServiceRequest::VpnAct {
             request_id, cid, ..
         } => vpn::not_yours(*cid, *request_id),
+        InternalServiceRequest::GetVpnOffer { request_id, cid }
+        | InternalServiceRequest::SetVpnOffer {
+            request_id, cid, ..
+        } => vpn_offer::not_yours(*cid, *request_id),
         InternalServiceRequest::AppNoticePost {
             request_id, cid, ..
         }
@@ -1505,6 +1520,8 @@ pub(crate) fn requires_owned_session(command: &InternalServiceRequest) -> bool {
             | InternalServiceRequest::GetVpnSettings { .. }
             | InternalServiceRequest::SetVpnSettings { .. }
             | InternalServiceRequest::VpnAct { .. }
+            | InternalServiceRequest::GetVpnOffer { .. }
+            | InternalServiceRequest::SetVpnOffer { .. }
             // An account's reminders: only its own windows set them (kernel/reminders).
             | InternalServiceRequest::AppNoticePost { .. }
             | InternalServiceRequest::AppRemindersSync { .. }

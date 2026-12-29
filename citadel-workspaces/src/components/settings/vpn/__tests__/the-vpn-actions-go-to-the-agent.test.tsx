@@ -129,7 +129,7 @@ describe('Settings → VPN: actions through the agent', () => {
     const dialog: HTMLElement = await screen.findByRole('alertdialog', { name: "Use Mira Okafor's connection?" });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Turn VPN on' }));
     await waitFor((): void => expect(lastSet(asked)?.server).toEqual({ Person: { cid: MIRA.cid } }));
-    expect(acts(asked)).toEqual([{ AgreePerson: { cid: MIRA.cid } }]);
+    expect(acts(asked)).toEqual([{ AgreePerson: { cid: MIRA.cid, identity: 'ab12', records: 'Counts' } }]);
   });
 
   it('a server the workspace added later cannot be picked until allowed', async () => {

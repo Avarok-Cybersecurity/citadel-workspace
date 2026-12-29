@@ -13,8 +13,7 @@ pub(crate) mod drive;
 pub(crate) mod ended;
 pub(crate) mod ended_notice;
 pub(crate) mod helper_approval;
-/// Unused until a person's own exit has its settings, which start it.
-#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) mod lend;
 pub(crate) mod lending;
 pub(crate) mod list_key;
 pub(crate) mod meet;
@@ -27,8 +26,11 @@ pub(crate) mod own_connections;
 pub(crate) mod own_door;
 pub(crate) mod own_egress;
 pub(crate) mod own_traffic;
+pub(crate) mod people;
+pub(crate) mod person_news;
 pub(crate) mod protection;
 pub(crate) mod respond;
+pub(crate) mod serve;
 #[cfg(unix)]
 pub(crate) mod server_addresses;
 pub(crate) mod signed_in;
@@ -40,6 +42,7 @@ pub(crate) mod store;
 pub(crate) mod support;
 pub(crate) mod tap_udp;
 pub(crate) mod taps;
+pub(crate) mod tray;
 pub(crate) mod tunnel;
 #[cfg(unix)]
 pub(crate) mod turn_off;

@@ -199,6 +199,7 @@ fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
 #[test]
 fn an_account_that_spoke_is_answered_and_nothing_more() {
     let says = ServerSays {
+        entitled: Default::default(),
         heard: 4,
         confirmed: [(9, Word::No)].into(),
     };

@@ -65,7 +65,7 @@ fn on_note(
         Who::Named(accepted) => {
             let reply = answer(note, me, accepted, settings);
             if reply.is_some() {
-                standings.offer_to(who.offered());
+                standings.offer_to(who.offered(), Default::default());
             }
             reply
         }

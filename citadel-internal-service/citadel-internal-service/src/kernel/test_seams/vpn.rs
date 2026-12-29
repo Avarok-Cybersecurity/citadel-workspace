@@ -4,10 +4,22 @@
 use super::Seams;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
-use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings};
+use citadel_internal_service_types::vpn::{
+    VpnAction, VpnOfferedServer, VpnServerChoice, VpnSettings,
+};
+use citadel_internal_service_types::{InternalServiceRequest, InternalServiceResponse};
 use citadel_sdk::prelude::{NodeRemote, Ratchet};
+use uuid::Uuid;
 
 impl Seams {
+    pub(crate) fn vpn_line(&self) -> Option<Box<dyn citadel_sdk::vpn::ExitEgress>> {
+        self.vpn_line.as_ref().map(|open| open())
+    }
+
+    pub(crate) fn vpn_slept(&self) -> std::time::Duration {
+        *self.vpn_slept.lock()
+    }
+
     pub(crate) fn vpn_helper(&self) -> Option<std::path::PathBuf> {
         self.vpn_helper.clone()
     }
@@ -37,6 +49,21 @@ impl crate::kernel::vpn::own_connections::OwnConnections for NoneToKeep {
 }
 
 impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
+    /// This computer can lend its line, by what `open` gives: the helper that sets a real one up
+    /// needs root.
+    pub fn with_vpn_line(
+        mut self,
+        open: impl Fn() -> Box<dyn citadel_sdk::vpn::ExitEgress> + Send + Sync + 'static,
+    ) -> Self {
+        self.seams.vpn_line = Some(std::sync::Arc::new(open));
+        self
+    }
+
+    /// This computer slept for `lasts`, by the clock that goes on meanwhile.
+    pub fn vpn_sleeps(&self, lasts: std::time::Duration) {
+        *self.seams.vpn_slept.lock() += lasts;
+    }
+
     /// The helper a person's tunnel uses listens at `socket`: the system's own path belongs to
     /// the machine the test runs on.
     pub fn with_vpn_helper(mut self, socket: std::path::PathBuf) -> Self {
@@ -95,8 +122,66 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
 
     /// As [`Self::turn_vpn_on`], with a person's exit.
     pub async fn turn_vpn_on_through_person(&self, cid: u64, person: u64) {
+        self.agree_to_person(cid, person).await;
         let choice = VpnServerChoice::Person { cid: person };
         self.turn_vpn_on_with(cid, choice, false).await;
+    }
+
+    /// Account `cid` is registered with `person` and connected to them, as contacts are.
+    pub async fn connect_to_person(&self, cid: u64, person: u64) {
+        let this = self.with_remote_of(cid);
+        this.supervise(cid);
+        crate::kernel::vpn::meet::introduce(&this, cid, person)
+            .await
+            .expect("registered with the person");
+        crate::kernel::vpn::meet::want(&this, cid, person);
+    }
+
+    /// Account `cid` agrees to `person`'s server as soon as it is offered it, as its page asks.
+    async fn agree_to_person(&self, cid: u64, person: u64) {
+        let request_id = Uuid::new_v4();
+        let agree = |row: &VpnOfferedServer| InternalServiceRequest::VpnAct {
+            request_id,
+            cid,
+            action: VpnAction::AgreePerson {
+                cid: person,
+                identity: row.identity.clone().expect("a person's row"),
+                records: row.records,
+            },
+        };
+        loop {
+            let get = InternalServiceRequest::GetVpnSettings { request_id, cid };
+            let InternalServiceResponse::VpnSettings(view) = self.vpn_answer(cid, get).await else {
+                panic!("no view of the VPN");
+            };
+            if let Some(row) = view.offered.iter().find(|row| row.cid == person) {
+                let agreed = self.vpn_answer(cid, agree(row)).await;
+                if matches!(agreed, InternalServiceResponse::VpnSettings(_)) {
+                    return;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+
+    /// What the agent answers a window of account `cid` that asks `request` about its VPN.
+    pub async fn vpn_answer(
+        &self,
+        cid: u64,
+        request: InternalServiceRequest,
+    ) -> InternalServiceResponse {
+        let this = self.with_remote_of(cid);
+        crate::kernel::requests::vpn_answer(&this, request).await
+    }
+
+    /// What the agent answers a window of account `cid` that asks `request` about lending its line.
+    pub async fn vpn_offer_answer(
+        &self,
+        cid: u64,
+        request: InternalServiceRequest,
+    ) -> InternalServiceResponse {
+        let this = self.with_remote_of(cid);
+        crate::kernel::requests::vpn_offer_answer(&this, Uuid::new_v4(), request).await
     }
 
     async fn turn_vpn_on_with(&self, cid: u64, choice: VpnServerChoice, block_when_dropped: bool) {

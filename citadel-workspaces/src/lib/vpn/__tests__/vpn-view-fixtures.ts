@@ -8,7 +8,7 @@ import type { VpnOfferedServer, VpnSettings, VpnStatus, VpnView } from 'citadel-
 export const SESSION: bigint = 1281805798482117626n;
 export const FRANKFURT: VpnOfferedServer = { cid: 9001n, label: 'Frankfurt', region: 'Germany', source: 'Workspace', records: 'Counts', online: true, agreed: false, new_since_agreed: false };
 export const LISBON: VpnOfferedServer = { cid: 9002n, label: 'Lisbon', region: null, source: 'Workspace', records: { Connections: { days: 7 } }, online: false, agreed: false, new_since_agreed: false };
-export const MIRA: VpnOfferedServer = { cid: 9003n, label: 'Mira Okafor', region: null, source: 'Person', records: 'Counts', online: true, agreed: true, new_since_agreed: false };
+export const MIRA: VpnOfferedServer = { cid: 9003n, label: 'Mira Okafor', region: null, source: 'Person', records: 'Counts', identity: 'ab12', online: true, agreed: true, new_since_agreed: false };
 
 export const UNCHOSEN: VpnSettings = {
   enabled: false, server: 'Automatic', send_through: 'All', local_network: true, include_citadel: false, block_when_dropped: true,

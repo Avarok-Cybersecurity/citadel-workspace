@@ -162,13 +162,12 @@ async fn run<T: IOInterface + Sync, R: Ratchet>(
         peers::forward_vpn(&mut route, me, on).await?;
     }
     let (standings, offering) = exit::offering_of(this, me)?;
-    standings.offer_to(who.offered());
+    standings.offer_to(who.offered(), Default::default());
     let serving = match &startup.exit {
         Some(exit) => {
             exit::publish_identity(this, me).await;
             let egress = (exit, unattended.egress.as_ref());
-            let on = (&standings, &offering);
-            Some(exit::serve_exit(this, me, egress, who.audience(), on)?)
+            Some(exit::serve_exit(this, me, egress, who.audience())?)
         }
         None => None,
     };

@@ -199,6 +199,11 @@ pub async fn set_role(kernel: &GateKernel, user: &str, role: &str) {
     commands(kernel, request).await;
 }
 
+pub async fn bans(kernel: &GateKernel, user: &str) {
+    let user_id = user.to_string();
+    commands(kernel, WorkspaceProtocolRequest::Ban { user_id }).await;
+}
+
 /// A new node named `name` below `parent`; its id.
 pub async fn node(kernel: &GateKernel, kind: &str, name: &str, parent: &str) -> String {
     let request = WorkspaceProtocolRequest::CreateNode {
@@ -219,10 +224,14 @@ pub async fn office(kernel: &GateKernel, name: &str) -> String {
 }
 
 pub async fn joins(kernel: &GateKernel, user: &str, node: &str) {
+    joins_as(kernel, user, node, MEMBER_ROLE_ID).await;
+}
+
+pub async fn joins_as(kernel: &GateKernel, user: &str, node: &str, role: &str) {
     let request = WorkspaceProtocolRequest::AddMember {
         user_id: user.into(),
         domain_id: Some(node.into()),
-        role: MEMBER_ROLE_ID.into(),
+        role: role.into(),
         metadata: None,
     };
     commands(kernel, request).await;

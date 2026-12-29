@@ -6,8 +6,9 @@
 //! as absent, never carried over (11, threat 3).
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use super::people::Terms;
 use super::store::StoreError;
 use crate::kernel::conversations::kv::ConversationKv;
 
@@ -25,7 +26,8 @@ pub(crate) struct WorkspaceAgreement {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Consents {
     pub(crate) workspace: Option<WorkspaceAgreement>,
-    pub(crate) people: BTreeSet<u64>,
+    /// Each person whose server it agreed to use, and the terms it agreed to.
+    pub(crate) people: BTreeMap<u64, Terms>,
 }
 
 impl Consents {
@@ -38,6 +40,11 @@ impl Consents {
     pub(crate) fn new_since_agreed(&self, server: &str, cid: u64) -> bool {
         self.workspace_for(server)
             .is_some_and(|agreement| !agreement.servers.contains(&cid))
+    }
+
+    /// Whether the account agreed to person `cid`'s server as it is offered `now`.
+    pub(crate) fn covers(&self, cid: u64, now: &Terms) -> bool {
+        self.people.get(&cid).is_some_and(|terms| terms.cover(now))
     }
 }
 
@@ -66,8 +73,8 @@ pub(crate) fn acknowledge(mut consents: Consents, server: &str, cid: u64) -> Opt
     Some(consents)
 }
 
-pub(crate) fn agree_person(mut consents: Consents, cid: u64) -> Consents {
-    consents.people.insert(cid);
+pub(crate) fn agree_person(mut consents: Consents, cid: u64, terms: Terms) -> Consents {
+    consents.people.insert(cid, terms);
     consents
 }
 

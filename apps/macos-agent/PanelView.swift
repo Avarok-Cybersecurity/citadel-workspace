@@ -26,7 +26,7 @@ struct PanelView: View {
             SearchField(text: $model.search).frame(height: PanelMetrics.search)
             if let network = model.network {
                 Hairline()
-                NetworkFoot(row: network, perform: model.perform)
+                NetworkFoot(row: network, vpn: model.vpn, perform: model.perform)
             }
         }
         .background(Color.panel)

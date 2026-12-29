@@ -1,13 +1,14 @@
 //! What a window asks the agent to do about VPN beyond saving settings (`VpnAct`), and which
 //! address families a tunnel carries (docs/plans/vpn/02 §2.5, 03 §3.7, 10 §10.4, 18).
 
+use crate::vpn::VpnRecords;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
 /// One action, answered with the same `VpnView` as `GetVpnSettings`, or `VpnSettingsFailure`.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[cfg_attr(feature = "typescript", ts(export))]
 pub enum VpnAction {
@@ -24,10 +25,13 @@ pub enum VpnAction {
     /// Agree to use the servers of this session's workspace, as the agent pinned its identity.
     AgreeWorkspace,
     WithdrawWorkspace,
-    /// Agree to use the server this person offers this account.
+    /// Agree to use the server this person offers this account, as their row was shown: refused
+    /// with `OfferChanged` when what they offer then differs.
     AgreePerson {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
+        identity: String,
+        records: VpnRecords,
     },
     WithdrawPerson {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]

@@ -620,17 +620,10 @@ pub(super) async fn dispatch<R: Ratchet + Send + Sync + 'static>(
                 Default::default()
             };
             {
-                use crate::handlers::domain::async_ops::AsyncPermissionOperations;
                 for entry in roster {
-                    let has_access = kernel
-                        .domain_ops()
-                        .check_entity_permission(
-                            &entry.user_id,
-                            target_id,
-                            citadel_workspace_types::structs::Permission::ViewContent,
-                        )
-                        .await
-                        .unwrap_or(false);
+                    let has_access =
+                        super::members_visibility::is_listed(kernel, &entry.user_id, target_id)
+                            .await;
                     if !has_access && !live_guests.contains(&entry.user_id) {
                         continue;
                     }

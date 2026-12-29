@@ -140,8 +140,9 @@ Ask your workspace admin."
 **To whom a node says `server`.** Per connection, as section 3.1 says, and with its offer each
 time. To its workspace server, so that an admin can advertise it, once the account it tells of
 a failed record can be told ([20](20-connection-records-in-use.md), section 20.3). To a peer
-only once that peer may use it: the server's yes, and for named people being on the list too
-([07](07-exit.md), section 7.10). To its workspace server a node also says which rooms and offices
+once that peer may use it ([07](07-exit.md), section 7.10), and to each person it is offered to by
+name until the server says no: they ask to be confirmed only once they know of the offer, and
+hearing it admits nobody. To its workspace server a node also says which rooms and offices
 it is offered to, and a member's agent which computers it asks to be confirmed to; neither is in
 a `Hello` to a peer. Every other peer hears `off`.
 Checks 4 and 5 read what the node said on the client's own connection with it.
@@ -152,7 +153,9 @@ Between two ordinary peers each still chooses its own role and says so in its `H
 connection. One may use the other as a relay or a server if both agree. This is independent of the
 workspace server's list: the server does not see a peer connection's `Hello`.
 
-- A peer offers `server` only to people it names. "Everyone I am connected to" is not an option.
+- A person offers `server` by a setting of their account, off until they turn it on: to everybody
+  in the workspace, to people they choose, or to the people of rooms they choose. Who hears of it
+  and who is served are two things ([07](07-exit.md), section 7.14).
 - The agent reads each peer's own `Hello` for this. A peer whose `Hello` to you says `server`
   with an offer is a person who shares their connection with you.
 - A peer's `relay` bit is the Volunteer → VPN relay switch, and applies to whoever the existing
@@ -163,7 +166,7 @@ workspace server's list: the server does not see a peer connection's `Hello`.
 | | Workspace servers | People |
 |---|---|---|
 | Comes from | the signed list | a peer's own `Hello` to you |
-| Chosen by | the workspace admin | that person, naming you |
+| Chosen by | the workspace admin | that person, whose offer includes you |
 | Shown as | "Servers from {workspace}" | "People who share their connection with you" |
 | Picked automatically | yes | never; only when you choose one |
 | Consent | once per workspace | once per person |
@@ -181,9 +184,14 @@ Whoever handles your packets can see where they go. The UI says so at the moment
   use HTTPS." One confirmation per workspace, stored on the device.
 - **First use of a person.** The same sentence with their name, and: "{name} is not a server your
   workspace provides."
+  The agreement is to the identity their computer proved and to the records it said it keeps.
+  Another identity, or records of more, asks again and ends a tunnel that runs. The page sends the
+  identity and the records it showed, and the agent refuses where the offer differs from them. The
+  name shown is the contact's, never the
+  label the computer gives its offer.
 - **Offering to be someone's server.** "Traffic from {name} will leave from your internet
-  connection, under your address. You may be held responsible for it." Named people only; a list
-  the owner can edit; off by default. The offering side's local network and outgoing mail are
+  connection, under your address. You may be held responsible for it." Everybody, chosen people or
+  the people of chosen rooms; the owner can change it at any time; off by default. The offering side's local network and outgoing mail are
   blocked unless the owner opens them ([07](07-exit.md)).
 - **Offering to relay.** The Volunteer switch and the terms, as for relaying today.
 
