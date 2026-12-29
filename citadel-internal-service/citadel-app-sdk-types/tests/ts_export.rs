@@ -1,4 +1,4 @@
-//! Writes `bindings/AbiConstants.ts` beside ts-rs's own exports (`cargo test --features ts`);
+//! Writes `bindings/AbiConstants.ts` and `bindings/GrantTable.ts` beside ts-rs's own exports (`cargo test --features ts`);
 //! CI regenerates and diffs, like every other generated binding here.
 #![cfg(feature = "ts")]
 
@@ -9,6 +9,11 @@ fn export_abi_constants() {
     std::fs::write(
         dir.join("AbiConstants.ts"),
         citadel_app_sdk_types::render_ts_constants(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("GrantTable.ts"),
+        citadel_app_sdk_types::render_ts_grants(),
     )
     .unwrap();
 }

@@ -1,6 +1,8 @@
 //! `Install`: verify the listing, decide with `kernel::apps::install`, then store the artifact,
 //! the release, the install and, when asked, the document's requirement, under `APPS_LOCK`.
 
+use super::app_policy_facts::granting_reach;
+use super::app_policy_save::grow_for;
 use super::apps::{audit_entry, finish, Answer, Caller, Step};
 use super::apps_gather::{gather, members, scope_node_exists, snapshot};
 use super::apps_header::rewrite_mdx;
@@ -63,7 +65,9 @@ async fn install_steps<R: Ratchet + Send + Sync + 'static>(
     let mut needed = ViewsNeeded::default();
     needed.audience(&manifest.audience).scope(scope);
     let facts = gather(kernel, &people(kernel, scope).await?, &needed).await?;
+    let rules = granting_reach(kernel, (scope, caller.user), manifest, &facts).await?;
     let plan = decide_install(&InstallInput {
+        rules: rules.as_ref(),
         installer: caller.user,
         manifest,
         app_id,
@@ -171,6 +175,7 @@ async fn install_steps<R: Ratchet + Send + Sync + 'static>(
         backend.save_surface_choice(&record.id, on).await?;
     }
     backend.save_app_install(&record).await?;
+    grow_for(kernel, manifest, caller).await?;
     backend.push_apps_audit(log).await?;
     Ok(AppsResponse::Installed { install: record })
 }

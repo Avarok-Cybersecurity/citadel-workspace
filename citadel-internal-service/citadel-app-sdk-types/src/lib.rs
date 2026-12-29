@@ -37,6 +37,7 @@ pub mod abi;
 mod bytes;
 pub mod calls;
 pub mod capability;
+pub mod category;
 mod codec;
 mod context;
 mod event;
@@ -46,12 +47,17 @@ mod refused;
 #[cfg(feature = "ts")]
 mod ts_constants;
 #[cfg(feature = "ts")]
+mod ts_grants;
+#[cfg(feature = "ts")]
 mod ts_limits;
 #[cfg(feature = "ts")]
 pub use ts_constants::render as render_ts_constants;
+#[cfg(feature = "ts")]
+pub use ts_grants::render as render_ts_grants;
 
 pub use bytes::Bytes;
 pub use capability::Capability;
+pub use category::{GrantCategory, GRANT_TABLE_VERSION};
 pub use codec::{decode, encode, DecodeError};
 pub use context::{AppContext, AppScope, Size, Surface};
 pub use event::*;

@@ -3,6 +3,7 @@
 //! log. An install is visible to whoever it reaches, whoever made it, and any `AppManage`
 //! holder; to anyone else it does not exist.
 
+use super::app_policy_facts::{may_run, may_run_release};
 use super::apps::{finish, Answer, Caller, Halt, Step};
 use super::apps_gather::{gather, holds_at};
 use super::apps_ihttp_end::end_member_relay;
@@ -150,6 +151,9 @@ pub(super) async fn get_release<R: Ratchet + Send + Sync + 'static>(
     let step = async {
         let backend = &kernel.domain_operations.backend_tx_manager;
         let (install, _) = visible_install(kernel, caller, install_id).await?;
+        if !may_run(kernel, &install, caller.user).await? {
+            return Err(AppsRefusal::Unavailable.into());
+        }
         let release = |found: Option<StoredRelease>| found.ok_or(AppsRefusal::Unavailable);
         let current = release(backend.app_release(&install.manifest_sha256).await?)?;
         let pending = match backend.app_pending(&install.id).await? {
@@ -169,7 +173,8 @@ pub(super) async fn get_release<R: Ratchet + Send + Sync + 'static>(
     finish(step.await)
 }
 
-/// A chunk of an artifact one of the caller's visible installs runs, ran or waits on.
+/// A chunk of an artifact one of the caller's visible installs runs, ran or waits on, in a
+/// release the workspace's rules let them run.
 pub(super) async fn fetch_artifact<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
@@ -186,14 +191,17 @@ pub(super) async fn fetch_artifact<R: Ratchet + Send + Sync + 'static>(
             .iter()
             .filter(|i| manager || concerns(i, caller, &facts))
         {
-            let pending = backend.app_pending(&install.id).await?;
-            named = named
-                || install.artifact_sha256 == sha256
-                || install
-                    .previous
-                    .as_ref()
-                    .is_some_and(|p| p.artifact_sha256 == sha256)
-                || pending.is_some_and(|p| p.release.artifact_sha256 == sha256);
+            let pending = backend.app_pending(&install.id).await?.map(|p| p.release);
+            let running = Some((&install.manifest_sha256, &install.artifact_sha256));
+            let previous = install.previous.as_ref();
+            let previous = previous.map(|p| (&p.manifest_sha256, &p.artifact_sha256));
+            let pending = pending.as_ref();
+            let pending = pending.map(|p| (&p.manifest_sha256, &p.artifact_sha256));
+            for (manifest, artifact) in [running, previous, pending].into_iter().flatten() {
+                named = named
+                    || (artifact == sha256
+                        && may_run_release(kernel, manifest, caller.user).await?);
+            }
         }
         let meta = backend.artifact_meta(sha256).await?;
         let (Some(meta), true) = (meta, named) else {

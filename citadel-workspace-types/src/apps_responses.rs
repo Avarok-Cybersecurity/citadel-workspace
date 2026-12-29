@@ -210,4 +210,5 @@ pub enum AppsResponse {
         member: bool,
         install_ids: Vec<String>,
     },
+    AppPolicy(crate::app_policy_answers::AppPolicyResponse),
 }

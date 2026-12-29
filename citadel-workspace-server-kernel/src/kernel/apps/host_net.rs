@@ -18,10 +18,13 @@ use std::collections::BTreeSet;
 /// demoted, or the install not reaching the member). Each part is answered only while its
 /// capability is effective: the hosts and `private` with `net.host`, the servers and limits with
 /// `citadel.session`.
+///
+/// `allowed` answers which of a list's entries the workspace's rules leave the member.
 pub fn host_net_grant(
     install: &AppInstall,
     running: &AppManifest,
     effective: &BTreeSet<Capability>,
+    allowed: &dyn Fn(Capability, Vec<String>) -> Vec<String>,
     disabled_for_me: bool,
 ) -> Option<HostNetGrant> {
     let suspended = matches!(install.state, InstallState::Suspended { .. });
@@ -33,13 +36,16 @@ pub fn host_net_grant(
     Some(HostNetGrant {
         app_id: install.app_id.clone(),
         hosts: if host {
-            install.details.host_network_hosts.clone()
+            allowed(
+                Capability::NetHost,
+                install.details.host_network_hosts.clone(),
+            )
         } else {
             Vec::new()
         },
         private: host && effective.contains(&Capability::NetHostPrivate),
         servers: if session {
-            session_servers(running)
+            allowed(Capability::CitadelSession, session_servers(running))
         } else {
             Vec::new()
         },

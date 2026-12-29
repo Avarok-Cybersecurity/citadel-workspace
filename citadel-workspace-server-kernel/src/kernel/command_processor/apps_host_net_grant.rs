@@ -7,7 +7,8 @@
 //! running release's manifest's, the one `install.manifest_sha256` names.
 
 use super::apps::{answer, Answer, Caller};
-use super::apps_gather::effective_for;
+use super::apps_gather::effective_reach;
+use crate::kernel::app_policy::reach::allowed_of;
 use crate::kernel::apps::facts::authority_node;
 use crate::kernel::apps::host_net::host_net_grant;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
@@ -27,7 +28,8 @@ pub(super) async fn grant<R: Ratchet + Send + Sync + 'static>(
         None => None,
         Some(install) => {
             let authority = authority_node(&install.scope, WORKSPACE_ROOT_ID);
-            let effective = effective_for(kernel, &install, caller.user, authority).await?;
+            let (effective, reach) =
+                effective_reach(kernel, &install, caller.user, authority).await?;
             let mine = backend.user_apps(caller.user).await?;
             let missing =
                 || NetworkError::msg(format!("The release of install {} is missing", install.id));
@@ -39,7 +41,8 @@ pub(super) async fn grant<R: Ratchet + Send + Sync + 'static>(
                 NetworkError::msg(format!("A stored manifest does not read: {why}"))
             })?;
             let disabled = mine.disabled.contains(&install.id);
-            host_net_grant(&install, &running, &effective, disabled)
+            let allowed = |cap, listed| allowed_of(reach.as_ref(), cap, listed);
+            host_net_grant(&install, &running, &effective, &allowed, disabled)
         }
     };
     answer(AppsResponse::HostNetGrant {

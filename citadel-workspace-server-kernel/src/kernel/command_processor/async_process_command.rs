@@ -1220,6 +1220,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 revfs_storage_quota_mb: config.revfs_storage_quota_mb,
                 request_ids: Some(true),
                 stores_home_page: Some(true),
+                app_policy: Some(true),
             })
         }
 
