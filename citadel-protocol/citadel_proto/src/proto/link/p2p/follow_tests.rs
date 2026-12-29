@@ -115,3 +115,25 @@ async fn a_busy_end_did_not_stand_still() {
     let noticed = tokio::time::timeout(Duration::from_secs(60), watched).await;
     assert!(noticed.is_err(), "{noticed:?}");
 }
+
+/// What lay waiting when this end stood still is read some time after it wakes.
+#[tokio::test(start_paused = true)]
+async fn one_late_answer_on_waking_does_not_clear_a_dead_route() {
+    let woke = tokio::time::Instant::now();
+    let sent = Cell::new(0);
+    let read = || Answers {
+        asked: sent.replace(sent.get() + 1),
+        rtt: match woke.elapsed() < RTT * 3 + ANSWER_MARGIN {
+            true => RTT,
+            false => Duration::from_secs(4),
+        },
+    };
+    assert!(dead_on_waking(read, RTT).await);
+    assert!(woke.elapsed() < Duration::from_secs(1));
+    let answers = Cell::new(0);
+    let alive = || Answers {
+        asked: answers.replace(answers.get() + 1),
+        rtt: Duration::from_micros(answers.get()),
+    };
+    assert!(!dead_on_waking(alive, RTT).await);
+}

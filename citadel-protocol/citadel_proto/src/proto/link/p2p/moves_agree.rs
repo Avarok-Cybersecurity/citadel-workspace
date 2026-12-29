@@ -45,6 +45,12 @@ pub(crate) fn left_behind(mine: Terms, theirs: Terms, dead: bool) -> bool {
     dead && mine.on != theirs.on
 }
 
+/// Whether a move left the pair without a route: the ends stood on different ones, which neither
+/// carries the other's traffic, and none was put in their place.
+pub(crate) fn nothing_carries(mine: Terms, theirs: Terms, moved: bool, peer_moved: bool) -> bool {
+    mine.on != theirs.on && !moved && !peer_moved
+}
+
 /// The move both ends make, computed alike on each: `leads` is whether this end leads the pair
 /// (`pair_role::leads`), so the two ends pass opposite values. `renews` is whether both can
 /// replace a TURN route by another.

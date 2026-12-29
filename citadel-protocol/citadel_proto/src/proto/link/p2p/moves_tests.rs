@@ -1,4 +1,14 @@
+use std::time::Duration;
+
+use citadel_io::tokio;
+use netbeam::sync::test_utils::create_streams_with_addrs;
+
 use super::*;
+use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
+
+const TURN: P2pRoute = P2pRoute::Turn {
+    relayed_both: false,
+};
 
 fn terms(to: Option<Leg>, on: Leg) -> Terms {
     Terms { to, on }
@@ -179,4 +189,36 @@ fn a_dead_route_the_peer_has_left_is_ended_and_no_other() {
         !left_behind(on(Leg::Direct), on(Leg::Direct), true),
         "a move follows"
     );
+}
+
+/// Each end stood on a route the other had left: neither carries the pair, so both go to meet anew.
+#[test]
+fn a_move_from_different_routes_that_comes_to_nothing_leaves_none_of_them() {
+    let on = |on| Terms { to: None, on };
+    let (direct, turn) = (on(Leg::Direct), on(Leg::Turn));
+    assert!(nothing_carries(direct, turn, false, false));
+    assert!(nothing_carries(turn, direct, false, false));
+    assert!(!nothing_carries(direct, direct, false, false), "it stays");
+    assert!(!nothing_carries(direct, turn, true, true), "both moved");
+}
+
+#[tokio::test]
+async fn an_end_whose_route_ends_during_a_move_tells_the_other() {
+    let (receiver, initiator) = create_streams_with_addrs().await;
+    let cells = [P2pRoute::Direct, TURN].map(|route| {
+        let cell = P2pPathCell::server_relayed();
+        cell.set(route);
+        cell
+    });
+    let [a, b] = cells;
+    let waits = |app, cell: &P2pPathCell, from| keep::either_leaves(app, cell.clone(), from);
+    let both = async {
+        tokio::join!(
+            waits(&initiator, &a, Leg::Direct),
+            waits(&receiver, &b, Leg::Turn),
+            async { b.fall_back_to_server_relay() }
+        )
+    };
+    let told = tokio::time::timeout(Duration::from_secs(5), both).await;
+    assert!(told.is_ok(), "the other end waited for a route of nobody");
 }

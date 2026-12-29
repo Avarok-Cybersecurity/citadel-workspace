@@ -52,7 +52,7 @@ mod spare;
 mod terms;
 
 pub(crate) use terms::{agree, Leg, Terms};
-use terms::{from_path, left_behind};
+use terms::{from_path, left_behind, nothing_carries};
 
 /// The settings a pair's moves run with, fixed for its connection.
 pub(crate) struct MoveSettings {
@@ -136,6 +136,9 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
                 mine.on,
                 spare.then_some(&settings),
             );
+            if nothing_carries(mine, theirs, moved, peer_moved) {
+                keep::cut(ctx);
+            }
             if dead && !moved && !peer_moved && on == P2pPath::Turn {
                 super::leaving::start_over(&cell).await;
             }
@@ -169,7 +172,11 @@ async fn move_once<R: Ratchet, T: PlatformOps>(
     };
     let opened = citadel_io::tokio::select! {
         opened = establisher.open_stage(timed, Instant::now(), pace) => opened,
-        _ = keep::leaves(ctx.cell.clone(), from) => {
+        _ = keep::either_leaves(&ctx.app, ctx.cell.clone(), from), if settings.renews_turn => {
+            log::info!(target: "citadel", "A route of the pair with {} ended during a move; abandoned", ctx.peer_cid);
+            return None;
+        }
+        _ = keep::leaves(ctx.cell.clone(), from), if !settings.renews_turn => {
             log::info!(target: "citadel", "The route to peer {} left {from:?} during a move; abandoned", ctx.peer_cid);
             return None;
         }

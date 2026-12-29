@@ -103,7 +103,7 @@ pub(crate) fn spawn(
             }
             false
         };
-        let waking = async { while !is_dead(read, stood_still(read).await).await {} };
+        let waking = async { while !dead_on_waking(read, stood_still(read).await).await {} };
         let in_call = || leaving::for_a_call(&cell);
         let (dead, moved) = citadel_io::tokio::select! {
             dead = following => (dead, true),
@@ -127,6 +127,12 @@ pub(crate) async fn stood_still(read: impl Fn() -> Answers) -> Duration {
             return before;
         }
     }
+}
+
+/// [`is_dead`] for an end that stood still. It is asked again after an answer: that one may have
+/// lain waiting and been read late.
+async fn dead_on_waking(read: impl Fn() -> Answers, rtt: Duration) -> bool {
+    is_dead(&read, rtt).await || is_dead(&read, rtt).await
 }
 
 /// Whether the route `read` tells of, whose round trip is `rtt`, no longer carries what this end
