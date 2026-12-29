@@ -2,7 +2,7 @@
 //! the enum the session holds behaves as the transport inside it.
 
 use super::{
-    DatagramCitadelSocket, QuicUdpSocketConnector, RawUdpSocketConnector, RtcDatagrams,
+    DatagramCitadelSocket, QuicUdpSocketConnector, RawUdpSocketConnector, RtcDatagrams, UdpSink,
     UdpSplittableTypes,
 };
 use bytes::{Bytes, BytesMut};
@@ -13,7 +13,7 @@ use citadel_wire::quic::{
     insecure, QuicClient, QuicEndpointConnector, QuicServer, SELF_SIGNED_DOMAIN,
 };
 use citadel_wire::udp_traversal::webrtc::RtcChannel;
-use futures::{SinkExt, StreamExt};
+use futures::{future::poll_fn, SinkExt, StreamExt};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ fn datagram(i: u8) -> Bytes {
     Bytes::from(vec![i; 1 + i as usize * 7])
 }
 
-/// Sends 64 datagrams from `from` and checks `to` receives each of them (in any order).
+/// Sends 64 datagrams from `from`, half of them paced, and checks `to` receives each of them (in any order).
 async fn carries(from: &mut UdpSplittableTypes, to: &mut UdpSplittableTypes) {
     let from = std::mem::replace(from, placeholder());
     let to = std::mem::replace(to, placeholder());
@@ -32,7 +32,12 @@ async fn carries(from: &mut UdpSplittableTypes, to: &mut UdpSplittableTypes) {
     let (_, mut receiver) = to.into_split();
     let sent: BTreeSet<Vec<u8>> = (0..64u8).map(|i| datagram(i).to_vec()).collect();
     for i in 0..64u8 {
-        sender.feed(datagram(i)).await.unwrap();
+        if i % 2 == 0 {
+            sender.feed(datagram(i)).await.unwrap();
+        } else {
+            poll_fn(|cx| sender.poll_paced_ready(cx)).await.unwrap();
+            sender.send_paced(datagram(i)).unwrap();
+        }
     }
     sender.flush().await.unwrap();
     let mut got = BTreeSet::new();
