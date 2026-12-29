@@ -19,10 +19,9 @@ pub enum HelperStatus {
     NotTheAgent,
     /// It runs, and an administrator has not allowed this person.
     NotAuthorised,
-    /// Ready, whether a hold is in force with the seconds it has left, and an end the person was not
-    /// told of.
+    /// Ready, whether the kill switch blocks with no tunnel, and an end the person was not told of.
     Ready {
-        hold_left_secs: Option<u32>,
+        blocking: bool,
         ended: Option<Ended>,
     },
 }
@@ -33,10 +32,10 @@ pub fn judge(reply: &Response) -> HelperStatus {
     match reply {
         Response::Welcome {
             protocol,
-            hold_left_secs,
+            blocking,
             ended,
         } if *protocol == HELPER_PROTOCOL => HelperStatus::Ready {
-            hold_left_secs: *hold_left_secs,
+            blocking: *blocking,
             ended: *ended,
         },
         Response::Welcome { protocol, .. } | Response::Update { helper: protocol } => {
@@ -58,14 +57,14 @@ mod tests {
 
     #[test]
     fn only_our_own_version_is_ready() {
-        for hold_left_secs in [None, Some(120)] {
+        for blocking in [false, true] {
             let ours = Response::Welcome {
                 protocol: HELPER_PROTOCOL,
-                hold_left_secs,
+                blocking,
                 ended: None,
             };
             let ready = HelperStatus::Ready {
-                hold_left_secs,
+                blocking,
                 ended: None,
             };
             assert_eq!(judge(&ours), ready);
@@ -78,7 +77,7 @@ mod tests {
         assert_eq!(judge(&Response::Update { helper: newer }), drifted);
         let newer_welcome = Response::Welcome {
             protocol: newer,
-            hold_left_secs: None,
+            blocking: false,
             ended: None,
         };
         assert_eq!(judge(&newer_welcome), drifted);

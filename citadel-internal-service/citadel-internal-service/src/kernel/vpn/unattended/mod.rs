@@ -120,9 +120,11 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(this: &CitadelWorkspaceSe
     drop(crate::rt::spawn(async move {
         let account = &unattended.startup.account;
         log::info!(target: "citadel", "[VPN] unattended: {} on {} ({:?})", account.username, account.server, unattended.then);
+        if let Some(line) = choices::may_stay_blocked(&unattended.startup.role) {
+            log::warn!(target: "citadel", "{line}");
+        }
         let status = crate::kernel::requests::vpn_helper_now(&this).await;
-        // The helper answers one at a time: `block::watch_what_is_left`, which asks now too, may be
-        // told that it is busy, and by its next look a new tunnel is there.
+        // `block::watch_what_is_left` asks now too: the helper may tell either that it is busy.
         let _unsaved = super::ended::hear(&this, super::ended::told_by(&status)).await;
         let ended = match unattended.then {
             Then::Run => Err(keep_running(&this, &unattended).await),
@@ -146,9 +148,9 @@ async fn keep_running<T: IOInterface + Sync, R: Ratchet>(
     unattended: &Unattended,
 ) -> String {
     let runs_client = matches!(unattended.startup.role, Role::Client(_));
-    let lost = |why: &str, after: std::time::Duration| {
-        // A tunnel says for itself what becomes of its block.
-        if runs_client && this.vpn_tunnels.lock().is_empty() {
+    let lost = |why: String, after: std::time::Duration| async move {
+        let has_a_tunnel = !this.vpn_tunnels.lock().is_empty();
+        if runs_client && choices::goes_unprotected(has_a_tunnel, super::block::now(this).await) {
             let _said = unattended.protection.lost();
         }
         log::warn!(target: "citadel", "[VPN] unattended: {why}; signing in again in {after:?}");

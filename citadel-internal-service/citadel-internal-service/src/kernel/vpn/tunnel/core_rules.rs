@@ -2,8 +2,8 @@
 //! an ending keeps the block (docs/plans/vpn/24). Only a turn-off or a pause has the agent put the
 //! machine back while the kill switch is on: [`Lifts`] is the whole list, and
 //! [`Tunnel::put_back`] takes nothing else. Every other ending goes through
-//! [`Tunnel::hold_or_let_go`], which takes no reason: none of them lifts a block. The
-//! block's time is the helper's to count, so that it ends with no agent too.
+//! [`Tunnel::hold_or_let_go`], which takes no reason: none of them lifts a block, and no time
+//! does.
 
 use citadel_internal_service_types::vpn::{VpnState, VpnTurnOffWait};
 
@@ -120,9 +120,7 @@ impl Tunnel {
 
     pub(super) fn hold(&mut self) -> Command {
         self.rules.held = true;
-        Command::Hold {
-            away_since_ms: self.away_since_ms,
-        }
+        Command::Hold
     }
 
     fn stop(&mut self) -> Command {
@@ -193,7 +191,6 @@ impl Tunnel {
         if matches!(event, Event::Applied) {
             self.rules.in_force = InForce::Yes;
             self.rules.held = false;
-            self.ends_ms = None;
             self.rules.keeps_trying = true;
         }
     }
@@ -207,7 +204,6 @@ impl Tunnel {
         };
         self.rules.held = false;
         self.rules.undoing = None;
-        self.ends_ms = None;
         self.helper_back()
     }
 

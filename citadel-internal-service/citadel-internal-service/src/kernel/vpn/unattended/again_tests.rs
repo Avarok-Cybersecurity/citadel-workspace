@@ -17,7 +17,11 @@ async fn runs(halts: Vec<Halt>) -> (String, Vec<bool>, Vec<Duration>) {
         let halt = halts.lock().pop_front().expect("one run too many");
         async move { Err(halt) }
     };
-    let why = keep_running(run, |_, after| waits.lock().push(after)).await;
+    let why = keep_running(run, |_, after| {
+        waits.lock().push(after);
+        std::future::ready(())
+    })
+    .await;
     assert!(halts.lock().is_empty(), "stopped before its last run");
     (why, told.into_inner(), waits.into_inner())
 }

@@ -6,7 +6,6 @@
 mod common;
 
 use std::io::BufRead;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use citadel_vpn::{IpNet, OnAgentGone};
 use citadel_vpn_helper::engine::Engine;
@@ -17,13 +16,6 @@ use common::child::spawn;
 use common::killing::{self, Killing, KillingJournal};
 
 use common::*;
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-}
 
 fn gone_from_env() -> OnAgentGone {
     match std::env::var("CVH_GONE").as_deref() {
@@ -57,12 +49,12 @@ fn child() {
     let mut e = Engine::new(LinuxOs::new(Some(AGENT_GROUP)).unwrap(), journal);
     match role.as_str() {
         "recover" => {
-            let left = e.recover(now()).unwrap();
-            println!("CVH {}", if left.is_some() { "HELD" } else { "CLEAN" });
+            e.recover().unwrap();
+            println!("CVH {}", if e.is_blocking() { "HELD" } else { "CLEAN" });
         }
-        "expire" => {
-            e.recover(now()).unwrap();
-            e.tick(now() + 31).unwrap();
+        "off" => {
+            e.recover().unwrap();
+            e.stop().unwrap();
             println!("CVH CLEAN");
         }
         "apply" => {
@@ -72,8 +64,8 @@ fn child() {
                 match line.unwrap().as_str() {
                     "agent-gone" => {
                         agent = None;
-                        let left = e.agent_gone(now()).unwrap();
-                        println!("CVH {}", if left.is_some() { "HELD" } else { "CLEAN" });
+                        e.agent_gone().unwrap();
+                        println!("CVH {}", if e.is_blocking() { "HELD" } else { "CLEAN" });
                     }
                     "stop" => {
                         e.stop().unwrap();
@@ -100,7 +92,12 @@ fn kill_between_every_pair_of_steps_leaves_the_machine_clean() {
             let mut c = spawn(&format!("kill:{k}"), gone);
             let done = c.line() == "DONE";
             c.wait();
-            let mut r = spawn("expire", gone);
+            // A tunnel that restores is put back by the start alone.
+            let role = match gone {
+                OnAgentGone::Restore => "recover",
+                OnAgentGone::Hold => "off",
+            };
+            let mut r = spawn(role, gone);
             assert_eq!(r.line(), "CLEAN");
             r.wait();
             assert_eq!(snapshot(), before, "{gone:?}: killed at change {k}");
@@ -154,7 +151,7 @@ fn nothing_leaks_while_up_when_the_agent_dies_when_the_helper_dies_or_the_link_f
     assert_eq!(r.line(), "HELD");
     r.wait();
     assert_eq!(canary(), (0, 1), "5. after the helper's restart");
-    let mut r = spawn("expire", OnAgentGone::Hold);
+    let mut r = spawn("off", OnAgentGone::Hold);
     assert_eq!(r.line(), "CLEAN");
     r.wait();
     assert_eq!(snapshot(), before);

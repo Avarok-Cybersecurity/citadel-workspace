@@ -97,7 +97,7 @@ fn the_retired_hold_limit_is_named_not_ignored() {
             ..
         }
     ));
-    assert!(refused.to_string().contains("10 minutes"));
+    assert!(refused.to_string().contains("no time limit"));
 }
 
 #[test]

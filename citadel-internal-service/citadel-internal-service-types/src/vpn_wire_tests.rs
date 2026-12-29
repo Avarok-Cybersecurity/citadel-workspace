@@ -39,7 +39,6 @@ fn the_view_round_trips_as_the_page_reads_it() {
                 again_within_ms: 6_000,
             }),
             resolvers: vec!["9.9.9.9".parse().unwrap()],
-            block_ends_utc_ms: Some(1),
             blocking: Some(true),
         },
         support: VpnSupport::NeedsHelper,
@@ -55,7 +54,6 @@ fn the_view_round_trips_as_the_page_reads_it() {
         }],
         workspace_agreed: true,
         families: Some(VpnFamilies::Ipv4WithIpv6Blocked),
-        kill_switch_hold_secs: 600,
         turn_off_command: Some("citadel-agent --turn-vpn-off".into()),
         may_come_back: true,
         own_traffic: Some(VpnOwnTraffic {

@@ -89,7 +89,7 @@ jobs:
           node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
         env:
           MODE: included
-      # Ten of its minutes are the kill switch's own limit, which no setting shortens.
+      # Fifteen of its minutes are the agents' absence, which the kill switch's block outlasts.
       - name: Agents killed, stopped and started again beside the helper they left
         if: ${{ !cancelled() }}
         timeout-minutes: 60

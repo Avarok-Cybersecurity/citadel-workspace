@@ -9,7 +9,7 @@ export type VpnBlock = {
  */
 cid: bigint, request_id: string | null, 
 /**
- * The kill switch blocks this computer's internet now.
+ * The kill switch blocks this computer's internet now, until the VPN is back or turned off.
  */
 blocked: boolean, 
 /**
@@ -17,10 +17,6 @@ blocked: boolean,
  * and while nothing is blocked.
  */
 workspace_answered: boolean | null, 
-/**
- * When the block ends by itself, in Unix milliseconds; absent when it does not.
- */
-ends_utc_ms: bigint | null, 
 /**
  * As in `VpnView`: what turns the VPN off without a page; absent where there is no command.
  */

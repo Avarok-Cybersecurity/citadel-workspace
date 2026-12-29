@@ -1,12 +1,11 @@
 use citadel_vpn::{OnAgentGone, PlanRole};
-use citadel_vpn_helper_client::wire::{Refusal, KILL_SWITCH_HOLD_SECS};
+use citadel_vpn_helper_client::wire::Refusal;
 
 use crate::engine::Engine;
 use crate::fake::{FakeJournal, FakeOs, Machine, World};
 use crate::test_plan::{apply, plan_with};
 
 type E = Engine<FakeOs, FakeJournal>;
-/// When these applies happen; the hold tests name their own later times.
 type Change = Box<dyn Fn(&mut citadel_vpn_helper_client::wire::Apply)>;
 
 fn engine(world: &World) -> E {
@@ -71,14 +70,13 @@ fn each_step_is_journalled_before_it_is_taken() {
 }
 
 #[test]
-fn the_kill_switch_holds_when_the_agent_goes_and_lets_go_when_the_time_is_up() {
+fn the_kill_switch_holds_when_the_agent_goes_and_lets_go_when_it_is_turned_off() {
     let world = World::new();
     let before = machine(&world);
     let mut e = engine(&world);
     let up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
     drop(up); // the agent died: its descriptor closed
-    let left = e.agent_gone(1000).unwrap();
-    assert_eq!(left.map(|d| d.as_secs()), Some(300));
+    e.agent_gone().unwrap();
     let held = machine(&world);
     assert!(held.devices.is_empty() && held.routes.is_empty() && held.addresses.is_empty());
     assert_eq!(
@@ -95,9 +93,8 @@ fn the_kill_switch_holds_when_the_agent_goes_and_lets_go_when_the_time_is_up() {
         rules.contains("meta skgid 47110 accept"),
         "the agent can still reach its server"
     );
-    assert!(e.holding());
-    assert_eq!(e.tick(1299).unwrap().map(|d| d.as_secs()), Some(1));
-    assert_eq!(e.tick(1300).unwrap(), None);
+    assert!(e.is_blocking());
+    e.stop().unwrap();
     assert_eq!(machine(&world), before);
     assert!(world.journal.borrow().is_none());
 }
@@ -111,7 +108,7 @@ fn with_the_kill_switch_off_a_vanished_agent_restores_everything() {
         e.apply(apply(plan_with(OnAgentGone::Restore, false)))
             .unwrap(),
     );
-    assert_eq!(e.agent_gone(1000).unwrap(), None);
+    e.agent_gone().unwrap();
     assert_eq!(machine(&world), before);
 }
 
@@ -136,12 +133,12 @@ fn a_new_agent_takes_over_a_hold_without_a_gap_in_the_rules() {
     let world = World::new();
     let mut e = engine(&world);
     drop(e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap());
-    e.agent_gone(1000).unwrap();
+    e.agent_gone().unwrap();
     world.events.borrow_mut().clear();
     let _up = e.apply(apply(plan_with(OnAgentGone::Hold, false))).unwrap();
     let events = world.events.borrow().clone();
     assert!(!events.iter().any(|e| e == "remove_rules"), "{events:?}");
-    assert!(!e.holding());
+    assert!(!e.is_blocking());
 }
 
 #[test]
@@ -183,11 +180,6 @@ fn every_refusal_changes_nothing() {
         (
             Box::new(|a| a.carriers = vec!["203.0.113.1".parse().unwrap(); 33]),
             Refusal::Carriers,
-        ),
-        (Box::new(|a| a.hold_limit_secs = 0), Refusal::HoldLimit),
-        (
-            Box::new(|a| a.hold_limit_secs = KILL_SWITCH_HOLD_SECS + 1),
-            Refusal::HoldLimit,
         ),
         (
             Box::new(|a| a.plan.version = 9),

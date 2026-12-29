@@ -195,11 +195,9 @@ never the addresses.
   may go on. If they do not go out, say so: the code was misread. **The second night repeats it
   with the fix in, and it must pass.**
 
-**The ten-minute limit.** When the workspace is lost and the exit stays unreachable, this build ends
-its block ten minutes after the tunnel stopped carrying, even once the session is back: the tunnel
-says `Stopped(ExitUnreachable)` and traffic goes out without the VPN. That is known, not a leak
-found here; keep a moment that holds a block after losing the workspace under ten minutes. Traffic
-getting out **before** ten minutes is a leak.
+**Blocking has no time limit.** With the workspace lost or the exit unreachable the targets stay on
+the device, however long that lasts, until the tunnel is back or somebody turns the VPN off
+(`citadel-agent --turn-vpn-off`). Traffic to a target getting out at any moment before that is a leak.
 
 ## The benchmarks (step 6)
 

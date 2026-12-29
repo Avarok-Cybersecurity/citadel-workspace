@@ -60,11 +60,8 @@ pub(crate) fn read(
             HelperStatus::RecoveryFailed { at } => {
                 unheld(VpnSupport::HelperRecoveryFailed { at: stuck(at) })
             }
-            HelperStatus::Ready {
-                hold_left_secs,
-                ended,
-            } => Reading {
-                held: hold_left_secs.is_some(),
+            HelperStatus::Ready { blocking, ended } => Reading {
+                held: blocking,
                 ended,
                 ..unheld(VpnSupport::Ready)
             },

@@ -137,14 +137,8 @@ async fn an_ordinary_stop_of_the_agent_leaves_the_machine_blocked() {
     );
     let held = status(&ground.helper.socket, HELPER_DEADLINE);
     assert!(
-        matches!(
-            held,
-            HelperStatus::Ready {
-                hold_left_secs: Some(_),
-                ..
-            }
-        ),
-        "the helper holds, its clock running: {held:?}"
+        matches!(held, HelperStatus::Ready { blocking: true, .. }),
+        "the helper holds: {held:?}"
     );
 
     HelperClient::stop_any_version(&ground.helper.socket, HELPER_DEADLINE).unwrap();

@@ -4,7 +4,7 @@ import type { VpnStopReason } from 'citadel-internal-service-wasm-client';
 import { describeState, type StateAction, type StateContext, type StateLine } from '../state';
 import { connectedView, FRANKFURT, offView } from './vpn-view-fixtures';
 
-const ctx: StateContext = { workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 0, receivedAtMs: 0, rttMs: null, holdSecs: 600, onlyNetworks: false };
+const ctx: StateContext = { workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 0, receivedAtMs: 0, rttMs: null, onlyNetworks: false };
 const ended = (why: VpnStopReason, blocking: boolean | null, over: Partial<StateContext> = {}): StateLine =>
   describeState({ ...connectedView().status, state: { Stopped: why }, server: FRANKFURT.cid, blocking }, connectedView().offered, { ...ctx, ...over });
 
@@ -16,7 +16,6 @@ const ENDS: Readonly<Record<VpnStopReason, readonly StateAction[]>> = {
   NotForYou: ['turn-off'],
   RelayRuleClosed: ['choose-another'],
   WorkspaceAway: ['try-again'],
-  ExitUnreachable: ['try-again'],
   ServerHasNoVpn: ['choose-another'],
   CouldNotStart: ['try-again'],
   ExitStopped: ['choose-another'],
@@ -25,8 +24,7 @@ const ENDS: Readonly<Record<VpnStopReason, readonly StateAction[]>> = {
   ServerChanged: ['choose-another'],
   AgentSilent: ['try-again', 'turn-off'],
   WorkspaceKeyChanged: ['turn-off'],
-  WorkspaceNotConfirmed: ['try-again', 'turn-off'],
-  WorkspaceKeyUnreadable: ['try-again', 'turn-off'],
+  NothingInForce: ['try-again'],
 };
 const KINDS: readonly VpnStopReason[] = Object.keys(ENDS) as VpnStopReason[];
 
@@ -41,7 +39,7 @@ describe('how a VPN that ended is named', () => {
     expect([...actions].sort()).toEqual([...new Set<StateAction>(['turn-off', ...ENDS[why]])].sort());
   });
 
-  // The helper ended the block itself when the agent went silent, so that one is never Blocked.
+  // Only a VPN without the kill switch ends when the agent goes silent, so that one is never Blocked.
   it.each(KINDS.filter((why: VpnStopReason): boolean => why !== 'AgentSilent'))('%s, with the rules in force: Blocked', (why: VpnStopReason) => {
     expect(ended(why, true).pill).toBe('Blocked');
   });

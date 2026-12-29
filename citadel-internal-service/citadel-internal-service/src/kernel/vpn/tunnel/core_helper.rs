@@ -3,64 +3,38 @@
 
 use citadel_internal_service_types::vpn::{VpnRetryReason, VpnStopReason};
 
-use super::core::{delay_ms, ApplyFailed, Because, Command, InForce, Phase, Tunnel, TurnedOnBy};
+use super::core::{delay_ms, ApplyFailed, Command, InForce, Phase, Tunnel, TurnedOnBy};
 use super::core_rules::{Lifts, Next};
 
 /// A helper that stayed this long before it went away again starts the waits over.
 const STAYED_MS: u64 = 60_000;
-/// Two ends the helper names this close to each other are one.
-const ONE_END_MS: u64 = 2_000;
 
 impl Tunnel {
-    /// The helper said whether it blocks, and until when.
-    pub(super) fn held(&mut self, blocks: bool, ends_ms: Option<u64>) -> Next {
-        // A block that was in force ends by the helper's clock alone, unless it was asked to.
+    /// The helper said whether it blocks.
+    pub(super) fn held(&mut self, blocks: bool) -> Next {
         if !blocks && self.rules.in_force == InForce::Yes {
-            return self.block_ended(self.presumed());
+            return self.put_back_unasked(VpnStopReason::NothingInForce);
         }
         self.rules.in_force = match blocks {
             true => InForce::Yes,
             false => InForce::No,
         };
         self.rules.held = blocks;
-        self.ends(ends_ms);
         self.helper_back()
     }
 
-    /// The helper heard that the agent is alive. Nothing in force where the agent had something:
-    /// its time was up, and the word of that was lost.
-    pub(super) fn heard(&mut self, in_force: bool, ends_ms: Option<u64>) -> Next {
-        match (in_force, self.rules.in_force == InForce::Yes) {
-            (true, _) => {
-                self.ends(ends_ms);
-                (None, vec![])
-            }
-            (false, true) => self.block_ended(self.presumed()),
-            (false, false) => (None, vec![]),
+    /// The helper heard that the agent is alive, and said whether anything is in force.
+    pub(super) fn heard(&mut self, in_force: bool) -> Next {
+        match !in_force && self.rules.in_force == InForce::Yes {
+            true => self.put_back_unasked(VpnStopReason::NothingInForce),
+            false => (None, vec![]),
         }
     }
 
-    /// Why the helper ended it, where its own word of that was lost.
-    fn presumed(&self) -> Because {
-        match self.away_since_ms {
-            Some(_) => Because::WorkspaceAway,
-            None => Because::AgentSilent,
-        }
-    }
-
-    /// The helper counts in whole seconds, so two of its answers may name one end twice.
-    fn ends(&mut self, ends_ms: Option<u64>) {
-        let same = |now: u64, said: u64| now.abs_diff(said) <= ONE_END_MS;
-        self.ends_ms = match (self.ends_ms, ends_ms) {
-            (Some(now), Some(said)) if same(now, said) => Some(now),
-            (_, said) => said,
-        };
-    }
-
-    /// The helper's clock ran out and everything is put back. A person's tunnel is off, and they
-    /// are told why. One the start-up file turned on goes on as soon as the session allows, and
-    /// so does one that blocks nothing.
-    pub(super) fn block_ended(&mut self, because: Because) -> Next {
+    /// Everything is put back, and neither the agent nor the person asked for it. A person's
+    /// tunnel that was to block is off, and they are told why. One the start-up file turned on goes
+    /// on as soon as the session allows, and so does one that blocks nothing.
+    pub(super) fn put_back_unasked(&mut self, why: VpnStopReason) -> Next {
         let was_blocking = self.keeps_blocking();
         let was_in_force = self.rules.in_force != InForce::No;
         // A turn-off or a pause under way has its own answer to come.
@@ -69,7 +43,6 @@ impl Tunnel {
         }
         self.rules.in_force = InForce::No;
         self.rules.held = false;
-        self.ends_ms = None;
         let mut commands = vec![Command::Quiet];
         match (was_blocking, self.server()) {
             (true, _) => {}
@@ -82,12 +55,7 @@ impl Tunnel {
         }
         match (self.turned_on_by, self.server()) {
             (TurnedOnBy::Person, _) => {
-                let why = match because {
-                    Because::WorkspaceAway => self.away_as(),
-                    Because::AgentSilent => VpnStopReason::AgentSilent,
-                    Because::Unread => VpnStopReason::HelperRefused,
-                };
-                commands.push(Command::BlockingEnded(why));
+                commands.push(Command::Exposed(why));
                 (Some(Phase::Stopped(why)), commands)
             }
             (TurnedOnBy::StartUpFile, server) => {

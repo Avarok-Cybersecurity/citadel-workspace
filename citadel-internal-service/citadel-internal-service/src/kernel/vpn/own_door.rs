@@ -116,9 +116,8 @@ pub(super) use sockets::way_of;
 /// the network goes by.
 #[cfg(not(target_os = "linux"))]
 mod sockets {
-    use citadel_vpn_helper_client::restriction::{Block, Restriction};
+    use citadel_vpn_helper_client::restriction::Restriction;
     use parking_lot::Mutex;
-    use std::time::Instant;
 
     #[derive(Debug, Default)]
     pub(in crate::kernel::vpn) struct Sockets(Mutex<Restriction>);
@@ -132,8 +131,8 @@ mod sockets {
             self.0.lock().tunnel_refused();
         }
 
-        pub(in crate::kernel::vpn) fn blocked(&self, block: Block) {
-            self.0.lock().blocked(block);
+        pub(in crate::kernel::vpn) fn blocked(&self) {
+            self.0.lock().blocked();
         }
 
         pub(in crate::kernel::vpn) fn turn_off(&self) {
@@ -141,7 +140,7 @@ mod sockets {
         }
 
         pub(super) fn restricted(&self) -> bool {
-            self.0.lock().is_on(Instant::now())
+            self.0.lock().is_on()
         }
     }
 }

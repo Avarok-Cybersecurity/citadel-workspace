@@ -56,7 +56,7 @@ impl Surroundings for Here {
     fn protection(&self) -> &Protection {
         &self.0
     }
-    fn blocking_ended(&self, why: VpnStopReason) {
+    fn exposed(&self, why: VpnStopReason) {
         self.1.lock().push(why);
     }
     fn save_end(&self, end: Known) -> futures::future::BoxFuture<'static, bool> {

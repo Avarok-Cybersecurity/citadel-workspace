@@ -89,7 +89,7 @@ export function VpnPanel({ resolveCid, workspace, managesNetwork, policyApi, hos
       <VpnPathCard view={view} graph={graph} path={path} />
       <VpnRoutingRows settings={view.settings} saving={held.saving} onChange={set} />
       <VpnOwnTrafficRow view={view} saving={held.saving} onChange={set} />
-      <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families} holdSecs={view.kill_switch_hold_secs}
+      <VpnProtectionRows settings={view.settings} resolvers={view.status.resolvers} families={view.families}
         server={serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer} saving={held.saving} onChange={set} />
       <VpnAdvanced view={view} graph={graph} path={path} saving={held.saving} onChange={set} />
       <VpnConsentDialog subject={asking?.subject ?? null} agreeing={held.saving} onAgree={agree} onCancel={(): void => setAsking(null)} />

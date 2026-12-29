@@ -15,7 +15,7 @@ fn a_session_goes_through_the_vpn_or_is_refused_while_it_blocks() {
     own_door::install().unwrap();
     assert_eq!(set_apart(APP), Ok(()), "with no VPN on");
     let cid = username_to_cid(APP);
-    ThisProcess.blocked(None);
+    ThisProcess.blocked();
     match CAN_INCLUDE_CITADEL {
         true => {
             assert_eq!(set_apart(APP), Ok(()));

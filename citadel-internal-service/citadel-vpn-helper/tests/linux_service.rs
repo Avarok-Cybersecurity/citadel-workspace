@@ -12,7 +12,7 @@ use std::time::Duration;
 use citadel_vpn::OnAgentGone;
 use citadel_vpn_helper_client::fdpass::read_frame;
 use citadel_vpn_helper_client::wire::{
-    decode, encode, Refusal, Request, Response, Workspace, HELPER_PROTOCOL,
+    decode, encode, Refusal, Request, Response, HELPER_PROTOCOL,
 };
 use citadel_vpn_helper_client::{status, HelperClient, HelperError, HelperStatus};
 
@@ -32,7 +32,7 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     assert_eq!(
         status(&socket(), WAIT),
         HelperStatus::Ready {
-            hold_left_secs: None,
+            blocking: false,
             ended: None,
         }
     );
@@ -40,12 +40,7 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     let apply = plan(OnAgentGone::Hold);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
     let up = client
-        .apply(
-            7,
-            &apply.plan,
-            apply.carriers.clone(),
-            Duration::from_secs(30),
-        )
+        .apply(7, &apply.plan, apply.carriers.clone())
         .unwrap();
     assert_eq!(up.device, "citvpn0");
     let second = HelperClient::connect(&socket(), WAIT);
@@ -61,13 +56,7 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     assert_eq!(canary(), (0, 1), "the agent went: the kill switch holds");
     let greeting = status(&socket(), WAIT);
     assert!(
-        matches!(
-            greeting,
-            HelperStatus::Ready {
-                hold_left_secs: Some(1..=30),
-                ..
-            }
-        ),
+        matches!(greeting, HelperStatus::Ready { blocking: true, .. }),
         "the greeting says it holds: {greeting:?}"
     );
     assert_eq!(
@@ -85,12 +74,7 @@ fn the_installed_agent_drives_the_service_end_to_end() {
 
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
     let up = client
-        .apply(
-            7,
-            &apply.plan,
-            apply.carriers.clone(),
-            Duration::from_secs(30),
-        )
+        .apply(7, &apply.plan, apply.carriers.clone())
         .unwrap();
     client.stop().unwrap();
     drop(up);
@@ -99,8 +83,8 @@ fn the_installed_agent_drives_the_service_end_to_end() {
     teardown();
 }
 
-/// A Plan that restores when its agent goes: asked to block, it blocks past its limit while the
-/// agent is there; once the agent goes, with a block or a tunnel, it lets traffic out.
+/// A Plan that restores when its agent goes: asked to block, it blocks while the agent is
+/// there; once the agent goes, with a block or a tunnel, it lets traffic out.
 #[test]
 #[ignore]
 fn a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides() {
@@ -112,13 +96,11 @@ fn a_block_lasts_as_long_as_its_agent_and_then_its_setting_decides() {
     let _helper = Helper::start(&callers(0));
     let apply = plan(OnAgentGone::Restore);
     let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
-    let limit = Duration::from_secs(3);
-    let up =
-        |client: &mut HelperClient| client.apply(7, &apply.plan, apply.carriers.clone(), limit);
+    let up = |client: &mut HelperClient| client.apply(7, &apply.plan, apply.carriers.clone());
     let device = up(&mut client).unwrap();
-    assert_eq!(client.hold(Workspace::There).unwrap(), None);
+    client.hold().unwrap();
     drop(device);
-    std::thread::sleep(limit * 3);
+    std::thread::sleep(Duration::from_secs(9));
     assert_eq!(canary(), (0, 1), "the agent is there: it blocks");
     let device = up(&mut client).unwrap();
     assert_eq!(canary(), (0, 1), "up");
@@ -141,10 +123,9 @@ fn an_administrator_turns_it_off_while_an_agent_is_connected() {
     let before = snapshot();
     let _helper = Helper::start(&callers(0));
     let apply = plan(OnAgentGone::Hold);
-    let limit = Duration::from_secs(30);
     let up = || {
         let mut client = HelperClient::connect(&socket(), WAIT).unwrap();
-        let device = client.apply(7, &apply.plan, apply.carriers.clone(), limit);
+        let device = client.apply(7, &apply.plan, apply.carriers.clone());
         (client, device.unwrap())
     };
     let (_client, device) = up();

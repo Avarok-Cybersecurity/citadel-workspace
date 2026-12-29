@@ -49,6 +49,8 @@ mod kill_tests;
 mod service_block_tests;
 #[cfg(test)]
 mod service_hold_tests;
+#[cfg(test)]
+mod service_lasting_tests;
 mod service_look;
 #[cfg(test)]
 mod service_look_tests;
@@ -60,7 +62,5 @@ mod service_person_tests;
 mod service_silence_tests;
 #[cfg(test)]
 mod service_tests;
-#[cfg(test)]
-mod service_time_tests;
 #[cfg(test)]
 pub(crate) mod test_plan;

@@ -59,39 +59,21 @@ impl BlockNotes {
     }
 }
 
-/// The block now, and when it ends by itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Block {
-    pub(crate) blocked: bool,
-    pub(crate) ends_utc_ms: Option<u64>,
-}
-
-const OPEN: Block = Block {
-    blocked: false,
-    ends_utc_ms: None,
-};
-
-type Said = Result<Block, VpnBlockFailureReason>;
+/// Whether it blocks now.
+type Said = Result<bool, VpnBlockFailureReason>;
 
 /// As this agent's own tunnel knows it: the helper serves no second caller beside it.
 fn of_tunnel(status: &TunnelStatus) -> Said {
-    let blocked = status.blocking;
-    blocked
-        .map(|blocked| Block {
-            blocked,
-            ends_utc_ms: status.block_ends_utc_ms.filter(|_| blocked),
-        })
+    status
+        .blocking
         .ok_or(VpnBlockFailureReason::HelperNotAnswering)
 }
 
 /// As the helper says it while this agent runs no tunnel. Only its greeting says that nothing is
 /// blocked: every other answer leaves it unknown.
-fn of_helper(status: &HelperStatus, now_ms: u64) -> Said {
+fn of_helper(status: &HelperStatus) -> Said {
     match status {
-        HelperStatus::Ready { hold_left_secs, .. } => Ok(Block {
-            blocked: hold_left_secs.is_some(),
-            ends_utc_ms: hold_left_secs.map(|secs| now_ms + u64::from(secs) * 1000),
-        }),
+        HelperStatus::Ready { blocking, .. } => Ok(*blocking),
         HelperStatus::Missing
         | HelperStatus::NeedsUpdate { .. }
         | HelperStatus::Busy
@@ -113,25 +95,22 @@ fn may_answer_later(status: &HelperStatus) -> bool {
     }
 }
 
-/// The block now.
+/// Whether it blocks now.
 pub(crate) async fn now<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) -> Said {
     let ours = holder(&this.vpn_tunnels).and_then(|cid| super::drive::tunnel_status(this, cid));
     match ours {
         Some(status) => of_tunnel(&status),
-        None => {
-            let status = crate::kernel::requests::vpn_helper_now(this).await;
-            of_helper(&status, super::tunnel::machine::unix_ms())
-        }
+        None => of_helper(&crate::kernel::requests::vpn_helper_now(this).await),
     }
 }
 
 /// Ends the block for a page with no signed-in account, and saves that VPN is off, so that it
-/// stays off after a restart; with it, how long that lasts if it is not saved.
+/// stays off after a restart; how long that lasts if it is not saved.
 pub(crate) async fn end<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
-) -> Result<(Block, Option<Lasts>), VpnBlockFailureReason> {
+) -> Result<Option<Lasts>, VpnBlockFailureReason> {
     let (mut status, whose) = {
         let mut tunnels = this.vpn_tunnels.lock();
         let signed_in = this.server_connection_map.read();
@@ -169,7 +148,7 @@ pub(crate) async fn end<T: IOInterface + Sync, R: Ratchet>(
     let lasts = off::save(this, &whose).await;
     this.vpn_block.forget();
     log::info!(target: "citadel", "[VPN] the block was ended from a page with no signed-in account");
-    Ok((OPEN, lasts))
+    Ok(lasts)
 }
 
 /// Whether the helper put everything back `within` that time. The tunnel goes on asking it when not.
@@ -203,8 +182,9 @@ pub(crate) fn follow(
     }
 }
 
-/// Watches a block an earlier run of the agent left until a tunnel takes it over or it ends, and
-/// hears of an end nobody was there for: the person's traffic leaves without the VPN since.
+/// Watches a block an earlier run of the agent left until it is over, and hears of an end nobody
+/// was there for: the person's traffic leaves without the VPN since. While a tunnel has the helper
+/// it says for itself what becomes of the block.
 pub(crate) fn watch_what_is_left<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) {
@@ -212,35 +192,38 @@ pub(crate) fn watch_what_is_left<T: IOInterface + Sync, R: Ratchet>(
     drop(crate::rt::spawn(async move {
         ended::take_up_untold(&this).await;
         let mut seen = false;
-        loop {
-            let status = crate::kernel::requests::vpn_helper_now(&this).await;
-            match of_helper(&status, 0) {
-                Ok(OPEN) => {
-                    #[cfg(unix)]
-                    super::server_addresses::block_is_over(&this);
-                    this.vpn_block.forget();
-                    // Not saved: the next sign-in asks again, and says so.
-                    let _unsaved = ended::hear(&this, ended::told_by(&status)).await;
-                    return;
-                }
-                Ok(_) => {
-                    #[cfg(unix)]
-                    super::server_addresses::block_is_on(&this, &status);
-                    if !std::mem::replace(&mut seen, true) {
-                        log::warn!(target: "citadel", "[VPN] an earlier run's kill switch still blocks this computer; {} turns the VPN off", citadel_vpn_helper_client::TURN_VPN_OFF);
-                    }
-                }
-                // No helper this agent can use: there is nothing to wait for.
-                Err(_) if !seen && !may_answer_later(&status) => return,
-                Err(_) => {}
-            }
+        while holder(&this.vpn_tunnels).is_some() || is_left(&this, &mut seen).await {
             citadel_io::time::sleep(LOOK_EVERY).await;
-            // A tunnel made since then has the block, and says for itself how it ends.
-            if !this.vpn_tunnels.lock().is_empty() {
-                return;
-            }
         }
     }));
+}
+
+/// Asks the helper once whether an earlier run's block is, or may be, still there. `seen`: it was.
+async fn is_left<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    seen: &mut bool,
+) -> bool {
+    let status = crate::kernel::requests::vpn_helper_now(this).await;
+    match of_helper(&status) {
+        Ok(false) => {
+            #[cfg(unix)]
+            super::server_addresses::block_is_over(this);
+            this.vpn_block.forget();
+            // Not saved: the next sign-in asks again, and says so.
+            let _unsaved = ended::hear(this, ended::told_by(&status)).await;
+            false
+        }
+        Ok(true) => {
+            #[cfg(unix)]
+            super::server_addresses::block_is_on(this, &status);
+            if !std::mem::replace(seen, true) {
+                log::warn!(target: "citadel", "[VPN] an earlier run's kill switch still blocks this computer; {} turns the VPN off", citadel_vpn_helper_client::TURN_VPN_OFF);
+            }
+            true
+        }
+        // With no helper this agent can use there is nothing to wait for.
+        Err(_) => *seen || may_answer_later(&status),
+    }
 }
 
 #[cfg(test)]

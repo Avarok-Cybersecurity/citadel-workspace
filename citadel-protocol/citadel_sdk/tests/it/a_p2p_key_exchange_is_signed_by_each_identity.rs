@@ -9,7 +9,7 @@
 
 #[cfg(all(test, feature = "localhost-testing"))]
 mod tests {
-    use crate::dials::{channel_from, offer_put_to_kernel, settings};
+    use crate::dials::{channel_from, offer_put_to_kernel, refusal_heard, settings};
     use crate::group::{register_connect_and_befriend, Events, GroupTestKernel};
     use crate::kex_identity::{Key, Store};
     use citadel_io::tokio;
@@ -70,6 +70,9 @@ mod tests {
             } else {
                 let offer = offer_put_to_kernel(&mut events).await;
                 citadel_sdk::responses::peer_connect(offer, true, &remote, None).await?;
+                // Until this end hears of the refusal its exchange goes on, and a dial that
+                // arrives meanwhile is declined with it.
+                refusal_heard(&mut events).await;
             }
             wait_for_peers().await;
             if is_a == refuser_is_a {

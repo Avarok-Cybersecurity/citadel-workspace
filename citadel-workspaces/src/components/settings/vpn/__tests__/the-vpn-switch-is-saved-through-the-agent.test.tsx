@@ -68,7 +68,7 @@ describe('Settings → VPN', () => {
   });
 
   it('a VPN that ended by itself is Stopped, with the switch still on', async () => {
-    const on: VpnView = connectedView({ state: { Stopped: 'ExitUnreachable' }, blocking: false });
+    const on: VpnView = connectedView({ state: { Stopped: 'CouldNotStart' }, blocking: false });
     fakeVpnAgent({ holds: { ...on, settings: { ...on.settings, enabled: true } } });
     panel();
     await waitFor((): void => expect(screen.getByTestId('vpn-pill')).toHaveTextContent(/^Stopped$/));

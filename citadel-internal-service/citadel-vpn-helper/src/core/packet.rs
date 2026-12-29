@@ -84,13 +84,11 @@ fn braces<'a>(line: &'a str, key: &str) -> Option<(&'a str, &'a str)> {
 }
 
 pub fn nft_lets_out(table: &str, p: &Out<'_>) -> bool {
-    let rules = table.lines().map(str::trim).filter(|l| {
-        !l.is_empty()
-            && !["table", "chain", "type", "}"]
-                .iter()
-                .any(|s| l.starts_with(s))
-    });
-    for rule in rules {
+    // A packet on its way out passes no other chain.
+    let output = table.split_once("chain output {").unwrap().1;
+    let output = output.split_once("\n  }").unwrap().0;
+    let rules = output.lines().map(str::trim);
+    for rule in rules.filter(|l| !l.is_empty() && !l.starts_with("type")) {
         if let Some(verdict) = nft_rule(rule, p) {
             return verdict;
         }
@@ -152,6 +150,8 @@ pub fn pf_lets_out(anchor: &str, p: &Out<'_>) -> bool {
         if let Some(t) = line.strip_prefix("table ") {
             let (name, rest) = t.split_once(" const").unwrap();
             tables.push((name, braces(rest, "").unwrap().0));
+        } else if line.starts_with("block drop in ") {
+            // For what comes in.
         } else if let Some(verdict) = pf_rule(line, p, &tables) {
             return verdict;
         }

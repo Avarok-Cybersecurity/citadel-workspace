@@ -3,9 +3,6 @@
 //! `citadel_io::egress`, which asks `own_door`; here it is told what the tunnel does.
 
 use std::net::IpAddr;
-use std::time::{Duration, Instant};
-
-use citadel_vpn_helper_client::restriction::Block;
 
 use super::own_door::own;
 use super::own_egress::note;
@@ -18,15 +15,10 @@ pub(crate) trait OwnConnections: Send + 'static {
     fn is_up(&self, device: &str, addresses: Vec<IpAddr>);
     /// The helper refused the tunnel `keep_outside` was for.
     fn tunnel_refused(&self);
-    /// A block is on with no tunnel: for `left` more, or with no clock running.
-    fn blocked(&self, left: Option<Duration>);
+    /// A block is on with no tunnel.
+    fn blocked(&self);
     /// Once nothing of a tunnel's or a block's is left.
     fn let_go(&self);
-}
-
-/// What is left of a block, `said` by its helper in whole seconds, rounded down.
-pub(crate) fn as_the_helper_counts(said: Duration) -> Duration {
-    said + Duration::from_secs(1)
 }
 
 /// Why no tunnel can run here: its own carrier would be routed into it.
@@ -93,14 +85,13 @@ impl OwnConnections for ThisProcess {
         }
     }
 
-    fn blocked(&self, left: Option<Duration>) {
+    fn blocked(&self) {
         let _changed = note(|traffic| {
             traffic.blocked(true);
             traffic.inside(Vec::new());
         });
-        let end = left.and_then(|left| Instant::now().checked_add(left));
         if let Some(own) = own() {
-            own.blocked(end.map_or(Block::UntilOver, Block::Until));
+            own.blocked();
         }
     }
 

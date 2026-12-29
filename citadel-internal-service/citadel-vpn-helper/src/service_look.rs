@@ -18,7 +18,7 @@ impl<O: Os, J: JournalStore> Service<O, J> {
     pub fn look_every(&self, greeted: bool) -> Option<Duration> {
         match self.engine.state() {
             Some(State::Up) => Some(UP),
-            Some(State::Blocked | State::Holding { .. }) if greeted => Some(BLOCKED),
+            Some(State::Blocked | State::Holding) if greeted => Some(BLOCKED),
             _ => None,
         }
     }

@@ -21,7 +21,7 @@ pub(crate) struct Machine {
     pub(crate) carriers: Carriers,
     pub(crate) protection: Protection,
     pub(crate) paths: Box<dyn Paths>,
-    /// Raises the native notice that blocking ended.
+    /// Raises the native notice of a VPN that ended unasked.
     pub(crate) tell: Box<dyn Fn(VpnStopReason) + Send>,
     /// Saves an end the helper told of: whether the helper may forget it.
     pub(crate) save_end: Box<dyn Fn(Known) -> BoxFuture<'static, bool> + Send>,
@@ -48,7 +48,7 @@ impl Surroundings for Machine {
         &self.protection
     }
 
-    fn blocking_ended(&self, why: VpnStopReason) {
+    fn exposed(&self, why: VpnStopReason) {
         (self.tell)(why)
     }
 

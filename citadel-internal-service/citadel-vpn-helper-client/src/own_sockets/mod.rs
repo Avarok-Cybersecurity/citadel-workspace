@@ -19,10 +19,9 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
 
 use crate::agent_group::holding;
-use crate::restriction::{Block, Restriction};
+use crate::restriction::Restriction;
 use open::{cookie, open_sockets};
 use placing::{bind_to, cut, place};
 
@@ -76,13 +75,13 @@ const SWEEP_AT: usize = 512;
 
 impl<K> OwnSockets<K> {
     /// A block is on with no tunnel, so a socket needs only the group.
-    pub fn blocked(&self, block: Block) {
-        locked(&self.restriction).blocked(block);
+    pub fn blocked(&self) {
+        locked(&self.restriction).blocked();
     }
 
     /// Whether the network answers these sockets alone, or a tunnel does everyone else.
     pub fn restricted(&self) -> bool {
-        locked(&self.restriction).is_on(Instant::now())
+        locked(&self.restriction).is_on()
     }
 
     /// Runs `make`, which makes a socket of the agent's own that goes `way`.

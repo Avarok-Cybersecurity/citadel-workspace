@@ -58,7 +58,7 @@ fn turning_on_while_turning_off_starts_over_what_is_there() {
 #[test]
 fn the_kill_switch_turned_off_while_the_workspace_is_away_lets_go_at_once() {
     let mut t = connected(true);
-    after(&mut t, Event::SessionAway { now_ms: 1_000 });
+    after(&mut t, Event::SessionAway);
     assert_eq!(t.blocking(), Some(true));
     let off = |block_when_dropped| Event::Change {
         server: EXIT,
@@ -108,7 +108,7 @@ fn a_pause_is_capped_and_after_it_the_block_is_back_before_the_tunnel() {
     assert_eq!(commands, paused);
     let state = VpnState::Paused { until_ms };
     assert_eq!((t.state(), t.blocking()), (state, Some(false)));
-    let commands = t.on(Event::Resume { now_ms: until_ms });
+    let commands = t.on(Event::Resume);
     assert!(matches!(
         commands[..],
         [Command::Block(_), Command::Open { .. }]
@@ -123,5 +123,5 @@ fn a_pause_is_capped_and_after_it_the_block_is_back_before_the_tunnel() {
 fn without_the_kill_switch_a_pause_ends_in_a_tunnel_and_no_block() {
     let mut t = connected(false);
     after(&mut t, pause(1_000));
-    assert_eq!(t.on(Event::Resume { now_ms: 2_000 }), vec![open(EXIT)]);
+    assert_eq!(t.on(Event::Resume), vec![open(EXIT)]);
 }

@@ -5,12 +5,9 @@ use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_sdk::prelude::VpnWant;
 use citadel_sdk::vpn::citadel_vpn::{IpNet, Plan};
 use citadel_sdk::vpn::{Budget, PacketSink, PacketSource, Room};
-use citadel_vpn_helper_client::wire::Workspace;
 use futures::future::BoxFuture;
 use std::net::IpAddr;
-use std::time::Duration;
 
-use super::core::Because;
 use super::paths::Paths;
 use crate::kernel::vpn::protection::Protection;
 use crate::kernel::vpn::store::Known;
@@ -38,17 +35,11 @@ pub(crate) enum HelperFailure {
 /// The privileged helper. Its calls block: the shell makes them off the event loop, one after
 /// the other. A connection that ended is let go, and the next call opens another.
 pub(crate) trait Helper: Send + 'static {
-    fn apply(
-        &mut self,
-        plan: &Plan,
-        carriers: Vec<IpAddr>,
-        hold_limit_secs: u32,
-    ) -> Result<Device, HelperFailure>;
+    fn apply(&mut self, plan: &Plan, carriers: Vec<IpAddr>) -> Result<Device, HelperFailure>;
     /// Blocks with no tunnel.
-    fn hold(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure>;
-    /// Says that the agent is there, and of the workspace what `hold` says. Opens no connection:
-    /// with none it is `NotReached`.
-    fn alive(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure>;
+    fn hold(&mut self) -> Result<InPlace, HelperFailure>;
+    /// Says that the agent is there. Opens no connection: with none it is `NotReached`.
+    fn alive(&mut self) -> Result<InPlace, HelperFailure>;
     fn stop(&mut self) -> Result<(), HelperFailure>;
     /// What the helper said by itself since the last call, or that its connection has ended:
     /// asked between calls, each told once.
@@ -64,16 +55,13 @@ pub(crate) trait Helper: Send + 'static {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InPlace {
     Nothing,
-    /// `left` is what the clock of a block has left, where one runs.
-    Rules {
-        left: Option<Duration>,
-    },
+    Rules,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum News {
-    /// It ended what was in force by itself: everything is put back.
-    Ended(u64, Because),
+    /// It took the agent for dead: everything is put back.
+    Ended(u64),
     /// A person turned the VPN off outside this agent.
     TurnedOff(u64),
     /// The connection ended.
@@ -127,7 +115,7 @@ pub(crate) trait Surroundings: Send + 'static {
     fn protection(&self) -> &Protection;
     /// Tells the person, who may not be looking at the page, that their traffic goes out without
     /// the VPN again.
-    fn blocking_ended(&self, why: VpnStopReason);
+    fn exposed(&self, why: VpnStopReason);
     /// Saves an end the helper told of, so that it is not told twice and a turn-off outlasts a
     /// restart: whether the helper may forget it.
     fn save_end(&self, end: Known) -> BoxFuture<'static, bool>;

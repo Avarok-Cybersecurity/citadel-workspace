@@ -5,9 +5,7 @@ use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::VpnSettings;
 use citadel_sdk::prelude::Ratchet;
 use citadel_sdk::vpn::citadel_vpn::Plan;
-use citadel_vpn_helper_client::wire::Workspace;
 use std::net::IpAddr;
-use std::time::Duration;
 
 use super::agent_ports::SessionTaps;
 use super::ask::Ask;
@@ -15,27 +13,19 @@ use super::core::{Tunnel, TurnedOnBy};
 use super::handle::{asked_of, TunnelHandle};
 use super::machine::Machine;
 use super::ports::{Device, Helper, HelperFailure, InPlace, News};
-use crate::kernel::vpn::KILL_SWITCH_HOLD_SECS;
 use crate::kernel::CitadelWorkspaceService;
 
 struct Yes;
 
 impl Helper for Yes {
-    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>, _: u32) -> Result<Device, HelperFailure> {
+    fn apply(&mut self, _: &Plan, _: Vec<IpAddr>) -> Result<Device, HelperFailure> {
         Err(HelperFailure::Refused("this one opens no device".into()))
     }
-    /// The clock runs from the beginning of the absence, as the real one's does.
-    fn hold(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
-        let left = match workspace {
-            Workspace::There => None,
-            Workspace::Away { for_secs } => Some(KILL_SWITCH_HOLD_SECS.saturating_sub(for_secs)),
-        };
-        Ok(InPlace::Rules {
-            left: left.map(|secs| Duration::from_secs(secs.into())),
-        })
+    fn hold(&mut self) -> Result<InPlace, HelperFailure> {
+        Ok(InPlace::Rules)
     }
-    fn alive(&mut self, workspace: Workspace) -> Result<InPlace, HelperFailure> {
-        self.hold(workspace)
+    fn alive(&mut self) -> Result<InPlace, HelperFailure> {
+        self.hold()
     }
     fn stop(&mut self) -> Result<(), HelperFailure> {
         Ok(())

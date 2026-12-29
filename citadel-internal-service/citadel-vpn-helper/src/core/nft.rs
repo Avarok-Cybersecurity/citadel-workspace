@@ -126,6 +126,24 @@ pub fn render(rules: &Rules, agent: Option<u32>) -> Result<Option<String>, Strin
         }
         let _ = writeln!(w, "    reject with icmpx type admin-prohibited");
     }
-    let _ = writeln!(w, "  }}\n}}");
+    let _ = writeln!(w, "  }}");
+    if let Some(d) = dev {
+        for hook in ["input", "forward"] {
+            only_answers(w, hook, d);
+        }
+    }
+    let _ = writeln!(w, "}}");
     Ok(Some(t))
+}
+
+/// Whoever runs the VPN server is at the tunnel's other end: what this computer did not ask for
+/// reaches no program on it and nothing behind it.
+fn only_answers(w: &mut String, hook: &str, dev: &str) {
+    let _ = writeln!(
+        w,
+        "  chain {hook} {{\n    type filter hook {hook} priority 0; policy accept;"
+    );
+    let from = format!("    iifname \"{dev}\"");
+    let _ = writeln!(w, "{from} ct state established,related accept");
+    let _ = writeln!(w, "{from} drop\n  }}");
 }

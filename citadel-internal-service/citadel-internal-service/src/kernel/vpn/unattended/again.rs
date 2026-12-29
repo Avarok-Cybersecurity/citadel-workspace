@@ -28,12 +28,13 @@ impl From<String> for Halt {
 /// Runs the account, again each time the agent gave its session up, and returns why it stopped.
 /// `run` is told whether it is a run after one; `lost` is told why each such wait began.
 /// A first run that does not get as far as running is not repeated.
-pub(super) async fn keep_running<F>(
+pub(super) async fn keep_running<F, L>(
     mut run: impl FnMut(bool) -> F,
-    lost: impl Fn(&str, Duration),
+    lost: impl Fn(String, Duration) -> L,
 ) -> String
 where
     F: Future<Output = Result<Infallible, Halt>>,
+    L: Future<Output = ()>,
 {
     let mut failed: Option<u32> = None;
     loop {
@@ -45,7 +46,7 @@ where
         };
         failed = Some(attempt);
         let delay = SERVER_RECONNECT.delay_before(attempt);
-        lost(&why, delay);
+        lost(why, delay).await;
         tokio::time::sleep(delay).await;
     }
 }

@@ -40,11 +40,11 @@ impl Ask {
             Self::Change { server, asked } => Event::Change { server, asked },
             Self::TurnOff => Event::TurnOff,
             Self::Pause { seconds } => Event::Pause { seconds, now_ms },
-            Self::Resume => Event::Resume { now_ms },
+            Self::Resume => Event::Resume,
             Self::Continue => Event::Continue,
-            Self::SessionAway => Event::SessionAway { now_ms },
+            Self::SessionAway => Event::SessionAway,
             Self::SessionBack => Event::SessionBack,
-            Self::ServerKey { doubt } => Event::ServerKey { doubt, now_ms },
+            Self::ServerKey { doubt } => Event::ServerKey { doubt },
         }
     }
 }
@@ -57,8 +57,6 @@ pub(crate) struct TunnelStatus {
     pub(crate) resolvers: Vec<IpAddr>,
     /// The path it takes and what crosses it, while it is connected.
     pub(crate) live: Option<VpnLive>,
-    /// When the block ends by itself, while a clock runs for it.
-    pub(crate) block_ends_utc_ms: Option<u64>,
     /// Whether the kill switch blocks, as the helper last confirmed; `None` when it never did.
     pub(crate) blocking: Option<bool>,
 }

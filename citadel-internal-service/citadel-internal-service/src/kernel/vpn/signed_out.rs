@@ -13,7 +13,7 @@ const SIGNED_OUT: SignedOut = SignedOut::TurnsOff;
 #[allow(dead_code)] // The other answer the owner may give: one word above changes it.
 enum SignedOut {
     TurnsOff,
-    /// The block stays until the ten minutes of an absent workspace have passed.
+    /// The block stays, for the page with no signed-in account to end.
     KeepsBlocking,
 }
 

@@ -167,7 +167,7 @@ pub(super) async fn turn_on<T: IOInterface + Sync, R: Ratchet>(
 }
 
 /// What a tunnel made while its session's link is `link` is asked. That the workspace is not there
-/// goes before the turn-on: its first word to the helper ends the block's clock otherwise.
+/// goes before the turn-on: nothing is opened toward the server first.
 pub(super) fn first_asks(
     server: u64,
     doubt: Option<KeyDoubt>,

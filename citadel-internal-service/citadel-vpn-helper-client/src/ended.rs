@@ -18,14 +18,8 @@ pub struct Ended {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Why {
-    /// The block's time was up, with the workspace away.
-    WorkspaceAway,
-    /// The same, with an agent connected that said nothing.
+    /// Without the kill switch: its agent was connected and said nothing for too long.
     AgentSilent,
-    /// The same, after the agent had gone.
-    AgentGone,
-    /// The same, for a block whose saved state could not be read.
-    Unread,
     /// The person turned the VPN off outside the agent.
     TurnedOff,
 }

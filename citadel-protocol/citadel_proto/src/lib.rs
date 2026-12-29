@@ -666,9 +666,8 @@ pub mod prelude {
         PEER_DATAGRAM_ORDER,
     };
     pub use crate::proto::peer::datagram_pair::probe::PAIR_DATAGRAM_BUDGET;
-    pub use crate::proto::peer::datagram_pair::shell::{
-        PairCoordinates, PairEvent, PairShell, PairStep, PAIR_ATTEMPTS,
-    };
+    pub use crate::proto::peer::datagram_pair::shell::{PairShell, PAIR_ATTEMPTS};
+    pub use crate::proto::peer::datagram_pair::shell_io::{PairCoordinates, PairEvent, PairStep};
     pub use crate::proto::peer::group_channel::{
         GroupBroadcastPayload, GroupChannel, GroupChannelRecvHalf, GroupChannelSendHalf,
     };

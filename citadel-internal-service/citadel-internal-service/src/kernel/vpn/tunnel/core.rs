@@ -7,9 +7,7 @@ pub(crate) use citadel_sdk::types::proto::vpn::VpnPathRefusal;
 use citadel_sdk::vpn::citadel_vpn::{ClientChoices, Grant, IpNet, Plan, Want};
 
 pub(crate) use super::core_away::TurnedOnBy;
-pub(crate) use super::core_events::{
-    ApplyFailed, Asked, Because, Command, Ending, Event, KeyDoubt,
-};
+pub(crate) use super::core_events::{ApplyFailed, Asked, Command, Ending, Event, KeyDoubt};
 pub(crate) use super::core_rules::InForce;
 use super::core_rules::Rules;
 
@@ -57,8 +55,8 @@ pub(super) enum Phase {
     },
     Limited,
     Stopped(VpnStopReason),
-    /// Off since the block ran out, on a machine whose configuration turns it on again as the
-    /// session returns.
+    /// Off, with nothing blocked, on a machine whose configuration turns it on again as the session
+    /// returns.
     OffUntilBack {
         server: u64,
     },
@@ -74,12 +72,6 @@ pub(crate) struct Tunnel {
     pub(super) turned_on_by: TurnedOnBy,
     /// The networks this machine was on at the last grant, for a grant that changes.
     pub(super) local: Vec<IpNet>,
-    /// When the tunnel stopped carrying packets, until it carries them again or is over.
-    pub(super) down_since_ms: Option<u64>,
-    /// Since when the workspace has been away: what the helper counts the block's time from.
-    pub(super) away_since_ms: Option<u64>,
-    /// When the helper ends the block by itself, as it last said.
-    pub(super) ends_ms: Option<u64>,
     pub(super) session_up: bool,
     /// Why the workspace server that answers meanwhile is not taken for it.
     pub(super) doubt: Option<KeyDoubt>,
@@ -101,9 +93,6 @@ impl Tunnel {
             block_when_dropped: asked.block_when_dropped,
             turned_on_by,
             local: Vec::new(),
-            down_since_ms: None,
-            away_since_ms: None,
-            ends_ms: None,
             session_up: true,
             doubt: None,
             unprotected: false,
@@ -158,10 +147,6 @@ impl Tunnel {
         self.want
     }
 
-    pub(crate) fn away_since_ms(&self) -> Option<u64> {
-        self.away_since_ms
-    }
-
     /// Whether the last try ended because its path may not carry VPN: a wait that is over as
     /// soon as it may.
     pub(crate) fn waits_for_a_path(&self) -> bool {
@@ -193,11 +178,6 @@ impl Tunnel {
             | Phase::Paused { server, .. } => Some(server),
             Phase::Off | Phase::Limited | Phase::Stopped(_) | Phase::OffUntilBack { .. } => None,
         }
-    }
-
-    /// When the block ends by itself, while the helper's clock runs for it.
-    pub(crate) fn block_ends_ms(&self) -> Option<u64> {
-        self.ends_ms.filter(|_| self.keeps_blocking())
     }
 }
 

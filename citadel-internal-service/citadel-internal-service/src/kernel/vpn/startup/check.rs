@@ -18,7 +18,7 @@ pub(super) fn retired(file: &toml::Table) -> Result<(), StartupError> {
             "client",
             "hold_limit_secs",
             "client.hold_limit_secs",
-            "how long blocking outlives the agent is the agent's own, 10 minutes",
+            "blocking has no time limit: it lasts until the VPN is back or somebody turns it off; remove hold_limit_secs",
         ),
         (
             "account",

@@ -10,12 +10,12 @@ use citadel_internal_service_types::{
 use citadel_vpn_helper_client::TURN_VPN_OFF;
 use uuid::Uuid;
 
+use super::act;
 use super::address_seen::OwnTrafficNow;
 use super::consents::{self, Consents};
 use super::off::Lasts;
 use super::store::{self, StoreError};
 use super::tunnel::ask::TunnelStatus;
-use super::{act, KILL_SWITCH_HOLD_SECS};
 use crate::kernel::conversations::kv::ConversationKv;
 
 /// What the answer is made from besides the request.
@@ -52,7 +52,6 @@ fn status(cx: &Context<'_>) -> VpnStatus {
         server: None,
         resolvers: Vec::new(),
         live: None,
-        block_ends_utc_ms: None,
         blocking: Some(cx.held),
     });
     VpnStatus {
@@ -60,7 +59,6 @@ fn status(cx: &Context<'_>) -> VpnStatus {
         server: tunnel.server,
         resolvers: tunnel.resolvers,
         live: tunnel.live,
-        block_ends_utc_ms: tunnel.block_ends_utc_ms,
         blocking: tunnel.blocking,
     }
 }
@@ -193,7 +191,6 @@ pub(super) fn view(
             .server
             .is_some_and(|server| consents.workspace_for(server).is_some()),
         families: None,
-        kill_switch_hold_secs: KILL_SWITCH_HOLD_SECS,
         turn_off_command: turn_off_command(),
         may_come_back: cx.unsaved == Some(Lasts::WhileThisAgentRuns),
         own_traffic: Some(own_traffic),

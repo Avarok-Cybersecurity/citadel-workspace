@@ -98,6 +98,28 @@ pub(super) fn after_key_change<E>(
     Asks { starts, line }
 }
 
+/// The line for a start whose file asks for the kill switch: with nobody at the machine it has no
+/// end that anyone here would bring about.
+pub(super) fn may_stay_blocked(role: &Role) -> Option<String> {
+    match role {
+        Role::Client(client) if client.choices.on_agent_gone == OnAgentGone::Hold => Some(format!(
+            "[VPN] unattended: if the VPN drops, {} stays blocked until the VPN is back or somebody \
+             runs `{TURN_VPN_OFF}` on this machine, however long that takes",
+            match client.choices.send_through {
+                SendThrough::All => "this machine's internet",
+                SendThrough::OnlyNetworks(_) => "traffic for the file's networks",
+            }
+        )),
+        Role::Client(_) | Role::Exit(_) | Role::RelayOnly => None,
+    }
+}
+
+/// Whether an account's loop says that traffic goes out without the VPN. A tunnel says for itself
+/// what becomes of its block, and one an earlier run left holds with no tunnel here.
+pub(super) fn goes_unprotected(has_a_tunnel: bool, blocks: Result<bool, impl Sized>) -> bool {
+    !has_a_tunnel && !matches!(blocks, Ok(true))
+}
+
 /// The line for a start whose file asks for VPN that the person turned off, by what the helper says
 /// `ended` last: the turn-off wins, and only the command it names ends it.
 pub(super) fn stays_off(asks_for_vpn: bool, ended: Option<Ended>) -> Option<String> {
@@ -153,6 +175,31 @@ mod tests {
     }
 
     #[test]
+    fn only_the_kill_switch_may_block_until_somebody_comes_and_the_line_says_how_to_end_it() {
+        let line = |gone| may_stay_blocked(&Role::Client(client(SendThrough::All, gone)));
+        let said = line(OnAgentGone::Hold).unwrap();
+        assert!(said.contains("until the VPN is back") && said.contains(TURN_VPN_OFF));
+        assert!(said.contains("this machine's internet stays blocked"));
+        let net = IpNet::new("10.0.0.0".parse().unwrap(), 8).unwrap();
+        let some = client(SendThrough::OnlyNetworks(vec![net]), OnAgentGone::Hold);
+        let said = may_stay_blocked(&Role::Client(some)).unwrap();
+        assert!(said.contains("traffic for the file's networks stays blocked"));
+        assert_eq!(line(OnAgentGone::Restore), None);
+        assert_eq!(may_stay_blocked(&Role::RelayOnly), None);
+    }
+
+    #[test]
+    fn a_machine_an_earlier_runs_block_holds_is_not_said_to_go_unprotected() {
+        let blocks = |blocks| goes_unprotected(false, Ok::<_, ()>(blocks));
+        assert!(!blocks(true) && blocks(false));
+        assert!(
+            goes_unprotected(false, Err(())),
+            "nobody can say it is safe"
+        );
+        assert!(!goes_unprotected(true, Ok::<_, ()>(false)));
+    }
+
+    #[test]
     fn forwarding_on_turns_volunteering_on_and_off_leaves_it() {
         let on = with_vpn_relay(VolunteerSettings::UNCHOSEN, true);
         assert!(on.mode.enabled && on.mode.vpn_relay);
@@ -195,7 +242,6 @@ mod tests {
         assert!(line.contains(TURN_VPN_OFF) && line.contains(TURN_VPN_ON));
         assert_eq!(stays_off(false, ended(Why::TurnedOff)), None);
         assert_eq!(stays_off(true, ended(Why::AgentSilent)), None);
-        assert_eq!(stays_off(true, ended(Why::WorkspaceAway)), None);
         assert_eq!(stays_off(true, None), None);
     }
 }

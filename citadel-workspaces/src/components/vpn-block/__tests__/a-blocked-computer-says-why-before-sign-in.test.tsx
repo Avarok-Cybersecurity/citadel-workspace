@@ -16,8 +16,8 @@ vi.mock('@/lib/vpn/use-agent-vpn', (): object => ({ useAgentVpn: (): string | nu
 
 const COMMAND: string = 'citadel-agent --turn-vpn-off';
 const NOW: number = Date.UTC(2026, 11, 27, 12);
-const blocked: VpnBlock = { cid: 0n, request_id: null, blocked: true, workspace_answered: false, ends_utc_ms: BigInt(NOW + 450_000), turn_off_command: COMMAND, may_come_back: false };
-const open: VpnBlock = { ...blocked, blocked: false, workspace_answered: null, ends_utc_ms: null };
+const blocked: VpnBlock = { cid: 0n, request_id: null, blocked: true, workspace_answered: false, turn_off_command: COMMAND, may_come_back: false };
+const open: VpnBlock = { ...blocked, blocked: false, workspace_answered: null };
 
 interface Agent { asked: string[]; holds: VpnBlock; end: VpnBlock | VpnBlockFailureReason | null }
 
@@ -46,12 +46,15 @@ beforeEach((): void => { vi.useFakeTimers({ now: NOW }); offers.vpn = 'Ready'; }
 afterEach((): void => { vi.useRealTimers(); });
 
 describe('a computer that is blocked with nobody signed in', () => {
-  it('says why, that the workspace does not answer, when it ends and both ways to end it', async () => {
+  it('says why, that the workspace does not answer, that no time ends it and both ways to end it', async () => {
     agent(blocked);
     await shown();
-    expect(text('vpn-block-notice')).toContain("The VPN is blocking this computer's internet");
+    expect(text('vpn-block-notice')).toContain('The VPN is blocking traffic on this computer');
     expect(text('vpn-block-unanswered')).toContain('has not answered');
-    expect(text('vpn-block-ends')).toBe('Blocking ends by itself in about 8 minutes.');
+    expect(text('vpn-block-notice')).toContain('keeps the traffic meant for it blocked until it is back or you end it.');
+    // Which traffic is not known here: only some networks may go through the VPN.
+    expect(text('vpn-block-notice')).not.toMatch(/internet/i);
+    expect(text('vpn-block-notice')).not.toMatch(/by itself|minute|hour/);
     expect(text('vpn-block-way-out')).toContain(COMMAND);
     expect(screen.getByRole('button', { name: 'End blocking' })).toBeEnabled();
   });
