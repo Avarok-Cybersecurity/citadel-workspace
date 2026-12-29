@@ -3,7 +3,7 @@
 
 use crate::{
     connect_p2p_with_turn, get_free_port, register_p2p, services_connected_to_one_server,
-    settled_path, PeerReturnHandle,
+    PeerReturnHandle,
 };
 use citadel_internal_service_types::{
     IceServer, InternalServiceRequest, InternalServiceResponse, P2pPathReport, PeerTurnConfig,
