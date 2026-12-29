@@ -50,6 +50,7 @@ mod tests;
 #[cfg(test)]
 mod thin_line_tests;
 mod udp_state;
+mod window_rate;
 mod wire_terms;
 
 pub use binding::Binding;

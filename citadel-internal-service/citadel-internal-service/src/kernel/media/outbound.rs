@@ -99,6 +99,11 @@ impl MediaOutbound {
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));
     }
 
+    /// What the link takes of the picture, when the window is to be told.
+    pub fn picture_rate(&self) -> Option<u32> {
+        self.outbox.queue.lock().picture_rate(Instant::now())
+    }
+
     pub fn reports(&self) -> Reports {
         Reports(self.outbox.clone())
     }

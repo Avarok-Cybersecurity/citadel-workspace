@@ -9,6 +9,7 @@ use super::picture_queue::PictureQueue;
 use super::picture_rate::PictureRate;
 use super::sent_log::{SentLog, OVERHEAD};
 use super::sound_queue::SoundQueue;
+use super::window_rate::WindowRate;
 use super::MEDIA_CONFIG;
 use bytes::{Bytes, BytesMut};
 use citadel_sdk::citadel_media::{wire, ArrivalReport, FrameFlags, TrackKind};
@@ -18,6 +19,11 @@ use web_time::Instant;
 
 /// The picture leaves this evenly: a keyframe sent at once is a queue the sound waits in.
 const PICTURE_BURST: Duration = Duration::from_millis(30);
+
+/// What a call's sound takes, in bits a second, with what carries it; twice that when it is repeated.
+const SOUND_TAKES: u32 = (102 + OVERHEAD as u32) * 8 * 50;
+/// How much of the rest is the picture itself, in hundredths: its fragments are carried too.
+const PICTURE_SHARE: u32 = 75;
 
 /// One encoded frame, as the window gave it.
 pub struct Frame {
@@ -78,6 +84,9 @@ pub struct SendQueue {
     rate: PictureRate,
     /// Everything that is sent pays into it; only the picture waits for it.
     budget: Budget,
+    /// The sound is sent twice.
+    repeats: bool,
+    window: WindowRate,
     /// What the peer is to be told of its own stream.
     report: Option<ArrivalReport>,
 }
@@ -92,6 +101,8 @@ impl SendQueue {
             sent: SentLog::new(epoch),
             rate: PictureRate::default(),
             budget: Budget::new(0, PICTURE_BURST),
+            repeats: false,
+            window: WindowRate::default(),
             report: None,
         })
     }
@@ -105,6 +116,7 @@ impl SendQueue {
             )));
         }
         if frame.kind == TrackKind::Audio {
+            self.repeats = frame.repeat;
             return Ok(match self.sound.push(now, frame) {
                 true => Pushed::LateAudio,
                 false => Pushed::Queued,
@@ -186,6 +198,13 @@ impl SendQueue {
         if let Some(told) = self.sent.read(now, report) {
             self.rate.told(now, told);
         }
+    }
+
+    /// How many bits a second of encoded picture the line takes, when it is time to say it.
+    pub fn picture_rate(&mut self, now: Instant) -> Option<u32> {
+        let sound = SOUND_TAKES * (1 + u32::from(self.repeats));
+        let left = self.rate.found(now)?.saturating_sub(sound);
+        self.window.due(now, left / 100 * PICTURE_SHARE)
     }
 
     /// Another line carries the call from here on.

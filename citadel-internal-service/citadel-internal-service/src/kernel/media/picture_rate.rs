@@ -143,6 +143,11 @@ impl PictureRate {
         limited.then_some(self.bits_per_second as u32)
     }
 
+    /// The limit once the line has been full. Until then it is a guess that only grows.
+    pub fn found(&self, now: Instant) -> Option<u32> {
+        self.limit(now).filter(|_| !self.opening)
+    }
+
     pub fn told(&mut self, now: Instant, told: Told) {
         let since = self.told_at.replace(now);
         self.untold_since = None;
