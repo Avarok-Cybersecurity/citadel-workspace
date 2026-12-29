@@ -12,6 +12,7 @@ use netbeam::sync::test_utils::create_streams_with_addrs;
 use super::*;
 use crate::proto::peer::p2p_plan::plan_p2p;
 use crate::proto::peer::webrtc_path::proof::PeerProof;
+use crate::proto::peer::webrtc_path::restart_ask::Why;
 
 /// The test's path certificates, by end and path.
 const ALICE: [u8; 2] = [0xa1, 0xa2];
@@ -76,7 +77,7 @@ const WEBRTC: PathTransport = PathTransport::WebRtc {
 async fn restarted(
     alice: impl Fn(&Said) -> Vec<RestartLink>,
     bob: impl Fn(&Said) -> Vec<RestartLink>,
-    ask: impl Fn(&P2pPathCell, &P2pPathCell),
+    ask: impl Fn(&P2pPathCell, &P2pPathCell) -> bool,
 ) -> Vec<String> {
     let (bobs, alices) = create_streams_with_addrs().await;
     let said = Said::default();
@@ -89,13 +90,14 @@ async fn restarted(
         offers,
         plan,
         links: move || links.clone(),
+        look_at_server: || {},
     };
     let own = Some(*PROTOCOL_VERSION);
     let (a, b) = (
         end(&alices, &cells[0], true, alice).carry(&WEBRTC, own),
         end(&bobs, &cells[1], false, bob).carry(&WEBRTC, own),
     );
-    ask(&cells[0], &cells[1]);
+    assert!(ask(&cells[0], &cells[1]));
     // The two never end; what they did is read once nothing more is said.
     let _ = tokio::time::timeout(Duration::from_millis(700), async { tokio::join!(a, b) }).await;
     let mut said = said.lock().unwrap().clone();
@@ -120,7 +122,12 @@ async fn either_end_asks_and_every_path_of_the_pair_starts_again() {
                     path(BOB[0], ALICE[0], false, said),
                 ]
             },
-            |a, b| if alice_asks { a } else { b }.move_slot().restart().ask(),
+            |a, b| {
+                if alice_asks { a } else { b }
+                    .move_slot()
+                    .restart()
+                    .ask(Why::Silent)
+            },
         )
         .await;
         let wanted = [
@@ -145,7 +152,7 @@ async fn a_path_only_one_end_still_has_is_left_out() {
             ]
         },
         |said| vec![path(BOB[1], ALICE[1], true, said)],
-        |a, _| a.move_slot().restart().ask(),
+        |a, _| a.move_slot().restart().ask(Why::Silent),
     )
     .await;
     assert!(!said
@@ -160,7 +167,7 @@ async fn a_description_by_another_certificate_is_put_on_no_path() {
         |said| vec![path(ALICE[0], BOB[0], false, said)],
         // Bob's path knows Alice by another certificate than she names.
         |said| vec![path(BOB[0], ALICE[1], false, said)],
-        |a, _| a.move_slot().restart().ask(),
+        |a, _| a.move_slot().restart().ask(Why::Silent),
     )
     .await;
     assert_eq!(said, ["offer a1 relay_only=false"]);

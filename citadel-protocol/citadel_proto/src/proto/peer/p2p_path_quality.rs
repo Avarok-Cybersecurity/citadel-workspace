@@ -2,6 +2,7 @@
 //! (by name, when this end allocated it) and its smoothed round trip. Replaced whenever the route
 //! is, so it never describes a route the connection has left.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use citadel_io::time::Instant;
@@ -40,6 +41,8 @@ pub(crate) struct PathQuality {
     state: Mutex<RouteState>,
     /// The estimate's clock: readings are timed from here.
     origin: Instant,
+    /// The peer's datagrams that arrived, whatever route brought them.
+    arrivals: AtomicU64,
 }
 
 #[derive(Debug, Default)]
@@ -60,6 +63,7 @@ impl Default for PathQuality {
         Self {
             state: Mutex::default(),
             origin: Instant::now(),
+            arrivals: AtomicU64::new(0),
         }
     }
 }
@@ -106,6 +110,15 @@ impl PathQuality {
 }
 
 impl P2pPathCell {
+    /// A datagram the peer sealed arrived.
+    pub(crate) fn datagram_arrived(&self) {
+        let _ = self.quality().arrivals.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn datagram_arrivals(&self) -> u64 {
+        self.quality().arrivals.load(Ordering::Relaxed)
+    }
+
     /// The TURN relay carrying the current route, by the name the application gave its server;
     /// `None` off TURN, when the peer allocated, or when the server was given no name.
     pub fn relay(&self) -> Option<TurnRelayIdentity> {

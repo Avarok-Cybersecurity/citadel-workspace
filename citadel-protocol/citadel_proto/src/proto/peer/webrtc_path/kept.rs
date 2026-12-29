@@ -4,13 +4,17 @@
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::{sleep, Instant};
 use citadel_io::tokio::sync::mpsc;
+use citadel_types::proto::SmoothedRtt;
 
 use super::end::WebRtcEnd;
 use super::prover::{tick, ProbedRoute};
+use super::restart_ask::Why;
 use super::restart_link::RestartLink;
+use crate::proto::link::server_look::look_at_server;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::direct_probe::{DirectProbe, ProbeStep};
 use crate::proto::peer::direct_probe_link::{can_restart, forget, send_probe};
+use crate::proto::peer::route_hearing::{doubted_answer_within, Hearing};
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::live_standby::StandbyTook;
 
@@ -35,40 +39,83 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
         route.route_id,
         restart,
     );
-    let look_again = || {
-        if let Some(cell) = &cell {
-            cell.move_slot().restart().ask();
+    let look_again = |why| {
+        let asked = cell
+            .as_ref()
+            .is_some_and(|cell| cell.move_slot().restart().ask(why));
+        if asked {
+            log::info!(target: "citadel", "[WebRTC P2P] looking for {} again: {why:?}", route.peer_cid);
         }
     };
+    let mut doubts = session.session_manager.local_rebinder().doubts();
+    let mut hearing = Hearing::default();
     let mut times = super::volunteer_leg::ProbeTimes::default();
+    let mut rtt = SmoothedRtt::default();
+    // It is the connection's route, as of the last look.
+    let mut carries = false;
     loop {
+        let patience = doubted_answer_within(rtt.get());
         let step = citadel_io::tokio::select! {
+            // A change of the network is read before a step that answers it is taken.
+            biased;
+            _ = route.watch.end.uprooted() => {
+                look_again(Why::NetworkChanged);
+                ProbeStep::Wait
+            }
+            Some(step) = restarts.recv() => {
+                if let (Some(cell), true) = (&cell, step.starts_again()) {
+                    cell.move_slot().restart().answered();
+                }
+                let now = started.elapsed();
+                let silent = hearing.hushed(now) || probe.unanswered(now, policy.probe_interval);
+                route.watch.serve(step, silent).await;
+                probe.restarted();
+                ProbeStep::Wait
+            }
             Some(nonce) = route.answers.recv() => {
-                if let Some(rtt) = times.answered(nonce, Instant::now()) {
-                    super::volunteer_leg::observe_rtt(&session, route.peer_cid, route.route_id, rtt);
+                if let Some(took) = times.answered(nonce, Instant::now()) {
+                    let _ = rtt.observe(took);
+                    super::volunteer_leg::observe_rtt(&session, route.peer_cid, route.route_id, took);
+                }
+                if let (Some(cell), true) = (&cell, carries && probe.awaits(nonce)) {
+                    cell.move_slot().restart().proved();
                 }
                 probe.on_answer(nonce, started.elapsed())
             }
             _ = &mut route.ended => break,
-            Some(step) = restarts.recv() => {
-                route.watch.serve(step, probe.is_silent()).await;
-                probe.restarted();
+            Ok(()) = doubts.changed() => {
+                probe.doubt(started.elapsed(), patience);
                 ProbeStep::Wait
             }
-            _ = route.watch.end.uprooted() => {
-                log::info!(target: "citadel", "[WebRTC P2P] this device's network changed under its path to {}", route.peer_cid);
-                look_again();
-                ProbeStep::Wait
-            }
-            _ = sleep(tick(policy)) => {
-                // Only the route carrying the messages answers for their acks.
+            _ = sleep(hearing.look_every(started.elapsed(), tick(policy))) => {
+                let now = started.elapsed();
+                // Only the route carrying the messages answers for their acks, and has a call on it.
                 let state = inner_state!(session.state_container);
-                let oldest = state
-                    .carries(route.peer_cid, route.route_id)
+                carries = state.carries(route.peer_cid, route.route_id);
+                let oldest = carries
                     .then(|| state.journal_for(route.peer_cid))
                     .flatten()
                     .and_then(|journal| journal.lock().oldest_wait(Instant::now()));
-                probe.on_tick(started.elapsed(), oldest)
+                drop(state);
+                if let (Some(cell), true) = (&cell, carries) {
+                    hearing.heard(cell.datagram_arrivals(), now);
+                }
+                probe.probe_every(hearing.probe_every(now, policy.probe_interval));
+                if hearing.hushed(now) {
+                    probe.doubt(now, patience);
+                }
+                if probe.unanswered(now, patience) {
+                    look_at_server(&session);
+                }
+                if probe.is_silent(now, patience) {
+                    look_again(Why::Silent);
+                }
+                // The relay behind the server is what a silent route is let go for, and what the
+                // peer is found again over.
+                if !session.link.reach.is_up() {
+                    probe.hold(now);
+                }
+                probe.on_tick(now, oldest)
             }
         };
         match step {
@@ -82,9 +129,6 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
                     break;
                 }
                 times.sent(nonce, Instant::now());
-                if probe.is_silent() {
-                    look_again();
-                }
                 match route.watch.moved(policy.probe_interval).await {
                     Ok(None) => {}
                     Ok(Some((on, relay))) => inner_mut_state!(session.state_container)

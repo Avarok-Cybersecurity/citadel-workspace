@@ -148,10 +148,12 @@ pub mod p2p_outcome;
 pub(crate) mod p2p_outcome_context;
 
 pub(crate) mod dead_link;
+pub(crate) mod direct_path_policy;
 /// Whether a WebRTC route has earned, and keeps, the connection's traffic.
 pub mod direct_probe;
 pub(crate) mod direct_probe_link;
 pub(crate) mod link_journal;
+pub(crate) mod route_hearing;
 
 pub(crate) mod direct_route;
 pub(crate) mod disconnect_request;

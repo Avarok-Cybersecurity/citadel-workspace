@@ -11,14 +11,11 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::p2p_campaign::STABLE_ROUTE;
 use crate::proto::peer::p2p_outcome::{PathAttemptOutcome, StageFailure};
 use crate::proto::peer::p2p_path::P2pPath;
-use crate::proto::peer::p2p_rearm;
-use crate::proto::peer::p2p_release;
 use crate::proto::peer::p2p_retry::{wait_for_shared_fall_back, Retry, RetryEnd, Schedule};
-use crate::proto::peer::p2p_return;
-use crate::proto::peer::p2p_standby_open;
 use crate::proto::peer::webrtc_path::restart::{self, Restarts};
 use crate::proto::peer::webrtc_path::transports::{self, PathTransport};
 use crate::proto::peer::webrtc_path::CarriedAs;
+use crate::proto::peer::{p2p_rearm, p2p_release, p2p_return, p2p_standby_open};
 use crate::proto::session::CitadelSession;
 
 pub(super) use super::p2p_campaign_facts::Registered;
@@ -193,6 +190,7 @@ where
             super::p2p_plan_refresh::current_plan(&plan, session.as_ref(), peer_cid)
         },
         links: || restart::links_to(&weak_session, peer_cid),
+        look_at_server: || restart::look_from(&weak_session),
     };
     let paths = async {
         let mut attached = attempt(sync_instant, udp_mode, started).await;

@@ -181,8 +181,9 @@ impl<R: Ratchet> NodeRemote<R> {
     /// paths) moves to a fresh socket on the current local address, so its connections migrate
     /// without a new handshake; a C2S stream is resumed on a new path; a managed pair leaves a
     /// route that no longer answers. Call it when the local network changes, and again while its
-    /// routes settle: with nothing changed it costs nothing.
-    /// Local only: nothing crosses the wire. See `proto::misc::local_rebind` for what cannot move.
+    /// routes settle: with nothing changed it costs a probe to the server and one over each WebRTC
+    /// route, and only a path that leaves its probe unanswered is replaced.
+    /// See `proto::misc::local_rebind` for what cannot move.
     pub fn rebind_local(&self) -> Result<crate::prelude::RebindReport, NetworkError> {
         self.inner.local_rebinder.rebind_local()
     }

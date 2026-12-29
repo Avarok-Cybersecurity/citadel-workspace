@@ -56,6 +56,7 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             incoming: &mut incoming,
             handoffs: &mut handoffs,
         };
+        session.link.reach.carried();
         let ended = run_one(
             &session,
             stream,
@@ -77,6 +78,7 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             Ended::Unresumable(err) => return Err(err),
             Ended::Stream(res) => res,
         };
+        session.link.reach.dropped();
         let healed = match hold_for(&session) {
             Some(Hold::Server { links, cid, token }) => {
                 super::reattach::serve::server_hold(

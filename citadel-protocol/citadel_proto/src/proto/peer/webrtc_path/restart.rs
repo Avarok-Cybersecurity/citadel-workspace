@@ -72,8 +72,15 @@ pub(crate) fn links_to<R: Ratchet, T: PlatformOps>(
     links.filter_map(|link| link.restart.clone()).collect()
 }
 
+/// Finds out at once whether the session behind a pair still reaches the server.
+pub(crate) fn look_from<R: Ratchet, T: PlatformOps>(session: &WeakSession<R, T>) {
+    if let Some(session) = CitadelSession::upgrade_weak(session) {
+        crate::proto::link::server_look::look_at_server(&session);
+    }
+}
+
 /// One end of a pair that starts ICE again.
-pub(crate) struct Restarts<'a, P, L> {
+pub(crate) struct Restarts<'a, P, L, S> {
     pub(crate) app: &'a NetworkEndpoint,
     pub(crate) cell: &'a P2pPathCell,
     pub(crate) peer_cid: u64,
@@ -83,9 +90,11 @@ pub(crate) struct Restarts<'a, P, L> {
     pub(crate) plan: P,
     /// The pair's paths as they are now.
     pub(crate) links: L,
+    /// Finds out at once whether this end still reaches the server.
+    pub(crate) look_at_server: S,
 }
 
-impl<P: Fn() -> P2pPlan, L: Fn() -> Vec<RestartLink>> Restarts<'_, P, L> {
+impl<P: Fn() -> P2pPlan, L: Fn() -> Vec<RestartLink>, S: Fn()> Restarts<'_, P, L, S> {
     /// Takes part in every restart until the connection ends. Never returns.
     pub(crate) async fn carry(
         self,
@@ -102,12 +111,17 @@ impl<P: Fn() -> P2pPlan, L: Fn() -> Vec<RestartLink>> Restarts<'_, P, L> {
     async fn once(&self) -> Result<(), anyhow::Error> {
         let ask = self.cell.move_slot().restart();
         let _ = self.app.on(WEBRTC_RESTART).net_select(ask.asked()).await?;
-        let _ = ask.take();
+        ask.under_way();
         let (links, plan) = ((self.links)(), (self.plan)());
-        match self.offers {
+        ask.answered();
+        // Whoever asked, the path is dead for one of the two, and the server link may be too.
+        (self.look_at_server)();
+        let ended = match self.offers {
             true => self.offer_all(&links, &plan).await,
             false => self.answer_all(&links, &plan).await,
-        }
+        };
+        ask.ended();
+        ended
     }
 
     async fn offer_all(&self, links: &[RestartLink], plan: &P2pPlan) -> Result<(), anyhow::Error> {

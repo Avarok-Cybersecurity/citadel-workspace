@@ -29,6 +29,13 @@ pub(crate) enum RestartStep {
     },
 }
 
+impl RestartStep {
+    /// The first step of a restart on this end, which looks at the network anew.
+    pub(super) fn starts_again(&self) -> bool {
+        matches!(self, Self::Offer { .. } | Self::Accept { .. })
+    }
+}
+
 /// A path of a pair that can start ICE again.
 #[derive(Clone)]
 pub(crate) struct RestartLink {

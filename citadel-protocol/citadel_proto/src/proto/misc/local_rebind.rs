@@ -16,6 +16,7 @@
 //! Local only: nothing new crosses the wire, so no protocol version gates it.
 
 use crate::error::NetworkError;
+use citadel_io::tokio::sync::watch;
 #[cfg(not(target_family = "wasm"))]
 use citadel_wire::foothold::{Foothold, Footholds, OsRoutes, RouteTable};
 use citadel_wire::quic_rebind::RebindReport;
@@ -24,8 +25,24 @@ use futures::FutureExt;
 /// Resolves once the network a path was opened on is left; may be polled again after.
 pub(crate) type LeftBehind = futures::future::Shared<futures::future::BoxFuture<'static, ()>>;
 
+/// The host's word that the network may have changed, for whatever keeps a path: a reason to look
+/// whether the path still answers, never proof that it does not.
+#[derive(Clone)]
+pub(crate) struct Doubts(watch::Sender<()>);
+
+impl Doubts {
+    fn new() -> Self {
+        Self(watch::channel(()).0)
+    }
+
+    fn raise(&self) {
+        self.0.send_replace(());
+    }
+}
+
 #[derive(Clone)]
 pub struct LocalRebinder {
+    doubts: Doubts,
     #[cfg(not(target_family = "wasm"))]
     footholds: Footholds,
     #[cfg(not(target_family = "wasm"))]
@@ -42,7 +59,9 @@ impl LocalRebinder {
     #[cfg(target_family = "wasm")]
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self {}
+        Self {
+            doubts: Doubts::new(),
+        }
     }
 
     #[cfg(not(target_family = "wasm"))]
@@ -51,6 +70,7 @@ impl LocalRebinder {
         Self {
             quic: citadel_wire::quic_rebind::LiveQuicEndpoints::new(footholds.clone()),
             footholds,
+            doubts: Doubts::new(),
         }
     }
 
@@ -90,14 +110,21 @@ impl LocalRebinder {
     /// keeps its old socket.
     #[cfg(not(target_family = "wasm"))]
     pub fn rebind_local(&self) -> Result<RebindReport, NetworkError> {
-        Ok(self.quic.rebind_moved())
+        let report = self.quic.rebind_moved();
+        self.doubts.raise();
+        Ok(report)
     }
 
-    /// A browser node's transports belong to the browser, which follows address changes itself.
+    /// A browser node's transports belong to the browser and none is moved from here; every path
+    /// is looked at.
     #[cfg(target_family = "wasm")]
     pub fn rebind_local(&self) -> Result<RebindReport, NetworkError> {
-        Err(citadel_io::error!(
-            citadel_io::ErrorCode::RebindLocalUnsupported
-        ))
+        self.doubts.raise();
+        Ok(RebindReport::empty())
+    }
+
+    /// Hears, from now on, each time the host says that the network may have changed.
+    pub(crate) fn doubts(&self) -> watch::Receiver<()> {
+        self.doubts.0.subscribe()
     }
 }

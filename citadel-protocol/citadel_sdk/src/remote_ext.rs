@@ -872,8 +872,8 @@ pub trait ProtocolRemoteExt<R: Ratchet>: Remote<R> {
     }
 
     /// Moves this node's paths that a change of the local network touched to the current local
-    /// address, and leaves the others alone. Call it on a local network change. Local only, so not
-    /// version-gated; see [`NodeRemote::rebind_local`].
+    /// address, and leaves the others alone. Call it on a local network change. Not version-gated;
+    /// see [`NodeRemote::rebind_local`].
     fn rebind_local(&self) -> Result<RebindReport, NetworkError> {
         self.remote_ref().rebind_local()
     }

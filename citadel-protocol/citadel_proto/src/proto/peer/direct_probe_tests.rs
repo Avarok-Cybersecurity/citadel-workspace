@@ -134,19 +134,18 @@ fn natively_the_policy_keeps_alive_each_interval_and_gives_up_at_the_shorter_tim
 }
 
 #[test]
-fn a_probe_unanswered_by_the_next_is_silence_until_the_route_starts_again() {
+fn a_probe_unanswered_for_an_interval_is_silence_until_the_route_starts_again() {
     let mut probe = DirectProbe::new(POLICY, 1, s(0));
     let first = probe_nonce(probe.on_tick(s(0), None));
     let _ = probe.on_answer(first, s(0));
     let _ = probe_nonce(probe.on_tick(s(2), None));
-    assert!(!probe.is_silent(), "its answer may be under way");
-    let _ = probe_nonce(probe.on_tick(s(4), None));
-    assert!(probe.is_silent());
+    assert!(!probe.is_silent(s(3), s(1)), "its answer may be under way");
+    assert!(probe.is_silent(s(4), s(1)));
 
     probe.restarted();
-    assert!(!probe.is_silent());
+    assert!(!probe.is_silent(s(4), s(1)));
     let again = probe_nonce(probe.on_tick(s(5), None));
-    assert!(!probe.is_silent(), "the probe goes out at once, and alone");
+    assert!(!probe.is_silent(s(5), s(1)), "the probe goes out at once");
     let _ = probe.on_answer(again, s(5));
     assert_eq!(probe.on_tick(s(6), None), ProbeStep::Wait);
 }
@@ -161,4 +160,85 @@ fn starting_again_does_not_keep_a_route_that_never_answers() {
         probe.on_tick(s(10), None),
         ProbeStep::Demote(DemoteReason::ProbeTimeout)
     );
+}
+
+/// A route proven at 0 s whose last probe went out, and was answered, at 2 s.
+fn answered_at_two() -> DirectProbe {
+    let mut probe = DirectProbe::new(POLICY, 1, s(0));
+    for at in [0, 2] {
+        let nonce = probe_nonce(probe.on_tick(s(at), None));
+        let _ = probe.on_answer(nonce, s(at));
+    }
+    probe
+}
+
+#[test]
+fn a_doubted_route_is_probed_at_once_and_silent_once_that_goes_unanswered() {
+    let half = Duration::from_millis(500);
+    let mut probe = answered_at_two();
+    probe.doubt(s(3), half);
+    let look = probe_nonce(probe.on_tick(s(3), None));
+    probe.doubt(s(3) + half / 2, half);
+    assert_eq!(
+        probe.on_tick(s(3) + half / 2, None),
+        ProbeStep::Wait,
+        "its answer may be under way"
+    );
+    assert!(!probe.is_silent(s(3) + half / 2, half));
+    assert!(probe.is_silent(s(3) + half, half));
+
+    // It answers after all: a doubt proves nothing, and nothing is left of it.
+    assert!(probe.awaits(look));
+    let _ = probe.on_answer(look, s(4));
+    assert!(!probe.awaits(look));
+    let _ = probe_nonce(probe.on_tick(s(5), None));
+    assert!(!probe.is_silent(s(6), half));
+}
+
+#[test]
+fn a_route_is_probed_as_often_as_is_asked() {
+    let mut probe = answered_at_two();
+    assert_eq!(probe.on_tick(s(3), None), ProbeStep::Wait);
+    probe.probe_every(s(1));
+    let _ = probe_nonce(probe.on_tick(s(3), None));
+    assert!(probe.is_silent(s(4), s(2)), "and as soon called silent");
+}
+
+#[test]
+fn a_route_is_kept_while_there_is_nothing_to_let_it_go_for() {
+    let mut probe = answered_at_two();
+    for at in 3..30 {
+        probe.hold(s(at));
+        let step = probe.on_tick(s(at), Some(s(at)));
+        assert!(
+            !matches!(step, ProbeStep::Demote(_)),
+            "held at {at} s: {step:?}"
+        );
+    }
+    let step = probe.on_tick(s(36), Some(s(36)));
+    assert!(
+        !matches!(step, ProbeStep::Demote(_)),
+        "it has time to answer"
+    );
+    assert_eq!(
+        probe.on_tick(s(37), Some(s(37))),
+        ProbeStep::Demote(DemoteReason::AckTimeout)
+    );
+    assert_eq!(
+        probe.on_tick(s(39), None),
+        ProbeStep::Demote(DemoteReason::ProbeTimeout)
+    );
+}
+
+#[test]
+fn a_doubt_that_lasts_asks_no_more_often_than_an_answer_is_waited_for() {
+    let half = Duration::from_millis(500);
+    let mut probe = answered_at_two();
+    probe.doubt(s(3), half);
+    let look = probe_nonce(probe.on_tick(s(3), None));
+    let _ = probe.on_answer(look, s(3) + half / 4);
+    probe.doubt(s(3) + half / 2, half);
+    assert_eq!(probe.on_tick(s(3) + half / 2, None), ProbeStep::Wait);
+    probe.doubt(s(3) + half, half);
+    let _ = probe_nonce(probe.on_tick(s(3) + half, None));
 }
