@@ -50,6 +50,7 @@ final class NoticeClient {
     var onUpdate: ((AgentUpdate) -> Void)?
     /// The agent's counters and Volunteer Mode (agent requests/tray_network), for the network rows.
     var onNetwork: ((NetworkUsage) -> Void)?
+    var onVpn: ((VpnSaid?) -> Void)?
     /// The agent hands this app the verified disk image to install.
     var onInstall: ((_ image: URL, _ version: String) -> Void)?
     /// An install that failed, for whichever agent runs next: it is the one still installed.
@@ -90,7 +91,7 @@ final class NoticeClient {
     /// The Volunteer switch; the agent answers with the counters, through `onNetwork`.
     func setVolunteering(_ enabled: Bool) { sendWithToken("NoticeSetVolunteering", ["enabled": enabled]) }
 
-    private func sendWithToken(_ variant: String, _ fields: [String: Any]) {
+    func sendWithToken(_ variant: String, _ fields: [String: Any]) {
         queue.async {
             guard let task = self.opened, let token = self.access?.token else { return }
             NoticeClient.send(task, variant, NoticeClient.withToken(fields, token))
@@ -174,6 +175,8 @@ final class NoticeClient {
                 DispatchQueue.main.async { self.onRows?(rows) }
             case "NoticeNetworkUsage":
                 if let usage = NetworkUsage(body) { DispatchQueue.main.async { self.onNetwork?(usage) } }
+            case "NoticeVpn":
+                DispatchQueue.main.async { self.onVpn?(VpnSaid(body)) }
             case "NoticeFailure":
                 self.log.write("the agent refused the notice stream: \(body["message"] as? String ?? "no reason")")
             default:

@@ -97,6 +97,9 @@ enum PanelAction {
     case openURL(URL)
     /// The Volunteer switch: on or off for every signed-in account.
     case setVolunteering(Bool)
+    case setVpn(Bool)
+    /// The system's permission for the VPN's helper.
+    case allowVpnSupport
 }
 
 final class PanelModel: ObservableObject {
@@ -114,6 +117,8 @@ final class PanelModel: ObservableObject {
     @Published var notificationsOff = false { didSet { onResize?() } }
     /// The network rows; nil without the agent's notice plane (an agent this app did not start).
     @Published var network: NetworkRow? { didSet { if (oldValue == nil) != (network == nil) { onResize?() } } }
+    /// The VPN's cell; nil where this app or its agent has no VPN.
+    @Published var vpn: VpnRow? { didSet { if (oldValue == nil) != (vpn == nil) { onResize?() } } }
     var perform: (PanelAction) -> Void = { _ in }
     var onResize: (() -> Void)?
     var onOpen: (() -> Void)?
@@ -133,7 +138,7 @@ final class PanelModel: ObservableObject {
         // Each row is followed by a 1 pt hairline; with no rows, the empty row is 1.5 rows tall.
         let rows = accounts.isEmpty ? PanelMetrics.row * 1.5 : CGFloat(accounts.count) * (PanelMetrics.row + 1)
         let update = (self.update == nil ? 0 : PanelMetrics.update + 1) + (notificationsOff ? PanelMetrics.notifications + 1 : 0)
-        let network = self.network == nil ? 0 : 1 + PanelMetrics.usage + 1 + PanelMetrics.volunteer
+        let network = self.network == nil ? 0 : 1 + PanelMetrics.usage + 1 + PanelMetrics.switches(vpn: vpn != nil)
         let total = PanelMetrics.title + 1 + rows + 1 + update + PanelMetrics.footer + PanelMetrics.search + network
         return min(total, PanelMetrics.maxHeight)
     }
@@ -151,6 +156,9 @@ enum PanelMetrics {
     static let search: CGFloat = 60
     static let usage: CGFloat = 52
     static let volunteer: CGFloat = 56
+    /// The switches' height: beside the VPN's, each has half the width for its words.
+    static func switches(vpn: Bool) -> CGFloat { vpn ? 96 : volunteer }
+    static let target: CGFloat = 44
     static let padding: CGFloat = 16
     static let avatar: CGFloat = 40
 }

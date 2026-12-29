@@ -46,15 +46,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             poster.onOpenURL = { NSWorkspace.shared.open($0) }
             self.updater = updater
             notices.onRows = { [weak self] rows in self?.model.rows = rows }
-            let meter = NetworkMeter(ask: { [weak notices] in notices?.askNetwork() })
+            let meter = NetworkMeter(ask: { [weak notices] in
+                notices?.askNetwork()
+                if VpnHelper.isBundled { notices?.askVpn() }
+            })
             meter.onRow = { [weak self] row in self?.model.network = row }
             notices.onNetwork = { [weak meter] usage in meter?.heard(usage) }
             self.meter = meter
+            notices.onVpn = { [weak self] said in
+                guard let model = self?.model else { return }
+                model.vpn = said.map { VpnRow.after(model.vpn, $0) }
+            }
             agent.onChange = { [weak self, weak tray, weak agent] state in
                 tray?.show(state)
                 if state == .running || state == .external { self?.refresh() }
                 // Only the agent this app started can be heard: it alone holds our token.
-                if let access = agent?.noticeAccess { notices.start(access) } else { notices.stop(); self?.model.network = nil }
+                if let access = agent?.noticeAccess { notices.start(access) } else { notices.stop(); self?.model.network = nil; self?.model.vpn = nil }
             }
             agent.onStartFresh = { [weak agent] offer in
                 switch StartFresh.action(for: offer, agentsAlive: AgentProcesses.alive(), startFresh: { AlertPrompt().ask(offer) }) {
@@ -66,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.perform = { [weak self, weak agent, weak notices] action in
                 if case .setMuted(let account, let muted) = action { notices?.setMuted(account.cid, muted); return }
                 if case .setVolunteering(let on) = action { notices?.setVolunteering(on); return }
+                if case .setVpn(let on) = action { notices?.setVpn(on); return }
                 if case .installUpdate = action {
                     if Actions.confirmRestart(signedIn: self?.model.accounts.filter(\.connected).count ?? 0) { notices?.applyUpdate() }
                     return
@@ -81,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let client = AgentClient(port: settings.bindPort)
             self.client = client
             model.onOpen = { [weak self, weak poster] in self?.refresh(); poster?.checkAuthorization(); self?.meter?.open() }
-            model.onClose = { [weak self] in self?.meter?.close() }
+            model.onClose = { [weak self] in self?.meter?.close(); self?.model.vpn = self?.model.vpn?.settled }
             // Only while the panel is open: nothing else shows the list.
             poll = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 guard let self, self.tray?.isPanelShown == true else { return }
@@ -125,8 +133,10 @@ enum Actions {
         case .openSettings(let account):
             WorkspaceLink.open(username: account.username, server: account.workspaceHost, target: "settings:notifications",
                                origin: settings.workspaceURL, link: AgentLink.current(settings), log: log)
-        case .setMuted, .installUpdate, .setVolunteering:
+        case .setMuted, .installUpdate, .setVolunteering, .setVpn:
             break // Handled where the notice stream is (AppDelegate).
+        case .allowVpnSupport:
+            do { try VpnHelper.enable() } catch { log.write("VPN support could not be asked for: \(error)") }
         case .openURL(let url): NSWorkspace.shared.open(url)
         case .restartAgent: agent?.restart()
         case .toggleLogin: LoginItem.toggle(log: log)
