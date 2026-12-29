@@ -26,7 +26,7 @@ fn at(address: &str) -> IpAddr {
 /// An account whose tunnel runs through `VPN_SERVER`, and an app's account.
 fn running(include: bool, volunteer: Option<u64>) -> OwnTraffic {
     let mut traffic = OwnTraffic::default();
-    traffic.app(APP);
+    assert!(traffic.app(APP));
     traffic.chose(ME, Some(false));
     traffic.toward(ME, VPN_SERVER);
     traffic.runs(ME, VPN_SERVER, volunteer);
@@ -152,4 +152,28 @@ fn what_an_account_chose_counts_from_its_sign_in_to_its_sign_out() {
     traffic.chose(ME, None);
     traffic.signs_in(ME);
     assert!(!traffic.includes_citadel(), "it turned its VPN off");
+}
+
+/// The names apps' accounts have begin with the person's own identity, but the person may hold an
+/// account of such a name. Control: have an app's account win and the tunnel's own link goes
+/// through the tunnel.
+#[test]
+fn an_app_cannot_send_the_link_of_an_account_with_a_vpn_through_the_tunnel() {
+    let carrier = [own(ME), to(ME, VPN_SERVER)];
+    for include in [false, true] {
+        let mut traffic = running(include, None);
+        let before = traffic.clone();
+        assert!(!traffic.app(ME));
+        assert_eq!(traffic, before);
+
+        // The app was first, and the person turns the VPN on with that very account.
+        let mut later = OwnTraffic::default();
+        assert!(later.app(ME));
+        later.chose(ME, Some(include));
+        later.toward(ME, VPN_SERVER);
+        assert_eq!(sides(&later, &carrier), [Outside; 2]);
+    }
+    let mut signed_out = running(true, None);
+    signed_out.signed_out(ME);
+    assert!(!signed_out.app(ME), "it still counts, for the block");
 }

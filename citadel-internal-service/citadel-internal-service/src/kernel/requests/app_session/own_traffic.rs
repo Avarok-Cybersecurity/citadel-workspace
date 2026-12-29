@@ -7,10 +7,11 @@ use crate::kernel::apps::session::rules::Refusal;
 #[cfg(feature = "vpn")]
 pub(super) fn set_apart(username: &str) -> Result<(), Refusal> {
     use crate::kernel::vpn::own_egress::{app_signs_in, refuses_apps};
-    app_signs_in(citadel_sdk::types::user::username_to_cid(username));
-    match refuses_apps() {
-        true => Err(Refusal::VpnOn),
-        false => Ok(()),
+    let may = app_signs_in(citadel_sdk::types::user::username_to_cid(username));
+    match (may, refuses_apps()) {
+        (false, _) => Err(Refusal::Invalid),
+        (true, true) => Err(Refusal::VpnOn),
+        (true, false) => Ok(()),
     }
 }
 

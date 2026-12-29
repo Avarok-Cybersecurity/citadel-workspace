@@ -26,9 +26,10 @@ pub(super) fn traffic<T>(ask: impl FnOnce(&OwnTraffic) -> T) -> T {
     ask(&TRAFFIC.lock())
 }
 
-/// An app signs in as `cid`, on a server of its own.
-pub(crate) fn app_signs_in(cid: u64) {
-    let _changed = note(|traffic| traffic.app(cid));
+/// An app signs in as `cid`, on a server of its own. False when it may not: a VPN runs over that
+/// account's link.
+pub(crate) fn app_signs_in(cid: u64) -> bool {
+    TRAFFIC.lock().app(cid)
 }
 
 /// Whether an app's session to another server cannot be made now: a tunnel is on, or a block, and

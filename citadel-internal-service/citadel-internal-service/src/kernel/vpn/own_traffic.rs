@@ -45,7 +45,7 @@ impl OwnTraffic {
                 | Use::Peer {
                     session_cid: cid, ..
                 },
-            ) if self.apps.contains(&cid) => false,
+            ) if self.apps.contains(&cid) && !account(cid) => false,
             _ if !self.includes_citadel() => true,
             Some(Use::Server { cid }) => account(cid),
             Some(Use::Peer {
@@ -133,9 +133,14 @@ impl OwnTraffic {
         self.carriers.remove(&cid);
     }
 
-    /// An app signs in to another server as `cid`.
-    pub(crate) fn app(&mut self, cid: u64) {
-        self.apps.insert(cid);
+    /// An app signs in to another server as `cid`. False, and nothing is noted, when that account
+    /// has a VPN of its own: its link carries the tunnel, so it cannot go through it.
+    pub(crate) fn app(&mut self, cid: u64) -> bool {
+        let own = self.on.contains_key(&cid) || self.saved.contains_key(&cid);
+        if !own {
+            self.apps.insert(cid);
+        }
+        !own
     }
 
     /// Account `cid`'s tunnel is about to be opened toward `server`.
