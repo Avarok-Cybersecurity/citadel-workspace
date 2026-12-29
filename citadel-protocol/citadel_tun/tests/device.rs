@@ -120,7 +120,10 @@ fn table_exists() -> bool {
 /// The rule and the routes of the exit's own table, as `ip` shows them.
 fn own_routes() -> String {
     let ip = |args: &[&str]| {
-        let out = std::process::Command::new("ip").args(args).output().unwrap();
+        let out = std::process::Command::new("ip")
+            .args(args)
+            .output()
+            .unwrap();
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     let table = citadel_vpn::EXIT_ROUTES.to_string();
