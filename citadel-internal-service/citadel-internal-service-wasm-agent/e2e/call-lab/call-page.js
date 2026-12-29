@@ -15,7 +15,11 @@ const OPEN_ANSWER_MS = 10_000;
 const FOREVER_MS = 2 ** 31 - 1;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** When each of the peer's frames came, and which of its frames it was. */
 const heard = { audio: [], video: [] };
+const heardNumber = { audio: [], video: [] };
+/** Frames this end's agent left out because the link was full, by when it said so. */
+const leftOut = { audio: [], video: [] };
 const events = [];
 const note = (what) => events.push({ at: Date.now(), what });
 let call = null;
@@ -33,9 +37,16 @@ function onEveryMessage(see) {
 }
 
 function see(kind, body) {
-    if (kind === 'MediaFrameNotification') return void heard[body.kind === AUDIO.kind ? 'audio' : 'video'].push(Date.now());
+    if (kind === 'MediaFrameNotification') {
+        const [track, of] = body.kind === AUDIO.kind ? ['audio', AUDIO] : ['video', VIDEO];
+        heard[track].push(Date.now());
+        return void heardNumber[track].push(body.timestamp / of.ticks);
+    }
     if (kind === 'PeerPathChangedNotification') return note(`path ${body.path}${body.upgrading ? ' (upgrading)' : ''}`);
-    if (kind === 'MediaFramesDroppedNotification') return void (call.keyframeDue = true);
+    if (kind === 'MediaFramesDroppedNotification') {
+        leftOut[body.track === AUDIO.track ? 'audio' : 'video'].push(Date.now());
+        return void (call.keyframeDue = true);
+    }
     // An answer to an open is `ask`'s; any other refusal says the agent no longer sends for this call.
     if (kind === 'MediaSessionFailed' && !call.asked.has(body.request_id)) return void reopen(body.message);
     if (kind === 'MediaSessionClosed') return void reopen('closed by the agent');
@@ -79,6 +90,7 @@ function sendDue(stream, now) {
         if (stream.of === VIDEO && keyframe) call.keyframeDue = false;
         client.send_media_frame(String(call.cid), String(call.peer), stream.of.track, stream.of.kind,
             stream.sent * stream.of.ticks, keyframe ? KEYFRAME : 0, new Uint8Array(stream.of.bytes), false);
+        stream.sentAt.push(Date.now());
         stream.sent += 1;
         stream.next += stream.of.everyMs;
     }
@@ -90,7 +102,7 @@ window.call = {
         call = { cid, peer, turn, asked: new Set(), opening: false, refusals: 0, lastRefusal: null, keyframeDue: false };
         onEveryMessage(see);
         await reopen('the call starts');
-        const streams = [AUDIO, VIDEO].map((of) => ({ of, sent: 0, next: performance.now() }));
+        const streams = [AUDIO, VIDEO].map((of) => ({ of, sent: 0, sentAt: [], next: performance.now() }));
         call.streams = streams;
         call.timer = setInterval(() => { for (const stream of streams) sendDue(stream, performance.now()); }, 5);
     },
@@ -98,6 +110,7 @@ window.call = {
     end() {
         clearInterval(call.timer);
         const [audio, video] = call.streams.map((stream) => stream.sent);
-        return { heard, events, sent: { audio, video }, refusals: call.refusals, lastRefusal: call.lastRefusal };
+        const [audioAt, videoAt] = call.streams.map((stream) => stream.sentAt);
+        return { heard, heardNumber, leftOut, events, sent: { audio, video }, sentAt: { audio: audioAt, video: videoAt }, refusals: call.refusals, lastRefusal: call.lastRefusal };
     },
 };

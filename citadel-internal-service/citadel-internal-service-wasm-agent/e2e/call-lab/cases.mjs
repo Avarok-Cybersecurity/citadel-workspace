@@ -40,7 +40,10 @@ export const CASES = {
     'steady-open': steady({}),
     'steady-only-443': steady({ ONLY_TCP_443: 1 }),
     'steady-loss-5': steady({ LOSS_PCT: 5 }),
+    'steady-rate-300': steady({ RATE_KBIT: 300 }),
+    'steady-rate-600': steady({ RATE_KBIT: 600 }),
     'steady-rate-1000': steady({ RATE_KBIT: 1000 }),
+    'steady-rate-2000': steady({ RATE_KBIT: 2000 }),
     'steady-mtu-1280': steady({ MTU: 1280 }),
 };
 
