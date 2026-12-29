@@ -43,7 +43,7 @@ pub(super) fn place(socket: BorrowedFd<'_>) -> io::Result<()> {
         links::default_v6(&six).or_else(|| links::default_v4(&four))
     };
     let link = link.ok_or_else(|| io::Error::from(io::ErrorKind::NetworkUnreachable))?;
-    bind_to(socket, &link)
+    bind_to(socket, link)
 }
 
 fn loopback(at: &SockaddrStorage) -> bool {
