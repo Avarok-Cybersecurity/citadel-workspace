@@ -61,10 +61,7 @@ pub(crate) fn hello(roles: VpnRoles, label: Option<&str>) -> Hello {
     };
     let body = VpnHelloBody {
         offer: Some(offer),
-        advertised: None,
-        asks: None,
-        verdicts: None,
-        server_key: None,
+        ..VpnHelloBody::default()
     };
     hello
         .with_vpn_roles(roles)

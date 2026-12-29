@@ -81,7 +81,8 @@ not be advertised at all as first built, so it is five pieces, in this order:
    ([03](03-roles-and-capabilities.md), section 3.4). Until then the server has no member to list.
 2. The client checks a listed entry before using it: the identity the key exchange proved, and
    the node's own offer (checks 4 and 5). The check existed as a function nothing called.
-3. The accounts an exit names and the server's verdicts, in the two `Hello` bodies.
+3. The computers a member asks to be confirmed to, and the server's word to each, in the `Hello`
+   bodies.
 4. A start-up file can say its audience is the workspace, and such an exit accepts a peer on
    the server's yes.
 5. The agent reads a peer's own `Hello`, so a person who shares their connection is listed.

@@ -2278,8 +2278,11 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     crate::kernel::workspace_vpn::issuer::open_lane(
                         &this,
                         &mut channel,
-                        user_cid,
-                        &user_id,
+                        crate::kernel::workspace_vpn::confirm::Whose {
+                            cid: user_cid,
+                            user_id: user_id.clone(),
+                            device,
+                        },
                     )
                     .await;
                     let (mut tx, mut rx) = channel.split();
@@ -2426,6 +2429,12 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         error!(target: "citadel", "[ASYNC_KERNEL] Account {}'s revoked devices' mailboxes were not all removed: {e:?}", revoked.cid);
                     }
                 }
+                #[cfg(feature = "vpn")]
+                crate::kernel::workspace_vpn::issuer::devices_revoked(
+                    self,
+                    revoked.cid,
+                    &revoked.devices,
+                );
                 self.forget_revoked_devices(revoked).await?
             }
 

@@ -14,7 +14,7 @@ use citadel_identity::{parse_username, Username};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::prelude::{Ratchet, ServerId};
-use citadel_sdk::vpn::citadel_vpn::{AdvertisedList, Verdicts, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{AdvertisedList, ServerSays, VpnHelloBody};
 
 const LOG: &str = "citadel";
 
@@ -58,8 +58,8 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
                     return;
                 }
                 conn.vpn_list = list;
-                if let Some(verdicts) = verdicts(&hello) {
-                    conn.vpn_verdicts.send_replace(Some(verdicts));
+                if let Some(says) = says(&hello) {
+                    conn.vpn_standings.heard(&says);
                 }
             }
             super::signed_in::turn_on_again(&this, cid);
@@ -67,10 +67,11 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
     }));
 }
 
-/// The verdicts the server's `hello` carries on the accounts this session named.
-fn verdicts(hello: &Hello) -> Option<Verdicts> {
+/// The server's answer to this session, with its word on each account that asked to be confirmed
+/// to this computer (07 §7.10).
+fn says(hello: &Hello) -> Option<ServerSays> {
     let body = hello.body(SettingId::VPN)?;
-    VpnHelloBody::decode(body).ok()?.verdicts
+    VpnHelloBody::decode(body).ok()?.server
 }
 
 /// The list in `hello` this session accepts, recording its serial.

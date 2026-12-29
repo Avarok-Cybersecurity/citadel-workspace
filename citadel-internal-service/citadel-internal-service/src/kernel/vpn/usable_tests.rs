@@ -1,4 +1,5 @@
 use super::*;
+use citadel_proto::constants::PROTOCOL_VERSION;
 use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
 use citadel_sdk::vpn::citadel_vpn::{
@@ -52,18 +53,43 @@ fn hello(server: bool, offer: Option<ServerOffer>) -> Hello {
     };
     let body = VpnHelloBody {
         offer,
-        advertised: None,
-        asks: None,
-        verdicts: None,
-        server_key: None,
+        ..VpnHelloBody::default()
     };
-    Hello::new(1, Vec::new())
+    Hello::new(*PROTOCOL_VERSION, Vec::new())
         .with_vpn_roles(roles)
         .with_body(SettingId::VPN, body.encode())
 }
 
 fn vetted(proved: Option<[u8; 32]>, hello: Option<&Hello>) -> Result<(), NotTaken> {
-    vet(Some(&list()), true, NODE, Heard { proved, hello })
+    let heard = Heard {
+        proved,
+        hello,
+        laneless: false,
+    };
+    vet(Some(&list()), true, NODE, heard, true)
+}
+
+/// 07 §7.10: where nobody can confirm this account to the server, listed or a person's, it is not
+/// used, and the reason says which end is too old.
+#[test]
+fn a_server_nobody_can_confirm_this_account_to_is_not_used() {
+    let of = |protocol: u32| Hello::new(protocol, Vec::new());
+    let (own, older) = (of(*PROTOCOL_VERSION), of(*PROTOCOL_VERSION - 1));
+    let heard = |hello, laneless| Heard {
+        proved: Some(PROVED),
+        hello,
+        laneless,
+    };
+    let refused = |why| Err(NotTaken::Unusable(why));
+    for listed_only in [true, false] {
+        let vetted = |heard, confirms| vet(None, listed_only, NODE, heard, confirms);
+        let too_old = refused(VpnStopReason::ServerTooOld);
+        assert_eq!(vetted(heard(Some(&older), false), true), too_old);
+        assert_eq!(vetted(heard(None, true), true), too_old, "says no Hello");
+        let workspace = refused(VpnStopReason::WorkspaceTooOld);
+        assert_eq!(vetted(heard(Some(&own), false), false), workspace);
+        assert_ne!(vetted(heard(Some(&own), false), true), too_old);
+    }
 }
 
 #[test]
@@ -101,8 +127,8 @@ fn before_the_node_has_spoken_the_check_waits() {
 #[test]
 fn a_person_the_list_does_not_name_is_not_this_checks_to_refuse() {
     let heard = Heard::default();
-    assert_eq!(vet(Some(&list()), false, NODE + 1, heard), Ok(()));
-    assert_eq!(vet(None, false, NODE, heard), Ok(()));
+    assert_eq!(vet(Some(&list()), false, NODE + 1, heard, true), Ok(()));
+    assert_eq!(vet(None, false, NODE, heard, true), Ok(()));
 }
 
 /// A workspace's server is used only while the session holds a list naming it: with the list
@@ -111,10 +137,10 @@ fn a_person_the_list_does_not_name_is_not_this_checks_to_refuse() {
 fn a_workspaces_server_is_waited_for_until_the_list_names_it() {
     let heard = Heard::default();
     assert_eq!(
-        vet(Some(&list()), true, NODE + 1, heard),
+        vet(Some(&list()), true, NODE + 1, heard, true),
         Err(NotTaken::NotYet)
     );
-    assert_eq!(vet(None, true, NODE, heard), Err(NotTaken::NotYet));
+    assert_eq!(vet(None, true, NODE, heard, true), Err(NotTaken::NotYet));
 }
 
 /// Control: reach any server asked for, and an account registers itself with one the workspace

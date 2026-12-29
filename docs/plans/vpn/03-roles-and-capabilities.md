@@ -79,7 +79,7 @@ The body a node with the `SERVER` bit attaches. Small, and enough to choose and 
 | `mtu` | 1280 |
 | `records` | what it keeps by default, byte counts or connection records, and the days a record is kept. A member's own choice can differ, and the grant says the outcome for each tunnel ([19](19-connection-records.md), section 19.4) |
 | `limit` | per member and in total; each may be unlimited |
-| `audience` | `Workspace` or `Named`: whom it serves. `Workspace` is every member who holds *Use VPN* now; `Named` is the people its operator named; the offer does not list them ([07](07-exit.md), section 7.10) |
+| `audience` | `Workspace` or `Named`: whom it serves. `Workspace` is every member who holds *Use VPN* now; `Named` is the people its operator named, of whom each must hold *Use VPN* too; the offer does not list them ([07](07-exit.md), section 7.10) |
 
 ## 3.4 What the workspace server says: the list
 
@@ -140,8 +140,10 @@ Ask your workspace admin."
 **To whom a node says `server`.** Per connection, as section 3.1 says, and with its offer each
 time. To its workspace server, so that an admin can advertise it, once the account it tells of
 a failed record can be told ([20](20-connection-records-in-use.md), section 20.3). To a peer
-only once that peer may use it: for named people that is being on the list, and for the
-workspace it is the server's yes ([07](07-exit.md), section 7.10). Every other peer hears `off`.
+only once that peer may use it: the server's yes, and for named people being on the list too
+([07](07-exit.md), section 7.10). To its workspace server a node also says which rooms and offices
+it is offered to, and a member's agent which computers it asks to be confirmed to; neither is in
+a `Hello` to a peer. Every other peer hears `off`.
 Checks 4 and 5 read what the node said on the client's own connection with it.
 
 ## 3.5 Peers choosing for themselves

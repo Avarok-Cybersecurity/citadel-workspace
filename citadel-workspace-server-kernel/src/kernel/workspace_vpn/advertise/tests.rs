@@ -3,7 +3,7 @@ use crate::kernel::workspace_vpn::live::MemberSays;
 use crate::kernel::workspace_vpn::test_offer::exit_hello;
 use citadel_identity::{server_id, verify_vpn_list};
 use citadel_sdk::citadel_negotiation::VpnRoles;
-use citadel_sdk::vpn::citadel_vpn::{accept_list, ListRefusal};
+use citadel_sdk::vpn::citadel_vpn::{accept_list, ListRefusal, Word};
 
 const EXIT: VpnRoles = VpnRoles {
     relay: false,
@@ -194,14 +194,20 @@ fn an_exit_server_offers_itself_beside_the_list_only_to_use_vpn_holders() {
     );
 }
 
-/// 07 §7.10: a node that named accounts hears its verdicts, even one that does not hold `UseVpn`
-/// itself, and nothing else rides with them.
+/// 07 §7.10: an account that spoke is answered, even one that does not hold `UseVpn` itself, and
+/// nothing else rides with the answer.
 #[test]
-fn a_node_that_asked_hears_its_verdicts_and_only_them() {
-    let verdicts = Verdicts::Each([(9, true)].into());
-    let to_node = member_hello(1, None, None, false, Some(verdicts.clone()));
+fn an_account_that_spoke_is_answered_and_nothing_more() {
+    let says = ServerSays {
+        heard: 4,
+        confirmed: [(9, Word::No)].into(),
+    };
+    let to_node = member_hello(1, None, None, false, Some(says.clone()));
     let body = VpnHelloBody::decode(to_node.body(SettingId::VPN).unwrap()).unwrap();
-    assert_eq!(body.verdicts, Some(verdicts));
-    assert_eq!((body.offer, body.advertised, body.asks), (None, None, None));
+    let only = VpnHelloBody {
+        server: Some(says),
+        ..VpnHelloBody::default()
+    };
+    assert_eq!(body, only);
     assert!(to_node.vpn_roles().is_off());
 }

@@ -25,7 +25,6 @@ use vpn_workspace_exit_support::outage::{client_of, leaves_by_the_exit};
 use vpn_workspace_exit_support::{exit_file, password, session_of, MemoryEgress};
 
 const LOOPS: VpnState = VpnState::Stopped(VpnStopReason::WouldLoop);
-const RESTATE: u64 = 1;
 
 /// What a node's file says: the exit it uses, and whom it is an exit for.
 #[derive(Clone, Copy)]
@@ -78,7 +77,7 @@ impl Network {
 
     async fn runs(&self, says: Says) -> Node {
         let (helper, egress) = (helper(), MemoryEgress::default());
-        let mut file = exit_file(self.server.addr, says.name, RESTATE, egress.clone());
+        let mut file = exit_file(self.server.addr, says.name, egress.clone());
         file.startup.peers = Peers::Named(says.serves.iter().map(|s| s.to_string()).collect());
         if says.serves.is_empty() {
             file.startup.exit = None;

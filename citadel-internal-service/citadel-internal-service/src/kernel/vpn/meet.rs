@@ -1,5 +1,6 @@
 //! An account and the server its person chose, before the two ever met (docs/plans/vpn/03 §3.9):
-//! the agent registers the account with that server, then has its one dialer reach it. One way
+//! the agent asks the workspace server to confirm the account to that server, registers the
+//! account with it, then has its one dialer reach it. One way
 //! for every server, whatever node it is: an advertised exit or a member's own computer. Repeated
 //! at the tunnel's own pace, each time it finds no connection to take.
 
@@ -41,6 +42,7 @@ pub(crate) fn reach<T: IOInterface + Sync, R: Ratchet>(
         if !named {
             return;
         }
+        super::confirm_me::ask(&this, cid, Some(server));
         // An exit may take longer to answer than the tunnel waits between its tries.
         if asking.swap(true, Ordering::AcqRel) {
             return;

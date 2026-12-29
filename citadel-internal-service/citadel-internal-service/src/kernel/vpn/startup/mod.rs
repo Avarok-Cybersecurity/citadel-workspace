@@ -33,25 +33,11 @@ pub struct Startup {
 /// Whose peer requests are accepted, and so whom an exit serves (07 §7.10).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Peers {
-    /// These usernames: the operator's own list, never checked with the server.
+    /// These usernames: the operator's own list. Its exit serves those of them the workspace
+    /// server says hold Use VPN.
     Named(Vec<String>),
     /// Every member the workspace server says holds Use VPN now. Only an exit's audience.
-    Workspace(WorkspaceChecks),
-}
-
-/// A workspace audience's one time, required in the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorkspaceChecks {
-    /// How often the accounts are named to the server again, bounding a change the exit missed.
-    pub restate_every: std::time::Duration,
-}
-
-impl WorkspaceChecks {
-    /// How long a verdict stays good without the server answering: until two namings have gone
-    /// unanswered (07 §7.10). Derived, never a field.
-    pub fn good_for(&self) -> std::time::Duration {
-        self.restate_every * 2
-    }
+    Workspace,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -11,8 +11,8 @@ use citadel_workspace_types::WorkspaceProtocolRequest;
 /// signed for and sent once per window, its last state winning.
 const COALESCE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Whether `command` can change who holds `UseVpn`: a member's role, a member's removal or
-/// addition, or a role's permissions or existence.
+/// Whether `command` can change who holds `UseVpn`: a member's role or grants, a member's removal,
+/// addition, ban or its lifting, or a role's permissions or existence.
 pub fn may_change_use_vpn(command: &WorkspaceProtocolRequest) -> bool {
     use citadel_workspace_types::roles_protocol::RolesRequest;
     use WorkspaceProtocolRequest as Request;
@@ -20,9 +20,26 @@ pub fn may_change_use_vpn(command: &WorkspaceProtocolRequest) -> bool {
         command,
         Request::AddMember { .. }
             | Request::UpdateMemberRole { .. }
+            | Request::UpdateMemberPermissions { .. }
             | Request::RemoveMember { .. }
+            | Request::Ban { .. }
+            | Request::Unban { .. }
+            | Request::DeleteWorkspace { .. }
             | Request::Roles(RolesRequest::Update { .. } | RolesRequest::Delete { .. })
     )
+}
+
+/// Whether `command` can change what a computer is told of an account that asked to be confirmed
+/// to it (07 §7.10): who holds `UseVpn`, who is in a room, or whose members its owner may see.
+pub fn may_change_a_word(command: &WorkspaceProtocolRequest) -> bool {
+    use WorkspaceProtocolRequest as Request;
+    may_change_use_vpn(command)
+        || matches!(
+            command,
+            Request::DeleteNode { .. }
+                | Request::MoveNode { .. }
+                | Request::SetMembersVisible { .. }
+        )
 }
 
 /// Sends every lane a fresh list once [`COALESCE`] has passed: each member's `UseVpn` is read

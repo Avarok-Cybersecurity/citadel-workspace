@@ -829,11 +829,10 @@ pub struct Connection<R: Ratchet> {
     /// The workspace's advertised VPN servers, as last accepted (kernel/vpn/advertised.rs).
     #[cfg(feature = "vpn")]
     pub(crate) vpn_list: Option<citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
-    /// The workspace server's verdicts on the accounts this session's exit named, each answer as
-    /// it arrives (07 §7.10; kernel/vpn/advertised_watch.rs).
+    /// How each peer stands with the account's exit, by the workspace server's last word
+    /// (07 §7.10; kernel/vpn/standings).
     #[cfg(feature = "vpn")]
-    pub(crate) vpn_verdicts:
-        tokio::sync::watch::Sender<Option<citadel_sdk::vpn::citadel_vpn::Verdicts>>,
+    pub(crate) vpn_standings: vpn::standings::Standings,
     /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
     #[cfg(feature = "vpn")]
     pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
@@ -949,7 +948,7 @@ impl<R: Ratchet> Connection<R> {
             #[cfg(feature = "vpn")]
             vpn_list: None,
             #[cfg(feature = "vpn")]
-            vpn_verdicts: tokio::sync::watch::Sender::new(None),
+            vpn_standings: vpn::standings::Standings::default(),
             #[cfg(feature = "vpn")]
             vpn_taps: Default::default(),
             #[cfg(feature = "vpn")]

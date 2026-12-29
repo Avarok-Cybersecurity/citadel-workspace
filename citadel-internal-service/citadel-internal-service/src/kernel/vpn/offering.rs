@@ -4,7 +4,7 @@
 //! peer the exit serves. The exit itself is the SDK's [`ExitHost`].
 
 use citadel_internal_service_types::vpn::VpnStopReason;
-use citadel_sdk::vpn::citadel_vpn::{Standing, MAX_ASKED};
+use citadel_sdk::vpn::citadel_vpn::{Standing, MAX_CONFIRMED};
 use citadel_sdk::vpn::{ExitAdmitted, ExitHost};
 use futures::stream::{FuturesUnordered, StreamExt};
 use parking_lot::Mutex;
@@ -50,8 +50,8 @@ impl Offering {
     }
 
     /// Admits every peer whose datagrams arrive or come free on `taps`, as `stands` says it
-    /// stands once that is known. Peers are asked about side by side, as many as an exit may
-    /// name: one whose answer is slow holds up no other. `through` is the peer this account's
+    /// stands once that is known. Peers are asked about side by side, as many as may
+    /// be confirmed to it: one whose answer is slow holds up no other. `through` is the peer this account's
     /// tunnel goes through now. Runs until it is dropped.
     pub(crate) async fn admit_arrivals<F: Future<Output = Standing>>(
         &self,
@@ -67,7 +67,7 @@ impl Offering {
             async move { (peer, standing.await) }
         };
         loop {
-            let room = asked.len() < MAX_ASKED;
+            let room = asked.len() < MAX_CONFIRMED;
             tokio::select! {
                 Some(peer) = arrivals.recv(), if room => asked.push(ask(peer)),
                 _ = looks.tick(), if room => {

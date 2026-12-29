@@ -11,7 +11,7 @@ use super::{choices, key, peers};
 use crate::kernel::reconnect::policy::SERVER_RECONNECT;
 use crate::kernel::requests::vpn_reading_now;
 use crate::kernel::vpn::startup::ClientRole;
-use crate::kernel::vpn::{drive, ended, own_choice};
+use crate::kernel::vpn::{confirm_me, drive, ended, own_choice};
 use crate::kernel::CitadelWorkspaceService;
 
 /// The exit the account's own traffic is to go through.
@@ -68,6 +68,7 @@ impl<'a> Using<'a> {
         route: &mut Route<T, R>,
     ) -> Result<(), String> {
         let exit = self.exit;
+        confirm_me::ask(this, me, Some(exit));
         peers::reach(route, me, exit, settings).await?;
         let reading = vpn_reading_now(this, me).await;
         if ended::turned_off(reading.ended) {

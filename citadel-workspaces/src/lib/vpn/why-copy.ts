@@ -26,6 +26,8 @@ export const STOP_COPY: Readonly<Record<Exclude<VpnStopReason, 'AgentSilent' | '
   HelperRefused: (): string => 'VPN support on this computer refused the connection.',
   GrantUnusable: (server: string): string => `This computer cannot use the addresses ${server} gave it.`,
   WouldLoop: (server: string): string => `${server} sends its own traffic through this computer, so this computer cannot use its VPN at the same time.`,
+  WorkspaceTooOld: (server: string, workspace: string): string => `${workspace}'s server is too old to confirm you to ${server}. Ask your workspace admin to update it.`,
+  ServerTooOld: (server: string): string => `The Citadel Agent on ${server} is too old to share its VPN with you. It needs an update.`,
   ServerChanged: (): string => 'This server\'s details changed. Ask your workspace admin.',
 };
 

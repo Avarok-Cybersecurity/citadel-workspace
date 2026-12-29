@@ -110,6 +110,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         status.clone(),
     ));
     crate::rt::spawn(super::own_choice::follow(this.clone(), cid, status.clone()));
+    crate::rt::spawn(super::confirm_me::follow(this.clone(), cid, status.clone()));
     crate::rt::spawn(super::block::follow(this.vpn_block.clone(), status.clone()));
     let handle = TunnelHandle::new(settings, asks, status, carriers);
     first.into_iter().for_each(|ask| handle.ask(ask));
@@ -164,7 +165,8 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             let sessions = this.server_connection_map.read();
             let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
             let heard = conn.hellos.heard_from(server);
-            super::usable::vet(conn.vpn_list.as_ref(), listed_only, server, heard)?;
+            let confirms = conn.hellos.says().server_confirms;
+            super::usable::vet(conn.vpn_list.as_ref(), listed_only, server, heard, confirms)?;
             conn.vpn_offering.yield_to_tunnel(server)?;
         }
         match super::own_choice::toward(&this, cid, server) {

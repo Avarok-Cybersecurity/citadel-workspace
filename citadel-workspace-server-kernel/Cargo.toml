@@ -134,6 +134,8 @@ citadel-kem-seal = { path = "../citadel-internal-service/citadel-kem-seal" }
 # Frames a hostile peer writes without `encode`, for the shared frame corpus (ihttp_corpus.rs).
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
 rstest = { workspace = true }
+# A clock that stands still, for what must be told at once (vpn_confirms_members.rs).
+tokio = { workspace = true, features = ["test-util"] }
 # The agent encodes device certificates with bincode2 (push_wake_keys_tests.rs proves the kernel reads them).
 bincode2 = { version = "2.0.1", default-features = false }
 libc = "0.2"
