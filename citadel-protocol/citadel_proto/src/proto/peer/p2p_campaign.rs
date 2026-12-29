@@ -38,6 +38,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::time::Instant;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 use netbeam::sync::RelativeNodeType;
@@ -66,9 +67,10 @@ pub(crate) const RENDEZVOUS_TIMEOUT: Duration = citadel_types::proto::timing::P2
 pub(crate) use super::p2p_campaign_facts::Campaign;
 
 /// Starts the campaign on its own task: the inbound packet processor that forged the connection
-/// must not wait on NAT traversal.
+/// must not wait on NAT traversal. Whatever it opens, now or for a later route, is for this pair.
 pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {
-    spawn!(run(campaign));
+    let pair = campaign.session.use_toward(campaign.peer_cid);
+    spawn!(for_use(pair, run(campaign)));
 }
 
 async fn run<R: Ratchet, T: PlatformOps>(campaign: Campaign<R, T>) {

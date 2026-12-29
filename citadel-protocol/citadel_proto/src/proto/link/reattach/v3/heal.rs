@@ -20,6 +20,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::CitadelSession;
 use crate::proto::session_resume::{random_bytes, ResumeToken};
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::NetworkError;
 
 /// Whether this attempt sends ahead of its answer: to a server that takes it.
@@ -186,17 +187,22 @@ pub(in crate::proto::link::reattach) async fn resume_once<R: Ratchet, T: Platfor
     let ahead = sends_ahead(session);
     let (frame, ratchet) = resume_frame(session, token, &journal, ahead)?;
     let b = frame.binding;
-    let C2sPath { mut stream, .. } = C2sEstablisher::<T>::open_path(
+    let (listeners, rebinder) = (
+        session.server_listeners.get(),
+        session.session_manager.local_rebinder(),
+    );
+    let dialling = C2sEstablisher::<T>::open_path(
         &session.client_config,
         dial.verification,
         session.remote_peer,
-        &session.server_listeners.get(),
+        &listeners,
         dial.endpoint.clone(),
-        &session.session_manager.local_rebinder(),
+        &rebinder,
         crate::proto::link::ipv6_head_start(session.session_manager.link_mode()),
-    )
-    .await
-    .map_err(failed(HealFailure::Unreachable))?;
+    );
+    let C2sPath { mut stream, .. } = for_use(session.use_of_server(), dialling)
+        .await
+        .map_err(failed(HealFailure::Unreachable))?;
     let broke = |err: std::io::Error| {
         failed(HealFailure::Interrupted)(NetworkError::generic(err.to_string()))
     };

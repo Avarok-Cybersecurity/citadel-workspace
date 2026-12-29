@@ -18,6 +18,7 @@ use super::swap::{hold_for, Hold};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::{CitadelSession, SessionState, WeakSession};
 use citadel_crypt::ratchets::Ratchet;
+use citadel_io::egress_use::for_use;
 use citadel_io::time::Instant;
 use citadel_link::Measure;
 use std::net::SocketAddr;
@@ -81,9 +82,10 @@ impl<R: Ratchet, T: PlatformOps> UpgradePorts for SessionPorts<R, T> {
     }
 
     fn probe(&self, addr: SocketAddr, timeout: Duration) -> Pending<Option<Measure>> {
+        let server = self.session().and_then(|session| session.use_of_server());
         Box::pin(async move {
             let began = Instant::now();
-            let connect = citadel_io::egress::connect(addr);
+            let connect = for_use(server, citadel_io::egress::connect(addr));
             match citadel_io::time::timeout(timeout, connect).await {
                 Ok(Ok(_handshaken)) => Some(Measure {
                     rtt: began.elapsed(),

@@ -110,6 +110,7 @@ pub(crate) mod session_resume_store;
 mod session_send;
 mod session_unsent;
 mod session_unsent_tests;
+mod session_uses;
 /// For keeping track of the stages of different processes
 pub(crate) mod state_container;
 /// For organizing the stage containers

@@ -161,6 +161,7 @@ mod datagrams_cross_a_datagram_pair;
 mod deliberate_drop_is_not_a_lost_link;
 mod each_connection_chooses_its_certificate_check;
 mod ephemeral_groups;
+mod every_socket_says_what_it_is_for;
 mod files_go_both_ways_on_one_peer_channel;
 mod files_sent_from_a_store;
 mod group_broadcasts_have_one_order;

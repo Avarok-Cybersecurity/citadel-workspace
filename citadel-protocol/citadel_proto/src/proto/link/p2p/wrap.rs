@@ -94,7 +94,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         session
             .session_manager
             .local_rebinder()
-            .track_quic_client(endpoint);
+            .track_quic_client(endpoint, session.use_toward(facts.v_conn.get_target_cid()));
     }
     let quic_conn = p2p_stream
         .take_p2p_connection()

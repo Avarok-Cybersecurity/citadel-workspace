@@ -220,7 +220,7 @@ mod native {
     pub async fn get_internal_ipv4() -> Option<IpAddr> {
         let socket = citadel_io::egress::bind_udp(addr("0.0.0.0:0")?).ok()?;
         socket.connect(addr("8.8.8.8:80")?).await.ok()?;
-        socket.local_addr().ok().map(|sck| sck.ip())
+        given(socket.local_addr().ok()?.ip())
     }
 
     async fn get_internal_ipv6() -> Option<IpAddr> {
@@ -229,7 +229,12 @@ mod native {
             .connect(addr("[2001:4860:4860::8888]:80")?)
             .await
             .ok()?;
-        socket.local_addr().ok().map(|sck| sck.ip())
+        given(socket.local_addr().ok()?.ip())
+    }
+
+    /// `ip`, unless the connection it is looked up for hides it.
+    fn given(ip: IpAddr) -> Option<IpAddr> {
+        citadel_io::egress::offers(ip).then_some(ip)
     }
 
     fn addr(addr: &str) -> Option<std::net::SocketAddr> {
