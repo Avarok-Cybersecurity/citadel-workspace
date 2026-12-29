@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::{Duration, Instant};
+use citadel_io::tokio::sync::watch;
 use citadel_io::Mutex;
 use citadel_types::proto::SmoothedRtt;
 
@@ -33,6 +34,8 @@ pub(crate) struct ServerReach {
     up: AtomicBool,
     /// How many streams have carried it.
     streams: AtomicU64,
+    /// Told each time the session has a stream again after it had none.
+    returned: watch::Sender<()>,
     looking: AtomicBool,
     looked: Mutex<Option<Instant>>,
     rtt: Mutex<SmoothedRtt>,
@@ -42,11 +45,21 @@ pub(crate) struct ServerReach {
 impl ServerReach {
     pub(super) fn carried(&self) {
         let _ = self.streams.fetch_add(1, Ordering::AcqRel);
-        self.up.store(true, Ordering::Release);
+        if !self.up.swap(true, Ordering::AcqRel) {
+            self.returned.send_replace(());
+        }
     }
 
     pub(super) fn dropped(&self) {
         self.up.store(false, Ordering::Release);
+    }
+
+    /// Resolves once the session was without a stream and has one again. One moved from stream to
+    /// stream was never without.
+    pub(crate) async fn reopened(&self) {
+        if self.returned.subscribe().changed().await.is_err() {
+            std::future::pending().await
+        }
     }
 
     pub(crate) fn is_up(&self) -> bool {

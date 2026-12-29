@@ -186,3 +186,7 @@ async fn finish(link: &RestartLink, answer: Option<SessionDescription>) -> Optio
 #[cfg(test)]
 #[path = "restart_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "overtaken_tests.rs"]
+mod overtaken_tests;

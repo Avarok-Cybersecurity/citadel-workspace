@@ -4,10 +4,11 @@
 //! stays silent after its restart is let go instead ([`RestartAsk::unheard`]): a connection opened
 //! anew has no pair to hold on to and answers within half a second.
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use citadel_io::time::{Duration, Instant};
-use citadel_io::tokio::sync::Notify;
+use citadel_io::tokio::sync::{watch, Notify};
 use citadel_io::Mutex;
 
 /// Why an end looks for its peer again.
@@ -31,6 +32,8 @@ pub(crate) struct RestartAsk {
     asked: AtomicBool,
     changed: Notify,
     stage: Mutex<Stage>,
+    /// The two looked for each other again since the opening of their next path began.
+    overtaken: watch::Sender<bool>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -69,6 +72,38 @@ impl RestartAsk {
 
     pub(super) fn under_way(&self) {
         *self.stage.lock() = Stage::UnderWay;
+        self.overtaken.send_replace(true);
+    }
+
+    /// The two met, and open a path from the networks they are on now.
+    pub(crate) fn opens(&self) {
+        self.overtaken.send_replace(false);
+    }
+
+    /// Whether the two looked for each other again since: what was opening then stands on
+    /// addresses that are gone. Both ends say the same, as both take part in every restart.
+    pub(crate) fn is_overtaken(&self) -> bool {
+        *self.overtaken.borrow()
+    }
+
+    /// `opening`, until the two look for each other again: `None` then. `moved` resolves when this
+    /// end finds that its network changed, and asks for that.
+    pub(super) async fn until_overtaken<O>(
+        &self,
+        opening: impl Future<Output = O>,
+        moved: impl Future<Output = ()>,
+    ) -> Option<O> {
+        let mut overtaken = self.overtaken.subscribe();
+        let ask = async {
+            moved.await;
+            let _ = self.ask(Why::NetworkChanged);
+            std::future::pending::<()>().await
+        };
+        citadel_io::tokio::select! {
+            opened = opening => Some(opened),
+            Ok(_) = overtaken.wait_for(|overtaken| *overtaken) => None,
+            () = ask => None,
+        }
     }
 
     /// The path answers since: what silences it from now on is something new.

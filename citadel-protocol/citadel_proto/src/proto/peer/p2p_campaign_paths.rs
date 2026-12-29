@@ -196,6 +196,7 @@ where
     };
     let paths = async {
         let mut attached = attempt(sync_instant, udp_mode, started).await;
+        let _ = !attached && retry.ask_again_if_overtaken(udp_mode);
         let mut schedule = Schedule::fresh(true);
         loop {
             if attached {
@@ -240,8 +241,10 @@ where
         }
     };
     citadel_io::tokio::select! {
+        // What the peer said first is heard first: it looked again, then it went to a retry.
+        biased;
+        never = restarts.carry(&transport, peer_protocol_version) => match never {},
         () = paths => {}
         never = watch_server(&cell, || restart::look_from(&weak_session)) => match never {},
-        never = restarts.carry(&transport, peer_protocol_version) => match never {},
     }
 }

@@ -60,6 +60,17 @@ pub(crate) struct Retry<'a> {
 }
 
 impl Retry<'_> {
+    /// An attempt the network's change overtook says nothing of the network the device is on now:
+    /// another is asked for at once, with a fresh budget on both ends. `false` for one that failed
+    /// by itself.
+    pub(crate) fn ask_again_if_overtaken(&self, udp_mode: UdpMode) -> bool {
+        let overtaken = self.cell.move_slot().restart().is_overtaken();
+        if overtaken {
+            self.slot.request(udp_mode == UdpMode::Enabled);
+        }
+        overtaken
+    }
+
     pub(crate) async fn run<F, Fut>(&self, schedule: &mut Schedule, attempt: &F) -> RetryEnd
     where
         F: Fn(Instant, UdpMode, Instant) -> Fut,
@@ -102,12 +113,14 @@ impl Retry<'_> {
             }
             schedule.budget = retry.budget - 1;
             self.cell.resume_upgrading();
+            self.cell.move_slot().restart().opens();
             log::info!(target: "citadel", "Opening a new P2P route to peer {peer_cid}");
             // The UDP channel belonged to the lost route; a retry restores it only when asked.
             if attempt(Instant::now(), retry.udp_mode, coordinating_since).await {
                 log::info!(target: "citadel", "P2P route to peer {peer_cid} restored");
                 return RetryEnd::Attached;
             }
+            schedule.wait_first = !self.ask_again_if_overtaken(retry.udp_mode);
         }
     }
 }
