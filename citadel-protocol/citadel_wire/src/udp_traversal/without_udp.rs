@@ -81,6 +81,23 @@ pub(crate) async fn unless_silent<N, E>(
     }
 }
 
+/// How long the servers that were silent while the NAT was identified are asked once more, from
+/// the sockets of the punch.
+const SECOND_LOOK: Duration = Duration::from_millis(500);
+
+/// The addresses `probe` finds, waiting `SECOND_LOOK` for them where nothing `answered` before.
+pub(crate) async fn seen_from(
+    answered: bool,
+    probe: impl Future<Output = Vec<SocketAddr>>,
+) -> Vec<SocketAddr> {
+    match answered {
+        true => probe.await,
+        false => citadel_io::time::timeout(SECOND_LOOK, probe)
+            .await
+            .unwrap_or_default(),
+    }
+}
+
 #[cfg(test)]
 #[path = "without_udp_tests.rs"]
 mod tests;

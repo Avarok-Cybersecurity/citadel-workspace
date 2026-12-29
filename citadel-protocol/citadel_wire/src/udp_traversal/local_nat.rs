@@ -7,10 +7,16 @@ use crate::stun_servers::StunServers;
 use crate::udp_traversal::nat_cache::{NetworkKey, LOCAL_NAT};
 use crate::udp_traversal::without_udp;
 
+pub(super) struct LocalNat {
+    pub(super) nat_type: NatType,
+    /// Whether a STUN server answered while it was identified.
+    pub(super) answered: bool,
+}
+
 /// The local NAT for one hole punch. A failed identification is not fatal: the peers may still
 /// reach each other at their local addresses (same LAN or host, or no reachable STUN server), so
 /// the punch proceeds with an honest "unidentified" NAT carrying the real internal IP.
-pub(super) async fn local_nat_type(stun_servers: StunServers) -> NatType {
+pub(super) async fn local_nat_type(stun_servers: StunServers) -> LocalNat {
     log::trace!(target: "citadel", "[driver] Identifying local NAT type...");
     let network = NetworkKey::current(&stun_servers).await;
     let identified = LOCAL_NAT
@@ -23,9 +29,10 @@ pub(super) async fn local_nat_type(stun_servers: StunServers) -> NatType {
             ),
         )
         .await;
-    let local_nat_type = NatType::identified_or_local(identified).await;
-    log::trace!(target: "citadel", "[driver] local NAT type: {local_nat_type:?}");
-    local_nat_type
+    let answered = identified.is_ok();
+    let nat_type = NatType::identified_or_local(identified).await;
+    log::trace!(target: "citadel", "[driver] local NAT type: {nat_type:?}");
+    LocalNat { nat_type, answered }
 }
 
 /// The address a STUN server saw a socket of this host send from; `None` when none answered.

@@ -83,3 +83,16 @@ fn only_an_end_without_udp_shortens_the_wait_for_a_packet() {
         assert!(answer_within(Some(NoUdp { here })) < ANSWER_WITHIN);
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn servers_that_were_silent_are_waited_for_only_briefly_the_second_time() {
+    let probe = |after: Duration| async move {
+        sleep(after).await;
+        seen()
+    };
+    let started = tokio::time::Instant::now();
+    assert_eq!(seen_from(false, probe(IDENTIFIES_IN)).await, vec![]);
+    assert_eq!(started.elapsed(), SECOND_LOOK);
+    assert_eq!(seen_from(false, probe(SECOND_LOOK / 2)).await, seen());
+    assert_eq!(seen_from(true, probe(IDENTIFIES_IN)).await, seen());
+}

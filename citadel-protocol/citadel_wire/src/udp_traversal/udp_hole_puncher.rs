@@ -37,7 +37,7 @@ use crate::udp_traversal::attempt_commit::{until_committed, AttemptCommit};
 use crate::udp_traversal::hole_punch_config::HolePunchConfig;
 use crate::udp_traversal::hole_punched_socket::HolePunchedUdpSocket;
 use crate::udp_traversal::linear::encrypted_config_container::HolePunchConfigContainer;
-use crate::udp_traversal::local_nat::local_nat_type;
+use crate::udp_traversal::local_nat::{local_nat_type, LocalNat};
 use crate::udp_traversal::multi::DualStackUdpHolePuncher;
 use crate::udp_traversal::nat_cache::LOCAL_NAT;
 pub use crate::udp_traversal::paired_attempts::PAIRED_ATTEMPTS_HELLO;
@@ -157,7 +157,7 @@ async fn driver(
     let control = citadel_io::time::timeout(remaining(deadline), control.initiate_subscription())
         .await
         .map_err(|_| PeerNeverPunched)??;
-    let local_nat_type = &citadel_io::time::timeout(remaining(deadline), identify)
+    let local_nat = &citadel_io::time::timeout(remaining(deadline), identify)
         .await
         .map_err(|_| anyhow::Error::msg("NAT identification exceeded the hole-punch budget"))?
         .map_err(|err| anyhow::Error::msg(format!("NAT identification panicked: {err:?}")))?;
@@ -178,7 +178,7 @@ async fn driver(
                 conn.node_type(),
                 conn.wire_revision(),
                 encrypted_config_container.clone(),
-                local_nat_type,
+                local_nat,
                 stun_servers,
                 budget.stops_without_udp(),
             );
@@ -189,7 +189,7 @@ async fn driver(
                         attempt,
                         attempts_allowed: MAX_RETRIES,
                         elapsed: started.elapsed(),
-                        local_nat: local_nat_type.class(),
+                        local_nat: local_nat.nat_type.class(),
                     };
                     return Ok(Punched { socket, report });
                 }
@@ -256,7 +256,7 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
     node_type: RelativeNodeType,
     wire: WireRevision,
     encrypted_config_container: HolePunchConfigContainer,
-    local_nat_type: &NatType,
+    local_nat: &LocalNat,
     stun_servers: &StunServers,
     stops_without_udp: bool,
 ) -> AttemptOutcome {
@@ -270,7 +270,7 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
         driver_inner(
             &endpoint,
             encrypted_config_container,
-            local_nat_type,
+            local_nat,
             stun_servers,
             commit,
             stops_without_udp,
@@ -290,13 +290,14 @@ async fn run_attempt<S: ReliableOrderedStreamToTarget + 'static>(
 async fn driver_inner(
     conn: &NetworkEndpoint,
     encrypted_config_container: HolePunchConfigContainer,
-    local_nat_type: &NatType,
+    local_nat: &LocalNat,
     stun_servers: &StunServers,
     commit: AttemptCommit,
     stops_without_udp: bool,
 ) -> Result<HolePunchedUdpSocket, anyhow::Error> {
     log::trace!(target: "citadel", "[driver] Starting hole puncher ...");
 
+    let local_nat_type = &local_nat.nat_type;
     // Step 1: Initiate subscription - this can fail if NetworkEndpoint is stale/closed
     log::trace!(target: "citadel", "[driver] Step 1: Initiating subscription...");
     let stream = match conn.initiate_subscription().await {
@@ -352,7 +353,11 @@ async fn driver_inner(
     // via STUN, rather than relying solely on the predictive NAT model. This lets traversal
     // succeed for endpoint-independent NATs that randomize the external port. Failure to probe
     // is non-fatal: we simply fall back to the predicted bands.
-    let local_reflexive_addrs = probe_reflexive_addrs(&sockets, stun_servers).await;
+    let local_reflexive_addrs = without_udp::seen_from(
+        local_nat.answered,
+        probe_reflexive_addrs(&sockets, stun_servers),
+    )
+    .await;
     log::info!(target: "citadel", "[driver] Local reflexive (srflx) addrs: {local_reflexive_addrs:?}");
 
     let local_seen = local_reflexive_addrs.clone();
