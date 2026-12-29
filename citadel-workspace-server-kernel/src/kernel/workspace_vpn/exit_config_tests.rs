@@ -57,8 +57,9 @@ mod with_vpn {
         let role = resolve(Some(&table(SECTION)), false)
             .expect("checked")
             .expect("an exit");
+        let ends = role.machine.expect("this machine's ends");
         assert_eq!(
-            (role.label.as_str(), role.uplink.as_str()),
+            (role.label.as_str(), ends.uplink.as_str()),
             ("the office", "eth0")
         );
     }

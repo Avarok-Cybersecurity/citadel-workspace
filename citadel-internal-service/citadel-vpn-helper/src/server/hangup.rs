@@ -28,9 +28,13 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    /// Ended as the agent's client ends it. A close alone waits for every copy of the descriptor,
+    /// and a program being started holds one until it runs.
     #[test]
-    fn a_closed_connection_has_hung_up() {
+    fn a_connection_that_was_ended_has_hung_up_while_a_copy_of_it_is_open() {
         let (ours, theirs) = UnixStream::pair().unwrap();
+        let _copy = theirs.try_clone().unwrap();
+        theirs.shutdown(std::net::Shutdown::Both).unwrap();
         drop(theirs);
         assert!(hung_up(&ours));
     }

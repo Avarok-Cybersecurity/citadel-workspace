@@ -15,6 +15,7 @@ One Rust program for all three desktop systems. It is new, and it is the only pr
 | writes each change to a journal **before** making it | keep any key or account data |
 | watches the default route and reports changes | accept a connection from anything but the installed agent's own program, whether it runs as the agent or a person runs it by hand to turn a block off ([24](24-when-blocking-lifts.md), section 24.6) |
 | undoes everything when the agent's connection closes | |
+| sets up an exit, when this computer lends its line ([07](07-exit.md), section 7.13) | take rules, names or paths for it from the agent |
 
 **The `Plan` is computed by a pure function** in the agent (`plan`, section 2.3) from the exit's
 grant, the user's settings and the machine's current routes. The helper validates it again against

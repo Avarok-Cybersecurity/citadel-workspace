@@ -39,12 +39,14 @@ pub struct MachineExit;
 #[cfg(target_os = "linux")]
 impl ExitEgress for MachineExit {
     fn ready(&self, exit: &ExitRole) -> Result<ReadyExit, String> {
-        let port = citadel_tun::NftEgress::new(exit.nft.clone())
-            .map_err(|why| format!("`nft` {}: {why}", exit.nft.display()))?;
+        let ends = exit.machine.clone();
+        let ends = ends.ok_or("the exit names no device and no uplink of this machine")?;
+        let port = citadel_tun::NftEgress::new(ends.nft.clone())
+            .map_err(|why| format!("`nft` {}: {why}", ends.nft.display()))?;
         let exit = exit.clone();
         Ok(Box::new(move |run| {
             let (setup, clients) = exit.setup(run);
-            Box::pin(super::serve_exit(setup, port, clients))
+            Box::pin(super::serve_exit(setup, ends, port, clients))
         }))
     }
 }

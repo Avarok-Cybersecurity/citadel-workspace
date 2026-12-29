@@ -2,8 +2,7 @@
 //! except that a host-wide switch cannot be written, as the real port refuses it.
 
 use crate::egress::*;
-use crate::sysctl::{Sysctl, V6Probe};
-use citadel_vpn::{ExitRules, IpNet};
+use citadel_vpn::{ExitRules, Family, IpNet, Sysctl, UplinkRoute, V6Probe};
 use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -16,6 +15,11 @@ pub(crate) struct FakeKernel {
     pub values: Values,
     pub force_forwarding: bool,
     pub fail_install: bool,
+    /// The table installed last.
+    pub table: Arc<Mutex<String>>,
+    /// The default route's router, and whether the table and the rule are there.
+    pub router: Arc<Mutex<String>>,
+    pub there: Arc<Mutex<(bool, bool)>>,
 }
 
 impl FakeKernel {
@@ -25,6 +29,9 @@ impl FakeKernel {
             values: Default::default(),
             force_forwarding: false,
             fail_install: false,
+            table: Default::default(),
+            router: Arc::new(Mutex::new("192.0.2.1".into())),
+            there: Default::default(),
         }
     }
     fn note(&self, s: String) {
@@ -37,6 +44,8 @@ pub(crate) fn label(s: &Sysctl) -> String {
         Sysctl::Forwarding { family, device } => format!("{device} {family:?} forwarding"),
         Sysctl::AllForwardingV6 => "all V6 forwarding".into(),
         Sysctl::ForceForwardingV6 { device } => format!("{device} force_forwarding"),
+        Sysctl::ReversePathV4 { device } => format!("{device} rp_filter"),
+        host_wide => format!("{host_wide:?}"),
     }
 }
 
@@ -63,11 +72,13 @@ impl EgressPort for FakeKernel {
         self.note("check".into());
         Ok(())
     }
-    fn install_table(&mut self, _: &str) -> io::Result<()> {
+    fn install_table(&mut self, table: &str) -> io::Result<()> {
         if self.fail_install {
             return Err(io::Error::other("nft refused"));
         }
         self.note("install".into());
+        *self.table.lock().unwrap() = table.into();
+        self.there.lock().unwrap().0 = true;
         Ok(())
     }
     fn refill_sets(&mut self, refill: &str) -> io::Result<()> {
@@ -76,6 +87,38 @@ impl EgressPort for FakeKernel {
     }
     fn remove_table(&mut self) -> io::Result<()> {
         self.note("remove".into());
+        self.there.lock().unwrap().0 = false;
+        Ok(())
+    }
+    fn has_table(&mut self) -> io::Result<bool> {
+        Ok(self.there.lock().unwrap().0)
+    }
+    fn uplink_routes(&mut self, _: Family, _: &str) -> io::Result<Vec<UplinkRoute>> {
+        Ok(vec![UplinkRoute {
+            net: IpNet::new("0.0.0.0".parse().unwrap(), 0).unwrap(),
+            via: Some(self.router.lock().unwrap().parse().unwrap()),
+        }])
+    }
+    fn put_routes(&mut self, f: Family, uplink: &str, routes: &[UplinkRoute]) -> io::Result<()> {
+        let via: Vec<_> = routes.iter().filter_map(|r| r.via).collect();
+        self.note(format!("{f:?} routes by {uplink} {via:?}"));
+        Ok(())
+    }
+    fn clear_routes(&mut self, f: Family) -> io::Result<()> {
+        self.note(format!("{f:?} no routes"));
+        Ok(())
+    }
+    fn put_rule(&mut self, f: Family, tun: &str) -> io::Result<()> {
+        self.note(format!("{f:?} rule {tun}"));
+        self.there.lock().unwrap().1 = true;
+        Ok(())
+    }
+    fn has_rule(&mut self, _: Family, _: &str) -> io::Result<bool> {
+        Ok(self.there.lock().unwrap().1)
+    }
+    fn remove_rule(&mut self, f: Family, tun: &str) -> io::Result<()> {
+        self.note(format!("{f:?} no rule {tun}"));
+        self.there.lock().unwrap().1 = false;
         Ok(())
     }
 }

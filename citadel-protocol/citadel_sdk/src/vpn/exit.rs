@@ -1,19 +1,22 @@
 //! [`serve_exit`]: an exit, start to end, for any host that holds connections (the agent, a
 //! self-hosted workspace server). Its setup is plain [`citadel_vpn`] and [`citadel_tun`] values,
 //! every one explicit; its clients are the connections' VPN ends; its firewall is the port the
-//! host passes (on Linux, `citadel_tun::NftEgress`).
+//! host passes (on Linux, `citadel_tun::NftEgress`). [`serve_held`] is the same exit on an egress
+//! somebody else set up and holds.
 
 use super::exec::{exec, ClientStream, ExecPolicy};
+use super::exit_config::MachineEnds;
 use super::link::Budget;
 use super::machine_networks::MachineNetworks;
 use super::records::Recording;
 use super::Ended;
 use citadel_io::time::Duration;
 use citadel_tun::{
-    exit_serve, gateway_addresses, DeviceSource, EgressPort, Offload, OpenDevice, OsPackets,
+    exit_serve, gateway_addresses, DeviceSource, EgressPort, EgressWatch, OpenDevice, OsPackets,
     Performance, Setup,
 };
-use citadel_vpn::{ExitRules, PacketSink, PacketSource};
+use citadel_vpn::{ExitRules, OwnNetworks, PacketSink, PacketSource, Serve};
+use futures::future::BoxFuture;
 use std::io;
 
 /// How often the machine is looked at: a forwarding switch the exit set and finds reset ends it,
@@ -22,14 +25,9 @@ const MACHINE_CHECK: Duration = Duration::from_secs(5);
 
 /// Everything an exit is started with. No field has a default.
 pub struct ExitSetup {
-    /// The gateway device the exit opens: 1 to 15 of `[a-z0-9]`.
-    pub device: String,
-    /// The interface its clients' traffic leaves by.
-    pub uplink: String,
     pub rules: ExitRules,
     pub mtu: u16,
     pub profile: Performance,
-    pub offload: Offload,
     pub policy: ExecPolicy,
     /// What the exit records, and where.
     pub recording: Recording,
@@ -37,10 +35,34 @@ pub struct ExitSetup {
     pub own: Box<dyn MachineNetworks>,
 }
 
+/// What keeps an exit's egress true while it runs, whoever set it up.
+pub trait ExitHold: Send {
+    /// Looks whether it still is, and has it block `own`: the machine's networks, or `None` where
+    /// they could not be read. An error ends the exit. Clients are served meanwhile.
+    fn look(&mut self, own: Option<OwnNetworks>) -> BoxFuture<'_, io::Result<()>>;
+}
+
+impl<P: EgressPort> ExitHold for EgressWatch<P> {
+    fn look(&mut self, own: Option<OwnNetworks>) -> BoxFuture<'_, io::Result<()>> {
+        Box::pin(async move {
+            let kept = self.check().and_then(|()| match own {
+                Some(own) => self.follow(own),
+                None => Ok(()),
+            });
+            kept.map_err(|why| io::Error::other(why.to_string()))
+        })
+    }
+}
+
 /// Opens the device, installs the egress and serves `clients` until the egress ends, the
 /// forwarding is reset under it, or the host drops the future. Everything it changed on the
 /// machine is put back when it returns.
-pub async fn serve_exit<C, S, K, P>(setup: ExitSetup, port: P, clients: C) -> io::Result<Ended>
+pub async fn serve_exit<C, S, K, P>(
+    setup: ExitSetup,
+    ends: MachineEnds,
+    port: P,
+    clients: C,
+) -> io::Result<Ended>
 where
     C: futures::Stream<Item = ClientStream<S, K>> + Unpin,
     S: PacketSource + 'static,
@@ -49,39 +71,54 @@ where
 {
     let device = OsPackets {
         device: DeviceSource::Open(OpenDevice {
-            name: setup.device.clone(),
+            name: ends.device.clone(),
             setup: Setup::Configure {
                 addresses: gateway_addresses(&setup.rules)?,
             },
         }),
         mtu: setup.mtu,
         profile: setup.profile,
-        offload: setup.offload,
+        offload: ends.offload,
     };
+    let names = (ends.device.as_str(), ends.uplink.as_str());
+    let own = setup.own.own()?;
+    let (serve, _guard, watch) = exit_serve(device, &setup.rules, own, names, port)?;
+    Ok(serve_held(setup, serve, watch, clients).await)
+}
+
+/// Serves `clients` through `egress`, which is there already, until it ends or `hold` finds it
+/// gone, or the host drops the future.
+pub async fn serve_held<C, S, K, E, H>(
+    setup: ExitSetup,
+    egress: E,
+    mut hold: H,
+    clients: C,
+) -> Ended
+where
+    C: futures::Stream<Item = ClientStream<S, K>> + Unpin,
+    S: PacketSource + 'static,
+    K: PacketSink + Budget,
+    E: Serve,
+    H: ExitHold,
+{
     let own = setup.own;
-    let names = (setup.device.as_str(), setup.uplink.as_str());
-    let (serve, _guard, mut watch) = exit_serve(device, &setup.rules, own.own()?, names, port)?;
-    let served = exec(clients, serve, setup.policy, setup.recording);
-    futures::pin_mut!(served);
-    let mut every = citadel_io::time::interval(MACHINE_CHECK);
-    loop {
-        citadel_io::tokio::select! {
-            ended = &mut served => return Ok(ended),
-            _ = every.tick() => {
-                if let Err(reset) = watch.check() {
-                    return Ok(Ended::Io(io::Error::other(reset.to_string())));
-                }
-                match own.own() {
-                    Ok(now) => {
-                        if let Err(why) = watch.follow(now) {
-                            return Ok(Ended::Io(io::Error::other(why.to_string())));
-                        }
-                    }
-                    // Those it was last known to stand in stay blocked.
-                    Err(why) => log::warn!(target: "citadel", "vpn exit: the machine's networks are unreadable: {why}"),
-                }
+    let served = exec(clients, egress, setup.policy, setup.recording);
+    let gone = async {
+        let mut every = citadel_io::time::interval(MACHINE_CHECK);
+        loop {
+            let _at = every.tick().await;
+            let now = own.own().inspect_err(|why| {
+                // Those it was last known to stand in stay blocked.
+                log::warn!(target: "citadel", "vpn exit: the machine's networks are unreadable: {why}");
+            });
+            if let Err(why) = hold.look(now.ok()).await {
+                return why;
             }
         }
+    };
+    citadel_io::tokio::select! {
+        ended = served => ended,
+        why = gone => Ended::Io(why),
     }
 }
 
@@ -91,8 +128,8 @@ mod tests {
     use crate::vpn::exec_tests::offer;
     use crate::vpn::mem::{MemSink, Source};
     use citadel_io::tokio;
-    use citadel_tun::{Sysctl, V6Probe};
-    use citadel_vpn::{IpNet, MasqueradePorts};
+    use citadel_tun::{Family, Offload, Sysctl, V6Probe};
+    use citadel_vpn::{IpNet, MasqueradePorts, UplinkRoute};
 
     /// A firewall that must never be reached.
     struct Untouched;
@@ -119,13 +156,32 @@ mod tests {
         fn remove_table(&mut self) -> io::Result<()> {
             unreachable!("the firewall was asked")
         }
+        fn has_table(&mut self) -> io::Result<bool> {
+            unreachable!("the firewall was asked")
+        }
+        fn uplink_routes(&mut self, _: Family, _: &str) -> io::Result<Vec<UplinkRoute>> {
+            unreachable!("the routes were asked")
+        }
+        fn put_routes(&mut self, _: Family, _: &str, _: &[UplinkRoute]) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
+        fn clear_routes(&mut self, _: Family) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
+        fn put_rule(&mut self, _: Family, _: &str) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
+        fn has_rule(&mut self, _: Family, _: &str) -> io::Result<bool> {
+            unreachable!("the routes were asked")
+        }
+        fn remove_rule(&mut self, _: Family, _: &str) -> io::Result<()> {
+            unreachable!("the routes were asked")
+        }
     }
 
     #[tokio::test]
     async fn a_device_name_that_could_carry_a_rule_is_refused_before_the_machine_is_touched() {
         let setup = ExitSetup {
-            device: "citun0\"; flush".into(),
-            uplink: "lo".into(),
             rules: ExitRules {
                 v4_pool: Some(IpNet::new("10.98.0.0".parse().unwrap(), 24).unwrap()),
                 v6_prefix: None,
@@ -141,7 +197,6 @@ mod tests {
             },
             mtu: citadel_tun::MIN_MTU,
             profile: Performance::Balanced,
-            offload: Offload::Off,
             policy: ExecPolicy {
                 offer: offer(),
                 block_internal: true,
@@ -150,8 +205,19 @@ mod tests {
             own: Box::new(crate::vpn::ThisMachine),
             recording: crate::vpn::exec_records_tests::recording(0).0,
         };
+        let ends = MachineEnds {
+            device: "citun0\"; flush".into(),
+            uplink: "lo".into(),
+            offload: Offload::Off,
+            nft: "/usr/sbin/nft".into(),
+        };
         let clients = futures::stream::pending::<ClientStream<Source, MemSink>>();
-        let refused = serve_exit(setup, Untouched, clients).await.unwrap_err();
+        let started = serve_exit(setup, ends, Untouched, clients).await;
+        let refused = started.unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{refused}");
     }
 }
+
+#[cfg(test)]
+#[path = "exit_held_tests.rs"]
+mod held_tests;

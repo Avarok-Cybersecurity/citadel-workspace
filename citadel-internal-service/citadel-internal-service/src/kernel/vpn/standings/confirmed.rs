@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
 
-/// How long an account that arrives waits for the server's word on it before it is refused.
+/// How long the server's word on an account may be on its way: one that arrives waits for it, and
+/// one that withdrew its ask is served, for that long.
 pub(super) const FIRST_WORD_WAITS: Duration = Duration::from_secs(5);
 
 /// A moment, by the clock that runs while the computer is awake and the one that people set.
@@ -53,13 +54,37 @@ impl Default for OfferedTo {
     }
 }
 
+/// The server's word on one account.
+#[derive(Clone, Copy, Debug)]
+struct Said {
+    word: Word,
+    at: At,
+    /// Since when the account asks no more, after a yes: it may be asking again.
+    withdrawn: Option<At>,
+}
+
+impl Said {
+    /// How long this yes counts still; `None` for one that is over, and for every other word.
+    fn yes_for(&self, now: At) -> Option<Duration> {
+        let Word::Yes { .. } = self.word else {
+            return None;
+        };
+        let good = WORD_GOOD_FOR.checked_sub(now.since(self.at))?;
+        let left = match self.withdrawn {
+            Some(at) => good.min(FIRST_WORD_WAITS.checked_sub(now.since(at))?),
+            None => good,
+        };
+        (!left.is_zero()).then_some(left)
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Confirmed {
     offered: OfferedTo,
     round: u64,
     /// When each round the server may still answer was asked.
     asked: BTreeMap<u64, At>,
-    words: BTreeMap<u64, (Word, At)>,
+    words: BTreeMap<u64, Said>,
     /// The accounts whose connection has arrived, or that ask to connect, and since when.
     arrived: BTreeMap<u64, At>,
 }
@@ -87,11 +112,28 @@ impl Confirmed {
                 (Word::No | Word::Withdrawn, None) => now,
                 (_, Some(at)) => at,
             };
-            let _ = self.words.insert(*cid, (*word, at));
+            let known = self.words.get_mut(cid);
+            match known.filter(|_| *word == Word::Withdrawn) {
+                Some(said) if matches!(said.word, Word::Yes { .. }) => {
+                    let _ = said.withdrawn.get_or_insert(now);
+                }
+                _ => {
+                    let withdrawn = None;
+                    let word = *word;
+                    let _ = self.words.insert(
+                        *cid,
+                        Said {
+                            word,
+                            at,
+                            withdrawn,
+                        },
+                    );
+                }
+            }
         }
         let named = &says.confirmed;
         self.words
-            .retain(|cid, (_, at)| named.contains_key(cid) || now.since(*at) < WORD_GOOD_FOR);
+            .retain(|cid, said| named.contains_key(cid) || now.since(said.at) < WORD_GOOD_FOR);
     }
 
     /// `cid`'s connection arrived, or it asks for one.
@@ -106,21 +148,24 @@ impl Confirmed {
 
     /// How `cid` stands with the exit; `None` while the server's word on it may still come.
     pub(super) fn standing(&self, cid: u64, now: At) -> Option<Standing> {
-        match self.words.get(&cid) {
+        let said = self.words.get(&cid);
+        match said.map(|said| (said.word, said)) {
             Some((Word::No, _)) => Some(Standing::NotForYou),
-            Some((Word::Yes { in_rooms }, at)) if now.since(*at) < WORD_GOOD_FOR => {
+            Some((Word::Yes { in_rooms }, said)) if said.yes_for(now).is_some() => {
                 let offered = match &self.offered {
                     OfferedTo::Workspace => true,
-                    OfferedTo::Chosen(people) => *in_rooms || people.contains(&cid),
+                    OfferedTo::Chosen(people) => in_rooms || people.contains(&cid),
                 };
                 Some(match offered {
                     true => Standing::Served,
                     false => Standing::NotForYou,
                 })
             }
-            Some((Word::Yes { .. }, _)) => Some(Standing::CouldNotCheck),
+            Some((Word::Yes { .. }, said)) if said.withdrawn.is_none() => {
+                Some(Standing::CouldNotCheck)
+            }
             // It may ask again at this moment, as one the server never named may.
-            Some((Word::Withdrawn, _)) | None => match self.arrived.get(&cid) {
+            Some((Word::Yes { .. } | Word::Withdrawn, _)) | None => match self.arrived.get(&cid) {
                 Some(at) if now.since(*at) < FIRST_WORD_WAITS => None,
                 _ => Some(Standing::CouldNotCheck),
             },
@@ -135,11 +180,10 @@ impl Confirmed {
 
     /// How long until the next yes runs out.
     pub(super) fn next_to_run_out(&self, now: At) -> Option<Duration> {
-        let yes = self.words.values().filter_map(|(word, at)| match word {
-            Word::Yes { .. } => WORD_GOOD_FOR.checked_sub(now.since(*at)),
-            Word::No | Word::Withdrawn => None,
-        });
-        yes.filter(|left| !left.is_zero()).min()
+        self.words
+            .values()
+            .filter_map(|said| said.yes_for(now))
+            .min()
     }
 }
 

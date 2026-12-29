@@ -10,7 +10,7 @@ use crate::egress::{add_egress, EgressPort, EgressWatch};
 use crate::ends::{OsPacketSink, OsPacketSource};
 use crate::guard::OsGuard;
 use crate::open::get_from_os;
-use crate::OsPackets;
+use crate::{DeviceSource, Offload, OsPackets, Performance};
 
 /// The exit's egress as the `exec` pipeline sees it: requests go out, responses come back.
 pub struct ExitServe {
@@ -104,6 +104,26 @@ pub fn exit_serve<P: EgressPort>(
         guard,
         watch,
     ))
+}
+
+/// The exit's device as a privileged helper opened it and handed it over, configured and with the
+/// egress around it: only its packets are this process's. The guard closes this end.
+pub fn adopt_exit(
+    device: std::os::fd::OwnedFd,
+    mtu: u16,
+    profile: Performance,
+) -> io::Result<(ExitServe, OsGuard)> {
+    let (responses, requests, guard) = get_from_os(OsPackets {
+        device: DeviceSource::Adopt(device),
+        mtu,
+        profile,
+        offload: Offload::Off, // The device was opened without it.
+    })?;
+    let serve = ExitServe {
+        requests,
+        responses,
+    };
+    Ok((serve, guard))
 }
 
 #[cfg(test)]

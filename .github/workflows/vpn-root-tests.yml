@@ -1,9 +1,9 @@
-# The VPN helper's Linux root tests on a lane's own branch, before it is folded into feat/vpn, whose
+# The VPN helper's Linux root tests on a branch of their own, before it is folded into feat/vpn, whose
 # pull request runs them in validate.yml (job vpn-helper).
 name: VPN - root tests
 on:
   push:
-    branches: [vpn/lan]
+    branches: [vpn/lan, vpn/helper-shares]
 permissions:
   contents: read
 concurrency:
@@ -28,7 +28,7 @@ jobs:
         env:
           PACKAGE: citadel-vpn-helper
           FEATURES: ""
-          TESTS: linux_own_sockets linux_inbound linux_restarted_agent linux_package linux_callers linux_appimage linux_service linux_turn_off linux_root linux_lan linux_split
+          TESTS: linux_own_sockets linux_inbound linux_restarted_agent linux_package linux_callers linux_appimage linux_service linux_turn_off linux_root linux_lan linux_split linux_share linux_share_kill linux_share_ways linux_share_service
           PER_TEST_SECS: 300
   agent:
     name: The agent's own group, built with VPN and without

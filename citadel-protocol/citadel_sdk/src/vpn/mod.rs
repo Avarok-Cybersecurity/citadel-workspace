@@ -57,7 +57,7 @@ pub use egress::{ExitEgress, ExitRun, MachineExit, ReadyExit};
 pub use ended::Ended;
 pub use exec::{exec, ClientStream, ExecPolicy};
 #[cfg(unix)]
-pub use exit::{serve_exit, ExitSetup};
+pub use exit::{serve_exit, serve_held, ExitHold, ExitSetup};
 pub use heal::{get_vpn_packets_healing, healing, HealingEnds, HealingSink, HealingSource};
 pub use host::{ExitAdmitted, ExitClient, ExitHost, ExitSink, ExitSource};
 pub use link::{get_vpn_packets, Budget, Room, VpnPacketSink, VpnPacketSource, Wants};

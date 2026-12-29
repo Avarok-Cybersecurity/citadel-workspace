@@ -213,6 +213,7 @@ impl<S: PacketSource, K: PacketSink + Budget, A: Clone> ExitClients<S, K, A> {
     }
 
     /// Joins every connection anew, for an exit that starts.
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn rejoin(&self, joins: impl Fn(Join<S, K>)) {
         let mut table = lock(&self.known);
         table.1.iter_mut().for_each(|(cid, k)| joins(k.join(*cid)));

@@ -5,6 +5,7 @@
 use std::fmt::Write;
 use std::net::Ipv4Addr;
 
+use crate::forwarding::Family;
 use crate::ip::{INTERNAL_V4, INTERNAL_V6, NEVER_V4, NEVER_V6};
 use crate::own_networks::OwnNetworks;
 use crate::plan::{ExitRules, MasqueradePorts};
@@ -14,7 +15,7 @@ pub const TABLE: &str = "citadel_vpn";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RulesetError {
-    /// A device name that is not 1 to 15 of `[a-z0-9]`.
+    /// The exit's own device is 1 to 15 of `[a-z0-9]`, the uplink 1 to 15 of `[A-Za-z0-9._-]`.
     DeviceName(String),
     NoPool,
     UplinkIsTheDevice,
@@ -30,6 +31,17 @@ pub(crate) fn device(name: &str) -> Result<&str, RulesetError> {
         && name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    ok.then_some(name)
+        .ok_or_else(|| RulesetError::DeviceName(name.to_string()))
+}
+
+/// The machine's own name for its uplink: what may stand inside quotes, and in a path.
+pub fn uplink(name: &str) -> Result<&str, RulesetError> {
+    let ok = (1..=15).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        && !name.starts_with(['-', '.']);
     ok.then_some(name)
         .ok_or_else(|| RulesetError::DeviceName(name.to_string()))
 }
@@ -86,7 +98,19 @@ pub fn ruleset(
     tun: &str,
     uplink: &str,
 ) -> Result<String, RulesetError> {
-    let (tun, uplink) = (device(tun)?, device(uplink)?);
+    ruleset_closing(rules, own, tun, uplink, &[])
+}
+
+/// The same, on a machine that does not forward what arrives at `uplink` in the families
+/// `closes`: the exit turns that on for its clients' answers, and for nobody else.
+pub fn ruleset_closing(
+    rules: &ExitRules,
+    own: &OwnNetworks,
+    tun: &str,
+    uplink: &str,
+    closes: &[Family],
+) -> Result<String, RulesetError> {
+    let (tun, uplink) = (device(tun)?, self::uplink(uplink)?);
     if rules.v4_pool.is_none() && rules.v6_prefix.is_none() {
         return Err(RulesetError::NoPool);
     }
@@ -114,6 +138,31 @@ pub fn ruleset(
         w,
         "    oifname \"{tun}\" ct state established,related accept"
     );
+    for family in closes {
+        let family = match family {
+            Family::V4 => "ipv4",
+            Family::V6 => "ipv6",
+        };
+        let _ = writeln!(
+            w,
+            "    iifname \"{uplink}\" oifname != \"{tun}\" meta nfproto {family} drop"
+        );
+    }
+    // A client's address is one of the pool's; a family without a pool has no client.
+    for (family, nfproto, pool) in [
+        ("ip", "ipv4", rules.v4_pool),
+        ("ip6", "ipv6", rules.v6_prefix),
+    ] {
+        let _ = match pool {
+            Some(p) => writeln!(
+                w,
+                "    iifname \"{tun}\" {family} saddr != {}/{} drop",
+                p.addr(),
+                p.prefix()
+            ),
+            None => writeln!(w, "    iifname \"{tun}\" meta nfproto {nfproto} drop"),
+        };
+    }
     let _ = writeln!(
         w,
         "    iifname \"{tun}\" tcp flags syn tcp option maxseg size set rt mtu"
@@ -178,4 +227,4 @@ pub fn ruleset(
 
 #[cfg(test)]
 #[path = "ruleset_tests.rs"]
-mod tests;
+pub(crate) mod tests;

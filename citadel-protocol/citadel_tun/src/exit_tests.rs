@@ -1,6 +1,8 @@
-use super::{gateway_addresses, GatewayError};
+use super::{adopt_exit, gateway_addresses, GatewayError};
 use crate::fake_kernel::rules;
-use citadel_vpn::{IfAddr, IpNet};
+use crate::Performance;
+use citadel_vpn::{IfAddr, IpNet, Packet, Serve, VPN_MTU};
+use futures::{SinkExt, StreamExt};
 
 fn at(s: &str, prefix: u8) -> IfAddr {
     IfAddr::new(s.parse().unwrap(), prefix).unwrap()
@@ -34,4 +36,25 @@ fn a_pool_with_no_gateway_address_is_refused_rather_than_left_off() {
         gateway_addresses(&wide),
         Err(GatewayError::V6NotA64(net("fd00:77::", 48)))
     );
+}
+
+/// A device that a helper opened, here one end of a socket pair: what clients ask goes out of it
+/// and what comes back comes in, and the other end is let go with the guard.
+#[tokio::test]
+async fn an_adopted_device_carries_both_ways() {
+    let (device, far) = std::os::unix::net::UnixDatagram::pair().unwrap();
+    far.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let (serve, _guard) = adopt_exit(device.into(), VPN_MTU, Performance::Balanced).unwrap();
+    let (mut requests, mut responses) = serve.split();
+    let mut packet = [0u8; 20];
+    packet[0] = 0x45;
+    let packet = Packet(packet[..].into());
+    requests.send(packet.clone()).await.unwrap();
+    let mut read = [0u8; 100];
+    let n = far.recv(&mut read).unwrap();
+    assert!(read[..n].ends_with(&packet.0), "{:?}", &read[..n]);
+    far.send(&read[..n]).unwrap();
+    let back = tokio::time::timeout(std::time::Duration::from_secs(5), responses.next()).await;
+    assert_eq!(back.unwrap().unwrap().unwrap(), packet);
 }

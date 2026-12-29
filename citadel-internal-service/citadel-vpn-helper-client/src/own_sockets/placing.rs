@@ -3,6 +3,7 @@
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 
+use nix::errno::Errno;
 use nix::sys::socket::sockopt::{BindToDevice, Ipv6V6Only};
 use nix::sys::socket::{
     getsockname, getsockopt, setsockopt, shutdown, AddressFamily, Shutdown, SockaddrLike,
@@ -15,9 +16,19 @@ use super::links;
 pub(super) fn cut(socket: BorrowedFd<'_>) -> io::Result<()> {
     // A UDP socket that is connected to nobody is shut too, although this answers `ENOTCONN`.
     let _not_connected = shutdown(socket.as_raw_fd(), Shutdown::Both);
-    match getsockopt(&socket, BindToDevice)?.is_empty() {
-        true => bind_to(socket, "lo"),
-        false => Ok(()),
+    match bound(socket)? {
+        true => Ok(()),
+        false => bind_to(socket, "lo"),
+    }
+}
+
+/// Whether `socket` is bound to a device, also to one that is gone: such a socket stays bound and
+/// sends nothing, and the kernel, which has no name for the device, answers `ENODEV`.
+fn bound(socket: BorrowedFd<'_>) -> io::Result<bool> {
+    match getsockopt(&socket, BindToDevice) {
+        Ok(device) => Ok(!device.is_empty()),
+        Err(Errno::ENODEV) => Ok(true),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -30,7 +41,7 @@ pub(super) fn bind_to(socket: BorrowedFd<'_>, device: &str) -> io::Result<()> {
 pub(super) fn place(socket: BorrowedFd<'_>) -> io::Result<()> {
     let at: SockaddrStorage = getsockname(socket.as_raw_fd())?;
     let v4 = at.family() == Some(AddressFamily::Inet);
-    if loopback(&at) || !getsockopt(&socket, BindToDevice)?.is_empty() {
+    if loopback(&at) || bound(socket)? {
         return Ok(());
     }
     let read = |path| std::fs::read_to_string(path).unwrap_or_default();
@@ -43,7 +54,7 @@ pub(super) fn place(socket: BorrowedFd<'_>) -> io::Result<()> {
         links::default_v6(&six).or_else(|| links::default_v4(&four))
     };
     let link = link.ok_or_else(|| io::Error::from(io::ErrorKind::NetworkUnreachable))?;
-    bind_to(socket, &link)
+    bind_to(socket, link)
 }
 
 fn loopback(at: &SockaddrStorage) -> bool {

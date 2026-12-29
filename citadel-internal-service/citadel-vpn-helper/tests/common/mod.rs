@@ -6,11 +6,17 @@
 
 #[cfg(target_os = "linux")]
 pub mod agent;
+#[cfg(target_os = "linux")]
+pub mod borrower;
 pub mod child;
 pub mod killing;
+#[cfg(target_os = "linux")]
+pub mod killing_share;
 pub mod lan;
 #[cfg(target_os = "linux")]
 pub mod lan_child;
+#[cfg(target_os = "linux")]
+pub mod lend;
 #[cfg(target_os = "linux")]
 pub mod service;
 pub mod split;

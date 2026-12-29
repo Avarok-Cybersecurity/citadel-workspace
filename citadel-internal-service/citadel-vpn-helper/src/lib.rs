@@ -19,9 +19,17 @@ pub mod service;
 pub mod service_time;
 
 #[cfg(unix)]
+pub mod lender;
+#[cfg(unix)]
+mod lender_keep;
+#[cfg(all(unix, test))]
+mod lender_tests;
+#[cfg(unix)]
 pub mod os;
 #[cfg(unix)]
 pub mod server;
+#[cfg(unix)]
+pub mod share_ports;
 
 #[cfg(test)]
 mod engine_follow_tests;
@@ -41,6 +49,8 @@ mod engine_unread_tests;
 mod fake;
 #[cfg(test)]
 mod fake_journal;
+#[cfg(all(unix, test))]
+mod fake_share;
 #[cfg(test)]
 mod fake_world;
 #[cfg(test)]

@@ -56,7 +56,7 @@ fn a_whole_section_is_the_exit_it_describes_and_offers_what_it_installs() {
     );
     assert_eq!(exit.limit.total, Bound::AtMost(300_000));
     assert_eq!(exit.limit.per_peer, Bound::Unlimited);
-    assert_eq!(exit.offload, Offload::Off);
+    assert_eq!(exit.machine.as_ref().unwrap().offload, Offload::Off);
     let offer = exit.offer(Audience::Named);
     assert_eq!(offer.v4_pool, exit.rules.v4_pool);
     assert_eq!(offer.v6_prefix, exit.rules.v6_prefix);

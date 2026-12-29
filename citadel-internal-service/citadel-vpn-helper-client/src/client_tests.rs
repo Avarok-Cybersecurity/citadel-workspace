@@ -83,12 +83,7 @@ fn is_seen_to_go(client: &HelperClient) -> bool {
 #[test]
 fn a_helper_that_went_after_a_notice_is_seen_to_have_gone() {
     let (sock, helper) = UnixStream::pair().unwrap();
-    let mut client = HelperClient {
-        sock,
-        queued: vec![],
-        found_a_block: false,
-        ended: None,
-    };
+    let mut client = HelperClient::over(sock);
     assert!(client.is_open(), "both ends are open");
     let notice = encode(&Response::Notice(Notice::DefaultRouteChanged));
     write_frame(&helper, &notice, None).unwrap();
@@ -105,12 +100,7 @@ fn a_notice_is_taken_without_waiting_and_also_after_the_helper_closed() {
     let (sock, helper) = UnixStream::pair().unwrap();
     // One that waits for a word fails here instead of hanging.
     sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    let mut client = HelperClient {
-        sock,
-        queued: vec![],
-        found_a_block: false,
-        ended: None,
-    };
+    let mut client = HelperClient::over(sock);
     assert_eq!(client.take_notice().unwrap(), None, "nothing said");
     let end = Notice::Ended(Ended {
         tunnel: 3,
@@ -124,4 +114,22 @@ fn a_notice_is_taken_without_waiting_and_also_after_the_helper_closed() {
     assert_eq!(client.take_notice().unwrap(), Some(end));
     assert_eq!(client.take_notice().unwrap(), None, "the end is no notice");
     assert!(is_seen_to_go(&client));
+}
+
+/// What the helper does at an agent's end it does at once, whatever programs the agent starts: each
+/// holds a copy of every socket for the moment before it runs.
+#[test]
+fn a_client_let_go_of_ends_its_connection_while_a_copy_of_it_is_open() {
+    let (sock, helper) = UnixStream::pair().unwrap();
+    let _copy = sock.try_clone().unwrap();
+    helper
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let client = HelperClient::over(sock);
+    client.send(&Request::Stop).unwrap();
+    drop(client);
+    let (last, _) = read_frame(&helper).unwrap();
+    assert_eq!(decode::<Request>(&last).unwrap(), Request::Stop);
+    let end = read_frame(&helper).unwrap_err();
+    assert_eq!(end.kind(), io::ErrorKind::UnexpectedEof);
 }

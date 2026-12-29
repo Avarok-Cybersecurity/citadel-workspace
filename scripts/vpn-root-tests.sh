@@ -30,6 +30,8 @@ EOF
 fi
 
 failed=""
+# A file, not a pipe: what a killed test leaves behind would hold a pipe open.
+log="$RUNNER_TEMP/root-test.log"
 : "${PACKAGE:?}" "${FEATURES?}" "${TESTS:?}" "${PER_TEST_SECS:?}"
 for t in $TESTS; do
   bin=$(cargo test --locked -p "$PACKAGE" --features "$FEATURES" --test "$t" --no-run --message-format=json \
@@ -42,7 +44,10 @@ for t in $TESTS; do
     status=0
     sudo env APPIMAGETOOL="$RUNNER_TEMP/appimagetool" APPIMAGE_RUNTIME="$RUNNER_TEMP/runtime-x86_64" \
       perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$PER_TEST_SECS" \
-      "$bin" --ignored --exact "$name" --test-threads=1 || status=$?
+      "$bin" --ignored --exact "$name" --test-threads=1 >"$log" 2>&1 || status=$?
+    cat "$log"
+    # A name that matches nothing is a success to the harness.
+    if [ "$status" -eq 0 ] && ! grep -q '^test result: ok\. 1 passed' "$log"; then status=1; fi
     if [ "$status" -ne 0 ]; then
       if [ "$status" -eq 142 ]; then echo "::error::$t::$name hung past ${PER_TEST_SECS}s"; fi
       # Anchored: the test and its children start with the binary; pkill's own sudo does not.

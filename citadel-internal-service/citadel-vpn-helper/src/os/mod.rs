@@ -12,6 +12,8 @@ pub mod watch;
 pub mod linux;
 #[cfg(target_os = "linux")]
 mod linux_dns;
+#[cfg(target_os = "linux")]
+pub mod linux_share;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "macos")]

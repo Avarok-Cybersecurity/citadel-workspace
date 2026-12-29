@@ -17,6 +17,7 @@ pub mod connections;
 #[cfg(test)]
 mod connections_tests;
 pub mod count;
+pub mod egress_steps;
 pub mod exit;
 pub mod exit_records;
 #[cfg(test)]
@@ -26,6 +27,7 @@ mod exit_tests;
 pub mod flow;
 #[cfg(test)]
 mod flow_tests;
+pub mod forwarding;
 pub mod fragment;
 #[cfg(test)]
 mod fragment_tests;
@@ -55,6 +57,7 @@ mod plan_check;
 mod plan_tests;
 pub mod ports;
 pub mod ruleset;
+pub mod ruleset_closed;
 pub mod ruleset_v6;
 pub mod standing;
 
@@ -66,9 +69,15 @@ pub use confirm::{
 pub use connection_record::{first_line, kept_on, ConnectionRecord};
 pub use connections::{Connections, PerMember};
 pub use count::{Counted, Meter};
+pub use egress_steps::{
+    egress_steps, families, uplink_routes, Begun, EgressStep, UplinkRoute, EXIT_ROUTES,
+};
 pub use exit::{AdmitRefusal, ExitTable};
 pub use exit_records::{ExitRecords, MemberDay};
 pub use flow::{flow, Flow, Way};
+pub use forwarding::{
+    forwarding_plan, Family, ForwardingPlan, Switch, Switched, Sysctl, V6NotForwarded, V6Probe,
+};
 pub use fragment::{outbound, OutboundError, Reassembler};
 pub use frame::{
     CloseReason, Frame, FrameError, Grant, RefuseReason, Want, KIND_ASK, KIND_CLOSE, KIND_GRANT,
@@ -90,6 +99,7 @@ pub use plan::{
 pub use plan_build::{plan, ClientChoices, PlanBuildError, SendThrough};
 pub use plan_check::PlanError;
 pub use ports::{Packet, PacketSink, PacketSource, Serve};
-pub use ruleset::{ruleset, RulesetError};
+pub use ruleset::{ruleset, ruleset_closing, RulesetError};
+pub use ruleset_closed::closed_table;
 pub use ruleset_v6::{v6_forward_only_tunnel, V6_GUARD_TABLE};
 pub use standing::Standing;
