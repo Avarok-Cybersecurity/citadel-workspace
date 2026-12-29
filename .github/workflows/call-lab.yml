@@ -1,7 +1,8 @@
 # The call lab (citadel-internal-service/citadel-internal-service-wasm-agent/e2e/call-lab): what a
 # call loses when its network changes under it. Two people on their own machines behind their own
 # routers, one with a company VPN, all network namespaces of one runner; real agents, installed and
-# in a page of Chromium. It measures and prints; only a call that never came about fails it.
+# in a page of Chromium. A call that never came about fails it, and so does one that missed more
+# than limits.mjs allows.
 #
 # Not part of validate.yml: it runs when the lab itself changes, and by hand on a branch whose
 # effect on calls is to be measured.
@@ -46,7 +47,7 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs
+      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/limits.test.mjs
       - name: Install coturn
         run: sudo apt-get update && sudo apt-get install -y coturn
       - name: Each knob, off and on

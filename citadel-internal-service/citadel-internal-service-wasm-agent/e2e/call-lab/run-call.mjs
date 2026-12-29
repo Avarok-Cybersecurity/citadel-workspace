@@ -1,6 +1,6 @@
 // One call through the lab's network, and what each side missed of it. Prints a summary and writes
 // <out>/result.json: arrivals in every second, the longest silence after each change, and what the
-// agents said about the path.
+// agents said about the path. Exits 1 when no call came about, 2 when one is over its limits.
 //
 // Usage (root, Linux): PLAYWRIGHT_FROM=<package.json> node run-call.mjs <case> <a's kind> <b's kind> \
 //   <a's build dir> <b's build dir> <server build dir> <out dir>
@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { pairOver, step } from '../drive.mjs';
 import { CASES, ENDS } from './cases.mjs';
 import { startEnd, startUntil } from './ends.mjs';
+import { judge } from './limits.mjs';
 import { HERE, net, plan, sleep } from './plan.mjs';
 import { awayAfter, perSecond } from './timeline.mjs';
 
@@ -23,6 +24,8 @@ const STEP_MS = 120_000;
 const CALL_OPENS_MS = 120_000;
 /** A connection settles on its path before the call is placed, as between people who chatted first. */
 const SETTLE_MS = 8_000;
+/** The exit of a call that was made and measured, and missed more than limits.mjs allows. */
+const OVER = 2;
 const TURN_VALID_S = 3_600;
 
 const build = (dir) => ({ root: join(dir, 'root'), bin: join(dir, 'bin') });
@@ -94,16 +97,20 @@ try {
         name, ...(await page.evaluate(() => ({ ...window.call.end(), paths: window.e2e.paths() }))) })));
     const missed = ends.flatMap((report) => summary(report.name, report, from, changes, end));
     const said = ends.flatMap(({ name, events }) => events.map(({ at, what: w }) => ({ end: name, atS: (at - from) / 1_000, what: w }))).sort((x, y) => x.atS - y.atS);
-    writeFileSync(join(out, 'result.json'), JSON.stringify({ case: caseName, a: kindA, b: kindB, connectPath: connected.path, connectMs,
+    const result = { case: caseName, a: kindA, b: kindB, connectPath: connected.path, connectMs,
         opensMs: from - placedAt, changes: changes.map((c) => ({ ...c, atS: (c.madeAt - from) / 1_000 })), missed, said,
-        ends: ends.map(({ name, sent, refusals, lastRefusal, paths }) => ({ name, sent, refusals, lastRefusal, paths })) }, null, 1));
+        ends: ends.map(({ name, sent, refusals, lastRefusal, paths }) => ({ name, sent, refusals, lastRefusal, paths })) };
+    writeFileSync(join(out, 'result.json'), JSON.stringify(result, null, 1));
     for (const { listener, track, perSecond: counts, away } of missed) {
         console.log(`${listener} hears ${track}: ${counts.join(' ')}`);
         for (const { change, longestMs, startedMs, back } of away) console.log(`  after ${change}: away ${longestMs} ms from ${startedMs} ms${back ? '' : ', NOT BACK'}`);
     }
     for (const { end: who, atS, what: w } of said) console.log(`  ${atS.toFixed(1)}s ${who}: ${w}`);
     for (const { name, sent, refusals, lastRefusal, paths } of ends) console.log(`${name} sent ${JSON.stringify(sent)}, refused ${refusals} times (${lastRefusal}), paths ${paths}`);
-    code = 0;
+    // What an end of an earlier version costs is measured, not judged.
+    const over = buildA === buildB ? judge(result) : [];
+    for (const finding of over) console.log(`OVER ITS LIMIT: ${finding}`);
+    code = over.length === 0 ? 0 : OVER;
 } catch (error) {
     console.log(`FAILED ${caseName} ${kindA}-${kindB}: ${error.message}`);
 } finally {
