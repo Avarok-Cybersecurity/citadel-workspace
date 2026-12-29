@@ -1,8 +1,11 @@
 // What check-knobs.mjs measures the lab's network with, run on one of its machines.
 //   probe.mjs echo <ip> <port>                                answers UDP and TCP with what it got
 //   probe.mjs udp <ip> <port> <payload bytes> <count> <every ms>  -> { received, rtts }
+//   probe.mjs send <ip> <port>                               -> { errors: [code, ...] }
 //   probe.mjs tcp <ip> <port>                                 -> { connected }
 //   probe.mjs stun <local ip> <server ip:port>...             -> { mapped: ["ip:port" or null, ...] }
+//   probe.mjs punch <server ip:port> <wait ms>                prints its mapped address, reads the
+//       other end's from standard input, waits, knocks for 2 s  -> { heard }
 //   probe.mjs held <local ip> <ip> <port> <for ms>            -> { answered: [ms since start, ...] }
 import { createSocket } from 'node:dgram';
 import { randomBytes } from 'node:crypto';
@@ -44,6 +47,17 @@ async function udp(ip, port, bytes, count, everyMs) {
     say({ received: rtts.length, rtts });
 }
 
+/** What the system says to a few datagrams it is asked to send; nothing, on a network that drops. */
+async function send(ip, port) {
+    const socket = await bound('0.0.0.0');
+    const errors = [];
+    for (let i = 0; i < 20; i += 1) {
+        socket.send(Buffer.alloc(100), port, ip, (error) => { if (error) errors.push(error.code); });
+        await wait(200);
+    }
+    say({ errors });
+}
+
 function tcp(ip, port) {
     const socket = connect({ host: ip, port });
     socket.setTimeout(ANSWER_MS, () => say({ connected: false }));
@@ -54,7 +68,10 @@ function tcp(ip, port) {
 
 /** The address each server saw one socket at (RFC 8489 XOR-MAPPED-ADDRESS, IPv4). */
 async function stun(local, servers) {
-    const socket = await bound(local);
+    say({ mapped: await mappedOn(await bound(local), servers) });
+}
+
+async function mappedOn(socket, servers) {
     const mapped = [];
     for (const server of servers) {
         const [ip, port] = server.split(':');
@@ -66,7 +83,7 @@ async function stun(local, servers) {
             (async () => { socket.send(request, Number(port), ip); await wait(ANSWER_MS); return null; })()]);
         mapped.push(answer === null ? null : mappedAddress(answer));
     }
-    say({ mapped });
+    return mapped;
 }
 
 function mappedAddress(message) {
@@ -80,6 +97,22 @@ function mappedAddress(message) {
         at += 4 + length + ((4 - (length % 4)) % 4);
     }
     return null;
+}
+
+/** Two of these at once, told of each other, are a hole punch. */
+async function punch(server, waitMs) {
+    const socket = await bound('0.0.0.0');
+    console.log((await mappedOn(socket, [server]))[0]);
+    const [ip, port] = await new Promise((resolve) => { process.stdin.once('data', (line) => resolve(String(line).trim().split(':'))); });
+    let heard = 0;
+    socket.on('message', (_, from) => { if (from.address === ip) heard += 1; });
+    await wait(waitMs);
+    for (let i = 0; i < 20; i += 1) {
+        socket.send(Buffer.alloc(100), Number(port), ip);
+        await wait(100);
+    }
+    await wait(ANSWER_MS);
+    say({ heard });
 }
 
 /** One UDP socket kept for `forMs`, asking every 100 ms: when it was answered. */
@@ -100,8 +133,10 @@ const [mode, ...args] = process.argv.slice(2);
 const modes = {
     echo: () => echo(args[0], Number(args[1])),
     udp: () => udp(args[0], ...args.slice(1).map(Number)),
+    send: () => send(args[0], Number(args[1])),
     tcp: () => tcp(args[0], Number(args[1])),
     stun: () => stun(args[0], args.slice(1)),
+    punch: () => punch(args[0], Number(args[1])),
     held: () => held(args[0], args[1], Number(args[2]), Number(args[3])),
 };
 if (modes[mode] === undefined) throw new Error('usage: see the top of probe.mjs');
