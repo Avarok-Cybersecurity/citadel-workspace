@@ -25,6 +25,8 @@ impl ResumeHolds {
             return;
         };
         held.previous = None;
+        // The client holds this link, not the one an attempt over an earlier link was answered with.
+        held.tentative = held.tentative.take().filter(|t| t.next_n > n);
         self.tally.evicted += held.names(given_up, version);
     }
 

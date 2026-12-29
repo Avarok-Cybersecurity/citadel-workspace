@@ -185,9 +185,14 @@ one order by a gate on the new path; each red with its half of the freeze remove
   new path (its `CUTOVER`, or a `REWIND_MARK` after a tampered one) opens, which S writes only after
   it committed. Bound: two seal deadlines (the boundary, then the rewind). Ending at C's move let a
   second Migrate name the link S had not committed yet (`UnknownEpoch`, found by E4).
-- **Known limitation.** A lost confirmation: C advances its chain when it writes the confirmation;
-  if S never reads it, S abandons, the Migrate is reported failed, and C's next Redial names a link
-  S never installed (`UnknownEpoch`): the session ends and C signs in afresh.
+- **A lost confirmation.** C advances its chain when it writes the confirmation; if S never reads
+  it, S abandons the attempt one link behind. Until 0.15.42 C's next resume then named a link S had
+  not installed (`UnknownEpoch`), or one a rekey had put there instead (`ProofInvalid`), and the
+  session ended. S now remembers the link it answered with for the seal deadline plus the grace,
+  as P2P does (P2P.md §6): a proof over it commits that attempt as if it had been confirmed. A
+  rekey's link at the same index stays admissible beside it, each only by its own proof. The rule
+  is S's alone: nothing on the wire changed, and it holds for older clients too
+  (`admission_lost_confirm_tests`, `lost_confirm_e2e_tests`).
 
 ## 3. Redial: break-then-make, the zero-RTT path
 

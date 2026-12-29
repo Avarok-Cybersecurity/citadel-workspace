@@ -66,8 +66,10 @@ impl Gate {
         }
     }
 
-    /// Holds the next frame whose body starts with `prefix`, and only that one.
+    /// Holds the next frame whose body starts with `prefix`, and only that one, whatever was held here before.
     pub(super) fn hold_once(&self, prefix: &'static [u8]) {
+        self.held.send_replace(false);
+        self.open.send_replace(false);
         *self.at.lock().unwrap() = HoldAt::Once(prefix);
     }
 
