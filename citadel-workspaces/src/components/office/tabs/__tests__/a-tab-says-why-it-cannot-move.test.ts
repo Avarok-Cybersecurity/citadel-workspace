@@ -16,8 +16,8 @@ const NAMES: Map<string, { label: string; known: boolean }> = new Map(APPS.map((
 
 function rowsWith(open: string, busy: boolean = false): Record<string, MoreAction> {
   const list: TabList = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: APPS }, workspace: { kind: 'absent' } });
-  const model: NodeTabsModel = { list, tabs: list.tabs, active: `app:${open}`, select: (): void => {}, canConfigure: true, canSetDefault: false, busy, change: async (): Promise<boolean> => true } as unknown as NodeTabsModel;
-  return Object.fromEntries(tabMoreActions(model, NAMES).flat().map((row: MoreAction): [string, MoreAction] => [row.key, row]));
+  const model: NodeTabsModel = { list, tabs: list.tabs, active: `app:${open}`, hidden: [], select: (): void => {}, canConfigure: true, canSetDefault: false, busy, change: async (): Promise<boolean> => true } as unknown as NodeTabsModel;
+  return Object.fromEntries(tabMoreActions(model, NAMES, { hide: (): void => {}, askRemove: (): void => {} }).flat().map((row: MoreAction): [string, MoreAction] => [row.key, row]));
 }
 
 describe('moving an app\'s tab', () => {

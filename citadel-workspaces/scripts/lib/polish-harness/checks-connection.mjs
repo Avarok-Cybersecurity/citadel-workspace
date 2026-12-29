@@ -271,7 +271,20 @@ const dismissCheck = (scenario, pillId, xId) => {
   return check;
 };
 
+/** "Connected" goes after its 2 s although the page hears twice that the agent is back (scenario pill-back-twice). */
+const backTwiceCheck = async ({ page, url }) => {
+  await page.goto(url('pill-back-twice'));
+  const reconnecting = page.getByRole('status').filter({ hasText: 'Reconnecting…' });
+  await reconnecting.waitFor({ state: 'visible' });
+  const connected = page.getByRole('status').filter({ hasText: 'Connected' });
+  await connected.waitFor({ state: 'visible' });
+  await connected.waitFor({ state: 'hidden', timeout: 4_000 });
+  assert.equal(await page.getByRole('status').filter({ hasText: /Connected|Reconnecting/ }).count(), 0, 'a pill still stands');
+};
+backTwiceCheck.colourBlind = true;
+
 export const CONNECTION_CHECKS = {
+  'pill pill-back-twice hides': backTwiceCheck,
   'dialog conn-report': reportCheck,
   'dialog conn-agent-away opened': otherOptionsCheck,
   'refused dialog': refusedCheck('conn-agent-refused', DIALOG),
