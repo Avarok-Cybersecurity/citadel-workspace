@@ -72,6 +72,12 @@ pub mod messaging_trust;
 pub mod new_features;
 /// The metadata keys behind a node's tabs and time zone, and what each may hold.
 pub mod node_tabs;
+/// Where a node's published page stands on the web, derived from the node.
+pub mod public_path;
+#[cfg(test)]
+mod public_path_tests;
+/// A node's published page: its draft, its releases, and who may do what with them.
+pub mod publishing;
 /// A request frame's optional id, and the digest its answer is named by.
 pub mod request_frame;
 #[cfg(test)]
@@ -670,6 +676,8 @@ pub enum WorkspaceProtocolRequest {
     ExternalApps(external_apps_protocol::ExternalAppsRequest),
     /// The workspace's own TURN servers (Workspace settings → Network); see `workspace_turn`.
     WorkspaceTurn(workspace_turn::WorkspaceTurnRequest),
+    /// A node's published page, the one for people outside the workspace; see `publishing`.
+    Publishing(publishing::PublishingRequest),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -985,6 +993,7 @@ pub enum WorkspaceProtocolResponse {
     /// The answer to `ServerIdentityChallenge`.
     ServerIdentity(server_identity::ServerIdentity),
     WorkspaceTurn(workspace_turn::WorkspaceTurnResponse),
+    Publishing(publishing::PublishingResponse),
 }
 
 /// Type of group message

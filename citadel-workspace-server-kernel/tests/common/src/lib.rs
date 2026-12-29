@@ -14,6 +14,7 @@ pub mod permission_test_utils;
 pub mod permissions_test_utils;
 pub mod production_client;
 pub mod production_server;
+pub mod publishing_fixture;
 pub mod push_agents_test_utils;
 pub mod push_device_requests_test_utils;
 pub mod push_device_test_utils;

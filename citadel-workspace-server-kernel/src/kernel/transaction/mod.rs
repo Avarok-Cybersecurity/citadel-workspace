@@ -41,6 +41,7 @@ pub(crate) mod level_names;
 mod mailbox_kv;
 mod new_features_store;
 pub(crate) mod oauth_store;
+pub(crate) mod publishing_store;
 mod records;
 mod roles_store;
 pub(crate) mod secure_links_guests;

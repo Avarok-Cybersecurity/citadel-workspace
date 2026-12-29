@@ -56,7 +56,9 @@
       "AppInstallAllowGroupTopics",
       "ManageExternalApps",
       "UseExternalApps",
-      "ManageNetwork"
+      "ManageNetwork",
+      "EditPublishPage",
+      "PublishPage"
     ],
     "position": 65535
   },

@@ -139,6 +139,11 @@ REGISTRATION_NAMES = "allow_legacy"
 # banner; staging ([env.staging] below) takes no payments and asks not to be indexed. Required.
 DEPLOYMENT = "production"
 CONTROL_HOST = "work.avarok.net"
+# Where published pages run (publish-worker/, a Worker of its own): a domain that is not this one,
+# so nothing a page's script does reaches a workspace's origin, cookies or security keys. "" is off:
+# drafts are kept and nothing is published. publish-worker/wrangler.toml says how to turn it on, and
+# publish-separation-rule.mjs refuses a configuration that would mix the two.
+PUBLISHED_DOMAIN = ""
 # When CONTROL_SERVER_KEY_SEED was made (Unix seconds): the `issued_at` of the control host's
 # /.well-known/citadel. A var, not the first request's clock, so every isolate serves the same
 # document; changed only together with the key (DEPLOY.md step 4).
@@ -267,6 +272,7 @@ LOG_FILTER = "citadel=warn"
 STUN_SERVERS = "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302"
 REGISTRATION_NAMES = "allow_legacy"
 CONTROL_HOST = "staging.avarok.net"
+PUBLISHED_DOMAIN = ""
 # Staging's own control-host key (CONTROL_SERVER_KEY_SEED, a staging secret; STAGING.md), made then.
 CONTROL_SERVER_KEY_ISSUED_AT = "1797523200"
 PUBLIC_ORIGIN = "https://staging.avarok.net"

@@ -11,6 +11,8 @@ import { authVersions } from "./auth-versions.mjs";
 import { newInstance, nodeStorage } from "./tenant-node.mjs";
 import { tenantPortal } from "./billing-portal.mjs";
 import { upgradeCheckout } from "./upgrade-checkout.mjs";
+import { publishedHost } from "./publishing/host.mjs";
+import { slugHost } from "./tenant-domains.mjs";
 
 export const TenantObjectCalls = (Base) => class extends Base {
   /** RPC for discovery (dispatch.mjs): whether this workspace requires a check to sign in. */
@@ -54,6 +56,16 @@ export const TenantObjectCalls = (Base) => class extends Base {
 
   /** The Checkout moving this (Free) tenant onto `plan`, by its provisioned tenant id (control/upgrade-checkout.mjs); asked as `billingPortal` is. */
   upgradeCheckout(plan) { return upgradeCheckout(ioFor(this.env), config(this.env), this.provisioning.tenantId(), plan); }
+
+  /** This tenant's published pages, for the node (control/publishing/host.mjs). */
+  publishing() {
+    const cfg = config(this.env);
+    return publishedHost({
+      domain: cfg.publishedDomain, intake: this.env.PUBLISHED, store: ioFor(this.env).publishedPages, nowMs: Date.now,
+      // Read at each call: the object learns its slug from the first request that reaches it.
+      tenant: () => ({ slug: this.signIn.tenant, tenantId: this.provisioning.tenantId(), host: slugHost(cfg, this.signIn.tenant) }),
+    });
+  }
 
   /** RPC for the monitor: the stored accounts counted by auth-record version (read-only; no HTTP route). */
   authVersions() {

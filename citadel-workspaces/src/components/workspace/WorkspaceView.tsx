@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useSyncExternalStore } from 'react';
+import React, { lazy, Suspense, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { rosterDisplayName, selfDisplayName } from '@/lib/roster-display-name';
 import { useLocation } from 'react-router-dom';
 import { BaseOffice } from '../office/BaseOffice';
@@ -32,9 +32,16 @@ import { pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-
 import { topLevelChildTypes } from '@/components/layout/sidebar/child-type-choice';
 import type { HomePage } from '@/components/home/HomeTop';
 import { HomeAbove } from '@/components/home/HomeAbove';
+import { HomePageSwitch, PAGE_PARAM, PUBLISHED } from '@/components/publishing/HomePageSwitch';
+import { usePublishingStanding, type PublishingStanding } from '@/components/publishing/use-publishing-standing';
+import type PublishedPageViewType from '@/components/publishing/PublishedPageView';
+import { OfficeSkeletonLoader } from '../ui/skeleton-office';
 
 /** Home is the workspace's own page: the catch-up strip, or a new workspace's setup list, stands above it. */
 const aboveHome = (page: HomePage): JSX.Element => <HomeAbove page={page} />;
+/** The same for whoever may edit or publish the workspace's other page: the switch between the two comes first. */
+const aboveBothPages = (page: HomePage): JSX.Element => <><HomePageSwitch showing="internal" /><HomeAbove page={page} /></>;
+const PublishedPageView: React.LazyExoticComponent<typeof PublishedPageViewType> = lazy(() => import('@/components/publishing/PublishedPageView'));
 
 interface WorkspaceViewProps {
   nodeId?: string | null;
@@ -57,6 +64,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
   const peerName: string | null = params.get('p2pUser');
   const peerCid: string | null = useP2PChannelParam(params.get('channel'), peerName);
   const chatPeer: ChatPerson = useChatPeer(showP2P ? tryParseCid(peerCid) : undefined, peerName);
+
+  const standing: PublishingStanding = usePublishingStanding();
+  const isHome: boolean = nodeId === null || nodeId === WORKSPACE_ROOT_ID;
+  const hasPublishedPage: boolean = isHome && (standing.canEdit || standing.canPublish);
 
   // Get entity data from unified node hierarchy
   const node: DomainNode | null = nodeId ? state.nodes[nodeId] : null;
@@ -161,6 +172,10 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
   if (node && app.kind === 'installed') return <AppNodePage key={node.id} node={node} page={app} />;
   if (node && (app.kind === 'document' || app.kind === 'unreadable')) return <DocumentView key={node.id} node={node} app={app} />;
 
+  if (hasPublishedPage && params.get(PAGE_PARAM) === PUBLISHED) {
+    return <Suspense fallback={<OfficeSkeletonLoader />}><PublishedPageView workspaceName={workspaceName} standing={standing} /></Suspense>;
+  }
+
   // Otherwise show the normal workspace content
   return (
     <BaseOffice
@@ -170,7 +185,7 @@ export const WorkspaceView: React.FC<WorkspaceViewProps> = ({ nodeId: nodeParam 
       title={entityTitle}
       getInitialContent={getInitialContent}
       nodeId={nodeId || undefined}
-      above={nodeId === null || nodeId === WORKSPACE_ROOT_ID ? aboveHome : undefined}
+      above={isHome ? (hasPublishedPage ? aboveBothPages : aboveHome) : undefined}
     />
   );
 };
