@@ -60,7 +60,7 @@ pub(crate) fn reach<T: IOInterface + Sync, R: Ratchet>(
     })
 }
 
-fn want<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) fn want<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     server: u64,
@@ -71,7 +71,7 @@ fn want<T: IOInterface + Sync, R: Ratchet>(
 }
 
 /// The account registered with `server`, asked now if it is not.
-async fn introduce<T: IOInterface + Sync, R: Ratchet>(
+pub(crate) async fn introduce<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     server: u64,

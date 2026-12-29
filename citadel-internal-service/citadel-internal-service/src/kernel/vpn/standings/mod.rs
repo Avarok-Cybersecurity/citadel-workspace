@@ -62,9 +62,9 @@ impl Standings {
         self.confirmed.lock().left(peer);
     }
 
-    /// The peers that may use the exit now.
-    pub(crate) fn users(&self) -> BTreeSet<u64> {
-        self.confirmed.lock().users(At::now())
+    /// The peers that hear the offer now.
+    pub(crate) fn told(&self) -> BTreeSet<u64> {
+        self.confirmed.lock().told(At::now())
     }
 
     /// The server is asked for its words anew: the round to name to it, dated now.

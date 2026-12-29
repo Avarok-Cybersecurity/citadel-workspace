@@ -53,7 +53,7 @@ async fn follow_words(
             }
         }
         recheck(standings, offering).await;
-        say(standings.users());
+        say(standings.told());
     }
 }
 
@@ -67,7 +67,7 @@ async fn recheck(standings: &Standings, offering: &Offering) {
     offering.host.set(standings).await;
 }
 
-/// Says the running exit to exactly the peers that may use it.
+/// Says the running exit to exactly `users`.
 fn say_users<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     me: u64,

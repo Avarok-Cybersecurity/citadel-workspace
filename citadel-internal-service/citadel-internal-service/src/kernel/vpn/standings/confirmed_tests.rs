@@ -84,11 +84,11 @@ fn a_yes_is_good_ten_minutes_from_when_it_was_asked_for() {
     all.heard(&says(round, &[(PEER, YES)]), clock.at(3 * MIN));
     let last = clock.at(WORD_GOOD_FOR - Duration::from_millis(1));
     assert_eq!(all.standing(PEER, last), Some(Standing::Served));
-    assert_eq!(all.users(last), [PEER].into());
+    assert_eq!(all.told(last), [PEER].into());
     assert_eq!(all.next_to_run_out(last), Some(Duration::from_millis(1)));
     let over = clock.at(WORD_GOOD_FOR);
     assert_eq!(all.standing(PEER, over), Some(Standing::CouldNotCheck));
-    assert!(all.users(over).is_empty());
+    assert!(all.told(over).is_empty());
 }
 
 /// Every reconnect asks anew; without an answer that names the account its word ages on. A
@@ -163,4 +163,19 @@ fn the_ten_minutes_hold_whichever_clock_stands_still() {
         let stands = all.standing(PEER, now);
         assert_eq!(stands, Some(Standing::CouldNotCheck), "{now:?}");
     }
+}
+
+/// A chosen person hears of the offer before asking to be confirmed, and is not served by it.
+#[test]
+fn a_chosen_person_is_told_of_the_offer_until_the_server_says_no() {
+    let now = At::now();
+    let mut chosen = Confirmed::default();
+    chosen.offer_to(OfferedTo::Chosen([PEER].into()));
+    assert_eq!(chosen.told(now), [PEER].into());
+    assert_ne!(chosen.standing(PEER, now), Some(Standing::Served));
+    chosen.words.insert(PEER, (Word::No, now));
+    assert!(chosen.told(now).is_empty());
+    let mut all = Confirmed::default();
+    all.offer_to(OfferedTo::Workspace);
+    assert!(all.told(now).is_empty(), "nobody is named");
 }

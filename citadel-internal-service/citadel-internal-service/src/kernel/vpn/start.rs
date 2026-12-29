@@ -150,6 +150,20 @@ fn listed_only(settings: &VpnSettings) -> bool {
     }
 }
 
+/// By what account `cid` uses person `server`'s computer.
+#[cfg(unix)]
+fn agreed_to<T: IOInterface, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    cid: u64,
+    server: u64,
+) -> super::people::Agreed {
+    let file = this.vpn_startup.as_deref();
+    match file.and_then(|file| file.startup.client.as_ref()) {
+        Some(_) => super::people::Agreed::InFile,
+        None => this.vpn_block.people.agreed(cid, server),
+    }
+}
+
 /// The check session `cid` makes before it uses a server: the list and what the node said and
 /// proved, as the session holds them when the tunnel opens toward it. One the account's own exit
 /// serves is not used.
@@ -166,7 +180,9 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             let conn = sessions.get(&cid).ok_or(NotTaken::NotYet)?;
             let heard = conn.hellos.heard_from(server);
             let confirms = conn.hellos.says().server_confirms;
-            super::usable::vet(conn.vpn_list.as_ref(), listed_only, server, heard, confirms)?;
+            let person = (!listed_only).then(|| agreed_to(&this, cid, server));
+            let list = conn.vpn_list.as_ref();
+            super::usable::vet(list, person.as_ref(), server, heard, confirms)?;
             conn.vpn_offering.yield_to_tunnel(server)?;
         }
         match super::own_choice::toward(&this, cid, server) {

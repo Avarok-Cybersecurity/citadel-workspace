@@ -138,6 +138,9 @@ pub(super) async fn turn_on<T: IOInterface + Sync, R: Ratchet>(
         let account = HostKv::account(this.host_io(), cid);
         doubt = signed_in::doubt_by_itself(doubt, super::store::is_key_changed(&account).await);
     }
+    // Read each time: a tunnel through a person asks what the account agreed to.
+    let account = HostKv::account(this.host_io(), cid);
+    this.vpn_block.people.read(cid, &account).await;
     super::own_choice::chose(this, cid, Some(settings));
     let _outside = super::own_choice::toward(this, cid, server);
     // The account's supervisor dials the peers it wants; the tunnel's server is one of them.

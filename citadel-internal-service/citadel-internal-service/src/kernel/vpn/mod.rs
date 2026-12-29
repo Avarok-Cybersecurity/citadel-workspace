@@ -27,6 +27,7 @@ pub(crate) mod own_connections;
 pub(crate) mod own_door;
 pub(crate) mod own_egress;
 pub(crate) mod own_traffic;
+pub(crate) mod people;
 pub(crate) mod protection;
 pub(crate) mod respond;
 #[cfg(unix)]

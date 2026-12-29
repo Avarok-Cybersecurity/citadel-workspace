@@ -1,14 +1,16 @@
 //! Whether a server the workspace lists may be used (docs/plans/vpn/03 §3.4, checks 4 and 5):
 //! the key exchange with the node proved the identity its entry names, and the node's own
 //! `Hello` to this session says `server`, with the offer the entry's digest names. Pure: the
-//! session hands it the list, what the exchange proved and what the node said.
+//! session hands it the list, what the exchange proved and what the node said. A person's server
+//! is held to what the account agreed to (`people`), listed or not.
 
 use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::vpn::citadel_vpn::{
-    usable_entry, AdvertisedEntry, AdvertisedList, EntryRefusal, VpnHelloBody,
+    usable_entry, AdvertisedEntry, AdvertisedList, EntryRefusal, ServerOffer, VpnHelloBody,
 };
 
+use super::people::{self, Agreed};
 use super::tunnel::ports::NotTaken;
 use crate::kernel::negotiation::confirms_members;
 
@@ -33,13 +35,19 @@ fn entry_of(list: Option<&AdvertisedList>, server: u64) -> Option<&AdvertisedEnt
     list?.entries.iter().find(|entry| entry.cid == server)
 }
 
-/// Whether `server` may be used. A workspace's own (`listed_only`) must be on the list the session
-/// holds now, and is waited for until it is; a person's that the list does not name is not this
-/// check's to refuse. Neither is used where nobody can confirm this account to it (07 §7.10): the
+/// The offer in `hello`, if it carries one.
+pub(super) fn offer_in(hello: &Hello) -> Option<ServerOffer> {
+    let body = hello.body(SettingId::VPN)?;
+    VpnHelloBody::decode(body).ok()?.offer
+}
+
+/// Whether `server` may be used. A workspace's own (`person` is `None`) must be on the list the
+/// session holds now, and is waited for until it is; a person's must be what the account `agreed`
+/// to. Neither is used where nobody can confirm this account to it (07 §7.10): the
 /// workspace server (`confirms`) or its own agent is too old.
 pub(crate) fn vet(
     list: Option<&AdvertisedList>,
-    listed_only: bool,
+    person: Option<&Agreed>,
     server: u64,
     heard: Heard<'_>,
     confirms: bool,
@@ -51,20 +59,17 @@ pub(crate) fn vet(
     if heard.laneless || heard.hello.is_some_and(older) {
         return Err(NotTaken::Unusable(VpnStopReason::ServerTooOld));
     }
+    if let Some(agreed) = person {
+        people::vet(heard, agreed)?;
+    }
     let Some(entry) = entry_of(list, server) else {
-        return match listed_only {
-            true => Err(NotTaken::NotYet),
-            false => Ok(()),
-        };
+        return person.map(|_| ()).ok_or(NotTaken::NotYet);
     };
     let hello = heard.hello.ok_or(NotTaken::NotYet)?;
     let proved = heard
         .proved
         .ok_or(NotTaken::Unusable(VpnStopReason::ServerChanged))?;
-    let offer = hello
-        .body(SettingId::VPN)
-        .and_then(|body| VpnHelloBody::decode(body).ok())
-        .and_then(|body| body.offer);
+    let offer = offer_in(hello);
     let says_server = hello.vpn_roles().server;
     let refusal = match offer {
         Some(offer) => usable_entry(entry, proved, says_server, &offer).err(),

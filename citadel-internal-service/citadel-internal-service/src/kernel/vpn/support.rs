@@ -91,6 +91,22 @@ pub(crate) const fn this_build() -> DeviceSource {
     }
 }
 
+/// Why `support` cannot turn VPN on, if it cannot.
+pub(crate) fn cannot_enable(support: VpnSupport) -> Option<VpnFailureReason> {
+    match support {
+        VpnSupport::Ready => None,
+        VpnSupport::NoDevice => Some(VpnFailureReason::NoDevice),
+        VpnSupport::NeedsHelper | VpnSupport::HelperOutdated { .. } => {
+            Some(VpnFailureReason::NeedsHelper)
+        }
+        VpnSupport::NeedsPackage => Some(VpnFailureReason::NeedsPackage),
+        VpnSupport::HelperInUse => Some(VpnFailureReason::HelperInUse),
+        VpnSupport::HelperRecoveryFailed { at } => {
+            Some(VpnFailureReason::HelperRecoveryFailed { at })
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "support_tests.rs"]
 mod tests;

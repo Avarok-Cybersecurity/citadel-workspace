@@ -101,7 +101,18 @@ async fn a_person_is_chosen_only_after_the_agent_recorded_the_agreement() {
         server: VpnServerChoice::Person { cid: 9 },
         ..VpnSettings::unchosen()
     };
-    let ready = || cx(&store, VpnSupport::Ready);
+    let sam = [crate::kernel::vpn::people::PersonOffer {
+        cid: 9,
+        name: "sam".into(),
+        terms: crate::kernel::vpn::people::Terms {
+            identity: "ab".into(),
+            records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
+        },
+    }];
+    let ready = || Context {
+        people: &sam,
+        ..cx(&store, VpnSupport::Ready)
+    };
     assert_eq!(
         refusal(ready(), set(person.clone())).await,
         VpnFailureReason::NoConsent

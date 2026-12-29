@@ -127,10 +127,16 @@ impl Confirmed {
         }
     }
 
-    /// The accounts that may use the exit.
-    pub(super) fn users(&self, now: At) -> BTreeSet<u64> {
+    /// The accounts that hear the offer: those that may use the exit, and each chosen one the
+    /// server has not said no to, which asks to be confirmed only once it knows of the offer.
+    pub(super) fn told(&self, now: At) -> BTreeSet<u64> {
         let served = |cid: &u64| self.standing(*cid, now) == Some(Standing::Served);
-        self.words.keys().copied().filter(served).collect()
+        let mut told: BTreeSet<u64> = self.words.keys().copied().filter(served).collect();
+        if let OfferedTo::Chosen(people) = &self.offered {
+            let refused = |cid: &u64| matches!(self.words.get(cid), Some((Word::No, _)));
+            told.extend(people.iter().copied().filter(|cid| !refused(cid)));
+        }
+        told
     }
 
     /// How long until the next yes runs out.

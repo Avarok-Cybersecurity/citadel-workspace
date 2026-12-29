@@ -45,10 +45,11 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
             conn.subscribers.clone(),
             conn.vpn_list.clone(),
             super::drive::server_key(conn),
+            super::people::offering_to(cid, conn, &this.peer_username_cache.read()),
         )
     });
     // Signed out: no window shows the account, and the next one to asks for its view.
-    let Some((subscribers, advertised, key)) = session else {
+    let Some((subscribers, advertised, key, people)) = session else {
         return;
     };
     let workspace_servers = super::advertised::listed(advertised.as_ref());
@@ -60,6 +61,7 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
         elsewhere: None,
         server: key.as_deref(),
         workspace_servers: &workspace_servers,
+        people: &people,
         tunnel: Some(tunnel),
         advertised: advertised.as_ref(),
         unsaved: this.vpn_block.unsaved.of(cid),

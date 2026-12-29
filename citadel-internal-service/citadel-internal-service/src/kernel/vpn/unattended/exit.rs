@@ -61,7 +61,7 @@ pub(super) fn serve_exit<T: IOInterface + Sync, R: Ratchet>(
         .map_err(Halt::Final)?;
     let says = ExitSays {
         offer,
-        users: standings.users(),
+        users: standings.told(),
         rooms: Vec::new(),
     };
     say_exit(this, me, Some(says));

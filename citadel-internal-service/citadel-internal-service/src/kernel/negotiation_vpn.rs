@@ -42,6 +42,13 @@ impl<R: Ratchet> Hellos<R> {
         }
     }
 
+    /// Each connected peer, and what it proved and said.
+    pub(crate) fn peers_heard(&self) -> impl Iterator<Item = (u64, Heard<'_>)> {
+        self.peers
+            .keys()
+            .map(|peer| (*peer, self.heard_from(*peer)))
+    }
+
     /// The exit this session runs, or none, said again on each lane whose Hello it changes.
     pub(crate) fn set_exit(&mut self, exit: Option<ExitSays>) {
         self.says.exit = exit;

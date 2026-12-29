@@ -140,8 +140,9 @@ Ask your workspace admin."
 **To whom a node says `server`.** Per connection, as section 3.1 says, and with its offer each
 time. To its workspace server, so that an admin can advertise it, once the account it tells of
 a failed record can be told ([20](20-connection-records-in-use.md), section 20.3). To a peer
-only once that peer may use it: the server's yes, and for named people being on the list too
-([07](07-exit.md), section 7.10). To its workspace server a node also says which rooms and offices
+once that peer may use it ([07](07-exit.md), section 7.10), and to each person it is offered to by
+name until the server says no: they ask to be confirmed only once they know of the offer, and
+hearing it admits nobody. To its workspace server a node also says which rooms and offices
 it is offered to, and a member's agent which computers it asks to be confirmed to; neither is in
 a `Hello` to a peer. Every other peer hears `off`.
 Checks 4 and 5 read what the node said on the client's own connection with it.
@@ -181,6 +182,9 @@ Whoever handles your packets can see where they go. The UI says so at the moment
   use HTTPS." One confirmation per workspace, stored on the device.
 - **First use of a person.** The same sentence with their name, and: "{name} is not a server your
   workspace provides."
+  The agreement is to the identity their computer proved and to the records it said it keeps.
+  Another identity, or records of more, asks again; the name shown is the contact's, never the
+  label the computer gives its offer.
 - **Offering to be someone's server.** "Traffic from {name} will leave from your internet
   connection, under your address. You may be held responsible for it." Named people only; a list
   the owner can edit; off by default. The offering side's local network and outgoing mail are

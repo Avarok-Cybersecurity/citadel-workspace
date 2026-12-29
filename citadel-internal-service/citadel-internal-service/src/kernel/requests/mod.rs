@@ -74,6 +74,8 @@ mod vpn_block;
 #[cfg(feature = "vpn")]
 mod vpn_helper;
 pub(crate) use agent_own::{answer_local_db, send_message};
+#[cfg(all(feature = "vpn", feature = "test-seams"))]
+pub(crate) use vpn::answer as vpn_answer;
 pub(crate) use vpn::greeting_support as vpn_greeting_support;
 #[cfg(feature = "vpn")]
 pub(crate) use vpn::reading_now as vpn_reading_now;

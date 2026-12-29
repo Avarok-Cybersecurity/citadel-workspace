@@ -66,7 +66,7 @@ fn vetted(proved: Option<[u8; 32]>, hello: Option<&Hello>) -> Result<(), NotTake
         hello,
         laneless: false,
     };
-    vet(Some(&list()), true, NODE, heard, true)
+    vet(Some(&list()), None, NODE, heard, true)
 }
 
 /// 07 §7.10: where nobody can confirm this account to the server, listed or a person's, it is not
@@ -81,8 +81,8 @@ fn a_server_nobody_can_confirm_this_account_to_is_not_used() {
         laneless,
     };
     let refused = |why| Err(NotTaken::Unusable(why));
-    for listed_only in [true, false] {
-        let vetted = |heard, confirms| vet(None, listed_only, NODE, heard, confirms);
+    for person in [None, Some(&Agreed::InFile)] {
+        let vetted = |heard, confirms| vet(None, person, NODE, heard, confirms);
         let too_old = refused(VpnStopReason::ServerTooOld);
         assert_eq!(vetted(heard(Some(&older), false), true), too_old);
         assert_eq!(vetted(heard(None, true), true), too_old, "says no Hello");
@@ -125,10 +125,20 @@ fn before_the_node_has_spoken_the_check_waits() {
 }
 
 #[test]
-fn a_person_the_list_does_not_name_is_not_this_checks_to_refuse() {
-    let heard = Heard::default();
-    assert_eq!(vet(Some(&list()), false, NODE + 1, heard, true), Ok(()));
-    assert_eq!(vet(None, false, NODE, heard, true), Ok(()));
+fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
+    let said = hello(true, Some(offer("home")));
+    let heard = Heard {
+        proved: Some(PROVED),
+        hello: Some(&said),
+        laneless: false,
+    };
+    let agreed = Agreed::To(people::terms_of(heard).ok());
+    let nobody = Agreed::To(None);
+    let changed = Err(NotTaken::Unusable(VpnStopReason::ServerChanged));
+    for list in [None, Some(&list())] {
+        assert_eq!(vet(list, Some(&agreed), NODE, heard, true), Ok(()));
+        assert_eq!(vet(list, Some(&nobody), NODE, heard, true), changed);
+    }
 }
 
 /// A workspace's server is used only while the session holds a list naming it: with the list
@@ -137,10 +147,10 @@ fn a_person_the_list_does_not_name_is_not_this_checks_to_refuse() {
 fn a_workspaces_server_is_waited_for_until_the_list_names_it() {
     let heard = Heard::default();
     assert_eq!(
-        vet(Some(&list()), true, NODE + 1, heard, true),
+        vet(Some(&list()), None, NODE + 1, heard, true),
         Err(NotTaken::NotYet)
     );
-    assert_eq!(vet(None, true, NODE, heard, true), Err(NotTaken::NotYet));
+    assert_eq!(vet(None, None, NODE, heard, true), Err(NotTaken::NotYet));
 }
 
 /// Control: reach any server asked for, and an account registers itself with one the workspace

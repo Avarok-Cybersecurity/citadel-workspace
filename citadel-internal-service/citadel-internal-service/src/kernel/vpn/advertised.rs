@@ -75,6 +75,14 @@ pub(crate) fn listed(list: Option<&AdvertisedList>) -> Vec<u64> {
         .collect()
 }
 
+/// What a server says it keeps, as the page reads it.
+pub(crate) fn records(said: Records) -> VpnRecords {
+    match said {
+        Records::Counts => VpnRecords::Counts,
+        Records::Connections { days } => VpnRecords::Connections { days },
+    }
+}
+
 /// The rows of "Handled by" for an accepted list, in the admin's order. A row not on the list
 /// the account agreed to is marked new, and is never picked automatically until acknowledged.
 pub(crate) fn offered(
@@ -89,10 +97,7 @@ pub(crate) fn offered(
             label: entry.label.clone(),
             region: entry.region.clone(),
             source: VpnServerSource::Workspace,
-            records: match entry.records {
-                Records::Counts => VpnRecords::Counts,
-                Records::Connections { days } => VpnRecords::Connections { days },
-            },
+            records: records(entry.records),
             online: true,
             agreed: false,
             new_since_agreed: server.is_some_and(|s| consents.new_since_agreed(s, entry.cid)),

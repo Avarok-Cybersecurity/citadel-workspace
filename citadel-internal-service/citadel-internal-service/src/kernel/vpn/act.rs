@@ -24,7 +24,11 @@ pub(crate) async fn apply(
             consents::acknowledge(current, server, cid)
                 .ok_or(StoreError::Refused(VpnFailureReason::NoConsent))?
         }
-        VpnAction::AgreePerson { cid } => consents::agree_person(current, cid),
+        VpnAction::AgreePerson { cid } => {
+            let offered = cx.people.iter().find(|person| person.cid == cid);
+            let person = offered.ok_or(StoreError::Refused(VpnFailureReason::NotOffered))?;
+            consents::agree_person(current, cid, person.terms.clone())
+        }
         VpnAction::WithdrawPerson { cid } => consents::withdraw_person(current, cid),
         // The tunnel's own: asked of it once answered (drive.rs). They change no consent.
         VpnAction::Pause { .. } | VpnAction::Resume | VpnAction::ContinueDespiteOverlap => {
