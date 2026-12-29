@@ -1,0 +1,103 @@
+// One end of a call, in an E2E page whose agent page.js already started: opens the media session
+// as a window does, sends paced audio and video, and notes when each of the peer's frames came.
+// The frames hold no sound or picture; the lab measures their arrival (call-lab/run-call.mjs).
+import * as client from './client-pkg/citadel_internal_service_wasm_client.js';
+
+/** What a 1:1 call sends: 20 ms Opus frames, and 30 pictures a second at about 1.2 Mbit/s. */
+const AUDIO = { track: 0, kind: 0, everyMs: 20, bytes: 160, ticks: 960, keyframeEvery: 1 };
+const VIDEO = { track: 1, kind: 1, everyMs: 1_000 / 30, bytes: 5_000, ticks: 3_000, keyframeEvery: 60 };
+const KEYFRAME = 1;
+/** The app's waits between asks while there is no session (citadel-workspaces open-session-retry.ts). */
+const ASK_AGAIN_MS = 1_000;
+const ASK_AGAIN_MAX_MS = 5_000;
+/** One open's answer, as the app waits for it (websocket-call-transport.ts MEDIA_OPEN_TIMEOUT_MS). */
+const OPEN_ANSWER_MS = 10_000;
+const FOREVER_MS = 2 ** 31 - 1;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const heard = { audio: [], video: [] };
+const events = [];
+const note = (what) => events.push({ at: Date.now(), what });
+let call = null;
+
+/** Every message the agent sends from now on, seen as it arrives; page.js keeps the queue. */
+function onEveryMessage(see) {
+    const kinds = { includes: () => true };
+    let live = false;
+    window.e2e.waitFor(kinds, FOREVER_MS, (message) => {
+        const [kind] = Object.keys(message);
+        if (live) see(kind, message[kind]);
+        return false;
+    }).catch(() => {});
+    live = true;
+}
+
+function see(kind, body) {
+    if (kind === 'MediaFrameNotification') return void heard[body.kind === AUDIO.kind ? 'audio' : 'video'].push(Date.now());
+    if (kind === 'PeerPathChangedNotification') return note(`path ${body.path}${body.upgrading ? ' (upgrading)' : ''}`);
+    if (kind === 'MediaFramesDroppedNotification') return void (call.keyframeDue = true);
+    // An answer to an open is `ask`'s; any other refusal says the agent no longer sends for this call.
+    if (kind === 'MediaSessionFailed' && !call.asked.has(body.request_id)) return void reopen(body.message);
+    if (kind === 'MediaSessionClosed') return void reopen('closed by the agent');
+    if (['DisconnectNotification', 'ServerConnectionLost', 'ServerReconnected', 'SupervisorNotification'].includes(kind)) note(kind);
+}
+
+/** Asks until there is a session. One loop at a time. */
+async function reopen(why) {
+    if (call.opening) return;
+    call.opening = true;
+    note(`no media session: ${why}`);
+    let wait = ASK_AGAIN_MS;
+    for (;;) {
+        const refused = await ask();
+        if (refused === null) break;
+        call.refusals += 1;
+        call.lastRefusal = refused;
+        await sleep(wait);
+        wait = Math.min(wait * 2, ASK_AGAIN_MAX_MS);
+    }
+    call.opening = false;
+    note('media session open');
+}
+
+async function ask() {
+    const id = crypto.randomUUID();
+    call.asked.add(id);
+    const answered = window.e2e.waitFor(['MediaSessionOpened', 'MediaSessionFailed'], OPEN_ANSWER_MS, (m) => Object.values(m)[0].request_id === id);
+    await window.e2e.send({ MediaOpen: { request_id: id, cid: call.cid, peer_cid: call.peer, turn: call.turn, take_over: true, call_id: 'call-lab' } });
+    try {
+        const { MediaSessionFailed: failed } = await answered;
+        return failed === undefined ? null : `${failed.refusal ?? 'refused'}: ${failed.message}`;
+    } catch (error) {
+        return error.message;
+    }
+}
+
+function sendDue(stream, now) {
+    while (stream.next <= now) {
+        const keyframe = stream.sent % stream.of.keyframeEvery === 0 || (stream.of === VIDEO && call.keyframeDue);
+        if (stream.of === VIDEO && keyframe) call.keyframeDue = false;
+        client.send_media_frame(String(call.cid), String(call.peer), stream.of.track, stream.of.kind,
+            stream.sent * stream.of.ticks, keyframe ? KEYFRAME : 0, new Uint8Array(stream.of.bytes), false);
+        stream.sent += 1;
+        stream.next += stream.of.everyMs;
+    }
+}
+
+window.call = {
+    /** Opens the call and starts sending; resolves once this end has its media session. */
+    async start(cid, peer, turn) {
+        call = { cid, peer, turn, asked: new Set(), opening: false, refusals: 0, lastRefusal: null, keyframeDue: false };
+        onEveryMessage(see);
+        await reopen('the call starts');
+        const streams = [AUDIO, VIDEO].map((of) => ({ of, sent: 0, next: performance.now() }));
+        call.streams = streams;
+        call.timer = setInterval(() => { for (const stream of streams) sendDue(stream, performance.now()); }, 5);
+    },
+    /** What this end heard, and what its agent said meanwhile. */
+    end() {
+        clearInterval(call.timer);
+        const [audio, video] = call.streams.map((stream) => stream.sent);
+        return { heard, events, sent: { audio, video }, refusals: call.refusals, lastRefusal: call.lastRefusal };
+    },
+};
