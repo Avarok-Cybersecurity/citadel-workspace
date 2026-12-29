@@ -10,7 +10,7 @@
 use citadel_io::tokio;
 use citadel_io::tokio::net::UdpSocket;
 use citadel_io::tokio::sync::watch;
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -77,7 +77,7 @@ impl Direction {
             self.busy_until = Some(sent);
         }
         self.seen += 1;
-        let jitter = if self.seen % 2 == 0 {
+        let jitter = if self.seen.is_multiple_of(2) {
             knobs.jitter
         } else {
             Duration::ZERO
@@ -109,7 +109,7 @@ impl UdpProxy {
                     }
                     continue;
                 };
-                if !clients.contains_key(&client) {
+                if let Entry::Vacant(place) = clients.entry(client) {
                     let back = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
                     back.connect(upstream).await.unwrap();
                     let answers = (back.clone(), front.clone(), now.clone());
@@ -122,7 +122,7 @@ impl UdpProxy {
                             send_at(leaves, buf[..len].to_vec(), front.clone(), Some(client));
                         }
                     }));
-                    clients.insert(client, back);
+                    place.insert(back);
                 }
                 let leaves = up.leaves_at(&now.borrow(), len, Instant::now());
                 send_at(leaves, buf[..len].to_vec(), clients[&client].clone(), None);
