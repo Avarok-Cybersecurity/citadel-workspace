@@ -17,7 +17,7 @@ use common::roles_fixture::{GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use common::workspace_turn_test_utils::enrol;
 use vpn_confirms::*;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn server_tells_only_after_the_member_asked() {
     let kernel = workspace().await;
     let node = connect(&kernel, NODE, 1);
@@ -32,14 +32,12 @@ async fn server_tells_only_after_the_member_asked() {
 
 /// A computer that names accounts itself hears nothing of them, here or not: what it says asks
 /// for them to be told of it.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn question_about_one_who_did_not_ask_is_silence() {
     let kernel = workspace().await;
     let _mia = connect(&kernel, MIA, 2);
     let node = connect(&kernel, NODE, 1);
-    node.offers(&[]).await;
-    node.asks_for(&[MIA.0, 4242]).await;
-    node.offers(&[]).await;
+    node.offers_and_asks_for(&[], &[MIA.0, 4242]).await;
     settled().await;
     let says = node.last().expect("answered");
     assert!(says.confirmed.is_empty(), "{says:?}");
@@ -47,7 +45,7 @@ async fn question_about_one_who_did_not_ask_is_silence() {
 
 /// Whether the computer asked for is offered, connected or even there: the same bytes, in the
 /// member's hands before the computer hears anything.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn same_reply_for_unknown_offline_and_not_offering() {
     const SILENT: (u64, &str) = (3_300_000_000_033, "sven");
     let kernel = workspace().await;
@@ -71,7 +69,7 @@ async fn same_reply_for_unknown_offline_and_not_offering() {
     assert!(replies.windows(2).all(|two| two[0] == two[1]));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn permission_removed_ends_at_once() {
     let kernel = workspace().await;
     let node = connect(&kernel, NODE, 1);
@@ -79,8 +77,10 @@ async fn permission_removed_ends_at_once() {
     let mia = connect(&kernel, MIA, 2);
     mia.asks_for(&[NODE.0]).await;
     node.until_told(MIA.0, YES).await;
+    settled().await;
     set_role(&kernel, MIA.1, GUEST_ROLE_ID).await;
     node.until_told(MIA.0, Word::No).await;
+    settled().await;
     set_role(&kernel, MIA.1, MEMBER_ROLE_ID).await;
     node.until_told(MIA.0, YES).await;
     let ban = WorkspaceProtocolRequest::Ban {
@@ -91,7 +91,7 @@ async fn permission_removed_ends_at_once() {
 }
 
 /// The member's own session is down: the computer it uses is told of a change all the same.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn permission_removed_while_the_member_is_away_ends_at_once() {
     let kernel = workspace().await;
     let node = connect(&kernel, NODE, 1);
@@ -107,7 +107,7 @@ async fn permission_removed_while_the_member_is_away_ends_at_once() {
 }
 
 /// In a room by its own list or an office's above it, and in none by being in the workspace.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn room_left_ends_at_once() {
     let kernel = workspace().await;
     let office = office(&kernel, "Finance").await;
@@ -118,8 +118,10 @@ async fn room_left_ends_at_once() {
     mia.asks_for(&[NODE.0]).await;
     node.until_told(MIA.0, YES).await;
     for place in [&room, &office] {
+        settled().await;
         joins(&kernel, MIA.1, place).await;
         node.until_told(MIA.0, IN_A_ROOM).await;
+        settled().await;
         leaves(&kernel, MIA.1, place).await;
         node.until_told(MIA.0, YES).await;
     }
@@ -130,7 +132,7 @@ async fn room_left_ends_at_once() {
 }
 
 /// The roster of a room its members are hidden in stays hidden from a computer that offers to it.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_room_whose_members_are_hidden_counts_nobody() {
     let kernel = workspace().await;
     let room = office(&kernel, "Finance").await;
@@ -140,6 +142,7 @@ async fn a_room_whose_members_are_hidden_counts_nobody() {
     let mia = connect(&kernel, MIA, 2);
     mia.asks_for(&[NODE.0]).await;
     node.until_told(MIA.0, IN_A_ROOM).await;
+    settled().await;
     let hide = WorkspaceProtocolRequest::SetMembersVisible {
         node_id: room.clone(),
         visible: false,
@@ -148,7 +151,7 @@ async fn a_room_whose_members_are_hidden_counts_nobody() {
     node.until_told(MIA.0, YES).await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn sign_out_ends_at_once() {
     let kernel = workspace().await;
     let node = connect(&kernel, NODE, 1);
@@ -156,15 +159,16 @@ async fn sign_out_ends_at_once() {
     let mia = connect(&kernel, MIA, 2);
     mia.asks_for(&[NODE.0]).await;
     node.until_told(MIA.0, YES).await;
-    // The agent's goodbye: a body that asks nothing (kernel/negotiation.rs).
-    let protocol = *citadel_proto::constants::PROTOCOL_VERSION;
-    mia.says_as(protocol, false, VpnHelloBody::default()).await;
+    // The agent's goodbye asks for nothing (kernel/negotiation_vpn.rs), and is answered.
+    let answered = mia.count();
+    mia.asks_for(&[]).await;
+    assert_eq!(mia.count(), answered + 1);
     mia.drops().await;
     node.until_told(MIA.0, Word::Withdrawn).await;
 }
 
 /// Offered to one room or to another, the computer reads the same bytes.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn node_never_hears_which_rooms() {
     let kernel = workspace().await;
     let rooms = [
@@ -188,7 +192,7 @@ async fn node_never_hears_which_rooms() {
 }
 
 /// On the admin's list or not, a computer is told the same way.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn listed_and_unlisted_node_take_the_same_path() {
     let kernel = workspace().await;
     let node = connect(&kernel, NODE, 1);
@@ -210,7 +214,7 @@ async fn listed_and_unlisted_node_take_the_same_path() {
 }
 
 /// An agent from before it can ask is not heard as asking, and is answered nothing.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_older_agent_asks_nothing_and_hears_nothing() {
     let kernel = workspace().await;
     let node = connect(&kernel, NODE, 1);

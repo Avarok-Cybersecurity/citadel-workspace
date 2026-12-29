@@ -52,7 +52,7 @@ fn names((cid, user): (u64, &str), text: &str) -> bool {
     text.contains(&cid.to_string()) || text.contains(user)
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn no_log_or_admin_answer_names_a_pair() {
     let lines = Lines::default();
     citadel_logging::tracing::subscriber::set_global_default(lines.clone()).expect("the only one");

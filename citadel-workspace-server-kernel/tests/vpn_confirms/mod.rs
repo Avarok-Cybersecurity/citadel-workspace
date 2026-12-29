@@ -125,9 +125,13 @@ impl Connection {
 
     /// Offers its exit, to `rooms` besides the people it names itself.
     pub async fn offers(&self, rooms: &[&str]) {
+        self.offers_and_asks_for(rooms, &[]).await;
+    }
+
+    pub async fn offers_and_asks_for(&self, rooms: &[&str], computers: &[u64]) {
         let body = VpnHelloBody {
             offer: Some(offer()),
-            account: Some(self.account(&[], rooms)),
+            account: Some(self.account(computers, rooms)),
             ..VpnHelloBody::default()
         };
         let protocol = *citadel_proto::constants::PROTOCOL_VERSION;
@@ -158,20 +162,22 @@ impl Connection {
         self.last()?.confirmed.get(&cid).copied()
     }
 
+    /// Told at once: sooner than the server's list is made again, which would carry the word too.
+    /// The tests' clock stands still while anything runs, so a slow machine is no slower here.
     pub async fn until_told(&self, cid: u64, want: Word) {
         let told = async {
             while self.word_on(cid) != Some(want) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let told = tokio::time::timeout(Duration::from_secs(5), told).await;
+        let told = tokio::time::timeout(Duration::from_millis(500), told).await;
         assert!(told.is_ok(), "{want:?} not told: {:?}", self.last());
     }
 }
 
-/// Lets everything the server set going run.
+/// Lets everything the server set going run, a list being made again among it.
 pub async fn settled() {
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
 }
 
 pub async fn commands(kernel: &GateKernel, request: WorkspaceProtocolRequest) {
