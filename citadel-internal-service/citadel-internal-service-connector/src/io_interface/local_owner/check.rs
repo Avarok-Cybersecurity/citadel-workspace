@@ -16,6 +16,21 @@ pub trait ConnectionOwners: Send + 'static {
     fn owners(&mut self, asked: &[Connection]) -> Vec<Lookup>;
 }
 
+/// Who is asked about.
+pub trait Caller: Send + Sync {
+    fn connection(&self) -> Connection;
+    /// Whether its own end is closed, where the transport can tell.
+    fn has_gone(&self) -> bool {
+        false
+    }
+}
+
+impl Caller for Connection {
+    fn connection(&self) -> Connection {
+        *self
+    }
+}
+
 /// Connections answered by one read, and the most that wait for the next. Further ones wait to
 /// join the queue, within the bound their handshake already has.
 const MOST_AT_ONCE: usize = 256;
@@ -119,8 +134,10 @@ impl OwnerCheck {
         matches!(self.mode, Mode::SameUser { .. })
     }
 
-    /// Whether `connection` may go on; a refusal is written down here.
-    pub async fn admit(&self, connection: Connection) -> Result<(), Refusal> {
+    /// Whether `caller` may go on; a refusal is written down here. Whether it has gone is asked of
+    /// one that was not found, and only names the refusal: it admits nobody.
+    pub async fn admit(&self, caller: impl Caller) -> Result<(), Refusal> {
+        let connection = caller.connection();
         let Mode::SameUser { reader, mine } = &self.mode else {
             return Ok(());
         };
@@ -132,8 +149,11 @@ impl OwnerCheck {
             tokio::time::sleep(BETWEEN_LOOKS).await;
             verdict = decide(&ask(reader, connection).await, *mine);
         }
+        if verdict == Err(Refusal::NotFound) && caller.has_gone() {
+            verdict = Err(Refusal::Gone);
+        }
         if let Err(refusal) = &verdict {
-            self.log.write(connection.protocol, refusal);
+            self.log.write(&connection, refusal);
         }
         verdict
     }

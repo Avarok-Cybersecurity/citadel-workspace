@@ -21,7 +21,7 @@ mod macos;
 mod macos_socket;
 mod refusal_log;
 
-pub use check::{ConnectionOwners, OwnerCheck};
+pub use check::{Caller, ConnectionOwners, OwnerCheck};
 pub use choice::{ConnectionOwner, CONNECTION_OWNER_ENV, CONNECTION_OWNER_FLAG};
 pub use refusal_log::OWNER_LOG_TARGET;
 
@@ -144,6 +144,8 @@ pub type Lookup = Result<Vec<u32>, LookupError>;
 pub enum Refusal {
     OtherUser(u32),
     NotFound,
+    /// Not found, and its own end is closed: there is nobody left to ask about.
+    Gone,
     Several(usize),
     LookupFailed(LookupError),
 }
@@ -164,6 +166,7 @@ impl fmt::Display for Refusal {
                 "it was not found among this user's own programs: another user's, or on another \
                  system than the agent. {CONTAINER_HINT}"
             ),
+            Self::Gone => write!(f, "it had closed before its owner was looked up"),
             Self::Several(n) => {
                 write!(f, "{n} sockets share its port, so its owner is not certain")
             }
