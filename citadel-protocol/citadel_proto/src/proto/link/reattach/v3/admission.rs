@@ -41,11 +41,11 @@ struct Tentative {
     /// A Migrate's: until then no rekey moves the chain, as its client may still hold the link
     /// it answered (SWAP.md §2, "The freeze").
     frozen_until: Option<Millis>,
-    /// When it was admitted and answered: a P2P end remembers its next link until a lookahead
-    /// window past this ([`ResumeHolds::with_lookahead`]).
+    /// When it was admitted and answered: its next link is remembered until a lookahead window
+    /// past this ([`ResumeHolds::new`]).
     at: Millis,
-    /// Its path did not confirm in time: no confirmation commits it any more, though a P2P end
-    /// still admits a proof over its next link within the lookahead window.
+    /// Its path did not confirm in time: no confirmation commits it any more, though a proof
+    /// over its next link is still admitted within the lookahead window.
     abandoned: bool,
     /// The index the commit installs: one past the link the resume answered.
     next_n: u64,
@@ -84,9 +84,10 @@ pub(crate) struct ResumeHolds {
     rate: ResumeRate,
     /// The longest a Migrate freezes the chain: its seal deadline.
     freeze: Duration,
-    /// P2P only (P2P.md §6, "Lost confirmation"): how long an answered attempt's next link stays
-    /// admissible after its confirmation was lost. `None` for C2S, whose behaviour is unchanged.
-    lookahead: Option<Duration>,
+    /// How long an answered attempt's next link, and only that one, stays admissible after its
+    /// confirmation was lost, as if it had arrived (P2P.md §6, "Lost confirmation"): the seal
+    /// deadline and the grace.
+    lookahead: Duration,
     held: HashMap<LinkName, Held>,
     tally: ResumeTally,
 }
@@ -104,18 +105,9 @@ impl ResumeHolds {
             grace,
             rate,
             freeze,
-            lookahead: None,
+            lookahead: freeze + grace,
             held: HashMap::new(),
             tally: ResumeTally::default(),
-        }
-    }
-
-    /// A P2P end's holds: an answered attempt's next link, and only that one, stays admissible
-    /// for `window` after the answer, as if its lost confirmation had arrived.
-    pub(crate) fn with_lookahead(self, window: Duration) -> Self {
-        Self {
-            lookahead: Some(window),
-            ..self
         }
     }
 

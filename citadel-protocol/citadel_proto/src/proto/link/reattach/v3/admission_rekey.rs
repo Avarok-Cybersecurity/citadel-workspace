@@ -37,7 +37,11 @@ impl ResumeHolds {
         derive: impl FnOnce(u64, &Challenge) -> Challenge,
     ) -> Option<u64> {
         let held = self.of(key, token).filter(|held| held.previous.is_none())?;
-        let frozen = held.tentative.as_ref().and_then(|t| t.frozen_until);
+        let frozen = held
+            .tentative
+            .as_ref()
+            .filter(|t| !t.abandoned)
+            .and_then(|t| t.frozen_until);
         if frozen.is_some_and(|until| now < until) {
             held.rotation_held = true;
             return None;
@@ -50,7 +54,10 @@ impl ResumeHolds {
             c: derive(n, &held.current.c),
             issued_at: latest,
         };
-        held.tentative = None;
+        // Its confirmation is not taken any more, but its client may have read the answer.
+        if let Some(t) = held.tentative.as_mut() {
+            t.abandoned = true;
+        }
         Some(n)
     }
 
