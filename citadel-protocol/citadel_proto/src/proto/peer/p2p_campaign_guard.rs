@@ -29,8 +29,10 @@ impl Drop for CampaignEndGuard {
     fn drop(&mut self) {
         let cell = &self.0;
         cell.publish(|shared, status| {
-            shared.campaigns.fetch_sub(1, Ordering::AcqRel);
-            status.upgrading &= !cell.is_latest();
+            // The last one to end leaves no work, whichever it is: a route that ended after the
+            // latest campaign did counts the replaced one that was still alive.
+            let left = shared.campaigns.fetch_sub(1, Ordering::AcqRel) - 1;
+            status.upgrading &= left > 0 && !cell.is_latest();
         });
     }
 }
