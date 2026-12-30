@@ -72,8 +72,11 @@ keeps_to_the_limit() {
   result one-person-gets-no-more-than-the-lender-gives "$ok" "$got kbit/s of $EACH; the lender itself gets $free"
 }
 
+# A program of the borrower's asks again and again, so what gets round the block while the route changes
+# is counted. A route that works is kept: the way between the homes is taken again as they connect.
 moves_to_a_relay_and_back() {
-  local relayed says state still back
+  local relayed says state still kept back mark left
+  mark=$(leaks)
   ip netns exec "$(ns R)" nft -f - <<EOF
 table inet nodirect {
   chain forward {
@@ -86,8 +89,11 @@ EOF
   # The last window that watched either of them is closed now.
   still=$(yes_if within 15 carries)
   ip netns exec "$(ns R)" nft delete table inet nodirect
-  back=$(yes_if within 120 flows a_x x_a)
-  result with-no-way-between-the-homes-a-relay-carries-it "$(all_yes "$relayed" "$(yes_if [ "$says" = Relay ])" "$still" "$back" "$(yes_if carries)")" "carried: $relayed, the page says: $says, $state; with no window open: $still; directly again: $back"
+  kept=$(yes_if carries) left=$(($(leaks) - mark))
+  result with-no-way-between-the-homes-a-relay-carries-it "$(all_yes "$relayed" "$(yes_if [ "$says" = Relay ])" "$(yes_if [ "$state" = Connected ])" "$still" "$(yes_if [ "$left" = 0 ])")" "carried: $relayed, the page says: $says, then with no window open: $state; carried: $still; $left packets left outside it"
+  people meets_again || say "the two did not connect again"
+  back=$(yes_if within 60 flows a_x x_a)
+  result a-relay-that-works-is-kept-and-the-next-connection-is-direct "$(all_yes "$kept" "$back" "$(yes_if within 15 carries)")" "carried on with a way between the homes: $kept; connected again, directly: $back"
 }
 
 is_stopped() {

@@ -23,7 +23,8 @@ export const CASES = {
   lent: [
     "between-two-homes-traffic-leaves-from-the-lender", "the-two-homes-talk-directly-and-the-page-says-so", "the-lenders-own-traffic-goes-on",
     "nothing-of-the-borrower-goes-round-the-lent-line", "the-lenders-home-is-closed-to-the-borrower", "one-person-gets-no-more-than-the-lender-gives",
-    "with-no-way-between-the-homes-a-relay-carries-it", "a-lender-who-stops-is-obeyed-at-once-and-the-borrower-is-told",
+    "with-no-way-between-the-homes-a-relay-carries-it", "a-relay-that-works-is-kept-and-the-next-connection-is-direct",
+    "a-lender-who-stops-is-obeyed-at-once-and-the-borrower-is-told",
     "the-borrower-is-blocked-and-not-let-out-as-itself", "the-lenders-computer-is-as-it-was", "lent-again-it-carries-again", "a-lender-whose-agent-dies-lends-nothing",
   ],
   restarts: [
