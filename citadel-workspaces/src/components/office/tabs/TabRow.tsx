@@ -15,7 +15,8 @@
  * A person's Desktop tab closes the same three ways. "+" opens it: the launcher, for everyone.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Blocks, CalendarDays, FileText, MessageSquare, Monitor, Plus, X, type LucideIcon } from 'lucide-react';
+import { Blocks, CalendarDays, FileText, MessageSquare, Plus, X, type LucideIcon } from 'lucide-react';
+import { Monitor } from '@/components/desktop/desktop-icons';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { NodeTab } from '@/lib/node-tabs/tab-list';
 import { canHide, type AppTab } from '@/lib/node-tabs/hidden-tabs';

@@ -4,7 +4,8 @@
  * Store). Its foot closes the desktop. A menu in the full sense: arrow keys walk it, typing a
  * letter jumps, Escape closes it and gives the focus back to its button.
  */
-import { FolderOpen, LayoutGrid, Network, Power, Store, type LucideIcon } from 'lucide-react';
+import { FolderOpen, LayoutGrid, Network, type LucideIcon } from 'lucide-react';
+import { Power, Store } from '@/components/desktop/desktop-icons';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { ReactNode } from 'react';
 import type { RecentTile } from '../../desk-entries';

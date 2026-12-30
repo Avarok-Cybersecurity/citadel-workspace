@@ -7,7 +7,8 @@
  * page: loaders, banners, menus, dialogs, toasts and an incoming call all stay in sight and in
  * reach (tailwind.config.ts gives those z-loader and up).
  */
-import { Maximize, Minimize } from 'lucide-react';
+import { Maximize } from 'lucide-react';
+import { Minimize } from '@/components/desktop/desktop-icons';
 import type { PaneFullscreen } from '@/hooks/use-pane-fullscreen';
 
 /** The pane while it fills the page: over the app's chrome, under its overlays. */

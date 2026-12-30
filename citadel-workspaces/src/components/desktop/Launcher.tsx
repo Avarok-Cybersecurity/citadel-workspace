@@ -4,7 +4,7 @@
  * see the space can open an app here, for themselves; making an app a tab for everyone is
  * offered only to those who may change the space.
  */
-import { Pin, Store } from 'lucide-react';
+import { Pin, Store } from '@/components/desktop/desktop-icons';
 import { Button } from '@/components/ui/button';
 import { entryKey, type DeskEntry, type RecentTile } from './desk-entries';
 import { DeskGlyph, DeskName, RecentGlyph } from './DeskGlyph';
