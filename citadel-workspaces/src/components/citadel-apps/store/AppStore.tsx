@@ -36,13 +36,14 @@ const NO_FILTER: StoreFilter = { query: '', category: null, workspaceOnly: false
 
 /** Where a request opens: what to add or where to install it is chosen in Browse. */
 const firstTab = (request: AppStoreRequest): MarketTab =>
-  request.kind === 'requests' ? 'requests' : request.kind === 'tab' || request.kind === 'chat' ? 'browse' : 'featured';
+  request.kind === 'requests' ? 'requests' : request.kind === 'tab' || request.kind === 'chat' || request.kind === 'themes' ? 'browse' : 'featured';
 
 export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX.Element {
   const data: MarketplaceData = useMarketplaceData(deps);
   const asks: AsksView = useInstallAsks(deps.transport);
   const [tab, setTab] = useState<MarketTab>(firstTab(request));
   const [filter, setFilter] = useState<StoreFilter>(NO_FILTER);
+  const [themes, setThemes] = useState<boolean>(request.kind === 'themes');
   const [opened, setOpened] = useState<ListedApp | null>(null);
   const [linkDismissed, setLinkDismissed] = useState<boolean>(false);
   // Asked to open on something else while open (a refusal's "See all apps"): start from the list.
@@ -52,6 +53,7 @@ export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX
     setOpened(null);
     setLinkDismissed(false);
     setTab(firstTab(request));
+    setThemes(request.kind === 'themes');
   }
   const linkedId: string | null = request.kind === 'link' && !linkDismissed ? request.link.appId : null;
   const linked: LinkedApp = useLinkedApp(linkedId, data, deps);
@@ -76,8 +78,9 @@ export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX
     reach: { me: viewer.me, nodeId: target.nodeId, ancestors: viewer.ancestors(target.nodeId), installs: data.installs, tabs: target.tabs },
     nodeName: viewer.nodeName(target.nodeId), adding, add: (app: ListedApp): void => { void addTab(app); }, installAndAdd: setOpened,
   };
-  const byCategory = (category: AppCategory): void => { setFilter({ ...filter, category }); setTab('browse'); };
-  const search = (query: string): void => { setFilter({ ...filter, query }); if (query !== '' && tab !== 'browse') setTab('browse'); };
+  const byCategory = (category: AppCategory): void => { setFilter({ ...filter, category }); setThemes(false); setTab('browse'); };
+  // A search is for apps: it leaves the themes.
+  const search = (query: string): void => { setFilter({ ...filter, query }); if (query !== '') { setThemes(false); if (tab !== 'browse') setTab('browse'); } };
 
   let body: JSX.Element;
   if (showing !== null) {
@@ -104,8 +107,8 @@ export function AppStore({ request, deps, viewer, onLeave }: AppStoreProps): JSX
           <TabsTrigger value="installed" className={TRIGGER} data-testid="apps-tab-installed">Installed</TabsTrigger>
           {requests && <TabsTrigger value="requests" className={TRIGGER} data-testid="apps-tab-requests">Requests</TabsTrigger>}
         </TabsList>
-        <TabsContent value="featured"><FeaturedView data={data} onOpen={setOpened} onCategory={byCategory} onBrowse={(): void => setTab('browse')} /></TabsContent>
-        <TabsContent value="browse"><BrowseView data={data} filter={filter} onFilter={setFilter} onOpen={setOpened} tab={tabBrowse} /></TabsContent>
+        <TabsContent value="featured"><FeaturedView data={data} onOpen={setOpened} onCategory={byCategory} onBrowse={(): void => setTab('browse')} onThemes={(): void => { setThemes(true); setTab('browse'); }} /></TabsContent>
+        <TabsContent value="browse"><BrowseView data={data} filter={filter} onFilter={setFilter} onOpen={setOpened} tab={tabBrowse} themes={themes && target === null} onThemes={setThemes} /></TabsContent>
         <TabsContent value="installed">
           <InstalledApps loading={data.loading} problem={data.serverProblem} installs={data.installs} apps={data.apps} deps={deps} viewer={viewer} onChanged={data.recordInstall} onRemoved={data.forgetInstall} />
         </TabsContent>

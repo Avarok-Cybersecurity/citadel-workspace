@@ -9,7 +9,11 @@
  */
 import type { ExclusiveLocks } from '@/lib/storage/web-locks';
 import { keptDeskRecord, readDeskRecord } from './desk-codec';
-import { EMPTY_RECORD, memoryOf, withMemory, withoutNodes, type DeskMemory, type DeskRecord } from './desk-memory';
+import type { DeskEntryKept } from './desk-memory';
+import { withTheme, withoutTheme, type KeptLooks } from './looks/kept-looks';
+import type { ThemePackage } from './looks/theme-format';
+import type { DeskWindow, WindowApp } from './window-types';
+import { EMPTY_RECORD, memoryOf, withMemory, withoutNodes, type DeskMemory, type DeskRecord, type KeptStyle } from './desk-memory';
 
 /** One space's desktop, for one account. */
 export interface DeskPort {
@@ -20,8 +24,22 @@ export interface DeskPort {
   save(memory: DeskMemory): Promise<void>;
 }
 
+/** The style an account chose and the themes it installed, for all its desktops on this device. */
+export interface StylePort {
+  readonly key: string;
+  /** Its style is null when this account has never chosen. */
+  load(): Promise<KeptLooks>;
+  save(style: KeptStyle): Promise<void>;
+  /** Installs `theme` for this account; with `use`, its desktops draw it from now on. */
+  install(theme: ThemePackage, use: boolean): Promise<void>;
+  remove(themeId: string): Promise<void>;
+}
+
 export interface DeskStore {
   forNode(account: bigint, nodeId: string): DeskPort;
+  styleOf(account: bigint): StylePort;
+  /** What this account left open on each of its desktops here, by space: the map's tiles read it. */
+  openOn(account: bigint): Promise<ReadonlyMap<string, readonly WindowApp[]>>;
   /** Spaces deleted on their server: their desktops go, for every account here. */
   forgetNodes(nodeIds: readonly string[]): Promise<void>;
 }
@@ -54,10 +72,27 @@ export function deskStore({ records, locks, now, report }: DeskStoreDeps): DeskS
   const update = (key: string, step: (record: DeskRecord) => DeskRecord): Promise<void> => locks.run(key, async (): Promise<void> => {
     await records.put(key, keptDeskRecord(step(await read(key))));
   });
+  const recordOf = (account: bigint): string => {
+    if (account <= 0n) throw new Error(`a desktop is kept under a signed-in account, not cid ${account.toString()}`);
+    return records.keyOf(account);
+  };
   return {
+    openOn: async (account: bigint): Promise<ReadonlyMap<string, readonly WindowApp[]>> => new Map((await read(recordOf(account))).nodes.map((n: DeskEntryKept): [string, WindowApp[]] => [n.node, [...n.memory.desk.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id).map((w: DeskWindow): WindowApp => w.app)])),
+    styleOf: (account: bigint): StylePort => {
+      const record: string = recordOf(account);
+      return {
+        key: record,
+        load: async (): Promise<KeptLooks> => { const r: DeskRecord = await read(record); return { style: r.style, themes: r.themes }; },
+        save: (style: KeptStyle): Promise<void> => update(record, (r: DeskRecord): DeskRecord => ({ ...r, style })),
+        install: (theme: ThemePackage, use: boolean): Promise<void> => update(record, (r: DeskRecord): DeskRecord => {
+          const kept: KeptLooks = withTheme({ style: r.style, themes: r.themes }, theme);
+          return { ...r, themes: kept.themes, style: use ? { id: theme.id, plain: r.style?.plain ?? false } : kept.style };
+        }),
+        remove: (themeId: string): Promise<void> => update(record, (r: DeskRecord): DeskRecord => ({ ...r, ...withoutTheme({ style: r.style, themes: r.themes }, themeId) })),
+      };
+    },
     forNode: (account: bigint, nodeId: string): DeskPort => {
-      if (account <= 0n) throw new Error(`a desktop is kept under a signed-in account, not cid ${account.toString()}`);
-      const record: string = records.keyOf(account);
+      const record: string = recordOf(account);
       return {
         key: `${record}\n${nodeId}`,
         load: async (): Promise<DeskMemory | null> => memoryOf(await read(record), nodeId),

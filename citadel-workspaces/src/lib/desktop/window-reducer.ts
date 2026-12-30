@@ -5,6 +5,7 @@
  * events into actions and draws the result; nothing here knows of either.
  */
 import { clampRect, minSizeOf, openingRect } from './window-geometry';
+import { named, tasked, tidied, withLiveTasks } from './window-tasks';
 import { sameApp, type Area, type DeskAction, type DeskState, type DeskWindow, type Rect } from './window-types';
 
 const others = (state: DeskState, id: number): DeskWindow[] => state.windows.filter((w: DeskWindow): boolean => w.id !== id);
@@ -16,21 +17,21 @@ export function frontWindow(windows: readonly DeskWindow[]): DeskWindow | null {
   return null;
 }
 
-const withFront = (windows: readonly DeskWindow[], nextId: number): DeskState => ({ windows, nextId, focused: frontWindow(windows)?.id ?? null });
+const withFront = (windows: readonly DeskWindow[], state: DeskState): DeskState => ({ ...state, windows, focused: frontWindow(windows)?.id ?? null });
 
 /** `id` shown and on top, with the keyboard. */
 function raised(state: DeskState, id: number): DeskState {
   const win: DeskWindow | undefined = find(state, id);
   if (win === undefined) return state;
   if (state.focused === id && !win.minimised && state.windows[state.windows.length - 1].id === id) return state;
-  return { windows: [...others(state, id), { ...win, minimised: false }], nextId: state.nextId, focused: id };
+  return { ...state, windows: [...others(state, id), { ...win, minimised: false }], focused: id };
 }
 
 /** `id` replaced by `change(it)`, and brought to the front. */
 function changed(state: DeskState, id: number, change: (win: DeskWindow) => DeskWindow): DeskState {
   const win: DeskWindow | undefined = find(state, id);
   if (win === undefined) return state;
-  return { windows: [...others(state, id), { ...change(win), minimised: false }], nextId: state.nextId, focused: id };
+  return { ...state, windows: [...others(state, id), { ...change(win), minimised: false }], focused: id };
 }
 
 function cycled(state: DeskState, back: boolean): DeskState {
@@ -39,7 +40,7 @@ function cycled(state: DeskState, back: boolean): DeskState {
   // Forward sends the front one to the back, so every window gets its turn; back undoes that.
   const hidden: DeskWindow[] = state.windows.filter((w: DeskWindow): boolean => w.minimised);
   const order: DeskWindow[] = back ? [...shown.slice(1), shown[0]] : [shown[shown.length - 1], ...shown.slice(0, -1)];
-  return withFront([...hidden, ...order], state.nextId);
+  return withFront([...hidden, ...order], state);
 }
 
 /** Every window back inside the room there is; the same desktop when none had to move. */
@@ -58,7 +59,7 @@ export function deskReducer(state: DeskState, action: DeskAction, area: Area): D
       const open: DeskWindow | undefined = action.reuse ? [...state.windows].reverse().find((w: DeskWindow): boolean => sameApp(w.app, action.app)) : undefined;
       if (open !== undefined) return raised(state, open.id);
       const win: DeskWindow = { id: state.nextId, app: action.app, rect: openingRect(action.app, state.windows.length, area), mode: 'normal', minimised: false };
-      return { windows: [...state.windows, win], nextId: state.nextId + 1, focused: win.id };
+      return { ...state, windows: [...state.windows, win], nextId: state.nextId + 1, focused: win.id };
     }
     case 'focus':
       return raised(state, action.id);
@@ -73,10 +74,10 @@ export function deskReducer(state: DeskState, action: DeskAction, area: Area): D
       return changed(state, action.id, (w: DeskWindow): DeskWindow => ({ ...w, mode: w.mode === action.side ? 'normal' : action.side }));
     case 'minimise': {
       if (find(state, action.id) === undefined) return state;
-      return withFront(state.windows.map((w: DeskWindow): DeskWindow => (w.id === action.id ? { ...w, minimised: true } : w)), state.nextId);
+      return withFront(state.windows.map((w: DeskWindow): DeskWindow => (w.id === action.id ? { ...w, minimised: true } : w)), state);
     }
     case 'close':
-      return withFront(others(state, action.id), state.nextId);
+      return withLiveTasks(withFront(others(state, action.id), state));
     case 'switch': {
       const win: DeskWindow | undefined = find(state, action.id);
       if (win === undefined) return state;
@@ -84,6 +85,12 @@ export function deskReducer(state: DeskState, action: DeskAction, area: Area): D
     }
     case 'cycle':
       return cycled(state, action.back);
+    case 'task':
+      return tasked(state, action.id, action.to);
+    case 'name-task':
+      return named(state, action.task, action.name);
+    case 'tidy':
+      return tidied(state, area);
     case 'fit':
       return fitted(state, area);
   }

@@ -2,14 +2,14 @@
  * How an entry is drawn, the same wherever it stands (launcher, ground, taskbar, title bar,
  * menu): an app's own picture when its listing has one; otherwise its mark, initials on a tint
  * chosen by its id (lib/desktop/app-mark.ts), so two apps side by side can be told apart. The
- * desktop's own two (Files, Apps) have glyphs. And how its name is written on a tile.
+ * desktop's own two (Files, Apps) have glyphs from the look's set. And how its name is written on a tile.
  */
 import { Fragment } from 'react';
-import { FolderOpen, LayoutGrid } from 'lucide-react';
 import { AppIconImage } from '@/components/citadel-apps/marketplace/AppIconImage';
 import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import { appMark, labelPieces, type AppMark } from '@/lib/desktop/app-mark';
 import type { DeskEntry, RecentTile } from './desk-entries';
+import { LookGlyph } from './looks/look-context';
 
 const box = (size: number): React.CSSProperties => ({ width: `${size}px`, height: `${size}px` });
 
@@ -19,10 +19,9 @@ export function DeskGlyph({ entry, size }: { entry: DeskEntry; size: number }): 
     const mark: AppMark = appMark(entry.app.appId, entry.name);
     return <span aria-hidden="true" className="desk-mark" data-tint={mark.tint} data-testid="desk-mark" style={{ ...box(size), fontSize: `${Math.max(9, Math.round(size * (mark.initials.length > 1 ? 0.4 : 0.5)))}px` }}>{mark.initials}</span>;
   }
-  const Glyph: typeof FolderOpen = entry.app.kind === 'files' ? FolderOpen : LayoutGrid;
   return (
     <span aria-hidden="true" className="desk-glyph" data-tone={entry.app.kind === 'files' ? 'accent' : 'hue'} style={box(size)}>
-      <Glyph style={box(Math.round(size * 0.58))} />
+      <LookGlyph name={entry.app.kind === 'files' ? 'files' : 'apps'} size={Math.round(size * 0.58)} />
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
+import { DESKTOP_LOOK_CHECKS } from './checks-desktop-looks.mjs';
 import { PANE_FULLSCREEN_CHECKS } from './checks-pane-fullscreen.mjs';
 
 /**
@@ -66,7 +67,7 @@ async function theLauncherNamesWhatItOpens({ page, url, viewport }) {
         }
         return { split, clipped: label.scrollWidth - label.clientWidth, name: tile.getAttribute('title'), aria: tile.getAttribute('aria-label'), shown: label.innerText, box: box(tile), label: box(label), lineHeight: parseFloat(getComputedStyle(label).lineHeight) };
       });
-      const marks = [...launcher.querySelectorAll('[data-testid="launcher-app"] [data-testid="desk-mark"]')].map((mark) => ({ text: mark.textContent, tint: mark.dataset.tint, bg: getComputedStyle(mark).backgroundImage }));
+      const marks = [...launcher.querySelectorAll('[data-testid="launcher-app"]')].filter((app) => !app.querySelector('[data-testid="app-icon-image"]')).flatMap((app) => [...app.querySelectorAll('[data-testid="desk-mark"]')]).map((mark) => ({ pictured: launcher.querySelectorAll('[data-testid="launcher-app"] [data-testid="app-icon-image"]').length, text: mark.textContent, tint: mark.dataset.tint, bg: getComputedStyle(mark).backgroundImage + getComputedStyle(mark).backgroundColor }));
       const pins = [...launcher.querySelectorAll('[data-testid="launcher-add-tab"]')].map((pin) => ({ box: box(pin), name: pin.getAttribute('aria-label'), top: document.elementFromPoint(box(pin).x + box(pin).w / 2, box(pin).y + box(pin).h / 2) === pin || pin.contains(document.elementFromPoint(box(pin).x + box(pin).w / 2, box(pin).y + box(pin).h / 2)) }));
       const store = box(launcher.querySelector('[data-testid="launcher-store"]'));
       return { tiles, marks, pins, store, launcher: box(launcher) };
@@ -88,8 +89,8 @@ async function theLauncherNamesWhatItOpens({ page, url, viewport }) {
     }
     const sync = m.tiles.find((t) => t.name === 'synchronized.work');
     assert.ok(sync !== undefined && /synchronized\.\s*work/.test(sync.shown), `"synchronized.work" is shown as "${sync?.shown}"`);
-    // Apps with no picture of their own are told apart: no two tiles carry the same letters on the same tint.
-    assert.ok(m.marks.length >= 5, `only ${m.marks.length} apps carry a mark`);
+    // An app with a picture shows it, never letters; those with none are told apart: no two tiles carry the same letters on the same tint.
+    assert.ok(m.marks.length >= 3 && m.marks[0].pictured >= 3 && m.marks.length + m.marks[0].pictured >= 6, `${m.marks.length} apps carry a mark and ${m.marks[0]?.pictured} their own picture`);
     assert.equal(new Set(m.marks.map((k) => `${k.text}|${k.tint}`)).size, m.marks.length, `two apps carry the same mark: ${m.marks.map((k) => `${k.text}/${k.tint}`).join(' ')}`);
     assert.ok(new Set(m.marks.map((k) => k.bg)).size >= 3, 'the marks are all drawn on one tint');
     if (pins) {
@@ -119,19 +120,21 @@ async function aHeldWindowMovesOnItsOwnLayer({ page, url, viewport }) {
   const before = await state();
   const start = await rectOf(4);
   const bar = await win.getByTestId('desk-titlebar').boundingBox();
+  // Up and to the right, as far as there is room: a look with more around the windows leaves less under this one, and its corner must stay in reach for the resize below.
+  const up = Math.min(100, start.y);
   const from = { x: bar.x + 140, y: bar.y + bar.height / 2 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  await page.mouse.move(from.x + 20, from.y + 10, { steps: 4 });
-  await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 });
+  await page.mouse.move(from.x + 20, from.y - up / 2, { steps: 4 });
+  await page.mouse.move(from.x + 40, from.y - up, { steps: 4 });
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const held = await page.evaluate(`(() => { ${boxSrc}
     const el = document.querySelector('[data-testid="desk-window-4"]');
     return { box: box(el), transform: el.style.transform, hint: el.style.willChange, left: el.style.left, body: getComputedStyle(el.querySelector('[data-testid="desk-window-body"]')).contain };
   })()`);
   const ground = await page.getByTestId('desk-ground').boundingBox();
-  assert.ok(Math.abs(held.box.x - (ground.x + start.x + 40)) <= 1 && Math.abs(held.box.y - (ground.y + start.y + 20)) <= 1, `the held window is at ${held.box.x},${held.box.y}, not under the pointer`);
-  assert.ok(/translate3d\(40px, 20px, 0(px)?\)/.test(held.transform), `the held window is moved by "${held.transform}"`);
+  assert.ok(Math.abs(held.box.x - (ground.x + start.x + 40)) <= 1 && Math.abs(held.box.y - (ground.y + start.y - up)) <= 1, `the held window is at ${held.box.x},${held.box.y}, not under the pointer`);
+  assert.ok(new RegExp(`translate3d\\(40px, -?${up}px, 0(px)?\\)`).test(held.transform), `the held window is moved by "${held.transform}"`);
   assert.equal(held.left, `${start.x}px`, 'the held window was laid out again while it moved');
   assert.equal(held.hint, 'transform', 'the held window has no layer hint');
   assert.equal(await state(), before, 'the window manager was told while the window was still held');
@@ -140,7 +143,7 @@ async function aHeldWindowMovesOnItsOwnLayer({ page, url, viewport }) {
   await page.waitForFunction((x) => document.querySelector('[data-testid="desk-window-4"]').style.left === `${x}px`, start.x + 40);
   const let_go = await page.evaluate(() => { const el = document.querySelector('[data-testid="desk-window-4"]'); return { transform: el.style.transform, hint: el.style.willChange }; });
   assert.deepEqual(let_go, { transform: '', hint: '' }, 'a window let go keeps its transform or its layer hint');
-  assert.deepEqual(await rectOf(4), { ...start, x: start.x + 40, y: start.y + 20 });
+  assert.deepEqual(await rectOf(4), { ...start, x: start.x + 40, y: start.y - up });
 
   // Resized from its corner: an outline stretches, and the window takes the size once.
   const corner = await win.locator('[data-edge="se"]').boundingBox();
@@ -170,7 +173,7 @@ async function theFileBrowserFitsItsWindow({ page, url, viewport }) {
       const inside = box(files);
       const spill = [...files.querySelectorAll('button, input, a, [role="row"], th, td')].filter((el) => el.offsetParent !== null).map((el) => ({ what: (el.getAttribute('aria-label') || el.innerText || el.tagName).slice(0, 40), b: box(el) }))
         .filter(({ b }) => b.w > 0 && (b.x < inside.x - 1 || b.right > inside.right + 1));
-      const places = [...files.querySelectorAll('[data-testid="files-places"] button')].filter((el) => el.offsetParent !== null).map((el) => ({ name: el.innerText.trim(), title: el.getAttribute('title'), b: box(el), cut: el.querySelector('span').scrollWidth > el.querySelector('span').clientWidth }));
+      const places = [...files.querySelectorAll('[data-testid="files-places"] button')].filter((el) => el.offsetParent !== null).map((el) => ({ name: el.innerText.trim(), current: el.getAttribute('aria-current') === 'page', title: el.getAttribute('title'), b: box(el), cut: el.querySelector('span').scrollWidth > el.querySelector('span').clientWidth }));
       const rows = [...files.querySelectorAll('[data-testid^="vfs-item-"]')].map((el) => box(el)).filter((b) => b.h > 0);
       const list = files.querySelector('[data-testid="fm-screen"]');
       return { inside, spill, places, rows, sideways: list.scrollWidth - list.clientWidth, text: list.innerText };
@@ -184,6 +187,8 @@ async function theFileBrowserFitsItsWindow({ page, url, viewport }) {
     const names = m.places.map((p) => p.name);
     assert.deepEqual(names.slice(0, 2), ['My files', 'Network'], `${scenario}: the places are ${names.join(', ')}`);
     assert.ok(!/This desktop|later update|not available/i.test(await page.getByTestId('desk-files').innerText()), `${scenario}: the browser talks about what it cannot do`);
+    // Exactly one place says where the browser is; on a phone a shared folder is under Network.
+    if (scenario !== 'desk-files-empty') assert.deepEqual(m.places.filter((p) => p.current).map((p) => p.name), [phoneOf(viewport) ? 'Network' : 'Shared with Ada Lovelace'], `${scenario}: the place marked as chosen`);
     if (phoneOf(viewport)) assert.equal(names.length, 2, `${scenario}: a phone's places row holds ${names.join(', ')}`);
     else assert.ok(names.slice(2).every((n) => n.startsWith('Shared with ')) && names.length === 5, `${scenario}: the shared folders are named ${names.slice(2).join(', ')}`);
     if (scenario === 'desk-files-empty') assert.ok(/empty|nothing|no files/i.test(m.text), `an empty folder says: ${m.text.slice(0, 120)}`);
@@ -201,7 +206,10 @@ async function theFileBrowserFitsItsWindow({ page, url, viewport }) {
 }
 theFileBrowserFitsItsWindow.colourBlind = true;
 
-async function startCarriesTheWorkspaceMark({ page, url, viewport }) {
+/** What each look's menu button says and is called. */
+const START = { classic: { text: 'Start', name: 'Start' }, ledge: { text: '', name: 'Apps and places' }, altitude: { text: 'Open', name: 'Open' } };
+
+async function startCarriesTheWorkspaceMark({ page, url, viewport, look }) {
   await page.goto(url('desk-two-windows'));
   const mark = page.getByTestId('desk-brand').first();
   await mark.waitFor();
@@ -223,7 +231,20 @@ async function startCarriesTheWorkspaceMark({ page, url, viewport }) {
   assert.ok(m.button.h >= 44, `the button is ${m.button.h}px high`);
   assert.ok(m.contrast >= 4.5, `the mark's ink on its chip is ${m.contrast.toFixed(2)}:1`);
   if (phoneOf(viewport)) assert.equal(m.name, 'All apps');
-  else { assert.equal(m.text, 'Start'); assert.ok(m.name.startsWith('Start')); }
+  else { assert.equal(m.text, START[look].text); assert.ok(m.name.startsWith(START[look].name), `the menu's button is named "${m.name}"`); }
 }
 
-export const DESKTOP_CHECKS = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, theFileBrowserFitsItsWindow, startCarriesTheWorkspaceMark, ...PANE_FULLSCREEN_CHECKS };
+/** The looks there are (lib/desktop/looks/look-spec.ts LOOK_IDS; a look missing here is caught by looks-are-all-checked below). */
+export const LOOKS = ['classic', 'ledge', 'altitude'];
+/**
+ * Every check, once per look: the same behaviour asked of each, not a copy of the test. A check is
+ * handed `look` and an address that draws its scenario in it.
+ */
+export const forEveryLook = (checks) => Object.fromEntries(Object.entries(checks).flatMap(([name, check]) => LOOKS.map((look) => {
+  const run = (given) => check({ ...given, look, url: (scenario) => `${given.url(scenario)}&look=${look}` });
+  if (check.colourBlind === true) run.colourBlind = true;
+  return [look === 'classic' ? name : `${name} (${look})`, run];
+})));
+
+const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, theFileBrowserFitsItsWindow, startCarriesTheWorkspaceMark, ...PANE_FULLSCREEN_CHECKS };
+export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_LOOK_CHECKS };

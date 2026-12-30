@@ -3,6 +3,8 @@
  * the step each new one is offset by, and the rule that a window can never be put where its
  * title bar cannot be reached. Pure arithmetic on rects.
  */
+import { APP_PLACE_MIN_H, WHO_SEES_ROOM } from '@/lib/citadel-apps/place-size';
+import { TOKEN_LIMITS } from './looks/look-spec';
 import type { Area, DeskWindow, Rect, WindowApp, WindowMode } from './window-types';
 
 export const MIN_W: number = 320;
@@ -29,9 +31,11 @@ export interface Size { readonly w: number; readonly h: number }
 /** The file browser lays itself out for a page: narrower than this its bars no longer fit, so its window stops here. */
 const FILES_MIN: Size = { w: 620, h: 360 };
 const ANY_MIN: Size = { w: MIN_W, h: MIN_H };
+/** An app's window holds its place: the place's own least height, the line that says who sees it, and the tallest title bar a look has. Lower than this the place's last control lay under the window's edge. */
+const APP_MIN: Size = { w: MIN_W, h: APP_PLACE_MIN_H + WHO_SEES_ROOM + TOKEN_LIMITS.titleHeight.max };
 /** The smallest a window of `app` may be made. */
 export function minSizeOf(app: WindowApp): Size {
-  return app.kind === 'files' ? FILES_MIN : ANY_MIN;
+  return app.kind === 'files' ? FILES_MIN : app.kind === 'app' ? APP_MIN : ANY_MIN;
 }
 
 /** `rect` no smaller than `min` (a window's own smallest size), no larger than the area, and with its title bar in reach. */
