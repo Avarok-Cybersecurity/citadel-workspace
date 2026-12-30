@@ -33,6 +33,7 @@ pub(crate) use super::p2p_select_paths::{
     agreed_move, current_path, established_volunteer, reachable, with_unreached_pin,
     with_volunteer, SelectFacts, VolunteerTrace,
 };
+use super::p2p_select_return::{prefers_direct, Relayed, ReturnToDirect};
 use super::p2p_select_standby::{observe_standby, with_standby};
 use crate::proto::state_container::SharedRtt;
 
@@ -104,6 +105,7 @@ async fn drive(
     ];
     let mut paths = cell.subscribe();
     let mut acted: Option<Instant> = None;
+    let mut back = ReturnToDirect::new(cfg.min_stay);
     let mut traced = None;
     loop {
         let status = *paths.borrow_and_update();
@@ -190,6 +192,12 @@ async fn drive(
         let volunteer = cell.volunteer_slot();
         volunteer.want(wanted == Some(RankedPath::Volunteer));
         let wanted = agreed_move(wanted, volunteer.takes_stage());
+        let relayed = Relayed {
+            in_call: governing == TrafficClass::Unreliable,
+            stands_in: status.path == P2pPath::Turn && cell.move_slot().stands_in_for_direct(),
+            direct_first: (movable && facts.direct && pins.unreliable.is_none())
+                && prefers_direct(&ranking, current.path),
+        };
         let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
         if let Some(action) = wanted
             .and_then(|to| move_for(status, to, movable))
@@ -197,6 +205,8 @@ async fn drive(
         {
             acted = Some(Instant::now());
             carry_out(&cell, &control, action);
+        } else if back.is_due(now, relayed) {
+            carry_out(&cell, &control, Move::Sideways(P2pPath::Direct));
         }
         citadel_io::tokio::select! {
             _ = citadel_io::time::sleep(TICK) => {}

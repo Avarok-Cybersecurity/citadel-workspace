@@ -15,6 +15,7 @@ use super::udp_internal_interface::{UdpSplittableTypes, WebRtcDataChannelConnect
 use super::wasm_io::IceServerConfig;
 use super::wasm_rtc_host::{RtcHost, RtcPeer, RtcPeerSpec, SessionDescription};
 use super::wasm_stream::WasmDataChannelStream;
+use crate::proto::peer::p2p_ice_plan::IcePlan;
 use crate::proto::peer::webrtc_path::end::{EndSpec, WebRtcEnd};
 use crate::proto::peer::webrtc_path::reported_relay::choice_of;
 
@@ -82,6 +83,14 @@ impl WebRtcEnd for HostedEnd {
 
     async fn route(&mut self) -> io::Result<RtcRoute> {
         self.peer.route().await
+    }
+
+    /// A browser gathers anew whenever ICE starts again, from the relays it was opened with.
+    fn start_again(&mut self, _: IcePlan, _silent: bool) {}
+
+    /// A page is not told; silence on the path tells it.
+    async fn uprooted(&mut self) {
+        std::future::pending().await
     }
 
     async fn relay(&mut self) -> RelayChoice {

@@ -1,4 +1,14 @@
+use std::time::Duration;
+
+use citadel_io::tokio;
+use netbeam::sync::test_utils::create_streams_with_addrs;
+
 use super::*;
+use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
+
+const TURN: P2pRoute = P2pRoute::Turn {
+    relayed_both: false,
+};
 
 fn terms(to: Option<Leg>, on: Leg) -> Terms {
     Terms { to, on }
@@ -6,10 +16,10 @@ fn terms(to: Option<Leg>, on: Leg) -> Terms {
 
 /// Both ends compute the same move from the same two terms, passing opposite `leads`.
 fn both(a: Terms, b: Terms) -> Option<PathStage> {
-    let at_a = agree(a, b, true);
+    let at_a = agree(a, b, true, true);
     assert_eq!(
         at_a,
-        agree(b, a, false),
+        agree(b, a, false, true),
         "the two ends must agree on {a:?} / {b:?}"
     );
     at_a
@@ -34,6 +44,33 @@ fn either_end_s_ask_moves_the_pair_both_ways() {
         both(terms(None, Turn), terms(Some(Direct), Turn)),
         Some(PathStage::Direct)
     );
+}
+
+#[test]
+fn a_dead_turn_route_moves_onto_another_only_where_both_ends_can() {
+    let (asks, on) = (terms(Some(Leg::Turn), Leg::Turn), terms(None, Leg::Turn));
+    assert_eq!(both(asks, on), Some(PathStage::Turn));
+    assert_eq!(both(on, asks), Some(PathStage::Turn));
+    // An older end computes no move from these terms, so neither does this one.
+    assert_eq!(agree(asks, on, true, false), None);
+    assert_eq!(agree(on, asks, false, false), None);
+}
+
+/// One end went over to its spare when the direct route died; the other, whose network changed,
+/// asks for a new relayed route. Both open it, wherever each is by then.
+#[test]
+fn a_new_relayed_route_is_opened_from_different_routes() {
+    let (moved, spared) = (terms(Some(Leg::Turn), Leg::Direct), terms(None, Leg::Turn));
+    assert_eq!(both(moved, spared), Some(PathStage::Turn));
+    let spare_died = terms(Some(Leg::Turn), Leg::Turn);
+    assert_eq!(both(moved, spare_died), Some(PathStage::Turn));
+    let tries_direct = terms(Some(Leg::Direct), Leg::Turn);
+    assert_eq!(both(spare_died, tries_direct), Some(PathStage::Turn));
+    assert_eq!(both(tries_direct, spare_died), Some(PathStage::Turn));
+    // An older end computes no move from these terms, and neither does an end already cut off.
+    assert_eq!(agree(moved, spared, true, false), None);
+    assert_eq!(both(moved, terms(None, Leg::ServerRelay)), None);
+    assert_eq!(both(spare_died, terms(None, Leg::ServerRelay)), None);
 }
 
 #[test]
@@ -139,4 +176,49 @@ fn a_move_s_stage_names_the_path_it_puts_the_route_on() {
     );
     assert_eq!(keep::stage_path(PathStage::Direct), Some(P2pPath::Direct));
     assert_eq!(keep::stage_path(PathStage::Relay), None);
+}
+
+#[test]
+fn a_dead_route_the_peer_has_left_is_ended_and_no_other() {
+    let on = |on| Terms { to: None, on };
+    for theirs in [Leg::ServerRelay, Leg::Turn] {
+        assert!(left_behind(on(Leg::Direct), on(theirs), true));
+        assert!(!left_behind(on(Leg::Direct), on(theirs), false), "it lives");
+    }
+    assert!(
+        !left_behind(on(Leg::Direct), on(Leg::Direct), true),
+        "a move follows"
+    );
+}
+
+/// Each end stood on a route the other had left: neither carries the pair, so both go to meet anew.
+#[test]
+fn a_move_from_different_routes_that_comes_to_nothing_leaves_none_of_them() {
+    let on = |on| Terms { to: None, on };
+    let (direct, turn) = (on(Leg::Direct), on(Leg::Turn));
+    assert!(nothing_carries(direct, turn, false, false));
+    assert!(nothing_carries(turn, direct, false, false));
+    assert!(!nothing_carries(direct, direct, false, false), "it stays");
+    assert!(!nothing_carries(direct, turn, true, true), "both moved");
+}
+
+#[tokio::test]
+async fn an_end_whose_route_ends_during_a_move_tells_the_other() {
+    let (receiver, initiator) = create_streams_with_addrs().await;
+    let cells = [P2pRoute::Direct, TURN].map(|route| {
+        let cell = P2pPathCell::server_relayed();
+        cell.set(route);
+        cell
+    });
+    let [a, b] = cells;
+    let waits = |app, cell: &P2pPathCell, from| keep::either_leaves(app, cell.clone(), from);
+    let both = async {
+        tokio::join!(
+            waits(&initiator, &a, Leg::Direct),
+            waits(&receiver, &b, Leg::Turn),
+            async { b.fall_back_to_server_relay() }
+        )
+    };
+    let told = tokio::time::timeout(Duration::from_secs(5), both).await;
+    assert!(told.is_ok(), "the other end waited for a route of nobody");
 }

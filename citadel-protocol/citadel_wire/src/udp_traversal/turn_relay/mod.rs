@@ -44,7 +44,7 @@ pub use codec::CHANNEL_DATA_HEADER_LEN;
 #[cfg(not(target_family = "wasm"))]
 pub use preferred::{allocate_ranked, RankedAllocation};
 #[cfg(not(target_family = "wasm"))]
-pub use race::{allocate_first, TransportOrder};
+pub use race::{allocate_first, allocate_raced, TransportOrder, RECOVERING_STAGGER, STAGGER};
 pub use release::{all_turn_allocations_released, TURN_RELEASE_TIMEOUT};
 #[cfg(not(target_family = "wasm"))]
 pub use socket::TurnRelaySocket;

@@ -37,8 +37,12 @@ pub(crate) mod establisher;
 mod failure;
 pub(crate) mod feed_carry;
 #[cfg(not(target_family = "wasm"))]
+mod follow;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod handles;
 pub(crate) mod launch;
+#[cfg(not(target_family = "wasm"))]
+mod leaving;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod managed;
 #[cfg(not(target_family = "wasm"))]

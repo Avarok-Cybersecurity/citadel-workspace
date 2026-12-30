@@ -13,7 +13,14 @@ use crate::proto::peer::p2p_outcome::StageFailure;
 /// browser gathering for many seconds, and everything that does answer does so well within this.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) const GATHER_PATIENCE: Duration = Duration::from_secs(4);
-/// How often a gathering past its patience is looked at again.
+/// The same for ICE started again under a call, which is silent meanwhile.
+#[cfg(target_family = "wasm")]
+pub(crate) const RESTART_GATHER_PATIENCE: Duration = Duration::from_secs(1);
+/// The same once a relay is among what was found, which reaches the peer whatever else does: where
+/// UDP does not pass, only the servers asked over it are still waited for.
+#[cfg(any(target_family = "wasm", test))]
+const PATIENCE_WITH_A_RELAY: Duration = Duration::from_secs(1);
+/// How often a gathering is looked at again: a relay may have come meanwhile.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) const GATHER_POLL: Duration = Duration::from_millis(250);
 
@@ -60,6 +67,32 @@ pub(crate) fn no_path_failure(err: &io::Error) -> StageFailure {
     }
 }
 
+/// The best a gathering has found so far.
+#[cfg(any(target_family = "wasm", test))]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Found {
+    Nothing,
+    /// Addresses that hold only where UDP passes.
+    Addresses,
+    /// A relay among them.
+    Relay,
+}
+
+#[cfg(any(target_family = "wasm", test))]
+impl Found {
+    /// Of the candidate lines `candidates`.
+    pub(crate) fn among<'a>(candidates: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut found = Self::Nothing;
+        for candidate in candidates {
+            if candidate.contains(" typ relay") {
+                return Self::Relay;
+            }
+            found = Self::Addresses;
+        }
+        found
+    }
+}
+
 /// What gathering does next, `elapsed` after it started.
 #[cfg(any(target_family = "wasm", test))]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -70,29 +103,31 @@ pub(crate) enum GatherStep {
     Finish,
 }
 
-/// The next step for a gathering that has not completed: patient while it has candidates, waiting
-/// on for the first one until `deadline`, and failing at `deadline` if none came.
+/// The next step for a gathering that has not completed: patient (for `patience`) while it has
+/// candidates, less so with a relay among them, waiting on for the first one until `deadline`, and
+/// failing at `deadline` if none came.
 #[cfg(any(target_family = "wasm", test))]
 pub(crate) fn next_step(
     elapsed: Duration,
-    found_any: bool,
+    found: Found,
+    patience: Duration,
     deadline: Duration,
 ) -> Result<GatherStep, NoIceCandidates> {
-    let patience_left = GATHER_PATIENCE.saturating_sub(elapsed);
-    match (found_any, patience_left.is_zero()) {
-        (true, true) => Ok(GatherStep::Finish),
-        (true, false) => Ok(GatherStep::Wait(patience_left)),
-        (false, _) => {
-            let deadline_left = deadline.saturating_sub(elapsed);
-            if deadline_left.is_zero() {
-                return Err(NoIceCandidates { deadline });
-            }
-            let wait = match patience_left.is_zero() {
-                true => GATHER_POLL,
-                false => patience_left,
-            };
-            Ok(GatherStep::Wait(wait.min(deadline_left)))
-        }
+    let patience = match found {
+        Found::Relay => patience.min(PATIENCE_WITH_A_RELAY),
+        Found::Addresses | Found::Nothing => patience,
+    };
+    let patience_left = patience.saturating_sub(elapsed);
+    if found != Found::Nothing {
+        return Ok(match patience_left.is_zero() {
+            true => GatherStep::Finish,
+            false => GatherStep::Wait(patience_left.min(GATHER_POLL)),
+        });
+    }
+    let deadline_left = deadline.saturating_sub(elapsed);
+    match deadline_left.is_zero() {
+        true => Err(NoIceCandidates { deadline }),
+        false => Ok(GatherStep::Wait(GATHER_POLL.min(deadline_left))),
     }
 }
 

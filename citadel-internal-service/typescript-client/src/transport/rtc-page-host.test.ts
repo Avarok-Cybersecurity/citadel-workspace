@@ -35,6 +35,20 @@ describe('WebRTC page host', () => {
         }, route: null }]);
     });
 
+    it('starts ICE again when a connection that is up is asked for another offer', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(1, 'initiator'));
+        send({ op: 'offer', id: 1, peer: 1 });
+        send({ op: 'answer', id: 2, peer: 1, answer: { sdp: 'a', ice_candidates: [] } });
+        await until('the connection', () => fromHost.length === 2);
+        send({ op: 'offer', id: 3, peer: 1 });
+        await until('the second offer', () => fromHost.length === 3);
+        const offers = fromHost.filter((m) => m.id !== 2).map((m) => (m.description as { sdp: string }).sdp);
+        assert.deepEqual(offers, ['offer-sdp', 'restart-sdp']);
+        assert.equal(peers.length, 1, 'on the same connection');
+        assert.equal(peers[0].channels.length, 1, 'with the channel it had');
+    });
+
     it('fails an offer whose browser finds no candidate by its deadline, naming the failure', async () => {
         const { peers, fromHost, send } = bridge();
         send(create(1, 'initiator', false, false, 30));

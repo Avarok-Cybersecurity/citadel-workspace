@@ -1,0 +1,274 @@
+# The call lab (citadel-internal-service/citadel-internal-service-wasm-agent/e2e/call-lab): what a
+# call loses when its network changes under it. Two people on their own machines behind their own
+# routers, one with a company VPN, all network namespaces of one runner; real agents, installed and
+# in a page of Chromium. A call that never came about fails it, and so does one that missed more
+# than limits.mjs allows.
+#
+# Not part of validate.yml: it runs when the lab itself changes, and by hand on a branch whose
+# effect on calls is to be measured.
+name: Call lab
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/call-lab.yml'
+      - 'citadel-internal-service/citadel-internal-service-wasm-agent/e2e/call-lab/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: call-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+# agent.yml's workflow env: the CARGO*/RUST* part is in the key of the cache read below.
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: full
+  RUST_MIN_STACK: 40971520
+  RUST_LOG: "citadel=trace"
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    working-directory: citadel-internal-service
+
+jobs:
+  network:
+    name: Every condition does what it says
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/limits.test.mjs
+      - name: Install coturn
+        run: sudo apt-get update && sudo apt-get install -y coturn
+      - name: Each knob, off and on
+        run: sudo env "PATH=$PATH" node citadel-internal-service-wasm-agent/e2e/call-lab/check-knobs.mjs working
+      - name: The same checks against knobs that do nothing, which must fail them
+        run: sudo env "PATH=$PATH" node citadel-internal-service-wasm-agent/e2e/call-lab/check-knobs.mjs inert
+
+  # What the pages run. A branch whose agent changed may not have its committed packages yet: they
+  # are then built here, by the recipe that builds the committed ones, so the lab measures the
+  # source it was given.
+  wasm:
+    name: The pages' wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Are the committed packages built from this checkout?
+        id: committed
+        run: |
+          if node scripts/check-agent-wasm-matches-its-source.mjs && node scripts/check-wasm-matches-its-source.mjs; then
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build them
+        if: steps.committed.outputs.fresh != 'true'
+        run: bash scripts/install-wasm-toolchain.sh && bash scripts/regenerate-committed-pkg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: call-lab-wasm
+          path: |
+            citadel-workspace-client-ts/pkg
+            citadel-workspace-client-ts/agent-pkg
+          include-hidden-files: true
+          retention-days: 3
+
+  build:
+    name: Build the agents and the server
+    needs: wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: citadel-internal-service
+          shared-key: inpage-agent-release
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: call-lab-wasm
+          path: citadel-workspace-client-ts
+      # A change to the lab alone measures the same binaries: they are named by the trees they are
+      # compiled from, everything of the two Rust workspaces but the E2E's own scripts.
+      - name: Name the binaries by their source
+        id: source
+        run: |
+          trees=$(git ls-tree -r HEAD ../citadel-protocol . | sed '/wasm-agent\/e2e\//d')
+          echo "key=$(sha256sum <<<"$trees" | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: binaries
+        with:
+          path: |
+            citadel-internal-service/target/release/examples/e2e_server
+            citadel-internal-service/target/release/examples/e2e_agent
+          key: call-lab-binaries-${{ steps.source.outputs.key }}
+      - name: Build the server and the agent
+        if: steps.binaries.outputs.cache-hit != 'true'
+        run: cargo build --release -p citadel-internal-service-wasm-agent --example e2e_server --example e2e_agent
+      - name: Lay the build out
+        run: |
+          (cd typescript-client && npm run build)
+          citadel-internal-service-wasm-agent/e2e/call-lab/assemble.sh "$RUNNER_TEMP/build" \
+            ../citadel-workspace-client-ts/agent-pkg ../citadel-workspace-client-ts/pkg target/release/examples
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/build.tgz" build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: call-lab-build
+          path: ${{ runner.temp }}/build.tgz
+          retention-days: 3
+
+  # The other end of a call may not have updated: the release before this branch, built whole from
+  # its own tag, under this lab's scripts.
+  released:
+    name: Build the released version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RELEASED: agent-v0.15.41
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: Free Disk Space
+        uses: ./.github/actions/free-runner-disk
+      - uses: ./.github/actions/rust-toolchain
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASED }}
+          path: released
+      - uses: actions/cache@v4
+        id: binaries
+        with:
+          path: |
+            released/citadel-internal-service/target/release/examples/e2e_server
+            released/citadel-internal-service/target/release/examples/e2e_agent
+          key: call-lab-binaries-${{ env.RELEASED }}
+      - name: Build the server and the agent
+        if: steps.binaries.outputs.cache-hit != 'true'
+        working-directory: released/citadel-internal-service
+        run: cargo build --release -p citadel-internal-service-wasm-agent --example e2e_server --example e2e_agent
+      - name: Lay the build out
+        run: |
+          cp -R citadel-internal-service-wasm-agent/e2e/. ../released/citadel-internal-service/citadel-internal-service-wasm-agent/e2e/
+          cd ../released
+          npm ci
+          cd citadel-internal-service
+          (cd typescript-client && npm run build)
+          citadel-internal-service-wasm-agent/e2e/call-lab/assemble.sh "$RUNNER_TEMP/released" \
+            ../citadel-workspace-client-ts/agent-pkg ../citadel-workspace-client-ts/pkg target/release/examples
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/released.tgz" released
+      - uses: actions/upload-artifact@v4
+        with:
+          name: call-lab-released
+          path: ${{ runner.temp }}/released.tgz
+          retention-days: 3
+
+  calls:
+    name: ${{ matrix.name }}, ${{ matrix.a }} to ${{ matrix.b }}
+    needs: [network, build, released]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      # Each leg measures something else: one that fails says nothing about the others.
+      fail-fast: false
+      matrix:
+        # `a` has the VPN. An end is of this branch's `build`, or still of the `released` version.
+        include:
+          - { name: The network changes, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The network changes, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The network changes, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The network changes, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The changes are awkward, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The changes are awkward, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The changes are awkward, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The changes are awkward, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: both-vpn vpn-and-back vpn-and-back-opening sleep-30 other-interface }
+          - { name: The network is poor, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
+          - { name: The network is poor, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
+          - { name: The network is poor, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
+          - { name: The network is poor, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: steady-open steady-only-443 steady-loss-5 steady-rate-1000 steady-mtu-1280 }
+          - { name: The network changes and b is not updated, a: installed, b: installed, a_runs: build, b_runs: released, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The network changes and b is not updated, a: installed, b: page, a_runs: build, b_runs: released, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The network changes and b is not updated, a: page, b: installed, a_runs: build, b_runs: released, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          - { name: The network changes and a is not updated, a: installed, b: installed, a_runs: released, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
+          # Whether an answer lies waiting when a machine stops is chance, and decides what it finds on waking.
+          - { name: The machine sleeps, a: installed, b: installed, a_runs: build, b_runs: build, times: 6, cases: sleep-30 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      - name: Install Chromium
+        uses: ./citadel-workspaces/.github/actions/install-chromium
+        with:
+          working-directory: citadel-workspaces
+          browsers: chromium
+      - name: Install coturn
+        run: sudo apt-get update && sudo apt-get install -y coturn
+      - uses: actions/download-artifact@v4
+        with:
+          name: call-lab-build
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: call-lab-released
+          path: ${{ runner.temp }}
+      - name: The calls
+        env:
+          PLAYWRIGHT_FROM: ${{ github.workspace }}/package.json
+        run: |
+          for made in build released; do tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/$made.tgz"; done
+          sudo --preserve-env=PLAYWRIGHT_FROM,DBUS_SESSION_BUS_ADDRESS,FC_FONTATIONS env "PATH=$PATH" "HOME=$HOME" \
+            citadel-internal-service-wasm-agent/e2e/call-lab/run-cases.sh "$RUNNER_TEMP/${{ matrix.a_runs }}" "$RUNNER_TEMP/${{ matrix.b_runs }}" "$RUNNER_TEMP/calls" \
+            ${{ matrix.a }} ${{ matrix.b }} ${{ matrix.times }} ${{ matrix.cases }}
+      - name: Readable results
+        if: always()
+        run: sudo chown -R "$USER" "$RUNNER_TEMP/calls"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calls-${{ matrix.a }}-${{ matrix.b }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/calls/**/result.json
+            ${{ runner.temp }}/calls/**/*.log
+          retention-days: 14

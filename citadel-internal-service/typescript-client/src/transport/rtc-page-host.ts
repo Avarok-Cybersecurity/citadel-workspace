@@ -19,7 +19,7 @@ import type {
     WorkerToPage,
 } from './rtc-page-types.js';
 import { addCandidates, field, isArrayBuffer, selectedRelay, selectedRoute } from './rtc-page-util.js';
-import { candidatesOf, gatherCandidates, GATHER_PATIENCE_MS, NoIceCandidatesError } from './rtc-gather.js';
+import { candidatesOf, gatherCandidates, NoIceCandidatesError, OPENING, RESTARTING } from './rtc-gather.js';
 
 /** Labels and the pre-negotiated id the SDK's own page host uses (`wasm_rtc.rs`). */
 const RELIABLE_LABEL = 'citadel';
@@ -143,10 +143,12 @@ export class RtcPageHost {
 
     private async respond(m: Extract<WorkerToPage, { op: 'offer' | 'accept' | 'answer' | 'open' | 'route' }>): Promise<Answer> {
         const { pc, channels, gatherDeadlineMs } = this.peer(m.peer);
-        const gather = () => gatherCandidates(pc, GATHER_PATIENCE_MS, gatherDeadlineMs);
+        // A description asked for once the peer was met starts ICE again on the same connection.
+        const met = pc.remoteDescription !== null;
+        const gather = () => gatherCandidates(pc, met ? RESTARTING : OPENING, gatherDeadlineMs);
         switch (m.op) {
             case 'offer': {
-                const offer = await pc.createOffer();
+                const offer = await pc.createOffer({ iceRestart: met });
                 const gathered = gather();
                 await pc.setLocalDescription({ type: 'offer', sdp: offer.sdp ?? '' });
                 return { description: { sdp: offer.sdp ?? '', ice_candidates: candidatesOf(await gathered) } };

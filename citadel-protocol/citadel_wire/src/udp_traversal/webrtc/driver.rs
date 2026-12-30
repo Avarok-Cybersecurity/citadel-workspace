@@ -6,13 +6,14 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use citadel_io::tokio;
-use citadel_io::tokio::sync::watch;
+use citadel_io::tokio::sync::{mpsc, watch};
 
 use super::super::turn_relay::RelayChoice;
 use super::super::webrtc_types::{RtcChannelKind, RtcRoute};
 use super::channel::ChannelPort;
 use super::connection::{Connection, Step};
 use super::paths::{Arrived, Paths};
+use super::restart::{Pending, Restart};
 
 pub(super) struct Driver {
     pub(super) connection: Connection,
@@ -20,9 +21,21 @@ pub(super) struct Driver {
     pub(super) reliable: ChannelPort,
     /// `None` when the peers agreed on no datagrams.
     pub(super) unreliable: Option<ChannelPort>,
-    pub(super) route: watch::Sender<Option<(RtcRoute, RelayChoice)>>,
+    pub(super) route: watch::Sender<Option<InUse>>,
     /// The peer the relay has been given a channel to.
     pub(super) relayed_to: Option<SocketAddr>,
+    pub(super) restarts: mpsc::UnboundedReceiver<Restart>,
+    pub(super) pending: Pending,
+}
+
+/// The route a connection is on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct InUse {
+    pub(super) route: RtcRoute,
+    /// This end's relay, when the route starts there.
+    pub(super) relay: RelayChoice,
+    /// Where this end's packets go first: the peer, its relay, or this end's relay server.
+    pub(super) first_hop: Option<SocketAddr>,
 }
 
 /// How long a connection this side is done with waits for the peer to have all of it.
@@ -83,6 +96,7 @@ impl Driver {
                 biased;
                 arrived = self.paths.recv() => self.take(arrived?),
                 _ = tokio::time::sleep_until(deadline.into()) => self.connection.tick(Instant::now())?,
+                Some(restart) = self.restarts.recv() => self.restart(restart),
                 datagram = next(&mut self.unreliable), if room => match datagram {
                     Some(datagram) => { let _ = self.connection.send_datagram(Instant::now(), &datagram); }
                     None => self.unreliable = None,
@@ -127,6 +141,7 @@ impl Driver {
                         self.relayed_to = peer;
                         self.paths.bind(peer);
                     }
+                    self.say_moved();
                 }
                 Step::Opened(kind) => {
                     self.route.send_replace(self.in_use());
@@ -153,14 +168,33 @@ impl Driver {
         }
     }
 
-    /// The route in use, and this end's relay when the route starts there.
-    fn in_use(&self) -> Option<(RtcRoute, RelayChoice)> {
+    /// Says the route again when ICE has moved it: the first pair to answer is often a relay's,
+    /// and a better one follows. Nothing is said before a channel opened.
+    fn say_moved(&self) {
+        if self.route.borrow().is_none() {
+            return;
+        }
+        let now = self.in_use();
+        self.route.send_if_modified(|said| {
+            let moved = now.is_some() && *said != now;
+            if moved {
+                *said = now;
+            }
+            moved
+        });
+    }
+
+    fn in_use(&self) -> Option<InUse> {
         let route = &self.connection.route;
         let relay = match route.relayed_to() {
             Some(_) => self.paths.relay_choice(),
             None => RelayChoice::default(),
         };
-        Some((route.kind()?, relay))
+        Some(InUse {
+            route: route.kind()?,
+            relay,
+            first_hop: route.sends_to().or_else(|| self.paths.relay_server()),
+        })
     }
 
     fn port(&mut self, kind: RtcChannelKind) -> Option<&mut ChannelPort> {

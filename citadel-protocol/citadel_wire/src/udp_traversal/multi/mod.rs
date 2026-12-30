@@ -38,6 +38,7 @@
 //!         hole_punch_config,
 //!         network,
 //!         commit,
+//!         std::time::Duration::from_secs(3),
 //!     )?;
 //!     
 //!     puncher.await
@@ -107,6 +108,7 @@ impl DualStackUdpHolePuncher {
         mut hole_punch_config: HolePunchConfig,
         napp: NetworkEndpoint,
         commit: AttemptCommit,
+        answer_within: Duration,
     ) -> Result<Self, anyhow::Error> {
         let mut hole_punchers = Vec::new();
         let sockets = hole_punch_config
@@ -136,6 +138,7 @@ impl DualStackUdpHolePuncher {
                 encrypted_config_container.clone(),
                 socket,
                 addrs_to_ping.clone(),
+                answer_within,
             )?;
             hole_punchers.push(hole_puncher);
         }
