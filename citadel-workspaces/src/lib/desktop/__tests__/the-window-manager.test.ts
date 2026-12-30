@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { deskReducer, frontWindow } from '../window-reducer';
 import { CASCADE_STEP, MIN_H, MIN_W, REACH, SNAP_EDGE, TITLE_BAR, heldRect, minSizeOf, resizedBy, shownRect, snapAt, type Size } from '../window-geometry';
+import { APP_PLACE_MIN_H, WHO_SEES_ROOM } from '@/lib/citadel-apps/place-size';
+import { TOKEN_LIMITS } from '../looks/look-spec';
 
 const ANY: Size = minSizeOf({ kind: 'launcher' });
 import { EMPTY_DESK, type Area, type DeskAction, type DeskState, type DeskWindow, type Rect, type WindowApp } from '../window-types';
@@ -149,12 +151,22 @@ describe('the window manager', () => {
   it('keeps the file browser wide enough for its bars, and lets any other window go smaller', () => {
     const both: DeskState = run([open(FILES), open(KANBAN), { kind: 'resize', id: 1, rect: { x: 10, y: 10, w: 5, h: 5 } }, { kind: 'resize', id: 2, rect: { x: 10, y: 10, w: 5, h: 5 } }]);
     expect(win(both, 1).rect).toMatchObject(minSizeOf(FILES));
-    expect(win(both, 2).rect).toMatchObject({ w: MIN_W, h: MIN_H });
+    expect(win(both, 2).rect).toMatchObject(minSizeOf(KANBAN));
     expect(minSizeOf(FILES).w).toBeGreaterThan(MIN_W);
     // In a room narrower than that, the room is the limit.
     expect(win(run([open(FILES)], EMPTY_DESK, { w: 400, h: 300 }), 1).rect).toMatchObject({ w: 400, h: 300 });
   });
 
+  it('keeps an app\'s window high enough for its place: the place\'s own least height, the line that says who sees it, and the tallest title bar a look has', () => {
+    expect(minSizeOf(KANBAN).h).toBe(APP_PLACE_MIN_H + WHO_SEES_ROOM + TOKEN_LIMITS.titleHeight.max);
+    expect(minSizeOf(KANBAN).h).toBeGreaterThan(MIN_H);
+    expect(minSizeOf({ kind: 'launcher' })).toEqual({ w: MIN_W, h: MIN_H });
+  });
+  it('opens a kept app window that was smaller at the new least size, and lets the room be the limit where it is lower', () => {
+    const kept: DeskState = { ...EMPTY_DESK, nextId: 2, focused: 1, windows: [{ id: 1, app: KANBAN, rect: { x: 40, y: 40, w: 400, h: 220 }, mode: 'normal', minimised: false }] };
+    expect(win(run([{ kind: 'fit' }], kept), 1).rect).toMatchObject({ w: 400, h: minSizeOf(KANBAN).h });
+    expect(win(run([{ kind: 'fit' }], kept, { w: 900, h: 300 }), 1).rect.h).toBe(300);
+  });
   it('is the same desktop after a fit that moves nothing', () => {
     const state: DeskState = run([open({ kind: 'files' }), open({ kind: 'launcher' })]);
     expect(deskReducer(state, { kind: 'fit' }, AREA)).toBe(state);

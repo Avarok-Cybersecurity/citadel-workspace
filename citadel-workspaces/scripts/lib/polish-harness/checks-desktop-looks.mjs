@@ -81,6 +81,13 @@ async function ledgeGroupsWindowsByTaskAndTidies({ page, url, viewport }) {
   await menuOf(4);
   await page.getByTestId('desk-window-rename-task').click();
   await page.getByTestId('desk-task-name').fill('Launch review');
+  // The dialog is the window's child in React though it is drawn outside the desktop: a desktop key pressed in it is the dialog's, and changes nothing behind it.
+  const front = () => page.locator('.desk-window[data-active="true"]').getAttribute('data-testid');
+  const before = await front();
+  await page.keyboard.press('F6');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await front(), before, 'F6 in a dialog switched the windows behind it');
+  assert.ok(await page.getByTestId('desk-task-rename').isVisible(), 'a desktop key closed the dialog');
   await page.keyboard.press('Enter');
   await page.getByTestId('desk-task-rename').waitFor({ state: 'hidden' });
   assert.ok((await groups()).some((g) => g.name !== null && g.name.includes('Launch review')), `the task is not called by its new name: ${JSON.stringify(await groups())}`);

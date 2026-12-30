@@ -9,6 +9,7 @@
  * How far out the view is (`depth`, 0 at the desk) is kept here for a look with a map; while it
  * is out, the desk takes no pointer and no keyboard.
  */
+import { isOwnKey } from './own-key';
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { shownRect } from '@/lib/desktop/window-geometry';
 import type { Area, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-types';
@@ -70,7 +71,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
   const { spec } = look;
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'F6' || depth > 0) return;
+    if (!isOwnKey(event) || event.key !== 'F6' || depth > 0) return;
     event.preventDefault();
     dispatch({ kind: 'cycle', back: event.shiftKey });
   };

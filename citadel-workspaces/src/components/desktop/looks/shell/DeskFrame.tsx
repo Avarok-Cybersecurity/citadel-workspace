@@ -6,6 +6,7 @@
  * By keyboard the window menu does everything the pointer does: its "Move" and "Size" rows hand
  * the arrow keys to the window until Enter or Escape.
  */
+import { isOwnKey } from './own-key';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import { Minus, Square, Copy, X } from 'lucide-react';
@@ -63,7 +64,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
   useEffect((): void => { if (keyMode !== null) bar.current?.focus(); }, [keyMode]);
 
   const onBarKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (keyMode === null) return;
+    if (keyMode === null || !isOwnKey(event)) return;
     const step: readonly [number, number] | undefined = ARROWS[event.key];
     if (step !== undefined) {
       event.preventDefault();
