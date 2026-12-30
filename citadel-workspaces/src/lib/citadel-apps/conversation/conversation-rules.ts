@@ -13,6 +13,7 @@ import type { ConversationRow } from '../sdk/generated/ConversationRow';
 import type { ConversationRows } from '../sdk/generated/ConversationRows';
 import type { ConversationView } from '../sdk/generated/ConversationView';
 import type { DialogAction } from '../sdk/generated/DialogAction';
+import { botFits, guideFits } from './conversation-look-rules';
 
 /** Code points, as Rust's `chars().count()`; the cheap comparison first, since most lines are short. */
 const within = (text: string, max: number): boolean => text.length <= max || [...text].length <= max;
@@ -27,14 +28,14 @@ const actionsFit = (actions: readonly DialogAction[]): boolean => few(actions, (
 function cardFits(c: ConversationCard): boolean {
   return line(c.heading) && few(c.lines, line) && few(c.words, line) && line(c.error) && actionsFit(c.actions)
     && (c.copy === null || (line(c.copy.label) && body(c.copy.text)))
-    && (c.field === null || (line(c.field.label) && line(c.field.hint) && c.field.max_chars <= CONVERSATION_MAX_TEXT_CHARS));
+    && (c.field === null || (line(c.field.label) && line(c.field.hint) && c.field.max_chars <= CONVERSATION_MAX_TEXT_CHARS)) && guideFits(c.guide);
 }
 
 function viewFits(v: ConversationView): boolean {
   return (v.notice === null || timed(v.notice)) && line(v.audience) && timed(v.empty) && line(v.everyone) && actionsFit(v.actions)
     && (typeof v.composer === 'string' || !('off' in v.composer) || line(v.composer.off.why))
-    && few(v.parties, (p) => line(p.id) && line(p.name) && timed(p.state) && line(p.group) && few(p.lines, line)) && unique(v.parties.map((p) => p.id))
-    && few(v.asides, (a) => line(a.heading) && line(a.empty) && few(a.items, (i) => line(i.title) && few(i.lines, timed)));
+    && few(v.parties, (p) => line(p.id) && line(p.name) && timed(p.state) && line(p.group) && few(p.lines, line) && botFits(p.bot)) && unique(v.parties.map((p) => p.id))
+    && few(v.asides, (a) => line(a.heading) && line(a.empty) && few(a.items, (i) => line(i.title) && few(i.lines, timed) && botFits(i.bot)));
 }
 
 export function faceFits(face: ConversationFace): boolean {
@@ -43,7 +44,7 @@ export function faceFits(face: ConversationFace): boolean {
 
 const rowFits = (r: ConversationRow): boolean =>
   line(r.id) && line(r.from) && line(r.sender) && line(r.to_label) && line(r.waiting) && body(r.text) && few(r.to, line)
-  && few(r.acks, (a: ConversationAck) => line(a.by) && body(a.text));
+  && few(r.acks, (a: ConversationAck) => line(a.by) && body(a.text)) && botFits(r.bot);
 
 const byTime = (a: ConversationRow, b: ConversationRow): number => (a.at_ms < b.at_ms ? -1 : a.at_ms > b.at_ms ? 1 : a.id < b.id ? -1 : 1);
 

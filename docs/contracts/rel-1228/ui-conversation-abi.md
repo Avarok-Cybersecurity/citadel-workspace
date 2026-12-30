@@ -62,3 +62,37 @@ A call over any bound is refused whole (`Refused::Limit("conversation")`) and ch
 
 The most a manifest may ask for in `limits.session.max_msg_bytes` is 1 MiB, as before. The
 synchronized.work app asks for 256 KiB instead of 64.
+
+## 6. The look of a conversation (ABI minor 3)
+
+Additive over minor 2: `ABI_MINOR_LOOK = 3`, `AppContext::has_look()`. No new op and no new
+capability; `ui.conversation` covers it. Every addition is an optional field that is left out when
+unused (`calls/conversation_look.rs`), so an app without a look sends the bytes it sent before, and
+a host before minor 3 ignores a look and draws the face plain.
+
+| Field | Gives |
+|---|---|
+| `ConversationShow.look` | a skin by name (`plain`, `landscape`), a title with one line under it, up to five sections (id, label, an icon by name), which one is shown, `layout` (`notes` or `tiles`), `loading`, and one action offered with the parties |
+| `ConversationRow.bot`, `ConversationParty.bot`, `ConversationItem.bot` | the writer or party is a coding agent: a key, and what it says it runs on, or nothing |
+| `ConversationCard.guide` | steps, each with lines and a text to copy, and a status: `waiting`, `done` or `late`, with words |
+
+What the page guarantees, whatever the app sends:
+
+- **The skin is the page's.** An app names one; the colours, the landscape, the cards, the icons
+  and the marks are drawn by the page from a fixed set (`app-conversation/look/`). An app sends no
+  colour, picture, icon, link, HTML or style, and a skin the page does not have is the plain one.
+- **The frame stays.** The page's line above the conversation is outside the look.
+- **A bot is seen to be one.** A square picture of the page's own, the same for the same key, with
+  the page's round mark in its cut corner, and the word "Bot". No round picture.
+- **Nothing is claimed for a bot.** Without a claim the page writes "Provider and model not
+  stated"; with one, the app's two words beside a neutral shape, never a provider's logo.
+- **Loading says nothing.** With `loading` the page draws the shapes of what will come and shows
+  neither the parties nor the words for "nothing here".
+- **Done is the app's to say.** The page shows a guide's status as sent and never infers one.
+- **Choosing a section** comes back as `ConversationEvent::Action { id }` with the section's id.
+- Bounds: a title, a label, a key, a provider, a model or a status is a line; a step's text to copy
+  is a text; five sections at most, with distinct ids, and `section` one of them. A look over a
+  bound refuses the whole `ConversationShow` (`Refused::Limit("conversation")`).
+- Readable: every text colour of the skin is 4.5:1 or better on a card at its thinnest over every
+  colour of the landscape, and on solid surfaces under `prefers-reduced-transparency`
+  (`look/__tests__/the-look-is-readable-on-its-landscape.test.ts`).

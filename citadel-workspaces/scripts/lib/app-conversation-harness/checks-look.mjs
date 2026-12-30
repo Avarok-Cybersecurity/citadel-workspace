@@ -1,0 +1,66 @@
+/** What only a dressed conversation (the "landscape" skin, look-states.ts) has to hold. */
+
+const LOOK = '[data-testid="app-look"]';
+
+/** Names wrap: nothing of the look is cut with dots, clamped to lines, or clipped by its own box. */
+export async function cutsNothing(page, label, check) {
+  const cut = await page.locator(`${LOOK} *`).evaluateAll((els) => els.flatMap((el) => {
+    const s = getComputedStyle(el);
+    // Words kept for a screen reader alone (a 1px box) are not shown, so cannot be cut.
+    if (el.closest('.al-sr, svg, select, textarea') !== null || el.getBoundingClientRect().width <= 1 || el.children.length > 0 || (el.textContent ?? '').trim() === '') return [];
+    const clipped = s.overflow !== 'visible' && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+    return s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none' || s.whiteSpace === 'nowrap' && el.scrollWidth > el.clientWidth + 1 || clipped ? [`${el.className} "${el.textContent.slice(0, 30)}"`] : [];
+  }));
+  check(cut.length === 0, `${label}: no words are cut or shortened${cut.length ? `: ${cut.slice(0, 3).join(' | ')}` : ''}`);
+}
+
+/** Blur costs frames: only the pill and the message box have it, and with solid surfaces none. */
+export async function blursLittle(page, label, check) {
+  const blurred = await page.locator(`${LOOK} *`).evaluateAll((els) => els.filter((el) => {
+    const s = getComputedStyle(el);
+    return (s.backdropFilter ?? s.webkitBackdropFilter ?? 'none') !== 'none';
+  }).length);
+  check(blurred <= 2, `${label}: at most two blurred layers (${blurred})`);
+}
+
+/** Every stop of the keyboard inside the look shows the look's ring. */
+export async function ringsEveryStop(page, label, check, key = 'Tab') {
+  await page.locator('[data-testid="app-look-scroll"]').evaluate((el) => { el.scrollTop = 0; });
+  await page.locator('[data-testid="app-conversation-frame"]').evaluate((el) => { el.tabIndex = -1; el.focus(); });
+  const bare = [];
+  let stops = 0;
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press(key);
+    const at = await page.evaluate((look) => {
+      const el = document.activeElement;
+      if (el === null || el.closest(look) === null) return null;
+      const s = getComputedStyle(el);
+      return { name: el.getAttribute('aria-label') ?? el.textContent?.slice(0, 24) ?? el.tagName, ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 3 };
+    }, LOOK);
+    if (at === null) { if (stops > 0) break; continue; }
+    stops += 1;
+    if (!at.ring) bare.push(at.name);
+  }
+  check(stops > 0 && bare.length === 0, `${label}: ${stops} keyboard stops, each with a 3px ring${bare.length ? `; without: ${bare.join(' | ')}` : ''}`);
+}
+
+/** A page whose system asks for less transparency gets opaque cards and no blur. Chromium only: it alone can be asked. */
+export async function goesSolidWhenAsked(page, open, state, label, check) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+  await open(`state=${state}`);
+  const seen = await page.locator(`${LOOK} .al-glass`).evaluateAll((els) => els.map((el) => {
+    const s = getComputedStyle(el);
+    return { fill: s.backgroundImage, blur: s.backdropFilter };
+  }));
+  const through = seen.filter((s) => /rgba\([^)]*,\s*0?\.\d+\)/.test(s.fill) || s.blur !== 'none');
+  check(seen.length > 0 && through.length === 0, `${label}: with reduced transparency, ${seen.length} cards are solid and none is blurred${through.length ? ` (${through.length} are not: ${through[0].fill})` : ''}`);
+  await session.send('Emulation.setEmulatedMedia', { features: [] });
+  await session.detach();
+}
+
+/** Under reduced motion nothing of the look runs. */
+export async function standsStill(page, label, check) {
+  const running = await page.evaluate((look) => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.(look)).length, LOOK);
+  check(running === 0, `${label}: nothing moves under reduced motion (${running} running)`);
+}
