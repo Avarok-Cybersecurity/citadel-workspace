@@ -72,7 +72,7 @@ function NodeBar({ room, tab, beside, editing }) {
   const [active, setActive] = useState(TAB_KEYS[tab]);
   const { id, nodes } = ROOMS[room];
   const list = deriveTabList({ chatEnabled: true, node: { kind: 'list', appIds: [CALENDAR] }, workspace: { kind: 'absent' } });
-  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true, hidden: [], hide: () => undefined, show: () => undefined };
   const pane = (text) => { const body = <div className="p-[16px]" data-testid="node-bar-body">{text}</div>; return beside ? <Beside>{body}</Beside> : body; };
   return (
     <InApp nodeId={id} nodes={nodes}>

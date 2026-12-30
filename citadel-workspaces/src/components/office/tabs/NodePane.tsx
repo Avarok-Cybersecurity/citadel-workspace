@@ -54,6 +54,7 @@ export function addTabRequest(nodeId: string, model: NodeTabsModel): AppStoreReq
 /** Whether the pane needs its tab row at all: more than the page, or something to do about it. */
 export function showsTabRow(model: NodeTabsModel): boolean {
   return model.tabs.length > 1
+    || model.hidden.length > 0
     || model.canConfigure
     || model.list.refused !== null
     || (model.list.workspaceHasNoDefault && model.canSetDefault);
