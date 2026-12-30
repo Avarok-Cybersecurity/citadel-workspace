@@ -6,6 +6,7 @@
   lender.py lends <kbit/s each>        X shares its connection with A
   lender.py uses                       A agrees to X's computer and turns the VPN on
   lender.py stops                      X shares it no more
+  lender.py meets_again                they connect afresh, by what the workspace offers now
   lender.py state                      what each is told now, as one line of JSON
 """
 import json, sys
@@ -29,8 +30,22 @@ def meet():
     kind, body = A.window.wait("answer to it", lambda k, b: b.get("request_id") == asked, 60)
     if kind != "PeerRegisterSuccess":
         raise Failed(f"{kind}: {body.get('message', body)}")
+    connect()
+
+
+def connect():
     A.window.ask("PeerConnect", ["PeerConnectSuccess"], cid=A.cid, peer_cid=X.cid, udp_mode="Enabled",
                  session_security_settings=SECURITY, peer_session_password=None, turn=None)
+
+
+def meets_again():
+    """With the VPN off meanwhile, as a page that disconnects a person asks for."""
+    both()
+    settings = A.vpn("GetVpnSettings")["settings"]
+    A.vpn("SetVpnSettings", settings={**settings, "enabled": False})
+    A.window.ask("PeerDisconnect", ["PeerDisconnectSuccess"], cid=A.cid, peer_cid=X.cid)
+    connect()
+    uses()
 
 
 def both():
@@ -87,6 +102,6 @@ def stops():
 if __name__ == "__main__":
     verb, *rest = sys.argv[1:]
     try:
-        {"meet": meet, "lends": lambda: lends(int(rest[0])), "uses": uses, "stops": stops, "state": state}[verb]()
+        {"meet": meet, "lends": lambda: lends(int(rest[0])), "uses": uses, "stops": stops, "meets_again": meets_again, "state": state}[verb]()
     except (Failed, OSError) as why:
         raise SystemExit(f"{verb}: {why}")

@@ -40,17 +40,24 @@ for home in X A; do
   start_agent "$home" "$AGENT_UID"
 done
 people meet || stuck "the two did not meet"
-start_relay
-offer_relay_as "$WORK/vpn-e2e-lender.password" || true
 BEFORE="$(network_of X)"
 
 people lends "$EACH" || stuck "the lender could not share its line"
 people uses || stuck "the borrower could not turn its VPN on"
 within 60 carries || stuck "the lent line never carried"
 
+# The workspace has no relay so far: each home finds the other by itself, also when the VPN starts
+# again long after either router's address was last asked for.
 uses_it
 stays_out_of_the_home
 keeps_to_the_limit
-moves_to_a_relay_and_back
 is_stopped
-is_lent_again_and_its_agent_dies
+is_lent_again
+
+say "the workspace offers a relay"
+start_relay
+OFFER="$(offer_relay_as "$WORK/vpn-e2e-lender.password" || true)"
+[ "$OFFER" = "the workspace offers full-tunnel-relay" ] || stuck "no relay: $OFFER"
+people meets_again || stuck "the two did not meet again"
+moves_to_a_relay_and_back
+its_agent_dies

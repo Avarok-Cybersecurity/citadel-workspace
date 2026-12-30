@@ -7,7 +7,7 @@ people() { env "SERVER=wss://$SERVER_NAME/" "WORK=$WORK" python3 "$WORK/bin/lend
 told() { people state | python3 -c 'import json,sys; v = json.load(sys.stdin)[sys.argv[1]]; print(v if isinstance(v, str) else json.dumps(v))' "$1" 2>/dev/null || echo unknown; }
 is_told() { [ "$(told "$1")" = "$2" ]; }
 # As whom T sees an ordinary program there; nothing when nobody answers it.
-seen_as() { person_on "$1" ask "$(v4 T)" "$ECHO_PORT" 5 0.2 2>/dev/null | sed -n 's/.*the target saw \(::ffff:\)\{0,1\}//p' || true; }
+seen_as() { person_on "$1" ask "$(v4 T)" "$ECHO_PORT" 5 0.2 2>/dev/null | sed -n 's/.*the target saw \(::ffff:\)\{0,1\}//p' | grep -vx nobody || true; }
 carries() { [ "$(seen_as A)" = "$(v4 X)" ]; }
 has_block() { on "$1" nft list table inet citadel_vpn_client >/dev/null 2>&1; }
 yes_if() { if "$@"; then echo yes; else echo no; fi; }
@@ -102,12 +102,16 @@ is_stopped() {
   result the-lenders-computer-is-as-it-was "$(all_yes "$gone")" "links, rules, routes, firewall and switches as before: $gone"
 }
 
-is_lent_again_and_its_agent_dies() {
-  local again gone block
+is_lent_again() {
+  local again
   people lends "$EACH" && people uses && again=yes || again=no
-  again=$(all_yes "$again" "$(yes_if within 60 carries)")
-  result lent-again-it-carries-again "$again" "carries: $again"
+  result lent-again-it-carries-again "$(all_yes "$again" "$(yes_if within 60 carries)" "$(yes_if within 60 flows a_x x_a)")" "turned on: $again; between the homes: $(told carrier)"
+}
+
+its_agent_dies() {
+  local before gone block
+  before=$(yes_if within 60 carries)
   kill -KILL "$(running agent-X)"
   gone=$(yes_if within 15 lends_nothing) block=$(yes_if has_block A)
-  result a-lender-whose-agent-dies-lends-nothing "$(all_yes "$([ "$again" = pass ] && echo yes)" "$gone" "$block" "$(yes_if [ -z "$(seen_as A)" ])")" "the lender's computer as before: $gone; the borrower is blocked: $block"
+  result a-lender-whose-agent-dies-lends-nothing "$(all_yes "$before" "$gone" "$block" "$(yes_if [ -z "$(seen_as A)" ])")" "carried until then: $before; the lender's computer as before: $gone; the borrower is blocked: $block"
 }
