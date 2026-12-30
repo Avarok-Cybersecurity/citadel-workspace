@@ -21,23 +21,42 @@
 //! resource of the peer connection: sessions borrow them and hand them back,
 //! so the second and every later call on the same connection can still open.
 
+mod arrivals;
 mod binding;
+mod budget;
+mod deliver;
 #[cfg(test)]
 mod delivers_tests;
+mod fragments;
 pub(crate) mod lane;
 mod live_offer;
 mod outbound;
+mod picture_queue;
+mod picture_rate;
 pub(crate) mod pump;
 #[cfg(test)]
 mod pump_epoch_tests;
 #[cfg(test)]
 mod pump_restart_tests;
+#[cfg(test)]
+mod reports_tests;
 mod send_queue;
 mod sender_restart;
+mod sent_log;
+mod shortest;
+mod sound_queue;
 pub(crate) mod tagged_offer;
+mod telling;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod thin_line_tests;
 mod udp_state;
+mod untold;
+#[cfg(test)]
+mod virtual_line;
+mod window_rate;
+mod wire_terms;
 
 pub use binding::Binding;
 pub use lane::{media_lane, MediaLaneRx, MediaLaneTx, MEDIA_LANE_CAPACITY};
@@ -46,9 +65,10 @@ pub use outbound::{FragmentSink, MediaOutbound, Outgoing};
 pub use send_queue::Pushed;
 pub use tagged_offer::{belongs, OfConnection, Offers};
 pub use udp_state::{LateOffer, UdpState};
+pub use wire_terms::MAX_FRAME_BYTES;
+pub(crate) use wire_terms::{epoch_of, MEDIA_CONFIG};
 
 use citadel_internal_service_types::InternalServiceResponse;
-use citadel_sdk::citadel_media::MediaConfig;
 use citadel_sdk::logging::info;
 use citadel_sdk::prelude::{PeerChannelRecvHalf, SecBuffer};
 use futures::Stream;
@@ -65,39 +85,6 @@ use uuid::Uuid;
 /// normally already here; this only bounds the case where UDP never comes up,
 /// so the caller gets a clear failure instead of a call that hangs on "connecting".
 pub const UDP_WAIT: Duration = Duration::from_secs(5);
-
-/// Wire tunables. Sized rather than guessed:
-///
-///  * 1000-byte fragments keep a datagram under a 1500-byte MTU once the wire
-///    header and the AEAD overhead of the session's security level are added.
-///  * 512 KiB frames comfortably fit a 1080p keyframe; anything larger is a bug
-///    in the encoder configuration, and rejecting it before allocation is what
-///    stops one bad frame exhausting memory.
-///  * A 64-frame reorder window and 60 ms of jitter depth are the usual tradeoff
-///    point: enough to absorb ordinary network reordering, short enough that the
-///    added latency stays under the ~150 ms where conversation starts to feel
-///    like a radio call.
-pub(crate) const MEDIA_CONFIG: MediaConfig = MediaConfig {
-    max_fragment_payload: 1000,
-    max_frame_bytes: 512 * 1024,
-    max_reorder_window: 64,
-    jitter_depth_micros: 60_000,
-    max_pending_frames: 256,
-};
-
-/// The wire epoch of the session a peer entry installs at `generation`: the low 16 bits of its
-/// `media_generation`, the one counter that names a session (A5's binding generation too).
-///
-/// A receiver compares epochs only within one pump, and a pump lives for one channel, that is
-/// one peer connection of the sender. Within it the sender's generation only grows (every open
-/// and close bumps it), so a later session's epoch is newer, in serial arithmetic, for 2^15
-/// sessions. A sender that restarts its agent comes back on a new connection, to a new pump.
-pub(crate) const fn epoch_of(generation: u64) -> u16 {
-    generation as u16
-}
-
-/// Largest encoded frame a client may submit; advertised in MediaSessionOpened.
-pub const MAX_FRAME_BYTES: u32 = MEDIA_CONFIG.max_frame_bytes as u32;
 
 /// The concrete session type stored on a live peer connection.
 pub type PeerMediaSession<R> = MediaSession<PeerChannelRecvHalf<R>>;
@@ -138,6 +125,7 @@ where
         to_client: UnboundedSender<InternalServiceResponse>,
         media_lane: MediaLaneTx,
     ) -> Self {
+        let reports = outbound.reports();
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let pump = crate::rt::spawn(pump::pump_inbound(
             udp_rx,
@@ -146,6 +134,7 @@ where
             peer_cid,
             to_client.clone(),
             media_lane.clone(),
+            reports,
         ));
         info!(target: "citadel", "[Media] session open cid={cid} peer_cid={peer_cid} window={owner} binding={binding:?}");
         Self {
@@ -174,7 +163,11 @@ where
             old.abort();
         }
         self.shutdown = None;
-        self.outbound.lock().replace_sink(sink);
+        let reports = {
+            let mut outbound = self.outbound.lock();
+            outbound.replace_sink(sink);
+            outbound.reports()
+        };
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         self.pump = Some(crate::rt::spawn(pump::pump_inbound(
             udp_rx,
@@ -183,6 +176,7 @@ where
             peer_cid,
             self.to_client.clone(),
             self.media_lane.clone(),
+            reports,
         )));
         self.shutdown = Some(shutdown_tx);
         info!(target: "citadel", "[Media] call moved to a restored UDP channel cid={cid} peer_cid={peer_cid}");

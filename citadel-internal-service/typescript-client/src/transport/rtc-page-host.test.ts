@@ -214,4 +214,21 @@ describe('WebRTC page host', () => {
         send(datagram());
         await until('a refused one let go of too', () => sent() === 4);
     });
+
+    it('tells a worker that takes it the round trip while datagrams are sent, once a second at most', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(1, 'initiator', true));
+        send({ ...create(2, 'initiator', true), round_trips: true } as WorkerToPage);
+        await until('both connections', () => peers.length > 1);
+        for (const peer of peers) {
+            peer.stats = [
+                { id: 'T', type: 'transport', selectedCandidatePairId: 'P' },
+                { id: 'P', type: 'candidate-pair', currentRoundTripTime: 0.0416 },
+            ];
+        }
+        for (const peer of [1, 1, 2, 2, 2]) send({ op: 'send', peer, channel: 'unreliable', data: new ArrayBuffer(8) });
+        await until('the datagrams', () => fromHost.filter((m) => m.kind === 'sent').length === 5);
+        await until('a round trip', () => fromHost.some((m) => m.kind === 'round_trip'));
+        assert.deepEqual(fromHost.filter((m) => m.kind === 'round_trip'), [{ kind: 'round_trip', peer: 2, millis: 42 }]);
+    });
 });

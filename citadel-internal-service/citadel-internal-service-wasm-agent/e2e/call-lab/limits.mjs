@@ -55,15 +55,39 @@ export const LIMITS = {
     }),
 };
 
+/** On a steady line of these a call between installed apps stays direct and keeps its sound: a relay is no wider. */
+export const HOLDS = {
+    'steady-rate-1000': { soundLost: 0.02 },
+    /** The line itself loses 5 %. */
+    'steady-loss-5': { soundLost: 0.08 },
+};
+/** 95 of 100 sound frames come within this. */
+const SOUND_P95_MS = 250;
+/** Of what a's line carries of the call: a standby kept warm is less than this. */
+const RELAY_SHARE = 0.05;
+
+function steadyFindings({ missed, wire }, { soundLost }) {
+    const over = [];
+    const carried = (way) => wire.reduce((sum, second) => sum + second[way].out + second[way].in, 0);
+    const relayed = carried('relay') / (carried('relay') + carried('peer'));
+    if (!(relayed <= RELAY_SHARE)) over.push(`a relay carried ${(relayed * 100).toFixed(1)} % of the call, over ${RELAY_SHARE * 100}`);
+    for (const { listener, sent, lost, delayMs } of missed.filter(({ track }) => track === 'audio')) {
+        if (!(lost / sent <= soundLost)) over.push(`${listener} misses ${lost} of ${sent} sound frames, over ${soundLost * 100} %`);
+        if (delayMs !== null && delayMs.p95 > SOUND_P95_MS) over.push(`${listener} hears sound ${delayMs.p95} ms late (95 of 100), over ${SOUND_P95_MS}`);
+    }
+    return over;
+}
+
 /**
  * What of `result` (run-call.mjs) is over its limit, in words; empty when all is within. For calls
  * between two ends of one version.
  */
-export function judge({ case: name, a, b, connectMs, opensMs, missed }) {
+export function judge({ case: name, a, b, connectMs, opensMs, missed, wire }) {
     const over = [];
     if (connectMs === null) over.push('the pair never had a path of its own');
     else if (connectMs > CONNECT_MS) over.push(`connecting took ${connectMs} ms, over ${CONNECT_MS}`);
     if (opensMs > OPENS_MS) over.push(`the call took ${opensMs} ms to open, over ${OPENS_MS}`);
+    if (a === 'installed' && b === 'installed' && HOLDS[name] !== undefined) over.push(...steadyFindings({ missed, wire }, HOLDS[name]));
     for (const { listener, track, away } of missed) for (const { change, longestMs, startedMs, back } of away) {
         const limit = LIMITS[`${a}-${b}`][name]?.[change];
         if (limit === undefined) throw new Error(`no limit for ${change} of ${name}, ${a} to ${b}`);

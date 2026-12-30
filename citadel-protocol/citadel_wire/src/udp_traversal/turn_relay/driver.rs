@@ -15,6 +15,7 @@ use stun::attributes::ATTR_XOR_PEER_ADDRESS;
 use stun::message::Message;
 
 use super::codec::{self, Attr, Inbound, LongTermAuth, TransactionId};
+use super::link_queue::LinkSender;
 
 /// RFC 8656 §9: permissions last 300 s; renew with margin.
 const PERMISSION_REFRESH: Duration = Duration::from_secs(240);
@@ -32,7 +33,7 @@ pub(crate) struct PeerTable {
 }
 
 pub(crate) struct Shared {
-    pub out: mpsc::Sender<Vec<u8>>,
+    pub out: LinkSender,
     pub is_stream: bool,
     pub pending: citadel_io::Mutex<HashMap<[u8; 12], oneshot::Sender<Message>>>,
     pub auth: citadel_io::Mutex<Option<LongTermAuth>>,
@@ -46,7 +47,7 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    pub fn new(out: mpsc::Sender<Vec<u8>>, is_stream: bool) -> Self {
+    pub fn new(out: LinkSender, is_stream: bool) -> Self {
         Self {
             out,
             is_stream,

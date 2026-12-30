@@ -4,7 +4,7 @@
 //! codec, no intermediate write buffer, no per-datagram copy. The recv half reuses one
 //! `CODEC_BUFFER_CAPACITY` scratch buffer and hands out `split_to(n)` slices.
 
-use super::DatagramCitadelSocket;
+use super::{DatagramCitadelSocket, UdpSink};
 use crate::constants::CODEC_BUFFER_CAPACITY;
 use crate::proto::peer::p2p_conn_handler::generic_error;
 use bytes::{Bytes, BytesMut};
@@ -16,6 +16,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{ready, Context, Poll};
+use std::time::Duration;
 
 impl DatagramCitadelSocket for RawUdpSocketConnector {
     type Sender = RawUdpSocketSink;
@@ -120,6 +121,21 @@ impl Sink<Bytes> for RawUdpSocketSink {
 
     fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         self.poll_flush(cx)
+    }
+}
+
+/// A socket's queue is the system's: nothing overtakes in it, and it does not wait for the link.
+impl UdpSink for RawUdpSocketSink {
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
+        Pin::new(self).poll_ready(cx)
+    }
+
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
+        Pin::new(self).start_send(item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
     }
 }
 

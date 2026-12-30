@@ -120,6 +120,7 @@ impl Connection {
     pub(super) fn receive(&mut self, now: Instant, datagram: Arrived) {
         self.now = now;
         if self.is_peers(&datagram) {
+            self.window.heard(now);
             self.handle(&datagram);
         } else if !self.rtc.is_connected() {
             self.early.hold(datagram);
@@ -244,3 +245,7 @@ impl Connection {
 #[cfg(test)]
 #[path = "connection_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "thin_line_tests.rs"]
+mod thin_line_tests;

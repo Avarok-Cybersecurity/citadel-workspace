@@ -241,6 +241,7 @@ export * from './MediaDelivery.js';
 export * from './MediaFrameNotification.js';
 export * from './MediaFramesDroppedNotification.js';
 export * from './MediaGapNotification.js';
+export * from './MediaRateNotification.js';
 export * from './MediaRefusal.js';
 export * from './MediaSessionClosed.js';
 export * from './MediaSessionFailed.js';

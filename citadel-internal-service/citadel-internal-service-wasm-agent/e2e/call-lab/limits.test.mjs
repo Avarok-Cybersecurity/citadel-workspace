@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CASES, ENDS } from './cases.mjs';
-import { GOAL, LIMITS, judge } from './limits.mjs';
+import { GOAL, HOLDS, LIMITS, judge } from './limits.mjs';
 
 /** A call between installed apps in which both listeners missed `longestMs` of `track`. */
 const call = (longestMs, { track = 'audio', change = 'VPN on', back = true, opensMs = 500, connectMs = 1_000 } = {}) => ({
@@ -56,5 +56,23 @@ test('a limit above the goal says why the goal is out of reach', () => {
             const above = sound > GOAL.soundMs || picture > GOAL.pictureMs;
             assert.equal(why !== undefined, above, `${pair} ${name} ${change}`);
         }
+    }
+});
+
+/** A steady call between installed apps: `lost` of 1000 sound frames, and what a's line carried each way. */
+const held = (name, { lost = 0, p95 = 40, peer = 1_000, relay = 0 } = {}) => ({
+    case: name, a: 'installed', b: 'installed', opensMs: 500, connectMs: 1_000,
+    missed: ['a', 'b'].map((listener) => ({ listener, track: 'audio', away: [], sent: 1_000, lost, delayMs: { p95 } })),
+    wire: [{ peer: { out: peer, in: peer }, relay: { out: relay, in: relay } }],
+});
+
+test('on a thin or a lossy line an installed call stays direct and keeps its sound', () => {
+    for (const [name, { soundLost }] of Object.entries(HOLDS)) {
+        assert.ok(CASES[name], name);
+        assert.deepEqual(judge(held(name, { lost: soundLost * 1_000, relay: 20 })), []);
+        assert.match(judge(held(name, { relay: 200 }))[0], /a relay carried 16.7 %/);
+        assert.equal(judge(held(name, { lost: soundLost * 1_000 + 1 })).length, 2);
+        assert.match(judge(held(name, { p95: 251 }))[0], /251 ms late/);
+        assert.match(judge(held(name, { peer: 0 }))[0], /a relay carried/);
     }
 });

@@ -46,10 +46,12 @@ fn link(x: (u64, &Arc<VolunteerHub>), y: (u64, &Arc<VolunteerHub>)) -> [RtcDatag
     let (x_tx, y_rx) = mpsc::channel(CHANNEL_HOLDS);
     let (y_tx, x_rx) = mpsc::channel(CHANNEL_HOLDS);
     let at_x = RtcChannel {
+        paced: x_tx.clone(),
         sender: x_tx,
         messages: x_rx,
     };
     let at_y = RtcChannel {
+        paced: y_tx.clone(),
         sender: y_tx,
         messages: y_rx,
     };

@@ -21,6 +21,8 @@ mod codec;
 #[cfg(not(target_family = "wasm"))]
 mod driver;
 #[cfg(not(target_family = "wasm"))]
+mod link_queue;
+#[cfg(not(target_family = "wasm"))]
 mod preferred;
 #[cfg(not(target_family = "wasm"))]
 mod race;

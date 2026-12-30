@@ -47,7 +47,7 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: package-lock.json
-      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/limits.test.mjs
+      - run: node --test citadel-internal-service-wasm-agent/e2e/call-lab/timeline.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/limits.test.mjs citadel-internal-service-wasm-agent/e2e/call-lab/meter.test.mjs
       - name: Install coturn
         run: sudo apt-get update && sudo apt-get install -y coturn
       - name: Each knob, off and on
@@ -156,7 +156,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      RELEASED: agent-v0.15.41
+      RELEASED: agent-v0.15.43
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -186,6 +186,8 @@ jobs:
       - name: Lay the build out
         run: |
           cp -R citadel-internal-service-wasm-agent/e2e/. ../released/citadel-internal-service/citadel-internal-service-wasm-agent/e2e/
+          # The lab's page takes the app's rules for the size of its picture from these.
+          cp ../citadel-workspaces/src/lib/call/{congestion,picture-rate}.ts ../released/citadel-workspaces/src/lib/call/
           cd ../released
           npm ci
           cd citadel-internal-service
@@ -208,7 +210,7 @@ jobs:
       # Each leg measures something else: one that fails says nothing about the others.
       fail-fast: false
       matrix:
-        # `a` has the VPN. An end is of this branch's `build`, or still of the `released` version.
+        # `a` has the VPN, and the thin line. An end is of this branch's `build`, or still of the `released` version.
         include:
           - { name: The network changes, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
           - { name: The network changes, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
@@ -228,6 +230,18 @@ jobs:
           - { name: The network changes and a is not updated, a: installed, b: installed, a_runs: released, b_runs: build, times: 2, cases: vpn-open vpn-no-udp vpn-only-443 udp-blocked }
           # Whether an answer lies waiting when a machine stops is chance, and decides what it finds on waking.
           - { name: The machine sleeps, a: installed, b: installed, a_runs: build, b_runs: build, times: 6, cases: sleep-30 }
+          - { name: The line is thin, a: installed, b: installed, a_runs: build, b_runs: build, times: 2, cases: steady-rate-300 steady-rate-600 steady-rate-2000 }
+          - { name: The line is thin, a: installed, b: page, a_runs: build, b_runs: build, times: 2, cases: steady-rate-300 steady-rate-600 steady-rate-2000 }
+          - { name: The line is thin, a: page, b: installed, a_runs: build, b_runs: build, times: 2, cases: steady-rate-300 steady-rate-600 steady-rate-2000 }
+          - { name: The line is thin, a: page, b: page, a_runs: build, b_runs: build, times: 2, cases: steady-rate-300 steady-rate-600 steady-rate-2000 }
+          - { name: The line is thin and b is not updated, a: installed, b: installed, a_runs: build, b_runs: released, times: 2, cases: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and b is not updated, a: installed, b: page, a_runs: build, b_runs: released, times: 2, cases: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and b is not updated, a: page, b: installed, a_runs: build, b_runs: released, times: 2, cases: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and b is not updated, a: page, b: page, a_runs: build, b_runs: released, times: 2, cases: steady-open steady-rate-300 steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and a is not updated, a: installed, b: installed, a_runs: released, b_runs: build, times: 1, cases: steady-open steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and a is not updated, a: installed, b: page, a_runs: released, b_runs: build, times: 1, cases: steady-open steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and a is not updated, a: page, b: installed, a_runs: released, b_runs: build, times: 1, cases: steady-open steady-rate-600 steady-rate-1000 }
+          - { name: The line is thin and a is not updated, a: page, b: page, a_runs: released, b_runs: build, times: 1, cases: steady-open steady-rate-600 steady-rate-1000 }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos

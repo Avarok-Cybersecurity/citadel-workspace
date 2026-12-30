@@ -11,13 +11,42 @@ use bytes::{Bytes, BytesMut};
 use citadel_wire::udp_traversal::hole_punched_socket::TargettedSocketAddr;
 use futures::{Sink, Stream};
 use std::net::SocketAddr;
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 // ── Platform-independent trait definitions ──────────────────────────────
 
 // `pub` (not `pub(crate)`): surfaced through `UdpSplittableTypes::into_split`, which is reachable via the
-// public `PlatformOps` trait. A blanket-impl marker trait, so widening visibility is inert.
-pub trait UdpSink: Sink<Bytes, Error = NetworkError> + Unpin + ContextRequirements {}
-impl<T: Sink<Bytes, Error = NetworkError> + Unpin + ContextRequirements> UdpSink for T {}
+// public `PlatformOps` trait.
+/// Takes sealed datagrams, on either [`DatagramLane`]: as a `Sink` those that wait for room, and
+/// through the methods here the paced ones, which do not wait behind them.
+///
+/// [`DatagramLane`]: crate::proto::misc::datagram_backlog::DatagramLane
+pub trait UdpSink: Sink<Bytes, Error = NetworkError> + Unpin + ContextRequirements {
+    /// Ready once a paced datagram may go; pending only while far too much is on its way.
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>>;
+
+    /// Sends one, after [`Self::poll_paced_ready`] said it may go.
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError>;
+
+    /// The link's round trip of late, with whatever waits on the way in it. `None` from a
+    /// transport that cannot tell, or that already takes less when it grows.
+    fn round_trip(&self) -> Option<Duration>;
+}
+
+impl<T: UdpSink + ?Sized> UdpSink for Box<T> {
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
+        (**self).poll_paced_ready(cx)
+    }
+
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
+        (**self).send_paced(item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        (**self).round_trip()
+    }
+}
 
 pub trait UdpStream:
     Stream<Item = Result<(BytesMut, SocketAddr), std::io::Error>> + Unpin + ContextRequirements

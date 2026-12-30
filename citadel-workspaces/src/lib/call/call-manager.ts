@@ -89,7 +89,7 @@ export class CallManager {
       apply: (event) => this.apply(event),
       keyframeRequested: (track) => o.onKeyframeRequested(track),
       observedLink: (cid) => o.observedLink?.(cid),
-      linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link)),
+      linkReported: (cid, link) => o.onLinkReported?.(this.links.report(cid, link), cid),
       peerSeen: (cid) => this.liveness.peerSeen(cid), lastSignOfLife: () => this.liveness.signOfLife(),
       resolvePeerName: (cid) => o.resolvePeerName(cid), declinedWhileBusy: (declined) => o.onDeclinedWhileBusy(declined), incompatibleInvite: (invite) => o.onIncompatibleInvite(invite),
     };

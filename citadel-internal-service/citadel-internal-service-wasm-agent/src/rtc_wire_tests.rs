@@ -14,11 +14,12 @@ fn requests_have_the_shapes_the_page_reads() {
         role: WireRole::Initiator,
         unreliable: false,
         gather_deadline_ms: 10_000,
+        round_trips: true,
     };
     assert_eq!(
         serde_json::to_value(create).unwrap(),
         json!({"op": "create", "peer": 1, "role": "initiator", "unreliable": false, "relay_only": true,
-               "gather_deadline_ms": 10_000,
+               "gather_deadline_ms": 10_000, "round_trips": true,
                "ice_servers": [{"urls": ["stun:127.0.0.1:25530"], "username": null, "credential": null}]})
     );
     let open = ToPage::Open {
@@ -127,6 +128,15 @@ fn a_route_is_asked_for_and_answered() {
 fn channel_events_parse() {
     let sent: FromPage = serde_json::from_value(json!({"kind": "sent", "peer": 9})).unwrap();
     assert_eq!(sent, FromPage::Sent { peer: 9 });
+    let took: FromPage =
+        serde_json::from_value(json!({"kind": "round_trip", "peer": 9, "millis": 42})).unwrap();
+    assert_eq!(
+        took,
+        FromPage::RoundTrip {
+            peer: 9,
+            millis: 42
+        }
+    );
     let closed: FromPage =
         serde_json::from_value(json!({"kind": "closed", "peer": 9, "channel": "reliable"}))
             .unwrap();

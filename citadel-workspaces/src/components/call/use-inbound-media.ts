@@ -163,6 +163,14 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
         | { track: number }
         | undefined;
       if (dropped && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkFellBehind(dropped.track, Date.now());
+
+      const rate: { peer_cid: bigint; picture_bits_per_second: number } | undefined = message.MediaRateNotification as
+        | { peer_cid: bigint; picture_bits_per_second: number }
+        | undefined;
+      if (rate && isForThisSession(addressedTo, currentCid)) {
+        const peerCid: bigint | null = wireCid(rate.peer_cid);
+        if (peerCid !== null) sessionRef.current?.linkTakes(peerCid, rate.picture_bits_per_second, Date.now());
+      }
     };
     eventEmitter.on('websocket-message', onMessage);
     const offRelayRefused: () => void = eventEmitter.on(RELAY_REFUSED, (): void => callIdentity.count('relay_refused'));

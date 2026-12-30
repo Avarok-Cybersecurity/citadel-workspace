@@ -41,11 +41,32 @@ pub(super) struct InUse {
 /// How long a connection this side is done with waits for the peer to have all of it.
 const LINGER: Duration = Duration::from_secs(5);
 
-/// A queue's next message; never, once there is no queue.
-async fn next(port: &mut Option<ChannelPort>) -> Option<Vec<u8>> {
-    match port {
-        Some(port) => port.outbound.recv().await,
-        None => std::future::pending().await,
+/// What the connection takes on its unreliable channel now.
+struct Takes {
+    paced: bool,
+    others: bool,
+}
+
+/// The next datagram it takes, a paced one first; `None` once their sender is gone. Never, while
+/// it takes none or there is no channel.
+async fn next(port: &mut Option<ChannelPort>, takes: Takes) -> Option<Vec<u8>> {
+    let Some(ChannelPort {
+        outbound, paced, ..
+    }) = port
+    else {
+        return std::future::pending().await;
+    };
+    let paced = async {
+        match paced {
+            Some(paced) => paced.recv().await,
+            None => None,
+        }
+    };
+    tokio::select! {
+        biased;
+        Some(datagram) = paced, if takes.paced => Some(datagram),
+        datagram = outbound.recv(), if takes.others => datagram,
+        else => std::future::pending().await,
     }
 }
 
@@ -90,14 +111,18 @@ impl Driver {
                     false => held = Some(message),
                 }
             }
-            let room = self.connection.takes_datagrams(Instant::now());
+            let now = Instant::now();
+            let takes = Takes {
+                others: self.connection.takes_datagrams(now),
+                paced: self.connection.takes_paced(now),
+            };
             tokio::select! {
                 // Arrivals first: what they acknowledge makes room for what waits.
                 biased;
                 arrived = self.paths.recv() => self.take(arrived?),
                 _ = tokio::time::sleep_until(deadline.into()) => self.connection.tick(Instant::now())?,
                 Some(restart) = self.restarts.recv() => self.restart(restart),
-                datagram = next(&mut self.unreliable), if room => match datagram {
+                datagram = next(&mut self.unreliable, takes) => match datagram {
                     Some(datagram) => { let _ = self.connection.send_datagram(Instant::now(), &datagram); }
                     None => self.unreliable = None,
                 },

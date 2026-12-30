@@ -9,4 +9,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$build/root" "$build/bin"
 "$here/../assemble.sh" "$build/root" "$agent_pkg" "$client_pkg"
 cp "$here/call-page.js" "$build/root/e2e/"
+"$here/../../../../node_modules/.bin/esbuild" "$here/picture-ladder.entry.mjs" --bundle --format=esm --log-level=warning \
+    --outfile="$build/root/e2e/picture-ladder.js"
 cp "$examples/e2e_server" "$examples/e2e_agent" "$build/bin/"
