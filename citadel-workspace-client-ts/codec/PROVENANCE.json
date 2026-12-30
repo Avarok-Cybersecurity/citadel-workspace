@@ -25,8 +25,8 @@
     "citadel-protocol/citadel_io": "1766db60c8927060572eebc1ad0678295345a24a",
     "citadel-protocol/citadel_io_macros": "5685cb1341a0adf16d9a7d012ca64855065b3abd",
     "citadel-protocol/citadel_types": "4299687cd1cf8383cb61dc659550dd5e3e1cc40e",
-    "Cargo.toml": "9f956c8075d66ec151ffc5ffe2ce7f1219ae9c7c",
-    "citadel-internal-service/Cargo.toml": "c6ba19f1348ad7489429d504f7bac135fc75e10d",
-    "citadel-protocol/Cargo.toml": "a5e7065fd07eaaa0ff0510ce3e2dbbc1d984652a"
+    "Cargo.toml": "affc4a26f574ad66bb790f0b0bfc5ef3934a6057",
+    "citadel-internal-service/Cargo.toml": "f5e2c59ef11a2202b0403851847ea394f2b5bbd6",
+    "citadel-protocol/Cargo.toml": "e1394f107666de3c36fc81d7552834323698c5a2"
   }
 }
