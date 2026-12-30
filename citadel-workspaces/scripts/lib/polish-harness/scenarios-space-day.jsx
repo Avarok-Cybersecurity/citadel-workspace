@@ -38,6 +38,7 @@ import { workspaceState } from './workspace-state';
 import { instanceManager } from '@/lib/multi-instance';
 import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const NOTHING = () => {};
 const CALENDAR = 'net.avarok.calendar';
@@ -149,7 +150,7 @@ const WRITER = { writeNodeTabs: async () => {}, setDefaultAppTabs: async () => {
  */
 function Tabs(props) {
   const tabs = useNodeTabs({ nodeId: props.nodeId, chatEnabled: true, nodeMetadata: { app_tabs: q('tabs', 'few') === 'many' ? MANY_APPS : [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: WRITER, memory: null });
-  return <NodeTabs {...props} model={{ ...tabs, canConfigure: true, canSetDefault: true }} />;
+  return <NodeTabs screen={pageScreen} {...props} model={{ ...tabs, canConfigure: true, canSetDefault: true }} />;
 }
 
 function Day({ tab, node: asked, empty }) {
@@ -175,7 +176,7 @@ function Day({ tab, node: asked, empty }) {
         <AppLayout>
           <OfficeLayout title={name} nodeId={node} roster={{ members: empty ? PEOPLE.slice(0, 1) : PEOPLE, isLoadingMembers: false, membersUnavailable: false, membersHidden: false, reloadMembers: NOTHING }} isEditing={editing} onEditToggle={() => setEditing((now) => !now)} canEdit={REFUSED === null} editDeniedReason={REFUSED ?? undefined}>
             <Tabs contentView={root ? <><AboveHome empty={empty} />{page}</> : page} chatChannelId={CHANNEL} nodeId={node} roomName={name}
-              currentUserId="mara" currentUserName="Mara Lindqvist" currentUserCid={1n} rules={null} onAdd={NOTHING} appPanel={() => <div className="p-[16px]">The calendar.</div>} />
+              currentUserId="mara" currentUserName="Mara Lindqvist" currentUserCid={1n} rules={null} desktopPanel={<div data-testid="harness-desktop" />} appPanel={() => <div className="p-[16px]">The calendar.</div>} />
           </OfficeLayout>
         </AppLayout>
       </TooltipProvider></ConfirmDialogProvider></PermissionsProvider></WorkspaceProvider>

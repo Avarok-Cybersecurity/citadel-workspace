@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { INSTALLS_UNKNOWN } from '@/lib/node-tabs/installed-tabs';
 import { NodeTabs } from '../../NodeTabs';
 import { useNodeTabs, type NodeTabsModel, type NodeTabsWriter } from '../../use-node-tabs';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const REFUSING_WRITER: NodeTabsWriter = {
   writeNodeTabs: (): Promise<void> => Promise.reject(new Error('this test writes no tabs')),
@@ -27,7 +28,7 @@ export function ChatTabs({ nodeId, chatChannelId, contentView }: { nodeId: strin
     memory: null,
   });
   return (
-    <NodeTabs
+    <NodeTabs screen={pageScreen}
       model={model}
       contentView={contentView ?? <div data-testid="the-document" />}
       chatChannelId={chatChannelId}
@@ -38,7 +39,7 @@ export function ChatTabs({ nodeId, chatChannelId, contentView }: { nodeId: strin
       currentUserCid={1n}
       rules={null}
       appPanel={(): null => null}
-      onAdd={null}
+      desktopPanel={null}
     />
   );
 }

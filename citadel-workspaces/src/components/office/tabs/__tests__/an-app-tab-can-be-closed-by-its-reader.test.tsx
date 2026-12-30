@@ -16,6 +16,7 @@ import { INSTALLS_UNKNOWN } from '@/lib/node-tabs/installed-tabs';
 import { forgetAllTabs, rememberTab } from '@/lib/node-tabs/tab-memory';
 import { memoryTabMemory } from '@/lib/chat/tab-memory/__tests__/doubles/memory-tab-memory';
 import type { TabMemoryStore } from '@/lib/chat/tab-memory/tab-memory-store';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const granted: Set<string> = new Set();
 
@@ -29,7 +30,6 @@ vi.mock('@/hooks/use-permission', () => ({
 
 const { NodeTabs } = await import('../NodeTabs');
 const { useNodeTabs } = await import('../use-node-tabs');
-const { showsTabRow } = await import('../NodePane');
 type Model = import('../use-node-tabs').NodeTabsModel;
 
 const writes: Array<readonly string[] | null> = [];
@@ -47,10 +47,9 @@ function Pane({ account = 7n, node = 'n1', chat = true }: { account?: bigint; no
   return (
     <>
       <Toaster />
-      <output data-testid="row-needed">{String(showsTabRow(model))}</output>
-      <NodeTabs model={model} contentView={<div data-testid="the-page" />} chatChannelId={chat ? 'ch-1' : null} nodeId={node} roomName="Platform"
+      <NodeTabs screen={pageScreen} model={model} contentView={<div data-testid="the-page" />} chatChannelId={chat ? 'ch-1' : null} nodeId={node} roomName="Platform"
         currentUserId="1" currentUserName="alice" currentUserCid={account} rules={null}
-        appPanel={(appId: string): JSX.Element => <div data-testid={`panel-${appId}`} />} onAdd={null} />
+        appPanel={(appId: string): JSX.Element => <div data-testid={`panel-${appId}`} />} desktopPanel={null} />
     </>
   );
 }
@@ -128,7 +127,6 @@ describe('closing an app tab', () => {
     await device.forPane(7n, 'n1').change({ kind: 'hide', id: 'app:net.avarok.calendar' });
     render(<Pane chat={false} />);
     await waitFor((): void => expect(tabNames()).toEqual(['Page']));
-    expect(screen.getByTestId('row-needed').textContent).toBe('true');
     await userEvent.click(screen.getByRole('button', { name: 'Tab options' }));
     expect(screen.getByRole('menuitem', { name: 'Show the Calendar tab' })).toBeTruthy();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Show the Kanban tab' }));

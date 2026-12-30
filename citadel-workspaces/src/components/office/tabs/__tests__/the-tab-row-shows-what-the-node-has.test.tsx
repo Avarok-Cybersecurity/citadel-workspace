@@ -12,6 +12,7 @@ import { INSTALLS_UNKNOWN } from '@/lib/node-tabs/installed-tabs';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { forgetAllTabs, rememberTab } from '@/lib/node-tabs/tab-memory';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const granted: Set<string> = new Set();
 
@@ -38,7 +39,7 @@ const WRITER: Writer = {
 function Pane({ node, workspace, chat }: { node?: Record<string, unknown>; workspace?: Record<string, unknown>; chat: boolean }): JSX.Element {
   const model: import('../use-node-tabs').NodeTabsModel = useNodeTabs({ nodeId: 'n1', chatEnabled: chat, nodeMetadata: node, workspaceMetadata: workspace, here: INSTALLS_UNKNOWN, writer: WRITER, memory: null });
   return (
-    <NodeTabs
+    <NodeTabs screen={pageScreen}
       model={model}
       contentView={<div data-testid="the-page" />}
       chatChannelId={chat ? 'ch-1' : null}
@@ -49,7 +50,7 @@ function Pane({ node, workspace, chat }: { node?: Record<string, unknown>; works
       currentUserCid={1n}
       rules={null}
       appPanel={(appId: string): JSX.Element => <div data-testid={`panel-${appId}`} />}
-      onAdd={model.canConfigure ? (): void => undefined : null}
+      desktopPanel={<div data-testid="the-desktop" />}
     />
   );
 }
@@ -59,16 +60,11 @@ const tabNames = (): string[] => within(screen.getByRole('tablist')).getAllByRol
 describe('the tab row of a node', () => {
   beforeEach((): void => { cleanup(); forgetAllTabs(); granted.clear(); writes.length = 0; });
 
-  it('shows the page, chat, then the app tabs, and "+" only to who may add one', () => {
+  it('shows the page, chat, then the app tabs, and "+" to everyone', () => {
     render(<Pane chat node={{ app_tabs: ['com.acme.kanban', 'net.avarok.calendar'] }} workspace={{ default_app_tabs: [] }} />);
     expect(tabNames()).toEqual(['Page', 'Chat', 'Kanban', 'Calendar']);
-    expect(screen.queryByRole('button', { name: 'Add a tab' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tab options' })).toBeNull();
-    cleanup();
-
-    granted.add('UpdateNodeSettings');
-    render(<Pane chat node={{ app_tabs: ['com.acme.kanban'] }} workspace={{ default_app_tabs: [] }} />);
-    const add: HTMLElement = screen.getByRole('button', { name: 'Add a tab' });
+    const add: HTMLElement = screen.getByRole('button', { name: 'Open apps' });
     expect(add.className).toContain('h-[44px]');
     expect(add.className).toContain('w-[44px]');
   });

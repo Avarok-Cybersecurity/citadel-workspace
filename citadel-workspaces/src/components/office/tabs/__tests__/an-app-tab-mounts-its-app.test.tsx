@@ -19,6 +19,7 @@ import { forgetAllTabs } from '@/lib/node-tabs/tab-memory';
 import { installOf, listingOf } from '@/test/app-manifests';
 import { AppZoneContext, zoneClaims, type AppTabMount, type AppZoneEnvironment, type AppZoneHandle, type AppZoneRuntime } from '../../app-zone/app-zone-environment';
 import { NO_GLUE, NO_PAGES, ANSWER_TAKEN, NO_INSTALL } from '../../app-zone/__tests__/doubles/no-tabs';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 vi.mock('../../NodeChat', () => ({ NodeChat: (): JSX.Element => <div data-testid="chat-view" /> }));
 vi.mock('@/components/call/GroupCallControls', () => ({ GroupCallControls: (): JSX.Element => <div /> }));
@@ -66,9 +67,9 @@ function Pane({ zoneEnv }: { zoneEnv: AppZoneEnvironment }): JSX.Element {
   const model: import('../use-node-tabs').NodeTabsModel = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [APP] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: REFUSING, memory: null });
   return (
     <AppZoneContext.Provider value={zoneEnv}>
-      <NodeTabs
+      <NodeTabs screen={pageScreen}
         model={model} contentView={<div data-testid="the-page" />} chatChannelId={null} nodeId="n1" roomName="Platform"
-        currentUserId="1" currentUserName="alice" currentUserCid={1n} rules={null} onAdd={null}
+        currentUserId="1" currentUserName="alice" currentUserCid={1n} rules={null} desktopPanel={null}
         appPanel={(appId: string): JSX.Element => <AppTabPane appId={appId} tabId={appId} />}
       />
     </AppZoneContext.Provider>
