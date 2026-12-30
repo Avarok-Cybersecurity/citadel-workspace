@@ -20,7 +20,7 @@
     "citadel-internal-service/citadel-identity": "ffa2b9348bceb2abb89546004b94dbad15c29fdd",
     "citadel-internal-service/citadel-ihttp-types": "b99b1dccbe72bdd5318cc72dbc047bd07b512bc7",
     "citadel-internal-service/citadel-internal-service-macros": "bf355161c44764fde111f0976d61248ca43aca26",
-    "citadel-internal-service/citadel-internal-service-types": "b728df5be913b17ad4fa04ede605560a05eae95c",
+    "citadel-internal-service/citadel-internal-service-types": "4b93a5a3d9719c1114e1a170aebd105332d1c1b4",
     "citadel-protocol/citadel_identity_digest": "75bf37c77e9976e6bcbf379ccb4834b25e90099a",
     "citadel-protocol/citadel_io": "1766db60c8927060572eebc1ad0678295345a24a",
     "citadel-protocol/citadel_io_macros": "5685cb1341a0adf16d9a7d012ca64855065b3abd",
