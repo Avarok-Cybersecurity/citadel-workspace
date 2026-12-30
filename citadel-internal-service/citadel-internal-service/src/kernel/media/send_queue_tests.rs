@@ -251,49 +251,52 @@ fn a_picture_the_transport_does_not_take_counts_as_a_queue_of_this_end() {
 
 /// What was lost with a line that is gone says nothing of the next one.
 #[test]
-fn a_line_that_was_gone_for_a_while_leaves_the_picture_its_rate() {
-    let start = Instant::now();
-    let after = |gone_for: u64| {
+fn another_line_begins_with_the_rate_the_last_one_took() {
+    let gone_for = |told_of_it: bool| {
         let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
-        let report = |sequence, fragments| ArrivalReport {
-            epoch: TEST_EPOCH,
-            track: AUDIO,
-            sequence,
-            frag_index: 0,
-            arrived: 1 + sequence * 20_000,
-            fragments,
-            bytes: fragments * 102,
-        };
-        let mut sequence = 0;
-        let mut now = start;
-        let mut arrived = 0;
-        let mut say = |queue: &mut SendQueue, now, comes: bool, told: bool| {
-            queue.push(now, audio()).unwrap();
-            drain(queue, now);
-            arrived += u32::from(comes);
-            if told {
-                queue.told(now, &report(sequence, arrived));
+        let mut now = Instant::now();
+        let (mut sequence, mut fragments) = (0, 0);
+        let mut second = |queue: &mut SendQueue, comes: bool| {
+            for _ in 0..50 {
+                now += ms(20);
+                queue.push(now, audio()).unwrap();
+                drain(queue, now);
+                sequence += 1;
+                if !comes {
+                    queue.rate.stalled(now);
+                    continue;
+                }
+                fragments += 1;
+                let report = ArrivalReport {
+                    epoch: TEST_EPOCH,
+                    track: AUDIO,
+                    sequence: sequence - 1,
+                    frag_index: 0,
+                    arrived: sequence * 20_000,
+                    fragments,
+                    bytes: fragments * 102,
+                };
+                queue.told(now, &report);
             }
-            sequence += 1;
+            now
         };
-        for _ in 0..50 {
-            now += ms(20);
-            say(&mut queue, now, true, true);
-        }
+        let now = second(&mut queue, true);
         let before = queue.rate.limit(now);
-        for _ in 0..gone_for / 20 {
-            now += ms(20);
-            say(&mut queue, now, false, false);
+        let now = second(&mut queue, false);
+        assert!(queue.rate.is_full(now), "it waits while nothing comes");
+        if told_of_it {
+            queue.new_line();
+            assert!(!queue.rate.is_full(now), "the picture goes at once");
         }
-        for _ in 0..10 {
-            now += ms(20);
-            say(&mut queue, now, true, true);
-        }
+        let now = second(&mut queue, true);
         (before, queue.rate.limit(now))
     };
-    let (before, now) = after(1_400);
-    assert!(now >= before, "{before:?} became {now:?}");
-    // Control: a line that lost as large a share and never went silent for long is a full one.
-    let (before, now) = after(300);
+    let (before, now) = gone_for(true);
+    assert!(
+        before.is_some() && now >= before,
+        "{before:?} became {now:?}"
+    );
+    // Control: on the same line the same loss is a full one.
+    let (before, now) = gone_for(false);
     assert!(now < before, "{before:?} became {now:?}");
 }

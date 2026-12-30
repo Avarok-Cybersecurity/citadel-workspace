@@ -260,6 +260,7 @@ pub(super) async fn connect<T: IOInterface + Sync, R: Ratchet>(
                             instance,
                             route,
                             this.supervisors.clone(),
+                            this.tell_the_call_of_another_path(pair, instance),
                             closed,
                         ));
                     }

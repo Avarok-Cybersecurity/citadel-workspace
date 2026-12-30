@@ -65,6 +65,8 @@ pub struct PictureRate {
     ample: bool,
     /// Some of the picture was left out.
     left_out: bool,
+    /// The rate when the peer last told of its line, and whether that had not been full yet.
+    last_told: Option<(f64, bool)>,
 }
 
 impl Default for PictureRate {
@@ -83,6 +85,7 @@ impl Default for PictureRate {
             full: false,
             ample: false,
             left_out: false,
+            last_told: None,
         }
     }
 }
@@ -152,11 +155,19 @@ impl PictureRate {
             let seconds = passed.min(REPORTS_WITHIN / 4).as_secs_f64();
             self.grow(growth.powf(seconds), told.sent_bits_per_second);
         }
+        self.last_told = Some((self.bits_per_second, self.opening));
     }
 
-    /// See [`Telling::lost_the_line`].
-    pub fn lost_the_line(&self, now: Instant) -> bool {
-        self.peer.lost_the_line(now)
+    /// Another line carries the call, which begins with what the last one took while the peer still
+    /// told of it: what became of it after that is how a line ends.
+    pub fn another_line(&mut self) {
+        self.new_line();
+        self.peer.new_line();
+        (self.full, self.taken_none_since) = (false, None);
+        if let Some((took, opening)) = self.last_told {
+            self.bits_per_second = self.bits_per_second.max(took);
+            self.opening = opening;
+        }
     }
 
     fn waited(&mut self, now: Instant, took: i64) -> i64 {
@@ -172,7 +183,7 @@ impl PictureRate {
     }
 
     /// What was learnt of how long the line takes says nothing of it any more.
-    pub fn new_line(&mut self) {
+    fn new_line(&mut self) {
         self.took = Shortest::default();
         self.untold.new_line();
         (self.last_wait, self.long_since) = (0, None);
@@ -210,9 +221,7 @@ impl PictureRate {
         let cut_lately = self
             .cut_at
             .is_some_and(|at| now.duration_since(at) < REPORTS_WITHIN / 2);
-        // One that has gone silent hears nothing: that is no word on how much a line takes.
-        let gone = self.peer.fell_silent(now);
-        if now.duration_since(since) >= STALLED && !cut_lately && !gone {
+        if now.duration_since(since) >= STALLED && !cut_lately {
             self.cut(now, self.bits_per_second * CUT, LEAST);
         }
     }

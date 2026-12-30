@@ -95,8 +95,14 @@ impl MediaOutbound {
     /// so the receiver sees one unbroken stream across the change of transport.
     pub fn replace_sink(&mut self, sink: impl FragmentSink) {
         self.sending.abort();
-        self.outbox.queue.lock().new_line();
+        self.new_line();
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));
+    }
+
+    /// Another line carries the call, whether or not it is on another sink.
+    pub fn new_line(&self) {
+        self.outbox.queue.lock().new_line();
+        self.outbox.pushed.notify_one();
     }
 
     /// What the link takes of the picture, when the window is to be told.
