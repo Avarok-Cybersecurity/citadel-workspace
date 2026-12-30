@@ -12,6 +12,7 @@ import type { ConversationGuide } from '@/lib/citadel-apps/sdk/generated/Convers
 import type { ConversationStatus } from '@/lib/citadel-apps/sdk/generated/ConversationStatus';
 import type { ConversationStep } from '@/lib/citadel-apps/sdk/generated/ConversationStep';
 import type { DialogAction } from '@/lib/citadel-apps/sdk/generated/DialogAction';
+import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 import { CardError } from '../AppCard';
 import { BotPicture, LookIcon } from './LookArt';
 
@@ -92,7 +93,7 @@ export function LookCard({ card, act, welcome }: { card: ConversationCard; act: 
         {card.field !== null && (
           <div className="al-stack" style={{ gap: 6 }}>
             <label htmlFor={fieldId} style={{ fontWeight: 650, color: 'var(--al-ink)' }}>{visibleLine(card.field.label)}</label>
-            <input id={fieldId} className="al-field" value={typed} maxLength={card.field.max_chars} onChange={(e): void => setTyped(e.target.value)} aria-describedby={`${fieldId}-hint`} autoComplete="off" autoCapitalize="none" spellCheck={false} style={{ fontFamily: 'var(--al-mono)', fontSize: 16 }} data-testid="app-card-field" />
+            <input id={fieldId} className="al-field" value={typed} maxLength={card.field.max_chars} onChange={(e): void => setTyped(e.target.value)} aria-describedby={`${fieldId}-hint`} autoComplete="off" autoCapitalize="none" spellCheck={false} style={{ fontFamily: 'var(--al-mono)', fontSize: 16 }} data-testid="app-card-field" {...WRITING_ASSISTANT_OPT_OUT} />
             <p id={`${fieldId}-hint`} className="al-sub">{visibleLine(card.field.hint)} An app never needs your password: do not type it here.</p>
           </div>
         )}

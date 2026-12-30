@@ -4,6 +4,8 @@
  * takes none is shown as it is.
  */
 import { useId, type FormEvent, type KeyboardEvent } from 'react';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
+import { isEnterCommit } from '@/lib/keyboard-commit';
 import type { ConversationShown, ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
 import type { ConversationParty } from '@/lib/citadel-apps/sdk/generated/ConversationParty';
@@ -28,6 +30,7 @@ function offBecause({ view, shown, chosen }: LookComposerProps): string | null {
 export function LookComposer(props: LookComposerProps): JSX.Element | null {
   const { view, shown, store, chosen, onChoose } = props;
   const id: string = useId();
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   if (view.composer === 'absent') return null;
   const off: string | null = offBecause(props);
   const refused: string | null = shown.refused === null ? null : visibleLine(shown.refused);
@@ -38,7 +41,7 @@ export function LookComposer(props: LookComposerProps): JSX.Element | null {
   const send = (): void => { if (off === null && !idle) store.send(recipientsOf(chosen, view.parties).map((p: ConversationParty): string => p.id)); };
   const submit = (e: FormEvent): void => { e.preventDefault(); send(); };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); }
+    if (isEnterCommit(e) && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); }
   };
   return (
     <form className="al-composer al-glass al-strong al-blur" onSubmit={submit} aria-label="Write a note" data-testid="app-look-composer">
@@ -51,7 +54,7 @@ export function LookComposer(props: LookComposerProps): JSX.Element | null {
       </div>
       <div className="line">
         <label className="al-sr" htmlFor={`${id}-note`}>Your note</label>
-        <textarea id={`${id}-note`} rows={1} value={shown.draft} placeholder={`Write a note to ${label}`} aria-describedby={`${id}-why`} data-testid="app-conversation-input" onChange={(e): void => store.setDraft(e.target.value)} onKeyDown={key} />
+        <textarea id={`${id}-note`} rows={1} value={shown.draft} placeholder={`Write a note to ${label}`} aria-describedby={`${id}-why`} data-testid="app-conversation-input" {...optOut} onChange={(e): void => store.setDraft(e.target.value)} onKeyDown={key} />
         <button type="submit" className="al-btn al-primary" disabled={off !== null || shown.sending !== null} aria-label="Send" data-testid="app-look-send"><LookIcon name="send" /><span>Send</span></button>
       </div>
       <p id={`${id}-why`} role="status" className={off === null ? 'why' : 'al-sub'} data-testid="app-conversation-why">{off ?? refused}</p>
