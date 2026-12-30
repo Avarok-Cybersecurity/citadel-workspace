@@ -52,33 +52,18 @@
 
 /* ---- window ---- */
 .desk[data-look='classic'] .desk-window {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
   border: var(--desk-border) solid var(--desk-edge);
   border-radius: var(--desk-radius) var(--desk-radius) 6px 6px;
   background: hsl(var(--card));
   color: hsl(var(--card-foreground));
-  box-shadow: 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 30%, transparent) inset, 0 18px 44px -12px color-mix(in oklab, hsl(var(--desk-shade)) 46%, transparent), 0 3px 10px -2px color-mix(in oklab, hsl(var(--desk-shade)) 26%, transparent);
-  overflow: hidden;
 }
-/* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
-.desk[data-look='classic'] .desk-window { contain: layout style; }
-.desk[data-look='classic'] .desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden auto; contain: layout paint style; }
-/* Held by its title bar: what is inside takes no pointer, so an app's frame cannot swallow the drag. */
-.desk[data-look='classic'] .desk-window[data-held] .desk-body { pointer-events: none; }
-.desk[data-look='classic'] .desk-window[data-active='false'] { box-shadow: 0 8px 22px -12px color-mix(in oklab, hsl(var(--desk-shade)) 36%, transparent); }
 .desk[data-look='classic'] .desk-window[data-active='false'] .desk-titlebar { filter: saturate(0.42); }
 .desk[data-look='classic'] .desk-window[data-mode='maximised'], .desk[data-look='classic'] .desk-window[data-mode='left'], .desk[data-look='classic'] .desk-window[data-mode='right'] { border-radius: 0; }
 .desk[data-look='classic'] .desk-titlebar {
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: var(--desk-title-h);
   padding-left: 4px;
-  touch-action: none;
-  user-select: none;
-  cursor: default;
+  /* The bars' gradient without its bright top: a window has no strip along its top. */
+  background: linear-gradient(180deg, var(--desk-hue) 72%, var(--desk-lo) 100%);
+  box-shadow: none;
 }
 .desk[data-look='classic'] .desk-title { font-size: 13px; font-weight: 650; letter-spacing: 0.01em; text-shadow: 0 1px 1px color-mix(in oklab, hsl(var(--desk-shade)) 50%, transparent); }
 .desk[data-look='classic'] .desk-ctl {

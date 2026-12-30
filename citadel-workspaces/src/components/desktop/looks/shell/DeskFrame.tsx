@@ -35,16 +35,8 @@ interface DeskFrameProps {
 
 /** How far one arrow key moves or sizes a window. */
 const KEY_STEP: number = 24;
-const EDGES: readonly { edge: Edge; className: string }[] = [
-  { edge: 'n', className: 'left-[10px] right-[10px] top-0 h-[6px] cursor-ns-resize' },
-  { edge: 's', className: 'left-[10px] right-[10px] bottom-0 h-[6px] cursor-ns-resize' },
-  { edge: 'w', className: 'top-[10px] bottom-[10px] left-0 w-[6px] cursor-ew-resize' },
-  { edge: 'e', className: 'top-[10px] bottom-[10px] right-0 w-[6px] cursor-ew-resize' },
-  { edge: 'nw', className: 'left-0 top-0 h-[12px] w-[12px] cursor-nwse-resize' },
-  { edge: 'ne', className: 'right-0 top-0 h-[12px] w-[12px] cursor-nesw-resize' },
-  { edge: 'sw', className: 'bottom-0 left-0 h-[12px] w-[12px] cursor-nesw-resize' },
-  { edge: 'se', className: 'bottom-0 right-0 h-[16px] w-[16px] cursor-nwse-resize' },
-];
+/** Sides first: a corner lies over the ends of its two. Where each stands is structure.css's. */
+const EDGES: readonly Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onSnapHint, tasks, children }: DeskFrameProps): JSX.Element {
@@ -125,8 +117,8 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
         )))}
       </div>
       <div className="desk-body" data-testid="desk-window-body">{children}</div>
-      {win.mode === 'normal' && EDGES.map(({ edge, className }): JSX.Element => (
-        <div key={edge} aria-hidden="true" data-edge={edge} className={`absolute touch-none ${className}`} onPointerDown={pointer.resize(edge)} {...pointer.on} />
+      {win.mode === 'normal' && EDGES.map((edge: Edge): JSX.Element => (
+        <div key={edge} aria-hidden="true" data-edge={edge} className="desk-edge" onPointerDown={pointer.resize(edge)} {...pointer.on} />
       ))}
       {spec.frame.grip && win.mode === 'normal' && <span aria-hidden="true" className="desk-grip" />}
     </section>

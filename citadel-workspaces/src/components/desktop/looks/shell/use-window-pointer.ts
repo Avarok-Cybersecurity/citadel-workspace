@@ -40,13 +40,16 @@ export interface WindowPointer {
 /** A window's box, as DeskFrame draws it and as a resize writes it: one place says how. */
 export const boxStyle = (rect: Rect): Record<'left' | 'top' | 'width' | 'height', string> => ({ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
 
+/** How many px of the page one of the desktop's own is: a desktop may be drawn smaller or larger than it is. */
+const scaleOf = (layer: HTMLElement): number => (layer.offsetWidth === 0 ? 1 : layer.getBoundingClientRect().width / layer.offsetWidth);
+
 const modeAction = (id: number, mode: Exclude<WindowMode, 'normal'>): DeskAction => (mode === 'maximised' ? { kind: 'toggle-maximise', id } : { kind: 'snap', id, side: mode });
 
 export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint }: WindowPointerInput): WindowPointer {
   const { take, on }: PointerHold<Rect> = usePointerHold<Rect>();
   const min: Size = minSizeOf(win.app);
 
-  const moving: (el: HTMLElement, from: Point) => HoldRules<Rect> = useCallback((el: HTMLElement, from: Point): HoldRules<Rect> => {
+  const moving: (el: HTMLElement, from: Point, scale: number) => HoldRules<Rect> = useCallback((el: HTMLElement, from: Point, scale: number): HoldRules<Rect> => {
     const start: Rect = heldRect(win, from.x, area);
     let snap: Snap = null;
     const hint = (next: Snap): void => { if (next !== snap) { snap = next; onSnapHint(next); } };
@@ -60,8 +63,9 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
         el.dataset.held = 'move';
       },
       at: (by: Point): Rect => {
-        hint(snapAt(from.x + by.x, from.y + by.y, area));
-        return clampRect({ ...start, x: start.x + by.x, y: start.y + by.y }, area, min);
+        const [dx, dy]: readonly [number, number] = [by.x / scale, by.y / scale];
+        hint(snapAt(from.x + dx, from.y + dy, area));
+        return clampRect({ ...start, x: start.x + dx, y: start.y + dy }, area, min);
       },
       write: (now: Rect): void => { el.style.transform = `translate3d(${now.x - start.x}px, ${now.y - start.y}px, 0)`; },
       drop: (last: Rect): void => {
@@ -80,13 +84,13 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
     };
   }, [win, area, min, dispatch, onSnapHint]);
 
-  const resizing: (el: HTMLElement, edge: Edge) => HoldRules<Rect> = useCallback((el: HTMLElement, edge: Edge): HoldRules<Rect> => {
+  const resizing: (el: HTMLElement, edge: Edge, scale: number) => HoldRules<Rect> = useCallback((el: HTMLElement, edge: Edge, scale: number): HoldRules<Rect> => {
     const start: Rect = shownRect(win, area);
     const write = (now: Rect): void => { Object.assign(el.style, boxStyle(now)); };
     return {
       start, slop: 0,
       lift: (): void => { el.dataset.held = 'size'; },
-      at: (by: Point): Rect => resizedBy(start, edge, by.x, by.y, area, min),
+      at: (by: Point): Rect => resizedBy(start, edge, by.x / scale, by.y / scale, area, min),
       write,
       drop: (last: Rect): void => { delete el.dataset.held; dispatch({ kind: 'resize', id: win.id, rect: last }); },
       back: (): void => { delete el.dataset.held; write(start); },
@@ -96,11 +100,12 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
   const move: WindowPointer['move'] = useCallback((event: ReactPointerEvent<HTMLElement>): void => {
     if (frame.current === null || layer.current === null || (event.target as HTMLElement).closest('button, [role="menuitem"]') !== null) return;
     const room: DOMRect = layer.current.getBoundingClientRect();
-    take(event, moving(frame.current, { x: event.clientX - room.left, y: event.clientY - room.top }));
+    const scale: number = scaleOf(layer.current);
+    take(event, moving(frame.current, { x: (event.clientX - room.left) / scale, y: (event.clientY - room.top) / scale }, scale));
   }, [take, moving, frame, layer]);
   const resize: WindowPointer['resize'] = useCallback((edge: Edge) => (event: ReactPointerEvent<HTMLElement>): void => {
-    if (frame.current !== null) take(event, resizing(frame.current, edge));
-  }, [take, resizing, frame]);
+    if (frame.current !== null && layer.current !== null) take(event, resizing(frame.current, edge, scaleOf(layer.current)));
+  }, [take, resizing, frame, layer]);
 
   return { move, resize, on };
 }

@@ -1,18 +1,55 @@
 /*
  * What every look's desktop is built on: where things stand and what contains what. No colour, no
- * corner, no shadow, no font: those are a look's (looks/<id>/<id>.css), under its own root.
+ * corner, no font: those are a look's (looks/<id>/<id>.css), under its own root. A window's shadow
+ * and its edges are here, one rule for every look: how deep the shadow is comes from the look's `lift`.
  */
 .desk-ground { position: absolute; inset: 0; overflow: hidden; }
 .desk-beyond { position: absolute; inset: 0; overflow: auto; }
-.desk-window { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
+.desk-window { position: absolute; display: flex; flex-direction: column; }
 /* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
 .desk-window { contain: layout style; }
 .desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden auto; contain: layout paint style; }
+/* Its edges reach past the frame, so the window clips nothing itself: its bar and its body keep to its corners. */
+.desk-titlebar { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.desk-body { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
 /* While a window is held, by its title bar or an edge, what is inside any window takes no pointer, so an app's frame cannot swallow the drag. */
 .desk-ground:has(.desk-window[data-held]) .desk-body { pointer-events: none; }
 .desk-titlebar { display: flex; align-items: center; flex: none; height: var(--desk-title-h); touch-action: none; user-select: none; cursor: default; }
 .desk-ctl { display: flex; flex: none; align-items: center; justify-content: center; width: var(--desk-ctl-w); height: var(--desk-title-h); }
 .desk-ctl > span { display: flex; align-items: center; justify-content: center; }
+
+/* ---- the shadow every window stands on ---- */
+.desk { --desk-cast: hsl(var(--foreground)); --desk-cast-near: 26%; --desk-cast-far: 22%; }
+/* A dark ground leaves a shadow little room: it is black, and stronger. */
+.dark .desk { --desk-cast: black; --desk-cast-near: 90%; --desk-cast-far: 75%; }
+.desk-window {
+  --near: color-mix(in oklab, var(--desk-cast) var(--desk-cast-near), transparent);
+  --far: color-mix(in oklab, var(--desk-cast) var(--desk-cast-far), transparent);
+  --depth: calc(1 + var(--desk-lift));
+  box-shadow: 0 1px 3px var(--near), 0 2px calc(4px + var(--depth) * 2px) -1px var(--far);
+}
+.desk-window[data-active='true'] { box-shadow: 0 1px 3px var(--near), 0 calc(2px + var(--depth) * 2px) calc(8px + var(--depth) * 4px) -2px var(--far), 0 calc(6px + var(--depth) * 5px) calc(20px + var(--depth) * 10px) -4px var(--far); }
+/* The name of the one in front is at full strength, one behind is light. By weight, not by a paler colour: some workspace themes have no contrast to give away. */
+.desk .desk-window[data-active='false'] .desk-title { font-weight: 400; }
+/* Where more contrast is asked for, or shadows are taken away, a line round the one in front says so. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .desk .desk-window { outline: none; }
+  .desk .desk-window[data-active='true'] { outline: 3px solid hsl(var(--foreground)); outline-offset: 0; }
+}
+@media (forced-colors: active) { .desk .desk-window[data-active='true'] { outline-color: Highlight; } }
+
+/* ---- the edges and corners that resize it: from inside the frame to just past it ---- */
+.desk-edge { --past: calc(5px + var(--desk-border)); --in: 5px; --corner: 12px; position: absolute; touch-action: none; }
+.desk-edge:is([data-edge='n'], [data-edge='s']) { left: var(--corner); right: var(--corner); height: calc(var(--past) + var(--in)); cursor: ns-resize; }
+.desk-edge:is([data-edge='w'], [data-edge='e']) { top: var(--corner); bottom: var(--corner); width: calc(var(--past) + var(--in)); cursor: ew-resize; }
+.desk-edge:is([data-edge='nw'], [data-edge='ne'], [data-edge='sw'], [data-edge='se']) { width: calc(var(--past) + var(--corner)); height: calc(var(--past) + var(--corner)); }
+.desk-edge:is([data-edge='nw'], [data-edge='se']) { cursor: nwse-resize; }
+.desk-edge:is([data-edge='ne'], [data-edge='sw']) { cursor: nesw-resize; }
+.desk-edge[data-edge^='n'] { top: calc(-1 * var(--past)); }
+.desk-edge[data-edge^='s'] { bottom: calc(-1 * var(--past)); }
+.desk-edge[data-edge$='w'] { left: calc(-1 * var(--past)); }
+.desk-edge[data-edge$='e'] { right: calc(-1 * var(--past)); }
+@media (pointer: coarse) { .desk-edge { --past: calc(14px + var(--desk-border)); } }
 .desk-snap-hint { position: absolute; pointer-events: none; }
 .desk-grip { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; pointer-events: none; }
 .desk-icon { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92px; min-height: 84px; padding: 8px 4px 6px; text-align: center; }
