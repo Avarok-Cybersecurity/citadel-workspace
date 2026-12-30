@@ -22,7 +22,7 @@ export function sceneOf(params: URLSearchParams): Scene {
   let locked: boolean = params.get('identity') === 'locked';
   let failures: number = params.get('load') === 'fail' ? 1 : 0;
   const held: boolean = params.get('load') === 'held';
-  const refused: AgentAnswer = { ok: false, reason: 'unexpected_answer', message: 'the harness holds one identity' };
+  const refused: AgentAnswer = { ok: false, reason: 'already_exists', message: 'the harness holds one identity' };
   return {
     identity: {
       status: async (): Promise<AgentAnswer> => ({ ok: true, outcome: { Status: { state: locked ? { Locked: { id_fp: ID_FP } } : { Unlocked: { id_fp: ID_FP } } } } }),
