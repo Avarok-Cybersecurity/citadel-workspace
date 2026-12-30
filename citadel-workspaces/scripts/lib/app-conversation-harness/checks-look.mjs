@@ -105,3 +105,15 @@ export async function opensWhole(page, label, check) {
   });
   check(seen.length === 0, `${label}: three columns open whole, the newest note in view (${seen.join('; ')})`);
 }
+
+/** Steps that only explain stand in one row or one column: never two and one, which leaves a hole. */
+export async function stepsLeaveNoHole(page, label, check) {
+  const seen = await page.evaluate(() => {
+    const row = document.querySelector('[data-testid="app-look-steps"][data-row="yes"]');
+    if (row === null) return null;
+    const boxes = [...row.children].map((el) => el.getBoundingClientRect());
+    return { tops: new Set(boxes.map((b) => Math.round(b.top))).size, lefts: new Set(boxes.map((b) => Math.round(b.left))).size, n: boxes.length };
+  });
+  if (seen === null) return;
+  check(seen.tops === 1 || seen.lefts === 1, `${label}: ${seen.n} explaining steps stand in one row or one column (${seen.tops} rows, ${seen.lefts} columns)`);
+}

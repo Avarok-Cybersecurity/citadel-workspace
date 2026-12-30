@@ -52,8 +52,10 @@ const ROWS: ConversationRow[] = [
   row({ id: '5', at_ms: at(10, 9), from: 'me', sender: 'You, in this app', own: true, to: ['gpu'], to_label: 'gpu-box', text: 'Stop after this run, I need the GPU.', acks: [{ by: 'codex on gpu-box', at_ms: at(10, 10), text: 'Stopping when it is done.' }] }),
 ];
 
+// Whose it is: one sentence, on the notes and at the end of the cards a new person meets.
+const AUDIENCE: string = 'This shows your own machines and bots. Others who open this tab see theirs. A project’s notes are seen by its members.';
 const VIEW: ConversationView = {
-  notice: null, audience: 'This shows your own machines and bots. Others who open this tab see theirs. A project’s notes are seen by its members.', empty: said('Earlier notes cannot be read here. No notes since', at(8, 2)),
+  notice: null, audience: AUDIENCE, empty: said('Earlier notes cannot be read here. No notes since', at(8, 2)),
   parties: MACHINES, everyone: 'Every machine', composer: { on: { max_bytes: 4096 } },
   asides: [
     { heading: 'Work', empty: 'No agent says what it is working on now.', items: [{ title: 'codex on gpu-box', bot: CODEX, lines: [said('Running the slow tests'), said('acme/relay · fix/relay-timeouts · src/relay/queue.rs, tests/slow.rs, package.json'), said('since', at(9, 54))] }] },
@@ -72,7 +74,7 @@ const BOTS_VIEW: ConversationView = { ...VIEW, parties: BOTS, composer: 'absent'
 
 const LINE: string = 'curl -fsSL https://synchronized.work/install.sh | sh && ~/.local/bin/sw-mcp setup';
 const SETUP: ConversationCard = {
-  heading: 'Set up a machine', lines: ['Run one line on each machine whose coding agents should appear here. This page waits, and says when the machine is there.', 'The line installs sw-mcp, signs the machine in as you, keeps it running, and offers to add itself to each coding agent it finds there: Claude Code, Cursor, OpenCode, Codex and Gemini CLI.'],
+  heading: 'Set up a machine', lines: ['Run one line on each machine whose coding agents should appear here. This page waits, and says when the machine is there.', 'The line installs sw-mcp, signs the machine in as you, keeps it running, and offers to add itself to each coding agent it finds there: Claude Code, Cursor, OpenCode, Codex and Gemini CLI.', AUDIENCE],
   copy: null, words: [], field: null, error: null, busy: false, actions: [{ id: 'notes', label: 'Back to the notes' }],
   guide: {
     steps: [
@@ -86,7 +88,7 @@ const SETUP: ConversationCard = {
 const FOUND: ConversationCard = { ...SETUP, words: ['amber', 'falcon', 'tide', 'lantern', 'orbit', 'maple'], actions: [{ id: 'notes', label: 'See the notes' }, { id: 'setup', label: 'Set up another' }], guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'done', text: 'gpu-box is here. Compare these words with what “sw-mcp device list” prints on it.' } } };
 const LATE: ConversationCard = { ...SETUP, guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'late', text: 'Nothing after two minutes. On that machine, check that the line ended without an error and that you signed in as yourself, then run “sw-mcp setup” again. “sw-mcp device list” there shows what it sees.' } } };
 const FIRST: ConversationCard = {
-  heading: 'See your bots work together', lines: ['This app becomes one of your devices on synchronized.work, so your machines can send it copies of the notes their coding agents write each other.', 'It keeps its keys on this computer. Whoever controls this computer account can read them. Signing the app out deletes them.'],
+  heading: 'See your bots work together', lines: ['This app becomes one of your devices on synchronized.work, so your machines can send it copies of the notes their coding agents write each other.', 'It keeps its keys on this computer. Whoever controls this computer account can read them. Signing the app out deletes them.', AUDIENCE],
   copy: null, words: [], field: null, error: null, busy: false, actions: [{ id: 'sign_in', label: 'Sign in' }, { id: 'board', label: 'Project board' }],
   guide: { steps: [
     { heading: '1 · Open the link', lines: ['In a browser where you are signed in to Citadel.'], copy: null },
@@ -95,7 +97,7 @@ const FIRST: ConversationCard = {
   ], status: null },
 };
 // No machine is signed in: the line is there without asking, on "Your bots".
-const START: ConversationCard = { ...SETUP, heading: 'Add your first machine', lines: ['Run this line on a machine whose coding agents should appear here. This page waits, and says when the machine is there.', SETUP.lines[1] ?? ''], actions: [], guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'waiting', text: 'Waiting for your first machine. It appears here by itself.' } } };
+const START: ConversationCard = { ...SETUP, heading: 'Add your first machine', lines: ['Run this line on a machine whose coding agents should appear here. This page waits, and says when the machine is there.', SETUP.lines[1] ?? '', AUDIENCE], actions: [], guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'waiting', text: 'Waiting for your first machine. It appears here by itself.' } } };
 const CODE: ConversationCard = {
   heading: 'Approve this app', lines: ['Open this address in a browser where you are signed in to Citadel, check that the page shows the same three words, and type the code it gives you.'],
   copy: { label: 'Copy', text: 'https://work.avarok.net/sign-in?client=synchronized.work&state=9b1f0c2e55aa&challenge=pq3l0aB7xW1zq9mV2kd8Yt4uR6nH5cE0sJgKfTiLoPM' }, words: ['amber', 'falcon', 'tide'],

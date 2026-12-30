@@ -80,7 +80,9 @@
 .al-words li { padding: 6px 14px; }
 .al-step { padding: 18px 20px; display: grid; gap: 10px; }
 .al-steps { display: grid; gap: 16px; }
-.al-steps[data-row="yes"] { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+/* Side by side where they all fit; under each other where they do not, never two and one. */
+.al-steps[data-row="yes"] { gap: 12px; }
+@container al-place (min-width: 600px) { .al-steps[data-row="yes"] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
 .al-steps[data-row="yes"] .al-step { padding: 14px 16px; gap: 4px; align-content: start; }
 .al-status { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; border-radius: 18px; background: var(--al-solid); border: 1px solid var(--al-line); color: var(--al-ink); font-weight: 650; }
 .al-status[hidden] { display: none; }
