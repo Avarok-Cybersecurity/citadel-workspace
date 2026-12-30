@@ -227,14 +227,11 @@ fn spawn_route<T: IOInterface + Sync, R: Ratchet>(
     drop(crate::rt::spawn(async move {
         let sessions = &this.apps.sessions;
         let member_ended = async {
-            match ended {
+            if let Some(ended) = ended {
                 // Dropped unsent: the session was replaced, and nothing here is left to end.
-                Some(ended) => {
-                    if ended.await.is_err() {
-                        std::future::pending::<()>().await;
-                    }
+                if ended.await.is_err() {
+                    std::future::pending::<()>().await;
                 }
-                None => {}
             }
         };
         tokio::pin!(member_ended);
