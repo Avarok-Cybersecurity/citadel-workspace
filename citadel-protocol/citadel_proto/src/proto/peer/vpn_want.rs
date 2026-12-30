@@ -59,14 +59,39 @@ impl VpnWants {
 }
 
 #[cfg(any(test, feature = "vpn"))]
-pub use guard::VpnWant;
+pub use guard::{VpnWant, VpnWantMover};
 
 #[cfg(any(test, feature = "vpn"))]
 mod guard {
     use super::super::p2p_path::route_changes::RouteChanges;
     use super::super::p2p_path::P2pPathCell;
+    use citadel_io::tokio::sync::watch;
     use citadel_types::proto::vpn::VpnPathRefusal;
-    use std::sync::Arc;
+    use std::sync::{Arc, Weak};
+
+    /// The connection a want counts on, until it is dropped or moved off it.
+    struct Counted(Option<P2pPathCell>);
+
+    impl Counted {
+        fn on(cell: Option<P2pPathCell>) -> Self {
+            if let Some(cell) = &cell {
+                cell.move_slot().vpn_wants().add();
+            }
+            Self(cell)
+        }
+
+        fn changes(&self) -> Option<RouteChanges> {
+            self.0.as_ref().map(P2pPathCell::route_changes)
+        }
+    }
+
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            if let Some(cell) = &self.0 {
+                cell.move_slot().vpn_wants().withdraw();
+            }
+        }
+    }
 
     /// Reads why VPN traffic may not take the connection's path now, if it may not.
     pub type RefusalReader = Arc<dyn Fn() -> Option<VpnPathRefusal> + Send + Sync>;
@@ -75,19 +100,42 @@ mod guard {
     /// withdrawn when dropped. A connection with no path of its own (the C2S channel) has no
     /// route to make again, so its want only reads.
     pub struct VpnWant {
-        cell: Option<P2pPathCell>,
+        on: Arc<watch::Sender<Counted>>,
+        moved: watch::Receiver<Counted>,
         changes: Option<RouteChanges>,
         refusal: RefusalReader,
     }
 
+    /// Moves a [`VpnWant`] held elsewhere to a newer connection.
+    #[derive(Clone)]
+    pub struct VpnWantMover(Weak<watch::Sender<Counted>>);
+
+    impl VpnWantMover {
+        /// The want counts where `newer` did, and no longer where it was. `false`: nobody holds
+        /// it any more.
+        pub fn move_to(&self, newer: VpnWant) -> bool {
+            let Some(on) = self.0.upgrade() else {
+                return false;
+            };
+            // The one it was on is let go once this one is counted.
+            let _before = on.send_replace(newer.on.send_replace(Counted(None)));
+            true
+        }
+
+        /// Whether anybody still holds the want.
+        pub fn is_held(&self) -> bool {
+            self.0.strong_count() > 0
+        }
+    }
+
     impl VpnWant {
         pub(crate) fn new(cell: Option<P2pPathCell>, refusal: RefusalReader) -> Self {
-            if let Some(cell) = &cell {
-                cell.move_slot().vpn_wants().add();
-            }
-            let changes = cell.as_ref().map(P2pPathCell::route_changes);
+            let counted = Counted::on(cell);
+            let changes = counted.changes();
+            let (on, moved) = watch::channel(counted);
             Self {
-                cell,
+                on: Arc::new(on),
+                moved,
                 changes,
                 refusal,
             }
@@ -100,6 +148,10 @@ mod guard {
             self
         }
 
+        pub fn mover(&self) -> VpnWantMover {
+            VpnWantMover(Arc::downgrade(&self.on))
+        }
+
         /// Why VPN traffic may not take the connection's path now, if it may not.
         pub fn refusal(&self) -> Option<VpnPathRefusal> {
             (self.refusal)()
@@ -107,27 +159,27 @@ mod guard {
 
         /// Returns once the connection's path may carry VPN traffic: at once when it may now,
         /// else when a change of path, route or gates makes it so. Never, on a connection without
-        /// a path of its own that refuses.
+        /// a path of its own that refuses, nor on one that ended, unless the want is moved.
         pub async fn carried(&mut self) {
             loop {
                 if self.refusal().is_none() {
                     return;
                 }
-                let open = match self.changes.as_mut() {
-                    Some(changes) => changes.changed().await,
-                    None => false,
+                let changed = async {
+                    match self.changes.as_mut() {
+                        Some(changes) => changes.changed().await,
+                        None => std::future::pending().await,
+                    }
                 };
-                if !open {
-                    std::future::pending::<()>().await
+                citadel_io::tokio::select! {
+                    open = changed => if !open {
+                        self.changes = None;
+                    },
+                    // Its sender lives as long as this want does.
+                    Ok(()) = self.moved.changed() => {
+                        self.changes = self.moved.borrow_and_update().changes();
+                    }
                 }
-            }
-        }
-    }
-
-    impl Drop for VpnWant {
-        fn drop(&mut self) {
-            if let Some(cell) = &self.cell {
-                cell.move_slot().vpn_wants().withdraw();
             }
         }
     }

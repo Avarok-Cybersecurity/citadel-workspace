@@ -15,11 +15,27 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+/// Moves a want made of an earlier sink to a newer one, if given one; `false` once nobody holds it.
+type Follow<K> = Box<dyn Fn(Option<&K>) -> bool + Send>;
+
+/// The sink in use, and the wants that follow it.
+struct Current<K> {
+    sink: K,
+    wants: Vec<Follow<K>>,
+}
+
+impl<K> Current<K> {
+    fn replace(&mut self, sink: K) {
+        self.sink = sink;
+        self.wants.retain(|follow| follow(Some(&self.sink)));
+    }
+}
+
 /// The packets of whichever ends are current. When a newer pair arrives it takes over at once;
 /// when the current source ends, the next pair is awaited. Ends once neither can give more.
 pub struct HealingSource<S, K, H> {
     source: Option<S>,
-    sink: Arc<Mutex<K>>,
+    sink: Arc<Mutex<Current<K>>>,
     ends: BoxStream<'static, (S, K, H)>,
     /// Whether a newer pair may still take over; false once none can come or nobody would take it.
     follows: Arc<AtomicBool>,
@@ -29,7 +45,7 @@ pub struct HealingSource<S, K, H> {
 /// Sends on whichever sink is current. The old pair is closed before a newer one takes over: what is
 /// sent in between is lost, as a datagram is, while one may follow and the path carries VPN.
 pub struct HealingSink<K> {
-    sink: Arc<Mutex<K>>,
+    sink: Arc<Mutex<Current<K>>>,
     follows: Arc<AtomicBool>,
 }
 
@@ -49,7 +65,10 @@ pub fn healing<S, K, H>(
     sink: K,
     ends: impl Stream<Item = (S, K, H)> + Send + 'static,
 ) -> (HealingSource<S, K, H>, HealingSink<K>) {
-    let sink = Arc::new(Mutex::new(sink));
+    let sink = Arc::new(Mutex::new(Current {
+        sink,
+        wants: Vec::new(),
+    }));
     let follows = Arc::new(AtomicBool::new(true));
     let source = HealingSource {
         source: Some(source),
@@ -106,7 +125,7 @@ where
             if this.follows.load(Ordering::Acquire) {
                 match this.ends.poll_next_unpin(cx) {
                     Poll::Ready(Some((source, sink, held))) => {
-                        *this.sink.lock() = sink;
+                        this.sink.lock().replace(sink);
                         this.source = Some(source);
                         this._held = Some(held);
                         continue;
@@ -129,26 +148,33 @@ where
     }
 }
 
-/// A want that outlives the pairs a heal swaps in: the pairs are channels of one connection, so
-/// the want stays registered on it, and its refusal is read from whichever sink is current.
+/// A want that outlives the pairs that take over: it moves with each to the connection the pair is
+/// of, and its refusal is read from whichever sink is current.
 impl<K: Wants + Budget + Send + 'static> Wants for HealingSink<K> {
     fn want(&self) -> VpnWant {
         let current = self.sink.clone();
-        let want = self.sink.lock().want();
-        want.reading(Arc::new(move || current.lock().budget().err()))
+        let mut held = self.sink.lock();
+        let want = held.sink.want();
+        let mover = want.mover();
+        held.wants.retain(|follow| follow(None));
+        held.wants.push(Box::new(move |newer| match newer {
+            Some(newer) => mover.move_to(newer.want()),
+            None => mover.is_held(),
+        }));
+        want.reading(Arc::new(move || current.lock().sink.budget().err()))
     }
 }
 
 /// The room of whichever sink is current when asked.
 impl<K: Room> Room for HealingSink<K> {
     fn room(&self) -> futures::future::BoxFuture<'static, ()> {
-        self.sink.lock().room()
+        self.sink.lock().sink.room()
     }
 }
 
 impl<K: Budget> Budget for HealingSink<K> {
     fn budget(&self) -> Result<usize, citadel_types::proto::vpn::VpnPathRefusal> {
-        self.sink.lock().budget()
+        self.sink.lock().sink.budget()
     }
 }
 
@@ -156,23 +182,23 @@ impl<K: Sink<Packet, Error = io::Error> + Budget + Unpin> Sink<Packet> for Heali
     type Error = io::Error;
 
     fn poll_ready(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.sink.lock()).poll_ready(cx)
+        Pin::new(&mut self.sink.lock().sink).poll_ready(cx)
     }
 
     fn start_send(self: Pin<&mut Self>, item: Packet) -> io::Result<()> {
         let mut sink = self.sink.lock();
-        let sent = Pin::new(&mut *sink).start_send(item);
-        match self.follows.load(Ordering::Acquire) && sink.budget().is_ok() {
+        let sent = Pin::new(&mut sink.sink).start_send(item);
+        match self.follows.load(Ordering::Acquire) && sink.sink.budget().is_ok() {
             true => Ok(()),
             false => sent,
         }
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.sink.lock()).poll_flush(cx)
+        Pin::new(&mut self.sink.lock().sink).poll_flush(cx)
     }
 
     fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.sink.lock()).poll_close(cx)
+        Pin::new(&mut self.sink.lock().sink).poll_close(cx)
     }
 }

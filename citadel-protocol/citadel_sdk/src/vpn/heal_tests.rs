@@ -93,3 +93,52 @@ async fn a_send_that_no_newer_route_can_mend_is_an_error() {
         assert!(out.send(hello.clone()).await.is_err(), "read: {reads}");
     }
 }
+
+/// The pair a peer's next connection gives takes over too (the agent hands them on so).
+#[cfg(feature = "localhost-testing")]
+mod wants {
+    use super::*;
+    use crate::vpn::Wants;
+    use citadel_proto::prelude::VpnWant;
+    use citadel_proto::test_hooks::vpn_want::WantedConnection;
+    use std::sync::Arc;
+
+    struct On(MemSink, Arc<WantedConnection>);
+
+    impl Budget for On {
+        fn budget(&self) -> Result<usize, VpnPathRefusal> {
+            self.0.budget()
+        }
+    }
+
+    impl Wants for On {
+        fn want(&self) -> VpnWant {
+            self.1.want()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_want_moves_to_the_connection_of_the_newer_pair() {
+        let connection = || Arc::new(WantedConnection::on_the_server_relay());
+        let (first, second) = (connection(), connection());
+        let (first_in, first_source) = source();
+        let (restore, restored) = unbounded::<(Source, On, ())>();
+        let on_first = On(sink(1200).0, first.clone());
+        let (mut packets, out) = healing(first_source, on_first, restored);
+        let (want, ended) = (out.want(), out.want());
+        drop(ended);
+        assert!(first.is_wanted());
+
+        let (second_in, second_source) = source();
+        let on_second = On(sink(1200).0, second.clone());
+        restore
+            .unbounded_send((second_source, on_second, ()))
+            .unwrap();
+        let hello = framed(&Frame::Packet(v4(SITE, ME, 60).0.freeze())).unwrap();
+        second_in.unbounded_send(Ok(hello)).unwrap();
+        assert!(packets.next().await.is_some());
+        assert_eq!((first.is_wanted(), second.is_wanted()), (false, true));
+        drop((want, first_in));
+        assert!(!second.is_wanted(), "withdrawn there");
+    }
+}

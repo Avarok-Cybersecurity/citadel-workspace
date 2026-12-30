@@ -62,6 +62,12 @@ impl Offering {
         drop(self.admitted.lock().remove(&peer));
     }
 
+    /// Wants VPN on the connection of each peer the exit serves now, and of no other. A peer served
+    /// since the last look is wanted from here on.
+    pub(crate) fn keep_served(&self) {
+        self.routes.keep(|peer| self.host.serves(peer));
+    }
+
     /// Admits every peer whose datagrams arrive or come free on `taps`, as `stands` says it
     /// stands once that is known. Peers are asked about side by side, as many as may
     /// be confirmed to it: one whose answer is slow holds up no other. `through` is the peer this account's
@@ -95,7 +101,7 @@ impl Offering {
                     };
                     free.into_iter().for_each(|peer| asked.push(ask(peer)));
                 }
-                _ = served.tick() => self.routes.keep(|peer| self.host.serves(peer)),
+                _ = served.tick() => self.keep_served(),
                 Some((peer, standing)) = asked.next() => {
                     self.admit(taps, peer, standing, through() == Some(peer));
                 }
