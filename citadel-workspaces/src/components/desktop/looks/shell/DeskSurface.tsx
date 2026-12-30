@@ -77,14 +77,15 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
 
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- F6 from whichever window has the keyboard moves it to the next: the windows are the controls, this only hears the key on its way up
-    <div {...lookRoot(inUse)} className="desk flex h-full min-h-0 w-full flex-col overflow-hidden" data-testid="desk" data-depth={depth} onKeyDown={onKey}>
+    <div {...lookRoot(inUse)} className="desk relative flex h-full min-h-0 w-full flex-col overflow-hidden" data-testid="desk" data-depth={depth} onKeyDown={onKey}>
+      {/* Behind everything, bars included: a look's drawing runs from edge to edge, and the bars stand on it. */}
+      {look.Backdrop !== null && <look.Backdrop />}
       {look.Above !== null && <look.Above {...chrome} />}
       <div className="desk-stage relative min-h-0 flex-1 overflow-hidden">
         {look.Beyond !== null && <div ref={beyond} className="desk-beyond" data-testid="desk-beyond"><look.Beyond {...chrome} /></div>}
         <div ref={layer} className="desk-ground" data-testid="desk-ground" aria-keyshortcuts="F6">
           <GroundMenu onPlace={onPlace} dispatch={dispatch}>
             <div className="absolute inset-0" data-testid="desk-backdrop">
-              {look.Backdrop !== null && <look.Backdrop />}
               {spec.backdrop.icons && <DeskIcons entries={entries} onOpen={onOpen} />}
             </div>
           </GroundMenu>

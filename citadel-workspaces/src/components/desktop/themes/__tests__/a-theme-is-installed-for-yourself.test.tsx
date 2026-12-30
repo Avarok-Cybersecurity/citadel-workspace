@@ -73,4 +73,11 @@ describe('desktop themes in the App Store', () => {
     expect(await kept.load()).toEqual({ style: null, themes: [] });
     expect(screen.getAllByTestId('desk-theme')).toHaveLength(6);
   });
+  it('refuses a file that cannot be read, says so, and keeps nothing', async () => {
+    const kept: StylePort = port();
+    render(<DeskThemes port={kept} readText={(): Promise<string> => Promise.reject(new Error('NotReadableError'))} />);
+    await userEvent.upload(screen.getByTestId('desk-theme-file'), file('gone.json'));
+    expect(await screen.findByTestId('desk-theme-refused')).toHaveTextContent(/gone\.json.*could not be read/);
+    expect(await kept.load()).toEqual({ style: null, themes: [] });
+  });
 });

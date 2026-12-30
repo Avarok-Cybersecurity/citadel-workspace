@@ -32,6 +32,8 @@
 /* ---- ground: contour lines; the fill is the root's, so both layers zoom over one ground ---- */
 .desk[data-look='altitude'] .desk-ground { transform-origin: 50% 50%; }
 .desk[data-look='altitude'] .desk-contours { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--a-contour); stroke-width: 1.5; pointer-events: none; }
+/* The lines are behind the bars as well as the ground: everything else stands in front of them. */
+.desk[data-look='altitude'] > :not(.desk-contours) { position: relative; }
 .desk[data-look='altitude'] .desk-stage { isolation: isolate; }
 
 /* ---- window ---- */
@@ -89,12 +91,11 @@
 .desk[data-look='altitude'] .desk-topbar :focus-visible, .desk[data-look='altitude'] .desk-dock :focus-visible, .desk[data-look='altitude'] .desk-map :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 
 /* ---- the map ---- */
-.desk[data-look='altitude'] .desk-map { position: relative; min-height: 100%; padding: 6px 18px 18px; }
-.desk[data-look='altitude'] .desk-map > :not(.desk-contours) { position: relative; }
+.desk[data-look='altitude'] .desk-map { padding: 6px 18px 18px; }
 .desk[data-look='altitude'] .desk-map-title { display: inline-block; padding: 2px 8px; border-radius: 8px; background: var(--a-surface); font-size: 21px; font-weight: 700; }
 .desk[data-look='altitude'] .desk-map-about { display: table; margin: 8px 0 12px; padding: 2px 8px; border-radius: 8px; background: var(--a-surface); font-size: 14px; }
 .desk[data-look='altitude'] .desk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.desk[data-look='altitude'] .desk-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 168px; padding: 12px; border: 1px solid var(--a-line); border-radius: var(--desk-radius); background: var(--a-surface); color: var(--a-ink); text-align: left; box-shadow: 0 18px 30px -22px var(--a-shade); }
+.desk[data-look='altitude'] .desk-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 168px; padding: 12px; border: 1px solid var(--a-rim); border-radius: var(--desk-radius); background: var(--a-surface); color: var(--a-ink); text-align: left; box-shadow: 0 18px 30px -22px var(--a-shade); }
 .desk[data-look='altitude'] .desk-tile:hover { background: var(--a-tint); }
 .desk[data-look='altitude'] .desk-tile[aria-current='true'] { border-color: var(--a-pri-ink); box-shadow: 0 0 0 1px var(--a-pri-ink), 0 18px 30px -22px var(--a-shade); }
 .desk[data-look='altitude'] .desk-tile-view { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; height: 84px; padding: 8px; overflow: hidden; border-radius: calc(var(--desk-radius) * 0.6); background: var(--a-tint); }

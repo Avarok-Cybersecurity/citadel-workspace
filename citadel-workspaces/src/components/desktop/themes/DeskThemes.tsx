@@ -50,7 +50,9 @@ export default function DeskThemes({ port, readText = textOf }: DeskThemesProps)
     const file: File | undefined = event.target.files?.[0];
     event.target.value = '';
     if (file === undefined) return;
-    const read: ThemeRead = file.size > MAX_THEME_BYTES ? { ok: false, faults: [`it is larger than ${MAX_THEME_BYTES / 1024} KB`] } : readThemeFile(await readText(file));
+    // A file the browser cannot read (moved, or no permission) is refused like one that is not a theme: said, with the same way on.
+    const unread = (error: unknown): ThemeRead => { errorLog('Desktop', 'the theme file could not be read', error); return { ok: false, faults: ['it could not be read'] }; };
+    const read: ThemeRead = file.size > MAX_THEME_BYTES ? { ok: false, faults: [`it is larger than ${MAX_THEME_BYTES / 1024} KB`] } : await readText(file).then(readThemeFile, unread);
     if (read.ok && !installable(read.theme)) setRefusal({ file: file.name, faults: ['its id is one of the built-in looks’'] });
     else if (!read.ok) setRefusal({ file: file.name, faults: read.faults });
     else { setRefusal(null); putOn({ theme: read.theme, builtIn: false }); }

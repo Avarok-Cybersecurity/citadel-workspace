@@ -10,7 +10,6 @@ import type { WindowApp } from '@/lib/desktop/window-types';
 import { appKey } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
-import { Contours } from './Altitude';
 import type { DeskChromeProps } from '../desk-look';
 
 /** Glyphs drawn on a tile; the rest are counted in its name. */
@@ -41,7 +40,6 @@ export function MapView({ levels, depth, onDepth, onDesk, entryFor }: DeskChrome
   const inside: number = level.tiles.length - 1;
   return (
     <section key={level.nodeId} className="desk-map" aria-label={`The desktops of ${level.name}`} data-testid="desk-map">
-      <Contours />
       <h2 className="desk-map-title">{level.name}</h2>
       <p className="desk-map-about">{level.kind}. Its own desktop{inside === 0 ? '.' : ` first, then the ${inside === 1 ? 'one desktop' : `${inside} desktops`} you can see inside it.`}</p>
       <ul className="desk-tiles">
