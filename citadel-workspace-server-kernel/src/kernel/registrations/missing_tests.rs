@@ -60,6 +60,9 @@ fn what_a_look_at_the_account_means() {
             let verdict = verdict(recorded.as_ref(), now, when).unwrap();
             assert_eq!(verdict, expected, "{recorded:?} {now:?} {when:?}");
         }
+        let acts = now.is_some() && served != Forget;
+        let theirs = theirs(recorded.as_ref(), now).unwrap();
+        assert_eq!(theirs, acts, "{recorded:?} {now:?}");
     }
 }
 
@@ -138,4 +141,14 @@ async fn a_missing_account_acts_nowhere_without_a_session() {
     deregistered_as(&kernel, recorded, None).await.unwrap();
     let root = backend.get_workspace(WORKSPACE_ROOT_ID).await.unwrap();
     assert_eq!(root.unwrap().owner_id, "", "not handed to a missing one");
+}
+
+#[tokio::test]
+async fn nothing_is_noted_of_a_name_nothing_is_kept_about() {
+    let kernel = workspace().await;
+    for (name, noted) in [("nobody", false), (PERSON, true)] {
+        settle_as(&kernel, name, None, Served, T).await.unwrap();
+        let state = state_of(&kernel, name).await.unwrap();
+        assert_eq!(state.is_some(), noted, "{name}");
+    }
 }

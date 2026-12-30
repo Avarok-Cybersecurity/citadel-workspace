@@ -283,14 +283,16 @@ async fn process<R: Ratchet + Send + Sync + 'static>(
         } => {
             use crate::handlers::domain::async_ops::AsyncUserManagementOperations;
             let domain_id = domain_id.as_deref().unwrap_or(crate::WORKSPACE_ROOT_ID);
-            // What they are given is the present account's, which may not have connected yet.
-            crate::kernel::registrations::settle(kernel, user_id).await?;
-
-            match kernel
-                .domain_ops()
-                .add_user_to_domain(actor_user_id, user_id, domain_id, role.clone())
-                .await
-            {
+            let ops = kernel.domain_ops();
+            let added = async {
+                ops.ensure_may_add(actor_user_id, user_id, domain_id)
+                    .await?;
+                // What they are given is the present account's, which may not have connected yet.
+                crate::kernel::registrations::settle(kernel, user_id).await?;
+                ops.add_user_to_domain(actor_user_id, user_id, domain_id, role.clone())
+                    .await
+            };
+            match added.await {
                 Ok(_) => Ok(WorkspaceProtocolResponse::Success(
                     "Member added successfully".to_string(),
                 )),

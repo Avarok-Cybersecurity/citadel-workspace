@@ -61,3 +61,12 @@ pub(super) fn registered_by(at_ms: u64, since: &str) -> Result<bool, NetworkErro
         .map_err(|e| NetworkError::msg(format!("'{since}' is not a registration time: {e}")))?;
     Ok(i128::from(at_ms) >= i128::from(since.timestamp_millis()))
 }
+
+/// Whether the account there is now is the one the records were given to. Pure.
+pub(super) fn theirs(
+    recorded: Option<&RegistrationState>,
+    since: Option<&str>,
+) -> Result<bool, NetworkError> {
+    let settled = verdict(recorded, since, When::Served)?;
+    Ok(since.is_some() && matches!(settled, Verdict::Keep | Verdict::Record))
+}

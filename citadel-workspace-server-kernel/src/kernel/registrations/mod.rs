@@ -33,7 +33,7 @@ use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_types::user::username_to_cid;
 use citadel_workspace_types::GroupMessage;
 use std::collections::BTreeSet;
-use verdict::{registered_by, verdict, Verdict, When};
+use verdict::{registered_by, theirs, verdict, Verdict, When};
 
 /// Serialises every check and what follows from it.
 static REGISTRATIONS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -73,6 +73,8 @@ async fn settle_as<R: Ratchet + Send + Sync + 'static>(
     let recorded = state_of(kernel, username).await?;
     let next = match verdict(recorded.as_ref(), since.as_deref(), when)? {
         Verdict::Keep => return Ok(()),
+        // Of a name nothing is kept about there is nothing to tell apart later.
+        Verdict::Note if !people_kept(kernel).await?.contains(username) => return Ok(()),
         Verdict::Note => {
             warn!(target: "citadel", "[ACCOUNTS] No account was found for the member {username}; their records are kept");
             RegistrationState::MissingAt { at_ms: now_ms }
@@ -123,14 +125,20 @@ async fn record<R: Ratchet + Send + Sync + 'static>(
         .await
 }
 
-/// Whether what `username` was given may be acted on where they have no session: not while the
-/// account is missing or being removed.
+/// Whether what `username` was given may be acted on where they have no session: only while the
+/// account it was given to is there. Asks the account store each time, by primary key.
 pub(crate) async fn stands<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     username: &str,
 ) -> Result<bool, NetworkError> {
-    let state = state_of(kernel, username).await?;
-    Ok(matches!(state, None | Some(RegistrationState::Since(_))))
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let recorded = state_of(kernel, username).await?;
+    // Without a node there is no account store: the record is all there is.
+    if backend.is_test_mode() {
+        return Ok(matches!(recorded, None | Some(RegistrationState::Since(_))));
+    }
+    let since = backend.account_since(username).await?;
+    theirs(recorded.as_ref(), since.as_deref())
 }
 
 /// Account `cid` was deregistered. What fails here is done at the next start or connection.
