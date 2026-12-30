@@ -7,6 +7,7 @@ use super::kept_link;
 use super::peer_read::spawn_read_stream;
 use crate::kernel::negotiation::{self, Lane};
 use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
+use crate::kernel::reconnect::carried::A_DIAL_WAITS;
 use crate::kernel::requests::peer::turn::set_peer_turn;
 use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
@@ -58,6 +59,8 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
 ) -> Dialled {
+    let pair = (request.cid, request.peer_cid);
+    let _turn = this.dial_turns.take(pair, A_DIAL_WAITS).await;
     let mut path_changes = None;
     let mut response = connect(this, request.clone(), &mut path_changes).await;
     if kept_link::refused_as_connected(&response) {

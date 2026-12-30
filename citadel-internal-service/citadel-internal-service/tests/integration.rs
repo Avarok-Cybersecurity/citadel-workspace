@@ -253,6 +253,7 @@ mod the_saved_accounts_list_keeps_its_own_fields;
 mod the_tray_switch_changes_each_accounts_volunteer_mode;
 mod the_unattended_account_is_registered_once;
 mod transfer_ticks_name_their_request;
+mod two_dials_of_one_contact_take_turns;
 mod unattended_agents_reach_each_other_and_carry_vpn;
 mod updater_engine;
 mod updater_install_refusals;
