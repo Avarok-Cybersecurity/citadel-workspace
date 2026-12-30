@@ -6,6 +6,7 @@ use crate::proto::peer::group_relay;
 use crate::proto::peer::group_send_window::Credit;
 use citadel_io::{error, ErrorCode};
 use citadel_types::proto::{GroupDelivery, GroupHierarchyMode, NotRelayed};
+use std::collections::hash_map::Entry;
 
 impl<R: Ratchet> StateContainerInner<R> {
     #[allow(unused_results)]
@@ -57,15 +58,14 @@ impl<R: Ratchet> StateContainerInner<R> {
         // Keyed by target_cid alone. It used to be keyed by (target_cid,
         // ticket), which made this check dead: a Ticket is unique per request,
         // so `insert` never returned `Some` and the AlreadyInProgress branch
-        // was unreachable.
-        if self
-            .triggered_rekeys
-            .lock()
-            .insert(target_cid, ticket)
-            .is_some()
-        {
-            return return_already_in_progress(&self.kernel_tx, ticket, session_cid);
-        }
+        // was unreachable. A claim that is held stays its holder's, who is still to be
+        // answered: the request refused here has its answer.
+        match self.triggered_rekeys.lock().entry(target_cid) {
+            Entry::Occupied(_) => {
+                return return_already_in_progress(&self.kernel_tx, ticket, session_cid)
+            }
+            Entry::Vacant(free) => free.insert(ticket),
+        };
 
         let to_kernel = self.kernel_tx.clone();
         let triggered_rekeys = self.triggered_rekeys.clone();
