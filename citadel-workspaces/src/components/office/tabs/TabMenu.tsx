@@ -6,7 +6,7 @@
  * touch, keyboard and pointer; it is drawn only when it has a row, and offers only what this
  * person may do.
  */
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LayoutGrid, MoreHorizontal, Trash2, Undo2, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LayoutGrid, MoreHorizontal, Trash2, Undo2, X, type LucideIcon } from 'lucide-react';
 import type { MoreAction } from '../OfficeMoreMenu';
 import {
   DropdownMenu,
@@ -57,6 +57,8 @@ export function tabMenuItems(model: NodeTabsModel, names: ReadonlyMap<string, Ap
     }
     groups.push(own);
   }
+  // The Desktop tab is this person's own: closing it is theirs to do, and the only way on a phone, where the row draws no "×".
+  if (open?.kind === 'desktop') groups.push([{ key: 'close-desktop', label: 'Close the Desktop tab', icon: X, run: model.desktop.close, disabled: false }]);
   if (model.hidden.length > 0) {
     groups.push(model.hidden.map((tab: AppTab): MenuItem => (
       { key: `show:${tab.appId}`, label: `Show the ${tabNameOf(names, tab.appId)} tab`, icon: Eye, run: (): void => model.show(tab), disabled: false }

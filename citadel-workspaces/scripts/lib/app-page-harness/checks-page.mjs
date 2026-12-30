@@ -27,7 +27,9 @@ export async function mountsAsAPage(page, label, check, t) {
   const host = await box(page.getByTestId('app-page-host'));
   const canvas = await box(page.getByTestId('app-zone-canvas'));
   check(within(pane, node, 1), `${label}: 1. the page fills the node's pane (${fmt(pane)} of ${fmt(node)})`);
-  check(within(host, pane, 1) && within(canvas, host, 1), `${label}: 1. the app's canvas and its host fill the page (canvas ${fmt(canvas)}, host ${fmt(host)}, page ${fmt(pane)})`);
+  const line = await box(page.getByTestId('app-who-sees'));
+  const under = { x: pane.x, y: pane.y + line.height, width: pane.width, height: pane.height - line.height };
+  check(within(host, under, 1) && within(canvas, host, 1), `${label}: 1. the app's canvas and its host fill the page under the line saying who sees it (canvas ${fmt(canvas)}, host ${fmt(host)}, page ${fmt(pane)}, line ${fmt(line)})`);
   const chrome = await page.evaluate((ids) => ids.map((id) => [id, document.querySelectorAll(`[data-testid="${id}"]`).length]), DOCUMENT_CHROME);
   const worn = chrome.filter(([, n]) => n > 0);
   check(worn.length === 0, `${label}: 1. no document chrome around it (${worn.length ? worn.map(([id, n]) => `${id} x${n}`).join(', ') : `none of ${DOCUMENT_CHROME.length} test ids present`})`);

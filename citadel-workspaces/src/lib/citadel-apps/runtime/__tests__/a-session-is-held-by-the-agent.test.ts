@@ -15,6 +15,7 @@ import { STANDARD_HOST_POLICY } from '../../host/limits';
 import type { SessionArrival } from '../../host/ports';
 import { ManualClock } from '../../host/__tests__/fakes';
 import { agentSessionPort, type OwnedSessionPort, type SessionDeps } from '../agent-session-port';
+import { IdentityGate } from '../identity-gate';
 import { bodyOf, FakeAgent, variantName } from './fake-agent';
 import type { Json } from '../agent-link';
 
@@ -22,7 +23,7 @@ import type { Json } from '../agent-link';
 const DEPS: SessionDeps = {
   cid: 42n, appId: 'work.synchronized.app', installId: 'inst-1', actingUsername: 'alice',
   grant: { servers: ['synchronized.work'], limits: { max_msg_bytes: 8, max_msgs_per_s: 2 } },
-  timeoutMs: 200, nowMs: (): number => 0, report: (): void => undefined,
+  timeoutMs: 200, nowMs: (): number => 0, report: (): void => undefined, identity: new IdentityGate(),
 };
 const SESSION_OPEN: number = 1;
 const SESSION_SEND: number = 2;

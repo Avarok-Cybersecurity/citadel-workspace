@@ -46,6 +46,7 @@ export interface Script {
   status: AgentAnswer | null;
   create: AgentAnswer;
   exportPhrase: AgentAnswer;
+  unlock: AgentAnswer;
   sign: AgentAnswer[];
   randoms: number[];
 }
@@ -57,6 +58,7 @@ export interface Calls {
   status: number[];
   create: string[];
   exportPhrase: string[];
+  unlock: string[];
   sign: SignChallenge[];
   posted: { action: string; fields: { code: string; state: string } }[];
 }
@@ -69,11 +71,12 @@ export function fakePorts(overrides: Partial<Script> = {}): { ports: SignInPorts
     status: LOCKED,
     create: outcome({ Created: { pk: 'pk', id_fp: 'newidentityfp234' } }),
     exportPhrase: outcome({ Exported: { phrase: Array.from({ length: 24 }, (_: unknown, i: number) => `word${i}`) } }),
+    unlock: outcome({ Unlocked: { id_fp: ID_FP } }),
     sign: [SIGNED],
     randoms: [20, 3, 3, 11],
     ...overrides,
   };
-  const calls: Calls = { allowlist: 0, begin: [], prove: [], status: [], create: [], exportPhrase: [], sign: [], posted: [] };
+  const calls: Calls = { allowlist: 0, begin: [], prove: [], status: [], create: [], exportPhrase: [], unlock: [], sign: [], posted: [] };
   const randoms: number[] = [...script.randoms];
   const ports: SignInPorts = {
     issuer: {
@@ -85,6 +88,7 @@ export function fakePorts(overrides: Partial<Script> = {}): { ports: SignInPorts
       status: async (ms) => { calls.status.push(ms); return script.status; },
       create: async (pw) => { calls.create.push(pw); return script.create; },
       exportPhrase: async (pw) => { calls.exportPhrase.push(pw); return script.exportPhrase; },
+      unlock: async (pw) => { calls.unlock.push(pw); return script.unlock; },
       signChallenge: async (request) => {
         calls.sign.push(request);
         return script.sign.length > 1 ? (script.sign.shift() as AgentAnswer) : script.sign[0];

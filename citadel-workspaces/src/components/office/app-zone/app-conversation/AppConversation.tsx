@@ -2,7 +2,8 @@
  * A conversation an app shows, drawn by the page in the app's own place (`ui.conversation`). The
  * line above it is the page's and always there: it names the app and says this is not the
  * workspace's chat, so nothing an app writes here can pass for a colleague's message. What it
- * shows is in no chat list, no search and no unread count.
+ * shows is in no chat list, no search and no unread count. Who sees it is the frame's to say
+ * (AppWhoSees.tsx), from what the workspace knows: the app's own `audience` is not shown.
  */
 import { useSyncExternalStore } from 'react';
 import { AppWindow, MoreHorizontal } from 'lucide-react';
@@ -37,7 +38,6 @@ function Shown({ shown, store, appName }: { shown: ConversationShown & { face: N
         <AppWindow className="h-[16px] w-[16px] shrink-0 text-muted-foreground" aria-hidden="true" />
         <p className="min-w-0 flex-1 py-[6px] text-xs text-muted-foreground">
           <span className="font-semibold text-foreground" data-testid="app-conversation-name">{appName} · not workspace chat</span>
-          {'view' in face && <>{' '}<span data-testid="app-conversation-audience">{visibleLine(face.view.audience)}</span></>}
         </p>
         {'view' in face && face.view.actions.length > 0 && <Actions actions={face.view.actions} act={act} />}
       </header>

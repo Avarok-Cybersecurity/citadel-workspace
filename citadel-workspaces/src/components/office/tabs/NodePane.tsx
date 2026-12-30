@@ -1,6 +1,6 @@
 /**
- * The body of a node's page: its tabs when it stands in a space's bar, has more than the page to
- * show, or anything for this person to do about them, otherwise the page alone. The page's app zones, its app tabs and
+ * The body of a node's page: its tabs, with "+" at their end for everyone who can see the space,
+ * which opens that person's own Desktop tab (components/desktop). The page's app zones, its app tabs and
  * the tab row share one zone environment (AppZonePage), so they read the node's installs once,
  * and an app tab is shown only while an install of its app reaches this person here.
  */
@@ -9,7 +9,7 @@ import { deviceTabMemory } from '@/lib/chat/tab-memory/tab-memory-device';
 import type { TabMemoryPort } from '@/lib/chat/tab-memory/tab-memory-store';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
-import { openAppStore, type AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
+import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
 import { appIdsOf, ownTabsSource } from '@/lib/node-tabs/tab-list';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { AppZonePage } from '../app-zone/AppZonePage';
@@ -25,8 +25,10 @@ import { PlaceWithPanel } from '@/components/citadel-apps/surfaces/PlaceWithPane
 import { TopBarApps } from '@/components/citadel-apps/surfaces/TopBarApps';
 import { pageZoneRuntime } from '../app-zone/lazy-runtime';
 import { AppTabPane } from '../app-zone/AppTabPane';
-import { OfficeBarContext } from '../office-header-slot';
 import type { ChatSurface } from '../chat-surface';
+import { Desktop } from '@/components/desktop/Desktop';
+import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 import { NodeTabs } from './NodeTabs';
 import { useNodeTabs, type NodeTabsModel, type NodeTabsWriter } from './use-node-tabs';
 
@@ -49,15 +51,6 @@ interface NodePaneProps {
 /** What "+" opens: the apps that can be a tab here, each added through this pane's own write. */
 export function addTabRequest(nodeId: string, model: NodeTabsModel): AppStoreRequest {
   return { kind: 'tab', target: { nodeId, tabs: appIdsOf(model.list), add: (appId: string): Promise<boolean> => model.change({ kind: 'add', appId }) } };
-}
-
-/** Whether the pane needs its tab row at all: more than the page, or something to do about it. */
-export function showsTabRow(model: NodeTabsModel): boolean {
-  return model.tabs.length > 1
-    || model.hidden.length > 0
-    || model.canConfigure
-    || model.list.refused !== null
-    || (model.list.workspaceHasNoDefault && model.canSetDefault);
 }
 
 export function NodePane(props: NodePaneProps): JSX.Element {
@@ -85,9 +78,7 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
   });
   const reaching: readonly AppInstall[] = here.kind === 'known' ? here.installs.filter((i: AppInstall): boolean => covers(i.scope, here.me, here.nodeId, here.ancestors)) : NO_INSTALLS;
   const surfaces: PlaceSurfaces = usePlaceSurfaces(reaching, here.kind === 'known' ? here.chosen : NO_CHOICES);
-  // In a space's bar the row always stands: Edit Page is in it.
-  const inBar: boolean = useContext(OfficeBarContext) !== null;
-  const body: ReactNode = !inBar && !showsTabRow(model) ? contentView : (
+  const body: ReactNode = (
     <NodeTabs
       model={model}
       contentView={contentView}
@@ -99,7 +90,8 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
       currentUserCid={readerCid}
       rules={node?.rules ? node.rules : null}
       appPanel={(appId: string): ReactNode => <AppTabPane appId={appId} tabId={appId} />}
-      onAdd={model.canConfigure ? (): void => openAppStore(addTabRequest(nodeId, model)) : null}
+      desktopPanel={<Desktop nodeId={nodeId} account={readerCid} here={here} reaching={reaching} model={model} ports={PAGE_DESK_PORTS} />}
+      screen={pageScreen}
     />
   );
   return (

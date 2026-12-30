@@ -1,5 +1,6 @@
 /**
- * Where the file manager is, read from the address and written back to it.
+ * Where the file manager is, read from its address and written back to it. The address is the
+ * page's, or its window's when it stands in one (file-manager-address.ts).
  *
  * Peer, mode and folder were three `useState`s, so none of them could be linked
  * to, Back in the browser did nothing inside the file manager, and the peer was
@@ -8,7 +9,7 @@
  * one and starts at the top, and filter and sort stay local to the view.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { useFileManagerAddress, type FileManagerAddress } from './file-manager-address';
 import {
   parseFileManagerLocation, resolveStorage, fileManagerHref, recentlyOpenedHref,
   type FileManagerLocation, type FileManagerTarget, type StorageRef,
@@ -42,11 +43,11 @@ function storageKey(storage: StorageRef): string {
 }
 
 export function useFileManagerPlace(myCid: bigint | null): FileManagerPlace {
-  const routerLocation: ReturnType<typeof useLocation> = useLocation();
-  const navigate: NavigateFunction = useNavigate();
+  const address: FileManagerAddress = useFileManagerAddress();
+  const { search, go: goTo } = address;
   const location: FileManagerLocation = useMemo(
-    (): FileManagerLocation => parseFileManagerLocation(new URLSearchParams(routerLocation.search)),
-    [routerLocation.search],
+    (): FileManagerLocation => parseFileManagerLocation(new URLSearchParams(search)),
+    [search],
   );
   const storage: StorageRef = useMemo((): StorageRef => resolveStorage(location, myCid), [location, myCid]);
   const key: string = storageKey(storage);
@@ -60,8 +61,8 @@ export function useFileManagerPlace(myCid: bigint | null): FileManagerPlace {
   }, [key]);
 
   const go: (target: FileManagerTarget) => void = useCallback((target: FileManagerTarget): void => {
-    void navigate(fileManagerHref(routerLocation.search, target));
-  }, [navigate, routerLocation.search]);
+    goTo(fileManagerHref(search, target));
+  }, [goTo, search]);
 
   const openable: OpenableStorage | null = storage.kind === 'invalid' ? null : storage;
   const path: string = location.path;
@@ -78,8 +79,8 @@ export function useFileManagerPlace(myCid: bigint | null): FileManagerPlace {
   }, [go]);
 
   const openRecent: () => void = useCallback((): void => {
-    void navigate(recentlyOpenedHref(routerLocation.search));
-  }, [navigate, routerLocation.search]);
+    goTo(recentlyOpenedHref(search));
+  }, [goTo, search]);
 
   const previous: { visited: VisitedFolders; to: string } | null = goBack(visited);
   const back: (() => void) | null = previous === null || openable === null ? null : (): void => {

@@ -2914,6 +2914,15 @@ jobs:
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
+      # The place around an app: the panel that unlocks this person's identity, the skeleton while it loads, a load
+      # that fails, and the line saying who sees what; at 1440 and 390, light and dark, by keyboard.
+      - name: App place, identity and loading
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:app-place
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
       # The Calendar's grids and views on the shipped engine: every day reached by keyboard through
       # one roving tab stop, 44px targets and no sideways scroll at 375px, axe clean at rest.
       - name: Calendar grid and views

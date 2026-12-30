@@ -151,14 +151,16 @@ export class Dispatcher {
     }
   }
 
-  private timeoutFor(clock: OpClock): number {
+  /** Null: the port ends it, no clock does. */
+  private timeoutFor(clock: OpClock): number | null {
     const { policy } = this.deps;
+    if (clock === 'person') return null;
     if (clock === 'host_net') return policy.hostNetTimeoutMs;
     if (clock === 'server_net') return policy.serverNetTimeoutMs;
     return policy.portTimeoutMs;
   }
 
-  private bounded(name: OpName, reply: Promise<PortAnswer>, ms: number): Promise<Uint8Array> {
+  private bounded(name: OpName, reply: Promise<PortAnswer>, ms: number | null): Promise<Uint8Array> {
     return new Promise<Uint8Array>((resolve: (bytes: Uint8Array) => void): void => {
       let settled: boolean = false;
       const settle = (bytes: Uint8Array): void => {
@@ -167,7 +169,7 @@ export class Dispatcher {
         cancel();
         resolve(bytes);
       };
-      const cancel: () => void = this.deps.clock.after(ms, (): void => settle(refused({ limit: 'timeout' })));
+      const cancel: () => void = ms === null ? (): void => undefined : this.deps.clock.after(ms, (): void => settle(refused({ limit: 'timeout' })));
       reply.then(
         (answer: PortAnswer): void => settle(this.encodeAnswer(name, answer)),
         (): void => settle(refused({ unavailable: 'port_failed' })),

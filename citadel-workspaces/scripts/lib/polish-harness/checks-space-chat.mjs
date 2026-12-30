@@ -60,7 +60,7 @@ async function theSpaceHasOneMenu({ page, url, viewport }) {
   await settled(page);
   const c = await page.evaluate(chrome);
   assert.deepEqual(c.menus, ['office-more'], `the space draws these menus: ${c.menus.join(', ')}`);
-  assert.deepEqual(c.rowButtons, ['Add a tab'], `the tab row holds more than tabs and "+": ${c.rowButtons.join(', ')}`);
+  assert.deepEqual(c.rowButtons, ['Open apps', 'Show Calendar full screen'], `the tab row holds more than tabs, "+" and full screen: ${c.rowButtons.join(', ')}`);
   // A phone draws them only once there is someone to call (nobody is connected here).
   if (viewport.width >= 600) assert.ok(c.callsInBar >= 1, 'the call buttons are not in the space\'s bar');
   assert.deepEqual(c.cutTabs, [], `these tabs are cut off: ${c.cutTabs.join(', ')}`);

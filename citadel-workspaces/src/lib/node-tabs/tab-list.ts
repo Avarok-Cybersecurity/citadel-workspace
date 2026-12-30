@@ -14,12 +14,16 @@ import { metadataDocument, type MetadataSource } from '@/lib/workspace-metadata/
 import { APP_TABS_KEY, DEFAULT_APP_TABS_KEY, MAX_APP_TABS } from './tab-keys';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 
-export type NodeTabKey = 'content' | 'chat' | `app:${string}`;
+export type NodeTabKey = 'content' | 'chat' | `app:${string}` | 'desktop';
 
 export type NodeTab =
   | { readonly key: 'content'; readonly kind: 'content' }
   | { readonly key: 'chat'; readonly kind: 'chat' }
-  | { readonly key: `app:${string}`; readonly kind: 'app'; readonly appId: string };
+  | { readonly key: `app:${string}`; readonly kind: 'app'; readonly appId: string }
+  /** The person's own desktop for this space: never stored with the node, open only for who opened it (use-desktop-tab.ts). */
+  | { readonly key: 'desktop'; readonly kind: 'desktop' };
+
+export const DESKTOP_TAB: Extract<NodeTab, { kind: 'desktop' }> = { key: 'desktop', kind: 'desktop' };
 
 /** A stored list as read: absent, a valid list, or something the rules refuse. */
 export type StoredTabs =
