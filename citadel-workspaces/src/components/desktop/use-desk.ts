@@ -25,21 +25,26 @@ const NOTHING: DeskMemory = { desk: EMPTY_DESK, recents: [], folder: null };
 /** How long after the last change the desktop is written: a drag is one write, not hundreds. */
 export const SAVE_AFTER_MS: number = 400;
 
-interface Held { readonly memory: DeskMemory; readonly loaded: boolean; readonly first: boolean }
+/** `of` is the desktop it belongs to: what one space holds is never shown, or kept, as another's. */
+interface Held { readonly of: string | null; readonly memory: DeskMemory; readonly loaded: boolean; readonly first: boolean }
+const untouched = (of: string | null): Held => ({ of, memory: NOTHING, loaded: of === null, first: of === null });
+interface Unsaved { readonly port: DeskPort; readonly memory: DeskMemory }
 
 export function useDesk(port: DeskPort | null, clock: ClockPort): Desk {
-  const [held, setHeld] = useState<Held>({ memory: NOTHING, loaded: port === null, first: port === null });
+  const portKey: string | null = port?.key ?? null;
+  const [held, setHeld] = useState<Held>(untouched(portKey));
+  // Another space or account under the same pane: start from nothing until its own is read.
+  if (held.of !== portKey) setHeld(untouched(portKey));
   const [area, setAreaState] = useState<Area | null>(null);
   const portRef: MutableRefObject<DeskPort | null> = useRef<DeskPort | null>(port);
   portRef.current = port;
-  const portKey: string | null = port?.key ?? null;
 
   useEffect((): (() => void) | undefined => {
     const from: DeskPort | null = portRef.current;
     if (portKey === null || from === null) return undefined;
     let live: boolean = true;
-    from.load().then((kept: DeskMemory | null): void => { if (live) setHeld({ memory: kept ?? NOTHING, loaded: true, first: kept === null }); })
-      .catch((error: unknown): void => { errorLog('Desktop', 'the desktop kept on this device could not be read', error); if (live) setHeld({ memory: NOTHING, loaded: true, first: true }); });
+    from.load().then((kept: DeskMemory | null): void => { if (live) setHeld({ of: portKey, memory: kept ?? NOTHING, loaded: true, first: kept === null }); })
+      .catch((error: unknown): void => { errorLog('Desktop', 'the desktop kept on this device could not be read', error); if (live) setHeld({ of: portKey, memory: NOTHING, loaded: true, first: true }); });
     return (): void => { live = false; };
   }, [portKey]);
 
@@ -71,11 +76,11 @@ export function useDesk(port: DeskPort | null, clock: ClockPort): Desk {
   }, [loaded, first, area, dispatch]);
 
   // Written a moment after the last change, and at once when the desktop goes away.
-  const unsaved: MutableRefObject<DeskMemory | null> = useRef<DeskMemory | null>(null);
+  const unsaved: MutableRefObject<Unsaved | null> = useRef<Unsaved | null>(null);
   const save: () => void = useCallback((): void => {
-    const memory: DeskMemory | null = unsaved.current;
+    const change: Unsaved | null = unsaved.current;
     unsaved.current = null;
-    if (memory !== null) portRef.current?.save(memory).catch((error: unknown): void => errorLog('Desktop', 'the desktop was not kept on this device', error));
+    if (change !== null) change.port.save(change.memory).catch((error: unknown): void => errorLog('Desktop', 'the desktop was not kept on this device', error));
   }, []);
   const { memory } = held;
   const seen: MutableRefObject<DeskMemory | null> = useRef<DeskMemory | null>(null);
@@ -85,10 +90,10 @@ export function useDesk(port: DeskPort | null, clock: ClockPort): Desk {
     if (seen.current === null) { seen.current = memory; return undefined; }
     if (seen.current === memory) return undefined;
     seen.current = memory;
-    unsaved.current = memory;
+    if (portRef.current !== null) unsaved.current = { port: portRef.current, memory };
     return clock.after(SAVE_AFTER_MS, save);
   }, [memory, loaded, save, clock]);
-  useEffect((): (() => void) => save, [save]);
+  useEffect((): (() => void) => (): void => { save(); seen.current = null; }, [save, portKey]);
 
   const setFolder: (folder: KeptFolder | null) => void = useCallback((folder: KeptFolder | null): void => {
     setHeld((h: Held): Held => ({ ...h, memory: { ...h.memory, folder } }));

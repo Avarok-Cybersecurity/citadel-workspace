@@ -12,9 +12,9 @@ import type { ClockPort } from '../desk-ports';
 import { SAVE_AFTER_MS, useDesk, type Desk } from '../use-desk';
 
 interface Kept { port: DeskPort; saved: DeskMemory[] }
-function keeping(first: DeskMemory | null): Kept {
+function keeping(first: DeskMemory | null, key: string = 'a:n1'): Kept {
   const saved: DeskMemory[] = [];
-  return { saved, port: { key: 'a:n1', load: (): Promise<DeskMemory | null> => Promise.resolve(first), save: (memory: DeskMemory): Promise<void> => { saved.push(memory); return Promise.resolve(); } } };
+  return { saved, port: { key, load: (): Promise<DeskMemory | null> => Promise.resolve(first), save: (memory: DeskMemory): Promise<void> => { saved.push(memory); return Promise.resolve(); } } };
 }
 
 interface Clock { port: ClockPort; pass: (ms: number) => void }
@@ -92,5 +92,39 @@ describe('a desktop, live', () => {
     reread.unmount();
     hook.unmount();
     expect(again.saved).toEqual([]);
+  });
+
+  it('keeps each space its own when the page goes from one to another', async () => {
+    const one: Kept = keeping(null, 'a:n1');
+    const two: Kept = keeping(null, 'a:n2');
+    const clock: Clock = clockAt(1_000);
+    const hook: RenderHookResult<Desk, { port: DeskPort | null }> = renderHook(({ port }: { port: DeskPort | null }): Desk => useDesk(port, clock.port), { initialProps: { port: one.port as DeskPort | null } });
+    await act(async (): Promise<void> => { await Promise.resolve(); });
+    act((): void => hook.result.current.setArea({ w: 1200, h: 700 }));
+    act((): void => hook.result.current.dispatch({ kind: 'open', app: { kind: 'files' }, reuse: true }));
+    // Gone before the moment is up: the change belongs to the space it was made in.
+    hook.rerender({ port: two.port });
+    expect(apps(hook.result.current)).not.toContain('files');
+    await act(async (): Promise<void> => { await Promise.resolve(); });
+    act((): void => clock.pass(SAVE_AFTER_MS));
+    expect(one.saved.map((m: DeskMemory): number => m.desk.windows.length)).toEqual([2]);
+    expect(apps(hook.result.current)).toEqual(['launcher']);
+    expect(two.saved.flatMap((m: DeskMemory): string[] => m.desk.windows.map((w: { app: WindowApp }): string => w.app.kind))).toEqual(['launcher']);
+  });
+
+  it('never writes over what is kept while the account is still being found', async () => {
+    const before: Kept = keeping(null);
+    const clock: Clock = clockAt(1_000);
+    const made: RenderHookResult<Desk, unknown> = await shown(before, clock);
+    act((): void => made.result.current.dispatch({ kind: 'open', app: { kind: 'files' }, reuse: true }));
+    made.unmount();
+    const kept: Kept = keeping(before.saved[0]);
+    const hook: RenderHookResult<Desk, { port: DeskPort | null }> = renderHook(({ port }: { port: DeskPort | null }): Desk => useDesk(port, clock.port), { initialProps: { port: null as DeskPort | null } });
+    act((): void => hook.result.current.setArea({ w: 1200, h: 700 }));
+    hook.rerender({ port: kept.port });
+    await act(async (): Promise<void> => { await Promise.resolve(); });
+    act((): void => clock.pass(SAVE_AFTER_MS));
+    expect(apps(hook.result.current)).toEqual(['launcher', 'files']);
+    expect(kept.saved).toEqual([]);
   });
 });
