@@ -3,13 +3,17 @@
 //! `check_entity_permission`, so a node grant, an ancestor's grant and the role count exactly as
 //! everywhere else.
 
+use super::app_policy_facts::install_reach;
 use super::first_party_provisioning::made_by_provisioning;
 use crate::handlers::domain::async_ops::AsyncPermissionOperations;
+use crate::kernel::app_policy::reach::AppReach;
 use crate::kernel::apps::audience::scope_reaches;
 use crate::kernel::apps::consent_default::{default_consent, is_first_party_install};
 use crate::kernel::apps::facts::{authority_node, GatheredFacts, PermissionSnapshot, ViewsNeeded};
 use crate::kernel::apps::peer_rules::with_consent;
-use crate::kernel::apps::rules::{chat_first_party, effective_capabilities, provisioning_holds};
+use crate::kernel::apps::rules::{
+    capabilities_now, chat_first_party, provisioning_holds, required_installer_permission,
+};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::WORKSPACE_ROOT_ID;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
@@ -57,6 +61,9 @@ pub(super) async fn installer_snapshot<R: Ratchet + Send + Sync + 'static>(
             .into_iter()
             .filter(|p| provisioning_holds(*p));
         return Ok(PermissionSnapshot::of(held));
+    }
+    if !crate::kernel::registrations::stands(kernel, &install.installed_by).await? {
+        return Ok(PermissionSnapshot::of(Vec::new()));
     }
     snapshot(kernel, &install.installed_by, authority).await
 }
@@ -165,11 +172,6 @@ pub(super) async fn gather<R: Ratchet + Send + Sync + 'static>(
     Ok(facts)
 }
 
-/// What `install` may do now for `acting_user`: its grant, narrowed to what its installer may
-/// still grant on the scope's node, what the acting member holds on `target`, nothing when the
-/// install does not reach the acting member, and no P2P or topic capability the member did not
-/// allow for themselves. Read at the time of the call, so a role change
-/// applies at the next one. The runtime's `Call` handler asks this.
 /// What a member who never answered has allowed of `install` (`consent_default`).
 pub(super) async fn default_consent_for<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
@@ -186,21 +188,46 @@ pub(super) async fn default_consent_for<R: Ratchet + Send + Sync + 'static>(
     ))
 }
 
+/// What `install` may do now for `acting_user`: its grant, narrowed to what the workspace's rules
+/// about apps allow them, or where none are set up to what its installer may still grant on the
+/// scope's node, what the acting member holds on `target`, nothing when the install does not
+/// reach the acting member, and no P2P or topic capability the member did not allow for
+/// themselves. Read at the time of the call, so a role change applies at the next one. The runtime's `Call` handler asks this.
 pub async fn effective_for<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     install: &AppInstall,
     acting_user: &str,
     target: &str,
 ) -> Result<BTreeSet<Capability>, NetworkError> {
+    let (effective, _) = effective_reach(kernel, install, acting_user, target).await?;
+    Ok(effective)
+}
+
+/// `effective_for`, with what the workspace's rules leave of the install's hosts, servers and
+/// call targets, which whoever hands them on or uses them narrows them by (`allowed_of`).
+pub(super) async fn effective_reach<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    install: &AppInstall,
+    acting_user: &str,
+    target: &str,
+) -> Result<(BTreeSet<Capability>, Option<AppReach>), NetworkError> {
     let authority = authority_node(&install.scope, WORKSPACE_ROOT_ID);
-    let installer = installer_snapshot(kernel, install, authority).await?;
+    let reach = install_reach(kernel, install, acting_user).await?;
+    let installer = match reach {
+        Some(_) => PermissionSnapshot::default(),
+        None => installer_snapshot(kernel, install, authority).await?,
+    };
+    let grantable = |cap| match &reach {
+        Some(reach) => reach.has(cap),
+        None => installer.holds(required_installer_permission(cap)),
+    };
     let acting = snapshot(kernel, acting_user, target).await?;
     let mut needed = ViewsNeeded::default();
     needed.scope(&install.scope);
     let facts = gather(kernel, &[acting_user.to_string()], &needed).await?;
-    let effective = effective_capabilities(
+    let effective = capabilities_now(
         &install.granted,
-        &|p| installer.holds(p),
+        &grantable,
         &|p| acting.holds(p),
         scope_reaches(&install.scope, acting_user, &facts),
     );
@@ -210,9 +237,10 @@ pub async fn effective_for<R: Ratchet + Send + Sync + 'static>(
         .backend_tx_manager
         .user_apps(acting_user)
         .await?;
-    Ok(with_consent(
+    let consented = with_consent(
         effective,
         &mine.consent_or(&install.id, default_consent_for(kernel, install).await?),
         mine.disabled.contains(&install.id),
-    ))
+    );
+    Ok((consented, reach))
 }

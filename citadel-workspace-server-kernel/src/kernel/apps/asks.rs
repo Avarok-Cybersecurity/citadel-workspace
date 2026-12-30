@@ -50,6 +50,15 @@ pub fn may_approve(input: &ApproverInput<'_>) -> bool {
     check_grant(input.requests, &all, &authority, input.first_party_key).is_ok()
 }
 
+/// `may_approve` in a workspace with rules about apps: whoever could install it there, the rules
+/// saying at the install what it may do, and whoever may change the asker's rules.
+pub fn may_approve_ruled(input: &ApproverInput<'_>, edits_the_asker: bool) -> bool {
+    let root = |p: Permission| input.at_root.holds(p);
+    let places = may_install_at(input.scope, input.supported, input.member, &root).is_ok()
+        && input.at_authority.holds(Permission::UpdateNodeSettings);
+    places || edits_the_asker
+}
+
 /// Whether `asker` may ask for an install at `scope`: for themselves, a chat they are in, a node
 /// (the handler checks they view it) or the workspace. Chosen people are not asked for.
 pub fn may_ask_for(scope: &InstallScope, asker: &str) -> Result<(), AppsRefusal> {

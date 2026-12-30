@@ -126,6 +126,12 @@ impl<'a, R: Ratchet + Send + Sync + 'static> TelemetryStore<'a, R> {
             .await
     }
 
+    /// The two records kept of `user_id` once their segments are deleted.
+    pub(crate) async fn delete_person(&self, user_id: &str) -> Result<(), NetworkError> {
+        self.backend.delete_record(&index_key(user_id)).await?;
+        self.backend.delete_record(&consent_key(user_id)).await
+    }
+
     pub(crate) async fn policy(&self) -> Result<TelemetryPolicy, NetworkError> {
         Ok(self
             .backend

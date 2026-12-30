@@ -81,7 +81,12 @@ async fn block(kernel: &Kernel, who: &str, id: &str, whom: &str, blocked: bool) 
 }
 
 /// alice, on `ALICE`, asks about the session `peer`.
-async fn authorize(kernel: &Kernel, id: &str, peer: u64, direction: PeerDirection) -> AppsResponse {
+pub(crate) async fn authorize(
+    kernel: &Kernel,
+    id: &str,
+    peer: u64,
+    direction: PeerDirection,
+) -> AppsResponse {
     let request = AppsRequest::AuthorizePeer {
         install_id: id.into(),
         peer_cid: peer,
@@ -103,7 +108,12 @@ fn authorized_as(answer: &AppsResponse) -> Option<&str> {
     }
 }
 
-async fn topic_group(kernel: &Kernel, who: &str, id: &str, claim: Option<&str>) -> AppsResponse {
+pub(crate) async fn topic_group(
+    kernel: &Kernel,
+    who: &str,
+    id: &str,
+    claim: Option<&str>,
+) -> AppsResponse {
     let request = AppsRequest::TopicGroup {
         install_id: id.into(),
         topic: "pool".into(),
