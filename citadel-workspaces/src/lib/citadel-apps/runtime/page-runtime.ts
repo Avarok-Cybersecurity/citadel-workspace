@@ -26,6 +26,7 @@ import type { AgentLink } from './agent-link';
 import type { PortWorld } from './host-ports';
 import { pageArtifactVerifier, wasmAppSignatureCheck } from './verifier';
 import type { ZoneAudit } from './zone-close';
+import { pageInputHold } from './input-hold';
 import { animationFrames } from './zone-input';
 import { createAppZoneRuntime } from './zone-runtime';
 import { peerForMe } from '../peer-for-me';
@@ -155,4 +156,5 @@ export const pageAppZoneRuntime: AppZoneRuntime = createAppZoneRuntime({
   dpr: (): number => window.devicePixelRatio,
   theme,
   opened: pageOpenedFiles,
+  inputHold: pageInputHold,
 });
