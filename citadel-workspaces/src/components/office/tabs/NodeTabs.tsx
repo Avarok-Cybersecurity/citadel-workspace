@@ -28,7 +28,11 @@ import { useAppTabNames, type AppTabName } from './use-app-tab-names';
 import { TabRow } from './TabRow';
 import { TabMenu, tabMoreActions } from './TabMenu';
 import { TabNotices } from './TabNotices';
-import { panelOverflowClass } from './panel-overflow';
+import { useTabActions } from './use-tab-actions';
+import { SCROLLING_PANE, panelOverflowClass } from './panel-overflow';
+import { usePaneFullscreen, type PaneFullscreen } from '@/hooks/use-pane-fullscreen';
+import type { ScreenPort } from '@/lib/fullscreen/screen-port';
+import { FILLED_PANE, FilledPaneBar, FullscreenButton } from '@/components/shared/FullscreenPane';
 
 interface NodeTabsProps {
   model: NodeTabsModel;
@@ -47,8 +51,10 @@ interface NodeTabsProps {
   rules: string | null;
   /** What an app tab's panel shows (app-zone/AppTabPane.tsx). */
   appPanel: (appId: string, name: AppTabName) => ReactNode;
-  /** Opens the marketplace to add a tab; null when this person may not add one. */
-  onAdd: (() => void) | null;
+  /** What this person's Desktop tab shows (components/desktop/Desktop.tsx); null where the pane has no desktop, and then no "+". */
+  desktopPanel: ReactNode;
+  /** The screen a pane can fill (lib/fullscreen/screen-port.ts). */
+  screen: ScreenPort;
 }
 
 /** The tab row where it stands: its own row, or (portalled, keeping the Tabs context) the office header's. */
@@ -77,7 +83,8 @@ export function NodeTabs({
   currentUserCid,
   rules,
   appPanel,
-  onAdd,
+  desktopPanel,
+  screen: screenPort,
 }: NodeTabsProps): JSX.Element {
   // Keyed by its parts: a new object every render would rebuild the chat's transport.
   const self: ChatSelf | null = useMemo(
@@ -130,7 +137,8 @@ export function NodeTabs({
   const inHeader: HTMLElement | null = !phone && documentBeside && headerSlot !== null && rowPx !== null && tabsFitBar(rowPx, headerSlot.room) ? headerSlot.element : null;
   // In a space's bar the row is only tabs: the calls stand in the bar, and the open tab's actions are rows of its "⋯", but for the page's Edit, at the row's end.
   const bar: OfficeBar | null = useContext(OfficeBarContext);
-  const tabActions: readonly (readonly MoreAction[])[] = useMemo(() => tabMoreActions(model, names), [model, names]);
+  const { actions, confirmation } = useTabActions(model, names);
+  const tabActions: readonly (readonly MoreAction[])[] = useMemo(() => tabMoreActions(model, names, actions), [model, names, actions]);
   const handOver: OfficeBar['setTabActions'] | undefined = bar?.setTabActions;
   useEffect((): (() => void) | undefined => {
     if (handOver === undefined) return undefined;
@@ -147,8 +155,17 @@ export function NodeTabs({
   // The page's own action: with another tab on screen there is no page to edit.
   const editPage: JSX.Element | null = bar !== null && !bar.edit.editing && model.active === 'content' ? <EditPageButton edit={bar.edit} /> : null;
 
+  // An app's pane and the desktop can fill the screen; the page and the chat are read where they stand.
+  const screen: PaneFullscreen = usePaneFullscreen(screenPort);
+  const openTab: NodeTab | undefined = model.tabs.find((tab: NodeTab): boolean => tab.key === model.active);
+  const fills: string | null = openTab?.kind === 'desktop' ? 'the desktop' : openTab?.kind === 'app' ? (names.get(openTab.appId)?.label ?? openTab.appId) : null;
+  const { on: filled, leave: leaveFullScreen } = screen;
+  // Another tab opened under it (a link, a notification): full screen was for the pane that is gone.
+  useEffect((): void => { if (filled && fills === null) leaveFullScreen(); }, [filled, fills, leaveFullScreen]);
+
   const panel = (tab: NodeTab): ReactNode => {
     if (tab.kind === 'content') return contentView;
+    if (tab.kind === 'desktop') return desktopPanel;
     if (tab.kind === 'chat') {
       return chatChannelId === null ? null : (
         <NodeChat nodeId={nodeId} channelId={chatChannelId} channelName={roomName} self={self} sendRestriction={sendRestriction} rules={rules} members={members} managesSubscription={managesSubscription} />
@@ -177,20 +194,26 @@ export function NodeTabs({
           onWidth={setRowPx}
           tabs={model.tabs}
           names={names}
-          menu={bar === null ? <TabMenu model={model} names={names} /> : null}
-          onAdd={onAdd}
+          onHide={actions.hide}
+          menu={bar === null ? <TabMenu model={model} names={names} actions={actions} /> : null}
+          onCloseDesktop={model.desktop.close}
+          onAdd={desktopPanel === null ? null : model.desktop.show}
+          fullscreen={fills !== null && !filled ? <FullscreenButton screen={screen} what={fills} /> : null}
           trailing={bar === null ? calls : editPage}
         />)}
         {bar !== null && bar.calls !== null && calls !== null && createPortal(calls, bar.calls)}
         <TabNotices model={model} />
+        {confirmation}
         <DocumentBesideContext.Provider value={setDocumentBeside}>
         {model.tabs.map((tab: NodeTab): JSX.Element => (
           <TabsContent
             key={tab.key}
             value={tab.key}
-            className={panelOverflowClass(tab.kind)}
+            className={filled && fills !== null ? FILLED_PANE : panelOverflowClass(tab.kind)}
           >
-            {panel(tab)}
+            {filled && fills !== null && <FilledPaneBar screen={screen} what={fills} />}
+            {/* The same element in both states, so going full screen never remounts what the pane shows; unfilled it takes no part in layout. */}
+            <div key="pane" className={!filled || fills === null ? 'contents' : SCROLLING_PANE}>{panel(tab)}</div>
           </TabsContent>
         ))}
         </DocumentBesideContext.Provider>

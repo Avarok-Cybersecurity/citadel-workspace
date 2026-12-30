@@ -1,0 +1,213 @@
+/*
+ * The "classic" look (looks/desk-look.ts): its tokens, then each part drawn from them. Another look
+ * is another folder with its own sheet; nothing outside this folder names a colour, a corner or a
+ * shadow of the desktop.
+ *
+ * The desktop's look: a ground, windows with gradient title bars, a taskbar and a two-column menu,
+ * in the spirit of early-2000s desktops and in the workspace's own colours.
+ *
+ * Every colour here is one of the workspace's tokens (index.css), or two of them mixed: a
+ * workspace that changes its theme changes its desktop with it, light and dark. --desk-shade and
+ * --desk-shine name which token darkens and which lightens in each scheme; nothing else is added.
+ *
+ * What people's settings take away is at the foot: transparency, then motion.
+ */
+.desk[data-look='classic'] {
+  --desk-radius: 10px 10px 6px 6px;
+  --desk-plate-radius: 22%;
+  --desk-arrive: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --desk-shade: var(--foreground);
+  --desk-shine: var(--card);
+  --desk-hue: hsl(var(--primary));
+  --desk-hi: color-mix(in oklab, var(--desk-hue) 78%, hsl(var(--desk-shine)));
+  --desk-lo: color-mix(in oklab, var(--desk-hue) 80%, hsl(var(--desk-shade)));
+  --desk-ink: hsl(var(--primary-foreground));
+  --desk-glow: color-mix(in oklab, hsl(var(--card)) 40%, transparent);
+  --desk-edge: color-mix(in oklab, var(--desk-hue) 62%, hsl(var(--border)));
+  --desk-glass: 0.86;
+  --desk-blur: saturate(1.4) blur(14px);
+  --desk-title-h: 36px;
+  --desk-ctl-w: 34px;
+  --desk-task-h: 44px;
+}
+.dark .desk[data-look='classic'] {
+  --desk-shade: var(--input);
+  --desk-shine: var(--foreground);
+  --desk-hi: color-mix(in oklab, var(--desk-hue) 82%, hsl(var(--desk-shine)));
+  --desk-lo: color-mix(in oklab, var(--desk-hue) 62%, hsl(var(--desk-shade)));
+  --desk-glow: color-mix(in oklab, hsl(var(--primary-accent)) 13%, transparent);
+}
+/* Fingers: every bar and every control in one is 44px. */
+@media (pointer: coarse) {
+  .desk[data-look='classic'] { --desk-title-h: 44px; --desk-ctl-w: 44px; }
+}
+
+/* ---- ground ---- */
+.desk-ground {
+  background:
+    radial-gradient(120% 85% at 88% 108%, color-mix(in oklab, var(--desk-hue) 46%, transparent), transparent 62%),
+    radial-gradient(85% 70% at 6% -8%, color-mix(in oklab, hsl(var(--primary-accent)) 30%, transparent), transparent 64%),
+    radial-gradient(60% 45% at 58% 34%, var(--desk-glow), transparent 70%),
+    linear-gradient(180deg, color-mix(in oklab, var(--desk-hue) 20%, hsl(var(--background))), color-mix(in oklab, var(--desk-hue) 9%, hsl(var(--background))));
+}
+
+/* ---- bars: the title bar, the taskbar, the menu's head and foot share one gradient ---- */
+.desk-bar {
+  color: var(--desk-ink);
+  background: linear-gradient(180deg, var(--desk-hi) 0%, var(--desk-hue) 14%, var(--desk-hue) 58%, var(--desk-lo) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 42%, transparent);
+}
+.desk-bar :focus-visible { outline: 2px solid var(--desk-ink); outline-offset: -3px; }
+
+/* ---- window ---- */
+.desk-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--desk-edge);
+  border-radius: var(--desk-radius);
+  background: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  box-shadow: 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 30%, transparent) inset, 0 18px 44px -12px color-mix(in oklab, hsl(var(--desk-shade)) 46%, transparent), 0 3px 10px -2px color-mix(in oklab, hsl(var(--desk-shade)) 26%, transparent);
+  overflow: hidden;
+}
+/* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
+.desk-window { contain: layout style; }
+.desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden; contain: layout paint style; }
+/* Held by its title bar: what is inside takes no pointer, so an app's frame cannot swallow the drag. */
+.desk-window[data-held] .desk-body { pointer-events: none; }
+/* The outline a resize stretches (use-window-pointer.ts): a flat fill, so scaling it distorts nothing. */
+.desk-outline { position: absolute; inset: 0; z-index: 2; transform-origin: 0 0; pointer-events: none; border-radius: inherit; background: color-mix(in oklab, var(--desk-hue) 22%, transparent); }
+.desk-outline[hidden] { display: none; }
+.desk-window[data-active='false'] { box-shadow: 0 8px 22px -12px color-mix(in oklab, hsl(var(--desk-shade)) 36%, transparent); }
+.desk-window[data-active='false'] .desk-titlebar { filter: saturate(0.42); }
+.desk-window[data-mode='maximised'], .desk-window[data-mode='left'], .desk-window[data-mode='right'] { border-radius: 0; }
+.desk-titlebar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: var(--desk-title-h);
+  padding-left: 4px;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+.desk-title { font-size: 13px; font-weight: 650; letter-spacing: 0.01em; text-shadow: 0 1px 1px color-mix(in oklab, hsl(var(--desk-shade)) 50%, transparent); }
+.desk-ctl {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--desk-ctl-w);
+  height: var(--desk-title-h);
+  color: var(--desk-ink);
+}
+.desk-ctl > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in oklab, var(--desk-ink) 62%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--desk-hi) 80%, hsl(var(--desk-shine))), var(--desk-hue) 55%, var(--desk-lo));
+  box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 50%, transparent);
+}
+.desk-ctl:hover > span { background: linear-gradient(180deg, hsl(var(--desk-shine) / 0.55), var(--desk-hi) 60%, var(--desk-hue)); }
+.desk-ctl[data-kind='close'] > span { background: linear-gradient(180deg, color-mix(in oklab, hsl(var(--destructive)) 72%, hsl(var(--desk-shine))), hsl(var(--destructive)) 55%, color-mix(in oklab, hsl(var(--destructive)) 80%, hsl(var(--desk-shade)))); color: hsl(var(--destructive-foreground)); }
+.desk-ctl[data-kind='close']:hover > span { background: linear-gradient(180deg, color-mix(in oklab, hsl(var(--destructive)) 55%, hsl(var(--desk-shine))), hsl(var(--destructive))); }
+.desk-grip {
+  position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; pointer-events: none;
+  background: linear-gradient(135deg, transparent 0 50%, hsl(var(--muted-foreground) / 0.55) 50% 58%, transparent 58% 68%, hsl(var(--muted-foreground) / 0.55) 68% 76%, transparent 76% 86%, hsl(var(--muted-foreground) / 0.55) 86% 94%, transparent 94%);
+}
+/* Where a window let go of at an edge would land. */
+.desk-snap-hint { position: absolute; border-radius: 8px; border: 2px solid var(--desk-hue); background: color-mix(in oklab, var(--desk-hue) 16%, transparent); pointer-events: none; }
+
+/* ---- taskbar ---- */
+.desk-taskbar { display: flex; align-items: stretch; flex: none; height: var(--desk-task-h); gap: 4px; padding-right: 6px; }
+.desk-start {
+  display: flex; align-items: center; gap: 8px; flex: none; height: var(--desk-task-h); padding: 0 18px 0 12px;
+  border-radius: 0 16px 16px 0; font-size: 15px; font-weight: 750; letter-spacing: 0.01em;
+  color: hsl(var(--success-foreground));
+  background: linear-gradient(180deg, color-mix(in oklab, hsl(var(--success)) 70%, hsl(var(--desk-shine))) 0%, hsl(var(--success)) 22%, hsl(var(--success)) 60%, color-mix(in oklab, hsl(var(--success)) 78%, hsl(var(--desk-shade))) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 55%, transparent), 2px 0 4px -1px color-mix(in oklab, hsl(var(--desk-shade)) 45%, transparent);
+}
+/* The workspace's mark: on the card colour, so any logo reads on the button's colour in both schemes. */
+.desk-brand { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 1px color-mix(in oklab, hsl(var(--desk-shade)) 30%, transparent); }
+.desk-start:hover, .desk-start[data-state='open'] { filter: brightness(1.08); }
+.desk-task {
+  display: flex; align-items: center; min-width: 44px; max-width: 176px; flex: 1 1 176px; height: var(--desk-task-h); padding: 5px 0; color: var(--desk-ink);
+}
+.desk-task > span {
+  display: flex; align-items: center; gap: 7px; width: 100%; height: 100%; padding: 0 9px; border-radius: 5px; font-size: 13px;
+  border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--desk-hi) 86%, hsl(var(--desk-shine))), var(--desk-hue));
+  box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 36%, transparent);
+}
+.desk-task:hover > span { filter: brightness(1.1); }
+.desk-task[aria-pressed='true'] > span {
+  background: linear-gradient(180deg, var(--desk-lo), color-mix(in oklab, var(--desk-hue) 88%, hsl(var(--desk-shade))));
+  box-shadow: inset 0 2px 5px color-mix(in oklab, hsl(var(--desk-shade)) 55%, transparent);
+  font-weight: 650;
+}
+.desk-tray {
+  display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; padding: 0 12px; font-size: 12.5px; font-variant-numeric: tabular-nums;
+  border-left: 1px solid color-mix(in oklab, var(--desk-ink) 24%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--desk-hi) 70%, hsl(var(--primary-accent))), color-mix(in oklab, var(--desk-hue) 84%, hsl(var(--primary-accent))));
+  margin-right: -6px;
+}
+
+/* ---- the menu ---- */
+.desk-menu {
+  width: min(432px, calc(100vw - 16px)); padding: 0; overflow: hidden; border: 1px solid var(--desk-edge); border-radius: 10px 10px 0 0;
+  background: hsl(var(--card) / var(--desk-glass)); -webkit-backdrop-filter: var(--desk-blur); backdrop-filter: var(--desk-blur);
+  box-shadow: 0 -10px 40px -14px color-mix(in oklab, hsl(var(--desk-shade)) 50%, transparent);
+}
+.desk-menu-side { background: color-mix(in oklab, var(--desk-hue) 11%, hsl(var(--surface) / var(--desk-glass))); border-left: 1px solid color-mix(in oklab, var(--desk-hue) 26%, hsl(var(--border))); }
+.desk-menu-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border-radius: 6px; font-size: 13.5px; cursor: default; outline: none; }
+.desk-menu-item[data-highlighted] { background: var(--desk-hue); color: var(--desk-ink); }
+
+/* ---- icons on the ground, and tiles in the launcher ---- */
+.desk-icon { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92px; min-height: 84px; padding: 8px 4px 6px; border-radius: 8px; border: 1px solid transparent; text-align: center; }
+.desk-icon:hover, .desk-icon:focus-visible { background: color-mix(in oklab, var(--desk-hue) 18%, transparent); border-color: color-mix(in oklab, var(--desk-hue) 40%, transparent); outline: none; }
+.desk-icon:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+.desk-icon-label { font-size: 12.5px; line-height: 1.25; color: hsl(var(--foreground)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; word-break: normal; max-width: 100%; }
+.desk-glyph { display: flex; align-items: center; justify-content: center; flex: none; border-radius: var(--desk-plate-radius); color: var(--desk-ink); background: linear-gradient(160deg, var(--desk-hi), var(--desk-hue) 55%, var(--desk-lo)); box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 45%, transparent), 0 2px 5px -2px color-mix(in oklab, hsl(var(--desk-shade)) 50%, transparent); }
+/* An app's mark: its initials on a tint. Each tint is one token; the ground is that token thinned over the card and the letters are it thickened with the text colour, so both follow the scheme. */
+.desk-mark { --mark: var(--primary); display: flex; align-items: center; justify-content: center; flex: none; border-radius: var(--desk-plate-radius); font-weight: 750; letter-spacing: 0.01em; line-height: 1;
+  color: color-mix(in oklab, hsl(var(--mark)) 58%, hsl(var(--foreground)));
+  background: linear-gradient(160deg, color-mix(in oklab, hsl(var(--mark)) 16%, hsl(var(--card))), color-mix(in oklab, hsl(var(--mark)) 34%, hsl(var(--card))));
+  border: 1px solid color-mix(in oklab, hsl(var(--mark)) 48%, hsl(var(--border))); }
+.desk-mark[data-tint='1'] { --mark: var(--success); }
+.desk-mark[data-tint='2'] { --mark: var(--warning); }
+.desk-mark[data-tint='3'] { --mark: var(--link); }
+.desk-mark[data-tint='4'] { --mark: var(--destructive); }
+.desk-mark[data-tint='5'] { --mark: var(--foreground); }
+.desk-file { display: flex; align-items: center; justify-content: center; flex: none; border-radius: var(--desk-plate-radius); background: hsl(var(--card)); border: 1px solid hsl(var(--border)); color: hsl(var(--muted-foreground)); }
+.desk-glyph[data-tone='accent'] { background: linear-gradient(160deg, color-mix(in oklab, hsl(var(--warning)) 62%, hsl(var(--desk-shine))), hsl(var(--warning)) 60%, color-mix(in oklab, hsl(var(--warning)) 80%, hsl(var(--desk-shade)))); color: hsl(var(--warning-foreground)); }
+
+/* ---- a phone: one window, a switcher under it ---- */
+.desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
+.desk-switcher::-webkit-scrollbar { display: none; }
+.desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--desk-ink); border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent); }
+.desk-switch[aria-pressed='true'] { background: color-mix(in oklab, hsl(var(--desk-shade)) 34%, transparent); font-weight: 650; }
+
+/* ---- motion: a window arrives; nothing else moves on its own ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .desk-window[data-arrive='true'] { animation: desk-arrive var(--desk-arrive); }
+  .desk-snap-hint { transition: all 90ms ease-out; }
+}
+@keyframes desk-arrive { from { opacity: 0; transform: scale(0.97) translateY(6px); } }
+/* The app's own motion setting (lib/motion-state.ts), Lite and Off alike. */
+:root:is(.reduce-motion, .lite-motion) .desk-window { animation: none; }
+:root:is(.reduce-motion, .lite-motion) .desk-snap-hint { transition: none; }
+
+/* ---- what people's settings take away ---- */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .desk[data-look='classic'] { --desk-glass: 1; --desk-blur: none; }
+  .desk-snap-hint { background: hsl(var(--card)); }
+}
+@media (forced-colors: active) {
+  .desk-bar, .desk-start, .desk-task > span, .desk-ctl > span, .desk-glyph, .desk-mark { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; forced-color-adjust: auto; }
+  .desk-task[aria-pressed='true'] > span, .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
+}

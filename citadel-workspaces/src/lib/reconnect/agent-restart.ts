@@ -88,11 +88,14 @@ export function installAgentRestartNotice(deps: AgentRestartDeps): void {
   };
   const up = (): void => {
     connected = true;
+    // "Up" is said twice (the socket's state, then the connection): the second leaves the timer
+    // that hides "Connected" running.
+    if (current.kind === 'connected') return;
     cancelAll();
     if (current.kind === 'pill' || current.kind === 'escalated') {
       set({ kind: 'connected' });
       cancels = [deps.after((): void => set(NONE), AGENT_CONNECTED_PILL_MS)];
-    } else if (current.kind !== 'connected') {
+    } else {
       set(NONE);
     }
   };

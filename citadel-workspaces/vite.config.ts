@@ -137,6 +137,11 @@ const SLIDESHOW_ICON_FILES: readonly string[] = lucideIconFiles(
   readFileSync(path.resolve(__dirname, 'src/components/slideshow/slideshow-icons.ts'), 'utf8'),
   LUCIDE_BARREL,
 );
+/** The icons only the Desktop and a pane's full screen control draw (same mechanism). */
+const DESKTOP_ICON_FILES: readonly string[] = lucideIconFiles(
+  readFileSync(path.resolve(__dirname, 'src/components/desktop/desktop-icons.ts'), 'utf8'),
+  LUCIDE_BARREL,
+);
 const AGENT_CRATE_MANIFEST: string = path.resolve(__dirname, '../citadel-workspace-internal-service/Cargo.toml');
 
 /**
@@ -439,6 +444,9 @@ export default defineConfig(({ mode }) => {
               }
               if (isLazyIcon(id, SLIDESHOW_ICON_FILES)) {
                 return 'slideshow-icons';
+              }
+              if (isLazyIcon(id, DESKTOP_ICON_FILES)) {
+                return 'desktop-icons';
               }
               if (id.includes('lucide-react')) {
                 return 'vendor-icons';

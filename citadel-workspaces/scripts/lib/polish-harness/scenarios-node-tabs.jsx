@@ -17,6 +17,7 @@ import { PermissionsProvider } from '@/contexts/PermissionsContext';
 import { AppsBrowse } from '@/components/citadel-apps/marketplace/AppsBrowse';
 import { listedApps } from '@/lib/citadel-apps/listing-model';
 import manifestCases from '../../../../apps/catalogue/fixtures/manifest-cases.json';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const STATE = { members: {}, currentUser: { id: 'me', username: 'me', name: 'Me' }, nodes: {}, treeSchema: null, loading: { workspace: false, members: false, nodes: false } };
 
@@ -29,11 +30,11 @@ function Pane({ apps, workspace }) {
   const [active, setActive] = useState('content');
   const list = deriveTabList({ chatEnabled: true, node: apps === null ? { kind: 'absent' } : { kind: 'list', appIds: apps }, workspace });
   // No installs here: the row at its fullest, every stored tab shown (installed-tabs.ts).
-  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, change: async () => true };
+  const model = { list, tabs: shownTabs(list.tabs, INSTALLS_UNKNOWN), active, select: setActive, canConfigure: true, canSetDefault: true, busy: false, desktop: { open: false, show: () => {}, close: () => {} }, change: async () => true, hidden: [], hide: () => undefined, show: () => undefined };
   return (
     <Shell>
     <div style={{ height: 480 }} className="flex w-full min-w-0 flex-col border border-border" data-testid="node-tabs-pane">
-      <NodeTabs
+      <NodeTabs screen={pageScreen}
         model={model}
         contentView={<div data-testid="node-tabs-page" className="p-[16px]">The page</div>}
         chatChannelId={null}
@@ -44,7 +45,7 @@ function Pane({ apps, workspace }) {
         currentUserCid={1n}
         rules={null}
         appPanel={(appId) => <div data-testid={`node-tabs-panel-${appId}`} className="p-[16px]">{appId}</div>}
-        onAdd={() => {}}
+        desktopPanel={<div data-testid="harness-desktop" />}
       />
     </div>
     </Shell>
@@ -65,9 +66,9 @@ function UninstallPane() {
     <>
       <div className="flex gap-[8px] p-[8px]">{server('Server: uninstall', 'harness-uninstall', [])}{server('Server: install again', 'harness-reinstall', INSTALLED)}</div>
       <div style={{ height: 420 }} className="flex w-full min-w-0 flex-col border border-border" data-testid="node-tabs-pane">
-        <NodeTabs model={model} contentView={<div data-testid="node-tabs-page" className="p-[16px]">The page</div>} chatChannelId={null} nodeId="n1" roomName="Platform"
+        <NodeTabs screen={pageScreen} model={model} contentView={<div data-testid="node-tabs-page" className="p-[16px]">The page</div>} chatChannelId={null} nodeId="n1" roomName="Platform"
           currentUserId="1" currentUserName="me" currentUserCid={1n} rules={null}
-          appPanel={(appId) => <div data-testid={`node-tabs-panel-${appId}`} className="p-[16px]">{appId}</div>} onAdd={null} />
+          appPanel={(appId) => <div data-testid={`node-tabs-panel-${appId}`} className="p-[16px]">{appId}</div>} desktopPanel={null} />
       </div>
     </>
   );

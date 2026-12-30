@@ -34,7 +34,7 @@ import { RecentlyOpened } from './recent/RecentlyOpened';
 import { SharedLiveDocuments } from './recent/SharedLiveDocuments';
 import { foldersRecentStore } from '@/lib/chat/recent/agent-recent-store';
 import { appTranscripts } from '@/lib/chat/recent/messenger-transcripts';
-import { useLocation } from 'react-router-dom';
+import { useFileManagerAddress } from './file-manager-address';
 import { pageOpenGrants } from '@/lib/recent-files/page-recent-files';
 import type { OpenReport } from '@/lib/recent-files/app-open-reports';
 import { useOpenReport } from './use-open-report';
@@ -42,7 +42,7 @@ import { useOpenReport } from './use-open-report';
 function OpenedFile({ fm, v, node }: { fm: UseFileManagerContentResult; v: FileManagerView; node: RevfsNode }): JSX.Element {
   const folder: string = parentPath(node.path);
   const folderName: string = folder === '/' ? fm.storageName : folder.slice(folder.lastIndexOf('/') + 1);
-  const openId: string = useLocation().key;
+  const openId: string = useFileManagerAddress().key;
   const opened: OpenReport | null = useOpenReport(pageOpenGrants, 'docs', { account: fm.myCid, storage: fm.storage, path: node.path, name: node.name, peerName: fm.peerRegistered ? fm.storageLabel : null, openId });
   return (
     <DocsFileScreen
