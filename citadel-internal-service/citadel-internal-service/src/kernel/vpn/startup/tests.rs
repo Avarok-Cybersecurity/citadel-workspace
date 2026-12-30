@@ -123,8 +123,8 @@ fn the_retired_udp_port_is_named_not_ignored() {
 fn an_unknown_or_missing_key_is_refused() {
     let unknown = swapped(
         EXIT,
-        "records = \"counts\"\n",
-        "records = \"counts\"\nmtu = 1400\n",
+        "records = \"off\"\n",
+        "records = \"off\"\nmtu = 1400\n",
     );
     assert!(matches!(parse(&unknown), Err(StartupError::Syntax(_))));
     let missing = swapped(EXIT, "masquerade_ports = \"10000-48999\"\n", "");

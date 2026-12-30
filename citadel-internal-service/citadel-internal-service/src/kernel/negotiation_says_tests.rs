@@ -1,6 +1,6 @@
 use super::*;
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
-use citadel_sdk::vpn::citadel_vpn::{Audience, IpNet, Records, Serves, VPN_MTU};
+use citadel_sdk::vpn::citadel_vpn::{Audience, IpNet, RecordsOffer, Serves, VPN_MTU};
 
 const ALICE: u64 = 0xA11CE;
 const BOB: u64 = 0xB0B;
@@ -14,7 +14,10 @@ fn offer() -> ServerOffer {
         v6_prefix: None,
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         mtu: VPN_MTU,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,

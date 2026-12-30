@@ -3,7 +3,7 @@ use citadel_proto::constants::PROTOCOL_VERSION;
 use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedEntry, Audience, IpNet, Records, ServerOffer, Serves, VPN_MTU,
+    AdvertisedEntry, Audience, IpNet, RecordsOffer, ServerOffer, Serves, VPN_MTU,
 };
 
 const NODE: u64 = 77;
@@ -18,7 +18,10 @@ fn offer(label: &str) -> ServerOffer {
         v6_prefix: None,
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         mtu: VPN_MTU,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,
@@ -41,7 +44,10 @@ fn list() -> AdvertisedList {
             roles: 4,
             identity_fingerprint: PROVED,
             offer_digest: offer("home").digest(),
-            records: Records::Counts,
+            records: RecordsOffer {
+                on: false,
+                days: 30,
+            },
         }],
     }
 }

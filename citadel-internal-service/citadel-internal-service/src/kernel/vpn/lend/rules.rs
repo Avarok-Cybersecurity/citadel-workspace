@@ -8,14 +8,18 @@ use citadel_internal_service_types::vpn_offer::{
 };
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
 use citadel_sdk::vpn::citadel_vpn::{
-    ExitRules, IfAddr, IpNet, MasqueradePorts, OwnNetworks, Records, MAX_CONFIRMED, MAX_ROOMS,
+    ExitRules, IfAddr, IpNet, MasqueradePorts, OwnNetworks, MAX_CONFIRMED, MAX_ROOMS,
 };
-use citadel_sdk::vpn::exit_config::ExitRole;
+use citadel_sdk::vpn::exit_config::{ExitRole, RecordsDefault, RecordsRule};
 use citadel_sdk::vpn::os::Performance;
 use citadel_vpn_helper_client::CannotShare;
 
 use crate::kernel::vpn::standings::OfferedTo;
 
+/// How long, and how much of them, a member's own wish to have its connections recorded keeps on
+/// the computer that lends its line.
+const RECORDS_DAYS: u16 = 30;
+const RECORDS_BYTES: u64 = 100_000_000;
 const MAX_PORTS: usize = 64;
 /// Room for more than may be confirmed to one computer at a time.
 const POOL_PREFIX: u8 = 22;
@@ -105,7 +109,11 @@ pub(super) fn role(offer: &VpnOffer, pool: IpNet, label: String) -> ExitRole {
             total: Bound::AtMost(offer.limits.total_kbps),
             per_peer: Bound::AtMost(offer.limits.per_person_kbps),
         },
-        records: Records::Counts,
+        records: RecordsRule {
+            default: RecordsDefault::Off,
+            days: RECORDS_DAYS,
+            most_bytes: RECORDS_BYTES,
+        },
         profile: Performance::Balanced,
         machine: None,
     }

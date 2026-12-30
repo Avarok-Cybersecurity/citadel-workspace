@@ -105,6 +105,10 @@ impl Tunnel {
             | Ending::Closed(CloseReason::CouldNotCheck) => {
                 self.retry(server, attempt, Some(VpnRetryReason::CouldNotCheck))
             }
+            Ending::Refused(RefuseReason::CannotRecord)
+            | Ending::Closed(CloseReason::CannotRecord) => {
+                self.retry(server, attempt, Some(VpnRetryReason::CannotRecord))
+            }
         }
     }
 

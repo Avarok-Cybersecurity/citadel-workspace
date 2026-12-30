@@ -8,7 +8,7 @@ use super::*;
 use crate::kernel::vpn::tunnel::agent_ports::Vetted;
 use crate::kernel::vpn::tunnel::ports::NotTaken;
 use citadel_internal_service_types::vpn::VpnTurnOffWait;
-use citadel_sdk::vpn::citadel_vpn::Frame;
+use citadel_sdk::vpn::citadel_vpn::{Frame, Records};
 use std::net::Ipv4Addr;
 use std::sync::atomic::Ordering;
 
@@ -92,6 +92,24 @@ async fn an_overlap_waits_for_continue_before_the_helper_is_asked() {
     assert_eq!(r.calls_so_far(), [], "nothing applied yet");
     r.ask(Ask::Continue);
     assert!(matches!(next(&mut r.calls).await, Made::Apply { .. }));
+}
+
+/// 19 §19.4: nobody agreed to records here, so no packet goes to a server that says it keeps them.
+#[tokio::test]
+async fn a_grant_that_keeps_more_than_was_agreed_to_is_never_used() {
+    let mut r = rig(true);
+    let mut exit = r.current.connects();
+    r.ask(Ask::TurnOn { server: EXIT });
+    next(&mut exit.came).await;
+    let recording = Grant {
+        records: Records::Connections { days: 1 },
+        ..grant()
+    };
+    let granted = frame(&Frame::Grant(recording));
+    exit.send.unbounded_send(granted).unwrap();
+    r.reaches(VpnState::Stopped(VpnStopReason::KeepsMoreRecords))
+        .await;
+    assert_eq!(r.calls_so_far(), [], "nothing was applied");
 }
 
 /// 03 §3.4: a listed server whose entry does not hold is never asked, and the person is told why.

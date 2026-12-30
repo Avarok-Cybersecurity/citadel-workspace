@@ -1,11 +1,11 @@
 //! The exit against a real client pipeline, both in memory: `open` and `read` on one side,
 //! `exec` on the other, and an egress that answers every request from its destination.
 
-use super::mem::{sink, source, v4, MemSink, Source};
+use super::mem::{sink, source, v4, wishes, MemSink, Source};
 use super::{exec, open, read, ClientStream, Ended, ExecPolicy};
 use citadel_io::tokio;
 use citadel_types::proto::volunteer::{Bound, ResourceLimit};
-use citadel_vpn::{Audience, IpNet, Packet, Records, ServerOffer, Serves, Standing, Want, VPN_MTU};
+use citadel_vpn::{Audience, IpNet, Packet, RecordsOffer, ServerOffer, Serves, Standing, VPN_MTU};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
 use futures::StreamExt;
 
@@ -18,7 +18,7 @@ pub(super) fn offer() -> ServerOffer {
         v6_prefix: None,
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         mtu: VPN_MTU,
-        records: Records::Counts,
+        records: RecordsOffer { on: false, days: 9 },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,
@@ -78,13 +78,13 @@ async fn a_client_opens_sends_and_hears_back_and_spoofing_never_reaches_the_egre
         budget: Ok(1200),
     };
     let mut citadel = (client_source, client_to_exit);
-    let grant = open(&mut citadel, Want::Everything).await.unwrap();
+    let grant = open(&mut citadel, wishes()).await.unwrap();
     let (me, _) = grant.v4.unwrap();
     let me = me.octets();
 
     let (os_in, os_source) = source();
     let (os_sink, mut to_os) = sink(usize::MAX);
-    let run = tokio::spawn(read((os_source, os_sink), citadel, Want::Everything, grant));
+    let run = tokio::spawn(read((os_source, os_sink), citadel, wishes(), grant));
     os_in.unbounded_send(Ok(v4(me, SITE, 1280))).unwrap();
     assert_eq!(egress_saw.next().await.unwrap(), v4(me, SITE, 1280));
 

@@ -5,7 +5,7 @@
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
 use citadel_sdk::prelude::NetworkError;
 use citadel_sdk::vpn::citadel_vpn::{
-    AccountSays, Audience, Records, ServerOffer, ServerSays, Serves, VpnHelloBody, Word,
+    AccountSays, Audience, RecordsOffer, ServerOffer, ServerSays, Serves, VpnHelloBody, Word,
 };
 use citadel_types::proto::volunteer::{Bound, ResourceLimit};
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
@@ -81,7 +81,10 @@ fn offer() -> ServerOffer {
         v6_prefix: None,
         resolvers: vec!["9.9.9.9".parse().expect("resolver")],
         mtu: 1280,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,

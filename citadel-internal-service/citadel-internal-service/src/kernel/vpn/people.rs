@@ -6,7 +6,7 @@
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnServerSource, VpnStopReason};
 use citadel_sdk::prelude::Ratchet;
-use citadel_sdk::vpn::citadel_vpn::Records;
+use citadel_sdk::vpn::citadel_vpn::{Records, RecordsChoice};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -50,7 +50,7 @@ pub(super) fn terms_of(heard: Heard<'_>) -> Result<Terms, NotTaken> {
         .ok_or(NotTaken::Unusable(VpnStopReason::ServerChanged))?;
     Ok(Terms {
         identity: hex::encode(proved),
-        records: offer.records,
+        records: offer.records.outcome(RecordsChoice::ServerSetting),
     })
 }
 

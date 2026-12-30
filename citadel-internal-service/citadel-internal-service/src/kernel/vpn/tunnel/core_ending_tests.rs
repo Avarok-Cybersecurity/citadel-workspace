@@ -28,6 +28,14 @@ fn endings() -> Vec<(Ending, VpnState)> {
             Ending::Refused(RefuseReason::CouldNotCheck),
             waits(Some(CouldNotCheck)),
         ),
+        (
+            Ending::Refused(RefuseReason::CannotRecord),
+            waits(Some(CannotRecord)),
+        ),
+        (
+            Ending::Closed(CloseReason::CannotRecord),
+            waits(Some(CannotRecord)),
+        ),
         (Ending::Closed(CloseReason::NotForYou), stopped(NotForYou)),
         (
             Ending::Closed(CloseReason::NoLongerOffered),
@@ -62,6 +70,10 @@ fn endings() -> Vec<(Ending, VpnState)> {
             waits(Some(VolunteerNotRelaying)),
         ),
         (Ending::Unusable(ServerChanged), stopped(ServerChanged)),
+        (
+            Ending::Unusable(KeepsMoreRecords),
+            stopped(KeepsMoreRecords),
+        ),
     ]
 }
 

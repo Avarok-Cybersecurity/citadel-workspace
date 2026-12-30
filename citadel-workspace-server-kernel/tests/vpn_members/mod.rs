@@ -11,7 +11,7 @@ use citadel_sdk::prefabs::client::single_connection::SingleClientServerConnectio
 use citadel_sdk::prefabs::client::ServerConnectionSettingsBuilder;
 use citadel_sdk::prelude::*;
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedList, Audience, IpNet, Records, ServerOffer, Serves, VpnHelloBody,
+    AdvertisedList, Audience, IpNet, RecordsOffer, ServerOffer, Serves, VpnHelloBody,
 };
 use citadel_types::proto::volunteer::{Bound, ResourceLimit};
 use citadel_workspace_types::workspace_vpn::{
@@ -52,7 +52,10 @@ pub(crate) fn hello(roles: VpnRoles, label: Option<&str>) -> Hello {
         v6_prefix: Some(IpNet::new("fd77::".parse().expect("prefix"), 64).expect("prefix")),
         resolvers: vec!["9.9.9.9".parse().expect("resolver")],
         mtu: 1280,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,

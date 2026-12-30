@@ -138,6 +138,8 @@ rpassword = "7"
 async-trait = { workspace = true }
 # hole_punch_outlives_the_ratchet_window rekeys past the toolset's window (MAX_RATCHETS_IN_MEMORY).
 citadel_crypt = { workspace = true }
+# Paused time: a client's tunnel gives up a silent exit after a minute.
+tokio = { workspace = true, features = ["test-util", "macros", "rt"] }
 
 [target.'cfg(target_family = "wasm")'.dev-dependencies]
 wasm-bindgen-test = "0.3"

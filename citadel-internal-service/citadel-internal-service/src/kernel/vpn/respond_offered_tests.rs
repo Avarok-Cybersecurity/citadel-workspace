@@ -4,7 +4,7 @@ use super::*;
 
 #[tokio::test]
 async fn the_accepted_list_is_what_the_view_offers() {
-    use citadel_sdk::vpn::citadel_vpn::{AdvertisedEntry, AdvertisedList, Records};
+    use citadel_sdk::vpn::citadel_vpn::{AdvertisedEntry, AdvertisedList, RecordsOffer};
     let entry = AdvertisedEntry {
         cid: 5,
         label: "Frankfurt".into(),
@@ -12,7 +12,10 @@ async fn the_accepted_list_is_what_the_view_offers() {
         roles: 4,
         identity_fingerprint: [5; 32],
         offer_digest: [0; 32],
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
     };
     let (workspace, serial, issued_ms, expires_ms) = ([1; 32], 1, 0, 1);
     let list = AdvertisedList {

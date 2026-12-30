@@ -8,9 +8,10 @@ use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::Ratchet;
 use citadel_sdk::vpn::citadel_vpn::Audience;
 use citadel_sdk::vpn::exit_config::ExitRole;
-use citadel_sdk::vpn::{Ended, ExitEgress, MachineNetworks};
+use citadel_sdk::vpn::{ConnectionFiles, Ended, ExitEgress, MachineNetworks};
 
 use super::drive::tunnel_status;
+use super::records_folder::records_folder;
 use super::standings::{ask_anew, keep};
 use crate::kernel::negotiation::ExitSays;
 use crate::kernel::CitadelWorkspaceService;
@@ -61,7 +62,11 @@ pub(crate) fn serve<T: IOInterface + Sync, R: Ratchet>(
         )
     };
     let offer = role.offer(on.audience.clone());
-    let runs = offering.host.start(role, on.audience, on.egress, on.own)?;
+    let folder = records_folder(this.remote().account_manager().get_backend_type(), me);
+    let files = Box::new(ConnectionFiles::in_folder(folder));
+    let runs = offering
+        .host
+        .start(role, on.audience, on.egress, on.own, files)?;
     let says = ExitSays {
         offer,
         users: standings.told(),

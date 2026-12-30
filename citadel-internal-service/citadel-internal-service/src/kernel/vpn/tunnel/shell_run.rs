@@ -1,6 +1,7 @@
 //! The shell's commands: each run through the ports, its result coming back as a note.
 
-use citadel_sdk::vpn::{open, read, Ended};
+use citadel_sdk::vpn::citadel_vpn::{Ask, RecordsChoice, Want, Wish};
+use citadel_sdk::vpn::{open, read, Ended, Wishes};
 use std::time::Duration;
 
 use super::super::core::{Command, Event};
@@ -54,7 +55,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     Ok(mut pair) => {
                         self.vpn_want.take_for(server, || E::want(&pair.1));
                         self.spawn_note(async move {
-                            let granted = open(&mut pair, want).await;
+                            let granted = open(&mut pair, wishes(want)).await;
                             Note::Opened(pair.0, pair.1, granted)
                         })
                     }
@@ -79,8 +80,10 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 };
                 self.held = Some(device.held);
                 let os = counted(device.source, device.sink, self.traffic.clone());
-                let want = self.core.want();
-                self.spawn_note(async move { Note::ReadEnded(read(os, pair, want, grant).await) });
+                let wishes = wishes(self.core.want());
+                self.spawn_note(
+                    async move { Note::ReadEnded(read(os, pair, wishes, grant).await) },
+                );
             }
             Command::Quiet => self.cancel(),
             Command::Stop => self.call(Call::Stop),
@@ -117,6 +120,16 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
             }
         }
     }
+}
+
+/// `want`, by the server's own setting for records, of one that keeps no connections.
+fn wishes(want: Want) -> Wishes {
+    let ask = Ask {
+        want,
+        records: RecordsChoice::ServerSetting,
+        round: 0,
+    };
+    Wishes::always(Wish { ask, agreed: None })
 }
 
 /// The longest wait drawn from a range, so machines an exit lost together do not all ask it

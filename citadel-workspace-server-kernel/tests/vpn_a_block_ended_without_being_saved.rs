@@ -40,6 +40,8 @@ fn blocking() -> Helper {
         routes: vec![IpNet::new("0.0.0.0".parse().unwrap(), 0).unwrap()],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: VPN_MTU,
+        round: 0,
+        records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::All,

@@ -7,7 +7,9 @@
 use citadel_identity::{verify_vpn_list, MlDsa65Pk};
 use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnRecords, VpnServerSource};
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
-use citadel_sdk::vpn::citadel_vpn::{accept_list, AdvertisedList, Records, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{
+    accept_list, AdvertisedList, Records, RecordsChoice, VpnHelloBody,
+};
 use std::collections::BTreeMap;
 
 use super::consents::Consents;
@@ -75,7 +77,7 @@ pub(crate) fn listed(list: Option<&AdvertisedList>) -> Vec<u64> {
         .collect()
 }
 
-/// What a server says it keeps, as the page reads it.
+/// What a server keeps of a member, as the page reads it.
 pub(crate) fn records(said: Records) -> VpnRecords {
     match said {
         Records::Counts => VpnRecords::Counts,
@@ -97,7 +99,7 @@ pub(crate) fn offered(
             label: entry.label.clone(),
             region: entry.region.clone(),
             source: VpnServerSource::Workspace,
-            records: records(entry.records),
+            records: records(entry.records.outcome(RecordsChoice::ServerSetting)),
             online: true,
             agreed: false,
             identity: None,

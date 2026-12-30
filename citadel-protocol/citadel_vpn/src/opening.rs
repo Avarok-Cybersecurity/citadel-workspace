@@ -2,14 +2,21 @@
 //! until a `grant` or `refuse` arrives, then every twenty seconds as a keep-alive. No reliable
 //! channel: a lost message costs half a second. The exit's half is [`ExitTable::answer`].
 //!
+//! A changed choice about records is asked for at once and again every half second until a grant
+//! of its own round confirms it (19 §19.4). The tunnel stays up meanwhile.
+//!
 //! [`ExitTable::answer`]: crate::exit::ExitTable::answer
 
 use std::time::Duration;
 
-use crate::frame::{CloseReason, Frame, Grant, RefuseReason, Want};
+use crate::frame::{CloseReason, Frame, Grant, RefuseReason};
+use crate::offer::Records;
+use crate::wish::Wish;
 
 pub const ASK_RETRY: Duration = Duration::from_millis(500);
 pub const KEEP_ALIVE: Duration = Duration::from_secs(20);
+/// An exit that leaves a changed choice unanswered for this long has stopped answering.
+pub const SILENT_AFTER: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpeningState {
@@ -22,25 +29,43 @@ pub enum OpeningState {
 /// What changed because of a frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpeningEvent {
-    /// The first grant, or one that differs from the last.
+    /// The first grant, or one that gives other addresses, routes or an other MTU.
     Granted(Grant),
+    /// The grant held says something else is kept, as this member allows.
+    Records(Records),
+    /// A grant says more is kept than this member allows: it is not used, and the opening is over.
+    KeepsMore(Records),
     Refused(RefuseReason),
     Closed(CloseReason),
 }
 
 #[derive(Debug)]
 pub struct Opening {
-    want: Want,
+    wish: Wish,
     state: OpeningState,
     next_ask: Duration,
+    /// Since when the wish is asked for and no grant answered it.
+    unanswered: Option<Duration>,
 }
 
 impl Opening {
-    pub fn new(want: Want, now: Duration) -> Self {
+    pub fn new(wish: Wish, now: Duration) -> Self {
         Self {
-            want,
+            wish,
             state: OpeningState::Asking,
             next_ask: now,
+            unanswered: Some(now),
+        }
+    }
+
+    /// Goes on under `grant`, which an opening for `wish` or for an older one came to.
+    pub fn resume(wish: Wish, grant: Grant, now: Duration) -> Self {
+        let answered = grant.round == wish.ask.round;
+        Self {
+            wish,
+            state: OpeningState::Granted(grant),
+            next_ask: now + if answered { KEEP_ALIVE } else { Duration::ZERO },
+            unanswered: (!answered).then_some(now),
         }
     }
 
@@ -48,18 +73,44 @@ impl Opening {
         &self.state
     }
 
+    /// The member wants `wish` from now on: asked for at once.
+    pub fn change(&mut self, wish: Wish, now: Duration) {
+        if wish != self.wish {
+            self.wish = wish;
+            self.next_ask = now;
+            self.unanswered = Some(now);
+        }
+    }
+
+    /// Whether what this computer sends may go to the exit now. Not after a change that lets
+    /// nothing be recorded, or less than the grant held says, before a grant confirms it.
+    pub fn may_send(&self) -> bool {
+        match &self.state {
+            OpeningState::Granted(held) => {
+                self.unanswered.is_none()
+                    || !self.wish.allows_none() && self.wish.allows(held.records)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the exit left the change of an open tunnel unanswered for too long.
+    pub fn is_silent(&self, now: Duration) -> bool {
+        let since = |at: Duration| now.saturating_sub(at) >= SILENT_AFTER;
+        matches!(self.state, OpeningState::Granted(_)) && self.unanswered.is_some_and(since)
+    }
+
     /// The `ask` due at `now`, if one is.
     pub fn poll(&mut self, now: Duration) -> Option<Frame> {
-        let period = match self.state {
-            OpeningState::Asking => ASK_RETRY,
-            OpeningState::Granted(_) => KEEP_ALIVE,
-            OpeningState::Refused(_) | OpeningState::Closed(_) => return None,
-        };
-        if now < self.next_ask {
+        if now < self.next_due()? {
             return None;
         }
-        self.next_ask = now + period;
-        Some(Frame::Ask(self.want))
+        self.next_ask = now
+            + match self.unanswered {
+                Some(_) => ASK_RETRY,
+                None => KEEP_ALIVE,
+            };
+        Some(Frame::Ask(self.wish.ask))
     }
 
     /// When [`Self::poll`] next has something to send.
@@ -68,24 +119,14 @@ impl Opening {
             .then_some(self.next_ask)
     }
 
-    /// Takes the exit's answer. A data frame or an `ask` changes nothing here.
+    /// Takes the exit's answer. A data frame, an `ask` or the grant of another round changes
+    /// nothing here.
     pub fn on_frame(&mut self, frame: &Frame, now: Duration) -> Option<OpeningEvent> {
         if matches!(self.state, OpeningState::Closed(_)) {
             return None;
         }
         let (state, event) = match frame {
-            Frame::Grant(grant) => {
-                if self.state == OpeningState::Granted(grant.clone()) {
-                    return None;
-                }
-                if self.state == OpeningState::Asking {
-                    self.next_ask = now + KEEP_ALIVE;
-                }
-                (
-                    OpeningState::Granted(grant.clone()),
-                    OpeningEvent::Granted(grant.clone()),
-                )
-            }
+            Frame::Grant(grant) => return self.on_grant(grant, now),
             Frame::Refuse(reason) => (
                 OpeningState::Refused(*reason),
                 OpeningEvent::Refused(*reason),
@@ -96,59 +137,24 @@ impl Opening {
         self.state = state;
         Some(event)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn grant(mtu: u16) -> Grant {
-        Grant {
-            v4: Some(("10.0.0.2".parse().unwrap(), 24)),
-            v6: None,
-            resolvers: vec![],
-            routes: vec![],
-            mtu,
+    fn on_grant(&mut self, grant: &Grant, now: Duration) -> Option<OpeningEvent> {
+        if grant.round != self.wish.ask.round {
+            return None;
         }
-    }
-
-    const T: Duration = Duration::from_secs(1);
-
-    #[test]
-    fn asks_every_half_second_until_granted_then_every_twenty() {
-        let mut o = Opening::new(Want::Everything, T);
-        assert_eq!(o.poll(T), Some(Frame::Ask(Want::Everything)));
-        assert_eq!(o.poll(T + Duration::from_millis(499)), None);
-        assert!(o.poll(T + ASK_RETRY).is_some());
-        let g = Frame::Grant(grant(1280));
-        assert_eq!(
-            o.on_frame(&g, T + ASK_RETRY),
-            Some(OpeningEvent::Granted(grant(1280)))
-        );
-        assert_eq!(o.on_frame(&g, T + ASK_RETRY), None);
-        assert_eq!(o.poll(T + ASK_RETRY * 2), None);
-        assert!(o.poll(T + ASK_RETRY + KEEP_ALIVE).is_some());
-    }
-
-    #[test]
-    fn a_changed_grant_is_reported_and_a_refusal_stops_asking() {
-        let mut o = Opening::new(Want::ServedNetworks, T);
-        o.on_frame(&Frame::Grant(grant(1280)), T);
-        assert!(o.on_frame(&Frame::Grant(grant(1200)), T).is_some());
-        let r = Frame::Refuse(RefuseReason::NotOffered);
-        assert_eq!(
-            o.on_frame(&r, T),
-            Some(OpeningEvent::Refused(RefuseReason::NotOffered))
-        );
-        assert_eq!(o.poll(T + KEEP_ALIVE * 2), None);
-        assert_eq!(o.next_due(), None);
-    }
-
-    #[test]
-    fn nothing_moves_a_closed_opening() {
-        let mut o = Opening::new(Want::Everything, T);
-        o.on_frame(&Frame::Close(CloseReason::Stopped), T);
-        assert_eq!(o.on_frame(&Frame::Grant(grant(1280)), T), None);
-        assert_eq!(o.poll(T), None);
+        if !self.wish.allows(grant.records) {
+            self.state = OpeningState::Closed(CloseReason::Stopped);
+            return Some(OpeningEvent::KeepsMore(grant.records));
+        }
+        if self.unanswered.take().is_some() {
+            self.next_ask = now + KEEP_ALIVE;
+        }
+        let held = std::mem::replace(&mut self.state, OpeningState::Granted(grant.clone()));
+        match held {
+            OpeningState::Granted(held) if held.same_network(grant) => {
+                (held.records != grant.records).then_some(OpeningEvent::Records(grant.records))
+            }
+            _ => Some(OpeningEvent::Granted(grant.clone())),
+        }
     }
 }

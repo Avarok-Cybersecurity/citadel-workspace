@@ -73,6 +73,8 @@ pub(crate) fn ending(ended: Ended) -> Ending {
         Ended::GrantChanged(grant) => Ending::GrantChanged(grant),
         Ended::PathTooNarrow { .. } => Ending::PathTooNarrow,
         Ended::PathRefused(refusal) => Ending::PathRefused(refusal),
+        Ended::KeepsMore(_) => Ending::Unusable(VpnStopReason::KeepsMoreRecords),
+        Ended::Silent => Ending::Lost,
         Ended::OsEnded | Ended::CitadelEnded | Ended::ServeEnded | Ended::Io(_) => Ending::Lost,
     }
 }

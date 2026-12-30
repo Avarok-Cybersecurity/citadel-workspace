@@ -1228,7 +1228,10 @@ pub async fn run_server_with_site_verify(
     let vpn_exit = kernel::workspace_vpn::exit_config::resolve(config.vpn_exit.as_ref(), false)
         .map_err(NetworkError::msg)?;
     if let Some(role) = vpn_exit {
-        kernel::workspace_vpn::exit_config::start(&kernel, role).map_err(NetworkError::msg)?;
+        let env_dir = std::env::var(backend_choice::DATA_DIR_ENV).ok();
+        let data_dir = backend_choice::data_dir(env_dir.as_deref(), config.data_dir.as_deref());
+        kernel::workspace_vpn::exit_config::start(&kernel, role, data_dir.map(Path::new))
+            .map_err(NetworkError::msg)?;
     }
 
     // Build and await server execution

@@ -1,16 +1,17 @@
 //! The exit's pure state (docs/plans/vpn/07-exit.md): one table of which account holds which
 //! addresses, and the three decisions made against it. `answer` is the exit's half of `opening`
 //! (every `ask` gets the same answer, so a lost one costs half a second); `admit` checks a
-//! client's packet; `owner_of` maps a response back to its client.
+//! client's packet; `owner_of` maps a response back to its client. The same table says whose
+//! connections are recorded: exactly theirs whose grant says so (19 §19.4).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
-use crate::frame::{Frame, Grant, RefuseReason, Want};
+use crate::frame::{Ask, Frame, Grant, RefuseReason, Want};
 use crate::ip::{addresses, is_internal, is_never_served};
 use crate::net::IpNet;
-use crate::offer::{ServerOffer, Serves};
+use crate::offer::{Records, ServerOffer, Serves};
 use crate::standing::Standing;
 
 /// How long a v4 address stays with an account after its last use, so a reconnect keeps it.
@@ -28,6 +29,15 @@ pub enum AdmitRefusal {
     Blocked,
 }
 
+/// Whether a client's connections can be recorded now.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CanRecord {
+    Yes,
+    No,
+    /// Not known before the records kept so far were looked at.
+    NotYet,
+}
+
 /// The exit's table.
 #[derive(Debug)]
 pub struct ExitTable {
@@ -37,6 +47,8 @@ pub struct ExitTable {
     v4: HashMap<u64, (Ipv4Addr, Duration)>,
     by_v4: HashMap<Ipv4Addr, u64>,
     opened: HashMap<u64, Grant>,
+    /// The newest round each open client asked with on its connection.
+    rounds: HashMap<u64, u64>,
 }
 
 impl ExitTable {
@@ -50,6 +62,7 @@ impl ExitTable {
             v4: HashMap::new(),
             by_v4: HashMap::new(),
             opened: HashMap::new(),
+            rounds: HashMap::new(),
         }
     }
 
@@ -76,20 +89,44 @@ impl ExitTable {
     }
 
     /// The exit's answer to `cid`'s `ask`. `standing` is the caller's check of the offer's
-    /// audience against the authenticated sender.
-    pub fn answer(&mut self, cid: u64, want: Want, standing: Standing, now: Duration) -> Frame {
+    /// audience against the authenticated sender, `can_record` whether its connections can be
+    /// recorded. `None`: nothing can be said yet, and it asks again in half a second.
+    ///
+    /// An `ask` older than the newest changes nothing: it is answered with the grant held.
+    pub fn answer(
+        &mut self,
+        cid: u64,
+        ask: Ask,
+        standing: Standing,
+        can_record: CanRecord,
+        now: Duration,
+    ) -> Option<Frame> {
         if !self.accepting {
-            return Frame::Refuse(RefuseReason::Closing);
+            return Some(Frame::Refuse(RefuseReason::Closing));
         }
         if let Some(refusal) = standing.refusal() {
-            return Frame::Refuse(refusal);
+            return Some(Frame::Refuse(refusal));
+        }
+        if self.rounds.get(&cid).is_some_and(|last| ask.round < *last) {
+            return self.opened.get(&cid).cloned().map(Frame::Grant);
+        }
+        let records = self.offer.records.outcome(ask.records);
+        if records != Records::Counts {
+            match can_record {
+                CanRecord::Yes => {}
+                CanRecord::NotYet => return None,
+                CanRecord::No => {
+                    self.close(cid);
+                    return Some(Frame::Refuse(RefuseReason::CannotRecord));
+                }
+            }
         }
         let v4 = self.v4_for(cid, now);
         let v6 = self.offer.v6_prefix.and_then(|p| p.v6_with_interface(cid));
         if v4.is_none() && v6.is_none() {
-            return Frame::Refuse(RefuseReason::OverLimit);
+            return Some(Frame::Refuse(RefuseReason::OverLimit));
         }
-        let routes = match (&self.offer.serves, want) {
+        let routes = match (&self.offer.serves, ask.want) {
             (Serves::Networks(nets), _) => nets.clone(),
             (Serves::Internet, Want::Everything) => {
                 let all = |a: &str| IpNet::new(a.parse().expect("literal"), 0).expect("literal");
@@ -106,9 +143,30 @@ impl ExitTable {
             resolvers: self.offer.resolvers.clone(),
             routes,
             mtu: self.offer.mtu,
+            round: ask.round,
+            records,
         };
-        self.opened.insert(cid, grant.clone());
-        Frame::Grant(grant)
+        let _ = self.opened.insert(cid, grant.clone());
+        let _ = self.rounds.insert(cid, ask.round);
+        Some(Frame::Grant(grant))
+    }
+
+    /// `cid` is on another connection: nothing late can arrive on this one, and whoever is at its
+    /// other end may count its rounds from the start.
+    pub fn joined(&mut self, cid: u64) {
+        let _ = self.rounds.remove(&cid);
+    }
+
+    /// Whether `cid`'s connections are recorded.
+    pub fn is_recorded(&self, cid: u64) -> bool {
+        let grant = self.opened.get(&cid);
+        grant.is_some_and(|grant| grant.records != Records::Counts)
+    }
+
+    /// Everyone whose connections are recorded.
+    pub fn recorded(&self) -> Vec<u64> {
+        let all = self.opened.keys().copied();
+        all.filter(|cid| self.is_recorded(*cid)).collect()
     }
 
     /// Whether `cid` has a tunnel open: from its grant to its close. A connection that comes back
@@ -120,6 +178,7 @@ impl ExitTable {
     /// `cid`'s tunnel ended: nothing passes either way until it is granted again.
     pub fn close(&mut self, cid: u64) {
         let _ = self.opened.remove(&cid);
+        let _ = self.rounds.remove(&cid);
     }
 
     /// Whether `cid`'s packet may go out.

@@ -42,6 +42,8 @@ fn full_tunnel() -> Plan {
         routes: vec![everything],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: citadel_sdk::vpn::citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::All,

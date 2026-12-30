@@ -94,7 +94,7 @@ impl Rig {
 
     pub(super) async fn grants(&mut self, exit: &mut Far) {
         let asked = unframe(next(&mut exit.came).await);
-        assert_eq!(asked, Frame::Ask(Want::Everything));
+        assert!(matches!(asked, Frame::Ask(ask) if ask.want == Want::Everything));
         let granted = frame(&Frame::Grant(grant()));
         exit.send.unbounded_send(granted).unwrap();
     }

@@ -11,6 +11,8 @@ pub fn grant(v6: bool) -> Grant {
         routes: vec![net("0.0.0.0", 0), net("::", 0)],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_vpn::Records::Counts,
     }
 }
 

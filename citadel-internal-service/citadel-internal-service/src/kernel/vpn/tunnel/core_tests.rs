@@ -16,6 +16,8 @@ fn grant() -> Grant {
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         routes: vec![net("0.0.0.0", 0)],
         mtu: 1280,
+        round: 0,
+        records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
     }
 }
 

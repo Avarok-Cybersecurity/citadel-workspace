@@ -24,13 +24,14 @@ pub fn resolve(section: Option<&toml::Table>, hosted: bool) -> Result<Option<Exi
     checked(section).map(Some)
 }
 
-/// Starts the exit `role` describes.
+/// Starts the exit `role` describes, its connection records in the server's `data_dir`.
 #[cfg(all(feature = "vpn", not(target_family = "wasm")))]
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
+    data_dir: Option<&std::path::Path>,
 ) -> Result<(), String> {
-    super::exit::start(kernel, role)
+    super::exit::start(kernel, role, data_dir)
 }
 
 /// A build that cannot be an exit has no role to start.
@@ -38,6 +39,7 @@ pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     _kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
+    _data_dir: Option<&std::path::Path>,
 ) -> Result<(), String> {
     match role {}
 }
