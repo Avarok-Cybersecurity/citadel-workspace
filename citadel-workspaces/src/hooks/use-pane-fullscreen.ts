@@ -37,6 +37,11 @@ export function usePaneFullscreen(screen: ScreenPort): PaneFullscreen {
    * for the screen made meanwhile is refused or undone when that exit finishes, so a person who
    * left and pressed again at once ended out of full screen, or with a pane that filled only the
    * page. Nothing waits when nothing is in flight: the request is still made on the press.
+   *
+   * Old Safari is not covered: its prefixed exit returns no promise, so there is nothing to wait
+   * for, the exit counts as settled at once, and a press made while the screen is still being
+   * given back is asked of the browser straight away, as before. The pane can then end out of
+   * full screen, or with its bar while only filling the page; one more press puts it right.
    */
   const settle: () => void = useCallback((): void => {
     const step = async (): Promise<void> => {
