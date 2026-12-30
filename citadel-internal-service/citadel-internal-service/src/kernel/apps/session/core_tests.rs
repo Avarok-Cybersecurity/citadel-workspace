@@ -199,14 +199,14 @@ async fn a_member_signing_out_ends_their_app_sessions_and_no_others() {
     };
     let theirs = core::open(&sessions, &transport, grant(), APP, other, server).await;
     let (mine, theirs) = (mine.unwrap().0, theirs.unwrap().0);
-    let mut told = sessions.when_member_ends(mine).unwrap();
-    let mut untold = sessions.when_member_ends(theirs).unwrap();
+    let mut told = sessions.when_over(mine).unwrap();
+    let mut untold = sessions.when_over(theirs).unwrap();
     sessions.member_ended(7);
     assert_eq!(told.try_recv(), Ok(()));
     assert!(untold.try_recv().is_err());
     assert_eq!(sessions.server_cid_of(mine), None);
     assert_eq!(sessions.server_cid_of(theirs), Some(SERVER_CID));
-    assert!(sessions.when_member_ends(mine).is_none(), "already over");
+    assert!(sessions.when_over(mine).is_none(), "already over");
 }
 
 #[tokio::test]

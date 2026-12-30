@@ -6,13 +6,12 @@
 //! holds): what the session machinery tells it (kernel/apps/session/events.rs) becomes the
 //! member's `AppSessionMessage` and `AppSessionState`, sent to the member session's windows.
 
+use super::account_route::spawn_route;
 use crate::kernel::apps::session::core::{AppAccount, SessionTransport};
-use crate::kernel::apps::session::events;
 use crate::kernel::apps::session::rules::{app_handle, Refusal};
 use crate::kernel::identity::{link, pin};
 use crate::kernel::requests::identity::register::Registration;
 use crate::kernel::requests::{disconnect, identity, message};
-use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_identity::{canonical_domain, make_username};
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -20,10 +19,8 @@ use citadel_internal_service_types::{
     FailureReason, InternalServiceRequest, InternalServiceResponse, SecurityLevel,
     SessionSecuritySettings,
 };
-use citadel_sdk::logging::info;
 use citadel_sdk::prelude::Ratchet;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
-use tokio::sync::oneshot;
+use tokio::sync::mpsc::unbounded_channel;
 use uuid::Uuid;
 
 pub(super) struct ServiceTransport<'a, T, R: Ratchet> {
@@ -130,7 +127,7 @@ impl<T: IOInterface + Sync, R: Ratchet> ServiceTransport<'_, T, R> {
     }
 
     /// Signs the account out of its server.
-    async fn close(&self, server_cid: u64) -> Result<(), Refusal> {
+    pub(super) async fn close(&self, server_cid: u64) {
         let request = InternalServiceRequest::Disconnect {
             request_id: Uuid::new_v4(),
             cid: server_cid,
@@ -144,7 +141,6 @@ impl<T: IOInterface + Sync, R: Ratchet> ServiceTransport<'_, T, R> {
                 clients.remove(&route);
             }
         }
-        Ok(())
     }
 }
 
@@ -176,15 +172,9 @@ impl<T: IOInterface + Sync, R: Ratchet> SessionTransport for ServiceTransport<'_
             Ok(server_cid) => {
                 // `connected` is recorded by the caller once this returns; the route reads
                 // the CID at each event, so nothing before that is mistaken for the account's.
-                let ended = self.this.apps.sessions.when_member_ends(account.session);
-                spawn_route(
-                    self.this.clone(),
-                    route,
-                    account.session,
-                    server_cid,
-                    rx,
-                    ended,
-                );
+                let over = self.this.apps.sessions.when_over(account.session);
+                let account = account.clone();
+                spawn_route(self.this.clone(), route, account, server_cid, rx, over);
                 Ok(server_cid)
             }
             Err(refusal) => {
@@ -211,63 +201,4 @@ impl<T: IOInterface + Sync, R: Ratchet> SessionTransport for ServiceTransport<'_
             other => Err(unavailable("send", format!("{other:?}"))),
         }
     }
-}
-
-/// Turns what the account's session machinery reports into the member's app session events,
-/// until the session is gone; then gives up its slot. `ended` resolves when the member's own
-/// session is over, which is where the account signs out (`None`: it already was).
-fn spawn_route<T: IOInterface + Sync, R: Ratchet>(
-    this: CitadelWorkspaceService<T, R>,
-    route: Uuid,
-    session: u32,
-    account_cid: u64,
-    mut rx: UnboundedReceiver<InternalServiceResponse>,
-    ended: Option<oneshot::Receiver<()>>,
-) {
-    drop(crate::rt::spawn(async move {
-        let sessions = &this.apps.sessions;
-        let member_ended = async {
-            if let Some(ended) = ended {
-                // Dropped unsent: the session was replaced, and nothing here is left to end.
-                if ended.await.is_err() {
-                    std::future::pending::<()>().await;
-                }
-            }
-        };
-        tokio::pin!(member_ended);
-        loop {
-            let response = tokio::select! {
-                () = &mut member_ended => {
-                    if !sessions.holds_server_cid(account_cid) {
-                        let transport = ServiceTransport { this: &this };
-                        if let Err(why) = transport.close(account_cid).await {
-                            info!(target: "citadel", "[APP-SESSION] {account_cid}: {why:?}");
-                        }
-                    }
-                    break;
-                }
-                response = rx.recv() => match response {
-                    Some(response) => response,
-                    None => break,
-                },
-            };
-            let Some(server_cid) = sessions.server_cid_of(session) else {
-                break;
-            };
-            let Some(event) = events::translate(server_cid, response) else {
-                continue;
-            };
-            let Some((member_cid, out)) = sessions.on_event(session, event) else {
-                break;
-            };
-            let delivered =
-                crate::kernel::membership::subscribers_of(&this, member_cid).map(|subs| {
-                    SessionRoute::new(subs, this.tx_to_localhost_clients.clone()).send(out)
-                });
-            if delivered.is_none_or(|reached| reached.is_empty()) {
-                info!(target: "citadel", "[APP-SESSION] {member_cid}: no window to hear session {session}");
-            }
-        }
-        this.tx_to_localhost_clients.write().remove(&route);
-    }));
 }

@@ -50,11 +50,17 @@ pub(crate) async fn open(
                 session,
                 server,
             };
+            // Until the account is recorded as held, so no sign-out takes it for nobody's.
+            let _turn = sessions
+                .turns
+                .take(&account.owner.install_id, &account.server)
+                .await;
             match transport.open(&account).await {
-                Ok(server_cid) => {
-                    sessions.connected(session, server_cid);
+                Ok(server_cid) if sessions.connected(session, server_cid) => {
                     Ok((session, server_cid, SessionStatus::Connected))
                 }
+                // Ended while it signed in; its route signs the account out.
+                Ok(_) => Err(Refusal::Session),
                 Err(refusal) => {
                     sessions.remove(session);
                     Err(refusal)

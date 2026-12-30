@@ -7,21 +7,22 @@
 //!
 //! A window closing its session lets go of it and no more: the account stays signed in for the
 //! member's other windows and for the next open, which so needs no identity, until the member's
-//! own session ends (`member_ended`, from cid_scoped_state.rs).
+//! own session ends or the server no longer allows the install the session (ending.rs).
 //!
 //! rules.rs decides (pure); this registry holds the sessions; core.rs runs a request against
 //! the `SessionTransport` port; the requests (requests/app_session) supply the port.
 
+mod account_turn;
 pub(crate) mod core;
+mod ending;
 pub(crate) mod events;
 pub(crate) mod pins;
+pub(crate) mod recheck;
+pub(crate) mod route;
 pub(crate) mod rules;
 
 use crate::kernel::apps::net::authority::{KernelGrant, SessionLimits};
-use citadel_internal_service_types::{
-    AppSessionMessage, AppSessionState, InternalServiceResponse, SessionStatus,
-};
-use events::SessionEvent;
+use citadel_internal_service_types::SessionStatus;
 use parking_lot::Mutex;
 use rules::{Held, OpenDecision, Refusal};
 use std::collections::HashMap;
@@ -40,15 +41,16 @@ pub(crate) struct Owner {
 #[derive(Debug)]
 struct Entry {
     owner: Owner,
+    app_id: String,
     server: String,
     status: SessionStatus,
     /// 0 until the account has signed in.
     server_cid: u64,
     limits: SessionLimits,
-    /// Tells the account's route that the member's own session is over.
-    member_ended: oneshot::Sender<()>,
+    /// Tells the account's route that the session was ended here (ending.rs).
+    end: oneshot::Sender<()>,
     /// Its other end, until the route takes it.
-    ended: Option<oneshot::Receiver<()>>,
+    over: Option<oneshot::Receiver<()>>,
 }
 
 /// What an open found or made room for.
@@ -72,6 +74,10 @@ struct State {
 #[derive(Default)]
 pub(crate) struct AppSessions {
     state: Mutex<State>,
+    /// The checks of what the server still allows (recheck.rs).
+    pub(crate) rechecks: recheck::Rechecks,
+    /// Whose sign-in or sign-out is under way (account_turn.rs).
+    pub(crate) turns: account_turn::AccountTurns,
 }
 
 impl State {
@@ -125,15 +131,16 @@ impl AppSessions {
                     state.entries.remove(&closed);
                 }
                 let session = state.next_id();
-                let (member_ended, ended) = oneshot::channel();
+                let (end, over) = oneshot::channel();
                 let entry = Entry {
                     owner: owner.clone(),
+                    app_id: app_id.to_string(),
                     server: server.clone(),
                     status: SessionStatus::Connecting,
                     server_cid: 0,
                     limits,
-                    member_ended,
-                    ended: Some(ended),
+                    end,
+                    over: Some(over),
                 };
                 state.entries.insert(session, entry);
                 Ok(Reserved::New { session, server })
@@ -141,32 +148,15 @@ impl AppSessions {
         }
     }
 
-    pub(crate) fn connected(&self, session: u32, server_cid: u64) {
-        if let Some(entry) = self.state.lock().entries.get_mut(&session) {
+    /// The session's account signed in. False when the session was ended meanwhile.
+    pub(crate) fn connected(&self, session: u32, server_cid: u64) -> bool {
+        let mut state = self.state.lock();
+        let entry = state.entries.get_mut(&session);
+        entry.is_some_and(|entry| {
             entry.server_cid = server_cid;
             entry.status = SessionStatus::Connected;
-        }
-    }
-
-    /// Resolves once `session`'s member signs out; `None` when they already have.
-    pub(crate) fn when_member_ends(&self, session: u32) -> Option<oneshot::Receiver<()>> {
-        self.state.lock().entries.get_mut(&session)?.ended.take()
-    }
-
-    /// The member's own session is over: every app session held for it is let go, and its
-    /// route signs the account out.
-    pub(crate) fn member_ended(&self, member_cid: u64) {
-        let ended: Vec<Entry> = {
-            let mut state = self.state.lock();
-            let mine = state
-                .entries
-                .extract_if(|_, e| e.owner.member_cid == member_cid);
-            mine.map(|(_, entry)| entry).collect()
-        };
-        for entry in ended {
-            // No route yet: the open in progress finds its slot gone and signs out itself.
-            let _no_route = entry.member_ended.send(());
-        }
+            true
+        })
     }
 
     /// Takes the session out; its server CID, if it ever signed in.
@@ -224,41 +214,6 @@ impl AppSessions {
                 .entries
                 .values()
                 .any(|e| e.server_cid == cid)
-    }
-
-    /// What `event` on `session`'s link tells its owner, after recording it. `None` once the
-    /// session is gone: its link's last words reach nobody.
-    pub(crate) fn on_event(
-        &self,
-        session: u32,
-        event: SessionEvent,
-    ) -> Option<(u64, InternalServiceResponse)> {
-        let mut state = self.state.lock();
-        let entry = state.entries.get_mut(&session)?;
-        let (cid, install_id) = (entry.owner.member_cid, entry.owner.install_id.clone());
-        let response = match event {
-            SessionEvent::Message(body) => {
-                InternalServiceResponse::AppSessionMessage(AppSessionMessage {
-                    cid,
-                    request_id: None,
-                    install_id,
-                    session,
-                    body,
-                })
-            }
-            SessionEvent::State(status) => {
-                entry.status = status.clone();
-                InternalServiceResponse::AppSessionState(AppSessionState {
-                    cid,
-                    request_id: None,
-                    install_id,
-                    session,
-                    server_cid: entry.server_cid,
-                    state: status,
-                })
-            }
-        };
-        Some((cid, response))
     }
 }
 
