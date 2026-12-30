@@ -45,7 +45,8 @@ const chrome = () => {
   const scroller = document.querySelector('[data-testid="node-tab-scroller"]').getBoundingClientRect();
   return {
     menus: q('[aria-haspopup="menu"]').filter((b) => /more actions|tab options/i.test(b.getAttribute('aria-label') ?? '')).map((b) => b.getAttribute('data-testid')),
-    rowButtons: q('[data-testid="node-tab-row"] button:not([role="tab"])').map((b) => b.getAttribute('aria-label')),
+    // A tab's own "×" is part of that tab, not something else in the row.
+    rowButtons: q('[data-testid="node-tab-row"] button:not([role="tab"]):not([data-testid^="node-tab-hide-"])').map((b) => b.getAttribute('aria-label')),
     callsInBar: q('[data-testid="office-header-actions"] [data-testid="office-header-calls"] button').length,
     barButtons: q('[data-testid="office-header-actions"] > button, [data-testid="office-header-actions"] > * > button').length,
     cutTabs: q('[data-testid="node-tab-row"] [role="tab"]').filter((t) => { const b = t.getBoundingClientRect(); return b.right > scroller.right + 0.5 || b.left < scroller.left - 0.5; }).map((t) => t.textContent),

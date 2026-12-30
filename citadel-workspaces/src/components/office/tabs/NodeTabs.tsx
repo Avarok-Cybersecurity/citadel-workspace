@@ -28,6 +28,7 @@ import { useAppTabNames, type AppTabName } from './use-app-tab-names';
 import { TabRow } from './TabRow';
 import { TabMenu, tabMoreActions } from './TabMenu';
 import { TabNotices } from './TabNotices';
+import { useTabActions } from './use-tab-actions';
 import { panelOverflowClass } from './panel-overflow';
 
 interface NodeTabsProps {
@@ -130,7 +131,8 @@ export function NodeTabs({
   const inHeader: HTMLElement | null = !phone && documentBeside && headerSlot !== null && rowPx !== null && tabsFitBar(rowPx, headerSlot.room) ? headerSlot.element : null;
   // In a space's bar the row is only tabs: the calls stand in the bar, and the open tab's actions are rows of its "⋯", but for the page's Edit, at the row's end.
   const bar: OfficeBar | null = useContext(OfficeBarContext);
-  const tabActions: readonly (readonly MoreAction[])[] = useMemo(() => tabMoreActions(model, names), [model, names]);
+  const { actions, confirmation } = useTabActions(model, names);
+  const tabActions: readonly (readonly MoreAction[])[] = useMemo(() => tabMoreActions(model, names, actions), [model, names, actions]);
   const handOver: OfficeBar['setTabActions'] | undefined = bar?.setTabActions;
   useEffect((): (() => void) | undefined => {
     if (handOver === undefined) return undefined;
@@ -177,12 +179,14 @@ export function NodeTabs({
           onWidth={setRowPx}
           tabs={model.tabs}
           names={names}
-          menu={bar === null ? <TabMenu model={model} names={names} /> : null}
+          onHide={actions.hide}
+          menu={bar === null ? <TabMenu model={model} names={names} actions={actions} /> : null}
           onAdd={onAdd}
           trailing={bar === null ? calls : editPage}
         />)}
         {bar !== null && bar.calls !== null && calls !== null && createPortal(calls, bar.calls)}
         <TabNotices model={model} />
+        {confirmation}
         <DocumentBesideContext.Provider value={setDocumentBeside}>
         {model.tabs.map((tab: NodeTab): JSX.Element => (
           <TabsContent
