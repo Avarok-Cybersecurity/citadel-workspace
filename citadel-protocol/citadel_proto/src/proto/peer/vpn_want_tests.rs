@@ -104,7 +104,9 @@ async fn a_moved_want_counts_and_waits_on_the_newer_connection() {
     attach_turn(&second, Some(RelayClass::Ours));
     let within = tokio::time::timeout(Duration::from_secs(2), waited).await;
     let want = within.expect("woken by the newer connection").unwrap();
+    assert!(mover.is_held());
     drop(want);
+    assert!(!mover.is_held());
     assert!(!wants(&second));
     assert!(!mover.move_to(want_on(&second)), "nobody holds it");
     assert!(!wants(&second));

@@ -59,7 +59,9 @@ impl VpnWants {
 }
 
 #[cfg(any(test, feature = "vpn"))]
-pub use guard::{VpnWant, VpnWantMover};
+pub use guard::VpnWant;
+#[cfg(feature = "vpn")]
+pub use guard::VpnWantMover;
 
 #[cfg(any(test, feature = "vpn"))]
 mod guard {
