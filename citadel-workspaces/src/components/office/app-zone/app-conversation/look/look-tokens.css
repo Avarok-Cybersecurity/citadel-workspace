@@ -1,0 +1,114 @@
+/*
+ * The "landscape" skin of a conversation an app shows: tokens, the drawn scene, glass and controls.
+ * All of it is the page's. An app chooses the skin by name and sends words; it sends no colour.
+ * Sizes are px: the workspace's root is 14 px. Text colours are never translucent.
+ */
+.app-look {
+  color-scheme: light;
+  --al-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --al-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --al-sky-1: #f1edff; --al-sky-2: #ddd5fc; --al-sky-3: #c9bdf7;
+  --al-r1: #b9abf1; --al-r2: #a393ea; --al-r3: #8d7be0; --al-r4: #7763d2; --al-r5: #6450c2;
+  --al-contour: rgb(255 255 255 / .55);
+  --al-glass-top: rgb(255 255 255 / .86); --al-glass-low: rgb(255 255 255 / .72);
+  --al-glass-strong: rgb(255 255 255 / .92); --al-glass-line: rgb(255 255 255 / .8);
+  --al-inset: rgb(91 63 166 / .08); --al-inset-strong: rgb(91 63 166 / .14);
+  --al-solid: #ffffff; --al-solid-2: #f3f0fb;
+  --al-shadow: 0 1px 1px rgb(40 24 110 / .06), 0 18px 40px -18px rgb(40 24 110 / .45);
+  --al-ink: #17132a; --al-body: #2f2947; --al-muted: #474063;
+  --al-primary: #5b3fa6; --al-primary-ink: #4a2f95; --al-on-primary: #ffffff;
+  --al-ok: #2f5200; --al-ok-dot: #4a9a00; --al-warn: #6b3a00; --al-danger: #8f1029; --al-idle-dot: #7d769a;
+  --al-line: rgb(40 24 110 / .16); --al-field-line: #6f6890;
+  --al-focus: #2b1780; --al-focus-halo: #ffffff;
+  --al-r-card: 28px; --al-r-ctl: 16px;
+}
+.dark .app-look {
+  color-scheme: dark;
+  --al-sky-1: #0c0919; --al-sky-2: #15102f; --al-sky-3: #1e1746;
+  --al-r1: #2a2163; --al-r2: #33287a; --al-r3: #2f2472; --al-r4: #251c5e; --al-r5: #1b144a;
+  --al-contour: rgb(190 170 255 / .22);
+  --al-glass-top: rgb(30 24 60 / .80); --al-glass-low: rgb(22 17 46 / .70);
+  --al-glass-strong: rgb(20 16 42 / .92); --al-glass-line: rgb(255 255 255 / .13);
+  --al-inset: rgb(255 255 255 / .07); --al-inset-strong: rgb(255 255 255 / .12);
+  --al-solid: #1a152f; --al-solid-2: #231d40;
+  --al-shadow: 0 1px 1px rgb(0 0 0 / .3), 0 18px 40px -18px rgb(0 0 0 / .8);
+  --al-ink: #f4f1ff; --al-body: #dcd6f2; --al-muted: #b9b1d8;
+  --al-primary: #6f4fd6; --al-primary-ink: #c9b9ff;
+  --al-ok: #a6e84f; --al-ok-dot: #8fd400; --al-warn: #ffc56b; --al-danger: #ff9aa8; --al-idle-dot: #8b84a8;
+  --al-line: rgb(255 255 255 / .14); --al-field-line: #8f88ad;
+  --al-focus: #e3d9ff; --al-focus-halo: #0c0919;
+}
+/* Solid surfaces where the system asks for less transparency, or the workspace's look is solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .app-look, .dark .app-look { --al-glass-top: var(--al-solid); --al-glass-low: var(--al-solid); --al-glass-strong: var(--al-solid); --al-glass-line: var(--al-line); --al-inset: var(--al-solid-2); }
+  .app-look .al-blur { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+.app-look { position: relative; isolation: isolate; flex: 1; min-height: 0; overflow: hidden; container: al-place / inline-size;
+  font: 15px/1.5 var(--al-font); color: var(--al-body); overflow-wrap: anywhere;
+  background: linear-gradient(180deg, var(--al-sky-1), var(--al-sky-2) 38%, var(--al-sky-3)); }
+.app-look *, .app-look *::before, .app-look *::after { box-sizing: border-box; }
+.app-look :where(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; padding: 0; }
+.app-look :where(ul, ol) { list-style: none; }
+.app-look :where(h1, h2, h3) { color: var(--al-ink); line-height: 1.15; letter-spacing: -.02em; }
+.app-look :where(button, select, textarea, input) { font: inherit; color: inherit; }
+.app-look :focus-visible { outline: 3px solid var(--al-focus); outline-offset: 2px; box-shadow: 0 0 0 6px var(--al-focus-halo); border-radius: 12px; }
+.app-look[data-rail="no"] { --al-left: 32px; }
+.al-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The landscape stays put; what is read moves over it on cards. */
+.al-landscape { position: absolute; inset: auto 0 0 0; height: min(100%, 860px); z-index: -1; pointer-events: none; }
+.al-landscape svg { display: block; width: 100%; height: 100%; }
+.al-landscape .r1 { fill: var(--al-r1); } .al-landscape .r2 { fill: var(--al-r2); } .al-landscape .r3 { fill: var(--al-r3); }
+.al-landscape .r4 { fill: var(--al-r4); } .al-landscape .r5 { fill: var(--al-r5); }
+.al-landscape .contour { fill: none; stroke: var(--al-contour); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.al-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 28px 32px 56px var(--al-left, 128px); scroll-padding-bottom: 120px; }
+
+/* A card is a translucent fill, a light edge and one shadow. Only .al-blur layers are blurred: the pill and the composer. */
+.al-glass { background: linear-gradient(180deg, var(--al-glass-top), var(--al-glass-low)); border: 1px solid var(--al-glass-line); border-radius: var(--al-r-card); box-shadow: var(--al-shadow); }
+.al-glass.al-strong { background: var(--al-glass-strong); }
+.al-blur { -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+.al-pad { padding: 24px; }
+.al-inset { background: var(--al-inset); border-radius: var(--al-r-ctl); }
+.al-glass h2 { font-size: 18px; font-weight: 750; }
+.al-glass h3 { font-size: 16px; font-weight: 700; }
+.al-sub { font-size: 13.5px; color: var(--al-muted); }
+.al-mono { font-family: var(--al-mono); font-size: 12.5px; color: var(--al-body); }
+.al-stack { display: grid; gap: 20px; align-content: start; min-width: 0; }
+.al-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.al-eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--al-muted); }
+.al-ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.al-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 9px; background: var(--al-inset-strong); color: var(--al-ink); }
+.al-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--al-inset-strong); color: var(--al-ink); font-size: 12.5px; font-weight: 650; }
+.al-pill .al-ico { width: 14px; height: 14px; }
+
+/* Controls: 44 px at least, at every width. */
+.al-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--al-line); background: var(--al-glass-strong); color: var(--al-ink); font-weight: 650; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; text-align: center; }
+.al-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 18px -10px rgb(40 24 110 / .6); }
+.al-btn.al-primary { background: var(--al-primary); border-color: transparent; color: var(--al-on-primary); }
+.al-btn[disabled] { cursor: not-allowed; transform: none; box-shadow: none; background: transparent; color: var(--al-ink); border: 1.5px dashed var(--al-ink); }
+.al-field { min-height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--al-field-line); background: var(--al-solid); color: var(--al-ink); max-width: 100%; }
+.al-field::placeholder { color: var(--al-muted); opacity: 1; }
+
+/* What a bot says it is: the page's own neutral marks, never a provider's logo. */
+.al-claim { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--al-body); font-weight: 550; }
+.al-claim svg { width: 18px; height: 18px; flex: none; color: var(--al-primary-ink); fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.al-claim .f { fill: currentColor; stroke: none; }
+.al-claim i { font-style: normal; color: var(--al-muted); font-size: 12px; border: 1px dashed var(--al-field-line); border-radius: 6px; padding: 0 6px; }
+.al-claim.al-none { color: var(--al-muted); }
+.al-claim.al-none svg { stroke-dasharray: 2.5 2.5; color: var(--al-muted); }
+
+/* A bot's picture is a rounded square with the page's own mark in its cut corner; no picture can reach the mark. */
+.al-bot { --m: max(12px, calc(var(--s) * .36)); position: relative; display: inline-block; width: var(--s); height: var(--s); flex: none; }
+.al-bot .pic { display: block; width: 100%; height: 100%; border-radius: 24%;
+  -webkit-mask: radial-gradient(circle calc(var(--m) / 2 + 2px) at calc(100% - var(--m) / 2 + 3px) calc(100% - var(--m) / 2 + 3px), transparent 97%, #000 100%);
+  mask: radial-gradient(circle calc(var(--m) / 2 + 2px) at calc(100% - var(--m) / 2 + 3px) calc(100% - var(--m) / 2 + 3px), transparent 97%, #000 100%); }
+.al-bot .mark { position: absolute; right: -3px; bottom: -3px; width: var(--m); height: var(--m); border-radius: 50%; display: grid; place-items: center; background: var(--al-ink); color: var(--al-solid); }
+.al-bot .mark svg { width: 68%; height: 68%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.al-state { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--al-body); font-weight: 550; }
+.al-state::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--al-idle-dot); box-shadow: 0 0 0 3px var(--al-inset-strong); flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-look *, .app-look *::before, .app-look *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
