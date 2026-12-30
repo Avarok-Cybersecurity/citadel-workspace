@@ -67,6 +67,14 @@ shape fixture each; the fixture-coverage test is the gate.
   after the `ServerIdentityChallenge` (`server-identity-challenge.md`); hold it beside the
   member's session; reconnect with the SDK path (same CID); every inbound C2S message becomes one
   `AppSessionMessage`; connect/disconnect become `AppSessionState`.
+- **Whose identity.** Added 2026-12-29 (agent 0.15.44): an account registered with an identity
+  uses that one. A password account has none on record: the open answers `identity_not_linked`
+  until a window signed in to the account sends `IdentityUnlock` naming it in `for_account`,
+  which ties the two on this agent. Whose the identity is comes before whether it is locked.
+- **How long it lasts.** Added 2026-12-29 (agent 0.15.44): `AppSessionClose` lets go of the
+  session for the window that sends it. The account stays signed in, under the same `session`,
+  for the member's other windows and the next open, which so needs no unlocked identity, until
+  the member's own session ends. Every open still asks the server for the install's grant.
 - Hard limits in the agent, independent of the host's: one session per key above, ≤ 2 servers per
   install, `body ≤ 1 MiB`.
 - **Servers must accept the username.** Added 2026-11-17 (coordinator's decision): the username

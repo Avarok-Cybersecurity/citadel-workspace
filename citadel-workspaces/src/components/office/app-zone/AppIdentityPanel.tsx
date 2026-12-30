@@ -62,7 +62,7 @@ function Body({ appName, unlock: u }: { appName: string; unlock: IdentityUnlock 
         <div className="grid min-w-0 gap-[4px]">
           <h2 id={title} className="break-words text-base font-semibold">{missing ? 'Set up your Citadel identity' : 'Unlock your Citadel identity'}</h2>
           <p className="break-words text-sm text-muted-foreground">
-            {appName} connects as you with your Citadel identity{missing ? '. This computer does not have one yet.' : ', which locks itself when it has not been used for a while.'}
+            {appName} connects as you with your Citadel identity{missing ? '. This computer does not have one yet.' : '. You are asked once after each sign-in here, not every time you open the app.'}
           </p>
         </div>
       </div>

@@ -22,7 +22,6 @@ use parking_lot::Mutex;
 enum Call {
     Open(AppAccount),
     Send(u64, usize),
-    Close(u64),
 }
 
 #[derive(Default)]
@@ -40,10 +39,6 @@ impl SessionTransport for Recording {
     }
     async fn send(&self, server_cid: u64, body: Vec<u8>) -> Result<(), Refusal> {
         self.calls.lock().push(Call::Send(server_cid, body.len()));
-        Ok(())
-    }
-    async fn close(&self, server_cid: u64) -> Result<(), Refusal> {
-        self.calls.lock().push(Call::Close(server_cid));
         Ok(())
     }
 }
@@ -166,23 +161,52 @@ async fn sends_and_closes_are_only_the_installs_own() {
         .await
         .unwrap();
     assert_eq!(
-        core::close(&sessions, &transport, 7, other, session).await,
+        core::close(&sessions, 7, other, session),
         Err(Refusal::Invalid)
     );
-    core::close(&sessions, &transport, 7, &install, session)
-        .await
-        .unwrap();
-    assert_eq!(
-        core::send(&sessions, &transport, 7, &install, session, vec![1]).await,
-        Err(Refusal::Invalid),
-        "closed"
-    );
     let calls = transport.calls.lock().clone();
-    assert_eq!(
-        calls[1..],
-        [Call::Send(SERVER_CID, 64), Call::Close(SERVER_CID)]
-    );
-    assert!(!sessions.holds_server_cid(SERVER_CID));
+    assert_eq!(calls[1..], [Call::Send(SERVER_CID, 64)]);
+}
+
+/// Control: take the entry out in `core::close` → the second open signs in again and
+/// `a_window_that_closes_leaves_the_session_to_the_next_open` goes red.
+#[tokio::test]
+async fn a_window_that_closes_leaves_the_session_to_the_next_open() {
+    let (sessions, transport) = (AppSessions::default(), Recording::default());
+    let grant = || granted(&["synchronized.work"]);
+    let server = "synchronized.work";
+    let first = core::open(&sessions, &transport, grant(), APP, owner(), server).await;
+    let session = first.clone().unwrap().0;
+    core::close(&sessions, 7, &owner().install_id, session).unwrap();
+    let again = core::open(&sessions, &transport, grant(), APP, owner(), server).await;
+    assert_eq!(again, first);
+    assert_eq!(transport.calls.lock().len(), 1, "signed in once");
+    // The grant is still asked each time.
+    let revoked = core::open(&sessions, &transport, Ok(None), APP, owner(), server).await;
+    assert_eq!(revoked, Err(Refusal::Ungranted));
+}
+
+/// Control: match every entry in `member_ended` → another member's session goes too.
+#[tokio::test]
+async fn a_member_signing_out_ends_their_app_sessions_and_no_others() {
+    let (sessions, transport) = (AppSessions::default(), Recording::default());
+    let grant = || granted(&["synchronized.work"]);
+    let server = "synchronized.work";
+    let mine = core::open(&sessions, &transport, grant(), APP, owner(), server).await;
+    let other = Owner {
+        member_cid: 8,
+        ..owner()
+    };
+    let theirs = core::open(&sessions, &transport, grant(), APP, other, server).await;
+    let (mine, theirs) = (mine.unwrap().0, theirs.unwrap().0);
+    let mut told = sessions.when_member_ends(mine).unwrap();
+    let mut untold = sessions.when_member_ends(theirs).unwrap();
+    sessions.member_ended(7);
+    assert_eq!(told.try_recv(), Ok(()));
+    assert!(untold.try_recv().is_err());
+    assert_eq!(sessions.server_cid_of(mine), None);
+    assert_eq!(sessions.server_cid_of(theirs), Some(SERVER_CID));
+    assert!(sessions.when_member_ends(mine).is_none(), "already over");
 }
 
 #[tokio::test]
@@ -194,9 +218,6 @@ async fn a_failed_sign_in_frees_the_slot() {
             Err(Refusal::NoIdentity)
         }
         async fn send(&self, _: u64, _: Vec<u8>) -> Result<(), Refusal> {
-            unreachable!()
-        }
-        async fn close(&self, _: u64) -> Result<(), Refusal> {
             unreachable!()
         }
     }

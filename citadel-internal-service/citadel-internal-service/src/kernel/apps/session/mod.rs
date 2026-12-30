@@ -5,6 +5,10 @@
 //! with the identity's derived password, and lives in the agent's ordinary session map: the
 //! agent's own reconnect brings it back under the same CID when its server drops it.
 //!
+//! A window closing its session lets go of it and no more: the account stays signed in for the
+//! member's other windows and for the next open, which so needs no identity, until the member's
+//! own session ends (`member_ended`, from cid_scoped_state.rs).
+//!
 //! rules.rs decides (pure); this registry holds the sessions; core.rs runs a request against
 //! the `SessionTransport` port; the requests (requests/app_session) supply the port.
 
@@ -21,6 +25,7 @@ use events::SessionEvent;
 use parking_lot::Mutex;
 use rules::{Held, OpenDecision, Refusal};
 use std::collections::HashMap;
+use tokio::sync::oneshot;
 
 pub use pins::{AppSessionConfig, PinEntry, PinError, PinnedServer};
 
@@ -32,7 +37,7 @@ pub(crate) struct Owner {
     pub acting_username: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct Entry {
     owner: Owner,
     server: String,
@@ -40,6 +45,10 @@ struct Entry {
     /// 0 until the account has signed in.
     server_cid: u64,
     limits: SessionLimits,
+    /// Tells the account's route that the member's own session is over.
+    member_ended: oneshot::Sender<()>,
+    /// Its other end, until the route takes it.
+    ended: Option<oneshot::Receiver<()>>,
 }
 
 /// What an open found or made room for.
@@ -116,12 +125,15 @@ impl AppSessions {
                     state.entries.remove(&closed);
                 }
                 let session = state.next_id();
+                let (member_ended, ended) = oneshot::channel();
                 let entry = Entry {
                     owner: owner.clone(),
                     server: server.clone(),
                     status: SessionStatus::Connecting,
                     server_cid: 0,
                     limits,
+                    member_ended,
+                    ended: Some(ended),
                 };
                 state.entries.insert(session, entry);
                 Ok(Reserved::New { session, server })
@@ -133,6 +145,27 @@ impl AppSessions {
         if let Some(entry) = self.state.lock().entries.get_mut(&session) {
             entry.server_cid = server_cid;
             entry.status = SessionStatus::Connected;
+        }
+    }
+
+    /// Resolves once `session`'s member signs out; `None` when they already have.
+    pub(crate) fn when_member_ends(&self, session: u32) -> Option<oneshot::Receiver<()>> {
+        self.state.lock().entries.get_mut(&session)?.ended.take()
+    }
+
+    /// The member's own session is over: every app session held for it is let go, and its
+    /// route signs the account out.
+    pub(crate) fn member_ended(&self, member_cid: u64) {
+        let ended: Vec<Entry> = {
+            let mut state = self.state.lock();
+            let mine = state
+                .entries
+                .extract_if(|_, e| e.owner.member_cid == member_cid);
+            mine.map(|(_, entry)| entry).collect()
+        };
+        for entry in ended {
+            // No route yet: the open in progress finds its slot gone and signs out itself.
+            let _no_route = entry.member_ended.send(());
         }
     }
 

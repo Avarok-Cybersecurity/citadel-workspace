@@ -119,7 +119,7 @@ pub(crate) async fn handle<T: IOInterface + Sync, R: Ratchet>(
                     failure(cid, request_id, install_id, &Refusal::Session),
                 );
             }
-            match core::close(sessions, &transport, cid, &install_id, session).await {
+            match core::close(sessions, cid, &install_id, session) {
                 Ok(()) => {
                     let closed = SessionStatus::Closed {
                         reason: CLOSED.to_string(),

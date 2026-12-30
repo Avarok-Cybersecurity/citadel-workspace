@@ -102,7 +102,13 @@ admission_token?: string | null,
 /**
  * As `Connect::resume_lifetime_s`, for the sign-in this request ends in.
  */
-resume_lifetime_s?: number | null, } } | { "IdentityStatus": { request_id: string, } } | { "IdentityCreate": { request_id: string, unlock_password: Uint8Array, } } | { "IdentityUnlock": { request_id: string, unlock_password: Uint8Array, } } | { "IdentityLock": { request_id: string, } } | { "IdentityExport": { request_id: string, unlock_password: Uint8Array, } } | { "IdentitySignChallenge": { request_id: string, 
+resume_lifetime_s?: number | null, } } | { "IdentityStatus": { request_id: string, } } | { "IdentityCreate": { request_id: string, unlock_password: Uint8Array, } } | { "IdentityUnlock": { request_id: string, unlock_password: Uint8Array, 
+/**
+ * The caller's own account whose app sessions this identity is for from now on
+ * (`app_session_reason::IDENTITY_NOT_LINKED`). An account registered with an
+ * identity keeps that one. An agent before 0.15.44 ignores it.
+ */
+for_account: bigint | null, } } | { "IdentityLock": { request_id: string, } } | { "IdentityExport": { request_id: string, unlock_password: Uint8Array, } } | { "IdentitySignChallenge": { request_id: string, 
 /**
  * The issuer's canonical domain (`work.avarok.net`).
  */
