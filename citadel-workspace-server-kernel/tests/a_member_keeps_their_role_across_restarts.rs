@@ -2,34 +2,15 @@
 //! the workspace are too. On the SQLite backend production uses, with an account the SDK
 //! registered: the time it was registered is read back from the store each time.
 
-use citadel_sdk::prelude::{LegacyRegistration, ServerLimits};
-use citadel_workspace_server_kernel::server_limits::production_server_limits;
 use citadel_workspace_server_kernel::WORKSPACE_ROOT_ID;
 use citadel_workspace_types::structs::User;
-use common::production_client::{registration, run_client};
 use common::roles_fixture::{ADMIN_ROLE_ID, MEMBER_ROLE_ID};
-use common::sqlite_restart_test_utils::{boot_at, stop, Kernel};
-use std::net::SocketAddr;
-use std::num::NonZeroUsize;
+use common::sqlite_restart_test_utils::{
+    boot_at, free_addr, register, stop, taking_typed_passwords, Kernel,
+};
 use std::time::Duration;
 
 const MEMBER: &str = "erin1230";
-
-fn free_addr() -> SocketAddr {
-    let free = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    free.local_addr().expect("a free port")
-}
-
-/// Production's, but taking the account of a client that registers with a typed password: this
-/// server has no post-quantum sign-in configured.
-fn limits() -> ServerLimits {
-    ServerLimits {
-        legacy_registration: LegacyRegistration::Accepted {
-            concurrent_hashes: NonZeroUsize::MIN,
-        },
-        ..production_server_limits()
-    }
-}
 
 async fn role(kernel: &Kernel) -> Option<String> {
     let backend = &kernel.domain_operations.backend_tx_manager;
@@ -61,14 +42,14 @@ async fn a_member_keeps_their_role_across_restarts() {
     let dir = tempfile::tempdir().expect("a directory");
     let db = dir.path().join("server.db");
     let addr = free_addr();
-    let (kernel, task) = boot_at(addr, &db, limits(), |_| {}).await;
-    run_client(registration(addr, MEMBER), |_conn| async { Ok(()) }).await;
-    role_becomes(&kernel, Some(MEMBER_ROLE_ID)).await;
+    let (kernel, task) = boot_at(addr, &db, taking_typed_passwords(), |_| {}).await;
+    register(&kernel, addr, MEMBER).await;
+    assert_eq!(role(&kernel).await.as_deref(), Some(MEMBER_ROLE_ID));
     store_as_admin(&kernel).await;
     stop(kernel, task).await;
 
     for _ in 0..2 {
-        let (kernel, task) = boot_at(free_addr(), &db, limits(), |_| {}).await;
+        let (kernel, task) = boot_at(free_addr(), &db, taking_typed_passwords(), |_| {}).await;
         // The members are gone through as the server starts; it answers before that is done.
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert_eq!(role(&kernel).await.as_deref(), Some(ADMIN_ROLE_ID));
@@ -86,16 +67,16 @@ async fn a_record_without_an_account_goes_at_a_start_or_a_connection() {
     citadel_logging::setup_log();
     let dir = tempfile::tempdir().expect("a directory");
     let db = dir.path().join("server.db");
-    let (kernel, task) = boot_at(free_addr(), &db, limits(), |_| {}).await;
+    let (kernel, task) = boot_at(free_addr(), &db, taking_typed_passwords(), |_| {}).await;
     store_as_admin(&kernel).await;
     stop(kernel, task).await;
 
     let addr = free_addr();
-    let (kernel, task) = boot_at(addr, &db, limits(), |_| {}).await;
+    let (kernel, task) = boot_at(addr, &db, taking_typed_passwords(), |_| {}).await;
     role_becomes(&kernel, None).await;
 
     store_as_admin(&kernel).await;
-    run_client(registration(addr, MEMBER), |_conn| async { Ok(()) }).await;
-    role_becomes(&kernel, Some(MEMBER_ROLE_ID)).await;
+    register(&kernel, addr, MEMBER).await;
+    assert_eq!(role(&kernel).await.as_deref(), Some(MEMBER_ROLE_ID));
     stop(kernel, task).await;
 }

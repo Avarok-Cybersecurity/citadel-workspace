@@ -2,9 +2,10 @@
 //! for the tests that prove what is kept across a restart: stop it, and boot another on the same
 //! file. Every other kernel test runs on the in-memory test store, which a second kernel cannot see.
 
+use crate::production_client::{registration, run_client};
 use citadel_internal_service_test_common::node_settings::TestNode;
-use citadel_sdk::prelude::ServerLimits;
 use citadel_sdk::prelude::*;
+use citadel_sdk::prelude::{LegacyRegistration, ServerLimits};
 use citadel_workspace_server_kernel::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use citadel_workspace_server_kernel::server_limits::production_server_limits;
 use citadel_workspace_server_kernel::WORKSPACE_ROOT_ID;
@@ -18,10 +19,7 @@ pub async fn boot(
     db: &std::path::Path,
     configure: impl FnOnce(&mut Kernel),
 ) -> (Kernel, tokio::task::JoinHandle<()>) {
-    let addr = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("free port");
-    boot_at(addr, db, production_server_limits(), configure).await
+    boot_at(free_addr(), db, production_server_limits(), configure).await
 }
 
 /// As `boot`, serving on `addr` under `limits`, for a test whose clients connect.
@@ -74,4 +72,36 @@ pub async fn stop(kernel: Kernel, task: tokio::task::JoinHandle<()>) {
         .await
         .expect("the node did not stop")
         .expect("node task");
+}
+
+pub fn free_addr() -> std::net::SocketAddr {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .expect("free port")
+}
+
+/// Production's limits, but taking the account of a client that registers with a typed password:
+/// this server has no post-quantum sign-in configured.
+pub fn taking_typed_passwords() -> ServerLimits {
+    ServerLimits {
+        legacy_registration: LegacyRegistration::Accepted {
+            concurrent_hashes: std::num::NonZeroUsize::MIN,
+        },
+        ..production_server_limits()
+    }
+}
+
+/// Register `username` with the server on `addr`, and wait until it is a member of the workspace.
+pub async fn register(kernel: &Kernel, addr: std::net::SocketAddr, username: &str) {
+    run_client(registration(addr, username), |_conn| async { Ok(()) }).await;
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    for _ in 0..100 {
+        let root = backend.get_workspace(citadel_workspace_server_kernel::WORKSPACE_ROOT_ID);
+        let root = root.await.expect("read").expect("root");
+        if root.members.iter().any(|member| member == username) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("{username} never became a member");
 }
