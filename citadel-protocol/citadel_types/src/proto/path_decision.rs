@@ -4,7 +4,8 @@
 //! A working path at or above its traffic class's floor is kept, even when a higher-ranked path
 //! has come back. A switch is NEEDED only when the path fails, is drained (the relay shutting
 //! down, a volunteer withdrawing, a cap reached, a policy change), or stays below its floor for
-//! `PathSwitchConfig::sustain`. The replacement is then the best of every other working path, up
+//! `PathSwitchConfig::sustain`; for a little loss alone, only for a path measured to lose less.
+//! The replacement is then the best of every other working path, up
 //! or down the ranking, by [`rank`] (static order, measured quality past the margins), preferring
 //! paths that meet the floor. With `opportunistic_upgrade`, a healthy path in use for `min_stay`
 //! is also left for one better by the margins, never for its class's last resort.
@@ -40,6 +41,11 @@ pub struct PathState {
     pub path: Candidate,
     pub health: PathHealth,
 }
+
+/// A path that loses more than this, in percent, is left for one whose loss nobody has measured.
+/// Below it a call's sound is still whole (it is sent twice), and a line that loses a part of all it
+/// carries loses it on every path that runs over it.
+const LOSS_TO_ESCAPE_PCT: f64 = 10.0;
 
 /// The path in use, and for how long.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,6 +93,14 @@ pub fn should_switch(
         .map(|c| &c.path)
         .collect();
     if let Some(reason) = needed(current, floor, cfg) {
+        let mut usable = usable;
+        if reason == SwitchReason::BelowFloor && loses_a_little(&current.state.path.quality, floor)
+        {
+            usable.retain(|c| c.quality.loss_pct.is_some() && !breaches(&c.quality, floor));
+            if usable.is_empty() {
+                return Decision::Stay;
+            }
+        }
         return match best(&usable, &[], traffic, floor, ranking, cfg) {
             Some(to) => Decision::Switch {
                 to: to.class,
@@ -134,6 +148,12 @@ fn needed(
         PathHealth::Working => (breaches(quality, floor) && quality.held_for >= cfg.sustain)
             .then_some(SwitchReason::BelowFloor),
     }
+}
+
+/// Whether loss is all that is wrong, and no more than [`LOSS_TO_ESCAPE_PCT`] of it.
+fn loses_a_little(q: &MeasuredQuality, floor: &QualityFloor) -> bool {
+    let past = floor.breaches(q);
+    !past.rtt && !past.jitter && q.loss_pct.is_some_and(|loss| loss <= LOSS_TO_ESCAPE_PCT)
 }
 
 /// Whether any measured figure is past the floor.

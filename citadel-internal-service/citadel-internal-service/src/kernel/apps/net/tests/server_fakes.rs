@@ -4,7 +4,7 @@
 //! the session's reader would (kernel/c2s_reader.rs).
 
 use super::super::authority::{AuthoritySignal, HostNetAuthority, KernelGrant};
-use super::super::grants::GrantCache;
+use super::super::grants::{FrameRead, GrantCache};
 use crate::kernel::server_link::SessionLink;
 use futures::future::BoxFuture;
 use parking_lot::Mutex;
@@ -104,11 +104,12 @@ impl SessionLink for FakeServer {
                     .get(&install)
                     .cloned()
                     .unwrap_or_else(|| Some(self.fallback.clone()));
-                let consumed = !self
+                let read = self
                     .cache
                     .on_server_frame(cid, &FakeAuthority::answer(&install, tag, &grant));
-                assert!(
-                    consumed,
+                assert_eq!(
+                    read,
+                    FrameRead::Kept,
                     "the agent did not take the answer to its question"
                 );
             }

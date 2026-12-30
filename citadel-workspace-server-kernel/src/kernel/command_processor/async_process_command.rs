@@ -2,6 +2,7 @@
 //!
 //! This module provides the async command processing for AsyncWorkspaceServerKernel
 
+use super::app_policy_people::{drop_rules_after, may_make_an_owner};
 use crate::handlers::domain::async_ops::AsyncWorkspaceOperations;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::push_targets::{PushRequest, PushSubscriptionIn};
@@ -24,6 +25,19 @@ pub async fn process_command_with_user<R: Ratchet + Send + Sync + 'static>(
 
 /// Process a command asynchronously with a specific user context and CID for broadcast exclusion
 pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    command: &WorkspaceProtocolRequest,
+    actor_user_id: &str,
+    requester_cid: Option<u64>,
+) -> Result<WorkspaceProtocolResponse, NetworkError> {
+    let answer = process(kernel, command, actor_user_id, requester_cid).await;
+    if may_make_an_owner(command) {
+        drop_rules_after(kernel, actor_user_id).await;
+    }
+    answer
+}
+
+async fn process<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     command: &WorkspaceProtocolRequest,
     actor_user_id: &str,
@@ -269,12 +283,16 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
         } => {
             use crate::handlers::domain::async_ops::AsyncUserManagementOperations;
             let domain_id = domain_id.as_deref().unwrap_or(crate::WORKSPACE_ROOT_ID);
-
-            match kernel
-                .domain_ops()
-                .add_user_to_domain(actor_user_id, user_id, domain_id, role.clone())
-                .await
-            {
+            let ops = kernel.domain_ops();
+            let added = async {
+                ops.ensure_may_add(actor_user_id, user_id, domain_id)
+                    .await?;
+                // What they are given is the present account's, which may not have connected yet.
+                crate::kernel::registrations::settle(kernel, user_id).await?;
+                ops.add_user_to_domain(actor_user_id, user_id, domain_id, role.clone())
+                    .await
+            };
+            match added.await {
                 Ok(_) => Ok(WorkspaceProtocolResponse::Success(
                     "Member added successfully".to_string(),
                 )),
@@ -955,7 +973,9 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                         .holds_workspace_permission(actor_user_id, Permission::BanUser)
                         .await
                         .unwrap_or(false);
-                    if msg.sender_id != actor_user_id && !may_moderate {
+                    if !may_moderate
+                        && !crate::kernel::registrations::wrote(kernel, actor_user_id, &msg).await?
+                    {
                         return Ok(WorkspaceProtocolResponse::Error(
                             "Permission denied: Can only edit own messages".to_string(),
                         ));
@@ -1037,7 +1057,9 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                         .holds_workspace_permission(actor_user_id, Permission::BanUser)
                         .await
                         .unwrap_or(false);
-                    if msg.sender_id != actor_user_id && !may_moderate {
+                    if !may_moderate
+                        && !crate::kernel::registrations::wrote(kernel, actor_user_id, &msg).await?
+                    {
                         return Ok(WorkspaceProtocolResponse::Error(
                             "Permission denied: Can only delete own messages".to_string(),
                         ));
@@ -1220,6 +1242,7 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                 revfs_storage_quota_mb: config.revfs_storage_quota_mb,
                 request_ids: Some(true),
                 stores_home_page: Some(true),
+                app_policy: Some(true),
             })
         }
 

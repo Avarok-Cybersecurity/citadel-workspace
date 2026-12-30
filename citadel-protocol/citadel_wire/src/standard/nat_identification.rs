@@ -88,6 +88,14 @@ impl NatType {
             is_ipv6_enabled: check_ipv6_enabled(),
         }
     }
+
+    /// Whether no translation is known, as of [`Self::unidentified`].
+    pub fn is_unidentified(&self) -> bool {
+        matches!(
+            (&self.ip_translation, &self.port_translation),
+            (IpTranslation::Unpredictable, PortTranslation::Unpredictable)
+        )
+    }
 }
 
 #[derive(Debug)]

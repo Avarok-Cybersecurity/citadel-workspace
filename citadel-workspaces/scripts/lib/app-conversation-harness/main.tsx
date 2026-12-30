@@ -13,6 +13,7 @@ import { AppConversation } from '@/components/office/app-zone/app-conversation/A
 import { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import type { ConversationEvent } from '@/lib/citadel-apps/sdk/generated/ConversationEvent';
 import { ChatTwin } from './chat-twin';
+import { LOOK_STATES } from './look-states';
 import { STATES } from './states';
 
 const params: URLSearchParams = new URLSearchParams(window.location.search);
@@ -25,7 +26,7 @@ declare global {
 
 function scripted(state: string): ConversationStore {
   const store: ConversationStore = new ConversationStore();
-  const { face, rows, draft } = STATES[state];
+  const { face, look, rows, draft } = STATES[state] ?? LOOK_STATES[state];
   const heard: ConversationEvent[] = [];
   let refusal: string | null = null;
   let sent: number = 0;
@@ -37,7 +38,7 @@ function scripted(state: string): ConversationStore {
     if (refusal === null) void store.port.ConversationRows({ gone: [], put: [{ id: `sent-${++sent}`, from: 'me', sender: 'You', own: true, to, to_label: to.join(', '), at_ms: BigInt(Date.now()), text, waiting: `Waiting for ${to.join(', ')}`, acks: [] }] });
     refusal = null;
   });
-  void store.port.ConversationShow({ face });
+  void store.port.ConversationShow(look === undefined ? { face } : { face, look });
   void store.port.ConversationRows({ put: rows, gone: [] });
   store.setDraft(draft);
   window.__conversation = { heard, refuseNext: (why: string): void => { refusal = why; } };

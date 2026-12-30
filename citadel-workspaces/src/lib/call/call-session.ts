@@ -184,9 +184,9 @@ export class CallSession {
 
   /** The link did not keep up with this track; see SendEncoder. */
   linkFellBehind(track: number, now: number): void { this.sender.linkFellBehind(track, now); }
-
-  applyQualityReport(verdict: LinkVerdict): void { this.sender.applyQualityReport(verdict); }
-
+  linkTakes(peerCid: bigint, bitsPerSecond: number, now: number): void { this.sender.linkTakes(peerCid, bitsPerSecond, now); }
+  applyQualityReport(verdict: LinkVerdict, peerCid: bigint): void { this.sender.applyQualityReport(verdict, peerCid, Date.now()); }
+  linkRuns(peerCid: bigint, path: string, others: readonly bigint[], now: number): void { this.sender.linkRuns(peerCid, path, others, now); }
   getCongestion(): CongestionState { return this.sender.getCongestion(); }
 
   /** Route one received frame to the peer it came from. */

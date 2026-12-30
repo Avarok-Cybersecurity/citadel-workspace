@@ -41,6 +41,8 @@ pub(crate) struct RouteRevival {
     pub(crate) route: P2pRoute,
     pub(crate) quality: RouteQuality,
     pub(crate) quic: Connection,
+    /// Where this end's packets go first (`RouteFacts::first_hop`).
+    pub(crate) first_hop: Option<SocketAddr>,
     pub(crate) local_addr: SocketAddr,
     pub(crate) meter: RouteMeter,
     /// The route's volunteer framing, when its pair frames its datagrams.
@@ -83,13 +85,16 @@ impl Promoted {
         let route_id = self.route_id;
         let RouteRevival {
             quic,
+            first_hop,
             local_addr,
             meter,
             udp,
             framing,
             ..
         } = *self.revival;
-        super::sampler::spawn(self.cell, quic.clone());
+        super::sampler::spawn(self.cell.clone(), quic.clone());
+        let rebinder = session.session_manager.local_rebinder();
+        super::follow::spawn(self.cell, quic.clone(), first_hop, &rebinder);
         if let Some(framing) = &framing {
             framing.link.live(quic.clone());
         }

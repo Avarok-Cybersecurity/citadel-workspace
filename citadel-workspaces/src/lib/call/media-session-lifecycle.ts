@@ -9,6 +9,7 @@ import type { CallManagerInternals } from './call-manager-internals';
 import type { CallState } from '@/lib/call/call-state';
 import { nextOpenAttempt, PATH_NEVER_FOUND, PATH_PENDING, pathPendingDelay, type OpenRetryDecision } from './open-session-retry';
 import { CONNECT_TIMEOUT_MS } from './call-constants';
+import { pathOrDelay } from './path-wait';
 import { isPeerOutdated } from './peer-outdated';
 import { LOST_ON_TAKEOVER } from './lost-on-takeover';
 import { warnLog } from '@/lib/debug-config';
@@ -108,7 +109,7 @@ async function openSessionOnce(m: CallManagerInternals, cid: bigint, failureReas
       const pending: boolean = error instanceof Error && error.message === PATH_PENDING;
       if (pending && stillOpening(m, cid) && m.now() - startedAt < CONNECT_TIMEOUT_MS) {
         pendingAsks += 1;
-        await pause(m, pathPendingDelay(pendingAsks));
+        await pathOrDelay(m, cid, pathPendingDelay(pendingAsks));
         // Looked for again after the wait: hanging up must not cost one more open.
         if (!stillOpening(m, cid)) return;
         continue;

@@ -10,9 +10,11 @@ import { AppWindow, MoreHorizontal } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { ConversationShown, ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
+import type { ConversationLook } from '@/lib/citadel-apps/sdk/generated/ConversationLook';
 import type { DialogAction } from '@/lib/citadel-apps/sdk/generated/DialogAction';
 import { AppCard } from './AppCard';
 import { AppConversationView } from './AppConversationView';
+import { LookPlace } from './look/LookPlace';
 import { usePlaceWidth } from './use-place-width';
 
 function Actions({ actions, act }: { actions: readonly DialogAction[]; act: (id: string) => void }): JSX.Element {
@@ -31,6 +33,8 @@ function Actions({ actions, act }: { actions: readonly DialogAction[]; act: (id:
 function Shown({ shown, store, appName }: { shown: ConversationShown & { face: NonNullable<ConversationShown['face']> }; store: ConversationStore; appName: string }): JSX.Element {
   const { place, width } = usePlaceWidth();
   const { face } = shown;
+  /** A skin the page does not draw is the plain one: an app names a skin, it never brings one. */
+  const dressed: ConversationLook | null = shown.look !== null && shown.look.skin === 'landscape' ? shown.look : null;
   const act = (id: string): void => store.act(id, null);
   return (
     <section ref={place} aria-label={`${appName}, not workspace chat`} data-testid="app-conversation-frame" className="absolute inset-0 flex min-w-0 flex-col bg-background">
@@ -41,9 +45,10 @@ function Shown({ shown, store, appName }: { shown: ConversationShown & { face: N
         </p>
         {'view' in face && face.view.actions.length > 0 && <Actions actions={face.view.actions} act={act} />}
       </header>
-      {'card' in face
+      {dressed !== null && <LookPlace face={face} look={dressed} shown={shown} store={store} appName={appName} />}
+      {dressed === null && ('card' in face
         ? <AppCard key={visibleLine(face.card.heading)} card={face.card} act={(id: string, text: string | null): void => store.act(id, text)} />
-        : <AppConversationView view={face.view} shown={shown} store={store} width={width} appName={appName} />}
+        : <AppConversationView view={face.view} shown={shown} store={store} width={width} appName={appName} />)}
     </section>
   );
 }

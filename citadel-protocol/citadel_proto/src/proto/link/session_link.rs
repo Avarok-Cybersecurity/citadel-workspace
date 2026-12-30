@@ -6,6 +6,7 @@ use super::reattach::frame::Preface;
 use super::reattach::heal::HealDial;
 use super::reattach::v3::client::ClientResume;
 use super::reattach::v3::zero_rtt::{PendingResume, Unanswered};
+use super::server_look::ServerReach;
 use super::swap_cut::MigrateHandoff;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -28,6 +29,8 @@ pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     dial: Option<HealDial>,
     /// Ends the stream the session runs on as though it dropped ([`SessionLink::repath`]).
     pub(super) repath: Notify,
+    /// Client side: whether the server is reached (`super::server_look`).
+    pub(crate) reach: ServerReach,
     /// A managed session's journal and count (`super::journal`); `None` on a legacy node.
     ledger: Option<Arc<LinkLedger>>,
     /// Client side: the session's v3 resumption, once its server issued one (`reattach::v3`).
@@ -63,6 +66,7 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
             attempts: AtomicU64::new(0),
             dial,
             repath: Notify::new(),
+            reach: ServerReach::default(),
             ledger: ledger.map(Arc::new),
             resume: citadel_io::Mutex::new(None),
             pending: citadel_io::Mutex::new(None),

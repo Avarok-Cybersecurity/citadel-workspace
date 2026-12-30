@@ -26,8 +26,10 @@ export interface SessionTarget {
  */
 /** The member's identity is locked: the page unlocks it and asks again (identity-gate.ts); an app is not told. */
 export const IDENTITY_LOCKED: string = 'identity_locked';
+/** This account has not said which identity its apps connect with: unlocking it, for the account, says so (agent 0.15.44). */
+export const IDENTITY_NOT_LINKED: string = 'identity_not_linked';
 
-const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set<string>(['no_identity', IDENTITY_LOCKED, 'not_configured', 'session', 'authority', 'unavailable']);
+const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set<string>(['no_identity', IDENTITY_LOCKED, IDENTITY_NOT_LINKED, 'not_configured', 'session', 'authority', 'unavailable']);
 
 export function sessionRefusal(reason: unknown): Refused {
   if (reason === 'ungranted') return 'ungranted';

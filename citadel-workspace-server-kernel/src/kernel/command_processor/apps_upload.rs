@@ -42,11 +42,12 @@ async fn upload_steps<R: Ratchet + Send + Sync + 'static>(
         may_upload =
             may_upload || holds_at(kernel, caller.user, WORKSPACE_ROOT_ID, permission).await?;
     }
-    if !may_upload {
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    // Where rules about apps are set up, installing for oneself takes no permission.
+    if !may_upload && backend.app_policy().await?.is_none() {
         return Err(AppsRefusal::PermissionRequired(Permission::AppInstall).into());
     }
     check_upload_chunk(sha256_hex, index, total_chunks, bytes.len())?;
-    let backend = &kernel.domain_operations.backend_tx_manager;
     let _guard = APPS_LOCK.lock().await;
     let slot = UploadSlot::Artifact(caller.user);
     let staged = backend

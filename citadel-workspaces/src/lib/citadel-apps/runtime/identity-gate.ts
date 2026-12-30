@@ -11,6 +11,7 @@ export type IdentityGateState = 'open' | 'locked' | 'asking';
 
 export class IdentityGate {
   private state: IdentityGateState = 'open';
+  private member: bigint | null = null;
   private waiting: ((again: boolean) => void)[] = [];
   private readonly listeners: Set<() => void> = new Set<() => void>();
 
@@ -21,8 +22,14 @@ export class IdentityGate {
 
   readonly snapshot = (): IdentityGateState => this.state;
 
-  /** The agent said the identity is locked. Settles true when it should be asked again, false when the app is gone. */
-  locked(): Promise<boolean> {
+  /** The account the waiting session is for: an unlock names it. Null until something has waited. */
+  account(): bigint | null {
+    return this.member;
+  }
+
+  /** The agent said `account`'s identity is locked. Settles true when it should be asked again, false when the app is gone. */
+  locked(account: bigint): Promise<boolean> {
+    this.member = account;
     return new Promise<boolean>((resolve: (again: boolean) => void): void => {
       this.waiting.push(resolve);
       this.set('locked');

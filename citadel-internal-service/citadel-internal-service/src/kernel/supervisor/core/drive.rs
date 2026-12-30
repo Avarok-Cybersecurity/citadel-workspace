@@ -4,8 +4,20 @@ use super::super::types::{Command, LinkStatus, Millis, SupervisorEvent};
 use super::Core;
 
 impl Core {
+    /// The routes are read again a few times after a change, whatever became of the server link:
+    /// a heal under way waits for a route too.
+    fn recheck_routes(&mut self, now: Millis) -> Vec<Command> {
+        if recheck_due(self).is_none_or(|at| at > now) {
+            return Vec::new();
+        }
+        if let Some((_, made)) = &mut self.rechecks {
+            *made += 1;
+        }
+        vec![Command::RebindTransports]
+    }
+
     pub(super) fn drive(&mut self, now: Millis) -> Vec<Command> {
-        let mut commands = Vec::new();
+        let mut commands = self.recheck_routes(now);
         if self.link != LinkStatus::Up || self.forcing {
             return commands;
         }
@@ -66,9 +78,20 @@ impl Core {
     }
 }
 
+/// When the next recheck after a change is due, while any is left.
+fn recheck_due(core: &Core) -> Option<Millis> {
+    let (changed, made) = core.rechecks?;
+    let wait = core.policy.route_rechecks.get(made)?;
+    Some(changed.after(*wait))
+}
+
 pub(super) fn next_wake(core: &Core) -> Option<Millis> {
+    let recheck = match core.link {
+        LinkStatus::Ended => None,
+        _ => recheck_due(core),
+    };
     if core.link != LinkStatus::Up || core.forcing {
-        return None;
+        return recheck;
     }
     let probe = (!core.probe.in_flight)
         .then_some(core.probe.next_at)
@@ -81,5 +104,6 @@ pub(super) fn next_wake(core: &Core) -> Option<Millis> {
         .then_some(peer.dial.next_at);
         [dial, peer.rearm_due(core.now)]
     });
-    probe.into_iter().chain(peers.flatten()).min()
+    let due = probe.into_iter().chain(recheck);
+    due.chain(peers.flatten()).min()
 }

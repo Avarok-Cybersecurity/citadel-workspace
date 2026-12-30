@@ -3,7 +3,7 @@
 //! One reader per C2S channel. Connect starts one; a reconnect starts one for the new
 //! channel, since the old one ends with the link it was reading.
 
-use crate::kernel::apps::net::grants::GrantCache;
+use crate::kernel::apps::net::grant_reader::GrantReader;
 use crate::kernel::identity::challenge::ChallengeWaiters;
 use crate::kernel::ilm::IlmRegistry;
 use crate::kernel::multipath::ServerFrameRoutes;
@@ -22,7 +22,7 @@ use uuid::Uuid;
 /// What reads each frame before the session's windows, in order; each may keep a frame.
 /// `telemetry` keeps the answers to the agent's own uploads (telemetry/uplink); `grants` the
 /// answers to host egress's questions about installs, and is told the link is up
-/// (kernel/apps/net/grants.rs); `challenges` the server's identity answers the agent waits on;
+/// (kernel/apps/net/grant_reader.rs); `challenges` the server's identity answers the agent waits on;
 /// `server_frames` every server-operation frame, for the session's multipath server path
 /// (kernel/multipath/c2s_demux.rs); `ilm` the server's listing notices (kernel/ilm/listing_notice.rs);
 /// `relays` every answer carrying the workspace's TURN credentials (kernel/workspace_relays);
@@ -30,7 +30,7 @@ use uuid::Uuid;
 /// wake notices (kernel/notices/wake.rs).
 pub(crate) struct Readers {
     telemetry: Option<Arc<TelemetryUplink>>,
-    grants: Option<Arc<GrantCache>>,
+    grants: Option<GrantReader>,
     challenges: Option<Arc<ChallengeWaiters>>,
     server_frames: Arc<ServerFrameRoutes>,
     ilm: Arc<IlmRegistry>,
@@ -84,7 +84,7 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
     pub(crate) fn c2s_readers(&self) -> Readers {
         Readers {
             telemetry: self.telemetry.clone(),
-            grants: self.apps.net.as_ref().map(|net| net.grants.clone()),
+            grants: self.grant_reader(),
             challenges: self.identity.as_ref().map(|id| id.waiters.clone()),
             server_frames: self.server_frames.clone(),
             ilm: self.ilm_hosts.clone(),

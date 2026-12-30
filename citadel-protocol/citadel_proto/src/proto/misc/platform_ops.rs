@@ -85,6 +85,14 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
     );
 
+    /// Resolves once this device's network changed so that a client's `stream` can no longer be
+    /// trusted to carry anything; never for a transport that follows the change by itself
+    /// ([`Self::track_client_transport`]). Every platform says what it does: no default.
+    fn left_behind(
+        stream: &Self::Stream,
+        rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
+    ) -> crate::proto::misc::local_rebind::LeftBehind;
+
     /// Create a UDP channel from an existing QUIC connection.
     /// Default: returns `None` (QUIC not available).
     fn quic_udp_channel(conn: Connection, local_addr: SocketAddr) -> Option<UdpSplittableTypes> {

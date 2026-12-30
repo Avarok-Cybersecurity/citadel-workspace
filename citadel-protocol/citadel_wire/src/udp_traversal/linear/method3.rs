@@ -40,7 +40,8 @@
 //!     let method = Method3::new(
 //!         RelativeNodeType::Initiator,
 //!         config,
-//!         Default::default()
+//!         Default::default(),
+//!         std::time::Duration::from_secs(3),
 //!     );
 //!     
 //!     Ok(())
@@ -88,6 +89,8 @@ pub struct Method3 {
     this_node_type: RelativeNodeType,
     encrypted_config: HolePunchConfigContainer,
     unique_id: HolePunchID,
+    /// How long a packet of the peer's may take to get here.
+    answer_within: Duration,
     // in the case the adjacent node for id=key succeeds, yet, this node fails, recovery mode can ensue
     observed_addrs_on_syn: Mutex<HashMap<HolePunchID, TargettedSocketAddr>>,
 }
@@ -116,8 +119,10 @@ impl Method3 {
         this_node_type: RelativeNodeType,
         encrypted_config: HolePunchConfigContainer,
         unique_id: HolePunchID,
+        answer_within: Duration,
     ) -> Self {
         Self {
+            answer_within,
             this_node_type,
             encrypted_config,
             unique_id,
@@ -195,7 +200,7 @@ impl Method3 {
             citadel_io::tokio::select! {
                 biased;
                 received = received => received,
-                _ = citadel_io::time::runnable_window(Duration::from_millis(3000)) => {
+                _ = citadel_io::time::runnable_window(self.answer_within) => {
                     Err(citadel_io::error!(citadel_io::ErrorCode::FirewallPenetrationTimeout))
                 }
             }

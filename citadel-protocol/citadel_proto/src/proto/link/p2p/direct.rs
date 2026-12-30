@@ -3,6 +3,7 @@
 //! delivery taken out). Both sides begin at `sync_time`; the initiator dials, the other side
 //! listens on the same socket, and `DIRECT_READY` orders the listener before the dial.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use citadel_wire::udp_traversal::linear::encrypted_config_container::HolePunchCo
 use citadel_wire::udp_traversal::udp_hole_puncher::{
     EndpointHolePunchExt, PeerNeverPunched, PunchBudget, PunchReport,
 };
+use citadel_wire::udp_traversal::without_udp::NoUdp;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
 
 use crate::proto::misc::native_connect::{p2p_connect_from_socket, p2p_listener_from_socket};
@@ -35,6 +37,8 @@ pub(crate) struct DirectStage {
     /// What this end presents on the QUIC connection, and holds the peer to.
     pub(crate) binding: QuicBinding,
     pub(crate) budget: PunchBudget,
+    /// Set to whether the punch found that no UDP leaves this end's network.
+    pub(crate) no_udp_here: Arc<AtomicBool>,
 }
 
 /// A direct path: a QUIC connection over a punched socket, bound to the pair's session
@@ -59,6 +63,7 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
         liveness,
         binding,
         budget,
+        no_udp_here,
     } = stage;
     let is_initiator = app.is_initiator();
     citadel_io::time::sleep_until(sync_time).await;
@@ -68,12 +73,15 @@ pub(crate) async fn open_direct_path(stage: DirectStage) -> Result<DirectPath, S
         .reported()
         .await
         .map_err(|err| {
+            let blocked = err.downcast_ref::<NoUdp>().is_some_and(|none| none.here);
+            no_udp_here.store(blocked, Ordering::Release);
             let failure = match err.is::<PeerNeverPunched>() {
                 true => StageFailure::PeerUnmet,
                 false => StageFailure::PunchFailed,
             };
             StageError::new(failure, err.to_string())
         })?;
+    no_udp_here.store(false, Ordering::Release);
     let (hole_punched_socket, punch) = (punched.socket, punched.report);
     let direct_ready = app.on(DIRECT_READY);
     let remote_connect_addr = hole_punched_socket.addr.send_address;

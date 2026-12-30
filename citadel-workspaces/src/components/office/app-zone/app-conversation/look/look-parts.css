@@ -1,0 +1,142 @@
+/* The parts of the "landscape" skin: the pill, the title, parties, notes, the composer, tiles, a card. */
+.al-rail { position: absolute; z-index: 4; top: 28px; left: 32px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 999px; }
+.al-rail button { display: grid; place-items: center; width: 50px; height: 50px; border: 0; border-radius: 50%; background: transparent; color: var(--al-ink); cursor: pointer; }
+.al-rail button[aria-current="page"] { background: var(--al-primary); color: var(--al-on-primary); }
+.al-rail button .al-ico { width: 22px; height: 22px; }
+.al-rail button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.al-head { margin-bottom: 22px; }
+.al-head h1 { font-size: clamp(30px, 4.2cqw, 46px); font-weight: 800; letter-spacing: -.035em; }
+.al-head p { margin-top: 6px; font-size: 16px; color: var(--al-body); }
+.al-cols { display: grid; grid-template-columns: 250px minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.al-cols.al-two { grid-template-columns: minmax(0, 1fr) 340px; }
+.al-cols.al-one { grid-template-columns: minmax(0, 1fr); }
+.al-cols.al-noaside { grid-template-columns: 250px minmax(0, 1fr); }
+.al-tabs { display: none; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 999px; margin-bottom: 14px; }
+.al-tabs button { flex: 1; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--al-ink); font-weight: 650; cursor: pointer; }
+.al-tabs button[aria-pressed="true"] { background: var(--al-primary); color: var(--al-on-primary); }
+.al-notice { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: var(--al-solid); border: 1px solid var(--al-line); color: var(--al-ink); font-weight: 650; margin-bottom: 14px; }
+.al-notice:empty { display: none; }
+.al-notice .al-ico { color: var(--al-warn); }
+.al-whose { margin-top: 18px; max-width: 70ch; }
+
+/* Whose notes are shown. */
+.al-fold { display: none; gap: 10px; margin-bottom: 14px; }
+.al-fold select { width: 100%; }
+.al-parties { padding: 18px; }
+.al-parties ul { display: grid; gap: 2px; }
+.al-parties button.al-party { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 14px; background: transparent; color: var(--al-body); text-align: left; cursor: pointer; }
+.al-parties button.al-party[aria-pressed="true"] { background: var(--al-inset-strong); color: var(--al-ink); font-weight: 700; }
+.al-parties button.al-party > span:last-child { min-width: 0; }
+.al-parties small { display: block; color: var(--al-muted); font-size: 12.5px; font-weight: 500; }
+.al-parties .al-eyebrow { margin: 12px 10px 4px; }
+.al-parties .al-btn { width: 100%; margin-top: 12px; }
+
+/* Notes are slips with a rule at the side, never chat bubbles. */
+.al-day { display: grid; place-items: center; margin: 2px 0 10px; }
+.al-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin-bottom: 18px; }
+.al-note .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.al-note .meta b { color: var(--al-ink); font-weight: 700; }
+.al-note .meta time, .al-note .meta .to { font-size: 13px; color: var(--al-muted); }
+.al-slip { margin: 6px 0; padding: 10px 14px; border-left: 4px solid var(--al-primary); border-radius: 4px 14px 14px 4px; background: var(--al-inset); color: var(--al-ink); max-width: 62ch; white-space: pre-wrap; }
+.dark .al-slip { border-left-color: var(--al-primary-ink); }
+.al-note.al-own .al-slip { background: var(--al-primary); color: var(--al-on-primary); border-left-color: var(--al-ink); }
+.al-ack { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--al-body); }
+.al-ack .al-ico { width: 16px; height: 16px; margin-top: 2px; color: var(--al-ok); }
+.al-empty { display: grid; gap: 14px; justify-items: start; padding: 8px 0; }
+
+/* The box holds its place above the end of its column; the room under it is the column's own, so at the end it lies over no note. */
+.al-pane-talk::after { content: ''; display: block; height: var(--al-stick, 16px); }
+.al-composer { position: sticky; bottom: var(--al-stick, 16px); z-index: 3; margin-top: 8px; padding: 12px 14px; border-radius: 24px; display: grid; gap: 8px; }
+.al-composer .line { display: flex; gap: 10px; align-items: flex-end; }
+.al-composer textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: none; field-sizing: content; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--al-field-line); background: var(--al-solid); color: var(--al-ink); }
+.al-composer textarea::placeholder { color: var(--al-muted); opacity: 1; }
+.al-composer .why { color: var(--al-danger); font-size: 13.5px; font-weight: 600; }
+.al-composer .why:empty { display: none; }
+
+/* Lists beside the notes. */
+.al-work { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--al-line); }
+.al-work:first-of-type { border-top: 0; }
+.al-work .who { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--al-ink); }
+
+/* One tile per bot. */
+.al-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+.al-tile { padding: 18px 20px 20px; display: grid; gap: 6px; align-content: start; }
+.al-tile .top { display: flex; align-items: center; min-height: 44px; }
+.al-tile .shot { display: grid; place-items: center; padding: 6px 0 14px; }
+.al-tile h3 { font-size: 21px; font-weight: 800; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+.al-tile .doing { margin-top: 8px; padding: 10px 12px; font-size: 13.5px; display: grid; gap: 2px; }
+.al-tile .doing b { color: var(--al-ink); }
+.al-tile.al-add { place-items: center; text-align: center; border-style: dashed; border-color: var(--al-field-line); min-height: 240px; align-content: center; gap: 12px; }
+
+/* One step before there is a conversation, and a guide. */
+.al-center { max-width: 680px; margin: 2vh auto 0; display: grid; gap: 16px; }
+.al-card { padding: 32px; display: grid; gap: 16px; }
+.al-card h2 { font-size: clamp(24px, 3.4cqw, 34px); font-weight: 800; letter-spacing: -.03em; }
+.al-card .lead { font-size: 16px; }
+.al-copy { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 18px; border-radius: 22px; }
+.al-copy code { flex: 1; min-width: 0; font-family: var(--al-mono); font-size: 14px; color: var(--al-ink); }
+.al-words { display: flex; flex-wrap: wrap; gap: 8px; font: 750 22px/1.3 var(--al-mono); color: var(--al-ink); }
+.al-words li { padding: 6px 14px; }
+.al-step { padding: 18px 20px; display: grid; gap: 10px; }
+.al-steps { display: grid; gap: 16px; }
+/* Side by side where they all fit; under each other where they do not, never two and one. */
+.al-steps[data-row="yes"] { gap: 12px; }
+@container al-place (min-width: 600px) { .al-steps[data-row="yes"] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
+.al-steps[data-row="yes"] .al-step { padding: 14px 16px; gap: 4px; align-content: start; }
+.al-status { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; border-radius: 18px; background: var(--al-solid); border: 1px solid var(--al-line); color: var(--al-ink); font-weight: 650; }
+.al-status[hidden] { display: none; }
+.al-status .al-ico { margin-top: 2px; }
+.al-status[data-kind="done"] .al-ico { color: var(--al-ok); }
+.al-status[data-kind="late"] .al-ico { color: var(--al-warn); }
+.al-wait { width: 18px; height: 18px; margin-top: 3px; flex: none; border-radius: 50%; border: 3px solid var(--al-inset-strong); border-top-color: var(--al-primary-ink); animation: al-turn 1s linear infinite; }
+@keyframes al-turn { to { transform: rotate(360deg); } }
+.al-error { color: var(--al-danger); font-weight: 650; }
+.al-error:empty { display: none; }
+
+/* While nothing is known: the shapes of what will come. */
+.al-bone { display: block; border-radius: 10px; background: var(--al-inset-strong); animation: al-breathe 1.4s ease-in-out infinite alternate; }
+@keyframes al-breathe { from { opacity: .55; } to { opacity: 1; } }
+
+/* Three columns: the title, the machines and the work stay in place, and only the notes move. */
+@container al-place (min-width: 1100px) {
+  .al-scroll:has(> [data-pane]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 24px; }
+  .al-scroll > [data-pane], [data-pane] > .al-cols { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  [data-pane] > .al-cols { display: grid; grid-template-rows: minmax(0, 1fr); }
+  [data-pane] > .al-cols > * { min-height: 0; max-height: 100%; overflow-y: auto; }
+  [data-pane] > .al-cols > section.al-pane-talk { display: flex; flex-direction: column; overflow: visible; }
+  section.al-pane-talk > .al-glass.al-pad { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  section.al-pane-talk::after { content: none; }
+  section.al-pane-talk > .al-composer { position: static; flex: none; }
+}
+@container al-place (max-width: 1099px) {
+  .al-cols { grid-template-columns: minmax(0, 1fr) 300px; }
+  .al-cols.al-noaside { grid-template-columns: minmax(0, 1fr); }
+  .al-cols > .al-parties { grid-column: 1 / -1; }
+  .al-parties ul { display: flex; flex-wrap: wrap; gap: 6px; }
+  .al-parties button.al-party { width: auto; }
+  .al-parties .al-btn { width: auto; }
+}
+@container al-place (max-width: 899px) {
+  .al-scroll { padding: 20px 20px 120px; }
+  .al-rail { top: auto; left: 50%; bottom: 12px; transform: translateX(-50%); flex-direction: row; width: min(440px, calc(100% - 24px)); justify-content: space-between; border-radius: 28px; background: var(--al-glass-strong); }
+  .al-rail button { width: auto; flex: 1; height: 60px; border-radius: 20px; align-content: center; gap: 1px; line-height: 1.2; font-size: 11.5px; font-weight: 650; }
+  .al-rail button span { position: static; width: auto; height: auto; clip-path: none; }
+  .al-pane-talk { --al-stick: 88px; }
+  .al-cols, .al-cols.al-two, .al-cols.al-noaside { grid-template-columns: minmax(0, 1fr); }
+}
+@container al-place (max-width: 639px) {
+  .al-scroll { padding: 16px 12px 120px; }
+  /* Tabbed, the notes end with the box, which already keeps clear of the pill. */
+  .al-scroll:has([data-pane="talk"] .al-composer) { padding-bottom: 28px; }
+  .al-pad, .al-parties { padding: 18px 16px; }
+  .al-card { padding: 22px 18px; }
+  .al-tabs { display: flex; }
+  [data-pane="talk"] .al-pane-work, [data-pane="work"] .al-pane-talk { display: none; }
+  .al-tiles { grid-template-columns: minmax(0, 1fr); }
+  .al-cols > .al-parties { display: none; }
+  .al-fold { display: grid; }
+  .al-composer .al-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .al-composer .al-btn { padding: 0; width: 48px; }
+  .al-copy { flex-direction: column; align-items: stretch; padding: 12px; }
+}

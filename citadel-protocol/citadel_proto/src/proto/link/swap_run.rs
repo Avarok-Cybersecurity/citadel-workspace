@@ -6,7 +6,9 @@ use super::journal::StreamJournal;
 use super::merge::{Frames, MergedReader};
 use super::reattach::frame::Preface;
 use super::reattach::v3::zero_rtt::client_reads_answer;
+use super::server_look::look_at_server;
 use super::session_link::Swapped;
+use super::swap::client_leaves;
 use super::swap::Ended;
 use super::swap_cut::{adopt, merge_link, MigrateHandoff, Paths};
 use super::writer_task::WriterTask;
@@ -76,6 +78,9 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
         Ok(journal) => journal,
         Err(err) => return Ended::Unresumable(err),
     };
+    let rebinder = session.session_manager.local_rebinder();
+    let mut left_behind = T::left_behind(&stream, &rebinder);
+    let mut doubts = rebinder.doubts();
     // On its own task (`writer_task`); stopped, not dropped, so the queue comes back for the
     // next stream.
     let mut writer = WriterTask::idle(outbound);
@@ -177,7 +182,16 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
                 super::swap::stopped(session, paths.writer, &mut reader).await;
                 Ended::Deliberate(res.map(|_| ()).map_err(|err| NetworkError::generic(err.to_string())))
             }
+            // The node keeps the sender for as long as it runs.
+            Ok(()) = doubts.changed() => {
+                look_at_server(session);
+                continue;
+            }
             () = &mut repath => Ended::Stream(Err(NetworkError::msg("the path was found dead"))),
+            () = client_leaves(session, left_behind.clone()) => {
+                log::info!(target: "citadel", "This device's network changed under C2S session {:?}: reopening its path", session.session_cid.get());
+                Ended::Stream(Err(NetworkError::msg("this device's network changed")))
+            }
             Some((stream, preface)) = displaced => match preface {
                 Some(Preface::Migrate { attempt, path_nonce }) => {
                     match paths.server_moves(stream, (attempt, path_nonce)).await {
@@ -187,10 +201,16 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
                 }
                 preface => Ended::Displaced(stream, preface),
             },
-            Some(handoff) = handoff => match paths.client_moves(handoff).await {
-                Ok(()) => continue,
+            Some(handoff) = handoff => {
+                let next = (!handoff.done.is_closed())
+                    .then(|| T::left_behind(&handoff.stream, &rebinder));
+                match paths.client_moves(handoff).await {
+                Ok(()) => {
+                    left_behind = next.unwrap_or(left_behind);
+                    continue
+                }
                 Err(err) => Ended::Stream(Err(err)),
-            },
+            }},
             res = &mut reader => Ended::Stream(res),
         };
     };

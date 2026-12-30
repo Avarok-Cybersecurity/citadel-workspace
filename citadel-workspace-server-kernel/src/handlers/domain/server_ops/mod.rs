@@ -5,6 +5,7 @@ pub mod bans;
 pub mod guest_access;
 /// The role an account joining on its own is given: the table's default.
 pub mod joiner_role;
+mod member_admission;
 pub mod metadata_merge;
 /// The bounded JSON-object document a new node is created with.
 pub mod node_metadata;

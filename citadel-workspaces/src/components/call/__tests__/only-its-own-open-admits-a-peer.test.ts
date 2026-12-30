@@ -100,4 +100,25 @@ describe('a peer\'s frames', () => {
     expect(acceptFrame).toHaveBeenCalledTimes(1);
     unmount();
   });
+
+  it('do not matter for hearing that another path carries the call', async () => {
+    const linkRuns: Mock = vi.fn();
+    const ref: { current: CallSession | null } = { current: { linkRuns } as unknown as CallSession };
+    const { unmount } = renderHook(() => useInboundMedia(ref));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const moved = (cid: bigint): Record<string, unknown> => ({ PeerPathChangedNotification: { cid, peer_cid: PEER, path: 'turn', upgrading: false, request_id: null } });
+    eventEmitter.emit('websocket-message', moved(US + 1n));
+    expect(linkRuns).not.toHaveBeenCalled();
+    eventEmitter.emit('websocket-message', moved(US));
+    expect(linkRuns).toHaveBeenLastCalledWith(PEER, 'turn', [], expect.any(Number));
+    for (const [id, peer] of [['issued-here-4', PEER], ['issued-here-5', PEER + 1n]] as const) {
+      callIdentity.issued(id);
+      const answer: Record<string, unknown> = opened(id);
+      (answer.MediaSessionOpened as { peer_cid: bigint }).peer_cid = peer;
+      eventEmitter.emit('websocket-message', answer);
+    }
+    eventEmitter.emit('websocket-message', moved(US));
+    expect(linkRuns).toHaveBeenLastCalledWith(PEER, 'turn', [PEER + 1n], expect.any(Number));
+    unmount();
+  });
 });

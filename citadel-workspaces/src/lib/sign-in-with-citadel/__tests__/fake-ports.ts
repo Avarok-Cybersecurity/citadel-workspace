@@ -58,7 +58,7 @@ export interface Calls {
   status: number[];
   create: string[];
   exportPhrase: string[];
-  unlock: string[];
+  unlock: [string, bigint | null][];
   sign: SignChallenge[];
   posted: { action: string; fields: { code: string; state: string } }[];
 }
@@ -88,7 +88,7 @@ export function fakePorts(overrides: Partial<Script> = {}): { ports: SignInPorts
       status: async (ms) => { calls.status.push(ms); return script.status; },
       create: async (pw) => { calls.create.push(pw); return script.create; },
       exportPhrase: async (pw) => { calls.exportPhrase.push(pw); return script.exportPhrase; },
-      unlock: async (pw) => { calls.unlock.push(pw); return script.unlock; },
+      unlock: async (pw, forAccount) => { calls.unlock.push([pw, forAccount]); return script.unlock; },
       signChallenge: async (request) => {
         calls.sign.push(request);
         return script.sign.length > 1 ? (script.sign.shift() as AgentAnswer) : script.sign[0];

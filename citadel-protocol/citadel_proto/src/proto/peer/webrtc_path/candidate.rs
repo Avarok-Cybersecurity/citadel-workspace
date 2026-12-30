@@ -6,9 +6,10 @@ use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::{mpsc, oneshot};
 use citadel_types::proto::SessionSecuritySettings;
 
-use super::end::OpenedPath;
+use super::end::{OpenedPath, WebRtcEnd};
 use super::proof::{PeerProof, RouteProof};
 use super::prover::{promote_when_proven, CarriedAs, ProbedRoute};
+use super::route_watch::RouteWatch;
 use crate::proto::link::p2p::stream_end::{carry_stream, CarriedStream};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::misc::safe_split_stream;
@@ -40,17 +41,19 @@ pub(super) struct CandidateFacts {
 /// Starts carrying `opened` as a candidate and makes it the connection's route once it is proven;
 /// until then, and if it never is, traffic stays on the relay. Its datagrams join the UDP
 /// subsystem after that.
-pub(super) async fn carry_candidate<R, T, S>(
+pub(super) async fn carry_candidate<R, T, E>(
     session: CitadelSession<R, T>,
-    opened: OpenedPath<S>,
+    opened: OpenedPath<E>,
     facts: CandidateFacts,
 ) -> Result<(), StageFailure>
 where
     R: Ratchet,
     T: PlatformOps,
-    S: crate::proto::misc::citadel_stream::CitadelStream,
+    E: WebRtcEnd,
 {
     let OpenedPath {
+        end,
+        relay_only,
         stream,
         datagrams,
         route,
@@ -103,6 +106,7 @@ where
             answers: answers_tx,
             security_level: security.security_level,
             proof,
+            restart: None,
         });
         (connection_id, endpoint.p2p_path.byte_counters().clone())
     };
@@ -118,11 +122,8 @@ where
         peer_cid,
         connection_id,
     );
-    let meter = StreamMeter::Route(RouteMeter::new(
-        connection_bytes,
-        session.session_manager.traffic(),
-        route,
-    ));
+    let counted = RouteMeter::new(connection_bytes, session.session_manager.traffic(), route);
+    let meter = StreamMeter::Route(counted.clone());
     let writing = CitadelSession::<R, T>::outbound_stream(
         primary_rx,
         sink,
@@ -155,10 +156,15 @@ where
         peer_cid,
         session_cid,
         route_id,
-        path: route,
         proof,
         answers,
         ended,
+        watch: RouteWatch {
+            end,
+            relay_only,
+            meter: counted,
+            on: route,
+        },
     };
     promote_when_proven(&session, remote, probed, carried_as).await?;
 

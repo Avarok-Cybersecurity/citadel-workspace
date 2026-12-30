@@ -1943,6 +1943,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
             }
         }
 
+        crate::kernel::registrations::settle_everyone(self).await?;
+        crate::kernel::command_processor::app_policy_people::drop_rules_after(self, "").await;
+
         // Full-tree integrity check, after seeding and migrations have run.
         // Logged, not fatal: refusing to boot on a corrupted store would take
         // down the only tool capable of repairing it (and crash-loop the
@@ -2010,6 +2013,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
                     info!(target: "citadel", "[ASYNC_KERNEL] User {} connected with cid {} ({})", user_id, connect_success.session_cid, user_cid);
 
+                    // Before anything kept about the name is read.
+                    crate::kernel::registrations::settle(&this, &user_id).await?;
+
                     // Check if user is already in workspace domain
                     debug!(target: "citadel", "Checking for root workspace...");
 
@@ -2068,6 +2074,7 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                     )
                     .await?;
 
+                    let mut became_owner = false;
                     // Add user to workspace domain if they aren't already a member
                     if !workspace.members().contains(&user_id) {
                         info!(target: "citadel", "[ASYNC_KERNEL] Adding user {} to workspace domain", user_id);
@@ -2244,10 +2251,18 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                                     .insert_user(user_id.clone(), user)
                                     .await?;
                                 info!(target: "citadel", "[ASYNC_KERNEL] User {} is the first workspace member; they are its Owner", user_id);
+                                became_owner = true;
                             }
                         }
 
                         info!(target: "citadel", "[ASYNC_KERNEL] User {} added to workspace domain", user_id);
+                    }
+                    // The rules have a lock of their own, never waited for under the one above.
+                    if became_owner {
+                        crate::kernel::command_processor::app_policy_people::drop_rules_after(
+                            &this, &user_id,
+                        )
+                        .await;
                     }
 
                     let (mut tx, mut rx) = connect_success.channel.split();
@@ -2377,6 +2392,10 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
             NodeResult::Disconnect { .. } => {
                 debug!(target: "citadel", "[ASYNC_KERNEL] Client disconnected");
+            }
+
+            NodeResult::DeRegistration(gone) if gone.success => {
+                crate::kernel::registrations::deregistered(self, gone.session_cid).await;
             }
 
             NodeResult::DevicesRevoked(revoked) => {

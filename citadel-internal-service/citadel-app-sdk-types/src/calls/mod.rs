@@ -2,6 +2,7 @@
 
 mod canvas;
 pub mod conversation;
+mod conversation_look;
 mod files;
 mod ihttp;
 mod misc;

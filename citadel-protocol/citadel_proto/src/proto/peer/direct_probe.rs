@@ -14,71 +14,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-/// When a direct route is trusted, and when it stops being. There is no `Default`: the node's
-/// configuration chooses (see [`DirectPathPolicy::CONSERVATIVE`] for the values the SDK uses
-/// where a browser node is built without one).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DirectPathPolicy {
-    /// How often a probe goes out over the direct route, before and after promotion.
-    pub probe_interval: Duration,
-    /// A candidate with no probe answered within this long is abandoned; a promoted route whose
-    /// last answered probe is this old is demoted.
-    pub probe_timeout: Duration,
-    /// A promoted route whose oldest unacknowledged message is this old is demoted.
-    pub ack_timeout: Duration,
-}
-
-impl DirectPathPolicy {
-    /// Probe every 2 s; give up on (or demote) a route after 10 s without an answered probe, or
-    /// with a message unacknowledged for 10 s. Five missed probes before a demotion keeps a
-    /// briefly stalled mobile link from flapping, and no message waits more than about 10 s for
-    /// its re-send over the relay.
-    pub const CONSERVATIVE: Self = Self {
-        probe_interval: Duration::from_secs(2),
-        probe_timeout: Duration::from_secs(10),
-        ack_timeout: Duration::from_secs(10),
-    };
-
-    /// A policy, refused when a timeout is zero or a probe could not be answered before its
-    /// route timed out (`probe_interval` must be below `probe_timeout`).
-    pub fn new(
-        probe_interval: Duration,
-        probe_timeout: Duration,
-        ack_timeout: Duration,
-    ) -> Result<Self, String> {
-        if probe_interval.is_zero() || probe_timeout.is_zero() || ack_timeout.is_zero() {
-            return Err("every direct-path threshold must be above zero".into());
-        }
-        if probe_interval >= probe_timeout.min(ack_timeout) {
-            return Err(format!(
-                "the probe interval ({probe_interval:?}) must be below the probe timeout ({probe_timeout:?}) and the ack timeout ({ack_timeout:?})"
-            ));
-        }
-        Ok(Self {
-            probe_interval,
-            probe_timeout,
-            ack_timeout,
-        })
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-impl DirectPathPolicy {
-    /// The policy as a native direct path's QUIC liveness: a keep-alive every probe interval
-    /// (each one answered by the peer's ack), and the connection given up, so the route demoted,
-    /// once nothing has come back for the shorter of the two timeouts.
-    pub fn liveness(&self) -> Result<citadel_wire::quic::PathLiveness, anyhow::Error> {
-        citadel_wire::quic::PathLiveness::new(
-            self.probe_interval,
-            self.probe_timeout.min(self.ack_timeout),
-        )
-    }
-}
-
-/// The direct-path policy every production node is built with: the agent (desktop and in-page),
-/// the native workspace server and the hosted tenant server. The conservative values, named for
-/// the role so production code states which policy it runs.
-pub const PRODUCTION_DIRECT_PATH_POLICY: DirectPathPolicy = DirectPathPolicy::CONSERVATIVE;
+pub use super::direct_path_policy::{DirectPathPolicy, PRODUCTION_DIRECT_PATH_POLICY};
 
 /// Why a promoted direct route was demoted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,8 +45,15 @@ const OUTSTANDING: usize = 16;
 pub struct DirectProbe {
     policy: DirectPathPolicy,
     next_nonce: u64,
-    outstanding: VecDeque<u64>,
+    /// The probes still awaiting an answer, and when each went out.
+    outstanding: VecDeque<(u64, Duration)>,
     last_probe: Option<Duration>,
+    /// How often a probe goes out now.
+    every: Duration,
+    /// There is a reason to doubt the route, and nothing has answered since.
+    doubted: bool,
+    /// Until when there was nothing to let the route go for ([`Self::hold`]).
+    held: Option<Duration>,
     /// When the candidate started, then when a probe was last answered.
     last_answer: Duration,
     promoted: bool,
@@ -125,6 +68,9 @@ impl DirectProbe {
             next_nonce: nonce_seed,
             outstanding: VecDeque::with_capacity(OUTSTANDING),
             last_probe: None,
+            every: policy.probe_interval,
+            doubted: false,
+            held: None,
             last_answer: now,
             promoted: false,
         }
@@ -138,8 +84,15 @@ impl DirectProbe {
     /// The next step at `now`. `oldest_unacked`: how long the oldest message sent over this
     /// route has waited for its ack, if any is waiting.
     pub fn on_tick(&mut self, now: Duration, oldest_unacked: Option<Duration>) -> ProbeStep {
-        let silent = now.saturating_sub(self.last_answer);
+        let silent = now.saturating_sub(
+            self.held
+                .map_or(self.last_answer, |held| held.max(self.last_answer)),
+        );
         if self.promoted {
+            let oldest_unacked = oldest_unacked.map(|age| {
+                self.held
+                    .map_or(age, |held| age.min(now.saturating_sub(held)))
+            });
             if oldest_unacked.is_some_and(|age| age >= self.policy.ack_timeout) {
                 return ProbeStep::Demote(DemoteReason::AckTimeout);
             }
@@ -151,7 +104,7 @@ impl DirectProbe {
         }
         let due = self
             .last_probe
-            .is_none_or(|sent| now.saturating_sub(sent) >= self.policy.probe_interval);
+            .is_none_or(|sent| now.saturating_sub(sent) >= self.every);
         if !due {
             return ProbeStep::Wait;
         }
@@ -160,20 +113,71 @@ impl DirectProbe {
         if self.outstanding.len() == OUTSTANDING {
             let _ = self.outstanding.pop_front();
         }
-        self.outstanding.push_back(nonce);
+        self.outstanding.push_back((nonce, now));
         self.last_probe = Some(now);
         ProbeStep::Probe(nonce)
+    }
+
+    /// Probes go out each `interval` from now on.
+    pub fn probe_every(&mut self, interval: Duration) {
+        self.every = interval;
+    }
+
+    /// There is a reason to doubt the route: a probe goes out at the next tick, unless the last
+    /// one went out within `patience`.
+    pub fn doubt(&mut self, now: Duration, patience: Duration) {
+        self.doubted = true;
+        self.last_probe = self
+            .last_probe
+            .filter(|sent| now.saturating_sub(*sent) < patience);
+    }
+
+    /// Whether a probe has waited `patience` for its answer.
+    pub fn unanswered(&self, now: Duration, patience: Duration) -> bool {
+        let oldest = self.outstanding.front();
+        oldest.is_some_and(|(_, sent)| now.saturating_sub(*sent) >= patience)
+    }
+
+    /// Whether the route has gone silent: a probe is unanswered by when the next is due, or for
+    /// `patience` on a route there is a reason to doubt.
+    pub fn is_silent(&self, now: Duration, patience: Duration) -> bool {
+        let within = match self.doubted {
+            true => patience.min(self.every),
+            false => self.every,
+        };
+        self.unanswered(now, within)
+    }
+
+    /// There is nothing to let the route go for at `now`: it is kept, however silent, and has its
+    /// whole time to answer from when there is.
+    pub fn hold(&mut self, now: Duration) {
+        self.held = Some(now);
+    }
+
+    /// The path under the route is new: a probe goes out at the next tick, and the silence of
+    /// those before it says nothing. When a probe was last answered stays as it was, so a route
+    /// that never delivers again is let go no later for being tried again.
+    pub fn restarted(&mut self) {
+        self.outstanding.clear();
+        self.last_probe = None;
+        self.doubted = false;
+    }
+
+    /// Whether the probe `nonce` still awaits its answer.
+    pub fn awaits(&self, nonce: u64) -> bool {
+        self.outstanding.iter().any(|(sent, _)| *sent == nonce)
     }
 
     /// An answer to the probe `nonce` arrived at `now`. An answer to a probe this route did not
     /// send changes nothing.
     pub fn on_answer(&mut self, nonce: u64, now: Duration) -> ProbeStep {
-        let Some(at) = self.outstanding.iter().position(|sent| *sent == nonce) else {
+        let Some(at) = self.outstanding.iter().position(|(sent, _)| *sent == nonce) else {
             return ProbeStep::Wait;
         };
         // Every probe up to this one is settled: an answer proves the route at least this fresh.
         let _ = self.outstanding.drain(..=at);
         self.last_answer = now;
+        self.doubted = false;
         if self.promoted {
             return ProbeStep::Wait;
         }

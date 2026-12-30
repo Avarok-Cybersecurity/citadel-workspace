@@ -24,6 +24,7 @@ use crate::kernel::credential_fingerprint;
 use crate::kernel::handover::THIS_AGENT;
 use crate::kernel::reconnect::sign_in::{self, SignIn};
 use crate::kernel::reconnect::LinkState;
+use crate::kernel::requests::peer::end_session::asked;
 use crate::kernel::requests::{connect_open, HandledRequestResult};
 use crate::kernel::revfs_seed;
 use crate::kernel::sign_in as pq_sign_in;
@@ -164,7 +165,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
         // asked only about the others.
         let sdk_holds = match link {
             LinkState::Reconnecting | LinkState::SigningIn => false,
-            LinkState::Up | LinkState::Ending => match remote.sessions().await {
+            LinkState::Up | LinkState::Ending => match asked(remote.sessions()).await {
                 Ok(sessions) => sessions.sessions.iter().any(|sess| sess.cid == cid),
                 Err(e) => {
                     // A FAILED query is not an empty answer. This assumed
@@ -175,12 +176,12 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                     // SessionAlreadyActive branch exists to prevent. Refuse and
                     // let the caller retry; a transient stream error must not
                     // cost the user a live session.
-                    citadel_sdk::logging::warn!(target: "citadel", "[Connect] Failed to query SDK sessions: {:?}; refusing rather than assuming the session is gone", e);
+                    citadel_sdk::logging::warn!(target: "citadel", "[Connect] Failed to query SDK sessions: {}; refusing rather than assuming the session is gone", e);
                     cleanup_username(this, &username);
                     let response = InternalServiceResponse::ConnectFailure(ConnectFailure {
                         cid,
                         message: format!(
-                            "Could not determine whether session {} is still active: {:?}. \
+                            "Could not determine whether session {} is still active: {}. \
                          Nothing was changed; try again.",
                             cid, e
                         ),

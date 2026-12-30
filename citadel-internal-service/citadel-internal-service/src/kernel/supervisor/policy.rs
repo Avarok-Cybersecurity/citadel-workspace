@@ -27,6 +27,10 @@ pub struct SupervisorPolicy {
     pub probe_timeout: Duration,
     /// Consecutive missed probes that end the link.
     pub missed_probes: u32,
+    /// How long after the OS said the network changed its routes are read again, each once: the
+    /// word comes with an address, and the routes that use it may follow later. Reading sends
+    /// nothing.
+    pub route_rechecks: &'static [Duration],
     pub dial_backoff: Backoff,
     /// Consecutive failed dials to one peer after which it is treated as unreachable, and
     /// redialled by `unreachable_backoff` instead of `dial_backoff`. A dial that fails has
@@ -75,6 +79,13 @@ pub const AGENT_SUPERVISOR: SupervisorPolicy = SupervisorPolicy {
     probe_interval: Duration::from_secs(15),
     probe_timeout: Duration::from_secs(5),
     missed_probes: 2,
+    // A VPN client installs its routes within a second of its address, a slow one within three.
+    route_rechecks: &[
+        Duration::from_millis(100),
+        Duration::from_millis(300),
+        Duration::from_secs(1),
+        Duration::from_secs(3),
+    ],
     dial_backoff: Backoff {
         initial: Duration::from_secs(1),
         max: Duration::from_secs(30),

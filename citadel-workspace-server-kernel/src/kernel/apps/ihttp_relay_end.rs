@@ -10,6 +10,7 @@
 use super::ihttp_adverts::Withdrawal;
 use super::ihttp_relay::{IhttpRelay, RelayStream};
 use super::ihttp_relay_types::{CloseReason, Endpoint, Forward, RelayRecord};
+use std::collections::BTreeSet;
 
 impl IhttpRelay {
     /// The session `cid` ended: whatever it advertised, and every stream it was an end of.
@@ -52,6 +53,24 @@ impl IhttpRelay {
         let theirs = |e: &Endpoint| e.install_id == install_id && e.username == username;
         let picked = |s: &RelayStream| theirs(&s.client) || theirs(&s.server);
         self.end(picked, |_| false, CloseReason::Closed, Some(now_ms))
+    }
+
+    /// What members use the relay for now: serving an install, or calling an app from one.
+    pub fn in_use(&self) -> BTreeSet<RelayUse> {
+        let used = |install: &str, username: &str, calls: Option<&str>| RelayUse {
+            install_id: install.to_string(),
+            username: username.to_string(),
+            calls: calls.map(str::to_string),
+        };
+        let serving = self.adverts.serving().map(|(i, u)| used(i, u, None));
+        let streams = self.streams.values().flat_map(|s| {
+            let (from, to) = (&s.client, &s.server);
+            [
+                used(&from.install_id, &from.username, Some(&to.app_id)),
+                used(&to.install_id, &to.username, None),
+            ]
+        });
+        serving.chain(streams).collect()
     }
 
     /// Close every stream whose deadline has passed, recorded as `Timeout`.
@@ -141,6 +160,14 @@ impl IhttpRelay {
         }
         ended
     }
+}
+
+/// One member's use of the relay from one install. `calls`: the app it calls; None: it serves.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RelayUse {
+    pub install_id: String,
+    pub username: String,
+    pub calls: Option<String>,
 }
 
 /// What an end closed: how many streams, and the surviving ends to send `Cancel { Closed }`, on

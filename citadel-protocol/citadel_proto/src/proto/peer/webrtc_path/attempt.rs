@@ -21,7 +21,7 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::peer::coordination::WEBRTC_READY;
 use crate::proto::peer::p2p_ice_plan::{ice_plan, IcePlan};
 use crate::proto::peer::p2p_outcome::{tried, AttemptReport, PathStage, StageFailure};
-use crate::proto::peer::p2p_path::P2pRoute;
+use crate::proto::peer::p2p_path::{P2pPathCell, P2pRoute};
 use crate::proto::peer::p2p_plan::P2pPlan;
 use crate::proto::peer::peer_layer::PeerConnectionType;
 use crate::proto::remote::Ticket;
@@ -154,9 +154,26 @@ impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
                 no_path_failure(&err)
             })
         };
+        // Boxed: the campaign's future is held on the stack of a worker.
+        let meeting = Box::pin(meeting);
+        let meeting = async {
+            match path_cell(&session, peer_cid) {
+                // The connection's next route: what opens beside one ends with it.
+                Some(cell) if carried_as == CarriedAs::Route => {
+                    let ask = cell.move_slot().restart();
+                    ask.until_overtaken(meeting, session.link.reach.reopened())
+                        .await
+                }
+                _ => Some(meeting.await),
+            }
+        };
         let met = timeout(P2P_STAGE_TIMEOUT, meeting).await;
-        let opened: OpenedPath<E::Stream> = match met {
-            Ok(opened) => opened?,
+        let opened: OpenedPath<E> = match met {
+            Ok(Some(opened)) => opened?,
+            Ok(None) => {
+                log::info!(target: "citadel", "[WebRTC P2P] the network changed while a path to {peer_cid} was opening; leaving it for a new one");
+                return Err(StageFailure::Signalling);
+            }
             Err(_) if !signalling.heard() => {
                 log::warn!(target: "citadel", "[WebRTC P2P] peer {peer_cid} sent no description within {P2P_STAGE_TIMEOUT:?}; staying on the server relay");
                 return Err(StageFailure::PeerUnmet);
@@ -179,4 +196,14 @@ impl<R: Ratchet, T: PlatformOps> WebRtcAttempt<R, T> {
         carry_candidate(session, opened, facts).await?;
         Ok(route)
     }
+}
+
+/// The path cell of the connection to `peer_cid`.
+fn path_cell<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    peer_cid: u64,
+) -> Option<P2pPathCell> {
+    let state = inner_state!(session.state_container);
+    let vconn = state.active_virtual_connections.get(&peer_cid)?;
+    Some(vconn.endpoint_container.as_ref()?.p2p_path.clone())
 }

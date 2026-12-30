@@ -3,6 +3,7 @@
 use super::rules::MemberFacts;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::identity_binding::IDENTITY_BINDING_KEY;
+use crate::kernel::registrations;
 use crate::WORKSPACE_ROOT_ID;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::{MetadataValue, User};
@@ -24,7 +25,7 @@ pub async fn member_facts<R: Ratchet + Send + Sync + 'static>(
         .get_workspace(WORKSPACE_ROOT_ID)
         .await?
         .is_some_and(|w| w.members.iter().any(|m| m == user_id));
-    if user.is_banned() || !member {
+    if user.is_banned() || !member || !registrations::stands(kernel, user_id).await? {
         return Ok(MemberFacts::gone());
     }
     let mut held = HashSet::new();

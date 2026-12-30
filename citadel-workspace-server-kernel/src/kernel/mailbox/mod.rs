@@ -98,6 +98,15 @@ impl KernelMailbox {
         first
     }
 
+    /// Account `cid` is gone: every box of its devices goes, with the keys they published.
+    pub async fn forget_account(&self, cid: u64) -> Result<(), StoreError> {
+        for (device, _) in self.host.devices(Cid(cid)).await? {
+            self.host.revoke(device).await?;
+        }
+        tell_watchers(&self.sessions, Cid(cid));
+        Ok(())
+    }
+
     /// Whether any session signed in as `user_id` is live.
     pub fn is_live(&self, user_id: &str) -> bool {
         !self.sessions.of_user(user_id).is_empty()

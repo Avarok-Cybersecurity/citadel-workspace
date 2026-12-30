@@ -9,11 +9,11 @@
 #[cfg(all(test, feature = "localhost-testing", unix))]
 mod tests {
     use crate::relay_pair::pair::*;
+    use crate::webrtc_path_restart::kill_every_path;
     use citadel_io::tokio;
     use citadel_sdk::prelude::*;
     use citadel_sdk::remote_ext::results::PeerConnectSuccess;
     use citadel_sdk::test_common::{localhost_link_policy, server_info, wait_for_peers};
-    use citadel_wire::udp_traversal::webrtc::local_ips;
     use futures::StreamExt;
     use rstest::rstest;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -116,6 +116,18 @@ mod tests {
         run_with(UdpMode::Enabled, peer_transports, peer_mode, peer).await;
     }
 
+    /// Kills every path there is, and every one that follows, if this is the peer that does.
+    async fn keep_killing(here: bool) {
+        if !here {
+            return std::future::pending().await;
+        }
+        assert!(kill_every_path().await >= 2, "each peer listens");
+        loop {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _ = kill_every_path().await;
+        }
+    }
+
     /// Both peers send throughout: over the relay while the path is opened, over the path, into
     /// it after it goes silent, over the relay again, and over the path that replaces it.
     #[tokio::test(flavor = "multi_thread")]
@@ -146,13 +158,14 @@ mod tests {
                         assert!(cell.bytes().direct.tx > sent, "peer {me} sends on the path");
                         wait_for_peers().await;
                         if killed {
-                            if me == 0 {
-                                let cut: usize =
-                                    local_ips().await.into_iter().map(kill_udp_sockets_at).sum();
-                                assert!(cut >= 2, "each peer listens: {cut}");
-                            }
+                            // Killed again as often as the ends look for each other again.
                             let relayed = changes.wait_for(|s| s.path == P2pPath::ServerRelay);
-                            let _ = tokio::time::timeout(STEP, relayed).await.unwrap().unwrap();
+                            tokio::select! {
+                                relayed = tokio::time::timeout(STEP, relayed) => {
+                                    let _ = relayed.unwrap().unwrap();
+                                }
+                                () = keep_killing(me == 0) => {}
+                            }
                         }
                     }
                     done.store(true, Ordering::SeqCst);

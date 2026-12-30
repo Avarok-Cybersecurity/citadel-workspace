@@ -15,6 +15,7 @@ use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 pub(crate) struct PortPeer {
     guard: Rc<PeerGuard>,
@@ -157,7 +158,7 @@ impl RtcChannelSender for PortChannelSender {
         }
         self.guard.send(self.channel, bytes)?;
         if self.channel == WireChannel::Unreliable {
-            self.guard.gave_datagram();
+            self.guard.room().sent(self.guard.peer);
         }
         Ok(())
     }
@@ -165,8 +166,22 @@ impl RtcChannelSender for PortChannelSender {
     fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
         match self.channel {
             WireChannel::Reliable => Poll::Ready(()),
-            WireChannel::Unreliable => self.guard.poll_room(cx),
+            WireChannel::Unreliable => self.guard.room().poll(self.guard.peer, cx.waker()),
         }
+    }
+
+    fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()> {
+        match self.channel {
+            WireChannel::Reliable => Poll::Ready(()),
+            WireChannel::Unreliable => {
+                let mut room = self.guard.room();
+                room.poll_paced(self.guard.peer, cx.waker())
+            }
+        }
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.guard.room().round_trip(self.guard.peer)
     }
 
     fn close(&self) {

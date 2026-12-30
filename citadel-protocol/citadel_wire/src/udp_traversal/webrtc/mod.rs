@@ -12,6 +12,7 @@
 mod addresses;
 mod channel;
 mod connection;
+mod connection_restart;
 mod connection_send;
 mod driver;
 mod early;
@@ -19,6 +20,7 @@ mod gather;
 mod limits;
 mod paths;
 mod peer;
+mod restart;
 mod route;
 mod send_window;
 

@@ -3,6 +3,7 @@
 use crate::constants::{protocol_version_at_least, LINK_JOURNAL_SINCE};
 use crate::proto::link::journal::LinkLedger;
 use crate::proto::link::ManagedLinks;
+use crate::proto::misc::local_rebind::LeftBehind;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::session::{CitadelSession, SessionState};
 use crate::proto::session_resume::ResumeToken;
@@ -46,4 +47,22 @@ pub(crate) fn hold_for<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T
     session.link.dial()?;
     let token = session.session_manager.resume_token(cid)?;
     Some(Hold::Client { links, cid, token })
+}
+
+/// Whether `session` is a client's that heals its own path: its stream may be ended, and the
+/// session goes on over the next one with nothing lost.
+pub(crate) fn heals_itself<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) -> bool {
+    matches!(hold_for(session), Some(Hold::Client { .. }))
+}
+
+/// Resolves once the network the running stream was opened on is `left`, for a session that can
+/// leave the stream with it; never for one that would end with its stream.
+pub(in crate::proto::link) async fn client_leaves<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    left: LeftBehind,
+) {
+    left.await;
+    if !heals_itself(session) {
+        std::future::pending::<()>().await;
+    }
 }

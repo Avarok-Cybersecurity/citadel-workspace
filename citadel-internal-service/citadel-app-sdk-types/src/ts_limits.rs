@@ -37,6 +37,7 @@ pub(crate) fn render(o: &mut String) {
         ("ABI_MINOR", abi::ABI_MINOR),
         ("ABI_MINOR_CANVAS_EXT", abi::ABI_MINOR_CANVAS_EXT),
         ("ABI_MINOR_CONVERSATION", abi::ABI_MINOR_CONVERSATION),
+        ("ABI_MINOR_LOOK", abi::ABI_MINOR_LOOK),
         ("RANDOM_MAX_BYTES", system::RANDOM_MAX_BYTES),
         (
             "CONVERSATION_MAX_ROWS",
