@@ -1,0 +1,127 @@
+/*
+ * Ledge (looks/desk-look.ts): the windows everyone knows on calm frames, a taskbar on a plate
+ * grouped by task, solid glyphs on filled square plates. Every rule is under this look's root.
+ *
+ * Every colour is one of the workspace's tokens (index.css) or two of them mixed, so the desktop
+ * follows the workspace's theme, light and dark. The numbers (corner, frame, title bar height,
+ * tint, time) arrive as --desk-* from the look's description.
+ */
+.desk[data-look='ledge'] {
+  --l-pri: hsl(var(--primary));
+  --l-on-pri: hsl(var(--primary-foreground));
+  --l-surface: hsl(var(--card));
+  --l-surface2: color-mix(in oklab, hsl(var(--primary)) var(--desk-tint), hsl(var(--surface)));
+  --l-edge: hsl(var(--control-border));
+  --l-line: hsl(var(--border));
+  --l-ink: hsl(var(--foreground));
+  --l-tint: color-mix(in oklab, hsl(var(--primary)) 14%, hsl(var(--card)));
+  --l-shade: color-mix(in oklab, hsl(var(--foreground)) 30%, transparent);
+  --l-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.dark .desk[data-look='ledge'] { --l-shade: color-mix(in oklab, hsl(var(--input)) 80%, transparent); --l-tint: color-mix(in oklab, hsl(var(--primary)) 26%, hsl(var(--card))); }
+
+/* ---- ground: three flat bands ---- */
+.desk[data-look='ledge'] .desk-ground {
+  --band: color-mix(in oklab, var(--l-pri) var(--desk-ground-tint), hsl(var(--background)));
+  background: linear-gradient(172deg, color-mix(in oklab, var(--band) 45%, hsl(var(--background))) 0 46%, var(--band) 46% 66%, color-mix(in oklab, var(--l-pri) 10%, var(--band)) 66% 100%);
+}
+
+/* ---- where this desktop is: chips over the ground's first band ---- */
+.desk[data-look='ledge'] .desk-path { display: flex; align-items: center; flex: none; gap: 20px; min-width: 0; padding: 6px 8px 0; background: color-mix(in oklab, color-mix(in oklab, var(--l-pri) var(--desk-ground-tint), hsl(var(--background))) 45%, hsl(var(--background))); color: var(--l-ink); font-size: 14px; font-weight: 600; }
+.desk[data-look='ledge'] .desk-crumb { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 44px; height: 44px; }
+.desk[data-look='ledge'] .desk-crumb > span { max-width: 100%; padding: 4px 9px; border-radius: var(--desk-ctl-radius); background: var(--l-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk[data-look='ledge'] .desk-crumb + .desk-crumb::before { content: '›'; position: absolute; left: -13px; }
+.desk[data-look='ledge'] button.desk-crumb:hover > span { background: var(--l-tint); }
+.desk[data-look='ledge'] .desk-crumb:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -4px; border-radius: var(--desk-ctl-radius); }
+
+/* ---- search ---- */
+.desk[data-look='ledge'] .desk-search-box { border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); }
+.desk[data-look='ledge'] .desk-search-box:focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.desk[data-look='ledge'] .desk-search-field::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
+.desk[data-look='ledge'] .desk-search-found { border: 1px solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); box-shadow: 0 14px 30px -14px var(--l-shade); }
+.desk[data-look='ledge'] .desk-search-item { border-radius: var(--desk-ctl-radius); }
+.desk[data-look='ledge'] .desk-search-item[data-first], .desk[data-look='ledge'] .desk-search-item:hover { background: var(--l-tint); }
+.desk[data-look='ledge'] .desk-search-none { color: var(--l-ink); }
+
+/* ---- window ---- */
+.desk[data-look='ledge'] .desk-window {
+  border: var(--desk-border) solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); color: hsl(var(--card-foreground));
+  box-shadow: 0 1px 0 var(--l-shade), 0 calc(var(--desk-lift) * 8px) calc(var(--desk-lift) * 15px) calc(var(--desk-lift) * -7px) var(--l-shade);
+}
+.desk[data-look='ledge'] .desk-window[data-active='false'] { box-shadow: 0 1px 0 var(--l-shade); }
+.desk[data-look='ledge'] .desk-window[data-mode='maximised'], .desk[data-look='ledge'] .desk-window[data-mode='left'], .desk[data-look='ledge'] .desk-window[data-mode='right'] { border-radius: 0; }
+.desk[data-look='ledge'] .desk-titlebar { padding: 0 4px 0 6px; gap: 2px; background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); }
+.desk[data-look='ledge'] .desk-window[data-active='true'] .desk-titlebar { box-shadow: inset 0 3px 0 var(--l-pri); }
+.desk[data-look='ledge'] .desk-title { padding-left: 6px; font-size: 15px; font-weight: 650; }
+.desk[data-look='ledge'] .desk-ctl { color: var(--l-ink); }
+.desk[data-look='ledge'] .desk-ctl > span { width: 34px; height: 34px; border-radius: var(--desk-ctl-radius); }
+.desk[data-look='ledge'] .desk-ctl:hover > span { background: var(--l-tint); }
+.desk[data-look='ledge'] .desk-ctl[data-kind='close']:hover > span { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
+.desk[data-look='ledge'] .desk-ctl:focus-visible { outline: none; }
+.desk[data-look='ledge'] .desk-ctl:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+.desk[data-look='ledge'] .desk-outline { background: color-mix(in oklab, var(--l-pri) 20%, transparent); }
+.desk[data-look='ledge'] .desk-snap-hint { border-radius: var(--desk-radius); border: 2px solid var(--l-pri); background: color-mix(in oklab, var(--l-pri) 14%, transparent); }
+
+/* ---- the taskbar: a plate, groups with their task's name over them ---- */
+.desk[data-look='ledge'] .desk-taskbar { display: flex; align-items: flex-end; flex: none; gap: 8px; padding: 6px 8px 8px; background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
+.desk[data-look='ledge'] .desk-start { display: flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 44px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); }
+.desk[data-look='ledge'] .desk-start:hover, .desk[data-look='ledge'] .desk-start[data-state='open'] { background: var(--l-tint); }
+.desk[data-look='ledge'] .desk-brand { width: 34px; height: 34px; border-radius: 29%; background: var(--l-pri); color: var(--l-on-pri); }
+.desk[data-look='ledge'] .desk-groups { display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; gap: 12px; overflow: hidden; }
+.desk[data-look='ledge'] .desk-group { display: flex; flex-direction: column; gap: 2px; min-width: 44px; flex: 0 1 auto; }
+.desk[data-look='ledge'] .desk-group-name { padding-left: 2px; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk[data-look='ledge'] .desk-group-row { display: flex; gap: 4px; min-width: 0; }
+.desk[data-look='ledge'] .desk-task { display: flex; flex: 0 1 168px; min-width: 44px; height: 44px; }
+.desk[data-look='ledge'] .desk-task > span { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 10px 0 6px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); font-size: 14px; font-weight: 600; }
+.desk[data-look='ledge'] .desk-task:hover > span { background: var(--l-tint); }
+.desk[data-look='ledge'] .desk-task[aria-pressed='true'] > span { background: var(--l-pri); border-color: var(--l-pri); color: var(--l-on-pri); }
+.desk[data-look='ledge'] .desk-task[aria-pressed='true'] .desk-glyph { background: var(--l-on-pri); color: var(--l-pri); }
+.desk[data-look='ledge'] .desk-tool { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 44px; height: 44px; padding: 0 11px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); font-size: 14px; font-weight: 600; }
+.desk[data-look='ledge'] .desk-tool:hover { background: var(--l-tint); }
+.desk[data-look='ledge'] .desk-tray { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 4px; font-size: 13px; font-variant-numeric: tabular-nums; color: hsl(var(--muted-foreground)); }
+.desk[data-look='ledge'] .desk-taskbar :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+
+/* ---- the menus ---- */
+.desk[data-look='ledge'].desk-menu { border: 1px solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); color: var(--l-ink); box-shadow: 0 16px 30px -14px var(--l-shade); }
+.desk[data-look='ledge'].desk-main-menu { margin-bottom: 8px; }
+.desk[data-look='ledge'] .desk-menu-head { background: var(--l-surface2); border-bottom: 1px solid var(--l-line); }
+.desk[data-look='ledge'] .desk-menu-face { border-radius: 50%; background: var(--l-pri); color: var(--l-on-pri); }
+.desk[data-look='ledge'] .desk-menu-side { border-left: 1px solid var(--l-line); background: var(--l-surface2); }
+.desk[data-look='ledge'] .desk-menu-foot { border-top: 1px solid var(--l-line); }
+.desk[data-look='ledge'] .desk-menu-item { border-radius: var(--desk-ctl-radius); }
+.desk[data-look='ledge'] .desk-menu-item[data-highlighted] { background: var(--l-pri); color: var(--l-on-pri); }
+
+/* ---- icons: a solid glyph on a filled, rounded square ---- */
+.desk[data-look='ledge'] .desk-icon { border-radius: var(--desk-ctl-radius); border: 1px solid transparent; }
+.desk[data-look='ledge'] .desk-icon:hover, .desk[data-look='ledge'] .desk-icon:focus-visible { background: color-mix(in oklab, var(--l-surface) 70%, transparent); border-color: var(--l-edge); outline: none; }
+.desk[data-look='ledge'] .desk-icon:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+.desk[data-look='ledge'] .desk-icon-label { border-radius: 5px; color: var(--l-ink); background: color-mix(in oklab, var(--l-surface) 82%, transparent); }
+.desk[data-look='ledge'] .desk-window .desk-icon-label { background: transparent; }
+.desk[data-look='ledge'] .desk-glyph { border-radius: var(--desk-plate-radius); background: var(--l-pri); color: var(--l-on-pri); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--l-on-pri) 28%, transparent); }
+.desk[data-look='ledge'] .desk-mark { --mark: var(--primary); border-radius: var(--desk-plate-radius); color: color-mix(in oklab, hsl(var(--mark)) 58%, hsl(var(--foreground))); background: color-mix(in oklab, hsl(var(--mark)) 22%, hsl(var(--card))); border: 1px solid color-mix(in oklab, hsl(var(--mark)) 48%, hsl(var(--border))); }
+.desk[data-look='ledge'] .desk-mark[data-tint='1'] { --mark: var(--success); }
+.desk[data-look='ledge'] .desk-mark[data-tint='2'] { --mark: var(--warning); }
+.desk[data-look='ledge'] .desk-mark[data-tint='3'] { --mark: var(--link); }
+.desk[data-look='ledge'] .desk-mark[data-tint='4'] { --mark: var(--destructive); }
+.desk[data-look='ledge'] .desk-mark[data-tint='5'] { --mark: var(--foreground); }
+.desk[data-look='ledge'] .desk-file { border-radius: var(--desk-plate-radius); background: var(--l-surface); border: 1px solid var(--l-line); color: hsl(var(--muted-foreground)); }
+
+/* ---- a phone ---- */
+.desk[data-look='ledge'] .desk-phone-bar { background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); box-shadow: inset 0 3px 0 var(--l-pri); }
+.desk[data-look='ledge'] .desk-switcher { background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
+.desk[data-look='ledge'] .desk-switch { border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); font-weight: 600; }
+.desk[data-look='ledge'] .desk-switch[aria-pressed='true'] { background: var(--l-pri); border-color: var(--l-pri); color: var(--l-on-pri); }
+.desk[data-look='ledge'] .desk-switch[aria-pressed='true'] .desk-glyph { background: var(--l-on-pri); color: var(--l-pri); }
+.desk[data-look='ledge'] .desk-phone-bar :focus-visible, .desk[data-look='ledge'] .desk-switcher :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+
+/* ---- motion: a window settles; nothing else moves on its own ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .desk[data-look='ledge'] .desk-window[data-arrive='true'] { animation: ledge-arrive var(--desk-dur) var(--l-ease); }
+}
+@keyframes ledge-arrive { from { opacity: 0; transform: translateY(8px); } }
+:root:is(.reduce-motion, .lite-motion) .desk[data-look='ledge'] .desk-window { animation: none; }
+
+@media (forced-colors: active) {
+  .desk[data-look='ledge'] .desk-task[aria-pressed='true'] > span, .desk[data-look='ledge'] .desk-switch[aria-pressed='true'], .desk[data-look='ledge'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
+  .desk[data-look='ledge'] .desk-glyph, .desk[data-look='ledge'] .desk-mark { border: 1px solid ButtonText; forced-color-adjust: auto; }
+}

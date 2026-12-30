@@ -6,6 +6,7 @@ import { APPS_SURFACES } from './apps';
 import { BILLING_SURFACES } from './billing';
 import { CALENDAR_SURFACES } from './calendar';
 import { CLAIM_CODE_SURFACES } from './claim-code';
+import { DESKTOP_SURFACES } from './desktop';
 import { DEVICES_SURFACES } from './devices';
 import { GENERAL_SURFACES } from './general';
 import { GROUP_SURFACES } from './groups';
@@ -38,6 +39,7 @@ export const SURFACES = {
   ...NETWORK_PATH_SURFACES,
   ...BILLING_SURFACES,
   ...CLAIM_CODE_SURFACES,
+  ...DESKTOP_SURFACES,
 } as const;
 
 export type SurfaceId = keyof typeof SURFACES;

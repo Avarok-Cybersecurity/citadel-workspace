@@ -23,7 +23,12 @@ export interface DeskWindow {
   readonly rect: Rect;
   readonly mode: WindowMode;
   readonly minimised: boolean;
+  /** The task it was put in (window-tasks.ts); absent for a window in none. */
+  readonly task?: number;
 }
+
+/** A job a person groups windows under. Theirs alone, like the rest of the desktop. */
+export interface DeskTask { readonly id: number; readonly name: string }
 
 export interface DeskState {
   /** Back to front: the last one not minimised is in front. */
@@ -31,9 +36,11 @@ export interface DeskState {
   readonly nextId: number;
   /** The window with the keyboard; null when none is shown. */
   readonly focused: number | null;
+  /** In the order they were made; one with no window left is gone. */
+  readonly tasks: readonly DeskTask[];
 }
 
-export const EMPTY_DESK: DeskState = { windows: [], nextId: 1, focused: null };
+export const EMPTY_DESK: DeskState = { windows: [], nextId: 1, focused: null, tasks: [] };
 
 export type DeskAction =
   /** A new window, or with `reuse` the front one already showing this app. */
@@ -49,6 +56,11 @@ export type DeskAction =
   | { readonly kind: 'switch'; readonly id: number }
   /** The next (or previous) window comes to the front. */
   | { readonly kind: 'cycle'; readonly back: boolean }
+  /** The window joins a task, starts a new one, or (null) leaves the one it is in. */
+  | { readonly kind: 'task'; readonly id: number; readonly to: number | 'new' | null }
+  | { readonly kind: 'name-task'; readonly task: number; readonly name: string }
+  /** Every shown window laid side by side. */
+  | { readonly kind: 'tidy' }
   /** The area changed: every window is brought back within it. */
   | { readonly kind: 'fit' };
 

@@ -7,6 +7,7 @@
  * It never leaves the device, and is no source of truth: a window whose app has gone simply says
  * so when it is drawn.
  */
+import type { ThemePackage } from './looks/theme-format';
 import { appKey, type DeskState, type WindowApp } from './window-types';
 
 /** Where the file browser was: the person's own storage, or the one shared with a member. */
@@ -30,14 +31,23 @@ export interface DeskEntryKept {
   readonly at: number;
 }
 
-export interface DeskRecord { readonly nodes: readonly DeskEntryKept[] }
+/** The style this account chose for its desktops: a look or an installed theme by id, and whether see-through is off. */
+export interface KeptStyle { readonly id: string; readonly plain: boolean }
+
+export interface DeskRecord {
+  readonly nodes: readonly DeskEntryKept[];
+  /** null until the person chooses: the desktop then draws the first look. */
+  readonly style: KeptStyle | null;
+  /** The themes this account installed for itself (looks/kept-looks.ts). */
+  readonly themes: readonly ThemePackage[];
+}
 
 export const MAX_RECENTS: number = 8;
 /** Windows kept per space: more than a person arranges, and a bound on the record. */
 export const MAX_WINDOWS: number = 24;
 /** Spaces whose desktop is kept per account. */
 export const MAX_DESKS: number = 60;
-export const EMPTY_RECORD: DeskRecord = { nodes: [] };
+export const EMPTY_RECORD: DeskRecord = { nodes: [], style: null, themes: [] };
 
 /** `recents` with `app` now first. The launcher is how apps are opened, so it is never one of them. */
 export function withOpened(recents: readonly RecentApp[], app: WindowApp, now: number): readonly RecentApp[] {
@@ -54,9 +64,9 @@ export function memoryOf(record: DeskRecord, node: string): DeskMemory | null {
 export function withMemory(record: DeskRecord, node: string, memory: DeskMemory, now: number): DeskRecord {
   const bounded: DeskMemory = { ...memory, desk: { ...memory.desk, windows: memory.desk.windows.slice(-MAX_WINDOWS) }, recents: memory.recents.slice(0, MAX_RECENTS) };
   const others: DeskEntryKept[] = record.nodes.filter((n: DeskEntryKept): boolean => n.node !== node);
-  return { nodes: [{ node, memory: bounded, at: now }, ...others].sort((a: DeskEntryKept, b: DeskEntryKept): number => b.at - a.at).slice(0, MAX_DESKS) };
+  return { ...record, nodes: [{ node, memory: bounded, at: now }, ...others].sort((a: DeskEntryKept, b: DeskEntryKept): number => b.at - a.at).slice(0, MAX_DESKS) };
 }
 
 export function withoutNodes(record: DeskRecord, gone: ReadonlySet<string>): DeskRecord {
-  return { nodes: record.nodes.filter((n: DeskEntryKept): boolean => !gone.has(n.node)) };
+  return { ...record, nodes: record.nodes.filter((n: DeskEntryKept): boolean => !gone.has(n.node)) };
 }

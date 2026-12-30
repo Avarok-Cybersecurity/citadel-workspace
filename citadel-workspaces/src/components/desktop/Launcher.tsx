@@ -8,6 +8,7 @@ import { Pin, Store } from '@/components/desktop/desktop-icons';
 import { Button } from '@/components/ui/button';
 import { entryKey, type DeskEntry, type RecentTile } from './desk-entries';
 import { DeskGlyph, DeskName, RecentGlyph } from './DeskGlyph';
+import { LookGlyph } from './looks/look-context';
 
 export interface LauncherProps {
   /** Newest first; empty until something has been opened. */
@@ -18,6 +19,8 @@ export interface LauncherProps {
   appsKnown: boolean;
   onOpen: (entry: DeskEntry) => void;
   onStore: () => void;
+  /** Opens the desktop's style: on a phone this is where it is found. */
+  onStyle: () => void;
   /** Adds the app as a tab for everyone; null for a person who may not, or for an app that is one. */
   addTabFor: (entry: DeskEntry) => (() => void) | null;
 }
@@ -56,7 +59,7 @@ function RecentItem({ tile }: { tile: RecentTile }): JSX.Element {
 const HEADING: string = 'mb-[6px] text-[11.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground';
 const GRID: string = 'm-0 grid list-none grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-x-[6px] gap-y-[10px] p-0';
 
-export function Launcher({ recents, apps, appsKnown, onOpen, onStore, addTabFor }: LauncherProps): JSX.Element {
+export function Launcher({ recents, apps, appsKnown, onOpen, onStore, onStyle, addTabFor }: LauncherProps): JSX.Element {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="desk-launcher">
       <div className="min-h-0 flex-1 overflow-y-auto p-[16px]">
@@ -73,7 +76,7 @@ export function Launcher({ recents, apps, appsKnown, onOpen, onStore, addTabFor 
         </section>
       </div>
       <footer className="flex flex-none items-center justify-between gap-[12px] border-t border-border bg-muted/60 px-[16px] py-[10px]">
-        <p className="min-w-0 text-[13px] text-muted-foreground">Looking for something else?</p>
+        <Button type="button" variant="outline" onClick={onStyle} className="h-[44px] min-w-0 shrink gap-[8px]" data-testid="launcher-style"><LookGlyph name="style" size={16} /><span className="truncate">Desktop style</span></Button>
         <Button type="button" onClick={onStore} className="h-[44px] shrink-0 gap-[8px]" data-testid="launcher-store"><Store aria-hidden className="h-[16px] w-[16px]" />App Store</Button>
       </footer>
     </div>
