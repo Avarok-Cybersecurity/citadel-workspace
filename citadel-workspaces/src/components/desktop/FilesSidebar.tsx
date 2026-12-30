@@ -8,6 +8,7 @@
  */
 import { HardDrive, Network, Users, type LucideIcon } from 'lucide-react';
 import type { StoragePeer } from '@/components/file-manager/storage-peers';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 /** Where the browser is: the person's own files, the network's overview, or the folder shared with one member. */
 export type FilesHere = { readonly kind: 'mine' } | { readonly kind: 'network' } | { readonly kind: 'peer'; readonly cid: bigint };
@@ -32,11 +33,13 @@ function Go({ icon: Icon, label, current, onClick, nested, testId }: { icon: Luc
 }
 
 export function FilesSidebar({ here, peers, onGo }: FilesSidebarProps): JSX.Element {
+  // A phone's row has no rows for the shared folders, so the one that is open is under Network there.
+  const underNetwork: boolean = useIsMobile() && here.kind === 'peer';
   return (
     <nav aria-label="Places" data-testid="files-places" className="flex flex-none gap-[2px] border-b border-border bg-muted/50 p-[6px] md:w-[216px] md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-[8px]">
       <Go icon={HardDrive} label="My files" current={here.kind === 'mine'} onClick={(): void => onGo({ kind: 'mine' })} nested={false} testId="files-place-mine" />
       {/* On a phone a shared folder is under Network, so Network is where it says the person is. */}
-      <Go icon={Network} label="Network" current={here.kind === 'network'} onClick={(): void => onGo({ kind: 'network' })} nested={false} testId="files-place-network" />
+      <Go icon={Network} label="Network" current={here.kind === 'network' || underNetwork} onClick={(): void => onGo({ kind: 'network' })} nested={false} testId="files-place-network" />
       {peers.map((peer: StoragePeer): JSX.Element => (
         <Go key={peer.cid.toString()} icon={Users} label={sharedWith(peer)} current={here.kind === 'peer' && here.cid === peer.cid} onClick={(): void => onGo({ kind: 'peer', cid: peer.cid })} nested testId="files-place-peer" />
       ))}
