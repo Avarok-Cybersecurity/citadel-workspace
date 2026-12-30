@@ -46,7 +46,7 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
   const { take, on }: PointerHold<Rect> = usePointerHold<Rect>();
   const min: Size = minSizeOf(win.app);
 
-  const moving = useCallback((el: HTMLElement, from: Point): HoldRules<Rect> => {
+  const moving: (el: HTMLElement, from: Point) => HoldRules<Rect> = useCallback((el: HTMLElement, from: Point): HoldRules<Rect> => {
     const start: Rect = heldRect(win, from.x, area);
     let snap: Snap = null;
     const hint = (next: Snap): void => { if (next !== snap) { snap = next; onSnapHint(next); } };
@@ -80,7 +80,7 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
     };
   }, [win, area, min, dispatch, onSnapHint]);
 
-  const resizing = useCallback((el: HTMLElement, edge: Edge): HoldRules<Rect> => {
+  const resizing: (el: HTMLElement, edge: Edge) => HoldRules<Rect> = useCallback((el: HTMLElement, edge: Edge): HoldRules<Rect> => {
     const start: Rect = shownRect(win, area);
     const write = (now: Rect): void => { Object.assign(el.style, boxStyle(now)); };
     return {
