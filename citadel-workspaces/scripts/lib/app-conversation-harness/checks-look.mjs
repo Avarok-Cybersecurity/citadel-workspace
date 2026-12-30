@@ -77,3 +77,31 @@ export async function coversNoNote(page, label, check) {
   if (seen === null) return;
   check(seen.box >= seen.notes - 1, `${label}: the message box starts below the newest note (box ${Math.round(seen.box)}, notes end ${Math.round(seen.notes)}; ${Math.round(seen.left)}px left to scroll, padding ${seen.pad}, bottom ${seen.pos})`);
 }
+
+/**
+ * With three columns the conversation opens whole: the title, the machines and the work in
+ * place, the newest note in view, and only the notes scroll. Narrower, the page scrolls as one.
+ */
+export async function opensWhole(page, label, check) {
+  const seen = await page.evaluate(() => {
+    const place = document.querySelector('[data-testid="app-look"]');
+    const notes = document.querySelector('.al-pane-talk > .al-glass');
+    const last = [...document.querySelectorAll('[data-testid="app-note"]')].at(-1);
+    if (place === null || notes === null || last === undefined || place.clientWidth < 1100) return [...document.querySelectorAll('[hidden]')].filter((el) => el.getClientRects().length > 0).map((el) => `a hidden ${el.className} is drawn`);
+    const within = place.getBoundingClientRect();
+    const out = [];
+    for (const [name, sel] of [['title', '[data-testid="app-look-title"]'], ['machines', '.al-parties'], ['work', '[data-testid="app-conversation-asides"]'], ['message box', '[data-testid="app-look-composer"]']]) {
+      const el = document.querySelector(sel);
+      if (el === null) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < within.top - 1 || r.top > within.bottom) out.push(`the ${name} starts at ${Math.round(r.top - within.top)}`);
+    }
+    const end = last.getBoundingClientRect().bottom - notes.getBoundingClientRect().bottom;
+    if (end > 1) out.push(`the newest note ends ${Math.round(end)}px under its card`);
+    if (notes.getBoundingClientRect().bottom > within.bottom + 1) out.push('the notes run under the edge');
+    if (notes.clientHeight < 200) out.push(`the notes have ${notes.clientHeight}px`);
+    for (const el of document.querySelectorAll('[hidden]')) if (el.getClientRects().length > 0) out.push(`a hidden ${el.className} is drawn`);
+    return out;
+  });
+  check(seen.length === 0, `${label}: three columns open whole, the newest note in view (${seen.join('; ')})`);
+}

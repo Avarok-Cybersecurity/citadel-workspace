@@ -44,7 +44,9 @@ export function LookTalk({ view, shown, store, add, appName }: LookTalkProps): J
   const last: string | undefined = rows[rows.length - 1]?.id;
   const seen: RefObject<{ last: string | undefined }> = useRef({ last: undefined });
   useLayoutEffect(() => {
-    const scroller: Element | null | undefined = end.current?.closest('.al-scroll');
+    // With three columns the notes scroll in their own card; narrower, the page does.
+    const card: HTMLElement | null | undefined = end.current?.parentElement;
+    const scroller: Element | null | undefined = card != null && getComputedStyle(card).overflowY === 'auto' ? card : end.current?.closest('.al-scroll');
     if (scroller == null || seen.current === null || seen.current.last === last) return;
     const first: boolean = seen.current.last === undefined;
     seen.current.last = last;
@@ -63,7 +65,7 @@ export function LookTalk({ view, shown, store, add, appName }: LookTalkProps): J
         <section className="al-pane-talk" aria-label="Notes" style={{ minWidth: 0 }}>
           {/* Always mounted, so a notice that arrives is read out. */}
           <p role="status" className="al-notice" data-testid="app-conversation-notice">{view.notice !== null && <><LookIcon name="off" />{saidLine(view.notice)}</>}</p>
-          <div className="al-glass al-pad">
+          <div className="al-glass al-pad" tabIndex={0} role="region" aria-label="Notes, newest last">
             {rows.length === 0 && (
               <div className="al-empty" data-testid="app-conversation-empty">
                 <p>{saidLine(view.empty)}</p>

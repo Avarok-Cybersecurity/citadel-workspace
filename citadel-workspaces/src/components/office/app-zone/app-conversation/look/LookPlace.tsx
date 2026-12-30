@@ -40,7 +40,7 @@ export function LookPlace({ face, look, shown, store, appName }: LookPlaceProps)
             {look.subtitle !== '' && <p>{visibleLine(look.subtitle)}</p>}
           </header>
         )}
-        {'card' in face && <LookCard key={visibleLine(face.card.heading)} card={face.card} act={(id: string, text: string | null): void => store.act(id, text)} />}
+        {'card' in face && <LookCard key={visibleLine(face.card.heading)} card={face.card} welcome={!railed && face.card.guide != null} act={(id: string, text: string | null): void => store.act(id, text)} />}
         {'view' in face && look.loading && <LookSkeleton layout={look.layout} />}
         {'view' in face && !look.loading && look.layout === 'tiles' && <LookTiles view={face.view} add={look.add} act={act} />}
         {'view' in face && !look.loading && look.layout === 'notes' && <LookTalk view={face.view} shown={shown} store={store} add={look.add} appName={appName} />}

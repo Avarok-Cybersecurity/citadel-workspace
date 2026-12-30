@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ledger } from './lib/app-page-harness/probe.mjs';
 import { fitsAndReads, reachableByTouch, namesWhole, saysWhoseItIs, staysText, timesAsTheBrowsers } from './lib/app-conversation-harness/checks-drawn.mjs';
-import { blursLittle, coversNoNote, cutsNothing, goesSolidWhenAsked, ringsEveryStop, standsStill } from './lib/app-conversation-harness/checks-look.mjs';
+import { blursLittle, coversNoNote, cutsNothing, opensWhole, goesSolidWhenAsked, ringsEveryStop, standsStill } from './lib/app-conversation-harness/checks-look.mjs';
 import { isTheChats } from './lib/app-conversation-harness/checks-twin.mjs';
 import { aboveTheKeyboard, writesByKeyboard } from './lib/app-conversation-harness/checks-writing.mjs';
 
@@ -35,7 +35,7 @@ const VIEWPORTS = [
 ];
 const STATES = ['talk', 'read', 'empty', 'offline', 'hostile', 'signin', 'code', 'signedout'];
 // Dressed (ABI minor 3, look-states.ts): every face of the "landscape" skin.
-const LOOKS = ['look-talk', 'look-claims', 'look-bots-claims', 'look-offline', 'look-empty', 'look-loading', 'look-bots', 'look-bots-loading', 'look-setup', 'look-setup-done', 'look-setup-late', 'look-first', 'look-code'];
+const LOOKS = ['look-talk', 'look-claims', 'look-bots-claims', 'look-offline', 'look-empty', 'look-loading', 'look-bots', 'look-bots-loading', 'look-start', 'look-setup', 'look-setup-done', 'look-setup-late', 'look-first', 'look-code'];
 // APP_CONVERSATION_ENGINE=webkit draws it in Safari's engine; the plain states' twin and keyboard checks are Chromium's.
 const ENGINE = process.env.APP_CONVERSATION_ENGINE ?? 'chromium';
 const chromium = engines[ENGINE];
@@ -85,6 +85,7 @@ try {
         await cutsNothing(page, label, check);
         await blursLittle(page, label, check);
         await coversNoNote(page, label, check);
+        await opensWhole(page, label, check);
         await standsStill(page, label, check);
         // Safari reaches buttons with Option and Tab, unless its "Press Tab to highlight each item" is on.
         if (!v.hasTouch) await ringsEveryStop(page, label, check, ENGINE === 'webkit' ? 'Alt+Tab' : 'Tab');

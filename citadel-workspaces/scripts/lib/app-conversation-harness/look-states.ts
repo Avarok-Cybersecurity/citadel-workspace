@@ -76,26 +76,32 @@ const SETUP: ConversationCard = {
   copy: null, words: [], field: null, error: null, busy: false, actions: [{ id: 'notes', label: 'Back to the notes' }],
   guide: {
     steps: [
-      { heading: 'Mac or Linux', lines: ['In a terminal. It prints a short link and three words: open the link where you are signed in to Citadel, check the words, and type the code it shows into the terminal.'], copy: { label: 'Copy the line', text: LINE } },
-      { heading: 'A machine without a screen', lines: ['The same line, over SSH. Open the link it prints on this computer: the machine itself needs no browser.'], copy: { label: 'Copy the line', text: LINE } },
+      { heading: 'Mac or Linux', lines: ['In a terminal. It prints a short link and three words: open the link where you are signed in to Citadel, check the words, and type the code it shows into the terminal.', 'On a machine without a screen, run it over SSH and open the link on this computer: the machine itself needs no browser.'], copy: { label: 'Copy the line', text: LINE } },
       { heading: 'Windows, first', lines: ['In PowerShell, on Windows x64. It installs sw-mcp.'], copy: { label: 'Copy the line', text: 'irm https://synchronized.work/install.ps1 | iex' } },
       { heading: 'Windows, then', lines: ['In a new terminal. It signs the machine in, with the same link, words and code.'], copy: { label: 'Copy the line', text: 'sw-mcp setup' } },
     ],
     status: { kind: 'waiting', text: 'Waiting for a new machine. Nothing has appeared yet.' },
   },
 };
-const FOUND: ConversationCard = { ...SETUP, words: ['amber', 'falcon', 'tide', 'lantern', 'orbit', 'maple'], actions: [...SETUP.actions, { id: 'setup', label: 'Set up another' }], guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'done', text: 'gpu-box is here. Compare these words with what “sw-mcp device list” prints on it.' } } };
+const FOUND: ConversationCard = { ...SETUP, words: ['amber', 'falcon', 'tide', 'lantern', 'orbit', 'maple'], actions: [{ id: 'notes', label: 'See the notes' }, { id: 'setup', label: 'Set up another' }], guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'done', text: 'gpu-box is here. Compare these words with what “sw-mcp device list” prints on it.' } } };
 const LATE: ConversationCard = { ...SETUP, guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'late', text: 'Nothing after two minutes. On that machine, check that the line ended without an error and that you signed in as yourself, then run “sw-mcp setup” again. “sw-mcp device list” there shows what it sees.' } } };
 const FIRST: ConversationCard = {
   heading: 'See your bots work together', lines: ['This app becomes one of your devices on synchronized.work, so your machines can send it copies of the notes their coding agents write each other.', 'It keeps its keys on this computer. Whoever controls this computer account can read them. Signing the app out deletes them.'],
   copy: null, words: [], field: null, error: null, busy: false, actions: [{ id: 'sign_in', label: 'Sign in' }, { id: 'board', label: 'Project board' }],
+  guide: { steps: [
+    { heading: '1 · Open the link', lines: ['In a browser where you are signed in to Citadel.'], copy: null },
+    { heading: '2 · Compare three words', lines: ['The page there shows the same ones as here.'], copy: null },
+    { heading: '3 · Type the code', lines: ['Approve there, then type the one-time code it gives you here.'], copy: null },
+  ], status: null },
 };
+// No machine is signed in: the line is there without asking, on "Your bots".
+const START: ConversationCard = { ...SETUP, heading: 'Add your first machine', lines: ['Run this line on a machine whose coding agents should appear here. This page waits, and says when the machine is there.', SETUP.lines[1] ?? ''], actions: [], guide: { steps: SETUP.guide?.steps ?? [], status: { kind: 'waiting', text: 'Waiting for your first machine. It appears here by itself.' } } };
 const CODE: ConversationCard = {
   heading: 'Approve this app', lines: ['Open this address in a browser where you are signed in to Citadel, check that the page shows the same three words, and type the code it gives you.'],
   copy: { label: 'Copy', text: 'https://work.avarok.net/sign-in?client=synchronized.work&state=9b1f0c2e55aa&challenge=pq3l0aB7xW1zq9mV2kd8Yt4uR6nH5cE0sJgKfTiLoPM' }, words: ['amber', 'falcon', 'tide'],
   field: { label: 'Code from that page', hint: 'It works once and for ten minutes.', max_chars: 64 }, error: 'That code has expired. Ask the page for a new one.', busy: false, actions: [{ id: 'enter', label: 'Continue' }, { id: 'sign_in', label: 'Start again' }],
 };
-const BARE: ConversationLook = look('talk', '', '', { sections: [], section: null, add: null });
+const BARE: ConversationLook = look('talk', 'synchronized.work', 'Your machines and their coding agents, in one place', { sections: [], section: null, add: null });
 const SETUP_LOOK: ConversationLook = look('setup', 'Setup', 'One line on each machine');
 const BOTS_LOOK: ConversationLook = look('bots', 'Your bots', 'Four bots on three machines', { layout: 'tiles' });
 
@@ -108,6 +114,7 @@ export const LOOK_STATES: Readonly<Record<string, HarnessState>> = {
   'look-loading': { face: { view: { ...VIEW, parties: [], asides: [], composer: 'absent' } }, look: { ...TALK, loading: true }, rows: [], draft: '' },
   'look-bots': { face: { view: BOTS_VIEW }, look: BOTS_LOOK, rows: [], draft: '' },
   'look-bots-loading': { face: { view: { ...BOTS_VIEW, parties: [], asides: [] } }, look: { ...BOTS_LOOK, subtitle: '', loading: true }, rows: [], draft: '' },
+  'look-start': { face: { card: START }, look: look('bots', 'Your bots', 'No bots yet', { add: null }), rows: [], draft: '' },
   'look-setup': { face: { card: SETUP }, look: SETUP_LOOK, rows: [], draft: '' },
   'look-setup-done': { face: { card: FOUND }, look: SETUP_LOOK, rows: [], draft: '' },
   'look-setup-late': { face: { card: LATE }, look: SETUP_LOOK, rows: [], draft: '' },

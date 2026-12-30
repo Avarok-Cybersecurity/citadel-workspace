@@ -56,14 +56,14 @@ describe('a look', () => {
     expect(heard).toEqual([{ action: { id: 'bots', text: null } }]);
   });
 
-  it('says a bot is a bot, and that nothing is stated when nothing is (control: a stated one is shown as said)', () => {
+  it('says a bot is a bot, and under a note what it runs on only when that is stated', () => {
     drawn({ view: view() }, look(), [
       row({ id: 'a', bot: { key: 'm/claude', claim: null } }),
       row({ id: 'b', at_ms: 1_798_000_000_001n, bot: { key: 'm/codex', claim: { provider: 'Acme', model: 'One' } } }),
       row({ id: 'c', at_ms: 1_798_000_000_002n, own: true }),
     ]);
     const [silent, stated, own]: HTMLElement[] = screen.getAllByTestId('app-note');
-    expect(within(silent).getByTestId('app-look-claim').textContent).toBe('Provider and model not stated');
+    expect(within(silent).queryByTestId('app-look-claim')).toBeNull();
     expect(within(silent).getByTestId('app-look-bot').textContent).toBe('Bot. ');
     expect(within(stated).getByTestId('app-look-claim').textContent).toBe('Acme · One');
     expect(within(own).queryByTestId('app-look-bot')).toBeNull();
@@ -111,6 +111,26 @@ describe('a look', () => {
     expect(within(tile).getByText('Bot')).toBeTruthy();
     expect(within(tile).getByTestId('app-look-claim').textContent).toBe('Provider and model not stated');
     expect(screen.queryByTestId('app-conversation-input')).toBeNull();
+  });
+
+  it('makes copying the line the thing to do in a guide, and going back the quiet one', () => {
+    const step = (text: string): ConversationStep => ({ heading: text, lines: [], copy: { label: 'Copy the line', text } });
+    drawn({ card: card({ heading: 'Set up a machine', actions: [{ id: 'notes', label: 'Back to the notes' }], guide: { steps: [step('one'), step('two')], status: null } }) }, look({ section: null }));
+    const [first, second]: HTMLElement[] = screen.getAllByRole('button', { name: 'Copy the line' });
+    expect(first.className).toContain('al-primary');
+    expect(second.className).not.toContain('al-primary');
+    expect(screen.getByRole('button', { name: 'Back to the notes' }).className).not.toContain('al-primary');
+  });
+
+  it('draws steps with nothing to copy side by side, and the page’s own bots only on a card with no sections', () => {
+    const step = (heading: string): ConversationStep => ({ heading, lines: ['Then this.'], copy: null });
+    const face: ConversationFace = { card: card({ heading: 'See your bots work together', actions: [{ id: 'sign_in', label: 'Sign in' }], guide: { steps: [step('1'), step('2'), step('3')], status: null } }) };
+    const { show } = drawn(face, look({ sections: [], section: null }));
+    expect(screen.getByTestId('app-look-steps').dataset.row).toBe('yes');
+    expect(screen.getByTestId('app-look-welcome').getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Sign in' }).className).toContain('al-primary');
+    show(face, look());
+    expect(screen.queryByTestId('app-look-welcome')).toBeNull();
   });
 
   it('shows a guide’s steps with their text to copy, and its status only as the app says it', () => {

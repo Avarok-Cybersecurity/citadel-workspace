@@ -23,7 +23,8 @@ const LookNote: NamedExoticComponent<{ row: ConversationRow }> = memo(function L
           <time dateTime={new Date(Number(row.at_ms)).toISOString()}>{formatTime(row.at_ms)}</time>
           {row.to_label !== null && <span className="to" data-testid="app-note-to">to <bdi>{visibleLine(row.to_label)}</bdi></span>}
         </div>
-        {bot !== null && <LookClaim bot={bot} />}
+        {/* Under a note, only what was stated: a row saying nothing was, on every note, is noise. */}
+        {bot !== null && bot.claim != null && <LookClaim bot={bot} />}
         <p className="al-slip" dir="auto" data-testid="app-note-bubble">{visibleText(row.text)}</p>
         {row.acks.map((ack: ConversationAck, i: number): JSX.Element => (
           <p key={i} className="al-ack">
