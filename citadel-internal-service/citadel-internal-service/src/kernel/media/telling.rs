@@ -38,6 +38,12 @@ impl Telling {
         self.told_at.is_some()
     }
 
+    /// It did report, and nothing has come of what was sent for so long that the line was not full
+    /// but gone.
+    pub fn lost_the_line(&self, now: Instant) -> bool {
+        self.told_at.is_some() && self.silent_for(now) >= REPORTS_WITHIN
+    }
+
     fn silent_for(&self, now: Instant) -> Duration {
         self.untold_since
             .map_or(Duration::ZERO, |since| now.duration_since(since))

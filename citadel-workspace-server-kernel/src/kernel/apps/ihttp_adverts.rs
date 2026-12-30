@@ -87,6 +87,14 @@ impl Adverts {
             .map(|(cid, a)| (*cid, a.username.clone()))
     }
 
+    /// Every install and member advertising it.
+    pub fn serving(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.by_install.iter().flat_map(|(install, sessions)| {
+            let served = sessions.values().map(|a| a.username.as_str());
+            served.map(move |username| (install.as_str(), username))
+        })
+    }
+
     pub fn expire(&mut self, now_ms: u64) {
         self.by_install.retain(|_, sessions| {
             sessions.retain(|_, a| {

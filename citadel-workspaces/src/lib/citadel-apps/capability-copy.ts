@@ -7,6 +7,7 @@
  */
 import type { Capability } from 'citadel-workspace-client-ts';
 import { Permission } from '@/lib/permissions-service/types';
+import { CAPABILITIES, CAPABILITY_GRANT } from './sdk/generated/GrantTable';
 
 export type Risk = 'low' | 'medium' | 'high' | 'critical';
 
@@ -81,6 +82,9 @@ export const MEMBER_CONSENT_COPY: Partial<Record<Capability, string>> = {
 /** Granted only to an app signed by the first-party key (`first_party_only` in rules.rs). */
 export const FIRST_PARTY_ONLY: ReadonlySet<Capability> = new Set<Capability>(['documents']);
 
-export const NETWORK_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>(['net.host', 'net.host.private', 'net.server', 'citadel.session']);
+/** What reaches a network: that category of the grant table. */
+export const NETWORK_CAPABILITIES: ReadonlySet<Capability> = new Set(
+  CAPABILITIES.filter((cap) => CAPABILITY_GRANT[cap].category === 'network'),
+);
 
 export const RISK_LABEL: Record<Risk, string> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk', critical: 'Critical risk' };

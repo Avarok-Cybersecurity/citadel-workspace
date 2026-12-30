@@ -67,6 +67,25 @@ pub struct HostedTelemetry<R: Ratchet> {
 /// service is low-traffic (periodic uploads, admin reads), so one lock for all of it.
 static TELEMETRY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// `user_id`'s account is gone: their diagnostics and the terms they accepted go with it.
+pub(crate) async fn forget_user<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    user_id: &str,
+) -> Result<(), NetworkError> {
+    // A server that serves no telemetry stores none.
+    let Some(platform_terms_required) = kernel.platform_terms_required() else {
+        return Ok(());
+    };
+    let store = TelemetryStore::new(
+        &kernel.domain_operations.backend_tx_manager,
+        platform_terms_required,
+        kernel.turn_usage_sink().is_some(),
+    );
+    let _guard = TELEMETRY_LOCK.lock().await;
+    service::delete_user(&store, user_id).await?;
+    store.delete_person(user_id).await
+}
+
 /// Serve an already-authorised request from `user_id`.
 pub(crate) async fn serve<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,

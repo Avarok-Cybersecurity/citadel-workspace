@@ -40,7 +40,13 @@ pub struct Line {
     pub reports: bool,
     /// What the peer's own stream adds to a round trip after two seconds.
     pub queue_back: Duration,
+    /// Seconds into the call when another line takes over, after [`NO_LINE`] without one.
+    pub moves_at: &'static [u64],
+    /// Whether this end is told of it.
+    pub told_of_moves: bool,
 }
+
+pub const NO_LINE: Duration = Duration::from_millis(800);
 
 #[derive(Default)]
 pub struct Heard {
@@ -102,6 +108,12 @@ pub fn call(line: Line) -> Heard {
     let (mut sounds, mut pictures, mut keyframe) = (0_u32, 0_u32, true);
     let mut said = Vec::new();
     let mut now = start;
+    let mut moves = line
+        .moves_at
+        .iter()
+        .map(|at| start + Duration::from_secs(*at));
+    let mut next_move = moves.next();
+    let mut gone_until = start;
     while now < start + Duration::from_secs(SECONDS) {
         while start + SOUND_EVERY * sounds <= now {
             let sound = frame(TrackKind::Audio, false, 80);
@@ -109,6 +121,19 @@ pub fn call(line: Line) -> Heard {
             said.push(now);
             heard.sounds.push(None);
             sounds += 1;
+        }
+        if next_move.is_some_and(|at| at <= now) {
+            next_move = moves.next();
+            gone_until = now + NO_LINE;
+            there.clear();
+            back.clear();
+            free_at = now.checked_sub(BURST).unwrap();
+        }
+        if gone_until > start && gone_until <= now {
+            gone_until = start;
+            if line.told_of_moves {
+                queue.new_line();
+            }
         }
         while start + PICTURE_EVERY * pictures <= now {
             let picture = frame(TrackKind::Video, keyframe, PICTURE_BYTES);
@@ -157,6 +182,9 @@ pub fn call(line: Line) -> Heard {
             match queue.next(now, room).unwrap() {
                 Next::Send(_, fragment) => {
                     given += 1;
+                    if gone_until > now {
+                        continue;
+                    }
                     if free_at.saturating_duration_since(now) > LINE_HOLDS {
                         heard.overflowed += 1;
                         continue;

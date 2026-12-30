@@ -2,8 +2,9 @@
 //! grants now: when the ask is made, to choose whose inbox it lands in, and again whenever someone
 //! lists or answers it, so a member who lost the permission since cannot answer.
 
+use super::app_policy_editor::may_edit_for;
 use super::apps_gather::{members, snapshot};
-use crate::kernel::apps::asks::{may_approve, ApproverInput};
+use crate::kernel::apps::asks::{may_approve, may_approve_ruled, ApproverInput};
 use crate::kernel::apps::facts::authority_node;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::WORKSPACE_ROOT_ID;
@@ -18,6 +19,7 @@ pub(super) struct Asked<'a> {
     pub supported: &'a [ScopeKind],
     pub requests: &'a [CapabilityRequest],
     pub first_party_key: bool,
+    pub asker: &'a str,
 }
 
 /// Whether `member` could install the app at the scope as asked, read now.
@@ -29,7 +31,7 @@ async fn could_install<R: Ratchet + Send + Sync + 'static>(
     let authority = authority_node(asked.scope, WORKSPACE_ROOT_ID);
     let at_root = snapshot(kernel, member, WORKSPACE_ROOT_ID).await?;
     let at_authority = snapshot(kernel, member, authority).await?;
-    Ok(may_approve(&ApproverInput {
+    let input = ApproverInput {
         member,
         scope: asked.scope,
         supported: asked.supported,
@@ -37,17 +39,26 @@ async fn could_install<R: Ratchet + Send + Sync + 'static>(
         first_party_key: asked.first_party_key,
         at_root: &at_root,
         at_authority: &at_authority,
-    }))
+    };
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    if backend.app_policy().await?.is_none() {
+        return Ok(may_approve(&input));
+    }
+    let edits = may_edit_for(kernel, member, asked.asker).await?;
+    Ok(may_approve_ruled(&input, edits))
 }
 
-/// The members, `asker` aside, who could install the app at the scope as asked.
+/// The members, the asker aside, who could install the app at the scope as asked.
 pub(super) async fn approvers<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     asked: &Asked<'_>,
-    asker: &str,
 ) -> Result<Vec<String>, NetworkError> {
     let mut found = Vec::new();
-    for member in members(kernel).await?.into_iter().filter(|m| m != asker) {
+    for member in members(kernel)
+        .await?
+        .into_iter()
+        .filter(|m| m != asked.asker)
+    {
         if could_install(kernel, asked, &member).await? {
             found.push(member);
         }
@@ -89,6 +100,7 @@ pub(super) async fn may_answer<R: Ratchet + Send + Sync + 'static>(
         supported: &supported,
         requests: &requests,
         first_party_key: true,
+        asker: &ask.asked_by,
     };
     could_install(kernel, &asked, member).await
 }

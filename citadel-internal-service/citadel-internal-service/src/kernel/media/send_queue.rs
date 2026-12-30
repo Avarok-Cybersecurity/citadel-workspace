@@ -214,21 +214,26 @@ impl SendQueue {
 
     /// The peer says what came of this stream.
     pub fn told(&mut self, now: Instant, report: &ArrivalReport) {
+        if self.rate.lost_the_line(now) {
+            self.new_line();
+        }
         if let Some(told) = self.sent.read(now, report) {
             self.rate.told(now, told);
         }
     }
 
-    /// How many bits a second of encoded picture the line takes, when it is time to say it.
+    /// What the line takes of encoded picture, in bits a second, when it is time to say it.
     pub fn picture_rate(&mut self, now: Instant) -> Option<u32> {
-        let sound = SOUND_TAKES * (1 + u32::from(self.repeats));
-        let left = self.rate.found(now)?.saturating_sub(sound);
+        let left = self.rate.found(now)?;
+        let left = left.saturating_sub(SOUND_TAKES * (1 + u32::from(self.repeats)));
         self.window.due(now, left / 100 * PICTURE_SHARE)
     }
 
-    /// Another line carries the call from here on.
+    /// Another line carries the call: of the last one, what it took counts and what it lost does not.
     pub fn new_line(&mut self) {
+        self.sent.new_line();
         self.rate.new_line();
+        self.window = WindowRate::default();
     }
 
     /// The transport's round trip, where it tells one.

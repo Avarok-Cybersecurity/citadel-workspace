@@ -62,19 +62,29 @@ impl StorageRoot {
 
     /// The digest of one namespace inside this root.
     pub fn namespace_id(&self, namespace: &Namespace) -> String {
+        Self::namespace_id_in(&self.id(), namespace)
+    }
+
+    /// `namespace_id` in the root whose `id` is `root_id`.
+    pub fn namespace_id_in(root_id: &str, namespace: &Namespace) -> String {
         let local = match namespace {
             Namespace::User(user) => format!("u\n{user}"),
             Namespace::Scope => "s".to_string(),
             Namespace::Node(node) => format!("n\n{node}"),
             Namespace::NodeAuthored { node, author } => format!("a\n{node}\n{author}"),
         };
-        digest(&format!("{}\n{local}", self.id()))
+        digest(&format!("{root_id}\n{local}"))
     }
 
     /// The digest of `node`'s roster of authors (`storage_authored`): an index of author names,
     /// recorded in the ledger like a namespace so a purge removes it too.
     pub fn roster_id(&self, node: &str) -> String {
-        digest(&format!("{}\nr\n{node}", self.id()))
+        Self::roster_id_in(&self.id(), node)
+    }
+
+    /// `roster_id` in the root whose `id` is `root_id`.
+    pub fn roster_id_in(root_id: &str, node: &str) -> String {
+        digest(&format!("{root_id}\nr\n{node}"))
     }
 }
 

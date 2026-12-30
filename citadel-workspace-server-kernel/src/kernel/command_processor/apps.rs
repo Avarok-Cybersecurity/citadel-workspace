@@ -19,9 +19,11 @@
 //!   (`apps_ihttp_end`) ends what an instance served when its app closed.
 //! - A member's agent: `HostNetGrant` (`apps_host_net_grant`) says what an install may reach
 //!   from the member's machine, so the agent does not take the page's word for it.
+//! - The workspace's rules about apps: `AppPolicy` (`app_policy`).
 //! - `RequestInstall` is copy-link only; `AskToInstall` and the reviews (`apps_social`) ask and
 //!   answer inside the workspace.
 
+use super::app_policy;
 use super::apps_call::call;
 use super::apps_group_chat::set_group_chat_member;
 use super::apps_host_net_grant::grant as host_net_grant;
@@ -246,5 +248,6 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
             username,
             member,
         } => set_group_chat_member(kernel, &caller, group_id, username, *member).await,
+        AppsRequest::AppPolicy(request) => app_policy::respond(kernel, &caller, request).await,
     }
 }

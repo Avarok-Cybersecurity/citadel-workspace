@@ -4,7 +4,7 @@
 //! decides again from what it holds. The install must reach the caller (else `Unavailable`, as
 //! for an install that is not there) and not be suspended; then the call's capability must be
 //! in what the install may do now for this member on the call's target
-//! (`apps_gather::effective_for`: the grant, narrowed to what the installer may still grant and
+//! (`apps_gather::effective_reach`: the grant, narrowed to what the installer may still grant and
 //! what the member holds there, and nothing outside the install's reach). Anything less is
 //! answered with the one `ungranted` reply, whatever the reason, so a call cannot tell an
 //! ungranted capability from a demoted installer or a node outside the scope.
@@ -15,8 +15,9 @@
 
 use super::apps::{finish, Answer, Caller, Step};
 use super::apps_call_storage::serve_storage;
-use super::apps_gather::{effective_for, subtree};
+use super::apps_gather::{effective_reach, subtree};
 use super::apps_member::visible_install;
+use crate::kernel::app_policy::reach::allowed_of;
 use crate::kernel::apps::facts::authority_node;
 use crate::kernel::apps::usage_meter::Usage;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
@@ -25,7 +26,7 @@ use citadel_app_sdk_types::calls::{KvBackend, ServerFetch};
 use citadel_app_sdk_types::ops::{NetOps, StorageOps};
 use citadel_app_sdk_types::{decode, encode, HostCall, HostReply, Refused};
 use citadel_sdk::prelude::Ratchet;
-use citadel_workspace_types::apps::InstallScope;
+use citadel_workspace_types::apps::{Capability, InstallScope};
 use citadel_workspace_types::apps_install::{AppInstall, AppsRefusal, InstallState};
 use citadel_workspace_types::apps_responses::AppsResponse;
 use serde::Serialize;
@@ -117,14 +118,16 @@ async fn serve<R: Ratchet + Send + Sync + 'static>(
     let Some(target) = target_of(kernel, install, call).await? else {
         return Ok(reply_refused(Refused::Ungranted));
     };
-    let effective = effective_for(kernel, install, caller.user, &target).await?;
+    let (effective, reach) = effective_reach(kernel, install, caller.user, &target).await?;
     if !call.is_granted(|cap| effective.contains(&cap)) {
         return Ok(reply_refused(Refused::Ungranted));
     }
     match call {
         HostCall::Storage(op) => serve_storage(kernel, caller, install, &target, op).await,
         HostCall::Net(NetOps::ServerFetch(fetch)) => {
-            server_fetch(kernel, caller, install, fetch).await
+            let listed = install.details.server_network_hosts.clone();
+            let hosts = allowed_of(reach.as_ref(), Capability::NetServer, listed);
+            server_fetch(kernel, caller, install, &hosts, fetch).await
         }
         _ => Ok(reply_refused(Refused::Unavailable(
             "workspace_server".to_string(),
@@ -140,6 +143,7 @@ async fn server_fetch<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
     install: &AppInstall,
+    hosts: &[String],
     fetch: &ServerFetch,
 ) -> Step<Vec<u8>> {
     let Some(egress) = kernel.server_egress() else {
@@ -148,7 +152,6 @@ async fn server_fetch<R: Ratchet + Send + Sync + 'static>(
         )));
     };
     let key = (install.id.clone(), caller.user.to_string());
-    let hosts = &install.details.server_network_hosts;
     let answer = egress.fetch(&key, hosts, &fetch.request, caller.now).await;
     if let Ok(response) = &answer {
         // The bytes came in whether or not the answer is delivered below.

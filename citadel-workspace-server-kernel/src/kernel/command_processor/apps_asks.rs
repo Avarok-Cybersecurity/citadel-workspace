@@ -81,8 +81,9 @@ async fn ask_steps<R: Ratchet + Send + Sync + 'static>(
         supported: &manifest.scopes,
         requests: &manifest.capabilities,
         first_party_key: is_first_party(&manifest.publisher.mldsa65_public_key),
+        asker: caller.user,
     };
-    let to = approvers(kernel, &asked, caller.user).await?;
+    let to = approvers(kernel, &asked).await?;
     if to.is_empty() {
         return Err(AppsRefusal::NobodyCanApprove.into());
     }

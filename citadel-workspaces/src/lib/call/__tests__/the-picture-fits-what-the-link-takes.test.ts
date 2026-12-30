@@ -103,4 +103,56 @@ describe('an encoder whose agent says what the link takes', () => {
     sending.linkTakes(ALICE, 40_000, 0);
     expect(sending.getCongestion().rung).toBe(0);
   });
+
+  describe('and which path carries the call', () => {
+    /** Ten seconds of frames that go nowhere. */
+    const allLost = (sending: SendEncoder, from: number): void => {
+      for (let s: number = 0; s < 10; s += 1) sending.linkFellBehind(1, from + s * 1_000);
+    };
+
+    it('starts the picture on another path as a call does, whatever became of it on the last', () => {
+      const paused: boolean[] = [];
+      const sending: SendEncoder = encoder(paused);
+      sending.linkRuns(ALICE, 'turn', 0);
+      sending.linkTakes(ALICE, 40_000, 100);
+      allLost(sending, 500);
+      expect(sending.getCongestion().rung).toBe(AUDIO_ONLY_RUNG);
+      sending.linkRuns(ALICE, 'direct', 30_000);
+      expect(sending.getCongestion()).toEqual(INITIAL_CONGESTION);
+      expect(paused).toEqual([true, false]);
+    });
+
+    it('does not start it again on a path it was just off on, however often the call returns there', () => {
+      const sending: SendEncoder = encoder();
+      sending.linkRuns(ALICE, 'direct', 0);
+      allLost(sending, 0);
+      sending.linkRuns(ALICE, 'turn', 10_000);
+      allLost(sending, 10_000);
+      for (const [path, now] of [['direct', 20_000], ['turn', 25_000], ['direct', 30_000]] as const) {
+        sending.linkRuns(ALICE, path, now);
+        expect(sending.getCongestion().rung).toBe(AUDIO_ONLY_RUNG);
+      }
+      sending.linkRuns(ALICE, 'turn', 90_000);
+      expect(sending.getCongestion().rung).toBe(0);
+    });
+
+    it('says nothing new when it names the same path', () => {
+      const sending: SendEncoder = encoder();
+      sending.linkRuns(ALICE, 'direct', 0);
+      sending.linkTakes(ALICE, 300_000, 40_000);
+      const rung: number = sending.getCongestion().rung;
+      sending.linkRuns(ALICE, 'direct', 41_000);
+      expect(rung).toBeGreaterThan(0);
+      expect(sending.getCongestion().rung).toBe(rung);
+    });
+
+    it('keeps to what the other links of the call take', () => {
+      const sending: SendEncoder = encoder();
+      sending.linkTakes(BOB, 300_000, 0);
+      const rung: number = sending.getCongestion().rung;
+      sending.linkTakes(ALICE, 40_000, 0);
+      sending.linkRuns(ALICE, 'turn', 1_000);
+      expect(sending.getCongestion().rung).toBe(rung);
+    });
+  });
 });

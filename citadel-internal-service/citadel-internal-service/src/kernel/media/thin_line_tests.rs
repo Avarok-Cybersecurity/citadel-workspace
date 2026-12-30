@@ -3,6 +3,15 @@
 use super::virtual_line::{call, Line};
 use std::time::Duration;
 
+const STAYS: Line = Line {
+    bits_per_second: 0,
+    loses: 0,
+    reports: true,
+    queue_back: Duration::ZERO,
+    moves_at: &[],
+    told_of_moves: true,
+};
+
 /// `least` pictures a second, on a line of `kbit` that loses nothing of itself.
 fn carries_the_sound(kbit: u64, least: f64) {
     let heard = call(Line {
@@ -10,6 +19,7 @@ fn carries_the_sound(kbit: u64, least: f64) {
         loses: 0,
         reports: true,
         queue_back: Duration::ZERO,
+        ..STAYS
     });
     let (share, half, most) = (heard.share(), heard.late(50), heard.late(95));
     let pictures = heard.pictures();
@@ -43,6 +53,7 @@ fn a_line_that_loses_a_little_whatever_it_carries_keeps_its_picture() {
         loses: 1,
         reports: true,
         queue_back: Duration::ZERO,
+        ..STAYS
     });
     assert!(heard.pictures() > 22.0, "{}", heard.pictures());
 }
@@ -56,6 +67,7 @@ fn an_end_that_reports_nothing_still_gets_the_sound() {
             loses: 0,
             reports: false,
             queue_back: Duration::ZERO,
+            ..STAYS
         });
         let (share, half, most) = (heard.share(), heard.late(50), heard.late(95));
         let pictures = heard.pictures();
@@ -76,7 +88,34 @@ fn an_end_that_reports_nothing_gets_the_whole_picture_on_an_open_line() {
         loses: 0,
         reports: false,
         queue_back: Duration::from_millis(400),
+        ..STAYS
     });
     assert_eq!(heard.left_out, 0, "its own flood is not a queue of ours");
     assert!(heard.pictures() > 29.9, "{}", heard.pictures());
+}
+
+/// What is forgotten with a line that is gone, the sound does not pay for.
+#[test]
+fn a_thin_line_that_is_replaced_again_and_again_keeps_its_sound() {
+    for kbit in [300, 600, 1_000] {
+        let moved = |told_of_moves| {
+            call(Line {
+                bits_per_second: kbit * 1_000,
+                moves_at: &[8, 14, 20],
+                told_of_moves,
+                ..STAYS
+            })
+        };
+        let (anew, kept) = (moved(true), moved(false));
+        for (what, heard) in [("anew", &anew), ("kept", &kept)] {
+            let (share, late) = (heard.share(), heard.late(95));
+            let pictures = heard.pictures();
+            println!("{what} {kbit} kbit/s: {share:.3}, {late} ms, {pictures:.1} pictures/s");
+        }
+        assert!(anew.share() >= kept.share() - 0.002, "{kbit} kbit/s");
+        // A line of 1000 kbit/s that nothing replaces has 98 ms: half as much again is a real cost.
+        let late = anew.late(95);
+        assert!(late < 150, "{kbit} kbit/s: {late} ms");
+        assert!(anew.pictures() >= kept.pictures(), "{kbit} kbit/s");
+    }
 }

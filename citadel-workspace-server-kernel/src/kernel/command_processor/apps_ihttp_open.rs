@@ -6,10 +6,11 @@
 //! be probed.
 
 use super::apps::{Caller, Step};
-use super::apps_gather::effective_for;
+use super::apps_gather::{effective_for, effective_reach};
 use super::apps_ihttp::addressed;
 use super::apps_ihttp_end::with_relay;
 use super::apps_ihttp_target::{reaches, serving_install};
+use crate::kernel::app_policy::reach::allowed_of;
 use crate::kernel::apps::facts::authority_node;
 use crate::kernel::apps::ihttp_relay::{Endpoint, Forward};
 use crate::kernel::apps::rules::require_capability;
@@ -63,8 +64,7 @@ pub(super) async fn open<R: Ratchet + Send + Sync + 'static>(
             (app_id, None)
         }
     };
-    let listed = *target_app == from.app_id || from.details.ihttp_call_targets.contains(target_app);
-    let effective = effective_for(
+    let (effective, reach) = effective_reach(
         kernel,
         from,
         caller.user,
@@ -72,6 +72,9 @@ pub(super) async fn open<R: Ratchet + Send + Sync + 'static>(
     )
     .await?;
     require_capability(&effective, Capability::IhttpCall)?;
+    let listed = *target_app == from.app_id || from.details.ihttp_call_targets.contains(target_app);
+    let targets = vec![target_app.clone()];
+    let listed = listed && !allowed_of(reach.as_ref(), Capability::IhttpCall, targets).is_empty();
     if !listed {
         return Err(AppsRefusal::Ungranted(Capability::IhttpCall).into());
     }
