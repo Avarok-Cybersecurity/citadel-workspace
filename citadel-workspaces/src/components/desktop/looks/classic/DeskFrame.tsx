@@ -7,6 +7,7 @@
  * the arrow keys to the window until Enter or Escape.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { isEnterCommit } from '@/lib/keyboard-commit';
 import { Minus, Square, Copy, X } from 'lucide-react';
 import type { Edge } from '@/lib/desktop/window-geometry';
 import type { Area, DeskAction, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-types';
@@ -63,7 +64,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
       event.preventDefault();
       const [dx, dy]: readonly [number, number] = [step[0] * KEY_STEP, step[1] * KEY_STEP];
       dispatch(keyMode === 'move' ? { kind: 'move', id: win.id, x: rect.x + dx, y: rect.y + dy } : { kind: 'resize', id: win.id, rect: { ...rect, w: rect.w + dx, h: rect.h + dy } });
-    } else if (event.key === 'Enter' || event.key === 'Escape') {
+    } else if (isEnterCommit(event) || event.key === 'Escape') {
       event.preventDefault();
       setKeyMode(null);
       frame.current?.querySelector<HTMLElement>('[data-desk-menu]')?.focus();
