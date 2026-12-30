@@ -108,6 +108,10 @@ async fn a_person_is_chosen_only_after_the_agent_recorded_the_agreement() {
             identity: "ab".into(),
             records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
         },
+        states: citadel_sdk::vpn::citadel_vpn::RecordsOffer {
+            on: false,
+            days: 30,
+        },
     }];
     let ready = || Context {
         people: &sam,

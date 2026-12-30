@@ -55,6 +55,9 @@ pub enum VpnStopReason {
     WouldLoop,
     /// The server would keep more of this account's connections than was agreed to.
     KeepsMoreRecords,
+    /// The server cannot write the records of this account's connections, so it serves none that
+    /// would be recorded. It is tried again until it can, or until the person changes something.
+    CannotRecord,
     /// The workspace server is too old to confirm this account to the server it chose.
     WorkspaceTooOld,
     /// The server's agent is too old to be told that this account may use it.
@@ -82,9 +85,6 @@ pub enum VpnRetryReason {
     ServerNotConfirmed,
     /// The key this account knows that server by could not be read on this device.
     ServerKeyUnreadable,
-    /// The server cannot write the records of this account's connections, so it serves no
-    /// connection that would be recorded.
-    CannotRecord,
     /// The helper went away; the tunnel is made again once one answers.
     HelperLost,
 }
@@ -189,6 +189,12 @@ pub enum VpnFailureReason {
     OfferChanged,
     /// A person chosen without this account's consent to them, or a workspace without its.
     NoConsent,
+    /// Server `cid` would keep this account's connections for `days`, which it did not agree to.
+    RecordsNotAgreed {
+        #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+        cid: u64,
+        days: u16,
+    },
     /// A network in `OnlyNetworks` is not `addr/prefix` with the host bits zero.
     BadNetwork,
     /// The updated terms are not accepted.

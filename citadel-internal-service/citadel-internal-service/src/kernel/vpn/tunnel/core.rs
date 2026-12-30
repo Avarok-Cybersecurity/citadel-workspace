@@ -73,6 +73,9 @@ pub(crate) struct Tunnel {
     /// The networks this machine was on at the last grant, for a grant that changes.
     pub(super) local: Vec<IpNet>,
     pub(super) session_up: bool,
+    /// The server ended the last tunnel, or refused this one, because it cannot write records: it
+    /// is tried again for as long as it takes.
+    pub(super) cannot_record: bool,
     /// Why the workspace server that answers meanwhile is not taken for it.
     pub(super) doubt: Option<KeyDoubt>,
     /// Traffic of a machine nobody watches goes out without the VPN, and its log said so.
@@ -94,6 +97,7 @@ impl Tunnel {
             turned_on_by,
             local: Vec::new(),
             session_up: true,
+            cannot_record: false,
             doubt: None,
             unprotected: false,
             plan: None,
@@ -105,6 +109,9 @@ impl Tunnel {
         match &self.phase {
             Phase::Off | Phase::Paused { .. } if self.is_undoing() => self.turning_off(),
             Phase::Off => VpnState::Off,
+            Phase::Opening { .. } | Phase::Waiting { .. } if self.cannot_record => {
+                VpnState::Stopped(VpnStopReason::CannotRecord)
+            }
             Phase::Opening { attempt, .. } if self.says_blocked(*attempt) => VpnState::Blocked,
             Phase::Opening { .. } | Phase::Applying { .. } => VpnState::Connecting,
             Phase::Overlap { .. } => VpnState::AddressOverlap,

@@ -3,7 +3,9 @@
 //! the tunnel's state. Turning VPN on needs a device: an agent without one refuses `enabled` and
 //! says why. Pure but for the store it is handed.
 
-use citadel_internal_service_types::vpn::{VpnFailureReason, VpnServerChoice, VpnState, VpnStatus};
+use citadel_internal_service_types::vpn::{
+    VpnFailureReason, VpnMyRecords, VpnRecordsChoice, VpnServerChoice, VpnState, VpnStatus,
+};
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, VpnFailure, VpnSettings, VpnSupport, VpnView,
 };
@@ -176,6 +178,11 @@ pub(super) fn view(
         settings: VpnSettings {
             enabled: settings.enabled && cx.unsaved.is_none(),
             ..settings
+        },
+        records: VpnMyRecords {
+            choice: VpnRecordsChoice::ServerSetting,
+            kept: None,
+            waiting: false,
         },
         status: status(cx),
         support: cx.support,

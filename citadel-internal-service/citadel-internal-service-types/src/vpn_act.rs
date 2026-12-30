@@ -1,7 +1,7 @@
 //! What a window asks the agent to do about VPN beyond saving settings (`VpnAct`), and which
 //! address families a tunnel carries (docs/plans/vpn/02 §2.5, 03 §3.7, 10 §10.4, 18).
 
-use crate::vpn::VpnRecords;
+use crate::vpn::{VpnRecords, VpnRecordsAgreed, VpnRecordsChoice};
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "typescript")]
@@ -37,6 +37,16 @@ pub enum VpnAction {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
     },
+    /// The account's own choice of connection records, for every server, and with it what it
+    /// agrees to for the server in use, where that is asked first. Refused with
+    /// `RecordsNotAgreed` where that server would then keep more than was agreed to. `Off` clears
+    /// every agreement to records.
+    ChooseRecords {
+        choice: VpnRecordsChoice,
+        agree_to: Option<VpnRecordsAgreed>,
+    },
+    /// Agree to what a server keeps of this account's connections, as its row was shown: refused with `OfferChanged` when it states other days then.
+    AgreeRecords(VpnRecordsAgreed),
     /// A workspace server added since this account agreed may now be picked automatically.
     AcknowledgeNewServer {
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]

@@ -5,9 +5,13 @@ use crate::kernel::vpn::people::{PersonOffer, Terms};
 use citadel_internal_service_types::vpn::{
     VpnAction, VpnFailureReason, VpnRecords, VpnServerChoice, VpnSettings, VpnSupport,
 };
-use citadel_sdk::vpn::citadel_vpn::Records;
+use citadel_sdk::vpn::citadel_vpn::{Records, RecordsOffer};
 
 const SAM: u64 = 9;
+const STATES: RecordsOffer = RecordsOffer {
+    on: false,
+    days: 30,
+};
 
 fn sam(identity: &str, records: Records) -> [PersonOffer; 1] {
     [PersonOffer {
@@ -17,6 +21,7 @@ fn sam(identity: &str, records: Records) -> [PersonOffer; 1] {
             identity: identity.into(),
             records,
         },
+        states: STATES,
     }]
 }
 

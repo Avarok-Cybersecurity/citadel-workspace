@@ -7,6 +7,11 @@ use citadel_internal_service_types::{VpnSettings, VpnSupport, VpnView};
 
 pub(super) fn view(offered: Vec<VpnOfferedServer>) -> VpnView {
     VpnView {
+        records: citadel_internal_service_types::vpn::VpnMyRecords {
+            choice: citadel_internal_service_types::vpn::VpnRecordsChoice::ServerSetting,
+            kept: None,
+            waiting: false,
+        },
         cid: 3,
         request_id: None,
         settings: VpnSettings::unchosen(),
@@ -34,6 +39,11 @@ pub(super) fn workspace(cid: u64) -> VpnOfferedServer {
         region: None,
         source: VpnServerSource::Workspace,
         records: VpnRecords::Counts,
+        states: citadel_internal_service_types::vpn::VpnRecordsStated {
+            on: false,
+            days: 30,
+        },
+        records_due: None,
         identity: None,
         online: true,
         agreed: false,

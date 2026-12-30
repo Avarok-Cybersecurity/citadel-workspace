@@ -102,6 +102,11 @@ fn row(cid: u64, new_since_agreed: bool) -> VpnOfferedServer {
         region: None,
         source: VpnServerSource::Workspace,
         records: VpnRecords::Counts,
+        states: citadel_internal_service_types::vpn::VpnRecordsStated {
+            on: false,
+            days: 30,
+        },
+        records_due: None,
         identity: None,
         online: true,
         agreed: false,

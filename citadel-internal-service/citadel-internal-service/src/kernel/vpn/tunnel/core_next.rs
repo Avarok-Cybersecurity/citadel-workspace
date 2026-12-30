@@ -15,6 +15,12 @@ impl Tunnel {
     pub(crate) fn on(&mut self, event: Event) -> Vec<Command> {
         let (next, commands) = self.next(event.clone());
         self.follow_rules(&event, &commands);
+        if matches!(
+            event,
+            Event::TurnOff | Event::SessionAway | Event::ServerKey { .. } | Event::Granted { .. }
+        ) {
+            self.cannot_record = false;
+        }
         if let Some(next) = next {
             self.phase = next;
         }
@@ -52,6 +58,10 @@ impl Tunnel {
     /// until someone decided what it is. Each goes through `over`, `retry` or
     /// `hold_if_blocking`, and none of those lifts a block.
     fn ended(&mut self, server: u64, attempt: u32, ending: Ending) -> Next {
+        self.cannot_record = matches!(
+            ending,
+            Ending::Refused(RefuseReason::CannotRecord) | Ending::Closed(CloseReason::CannotRecord)
+        );
         match ending {
             Ending::Refused(RefuseReason::NotForYou) | Ending::Closed(CloseReason::NotForYou) => {
                 self.over(Phase::Stopped(VpnStopReason::NotForYou))
@@ -106,9 +116,7 @@ impl Tunnel {
                 self.retry(server, attempt, Some(VpnRetryReason::CouldNotCheck))
             }
             Ending::Refused(RefuseReason::CannotRecord)
-            | Ending::Closed(CloseReason::CannotRecord) => {
-                self.retry(server, attempt, Some(VpnRetryReason::CannotRecord))
-            }
+            | Ending::Closed(CloseReason::CannotRecord) => self.retry(server, attempt, None),
         }
     }
 
@@ -119,7 +127,7 @@ impl Tunnel {
         attempt: u32,
         because: Option<VpnRetryReason>,
     ) -> Next {
-        if self.gives_up(attempt) {
+        if self.gives_up(attempt) && !self.cannot_record {
             return self.over(Phase::Stopped(VpnStopReason::CouldNotStart));
         }
         let ms = delay_ms(attempt);
@@ -137,6 +145,7 @@ impl Tunnel {
     /// The tunnel is made anew for `server`: over the block where one is in force, so nothing
     /// leaves outside between the two. With the kill switch off what is in force goes first.
     fn anew(&mut self, server: u64) -> Next {
+        self.cannot_record = false;
         let (next, mut commands) = self.open(server, 0);
         if self.rules.in_force != InForce::No {
             commands.splice(0..0, self.hold_or_let_go());

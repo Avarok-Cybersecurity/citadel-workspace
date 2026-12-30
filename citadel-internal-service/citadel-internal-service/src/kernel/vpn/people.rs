@@ -6,7 +6,7 @@
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnServerSource, VpnStopReason};
 use citadel_sdk::prelude::Ratchet;
-use citadel_sdk::vpn::citadel_vpn::{Records, RecordsChoice};
+use citadel_sdk::vpn::citadel_vpn::{Records, RecordsChoice, RecordsOffer};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -61,6 +61,8 @@ pub(crate) struct PersonOffer {
     /// The name this account knows them by.
     pub(crate) name: String,
     pub(crate) terms: Terms,
+    /// What their computer states of records, whoever uses it.
+    pub(crate) states: RecordsOffer,
 }
 
 /// The people who offer account `cid` their line now. Whoever offers is named from the account's own
@@ -103,6 +105,7 @@ fn offering_to<R: Ratchet>(
                 cid: peer,
                 name: names.get(&(cid, peer))?.clone(),
                 terms: terms_of(heard).ok()?,
+                states: offer_in(heard.hello?)?.records,
             })
         })
         .collect();
@@ -118,6 +121,8 @@ pub(crate) fn rows(people: &[PersonOffer], consents: &Consents) -> Vec<VpnOffere
         region: None,
         source: VpnServerSource::Person,
         records: super::advertised::records(person.terms.records),
+        states: super::advertised::states(person.states),
+        records_due: super::advertised::due(person.terms.records),
         identity: Some(person.terms.identity.clone()),
         online: true,
         agreed: consents.covers(person.cid, &person.terms),

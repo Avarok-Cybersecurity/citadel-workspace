@@ -41,6 +41,9 @@ pub(crate) async fn apply(
             consents::agree_person(current, cid, person.terms.clone())
         }
         VpnAction::WithdrawPerson { cid } => consents::withdraw_person(current, cid),
+        VpnAction::ChooseRecords { .. } | VpnAction::AgreeRecords(_) => {
+            return Err(StoreError::Refused(VpnFailureReason::Unavailable))
+        }
         // The tunnel's own: asked of it once answered (drive.rs). They change no consent.
         VpnAction::Pause { .. } | VpnAction::Resume | VpnAction::ContinueDespiteOverlap => {
             return Ok(current)

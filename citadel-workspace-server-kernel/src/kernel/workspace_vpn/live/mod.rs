@@ -6,10 +6,8 @@
 
 use citadel_proto::constants::{protocol_version_at_least, MEMBER_CONFIRM_SINCE};
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
-use citadel_sdk::vpn::citadel_vpn::{
-    AccountSays, Records, RecordsChoice, ServerOffer, VpnHelloBody,
-};
-use citadel_workspace_types::workspace_vpn::{VpnServerCandidate, VpnServerRecords};
+use citadel_sdk::vpn::citadel_vpn::{AccountSays, ServerOffer, VpnHelloBody};
+use citadel_workspace_types::workspace_vpn::VpnServerCandidate;
 use std::collections::{BTreeMap, HashMap};
 
 /// What one member's `Hello` says about VPN.
@@ -140,20 +138,13 @@ impl LiveMembers {
                     label: offer.label.clone(),
                     operator: entry.user_id.clone(),
                     region: offer.region.clone(),
-                    records: records(offer.records.outcome(RecordsChoice::ServerSetting)),
+                    keeps: super::keeps::states(offer),
                     online: online.is_some(),
                 })
             })
             .collect();
         rows.sort_by_key(|row| row.cid);
         rows
-    }
-}
-
-fn records(records: Records) -> VpnServerRecords {
-    match records {
-        Records::Counts => VpnServerRecords::Counts,
-        Records::Connections { days } => VpnServerRecords::Connections { days },
     }
 }
 

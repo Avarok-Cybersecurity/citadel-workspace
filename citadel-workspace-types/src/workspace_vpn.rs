@@ -8,6 +8,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::workspace_vpn_records::{VpnLendingStart, VpnOwnServer, VpnServerKeeps};
+
 /// The most nodes one workspace may advertise.
 pub const MAX_ADVERTISED_VPN_SERVERS: usize = 32;
 
@@ -31,7 +33,7 @@ pub struct VpnServerCandidate {
     pub operator: String,
     /// The operator's own statement of where it is; `None` when not stated (never a guess).
     pub region: Option<String>,
-    pub records: VpnServerRecords,
+    pub keeps: VpnServerKeeps,
     pub online: bool,
 }
 
@@ -66,13 +68,20 @@ pub enum WorkspaceVpnRequest {
     GetPolicy,
     /// `ManageNetwork`: replaces the policy; answered with `Policy`.
     SetPolicy { policy: VpnAdvertisePolicy },
+    /// `ManageNetwork`: whether servers that follow the workspace record the connections of
+    /// members who made no choice of their own. Answered with `Policy`.
+    SetRecordsDefault { on: bool },
+    /// `UseVpn`: answered with `LendingStart`.
+    GetLendingStart,
+    /// `ManageNetwork`: answered with `LendingStart`.
+    SetLendingStart { start: VpnLendingStart },
 }
 
 /// Why a `WorkspaceVpn` request was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum WorkspaceVpnRefusal {
-    /// The account lacks `ManageNetwork`.
+    /// The account lacks the permission the request needs.
     Permission,
     /// An advertised cid is not a VPN server of this workspace, is listed twice, or the list is
     /// longer than `MAX_ADVERTISED_VPN_SERVERS`.
@@ -98,7 +107,13 @@ pub enum WorkspaceVpnResponse {
         /// Citadel relays, the only relay "Allow VPN through Citadel relays" can open, so the card
         /// hides the switch when there is none.
         own_turn: bool,
+        /// Whether servers that follow the workspace keep connection records by default.
+        records_default: bool,
+        /// The workspace's own server, where it is a VPN server.
+        own_server: Option<VpnOwnServer>,
     },
+    /// What a member's sharing card starts from; `None` where no admin set it.
+    LendingStart { start: Option<VpnLendingStart> },
     Refused {
         refusal: WorkspaceVpnRefusal,
         reason: String,

@@ -11,6 +11,8 @@ fn terms(identity: &str, records: Records) -> Terms {
 const WEEK: Records = Records::Connections { days: 7 };
 const MONTH: Records = Records::Connections { days: 30 };
 
+const STATED: RecordsOffer = RecordsOffer { on: true, days: 7 };
+
 #[test]
 fn an_agreement_covers_the_same_identity_keeping_no_more() {
     let covers = |agreed, now| terms("ab", agreed).cover(&terms("ab", now));
@@ -30,6 +32,7 @@ fn a_persons_row_has_the_contacts_name_and_says_whether_it_was_agreed_to() {
         cid: 9,
         name: "sam".into(),
         terms: terms("ab", WEEK),
+        states: STATED,
     };
     let row = |consents: &Consents| rows(std::slice::from_ref(&sam), consents).remove(0);
     let new = row(&Consents::default());
@@ -48,6 +51,7 @@ fn an_automatic_choice_names_no_person_not_even_one_agreed_to() {
         cid: 9,
         name: "sam".into(),
         terms: terms("ab", Records::Counts),
+        states: STATED,
     };
     let consents = super::super::consents::agree_person(Consents::default(), 9, sam.terms.clone());
     let rows = rows(&[sam], &consents);
