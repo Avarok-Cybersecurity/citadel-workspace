@@ -2,6 +2,8 @@
 
 use super::{follow, sign_out};
 use crate::kernel::apps::net::authority::{KernelGrant, SessionLimits};
+use crate::kernel::apps::net::grants::GrantFault;
+use crate::kernel::apps::session::account_turn::OPEN_WAITS;
 use crate::kernel::apps::session::core::{self, AppAccount, SessionTransport};
 use crate::kernel::apps::session::rules::Refusal;
 use crate::kernel::apps::session::{AppSessions, Owner};
@@ -89,6 +91,19 @@ fn owner() -> Owner {
     }
 }
 
+fn grant() -> Result<Option<KernelGrant>, GrantFault> {
+    Ok(Some(KernelGrant {
+        app_id: "app".into(),
+        hosts: vec![],
+        private: false,
+        servers: vec![SERVER.into()],
+        session: Some(SessionLimits {
+            max_msg_bytes: 64,
+            max_msgs_per_s: 4,
+        }),
+    }))
+}
+
 /// Signs in once the test says how.
 struct SignsInWhenTold(Mutex<Option<oneshot::Receiver<Result<u64, Refusal>>>>);
 
@@ -113,24 +128,7 @@ async fn an_account_a_new_session_is_signing_in_to_is_signed_out_only_if_that_fa
         let sessions = AppSessions::default();
         let (tell, told) = oneshot::channel();
         let transport = SignsInWhenTold(Mutex::new(Some(told)));
-        let grant = KernelGrant {
-            app_id: "app".into(),
-            hosts: vec![],
-            private: false,
-            servers: vec![SERVER.into()],
-            session: Some(SessionLimits {
-                max_msg_bytes: 64,
-                max_msgs_per_s: 4,
-            }),
-        };
-        let open = core::open(
-            &sessions,
-            &transport,
-            Ok(Some(grant)),
-            "app",
-            owner(),
-            SERVER,
-        );
+        let open = core::open(&sessions, &transport, grant(), "app", owner(), SERVER);
         tokio::pin!(open);
         assert!(open.as_mut().now_or_never().is_none(), "signing in");
 
@@ -151,4 +149,20 @@ async fn an_account_a_new_session_is_signing_in_to_is_signed_out_only_if_that_fa
         leaving.await;
         assert_eq!(closed.get(), closes);
     }
+}
+
+/// Control: wait for the turn without `timeout` → the open is never answered.
+#[tokio::test(start_paused = true)]
+async fn an_open_whose_turn_does_not_come_is_refused_and_can_be_tried_again() {
+    let sessions = AppSessions::default();
+    let (tell, told) = oneshot::channel();
+    let transport = SignsInWhenTold(Mutex::new(Some(told)));
+    let open = || core::open(&sessions, &transport, grant(), "app", owner(), SERVER);
+    let turn = sessions.turns.take(&owner().install_id, SERVER).await;
+    let began = tokio::time::Instant::now();
+    assert!(matches!(open().await, Err(Refusal::Unavailable(_))));
+    assert_eq!(began.elapsed(), OPEN_WAITS);
+    drop(turn);
+    tell.send(Ok(ACCOUNT)).unwrap();
+    assert_eq!(open().await.unwrap().1, ACCOUNT);
 }
