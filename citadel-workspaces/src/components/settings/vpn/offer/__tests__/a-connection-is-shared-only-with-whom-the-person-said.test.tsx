@@ -3,18 +3,19 @@
  * yes to their name, and what stands is what the agent said. The requests, answers and notifications
  * are the real code; only the socket is replaced.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { VpnOffer, VpnOfferRefusal, VpnOfferView } from 'citadel-internal-service-wasm-client';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
+import type { OfferPerson } from '@/lib/vpn/offer';
 import { asTheClientGives } from '@/lib/vpn/__tests__/client-shape';
 import { SESSION } from '@/lib/vpn/__tests__/vpn-view-fixtures';
 import { VpnOfferCard } from '../VpnOfferCard';
 
-const ANNA = { cid: 11n, name: 'Anna Berg', username: 'anna' };
-const OTHER_ANNA = { cid: 12n, name: 'Anna Berg', username: 'anna2' };
-const LIMITS = { total_kbps: 50_000, per_person_kbps: 20_000 };
+const ANNA: OfferPerson = { cid: 11n, name: 'Anna Berg', username: 'anna' };
+const OTHER_ANNA: OfferPerson = { cid: 12n, name: 'Anna Berg', username: 'anna2' };
+const LIMITS: VpnOffer['limits'] = { total_kbps: 50_000, per_person_kbps: 20_000 };
 const offer = (over: Partial<VpnOffer> = {}): VpnOffer => ({ enabled: false, to: { Chosen: { people: [], rooms: [] } }, limits: LIMITS, blocked_ports: [], ...over });
 const chosen = (...people: bigint[]): VpnOffer['to'] => ({ Chosen: { people, rooms: [] } });
 const holds = (over: Partial<VpnOfferView> = {}): VpnOfferView => ({ cid: SESSION, request_id: null, offer: offer(), cannot_lend: null, state: 'Off', used_by: [], ...over });
@@ -117,7 +118,7 @@ describe("sharing this computer's connection", () => {
 
   it('a computer that cannot says why in place of the choices, and asks for a missing permission', async () => {
     agent(holds({ cannot_lend: 'NotAllowed' }));
-    const allow = vi.fn();
+    const allow: Mock = vi.fn();
     await card(allow);
     expect(theSwitch()).toBeDisabled();
     expect(screen.queryByTestId('vpn-offer-who')).toBeNull();
