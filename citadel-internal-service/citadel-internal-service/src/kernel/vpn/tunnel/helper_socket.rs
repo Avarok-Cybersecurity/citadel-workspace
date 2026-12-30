@@ -3,7 +3,7 @@
 
 use citadel_sdk::vpn::citadel_vpn::Plan;
 use citadel_sdk::vpn::os::{get_from_os, DeviceSource, Offload, OsPackets, Performance};
-use citadel_vpn_helper_client::{Applied, HelperClient, HelperError, Refusal};
+use citadel_vpn_helper_client::{connect_in_turn, Applied, HelperClient, HelperError, Refusal};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -15,6 +15,9 @@ use crate::kernel::vpn::own_connections::OwnConnections;
 
 #[path = "helper_news.rs"]
 mod news;
+
+/// The longest another's question holds the helper: a status check waits this long at most.
+const A_QUESTION_LASTS: Duration = Duration::from_secs(2);
 
 /// One greeted connection to the helper, opened at the first call and kept while it has something
 /// of this tunnel in force: closing it without a stop is what the helper's hold is for.
@@ -66,7 +69,7 @@ impl HelperSocket {
         let client = match self.client.take() {
             Some(open) => open,
             None => {
-                let new = HelperClient::connect(&self.socket, self.deadline)
+                let new = connect_in_turn(&self.socket, self.deadline, A_QUESTION_LASTS)
                     .map_err(|why| HelperFailure::NotReached(format!("{why:?}")))?;
                 if let Some(end) = new.ended().filter(|end| self.concerns(end)) {
                     self.hear(end);

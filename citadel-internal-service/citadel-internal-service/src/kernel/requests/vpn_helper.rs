@@ -7,6 +7,8 @@ use citadel_sdk::prelude::Ratchet;
 
 /// How long a status check waits for the helper to greet.
 const HELPER_STATUS_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long the status waits for somebody else's question to end.
+const HELPER_QUESTION_LASTS: std::time::Duration = std::time::Duration::from_millis(300);
 /// How long putting everything back may take: routes, DNS and the firewall in turn.
 #[cfg(unix)]
 const HELPER_STOP_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
@@ -22,7 +24,12 @@ pub(super) async fn current_reading(
     if device == DeviceSource::None {
         return read(device, ours, || HelperStatus::Missing);
     }
-    let status = asked(move || helper_status(socket)).await;
+    // While this agent's own tunnel holds the helper there is nobody to wait for.
+    let turn = match ours {
+        true => std::time::Duration::ZERO,
+        false => HELPER_QUESTION_LASTS,
+    };
+    let status = asked(move || helper_status(socket, turn)).await;
     crate::kernel::vpn::support::Reading {
         unfit: crate::kernel::vpn::own_connections::unfit(),
         ..read(device, ours, || status)
@@ -44,7 +51,7 @@ pub(crate) async fn helper_now<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) -> citadel_vpn_helper_client::HelperStatus {
     let socket = crate::kernel::vpn::start::helper_socket(this);
-    asked(move || helper_status(socket)).await
+    asked(move || helper_status(socket, std::time::Duration::ZERO)).await
 }
 
 /// Asks this agent's helper to put everything back, from whatever version it is: whether it did.
@@ -136,10 +143,14 @@ pub(crate) async fn helper_stops<T: IOInterface + Sync, R: Ratchet>(
 }
 
 #[cfg(unix)]
-fn helper_status(socket: Option<std::path::PathBuf>) -> citadel_vpn_helper_client::HelperStatus {
+fn helper_status(
+    socket: Option<std::path::PathBuf>,
+    turn: std::time::Duration,
+) -> citadel_vpn_helper_client::HelperStatus {
     match socket {
         Some(socket) => {
-            let status = citadel_vpn_helper_client::status(&socket, HELPER_STATUS_DEADLINE);
+            let status =
+                citadel_vpn_helper_client::status_in_turn(&socket, HELPER_STATUS_DEADLINE, turn);
             // With no helper to say so: this agent did not come from the package that brings one.
             #[cfg(target_os = "linux")]
             if status == citadel_vpn_helper_client::HelperStatus::Missing
@@ -155,6 +166,9 @@ fn helper_status(socket: Option<std::path::PathBuf>) -> citadel_vpn_helper_clien
 
 /// No helper serves this platform yet (Windows is phase 2).
 #[cfg(not(unix))]
-fn helper_status(_: Option<std::path::PathBuf>) -> citadel_vpn_helper_client::HelperStatus {
+fn helper_status(
+    _: Option<std::path::PathBuf>,
+    _: std::time::Duration,
+) -> citadel_vpn_helper_client::HelperStatus {
     citadel_vpn_helper_client::HelperStatus::Missing
 }
