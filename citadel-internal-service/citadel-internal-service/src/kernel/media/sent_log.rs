@@ -159,6 +159,13 @@ impl SentLog {
         Some(told)
     }
 
+    /// Another line carries what is sent from here on: what the one before it did not deliver says
+    /// nothing of this one, and a report that names it is not read.
+    pub fn new_line(&mut self) {
+        self.sent.clear();
+        self.read.clear();
+    }
+
     /// The rates and the loss between the oldest report kept and `read`.
     fn lately(&self, read: &Read) -> Told {
         let mut told = Told {

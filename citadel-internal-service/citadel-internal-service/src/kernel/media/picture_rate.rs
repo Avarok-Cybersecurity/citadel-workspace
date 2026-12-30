@@ -154,6 +154,11 @@ impl PictureRate {
         }
     }
 
+    /// See [`Telling::lost_the_line`].
+    pub fn lost_the_line(&self, now: Instant) -> bool {
+        self.peer.lost_the_line(now)
+    }
+
     fn waited(&mut self, now: Instant, took: i64) -> i64 {
         let this = self.took.wait(now, took);
         let wait = this.min(std::mem::replace(&mut self.last_wait, this));
@@ -205,7 +210,9 @@ impl PictureRate {
         let cut_lately = self
             .cut_at
             .is_some_and(|at| now.duration_since(at) < REPORTS_WITHIN / 2);
-        if now.duration_since(since) >= STALLED && !cut_lately {
+        // One that has gone silent hears nothing: that is no word on how much a line takes.
+        let gone = self.peer.fell_silent(now);
+        if now.duration_since(since) >= STALLED && !cut_lately && !gone {
             self.cut(now, self.bits_per_second * CUT, LEAST);
         }
     }

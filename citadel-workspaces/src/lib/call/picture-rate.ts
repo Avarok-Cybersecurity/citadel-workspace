@@ -8,7 +8,7 @@
  *
  * One picture is encoded for everybody in the call, so the thinnest link decides.
  */
-import { AUDIO_ONLY_RUNG, CLIMB_AFTER_MS, QUALITY_LADDER, climbWasEarly, longerWait, type CongestionState } from './congestion';
+import { AUDIO_ONLY_RUNG, CLIMB_AFTER_MS, INITIAL_CONGESTION, QUALITY_LADDER, climbWasEarly, longerWait, type CongestionState } from './congestion';
 
 /** An agent repeats itself every two seconds; one that has not for this long says nothing. */
 const RATE_LIFE_MS: number = 6_000;
@@ -23,6 +23,9 @@ export class PictureRates {
     this.told.set(peerCid, { bitsPerSecond, at: now });
   }
 
+  /** What was told of the link to this peer says nothing of the one that carries the call now. */
+  forget(peerCid: bigint): void { this.told.delete(peerCid); }
+
   knows(peerCid: bigint, now: number): boolean {
     const last: { at: number } | undefined = this.told.get(peerCid);
     return last !== undefined && now - last.at < RATE_LIFE_MS;
@@ -33,6 +36,43 @@ export class PictureRates {
     const fresh: number[] = [...this.told.values()].filter((last) => now - last.at < RATE_LIFE_MS).map((last) => last.bitsPerSecond);
     return fresh.length === 0 ? null : Math.min(...fresh);
   }
+}
+
+/** A picture that went off this soon after it started anew on a route: the route does not carry one. */
+const START_FAILED_MS: number = 30_000;
+/** For how long after that a return to the same route starts nothing anew. */
+const NO_NEW_START_MS: number = 60_000;
+
+/**
+ * Which route carries the call to each peer, and whether the picture starts anew on it.
+ *
+ * What was lost on a route that is gone says nothing of the next one, and an agent says a route
+ * changed whether or not the media session was opened again for it.
+ */
+export class PictureRoutes {
+  private readonly current: Map<bigint, { path: string; since: number }> = new Map<bigint, { path: string; since: number }>();
+  private readonly failed: Map<bigint, Map<string, number>> = new Map<bigint, Map<string, number>>();
+
+  /** The agent says which path carries the call; true when the picture is to start anew there. */
+  changed(peerCid: bigint, path: string, now: number): boolean {
+    if (this.current.get(peerCid)?.path === path) return false;
+    this.current.set(peerCid, { path, since: now });
+    const failedAt: number | undefined = this.failed.get(peerCid)?.get(path);
+    return failedAt === undefined || now - failedAt >= NO_NEW_START_MS;
+  }
+
+  pictureOff(now: number): void {
+    for (const [peerCid, { path, since }] of this.current) {
+      if (now - since >= START_FAILED_MS) continue;
+      const paths: Map<string, number> = this.failed.get(peerCid) ?? new Map<string, number>();
+      this.failed.set(peerCid, paths.set(path, now));
+    }
+  }
+}
+
+/** The picture as a call starts it, or what the other links of the call take: `least`, if any says. */
+export function startAnew(least: number | null, fullBitsPerSecond: number): CongestionState {
+  return { ...INITIAL_CONGESTION, rung: least === null ? INITIAL_CONGESTION.rung : rungThatFits(least, fullBitsPerSecond) };
 }
 
 /** The largest picture that fits, of one that takes `fullBitsPerSecond` at its best. */

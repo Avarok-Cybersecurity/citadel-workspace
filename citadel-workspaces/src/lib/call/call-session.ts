@@ -186,7 +186,7 @@ export class CallSession {
   linkFellBehind(track: number, now: number): void { this.sender.linkFellBehind(track, now); }
   linkTakes(peerCid: bigint, bitsPerSecond: number, now: number): void { this.sender.linkTakes(peerCid, bitsPerSecond, now); }
   applyQualityReport(verdict: LinkVerdict, peerCid: bigint): void { this.sender.applyQualityReport(verdict, peerCid, Date.now()); }
-
+  linkRuns(peerCid: bigint, path: string, now: number): void { this.sender.linkRuns(peerCid, path, now); }
   getCongestion(): CongestionState { return this.sender.getCongestion(); }
 
   /** Route one received frame to the peer it came from. */
