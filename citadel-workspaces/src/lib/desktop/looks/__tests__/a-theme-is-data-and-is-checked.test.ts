@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_LOOKS } from '../builtin';
-import { LOOK_IDS, type LookId } from '../look-spec';
+import { LOOK_IDS, type LookId, type LookSpec } from '../look-spec';
 import { contrastFaults, lowestContrast, lowestEdgeContrast, WORKSPACE_COLOURS } from '../theme-contrast';
 import { MAX_THEME_BYTES, builtInTheme, readTheme, readThemeFile, themedSpec, type ThemePackage, type ThemeRead } from '../theme-format';
 
@@ -67,7 +67,7 @@ describe('a theme package', () => {
   it('changes only what the format holds: the base look keeps its shell, its parts and its name for the stylesheet', () => {
     const read: ThemeRead = readTheme(GOOD);
     if (!read.ok) throw new Error(read.faults.join('; '));
-    const spec = themedSpec(BUILT_IN_LOOKS.ledge, read.theme);
+    const spec: LookSpec = themedSpec(BUILT_IN_LOOKS.ledge, read.theme);
     expect(spec.id).toBe('ledge');
     expect(spec.shell).toBe('ledge');
     expect(spec.tokens.radius).toBe(2);

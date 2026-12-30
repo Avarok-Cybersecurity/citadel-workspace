@@ -8,10 +8,10 @@ import { deskStore, type DeskStore } from '../../desk-store';
 import { BUILT_IN_LOOKS } from '../builtin';
 import { MAX_THEMES, resolveStyle, withTheme, withoutTheme, type KeptLooks } from '../kept-looks';
 import { shelfThemes, type ShelfTheme } from '../shelf';
-import { builtInTheme, readTheme, type ThemePackage } from '../theme-format';
+import { builtInTheme, readTheme, type ThemePackage, type ThemeRead } from '../theme-format';
 
 const paper = (n: number = 0): ThemePackage => {
-  const read = readTheme({ format: 1, id: `com.example.paper${n === 0 ? '' : `-${n}`}`, name: 'Paper', about: 'Square and quiet.', base: 'ledge', tokens: { ...BUILT_IN_LOOKS.ledge.tokens, radius: 2 } });
+  const read: ThemeRead = readTheme({ format: 1, id: `com.example.paper${n === 0 ? '' : `-${n}`}`, name: 'Paper', about: 'Square and quiet.', base: 'ledge', tokens: { ...BUILT_IN_LOOKS.ledge.tokens, radius: 2 } });
   if (!read.ok) throw new Error(read.faults.join('; '));
   return read.theme;
 };
@@ -55,7 +55,8 @@ describe('an installed theme', () => {
   it('that was spoiled where it is kept is left out when read, and its desktop draws the first look', async () => {
     const records: Map<string, unknown> = new Map<string, unknown>();
     await store(records).styleOf(7n).install(paper(), true);
-    const raw = records.get('k7') as { themes: { tokens: { radius: number }; css?: string }[] };
+    type Raw = { themes: { tokens: { radius: number }; css?: string }[] };
+    const raw: Raw = records.get('k7') as Raw;
     raw.themes[0].tokens.radius = 900;
     const kept: KeptLooks = await store(records).styleOf(7n).load();
     expect(kept.themes).toEqual([]);

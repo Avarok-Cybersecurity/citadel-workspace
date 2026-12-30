@@ -25,7 +25,7 @@ export function useDeskMap(account: bigint | undefined): DeskMap {
   const goTo: (nodeId: string) => void = useCallback((nodeId: string): void => {
     const go = (): void => { select(nodeId).catch((error: unknown): void => errorLog('Desktop', 'the space could not be opened from the map', error)); };
     if (account === undefined || account <= 0n) { go(); return; }
-    const memory = deviceTabMemory.forPane(account, nodeId);
+    const memory: ReturnType<typeof deviceTabMemory.forPane> = deviceTabMemory.forPane(account, nodeId);
     memory.change({ kind: 'open', tab: { id: DESKTOP_TAB.key, title: 'Desktop' } }).then((): Promise<unknown> => memory.change({ kind: 'activate', id: DESKTOP_TAB.key }))
       .catch((error: unknown): void => errorLog('Desktop', 'the Desktop tab was not opened in the space the map leads to', error)).finally(go);
   }, [account, select]);

@@ -26,11 +26,13 @@ import { EMPTY_DESK } from '@/lib/desktop/window-types';
 import { DeskMarkOf } from '@/components/desktop/DeskMark';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Screen } from './scenarios-file-manager.jsx';
-import { CALENDAR_PNG, INCIDENT_PNG, KANBAN_PNG } from './fixtures-desk-icons.js';
+import { CALENDAR_PNG, KANBAN_PNG } from './fixtures-desk-icons.js';
+// The app that comes with Citadel is drawn from the manifest it really ships, icon included.
+import SYNCHRONIZED_WORK from '../../../../apps/first-party/synchronized-work/manifest.json';
 
-/** @param {string} appId @param {string} name @returns {import('@/components/desktop/desk-entries').DeskEntry} */
+/** @param {string} appId @param {string} name @param {string | null} [png] an icon of its own, as a listing carries one @returns {import('@/components/desktop/desk-entries').DeskEntry} */
 const app = (appId, name, png = null) => ({ app: { kind: 'app', appId }, name, icon: png === null ? null : { png_base64: png, max_bytes: 65536n } });
-const APPS = [app('net.avarok.calendar', 'Calendar', CALENDAR_PNG), app('com.acme.kanban', 'Kanban', KANBAN_PNG), app('work.synchronized', 'synchronized.work'), app('com.acme.incident-board', 'Incident board', INCIDENT_PNG), app('io.example.whiteboard', 'Whiteboard'), app('org.example.retro', 'Supercalifragilistic retrospectives')];
+const APPS = [app('net.avarok.calendar', 'Calendar', CALENDAR_PNG), app('com.acme.kanban', 'Kanban', KANBAN_PNG), app(SYNCHRONIZED_WORK.id, SYNCHRONIZED_WORK.name, SYNCHRONIZED_WORK.icon.png_base64), app('com.acme.incident-board', 'Incident board'), app('io.example.whiteboard', 'Whiteboard'), app('org.example.retro', 'Supercalifragilistic retrospectives')];
 const ENTRIES = [FILES_ENTRY, LAUNCHER_ENTRY, ...APPS];
 const PEERS = [
   { cid: 2n, username: 'ada', displayName: 'Ada Lovelace', isOnline: true, isConnected: true, connectionPath: null },
@@ -110,7 +112,8 @@ export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, m
   const [seeded, setSeeded] = useState(false);
   const dispatch = useCallback((/** @type {DeskAction} */ action) => setState((s) => deskReducer(s, action, area ?? { w: 390, h: 700 })), [area]);
   if (area !== null && !seeded) { setSeeded(true); open.forEach((entry) => dispatch({ kind: 'open', app: entry.app, reuse: false })); then.forEach(dispatch); }
-  const entryOf = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => ENTRIES.find((e) => entryKey(e) === entryKey({ app: win.app, name: '', icon: null })) ?? LAUNCHER_ENTRY;
+  const entryFor = (/** @type {import('@/lib/desktop/window-types').WindowApp} */ a) => ENTRIES.find((e) => entryKey(e) === entryKey({ app: a, name: '', icon: null })) ?? LAUNCHER_ENTRY;
+  const entryOf = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => entryFor(win.app);
   const onOpen = (/** @type {DeskEntry} */ entry) => dispatch({ kind: 'open', app: entry.app, reuse: true });
   const tile = (/** @type {DeskEntry} */ entry) => /** @type {RecentTile} */ ({ key: entry.name, name: entry.name, about: null, icon: { kind: 'entry', entry }, open: () => onOpen(entry) });
   const doc = (/** @type {string} */ name, /** @type {string} */ about) => /** @type {RecentTile} */ ({ key: `file:${name}`, name, about, icon: { kind: 'file', fileName: name }, open: () => onOpen(FILES_ENTRY) });
@@ -125,7 +128,7 @@ export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, m
   const levels = useMemo(() => (look?.Beyond ? mapLevels('room', (id) => TREE[id] ?? null, (id) => (id === 'room' ? [...state.windows].sort((a, b) => a.id - b.id).map((w) => w.app) : ELSEWHERE[id] ?? [])) : []), [look, state.windows]);
   const onPlace = (/** @type {string} */ place) => { if (place === 'all-apps') onOpen(LAUNCHER_ENTRY); if (place === 'files' || place === 'network') onOpen(FILES_ENTRY); if (place === 'style') setChoosing(true); };
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor: (/** @type {import('@/lib/desktop/window-types').WindowApp} */ a) => entryOf({ app: a }), entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
+  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_LOOKS } from '../builtin';
-import { GLYPH_NAMES, LOOK_IDS, PATH_DATA, specFaults, type LookId } from '../look-spec';
+import { GLYPH_NAMES, LOOK_IDS, PATH_DATA, specFaults, type GlyphPath, type LookId } from '../look-spec';
 
 const sheet = (id: LookId): string => readFileSync(resolve(__dirname, `../../../../components/desktop/looks/${id}/${id}.css`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 /** Every selector of a sheet: keyframes and at-rule preludes left out, commas inside brackets kept. */
@@ -34,7 +34,7 @@ describe.each(LOOK_IDS)('the %s look', (id: LookId) => {
   });
   it('has all eight glyphs, as path data', () => {
     for (const name of GLYPH_NAMES) {
-      const glyph = BUILT_IN_LOOKS[id].glyphs.paths[name];
+      const glyph: GlyphPath = BUILT_IN_LOOKS[id].glyphs.paths[name];
       expect(glyph.d, name).toMatch(PATH_DATA);
       if (glyph.echo !== undefined) expect(glyph.echo, name).toMatch(PATH_DATA);
     }

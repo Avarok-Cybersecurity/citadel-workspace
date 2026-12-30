@@ -51,7 +51,8 @@ describe('tasks', () => {
     const state: DeskState = run([{ kind: 'task', id: 2, to: 'new' }], FOUR);
     const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null } }], style: null, themes: [] }));
     expect(readDeskRecord(kept).nodes[0].memory.desk).toEqual(state);
-    const old = kept as { nodes: { desk: { tasks?: unknown; windows: { task?: number }[] } }[] };
+    type Old = { nodes: { desk: { tasks?: unknown; windows: { task?: number }[] } }[] };
+    const old: Old = kept as Old;
     delete old.nodes[0].desk.tasks; old.nodes[0].desk.windows.forEach((w) => { delete w.task; });
     expect(readDeskRecord(old).nodes[0].memory.desk.tasks).toEqual([]);
   });
