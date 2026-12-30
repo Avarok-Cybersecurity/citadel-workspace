@@ -1,11 +1,13 @@
 //! One app session request, decided against the registry and carried out through the
 //! `SessionTransport` port. No SDK here: the port is the agent's session machinery.
 
+use super::account_turn::OPEN_WAITS;
 use super::rules::Refusal;
 use super::{AppSessions, Owner, Reserved};
 use crate::kernel::apps::net::authority::KernelGrant;
 use crate::kernel::apps::net::grants::GrantFault;
 use citadel_internal_service_types::SessionStatus;
+use citadel_io::time::timeout;
 
 /// The account the transport signs in for a new session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,11 +52,21 @@ pub(crate) async fn open(
                 session,
                 server,
             };
+            // Until the account is recorded as held, so no sign-out takes it for nobody's.
+            let turn = sessions
+                .turns
+                .take(&account.owner.install_id, &account.server);
+            let Ok(_turn) = timeout(OPEN_WAITS, turn).await else {
+                sessions.remove(session);
+                let why = "its account is still being signed in or out";
+                return Err(Refusal::Unavailable(why.to_string()));
+            };
             match transport.open(&account).await {
-                Ok(server_cid) => {
-                    sessions.connected(session, server_cid);
+                Ok(server_cid) if sessions.connected(session, server_cid) => {
                     Ok((session, server_cid, SessionStatus::Connected))
                 }
+                // Ended while it signed in; its route signs the account out.
+                Ok(_) => Err(Refusal::Session),
                 Err(refusal) => {
                     sessions.remove(session);
                     Err(refusal)

@@ -30,6 +30,17 @@ pub(crate) enum GrantFault {
     Abandoned,
 }
 
+/// What a server frame was to the cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FrameRead {
+    /// Nothing of the agent's: it goes on to the session's windows.
+    PassOn,
+    /// The answer to the agent's own question: it stops here.
+    Kept,
+    /// The member's installs changed; the windows are to hear it too.
+    InstallsChanged,
+}
+
 struct Pending {
     cid: u64,
     install_id: String,
@@ -74,16 +85,30 @@ impl GrantCache {
         link: &dyn SessionLink,
     ) -> Result<Option<KernelGrant>, GrantFault> {
         let ttl = Duration::from_millis(GRANT_TTL_MS);
+        let known = {
+            let state = self.state.lock();
+            let entry = state.entries.get(&(cid, install_id.to_string()));
+            entry
+                .filter(|(_, at)| at.elapsed() < ttl)
+                .map(|(grant, _)| grant.clone())
+        };
+        match known {
+            Some(grant) => Ok(grant),
+            None => self.ask(cid, install_id, link).await,
+        }
+    }
+
+    /// As `resolve`, always asked over `link`.
+    pub(crate) async fn ask(
+        &self,
+        cid: u64,
+        install_id: &str,
+        link: &dyn SessionLink,
+    ) -> Result<Option<KernelGrant>, GrantFault> {
         let (tag, answer) = {
             let mut state = self.state.lock();
             if state.down.contains(&cid) {
                 return Err(GrantFault::LinkDown);
-            }
-            let key = (cid, install_id.to_string());
-            if let Some((grant, at)) = state.entries.get(&key) {
-                if at.elapsed() < ttl {
-                    return Ok(grant.clone());
-                }
             }
             let tag = state.next_tag;
             state.next_tag = tag.wrapping_add(1);
@@ -92,7 +117,7 @@ impl GrantCache {
                 tag,
                 Pending {
                     cid,
-                    install_id: key.1,
+                    install_id: install_id.to_string(),
                     answer: tx,
                 },
             );
@@ -118,17 +143,16 @@ impl GrantCache {
         }
     }
 
-    /// Reads what the server just sent `cid`; returns whether the frame goes on to the
-    /// session's windows. The answer to the agent's own question stops here.
-    pub(crate) fn on_server_frame(&self, cid: u64, frame: &[u8]) -> bool {
+    /// Reads what the server just sent `cid`.
+    pub(crate) fn on_server_frame(&self, cid: u64, frame: &[u8]) -> FrameRead {
         match self.authority.classify(frame) {
-            AuthoritySignal::Unrelated => true,
+            AuthoritySignal::Unrelated => FrameRead::PassOn,
             AuthoritySignal::InstallsChanged => {
                 self.state
                     .lock()
                     .entries
                     .retain(|(owner, _), _| *owner != cid);
-                true
+                FrameRead::InstallsChanged
             }
             AuthoritySignal::Grant {
                 install_id,
@@ -142,7 +166,7 @@ impl GrantCache {
                     .is_some_and(|p| p.cid == cid && p.install_id == install_id);
                 // Not a question the agent asked on this link: a window's, so it is theirs.
                 let Some(pending) = ours.then(|| state.pending.remove(&tag)).flatten() else {
-                    return true;
+                    return FrameRead::PassOn;
                 };
                 state
                     .entries
@@ -150,7 +174,7 @@ impl GrantCache {
                 if pending.answer.send(grant).is_err() {
                     info!(target: "citadel", "[APP-NET] {cid}: a grant arrived after its fetch gave up");
                 }
-                false
+                FrameRead::Kept
             }
         }
     }

@@ -75,6 +75,11 @@ shape fixture each; the fixture-coverage test is the gate.
   session for the window that sends it. The account stays signed in, under the same `session`,
   for the member's other windows and the next open, which so needs no unlocked identity, until
   the member's own session ends. Every open still asks the server for the install's grant.
+- **What the server allows is followed.** When the server tells a member's session that its
+  installs changed (`InstallsChanged`), and each time that session's link comes up, the agent asks
+  anew about every install the member holds sessions for. A session the grant still covers takes
+  over its limits; any other ends: its account signs out and the member's windows hear
+  `closed { reason: "ungranted" }`. No answer withdraws nothing; the next such moment asks again.
 - Hard limits in the agent, independent of the host's: one session per key above, ≤ 2 servers per
   install, `body ≤ 1 MiB`.
 - **Servers must accept the username.** Added 2026-11-17 (coordinator's decision): the username

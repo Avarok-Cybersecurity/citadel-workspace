@@ -15,6 +15,9 @@ impl HostNetAuthority for JsonAuthority {
         let Ok(value) = serde_json::from_slice::<Value>(frame) else {
             return AuthoritySignal::Unrelated;
         };
+        if value["changed"] == true {
+            return AuthoritySignal::InstallsChanged;
+        }
         let grant = &value["grant"];
         let (Some(install_id), Some(tag)) = (grant["install_id"].as_str(), grant["tag"].as_u64())
         else {
