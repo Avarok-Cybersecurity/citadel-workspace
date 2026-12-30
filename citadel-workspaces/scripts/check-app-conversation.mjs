@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ledger } from './lib/app-page-harness/probe.mjs';
 import { fitsAndReads, reachableByTouch, namesWhole, saysWhoseItIs, staysText, timesAsTheBrowsers } from './lib/app-conversation-harness/checks-drawn.mjs';
-import { blursLittle, cutsNothing, goesSolidWhenAsked, ringsEveryStop, standsStill } from './lib/app-conversation-harness/checks-look.mjs';
+import { blursLittle, coversNoNote, cutsNothing, goesSolidWhenAsked, ringsEveryStop, standsStill } from './lib/app-conversation-harness/checks-look.mjs';
 import { isTheChats } from './lib/app-conversation-harness/checks-twin.mjs';
 import { aboveTheKeyboard, writesByKeyboard } from './lib/app-conversation-harness/checks-writing.mjs';
 
@@ -84,6 +84,7 @@ try {
         await saysWhoseItIs(page, label, check);
         await cutsNothing(page, label, check);
         await blursLittle(page, label, check);
+        await coversNoNote(page, label, check);
         await standsStill(page, label, check);
         // Safari reaches buttons with Option and Tab, unless its "Press Tab to highlight each item" is on.
         if (!v.hasTouch) await ringsEveryStop(page, label, check, ENGINE === 'webkit' ? 'Alt+Tab' : 'Tab');

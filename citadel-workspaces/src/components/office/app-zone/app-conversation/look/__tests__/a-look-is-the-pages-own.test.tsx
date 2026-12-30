@@ -7,6 +7,8 @@ import type { ConversationEvent } from '@/lib/citadel-apps/sdk/generated/Convers
 import type { ConversationFace } from '@/lib/citadel-apps/sdk/generated/ConversationFace';
 import type { ConversationLook } from '@/lib/citadel-apps/sdk/generated/ConversationLook';
 import type { ConversationRow } from '@/lib/citadel-apps/sdk/generated/ConversationRow';
+import type { ConversationStep } from '@/lib/citadel-apps/sdk/generated/ConversationStep';
+import type { ConversationView } from '@/lib/citadel-apps/sdk/generated/ConversationView';
 import { AppConversation } from '../../AppConversation';
 import { botFace } from '../bot-face';
 
@@ -75,7 +77,7 @@ describe('a look', () => {
   });
 
   it('while loading draws shapes and says nothing of what there is (control: loaded, the empty words show)', () => {
-    const empty = view({ parties: [], empty: said('No machine of yours is signed in yet.') });
+    const empty: ConversationView = view({ parties: [], empty: said('No machine of yours is signed in yet.') });
     const { show } = drawn({ view: empty }, look({ loading: true }));
     expect(screen.getByTestId('app-look-loading')).toBeTruthy();
     expect(screen.queryByText('No machine of yours is signed in yet.')).toBeNull();
@@ -112,7 +114,7 @@ describe('a look', () => {
   });
 
   it('shows a guide’s steps with their text to copy, and its status only as the app says it', () => {
-    const step = { heading: 'Mac or Linux', lines: ['In Terminal.'], copy: { label: 'Copy', text: 'sw-mcp setup' } };
+    const step: ConversationStep = { heading: 'Mac or Linux', lines: ['In Terminal.'], copy: { label: 'Copy', text: 'sw-mcp setup' } };
     const guide = (kind: 'waiting' | 'done', text: string): ConversationFace => ({ card: card({ heading: 'Set up a machine', actions: [], guide: { steps: [step], status: { kind, text } } }) });
     const { show } = drawn(guide('waiting', 'Waiting for a new machine.'), look({ section: null }));
     expect(screen.getByTestId('app-card-copy-text').textContent).toBe('sw-mcp setup');

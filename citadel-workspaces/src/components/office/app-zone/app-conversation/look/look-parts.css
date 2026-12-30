@@ -45,7 +45,9 @@
 .al-ack .al-ico { width: 16px; height: 16px; margin-top: 2px; color: var(--al-ok); }
 .al-empty { display: grid; gap: 14px; justify-items: start; padding: 8px 0; }
 
-.al-composer { position: sticky; bottom: 16px; z-index: 3; margin-top: 8px; padding: 12px 14px; border-radius: 24px; display: grid; gap: 8px; }
+/* The box holds its place above the end of its column; the room under it is the column's own, so at the end it lies over no note. */
+.al-pane-talk::after { content: ''; display: block; height: var(--al-stick, 16px); }
+.al-composer { position: sticky; bottom: var(--al-stick, 16px); z-index: 3; margin-top: 8px; padding: 12px 14px; border-radius: 24px; display: grid; gap: 8px; }
 .al-composer .line { display: flex; gap: 10px; align-items: flex-end; }
 .al-composer textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: none; field-sizing: content; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--al-field-line); background: var(--al-solid); color: var(--al-ink); }
 .al-composer textarea::placeholder { color: var(--al-muted); opacity: 1; }
@@ -103,11 +105,13 @@
   .al-rail { top: auto; left: 50%; bottom: 12px; transform: translateX(-50%); flex-direction: row; width: min(440px, calc(100% - 24px)); justify-content: space-between; border-radius: 28px; background: var(--al-glass-strong); }
   .al-rail button { width: auto; flex: 1; height: 60px; border-radius: 20px; align-content: center; gap: 1px; line-height: 1.2; font-size: 11.5px; font-weight: 650; }
   .al-rail button span { position: static; width: auto; height: auto; clip-path: none; }
-  .al-composer { bottom: 88px; }
+  .al-pane-talk { --al-stick: 88px; }
   .al-cols, .al-cols.al-two, .al-cols.al-noaside { grid-template-columns: minmax(0, 1fr); }
 }
 @container al-place (max-width: 639px) {
   .al-scroll { padding: 16px 12px 120px; }
+  /* Tabbed, the notes end with the box, which already keeps clear of the pill. */
+  .al-scroll:has([data-pane="talk"] .al-composer) { padding-bottom: 28px; }
   .al-pad, .al-parties { padding: 18px 16px; }
   .al-card { padding: 22px 18px; }
   .al-tabs { display: flex; }

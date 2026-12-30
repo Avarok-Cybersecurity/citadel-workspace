@@ -64,3 +64,16 @@ export async function standsStill(page, label, check) {
   const running = await page.evaluate((look) => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.(look)).length, LOOK);
   check(running === 0, `${label}: nothing moves under reduced motion (${running} running)`);
 }
+
+/** Opened, the newest note is whole above the message box: the box never lies over what was written. */
+export async function coversNoNote(page, label, check) {
+  const seen = await page.evaluate(() => {
+    const box = document.querySelector('[data-testid="app-look-composer"]');
+    const notes = document.querySelector('.al-pane-talk > .al-glass');
+    const scroller = document.querySelector('[data-testid="app-look-scroll"]');
+    if (box === null || notes === null || scroller === null || getComputedStyle(box).display === 'none') return null;
+    return { box: box.getBoundingClientRect().top, notes: notes.getBoundingClientRect().bottom, left: scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight, pad: getComputedStyle(scroller).paddingBottom, pos: getComputedStyle(box).bottom };
+  });
+  if (seen === null) return;
+  check(seen.box >= seen.notes - 1, `${label}: the message box starts below the newest note (box ${Math.round(seen.box)}, notes end ${Math.round(seen.notes)}; ${Math.round(seen.left)}px left to scroll, padding ${seen.pad}, bottom ${seen.pos})`);
+}

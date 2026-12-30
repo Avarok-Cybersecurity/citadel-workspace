@@ -1,6 +1,7 @@
 /** A conversation's look (ABI minor 3): what the page takes of it, and what an older app's call becomes. */
 import { describe, expect, it } from 'vitest';
 import { CONVERSATION_MAX_ENTRIES, CONVERSATION_MAX_LINE_CHARS } from '../../sdk/generated/AbiConstants';
+import type { ConversationFace } from '../../sdk/generated/ConversationFace';
 import type { ConversationLook } from '../../sdk/generated/ConversationLook';
 import type { ConversationStep } from '../../sdk/generated/ConversationStep';
 import { conversationShow } from '../../host/conversation-schemas';
@@ -47,7 +48,7 @@ describe('a look', () => {
 describe('the store', () => {
   it('shows a call without a look plain, as an app of minor 2 sends it', () => {
     const old: unknown = { face: { card: { heading: 'h', lines: [], copy: null, words: [], field: null, error: null, busy: false, actions: [] } } };
-    const parsed = conversationShow(old);
+    const parsed: ReturnType<typeof conversationShow> = conversationShow(old);
     expect(parsed).not.toBeNull();
     const store: ConversationStore = new ConversationStore();
     expect(store.port.ConversationShow(parsed!.v)).toEqual({ ok: null });
@@ -65,7 +66,7 @@ describe('the store', () => {
   });
 
   it('refuses a schema a look does not have (control: the same call with a known skin is taken)', () => {
-    const face = { card: { heading: 'h', lines: [], copy: null, words: [], field: null, error: null, busy: false, actions: [] } };
+    const face: ConversationFace = { card: { heading: 'h', lines: [], copy: null, words: [], field: null, error: null, busy: false, actions: [] } };
     expect(conversationShow({ face, look: look() })).not.toBeNull();
     expect(conversationShow({ face, look: { ...look(), skin: 'neon' } })).toBeNull();
     expect(conversationShow({ face, look: { ...look(), sections: [{ id: 'a', label: 'A', icon: 'https://evil.example/x.svg' }] } })).toBeNull();
