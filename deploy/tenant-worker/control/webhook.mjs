@@ -13,6 +13,7 @@ import { verifyWebhook } from "./stripe.mjs";
 import { reconcileUsageSubscription } from "./usage-subscription.mjs";
 import { json, readText, refuse } from "./http.mjs";
 import { billingDisabled } from "./deployment.mjs";
+import { settlePublishedSites } from "./publishing/standing.mjs";
 
 /** Stripe's events are well under this; a larger body is not one of them. */
 const WEBHOOK_BODY_LIMIT = 512 * 1024;
@@ -46,6 +47,8 @@ export async function handleWebhook(io, cfg, request) {
   // A paid Checkout confirms its coupon's redemption in the same batch as the change it makes.
   const confirmed = outcome.confirm ? io.coupons.confirmation(outcome.change.tenant_id, io.nowMs()) : [];
   await io.store.applyEvent(event, io.now(), outcome.change, confirmed);
+  // A suspension takes the published page with it, and its end brings it back.
+  if (outcome.change) await settlePublishedSites(io, cfg);
   return json({ received: true, applied: Boolean(outcome.change), note: outcome.note ?? null, tenant: outcome.change?.slug ?? null });
 }
 

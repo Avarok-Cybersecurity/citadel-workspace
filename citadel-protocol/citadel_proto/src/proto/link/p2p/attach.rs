@@ -24,6 +24,8 @@ pub(crate) enum Attach {
     /// A sideways move from the route `from_route`, which is handed back still running
     /// (`peer::route_move`).
     Move { from_route: u64 },
+    /// Beside the connection's route, kept warm and carrying nothing (`moves::spare`).
+    Spare,
 }
 
 /// Attaches `wrapped` as its connection's direct (or TURN) route. Refused, with nothing left
@@ -79,6 +81,10 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         Attach::Move { from_route } => state_container
             .move_direct_p2p_connection(remote, peer_cid, from_route, Some(p2p_dc_tx))
             .map(Some),
+        Attach::Spare => state_container
+            .keep_warm(peer_cid, remote)
+            .map(|_| None)
+            .ok_or_else(|| citadel_io::NetworkError::msg("the connection is gone")),
     }
     .map_err(|err| generic_error(err.into_string()))?;
 
@@ -98,6 +104,10 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
                 relay: facts.relay.clone(),
                 rtt: Some(handshake_rtt),
             };
+            // Before the route is told of: it is on this network from the start.
+            let rebinder = sess.session_manager.local_rebinder();
+            let pair = sess.use_toward(peer_cid);
+            let foothold = facts.first_hop.map(|hop| rebinder.foothold(hop, pair));
             endpoint.p2p_path.set_attached(facts.path, quality);
             let direct = matches!(facts.path, crate::proto::peer::p2p_path::P2pRoute::Direct);
             let family = citadel_types::proto::Family::of(&facts.hole_punched_addr.send_address);
@@ -107,14 +117,19 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
                 .ipv6()
                 .carried(direct.then_some(family));
             if let Some(link) = &facts.volunteer {
-                link.live(quic_conn.clone());
+                link.live(quic_conn.handle());
             }
-            super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn);
-            if let (Some(renewal), Some(relay)) = (facts.renewal.clone(), facts.relay.relay.clone())
-            {
-                super::drain::drain_when_going_away(endpoint.p2p_path.clone(), relay, renewal);
-            }
+            super::sampler::spawn(endpoint.p2p_path.clone(), quic_conn.handle());
+            super::follow::spawn(endpoint.p2p_path.clone(), quic_conn.handle(), foothold);
         }
+    }
+
+    let going_away = facts.renewal.clone().zip(facts.relay.relay.clone());
+    if let (Some((renewal, relay)), Some(endpoint)) = (
+        going_away.filter(|_| is_current || how == Attach::Spare),
+        endpoint,
+    ) {
+        super::drain::drain_when_going_away(endpoint.p2p_path.clone(), relay, renewal);
     }
 
     if let (true, UdpMode::Enabled, Some(cell)) = (is_current, facts.udp_mode, cell) {
@@ -144,19 +159,26 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
         .disconnect_tracker()
         .clear_p2p_peer(sess.kernel_ticket.get(), peer_cid);
 
-    report_disconnects(DisconnectReport {
-        session: sess.clone(),
-        session_cid,
-        kernel_tx,
-        peer_closing,
-        signal: p2p_dc_rx,
-    });
+    // A spare ends unannounced; promoted, it goes on under the notifier the connection has.
+    if how != Attach::Spare {
+        report_disconnects(DisconnectReport {
+            session: sess.clone(),
+            session_cid,
+            kernel_tx,
+            peer_closing,
+            signal: p2p_dc_rx,
+        });
+    }
     carry_stream(CarriedStream {
         session: sess,
         peer_cid,
         route_id,
         connection_id,
-        writer: writer_future,
+        writer: async move {
+            // Dropped with the route's task, however that ends: the connection closes with it.
+            let _route = quic_conn;
+            writer_future.await
+        },
         reader: reader_future,
         stopper: stopper_rx,
     });

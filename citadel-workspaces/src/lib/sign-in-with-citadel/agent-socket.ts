@@ -20,7 +20,7 @@ import type { AgentAnswer, AgentPort, SignChallenge } from './ports';
  */
 export const IDENTITY_REQUEST_MS: number = 60_000;
 
-type IdentityVariant = Extract<RequestType, 'IdentityStatus' | 'IdentityCreate' | 'IdentityExport' | 'IdentitySignChallenge'>;
+type IdentityVariant = Extract<RequestType, 'IdentityStatus' | 'IdentityCreate' | 'IdentityUnlock' | 'IdentityExport' | 'IdentitySignChallenge'>;
 /** The generated requests this port sends, one variant each. */
 type IdentityRequest = Extract<InternalServiceRequest, { [K in IdentityVariant]: Record<K, unknown> }[IdentityVariant]>;
 
@@ -80,6 +80,10 @@ export function socketAgent(): AgentPort {
     create(password: string): Promise<AgentAnswer> {
       const id: string = crypto.randomUUID();
       return ask(sendOrFail(), id, { IdentityCreate: { request_id: id, unlock_password: stringToBytes(password) } }, IDENTITY_REQUEST_MS);
+    },
+    unlock(password: string, forAccount: bigint | null): Promise<AgentAnswer> {
+      const id: string = crypto.randomUUID();
+      return ask(sendOrFail(), id, { IdentityUnlock: { request_id: id, unlock_password: stringToBytes(password), for_account: forAccount } }, IDENTITY_REQUEST_MS);
     },
     exportPhrase(password: string): Promise<AgentAnswer> {
       const id: string = crypto.randomUUID();

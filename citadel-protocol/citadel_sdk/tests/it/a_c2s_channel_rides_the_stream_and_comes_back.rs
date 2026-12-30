@@ -88,6 +88,7 @@ mod tests {
                 echoes(&tx, &mut rx, b"back").await,
                 "no echo back on datagrams"
             );
+            tx.room().await.expect("the moved channel still sends");
             conn.shutdown_kernel().await
         };
         over_route(server, endpoint, routes, UdpMode::Enabled, mode, body)

@@ -33,7 +33,8 @@ class Tally {
 }
 const D = { sign: 'citadel-identity-sign-v1', pw: 'citadel-identity-pw-v1', server: 'citadel-server-sign-v1', spw: 'citadel-server-pw-v2',
   fp: 'citadel-identity-fp-v1', binding: 'citadel-identity-binding-v2', wk: 'citadel-well-known-v1', challenge: 'citadel-server-challenge-v1',
-  assertion: 'citadel-sign-in-assertion-v1', match: 'citadel-sign-in-match-v1', proof: 'citadel-sign-in-proof-v1' };
+  assertion: 'citadel-sign-in-assertion-v1', match: 'citadel-sign-in-match-v1', proof: 'citadel-sign-in-proof-v1',
+  challengeV2: 'citadel-sign-in-challenge-v2' };
 
 function identity(t, name, id) {
   const seed = hexToBytes(id.seed_hex);
@@ -135,6 +136,27 @@ export function checkSignInKat(kat, identityKat, readFixture) {
   t.eq('fixture response.assertion', readFixture('fixtures/sign-in-with-citadel/SignInCompleteResponse/valid.json').assertion, a.blob_b64url);
   t.eq('fixture link.challenge', readFixture('fixtures/sign-in-with-citadel/SignInLink/valid-sw-mcp.json').challenge, kat.challenge_b64url);
   signInProof(t, kat, identityKat, readFixture);
+  return t;
+}
+
+/** §1b: the challenge that names the device, and what does not answer it. */
+export function checkSignInV2Kat(kat, readFixture) {
+  const t = new Tally();
+  const verifier = hexToBytes(kat.verifier_hex);
+  t.len('v2.verifier', verifier, 32);
+  const preimage = (device) => ds(kat.tag, Buffer.concat([verifier, str16(device)]));
+  t.eq('v2.tag', kat.tag, D.challengeV2);
+  t.eq('v2.preimage', hex(preimage(kat.device)), kat.preimage_hex);
+  const challenge = sha3(preimage(kat.device));
+  t.eq('v2.challenge', hex(challenge), kat.challenge_hex);
+  t.eq('v2.challenge_b64url', b64(challenge), kat.challenge_b64url);
+  const [device, asV1, asV2] = kat.must_fail;
+  t.eq('v2.must_fail another device', hex(sha3(preimage(device.device))), device.challenge_hex);
+  t.eq('v2.must_fail as version 1', hex(sha3(verifier)), asV1.challenge_hex);
+  t.eq('v2.must_fail a version 1 code', asV2.stored_challenge_hex, readFixture('sign-in-kat.json').challenge_hex);
+  t.eq('v2.must_fail all differ', new Set([kat.challenge_hex, ...[device, asV1].map((c) => c.challenge_hex)]).size, 3);
+  const request = readFixture('fixtures/sign-in-with-citadel/SignInCompleteRequest/valid-v-2.json');
+  t.eq('v2.fixture request', JSON.stringify([request.v, request.verifier, request.device]), JSON.stringify([2, b64(verifier), kat.device]));
   return t;
 }
 

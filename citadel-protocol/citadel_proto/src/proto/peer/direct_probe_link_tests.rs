@@ -74,6 +74,7 @@ fn link(route_id: u64, local: [u8; 32], remote: [u8; 32]) -> DirectProbeLink {
             peer: crate::proto::peer::webrtc_path::proof::PeerProof::Certificates,
             certificates: Fingerprints { local, remote },
         },
+        restart: None,
     }
 }
 

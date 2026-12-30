@@ -176,10 +176,14 @@ impl<R: Ratchet> NodeRemote<R> {
         self.inner.footprint.snapshot()
     }
 
-    /// Moves every client-role QUIC endpoint this node holds (C2S QUIC, and the dialing side of
-    /// direct and TURN P2P paths) to a fresh socket on the current local address, so their
-    /// connections migrate without a new handshake. Call it when the local network changes.
-    /// Local only: nothing crosses the wire. See `proto::misc::local_rebind` for what cannot move.
+    /// Reads the OS's routes again and acts on every path the network's change touched, and on no
+    /// other: a client-role QUIC endpoint (C2S QUIC, and the dialing side of direct and TURN P2P
+    /// paths) moves to a fresh socket on the current local address, so its connections migrate
+    /// without a new handshake; a C2S stream is resumed on a new path; a managed pair leaves a
+    /// route that no longer answers. Call it when the local network changes, and again while its
+    /// routes settle: with nothing changed it costs a probe to the server and one over each WebRTC
+    /// route, and only a path that leaves its probe unanswered is replaced.
+    /// See `proto::misc::local_rebind` for what cannot move.
     pub fn rebind_local(&self) -> Result<crate::prelude::RebindReport, NetworkError> {
         self.inner.local_rebinder.rebind_local()
     }

@@ -175,6 +175,7 @@ async fn open_route<R: Ratchet, T: PlatformOps>(
         path: RelayedPath {
             stream,
             addr: TargettedSocketAddr::new_invariant(PEER_RELAY_REMOTE_ADDR),
+            first_hop: None,
             from_listener,
             route: P2pRoute::PeerRelay,
             relay: Default::default(),

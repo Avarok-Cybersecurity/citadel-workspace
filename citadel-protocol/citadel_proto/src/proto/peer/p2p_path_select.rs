@@ -97,8 +97,8 @@ impl SelectSlot {
 
 impl P2pPathCell {
     /// Pins `path` for `traffic` on this connection (`None` returns it to automatic selection).
-    /// A pinned path is never left for another, even while it fails; the selection then carries
-    /// a warning. The pin lives as long as the connection; the caller keeps it across connections.
+    /// The pin is a preference (`path_selector_pin`): it gives up no route that works, and a pinned
+    /// path that stays broken is left for the outage and taken up again. The pin lives as long as the connection; the caller keeps it across connections.
     pub fn pin_path(&self, traffic: TrafficClass, path: Option<RankedPath>) {
         let slot = self.select_slot();
         let mut pins = slot.pins.lock();

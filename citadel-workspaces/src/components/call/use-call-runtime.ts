@@ -144,7 +144,7 @@ export function useCallRuntime({ selfCid, senderConfig, setCall, setStreamsVersi
         // Without them `applyQualityReport` had no caller at all, so congestion
         // never left rung 0 and the whole ladder was inert.
         observedLink: (cid) => sessionRef.current?.connectionQuality(Date.now()).get(cid),
-        onLinkReported: (verdict) => sessionRef.current?.applyQualityReport(verdict),
+        onLinkReported: (verdict, peerCid) => sessionRef.current?.applyQualityReport(verdict, peerCid),
       });
       // Re-checked after the two awaits above, exactly as ensureSession
       // re-checks its import: construction started under one identity can

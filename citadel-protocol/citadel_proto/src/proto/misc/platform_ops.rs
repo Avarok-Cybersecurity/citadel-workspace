@@ -1,10 +1,8 @@
 //! PlatformOps trait — SSOT for platform-specific capabilities.
 //!
 //! Extends [`ProtocolIO`] (transport abstraction) with platform-specific
-//! operations: NAT traversal, file I/O, UDP session management.
-//! [`NativeIO`](super::native_io::NativeIO) and
-//! [`WasmIO`](super::wasm_io::WasmIO) each provide implementations so
-//! the protocol layer remains platform-agnostic.
+//! operations: NAT traversal, file I/O, UDP session management, for
+//! [`NativeIO`](super::native_io::NativeIO) and [`WasmIO`](super::wasm_io::WasmIO).
 
 use citadel_io::time::SystemTime;
 use std::future::Future;
@@ -91,6 +89,15 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         stream: &Self::Stream,
     ) -> Option<super::udp_internal_interface::SessionDatagrams>;
 
+    /// Resolves once this device's network changed so that a client's `stream`, for `what`, can no
+    /// longer be trusted to carry anything; never for a transport that follows the change by itself
+    /// ([`Self::track_client_transport`]), nor for a server, which dialled for nobody (`None`). Every platform says what it does: no default.
+    fn left_behind(
+        stream: &Self::Stream,
+        rebinder: &crate::proto::misc::local_rebind::LocalRebinder,
+        what: Option<citadel_io::egress_use::Use>,
+    ) -> crate::proto::misc::local_rebind::LeftBehind;
+
     /// Create a UDP channel from an existing QUIC connection.
     /// Default: returns `None` (QUIC not available).
     fn quic_udp_channel(conn: Connection, local_addr: SocketAddr) -> Option<UdpSplittableTypes> {
@@ -165,7 +172,7 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
     // ── File I/O ──
 
     /// Open a file and validate it for transfer.
-    /// Default: returns an error (file transfer not supported).
+    /// Default: an error.
     fn open_and_validate_for_transfer(
         source_path: &Path,
         expected_metadata: Option<&VirtualObjectMetadata>,
@@ -198,11 +205,8 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
         async move { Err(io::Error::new(io::ErrorKind::Unsupported, refused)) }
     }
 
-    // ── UDP session ──
-
     /// Spawn the UDP socket loader for a session.
-    /// On native: spawns an async task for the full UDP subsystem.
-    /// Default: no-op.
+    /// Native: an async task for the full UDP subsystem. Default: nothing.
     fn spawn_udp_socket_loader<R: Ratchet>(
         session: CitadelSession<R, Self>,
         v_target: VirtualTargetType,
@@ -227,9 +231,8 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
 
     /// Create the listener/client-config/node-type tuple for serverless mode.
     ///
-    /// Moves the pre-established stream into either a listener (server role)
-    /// or a client config with a pre-built stream (client role), returning
-    /// the correct associated types for the generic `build()` pipeline.
+    /// The pre-established stream goes into a listener (server role) or a client config with a
+    /// pre-built stream (client role).
     #[cfg(target_family = "wasm")]
     fn setup_serverless_transport(
         stream: super::wasm_stream::WasmStream,
@@ -238,13 +241,9 @@ pub trait PlatformOps: ProtocolIO<Stream: super::citadel_stream::CitadelStream> 
     ) -> (Option<Self::Listener>, Option<Self::ClientConfig>, NodeType);
 }
 
-/// Platform-appropriate default transport.
-///
-/// Resolves to `NativeIO` on native targets and `WasmIO` on WASM.
+/// The platform's default transport: `NativeIO`, on native targets.
 #[cfg(not(target_family = "wasm"))]
 pub type DefaultTransport = super::native_io::NativeIO;
-/// Platform-appropriate default transport.
-///
-/// Resolves to `NativeIO` on native targets and `WasmIO` on WASM.
+/// `WasmIO`, on WASM.
 #[cfg(target_family = "wasm")]
 pub type DefaultTransport = super::wasm_io::WasmIO;

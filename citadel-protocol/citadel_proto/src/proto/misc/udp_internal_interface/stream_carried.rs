@@ -8,6 +8,7 @@
 //! Nothing arrives on its receiver: what the other end carries this way comes in on the stream.
 
 use super::DatagramCitadelSocket;
+use crate::proto::misc::udp_internal_interface::UdpSink;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use bytes::{Bytes, BytesMut};
 use citadel_io::{error, ErrorCode, NetworkError};
@@ -92,3 +93,6 @@ impl Sink<Bytes> for StreamCarriedSink {
         Poll::Ready(Ok(()))
     }
 }
+
+/// The stream keeps its order: nothing overtakes in it.
+impl UdpSink for StreamCarriedSink {}

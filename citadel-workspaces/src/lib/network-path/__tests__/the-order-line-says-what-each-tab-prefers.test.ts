@@ -1,6 +1,6 @@
 /**
- * Owner rule 2026-12-18: calls prefer a direct path, then our relays, then Cloudflare's, and use the
- * workspace server only when nothing else works. The panel says so, read from the agent's policy.
+ * Owner rule 2026-12-18: calls prefer a direct path, then our relays, then Cloudflare's. A call has no
+ * way over the workspace server yet, so the panel does not offer it as the last resort.
  */
 import { describe, expect, it } from 'vitest';
 import { orderLine } from '../copy';
@@ -16,9 +16,9 @@ const policyOf = (cls: TrafficClass): ClassPolicy => {
 };
 
 describe('orderLine', () => {
-  it('says calls take the workspace server only when nothing else works', () => {
+  it('names no last resort a call does not have', () => {
     expect(orderLine('media', policyOf('media'))).toBe(
-      'Calls prefer Direct, then Our relays (VPS), then Cloudflare TURN, then Volunteer. Server relay only when nothing else works.',
+      'Calls prefer Direct, then Our relays (VPS), then Cloudflare TURN, then Volunteer.',
     );
   });
 

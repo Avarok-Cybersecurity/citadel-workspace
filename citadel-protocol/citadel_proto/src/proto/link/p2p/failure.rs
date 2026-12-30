@@ -1,8 +1,12 @@
 //! The protocol's stage failures as the link core names them.
 
-use citadel_link::StageFailure;
+use citadel_link::{PathFailure, PathStage, StageFailure};
 
 use crate::proto::peer::p2p_outcome::StageError;
+
+pub(crate) fn failed(stage: PathStage, failure: StageFailure) -> PathFailure {
+    PathFailure { stage, failure }
+}
 
 /// The protocol's stage failure as the link core names it (the same variants, §6.1,
 /// but for a peer that took no part, which the core only sees time out).

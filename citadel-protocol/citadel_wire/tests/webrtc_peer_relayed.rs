@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use citadel_io::tokio;
 use citadel_wire::stun_servers::StunServers;
-use citadel_wire::udp_traversal::turn_relay::TurnServerCredential;
+use citadel_wire::udp_traversal::turn_relay::{
+    RelayChoice, TurnRelayIdentity, TurnServerCredential, TurnTransport,
+};
 use citadel_wire::udp_traversal::webrtc::{RelaySource, RtcLink, RtcPeer, RtcPeerSpec, RtcReach};
 use citadel_wire::udp_traversal::webrtc_types::{RtcChannelKind, RtcRoute};
 use common::coturn::{Coturn, PASSWORD, USER};
@@ -18,10 +20,16 @@ use rstest::rstest;
 
 const STEP: Duration = Duration::from_secs(20);
 
+fn name() -> TurnRelayIdentity {
+    TurnRelayIdentity::new("Relay 1", None).unwrap()
+}
+
 fn relay(server: &Coturn, transport: &str) -> RelaySource {
     RelaySource {
         servers: vec![
-            TurnServerCredential::new(&server.url(transport), USER, PASSWORD, None).unwrap(),
+            TurnServerCredential::new(&server.url(transport), USER, PASSWORD, None)
+                .unwrap()
+                .with_relay(name()),
         ],
         tls: server.tls_config(),
     }
@@ -35,8 +43,8 @@ async fn open(reach: RtcReach) -> RtcPeer {
     RtcPeer::open(spec).await.unwrap()
 }
 
-/// Carries a message and a datagram each way, and returns the routes.
-async fn exchange(mut alice: RtcPeer, bob: RtcPeer) -> [Option<RtcRoute>; 2] {
+/// Carries a message and a datagram each way, and returns each end's route and own relay.
+async fn exchange(mut alice: RtcPeer, bob: RtcPeer) -> [(Option<RtcRoute>, RelayChoice); 2] {
     let offer = alice.create_offer().unwrap();
     let (answer, mut bob) = bob.accept_offer(&offer, &[]).unwrap();
     let mut alice = alice.apply_answer(&answer, &[]).unwrap();
@@ -56,16 +64,19 @@ async fn exchange(mut alice: RtcPeer, bob: RtcPeer) -> [Option<RtcRoute>; 2] {
         // The connection lives as long as its reliable channel.
         std::mem::forget(held);
     }
-    [alice.route(), bob.route()]
+    [&alice, &bob].map(|end| (end.route(), end.relay()))
 }
 
 #[rstest]
-#[case("udp")]
-#[case("tcp")]
-#[case("tls")]
+#[case("udp", TurnTransport::Udp)]
+#[case("tcp", TurnTransport::Tcp)]
+#[case("tls", TurnTransport::Tls)]
 #[ignore = "needs coturn's turnserver"]
 #[tokio::test]
-async fn two_relay_only_peers_meet_and_neither_lists_its_own_address(#[case] transport: &str) {
+async fn two_relay_only_peers_meet_and_neither_lists_its_own_address(
+    #[case] transport: &str,
+    #[case] reached: TurnTransport,
+) {
     let server = Coturn::start(Duration::from_secs(600));
     let mut alice = open(RtcReach::RelayOnly(relay(&server, transport))).await;
     let bob = open(RtcReach::RelayOnly(relay(&server, transport))).await;
@@ -74,7 +85,13 @@ async fn two_relay_only_peers_meet_and_neither_lists_its_own_address(#[case] tra
     assert!(!listed.is_empty(), "{offer}");
     assert!(listed.iter().all(|l| l.contains("typ relay")), "{listed:?}");
     let routes = exchange(alice, bob).await;
-    assert_eq!(routes, [Some(RtcRoute::Relayed { both: true }); 2]);
+    for (route, relay) in routes {
+        assert_eq!(route, Some(RtcRoute::Relayed { both: true }));
+        assert_eq!(
+            (relay.relay, relay.transport),
+            (Some(name()), Some(reached))
+        );
+    }
 }
 
 #[ignore = "needs coturn's turnserver"]
@@ -91,8 +108,12 @@ async fn one_relayed_peer_is_met_at_its_relay() {
         relay: None,
     })
     .await;
-    let routes = exchange(alice, bob).await;
-    assert_eq!(routes, [Some(RtcRoute::Relayed { both: false }); 2]);
+    let [alice, bob] = exchange(alice, bob).await;
+    let relayed = Some(RtcRoute::Relayed { both: false });
+    assert_eq!((alice.0, bob.0), (relayed, relayed));
+    assert_eq!(alice.1.relay, Some(name()));
+    // The end without a relay of its own cannot say what carries the route, and does not.
+    assert_eq!(bob.1, RelayChoice::default());
 }
 
 #[ignore = "needs coturn's turnserver"]

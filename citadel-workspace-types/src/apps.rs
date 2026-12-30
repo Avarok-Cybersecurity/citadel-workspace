@@ -22,6 +22,7 @@ use ts_rs::TS;
 /// Never capabilities, and never in the SDK: roles, secure links, telemetry, workspace
 /// configuration, sign-in, keys, support.
 pub use citadel_app_sdk_types::Capability;
+pub use citadel_app_sdk_types::GrantCategory;
 
 pub use crate::apps_peer as peer;
 

@@ -1,5 +1,6 @@
 //! Which install an internal-HTTP request is for, and whether its caller may reach it.
 
+use super::app_policy_facts::may_run;
 use super::apps::Step;
 use super::apps_gather::gather;
 use crate::kernel::apps::audience::{audience_admits, scope_reaches};
@@ -26,7 +27,8 @@ pub(super) async fn serving_install<R: Ratchet + Send + Sync + 'static>(
     Err(AppsRefusal::NoHost.into())
 }
 
-/// Whether `user` is inside `install`'s audience and scope.
+/// Whether `user` is inside `install`'s audience and scope, and the workspace's rules let them
+/// run its app.
 pub(super) async fn reaches<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     install: &AppInstall,
@@ -43,5 +45,6 @@ pub(super) async fn reaches<R: Ratchet + Send + Sync + 'static>(
     needed.audience(&manifest.audience).scope(&install.scope);
     let facts = gather(kernel, &[user.to_string()], &needed).await?;
     Ok(audience_admits(&manifest.audience, user, &facts)
-        && scope_reaches(&install.scope, user, &facts))
+        && scope_reaches(&install.scope, user, &facts)
+        && may_run(kernel, install, user).await?)
 }

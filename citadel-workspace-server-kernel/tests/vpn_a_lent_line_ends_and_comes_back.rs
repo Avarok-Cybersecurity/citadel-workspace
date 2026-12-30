@@ -171,7 +171,7 @@ async fn a_lent_line_comes_back_with_its_agent_and_ends_with_sleep_and_sign_out(
 async fn a_server_that_confirms_nobody_is_said_to_be_too_old() {
     const LENDER: &str = common::test_user!("leng7x");
     let place = Place::of(&[LENDER]).await;
-    server_announces(place.server.addr, (0, 12, 20));
+    server_announces(place.server.addr, (0, 12, 21));
     let mut lends = place.lender(LENDER).await;
     let too_old = VpnCannotLend::WorkspaceTooOld;
     let no = sets(&mut lends, true, VpnOfferedTo::Everybody).await;

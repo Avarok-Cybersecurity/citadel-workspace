@@ -43,6 +43,7 @@ function recordingRuntime(rec: Recording): AppZoneRuntime {
       rec.pages.push(page);
       // What zone-surface.ts leaves on the host: a state, and the host's words when it stopped.
       slots.canvas.dataset.appState = rec.stopNext ? 'stopped' : 'running';
+      if (!rec.stopNext) slots.canvas.dataset.appDrawn = 'true';
       if (rec.stopNext) slots.canvas.textContent = 'Synchronized stopped because of an error.';
       rec.stopNext = false;
       return { close: async (reason: CloseReason): Promise<void> => { rec.closes.push(reason); } };
@@ -85,7 +86,7 @@ describe('an installed app’s page', () => {
 
   it('shows a skeleton of the pane, not a blank, while its app is looked up', () => {
     show(env(recordingRuntime(fresh()), 'pending', [BOUND]));
-    expect(screen.getByRole('status', { name: 'Loading this page’s app' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Loading this page’s app…');
     expect(screen.getByTestId('app-page-skeleton')).toBeTruthy();
   });
 
@@ -106,10 +107,10 @@ describe('an installed app’s page', () => {
     expect(rec.pages).toEqual([]);
   });
 
-  it('when its app stops, its error screen keeps the host’s words, and Reload app mounts it afresh', async () => {
+  it('when its app could not start, its error screen keeps the host’s words, and Try again mounts it afresh', async () => {
     const rec: Recording = { ...fresh(), stopNext: true };
     show(env(recordingRuntime(rec), AS_PAGE, [BOUND]));
-    const reload: HTMLElement = await screen.findByRole('button', { name: 'Reload app' });
+    const reload: HTMLElement = await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByTestId('app-error-screen').textContent).toContain('Synchronized stopped because of an error.');
     await userEvent.click(reload);
     await waitFor(() => expect(rec.pages).toHaveLength(2));

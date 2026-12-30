@@ -46,7 +46,10 @@ impl Supervisors {
 
     /// Tell `cid`'s supervisor, if it has one.
     pub(crate) fn signal(&self, cid: u64, signal: Signal) {
-        if let Signal::PeerLost(peer, _) | Signal::PeerReleased(peer) = signal {
+        if let Signal::PeerLost(peer, _)
+        | Signal::PeerRedialling(peer, _)
+        | Signal::PeerReleased(peer) = signal
+        {
             self.controls.lock().remove(&(cid, peer));
         }
         if let Some(slot) = self.slots.lock().get(&cid) {

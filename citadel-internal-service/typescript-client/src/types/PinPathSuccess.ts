@@ -3,7 +3,7 @@ import type { PathCategory } from "./PathCategory";
 import type { TrafficClassReport } from "./TrafficClassReport";
 
 /**
- * The pin is held: `path` carries this peer's `traffic_class` until unpinned or the session
- * ends, even while failing (a warning says so).
+ * The pin is held until unpinned or the session ends: `path` is preferred for this peer's
+ * `traffic_class`. It gives up no route that works, and is left while it stays broken.
  */
 export type PinPathSuccess = { cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, path: PathCategory, request_id: string | null, };

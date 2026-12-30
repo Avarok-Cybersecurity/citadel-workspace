@@ -170,6 +170,7 @@ pub(crate) mod relay_route;
 mod revfs_open;
 #[cfg(not(target_family = "wasm"))]
 mod route_move;
+mod route_moved;
 pub(crate) mod route_return;
 mod stale_token;
 #[cfg(all(test, not(target_family = "wasm")))]

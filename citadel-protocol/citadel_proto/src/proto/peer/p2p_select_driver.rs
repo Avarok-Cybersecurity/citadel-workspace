@@ -5,7 +5,8 @@
 //! Only moves the SDK can make are offered, so a decision is never one nothing can carry out:
 //! - off the server relay, by re-arming the campaign (`PathControl::upgrade`), which then runs
 //!   the plan both peers were stamped with;
-//! - off TURN to the server relay, by releasing the route (`PathControl::release`);
+//! - off TURN to the server relay, by releasing the route (`PathControl::release`), once the route
+//!   must be left: a pin to the server relay does not release a route that works (`PathSelector`);
 //! - sideways between Direct and TURN, and between TURN and a volunteer, both ways,
 //!   make-before-break (`link::p2p::moves`), on a managed pair that agreed a stage order at its
 //!   key exchange (P3b). Media never moves onto the server relay.
@@ -30,8 +31,9 @@ use super::p2p_path::{P2pPath, P2pPathCell, P2pPathStatus};
 use super::p2p_rearm::PathControl;
 pub(crate) use super::p2p_select_paths::{
     agreed_move, current_path, established_volunteer, reachable, selectable_volunteer,
-    with_volunteer, SelectFacts, VolunteerTrace,
+    with_unreached_pin, with_volunteer, SelectFacts, VolunteerTrace,
 };
+use super::p2p_select_return::{prefers_direct, Relayed, ReturnToDirect};
 use super::p2p_select_standby::{observe_standby, with_standby};
 use crate::proto::state_container::SharedRtt;
 
@@ -103,6 +105,7 @@ async fn drive(
     ];
     let mut paths = cell.subscribe();
     let mut acted: Option<Instant> = None;
+    let mut back = ReturnToDirect::new(cfg.min_stay);
     let mut traced = None;
     loop {
         let status = *paths.borrow_and_update();
@@ -161,6 +164,8 @@ async fn drive(
                 traffic,
                 movable,
             );
+            let others =
+                with_unreached_pin(others, pin, |leg| cell.move_slot().could_not_reach(leg));
             let step = selector.step(now, &current, &others, &ranking, &cfg);
             let mut selection = step.selection;
             if traffic == governing {
@@ -168,6 +173,7 @@ async fn drive(
                 below_floor = selection.reason == SelectReason::BelowFloor;
                 let route = others.iter().find(|v| v.path == RankedPath::Volunteer);
                 let srtt = c2s.lock().get();
+                let pin = pin.filter(|_| !selection.overridden);
                 if wanted.is_none() && established_volunteer(&current, pin, route, srtt, &cfg) {
                     wanted = Some(RankedPath::Volunteer);
                 }
@@ -192,6 +198,12 @@ async fn drive(
         let volunteer = cell.volunteer_slot();
         volunteer.want(wanted == Some(RankedPath::Volunteer));
         let wanted = agreed_move(wanted, volunteer.takes_stage());
+        let relayed = Relayed {
+            in_call: governing == TrafficClass::Unreliable,
+            stands_in: status.path == P2pPath::Turn && cell.move_slot().stands_in_for_direct(),
+            direct_first: (movable && facts.direct && pins.unreliable.is_none())
+                && prefers_direct(&ranking, current.path),
+        };
         let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
         if let Some(action) = wanted
             .and_then(|to| move_for(status, to, movable))
@@ -199,6 +211,9 @@ async fn drive(
         {
             acted = Some(Instant::now());
             carry_out(&cell, &control, action, (status.path, below_floor));
+        } else if back.is_due(now, relayed) {
+            let to_direct = Move::Sideways(P2pPath::Direct);
+            carry_out(&cell, &control, to_direct, (status.path, false));
         }
         citadel_io::tokio::select! {
             _ = citadel_io::time::sleep(TICK) => {}
@@ -217,29 +232,9 @@ fn chosen_priority(cell: &P2pPathCell) -> Option<u8> {
         .and_then(|s| s.priority)
 }
 
-/// `from`: the path the route leaves, and whether it breached its floor.
-#[cfg_attr(target_family = "wasm", allow(unused_variables))]
-fn carry_out(cell: &P2pPathCell, control: &PathControl, action: Move, from: (P2pPath, bool)) {
-    match action {
-        #[cfg(not(target_family = "wasm"))]
-        Move::Sideways(P2pPath::Turn) if from.1 && ipv4_before_relay(cell.move_slot(), from.0) => {}
-        Move::Sideways(to) => {
-            log::info!(target: "citadel", "[PathSelect] Moving the route to {to:?}, make-before-break");
-            cell.move_slot().ask(to);
-        }
-        Move::Release => {
-            control.release();
-            log::info!(target: "citadel", "[PathSelect] Releasing the TURN route for the server relay");
-        }
-        Move::Upgrade => match control.upgrade(false) {
-            Ok(()) => log::info!(target: "citadel", "[PathSelect] Re-arming the campaign"),
-            Err(err) => log::info!(target: "citadel", "[PathSelect] Cannot re-arm: {err:?}"),
-        },
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-use super::p2p_move_ipv6::ipv4_before_relay;
+#[path = "p2p_select_carry.rs"]
+mod carry;
+use carry::carry_out;
 
 #[cfg(test)]
 #[path = "p2p_select_driver_tests.rs"]

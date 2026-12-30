@@ -8,8 +8,10 @@ import { useLayoutEffect, type RefObject } from 'react';
 const widthOf = (el: Element): number => el.getBoundingClientRect().width;
 
 function measure(row: HTMLElement, scroller: HTMLElement): number {
-  const each: Element[] = [...scroller.querySelectorAll('[role="tab"]')];
-  const between: number = each.length === 0 ? 0 : parseFloat(getComputedStyle(each[0].parentElement ?? scroller).columnGap) || 0;
+  // What the list holds, one by one: a tab, or a tab with its own "×" beside it.
+  const list: Element = scroller.querySelector('[role="tablist"]') ?? scroller;
+  const each: Element[] = [...list.children];
+  const between: number = parseFloat(getComputedStyle(list).columnGap) || 0;
   const tabs: number = each.reduce((sum: number, tab: Element): number => sum + widthOf(tab), between * Math.max(0, each.length - 1));
   const controls: Element[] = [...row.children].filter((child: Element): boolean => child !== scroller);
   const gap: number = parseFloat(getComputedStyle(row).columnGap);

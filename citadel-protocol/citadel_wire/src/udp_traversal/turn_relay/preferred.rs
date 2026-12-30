@@ -19,7 +19,7 @@ use citadel_types::proto::TurnPreference;
 
 use super::client::TurnAllocation;
 use super::config::TurnServerCredential;
-use super::race::{interleaved, staggered, TransportOrder, STAGGER};
+use super::race::{interleaved, staggered, TransportOrder};
 use super::AllocationSample;
 
 /// The winning allocation and the samples of every attempt that finished before it was chosen.
@@ -33,7 +33,8 @@ pub struct RankedAllocation {
 }
 
 /// Allocates on `servers` as the module documentation says, ranking by priority when
-/// `owned_first` (the node's `PathRanking::prefers_owned_relay`). The error is the preferred
+/// `owned_first` (the node's `PathRanking::prefers_owned_relay`), each next server of a tier
+/// joining after `stagger`. The error is the preferred
 /// tier's first failure, else the other tier's.
 pub async fn allocate_ranked(
     servers: &[&TurnServerCredential],
@@ -41,6 +42,7 @@ pub async fn allocate_ranked(
     order: TransportOrder,
     preference: &TurnPreference,
     owned_first: bool,
+    stagger: Duration,
 ) -> io::Result<RankedAllocation> {
     let samples = Arc::new(Mutex::new(Vec::new()));
     let (preferred, rest) = tiers(servers, owned_first);
@@ -68,7 +70,7 @@ pub async fn allocate_ranked(
             }
         })
     };
-    let won = tiered(attempts(preferred), attempts(rest), STAGGER, preference).await;
+    let won = tiered(attempts(preferred), attempts(rest), stagger, preference).await;
     let samples = std::mem::take(&mut *samples.lock());
     won.unwrap_or_else(|| Err(no_server()))
         .map(|(allocation, priority)| RankedAllocation {

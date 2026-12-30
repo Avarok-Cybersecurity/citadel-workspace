@@ -19,9 +19,10 @@ interface FeaturedViewProps {
   onOpen: (app: ListedApp) => void;
   onCategory: (category: AppCategory) => void;
   onBrowse: () => void;
+  onThemes: () => void;
 }
 
-export function FeaturedView({ data, onOpen, onCategory, onBrowse }: FeaturedViewProps): JSX.Element {
+export function FeaturedView({ data, onOpen, onCategory, onBrowse, onThemes }: FeaturedViewProps): JSX.Element {
   if (data.loading) return <p role="status" className="text-sm text-muted-foreground" data-testid="store-featured-loading">Loading apps…</p>;
   const hero: ListedApp | null = featuredApp(data.apps, data.installs);
   const popular: ListedApp[] = filterApps(data.apps, { query: '', category: null, workspaceOnly: false }, data.installs)
@@ -58,7 +59,7 @@ export function FeaturedView({ data, onOpen, onCategory, onBrowse }: FeaturedVie
       </section>
       <section aria-labelledby="store-by-category" className="flex flex-col gap-[8px]">
         <h2 id="store-by-category" className="text-base font-semibold text-foreground">By category</h2>
-        <CategoryChips chosen={null} onChoose={(c: AppCategory | null): void => { if (c !== null) onCategory(c); }} />
+        <CategoryChips chosen={null} onChoose={(c: AppCategory | null): void => { if (c !== null) onCategory(c); }} themes={false} onThemes={onThemes} />
       </section>
     </div>
   );

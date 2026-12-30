@@ -8,6 +8,8 @@ import { EDIT_PAGE_CHECKS } from './checks-edit-page.mjs';
  * is the same column. On a phone a title that only repeats the bar right above it is not drawn, and is still
  * a heading for a screen reader. The selected tab is a soft filled pill with no line under it, "+" follows the
  * last tab, the Calendar has a calendar's icon, and no rule stands between the title and its tabs.
+ * An app tab's "×" stands beside it from md up and hides the tab for its reader; on a phone the row has
+ * no "×" and the menu hides it; either way the menu shows it again.
  */
 const COLUMN_MAX = 680;
 
@@ -69,7 +71,7 @@ async function theSelectedTabIsAPill({ page, url }) {
       fills: tabs.map((t) => drawn(pill(t).backgroundColor)),
       line: [selected, selected.firstElementChild].filter(Boolean).some((el) => parseFloat(getComputedStyle(el).borderBottomWidth) > 0 && drawn(getComputedStyle(el).borderBottomColor)),
       radius: parseFloat(pill(selected).borderTopLeftRadius),
-      gap: (menu ? box(menu).left : box(document.querySelector('[data-testid="node-tab-add"]')).left) - box(tabs[tabs.length - 1]).right,
+      gap: (menu ? box(menu).left : box(document.querySelector('[data-testid="node-tab-add"]')).left) - Math.max(box(tabs[tabs.length - 1]).right, ...[...document.querySelectorAll('[data-testid^="node-tab-hide-"]')].map((x) => box(x).right)),
       calendar: tabs.find((t) => t.textContent === 'Calendar').querySelector('svg').getAttribute('class'),
       rule: row.dataset.inHeader === 'false' && parseFloat(getComputedStyle(bar).borderBottomWidth) > 0 && drawn(getComputedStyle(bar).borderBottomColor),
     };
@@ -83,4 +85,45 @@ async function theSelectedTabIsAPill({ page, url }) {
   assert.ok(!m.rule, 'a rule stands between the title and its tabs');
 }
 
-export const PAGE_AND_TAB_CHECKS = { thePageIsOneReadingColumn, theSelectedTabIsAPill, ...EDIT_PAGE_CHECKS };
+const CALENDAR = 'app:net.avarok.calendar';
+// By attribute: while a menu is open the row is hidden from the accessibility tree, and is still drawn.
+const tabNames = async (page) => (await page.locator('[role="tab"]').allInnerTexts()).map((name) => name.trim());
+
+async function anAppTabClosesForItsReader({ page, url, viewport }) {
+  await page.goto(`${url('space-day')}&tab=chat&node=rel`);
+  const tab = page.getByTestId(`node-tab-${CALENDAR}`);
+  await tab.waitFor();
+  await settled(page);
+  const close = page.getByTestId(`node-tab-hide-${CALENDAR}`);
+  assert.equal(await page.locator('[role="tab"] [data-testid^="node-tab-hide-"]').count(), 0, 'a close control stands inside a tab');
+  assert.equal(await page.locator('[data-testid="node-tab-hide-content"], [data-testid="node-tab-hide-chat"]').count(), 0, 'Page or Chat can be closed');
+  if (viewport.width >= 768) {
+    const [t, x] = [await tab.boundingBox(), await close.boundingBox()];
+    assert.ok(x !== null, 'the "×" is not drawn');
+    assert.ok(x.x >= t.x + t.width - 0.5 && x.x <= t.x + t.width + 2, `the "×" starts ${Math.round(x.x - t.x - t.width)}px from its tab's end`);
+    assert.ok(x.width >= 24 && x.height >= 24, `the "×" is ${x.width}x${x.height}, under 24px`);
+    const label = await tab.locator('[data-testid="node-tab-pill"]').boundingBox();
+    assert.ok(x.x + x.width / 2 - 11 >= label.x + label.width - 0.5, 'the "×" is drawn over its tab\'s pill');
+    await close.click();
+  } else {
+    assert.ok(!(await close.isVisible()), 'a phone\'s row has a "×"');
+    await tab.click();
+    await page.getByTestId('office-more').click();
+    const hide = page.getByRole('menuitem', { name: 'Hide the Calendar tab for me' });
+    await settled(page);
+    assert.ok((await hide.boundingBox()).height >= 44, 'the row that hides is under 44px');
+    await hide.click();
+  }
+  await tab.waitFor({ state: 'detached' });
+  assert.deepEqual(await tabNames(page), ['Page', 'Chat']);
+  await page.getByTestId('office-more').click();
+  const show = page.getByRole('menuitem', { name: 'Show the Calendar tab' });
+  await settled(page);
+  assert.ok((await show.boundingBox()).height >= 44, 'the row that shows it again is under 44px');
+  await show.click();
+  await tab.waitFor();
+  assert.deepEqual(await tabNames(page), ['Page', 'Chat', 'Calendar']);
+}
+anAppTabClosesForItsReader.colourBlind = true;
+
+export const PAGE_AND_TAB_CHECKS = { thePageIsOneReadingColumn, theSelectedTabIsAPill, anAppTabClosesForItsReader, ...EDIT_PAGE_CHECKS };

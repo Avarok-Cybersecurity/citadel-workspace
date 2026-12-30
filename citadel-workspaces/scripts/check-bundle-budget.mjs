@@ -46,6 +46,8 @@ const DEFERRED_ASSETS = [
   { name: /^network-path-icons-[\w-]+\.js$/, what: "the network path's icons (components/network-path/network-path-icons.ts)" },
   // The icons only the slideshow draws (components/slideshow/slideshow-icons.ts).
   { name: /^slideshow-icons-[\w-]+\.js$/, what: "the slideshow's icons (components/slideshow/slideshow-icons.ts)" },
+  // The icons only the Desktop and a pane's full screen control draw (components/desktop/desktop-icons.ts).
+  { name: /^desktop-icons-[\w-]+\.js$/, what: "the Desktop's icons (components/desktop/desktop-icons.ts)" },
 ];
 
 /**

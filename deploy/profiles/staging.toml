@@ -119,6 +119,11 @@ criticality = "optional"
 readiness = { state = "provisional", expires = 2027-06-30 }
 
 # States NoNotify on every call: degraded, never silent.
+[ports.published-pages]
+adapter = "no-published-pages"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
 [ports.push]
 adapter = "no-push"
 criticality = "optional"

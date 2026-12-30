@@ -8,9 +8,14 @@ use super::p2p_campaign::{
 use super::p2p_outcome::StageFailure;
 use super::p2p_path::{P2pPath, P2pPathCell};
 use super::p2p_rearm::{self, RearmSlot};
+use crate::proto::link::server_look::APART;
+use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::session::{CitadelSession, WeakSession};
+use citadel_crypt::ratchets::Ratchet;
 use citadel_io::time::{Duration, Instant};
 use citadel_types::proto::UdpMode;
 use netbeam::sync::network_endpoint::NetworkEndpoint;
+use std::convert::Infallible;
 use std::future::Future;
 
 /// Where a campaign's retries stand.
@@ -55,6 +60,17 @@ pub(crate) struct Retry<'a> {
 }
 
 impl Retry<'_> {
+    /// An attempt the network's change overtook says nothing of the network the device is on now:
+    /// another is asked for at once, with a fresh budget on both ends. `false` for one that failed
+    /// by itself.
+    pub(crate) fn ask_again_if_overtaken(&self, udp_mode: UdpMode) -> bool {
+        let overtaken = self.cell.move_slot().restart().is_overtaken();
+        if overtaken {
+            self.slot.request(udp_mode == UdpMode::Enabled);
+        }
+        overtaken
+    }
+
     pub(crate) async fn run<F, Fut>(&self, schedule: &mut Schedule, attempt: &F) -> RetryEnd
     where
         F: Fn(Instant, UdpMode, Instant) -> Fut,
@@ -97,11 +113,14 @@ impl Retry<'_> {
             }
             schedule.budget = retry.budget - 1;
             self.cell.resume_upgrading();
+            self.cell.move_slot().restart().opens();
+            log::info!(target: "citadel", "Opening a new P2P route to peer {peer_cid}");
             // The UDP channel belonged to the lost route; a retry restores it only when asked.
             if attempt(Instant::now(), retry.udp_mode, coordinating_since).await {
                 log::info!(target: "citadel", "P2P route to peer {peer_cid} restored");
                 return RetryEnd::Attached;
             }
+            schedule.wait_first = !self.ask_again_if_overtaken(retry.udp_mode);
         }
     }
 }
@@ -150,6 +169,35 @@ pub(crate) async fn wait_for_fall_back(cell: &P2pPathCell) -> bool {
         }
         if rx.changed().await.is_err() {
             return false;
+        }
+    }
+}
+
+/// Takes the connection to `peer_cid` off its P2P route.
+pub(crate) fn cut_route<R: Ratchet, T: PlatformOps>(session: &WeakSession<R, T>, peer_cid: u64) {
+    if let Some(session) = CitadelSession::upgrade_weak(session) {
+        let _ = inner_mut_state!(session.state_container).cut_direct_route(peer_cid);
+    }
+}
+
+/// From each loss of the pair's route until it has one again or gives up, looks at once and then
+/// every `APART` whether the server is in reach: the peer is found over it, and no silent route is
+/// left to give a reason to look. Even the loss itself is told to the peer over the server.
+pub(crate) async fn watch_server<L>(cell: &P2pPathCell, look: impl Fn() -> L) -> Infallible {
+    let mut status = cell.subscribe();
+    let mut had_route = false;
+    loop {
+        let now = *status.borrow_and_update();
+        had_route |= now.is_p2p();
+        let closed = if had_route && !now.is_p2p() && now.upgrading {
+            let _ = look();
+            let changed = citadel_io::time::timeout(APART, status.changed()).await;
+            matches!(changed, Ok(Err(_)))
+        } else {
+            status.changed().await.is_err()
+        };
+        if closed {
+            std::future::pending::<Infallible>().await;
         }
     }
 }

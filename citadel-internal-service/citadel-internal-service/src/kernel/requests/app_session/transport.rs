@@ -6,14 +6,13 @@
 //! holds): what the session machinery tells it (kernel/apps/session/events.rs) becomes the
 //! member's `AppSessionMessage` and `AppSessionState`, sent to the member session's windows.
 
+use super::account_route::spawn_route;
 use super::own_traffic;
 use crate::kernel::apps::session::core::{AppAccount, SessionTransport};
-use crate::kernel::apps::session::events;
 use crate::kernel::apps::session::rules::{app_handle, Refusal};
-use crate::kernel::identity::pin;
+use crate::kernel::identity::{link, pin};
 use crate::kernel::requests::identity::register::Registration;
 use crate::kernel::requests::{disconnect, identity, message};
-use crate::kernel::session_route::SessionRoute;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_identity::{canonical_domain, make_username};
 use citadel_internal_service_connector::io_interface::IOInterface;
@@ -21,9 +20,8 @@ use citadel_internal_service_types::{
     FailureReason, InternalServiceRequest, InternalServiceResponse, SecurityLevel,
     SessionSecuritySettings,
 };
-use citadel_sdk::logging::info;
 use citadel_sdk::prelude::Ratchet;
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
+use tokio::sync::mpsc::unbounded_channel;
 use uuid::Uuid;
 
 pub(super) struct ServiceTransport<'a, T, R: Ratchet> {
@@ -35,20 +33,31 @@ fn unavailable(what: &str, detail: impl std::fmt::Display) -> Refusal {
 }
 
 impl<T: IOInterface + Sync, R: Ratchet> ServiceTransport<'_, T, R> {
-    /// The member's identity, which must be the unlocked one and must have registered the
-    /// member's own account: a legacy member has none, and the guest falls back.
+    /// The member's identity, which must be the unlocked one, and theirs: the one that
+    /// registered their account, or the one they linked a password account to (identity/link.rs).
+    /// Whose it is comes first, so an account with neither is never told to unlock another's.
     async fn identity_handle(&self, account: &AppAccount) -> Result<String, Refusal> {
         if self.this.app_sessions.is_none() {
             return Err(Refusal::NotConfigured);
         }
         let host = identity::host(self.this).map_err(|_| Refusal::NotConfigured)?;
-        let unlocked = host.unlocked.current().ok_or(Refusal::IdentityLocked)?;
-        let member = pin::load(self.this.remote(), account.owner.member_cid)
+        let (remote, member_cid) = (self.this.remote(), account.owner.member_cid);
+        let pinned = pin::load(remote, member_cid)
             .await
             .map_err(|err| unavailable("reading the member's pin", err))?;
-        match member {
-            Some(pin) if pin.id_fp == unlocked.id_fp() => {}
-            _ => return Err(Refusal::NoIdentity),
+        let (id_fp, another) = match pinned {
+            Some(pin) => (pin.id_fp, Refusal::NoIdentity),
+            None => {
+                let linked = link::load(remote, member_cid)
+                    .await
+                    .map_err(|err| unavailable("reading the member's identity link", err))?;
+                let linked = linked.ok_or(Refusal::IdentityNotLinked)?;
+                (linked, Refusal::IdentityNotLinked)
+            }
+        };
+        let unlocked = host.unlocked.current().ok_or(Refusal::IdentityLocked)?;
+        if unlocked.id_fp() != id_fp {
+            return Err(another);
         }
         app_handle(&unlocked.id_fp(), &account.owner.install_id).ok_or(Refusal::Invalid)
     }
@@ -118,6 +127,23 @@ impl<T: IOInterface + Sync, R: Ratchet> ServiceTransport<'_, T, R> {
             .map(|answered| answered.response)
             .ok_or_else(|| unavailable("signing in", "no answer"))
     }
+
+    /// Signs the account out of its server.
+    pub(super) async fn close(&self, server_cid: u64) {
+        let request = InternalServiceRequest::Disconnect {
+            request_id: Uuid::new_v4(),
+            cid: server_cid,
+        };
+        // Its route ends on the `DisconnectNotification`; one that heard none is let go here.
+        let routes = crate::kernel::membership::subscribers_of(self.this, server_cid);
+        let _answer = disconnect::handle(self.this, Uuid::nil(), request).await;
+        if let Some(routes) = routes {
+            let mut clients = self.this.tx_to_localhost_clients.write();
+            for route in routes.members() {
+                clients.remove(&route);
+            }
+        }
+    }
 }
 
 /// The account's CID from what its sign-in answered.
@@ -148,7 +174,9 @@ impl<T: IOInterface + Sync, R: Ratchet> SessionTransport for ServiceTransport<'_
             Ok(server_cid) => {
                 // `connected` is recorded by the caller once this returns; the route reads
                 // the CID at each event, so nothing before that is mistaken for the account's.
-                spawn_route(self.this.clone(), route, account.session, rx);
+                let over = self.this.apps.sessions.when_over(account.session);
+                let account = account.clone();
+                spawn_route(self.this.clone(), route, account, server_cid, rx, over);
                 Ok(server_cid)
             }
             Err(refusal) => {
@@ -175,53 +203,4 @@ impl<T: IOInterface + Sync, R: Ratchet> SessionTransport for ServiceTransport<'_
             other => Err(unavailable("send", format!("{other:?}"))),
         }
     }
-
-    async fn close(&self, server_cid: u64) -> Result<(), Refusal> {
-        let request = InternalServiceRequest::Disconnect {
-            request_id: Uuid::new_v4(),
-            cid: server_cid,
-        };
-        // Its route ends on the `DisconnectNotification`; one that heard none is let go here.
-        let routes = crate::kernel::membership::subscribers_of(self.this, server_cid);
-        let _answer = disconnect::handle(self.this, Uuid::nil(), request).await;
-        if let Some(routes) = routes {
-            let mut clients = self.this.tx_to_localhost_clients.write();
-            for route in routes.members() {
-                clients.remove(&route);
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Turns what the account's session machinery reports into the member's app session events,
-/// until the session is gone; then gives up its slot.
-fn spawn_route<T: IOInterface + Sync, R: Ratchet>(
-    this: CitadelWorkspaceService<T, R>,
-    route: Uuid,
-    session: u32,
-    mut rx: UnboundedReceiver<InternalServiceResponse>,
-) {
-    drop(crate::rt::spawn(async move {
-        let sessions = &this.apps.sessions;
-        while let Some(response) = rx.recv().await {
-            let Some(server_cid) = sessions.server_cid_of(session) else {
-                break;
-            };
-            let Some(event) = events::translate(server_cid, response) else {
-                continue;
-            };
-            let Some((member_cid, out)) = sessions.on_event(session, event) else {
-                break;
-            };
-            let delivered =
-                crate::kernel::membership::subscribers_of(&this, member_cid).map(|subs| {
-                    SessionRoute::new(subs, this.tx_to_localhost_clients.clone()).send(out)
-                });
-            if delivered.is_none_or(|reached| reached.is_empty()) {
-                info!(target: "citadel", "[APP-SESSION] {member_cid}: no window to hear session {session}");
-            }
-        }
-        this.tx_to_localhost_clients.write().remove(&route);
-    }));
 }

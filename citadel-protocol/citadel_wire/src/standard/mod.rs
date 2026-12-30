@@ -7,6 +7,8 @@ pub mod direct_verdict;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod external_ip;
 #[cfg(not(target_family = "wasm"))]
+pub mod foothold;
+#[cfg(not(target_family = "wasm"))]
 pub mod misc;
 pub mod nat_class;
 pub mod nat_identification;

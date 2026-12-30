@@ -2,16 +2,19 @@
  * A conversation an app shows, drawn by the page in the app's own place (`ui.conversation`). The
  * line above it is the page's and always there: it names the app and says this is not the
  * workspace's chat, so nothing an app writes here can pass for a colleague's message. What it
- * shows is in no chat list, no search and no unread count.
+ * shows is in no chat list, no search and no unread count. Who sees it is the frame's to say
+ * (AppWhoSees.tsx), from what the workspace knows: the app's own `audience` is not shown.
  */
 import { useSyncExternalStore } from 'react';
 import { AppWindow, MoreHorizontal } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import type { ConversationShown, ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
+import type { ConversationLook } from '@/lib/citadel-apps/sdk/generated/ConversationLook';
 import type { DialogAction } from '@/lib/citadel-apps/sdk/generated/DialogAction';
 import { AppCard } from './AppCard';
 import { AppConversationView } from './AppConversationView';
+import { LookPlace } from './look/LookPlace';
 import { usePlaceWidth } from './use-place-width';
 
 function Actions({ actions, act }: { actions: readonly DialogAction[]; act: (id: string) => void }): JSX.Element {
@@ -30,6 +33,8 @@ function Actions({ actions, act }: { actions: readonly DialogAction[]; act: (id:
 function Shown({ shown, store, appName }: { shown: ConversationShown & { face: NonNullable<ConversationShown['face']> }; store: ConversationStore; appName: string }): JSX.Element {
   const { place, width } = usePlaceWidth();
   const { face } = shown;
+  /** A skin the page does not draw is the plain one: an app names a skin, it never brings one. */
+  const dressed: ConversationLook | null = shown.look !== null && shown.look.skin === 'landscape' ? shown.look : null;
   const act = (id: string): void => store.act(id, null);
   return (
     <section ref={place} aria-label={`${appName}, not workspace chat`} data-testid="app-conversation-frame" className="absolute inset-0 flex min-w-0 flex-col bg-background">
@@ -37,13 +42,13 @@ function Shown({ shown, store, appName }: { shown: ConversationShown & { face: N
         <AppWindow className="h-[16px] w-[16px] shrink-0 text-muted-foreground" aria-hidden="true" />
         <p className="min-w-0 flex-1 py-[6px] text-xs text-muted-foreground">
           <span className="font-semibold text-foreground" data-testid="app-conversation-name">{appName} · not workspace chat</span>
-          {'view' in face && <>{' '}<span data-testid="app-conversation-audience">{visibleLine(face.view.audience)}</span></>}
         </p>
         {'view' in face && face.view.actions.length > 0 && <Actions actions={face.view.actions} act={act} />}
       </header>
-      {'card' in face
+      {dressed !== null && <LookPlace face={face} look={dressed} shown={shown} store={store} appName={appName} />}
+      {dressed === null && ('card' in face
         ? <AppCard key={visibleLine(face.card.heading)} card={face.card} act={(id: string, text: string | null): void => store.act(id, text)} />
-        : <AppConversationView view={face.view} shown={shown} store={store} width={width} appName={appName} />}
+        : <AppConversationView view={face.view} shown={shown} store={store} width={width} appName={appName} />)}
     </section>
   );
 }

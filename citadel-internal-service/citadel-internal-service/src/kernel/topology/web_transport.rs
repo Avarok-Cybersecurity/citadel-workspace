@@ -57,6 +57,7 @@ pub(super) fn add(
         weight(view),
         Hop {
             transport: EdgeTransport::WebTransport,
+            transport_known: true,
             path_kind: EdgePathKind::C2s,
             in_use_by: carries.clone(),
             route: None,
@@ -74,6 +75,7 @@ pub(super) fn add(
         unmeasured(),
         Hop {
             transport: EdgeTransport::C2sWebSocket,
+            transport_known: true,
             path_kind: EdgePathKind::C2s,
             in_use_by: carries,
             route: None,

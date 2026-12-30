@@ -2,6 +2,7 @@
 //! (by name, when this end allocated it) and its smoothed round trip. Replaced whenever the route
 //! is, so it never describes a route the connection has left.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use citadel_io::time::Instant;
@@ -10,7 +11,9 @@ use citadel_io::Mutex;
 #[cfg(not(target_family = "wasm"))]
 use citadel_types::proto::LinkSample;
 use citadel_types::proto::{LinkEstimator, PathMeasurement};
-use citadel_wire::udp_traversal::turn_relay::{AllocationSample, RelayChoice, TurnRelayIdentity};
+use citadel_wire::udp_traversal::turn_relay::{
+    AllocationSample, RelayChoice, TurnRelayIdentity, TurnTransport,
+};
 
 use super::p2p_path::P2pPathCell;
 
@@ -27,6 +30,7 @@ impl RouteQuality {
     pub(crate) const UNKNOWN: Self = Self {
         relay: RelayChoice {
             relay: None,
+            transport: None,
             samples: Vec::new(),
             owner: None,
         },
@@ -42,6 +46,8 @@ pub(crate) struct PathQuality {
     /// How many routes attached: a route replaced by another of the same kind (a TURN route made
     /// again on another relay) changes no status, so what reads the route's relay waits on this.
     attaches: watch::Sender<u64>,
+    /// The peer's datagrams that arrived, whatever route brought them.
+    arrivals: AtomicU64,
 }
 
 #[derive(Debug, Default)]
@@ -63,6 +69,7 @@ impl Default for PathQuality {
             state: Mutex::default(),
             origin: Instant::now(),
             attaches: watch::Sender::new(0),
+            arrivals: AtomicU64::new(0),
         }
     }
 }
@@ -105,6 +112,11 @@ impl PathQuality {
         self.attaches.subscribe()
     }
 
+    /// The route goes through `relay` now; it is the same route.
+    pub(super) fn moved_under(&self, relay: RelayChoice) {
+        self.state.lock().relay = relay;
+    }
+
     /// How far the estimate's clock has run.
     pub(crate) fn now(&self) -> Duration {
         self.origin.elapsed()
@@ -112,6 +124,15 @@ impl PathQuality {
 }
 
 impl P2pPathCell {
+    /// A datagram the peer sealed arrived.
+    pub(crate) fn datagram_arrived(&self) {
+        let _ = self.quality().arrivals.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn datagram_arrivals(&self) -> u64 {
+        self.quality().arrivals.load(Ordering::Relaxed)
+    }
+
     /// The TURN relay carrying the current route, by the name the application gave its server;
     /// `None` off TURN, when the peer allocated, or when the server was given no name.
     pub fn relay(&self) -> Option<TurnRelayIdentity> {
@@ -122,6 +143,12 @@ impl P2pPathCell {
     /// off TURN and when nobody spoke for them (`RelayChoice::owner`).
     pub(crate) fn relay_owner(&self) -> Option<citadel_types::proto::RelayClass> {
         self.quality().state.lock().relay.owner
+    }
+
+    /// How this end reaches [`Self::relay`]'s server; `None` off TURN, when the peer allocated,
+    /// and where the browser does not say.
+    pub fn relay_transport(&self) -> Option<TurnTransport> {
+        self.quality().state.lock().relay.transport
     }
 
     /// How long each relay took to allocate in the race that chose the current TURN route: kept

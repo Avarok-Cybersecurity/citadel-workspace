@@ -41,6 +41,8 @@ pub(crate) struct RouteRevival {
     pub(crate) route: P2pRoute,
     pub(crate) quality: RouteQuality,
     pub(crate) quic: Connection,
+    /// Where this end's packets go first (`RouteFacts::first_hop`).
+    pub(crate) first_hop: Option<SocketAddr>,
     pub(crate) local_addr: SocketAddr,
     pub(crate) meter: RouteMeter,
     /// The route's volunteer framing, when its pair frames its datagrams.
@@ -77,19 +79,28 @@ pub(crate) struct Promoted {
 }
 
 impl Promoted {
-    /// Starts the promoted route's measurement and, when the connection carries one, its
+    /// Starts the measurement of `peer_cid`'s promoted route and, when the connection carries one, its
     /// datagram channel: the call follows it.
-    pub(crate) fn revive<R: Ratchet, T: PlatformOps>(self, session: &CitadelSession<R, T>) {
+    pub(crate) fn revive<R: Ratchet, T: PlatformOps>(
+        self,
+        session: &CitadelSession<R, T>,
+        peer_cid: u64,
+    ) {
         let route_id = self.route_id;
         let RouteRevival {
             quic,
+            first_hop,
             local_addr,
             meter,
             udp,
             framing,
             ..
         } = *self.revival;
-        super::sampler::spawn(self.cell, quic.clone());
+        super::sampler::spawn(self.cell.clone(), quic.clone());
+        let rebinder = session.session_manager.local_rebinder();
+        let pair = session.use_toward(peer_cid);
+        let foothold = first_hop.map(|hop| rebinder.foothold(hop, pair));
+        super::follow::spawn(self.cell, quic.clone(), foothold);
         if let Some(framing) = &framing {
             framing.link.live(quic.clone());
         }

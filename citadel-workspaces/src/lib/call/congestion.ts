@@ -126,6 +126,13 @@ const DELAY_RECOVER_MS: number = 120;
  */
 export const RECOVERY_STREAK: number = 5;
 
+/** How long the next larger picture must have fitted what the agent says before it is tried. */
+export const CLIMB_AFTER_MS: number = 5_000;
+/** The most that a step up which keeps failing may make the next one wait. */
+export const MAX_CLIMB_AFTER_MS: number = 60_000;
+/** A step down within this long of a step up means the step up was early. */
+const EARLY_MS: number = 30_000;
+
 export interface CongestionState {
   rung: number;
   cleanStreak: number;
@@ -135,6 +142,11 @@ export interface CongestionState {
   sinceResume: number;
   /** When a drop the agent reported last stepped the ladder down. */
   lastDropStepAt: number;
+  /** Since when a larger picture has fitted what the agent says; see picture-rate.ts. */
+  fitsSince: number | null;
+  /** When the picture last became larger for it, and how long the next step waits. */
+  lastClimbAt: number;
+  climbAfterMs: number;
 }
 
 export const INITIAL_CONGESTION: CongestionState = {
@@ -143,12 +155,27 @@ export const INITIAL_CONGESTION: CongestionState = {
   resumeAfter: PAUSED_RECOVERY_STREAK,
   sinceResume: STABLE_REPORTS,
   lastDropStepAt: Number.NEGATIVE_INFINITY,
+  fitsSince: null,
+  lastClimbAt: Number.NEGATIVE_INFINITY,
+  climbAfterMs: CLIMB_AFTER_MS,
 };
 
 /** The agent dropped frames the link did not take: a step down, at most one per spacing. */
 export function applyDrop(state: CongestionState, now: number): CongestionState {
   if (now - state.lastDropStepAt < DROP_STEP_SPACING_MS) return state;
-  return { ...applyReport(state, 'struggling'), lastDropStepAt: now };
+  const down: CongestionState = { ...applyReport(state, 'struggling'), lastDropStepAt: now, fitsSince: null };
+  if (!climbWasEarly(state, now)) return down;
+  // Once for each climb, however many steps down follow it.
+  return { ...down, climbAfterMs: longerWait(state), lastClimbAt: Number.NEGATIVE_INFINITY };
+}
+
+/** The picture became larger only just now: too large, if it becomes smaller again. */
+export function climbWasEarly(state: CongestionState, now: number): boolean {
+  return now - state.lastClimbAt < EARLY_MS;
+}
+
+export function longerWait(state: CongestionState): number {
+  return Math.min(state.climbAfterMs * 2, MAX_CLIMB_AFTER_MS);
 }
 
 /** Whether video is paused for the link: audio only. */

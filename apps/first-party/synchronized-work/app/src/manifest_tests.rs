@@ -3,7 +3,7 @@
 //! enforces the manifest; the app sizes and paces itself by its constants; they must agree.
 
 use serde_json::{json, Value};
-use sw_app::config;
+use sw_app::{config, sign_in};
 
 fn manifest() -> Value {
     serde_json::from_str(include_str!("../../manifest.json")).unwrap()
@@ -25,7 +25,7 @@ fn the_manifest_names_the_id_server_host_and_session_limits_sw_app_runs_with() {
     );
     assert_eq!(
         capability(&m, "net.host")["hosts"],
-        json!([config::POLL_HOST, config::ISSUER])
+        json!([config::POLL_HOST])
     );
     let session = &m["limits"]["session"];
     assert_eq!(
@@ -76,6 +76,15 @@ fn the_manifest_asks_for_what_the_app_calls_and_nothing_this_build_does_not() {
     ];
     assert_eq!(caps, want);
     assert!(m.get("opens").is_none());
+}
+
+/// On a page, on a page and those below it, and for one member alone (`sw-app` names itself apart
+/// there).
+#[test]
+fn it_is_added_for_a_page_or_for_oneself() {
+    let m = manifest();
+    assert_eq!(m["scopes"], json!(["node", "node_tree", "self"]));
+    assert_ne!(sign_in::DEVICE_NAME, sign_in::PERSONAL_DEVICE_NAME);
 }
 
 /// Without these the app is what it was before it had them, on a workspace whose admin says no.

@@ -9,11 +9,7 @@
  * the answer it hears is the answer to the request it sent. A `Servers` answer is always the
  * whole list, so even another tab's answer on the same session would carry the truth.
  */
-import { eventEmitter } from '@/lib/event-emitter';
-import { extractWorkspaceResponse } from '@/lib/workspace-response-handler/message-extraction';
-import { getVariant, narrowWebSocketMessage } from '@/lib/ws-message-boundary';
-import { LEADER_WIRE_EVENT } from '@/lib/websocket/leader-inbound-handler';
-import type { WebSocketMessage } from '@/types/ws-message-types';
+import { askOnSession, oneAtATime, type SessionAnswer, type SessionAskDeps } from '@/lib/websocket/ask-on-session';
 import type { WorkspaceProtocolRequest, WorkspaceProtocolResponse, WorkspaceTurnRefusal, WorkspaceTurnRequest, WorkspaceTurnServerDraft } from 'citadel-workspace-client-ts';
 import { TurnRefusedError } from './refusal';
 import type { TurnServersAnswer, TurnServersApi } from './types';
@@ -24,18 +20,7 @@ export type TurnServersCrud = Omit<TurnServersApi, 'test'>;
 export type TurnWireRequest = Extract<WorkspaceProtocolRequest, { WorkspaceTurn: unknown }>;
 type TurnAnswer = { kind: 'servers'; answer: TurnServersAnswer } | { kind: 'refused'; refusal: WorkspaceTurnRefusal; reason: string };
 
-export interface TurnServersPortDeps {
-  /** `websocketService.sendWorkspaceRequest`, with no wire request id. */
-  send: (cid: bigint, request: TurnWireRequest) => Promise<void>;
-  timeoutMs: number;
-}
-
-function envelopeCid(raw: unknown): bigint | null {
-  const message: WebSocketMessage | null = narrowWebSocketMessage(raw);
-  if (!message) return null;
-  const cid: unknown = getVariant(message, 'MessageNotification')?.cid;
-  return typeof cid === 'bigint' ? cid : null;
-}
+export type TurnServersPortDeps = SessionAskDeps<TurnWireRequest>;
 
 /** A Servers or Refused answer, or null for any other workspace response. */
 export function readTurnAnswer(response: WorkspaceProtocolResponse | null): TurnAnswer | null {
@@ -50,44 +35,16 @@ export function readTurnAnswer(response: WorkspaceProtocolResponse | null): Turn
   return null;
 }
 
-function ask(cid: bigint, deps: TurnServersPortDeps, request: WorkspaceTurnRequest): Promise<TurnServersAnswer> {
-  return new Promise<TurnServersAnswer>((resolve: (a: TurnServersAnswer) => void, reject: (e: Error) => void): void => {
-    const cleanup = (): void => {
-      clearTimeout(timer);
-      eventEmitter.off('websocket-message', onMessage);
-      eventEmitter.off(LEADER_WIRE_EVENT, onMessage);
-    };
-    const onMessage = (raw: unknown): void => {
-      if (envelopeCid(raw) !== cid) return;
-      const answer: TurnAnswer | null = readTurnAnswer(extractWorkspaceResponse(raw));
-      if (answer === null) return;
-      cleanup();
-      if (answer.kind === 'servers') resolve(answer.answer); else reject(new TurnRefusedError(answer.refusal, answer.reason));
-    };
-    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
-      cleanup();
-      // Silence only: every refusal arrives as a typed Refused answer.
-      reject(new Error(`The workspace server did not answer within ${deps.timeoutMs / 1000} s.`));
-    }, deps.timeoutMs);
-    // Subscribed before sending: a warm socket can answer in the same tick. Both buses: the
-    // leader's wire hears a follower tab's session before routing.
-    eventEmitter.on('websocket-message', onMessage);
-    eventEmitter.on(LEADER_WIRE_EVENT, onMessage);
-    deps.send(cid, { WorkspaceTurn: request }).catch((error: unknown): void => {
-      cleanup();
-      reject(error instanceof Error ? error : new Error(String(error)));
-    });
-  });
+function settled(response: WorkspaceProtocolResponse | null): SessionAnswer<TurnServersAnswer> | null {
+  const answer: TurnAnswer | null = readTurnAnswer(response);
+  if (answer === null) return null;
+  return answer.kind === 'servers' ? { value: answer.answer } : { refused: new TurnRefusedError(answer.refusal, answer.reason) };
 }
 
 export function turnServersPort(cid: bigint, deps: TurnServersPortDeps): TurnServersCrud {
-  let queue: Promise<unknown> = Promise.resolve();
-  // One at a time: the next request waits for the last one's answer or failure.
-  const one = (request: WorkspaceTurnRequest): Promise<TurnServersAnswer> => {
-    const next: Promise<TurnServersAnswer> = queue.then((): Promise<TurnServersAnswer> => ask(cid, deps, request));
-    queue = next.catch((): void => undefined);
-    return next;
-  };
+  const queued: ReturnType<typeof oneAtATime> = oneAtATime();
+  const one = (request: WorkspaceTurnRequest): Promise<TurnServersAnswer> =>
+    queued((): Promise<TurnServersAnswer> => askOnSession(cid, deps, { WorkspaceTurn: request }, settled));
   return {
     list: (): Promise<TurnServersAnswer> => one('List'),
     add: (server: WorkspaceTurnServerDraft): Promise<TurnServersAnswer> => one({ Add: { server } }),

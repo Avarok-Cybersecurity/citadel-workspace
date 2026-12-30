@@ -144,3 +144,17 @@ async fn a_wake_heard_while_the_link_was_up_is_not_kept_for_a_later_heal() {
     let starts = heal.fails(AT_ONCE).await;
     assert_eq!(starts[..4], [0, 2, 6, 14]);
 }
+
+/// An attempt a network change brings forward is a resume to the server like any other.
+#[tokio::test(start_paused = true)]
+async fn attempts_a_network_change_brings_forward_count_towards_the_servers_rate() {
+    let heal = Heal::new();
+    let now = heal.clock.now();
+    let plan = Planned::carried(1, now);
+    for _ in 0..allowed(&POLICY) {
+        heal.wakes.started_early(&POLICY, plan, now);
+    }
+    heal.wakes.wake(now);
+    let next = heal.wakes.plan(&POLICY, now, now, 2).expect("in time");
+    assert_eq!(next.at, now.after(POLICY.resume.per));
+}

@@ -16,7 +16,7 @@ mod tests {
     use citadel_sdk::prefabs::client::peer_connection::PeerConnectionKernel;
     use citadel_sdk::prefabs::client::DefaultServerConnectionSettingsBuilder;
     use citadel_sdk::prelude::*;
-    use citadel_sdk::test_common::{server_info, wait_for_peers, TestBarrier};
+    use citadel_sdk::test_common::{link_mode, server_info, wait_for_peers, TestBarrier};
     use futures::stream::FuturesUnordered;
     use futures::{StreamExt, TryStreamExt};
     use std::net::SocketAddr;
@@ -70,10 +70,16 @@ mod tests {
         let (tx, mut rx) = udp.split();
         if path == P2pPath::Turn {
             // One ChannelData header per client leg, however many allocations: the relayed MTU,
-            // minus quinn's 38-byte datagram overhead, is the ceiling on every relayed path.
+            // minus quinn's 38-byte datagram overhead, is the ceiling on every relayed path. A
+            // managed pair's datagrams also name their channel in one byte (`CHANNEL_UDP`, since
+            // `6a45bb4ce`).
+            let channel_byte = match link_mode() {
+                LinkManagerMode::Legacy => 0,
+                _ => 1,
+            };
             assert_eq!(
                 tx.max_datagram_len(),
-                citadel_wire::quic::RELAYED_QUIC_MTU as usize - 38,
+                citadel_wire::quic::RELAYED_QUIC_MTU as usize - 38 - channel_byte,
                 "relayed datagram ceiling"
             );
         }
@@ -174,7 +180,7 @@ mod tests {
                 },
             );
             let mut builder = citadel_sdk::test_common::node_builder();
-            let _ = builder.with_link_manager(citadel_sdk::test_common::link_mode());
+            let _ = builder.with_link_manager(link_mode());
             let _ = builder
                 .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
                 .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)

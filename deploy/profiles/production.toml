@@ -126,6 +126,11 @@ secrets = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
 slo = { objective = 0.9999, window = "30d", indicator = "checkout.success_ratio" }
 readiness = { state = "provisional", expires = 2027-06-30 }
 
+[ports.published-pages]
+adapter = "no-published-pages"
+criticality = "optional"
+readiness = { state = "provisional", expires = 2027-06-30 }
+
 [ports.push]
 adapter = "web-push-vapid"
 criticality = "degradable"

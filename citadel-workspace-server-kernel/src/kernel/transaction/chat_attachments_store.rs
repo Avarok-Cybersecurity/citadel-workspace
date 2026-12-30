@@ -86,6 +86,22 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.forget_chat_attachment_node(node_id).await
     }
 
+    /// `username` uploaded no file any more: one that nobody shared is then the sweep's.
+    pub(crate) async fn forget_uploader(&self, username: &str) -> Result<(), NetworkError> {
+        let _guard = super::apps_store::APPS_LOCK.lock().await;
+        for node_id in self.chat_attachment_nodes().await? {
+            let mut index = self.chat_attachment_index(&node_id).await?;
+            let mut changed = false;
+            for entry in index.files.values_mut() {
+                changed |= entry.uploaders.remove(username);
+            }
+            if changed {
+                self.save_chat_attachment_index(&node_id, &index).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Every node whose files the sweep visits.
     pub(crate) async fn chat_attachment_nodes(&self) -> Result<BTreeSet<String>, NetworkError> {
         Ok(self.backend_get(NODES_KEY).await?.unwrap_or_default())

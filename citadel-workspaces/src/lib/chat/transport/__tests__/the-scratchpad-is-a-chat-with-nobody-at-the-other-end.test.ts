@@ -113,6 +113,6 @@ describe('a scratchpad document', () => {
     await chatKeeperPorts(ME, { cid: ME, name: 'Scratchpad', username: 'me' }).transport.send(new Uint8Array([1]));
     expect(bytes).not.toHaveBeenCalled();
     await chatKeeperPorts(ME, { cid: BOB, name: 'Bob', username: 'bob' }).transport.send(new Uint8Array([1]));
-    expect(bytes).toHaveBeenCalledWith(ME, BOB, new Uint8Array([1]), 'background');
+    expect(bytes).toHaveBeenCalledWith(ME, BOB, new Uint8Array([1]), 'CdocChatSync');
   });
 });

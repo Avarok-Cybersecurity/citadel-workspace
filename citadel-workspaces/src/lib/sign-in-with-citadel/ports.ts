@@ -44,7 +44,15 @@ export interface AgentPort {
   create(password: string): Promise<AgentAnswer>;
   exportPhrase(password: string): Promise<AgentAnswer>;
   signChallenge(request: SignChallenge): Promise<AgentAnswer>;
+  /**
+   * Holds the identity open in the agent, for as long as the agent holds one unused, and makes it
+   * the one `forAccount`'s apps connect with, where that account has none of its own.
+   */
+  unlock(password: string, forAccount: bigint | null): Promise<AgentAnswer>;
 }
+
+/** The part of the agent an app's place needs to open the member's identity. */
+export type IdentityPort = Pick<AgentPort, 'status' | 'create' | 'exportPhrase' | 'unlock'>;
 
 /** `ReturnPost` (§1 step 3): `{code, state}` form-encoded to `action`. Leaves the page. */
 export interface ReturnPort {

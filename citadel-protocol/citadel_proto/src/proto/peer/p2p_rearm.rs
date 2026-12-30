@@ -177,9 +177,9 @@ impl PathControl {
     }
 
     /// [`Self::upgrade`] for `traffic`: an upgrade for media (a call waking a parked
-    /// connection) runs the pair's media stage order, relay-first by the owner's ranking, when
-    /// both ends agreed one at their key exchange (`P2pPathCell::stage_orders`); otherwise, and
-    /// for reliable traffic, the plan runs in messaging's order, Direct first.
+    /// connection) runs the pair's media stage order, relay-first by the owner's ranking, where
+    /// both ends agreed one at their key exchange (`P2pPathCell::stage_orders`); any other runs in
+    /// messaging's order, Direct first.
     pub fn upgrade_for(
         &self,
         traffic: TrafficClass,

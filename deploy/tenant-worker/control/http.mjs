@@ -5,6 +5,7 @@ import { turnPool } from "./turn/pool-config.mjs";
 import { assertBillingSettings, deploymentOf } from "./deployment.mjs";
 import { stagingProofConfig } from "./staging-proof.mjs";
 import { wtConfig } from "./wt/config.mjs";
+import { publishedDomain } from "./publishing/config.mjs";
 
 export const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -168,6 +169,7 @@ export function config(env) {
   return {
     deployment,
     controlHost,
+    publishedDomain: publishedDomain(env), // where published pages run, or null (publishing/config.mjs)
     publicOrigin: required(env, "PUBLIC_ORIGIN"),
     allowedOrigins: required(env, "ALLOWED_ORIGINS").split(",").map((o) => o.trim()).filter(Boolean),
     pathRouting: onOff(env, "TENANT_PATH_ROUTING"),
@@ -188,10 +190,8 @@ export function config(env) {
       stagingProofSalt: stagingProof?.salt ?? "",
     },
     checkoutTtl: pendingTtl,
-    // Public: the widget's site key, sent to every visitor (discovery.mjs).
-    turnstileSiteKey,
-    // The staging password's proof at /create, or null: off everywhere but a configured staging.
-    stagingProof,
+    turnstileSiteKey, // public: the widget's site key, sent to every visitor (discovery.mjs)
+    stagingProof, // the staging password's proof at /create, or null: off everywhere but a configured staging
     turnstile: optional(env, "TURNSTILE_SECRET") ? { secret: env.TURNSTILE_SECRET, hostnames: required(env, "TURNSTILE_HOSTNAMES") } : null,
     stripeKey: optional(env, "STRIPE_SECRET_KEY"),
     ...wtConfig(env), // WT_ROUTES, the edges' origin for the CSP, each edge relay's secret (wt/config.mjs)

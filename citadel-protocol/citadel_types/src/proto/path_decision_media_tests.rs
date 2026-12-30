@@ -75,3 +75,34 @@ fn the_workspace_server_carries_media_when_nothing_else_works() {
         }
     );
 }
+
+fn losing(class: RankedPath, loss_pct: f64) -> PathState {
+    let mut state = working(class, 20);
+    state.path.quality.loss_pct = Some(loss_pct);
+    state
+}
+
+/// A line that loses 5 % loses it to a relay too: only a path known to lose less is a reason to go.
+#[test]
+fn a_path_that_loses_a_little_is_left_only_for_one_measured_to_lose_less() {
+    let cfg = &PathSwitchConfig::OWNER_DEFAULT;
+    let to_the_relay = Decision::Switch {
+        to: OwnedRelay,
+        reason: SwitchReason::BelowFloor,
+    };
+    let unmeasured = [working(OwnedRelay, 20)];
+    assert_eq!(media(losing(Direct, 5.0), &unmeasured, cfg), Decision::Stay);
+    assert_eq!(
+        media(losing(Direct, 5.0), &[losing(OwnedRelay, 4.0)], cfg),
+        Decision::Stay
+    );
+    assert_eq!(
+        media(losing(Direct, 5.0), &[losing(OwnedRelay, 0.5)], cfg),
+        to_the_relay
+    );
+    // Controls: much loss, or a figure besides loss, and any other path is worth a try.
+    assert_eq!(media(losing(Direct, 15.0), &unmeasured, cfg), to_the_relay);
+    let mut slow = losing(Direct, 5.0);
+    slow.path.quality.rtt = Some(Duration::from_millis(400));
+    assert_eq!(media(slow, &unmeasured, cfg), to_the_relay);
+}

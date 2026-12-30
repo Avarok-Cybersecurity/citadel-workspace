@@ -47,6 +47,7 @@ impl<R: Ratchet> StateContainerInner<R> {
     pub fn forward_data_to_unordered_channel(&self, target_cid: u64, data: SecBuffer) -> bool {
         if let Some(vconn) = self.active_virtual_connections.get(&target_cid) {
             if let Some(channel) = vconn.endpoint_container.as_ref() {
+                channel.p2p_path.datagram_arrived();
                 if let Some(unordered_channel) = channel.to_unordered_local_channel.as_ref() {
                     return unordered_channel.to_channel.unbounded_send(data).is_ok();
                 }
@@ -193,6 +194,7 @@ impl<R: Ratchet> StateContainerInner<R> {
             route_id: crate::proto::peer::p2p_conn_handler::next_route_id(),
             revival: None,
             webrtc: false,
+            relay: Default::default(),
         };
 
         // C2S connections don't have simultaneous connect races, so pass implcid=0

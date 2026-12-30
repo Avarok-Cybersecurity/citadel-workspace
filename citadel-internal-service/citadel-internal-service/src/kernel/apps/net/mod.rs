@@ -15,6 +15,7 @@ pub(crate) mod authority;
 mod authorize;
 mod body;
 mod fetch;
+pub(crate) mod grant_reader;
 pub(crate) mod grants;
 pub(crate) mod meter;
 pub(crate) mod ports;

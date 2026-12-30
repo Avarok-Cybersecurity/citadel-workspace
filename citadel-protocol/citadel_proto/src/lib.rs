@@ -627,6 +627,7 @@ pub mod prelude {
         AbortGuard, LinkManagerMode, ManagedLinks, ManagedLinksError, ResponderId, RuntimeClock,
         ServerId, PRODUCTION_FAMILY_POLICY, PRODUCTION_LINK_POLICY,
     };
+    pub use crate::proto::misc::datagram_backlog::DatagramLane;
     pub use crate::proto::misc::datagram_carriage::DatagramCarrier;
     #[cfg(not(target_family = "wasm"))]
     pub use crate::proto::misc::pair_seat::{

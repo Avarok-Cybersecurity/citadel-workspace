@@ -6,12 +6,16 @@
 import { LIMIT_CONVERSATION } from '../sdk/generated/AbiConstants';
 import type { ConversationEvent } from '../sdk/generated/ConversationEvent';
 import type { ConversationFace } from '../sdk/generated/ConversationFace';
+import type { ConversationLook } from '../sdk/generated/ConversationLook';
 import type { ConversationRow } from '../sdk/generated/ConversationRow';
 import type { ConversationPort, PortAnswer } from '../host/ports';
+import { lookFits } from './conversation-look-rules';
 import { faceFits, rowsAfter } from './conversation-rules';
 
 export interface ConversationShown {
   readonly face: ConversationFace | null;
+  /** How the face is dressed; null is plain, which is all an app before ABI minor 3 can ask for. */
+  readonly look: ConversationLook | null;
   readonly rows: readonly ConversationRow[];
   readonly draft: string;
   /** The send the app has not answered for yet. */
@@ -20,7 +24,7 @@ export interface ConversationShown {
   readonly refused: string | null;
 }
 
-const NOTHING: ConversationShown = { face: null, rows: [], draft: '', sending: null, refused: null };
+const NOTHING: ConversationShown = { face: null, look: null, rows: [], draft: '', sending: null, refused: null };
 const DONE: PortAnswer<null> = { ok: null };
 const REFUSED: PortAnswer<never> = { refused: { limit: LIMIT_CONVERSATION } };
 
@@ -32,9 +36,9 @@ export class ConversationStore {
   private post: ((event: ConversationEvent) => void) | null = null;
 
   readonly port: ConversationPort = {
-    ConversationShow: ({ face }) => {
-      if (!faceFits(face)) return REFUSED;
-      this.change({ face });
+    ConversationShow: ({ face, look }) => {
+      if (!faceFits(face) || (look != null && !lookFits(look))) return REFUSED;
+      this.change({ face, look: look ?? null });
       return DONE;
     },
     ConversationRows: (args) => {

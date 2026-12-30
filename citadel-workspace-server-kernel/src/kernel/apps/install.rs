@@ -4,9 +4,10 @@
 use super::audience::scope_reach_within_audience;
 use super::facts::{GatheredFacts, PermissionSnapshot};
 use super::rules::{
-    action_permissions, chat_first_party, check_grant, may_install_at, provisioning_holds,
-    AppsAction,
+    action_permissions, chat_first_party, check_grant, check_grant_by, may_install_at,
+    provisioning_holds, AppsAction,
 };
+use crate::kernel::app_policy::reach::AppReach;
 use citadel_app_signature::{sha256, sha256_from_hex, verify, ArtifactDigests};
 use citadel_workspace_types::apps::{Capability, InstallScope};
 use citadel_workspace_types::apps_install::{AppsRefusal, GrantDetails};
@@ -97,6 +98,9 @@ pub struct InstallInput<'a> {
     /// The release is the first-party one this workspace recorded for its app id
     /// (`consent_default::is_recorded_first_party`).
     pub recorded_first_party: bool,
+    /// What the workspace's rules let the install be granted; None where none are set up, and
+    /// the installer's permissions say it instead.
+    pub rules: Option<&'a AppReach>,
 }
 
 /// What an accepted install records.
@@ -118,7 +122,12 @@ pub fn decide_install(input: &InstallInput<'_>) -> Result<InstallPlan, AppsRefus
         return Err(AppsRefusal::BadSignature);
     }
     let own_chat = chat_first_party(input.scope, input.installer, input.recorded_first_party);
-    let root = |p: Permission| own_chat || input.at_root.holds(p);
+    // Where rules are set up, they alone say what a member may use, and an install for oneself
+    // takes no permission of its own.
+    let own_install = input.rules.is_some();
+    let root = |p: Permission| {
+        own_chat || (own_install && p == Permission::AppInstall) || input.at_root.holds(p)
+    };
     may_install_at(input.scope, &manifest.scopes, input.installer, &root)?;
     let node_scope = matches!(
         input.scope,
@@ -141,12 +150,15 @@ pub fn decide_install(input: &InstallInput<'_>) -> Result<InstallPlan, AppsRefus
             input.at_authority.holds(p)
         }
     };
-    check_grant(
-        &manifest.capabilities,
-        &granted,
-        &authority,
-        is_first_party(key),
-    )?;
+    let first_party = is_first_party(key);
+    match input.rules {
+        None => check_grant(&manifest.capabilities, &granted, &authority, first_party)?,
+        Some(reach) => {
+            reach.runs()?;
+            let allowed = |cap| reach.has(cap);
+            check_grant_by(&manifest.capabilities, &granted, &allowed, first_party)?;
+        }
+    }
     scope_reach_within_audience(
         input.scope,
         &manifest.audience,

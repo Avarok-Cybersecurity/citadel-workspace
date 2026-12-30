@@ -10,6 +10,7 @@ import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import type { AppLink } from '@/lib/citadel-apps/app-link';
 import type { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import type { GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
+import type { IdentityGate } from '@/lib/citadel-apps/runtime/identity-gate';
 import type { RosterRead } from '@/lib/citadel-apps/runtime/first-party-ports';
 import type { TreeRead } from '@/lib/citadel-apps/runtime/nodes-port';
 import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
@@ -78,6 +79,8 @@ export interface ZoneHost {
   readonly toolbar: HTMLElement;
   /** Where the app's conversation is shown (`ui.conversation`), over the canvas. */
   readonly conversation: ConversationStore;
+  /** Where the app's session waits while this person's Citadel identity is locked; the place draws the way to unlock it. */
+  readonly identity: IdentityGate;
 }
 
 /**

@@ -22,7 +22,9 @@ fn set(permissions: &[Permission]) -> HashSet<Permission> {
 /// `UseExternalApps` (signing in to outside apps), never `ManageExternalApps`; and
 /// `ManageNetwork` (the workspace's own TURN servers), which the Owner holds the same way and
 /// no seed below Admin is given; and `UseVpn` (being shown the advertised VPN servers), which
-/// the Owner holds the same way and the Member seed is given, never the Guest.
+/// the Owner holds the same way and the Member seed is given, never the Guest; and
+/// `EditPublishPage` and `PublishPage` (the page people outside the workspace read), which no
+/// seed below Admin is given.
 #[test]
 fn the_seeds_are_the_roles_every_workspace_had() {
     use Permission::*;
@@ -80,6 +82,8 @@ fn the_seeds_are_the_roles_every_workspace_had() {
         ManageExternalApps,
         UseExternalApps,
         ManageNetwork,
+        EditPublishPage,
+        PublishPage,
         SendWakeNotice,
         UseVpn,
     ]);

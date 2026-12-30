@@ -758,6 +758,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                 p2p_kex_identity,
                 provisional_key,
                 reservation,
+                server,
             ) = {
                 let (
                     remote,
@@ -1024,11 +1025,13 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
                     p2p_kex_identity,
                     provisional_key,
                     reservation,
+                    server,
                 )
             };
 
             //let peer_only_connect_mode = match listener_underlying_proto { UnderlyingProtocol::Tcp => ConnectProtocol::Tcp, UnderlyingProtocol::Tls(_, domain) => ConnectProtocol::Tls(domain) };
             let heal_dial = crate::proto::link::reattach::heal::HealDial {
+                server,
                 verification: cert_verification,
                 endpoint: provisional_key.endpoint.clone(),
             };

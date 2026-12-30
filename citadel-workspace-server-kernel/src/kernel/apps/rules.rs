@@ -150,14 +150,24 @@ pub fn may_install_at(
     Ok(())
 }
 
-/// Whether `installer` may grant exactly `granted` of what `requests` asks: nothing it does not
-/// ask, everything it does not mark optional, each with the installer's `AppInstallAllow*`,
-/// first-party capabilities only to the first-party key, and `net.host.private` only beside
-/// `net.host`.
+/// `check_grant_by`, each capability taking the installer's `AppInstallAllow*`.
 pub fn check_grant(
     requests: &[CapabilityRequest],
     granted: &BTreeSet<Capability>,
     installer_holds: &dyn Fn(Permission) -> bool,
+    first_party_key: bool,
+) -> Result<(), AppsRefusal> {
+    let may_grant = |cap| installer_holds(required_installer_permission(cap));
+    check_grant_by(requests, granted, &may_grant, first_party_key)
+}
+
+/// Whether exactly `granted` may be granted of what `requests` asks: nothing it does not ask,
+/// everything it does not mark optional, each as `may_grant` says, first-party capabilities only
+/// to the first-party key, and `net.host.private` only beside `net.host`.
+pub fn check_grant_by(
+    requests: &[CapabilityRequest],
+    granted: &BTreeSet<Capability>,
+    may_grant: &dyn Fn(Capability) -> bool,
     first_party_key: bool,
 ) -> Result<(), AppsRefusal> {
     for cap in granted {
@@ -167,7 +177,7 @@ pub fn check_grant(
         if first_party_only(*cap) && !first_party_key {
             return Err(AppsRefusal::FirstPartyOnly(*cap));
         }
-        if !installer_holds(required_installer_permission(*cap)) {
+        if !may_grant(*cap) {
             return Err(AppsRefusal::CapabilityNotGrantable(*cap));
         }
     }
@@ -183,12 +193,22 @@ pub fn check_grant(
     Ok(())
 }
 
-/// What an install may do for this call: what it was granted, that the installer may still
-/// grant, that the acting member's own permissions on the target allow, and nothing at all when
-/// the target is outside the install's reach.
+/// `capabilities_now`, for an install whose installer's permissions say what it may be granted.
 pub fn effective_capabilities(
     granted: &BTreeSet<Capability>,
     installer_holds: &dyn Fn(Permission) -> bool,
+    acting_user_holds: &dyn Fn(Permission) -> bool,
+    within_scope_reach: bool,
+) -> BTreeSet<Capability> {
+    let grantable = |cap| installer_holds(required_installer_permission(cap));
+    capabilities_now(granted, &grantable, acting_user_holds, within_scope_reach)
+}
+
+/// What an install may do for this call: what it was granted, that is still grantable, that the acting member's own permissions on the target allow, and nothing at all when
+/// the target is outside the install's reach.
+pub fn capabilities_now(
+    granted: &BTreeSet<Capability>,
+    grantable: &dyn Fn(Capability) -> bool,
     acting_user_holds: &dyn Fn(Permission) -> bool,
     within_scope_reach: bool,
 ) -> BTreeSet<Capability> {
@@ -198,7 +218,7 @@ pub fn effective_capabilities(
     granted
         .iter()
         .copied()
-        .filter(|cap| installer_holds(required_installer_permission(*cap)))
+        .filter(|cap| grantable(*cap))
         .filter(|cap| {
             let needs = acting_user_requirement(*cap);
             needs.is_empty() || needs.iter().any(|p| acting_user_holds(*p))

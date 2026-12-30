@@ -19,6 +19,9 @@ pub(crate) enum Leg {
     /// Only ever named between two ends at `PEER_RELAY_SINCE`: no other end is on it or asks
     /// for it, so an older peer never reads this variant.
     PeerRelay,
+    /// Not a place to go: a spare beside the route (`spare`). Only ever named between two ends
+    /// that renew a dead TURN route.
+    Spare,
     /// A direct route over IPv6, asked for from a direct route over IPv4 or a relay
     /// (`family_move`). This and the two below are only ever asked for, never where a route is
     /// (that is `Direct`), and only between two ends at `PEER_IPV6_MOVE_SINCE`, so an older peer
@@ -74,6 +77,18 @@ pub(crate) struct Terms {
     pub(crate) on: Leg,
 }
 
+/// Whether this end's `dead` route is one its peer has already left: no move can start from it,
+/// and nothing the peer sends will ever end it here.
+pub(crate) fn left_behind(mine: Terms, theirs: Terms, dead: bool) -> bool {
+    dead && mine.on != theirs.on
+}
+
+/// Whether a move left the pair without a route: the ends stood on different ones, which neither
+/// carries the other's traffic, and none was put in their place.
+pub(crate) fn nothing_carries(mine: Terms, theirs: Terms, moved: bool, peer_moved: bool) -> bool {
+    mine.on != theirs.on && !moved && !peer_moved
+}
+
 /// The move both ends agreed: the stage that opens the new route, the families a direct one
 /// punches, and the relays a TURN one may use.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -108,8 +123,16 @@ impl Relays {
 /// The move both ends make, computed alike on each: `leads` is whether this end leads the pair
 /// (`pair_role::leads`), so the two ends pass opposite values. The leader's ask goes first, but a
 /// move onto IPv6 yields to any other; an end that holds IPv6 (it says `HoldsIpv6`, or asks for
-/// IPv4) is never moved onto it, and a direct punch from a relay leaves IPv6 out for it.
-pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<Agreed> {
+/// IPv4) is never moved onto it, and a direct punch from a relay leaves IPv6 out for it. `renews`
+/// is whether both can replace a TURN route by another.
+pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool, renews: bool) -> Option<Agreed> {
+    if renews && opens_next_relayed(mine, theirs) {
+        return Some(Agreed {
+            stage: PathStage::Turn,
+            families: Families::Both,
+            relays: Relays::Any,
+        });
+    }
     if mine.on != theirs.on || mine.on == Leg::ServerRelay {
         return None;
     }
@@ -125,7 +148,10 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<Agreed> {
     };
     // A move onto IPv6 is opportunistic: it gives way to any other ask, whoever leads, so an end
     // that holds IPv6 while asking something else is not moved onto it.
-    let asks = [first, second].into_iter().flatten();
+    let asks = [first, second]
+        .into_iter()
+        .flatten()
+        .filter(|leg| *leg != Leg::Spare);
     let needed = asks
         .clone()
         .find(|leg| !matches!(leg, Leg::HoldsIpv6 | Leg::DirectIpv6));
@@ -152,4 +178,25 @@ pub(crate) fn agree(mine: Terms, theirs: Terms, leads: bool) -> Option<Agreed> {
         families,
         relays: relays(to),
     })
+}
+
+/// Whether an end asks for a new relayed route while one is on a relayed route already. Only a
+/// dead route is left so, and its end's ask goes before any other. The two ends need not be on
+/// one route: one may have gone over to its spare while the network of the other changed.
+fn opens_next_relayed(mine: Terms, theirs: Terms) -> bool {
+    let ends = [mine, theirs];
+    ends.iter()
+        .all(|end| matches!(end.on, Leg::Direct | Leg::Turn))
+        && ends.iter().any(|end| end.on == Leg::Turn)
+        && ends.iter().any(|end| end.to == Some(Leg::Turn))
+}
+
+/// The path a leg names, for a P2P leg.
+pub(super) fn from_path(leg: Leg) -> Option<P2pPath> {
+    match leg {
+        Leg::Direct | Leg::DirectIpv6 | Leg::DirectIpv4 => Some(P2pPath::Direct),
+        Leg::Turn => Some(P2pPath::Turn),
+        Leg::PeerRelay => Some(P2pPath::PeerRelay),
+        Leg::ServerRelay | Leg::Spare | Leg::HoldsIpv6 | Leg::TurnOurs => None,
+    }
 }

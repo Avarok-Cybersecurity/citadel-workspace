@@ -8,6 +8,7 @@ use super::reattach::heal::HealDial;
 use super::reattach::heal_schedule::HealWakes;
 use super::reattach::v3::client::ClientResume;
 use super::reattach::v3::zero_rtt::{PendingResume, Unanswered};
+use super::server_look::ServerReach;
 use super::swap_cut::MigrateHandoff;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -32,6 +33,8 @@ pub(crate) struct SessionLink<R: Ratchet, T: PlatformOps> {
     pub(super) repath: Notify,
     /// Client side: ends the wait before the next heal attempt (`reattach::heal_schedule`).
     wakes: HealWakes,
+    /// Client side: whether the server is reached (`super::server_look`).
+    pub(crate) reach: ServerReach,
     /// A managed session's journal and count (`super::journal`); `None` on a legacy node.
     ledger: Option<Arc<LinkLedger>>,
     /// Client side: the session's v3 resumption, once its server issued one (`reattach::v3`).
@@ -70,6 +73,7 @@ impl<R: Ratchet, T: PlatformOps> SessionLink<R, T> {
             dial,
             repath: Notify::new(),
             wakes: HealWakes::default(),
+            reach: ServerReach::default(),
             ledger: ledger.map(Arc::new),
             resume: citadel_io::Mutex::new(None),
             pending: citadel_io::Mutex::new(None),

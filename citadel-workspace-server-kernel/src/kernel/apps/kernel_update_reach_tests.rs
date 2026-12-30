@@ -1,0 +1,100 @@
+//! An update that names a new server, topic or device route asks for consent; one that names
+//! those it had, or fewer, is taken.
+
+use super::test_manifests::*;
+use super::test_runtime::ask_on;
+use citadel_workspace_types::apps::{Capability, InstallScope};
+use citadel_workspace_types::apps_install::{ConsentReason, InstallState};
+use citadel_workspace_types::apps_protocol::AppsRequest;
+use citadel_workspace_types::apps_responses::AppsResponse;
+use serde_json::{json, Value};
+
+const CAPS: [Capability; 5] = [
+    Capability::Canvas,
+    Capability::CitadelSession,
+    Capability::IhttpServe,
+    Capability::IhttpP2pServe,
+    Capability::GroupTopicSubscribe,
+];
+
+/// The app at `version`, with these lists for its server, device route and topic requests.
+fn spec(version: &'static str, servers: Value, routes: Value, topics: Value) -> Spec {
+    let mut spec = Spec::new(version);
+    spec.capabilities = json!([
+        { "cap": "canvas", "why": "Draws", "optional": false },
+        { "cap": "citadel.session", "why": "Syncs", "optional": true, "servers": servers },
+        { "cap": "ihttp.serve", "why": "Shares", "optional": true, "routes": ["GET /cards", "GET /list", "GET /all"] },
+        { "cap": "ihttp.p2p.serve", "why": "Shares", "optional": true, "routes": routes },
+        { "cap": "group.topic.subscribe", "why": "Tells", "optional": true, "topics": topics },
+    ]);
+    spec.limits["session"] = json!({ "max_msg_bytes": 1024, "max_msgs_per_s": 2 });
+    spec.limits["p2p"] = json!({ "max_fanout_concurrency": 4, "max_fanout_bytes": 65536, "max_fanout_ms": 5000, "max_response_bytes": 4096 });
+    spec.limits["topics"] = json!({ "max_msg_bytes": 1024, "max_msgs_per_s": 2 });
+    spec
+}
+
+/// How the install of 1.0.0, granted `caps`, stands once `newer` is offered to it; `lost`: the
+/// server no longer has the release it runs.
+async fn after(newer: &Spec, caps: &[Capability], lost: bool) -> InstallState {
+    let (key, module) = (publisher(1), wasm(1, 4096));
+    let kernel = workspace_serving(module.clone()).await;
+    let older = spec(
+        "1.0.0",
+        json!(["a.example", "b.example"]),
+        json!(["GET /cards", "GET /list"]),
+        json!(["pool", "news"]),
+    );
+    let listing = signed(&older, &key, &module);
+    let request = install_request(&older, &key, listing, InstallScope::Workspace, caps, false);
+    let answer = ask_on(&kernel, "boss", None, request).await;
+    let AppsResponse::Installed { install } = answer else {
+        panic!("{answer:?}")
+    };
+    let request = AppsRequest::Update {
+        install_id: install.id,
+        listing: signed(newer, &key, &module),
+    };
+    if lost {
+        let backend = &kernel.domain_operations.backend_tx_manager;
+        backend
+            .delete_app_release(&install.manifest_sha256)
+            .await
+            .unwrap();
+    }
+    match ask_on(&kernel, "boss", None, request).await {
+        AppsResponse::Updated { install } => install.state,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_new_server_topic_or_device_route_waits_for_consent() {
+    let (server, route, topic) = (json!(["a.example"]), json!(["GET /cards"]), json!(["pool"]));
+    let waits = InstallState::NeedsConsent {
+        version: "1.1.0".into(),
+        reason: ConsentReason::CapabilitiesGrew,
+    };
+    let of = |servers: &Value, routes: &Value, topics: &Value| {
+        spec("1.1.0", servers.clone(), routes.clone(), topics.clone())
+    };
+    let new_server = of(&json!(["a.example", "c.example"]), &route, &topic);
+    let new_route = of(&server, &json!(["GET /cards", "GET /all"]), &topic);
+    let new_topic = of(&server, &route, &json!(["pool", "chat"]));
+    for newer in [&new_server, &new_route, &new_topic] {
+        assert_eq!(
+            after(newer, &CAPS, false).await,
+            waits,
+            "{}",
+            newer.capabilities
+        );
+        let without = after(newer, &[Capability::Canvas], false).await;
+        assert_eq!(without, InstallState::Active, "not granted, so not reached");
+    }
+    let fewer = of(&server, &route, &topic);
+    assert_eq!(after(&fewer, &CAPS, false).await, InstallState::Active);
+    assert_eq!(
+        after(&fewer, &CAPS, true).await,
+        waits,
+        "nothing to compare with"
+    );
+}

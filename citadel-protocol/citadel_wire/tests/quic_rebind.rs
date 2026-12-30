@@ -7,6 +7,7 @@
 use citadel_io::tokio;
 use citadel_io::tokio::net::UdpSocket;
 use citadel_wire::exports::{Connection, RecvStream, SendStream};
+use citadel_wire::foothold::{Footholds, RouteTable};
 use citadel_wire::quic::{QuicClient, QuicEndpointConnector, QuicEndpointListener, QuicServer};
 use citadel_wire::quic_rebind::LiveQuicEndpoints;
 use std::net::SocketAddr;
@@ -16,6 +17,33 @@ use std::time::Duration;
 
 /// Bounds every wait on the peer; nothing here should take more than a few milliseconds.
 const STEP: Duration = Duration::from_secs(10);
+
+/// The local address the OS sends from, set by the test: a real network cannot be changed here.
+struct Network(citadel_io::Mutex<std::net::IpAddr>);
+
+impl RouteTable for Network {
+    fn source_towards(&self, _remote: SocketAddr) -> std::io::Result<std::net::IpAddr> {
+        Ok(*self.0.lock())
+    }
+
+    fn is_local(&self, address: std::net::IpAddr) -> bool {
+        *self.0.lock() == address
+    }
+}
+
+impl Network {
+    fn changes(&self) {
+        *self.0.lock() = std::net::Ipv4Addr::new(10, 9, 0, 2).into();
+    }
+}
+
+fn tracked() -> (Arc<Network>, LiveQuicEndpoints) {
+    let network = Arc::new(Network(citadel_io::Mutex::new(
+        std::net::Ipv4Addr::LOCALHOST.into(),
+    )));
+    let live = LiveQuicEndpoints::new(Footholds::new(network.clone()));
+    (network, live)
+}
 
 struct Server {
     addr: SocketAddr,
@@ -83,10 +111,19 @@ async fn a_rebound_client_keeps_its_connection_and_the_server_follows_it() {
     round_trip(&mut sink, &mut stream, 1).await;
     assert_eq!(server_conn.remote_address(), old_local);
 
-    let live = LiveQuicEndpoints::new();
-    live.track(client.endpoint.clone(), None);
+    let (network, live) = tracked();
+    live.track(client.endpoint.clone(), server.addr, None);
     let id_before = conn.stable_id();
-    let report = live.rebind_all();
+
+    let untouched = live.rebind_moved();
+    assert!(
+        untouched.rebound.is_empty() && untouched.failed.is_empty(),
+        "a change that leaves the path alone moves nothing: {untouched:?}"
+    );
+    assert_eq!(client.endpoint.local_addr().unwrap(), old_local);
+
+    network.changes();
+    let report = live.rebind_moved();
 
     assert!(report.failed.is_empty(), "{report:?}");
     assert_eq!(report.rebound.len(), 1, "{report:?}");
@@ -96,6 +133,10 @@ async fn a_rebound_client_keeps_its_connection_and_the_server_follows_it() {
     assert_eq!(client.endpoint.local_addr().unwrap(), moved.to);
 
     round_trip(&mut sink, &mut stream, 2).await;
+    assert!(
+        live.rebind_moved().rebound.is_empty(),
+        "one change moves an endpoint once"
+    );
     assert_eq!(conn.stable_id(), id_before);
     assert!(conn.close_reason().is_none());
     assert_eq!(
@@ -118,8 +159,8 @@ async fn an_endpoint_whose_connections_closed_is_not_rebound() {
         .connect_biconn(server.addr, citadel_wire::quic::SELF_SIGNED_DOMAIN)
         .await
         .unwrap();
-    let live = LiveQuicEndpoints::new();
-    live.track(client.endpoint.clone(), None);
+    let (network, live) = tracked();
+    live.track(client.endpoint.clone(), server.addr, None);
     assert_eq!(live.len(), 1);
 
     conn.close(0u32.into(), b"done");
@@ -128,7 +169,8 @@ async fn an_endpoint_whose_connections_closed_is_not_rebound() {
         .unwrap();
 
     assert_eq!(live.len(), 0);
-    let report = live.rebind_all();
+    network.changes();
+    let report = live.rebind_moved();
     assert!(
         report.rebound.is_empty() && report.failed.is_empty(),
         "{report:?}"
@@ -150,8 +192,8 @@ async fn a_closed_endpoint_releases_its_socket_without_another_read() {
         .connect_biconn(server.addr, citadel_wire::quic::SELF_SIGNED_DOMAIN)
         .await
         .unwrap();
-    let live = LiveQuicEndpoints::new();
-    live.track(client.endpoint.clone(), None);
+    let (_network, live) = tracked();
+    live.track(client.endpoint.clone(), server.addr, None);
 
     conn.close(0u32.into(), b"done");
     tokio::time::timeout(STEP, client.endpoint.wait_idle())

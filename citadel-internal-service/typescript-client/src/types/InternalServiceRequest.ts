@@ -105,7 +105,13 @@ admission_token?: string | null,
 /**
  * As `Connect::resume_lifetime_s`, for the sign-in this request ends in.
  */
-resume_lifetime_s?: number | null, } } | { "IdentityStatus": { request_id: string, } } | { "IdentityCreate": { request_id: string, unlock_password: Uint8Array, } } | { "IdentityUnlock": { request_id: string, unlock_password: Uint8Array, } } | { "IdentityLock": { request_id: string, } } | { "IdentityExport": { request_id: string, unlock_password: Uint8Array, } } | { "IdentitySignChallenge": { request_id: string, 
+resume_lifetime_s?: number | null, } } | { "IdentityStatus": { request_id: string, } } | { "IdentityCreate": { request_id: string, unlock_password: Uint8Array, } } | { "IdentityUnlock": { request_id: string, unlock_password: Uint8Array, 
+/**
+ * The caller's own account whose app sessions this identity is for from now on
+ * (`app_session_reason::IDENTITY_NOT_LINKED`). An account registered with an
+ * identity keeps that one. An agent before 0.15.44 ignores it.
+ */
+for_account: bigint | null, } } | { "IdentityLock": { request_id: string, } } | { "IdentityExport": { request_id: string, unlock_password: Uint8Array, } } | { "IdentitySignChallenge": { request_id: string, 
 /**
  * The issuer's canonical domain (`work.avarok.net`).
  */
@@ -303,4 +309,4 @@ with_file_keys: boolean,
  * accounts the asker signed in to, for a page to give back after a restart, and leaves
  * the lease as it is.
  */
-only_kept_sessions: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "ListRecordCopies": { request_id: string, } } | { "RecoveryRoot": { request_id: string, cid: bigint, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } } | { "GetNetworkTopology": { request_id: string, cid: bigint, } } | { "PinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, path: PathCategory, } } | { "UnpinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, } } | { "AccountProof": { request_id: string, step: AccountProofStep, } };
+only_kept_sessions: boolean, } } | { "ImportAccountRecords": { request_id: string, records: AccountRecords, lease: LeaseIntent, } } | { "GetWriterLease": { request_id: string, } } | { "ListRecordCopies": { request_id: string, } } | { "RecoveryRoot": { request_id: string, cid: bigint, } } | { "HeldFileTransfers": { request_id: string, cid: bigint, } } | { "UpdateSetActivity": { request_id: string, idle_since_ms: bigint, busy: boolean, } } | { "KeptFiles": { request_id: string, step: KeptFilesStep, } } | { "KeptMessages": { request_id: string, step: KeptMessagesStep, } } | { "RemoveLocalAccount": { request_id: string, cid: bigint, } } | { "GetNetworkTopology": { request_id: string, cid: bigint, once?: boolean | null, } } | { "PinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, path: PathCategory, } } | { "UnpinPath": { request_id: string, cid: bigint, peer_cid: bigint, traffic_class: TrafficClassReport, } } | { "AccountProof": { request_id: string, step: AccountProofStep, } };

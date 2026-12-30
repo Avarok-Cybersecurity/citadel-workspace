@@ -68,7 +68,7 @@ impl Edges {
     }
 }
 
-fn weight(m: &PathMeasurement, cost: HopCost, source: WeightSource) -> LinkWeight {
+pub(super) fn weight(m: &PathMeasurement, cost: HopCost, source: WeightSource) -> LinkWeight {
     let ms = |d: std::time::Duration| (d.as_secs_f64() * 1_000.0) as f32;
     LinkWeight {
         rtt_ms: m.rtt.map(ms),
@@ -94,7 +94,7 @@ pub(super) fn unmeasured(cost: HopCost) -> LinkWeight {
 
 /// What a peer route carries: messages always, a call's media while one holds the route. Files
 /// ride the server relay whatever the route (they are C2S transfers).
-fn peer_classes(peer: &PeerView) -> Vec<UsageClass> {
+pub(super) fn peer_classes(peer: &PeerView) -> Vec<UsageClass> {
     let mut classes = vec![UsageClass::P2pControl, UsageClass::Msg];
     if peer.in_call && peer.current != RankedPath::ServerRelay {
         classes.push(UsageClass::Media);
@@ -103,7 +103,7 @@ fn peer_classes(peer: &PeerView) -> Vec<UsageClass> {
 }
 
 /// `hop` counts from 1, as `RouteHop` says.
-fn route(peer: &PeerView, route_id: u32, hop: u8, hops: u8) -> Option<RouteHop> {
+pub(super) fn route(peer: &PeerView, route_id: u32, hop: u8, hops: u8) -> Option<RouteHop> {
     Some(RouteHop {
         route_id,
         peer_cid: peer.peer_cid,
@@ -112,7 +112,7 @@ fn route(peer: &PeerView, route_id: u32, hop: u8, hops: u8) -> Option<RouteHop> 
     })
 }
 
-fn since(peer: &PeerView) -> u64 {
+pub(super) fn since(peer: &PeerView) -> u64 {
     u64::try_from(peer.measurement.measured_for.as_millis()).unwrap_or(u64::MAX)
 }
 
@@ -127,6 +127,7 @@ pub(crate) fn c2s_edge(
     in_use_by.extend(messages.then_some(UsageClass::Msg));
     let hop = Hop {
         transport,
+        transport_known: true,
         path_kind: EdgePathKind::C2s,
         in_use_by,
         route: None,
@@ -152,6 +153,7 @@ pub(crate) fn direct_edge(
     };
     let hop = Hop {
         transport,
+        transport_known: true,
         path_kind: EdgePathKind::Direct,
         in_use_by: peer_classes(peer),
         route: route(peer, route_id, 1, 1),
@@ -175,50 +177,14 @@ pub(super) fn relay_cost(class: RankedPath) -> HopCost {
     }
 }
 
-pub(crate) fn turn_edge(
-    relay_at: Coordinate,
-    route_id: u32,
-    peer: &PeerView,
-) -> NetworkEdge<LinkWeight> {
-    let hop = Hop {
-        transport: EdgeTransport::TurnUdp,
-        path_kind: EdgePathKind::Turn,
-        in_use_by: peer_classes(peer),
-        route: route(peer, route_id, 1, 2),
-        security: HopSecurity::NoneRelaySeesCiphertext,
-        operator_sees_endpoints: true,
-        since_ms: since(peer),
-        failure: None,
+/// What was measured of the peer's route, end to end; `None` before a first reading.
+pub(super) fn whole_route(peer: &PeerView) -> Option<LinkWeight> {
+    let cost = match peer.current {
+        RankedPath::Direct | RankedPath::Volunteer => HopCost::Free,
+        RankedPath::ServerRelay => HopCost::ServerMetered,
+        relay => relay_cost(relay),
     };
-    edge(
-        ME,
-        relay_at,
-        weight(
-            &peer.measurement,
-            relay_cost(peer.current),
-            WeightSource::Measured,
-        ),
-        hop,
-    )
-}
-
-pub(crate) fn relay_edge(
-    relay_at: Coordinate,
-    peer_at: Coordinate,
-    route_id: u32,
-    peer: &PeerView,
-) -> NetworkEdge<LinkWeight> {
-    let hop = Hop {
-        transport: EdgeTransport::TurnUdp,
-        path_kind: EdgePathKind::Turn,
-        in_use_by: peer_classes(peer),
-        route: route(peer, route_id, 2, 2),
-        security: HopSecurity::NoneRelaySeesCiphertext,
-        operator_sees_endpoints: true,
-        since_ms: since(peer),
-        failure: None,
-    };
-    edge(relay_at, peer_at, unmeasured(relay_cost(peer.current)), hop)
+    (peer.measurement.samples > 0).then(|| weight(&peer.measurement, cost, WeightSource::Measured))
 }
 
 pub(crate) fn server_relay_edge(
@@ -229,6 +195,7 @@ pub(crate) fn server_relay_edge(
 ) -> NetworkEdge<LinkWeight> {
     let hop = Hop {
         transport: EdgeTransport::ServerRelay,
+        transport_known: true,
         path_kind: EdgePathKind::ServerRelay,
         in_use_by: vec![UsageClass::P2pControl, UsageClass::Msg, UsageClass::File],
         route: route(peer, route_id, 2, 2),

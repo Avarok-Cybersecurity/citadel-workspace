@@ -37,7 +37,8 @@ export class FakePeer extends Target {
         this.channels.push(dc);
         return dc;
     }
-    async createOffer() { return { sdp: 'offer-sdp' }; }
+    remoteDescription: { sdp: string } | null = null;
+    async createOffer(options: { iceRestart: boolean }) { return { sdp: options.iceRestart ? 'restart-sdp' : 'offer-sdp' }; }
     async createAnswer() { return { sdp: 'answer-sdp' }; }
     /** A browser that never finds a candidate, nor says gathering is complete. */
     silent = false;
@@ -50,7 +51,7 @@ export class FakePeer extends Target {
             this.fire('icecandidate', { candidate: null });
         }, 1);
     }
-    async setRemoteDescription(d: { type: string; sdp: string }) { this.calls.push(`remote ${d.type} ${d.sdp}`); }
+    async setRemoteDescription(d: { type: string; sdp: string }) { this.remoteDescription = d; this.calls.push(`remote ${d.type} ${d.sdp}`); }
     refuse = new Set<string>(); // what this browser refuses, as WebKitGTK refused a port it called invalid
     async addIceCandidate(c: { candidate: string }) {
         if (this.refuse.has(c.candidate)) throw new DOMException('The port number is invalid', 'OperationError'); else this.added.push(c);

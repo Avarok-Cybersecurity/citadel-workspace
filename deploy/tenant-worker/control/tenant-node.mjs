@@ -68,14 +68,15 @@ export function argonCost(wasm, env) {
  * `onExit(outcome)` is told how the node ended, `identity` is its server identity
  * (control/tenant-identity.mjs `host()`, built in this same instance), `billingPortal()` opens this
  * tenant's billing portal (control/billing-portal.mjs `tenantPortal`), `upgradeCheckout(plan)` the
- * Checkout moving this Free tenant onto a paid plan (control/upgrade-checkout.mjs), `push` keeps members' push
+ * Checkout moving this Free tenant onto a paid plan (control/upgrade-checkout.mjs), `publishing` its published pages, `push` keeps members' push
  * subscriptions (control/push/tenant-push.mjs `host()`), `mailbox` is told of mailbox deposits and
  * acks (control/push/mailbox-wake.mjs). The plan gives the
  * secure-link limits (control/tenant-links.mjs), read on each use, and
  * the path policy (control/path-policy.mjs), read once here: a plan change reaches the path
  * policy at the node's next start, not on a running node (v1).
  */
-export function startNode(wasm, env, { config, storage, ice, signIn, grants, plan, meter, onExit, identity, billingPortal, upgradeCheckout, push, mailbox }) {
+export function startNode(wasm, env, { config, storage, ice, signIn, grants, plan, meter, onExit, identity, billingPortal, upgradeCheckout, publishing, push, mailbox }) {
+  if (typeof publishing?.publishPlace !== "function") throw new Error("startNode needs publishing: the tenant's own published pages");
   if (typeof billingPortal !== "function") throw new Error("startNode needs billingPortal(): the tenant's own billing portal");
   if (typeof upgradeCheckout !== "function") throw new Error("startNode needs upgradeCheckout(plan): the tenant's own upgrade Checkout");
   const argon = argonCost(wasm, env);
@@ -87,7 +88,8 @@ export function startNode(wasm, env, { config, storage, ice, signIn, grants, pla
   const appsUsage = new AppsUsageIntake(meter);
   // The sign-in host object also opens the billing portal and the upgrade Checkout (server-wasm
   // billing.rs), always THIS tenant's: nothing the kernel passes can name another. The upgrade's
-  // only argument is the plan, as JSON, which control/upgrade-checkout.mjs checks.
-  const host = { ...signIn.host(), openBillingPortal: () => billingPortal(), openUpgradeCheckout: (json) => upgradeCheckout(JSON.parse(json)) };
+  // only argument is the plan, as JSON, which control/upgrade-checkout.mjs checks. It puts this
+  // tenant's published pages up and down too (publishing.rs, control/publishing/host.mjs).
+  const host = { ...signIn.host(), ...publishing, openBillingPortal: () => billingPortal(), openUpgradeCheckout: (json) => upgradeCheckout(JSON.parse(json)) };
   return new wasm.TenantServer(config, storage, argon, ice, pq, host, grants, links, turnUsage, appsUsage, required(env, "STUN_SERVERS"), pathPolicy, required(env, "LOG_FILTER"), onExit, identity, push, mailbox);
 }

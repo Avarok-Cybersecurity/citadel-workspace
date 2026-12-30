@@ -39,8 +39,12 @@ mod failure;
 pub(crate) mod family_move;
 pub(crate) mod feed_carry;
 #[cfg(not(target_family = "wasm"))]
+mod follow;
+#[cfg(not(target_family = "wasm"))]
 pub(crate) mod handles;
 pub(crate) mod launch;
+#[cfg(not(target_family = "wasm"))]
+mod leaving;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod managed;
 #[cfg(not(target_family = "wasm"))]
@@ -65,6 +69,8 @@ pub(crate) mod resume_relayed;
 pub(crate) mod resume_steps;
 #[cfg(not(target_family = "wasm"))]
 mod resumed_path;
+#[cfg(not(target_family = "wasm"))]
+mod route_connection;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod sampler;
 #[cfg(all(test, not(target_family = "wasm")))]

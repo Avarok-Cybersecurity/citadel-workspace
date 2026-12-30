@@ -1,13 +1,15 @@
 /**
  * What each of the Worker's Cron triggers runs (wrangler.toml [triggers]): every minute, the check
- * of our relay servers (control/turn/check.mjs); every 15, the usage monitor (control/monitor.mjs)
+ * of our relay servers (control/turn/check.mjs) and which published pages may be shown
+ * (control/publishing/standing.mjs); every 15, the usage monitor (control/monitor.mjs)
  * and the deletion of problem reports past their 90 days and relay usage (TURN and pairs) past its 120.
  */
 import { runMonitor } from "./monitor.mjs";
 import { checkPool } from "./turn/check.mjs";
+import { settlePublishedSites } from "./publishing/standing.mjs";
 
 const JOBS = {
-  "* * * * *": (io, _cfg, turn) => checkPool(io, turn),
+  "* * * * *": (io, cfg, turn) => Promise.all([checkPool(io, turn), settlePublishedSites(io, cfg)]),
   "*/15 * * * *": async (io, cfg, turn) => {
     await runMonitor(io, cfg, turn);
     await io.turnUsage.purge(io.now());

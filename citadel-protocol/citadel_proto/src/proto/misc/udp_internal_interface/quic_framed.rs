@@ -75,6 +75,7 @@ impl QuicUdpSocketConnector {
             sink: QuicUdpSendHalf {
                 sink: conn,
                 waiting: None,
+                waiting_paced: None,
                 meter: None,
                 framed: true,
             },

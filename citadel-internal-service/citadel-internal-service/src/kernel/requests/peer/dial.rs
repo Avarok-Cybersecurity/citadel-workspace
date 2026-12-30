@@ -4,12 +4,14 @@
 
 use super::failure_log::{log_connect_failure, log_failure};
 use super::kept_link;
+use super::listed_link;
 use super::peer_read::spawn_read_stream;
 use crate::kernel::negotiation::{self, Lane};
 use crate::kernel::peer_path::{adopt_restored_udp, HeldForward, PathWatch};
 use crate::kernel::reconnect::carried::A_DIAL_WAITS;
 use crate::kernel::requests::peer::turn::set_peer_turn;
 use crate::kernel::session_route::SessionRoute;
+use crate::kernel::supervisor::{outcome_of, Signal};
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
@@ -59,23 +61,38 @@ pub(crate) async fn dial<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
 ) -> Dialled {
-    let pair = (request.cid, request.peer_cid);
-    let _turn = this.dial_turns.take(pair, A_DIAL_WAITS).await;
-    let mut path_changes = None;
-    let mut response = connect(this, request.clone(), &mut path_changes).await;
+    let (cid, peer_cid, request_id) = (request.cid, request.peer_cid, request.request_id);
+    let _turn = this.dial_turns.take((cid, peer_cid), A_DIAL_WAITS).await;
+    let mut along = Along::default();
+    let mut response = connect(this, request.clone(), &mut along).await;
     if kept_link::refused_as_connected(&response) {
-        response = kept_link::answer(this, request, &mut path_changes).await;
+        response = kept_link::answer(this, request, &mut along).await;
+    }
+    // A window's dial that ended the old entry answers for it. One the agent makes itself is
+    // answered for by whoever makes it: the supervisor's shell, or requests/media/redial.rs.
+    if along.ended_an_entry && request_id.is_some() {
+        let outcome = outcome_of(&response);
+        this.supervisors
+            .signal(cid, Signal::Dialled(peer_cid, outcome));
     }
     Dialled {
         response,
-        path_changes,
+        path_changes: along.path_changes,
     }
+}
+
+/// What a dial made besides its answer.
+#[derive(Default)]
+pub(super) struct Along {
+    path_changes: Option<HeldForward>,
+    /// An entry whose link the SDK no longer held was ended for this dial.
+    ended_an_entry: bool,
 }
 
 pub(super) async fn connect<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     request: Dial,
-    path_changes: &mut Option<HeldForward>,
+    along: &mut Along,
 ) -> InternalServiceResponse {
     let Dial {
         cid,
@@ -105,64 +122,14 @@ pub(super) async fn connect<T: IOInterface + Sync, R: Ratchet>(
     info!(target: "citadel", "[PeerConnect] Got remote, checking boundary conditions...");
 
     // Boundary check: sync internal state with SDK before connecting
-    let peer_exists_in_internal = {
-        let lock = this.server_connection_map.read();
-        lock.get(&cid)
-            .map(|conn| conn.peers.contains_key(&peer_cid))
-            .unwrap_or(false)
-    };
-
-    if peer_exists_in_internal {
-        info!(target: "citadel", "[PeerConnect] Peer {} exists in internal state, checking SDK...", peer_cid);
-
-        // Query SDK to see if P2P connection actually exists
-        let sdk_has_peer = match remote.sessions().await {
-            Ok(sessions) => sessions
-                .sessions
-                .iter()
-                .find(|s| s.cid == cid)
-                .map(|s| s.connections.iter().any(|c| c.peer_cid == Some(peer_cid)))
-                .unwrap_or(false),
-            Err(e) => {
-                // "Assuming no peer" reaches the else branch below, which drops
-                // the peer's sink from `conn.peers` -- and requests/message.rs
-                // finds the peer through exactly that map, so a transient
-                // stream error made an established P2P channel unreachable for
-                // sending while both sides still believed it was up.
-                info!(
-                    target: "citadel",
-                    "[PeerConnect] Failed to query SDK sessions: {:?}; refusing rather than \
-                     dropping the peer channel",
-                    e
-                );
-                return InternalServiceResponse::PeerConnectFailure(PeerConnectFailure {
-                    cid,
-                    message: format!(
-                        "Could not determine whether the channel to peer {} is still \
-                             open: {:?}. Nothing was changed; try again.",
-                        peer_cid, e
-                    ),
-                    request_id,
-                });
-            }
-        };
-
-        if sdk_has_peer {
-            // Both internal and SDK have peer → Hard error
-            info!(target: "citadel", "[PeerConnect] BOUNDARY: Already connected to peer {} (both internal and SDK have it)", peer_cid);
+    match listed_link::end_if_stale(this, cid, peer_cid).await {
+        Ok(ended) => along.ended_an_entry |= ended,
+        Err(message) => {
             return InternalServiceResponse::PeerConnectFailure(PeerConnectFailure {
                 cid,
-                message: format!("{ALREADY_CONNECTED} {peer_cid}"),
+                message,
                 request_id,
             });
-        } else {
-            // Internal has peer but SDK doesn't → Clear stale state
-            info!(target: "citadel", "[PeerConnect] BOUNDARY: Clearing stale peer {} from session {} (SDK ratchet cleared)", peer_cid, cid);
-            let mut lock = this.server_connection_map.write();
-            if let Some(conn) = lock.get_mut(&cid) {
-                conn.peers.remove(&peer_cid);
-            }
-            // Now proceed with fresh PeerConnect
         }
     }
 
@@ -304,7 +271,7 @@ pub(super) async fn connect<T: IOInterface + Sync, R: Ratchet>(
                     }
                     if let Some(route) = path_route {
                         let closed = this.end_when_path_closes(pair, instance);
-                        *path_changes = Some(path_watch.forward_after_success(
+                        along.path_changes = Some(path_watch.forward_after_success(
                             pair,
                             instance,
                             route,
