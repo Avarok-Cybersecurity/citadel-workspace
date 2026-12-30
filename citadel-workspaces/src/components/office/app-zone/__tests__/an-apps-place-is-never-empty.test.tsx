@@ -1,5 +1,5 @@
 /** Until an app has drawn, its place shows a skeleton; when that takes long, "Try again"; nothing once it has drawn. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { AppStarting, FIRST_FRAME_MS, SLOW_LOAD_MS, type HostShows } from '../app-loading';
 
@@ -11,7 +11,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('an app that is starting', () => {
   it('has a skeleton at once, and "Try again" only once it takes long', () => {
-    const retry = vi.fn();
+    const retry: Mock<() => void> = vi.fn<() => void>();
     render(<AppStarting name="Kanban" shows={{ state: 'starting', drawn: false }} covered={false} onRetry={retry} />);
     expect(skeleton()).not.toBeNull();
     pass(SLOW_LOAD_MS - 1);

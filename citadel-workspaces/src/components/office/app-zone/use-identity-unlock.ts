@@ -75,7 +75,7 @@ export function useIdentityUnlock(gate: IdentityGate, agent: IdentityPort, rando
     setWorking(false);
     return answer;
   };
-  const connect = useCallback((): void => {
+  const connect: () => void = useCallback((): void => {
     setConnecting(true);
     gate.again();
   }, [gate]);

@@ -12,7 +12,9 @@ import { ELSEWHERE_MS } from '../use-identity-unlock';
 
 const flush = (): Promise<void> => act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0); });
 
-async function shown(script: Partial<Script>): Promise<{ gate: IdentityGate; asked: boolean[]; calls: Calls; script: Script }> {
+interface Shown { gate: IdentityGate; asked: boolean[]; calls: Calls; script: Script }
+
+async function shown(script: Partial<Script>): Promise<Shown> {
   const gate: IdentityGate = new IdentityGate();
   const asked: boolean[] = [];
   void gate.locked().then((again: boolean): void => { asked.push(again); });
@@ -29,7 +31,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('a locked identity in an app’s place', () => {
   it('is unlocked with one button, and the agent is then asked again', async () => {
-    const r = await shown({});
+    const r: Shown = await shown({});
     expect(screen.getByRole('heading').textContent).toBe('Unlock your Citadel identity');
     type('correct horse');
     await press('app-identity-unlock');
@@ -39,7 +41,7 @@ describe('a locked identity in an app’s place', () => {
   });
 
   it('a wrong password says so, asks nothing again, and can be typed again', async () => {
-    const r = await shown({ unlock: refusal('wrong_password') });
+    const r: Shown = await shown({ unlock: refusal('wrong_password') });
     type('nope');
     await press('app-identity-unlock');
     expect(screen.getByRole('alert').textContent).toContain('does not unlock your identity');
@@ -50,14 +52,14 @@ describe('a locked identity in an app’s place', () => {
   });
 
   it('nothing typed goes to the field, not to the agent', async () => {
-    const r = await shown({});
+    const r: Shown = await shown({});
     await press('app-identity-unlock');
     expect(r.calls.unlock).toEqual([]);
     expect(document.activeElement).toBe(screen.getByTestId('app-identity-password'));
   });
 
   it('an unlock in another window opens it here, and what was typed stays while it waits', async () => {
-    const r = await shown({});
+    const r: Shown = await shown({});
     type('half');
     await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(ELSEWHERE_MS); });
     expect(r.asked).toEqual([true]);
@@ -65,7 +67,7 @@ describe('a locked identity in an app’s place', () => {
   });
 
   it('with none on this computer, one is made here and used only after its phrase is confirmed', async () => {
-    const r = await shown({ status: NO_IDENTITY });
+    const r: Shown = await shown({ status: NO_IDENTITY });
     await press('app-identity-set-up');
     for (const label of ['Unlock password', 'Type it again']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'long enough' } });
     await press('sign-in-create');
