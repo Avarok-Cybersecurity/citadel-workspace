@@ -1164,11 +1164,13 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "sw-app"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "citadel-app-data",
  "citadel-app-sdk",
  "citadel-app-sdk-types",
+ "citadel-identity",
+ "data-encoding",
  "sw-app-core",
  "sw-graph",
  "sw-search",
@@ -1178,7 +1180,7 @@ dependencies = [
 [[package]]
 name = "sw-app-core"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "ciborium",
  "citadel-app-sdk-types",
@@ -1198,7 +1200,7 @@ dependencies = [
 [[package]]
 name = "sw-client"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "ciborium",
  "data-encoding",
@@ -1210,7 +1212,7 @@ dependencies = [
 [[package]]
 name = "sw-crypto"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "aes-gcm",
  "hkdf",
@@ -1223,7 +1225,7 @@ dependencies = [
 [[package]]
 name = "sw-device"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "ciborium",
  "citadel-identity",
@@ -1239,12 +1241,12 @@ dependencies = [
 [[package]]
 name = "sw-graph"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 
 [[package]]
 name = "sw-model"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "sw-crypto",
  "unicode-normalization",
@@ -1253,7 +1255,7 @@ dependencies = [
 [[package]]
 name = "sw-protocol"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "ciborium",
  "data-encoding",
@@ -1265,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "sw-search"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "citadel-app-data",
  "futures",
@@ -1276,7 +1278,7 @@ dependencies = [
 [[package]]
 name = "sw-view"
 version = "0.5.0"
-source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=27607998de99f7219dd7a2a55e602b3270e0cd47#27607998de99f7219dd7a2a55e602b3270e0cd47"
+source = "git+https://github.com/Avarok-Cybersecurity/synchronized.work?rev=0bf760e4d662af174a45bd3910deee6b2d37844d#0bf760e4d662af174a45bd3910deee6b2d37844d"
 dependencies = [
  "serde",
  "sw-client",

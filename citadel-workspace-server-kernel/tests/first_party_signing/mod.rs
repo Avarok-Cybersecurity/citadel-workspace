@@ -49,20 +49,28 @@ pub fn signed_calendar(seed_byte: &str) -> Signed {
 
 /// The committed app whose manifest and module these are, signed with `seed_byte` repeated.
 pub fn signed(manifest: &str, module: &str, seed_byte: &str) -> Signed {
+    let json = serde_json::from_slice(&committed(manifest)).expect("json");
+    signed_json(json, &committed(module), seed_byte)
+}
+
+/// A committed file's bytes, by its path in the repository.
+pub fn committed(path: &str) -> Vec<u8> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let read = |p: &str| std::fs::read(root.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
+    std::fs::read(root.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// `manifest` and its module, signed with `seed_byte` repeated.
+pub fn signed_json(mut manifest: serde_json::Value, wasm: &[u8], seed_byte: &str) -> Signed {
     let key = AppSigningKey::from_seed_hex(&seed_byte.repeat(32)).expect("seed");
-    let mut manifest: serde_json::Value = serde_json::from_slice(&read(manifest)).expect("json");
     manifest["publisher"]["mldsa65_public_key"] = key.public_key_hex().into();
     let mut bytes = serde_json::to_vec_pretty(&manifest).expect("json");
     bytes.push(b'\n');
-    let wasm = read(module);
     let (id, version) = (manifest["id"].as_str(), manifest["version"].as_str());
     let signature = key
         .sign(
             id.expect("id"),
             version.expect("version"),
-            &ArtifactDigests::of(&bytes, &wasm),
+            &ArtifactDigests::of(&bytes, wasm),
         )
         .expect("sign");
     Signed {
@@ -75,10 +83,8 @@ pub fn signed(manifest: &str, module: &str, seed_byte: &str) -> Signed {
 
 /// `signed`, the bundle carrying the module as the signer's output does for an app-ABI app.
 pub fn signed_with_module(manifest: &str, module: &str, seed_byte: &str) -> Signed {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let wasm = std::fs::read(root.join(module)).unwrap_or_else(|e| panic!("{module}: {e}"));
     Signed {
-        module: Some(wasm),
+        module: Some(committed(module)),
         ..signed(manifest, module, seed_byte)
     }
 }
