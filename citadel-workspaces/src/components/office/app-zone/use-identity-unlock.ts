@@ -81,7 +81,7 @@ export function useIdentityUnlock(gate: IdentityGate, agent: IdentityPort, rando
   }, [gate]);
 
   const unlock = (password: string): void => {
-    void run(() => agent.unlock(password)).then((a: AgentAnswer | null): void => {
+    void run(() => agent.unlock(password, gate.account())).then((a: AgentAnswer | null): void => {
       if (!live.current) return;
       if (a?.ok === true) {
         setStep({ kind: 'unlock', error: null });
@@ -93,7 +93,10 @@ export function useIdentityUnlock(gate: IdentityGate, agent: IdentityPort, rando
   const create = (password: string): void => {
     void run(async (): Promise<AgentAnswer> => {
       const made: AgentAnswer = await agent.create(password);
-      return made.ok ? agent.exportPhrase(password) : made;
+      if (!made.ok) return made;
+      // Making it says nothing about whose it is; the same password, for this account, does.
+      const named: AgentAnswer = await agent.unlock(password, gate.account());
+      return named.ok ? agent.exportPhrase(password) : named;
     }).then((a: AgentAnswer | null): void => {
       if (!live.current) return;
       const phrase: string[] | null = a === null ? null : phraseOf(a);

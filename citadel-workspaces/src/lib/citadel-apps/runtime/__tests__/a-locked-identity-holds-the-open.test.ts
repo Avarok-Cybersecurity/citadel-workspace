@@ -70,6 +70,16 @@ describe('an open refused because the identity is locked', () => {
     expect(r.gate.snapshot()).toBe('open');
   });
 
+  it('is held as well while the account has chosen no identity, and names the account (control: hold `identity_locked` alone → red)', async () => {
+    const answers: (string | null)[] = ['identity_not_linked', null];
+    const r: Rig = rig(() => answers.shift() ?? null);
+    const opening: Promise<unknown> = r.open();
+    await settle();
+    expect([r.gate.snapshot(), r.gate.account()]).toEqual(['locked', 42n]);
+    r.gate.again();
+    expect(await opening).toEqual(CONNECTED);
+  });
+
   it('asked again while it is still locked stays held, and asks the agent once each time', async () => {
     const r: Rig = rig(() => 'identity_locked');
     void r.open();

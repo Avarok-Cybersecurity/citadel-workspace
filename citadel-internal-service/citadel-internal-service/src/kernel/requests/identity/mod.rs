@@ -8,6 +8,7 @@ pub(crate) mod register;
 mod sign_challenge_tests;
 
 use crate::kernel::identity::plan::PlanError;
+use crate::kernel::identity::{link, pin};
 use crate::kernel::identity::{IdentityHost, Refused, SignRequest};
 use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
@@ -84,8 +85,10 @@ pub(crate) async fn lifecycle<T: IOInterface + Sync, R: Ratchet>(
                 unlock_password, ..
             } => host.create(secret(&unlock_password)).await,
             InternalServiceRequest::IdentityUnlock {
-                unlock_password, ..
-            } => host.unlock(secret(&unlock_password)).await,
+                unlock_password,
+                for_account,
+                ..
+            } => unlock(this, uuid, &host, secret(&unlock_password), for_account).await,
             InternalServiceRequest::IdentityLock { .. } => {
                 host.unlocked.lock();
                 Ok(IdentityOutcome::Locked)
@@ -129,6 +132,37 @@ pub(crate) async fn lifecycle<T: IOInterface + Sync, R: Ratchet>(
         _ => {}
     }
     framed(uuid, request_id, cid, result)
+}
+
+/// Opens the identity and, for a password account named, makes it the one that account's app
+/// sessions sign in with (identity/link.rs). Naming an account takes being attached to its
+/// session: a caller ties no identity to an account it only knows of. An account registered with
+/// an identity keeps that one.
+async fn unlock<T: IOInterface + Sync, R: Ratchet>(
+    this: &CitadelWorkspaceService<T, R>,
+    uuid: Uuid,
+    host: &IdentityHost,
+    password: Zeroizing<Vec<u8>>,
+    for_account: Option<u64>,
+) -> Result<IdentityOutcome, Refused> {
+    if let Some(cid) = for_account.filter(|cid| !this.attached(*cid, uuid)) {
+        let why = format!("this window is not signed in to account {cid}");
+        return Err((IdentityRefusal::NotAnIdentityAccount, why));
+    }
+    let storage = |why: String| (IdentityRefusal::Storage, why);
+    let outcome = host.unlock(password).await?;
+    if let (Some(cid), IdentityOutcome::Unlocked { id_fp }) = (for_account, &outcome) {
+        if pin::load(this.remote(), cid)
+            .await
+            .map_err(storage)?
+            .is_none()
+        {
+            link::store(this.remote(), cid, id_fp)
+                .await
+                .map_err(storage)?;
+        }
+    }
+    Ok(outcome)
 }
 
 pub(crate) async fn discover<T: IOInterface + Sync, R: Ratchet>(

@@ -1782,6 +1782,12 @@ pub enum InternalServiceRequest {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "Uint8Array"))]
         unlock_password: SecBuffer,
+        /// The caller's own account whose app sessions this identity is for from now on
+        /// (`app_session_reason::IDENTITY_NOT_LINKED`). An account registered with an
+        /// identity keeps that one. An agent before 0.15.44 ignores it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
+        for_account: Option<u64>,
     },
     /// Forget the unsealed identity now (it is also forgotten after the configured idle time).
     IdentityLock {

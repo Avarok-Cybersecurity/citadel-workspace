@@ -95,3 +95,11 @@ async fn one_that_was_confirmed_and_stays_up_is_a_failure() {
     let why = outcome.failure(SDK_DISCONNECT_TIMEOUT);
     assert!(why.is_some_and(|why| why.contains("refused")));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_protocol_that_says_nothing_is_not_waited_for() {
+    let began = tokio::time::Instant::now();
+    let answer = asked(std::future::pending::<Result<(), NetworkError>>());
+    assert!(answer.await.is_err());
+    assert_eq!(began.elapsed(), SDK_DISCONNECT_TIMEOUT);
+}
