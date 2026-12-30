@@ -30,14 +30,14 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.ledger_of(&root.id()).await
     }
 
-    async fn ledger_of(&self, root_id: &str) -> Result<StorageLedger, NetworkError> {
+    pub(super) async fn ledger_of(&self, root_id: &str) -> Result<StorageLedger, NetworkError> {
         Ok(self
             .backend_get(&ledger_key(root_id))
             .await?
             .unwrap_or_default())
     }
 
-    async fn storage_roots(&self) -> Result<BTreeSet<String>, NetworkError> {
+    pub(super) async fn storage_roots(&self) -> Result<BTreeSet<String>, NetworkError> {
         Ok(self
             .backend_get(&storage_roots_key())
             .await?
@@ -51,7 +51,15 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         root: &StorageRoot,
         ledger: &StorageLedger,
     ) -> Result<(), NetworkError> {
-        let (root_id, mut roots) = (root.id(), self.storage_roots().await?);
+        self.save_ledger_of(root.id(), ledger).await
+    }
+
+    pub(super) async fn save_ledger_of(
+        &self,
+        root_id: String,
+        ledger: &StorageLedger,
+    ) -> Result<(), NetworkError> {
+        let mut roots = self.storage_roots().await?;
         let key = ledger_key(&root_id);
         if ledger.is_empty() {
             self.backend_delete(&key).await?;
@@ -217,18 +225,20 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         Ok(())
     }
 
-    /// Delete everything `root` holds: every namespace's values and index, every blob, then the
-    /// ledger. Answers how many bytes were freed.
+    /// Delete every value of one namespace, then its index.
+    pub(super) async fn purge_kv(&self, namespace_id: &str) -> Result<(), NetworkError> {
+        for key in self.kv_index(namespace_id).await?.keys.keys() {
+            let key_id = crate::kernel::apps::storage::key_id(key);
+            self.put_kv_value(namespace_id, &key_id, None).await?;
+        }
+        self.save_kv_index(namespace_id, &KvIndex::default()).await
+    }
+
+    /// Delete all `root` holds: its namespaces, blobs, then ledger. Answers the bytes freed.
     pub(crate) async fn purge_app_storage(&self, root: &StorageRoot) -> Result<u64, NetworkError> {
         let ledger = self.app_ledger(root).await?;
         for namespace_id in ledger.namespaces.keys() {
-            let index = self.kv_index(namespace_id).await?;
-            for key in index.keys.keys() {
-                let key_id = crate::kernel::apps::storage::key_id(key);
-                self.put_kv_value(namespace_id, &key_id, None).await?;
-            }
-            self.save_kv_index(namespace_id, &KvIndex::default())
-                .await?;
+            self.purge_kv(namespace_id).await?;
         }
         for (sha256, len) in &ledger.blobs {
             self.delete_blob(root, sha256, *len).await?;

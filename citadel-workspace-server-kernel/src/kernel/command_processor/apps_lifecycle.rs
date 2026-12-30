@@ -11,7 +11,7 @@ use crate::kernel::apps::storage::StorageRoot;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::transaction::apps_store::APPS_LOCK;
 use citadel_logging::warn;
-use citadel_sdk::prelude::Ratchet;
+use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::apps::Capability;
 use citadel_workspace_types::apps_install::{AppInstall, AppsRefusal, InstallState};
 use citadel_workspace_types::apps_manifest::AppManifest;
@@ -46,6 +46,80 @@ pub(super) async fn reread<R: Ratchet + Send + Sync + 'static>(
         .ok_or(AppsRefusal::Unavailable)?)
 }
 
+/// End `install`, as `by` did at `now`: what it wrote, the install, its releases if nothing else
+/// uses them, and with `purge_storage` what it stored. The caller holds `APPS_LOCK`.
+pub(in crate::kernel) async fn end_install<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    by: &str,
+    now: u64,
+    install: &AppInstall,
+    purge_storage: bool,
+) -> Result<(), NetworkError> {
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let caller = Caller {
+        user: by,
+        cid: None,
+        now,
+    };
+    let mut log = Vec::new();
+    for node_id in &install.injected_header_into {
+        let app = install.app_id.clone();
+        match rewrite_mdx(kernel, &caller, node_id, |c| remove(c, &app)).await {
+            Ok(true) => log.push(audit_entry(
+                now,
+                by,
+                &install.app_id,
+                Some(&install.id),
+                AppsAuditEvent::HeaderRemoved {
+                    node_id: node_id.clone(),
+                },
+            )),
+            Ok(false) => {}
+            Err(Halt::Failed(e)) => return Err(e),
+            // An admin rewrote the header since; it is theirs now, and stays.
+            Err(Halt::Refused(why)) => {
+                warn!(target: "citadel", "The apps header of {node_id} was left as it is: {why:?}")
+            }
+        }
+    }
+    let pending = backend.app_pending(&install.id).await?;
+    backend.remove_app_install(install).await?;
+    end_install_relay(kernel, &install.id, now);
+    let mut manifests = vec![install.manifest_sha256.clone()];
+    let mut artifacts = vec![install.artifact_sha256.clone()];
+    for release in install.previous.iter() {
+        manifests.push(release.manifest_sha256.clone());
+        artifacts.push(release.artifact_sha256.clone());
+    }
+    for pending in pending.iter() {
+        manifests.push(pending.release.manifest_sha256.clone());
+        artifacts.push(pending.release.artifact_sha256.clone());
+    }
+    backend.sweep_apps_releases(&manifests, &artifacts).await?;
+    if purge_storage {
+        let scope_key = install
+            .scope
+            .scope_key()
+            .ok_or_else(|| NetworkError::msg("An install's scope has no key"))?;
+        let root = StorageRoot {
+            app_id: install.app_id.clone(),
+            scope_key,
+        };
+        backend.purge_app_storage(&root).await?;
+    }
+    let event = AppsAuditEvent::Uninstalled {
+        purged_storage: purge_storage,
+    };
+    log.push(audit_entry(
+        now,
+        by,
+        &install.app_id,
+        Some(&install.id),
+        event,
+    ));
+    backend.push_apps_audit(log).await
+}
+
 pub(super) async fn uninstall<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
     caller: &Caller<'_>,
@@ -54,63 +128,9 @@ pub(super) async fn uninstall<R: Ratchet + Send + Sync + 'static>(
 ) -> Answer {
     let step = async {
         authorised(kernel, caller, install_id, false).await?;
-        let backend = &kernel.domain_operations.backend_tx_manager;
         let _guard = APPS_LOCK.lock().await;
         let install = reread(kernel, install_id).await?;
-        let mut log = Vec::new();
-        for node_id in &install.injected_header_into {
-            let app = install.app_id.clone();
-            match rewrite_mdx(kernel, caller, node_id, |c| remove(c, &app)).await {
-                Ok(true) => log.push(audit_entry(
-                    caller.now,
-                    caller.user,
-                    &install.app_id,
-                    Some(&install.id),
-                    AppsAuditEvent::HeaderRemoved {
-                        node_id: node_id.clone(),
-                    },
-                )),
-                Ok(false) => {}
-                Err(Halt::Failed(e)) => return Err(Halt::Failed(e)),
-                // An admin rewrote the header since; it is theirs now, and stays.
-                Err(Halt::Refused(why)) => {
-                    warn!(target: "citadel", "The apps header of {node_id} was left as it is: {why:?}")
-                }
-            }
-        }
-        let pending = backend.app_pending(&install.id).await?;
-        backend.remove_app_install(&install).await?;
-        end_install_relay(kernel, &install.id, caller.now);
-        let mut manifests = vec![install.manifest_sha256.clone()];
-        let mut artifacts = vec![install.artifact_sha256.clone()];
-        for release in install.previous.iter() {
-            manifests.push(release.manifest_sha256.clone());
-            artifacts.push(release.artifact_sha256.clone());
-        }
-        for pending in pending.iter() {
-            manifests.push(pending.release.manifest_sha256.clone());
-            artifacts.push(pending.release.artifact_sha256.clone());
-        }
-        backend.sweep_apps_releases(&manifests, &artifacts).await?;
-        if purge_storage {
-            let scope_key = install.scope.scope_key().ok_or(AppsRefusal::Unavailable)?;
-            let root = StorageRoot {
-                app_id: install.app_id.clone(),
-                scope_key,
-            };
-            backend.purge_app_storage(&root).await?;
-        }
-        let event = AppsAuditEvent::Uninstalled {
-            purged_storage: purge_storage,
-        };
-        log.push(audit_entry(
-            caller.now,
-            caller.user,
-            &install.app_id,
-            Some(&install.id),
-            event,
-        ));
-        backend.push_apps_audit(log).await?;
+        end_install(kernel, caller.user, caller.now, &install, purge_storage).await?;
         Ok::<_, Halt>(AppsResponse::Uninstalled {
             install_id: install.id,
         })

@@ -25,6 +25,7 @@ pub(crate) mod rewind;
 mod server_id;
 #[cfg(test)]
 mod server_id_tests;
+pub(crate) mod server_look;
 mod session_link;
 pub(crate) mod swap;
 mod swap_cut;

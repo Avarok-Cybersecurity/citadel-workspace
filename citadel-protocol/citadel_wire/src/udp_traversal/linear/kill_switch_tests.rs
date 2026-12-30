@@ -20,6 +20,7 @@ fn puncher_aimed_at_silence() -> (SingleUDPHolePuncher, std::net::UdpSocket) {
         crate::udp_traversal::linear::encrypted_config_container::identity_for_tests(),
         get_udp_socket("127.0.0.1:0").unwrap(),
         vec![silent_peer.local_addr().unwrap()],
+        crate::udp_traversal::without_udp::ANSWER_WITHIN,
     )
     .unwrap();
     (puncher, silent_peer)

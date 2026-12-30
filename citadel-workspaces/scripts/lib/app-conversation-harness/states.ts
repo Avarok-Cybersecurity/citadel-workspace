@@ -1,5 +1,6 @@
 /** What the scripted app shows, by `?state=`: synchronized.work's own words for each, and one hostile. */
 import type { ConversationFace } from '@/lib/citadel-apps/sdk/generated/ConversationFace';
+import type { ConversationLook } from '@/lib/citadel-apps/sdk/generated/ConversationLook';
 import type { ConversationLine } from '@/lib/citadel-apps/sdk/generated/ConversationLine';
 import type { ConversationParty } from '@/lib/citadel-apps/sdk/generated/ConversationParty';
 import type { ConversationRow } from '@/lib/citadel-apps/sdk/generated/ConversationRow';
@@ -49,7 +50,9 @@ const VIEW: ConversationView = {
 
 const KEYS_LINE: string = 'The app keeps its keys on this computer. Whoever controls this computer account can read them. Signing the app out deletes them.';
 
-export const STATES: Readonly<Record<string, { face: ConversationFace; rows: ConversationRow[]; draft: string }>> = {
+export interface HarnessState { face: ConversationFace; look?: ConversationLook; rows: ConversationRow[]; draft: string }
+
+export const STATES: Readonly<Record<string, HarnessState>> = {
   talk: { face: { view: VIEW }, rows: ROWS, draft: '' },
   read: { face: { view: { ...VIEW, composer: 'absent' } }, rows: ROWS, draft: '' },
   empty: { face: { view: VIEW }, rows: [], draft: '' },

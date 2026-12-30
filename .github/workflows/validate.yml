@@ -218,6 +218,9 @@ jobs:
       # keeps upstream's tests, its MESSAGE-INTEGRITY known answers among them; no SDK workspace runs them.
       - run: cargo test --locked --manifest-path citadel-protocol/vendor/stun/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The vendored sctp-proto (retransmissions stop backing off at a second) keeps upstream's tests, too.
+      - run: cargo test --locked --manifest-path citadel-protocol/vendor/sctp-proto/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       # tools/pq-handshake: the TLS client scripts/smoke-agent.sh speaks to the agent through.
       - run: cargo fmt --manifest-path tools/pq-handshake/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}

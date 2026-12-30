@@ -47,6 +47,7 @@ impl<R: Ratchet> StateContainerInner<R> {
     pub fn forward_data_to_unordered_channel(&self, target_cid: u64, data: SecBuffer) -> bool {
         if let Some(vconn) = self.active_virtual_connections.get(&target_cid) {
             if let Some(channel) = vconn.endpoint_container.as_ref() {
+                channel.p2p_path.datagram_arrived();
                 if let Some(unordered_channel) = channel.to_unordered_local_channel.as_ref() {
                     return unordered_channel.to_channel.unbounded_send(data).is_ok();
                 }

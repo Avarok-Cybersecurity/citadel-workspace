@@ -3,6 +3,35 @@
 // To regenerate: run `cargo test -p citadel-workspace-types` then copy bindings/ to src/types/generated/
 
 export type { AppAudience } from './generated/AppAudience.js';
+export type { AppEffect } from './generated/AppEffect.js';
+export type { AppEffectKind } from './generated/AppEffectKind.js';
+export type { AppForMe } from './generated/AppForMe.js';
+export type { AppGrant } from './generated/AppGrant.js';
+export type { AppNeeds } from './generated/AppNeeds.js';
+export type { AppPolicy } from './generated/AppPolicy.js';
+export type { AppPolicyRequest } from './generated/AppPolicyRequest.js';
+export type { AppPolicyResponse } from './generated/AppPolicyResponse.js';
+export type { AppRef } from './generated/AppRef.js';
+export type { ChangeCause } from './generated/ChangeCause.js';
+export type { DefaultChange } from './generated/DefaultChange.js';
+export type { DraftSelector } from './generated/DraftSelector.js';
+export type { EntryDraft } from './generated/EntryDraft.js';
+export type { GrantCategory } from './generated/GrantCategory.js';
+export type { KnownApp } from './generated/KnownApp.js';
+export type { PolicyChange } from './generated/PolicyChange.js';
+export type { PolicyDraft } from './generated/PolicyDraft.js';
+export type { PolicyEffect } from './generated/PolicyEffect.js';
+export type { PolicyEntry } from './generated/PolicyEntry.js';
+export type { PolicyLayer } from './generated/PolicyLayer.js';
+export type { PolicyMode } from './generated/PolicyMode.js';
+export type { PolicyRecord } from './generated/PolicyRecord.js';
+export type { PolicyRefusal } from './generated/PolicyRefusal.js';
+export type { PolicySelector } from './generated/PolicySelector.js';
+export type { PolicySetup } from './generated/PolicySetup.js';
+export type { PolicySubject } from './generated/PolicySubject.js';
+export type { SetupChoice } from './generated/SetupChoice.js';
+export type { SetupDraft } from './generated/SetupDraft.js';
+export type { SubjectChange } from './generated/SubjectChange.js';
 export type { AppCategory } from './generated/AppCategory.js';
 export type { AppIcon } from './generated/AppIcon.js';
 export type { FileOpens } from './generated/FileOpens.js';

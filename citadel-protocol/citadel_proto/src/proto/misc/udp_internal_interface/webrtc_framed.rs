@@ -20,6 +20,7 @@ impl RtcDatagrams {
     pub(crate) fn framed(self, tunnels: TunnelFrames) -> (Self, mpsc::Sender<Vec<u8>>) {
         let RtcChannel {
             sender,
+            paced,
             mut messages,
         } = self.channel;
         let (udp, udp_rx) = mpsc::channel::<Vec<u8>>(UDP_BACKLOG);
@@ -36,6 +37,7 @@ impl RtcDatagrams {
         let socket = Self {
             channel: RtcChannel {
                 sender,
+                paced,
                 messages: udp_rx,
             },
             framed: true,

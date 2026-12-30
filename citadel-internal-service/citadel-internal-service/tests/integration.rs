@@ -182,6 +182,8 @@ mod an_account_with_no_window_is_reachable;
 mod an_accounts_records_in_the_shared_store_are_its_own;
 mod an_agent_messenger_reaches_every_device;
 mod an_agent_signs_in_over_webtransport;
+mod an_app_session_ends_with_its_permission;
+mod an_app_session_needs_its_identity_once;
 mod an_app_session_reconnects_under_its_cid;
 mod an_identity_account_pins_its_server;
 mod an_invitation_wakes_a_sleeping_member_once;

@@ -81,9 +81,9 @@ export function socketAgent(): AgentPort {
       const id: string = crypto.randomUUID();
       return ask(sendOrFail(), id, { IdentityCreate: { request_id: id, unlock_password: stringToBytes(password) } }, IDENTITY_REQUEST_MS);
     },
-    unlock(password: string): Promise<AgentAnswer> {
+    unlock(password: string, forAccount: bigint | null): Promise<AgentAnswer> {
       const id: string = crypto.randomUUID();
-      return ask(sendOrFail(), id, { IdentityUnlock: { request_id: id, unlock_password: stringToBytes(password) } }, IDENTITY_REQUEST_MS);
+      return ask(sendOrFail(), id, { IdentityUnlock: { request_id: id, unlock_password: stringToBytes(password), for_account: forAccount } }, IDENTITY_REQUEST_MS);
     },
     exportPhrase(password: string): Promise<AgentAnswer> {
       const id: string = crypto.randomUUID();

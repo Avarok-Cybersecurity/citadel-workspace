@@ -23,7 +23,7 @@ function wordsFor(kind: IdentityUnlock['step']['kind'], appName: string): Words 
   const why: string = `${appName} connects as you with your Citadel identity`;
   if (kind === 'phrase') return { title: 'Finish setting up your Citadel identity', why: 'Write down its recovery phrase first.', action: 'Continue' };
   if (kind === 'none' || kind === 'create') return { title: 'Set up your Citadel identity', why: `${why}. This computer does not have one yet.`, action: 'Set up your identity' };
-  return { title: 'Your Citadel identity is locked', why: `${why}, which locks itself when it has not been used for a while.`, action: 'Unlock' };
+  return { title: 'Your Citadel identity is needed', why: `${why}. You are asked once after each sign-in here, not every time you open the app.`, action: 'Unlock' };
 }
 
 export default function AppIdentityPanel({ gate, appName }: { gate: IdentityGate; appName: string }): JSX.Element {

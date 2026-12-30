@@ -29,6 +29,7 @@ fn unlock(password: &str) -> InternalServiceRequest {
     InternalServiceRequest::IdentityUnlock {
         request_id: Uuid::new_v4(),
         unlock_password: password.into(),
+        for_account: None,
     }
 }
 

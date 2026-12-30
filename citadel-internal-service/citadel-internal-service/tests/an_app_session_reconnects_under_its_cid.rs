@@ -6,8 +6,8 @@
 //!
 //! Controls, each applied, seen red and reverted:
 //! - recompute the CID on reconnect: build `rules::app_handle` with the session number in it
-//!   (`{id_fp}.app-{install}-{session}`), so a reopen derives a new account → the reopened
-//!   session's `server_cid` differs and `an_app_session_reconnects_under_its_cid` goes red.
+//!   (`{id_fp}.app-{install}-{session}`), so a sign-in after a cut derives a new account → the
+//!   `server_cid` differs and `an_app_session_needs_its_identity_once` goes red.
 //! - grant all servers (make `decide_open`'s `granted` always true) → the ungranted open
 //!   reaches the agent's session machinery and the same test goes red at "ungranted".
 //! - dial the canonical domain (`dial: domain.to_string()` in `AppSessionConfig::discovery`)
@@ -29,9 +29,9 @@ use identity::{create_identity, signed_in, Sink, Stream};
 use std::error::Error;
 use uuid::Uuid;
 
-const INSTALL: &str = "0f3a9c2e-1d2e-4f00-9a00-000000000001";
+pub const INSTALL: &str = "0f3a9c2e-1d2e-4f00-9a00-000000000001";
 /// No port, and not resolvable: reachable only through its pin.
-const APP_DOMAIN: &str = "app.synchronized.invalid";
+pub const APP_DOMAIN: &str = "app.synchronized.invalid";
 
 fn open_request(request_id: Uuid, cid: u64, acting: &str, server: &str) -> InternalServiceRequest {
     InternalServiceRequest::AppSessionOpen {
@@ -45,7 +45,7 @@ fn open_request(request_id: Uuid, cid: u64, acting: &str, server: &str) -> Inter
 }
 
 /// The answer to `request_id`: the state, or the failure's reason.
-async fn answered(
+pub async fn answered(
     stream: &mut Stream,
     request_id: Uuid,
 ) -> Result<Result<AppSessionState, String>, Box<dyn Error>> {
@@ -61,7 +61,7 @@ async fn answered(
     .await
 }
 
-async fn open(
+pub async fn open(
     sink: &mut Sink,
     stream: &mut Stream,
     cid: u64,
@@ -74,7 +74,10 @@ async fn open(
 }
 
 /// The next state the session's link reports, unasked.
-async fn next_state(stream: &mut Stream, session: u32) -> Result<AppSessionState, Box<dyn Error>> {
+pub async fn next_state(
+    stream: &mut Stream,
+    session: u32,
+) -> Result<AppSessionState, Box<dyn Error>> {
     support::expect(stream, |r| match r {
         InternalServiceResponse::AppSessionState(s)
             if s.request_id.is_none() && s.session == session =>
@@ -87,7 +90,7 @@ async fn next_state(stream: &mut Stream, session: u32) -> Result<AppSessionState
 }
 
 /// Sends `body` and waits for the server's echo of it.
-async fn echoed(
+pub async fn echoed(
     sink: &mut Sink,
     stream: &mut Stream,
     cid: u64,
@@ -189,7 +192,7 @@ async fn an_app_session_reconnects_under_its_cid() -> Result<(), Box<dyn Error>>
     );
     echoed(&mut sink, &mut stream, cid, session, b"again").await?;
 
-    // Closed by the app and opened again: the same account, never a second one.
+    // Closed by its window and opened again: the same session, still signed in.
     let request_id = Uuid::new_v4();
     let close = InternalServiceRequest::AppSessionClose {
         request_id,
@@ -205,13 +208,14 @@ async fn an_app_session_reconnects_under_its_cid() -> Result<(), Box<dyn Error>>
     );
     let reopened = open(&mut sink, &mut stream, cid, &acting, &app.domain).await??;
     assert_eq!(
-        reopened.server_cid, server_cid,
-        "reopened under the same CID"
+        (reopened.session, reopened.server_cid),
+        (session, server_cid),
+        "the session the window let go of"
     );
     echoed(&mut sink, &mut stream, cid, reopened.session, b"third").await?;
 
     let accepted = app.accepted.lock().clone();
-    assert!(accepted.len() >= 3, "{accepted:?}");
+    assert!(accepted.len() >= 2, "{accepted:?}");
     assert!(
         accepted.iter().all(|c| *c == server_cid),
         "the server only ever saw one CID: {accepted:?}"

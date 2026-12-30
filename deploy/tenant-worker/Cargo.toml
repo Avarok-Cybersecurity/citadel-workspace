@@ -52,3 +52,6 @@ citadel-wtransport-proto = { git = "https://github.com/Avarok-Cybersecurity/wtra
 # stun 0.5.1 with MESSAGE-INTEGRITY's HMAC on aws-lc-rs: no build links ring
 # (citadel-protocol/vendor/stun/Cargo.toml says why).
 stun = { path = "../../citadel-protocol/vendor/stun" }
+# sctp-proto 0.10.9, sending again every second to a peer that went silent
+# (citadel-protocol/vendor/sctp-proto/Cargo.toml says why).
+sctp-proto = { path = "../../citadel-protocol/vendor/sctp-proto" }

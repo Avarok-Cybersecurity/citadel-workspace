@@ -7,4 +7,8 @@ export type MediaDelivery = {
 /**
  * This peer's link loses datagrams: audio is sent twice. Video never is.
  */
-repeat: boolean, };
+repeat: boolean, 
+/**
+ * The window takes a [`MediaRateNotification`]; one of before it says nothing here.
+ */
+takes_rate: boolean, };

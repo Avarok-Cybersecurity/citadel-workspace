@@ -37,7 +37,7 @@ export function send_direct_to_internal_service(message: any): Promise<void>;
  * object — payload included — per frame. This takes the bytes directly and
  * builds the request in Rust.
  *
- * `repeat` says the page handles `MediaFramesDroppedNotification`, and whether this peer's link
+ * `repeat` says the page handles `MediaFramesDroppedNotification` and `MediaRateNotification`, and whether this peer's link
  * loses datagrams, so that audio is to be sent twice.
  *
  * Fire-and-forget by design. There is no ack to wait for; a frame that cannot

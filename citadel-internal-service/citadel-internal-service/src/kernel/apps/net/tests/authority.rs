@@ -1,6 +1,8 @@
 //! The workspace server decides what an install may reach; the page's grant only narrows it.
 //! Each refusal here has its control beside it: the same fetch, the one fact changed, allowed.
 
+use super::super::grant_reader::{GrantReader, InstallsWatch};
+use super::super::grants::FrameRead;
 use super::*;
 use citadel_internal_service_types::{AppFetchRefusal, AppFetchUnavailable};
 use std::sync::atomic::Ordering;
@@ -133,11 +135,15 @@ async fn a_fresh_answer_is_reused_until_the_members_installs_change() {
     assert_eq!(fetched(&w, &page, API).await, Ok(()));
     assert_eq!(w.server.questions(), 1, "the second fetch asked again");
     // The control: once the server says the installs changed, the next fetch asks.
-    let forwarded = w
+    let read = w
         .net
         .grants
         .on_server_frame(key().cid, &FakeAuthority::installs_changed());
-    assert!(forwarded, "the windows were not told the installs changed");
+    assert_eq!(
+        read,
+        FrameRead::InstallsChanged,
+        "the windows were not told"
+    );
     assert_eq!(fetched(&w, &page, API).await, Ok(()));
     assert_eq!(w.server.questions(), 2);
 }
@@ -196,4 +202,26 @@ async fn private_needs_the_server_and_the_member_both() {
     );
     // The control: both.
     assert_eq!(lan(true, FakeSettings::granting(alice, true)).await, Ok(()));
+}
+
+/// Control: leave the watch out of `GrantReader::link_up` → a change while the link was down is
+/// never looked into.
+#[tokio::test]
+async fn whoever_relies_on_a_grant_hears_of_a_change_and_of_the_link_coming_back() {
+    #[derive(Default)]
+    struct Heard(parking_lot::Mutex<Vec<u64>>);
+    impl InstallsWatch for Heard {
+        fn installs_changed(&self, cid: u64) {
+            self.0.lock().push(cid);
+        }
+    }
+    let w = world();
+    let heard = Arc::new(Heard::default());
+    let reader = GrantReader::new(w.net.grants.clone(), heard.clone());
+    assert!(reader.on_server_frame(7, b"anything else"), "passed on");
+    assert!(heard.0.lock().is_empty());
+    assert!(reader.on_server_frame(7, &FakeAuthority::installs_changed()));
+    assert_eq!(*heard.0.lock(), [7]);
+    reader.link_up(8);
+    assert_eq!(*heard.0.lock(), [7, 8]);
 }

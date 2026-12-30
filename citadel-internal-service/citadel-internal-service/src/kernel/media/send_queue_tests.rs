@@ -1,8 +1,22 @@
+use super::super::picture_queue::VIDEO_PATIENCE;
 use super::*;
+use crate::kernel::media::sent_log::Told;
+use crate::kernel::media::sound_queue::{AUDIO_PATIENCE, COPY_AFTER, COPY_LIFE};
 use crate::kernel::media::tests::TEST_EPOCH;
+use citadel_sdk::citadel_media::wire::{parse, WireMessage};
 
 const AUDIO: u8 = 0;
 const VIDEO: u8 = 1;
+
+const OPEN: Room = Room {
+    paced: true,
+    waits: true,
+};
+/// Full for all but what is paced.
+const FULL: Room = Room {
+    paced: true,
+    waits: false,
+};
 
 fn ms(ms: u64) -> Duration {
     Duration::from_millis(ms)
@@ -10,10 +24,9 @@ fn ms(ms: u64) -> Duration {
 
 fn frame(kind: TrackKind, keyframe: bool, bytes: usize) -> Frame {
     Frame {
-        track: if kind == TrackKind::Audio {
-            AUDIO
-        } else {
-            VIDEO
+        track: match kind {
+            TrackKind::Audio => AUDIO,
+            _ => VIDEO,
         },
         kind,
         timestamp: 0,
@@ -36,27 +49,44 @@ fn video(keyframe: bool) -> Frame {
     frame(TrackKind::Video, keyframe, 2_500)
 }
 
+/// The queue to a peer that has long reported nothing: the transport's room is all there is to go by.
+fn untold(now: Instant) -> SendQueue {
+    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    queue.rate.sent(now - ms(2_000), 0);
+    queue
+}
+
 /// Track and sequence of everything that may be sent at `now`.
 fn drain(queue: &mut SendQueue, now: Instant) -> Vec<(u8, u32)> {
-    use citadel_sdk::citadel_media::wire::{parse, WireMessage};
-    std::iter::from_fn(|| match queue.next(now, Room::Open).unwrap() {
-        Next::Send(fragment) => match parse(&fragment).unwrap() {
-            WireMessage::Fragment { header, .. } => {
-                Some((header.frame.track.0, header.frame.sequence))
-            }
-            WireMessage::Control(_) => panic!("a call sends no control message"),
-        },
-        Next::At(_) | Next::Empty => None,
-    })
-    .collect()
+    std::iter::from_fn(|| sent(&queue.next(now, OPEN).unwrap())).collect()
 }
+
+fn sent(next: &Next) -> Option<(u8, u32)> {
+    let Next::Send(lane, fragment) = next else {
+        return None;
+    };
+    let WireMessage::Fragment { header, .. } = parse(fragment).unwrap() else {
+        panic!("a call sends no control message");
+    };
+    let paced = header.frame.kind == TrackKind::Audio;
+    assert_eq!(*lane == DatagramLane::Paced, paced, "sound alone is paced");
+    Some((header.frame.track.0, header.frame.sequence))
+}
+
+fn nothing() -> Next {
+    Next::Wait(Wait::default())
+}
+
+/// Sound that is sent twice.
+#[path = "copies_tests.rs"]
+mod copies;
 
 #[test]
 fn audio_overtakes_a_video_frame_that_is_half_sent() {
     let now = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    let mut queue = untold(now);
     queue.push(now, video(true)).unwrap();
-    queue.next(now, Room::Open).unwrap();
+    queue.next(now, OPEN).unwrap();
     queue.push(now, audio()).unwrap();
     assert_eq!(drain(&mut queue, now), [(AUDIO, 0), (VIDEO, 0), (VIDEO, 0)]);
 }
@@ -64,9 +94,9 @@ fn audio_overtakes_a_video_frame_that_is_half_sent() {
 #[test]
 fn a_link_that_falls_behind_gets_a_keyframe_next_and_no_gap() {
     let start = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    let mut queue = untold(start);
     assert_eq!(queue.push(start, video(true)).unwrap(), Pushed::Queued);
-    queue.next(start, Room::Open).unwrap();
+    queue.next(start, OPEN).unwrap();
     assert_eq!(queue.push(start, video(false)).unwrap(), Pushed::Queued);
     let late = start + VIDEO_PATIENCE + ms(1);
     assert_eq!(queue.push(late, video(false)).unwrap(), Pushed::Dropped);
@@ -82,7 +112,7 @@ fn a_link_that_falls_behind_gets_a_keyframe_next_and_no_gap() {
 #[test]
 fn a_window_that_cannot_be_told_has_its_receiver_see_the_gap() {
     let start = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    let mut queue = untold(start);
     let old = |keyframe| Frame {
         resumes: false,
         ..video(keyframe)
@@ -97,71 +127,11 @@ fn a_window_that_cannot_be_told_has_its_receiver_see_the_gap() {
 #[test]
 fn audio_that_waited_too_long_is_not_sent() {
     let start = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    let mut queue = untold(start);
     queue.push(start, audio()).unwrap();
     let late = start + AUDIO_PATIENCE + ms(1);
     queue.push(late, audio()).unwrap();
     assert_eq!(drain(&mut queue, late).len(), 1);
-}
-
-#[test]
-fn copies_follow_a_little_later_and_give_way_to_new_frames() {
-    let start = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
-    let twice = || Frame {
-        repeat: true,
-        ..audio()
-    };
-    queue.push(start, twice()).unwrap();
-    assert_eq!(drain(&mut queue, start), [(AUDIO, 0)]);
-    assert_eq!(
-        queue.next(start, Room::Open).unwrap(),
-        Next::At(start + COPY_AFTER)
-    );
-    let later = start + COPY_AFTER;
-    queue.push(later, twice()).unwrap();
-    assert_eq!(drain(&mut queue, later), [(AUDIO, 1), (AUDIO, 0)]);
-    let too_late = later + COPY_AFTER + COPY_LIFE + ms(1);
-    assert_eq!(drain(&mut queue, too_late), []);
-}
-
-#[test]
-fn a_copy_of_audio_goes_before_video() {
-    let start = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
-    queue
-        .push(
-            start,
-            Frame {
-                repeat: true,
-                ..audio()
-            },
-        )
-        .unwrap();
-    assert_eq!(drain(&mut queue, start), [(AUDIO, 0)]);
-    let later = start + COPY_AFTER;
-    queue.push(later, video(true)).unwrap();
-    assert_eq!(drain(&mut queue, later)[..2], [(AUDIO, 0), (VIDEO, 0)]);
-}
-
-#[test]
-fn video_is_never_sent_twice() {
-    let now = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
-    queue
-        .push(
-            now,
-            Frame {
-                repeat: true,
-                ..video(true)
-            },
-        )
-        .unwrap();
-    assert_eq!(drain(&mut queue, now).len(), 3);
-    assert_eq!(
-        queue.next(now + COPY_AFTER, Room::Open).unwrap(),
-        Next::Empty
-    );
 }
 
 #[test]
@@ -174,38 +144,156 @@ fn a_frame_past_the_limit_is_refused() {
 #[test]
 fn audio_dropped_as_late_is_said_once_with_the_next_audio() {
     let start = Instant::now();
-    let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+    let mut queue = untold(start);
     queue.push(start, audio()).unwrap();
     let late = start + AUDIO_PATIENCE + ms(1);
-    assert_eq!(queue.next(late, Room::WasFull).unwrap(), Next::Empty);
+    assert_eq!(queue.next(late, OPEN).unwrap(), nothing());
     assert_eq!(queue.push(late, audio()).unwrap(), Pushed::LateAudio);
     assert_eq!(queue.push(late, audio()).unwrap(), Pushed::Queued);
 }
 
 #[test]
-fn on_a_full_link_a_copy_waits_behind_video() {
+fn sound_does_not_wait_for_the_room_the_picture_waits_for() {
+    let now = Instant::now();
+    let mut queue = untold(now);
+    queue.push(now, video(true)).unwrap();
+    queue.push(now, audio()).unwrap();
+    assert_eq!(sent(&queue.next(now, FULL).unwrap()), Some((AUDIO, 0)));
+    assert_eq!(sent(&queue.next(now, FULL).unwrap()), None);
+}
+
+#[test]
+fn sound_that_no_line_carries_is_kept_no_longer_than_a_listener_waits() {
+    let start = Instant::now();
+    let mut queue = untold(start);
+    let dead = Room {
+        paced: false,
+        waits: false,
+    };
+    let every = ms(20);
+    for n in 0..500 {
+        queue.push(start + every * n, audio()).unwrap();
+        assert_eq!(sent(&queue.next(start + every * n, dead).unwrap()), None);
+    }
+    let kept = drain(&mut queue, start + every * 499).len() as u128;
+    assert!(
+        kept <= AUDIO_PATIENCE.as_millis() / every.as_millis() + 1,
+        "{kept}"
+    );
+}
+
+#[test]
+fn a_flood_of_sound_leaves_at_the_rate_of_sound() {
+    let now = Instant::now();
+    let mut queue = untold(now);
+    for _ in 0..500 {
+        queue.push(now, audio()).unwrap();
+    }
+    let first = drain(&mut queue, now).len();
+    let a_moment_later = drain(&mut queue, now + ms(100)).len();
+    // A frame is 102 bytes, and 160 kbit/s are 20 of those in a tenth of a second.
+    assert!((38..=42).contains(&first), "{first}");
+    assert!((18..=22).contains(&a_moment_later), "{a_moment_later}");
+}
+
+#[test]
+fn a_keyframe_that_fills_the_transport_for_a_moment_is_not_a_full_line() {
     let start = Instant::now();
     let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
-    let twice = Frame {
-        repeat: true,
-        ..audio()
+    let busy = Room {
+        paced: false,
+        waits: false,
     };
-    queue.push(start, twice).unwrap();
-    assert_eq!(drain(&mut queue, start), [(AUDIO, 0)]);
-    let later = start + COPY_AFTER;
-    queue.push(later, video(false)).unwrap();
-    let first = queue.next(later, Room::WasFull).unwrap();
-    let Next::Send(fragment) = first else {
-        panic!("something is due: {first:?}");
+    for n in 0..20 {
+        let now = start + ms(n * 40);
+        queue.push(now, video(true)).unwrap();
+        assert!(sent(&queue.next(now, busy).unwrap()).is_none());
+        queue.next(now + ms(20), OPEN).unwrap();
+    }
+    assert_eq!(queue.picture_rate(start + ms(800)), None);
+}
+
+#[test]
+fn a_window_whose_picture_was_left_out_is_told_once_the_line_has_ample_room() {
+    let start = Instant::now();
+    for left_out in [false, true] {
+        let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+        queue.push(start, video(true)).unwrap();
+        let late = VIDEO_PATIENCE + ms(u64::from(left_out));
+        queue.push(start + late, video(false)).unwrap();
+        for n in 1..40 {
+            let told = Told {
+                sent_at: start,
+                took_micros: 0,
+                bits_per_second: None,
+                sent_bits_per_second: Some(900_000.0),
+                anew: false,
+                lost: 0.0,
+            };
+            queue.rate.told(start + late + ms(100) * n, told);
+        }
+        let said = queue.picture_rate(start + late + ms(3_900));
+        assert_eq!(said.is_some(), left_out);
+    }
+}
+
+#[test]
+fn a_picture_the_transport_does_not_take_counts_as_a_queue_of_this_end() {
+    let start = Instant::now();
+    let mut queue = untold(start);
+    queue.push(start, video(true)).unwrap();
+    for at in (0..700).step_by(10).map(|at| start + ms(at)) {
+        queue.next(at, FULL).unwrap();
+        queue.look(at, Some(ms(if at == start { 20 } else { 400 })));
+    }
+    assert!(queue.rate.limit(start + ms(700)).is_some());
+}
+
+/// What was lost with a line that is gone says nothing of the next one.
+#[test]
+fn a_line_that_was_gone_for_a_while_leaves_the_picture_its_rate() {
+    let start = Instant::now();
+    let after = |gone_for: u64| {
+        let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
+        let report = |sequence, fragments| ArrivalReport {
+            epoch: TEST_EPOCH,
+            track: AUDIO,
+            sequence,
+            frag_index: 0,
+            arrived: 1 + sequence * 20_000,
+            fragments,
+            bytes: fragments * 102,
+        };
+        let mut sequence = 0;
+        let mut now = start;
+        let mut arrived = 0;
+        let mut say = |queue: &mut SendQueue, now, comes: bool, told: bool| {
+            queue.push(now, audio()).unwrap();
+            drain(queue, now);
+            arrived += u32::from(comes);
+            if told {
+                queue.told(now, &report(sequence, arrived));
+            }
+            sequence += 1;
+        };
+        for _ in 0..50 {
+            now += ms(20);
+            say(&mut queue, now, true, true);
+        }
+        let before = queue.rate.limit(now);
+        for _ in 0..gone_for / 20 {
+            now += ms(20);
+            say(&mut queue, now, false, false);
+        }
+        for _ in 0..10 {
+            now += ms(20);
+            say(&mut queue, now, true, true);
+        }
+        (before, queue.rate.limit(now))
     };
-    use citadel_sdk::citadel_media::wire::{parse, WireMessage};
-    let WireMessage::Fragment { header, .. } = parse(&fragment).unwrap() else {
-        panic!("a call sends no control message");
-    };
-    assert_eq!(header.frame.track.0, VIDEO, "video before the copy");
-    assert_eq!(
-        drain(&mut queue, later)[0],
-        (AUDIO, 0),
-        "with room again, the copy goes before the rest of the video"
-    );
+    let (before, now) = after(1_400);
+    assert!(now >= before, "{before:?} became {now:?}");
+    // Control: a line that lost as large a share and never went silent for long is a full one.
+    let (before, now) = after(300);
+    assert!(now < before, "{before:?} became {now:?}");
 }

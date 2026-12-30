@@ -15,6 +15,8 @@ import { ELSEWHERE_MS } from '../use-identity-unlock';
 
 const flush = (): Promise<void> => act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0); });
 
+const ME: bigint = 42n;
+
 interface Shown { gate: IdentityGate; asked: boolean[]; calls: Calls; script: Script }
 
 const KEY: AppEvent = { ui_action: { id: 'x' } };
@@ -24,7 +26,7 @@ const press = async (id: string): Promise<void> => { fireEvent.click(screen.getB
 async function shown(script: Partial<Script>): Promise<Shown> {
   const gate: IdentityGate = new IdentityGate();
   const asked: boolean[] = [];
-  void gate.locked().then((again: boolean): void => { asked.push(again); });
+  void gate.locked(ME).then((again: boolean): void => { asked.push(again); });
   const fake: ReturnType<typeof fakePorts> = fakePorts(script);
   render(<IdentityAgentContext.Provider value={fake.ports.agent}><AppIdentityPanel gate={gate} appName="synchronized.work" /></IdentityAgentContext.Provider>);
   await flush();
@@ -53,7 +55,7 @@ describe('a locked identity in an app’s place', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Unlock your Citadel identity');
     type('correct horse');
     await press('app-identity-unlock');
-    expect(r.calls.unlock).toEqual(['correct horse']);
+    expect(r.calls.unlock).toEqual([['correct horse', ME]]);
     expect(r.asked).toEqual([true]);
     expect(screen.getByTestId('app-identity-unlock').textContent).toBe('Connecting…');
   });
@@ -89,6 +91,7 @@ describe('a locked identity in an app’s place', () => {
     for (const label of ['Unlock password', 'Type it again']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'long enough' } });
     await press('sign-in-create');
     expect(r.calls.create).toEqual(['long enough']);
+    expect(r.calls.unlock, 'made for this account').toEqual([['long enough', ME]]);
     await act(async (): Promise<void> => { await vi.advanceTimersByTimeAsync(3 * ELSEWHERE_MS); });
     expect(r.asked, 'the phrase is still on screen').toEqual([]);
     await press('sign-in-phrase-written');

@@ -28,6 +28,7 @@ pub(super) const POLICY: SupervisorPolicy = SupervisorPolicy {
     probe_interval: Duration::from_secs(86_400),
     probe_timeout: Duration::from_secs(5),
     missed_probes: 2,
+    route_rechecks: &[],
     dial_backoff: Backoff {
         initial: Duration::from_secs(1),
         max: Duration::from_secs(30),

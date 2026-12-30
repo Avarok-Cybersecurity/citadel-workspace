@@ -19,7 +19,7 @@ import type { PortAnswer, Refused, SessionArrival, SessionPort } from '../host/p
 import { SessionRules, type OpenDecision, type SessionGrant } from '../host/session-rules';
 import type { IdentityGate } from './identity-gate';
 import { agentAsk, type AgentLink, type AgentOutcome, type Json } from './agent-link';
-import { closeRequest, openRequest, IDENTITY_LOCKED, readSessionWire, sendRequest, type SessionTarget, type SessionWire } from './agent-session-wire';
+import { closeRequest, openRequest, IDENTITY_LOCKED, IDENTITY_NOT_LINKED, readSessionWire, sendRequest, type SessionTarget, type SessionWire } from './agent-session-wire';
 
 export interface SessionDeps extends SessionTarget {
   readonly grant: SessionGrant;
@@ -40,7 +40,9 @@ const NO_AGENT: PortAnswer<never> = { refused: { unavailable: 'agent' } };
 /** How often a session another window is still connecting is asked about. */
 const CONNECTING_ASK_MS: number = 1000;
 
-const isLocked = (r: Refused): boolean => typeof r === 'object' && 'unavailable' in r && r.unavailable === IDENTITY_LOCKED;
+/** An unlock answers either: it opens the identity, for this account. */
+const isLocked = (r: Refused): boolean =>
+  typeof r === 'object' && 'unavailable' in r && (r.unavailable === IDENTITY_LOCKED || r.unavailable === IDENTITY_NOT_LINKED);
 
 type Answer = Extract<SessionWire, { kind: 'state' | 'failure' }>;
 
@@ -96,7 +98,7 @@ export function agentSessionPort(link: AgentLink, d: SessionDeps): OwnedSessionP
         d.identity.passed();
         return got;
       }
-      if (ended || !(await d.identity.locked())) return got;
+      if (ended || !(await d.identity.locked(d.cid))) return got;
     }
   };
 

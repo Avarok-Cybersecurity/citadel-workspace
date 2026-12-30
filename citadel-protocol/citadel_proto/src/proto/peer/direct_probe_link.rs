@@ -11,7 +11,9 @@
 
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::packet::packet_flags::cmd::aux::path_probe;
+use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::webrtc_path::proof::{Refused, RouteProof};
+use crate::proto::peer::webrtc_path::restart_link::RestartLink;
 use crate::proto::state_container::StateContainerInner;
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
@@ -26,6 +28,8 @@ pub(crate) struct DirectProbeLink {
     pub(crate) answers: UnboundedSender<u64>,
     pub(crate) security_level: SecurityLevel,
     pub(crate) proof: RouteProof,
+    /// How the route is asked to start ICE again; from when it is proven.
+    pub(crate) restart: Option<RestartLink>,
 }
 
 /// A probe (`answer == false`) or an answer with this `payload`, sealed for `peer_cid`.
@@ -144,6 +148,25 @@ pub(crate) fn on_packet<R: Ratchet>(
     if let Some(answer) = seal(&ratchet, true, &payload, link.security_level, peer_cid) {
         let _ = link.stream.unbounded_send(answer);
     }
+}
+
+/// The proven route `route_id` to `peer_cid` can be asked to start ICE again; gives where to
+/// ask for that. `None` once the route is gone.
+pub(crate) fn can_restart<R: Ratchet>(
+    state: &mut StateContainerInner<R>,
+    peer_cid: u64,
+    route_id: u64,
+    restart: RestartLink,
+) -> Option<P2pPathCell> {
+    let endpoint = state
+        .active_virtual_connections
+        .get_mut(&peer_cid)?
+        .endpoint_container
+        .as_mut()?;
+    let mut links = endpoint.direct_probe.iter_mut();
+    let link = links.find(|link| link.route_id == route_id)?;
+    link.restart = Some(restart);
+    Some(endpoint.p2p_path.clone())
 }
 
 /// The route `route_id` to `peer_cid` is no longer under probe.

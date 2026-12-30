@@ -14,6 +14,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 // `pub` for the same reason as the native variant: it is surfaced by the public `PlatformOps`
 // trait and a crate-private type cannot leak through a public interface (E0446).
@@ -130,6 +131,30 @@ unsafe impl Send for DataChannelSink {}
 #[allow(unsafe_code)]
 unsafe impl Sync for DataChannelSink {}
 
+impl DataChannelSink {
+    fn give(&self, item: &Bytes) -> Result<(), NetworkError> {
+        let sent = match self.framed {
+            true => self.sender.send(&on_udp_channel(item)),
+            false => self.sender.send(item),
+        };
+        sent.map_err(|e| NetworkError::generic(e.to_string()))
+    }
+}
+
+impl UdpSink for DataChannelSink {
+    fn poll_paced_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), NetworkError>> {
+        self.sender.poll_paced_ready(cx).map(Ok)
+    }
+
+    fn send_paced(&mut self, item: Bytes) -> Result<(), NetworkError> {
+        self.give(&item)
+    }
+
+    fn round_trip(&self) -> Option<Duration> {
+        self.sender.round_trip()
+    }
+}
+
 pub struct DataChannelStream {
     events: UnboundedReceiver<RtcChannelEvent>,
     peer_addr: SocketAddr,
@@ -152,11 +177,7 @@ impl Sink<Bytes> for DataChannelSink {
     }
 
     fn start_send(self: Pin<&mut Self>, item: Bytes) -> Result<(), Self::Error> {
-        let sent = match self.framed {
-            true => self.sender.send(&on_udp_channel(&item)),
-            false => self.sender.send(&item),
-        };
-        sent.map_err(|e| NetworkError::generic(e.to_string()))
+        self.give(&item)
     }
 
     fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {

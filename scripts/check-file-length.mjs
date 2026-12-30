@@ -97,7 +97,8 @@ const SKIP = new Map([
   // (Calendar design §3.3.1).
   // 434: HTTP_METHODS, rendered from HttpMethod::ALL so the host stops restating the methods.
   // 501: random bytes, the time and `ui.conversation` (docs/contracts/rel-1228/ui-conversation-abi.md).
-  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 501],
+  // 502: ABI_MINOR_LOOK, the minor that dresses a conversation (same contract, section 6).
+  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 502],
 ]);
 
 /**
