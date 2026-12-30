@@ -1,32 +1,29 @@
-//! `Update` and `Consent`. An update that asks for nothing new is taken; one that does, or is
-//! signed by another key, waits for consent while the installed version keeps running.
+//! `Update`, and the updates the server takes by itself (`apps_auto_update`). An update that asks
+//! for nothing new is taken; one that does, or is signed by another key, waits for consent
+//! (`apps_consent`) while the installed version keeps running.
 
-use super::app_policy_facts::consenting_reach;
 use super::app_policy_save::grow_for;
-use super::apps::{audit_entry, finish, Answer, Caller, Halt, Step};
-use super::apps_gather::{gather, installer_snapshot, snapshot};
+use super::apps::{audit_entry, finish, Answer, Caller, Step};
+use super::apps_auto_update::planned;
+use super::apps_gather::gather;
 use super::apps_host_net_grant::running_manifest;
 use super::apps_ihttp_end::end_install_relay;
 use super::apps_install::people;
 use super::apps_lifecycle::{authorised, reread};
-use super::apps_offer::{commit_artifact, obtain_artifact, resolve_offer};
+use super::apps_offer::{commit_artifact, obtain_artifact, resolve_offer, Offered};
 use crate::kernel::apps::audience::scope_reach_within_audience;
-use crate::kernel::apps::facts::{authority_node, ViewsNeeded};
-use crate::kernel::apps::install::{grant_details, is_first_party, verify_listing};
+use crate::kernel::apps::auto_update::Plan;
+use crate::kernel::apps::facts::ViewsNeeded;
 use crate::kernel::apps::records::{PendingRelease, ReleaseRef};
-use crate::kernel::apps::rules::{check_grant, check_grant_by};
 use crate::kernel::apps::update::{decide_update, require_newer, UpdateOutcome};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::transaction::apps_store::APPS_LOCK;
-use crate::WORKSPACE_ROOT_ID;
 use citadel_sdk::prelude::Ratchet;
-use citadel_workspace_types::apps::Capability;
 use citadel_workspace_types::apps_install::{
     AppInstall, AppsRefusal, InstallState, ListingSource, PreviousRelease,
 };
-use citadel_workspace_types::apps_protocol::{AppsRequest, ListingOffer};
+use citadel_workspace_types::apps_protocol::ListingOffer;
 use citadel_workspace_types::apps_responses::{AppsAuditEvent, AppsResponse};
-use std::collections::BTreeSet;
 
 /// An install takes updates from where it came from: its registry entry, or signed manifests.
 fn offer_matches(install: &AppInstall, offer: &ListingOffer) -> bool {
@@ -43,7 +40,7 @@ fn offer_matches(install: &AppInstall, offer: &ListingOffer) -> bool {
 }
 
 /// `install` now running `next`, the release it ran kept for a rollback.
-fn advance(install: &mut AppInstall, next: &ReleaseRef) -> Option<PreviousRelease> {
+pub(super) fn advance(install: &mut AppInstall, next: &ReleaseRef) -> Option<PreviousRelease> {
     let replaced = install.previous.take();
     install.previous = Some(PreviousRelease {
         version: install.version.clone(),
@@ -84,13 +81,33 @@ async fn update_steps<R: Ratchet + Send + Sync + 'static>(
         return Err(AppsRefusal::Unavailable.into());
     }
     let offered = resolve_offer(kernel, caller, listing).await?;
+    take(kernel, caller, &install, offered, Taking::Asked).await
+}
+
+/// Who takes an update.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Taking {
+    /// The caller, who may update the install.
+    Asked,
+    /// The server: only while `auto_update::plan` says so, read again under the lock.
+    ByItself,
+}
+
+/// `install` moved to `offered`, or left waiting for consent.
+pub(super) async fn take<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+    caller: &Caller<'_>,
+    install: &AppInstall,
+    offered: Offered,
+    taking: Taking,
+) -> Step<AppsResponse> {
     if offered.manifest_sha256 == install.manifest_sha256 {
         return Ok(AppsResponse::UpToDate {
-            install_id: install.id,
+            install_id: install.id.clone(),
         });
     }
     let manifest = &offered.manifest;
-    require_newer(&install, manifest)?;
+    require_newer(install, manifest)?;
     if !manifest.scopes.contains(&install.scope.kind()) {
         return Err(AppsRefusal::ScopeNotSupported.into());
     }
@@ -102,8 +119,13 @@ async fn update_steps<R: Ratchet + Send + Sync + 'static>(
 
     let backend = &kernel.domain_operations.backend_tx_manager;
     let _guard = APPS_LOCK.lock().await;
-    let mut install = reread(kernel, install_id).await?;
+    let mut install = reread(kernel, &install.id).await?;
     require_newer(&install, manifest)?;
+    if taking == Taking::ByItself && planned(kernel, &install, &offered).await? != Plan::Take {
+        return Ok(AppsResponse::UpToDate {
+            install_id: install.id,
+        });
+    }
     commit_artifact(kernel, caller, &manifest.artifact.sha256, artifact).await?;
     backend
         .save_app_release(&offered.manifest_sha256, &offered.release)
@@ -162,86 +184,4 @@ async fn update_steps<R: Ratchet + Send + Sync + 'static>(
     let artifacts: Vec<String> = sweep.iter().map(|r| r.artifact_sha256.clone()).collect();
     backend.sweep_apps_releases(&manifests, &artifacts).await?;
     Ok(AppsResponse::Updated { install })
-}
-
-pub(super) async fn consent<R: Ratchet + Send + Sync + 'static>(
-    kernel: &AsyncWorkspaceServerKernel<R>,
-    caller: &Caller<'_>,
-    request: &AppsRequest,
-) -> Answer {
-    let AppsRequest::Consent {
-        install_id,
-        version,
-        granted,
-        pinned_publisher_key,
-    } = request
-    else {
-        return finish(Err(AppsRefusal::Unavailable.into()));
-    };
-    let granted: BTreeSet<Capability> = granted.iter().copied().collect();
-    let step = async {
-        let install = authorised(kernel, caller, install_id, false).await?;
-        let backend = &kernel.domain_operations.backend_tx_manager;
-        let pending = backend.app_pending(&install.id).await?;
-        let waiting =
-            matches!(&install.state, InstallState::NeedsConsent { version: v, .. } if v == version);
-        let pending = pending
-            .filter(|_| waiting)
-            .ok_or(AppsRefusal::Unavailable)?;
-        let release = backend
-            .app_release(&pending.release.manifest_sha256)
-            .await?
-            .ok_or(AppsRefusal::Unavailable)?;
-        let manifest = verify_listing(release.manifest.as_bytes(), &release.signature)?;
-        if &pending.publisher_key != pinned_publisher_key {
-            return Err(AppsRefusal::BadSignature.into());
-        }
-        let authority = authority_node(&install.scope, WORKSPACE_ROOT_ID);
-        let first_party = is_first_party(&pending.publisher_key);
-        if let Some(reach) = consenting_reach(kernel, &install, &manifest).await? {
-            reach.runs()?;
-            let allowed = |cap| reach.has(cap);
-            check_grant_by(&manifest.capabilities, &granted, &allowed, first_party)?;
-        } else {
-            let installer = installer_snapshot(kernel, &install, authority).await?;
-            let acting = snapshot(kernel, caller.user, authority).await?;
-            for held in [installer, acting] {
-                let holds = |p| held.holds(p);
-                check_grant(&manifest.capabilities, &granted, &holds, first_party)?;
-            }
-        }
-
-        let _guard = APPS_LOCK.lock().await;
-        let mut install = reread(kernel, install_id).await?;
-        let still = backend.app_pending(&install.id).await?;
-        if still.as_ref() != Some(&pending) {
-            return Err(AppsRefusal::Unavailable.into());
-        }
-        let replaced = advance(&mut install, &pending.release);
-        install.pinned_publisher_key = pending.publisher_key.clone();
-        install.details = grant_details(&manifest, &granted);
-        install.granted = granted.clone();
-        backend.save_app_install(&install).await?;
-        backend.save_app_pending(&install.id, None).await?;
-        grow_for(kernel, &manifest, caller).await?;
-        end_install_relay(kernel, &install.id, caller.now);
-        if let Some(replaced) = replaced {
-            backend
-                .sweep_apps_releases(&[replaced.manifest_sha256], &[replaced.artifact_sha256])
-                .await?;
-        }
-        let event = AppsAuditEvent::Consented {
-            version: version.clone(),
-        };
-        let entry = audit_entry(
-            caller.now,
-            caller.user,
-            &install.app_id,
-            Some(&install.id),
-            event,
-        );
-        backend.push_apps_audit([entry]).await?;
-        Ok::<_, Halt>(AppsResponse::Consented { install })
-    };
-    finish(step.await)
 }

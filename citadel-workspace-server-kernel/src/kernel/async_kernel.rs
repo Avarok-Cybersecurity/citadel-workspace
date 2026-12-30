@@ -1945,6 +1945,8 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
         crate::kernel::command_processor::app_policy_people::drop_rules_after(self, "", None).await;
 
+        crate::kernel::command_processor::apps_auto_update::start(self);
+
         // Full-tree integrity check, after seeding and migrations have run.
         // Logged, not fatal: refusing to boot on a corrupted store would take
         // down the only tool capable of repairing it (and crash-loop the

@@ -6,7 +6,7 @@
 //! needs no upload or fetch.
 //!
 //! Run at every provisioning pass, so it is idempotent: an app installed for the workspace already
-//! is left as it is, whatever its version (an update is an admin's, as for any install). A release
+//! is left as it is here, and updated like any other install (`apps_auto_update`). A release
 //! the decision refuses fails the pass: the deploy checked it, so a refusal here is a release that
 //! should not run, not one to skip.
 //!
@@ -84,6 +84,9 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
                 manifest: manifest_text.to_string(),
                 signature: bundle.signature.trim().to_string(),
             };
+            if recorded.get(&manifest.id) != Some(&release) {
+                backend.mark_updates_due(&manifest.id).await?;
+            }
             let provisioned_before = recorded
                 .insert(manifest.id.clone(), release.clone())
                 .is_some()

@@ -115,6 +115,10 @@ mod apps;
 /// `Call`: a running app's host call, re-checked, served from storage or server egress.
 mod apps_ask_approvers;
 mod apps_asks;
+mod apps_audit;
+pub(crate) mod apps_auto_update;
+#[cfg(test)]
+mod apps_auto_update_tests;
 mod apps_call;
 /// `storage.blob`, which `Call` serves.
 mod apps_call_blob;
@@ -123,6 +127,7 @@ mod apps_call_storage;
 mod apps_call_storage_authored;
 /// Storage writes, decided and made under `APPS_LOCK`.
 mod apps_call_storage_write;
+mod apps_consent;
 /// The reads the apps decisions need, made before they decide, and what an install may do now.
 pub mod apps_gather;
 #[cfg(test)]
@@ -161,5 +166,6 @@ mod apps_social;
 mod apps_surfaces;
 /// `Update` and `Consent`.
 mod apps_update;
+mod apps_updates;
 /// `UploadArtifactChunk`.
 mod apps_upload;

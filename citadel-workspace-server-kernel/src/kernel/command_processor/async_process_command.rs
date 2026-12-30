@@ -1235,6 +1235,7 @@ async fn process<R: Ratchet + Send + Sync + 'static>(
                 request_ids: Some(true),
                 stores_home_page: Some(true),
                 app_policy: Some(true),
+                app_updates: Some(true),
             })
         }
 

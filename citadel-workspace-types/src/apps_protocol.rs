@@ -219,6 +219,8 @@ pub enum AppsRequest {
     },
     /// The workspace's rules about apps (`app_policy_protocol`).
     AppPolicy(crate::app_policy_protocol::AppPolicyRequest),
+    /// How the caller's installs get newer versions (`app_updates`).
+    Updates(crate::app_updates::AppUpdatesRequest),
 }
 
 /// Where an internal-HTTP request goes.

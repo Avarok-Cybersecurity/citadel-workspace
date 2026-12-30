@@ -149,6 +149,9 @@ pub(super) async fn rollback<R: Ratchet + Send + Sync + 'static>(
             install.manifest_sha256.clone(),
             install.artifact_sha256.clone(),
         );
+        let mut settings = backend.update_settings(&install.id).await?;
+        settings.went_back_from = Some(install.version.clone());
+        backend.save_update_settings(&install.id, &settings).await?;
         install.version = previous.version.clone();
         install.manifest_sha256 = previous.manifest_sha256;
         install.artifact_sha256 = previous.artifact_sha256;
