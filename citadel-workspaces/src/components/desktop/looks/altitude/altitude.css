@@ -139,11 +139,13 @@
 .desk[data-look='altitude'] .desk-phone-bar :focus-visible, .desk[data-look='altitude'] .desk-switcher :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 
 /* ---- zoom: two layers, moved and faded; the desk shrinks away as the map comes down to meet it ---- */
-.desk[data-look='altitude'] .desk-beyond { opacity: 0; transform: scale(1.16); transform-origin: 50% 40%; }
-.desk[data-look='altitude'][data-depth]:not([data-depth='0']) .desk-beyond { opacity: 1; transform: none; }
+/* The map's layer only fades: the map itself arrives larger and settles (altitude-level). A hidden layer kept scaled up stood out past the stage on every side, and the stage had to cut it off. */
+.desk[data-look='altitude'] .desk-beyond { opacity: 0; }
+.desk[data-look='altitude'][data-depth]:not([data-depth='0']) .desk-beyond { opacity: 1; }
 .desk[data-look='altitude'][data-depth]:not([data-depth='0']) .desk-ground { opacity: 0; transform: scale(0.7); }
 @media (prefers-reduced-motion: no-preference) {
-  .desk[data-look='altitude'] .desk-beyond, .desk[data-look='altitude'] .desk-ground { transition: transform var(--desk-dur) var(--a-ease), opacity var(--desk-dur) var(--a-ease); }
+  .desk[data-look='altitude'] .desk-beyond { transition: opacity var(--desk-dur) var(--a-ease); }
+  .desk[data-look='altitude'] .desk-ground { transition: transform var(--desk-dur) var(--a-ease), opacity var(--desk-dur) var(--a-ease); }
   .desk[data-look='altitude'] .desk-map { animation: altitude-level var(--desk-dur) var(--a-ease); }
   .desk[data-look='altitude'] .desk-window[data-arrive='true'] { animation: altitude-arrive var(--desk-dur) var(--a-ease); }
 }

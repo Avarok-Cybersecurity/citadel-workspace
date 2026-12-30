@@ -163,7 +163,7 @@ export const DESKTOP_SCENARIOS = {
   'desk-launcher-member': () => <Stage open={[LAUNCHER_ENTRY]} mayAddTabs={false} />,
   'desk-two-windows': () => <Stage open={[FILES_ENTRY, APPS[1]]} then={sized(2, { x: 480, y: 150, w: 760, h: 520 })} />,
   'desk-four-windows': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} />,
-  'desk-tasks': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} then={[...sized(1, { x: 130, y: 20, w: 500, h: 330 }), ...sized(3, { x: 700, y: 30, w: 470, h: 400 }), ...sized(2, { x: 950, y: 300, w: 380, h: 330 }), ...sized(4, { x: 240, y: 250, w: 660, h: 370 }), { kind: 'task', id: 2, to: 'new' }, { kind: 'task', id: 4, to: 1 }, { kind: 'name-task', task: 1, name: 'Incident 214 review' }, { kind: 'task', id: 3, to: 'new' }, { kind: 'name-task', task: 2, name: 'Quarterly plan' }]} />,
+  'desk-tasks': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} then={[...sized(1, { x: 130, y: 20, w: 500, h: 330 }), ...sized(3, { x: 700, y: 20, w: 470, h: 420 }), ...sized(2, { x: 860, y: 190, w: 380, h: 420 }), ...sized(4, { x: 240, y: 180, w: 620, h: 420 }), { kind: 'task', id: 2, to: 'new' }, { kind: 'task', id: 4, to: 1 }, { kind: 'name-task', task: 1, name: 'Incident 214 review' }, { kind: 'task', id: 3, to: 'new' }, { kind: 'name-task', task: 2, name: 'Quarterly plan' }]} />,
   'desk-files': () => <Stage open={[FILES_ENTRY]} filesAt={withPeer(2n)} />,
   'desk-files-empty': () => <Stage open={[FILES_ENTRY]} path="/Empty" />,
   'desk-files-small': () => <Stage open={[FILES_ENTRY]} filesAt={withPeer(2n)} then={sized(1, { x: 140, y: 40, w: 360, h: 560 })} />,
