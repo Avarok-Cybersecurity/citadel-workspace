@@ -27,6 +27,7 @@ import { createAppZoneRuntime } from '../zone-runtime';
 import type { ZoneRuntimeDeps } from '../mount-steps';
 import { IdentityGate } from '../identity-gate';
 import { ConversationStore } from '../../conversation/conversation-store';
+import { InputHold } from '../input-hold';
 import { OpenedFiles } from '../opened-files';
 import { fakeWatchers, type FakeWatchers } from './fake-watchers';
 import type { AppPageMount, AppTabMount, AppZoneMount, AppZoneRuntime, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
@@ -173,7 +174,7 @@ export function rig(kernel: FakeRuntimeKernel, over: Partial<ZoneRuntimeDeps> = 
     // The in-process worker draws nothing (its surfaceOf answers null), so any clonable stands in for the bitmap.
     offscreen: (): OffscreenCanvas => ({}) as OffscreenCanvas,
     portWorld: async () => rigWorld(kernel, listeners, reports, notices),
-    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened,
+    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened, inputHold: new InputHold(),
     ...over,
   });
   const push = (answer: unknown): void => [...listeners].forEach((l: (answer: unknown) => void) => l(answer));

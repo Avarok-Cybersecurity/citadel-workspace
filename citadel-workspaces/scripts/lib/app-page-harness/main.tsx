@@ -37,6 +37,7 @@ import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import { InstanceSlots } from '@/lib/citadel-apps/host/instance-slots';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { createAppZoneRuntime } from '@/lib/citadel-apps/runtime/zone-runtime';
+import { pageInputHold } from '@/lib/citadel-apps/runtime/input-hold';
 import { OpenedFiles } from '@/lib/citadel-apps/runtime/opened-files';
 import { animationFrames } from '@/lib/citadel-apps/runtime/zone-input';
 import { pageZoneWatchers } from '@/lib/citadel-apps/runtime/zone-watchers';
@@ -96,7 +97,7 @@ async function start(): Promise<void> {
     details: { host_network_hosts: [], server_network_hosts: [], ihttp_routes: [], ihttp_call_targets: [], ihttp_p2p_routes: [], topics: [] },
     installed_by: ME, installed_at_ms: 1n, state: 'Active', previous: null, injected_header_into: [], source: { Global: { catalogue_version: 1n } },
   };
-  const worker: WorkerProbe = { pendingEvents: 0, eventsDone: 0, notifyCalls: 0, frames: 0, fromWorker: {}, contexts: [] };
+  const worker: WorkerProbe = { pendingEvents: 0, eventsDone: 0, notifyCalls: 0, frames: 0, personEvents: [], fromWorker: {}, contexts: [] };
   // This tab acts as the member's session, as a sign-in sets it (getCurrentCid reads it first).
   instanceManager.setCid(MEMBER_CID);
   const verifier = pageArtifactVerifier(crypto.subtle, check);
@@ -119,7 +120,7 @@ async function start(): Promise<void> {
       ownWrites: null,
     }),
     pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
-    opened: new OpenedFiles(),
+    opened: new OpenedFiles(), inputHold: pageInputHold,
   });
   const env: AppZoneEnvironment = {
     nodeId: NODE_ID, me: ME, ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,

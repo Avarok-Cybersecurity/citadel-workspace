@@ -247,3 +247,13 @@ test went red, and the file was restored to its exact earlier bytes.
   - no frame arrives after removal;
   - one settled close is audited;
   - there are no console errors and no page errors.
+
+## Passwords
+
+An app never asks for a password, a recovery phrase or a passkey, and never draws a field that looks
+as if it did. A release that does is refused in the store review. What needs one is asked for by the
+workspace, in a dialog over the whole page (`AppIdentityDialog.tsx`), where no app can draw. While it
+is open, no app on the page gets `pointer`, `wheel`, `key`, `activate` or `ui_action`; what arrives
+meanwhile is dropped, not delivered later (`runtime/input-hold.ts`). `resize`, `session` and the
+other events go on. Pinned by `an-app-gets-no-input-while-the-workspace-asks-for-a-secret.test.ts`
+and `scripts/check-app-place.mjs`.
