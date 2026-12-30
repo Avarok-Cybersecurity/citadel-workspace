@@ -307,12 +307,13 @@ impl<R: Ratchet> StateContainerInner<R> {
                 // than one entry for a CID -- which a leaked failure made
                 // ordinary -- a success could be reported against the wrong
                 // ticket.
-                if let Some(ticket) = lock.remove(&target_cid) {
+                let version = rekey_finished.version();
+                let answered = lock.get(&target_cid);
+                if let Some(ticket) = answered.and_then(|claim| claim.answered_by(version)) {
+                    lock.remove(&target_cid);
                     let result = NodeResult::ReKeyResult(ReKeyResult {
                         ticket,
-                        status: ReKeyReturnType::Success {
-                            version: rekey_finished.version(),
-                        },
+                        status: ReKeyReturnType::Success { version },
                         session_cid,
                     });
                     if let Err(err) = kernel_tx.unbounded_send(result) {
