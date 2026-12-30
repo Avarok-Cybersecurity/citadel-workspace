@@ -278,6 +278,9 @@ stands in one sentence, with the names of who uses it now.
   names ([03](03-roles-and-capabilities.md), section 3.7). Taking somebody off does not ask, and
   taking the last one off turns it off.
 - **How much.** All together and each person, in Mbit/s.
+- **How they reach it.** Each name says "directly" or "through a relay", from the path the agent
+  reports for that person, and nothing while it has not. Before anybody has come through, the card
+  says only that some may need a relay or not reach it at all.
 - **Where a computer cannot**, the reason stands in place of the choices. One that ended by itself
   says why and offers "Try again".
 - Every window of the account shows the same: the agent sends each change

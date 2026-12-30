@@ -39,7 +39,7 @@ function agent(first: VpnOfferView, refuse?: VpnOfferRefusal): VpnOffer[] {
 }
 
 const card = async (onAllow: (settled: (ok: boolean) => void) => void = (): void => undefined): Promise<void> => {
-  render(<VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={{ people: [ANNA, OTHER_ANNA], spaces: [{ id: 'n1', label: 'Design › Reviews' }] }} spacesLabel="Spaces" onAllow={onAllow} />);
+  render(<VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={{ people: [ANNA, OTHER_ANNA], spaces: [{ id: 'n1', label: 'Design › Reviews' }] }} network={{ graph: null, choices: new Map() }} spacesLabel="Spaces" onAllow={onAllow} />);
   await screen.findByTestId('vpn-offer');
 };
 const theSwitch = (): HTMLElement => screen.getByRole('switch', { name: "Share this computer's connection" });
