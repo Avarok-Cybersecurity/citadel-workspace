@@ -30,8 +30,8 @@ network_of() {
   ip netns exec "$(ns "$host")" sysctl -a 2>/dev/null | grep -E '^net\.ipv[46]\.(ip_forward|conf\.(all|eth0|default)\.(forwarding|rp_filter))' || true
 }
 lends_nothing() { [ "$(network_of X)" = "$BEFORE" ]; }
-# coturn, offered by the workspace's first account, which is the lender's here.
-offer_relay_as() { on X python3 "$WORK/bin/admin.py" 9360 "$1" full-tunnel-relay "turn:$(v4 C):$RELAY_PORT?transport=udp" "$WORK/turn-secret" 2>&1 | tail -n 1; }
+# coturn, offered by the workspace's first account, which is the lender's here, and VPN let through it.
+offer_relay_as() { on X python3 "$WORK/bin/admin.py" 9360 "$1" full-tunnel-relay "turn:$(v4 C):$RELAY_PORT?transport=udp" "$WORK/turn-secret" vpn 2>&1 | tail -n 1; }
 
 uses_it() {
   local seen direct carrier own mark left
@@ -73,7 +73,7 @@ keeps_to_the_limit() {
 }
 
 moves_to_a_relay_and_back() {
-  local relayed says back
+  local relayed says state still back
   ip netns exec "$(ns R)" nft -f - <<EOF
 table inet nodirect {
   chain forward {
@@ -82,10 +82,12 @@ table inet nodirect {
   }
 }
 EOF
-  relayed=$(yes_if within 120 carries) says="$(told carrier)"
+  relayed=$(yes_if within 120 carries) says="$(told carrier)" state="$(told borrower)"
+  # The last window that watched either of them is closed now.
+  still=$(yes_if within 15 carries)
   ip netns exec "$(ns R)" nft delete table inet nodirect
   back=$(yes_if within 120 flows a_x x_a)
-  result with-no-way-between-the-homes-a-relay-carries-it "$(all_yes "$relayed" "$(yes_if [ "$says" = Relay ])" "$back" "$(yes_if carries)")" "carried: $relayed, the page says: $says; directly again: $back"
+  result with-no-way-between-the-homes-a-relay-carries-it "$(all_yes "$relayed" "$(yes_if [ "$says" = Relay ])" "$still" "$back" "$(yes_if carries)")" "carried: $relayed, the page says: $says, $state; with no window open: $still; directly again: $back"
 }
 
 is_stopped() {
