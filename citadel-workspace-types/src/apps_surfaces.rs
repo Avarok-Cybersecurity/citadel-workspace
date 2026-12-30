@@ -26,12 +26,15 @@ pub enum AppSurface {
     TopBar,
     /// Inside a conversation, among its messages.
     ChatCard,
+    /// A window of a member's desktop in a space.
+    DesktopWindow,
 }
 
 impl AppSurface {
     /// Whether an install of `kind` puts the app somewhere this surface is drawn. A space's page
     /// is a space's; a conversation's inside is a chat's or the Scratchpad's; a tab, a panel and
-    /// a header control are in both.
+    /// a header control are in both. A desktop is a member's own, in a space: every install that
+    /// reaches them outside a chat reaches it.
     pub fn drawn_at(self, kind: &ScopeKind) -> bool {
         let conversation = matches!(
             kind,
@@ -42,6 +45,7 @@ impl AppSurface {
             Self::NodePage => kind.reaches_a_node(),
             Self::NodeTab | Self::SidePanel | Self::TopBar => kind.reaches_a_node() || conversation,
             Self::ChatCard => conversation,
+            Self::DesktopWindow => !matches!(kind, ScopeKind::GroupChat | ScopeKind::PeerChat),
         }
     }
 }

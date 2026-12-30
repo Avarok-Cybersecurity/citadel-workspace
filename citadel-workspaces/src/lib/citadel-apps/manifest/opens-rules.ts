@@ -10,7 +10,7 @@ export const MAX_OPENS_EXTENSIONS: number = 64;
 export const MAX_EXTENSION_CHARS: number = 16;
 export const MAX_OPEN_FILE_BYTES: bigint = 256n * 1024n * 1024n;
 
-function extensionProblem(extension: string): string | null {
+export function extensionProblem(extension: string): string | null {
   if (extension === '') return 'an empty extension';
   if (new TextEncoder().encode(extension).length > MAX_EXTENSION_CHARS) return `an extension longer than ${MAX_EXTENSION_CHARS} characters`;
   if (extension.startsWith('.')) return `"${extension}" starts with a dot`;

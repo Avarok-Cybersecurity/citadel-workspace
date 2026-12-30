@@ -25,6 +25,18 @@ artifact hosting, and update discovery.
   - `sdk.abi_minor: u32`: the lowest ABI minor the release needs (2.5).
 - The publisher writes format 1 whenever it needs nothing from format 2, so older kernels can still
   install it (3.3).
+- **Optional fields and surfaces added within a format**: `opens` (the files an app opens), `creates`
+  (the products it creates, `citadel-workspace-types/src/apps_creates.rs`) and the `desktop_window`
+  surface. A manifest without them reads as it always did. A kernel or page from before one of them
+  refuses a manifest that has it, whole, as it refuses any unknown field, and never runs the app with
+  the field ignored: a kernel does not publish, install or update to that release (an install it
+  holds stays on its version), and a page left open from before shows the app as unavailable until
+  it is reloaded. So a publisher adds one in a new release of its app, once
+  the workspaces it is for have the release that reads it; a listing already published is not
+  changed.
+  - `creates`: 1 to 8 of `{ name, extension, file_name, surface }`. `name` is what "Create File"
+    calls it; `file_name` is what a new one is suggested, without its extension. `extension` must be
+    one the app `opens`, so what it creates can always be opened again, and `surface` one of its own.
 
 ## 3.2 Two signatures: the author's and the Registry Authority's (D3)
 

@@ -40,7 +40,7 @@ export function bindingKey(install: AppInstall): string {
 export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueBinding {
   const firstParty: FirstPartyWorld = useFirstPartyWorld();
   const [binding, setBinding] = useState<GlueBinding>({ kind: 'binding' });
-  const { tabId, nodeId, me } = tab;
+  const { tabId, placed, nodeId, me } = tab;
   // The latest objects, read when binding; only a change of `key` binds again.
   const latest: MutableRefObject<AppTabMount> = useRef<AppTabMount>(tab);
   latest.current = tab;
@@ -51,7 +51,7 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
     setBinding({ kind: 'binding' });
     const { install, manifest }: AppTabMount = latest.current;
     const handle: GlueHandle = runtime.bindGlue({
-      install, manifest, tabId, nodeId, me,
+      install, manifest, tabId, placed, nodeId, me,
       firstParty,
     });
     void handle.ready.then((bound: GlueBound): void => {
@@ -63,6 +63,6 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
       live = false;
       void handle.close();
     };
-  }, [runtime, key, tabId, nodeId, me, firstParty, report]);
+  }, [runtime, key, tabId, placed, nodeId, me, firstParty, report]);
   return binding;
 }

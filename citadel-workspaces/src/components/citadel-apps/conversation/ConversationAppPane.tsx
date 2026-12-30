@@ -54,8 +54,8 @@ function Running({ env, view, reasonFor, tabId }: { env: AppZoneEnvironment; vie
   const load: GlueTabLoader | null = mounts === 'glue' ? glueTab(manifest.id) : null;
   if (env.runtime === null || (mounts !== 'worker' && load === null)) return <Say alert>{manifest.name} cannot run in this browser.</Say>;
   return mounts === 'worker' || load === null
-    ? <RuntimeTab env={env} runtime={env.runtime} install={install} manifest={manifest} reasonFor={reasonFor} tabId={tabId} nodeId={env.nodeId} me={me} />
-    : <GlueTab env={env} runtime={env.runtime} load={load} tab={{ install, manifest, nodeId: env.nodeId, me, tabId }} />;
+    ? <RuntimeTab env={env} runtime={env.runtime} install={install} manifest={manifest} reasonFor={reasonFor} tabId={tabId} placed="tab" nodeId={env.nodeId} me={me} />
+    : <GlueTab env={env} runtime={env.runtime} load={load} tab={{ install, manifest, nodeId: env.nodeId, me, tabId, placed: 'tab' }} />;
 }
 
 function ConversationApp({ env, appId, place, tabId }: { env: AppZoneEnvironment; appId: string; place: ConversationPlace; tabId: string }): JSX.Element {

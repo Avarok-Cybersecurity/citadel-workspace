@@ -19,6 +19,6 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   frames: { request: (run: () => void): number => requestAnimationFrame(run), cancel: (frame: number): void => cancelAnimationFrame(frame) },
   openAppStore,
   useMap: useDeskMap,
-  appPane: (appId: string, windowKey: string): ReactNode => <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} />,
+  appPane: (appId: string, windowKey: string): ReactNode => <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} placed="window" />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
 };

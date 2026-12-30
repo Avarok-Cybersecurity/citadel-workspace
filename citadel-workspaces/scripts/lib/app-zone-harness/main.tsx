@@ -158,7 +158,7 @@ async function start(): Promise<void> {
   const render = (zone: boolean): void => page.render(mode === 'tab' ? (
     <AppZoneContext.Provider value={env}>
       <div data-testid="tab-panel" className="flex w-full flex-col" style={{ height: '60vh' }}>
-        <AppTabPane appId={APP_ID} tabId="board" />
+        <AppTabPane appId={APP_ID} tabId="board" placed="tab" />
       </div>
     </AppZoneContext.Provider>
   ) : (
