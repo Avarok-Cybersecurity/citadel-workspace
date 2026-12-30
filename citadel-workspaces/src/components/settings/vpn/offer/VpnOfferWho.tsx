@@ -29,7 +29,7 @@ function Choices({ title, choices, saving }: { title: string; choices: readonly 
         {choices.map(({ key, line, on, set }: Choice): JSX.Element => (
           <li key={key}>
             <label className={LINE}>
-              <Checkbox checked={on} disabled={saving} onCheckedChange={(next: boolean | 'indeterminate'): void => set(next === true)} />
+              <Checkbox aria-label={line} checked={on} disabled={saving} onCheckedChange={(next: boolean | 'indeterminate'): void => set(next === true)} />
               <span className="min-w-0 break-words">{line}</span>
             </label>
           </li>
