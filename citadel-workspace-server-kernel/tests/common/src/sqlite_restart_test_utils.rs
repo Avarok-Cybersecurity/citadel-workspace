@@ -3,8 +3,10 @@
 //! file. Every other kernel test runs on the in-memory test store, which a second kernel cannot see.
 
 use citadel_internal_service_test_common::node_settings::TestNode;
+use citadel_sdk::prelude::ServerLimits;
 use citadel_sdk::prelude::*;
 use citadel_workspace_server_kernel::kernel::async_kernel::AsyncWorkspaceServerKernel;
+use citadel_workspace_server_kernel::server_limits::production_server_limits;
 use citadel_workspace_server_kernel::WORKSPACE_ROOT_ID;
 use std::time::Duration;
 
@@ -16,15 +18,25 @@ pub async fn boot(
     db: &std::path::Path,
     configure: impl FnOnce(&mut Kernel),
 ) -> (Kernel, tokio::task::JoinHandle<()>) {
+    let addr = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .expect("free port");
+    boot_at(addr, db, production_server_limits(), configure).await
+}
+
+/// As `boot`, serving on `addr` under `limits`, for a test whose clients connect.
+pub async fn boot_at(
+    addr: std::net::SocketAddr,
+    db: &std::path::Path,
+    limits: ServerLimits,
+    configure: impl FnOnce(&mut Kernel),
+) -> (Kernel, tokio::task::JoinHandle<()>) {
     let mut kernel = Kernel::with_workspace_master_password("restart-test-password")
         .await
         .expect("kernel");
     configure(&mut kernel);
     let handle = kernel.clone();
 
-    let addr = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .expect("free port");
     let mut builder = DefaultNodeBuilder::default();
     builder
         .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
@@ -32,9 +44,7 @@ pub async fn boot(
         .with_path_policy(citadel_sdk::test_common::localhost_path_policy())
         .with_node_type(NodeType::server(addr).expect("server node type"))
         .with_server_id(citadel_sdk::test_common::TEST_SERVER_ID)
-        .with_server_limits(
-            citadel_workspace_server_kernel::server_limits::production_server_limits(),
-        )
+        .with_server_limits(limits)
         .with_backend(BackendType::sql(format!(
             "sqlite://{}?mode=rwc",
             db.display()

@@ -200,8 +200,8 @@ mod test_facts;
 #[cfg(test)]
 mod test_ihttp;
 #[cfg(test)]
-mod test_manifests;
+pub(crate) mod test_manifests;
 #[cfg(test)]
-mod test_runtime;
+pub(crate) mod test_runtime;
 #[cfg(test)]
 pub(crate) mod test_support;

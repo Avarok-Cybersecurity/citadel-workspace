@@ -8,24 +8,19 @@
 //! in the SDK's account store, not in the kernel's records -- a kernel with an
 //! injected user could not show which of the two is asked.
 
-use citadel_internal_service_test_common::node_settings::TestNode;
-use citadel_sdk::prefabs::client::single_connection::SingleClientServerConnectionKernel;
-use citadel_sdk::prefabs::client::ServerConnectionSettingsBuilder;
 use citadel_sdk::prelude::*;
 use citadel_workspace_types::{
     WorkspaceProtocolPayload, WorkspaceProtocolRequest, WorkspaceProtocolResponse,
 };
+use common::production_client::{registration, run_client};
 use common::production_server::start_production_server_with;
 use common::roles_fixture::MEMBER_ROLE_ID;
 use futures::StreamExt;
-use std::net::SocketAddr;
 use std::time::Duration;
 
 const ADMIN: &str = common::test_user!("admin0925");
 const REGISTERED: &str = common::test_user!("bob0925");
 const TYPO: &str = common::test_user!("bobb0925");
-const PASSWORD: &str = "password123";
-const MUST_ANSWER_WITHIN: Duration = Duration::from_secs(90);
 
 /// Sends `request` and returns the first response.
 async fn ask<R: Ratchet>(
@@ -68,57 +63,6 @@ async fn wait_for_record<R: Ratchet>(
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     Err(NetworkError::msg(format!("{user_id} was never enrolled")))
-}
-
-fn registration(addr: SocketAddr, username: &str) -> ServerConnectionSettings<StackedRatchet> {
-    ServerConnectionSettingsBuilder::credentialed_registration(
-        addr,
-        username,
-        username,
-        PASSWORD,
-        common::sign_in_client::TEST_SERVER_CERTIFICATE,
-    )
-    .with_udp_mode(UdpMode::Disabled)
-    .build()
-    .expect("settings")
-}
-
-/// Runs a client node with `settings` until `on_connect` finishes, and returns
-/// what it produced.
-async fn run_client<T, F, Fut>(
-    settings: ServerConnectionSettings<StackedRatchet>,
-    on_connect: F,
-) -> T
-where
-    T: Send + 'static,
-    F: FnOnce(CitadelClientServerConnection<StackedRatchet>) -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = Result<T, NetworkError>> + Send + 'static,
-{
-    let (done_tx, done_rx) = tokio::sync::oneshot::channel::<T>();
-    let slot = std::sync::Mutex::new(Some((done_tx, on_connect)));
-    let kernel = SingleClientServerConnectionKernel::new(settings, move |conn| {
-        let taken = slot.lock().unwrap().take();
-        async move {
-            let (done_tx, on_connect) = taken.expect("connected once");
-            let _ = done_tx.send(on_connect(conn).await?);
-            Ok(())
-        }
-    });
-    let mut builder = DefaultNodeBuilder::default();
-    let client = builder
-        .with_stun_servers(citadel_sdk::test_common::LOCALHOST_STUN_SERVERS)
-        .with_direct_path(citadel_sdk::prelude::DirectPathPolicy::CONSERVATIVE)
-        .with_backend(BackendType::InMemory)
-        .with_insecure_skip_cert_verification()
-        .as_test_node()
-        .build(kernel)
-        .expect("client node");
-    let client = tokio::spawn(client);
-    tokio::select! {
-        Ok(found) = done_rx => found,
-        done = client => panic!("the client ended first: {:?}", done.map(|r| r.err())),
-        _ = tokio::time::sleep(MUST_ANSWER_WITHIN) => panic!("no answer within {MUST_ANSWER_WITHIN:?}"),
-    }
 }
 
 struct Outcomes {

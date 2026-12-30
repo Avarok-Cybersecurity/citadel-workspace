@@ -34,6 +34,10 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.backend_save(&prefs_key(user), prefs).await
     }
 
+    pub(crate) async fn delete_wake_prefs(&self, user: &str) -> Result<(), NetworkError> {
+        self.backend_delete(&prefs_key(user)).await
+    }
+
     pub(crate) async fn wake_sender_record(
         &self,
         sender: &str,

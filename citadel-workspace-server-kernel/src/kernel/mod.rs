@@ -67,6 +67,8 @@ pub mod push_wake_keys;
 #[cfg(test)]
 mod push_wake_keys_tests;
 pub mod rate_limiter;
+/// Which registration of a username the records about it belong to.
+pub(crate) mod registrations;
 /// Edits to a workspace's role table, and the rules they obey. Pure.
 pub mod role_edits;
 pub(crate) mod roster;

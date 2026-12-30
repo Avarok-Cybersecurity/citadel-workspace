@@ -136,7 +136,7 @@ mod apps_ihttp_target;
 /// `Install`.
 mod apps_install;
 /// `Uninstall` and `Rollback`.
-mod apps_lifecycle;
+pub(super) mod apps_lifecycle;
 /// The registry: listing, reading, publishing, uploading.
 mod apps_listing;
 /// What a member reads about the installs that concern them.

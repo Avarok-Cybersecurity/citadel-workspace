@@ -269,6 +269,8 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
         } => {
             use crate::handlers::domain::async_ops::AsyncUserManagementOperations;
             let domain_id = domain_id.as_deref().unwrap_or(crate::WORKSPACE_ROOT_ID);
+            // What they are given is the present account's, which may not have connected yet.
+            crate::kernel::registrations::settle(kernel, user_id).await?;
 
             match kernel
                 .domain_ops()
@@ -955,7 +957,9 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                         .holds_workspace_permission(actor_user_id, Permission::BanUser)
                         .await
                         .unwrap_or(false);
-                    if msg.sender_id != actor_user_id && !may_moderate {
+                    if !may_moderate
+                        && !crate::kernel::registrations::wrote(kernel, actor_user_id, &msg).await?
+                    {
                         return Ok(WorkspaceProtocolResponse::Error(
                             "Permission denied: Can only edit own messages".to_string(),
                         ));
@@ -1037,7 +1041,9 @@ pub async fn process_command_with_user_and_cid<R: Ratchet + Send + Sync + 'stati
                         .holds_workspace_permission(actor_user_id, Permission::BanUser)
                         .await
                         .unwrap_or(false);
-                    if msg.sender_id != actor_user_id && !may_moderate {
+                    if !may_moderate
+                        && !crate::kernel::registrations::wrote(kernel, actor_user_id, &msg).await?
+                    {
                         return Ok(WorkspaceProtocolResponse::Error(
                             "Permission denied: Can only delete own messages".to_string(),
                         ));

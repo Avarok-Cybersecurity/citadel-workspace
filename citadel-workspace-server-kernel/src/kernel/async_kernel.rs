@@ -1943,6 +1943,8 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
             }
         }
 
+        crate::kernel::registrations::settle_everyone(self).await?;
+
         // Full-tree integrity check, after seeding and migrations have run.
         // Logged, not fatal: refusing to boot on a corrupted store would take
         // down the only tool capable of repairing it (and crash-loop the
@@ -2009,6 +2011,9 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
                         })?;
 
                     info!(target: "citadel", "[ASYNC_KERNEL] User {} connected with cid {} ({})", user_id, connect_success.session_cid, user_cid);
+
+                    // Before anything kept about the name is read.
+                    crate::kernel::registrations::settle(&this, &user_id).await?;
 
                     // Check if user is already in workspace domain
                     debug!(target: "citadel", "Checking for root workspace...");
@@ -2377,6 +2382,10 @@ impl<R: Ratchet + Send + Sync + 'static> citadel_sdk::prelude::NetKernel<R>
 
             NodeResult::Disconnect { .. } => {
                 debug!(target: "citadel", "[ASYNC_KERNEL] Client disconnected");
+            }
+
+            NodeResult::DeRegistration(gone) if gone.success => {
+                crate::kernel::registrations::deregistered(self, gone.session_cid).await;
             }
 
             NodeResult::DevicesRevoked(revoked) => {
