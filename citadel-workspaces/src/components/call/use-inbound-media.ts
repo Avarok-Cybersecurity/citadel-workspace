@@ -174,7 +174,11 @@ export function useInboundMedia(sessionRef: RefObject<CallSession | null>): void
       }
 
       const change: PathChange | null = pathChangeOf(message);
-      if (change && isForThisSession(addressedTo, currentCid)) sessionRef.current?.linkRuns(change.peerCid, change.route.path, Date.now());
+      if (change && isForThisSession(addressedTo, currentCid)) {
+        // One who has left still counts: the picture then only waits for clean reports to grow.
+        const others: bigint[] = admittedFor === sessionRef.current ? [...admitted].filter((cid) => cid !== change.peerCid) : [];
+        sessionRef.current?.linkRuns(change.peerCid, change.route.path, others, Date.now());
+      }
     };
     eventEmitter.on('websocket-message', onMessage);
     const offRelayRefused: () => void = eventEmitter.on(RELAY_REFUSED, (): void => callIdentity.count('relay_refused'));

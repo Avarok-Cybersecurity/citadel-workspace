@@ -113,35 +113,35 @@ describe('an encoder whose agent says what the link takes', () => {
     it('starts the picture on another path as a call does, whatever became of it on the last', () => {
       const paused: boolean[] = [];
       const sending: SendEncoder = encoder(paused);
-      sending.linkRuns(ALICE, 'turn', 0);
+      sending.linkRuns(ALICE, 'turn', [], 0);
       sending.linkTakes(ALICE, 40_000, 100);
       allLost(sending, 500);
       expect(sending.getCongestion().rung).toBe(AUDIO_ONLY_RUNG);
-      sending.linkRuns(ALICE, 'direct', 30_000);
+      sending.linkRuns(ALICE, 'direct', [], 30_000);
       expect(sending.getCongestion()).toEqual(INITIAL_CONGESTION);
       expect(paused).toEqual([true, false]);
     });
 
     it('does not start it again on a path it was just off on, however often the call returns there', () => {
       const sending: SendEncoder = encoder();
-      sending.linkRuns(ALICE, 'direct', 0);
+      sending.linkRuns(ALICE, 'direct', [], 0);
       allLost(sending, 0);
-      sending.linkRuns(ALICE, 'turn', 10_000);
+      sending.linkRuns(ALICE, 'turn', [], 10_000);
       allLost(sending, 10_000);
       for (const [path, now] of [['direct', 20_000], ['turn', 25_000], ['direct', 30_000]] as const) {
-        sending.linkRuns(ALICE, path, now);
+        sending.linkRuns(ALICE, path, [], now);
         expect(sending.getCongestion().rung).toBe(AUDIO_ONLY_RUNG);
       }
-      sending.linkRuns(ALICE, 'turn', 90_000);
+      sending.linkRuns(ALICE, 'turn', [], 90_000);
       expect(sending.getCongestion().rung).toBe(0);
     });
 
     it('says nothing new when it names the same path', () => {
       const sending: SendEncoder = encoder();
-      sending.linkRuns(ALICE, 'direct', 0);
+      sending.linkRuns(ALICE, 'direct', [], 0);
       sending.linkTakes(ALICE, 300_000, 40_000);
       const rung: number = sending.getCongestion().rung;
-      sending.linkRuns(ALICE, 'direct', 41_000);
+      sending.linkRuns(ALICE, 'direct', [], 41_000);
       expect(rung).toBeGreaterThan(0);
       expect(sending.getCongestion().rung).toBe(rung);
     });
@@ -151,8 +151,38 @@ describe('an encoder whose agent says what the link takes', () => {
       sending.linkTakes(BOB, 300_000, 0);
       const rung: number = sending.getCongestion().rung;
       sending.linkTakes(ALICE, 40_000, 0);
-      sending.linkRuns(ALICE, 'turn', 1_000);
+      sending.linkRuns(ALICE, 'turn', [BOB], 1_000);
       expect(sending.getCongestion().rung).toBe(rung);
+    });
+
+    it('does not grow for a peer whose line is thin and whose agent tells no rate, however often another\'s path changes', () => {
+      const paused: boolean[] = [];
+      const sending: SendEncoder = encoder(paused);
+      for (let i: number = 0; i < 3; i += 1) sending.applyQualityReport('struggling', BOB, 0);
+      const thin: CongestionState = sending.getCongestion();
+      expect(thin.rung).toBe(3);
+      for (const [path, now] of [['turn', 1_000], ['direct', 5_000], ['turn', 9_000]] as const) {
+        sending.linkRuns(ALICE, path, [BOB], now);
+        expect(sending.getCongestion()).toEqual(thin);
+      }
+      allLost(sending, 10_000);
+      expect(paused).toEqual([true]);
+      sending.linkRuns(ALICE, 'direct', [BOB], 50_000);
+      expect(paused).toEqual([true]);
+      // Control: with nobody else in the call the same change starts it anew.
+      sending.linkRuns(ALICE, 'turn', [], 90_000);
+      expect(sending.getCongestion().rung).toBe(0);
+    });
+
+    it('goes by the others only while every one of them tells a rate', () => {
+      const sending: SendEncoder = encoder();
+      sending.linkTakes(ALICE, 40_000, 0);
+      sending.linkTakes(BOB, 300_000, 0);
+      sending.linkRuns(ALICE, 'turn', [BOB, 3n], 1_000);
+      expect(sending.getCongestion().rung).toBe(AUDIO_ONLY_RUNG);
+      sending.linkTakes(BOB, 300_000, 40_000);
+      sending.linkRuns(ALICE, 'direct', [BOB], 40_000);
+      expect(sending.getCongestion().rung).toBe(rungThatFits(300_000, 1_200_000));
     });
   });
 });

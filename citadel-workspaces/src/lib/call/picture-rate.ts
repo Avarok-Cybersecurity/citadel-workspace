@@ -71,8 +71,18 @@ export class PictureRoutes {
 }
 
 /** The picture as a call starts it, or what the other links of the call take: `least`, if any says. */
-export function startAnew(least: number | null, fullBitsPerSecond: number): CongestionState {
+function startAnew(least: number | null, fullBitsPerSecond: number): CongestionState {
   return { ...INITIAL_CONGESTION, rung: least === null ? INITIAL_CONGESTION.rung : rungThatFits(least, fullBitsPerSecond) };
+}
+
+/**
+ * Another route carries the call to one peer. Only what its old line caused is undone: while one of
+ * `others` tells no rate, the picture may be small for that one, and becomes no larger for this.
+ */
+export function onNewRoute(state: CongestionState, rates: PictureRates, others: readonly bigint[], fullBitsPerSecond: number, now: number): CongestionState {
+  const anew: CongestionState = startAnew(rates.least(now), fullBitsPerSecond);
+  if (others.every((cid) => rates.knows(cid, now))) return anew;
+  return { ...state, rung: Math.max(state.rung, anew.rung) };
 }
 
 /** The largest picture that fits, of one that takes `fullBitsPerSecond` at its best. */

@@ -26,7 +26,7 @@ import {
   type LinkVerdict,
 } from './congestion';
 import type { VideoCodec } from './codec-support';
-import { PictureRates, PictureRoutes, applyRate, rungThatFits, startAnew } from './picture-rate';
+import { PictureRates, PictureRoutes, applyRate, onNewRoute, rungThatFits } from './picture-rate';
 import { negotiateGroupVideoCodec } from './codec-negotiation';
 import type { WireFrame } from './frame-codec';
 import { debugLog } from '@/lib/debug-config';
@@ -219,11 +219,11 @@ export class SendEncoder {
     this.adapt(now, (state) => applyRate(state, fits, now));
   }
 
-  /** The agent says which path carries the call to this peer. */
-  linkRuns(peerCid: bigint, path: string, now: number): void {
+  /** The agent says which path carries the call to this peer; `others` are the rest of the call. */
+  linkRuns(peerCid: bigint, path: string, others: readonly bigint[], now: number): void {
     if (!this.routes.changed(peerCid, path, now)) return;
     this.rates.forget(peerCid);
-    this.adapt(now, () => startAnew(this.rates.least(now), this.fullBitrate()));
+    this.adapt(now, (state) => onNewRoute(state, this.rates, others, this.fullBitrate(), now));
   }
 
   private fullBitrate(): number {

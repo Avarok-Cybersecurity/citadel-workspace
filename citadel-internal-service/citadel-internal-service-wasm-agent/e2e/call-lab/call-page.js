@@ -2,7 +2,7 @@
 // as a window does, sends paced audio and video, and notes when each of the peer's frames came.
 // The frames hold no sound or picture; the lab measures their arrival (call-lab/run-call.mjs).
 import * as client from './client-pkg/citadel_internal_service_wasm_client.js';
-import { INITIAL_CONGESTION, PictureRates, PictureRoutes, applyDrop, applyRate, applyReport, levelFor, rungThatFits, startAnew, videoPaused } from './picture-ladder.js';
+import { INITIAL_CONGESTION, PictureRates, PictureRoutes, applyDrop, applyRate, applyReport, levelFor, onNewRoute, rungThatFits, videoPaused } from './picture-ladder.js';
 
 /** What a 1:1 call sends: 20 ms Opus frames, and at best 30 pictures a second at 1.2 Mbit/s. */
 const AUDIO = { track: 0, kind: 0, everyMs: 20, bytes: 160, ticks: 960, keyframeEvery: 1 };
@@ -53,7 +53,7 @@ function see(kind, body) {
         note(`path ${body.path}${body.upgrading ? ' (upgrading)' : ''}`);
         if (call === null || !call.routes.changed(call.peer, body.path, Date.now())) return;
         call.rates.forget(call.peer);
-        return step(startAnew(null, VIDEO_BITS));
+        return step(onNewRoute(call.congestion, call.rates, [], VIDEO_BITS, Date.now()));
     }
     if (kind === 'MediaFramesDroppedNotification') {
         leftOut[body.track === AUDIO.track ? 'audio' : 'video'].push(Date.now());

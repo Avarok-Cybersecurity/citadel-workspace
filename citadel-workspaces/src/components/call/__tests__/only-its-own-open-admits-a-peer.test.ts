@@ -110,7 +110,15 @@ describe('a peer\'s frames', () => {
     eventEmitter.emit('websocket-message', moved(US + 1n));
     expect(linkRuns).not.toHaveBeenCalled();
     eventEmitter.emit('websocket-message', moved(US));
-    expect(linkRuns).toHaveBeenCalledWith(PEER, 'turn', expect.any(Number));
+    expect(linkRuns).toHaveBeenLastCalledWith(PEER, 'turn', [], expect.any(Number));
+    for (const [id, peer] of [['issued-here-4', PEER], ['issued-here-5', PEER + 1n]] as const) {
+      callIdentity.issued(id);
+      const answer: Record<string, unknown> = opened(id);
+      (answer.MediaSessionOpened as { peer_cid: bigint }).peer_cid = peer;
+      eventEmitter.emit('websocket-message', answer);
+    }
+    eventEmitter.emit('websocket-message', moved(US));
+    expect(linkRuns).toHaveBeenLastCalledWith(PEER, 'turn', [PEER + 1n], expect.any(Number));
     unmount();
   });
 });
