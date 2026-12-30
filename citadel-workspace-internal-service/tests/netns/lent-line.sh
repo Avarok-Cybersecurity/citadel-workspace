@@ -57,7 +57,12 @@ is_lent_again
 say "the workspace offers a relay"
 start_relay
 OFFER="$(offer_relay_as "$WORK/vpn-e2e-lender.password" || true)"
-[ "$OFFER" = "the workspace offers full-tunnel-relay" ] || stuck "no relay: $OFFER"
-people meets_again || stuck "the two did not meet again"
-moves_to_a_relay_and_back
+if [ "$OFFER" != "the workspace offers full-tunnel-relay" ]; then
+  result with-no-way-between-the-homes-a-relay-carries-it fail "not reached: no relay: $OFFER"
+elif people meets_again; then
+  moves_to_a_relay_and_back
+else
+  result with-no-way-between-the-homes-a-relay-carries-it fail "not reached: the two did not meet again: $(tail -n 1 "$OUT/people.log")"
+  people uses || say "the borrower could not turn its VPN on again"
+fi
 its_agent_dies
