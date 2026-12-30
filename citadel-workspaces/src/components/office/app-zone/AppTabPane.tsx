@@ -12,6 +12,7 @@ import { AppZoneContext, type AppZoneEnvironment } from './app-zone-environment'
 import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZoneRequired';
 import type { ZoneProps } from './zone-state';
 import { usePlacedApp, type PlacedApp } from './use-placed-app';
+import { AppSkeleton } from './app-loading';
 import { GlueTab, RuntimeTab } from './app-tab-hosts';
 
 /** The placeholder's height in a tab: the panel fills the pane, the placeholder sits at its top. */
@@ -35,6 +36,9 @@ function PlacedTab({ appId, tabId, env }: AppTabPaneProps & { env: AppZoneEnviro
     if (load !== null && env.runtime !== null) {
       return <GlueTab env={env} runtime={env.runtime} load={load} tab={{ install: view.install, manifest: view.app.manifest, nodeId: env.nodeId, me: env.me, tabId }} />;
     }
+  }
+  if (view.kind === 'loading') {
+    return <div className="relative min-h-[320px] w-full flex-1" data-testid="app-tab-pane" data-app-id={appId}><AppSkeleton label="Loading this tab’s app…" onRetry={actions.onRetry} /></div>;
   }
   const shown: PlaceholderView = placeholderFor(view, waiting);
   return (

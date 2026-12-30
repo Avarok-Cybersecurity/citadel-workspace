@@ -58,9 +58,6 @@ export class AppBoundaryCore extends Component<CoreProps, CoreState> {
     this.setState({ failure: asError(failure) });
   };
 
-  /** Kept across "Reload app": the instance the screen replaced closes before the next one starts. */
-  private readonly run: AppRun = { report: this.report, closed: { current: Promise.resolve() } };
-
   private readonly claim = (event: PromiseRejectionEvent): void => {
     const reason: unknown = event.reason;
     if (!(reason instanceof AppFault) || reason.appId !== this.props.appId) return;
@@ -71,6 +68,9 @@ export class AppBoundaryCore extends Component<CoreProps, CoreState> {
   private readonly reload = (): void => {
     this.setState((s: CoreState): CoreState => ({ failure: null, generation: s.generation + 1 }));
   };
+
+  /** Kept across "Reload app": the instance the screen replaced closes before the next one starts. */
+  private readonly run: AppRun = { report: this.report, restart: this.reload, closed: { current: Promise.resolve() } };
 
   render(): ReactNode {
     const { failure, generation } = this.state;

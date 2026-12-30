@@ -57,7 +57,7 @@ export function useGlueBinding(runtime: AppZoneRuntime, tab: AppTabMount): GlueB
     void handle.ready.then((bound: GlueBound): void => {
       if (!live) return;
       setBinding(bound);
-      if (bound.kind === 'stopped') report(new AppStopped(bound.why));
+      if (bound.kind === 'stopped') report(new AppStopped(bound.why, false));
     });
     return (): void => {
       live = false;

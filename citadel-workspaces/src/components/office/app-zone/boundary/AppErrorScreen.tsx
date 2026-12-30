@@ -22,6 +22,8 @@ type Removal = { kind: 'idle' } | { kind: 'confirming' } | { kind: 'busy' } | { 
 
 export function AppErrorScreen({ name, failure, onReload, uninstall }: AppErrorScreenProps): JSX.Element {
   const [removal, setRemoval] = useState<Removal>({ kind: 'idle' });
+  const unloaded: boolean = failure instanceof AppStopped && !failure.ran;
+  const title: string = unloaded ? `${name} could not be loaded` : `${name} stopped`;
   const said: string = failure instanceof AppStopped ? failure.message : `${name} ran into a problem and was stopped.`;
   const remove = (purge: boolean): void => {
     if (uninstall === null) return;
@@ -32,12 +34,12 @@ export function AppErrorScreen({ name, failure, onReload, uninstall }: AppErrorS
     });
   };
   return (
-    <section role="alert" aria-label={`${name} stopped`} data-testid="app-error-screen"
+    <section role="alert" aria-label={title} data-testid="app-error-screen"
       className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-[12px] rounded-xl border border-destructive/40 bg-surface p-[16px] text-foreground">
       <div className="flex min-w-0 items-start gap-[10px]">
         <AlertTriangle className="mt-[2px] h-5 w-5 shrink-0 text-destructive-emphasis" aria-hidden="true" />
         <div className="flex min-w-0 flex-col gap-[4px]">
-          <h2 className="break-words text-base font-semibold">{name} stopped</h2>
+          <h2 className="break-words text-base font-semibold">{title}</h2>
           <p className="break-words text-sm text-muted-foreground">{said} The rest of the workspace is unaffected.</p>
         </div>
       </div>
@@ -51,7 +53,7 @@ export function AppErrorScreen({ name, failure, onReload, uninstall }: AppErrorS
         <UninstallConfirm words={uninstallWords(name)} busy={removal.kind === 'busy'} onCancel={(): void => setRemoval({ kind: 'idle' })} onConfirm={remove} />
       ) : removal.kind !== 'done' && (
         <div className="flex flex-wrap gap-[8px]">
-          <Button className="min-h-[44px]" onClick={onReload} data-testid="app-error-reload">Reload app</Button>
+          <Button className="min-h-[44px]" onClick={onReload} data-testid="app-error-reload">{unloaded ? 'Try again' : 'Reload app'}</Button>
           {uninstall !== null && (
             <Button variant="outline" className="min-h-[44px]" onClick={(): void => setRemoval({ kind: 'confirming' })} data-testid="app-error-uninstall">Uninstall</Button>
           )}

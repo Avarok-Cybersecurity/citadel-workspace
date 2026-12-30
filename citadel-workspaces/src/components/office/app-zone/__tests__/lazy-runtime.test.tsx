@@ -3,6 +3,7 @@
  * page whose zones only show placeholders; a zone unmounted while it loads mounts nothing, and a
  * load that failed is tried again by the next zone.
  */
+import { IdentityGate } from '@/lib/citadel-apps/runtime/identity-gate';
 import { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -29,7 +30,7 @@ function env(installs: AppInstall[], runtime: AppZoneRuntime): AppZoneEnvironmen
 const zone = (e: AppZoneEnvironment): ReturnType<typeof render> =>
   render(<AppZoneContext.Provider value={e}><AppZone app="com.acme.kanban" zone="board" height={300} /></AppZoneContext.Provider>);
 
-const slots = (): ZoneHost => ({ canvas: document.createElement('div'), toolbar: document.createElement('div'), conversation: new ConversationStore() });
+const slots = (): ZoneHost => ({ canvas: document.createElement('div'), toolbar: document.createElement('div'), conversation: new ConversationStore(), identity: new IdentityGate() });
 
 describe('the lazily loaded runtime', () => {
   it('is not loaded for a zone whose app is not installed (control: installed, it is loaded and mounts the zone, with who it acts for)', async () => {
@@ -68,7 +69,8 @@ describe('the lazily loaded runtime', () => {
     const runtime: AppZoneRuntime = lazyRuntime(load);
     const first: ZoneHost = slots();
     runtime.mount(first, {} as AppZoneMount);
-    await waitFor(() => expect(first.canvas.textContent).toBe('This app could not be loaded. Reload the page to try again.'));
+    await waitFor(() => expect(first.canvas.textContent).toBe('The part of the workspace that runs apps did not load.'));
+    expect(first.canvas.dataset.appState, 'its boundary shows it, with Try again').toBe('stopped');
     runtime.mount(slots(), {} as AppZoneMount);
     await waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
     expect(load).toHaveBeenCalledTimes(2);

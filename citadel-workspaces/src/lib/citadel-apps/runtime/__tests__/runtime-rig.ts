@@ -25,6 +25,7 @@ import type { PortWorld } from '../host-ports';
 import type { ZoneAudit } from '../zone-close';
 import { createAppZoneRuntime } from '../zone-runtime';
 import type { ZoneRuntimeDeps } from '../mount-steps';
+import { IdentityGate } from '../identity-gate';
 import { ConversationStore } from '../../conversation/conversation-store';
 import { OpenedFiles } from '../opened-files';
 import { fakeWatchers, type FakeWatchers } from './fake-watchers';
@@ -212,5 +213,5 @@ export function hostOf(width: number, height: number = 240): HTMLDivElement {
 export function slotsOf(host: HTMLDivElement): ZoneHost {
   const toolbar: HTMLDivElement = document.createElement('div');
   host.before(toolbar);
-  return { canvas: host, toolbar, conversation: new ConversationStore() };
+  return { canvas: host, toolbar, conversation: new ConversationStore(), identity: new IdentityGate() };
 }
