@@ -66,6 +66,64 @@ async fn a_path_silent_for_what_its_line_needs_after_a_restart_is_unheard() {
     assert!(!ask.unheard(A_FAST_LINE), "it answered");
 }
 
+/// Two pages, both off their VPN (call lab 52683325684): the restart was over at 0 ms, ICE went to
+/// a direct pair at 1330 ms, and the path was let go at 1530 ms, before anything could be heard.
+#[tokio::test(start_paused = true)]
+async fn a_path_ice_has_just_found_is_given_the_time_to_be_heard() {
+    let ask = RestartAsk::default();
+    ask.under_way();
+    ask.ended();
+    let ms = |ms| tokio::time::advance(Duration::from_millis(ms));
+    ms(1_330).await;
+    ask.found();
+    ms(200).await;
+    assert!(!ask.unheard(A_FAST_LINE), "ICE is back for 200 ms");
+    ms(499).await;
+    assert!(!ask.unheard(A_FAST_LINE));
+    ms(1).await;
+    assert!(ask.unheard(A_FAST_LINE), "ICE is back and the peer is not");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dead_path_is_held_no_longer_however_often_ice_finds_one() {
+    let ask = RestartAsk::default();
+    ask.under_way();
+    ask.ended();
+    // The last moment at which it is not let go yet.
+    tokio::time::advance(settles(A_FAST_LINE) - Duration::from_millis(1)).await;
+    let mut held = Duration::ZERO;
+    while !ask.unheard(A_FAST_LINE) {
+        ask.found();
+        tokio::time::advance(Duration::from_millis(10)).await;
+        held += Duration::from_millis(10);
+        assert!(held <= HEARD_WITHIN, "held for {held:?}");
+    }
+    // One found early costs nothing, and without one it is as it was.
+    for found_at in [Some(100), None] {
+        let ask = RestartAsk::default();
+        ask.under_way();
+        ask.ended();
+        tokio::time::advance(Duration::from_millis(100)).await;
+        found_at.inspect(|_| ask.found());
+        tokio::time::advance(settles(A_FAST_LINE) - Duration::from_millis(100)).await;
+        assert!(ask.unheard(A_FAST_LINE), "{found_at:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_next_silence_has_a_wait_of_its_own() {
+    let ask = RestartAsk::default();
+    for _ in 0..2 {
+        ask.under_way();
+        ask.ended();
+        tokio::time::advance(Duration::from_millis(1_330)).await;
+        ask.found();
+        tokio::time::advance(Duration::from_millis(200)).await;
+        assert!(!ask.unheard(A_FAST_LINE));
+        ask.proved();
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_lost_path_fell_short_only_if_its_restart_was_not_heard_from() {
     let ask = RestartAsk::default();

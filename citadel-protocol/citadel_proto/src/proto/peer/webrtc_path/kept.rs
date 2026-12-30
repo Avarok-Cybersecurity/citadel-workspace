@@ -143,8 +143,17 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
                 times.sent(nonce, Instant::now());
                 match route.watch.moved(policy.probe_interval).await {
                     Ok(None) => {}
-                    Ok(Some((on, relay))) => inner_mut_state!(session.state_container)
-                        .route_moved_under(route.peer_cid, route.route_id, on, relay),
+                    Ok(Some((on, relay))) => {
+                        if let Some(cell) = &cell {
+                            cell.move_slot().restart().found();
+                        }
+                        inner_mut_state!(session.state_container).route_moved_under(
+                            route.peer_cid,
+                            route.route_id,
+                            on,
+                            relay,
+                        );
+                    }
                     Err(err) => {
                         log::warn!(target: "citadel", "[WebRTC P2P] leaving the data channel to {}: {err}", route.peer_cid);
                         let_go(&session, &route);

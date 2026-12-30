@@ -27,6 +27,10 @@ fn settles(patience: Duration) -> Duration {
     SENT_AGAIN_WITHIN + patience
 }
 
+/// How long after ICE went over to another pair the peer is given to be heard on it. Two pages off
+/// their VPNs heard each other 420 to 690 ms after it; a connection opened anew takes no longer.
+const HEARD_WITHIN: Duration = Duration::from_millis(700);
+
 #[derive(Default)]
 pub(crate) struct RestartAsk {
     asked: AtomicBool,
@@ -41,7 +45,11 @@ enum Stage {
     #[default]
     None,
     UnderWay,
-    Ended(Instant),
+    Ended {
+        at: Instant,
+        /// When ICE first went over to another pair since.
+        found: Option<Instant>,
+    },
 }
 
 impl RestartAsk {
@@ -109,24 +117,38 @@ impl RestartAsk {
     /// The path answers since: what silences it from now on is something new.
     pub(super) fn proved(&self) {
         let mut stage = self.stage.lock();
-        if matches!(*stage, Stage::Ended(_)) {
+        if matches!(*stage, Stage::Ended { .. }) {
             *stage = Stage::None;
         }
     }
 
-    /// Whether a restart has ended and the path stayed silent for as long as its line needs.
+    /// ICE went over to another pair. Only the first time in one silence counts: a path that keeps
+    /// moving is not held for it.
+    pub(super) fn found(&self) {
+        if let Stage::Ended { found, .. } = &mut *self.stage.lock() {
+            found.get_or_insert_with(Instant::now);
+        }
+    }
+
+    /// Whether a restart has ended and the path stayed silent for as long as its line needs, and as
+    /// long as a pair found meanwhile needs.
     pub(super) fn unheard(&self, patience: Duration) -> bool {
-        matches!(*self.stage.lock(), Stage::Ended(at) if at.elapsed() >= settles(patience))
+        matches!(*self.stage.lock(), Stage::Ended { at, found }
+            if at.elapsed() >= settles(patience)
+                && found.is_none_or(|found| found.elapsed() >= HEARD_WITHIN))
     }
 
     /// Whether the path just lost had been looked for again and not been heard since. Asked once:
     /// what comes next is another path.
     pub(crate) fn fell_short(&self) -> bool {
-        matches!(std::mem::take(&mut *self.stage.lock()), Stage::Ended(_))
+        matches!(std::mem::take(&mut *self.stage.lock()), Stage::Ended { .. })
     }
 
     pub(super) fn ended(&self) {
-        *self.stage.lock() = Stage::Ended(Instant::now());
+        *self.stage.lock() = Stage::Ended {
+            at: Instant::now(),
+            found: None,
+        };
     }
 }
 
