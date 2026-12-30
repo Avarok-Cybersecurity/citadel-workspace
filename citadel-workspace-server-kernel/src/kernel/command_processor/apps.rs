@@ -24,7 +24,9 @@
 //!   answer inside the workspace.
 
 use super::app_policy;
+pub(super) use super::apps_audit::audit_entry;
 use super::apps_call::call;
+use super::apps_consent::consent;
 use super::apps_group_chat::set_group_chat_member;
 use super::apps_host_net_grant::grant as host_net_grant;
 use super::apps_ihttp::{advertise, send};
@@ -38,7 +40,8 @@ use super::apps_peer::{authorize, set_blocked, set_consent};
 use super::apps_peer_topic::topic_group;
 use super::apps_social::respond as social;
 use super::apps_surfaces::list_surface_choices;
-use super::apps_update::{consent, update};
+use super::apps_update::update;
+use super::apps_updates::respond as updates;
 use super::apps_upload::upload_chunk;
 use super::telemetry::now_ms;
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
@@ -46,7 +49,7 @@ use crate::WorkspaceProtocolResponse;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::apps_install::AppsRefusal;
 use citadel_workspace_types::apps_protocol::AppsRequest;
-use citadel_workspace_types::apps_responses::{AppsAuditEntry, AppsAuditEvent, AppsResponse};
+use citadel_workspace_types::apps_responses::AppsResponse;
 
 pub(super) type Answer = Result<WorkspaceProtocolResponse, NetworkError>;
 
@@ -56,23 +59,6 @@ pub(super) fn answer(response: AppsResponse) -> Answer {
 
 pub(super) fn refuse(refusal: AppsRefusal) -> Answer {
     answer(AppsResponse::Refused(refusal))
-}
-
-/// An audit entry by `actor` about `app_id` at `now`.
-pub(super) fn audit_entry(
-    now: u64,
-    actor: &str,
-    app_id: &str,
-    install_id: Option<&str>,
-    event: AppsAuditEvent,
-) -> AppsAuditEntry {
-    AppsAuditEntry {
-        at_ms: now,
-        actor: actor.to_string(),
-        app_id: app_id.to_string(),
-        install_id: install_id.map(str::to_string),
-        event,
-    }
 }
 
 /// Why a handler stopped: a refusal the caller is told, or a failure of the server's own.
@@ -249,5 +235,6 @@ async fn respond<R: Ratchet + Send + Sync + 'static>(
             member,
         } => set_group_chat_member(kernel, &caller, group_id, username, *member).await,
         AppsRequest::AppPolicy(request) => app_policy::respond(kernel, &caller, request).await,
+        AppsRequest::Updates(request) => updates(kernel, &caller, request).await,
     }
 }

@@ -4,6 +4,7 @@
 //! uninstalled can be found and installed again.
 
 use super::apps::{audit_entry, finish, Answer, Caller, Step};
+use super::apps_auto_update::start;
 use super::apps_gather::holds_at;
 use super::apps_offer::{
     admitted, audience_admitted, commit_artifact, listing_of, obtain_artifact, resolve_offer,
@@ -196,6 +197,8 @@ async fn publish_steps<R: Ratchet + Send + Sync + 'static>(
         published_at_ms: caller.now,
     };
     backend.save_registry_entry(&entry).await?;
+    backend.mark_updates_due(&entry.entry_id).await?;
+    start(kernel);
     if let Some(before) = before {
         let old = before.release;
         backend

@@ -25,6 +25,7 @@
 pub mod artifact;
 pub mod asks;
 pub mod audience;
+pub mod auto_update;
 #[cfg(any(test, feature = "ci-first-party-root"))]
 pub mod ci_first_party_root;
 pub mod consent_default;
@@ -74,6 +75,8 @@ mod asks_tests;
 #[cfg(test)]
 mod audience_tests;
 #[cfg(test)]
+mod auto_update_tests;
+#[cfg(test)]
 mod chat_scope_tests;
 #[cfg(test)]
 mod chat_storage_tests;
@@ -113,6 +116,8 @@ mod kernel_asks_tests;
 mod kernel_authored_quota_tests;
 #[cfg(test)]
 mod kernel_authored_tests;
+#[cfg(test)]
+mod kernel_auto_update_tests;
 #[cfg(test)]
 mod kernel_call_backend_tests;
 #[cfg(test)]
@@ -172,6 +177,8 @@ mod kernel_surface_tests;
 #[cfg(test)]
 mod kernel_topic_replace_tests;
 #[cfg(test)]
+mod kernel_update_offer_tests;
+#[cfg(test)]
 mod kernel_update_reach_tests;
 #[cfg(test)]
 mod kernel_withdraw_tests;
@@ -207,3 +214,5 @@ pub(crate) mod test_manifests;
 pub(crate) mod test_runtime;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+pub(crate) mod test_updates;

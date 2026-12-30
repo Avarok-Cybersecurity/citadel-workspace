@@ -38,7 +38,7 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
             .unwrap_or_default())
     }
 
-    async fn app_scopes(&self) -> Result<BTreeSet<String>, NetworkError> {
+    pub(super) async fn app_scopes(&self) -> Result<BTreeSet<String>, NetworkError> {
         Ok(self.backend_get(SCOPES_KEY).await?.unwrap_or_default())
     }
 
@@ -80,6 +80,8 @@ impl<R: Ratchet + Send + Sync + 'static> BackendTransactionManager<R> {
         self.backend_delete(&install_key(&install.id)).await?;
         self.backend_delete(&pending_key(&install.id)).await?;
         self.backend_delete(&super::apps_surface_store::surfaces_key(&install.id))
+            .await?;
+        self.backend_delete(&super::apps_update_store::updates_key(&install.id))
             .await?;
         let mut ids = self.app_install_ids_at(&scope).await?;
         if ids.remove(&install.id) {

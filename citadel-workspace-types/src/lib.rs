@@ -13,6 +13,7 @@ pub mod app_policy_answers;
 /// What the rules say about one person and one grant.
 pub mod app_policy_decide;
 pub mod app_policy_protocol;
+pub mod app_updates;
 /// Citadel Apps: capabilities, install scopes and audiences.
 pub mod apps;
 /// An app install as stored, and why an apps request is refused.
@@ -880,6 +881,11 @@ pub enum WorkspaceProtocolResponse {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         app_policy: Option<bool>,
+        /// `Some(true)` from a server that takes patches by itself and answers
+        /// `AppsRequest::Updates` (app_updates.rs). Absent from one built before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        app_updates: Option<bool>,
     },
 
     /// Relay servers for this member, valid until `expires_at` (unix seconds). Ask again
