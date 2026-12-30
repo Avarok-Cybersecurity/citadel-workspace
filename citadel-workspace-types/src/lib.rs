@@ -1,5 +1,18 @@
 /// A member's ask of the admins, landed in their Scratchpads.
 pub mod admin_requests;
+/// What an app can be allowed, one grant at a time.
+pub mod app_grant;
+/// The grants an app's manifest asks for.
+pub mod app_needs;
+/// Patterns over grants.
+pub mod app_pattern;
+/// A workspace's rules about apps, as stored and as read.
+pub mod app_policy;
+/// Asking about and editing the rules, and the answers.
+pub mod app_policy_answers;
+/// What the rules say about one person and one grant.
+pub mod app_policy_decide;
+pub mod app_policy_protocol;
 /// Citadel Apps: capabilities, install scopes and audiences.
 pub mod apps;
 /// An app install as stored, and why an apps request is refused.
@@ -862,6 +875,11 @@ pub enum WorkspaceProtocolResponse {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         stores_home_page: Option<bool>,
+        /// `Some(true)` from a server that keeps rules about apps and answers
+        /// `AppsRequest::AppPolicy` (app_policy_protocol.rs). Absent from one built before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        app_policy: Option<bool>,
     },
 
     /// Relay servers for this member, valid until `expires_at` (unix seconds). Ask again

@@ -7,6 +7,7 @@
 
 use super::forget_apps::forget_apps;
 use crate::kernel::async_kernel::{AsyncWorkspaceServerKernel, UNASSIGNED_OWNER};
+use crate::kernel::command_processor::app_policy_people::drop_rules_without_a_person;
 use crate::kernel::command_processor::workspace_record::save_and_announce;
 use crate::kernel::push_targets::PushRefused;
 use crate::kernel::transaction::oauth_store::OAUTH_LOCK;
@@ -31,6 +32,7 @@ pub(super) async fn forget<R: Ratchet + Send + Sync + 'static>(
         backend.forget_in_links(username).await?;
     }
     forget_apps(kernel, username).await?;
+    drop_rules_without_a_person(kernel, "", Some(username_to_cid(username))).await?;
     crate::kernel::telemetry::forget_user(kernel, username).await?;
     backend.delete_wake_prefs(username).await?;
     if let Some(host) = kernel.push_targets() {
@@ -100,7 +102,7 @@ async fn forget_member<R: Ratchet + Send + Sync + 'static>(
     backend.remove_user(username).await.map(|_| ())
 }
 
-/// The first member who is an Owner too; without one the workspace is unowned, as before anyone
+/// The first member who is an Owner too and whose account stands; without one the workspace is unowned, as before anyone
 /// claimed it, and whoever has its master password may claim it.
 async fn next_owner<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
@@ -110,6 +112,9 @@ async fn next_owner<R: Ratchet + Send + Sync + 'static>(
     let backend = &kernel.domain_operations.backend_tx_manager;
     for member in &workspace.members {
         let user = backend.get_user(member).await?;
+        if !super::stands(kernel, member).await? {
+            continue;
+        }
         if user.is_some_and(|user| user.role_id_in(workspace_id) == Some(OWNER_ROLE_ID)) {
             return Ok(member.clone());
         }

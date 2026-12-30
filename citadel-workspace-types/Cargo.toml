@@ -27,6 +27,8 @@ citadel-ihttp-types = { path = "../citadel-internal-service/citadel-ihttp-types"
 citadel-app-sdk-types = { path = "../citadel-internal-service/citadel-app-sdk-types", features = ["ts"] }
 # `citadel.session`'s `servers` are canonical domains, read with the identity crate's one grammar.
 citadel-identity = { path = "../citadel-internal-service/citadel-identity" }
+# Patterns over app grants (app_pattern.rs): automata only, no Unicode tables, no accelerators.
+regex = { version = "1.12", default-features = false, features = ["std"] }
 # A manifest's icon is base64; it is decoded to check it is a PNG within its size cap.
 base64 = "0.22"
 

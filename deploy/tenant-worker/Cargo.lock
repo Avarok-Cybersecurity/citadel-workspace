@@ -919,6 +919,7 @@ dependencies = [
  "citadel-internal-service-types",
  "custom_debug",
  "hex",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.10.9",

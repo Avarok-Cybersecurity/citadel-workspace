@@ -9,12 +9,23 @@ use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_types::user::username_to_cid;
 use serde::{Deserialize, Serialize};
 
-/// The registration `username`'s records belong to: when it was made (RFC 3339, as the account
-/// record holds it), or `None` once those records are gone and nobody holds the name.
+/// Whose `username`'s records are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct RecordedRegistration {
     pub username: String,
-    pub since: Option<String>,
+    pub state: RegistrationState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum RegistrationState {
+    /// Of the account registered then (RFC 3339, as the account record holds it).
+    Since(String),
+    /// Of an account that was not recorded and not found when the server first looked, at this
+    /// time of its clock.
+    MissingAt { at_ms: u64 },
+    /// Of an account that was deregistered: they are to go. `since` is when it was registered,
+    /// if that was recorded.
+    Deregistered { since: Option<String> },
 }
 
 fn key(cid: u64) -> String {

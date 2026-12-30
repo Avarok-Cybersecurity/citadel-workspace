@@ -17,6 +17,7 @@ use std::sync::Arc;
 // resurrected it. The live paths are the handlers in `crate::handlers` over
 // `BackendTransactionManager` directly.
 mod accounts;
+pub(crate) mod app_policy_store;
 mod apps_artifact_store;
 mod apps_kv_store;
 mod apps_person_store;

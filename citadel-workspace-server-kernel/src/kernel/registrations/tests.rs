@@ -1,4 +1,5 @@
 use super::test_support::{give_everything, mentions, PERSON};
+use super::verdict::When::{Served, Start};
 use super::*;
 use crate::kernel::apps::test_support::{workspace, Kernel};
 use crate::kernel::secure_links::test_support::record as link;
@@ -9,10 +10,8 @@ use citadel_workspace_types::structs::User;
 
 const FIRST: &str = "2026-12-01T10:00:00.000000001+00:00";
 const SECOND: &str = "2026-12-20T10:00:00.000000001+00:00";
-
-fn since(at: &str) -> Option<String> {
-    Some(at.to_string())
-}
+/// 2026-12-10, between the two.
+const T0: u64 = 1_796_896_800_000;
 
 async fn user(kernel: &Kernel, id: &str) -> Option<User> {
     let backend = &kernel.domain_operations.backend_tx_manager;
@@ -27,29 +26,17 @@ fn owner(id: &str) -> User {
     }
 }
 
-#[test]
-fn records_follow_the_registration_they_were_made_under() {
-    let recorded = |since: Option<&str>| RecordedRegistration {
-        username: PERSON.into(),
-        since: since.map(str::to_string),
-    };
-    let cases = [
-        (None, Some(FIRST), Verdict::Record),
-        (None, None, Verdict::Forget),
-        (Some(Some(FIRST)), Some(FIRST), Verdict::Keep),
-        (Some(Some(FIRST)), Some(SECOND), Verdict::Forget),
-        (Some(Some(FIRST)), None, Verdict::Forget),
-        (Some(None), None, Verdict::Keep),
-        (Some(None), Some(SECOND), Verdict::Forget),
-    ];
-    for (before, now, expected) in cases {
-        let before = before.map(recorded);
-        assert_eq!(
-            verdict(before.as_ref(), now),
-            expected,
-            "{before:?} {now:?}"
-        );
-    }
+/// Look at `id`'s account, found registered `at`, with the clock at `T0`.
+async fn look(kernel: &Kernel, id: &str, at: Option<&str>, when: When) {
+    settle_as(kernel, id, at.map(str::to_string), when, T0)
+        .await
+        .unwrap();
+}
+
+async fn deregister(kernel: &Kernel, id: &str, now: Option<&str>) -> Result<(), NetworkError> {
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let recorded = backend.recorded_registration(username_to_cid(id)).await?;
+    deregistered_as(kernel, recorded.unwrap(), now.map(str::to_string)).await
 }
 
 #[tokio::test]
@@ -62,7 +49,7 @@ async fn a_member_stored_before_registrations_were_recorded_keeps_everything() {
     };
     let before = stored();
     for _ in 0..2 {
-        settle_as(&kernel, PERSON, since(FIRST)).await.unwrap();
+        look(&kernel, PERSON, Some(FIRST), Served).await;
     }
     let mut after = stored();
     after.retain(|key, _| !key.contains(".registration."));
@@ -85,8 +72,8 @@ async fn the_only_owner_stays_the_owner() {
         .insert_workspace(WORKSPACE_ROOT_ID.into(), root)
         .await
         .unwrap();
-    settle_as(&kernel, "boss", since(FIRST)).await.unwrap();
-    settle_as(&kernel, "boss", since(FIRST)).await.unwrap();
+    look(&kernel, "boss", Some(FIRST), Served).await;
+    look(&kernel, "boss", Some(FIRST), Served).await;
     let boss = user(&kernel, "boss").await.unwrap();
     assert_eq!(boss.role_id_in(WORKSPACE_ROOT_ID), Some(OWNER_ROLE_ID));
     let root = backend
@@ -100,7 +87,7 @@ async fn the_only_owner_stays_the_owner() {
 #[tokio::test]
 async fn a_new_registration_starts_with_nothing_kept_by_name() {
     let mut kernel = workspace().await;
-    settle_as(&kernel, PERSON, since(FIRST)).await.unwrap();
+    look(&kernel, PERSON, Some(FIRST), Served).await;
     give_everything(&mut kernel).await;
     // Every kind of record is there to begin with, or this test would pass without it.
     let before = mentions(&kernel);
@@ -122,7 +109,7 @@ async fn a_new_registration_starts_with_nothing_kept_by_name() {
             "{part}: {before:?}"
         );
     }
-    settle_as(&kernel, PERSON, since(SECOND)).await.unwrap();
+    look(&kernel, PERSON, Some(SECOND), Served).await;
     assert_eq!(mentions(&kernel), Vec::<String>::new());
     assert!(user(&kernel, PERSON).await.is_none());
 
@@ -146,20 +133,43 @@ async fn a_new_registration_starts_with_nothing_kept_by_name() {
 }
 
 #[tokio::test]
-async fn what_was_left_undone_is_done_the_next_time() {
+async fn a_deregistration_that_stopped_halfway_is_finished_by_the_next_start() {
     let mut kernel = workspace().await;
-    settle_as(&kernel, PERSON, since(FIRST)).await.unwrap();
+    look(&kernel, PERSON, Some(FIRST), Served).await;
     give_everything(&mut kernel).await;
     let backend = &kernel.domain_operations.backend_tx_manager;
     let key = format!("citadel_workspace.wake.prefs.{PERSON}");
     backend.fail_deletes_of(&key);
-    assert!(settle_as(&kernel, PERSON, None).await.is_err());
-    // Found by the next start, and refused to a connection until it is done.
+    assert!(deregister(&kernel, PERSON, None).await.is_err());
     assert!(user(&kernel, PERSON).await.is_some());
-    assert!(settle_as(&kernel, PERSON, since(SECOND)).await.is_err());
+    assert!(!stands(&kernel, PERSON).await.unwrap());
     backend.clear_delete_fault(&key);
-    settle_as(&kernel, PERSON, since(SECOND)).await.unwrap();
+    look(&kernel, PERSON, None, Start).await;
     assert_eq!(mentions(&kernel), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_connection_waits_until_nothing_is_left_of_the_earlier_registration() {
+    let mut kernel = workspace().await;
+    look(&kernel, PERSON, Some(FIRST), Served).await;
+    give_everything(&mut kernel).await;
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let key = format!("citadel_workspace.wake.prefs.{PERSON}");
+    let connects = || settle_as(&kernel, PERSON, Some(SECOND.into()), Served, T0);
+    backend.fail_deletes_of(&key);
+    assert!(connects().await.is_err());
+    backend.clear_delete_fault(&key);
+    connects().await.unwrap();
+    assert_eq!(mentions(&kernel), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_name_taken_again_before_the_event_is_heard_keeps_its_new_records() {
+    let kernel = workspace().await;
+    look(&kernel, PERSON, Some(SECOND), Served).await;
+    deregister(&kernel, PERSON, Some(SECOND)).await.unwrap();
+    assert!(user(&kernel, PERSON).await.is_some());
+    assert!(stands(&kernel, PERSON).await.unwrap());
 }
 
 #[tokio::test]
@@ -169,8 +179,9 @@ async fn a_ban_outlasts_the_registration() {
     let mut member = user(&kernel, PERSON).await.unwrap();
     member.banned = true;
     backend.insert_user(PERSON.into(), member).await.unwrap();
-    settle_as(&kernel, PERSON, None).await.unwrap();
-    settle_as(&kernel, PERSON, since(SECOND)).await.unwrap();
+    look(&kernel, PERSON, Some(FIRST), Served).await;
+    deregister(&kernel, PERSON, None).await.unwrap();
+    look(&kernel, PERSON, Some(SECOND), Served).await;
     let member = user(&kernel, PERSON).await.unwrap();
     assert!(member.is_banned() && member.workspace_roles.is_empty());
 }
@@ -196,7 +207,8 @@ async fn a_workspace_passes_to_another_owner_or_to_nobody() {
             .insert_workspace(WORKSPACE_ROOT_ID.into(), root)
             .await
             .unwrap();
-        settle_as(&kernel, PERSON, None).await.unwrap();
+        look(&kernel, PERSON, Some(FIRST), Served).await;
+        deregister(&kernel, PERSON, None).await.unwrap();
         let root = backend
             .get_workspace(WORKSPACE_ROOT_ID)
             .await
@@ -210,7 +222,7 @@ async fn a_workspace_passes_to_another_owner_or_to_nobody() {
 #[test]
 fn a_message_is_of_the_registration_it_was_sent_under() {
     let at = 1_796_119_200_000; // FIRST, in ms
-    assert!(!sent_since(at - 1, FIRST).unwrap());
-    assert!(sent_since(at, FIRST).unwrap());
-    assert!(sent_since(at, "yesterday").is_err());
+    assert!(!registered_by(at - 1, FIRST).unwrap());
+    assert!(registered_by(at, FIRST).unwrap());
+    assert!(registered_by(at, "yesterday").is_err());
 }

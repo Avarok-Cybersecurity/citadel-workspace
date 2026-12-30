@@ -164,7 +164,8 @@ jobs:
   typescript-integration:
     name: TypeScript client against a live server
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Holds the server's release build on a slow machine. A test that hangs is the test step's to end.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/no-nested-repos
@@ -175,10 +176,15 @@ jobs:
           as: our-account
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Run integration tests via Docker Compose
+      - name: Build the server
         run: |
           cd ci
-          docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from typescript-tests
+          docker compose -f docker-compose.test.yml build
+      - name: Run integration tests via Docker Compose
+        timeout-minutes: 5
+        run: |
+          cd ci
+          docker compose -f docker-compose.test.yml up --no-build --abort-on-container-exit --exit-code-from typescript-tests
       - name: Cleanup Docker resources
         if: always()
         run: |
