@@ -7,6 +7,7 @@
  * stops, its boundary's error screen (boundary/AppBoundary.tsx), with the host's words and "Reload
  * app"; otherwise the placeholder, worded for a page.
  */
+import { APP_PLACE_MIN_H } from '@/lib/citadel-apps/place-size';
 import { useCallback, useContext } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { mountFor } from '@/lib/citadel-apps/first-party/registry';
@@ -55,7 +56,7 @@ function PlacedPage({ page, env }: { page: NodeAppPage; env: AppZoneEnvironment 
   const props: ZoneProps = { app: page.app, zone: PAGE_PLACEMENT_ID, height: PLACEHOLDER_HEIGHT, floor: null };
   const { facts, view, waiting, reasonFor, actions }: PlacedApp = usePlacedApp(props, env, 'page', page.installId);
   if (view.kind === 'loading') {
-    return <div className="relative h-full min-h-[320px] w-full"><AppSkeleton label="Loading this page’s app…" onRetry={actions.onRetry} /></div>;
+    return <div className="relative h-full w-full" style={{ minHeight: `${APP_PLACE_MIN_H}px` }}><AppSkeleton label="Loading this page’s app…" onRetry={actions.onRetry} /></div>;
   }
   if (view.kind === 'ready' && !waiting && env.me !== null && env.runtime !== null && mountFor(view.app.manifest.sdk.abi) === 'worker') {
     return (

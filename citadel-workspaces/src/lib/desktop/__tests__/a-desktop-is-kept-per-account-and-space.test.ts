@@ -78,8 +78,8 @@ describe('a desktop kept on this device', () => {
     ['a CID that is not a bigint', (n): void => { (n.folder as { storage: unknown }).storage = { kind: 'peer', cid: '12' }; }],
     ['an app with no id', (n): void => { (n.recents as unknown[])[0] = { app: { kind: 'app' }, at: 1 }; }],
   ])('refuses %s', (_what: string, spoil: (kept: Record<string, unknown>) => void) => {
-    const kept: { nodes: Record<string, unknown>[] } = structuredClone(keptDeskRecord({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }] })) as { nodes: Record<string, unknown>[] };
-    expect(readDeskRecord(structuredClone(kept))).toEqual({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }] });
+    const kept: { nodes: Record<string, unknown>[] } = structuredClone(keptDeskRecord({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [] })) as { nodes: Record<string, unknown>[] };
+    expect(readDeskRecord(structuredClone(kept))).toEqual({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [] });
     spoil(kept.nodes[0]);
     expect((): unknown => readDeskRecord(kept)).toThrow(/not in the shape/);
   });
@@ -101,5 +101,28 @@ describe('what was opened lately', () => {
     const file = (name: string, openedAt: number): RecentFile => ({ target: { kind: 'server' }, path: `/${name}`, name, peerName: null, app: 'docs', openedAt });
     const merged: ReturnType<typeof mergeRecents> = mergeRecents([{ app: { kind: 'app', appId: 'a' }, at: 20 }, { app: { kind: 'files' }, at: 5 }], [file('Plan.cdoc', 30), file('Rota.csv', 10)]);
     expect(merged.map((r) => (r.kind === 'app' ? r.recent.app.kind : r.file.name))).toEqual(['Plan.cdoc', 'app', 'Rota.csv', 'files']);
+  });
+
+  it('keeps the style an account chose, for all its spaces, beside its desktops and not instead of them', async () => {
+    const device: DeskStore = store();
+    expect(await device.styleOf(7n).load()).toEqual({ style: null, themes: [] });
+    await device.forNode(7n, 'n1').save(MEMORY);
+    await device.styleOf(7n).save({ id: 'ledge', plain: true });
+    await device.forNode(7n, 'n2').save(MEMORY);
+    expect((await device.styleOf(7n).load()).style).toEqual({ id: 'ledge', plain: true });
+    expect(await device.forNode(7n, 'n1').load()).toEqual(MEMORY);
+    expect((await device.styleOf(8n).load()).style).toBeNull();
+    await device.forgetNodes(['n1']);
+    expect((await device.styleOf(7n).load()).style).toEqual({ id: 'ledge', plain: true });
+  });
+
+  it('says what an account left open on each of its desktops, in the order opened, for that account only', async () => {
+    const device: DeskStore = store();
+    await device.forNode(7n, 'n1').save(MEMORY);
+    await device.forNode(7n, 'n2').save({ ...MEMORY, desk: EMPTY_DESK });
+    const open: ReadonlyMap<string, readonly unknown[]> = await device.openOn(7n);
+    expect(open.get('n1')).toEqual([{ kind: 'files' }, { kind: 'app', appId: 'com.acme.kanban' }]);
+    expect(open.get('n2')).toEqual([]);
+    expect((await device.openOn(8n)).size).toBe(0);
   });
 });

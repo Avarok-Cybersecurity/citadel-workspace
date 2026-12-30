@@ -5,8 +5,16 @@
  * window; what a scenario supplies is what the app would: the apps that reach the space, what
  * was opened lately, the people a folder is shared with, and what an app's window shows.
  */
-import { useCallback, useState } from 'react';
-import { DESK_LOOK } from '@/components/desktop/looks';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import DeskThemes from '@/components/desktop/themes/DeskThemes';
+import { useDeskStyle } from '@/components/desktop/use-desk-style';
+import { deskStore } from '@/lib/desktop/desk-store';
+import { shelfThemes } from '@/lib/desktop/looks/shelf';
+import { LookProvider } from '@/components/desktop/looks/look-context';
+import { LookPicker } from '@/components/desktop/looks/LookPicker';
+import { DeskSurface } from '@/components/desktop/looks/shell/DeskSurface';
+import { PhoneDesk } from '@/components/desktop/looks/shell/PhoneDesk';
+import { mapLevels, pathTo } from '@/lib/desktop/desk-map';
 import { DeskPortsProvider } from '@/components/desktop/desk-ports';
 import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
 import { Launcher } from '@/components/desktop/Launcher';
@@ -18,10 +26,13 @@ import { EMPTY_DESK } from '@/lib/desktop/window-types';
 import { DeskMarkOf } from '@/components/desktop/DeskMark';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Screen } from './scenarios-file-manager.jsx';
+import { CALENDAR_PNG, KANBAN_PNG } from './fixtures-desk-icons.js';
+// The app that comes with Citadel is drawn from the manifest it really ships, icon included.
+import SYNCHRONIZED_WORK from '../../../../apps/first-party/synchronized-work/manifest.json';
 
-/** @param {string} appId @param {string} name @returns {import('@/components/desktop/desk-entries').DeskEntry} */
-const app = (appId, name) => ({ app: { kind: 'app', appId }, name, icon: null });
-const APPS = [app('net.avarok.calendar', 'Calendar'), app('com.acme.kanban', 'Kanban'), app('work.synchronized', 'synchronized.work'), app('com.acme.incident-board', 'Incident board'), app('io.example.whiteboard', 'Whiteboard'), app('org.example.retro', 'Supercalifragilistic retrospectives')];
+/** @param {string} appId @param {string} name @param {string | null} [png] an icon of its own, as a listing carries one @returns {import('@/components/desktop/desk-entries').DeskEntry} */
+const app = (appId, name, png = null) => ({ app: { kind: 'app', appId }, name, icon: png === null ? null : { png_base64: png, max_bytes: 65536n } });
+const APPS = [app('net.avarok.calendar', 'Calendar', CALENDAR_PNG), app('com.acme.kanban', 'Kanban', KANBAN_PNG), app(SYNCHRONIZED_WORK.id, SYNCHRONIZED_WORK.name, SYNCHRONIZED_WORK.icon.png_base64), app('com.acme.incident-board', 'Incident board'), app('io.example.whiteboard', 'Whiteboard'), app('org.example.retro', 'Supercalifragilistic retrospectives')];
 const ENTRIES = [FILES_ENTRY, LAUNCHER_ENTRY, ...APPS];
 const PEERS = [
   { cid: 2n, username: 'ada', displayName: 'Ada Lovelace', isOnline: true, isConnected: true, connectionPath: null },
@@ -63,6 +74,37 @@ const Board = ({ name }) => (
 /**
  * @param {{ open: DeskEntry[], filesAt?: FilesHere, path?: string, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void }} props
  */
+/** The tree a scenario's desktop stands in: a workspace, two offices, the space itself and a room beside it. */
+const TREE = {
+  hw: { id: 'hw', name: 'Halden Works', kind: 'Workspace', parent: null, children: ['ops', 'studio'] },
+  ops: { id: 'ops', name: 'Operations', kind: 'Office', parent: 'hw', children: ['room', 'cap'] },
+  studio: { id: 'studio', name: 'Design studio', kind: 'Office', parent: 'hw', children: [] },
+  room: { id: 'room', name: 'Incident desk', kind: 'Room', parent: 'ops', children: [] },
+  cap: { id: 'cap', name: 'Capacity room with a long name nobody shortened', kind: 'Room', parent: 'ops', children: [] },
+};
+/** What the person left open elsewhere, as their device would say. */
+const PATH = pathTo('room', (/** @type {string} */ id) => TREE[id] ?? null);
+const ELSEWHERE = { ops: [APPS[0].app, FILES_ENTRY.app], studio: [APPS[4].app] };
+/** The page's ports, without its tree: a scenario supplies its own. */
+const HARNESS_PORTS = { ...PAGE_DESK_PORTS, useMap: () => ({ node: (/** @type {string} */ id) => TREE[id] ?? null, goTo: () => undefined }) };
+/** The look a scenario is drawn in: `?look=`, the first one when the address names none. */
+/**
+ * The style kept for the scenario's person: the real desk store over a Map, holding what the address asks for
+ * (`look`, `plain`, or `deskTheme`, one of the shelf's by id; `theme` is the harness's light or dark). null until it is kept, as on a first read.
+ */
+function useKeptStyle() {
+  const [port, setPort] = useState(/** @type {import('@/lib/desktop/desk-store').StylePort | null} */ (null));
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search);
+    const records = new Map();
+    const kept = deskStore({ records: { keyOf: (a) => `k${a.toString()}`, keys: async () => [...records.keys()], get: async (k) => records.get(k), put: async (k, v) => { records.set(k, v); } }, locks: { run: (_name, work) => work() }, now: Date.now, report: (e) => { throw e; } }).styleOf(7n);
+    const theme = shelfThemes().find((t) => t.theme.id === asked.get('deskTheme'))?.theme;
+    const seeded = theme === undefined ? kept.save({ id: asked.get('look') ?? 'classic', plain: asked.has('plain') }) : kept.install(theme, true);
+    void seeded.then(() => setPort(kept));
+  }, []);
+  return port;
+}
+
 export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined }) {
   const phone = useIsMobile();
   const [area, setArea] = useState(/** @type {import('@/lib/desktop/window-types').Area | null} */ (null));
@@ -70,23 +112,43 @@ export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, m
   const [seeded, setSeeded] = useState(false);
   const dispatch = useCallback((/** @type {DeskAction} */ action) => setState((s) => deskReducer(s, action, area ?? { w: 390, h: 700 })), [area]);
   if (area !== null && !seeded) { setSeeded(true); open.forEach((entry) => dispatch({ kind: 'open', app: entry.app, reuse: false })); then.forEach(dispatch); }
-  const entryOf = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => ENTRIES.find((e) => entryKey(e) === entryKey({ app: win.app, name: '', icon: null })) ?? LAUNCHER_ENTRY;
+  const entryFor = (/** @type {import('@/lib/desktop/window-types').WindowApp} */ a) => ENTRIES.find((e) => entryKey(e) === entryKey({ app: a, name: '', icon: null })) ?? LAUNCHER_ENTRY;
+  const entryOf = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => entryFor(win.app);
   const onOpen = (/** @type {DeskEntry} */ entry) => dispatch({ kind: 'open', app: entry.app, reuse: true });
   const tile = (/** @type {DeskEntry} */ entry) => /** @type {RecentTile} */ ({ key: entry.name, name: entry.name, about: null, icon: { kind: 'entry', entry }, open: () => onOpen(entry) });
   const doc = (/** @type {string} */ name, /** @type {string} */ about) => /** @type {RecentTile} */ ({ key: `file:${name}`, name, about, icon: { kind: 'file', fileName: name }, open: () => onOpen(FILES_ENTRY) });
   const recents = [doc('Quarterly plan.cdoc', 'your files'), tile(APPS[1]), doc('analytical-engine-notes-final-v3.pdf', 'shared with Ada Lovelace'), tile(FILES_ENTRY), tile(APPS[0])];
   const launcher = { recents, apps: [FILES_ENTRY, ...APPS], appsKnown: true, onOpen, onStore, addTabFor: (/** @type {DeskEntry} */ entry) => (mayAddTabs && entry.app.kind === 'app' && entry.name !== 'Calendar' ? () => undefined : null) };
-  const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} /> : win.app.kind === 'files' ? <Files start={filesAt} path={path} /> : <Board name={entryOf(win).name} />);
-  const Shell = phone ? DESK_LOOK.Narrow : DESK_LOOK.Wide;
+  const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} onStyle={() => setChoosing(true)} /> : win.app.kind === 'files' ? <Files start={filesAt} path={path} /> : <Board name={entryOf(win).name} />);
+  const port = useKeptStyle();
+  const { look, chosen: style, themes, choose: setStyle } = useDeskStyle(port);
+  const [choosing, setChoosing] = useState(false);
+  const [went, setWent] = useState('');
+  const inUse = useMemo(() => (look === null ? null : { spec: look.spec, plain: style.plain }), [look, style.plain]);
+  const levels = useMemo(() => (look?.Beyond ? mapLevels('room', (id) => TREE[id] ?? null, (id) => (id === 'room' ? [...state.windows].sort((a, b) => a.id - b.id).map((w) => w.app) : ELSEWHERE[id] ?? [])) : []), [look, state.windows]);
+  const onPlace = (/** @type {string} */ place) => { if (place === 'all-apps') onOpen(LAUNCHER_ENTRY); if (place === 'files' || place === 'network') onOpen(FILES_ENTRY); if (place === 'style') setChoosing(true); };
+  const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
+  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
-      <DeskPortsProvider value={PAGE_DESK_PORTS}>
-        <Shell state={state} area={area} onArea={setArea} dispatch={dispatch} entryOf={entryOf} entries={ENTRIES} recents={recents} onOpen={onOpen} launcher={launcher} personName="Maya Lindqvist" mark={MARK} clock="13:42" content={content}
-          onPlace={(place) => { if (place === 'all-apps') onOpen(LAUNCHER_ENTRY); if (place === 'files' || place === 'network') onOpen(FILES_ENTRY); }} />
+      <DeskPortsProvider value={HARNESS_PORTS}>
+        {look !== null && inUse !== null && (
+          <LookProvider value={inUse}>
+            {phone ? <PhoneDesk state={state} onArea={setArea} dispatch={dispatch} entryOf={entryOf} launcher={withStyle} mark={MARK} content={content} /> : <DeskSurface shell={shell} look={look} />}
+          </LookProvider>
+        )}
+        <LookPicker open={choosing} onOpenChange={setChoosing} chosen={style} themes={themes} onChoose={setStyle} onMore={() => setWent('themes')} />
       </DeskPortsProvider>
       <output hidden data-testid="desk-state">{JSON.stringify(state)}</output>
+      <output hidden data-testid="desk-went">{went}</output>
     </div>
   );
+}
+
+/** The App Store's desktop themes on their own, over the same kept style. */
+function Themes() {
+  const port = useKeptStyle();
+  return <div className="bg-background p-[16px]">{port !== null && <DeskThemes port={port} />}</div>;
 }
 
 export const DESK_LAUNCHER = LAUNCHER_ENTRY;
@@ -96,10 +158,12 @@ const sized = (id, rect) => [{ kind: 'resize', id, rect }];
 const withPeer = (cid) => ({ kind: 'peer', cid });
 
 export const DESKTOP_SCENARIOS = {
+  'desk-themes': () => <Themes />,
   'desk-launcher': () => <Stage open={[LAUNCHER_ENTRY]} />,
   'desk-launcher-member': () => <Stage open={[LAUNCHER_ENTRY]} mayAddTabs={false} />,
   'desk-two-windows': () => <Stage open={[FILES_ENTRY, APPS[1]]} then={sized(2, { x: 480, y: 150, w: 760, h: 520 })} />,
   'desk-four-windows': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} />,
+  'desk-tasks': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} then={[...sized(1, { x: 130, y: 20, w: 500, h: 330 }), ...sized(3, { x: 700, y: 20, w: 470, h: 420 }), ...sized(2, { x: 860, y: 190, w: 380, h: 420 }), ...sized(4, { x: 240, y: 180, w: 620, h: 420 }), { kind: 'task', id: 2, to: 'new' }, { kind: 'task', id: 4, to: 1 }, { kind: 'name-task', task: 1, name: 'Incident 214 review' }, { kind: 'task', id: 3, to: 'new' }, { kind: 'name-task', task: 2, name: 'Quarterly plan' }]} />,
   'desk-files': () => <Stage open={[FILES_ENTRY]} filesAt={withPeer(2n)} />,
   'desk-files-empty': () => <Stage open={[FILES_ENTRY]} path="/Empty" />,
   'desk-files-small': () => <Stage open={[FILES_ENTRY]} filesAt={withPeer(2n)} then={sized(1, { x: 140, y: 40, w: 360, h: 560 })} />,

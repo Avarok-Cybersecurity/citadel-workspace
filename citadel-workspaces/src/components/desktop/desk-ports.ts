@@ -7,6 +7,7 @@
  */
 import { createContext, useContext, type ReactNode } from 'react';
 import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
+import type { MapNode } from '@/lib/desktop/desk-map';
 import type { DeskStore } from '@/lib/desktop/desk-store';
 import type { RecentFilesStore } from '@/lib/recent-files/recent-files-store';
 
@@ -25,12 +26,20 @@ export interface FramePort {
   readonly cancel: (frame: number) => void;
 }
 
+/** The tree as the host has it, and the way to another space's desktop: what a look with a map is built from. */
+export interface DeskMap {
+  readonly node: (id: string) => MapNode | null;
+  readonly goTo: (nodeId: string) => void;
+}
+
 export interface DeskPorts {
   readonly store: DeskStore;
   readonly recentFiles: RecentFilesStore;
   readonly clock: ClockPort;
   readonly frames: FramePort;
   readonly openAppStore: (request: AppStoreRequest) => void;
+  /** A hook, called once per desktop on every render: the host's tree changes, and the desktop follows it. */
+  readonly useMap: (account: bigint | undefined) => DeskMap;
   /** An app running in a window: `windowKey` is that window's own, so two windows of one app are two instances. */
   readonly appPane: (appId: string, windowKey: string) => ReactNode;
   /** The file browser in a window. */

@@ -4,6 +4,7 @@
  * both of its dimensions, and a first-party glue app as its registered component. Each runs inside
  * the app's boundary (AppBoundary), so its failure is the app's, never the workspace's.
  */
+import { APP_PLACE_MIN_H } from '@/lib/citadel-apps/place-size';
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import type { AppInstall, AppManifest } from 'citadel-workspace-client-ts';
 import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
@@ -61,7 +62,7 @@ function GlueTabHost({ runtime, load, tab }: { runtime: AppZoneRuntime; load: Gl
   }, [load, props.manifest.name, report]);
   if (binding.kind === 'stopped') return <p role="alert" className="m-[16px] text-sm text-destructive-emphasis">{binding.why}</p>;
   if (loaded === 'loading' || binding.kind === 'binding') {
-    return <div className="relative min-h-[320px] w-full flex-1"><AppSkeleton label={`Loading ${props.manifest.name}…`} onRetry={restart} /></div>;
+    return <div className="relative w-full flex-1" style={{ minHeight: `${APP_PLACE_MIN_H}px` }}><AppSkeleton label={`Loading ${props.manifest.name}…`} onRetry={restart} /></div>;
   }
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col" data-testid="app-tab-pane" data-app-id={props.manifest.id}>

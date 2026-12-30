@@ -1,30 +1,23 @@
 /**
- * The taskbar: the menu's button, a button for every open window (pressed for the one in front;
- * pressing it puts that window away, pressing another brings it forward), and at the end the
- * desktop's tools and the time. The tools' place is kept for what comes later (showing your
- * pointer to others, lending your desktop); nothing is drawn in it until it does something.
+ * The classic look's chrome: the taskbar. "Start" and its menu, a button for every open window
+ * (pressed for the one in front; pressing it puts that window away, pressing another brings it
+ * forward), and at the end the desktop's tools and the time. The tools' place is kept for what
+ * comes later (showing your pointer to others, lending your desktop); nothing is drawn in it
+ * until it does something.
  */
-import type { ReactNode } from 'react';
-import type { DeskAction, DeskState, DeskWindow } from '@/lib/desktop/window-types';
+import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
+import type { DeskChromeProps } from '../desk-look';
+import { DeskMenu } from '../shell/DeskMenu';
 
-interface TaskbarProps {
-  state: DeskState;
-  entryOf: (win: DeskWindow) => DeskEntry;
-  dispatch: (action: DeskAction) => void;
-  /** The menu and its button (StartMenu). */
-  start: ReactNode;
-  /** The time, as the person reads it. */
-  clock: string;
-}
-
-export function Taskbar({ state, entryOf, dispatch, start, clock }: TaskbarProps): JSX.Element {
+export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace }: DeskChromeProps): JSX.Element {
   // In the order they were opened: a button does not jump when its window comes to the front.
   const inOrder: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);
   return (
-    <nav className="desk-bar desk-taskbar" aria-label="Taskbar" data-testid="desk-taskbar">
-      {start}
+    <nav className="desk-taskbar" aria-label="Taskbar" data-testid="desk-taskbar">
+      <DeskMenu side="top" align="start" personName={personName} recents={recents} onPlace={onPlace}
+        trigger={<button type="button" className="desk-start" data-testid="desk-start" aria-label="Start: apps and places">{mark}Start</button>} />
       <div className="flex min-w-0 flex-1 items-stretch gap-[4px] overflow-hidden" role="group" aria-label="Open windows">
         {inOrder.map((win: DeskWindow): JSX.Element => {
           const entry: DeskEntry = entryOf(win);

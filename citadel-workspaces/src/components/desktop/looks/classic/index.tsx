@@ -1,23 +1,11 @@
 /**
  * The classic look: windows with gradient title bars over a ground of icons, a taskbar and a
- * two-column Start menu from md up; on a phone the launcher as the ground, one window at a time
- * and a switcher bar. Everything that makes it look so is in this folder.
+ * two-column Start menu. Its description is lib/desktop/looks/builtin/classic.ts; what is here is
+ * its chrome and its stylesheet.
  */
 import './classic.css';
-import type { DeskLook, DeskShellProps } from '../desk-look';
-import { DeskSurface } from './DeskSurface';
-import { PhoneDesk } from './PhoneDesk';
-import { StartMenu } from './StartMenu';
+import { CLASSIC_SPEC } from '@/lib/desktop/looks/builtin/classic';
+import type { DeskLook } from '../desk-look';
+import { Taskbar } from './Taskbar';
 
-function Wide(props: DeskShellProps): JSX.Element {
-  return (
-    <DeskSurface state={props.state} area={props.area} onArea={props.onArea} dispatch={props.dispatch} entryOf={props.entryOf} icons={props.entries} onOpen={props.onOpen} clock={props.clock} content={props.content}
-      start={<StartMenu personName={props.personName} mark={props.mark} recents={props.recents} onPlace={props.onPlace} />} />
-  );
-}
-
-function Narrow(props: DeskShellProps): JSX.Element {
-  return <PhoneDesk state={props.state} onArea={props.onArea} dispatch={props.dispatch} entryOf={props.entryOf} launcher={props.launcher} mark={props.mark} content={props.content} />;
-}
-
-export const CLASSIC_LOOK: DeskLook = { id: 'classic', Wide, Narrow };
+export const CLASSIC_LOOK: DeskLook = { spec: CLASSIC_SPEC, Above: null, Below: Taskbar, Backdrop: null, Beyond: null };

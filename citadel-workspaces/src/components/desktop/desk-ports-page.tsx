@@ -6,6 +6,7 @@ import { deviceDeskStore } from '@/lib/desktop/desk-device';
 import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 import type { DeskPorts, FilesPaneProps } from './desk-ports';
 import { FilesWindow } from './FilesWindow';
+import { useDeskMap } from './use-desk-map';
 
 export const PAGE_DESK_PORTS: DeskPorts = {
   store: deviceDeskStore,
@@ -17,6 +18,7 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   },
   frames: { request: (run: () => void): number => requestAnimationFrame(run), cancel: (frame: number): void => cancelAnimationFrame(frame) },
   openAppStore,
+  useMap: useDeskMap,
   appPane: (appId: string, windowKey: string): ReactNode => <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
 };

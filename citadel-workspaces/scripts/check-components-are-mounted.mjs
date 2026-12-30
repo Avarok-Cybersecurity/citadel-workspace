@@ -38,6 +38,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  */
 const RENDERED_INDIRECTLY = new Map([
   // React Flow custom types: TopologyCanvas.tsx registers them as nodeTypes/edgeTypes `topology`, and React Flow renders one per graph node and edge.
+  // A desktop look's chrome: looks/classic/index.tsx names it as the look's `Below`, and looks/shell/DeskSurface.tsx renders that as <look.Below.
+  ['Taskbar', 'desktop/looks/classic/index.tsx CLASSIC_LOOK.Below, rendered by looks/shell/DeskSurface.tsx as <look.Below'],
+  ['LedgeBar', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Below, rendered by looks/shell/DeskSurface.tsx as <look.Below'],
+  ['LedgePath', 'desktop/looks/ledge/index.tsx LEDGE_LOOK.Above, rendered by looks/shell/DeskSurface.tsx as <look.Above'],
+  ['MapView', 'desktop/looks/altitude/index.tsx ALTITUDE_LOOK.Beyond, rendered by looks/shell/DeskSurface.tsx as <look.Beyond'],
+  ['Contours', 'desktop/looks/altitude/index.tsx ALTITUDE_LOOK.Backdrop, rendered by looks/shell/DeskSurface.tsx as <look.Backdrop'],
   ['TopologyNodeCard', 'TopologyCanvas.tsx NODE_TYPES, rendered by React Flow for each node of type topology'],
   ['NetworkSection', 'settings/page/section-panels.tsx lazy(() => import(...NetworkSection)), rendered as the Network section panel'],
   ['TopologyEdgeLine', 'TopologyCanvas.tsx EDGE_TYPES, rendered by React Flow for each edge of type topology'],
