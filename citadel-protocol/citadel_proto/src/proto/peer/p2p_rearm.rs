@@ -205,15 +205,16 @@ impl PathControl {
     }
 
     /// Releases the connection's TURN route, moving it to the server relay, and keeps it there
-    /// until either peer calls [`Self::upgrade`] (see `p2p_release`). `true` when there was one;
-    /// a direct route or the server relay is left as it is.
+    /// until either peer calls [`Self::upgrade`] (see `p2p_release`). `true` when there was one:
+    /// any other route is left as it is, and so is one a tunnel wants VPN on.
     pub fn release(&self) -> bool {
         let status = self.cell.status();
-        let on_turn = !status.closed && status.path == P2pPath::Turn;
-        if on_turn {
+        let wanted = self.cell.move_slot().vpn_wants().wanted();
+        let releases = !status.closed && status.path == P2pPath::Turn && !wanted;
+        if releases {
             self.cell.release_slot().request();
         }
-        on_turn
+        releases
     }
 
     /// [`P2pPathCell::drain_relay`], for a relay an admin disabled or its pool marks draining.

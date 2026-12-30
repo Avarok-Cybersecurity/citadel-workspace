@@ -33,6 +33,15 @@ pub struct HealingSink<K> {
     follows: Arc<AtomicBool>,
 }
 
+impl<K> Clone for HealingSink<K> {
+    fn clone(&self) -> Self {
+        Self {
+            sink: self.sink.clone(),
+            follows: self.follows.clone(),
+        }
+    }
+}
+
 /// Ends that move to each newer pair `ends` yields, `held` being whatever must stay alive with a
 /// pair.
 pub fn healing<S, K, H>(

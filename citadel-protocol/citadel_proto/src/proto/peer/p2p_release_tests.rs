@@ -48,7 +48,9 @@ mod due {
     use super::*;
     use crate::proto::peer::p2p_path::P2pRoute;
     use crate::proto::peer::p2p_rearm::PathControl;
+    use crate::proto::peer::vpn_route_fixtures::{gates, on_turn, want_on};
     use citadel_io::tokio;
+    use citadel_types::proto::RelayClass;
     use std::sync::atomic::AtomicUsize;
 
     const TURN: P2pRoute = P2pRoute::Turn {
@@ -123,5 +125,27 @@ mod due {
             "nothing on a P2P path"
         );
         assert!(!cell.release_slot().take());
+    }
+
+    /// VPN packets are datagrams, which the idle rule does not count.
+    #[tokio::test(start_paused = true)]
+    async fn a_turn_route_vpn_is_wanted_on_is_kept_until_nothing_wants_it() {
+        let cell = on_turn(Some(RelayClass::Ours), gates(true));
+        let control = PathControl::new(cell.clone());
+        let want = want_on(&cell);
+        assert!(!control.release(), "asked for while a tunnel wants it");
+        let due = release_due(&cell);
+        tokio::pin!(due);
+        let past_idle = TURN_IDLE_RELEASE + 2 * IDLE_CHECK;
+        assert!(
+            tokio::time::timeout(past_idle, &mut due).await.is_err(),
+            "wanted"
+        );
+        drop(want);
+        assert!(
+            tokio::time::timeout(IDLE_CHECK, due).await.is_ok(),
+            "due once nothing wants it"
+        );
+        assert!(control.release(), "released when asked again");
     }
 }
