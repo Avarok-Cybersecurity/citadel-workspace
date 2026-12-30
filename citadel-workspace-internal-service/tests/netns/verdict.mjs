@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Judges one run of full-tunnel.sh, restarted-agent.sh or own-traffic.sh: every case below must be reported, and must have passed. A
+ * Judges one run of full-tunnel.sh, restarted-agent.sh, own-traffic.sh or lent-line.sh: every case below must be reported, and must have passed. A
  * case that failed, waited, is missing or is not named here makes the run red. So does one that
  * is unproven: nothing leaked, but nothing that may flow was seen flowing either.
  *
- *   node verdict.mjs <split|full|included|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
+ *   node verdict.mjs <split|full|included|lent|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,12 @@ export const CASES = {
     "no-lookup-leaves-while-the-server-is-out-of-reach", "no-lookup-leaves-while-the-agent-starts-again", "an-agent-started-under-the-block-finds-its-server",
     "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-exit-is-gone-in-use", "traffic-over-a-relay-and-back-to-direct"],
   included: ["a-contact-is-reached-and-sent-nothing-outside-the-tunnel", "what-the-tunnel-runs-over-stays-outside", "a-contact-is-sent-nothing-outside-while-blocked"],
+  lent: [
+    "between-two-homes-traffic-leaves-from-the-lender", "the-two-homes-talk-directly-and-the-page-says-so", "the-lenders-own-traffic-goes-on",
+    "nothing-of-the-borrower-goes-round-the-lent-line", "the-lenders-home-is-closed-to-the-borrower", "one-person-gets-no-more-than-the-lender-gives",
+    "with-no-way-between-the-homes-a-relay-carries-it", "a-lender-who-stops-is-obeyed-at-once-and-the-borrower-is-told",
+    "the-borrower-is-blocked-and-not-let-out-as-itself", "the-lenders-computer-is-as-it-was", "lent-again-it-carries-again", "a-lender-whose-agent-dies-lends-nothing",
+  ],
   restarts: [
     ...["with-a-start-up-file", "from-the-page"].flatMap((by) => [
       `a-killed-agents-block-stays-${by}`, `a-stopped-agents-block-stays-${by}`, `an-agent-started-under-its-block-brings-the-vpn-back-${by}`,
@@ -56,7 +62,7 @@ export function judge(mode, results) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, file] = process.argv.slice(2);
-  if (!file) throw new Error("usage: node verdict.mjs <split|full|included|restarts> <results.tsv>");
+  if (!file) throw new Error("usage: node verdict.mjs <split|full|included|lent|restarts> <results.tsv>");
   const report = { headline: "", verdicts: judge(mode, readResults(readFileSync(file, "utf8"))) };
   tolerate(mode, report); // TEMPORARY: goes with tolerate.mjs
   const red = report.verdicts.filter((v) => v.red);

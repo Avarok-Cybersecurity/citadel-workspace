@@ -89,6 +89,16 @@ jobs:
           node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
         env:
           MODE: included
+      - name: A person's computer lent to another, both behind home routers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          sudo "$NETNS/lent-line.sh" "$MODE" target/release/citadel-workspace-internal-service \
+            target/release/citadel-workspace-server-kernel citadel-internal-service/target/release/citadel-vpn-helper "$RUNNER_TEMP/caddy" "$RUNNER_TEMP/$MODE"
+          node "$NETNS/verdict.mjs" "$MODE" "$RUNNER_TEMP/$MODE/results.tsv"
+        env:
+          MODE: lent
       # Fifteen of its minutes are the agents' absence, which the kill switch's block outlasts.
       - name: Agents killed, stopped and started again beside the helper they left
         if: ${{ !cancelled() }}
@@ -109,5 +119,6 @@ jobs:
             ${{ runner.temp }}/split
             ${{ runner.temp }}/full
             ${{ runner.temp }}/included
+            ${{ runner.temp }}/lent
             ${{ runner.temp }}/restarts
           if-no-files-found: warn

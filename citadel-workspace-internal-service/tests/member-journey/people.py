@@ -71,6 +71,15 @@ class Person:
         self.window.ask("PeerConnect", ["PeerConnectSuccess"], cid=self.cid, peer_cid=peer, udp_mode="Enabled",
                         session_security_settings=SECURITY, peer_session_password=None, turn=None)
 
+    def agree_to(self, server):
+        """Once the page lists that person's computer: the agreement names what was shown of it."""
+        shown = lambda v: next((s for s in v["offered"] if s["cid"] == server and s["source"] == "Person"), None)
+        row = shown(self.vpn_until("offered that person's computer", shown, 90))
+        said = self.vpn("VpnAct", action={"AgreePerson": {"cid": server, "identity": row["identity"], "records": row["records"]}})
+        if not shown(said)["agreed"]:
+            raise Failed(f"{self.name}: the agreement was not kept")
+        return said
+
     def vpn_until(self, what, holds, seconds):
         """The first view `holds` is true of. Asked again each second: what the page is told
         between two answers is the same view."""

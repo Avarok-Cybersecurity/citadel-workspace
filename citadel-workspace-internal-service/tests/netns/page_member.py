@@ -35,7 +35,7 @@ def turns_on():
     _, held = node.window.ask("GetSessions", ["GetSessionsResponse"])
     (server,) = [s["cid"] for s in held["sessions"]]
     page.connect(server)
-    page.vpn("VpnAct", action={"AgreePerson": {"cid": server}})
+    page.agree_to(server)
     save(server={"Person": {"cid": server}}, send_through="All", block_when_dropped=True, enabled=True)
     page.vpn_until("connected", connected, 120)
 
