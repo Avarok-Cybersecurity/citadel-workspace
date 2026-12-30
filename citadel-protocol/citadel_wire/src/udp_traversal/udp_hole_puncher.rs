@@ -237,7 +237,11 @@ async fn local_nat_type(stun_servers: StunServers) -> NatType {
     log::trace!(target: "citadel", "[driver] Identifying local NAT type...");
     let network = NetworkKey::current(&stun_servers).await;
     let identified = LOCAL_NAT
-        .get_or_identify(network, NatType::identify(&stun_servers))
+        .get_or_identify(
+            network,
+            NatType::identify(&stun_servers),
+            citadel_io::egress::restricted,
+        )
         .await;
     let local_nat_type = NatType::identified_or_local(identified).await;
     log::trace!(target: "citadel", "[driver] local NAT type: {local_nat_type:?}");
