@@ -59,7 +59,6 @@
 .desk[data-look='ledge'] .desk-ctl[data-kind='close']:hover > span { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
 .desk[data-look='ledge'] .desk-ctl:focus-visible { outline: none; }
 .desk[data-look='ledge'] .desk-ctl:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
-.desk[data-look='ledge'] .desk-outline { background: color-mix(in oklab, var(--l-pri) 20%, transparent); }
 .desk[data-look='ledge'] .desk-snap-hint { border-radius: var(--desk-radius); border: 2px solid var(--l-pri); background: color-mix(in oklab, var(--l-pri) 14%, transparent); }
 
 /* ---- the taskbar: a plate, groups with their task's name over them ---- */

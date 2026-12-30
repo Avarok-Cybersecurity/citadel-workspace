@@ -8,11 +8,8 @@
 /* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
 .desk-window { contain: layout style; }
 .desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden auto; contain: layout paint style; }
-/* Held by its title bar: what is inside takes no pointer, so an app's frame cannot swallow the drag. */
-.desk-window[data-held] .desk-body { pointer-events: none; }
-/* The outline a resize stretches (use-window-pointer.ts): a flat fill, so scaling it distorts nothing. */
-.desk-outline { position: absolute; inset: 0; z-index: 2; transform-origin: 0 0; pointer-events: none; border-radius: inherit; }
-.desk-outline[hidden] { display: none; }
+/* While a window is held, by its title bar or an edge, what is inside any window takes no pointer, so an app's frame cannot swallow the drag. */
+.desk-ground:has(.desk-window[data-held]) .desk-body { pointer-events: none; }
 .desk-titlebar { display: flex; align-items: center; flex: none; height: var(--desk-title-h); touch-action: none; user-select: none; cursor: default; }
 .desk-ctl { display: flex; flex: none; align-items: center; justify-content: center; width: var(--desk-ctl-w); height: var(--desk-title-h); }
 .desk-ctl > span { display: flex; align-items: center; justify-content: center; }

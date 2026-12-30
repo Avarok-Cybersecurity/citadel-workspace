@@ -17,7 +17,7 @@ import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import { useLook } from '../look-context';
 import { WindowMenu, type KeyMode } from './WindowMenu';
-import { useWindowPointer, type WindowPointer } from './use-window-pointer';
+import { boxStyle, useWindowPointer, type WindowPointer } from './use-window-pointer';
 
 interface DeskFrameProps {
   win: DeskWindow;
@@ -50,8 +50,7 @@ const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], 
 export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onSnapHint, tasks, children }: DeskFrameProps): JSX.Element {
   const frame: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   const bar: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const outline: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, outline, dispatch, onSnapHint });
+  const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint });
   const [keyMode, setKeyMode] = useState<KeyMode | null>(null);
   const maximised: boolean = win.mode === 'maximised';
   const { spec } = useLook();
@@ -89,7 +88,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
       data-mode={win.mode}
       data-task={win.task}
       data-arrive="true"
-      style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }}
+      style={boxStyle(rect)}
       onPointerDownCapture={(): void => { if (!active) dispatch({ kind: 'focus', id: win.id }); }}
     >
       <div
@@ -101,10 +100,8 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
         aria-label={keyMode === null ? `${entry.name} window` : `${keyMode === 'move' ? 'Moving' : 'Sizing'} ${entry.name}. Arrow keys ${keyMode}, Enter when done.`}
         onKeyDown={onBarKey}
         onBlur={(): void => setKeyMode(null)}
-        onPointerDown={pointer.begin('move')}
-        onPointerMove={pointer.move}
-        onPointerUp={pointer.end}
-        onPointerCancel={pointer.end}
+        onPointerDown={pointer.move}
+        {...pointer.on}
         onDoubleClick={(): void => dispatch({ kind: 'toggle-maximise', id: win.id })}
       >
         <WindowMenu win={win} name={entry.name} dispatch={dispatch} onKeyMode={setKeyMode} tasks={tasks}><DeskGlyph entry={entry} size={Math.min(30, spec.tokens.titleHeight - 18)} /></WindowMenu>
@@ -128,9 +125,8 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
         )))}
       </div>
       <div className="desk-body" data-testid="desk-window-body">{children}</div>
-      <div ref={outline} hidden aria-hidden="true" className="desk-outline" data-testid="desk-outline" />
       {win.mode === 'normal' && EDGES.map(({ edge, className }): JSX.Element => (
-        <div key={edge} aria-hidden="true" data-edge={edge} className={`absolute touch-none ${className}`} onPointerDown={pointer.begin(edge)} onPointerMove={pointer.move} onPointerUp={pointer.end} onPointerCancel={pointer.end} />
+        <div key={edge} aria-hidden="true" data-edge={edge} className={`absolute touch-none ${className}`} onPointerDown={pointer.resize(edge)} {...pointer.on} />
       ))}
       {spec.frame.grip && win.mode === 'normal' && <span aria-hidden="true" className="desk-grip" />}
     </section>

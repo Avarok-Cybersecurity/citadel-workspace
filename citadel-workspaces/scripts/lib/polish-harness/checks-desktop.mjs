@@ -1,13 +1,14 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 import { DESKTOP_LOOK_CHECKS } from './checks-desktop-looks.mjs';
+import { DESKTOP_RESIZE_CHECKS } from './checks-desktop-resize.mjs';
 import { PANE_FULLSCREEN_CHECKS } from './checks-pane-fullscreen.mjs';
 
 /**
  * A space's desktop, in a real browser: "+" and the Desktop tab for a member who may change
  * nothing; the launcher's tiles and their names; a window that follows the pointer on a layer of
  * its own and is told to the window manager once, when let go; the file browser's real list in a
- * window; and the workspace's mark on Start. Full screen is checks-pane-fullscreen.mjs.
+ * window; and the workspace's mark on Start. Resizing is checks-desktop-resize.mjs, full screen checks-pane-fullscreen.mjs.
  */
 const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
 const boxSrc = `const box = ${box.toString()};`;
@@ -120,7 +121,7 @@ async function aHeldWindowMovesOnItsOwnLayer({ page, url, viewport }) {
   const before = await state();
   const start = await rectOf(4);
   const bar = await win.getByTestId('desk-titlebar').boundingBox();
-  // Up and to the right, as far as there is room: a look with more around the windows leaves less under this one, and its corner must stay in reach for the resize below.
+  // Up and to the right, as far as there is room.
   const up = Math.min(100, start.y);
   const from = { x: bar.x + 140, y: bar.y + bar.height / 2 };
   await page.mouse.move(from.x, from.y);
@@ -144,21 +145,6 @@ async function aHeldWindowMovesOnItsOwnLayer({ page, url, viewport }) {
   const let_go = await page.evaluate(() => { const el = document.querySelector('[data-testid="desk-window-4"]'); return { transform: el.style.transform, hint: el.style.willChange }; });
   assert.deepEqual(let_go, { transform: '', hint: '' }, 'a window let go keeps its transform or its layer hint');
   assert.deepEqual(await rectOf(4), { ...start, x: start.x + 40, y: start.y - up });
-
-  // Resized from its corner: an outline stretches, and the window takes the size once.
-  const corner = await win.locator('[data-edge="se"]').boundingBox();
-  const grip = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
-  const sized = await state();
-  await page.mouse.move(grip.x, grip.y);
-  await page.mouse.down();
-  await page.mouse.move(grip.x - 120, grip.y - 80, { steps: 8 });
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const stretched = await page.evaluate(`(() => { ${boxSrc} const el = document.querySelector('[data-testid="desk-window-4"]'); return { outline: box(el.querySelector('[data-testid="desk-outline"]')), win: box(el) }; })()`);
-  assert.equal(await state(), sized, 'the window manager was told while the corner was still held');
-  assert.ok(Math.abs(stretched.outline.w - (stretched.win.w - 120)) <= 2 && Math.abs(stretched.outline.h - (stretched.win.h - 80)) <= 2, `the outline is ${stretched.outline.w}x${stretched.outline.h} over a ${stretched.win.w}x${stretched.win.h} window`);
-  await page.mouse.up();
-  await page.waitForFunction((w) => document.querySelector('[data-testid="desk-window-4"]').style.width === `${w}px`, start.w - 120);
-  assert.ok(!(await win.getByTestId('desk-outline').isVisible()), 'the outline is still drawn after the corner was let go');
 }
 aHeldWindowMovesOnItsOwnLayer.colourBlind = true;
 
@@ -246,5 +232,5 @@ export const forEveryLook = (checks) => Object.fromEntries(Object.entries(checks
   return [look === 'classic' ? name : `${name} (${look})`, run];
 })));
 
-const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, theFileBrowserFitsItsWindow, startCarriesTheWorkspaceMark, ...PANE_FULLSCREEN_CHECKS };
+const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, theFileBrowserFitsItsWindow, startCarriesTheWorkspaceMark, ...DESKTOP_RESIZE_CHECKS, ...PANE_FULLSCREEN_CHECKS };
 export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_LOOK_CHECKS };

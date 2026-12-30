@@ -56,7 +56,6 @@
 .desk[data-look='altitude'] .desk-ctl[data-kind='close']:hover > span { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
 .desk[data-look='altitude'] .desk-ctl:focus-visible { outline: none; }
 .desk[data-look='altitude'] .desk-ctl:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
-.desk[data-look='altitude'] .desk-outline { background: color-mix(in oklab, var(--a-pri) 18%, transparent); }
 .desk[data-look='altitude'] .desk-snap-hint { border-radius: var(--desk-radius); border: 2px solid var(--a-pri-ink); background: color-mix(in oklab, var(--a-pri) 12%, transparent); }
 
 /* ---- the top bar and the dock ---- */

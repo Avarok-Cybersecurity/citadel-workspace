@@ -69,15 +69,22 @@ export function shownRect(win: DeskWindow, area: Area): Rect {
 /** Which of a window's edges a pointer holds; a corner is two. */
 export type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
-/** `start` with the held edge dragged by (dx, dy): the opposite edge stays where it is, also at the smallest size. */
+/**
+ * `start` with the held edge dragged by (dx, dy), in whole px. The opposite edge does not move: not
+ * by a rounding, not at the smallest size, and not where the held edge meets the area's edge (or,
+ * for a window already past it, stays where it was) or the title bar would leave reach. So for a
+ * `start` that is a window's rect, `clampRect` has nothing left to change.
+ */
 export function resizedBy(start: Rect, edge: Edge, dx: number, dy: number, area: Area, min: Size): Rect {
+  const right: number = start.x + start.w;
+  const foot: number = start.y + start.h;
   const minW: number = Math.min(min.w, area.w);
   const minH: number = Math.min(min.h, area.h);
   let { x, y, w, h } = start;
-  if (edge.includes('e')) w = Math.max(minW, start.w + dx);
-  if (edge.includes('s')) h = Math.max(minH, start.h + dy);
-  if (edge.includes('w')) { w = Math.max(minW, start.w - dx); x = start.x + start.w - w; }
-  if (edge.includes('n')) { h = Math.max(minH, Math.min(start.h - dy, start.y + start.h)); y = start.y + start.h - h; }
+  if (edge.includes('e')) w = within(Math.round(start.w + dx), Math.max(minW, REACH - start.x), Math.min(area.w, Math.max(right, area.w) - start.x));
+  if (edge.includes('s')) h = within(Math.round(start.h + dy), minH, Math.min(area.h, Math.max(foot, area.h) - start.y));
+  if (edge.includes('w')) { w = within(Math.round(start.w - dx), Math.max(minW, right - Math.max(0, area.w - REACH)), Math.min(area.w, right - Math.min(start.x, 0))); x = right - w; }
+  if (edge.includes('n')) { h = within(Math.round(start.h - dy), Math.max(minH, foot - Math.max(0, area.h - TITLE_BAR)), Math.min(area.h, foot)); y = foot - h; }
   return { x, y, w, h };
 }
 

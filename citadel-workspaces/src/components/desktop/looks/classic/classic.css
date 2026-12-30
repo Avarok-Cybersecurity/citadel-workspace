@@ -67,9 +67,6 @@
 .desk[data-look='classic'] .desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden auto; contain: layout paint style; }
 /* Held by its title bar: what is inside takes no pointer, so an app's frame cannot swallow the drag. */
 .desk[data-look='classic'] .desk-window[data-held] .desk-body { pointer-events: none; }
-/* The outline a resize stretches (use-window-pointer.ts): a flat fill, so scaling it distorts nothing. */
-.desk[data-look='classic'] .desk-outline { position: absolute; inset: 0; z-index: 2; transform-origin: 0 0; pointer-events: none; border-radius: inherit; background: color-mix(in oklab, var(--desk-hue) 22%, transparent); }
-.desk[data-look='classic'] .desk-outline[hidden] { display: none; }
 .desk[data-look='classic'] .desk-window[data-active='false'] { box-shadow: 0 8px 22px -12px color-mix(in oklab, hsl(var(--desk-shade)) 36%, transparent); }
 .desk[data-look='classic'] .desk-window[data-active='false'] .desk-titlebar { filter: saturate(0.42); }
 .desk[data-look='classic'] .desk-window[data-mode='maximised'], .desk[data-look='classic'] .desk-window[data-mode='left'], .desk[data-look='classic'] .desk-window[data-mode='right'] { border-radius: 0; }

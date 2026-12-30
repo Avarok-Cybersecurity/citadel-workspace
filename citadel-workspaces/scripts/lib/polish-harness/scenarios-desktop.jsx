@@ -66,6 +66,9 @@ const Board = ({ name }) => (
   </div>
 );
 
+/** An app that draws in a frame of its own: a document that would take the pointer for itself. */
+const Framed = () => <iframe title="An app's frame" sandbox="allow-scripts" srcDoc="<p>An app</p>" className="h-full w-full border-0" data-testid="desk-framed" />;
+
 /** @typedef {import('@/components/desktop/desk-entries').DeskEntry} DeskEntry */
 /** @typedef {import('@/components/desktop/desk-entries').RecentTile} RecentTile */
 /** @typedef {import('@/lib/desktop/window-types').DeskAction} DeskAction */
@@ -119,7 +122,7 @@ export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, m
   const doc = (/** @type {string} */ name, /** @type {string} */ about) => /** @type {RecentTile} */ ({ key: `file:${name}`, name, about, icon: { kind: 'file', fileName: name }, open: () => onOpen(FILES_ENTRY) });
   const recents = [doc('Quarterly plan.cdoc', 'your files'), tile(APPS[1]), doc('analytical-engine-notes-final-v3.pdf', 'shared with Ada Lovelace'), tile(FILES_ENTRY), tile(APPS[0])];
   const launcher = { recents, apps: [FILES_ENTRY, ...APPS], appsKnown: true, onOpen, onStore, addTabFor: (/** @type {DeskEntry} */ entry) => (mayAddTabs && entry.app.kind === 'app' && entry.name !== 'Calendar' ? () => undefined : null) };
-  const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} onStyle={() => setChoosing(true)} /> : win.app.kind === 'files' ? <Files start={filesAt} path={path} /> : <Board name={entryOf(win).name} />);
+  const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} onStyle={() => setChoosing(true)} /> : win.app.kind === 'files' ? <Files start={filesAt} path={path} /> : entryOf(win).name === 'Whiteboard' ? <Framed /> : <Board name={entryOf(win).name} />);
   const port = useKeptStyle();
   const { look, chosen: style, themes, choose: setStyle } = useDeskStyle(port);
   const [choosing, setChoosing] = useState(false);
@@ -163,6 +166,8 @@ export const DESKTOP_SCENARIOS = {
   'desk-launcher-member': () => <Stage open={[LAUNCHER_ENTRY]} mayAddTabs={false} />,
   'desk-two-windows': () => <Stage open={[FILES_ENTRY, APPS[1]]} then={sized(2, { x: 480, y: 150, w: 760, h: 520 })} />,
   'desk-four-windows': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} />,
+  'desk-one-window': () => <Stage open={[APPS[1]]} then={sized(1, { x: 240, y: 20, w: 700, h: 520 })} />,
+  'desk-framed-windows': () => <Stage open={[APPS[4], APPS[4]]} then={[...sized(1, { x: 60, y: 40, w: 600, h: 480 }), ...sized(2, { x: 420, y: 60, w: 620, h: 480 })]} />,
   'desk-tasks': () => <Stage open={[FILES_ENTRY, APPS[1], APPS[0], APPS[3]]} then={[...sized(1, { x: 130, y: 20, w: 500, h: 330 }), ...sized(3, { x: 700, y: 20, w: 470, h: 420 }), ...sized(2, { x: 860, y: 190, w: 380, h: 420 }), ...sized(4, { x: 240, y: 180, w: 620, h: 420 }), { kind: 'task', id: 2, to: 'new' }, { kind: 'task', id: 4, to: 1 }, { kind: 'name-task', task: 1, name: 'Incident 214 review' }, { kind: 'task', id: 3, to: 'new' }, { kind: 'name-task', task: 2, name: 'Quarterly plan' }]} />,
   'desk-files': () => <Stage open={[FILES_ENTRY]} filesAt={withPeer(2n)} />,
   'desk-files-empty': () => <Stage open={[FILES_ENTRY]} path="/Empty" />,
