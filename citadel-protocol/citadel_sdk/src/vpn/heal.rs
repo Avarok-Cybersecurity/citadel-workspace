@@ -11,6 +11,7 @@ use futures::stream::{BoxStream, Stream, StreamExt};
 use futures::Sink;
 use std::io;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
@@ -20,12 +21,17 @@ pub struct HealingSource<S, K, H> {
     source: Option<S>,
     sink: Arc<Mutex<K>>,
     ends: BoxStream<'static, (S, K, H)>,
-    ends_done: bool,
+    /// Whether a newer pair may still take over; false once none can come or nobody would take it.
+    follows: Arc<AtomicBool>,
     _held: Option<H>,
 }
 
-/// Sends on whichever sink is current.
-pub struct HealingSink<K>(Arc<Mutex<K>>);
+/// Sends on whichever sink is current. The old pair is closed before a newer one takes over: what is
+/// sent in between is lost, as a datagram is, while one may follow and the path carries VPN.
+pub struct HealingSink<K> {
+    sink: Arc<Mutex<K>>,
+    follows: Arc<AtomicBool>,
+}
 
 /// Ends that move to each newer pair `ends` yields, `held` being whatever must stay alive with a
 /// pair.
@@ -35,14 +41,15 @@ pub fn healing<S, K, H>(
     ends: impl Stream<Item = (S, K, H)> + Send + 'static,
 ) -> (HealingSource<S, K, H>, HealingSink<K>) {
     let sink = Arc::new(Mutex::new(sink));
+    let follows = Arc::new(AtomicBool::new(true));
     let source = HealingSource {
         source: Some(source),
         sink: sink.clone(),
         ends: ends.boxed(),
-        ends_done: false,
+        follows: follows.clone(),
         _held: None,
     };
-    (source, HealingSink(sink))
+    (source, HealingSink { sink, follows })
 }
 
 /// [`get_vpn_packets`] that follows `restored`: each channel a recovery restores takes over.
@@ -71,6 +78,12 @@ pub type HealingEnds<R> = (
     HealingSink<VpnPacketSink>,
 );
 
+impl<S, K, H> Drop for HealingSource<S, K, H> {
+    fn drop(&mut self) {
+        self.follows.store(false, Ordering::Release);
+    }
+}
+
 impl<S, K, H> Stream for HealingSource<S, K, H>
 where
     S: Stream<Item = io::Result<Packet>> + Unpin,
@@ -81,7 +94,7 @@ where
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = &mut *self;
         loop {
-            if !this.ends_done {
+            if this.follows.load(Ordering::Acquire) {
                 match this.ends.poll_next_unpin(cx) {
                     Poll::Ready(Some((source, sink, held))) => {
                         *this.sink.lock() = sink;
@@ -89,14 +102,14 @@ where
                         this._held = Some(held);
                         continue;
                     }
-                    Poll::Ready(None) => this.ends_done = true,
+                    Poll::Ready(None) => this.follows.store(false, Ordering::Release),
                     Poll::Pending => {}
                 }
             }
             let Some(source) = this.source.as_mut() else {
-                return match this.ends_done {
-                    true => Poll::Ready(None),
-                    false => Poll::Pending,
+                return match this.follows.load(Ordering::Acquire) {
+                    true => Poll::Pending,
+                    false => Poll::Ready(None),
                 };
             };
             match source.poll_next_unpin(cx) {
@@ -111,8 +124,8 @@ where
 /// the want stays registered on it, and its refusal is read from whichever sink is current.
 impl<K: Wants + Budget + Send + 'static> Wants for HealingSink<K> {
     fn want(&self) -> VpnWant {
-        let current = self.0.clone();
-        let want = self.0.lock().want();
+        let current = self.sink.clone();
+        let want = self.sink.lock().want();
         want.reading(Arc::new(move || current.lock().budget().err()))
     }
 }
@@ -120,32 +133,37 @@ impl<K: Wants + Budget + Send + 'static> Wants for HealingSink<K> {
 /// The room of whichever sink is current when asked.
 impl<K: Room> Room for HealingSink<K> {
     fn room(&self) -> futures::future::BoxFuture<'static, ()> {
-        self.0.lock().room()
+        self.sink.lock().room()
     }
 }
 
 impl<K: Budget> Budget for HealingSink<K> {
     fn budget(&self) -> Result<usize, citadel_types::proto::vpn::VpnPathRefusal> {
-        self.0.lock().budget()
+        self.sink.lock().budget()
     }
 }
 
-impl<K: Sink<Packet, Error = io::Error> + Unpin> Sink<Packet> for HealingSink<K> {
+impl<K: Sink<Packet, Error = io::Error> + Budget + Unpin> Sink<Packet> for HealingSink<K> {
     type Error = io::Error;
 
     fn poll_ready(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.0.lock()).poll_ready(cx)
+        Pin::new(&mut *self.sink.lock()).poll_ready(cx)
     }
 
     fn start_send(self: Pin<&mut Self>, item: Packet) -> io::Result<()> {
-        Pin::new(&mut *self.0.lock()).start_send(item)
+        let mut sink = self.sink.lock();
+        let sent = Pin::new(&mut *sink).start_send(item);
+        match self.follows.load(Ordering::Acquire) && sink.budget().is_ok() {
+            true => Ok(()),
+            false => sent,
+        }
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.0.lock()).poll_flush(cx)
+        Pin::new(&mut *self.sink.lock()).poll_flush(cx)
     }
 
     fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.0.lock()).poll_close(cx)
+        Pin::new(&mut *self.sink.lock()).poll_close(cx)
     }
 }
