@@ -7,7 +7,7 @@
 
 use crate::{
     bytes_debug_fmt, map_debug_fmt, wire_bytes, AppKvResult, AttachProof, InternalServicePayload,
-    SecurityKeyCeremony, SignInCredential,
+    MediaDelivery, SecurityKeyCeremony, SignInCredential,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ fn frames() -> Vec<String> {
         r#"{"Request":{"Message":{"request_id":"ID","message":[1,2,3],"cid":7,"peer_cid":9,"security_level":"Standard"}}}"#,
         r#"{"Request":{"SendReliable":{"request_id":"ID","cid":7,"peer_cid":9,"message":[1,2],"security_level":"Standard","compression_hint":null}}}"#,
         r#"{"Request":{"MediaSend":{"request_id":"ID","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0],"delivery":null}}}"#,
-        r#"{"Request":{"MediaSend":{"request_id":"ID","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0],"delivery":{"repeat":true}}}}"#,
+        r#"{"Request":{"MediaSend":{"request_id":"ID","cid":7,"peer_cid":9,"track":1,"kind":2,"timestamp":3,"flags":0,"payload":[255,0],"delivery":{"repeat":true,"takes_rate":false}}}}"#,
         r#"{"Request":{"SendFile":{"request_id":"ID","source":{"ByteContents":{"file_name":"a.txt","data":[97]}},"cid":7,"peer_cid":9,"chunk_size":null,"transfer_type":"FileTransfer"}}}"#,
         r#"{"Request":{"StageUploadChunk":{"request_id":"ID","cid":7,"upload_id":"ID","file_name":"a.bin","total_size":2,"offset":0,"data":[1,2]}}}"#,
         r#"{"Request":{"GroupMessage":{"cid":7,"message":[1],"group_key":{"cid":7,"mgid":11},"request_id":"ID"}}}"#,
@@ -58,6 +58,16 @@ fn the_tcp_codec_carries_every_frame_unchanged() {
         let back: InternalServicePayload = bincode2::deserialize(&binary).unwrap();
         assert_eq!(serde_json::to_string(&back).unwrap(), frame);
     }
+}
+
+/// A window of before 0.15.44 says nothing of the picture's rate, and is told none.
+#[test]
+fn a_media_frame_without_takes_rate_is_read_as_one_that_takes_none() {
+    let old = r#"{"repeat":true}"#;
+    assert_eq!(
+        written_back::<MediaDelivery>(old),
+        r#"{"repeat":true,"takes_rate":false}"#
+    );
 }
 
 /// A frame and the type that writes it back.
