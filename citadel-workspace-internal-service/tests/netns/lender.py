@@ -34,8 +34,11 @@ def meet():
 
 
 def connect():
-    A.window.ask("PeerConnect", ["PeerConnectSuccess"], cid=A.cid, peer_cid=X.cid, udp_mode="Enabled",
-                 session_security_settings=SECURITY, peer_session_password=None, turn=None)
+    """X's agent dials a contact it lost by itself, and may be first: that is connected too, as a page takes it."""
+    kind, body = A.window.ask("PeerConnect", ["PeerConnectSuccess", "PeerConnectFailure"], cid=A.cid, peer_cid=X.cid, udp_mode="Enabled",
+                              session_security_settings=SECURITY, peer_session_password=None, turn=None)
+    if kind == "PeerConnectFailure" and not body["message"].startswith("Already connected to peer"):
+        raise Failed(f"PeerConnect was refused: {body['message']}")
 
 
 def meets_again():
