@@ -15,8 +15,8 @@ use web_time::Instant;
 
 /// One way, without a queue.
 const LATENCY: Duration = Duration::from_millis(20);
-/// What the line holds before it drops.
-const LINE_HOLDS: Duration = Duration::from_millis(200);
+/// What a line mostly holds before it drops.
+pub const LINE_HOLDS: Duration = Duration::from_millis(200);
 /// What passes at once when the line was idle, as shapers let it.
 const BURST: Duration = Duration::from_millis(400);
 const SOUND_EVERY: Duration = Duration::from_millis(20);
@@ -34,6 +34,10 @@ const IN_FLIGHT: Duration = Duration::from_millis(150);
 #[derive(Clone, Copy)]
 pub struct Line {
     pub bits_per_second: u64,
+    /// From the first of `moves_at` on.
+    pub then: Option<u64>,
+    /// What it holds before it drops.
+    pub holds: Duration,
     /// Of every hundred datagrams.
     pub loses: u32,
     /// Whether the far end tells what arrives.
@@ -42,8 +46,8 @@ pub struct Line {
     pub queue_back: Duration,
     /// Seconds into the call when another line takes over, after [`NO_LINE`] without one.
     pub moves_at: &'static [u64],
-    /// Whether this end is told of it.
-    pub told_of_moves: bool,
+    /// How long after the line carries this end is told that it is another, if it is told.
+    pub told_of_moves: Option<Duration>,
 }
 
 pub const NO_LINE: Duration = Duration::from_millis(800);
@@ -114,6 +118,8 @@ pub fn call(line: Line) -> Heard {
         .map(|at| start + Duration::from_secs(*at));
     let mut next_move = moves.next();
     let mut gone_until = start;
+    let mut tell_at: Option<Instant> = None;
+    let mut bits_per_second = line.bits_per_second;
     while now < start + Duration::from_secs(SECONDS) {
         while start + SOUND_EVERY * sounds <= now {
             let sound = frame(TrackKind::Audio, false, 80);
@@ -125,15 +131,18 @@ pub fn call(line: Line) -> Heard {
         if next_move.is_some_and(|at| at <= now) {
             next_move = moves.next();
             gone_until = now + NO_LINE;
+            bits_per_second = line.then.unwrap_or(bits_per_second);
             there.clear();
             back.clear();
             free_at = now.checked_sub(BURST).unwrap();
         }
         if gone_until > start && gone_until <= now {
             gone_until = start;
-            if line.told_of_moves {
-                queue.new_line();
-            }
+            tell_at = line.told_of_moves.map(|after| now + after);
+        }
+        if tell_at.is_some_and(|at| at <= now) {
+            tell_at = None;
+            queue.new_line(now);
         }
         while start + PICTURE_EVERY * pictures <= now {
             let picture = frame(TrackKind::Video, keyframe, PICTURE_BYTES);
@@ -185,7 +194,7 @@ pub fn call(line: Line) -> Heard {
                     if gone_until > now {
                         continue;
                     }
-                    if free_at.saturating_duration_since(now) > LINE_HOLDS {
+                    if free_at.saturating_duration_since(now) > line.holds {
                         heard.overflowed += 1;
                         continue;
                     }
@@ -193,9 +202,8 @@ pub fn call(line: Line) -> Heard {
                         continue;
                     }
                     let bits = (fragment.len() + OVERHEAD) as f64 * 8.0;
-                    let takes = Duration::from_secs_f64(
-                        bits / (line.bits_per_second - GOES_WITH_IT) as f64,
-                    );
+                    let takes =
+                        Duration::from_secs_f64(bits / (bits_per_second - GOES_WITH_IT) as f64);
                     free_at = free_at.max(now.checked_sub(BURST).unwrap()) + takes;
                     there.push_back((free_at.max(now) + LATENCY, fragment));
                 }

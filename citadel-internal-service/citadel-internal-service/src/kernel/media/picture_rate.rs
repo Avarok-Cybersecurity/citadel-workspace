@@ -67,6 +67,8 @@ pub struct PictureRate {
     left_out: bool,
     /// The rate when the peer last told of its line, and whether that had not been full yet.
     last_told: Option<(f64, bool)>,
+    /// The same from before the peer fell silent, and when it was heard again.
+    before_silence: Option<(Instant, (f64, bool))>,
 }
 
 impl Default for PictureRate {
@@ -86,6 +88,7 @@ impl Default for PictureRate {
             ample: false,
             left_out: false,
             last_told: None,
+            before_silence: None,
         }
     }
 }
@@ -158,16 +161,38 @@ impl PictureRate {
         self.last_told = Some((self.bits_per_second, self.opening));
     }
 
+    /// The peer is heard again after a silence that most of what was sent did not survive: the line
+    /// was not full but gone. A full one is silent as long, and brings later what it was given.
+    pub fn lost_the_line(&mut self, now: Instant, told: &Told) -> bool {
+        if self.peer.was_silent(now) {
+            self.before_silence = self.line_before(now).map(|line| (now, line));
+        }
+        let heard_again = self.before_silence.map(|(at, _)| now.duration_since(at));
+        told.lost_most && heard_again.is_some_and(|since| since < REPORTS_WITHIN / 2)
+    }
+
     /// Another line carries the call, which begins with what the last one took while the peer still
-    /// told of it: what became of it after that is how a line ends.
-    pub fn another_line(&mut self) {
+    /// told of it: what became of it after that is how a line ends. The path says that it changed
+    /// up to a second after the peer is heard over it, and those first reports count what was lost
+    /// with the last one.
+    pub fn another_line(&mut self, now: Instant) {
+        let before = self.line_before(now);
         self.new_line();
         self.peer.new_line();
         (self.full, self.taken_none_since) = (false, None);
-        if let Some((took, opening)) = self.last_told {
+        self.before_silence = None;
+        if let Some((took, opening)) = before {
             self.bits_per_second = self.bits_per_second.max(took);
             self.opening = opening;
         }
+    }
+
+    /// What was last told before the silence that has just ended, or that lasts.
+    fn line_before(&self, now: Instant) -> Option<(f64, bool)> {
+        self.before_silence
+            .filter(|(heard_again, _)| now.duration_since(*heard_again) < QUEUE_GONE)
+            .map(|(_, line)| line)
+            .or(self.last_told)
     }
 
     fn waited(&mut self, now: Instant, took: i64) -> i64 {

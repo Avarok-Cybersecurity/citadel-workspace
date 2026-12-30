@@ -58,6 +58,11 @@ impl Telling {
         self.silent_for(now) < within
     }
 
+    /// It did report, and until now has said nothing for some time.
+    pub fn was_silent(&self, now: Instant) -> bool {
+        self.told_at.is_some() && self.silent_for(now) >= SILENT
+    }
+
     /// It did report, and is silent while there is something to report.
     pub fn fell_silent(&self, now: Instant) -> bool {
         self.told_at.is_some() && (SILENT..QUEUE_GONE).contains(&self.silent_for(now))

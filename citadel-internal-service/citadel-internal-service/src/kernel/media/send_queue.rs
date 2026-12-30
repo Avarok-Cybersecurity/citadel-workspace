@@ -215,7 +215,11 @@ impl SendQueue {
     /// The peer says what came of this stream.
     pub fn told(&mut self, now: Instant, report: &ArrivalReport) {
         if let Some(told) = self.sent.read(now, report) {
-            self.rate.told(now, told);
+            if self.rate.lost_the_line(now, &told) {
+                self.new_line(now);
+            } else {
+                self.rate.told(now, told);
+            }
         }
     }
 
@@ -227,9 +231,9 @@ impl SendQueue {
     }
 
     /// Another line carries the call: of the last one, what it took counts and what it lost does not.
-    pub fn new_line(&mut self) {
+    pub fn new_line(&mut self, now: Instant) {
         self.sent.new_line();
-        self.rate.another_line();
+        self.rate.another_line(now);
         self.window = WindowRate::default();
     }
 

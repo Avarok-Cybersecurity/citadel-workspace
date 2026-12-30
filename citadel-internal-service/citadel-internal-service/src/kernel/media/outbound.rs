@@ -101,7 +101,7 @@ impl MediaOutbound {
 
     /// Another line carries the call, whether or not it is on another sink.
     pub fn new_line(&self) {
-        self.outbox.queue.lock().new_line();
+        self.outbox.queue.lock().new_line(Instant::now());
         self.outbox.pushed.notify_one();
     }
 
