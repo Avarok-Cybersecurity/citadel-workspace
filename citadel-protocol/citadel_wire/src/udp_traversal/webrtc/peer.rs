@@ -3,9 +3,10 @@
 
 use std::collections::HashSet;
 use std::io;
+use std::net::SocketAddr;
 use std::time::Instant;
 
-use citadel_io::tokio::sync::watch;
+use citadel_io::tokio::sync::{mpsc, watch};
 use str0m::change::SdpPendingOffer;
 use str0m::Candidate;
 
@@ -13,9 +14,10 @@ use super::super::turn_relay::RelayChoice;
 use super::super::webrtc_types::{Fingerprints, RtcChannelKind, RtcRoute};
 use super::channel::{channel_pair, OpeningChannel, RtcChannel};
 use super::connection::Connection;
-use super::driver::Driver;
+use super::driver::{Driver, InUse};
 use super::gather::{gather, RtcReach};
 use super::paths::Paths;
+use super::restart::Restart;
 
 /// What a peer connection is opened with.
 #[derive(Clone)]
@@ -39,13 +41,14 @@ pub struct RtcPeer {
 pub struct RtcLink {
     reliable: Option<OpeningChannel>,
     unreliable: Option<OpeningChannel>,
-    route: watch::Receiver<Option<(RtcRoute, RelayChoice)>>,
+    route: watch::Receiver<Option<InUse>>,
     fingerprints: Fingerprints,
+    pub(super) restarts: mpsc::UnboundedSender<Restart>,
 }
 
 /// The candidates a description's peer listed, in its SDP lines and beside it. What cannot be
 /// parsed is a form this node does not speak (a `.local` name, TCP) and is left out.
-fn remote_candidates(sdp: &str, beside: &[String]) -> Vec<Candidate> {
+pub(super) fn remote_candidates(sdp: &str, beside: &[String]) -> Vec<Candidate> {
     let lines = sdp.lines().filter_map(|line| line.strip_prefix("a="));
     lines
         .chain(beside.iter().map(String::as_str))
@@ -117,6 +120,7 @@ impl RtcPeer {
             false => (None, None),
         };
         let (route_tx, route) = watch::channel(None);
+        let (restarts, asked) = mpsc::unbounded_channel();
         citadel_io::tokio::spawn(
             Driver {
                 connection: self.connection,
@@ -125,6 +129,8 @@ impl RtcPeer {
                 unreliable: unreliable_port,
                 route: route_tx,
                 relayed_to: None,
+                restarts: asked,
+                pending: None,
             }
             .run(),
         );
@@ -133,6 +139,7 @@ impl RtcPeer {
             unreliable,
             route,
             fingerprints,
+            restarts,
         })
     }
 }
@@ -152,7 +159,7 @@ impl RtcLink {
 
     /// The route in use; none before a channel opened.
     pub fn route(&self) -> Option<RtcRoute> {
-        self.route.borrow().as_ref().map(|(route, _)| *route)
+        self.route.borrow().as_ref().map(|on| on.route)
     }
 
     /// The relay this end sends through; empty when it sends to the peer, or to the peer's relay.
@@ -160,7 +167,12 @@ impl RtcLink {
         let in_use = self.route.borrow();
         in_use
             .as_ref()
-            .map_or_else(RelayChoice::default, |(_, relay)| relay.clone())
+            .map_or_else(RelayChoice::default, |on| on.relay.clone())
+    }
+
+    /// Where this end's packets go first; none before a channel opened.
+    pub fn first_hop(&self) -> Option<SocketAddr> {
+        self.route.borrow().as_ref()?.first_hop
     }
 
     /// The certificates each end's DTLS is bound to. An exchange of descriptions the peers did

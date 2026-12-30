@@ -44,6 +44,9 @@ pub(crate) struct RouteFacts {
     pub(crate) path: P2pRoute,
     /// The TURN relay this end allocated the route on, by name (`RelayedPath::relay`).
     pub(crate) relay: citadel_wire::udp_traversal::turn_relay::RelayChoice,
+    /// Where this end's packets go first (`RelayedPath::first_hop`), for a route that is
+    /// followed across a change of the network (`link::p2p::follow`).
+    pub(crate) first_hop: Option<std::net::SocketAddr>,
     /// Whether that allocation is going away (`RelayedPath::renewal`).
     pub(crate) renewal: Option<super::turn::Renewal>,
     /// The pair's volunteer link, when its datagrams are framed (both ends at the gate).
@@ -93,7 +96,7 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         session
             .session_manager
             .local_rebinder()
-            .track_quic_client(endpoint);
+            .track_quic_client(endpoint, remote_peer);
     }
     let quic_conn = p2p_stream
         .take_p2p_connection()
@@ -202,6 +205,7 @@ fn revival(
             rtt: Some(handshake_rtt),
         },
         quic,
+        first_hop: facts.first_hop,
         local_addr,
         meter,
         framing,

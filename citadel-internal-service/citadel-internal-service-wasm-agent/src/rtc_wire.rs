@@ -95,6 +95,8 @@ pub enum ToPage {
         /// How long the page may gather before it has found an ICE candidate; past it, the
         /// `offer` or `accept` fails with [`WireFailure::NoIceCandidates`].
         gather_deadline_ms: u32,
+        /// Whether this worker takes [`FromPage::RoundTrip`]; a page from before it says none.
+        round_trips: bool,
     },
     Offer {
         id: u32,
@@ -154,6 +156,11 @@ pub enum FromPage {
     /// One for each, so the worker knows how many still wait here.
     Sent {
         peer: u32,
+    },
+    /// The connection's round trip while datagrams are sent, as the browser measures it.
+    RoundTrip {
+        peer: u32,
+        millis: u32,
     },
     Closed {
         peer: u32,

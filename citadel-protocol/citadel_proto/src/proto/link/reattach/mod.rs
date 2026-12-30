@@ -19,6 +19,7 @@ mod answer;
 mod first_frame_tests;
 pub(crate) mod frame;
 pub(crate) mod heal;
+mod heal_attempt;
 pub(crate) mod heal_event;
 mod heal_frame;
 mod holds;

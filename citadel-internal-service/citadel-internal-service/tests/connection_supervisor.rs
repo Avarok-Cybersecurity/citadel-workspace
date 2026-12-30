@@ -60,10 +60,13 @@ async fn a_silent_dead_path_is_replaced_and_the_peers_come_back() -> Result<(), 
     .map_err(|_| phases.failed(&format!("the dead path was not replaced; told {told:?}")))??;
     phases.mark("dead path healed");
     eprintln!("replaced after {:?}", started.elapsed());
-    assert_eq!(
-        told.first(),
-        Some(&(None, SupervisorState::Healing)),
-        "the windows are told first: {told:?}"
+    // The session itself looks for its server when a route to a peer is lost, and may be back
+    // before the supervisor's probes are missed: then there was nothing to tell. An attempt of its
+    // own that failed is told as `Degraded`.
+    assert!(
+        told.first().is_none_or(|(peer, state)| peer.is_none()
+            && matches!(state, SupervisorState::Healing | SupervisorState::Degraded)),
+        "the windows are told of the server link first: {told:?}"
     );
     let peers = reconnect::list_peers(&mut pair.a.sink, &mut pair.a.stream, pair.a.cid).await?;
     assert!(

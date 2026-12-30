@@ -136,6 +136,13 @@ mod rig_proxy;
     feature = "multi-threaded",
     not(target_family = "wasm")
 ))]
+mod server_look_e2e_tests;
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod theft_e2e_tests;
 #[cfg(test)]
 mod transcript_tests;

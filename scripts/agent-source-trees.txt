@@ -30,3 +30,5 @@
 ../citadel-protocol/netbeam
 # stun with MESSAGE-INTEGRITY on aws-lc-rs, patched over crates.io's in every workspace.
 ../citadel-protocol/vendor/stun
+# sctp-proto, sending again every second to a peer that went silent; patched the same way.
+../citadel-protocol/vendor/sctp-proto

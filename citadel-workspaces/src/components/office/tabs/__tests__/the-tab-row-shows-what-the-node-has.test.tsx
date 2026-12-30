@@ -100,7 +100,8 @@ describe('the tab row of a node', () => {
     rememberTab('n1', 'app:com.acme.kanban');
     render(<Pane chat node={{ app_tabs: ['com.acme.kanban'] }} workspace={{ default_app_tabs: [] }} />);
     await userEvent.click(screen.getByRole('button', { name: 'Tab options' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove the Kanban tab' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove the Kanban tab for everyone' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove for everyone' }));
     expect(writes).toEqual([{ node: 'n1', appIds: [] }]);
   });
 

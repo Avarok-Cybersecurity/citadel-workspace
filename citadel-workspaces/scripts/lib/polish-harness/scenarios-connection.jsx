@@ -19,7 +19,8 @@ import { agentFacts } from '@/lib/agent-update/agent-facts';
 import { pageTypesHash } from '@/lib/agent-update/types-step';
 import { releasedAgent } from '@/lib/agent-update/released-agent';
 import { agentUpdate } from '@/lib/agent-update/update-state';
-import { agentLossNotice } from '@/lib/reconnect/agent-restart';
+import { AGENT_PILL_DELAY_MS, agentLossNotice, installAgentRestartNotice } from '@/lib/reconnect/agent-restart';
+import { PAGE_WINDOW_TIMER } from '@/lib/page-timer';
 
 const HEADER = '3.5rem';
 const BANNER_PX = 36;
@@ -120,6 +121,26 @@ function Pill({ notice, permissions, mode = 'loopback' }) {
   return <Frame><AgentConnectionPill navigatorRef={here({ permissions })} pageHost={HOSTED} /></Frame>;
 }
 
+let heardOnce = false;
+/**
+ * The real notice on the page's own clock, told what a page hears when its agent restarts: lost,
+ * then, with the pill up, back twice (the socket's state, then the connection), as the leader and
+ * every other tab are told. Once per page load, whatever renders twice.
+ */
+function PillBackTwice() {
+  agentMode.set('loopback');
+  if (!heardOnce) {
+    heardOnce = true;
+    const handlers = new Map();
+    const hear = (event, payload) => handlers.get(event)?.(payload);
+    installAgentRestartNotice({ on: (event, handler) => { handlers.set(event, handler); }, after: PAGE_WINDOW_TIMER, show: agentLossNotice.set, updating: () => false });
+    hear('on-ws-connection-success');
+    hear('websocket-disconnected');
+    setTimeout(() => { hear('agent-socket-state', { up: true }); hear('on-ws-connection-success'); }, AGENT_PILL_DELAY_MS + 500);
+  }
+  return <Frame><AgentConnectionPill navigatorRef={here({})} pageHost={HOSTED} /></Frame>;
+}
+
 /** A computer running Citadel in this browser beside an agent that turned the page away. */
 function RefusedNotice() {
   agentMode.set('worker');
@@ -143,6 +164,7 @@ export const CONNECTION_SCENARIOS = {
   'pill-reconnecting': () => <Pill notice={{ kind: 'pill', updating: false }} />,
   'pill-updating': () => <Pill notice={{ kind: 'pill', updating: true }} />,
   'pill-connected': () => <Pill notice={{ kind: 'connected' }} />,
+  'pill-back-twice': () => <PillBackTwice />,
   'pill-down': () => <Pill notice={{ kind: 'escalated' }} />,
   'pill-prompt': () => <Pill notice={{ kind: 'escalated' }} permissions={PROMPT} />,
   // A computer running Citadel in the tab, healthy, where Chrome has still to ask: the pill that asks.

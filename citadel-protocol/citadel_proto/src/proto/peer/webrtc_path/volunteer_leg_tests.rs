@@ -75,7 +75,11 @@ mod framing {
     async fn one_datagram(link: Option<&VolunteerLink>) -> (Vec<u8>, bool) {
         let (sender, mut sent) = mpsc::channel(4);
         let (_deliver, messages) = mpsc::channel(4);
-        let rtc = RtcDatagrams::new(RtcChannel { sender, messages });
+        let rtc = RtcDatagrams::new(RtcChannel {
+            paced: sender.clone(),
+            sender,
+            messages,
+        });
         let (datagrams, leg) = frame_for(link, UdpSplittableTypes::WebRtc(rtc));
         let UdpSplittableTypes::WebRtc(rtc) = datagrams else {
             unreachable!("a WebRTC route stays one")

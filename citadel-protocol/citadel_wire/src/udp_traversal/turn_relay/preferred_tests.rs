@@ -4,6 +4,7 @@ use citadel_io::tokio;
 use citadel_io::tokio::time::{sleep, Instant};
 
 use super::*;
+use crate::udp_traversal::turn_relay::STAGGER;
 
 /// One attempt: `(takes_ms, succeeds)`, yielding its name and how long it took.
 type Attempt = (&'static str, u64, bool);

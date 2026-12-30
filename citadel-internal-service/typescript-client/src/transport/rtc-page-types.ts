@@ -38,7 +38,7 @@ export type WireFailure = { no_ice_candidates: { deadline_ms: number } };
 
 /** From the worker. */
 export type WorkerToPage =
-    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean; gather_deadline_ms: number }
+    | { op: 'create'; peer: number; ice_servers: WireIceServer[]; relay_only: boolean; role: 'initiator' | 'responder'; unreliable: boolean; gather_deadline_ms: number; /** Absent from a worker of before `round_trip`, which refuses it. */ round_trips?: boolean }
     | { op: 'offer'; id: number; peer: number }
     | { op: 'accept'; id: number; peer: number; offer: WireDescription }
     | { op: 'answer'; id: number; peer: number; answer: WireDescription }
@@ -55,6 +55,8 @@ export type PageToWorker =
     | { kind: 'message'; peer: number; channel: WireChannel; data: ArrayBuffer }
     /** One unreliable `send` left this page's buffer, or was refused: one for each. */
     | { kind: 'sent'; peer: number }
+    /** The connection's round trip while datagrams are sent, as the browser measures it. */
+    | { kind: 'round_trip'; peer: number; millis: number }
     | { kind: 'closed'; peer: number; channel: WireChannel }
     | { kind: 'error'; peer: number; channel: WireChannel; reason: string };
 
@@ -84,7 +86,9 @@ export interface PeerConnectionLike extends RtcEventTarget {
         label: string,
         init: { ordered: boolean; maxRetransmits?: number; negotiated?: boolean; id?: number },
     ): DataChannelLike;
-    createOffer(): Promise<{ sdp?: string }>;
+    /** Set once the peer was met. */
+    readonly remoteDescription: unknown;
+    createOffer(options: { iceRestart: boolean }): Promise<{ sdp?: string }>;
     createAnswer(): Promise<{ sdp?: string }>;
     setLocalDescription(description: { type: 'offer' | 'answer'; sdp: string }): Promise<void>;
     setRemoteDescription(description: { type: 'offer' | 'answer'; sdp: string }): Promise<void>;

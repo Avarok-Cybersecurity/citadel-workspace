@@ -8,12 +8,12 @@
 #![allow(unsafe_code)]
 
 use crate::rtc_core::{Answer, BridgeCore, ChannelEvents, Receivers};
+use crate::rtc_room::DatagramRoom;
 use crate::rtc_wire::{FromPage, ToPage, WireChannel, WireIceServer, WireRole};
 use citadel_sdk::prelude::{RtcChannel, RtcChannelEvent, RtcHost, RtcPeer, RtcPeerSpec, RtcRole};
-use std::cell::RefCell;
+use std::cell::{RefCell, RefMut};
 use std::io;
 use std::rc::Rc;
-use std::task::{Context, Poll};
 use std::time::Duration;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -163,6 +163,7 @@ impl PortRtcHost {
             unreliable: spec.unreliable,
             gather_deadline_ms: u32::try_from(spec.gather_deadline.as_millis())
                 .map_err(|_| io::Error::other("the ICE gathering deadline is too long"))?,
+            round_trips: true,
         });
         Ok(Box::new(crate::rtc_bridge_peer::PortPeer::new(
             PeerGuard {
@@ -216,17 +217,9 @@ impl PeerGuard {
             .map_err(|e| io::Error::new(io::ErrorKind::BrokenPipe, format!("{e:?}")))
     }
 
-    /// Counts a datagram the page was given; see [`FromPage::Sent`].
-    pub(crate) fn gave_datagram(&self) {
-        self.bridge.core.borrow_mut().room.sent(self.peer);
-    }
-
-    pub(crate) fn poll_room(&self, cx: &mut Context<'_>) -> Poll<()> {
-        self.bridge
-            .core
-            .borrow_mut()
-            .room
-            .poll(self.peer, cx.waker())
+    /// What the page holds, of this peer (`self.peer`) and the others.
+    pub(crate) fn room(&self) -> RefMut<'_, DatagramRoom> {
+        RefMut::map(self.bridge.core.borrow_mut(), |core| &mut core.room)
     }
 }
 

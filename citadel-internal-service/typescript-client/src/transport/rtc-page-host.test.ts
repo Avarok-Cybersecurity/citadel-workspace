@@ -35,6 +35,20 @@ describe('WebRTC page host', () => {
         }, route: null }]);
     });
 
+    it('starts ICE again when a connection that is up is asked for another offer', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(1, 'initiator'));
+        send({ op: 'offer', id: 1, peer: 1 });
+        send({ op: 'answer', id: 2, peer: 1, answer: { sdp: 'a', ice_candidates: [] } });
+        await until('the connection', () => fromHost.length === 2);
+        send({ op: 'offer', id: 3, peer: 1 });
+        await until('the second offer', () => fromHost.length === 3);
+        const offers = fromHost.filter((m) => m.id !== 2).map((m) => (m.description as { sdp: string }).sdp);
+        assert.deepEqual(offers, ['offer-sdp', 'restart-sdp']);
+        assert.equal(peers.length, 1, 'on the same connection');
+        assert.equal(peers[0].channels.length, 1, 'with the channel it had');
+    });
+
     it('fails an offer whose browser finds no candidate by its deadline, naming the failure', async () => {
         const { peers, fromHost, send } = bridge();
         send(create(1, 'initiator', false, false, 30));
@@ -199,5 +213,22 @@ describe('WebRTC page host', () => {
         dc.bufferedAmount = 0;
         send(datagram());
         await until('a refused one let go of too', () => sent() === 4);
+    });
+
+    it('tells a worker that takes it the round trip while datagrams are sent, once a second at most', async () => {
+        const { peers, fromHost, send } = bridge();
+        send(create(1, 'initiator', true));
+        send({ ...create(2, 'initiator', true), round_trips: true } as WorkerToPage);
+        await until('both connections', () => peers.length > 1);
+        for (const peer of peers) {
+            peer.stats = [
+                { id: 'T', type: 'transport', selectedCandidatePairId: 'P' },
+                { id: 'P', type: 'candidate-pair', currentRoundTripTime: 0.0416 },
+            ];
+        }
+        for (const peer of [1, 1, 2, 2, 2]) send({ op: 'send', peer, channel: 'unreliable', data: new ArrayBuffer(8) });
+        await until('the datagrams', () => fromHost.filter((m) => m.kind === 'sent').length === 5);
+        await until('a round trip', () => fromHost.some((m) => m.kind === 'round_trip'));
+        assert.deepEqual(fromHost.filter((m) => m.kind === 'round_trip'), [{ kind: 'round_trip', peer: 2, millis: 42 }]);
     });
 });

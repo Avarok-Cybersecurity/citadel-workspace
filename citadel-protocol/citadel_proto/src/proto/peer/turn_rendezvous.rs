@@ -16,12 +16,13 @@ use citadel_wire::udp_traversal::turn_relay::{
 };
 
 use crate::proto::peer::p2p_conn_handler::generic_error;
+use crate::proto::peer::turn_pace::Pace;
 
 const PROBE_INTERVAL: Duration = Duration::from_millis(100);
 pub(super) const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A dialer whose plain-UDP probes go unanswered this long falls back to its own relay.
 pub(super) const UDP_PROBE_TIMEOUT: Duration = Duration::from_secs(4);
-const REFLEXIVE_TIMEOUT: Duration = Duration::from_millis(1500);
+
 /// Both start with a zero byte, which QUIC's fixed bit rules out, so a stray one reaching quinn
 /// after the hand-over is discarded as a non-QUIC packet.
 const PROBE_MAGIC: &[u8; 5] = b"\0CTRP";
@@ -36,6 +37,7 @@ pub(super) async fn allocate_first_usable(
     config: &TurnRelayConfig,
     tls: Arc<rustls::ClientConfig>,
     order: TransportOrder,
+    pace: Pace,
 ) -> io::Result<RankedAllocation> {
     let servers: Vec<_> = config.usable_servers(SystemTime::now()).collect();
     allocate_ranked(
@@ -44,6 +46,7 @@ pub(super) async fn allocate_first_usable(
         order,
         &config.preference,
         config.owned_first,
+        pace.stagger,
     )
     .await
 }
@@ -94,6 +97,15 @@ pub(super) async fn install_permissions(
     Ok(())
 }
 
+/// Permits and binds a channel to the other peer's relayed address on `allocation`.
+pub(super) async fn face_peer_relay(
+    allocation: &TurnAllocation,
+    peer_relayed: SocketAddr,
+) -> io::Result<()> {
+    allocation.create_permissions(&[peer_relayed.ip()]).await?;
+    allocation.bind_channel(peer_relayed).await.map(|_| ())
+}
+
 /// Where the relay may see this socket's traffic come from: the route's source IP (same host or
 /// LAN as the relay) and the socket's server-reflexive IP from this peer's own UDP TURN servers.
 ///
@@ -104,6 +116,7 @@ pub(super) async fn dialer_candidates(
     socket: &UdpSocket,
     relayed: SocketAddr,
     config: &TurnRelayConfig,
+    pace: Pace,
 ) -> (Vec<IpAddr>, bool) {
     let mut out = Vec::new();
     // connect() on a UDP socket only resolves the route; nothing is sent.
@@ -114,7 +127,8 @@ pub(super) async fn dialer_candidates(
     }
     let udp_servers = config
         .usable_servers(SystemTime::now())
-        .filter(|s| s.url.transport == TurnTransport::Udp);
+        .filter(|s| s.url.transport == TurnTransport::Udp)
+        .take(pace.udp_servers);
     for server in udp_servers {
         let Ok(mut addrs) =
             citadel_io::tokio::net::lookup_host((server.url.host.as_str(), server.url.port)).await
@@ -124,7 +138,7 @@ pub(super) async fn dialer_candidates(
         let Some(addr) = addrs.find(|a| a.is_ipv4() == relayed.is_ipv4()) else {
             continue;
         };
-        if let Ok(reflexive) = reflexive_address(socket, addr, REFLEXIVE_TIMEOUT).await {
+        if let Ok(reflexive) = reflexive_address(socket, addr, pace.udp_answer).await {
             out.push(reflexive.ip());
             return (out, true);
         }

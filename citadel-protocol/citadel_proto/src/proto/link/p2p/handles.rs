@@ -63,10 +63,11 @@ impl OpenedRoute {
         ctx: &P2pLinkContext<R, T>,
         udp_mode: UdpMode,
     ) -> Option<(GenericNetworkStream, RouteFacts)> {
-        let (stream, addr, from_listener, path, relay, renewal) = match self {
+        let (stream, addr, first_hop, from_listener, path, relay, renewal) = match self {
             OpenedRoute::Direct(d) => (
                 d.stream,
                 d.addr,
+                Some(d.addr.send_address),
                 d.from_listener,
                 P2pRoute::Direct,
                 Default::default(),
@@ -75,6 +76,7 @@ impl OpenedRoute {
             OpenedRoute::Turn(t) | OpenedRoute::PeerRelay(t) => (
                 t.stream,
                 t.addr,
+                t.first_hop,
                 t.from_listener,
                 t.route,
                 t.relay,
@@ -92,6 +94,7 @@ impl OpenedRoute {
             session_security_settings: ctx.security,
             path,
             relay,
+            first_hop,
             renewal,
             volunteer: ctx.volunteer.clone(),
         };

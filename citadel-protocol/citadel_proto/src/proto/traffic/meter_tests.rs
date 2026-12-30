@@ -49,6 +49,27 @@ fn a_route_counts_everything_on_its_path() {
 }
 
 #[test]
+fn a_route_that_moves_counts_what_follows_on_its_new_path() {
+    let node = NodeTraffic::default();
+    let connection = Arc::new(PathBytes::default());
+    let relayed = P2pRoute::Turn {
+        relayed_both: false,
+    };
+    let meter = RouteMeter::new(connection.clone(), node.clone(), relayed);
+    let stream = StreamMeter::Route(meter.clone());
+    let one = packet(DATA, 1, 2, 50);
+    let len = one.len() as u64;
+    stream.sent(&OutboundPacket::Contiguous(one.clone()));
+    meter.moved(P2pRoute::Direct);
+    stream.sent(&OutboundPacket::Contiguous(one));
+    stream.received(&packet(DATA, 2, 1, 50));
+    let (once, both) = (ByteCount { tx: len, rx: 0 }, ByteCount { tx: len, rx: len });
+    assert_eq!(connection.snapshot().turn, once);
+    assert_eq!(connection.snapshot().direct, both);
+    assert_eq!((node.snapshot().turn, node.snapshot().direct), (once, both));
+}
+
+#[test]
 fn a_client_attributes_relayed_packets_to_their_connection() {
     let node = NodeTraffic::default();
     let index = RelayIndex::new();

@@ -49,14 +49,13 @@ use crate::proto::peer::p2p_conn_handler::generic_error;
 use crate::proto::peer::p2p_outcome::{AtStage, StageError, StageFailure};
 use crate::proto::peer::p2p_path::P2pRoute;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
+use crate::proto::peer::turn_pace::{Dial, Pace};
 use crate::proto::peer::turn_rendezvous::{
-    allocate_first_usable, await_probe, dialer_candidates, install_permissions,
+    allocate_first_usable, await_probe, dialer_candidates, face_peer_relay, install_permissions,
     permission_candidates, probe_until_acked, unspecified_like, ProbeLeg, PROBE_TIMEOUT,
     UDP_PROBE_TIMEOUT,
 };
-use citadel_wire::udp_traversal::turn_relay::{
-    RankedAllocation, RelayChoice, TransportOrder, TurnAllocation,
-};
+use citadel_wire::udp_traversal::turn_relay::{RankedAllocation, RelayChoice, TransportOrder};
 
 #[derive(Serialize, Deserialize, Debug)]
 enum RelaySignal {
@@ -88,12 +87,6 @@ fn unexpected(want: &str, got: RelaySignal) -> io::Error {
     generic_error(format!("expected {want}, got {got:?}"))
 }
 
-/// Permits and binds a channel to the other peer's relayed address on `allocation`.
-async fn face_peer_relay(allocation: &TurnAllocation, peer_relayed: SocketAddr) -> io::Result<()> {
-    allocation.create_permissions(&[peer_relayed.ip()]).await?;
-    allocation.bind_channel(peer_relayed).await.map(|_| ())
-}
-
 /// Path: the TURN stage of an attempt, up to the QUIC connection through the relay (the seal and
 /// the delivery are the caller's). `local_cid` and `peer_cid` fix the roles; either end presents
 /// `identity` on the connection, and the caller confirms it (`link::p2p::turn`).
@@ -103,7 +96,7 @@ pub(crate) async fn open_relayed_path(
     local_cid: u64,
     peer_cid: u64,
     peer_nat_info: &PeerNatInfo,
-    tls: Arc<rustls::ClientConfig>,
+    Dial { tls, pace }: Dial,
     identity: &QuicIdentity,
 ) -> Result<RelayedPath, StageError> {
     use StageFailure::{
@@ -116,7 +109,7 @@ pub(crate) async fn open_relayed_path(
     let hole_punched_like = TargettedSocketAddr::new_invariant;
 
     if crate::proto::peer::pair_role::leads(local_cid, peer_cid) {
-        let ranked = match allocate_first_usable(&config, tls, TransportOrder::UdpFirst).await {
+        let ranked = match allocate_first_usable(&config, tls, pace.order(), pace).await {
             Ok(a) => a,
             Err(err) => {
                 let _ = stream
@@ -128,6 +121,7 @@ pub(crate) async fn open_relayed_path(
         let relay = ranked.choice();
         let allocation = ranked.allocation;
         let renewal = Some(allocation.renewal());
+        let first_hop = Some(allocation.server_addr());
         let relayed = allocation.relayed_addr();
         let mut nonce = [0u8; 16];
         citadel_io::thread_rng().fill(&mut nonce);
@@ -194,6 +188,7 @@ pub(crate) async fn open_relayed_path(
         Ok(RelayedPath {
             stream,
             addr: hole_punched_like(dialer),
+            first_hop,
             from_listener: true,
             route,
             relay,
@@ -213,7 +208,7 @@ pub(crate) async fn open_relayed_path(
         let socket = UdpSocket::bind(unspecified_like(relayed))
             .await
             .at(LocalSocket)?;
-        let (candidates, udp_works) = dialer_candidates(&socket, relayed, &config).await;
+        let (candidates, udp_works) = dialer_candidates(&socket, relayed, &config, pace).await;
         let mut own_relay = None;
         if udp_works {
             stream
@@ -224,24 +219,27 @@ pub(crate) async fn open_relayed_path(
             let leg = ProbeLeg::Udp(&socket);
             if let Err(err) = probe_until_acked(leg, relayed, &nonce, UDP_PROBE_TIMEOUT).await {
                 log::warn!(target: "citadel", "[TURN] plain UDP to the relay failed ({err}); relaying through our own allocation");
-                own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
+                own_relay =
+                    Some(own_relay_facing(&stream, &config, tls.clone(), relayed, pace).await?);
             }
         } else {
             log::info!(target: "citadel", "[TURN] UDP unavailable here; relaying through our own allocation");
-            own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed).await?);
+            own_relay = Some(own_relay_facing(&stream, &config, tls.clone(), relayed, pace).await?);
         }
         // Only a relay this end allocated is known by name: the allocator's is only an address.
-        let (dialer_socket, relayed_both, relay, renewal) = match own_relay {
+        let (dialer_socket, first_hop, relayed_both, relay, renewal) = match own_relay {
             Some(ranked) => {
                 let relay = ranked.choice();
                 let allocation = ranked.allocation;
                 let renewal = Some(allocation.renewal());
+                let server = allocation.server_addr();
                 let leg = ProbeLeg::OwnRelay(&allocation);
                 probe_until_acked(leg, relayed, &nonce, PROBE_TIMEOUT)
                     .await
                     .at(ProbeFailed)?;
                 (
                     RelayDialerSocket::OwnRelay(Arc::new(allocation)),
+                    server,
                     true,
                     relay,
                     renewal,
@@ -249,6 +247,7 @@ pub(crate) async fn open_relayed_path(
             }
             None => (
                 RelayDialerSocket::Udp(socket),
+                relayed,
                 false,
                 RelayChoice::default(),
                 None,
@@ -271,6 +270,7 @@ pub(crate) async fn open_relayed_path(
         Ok(RelayedPath {
             stream: p2p_stream,
             addr: hole_punched_like(relayed),
+            first_hop: Some(first_hop),
             from_listener: false,
             route,
             relay,
@@ -293,8 +293,9 @@ async fn own_relay_facing<S: ReliableOrderedStreamToTarget>(
     config: &TurnRelayConfig,
     tls: Arc<rustls::ClientConfig>,
     peer_relayed: SocketAddr,
+    pace: Pace,
 ) -> Result<RankedAllocation, StageError> {
-    let ranked = allocate_first_usable(config, tls, TransportOrder::StreamFirst)
+    let ranked = allocate_first_usable(config, tls, TransportOrder::StreamFirst, pace)
         .await
         .at(StageFailure::AllocationFailed)?;
     let allocation = &ranked.allocation;
