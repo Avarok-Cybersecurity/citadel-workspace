@@ -19,6 +19,8 @@ import { useConsentGate } from './use-consent-gate';
 interface ConsentPanelProps {
   app: ListedApp;
   scopeSentence: string;
+  /** What each of them will see of the others' use of it, in the workspace's words (who-sees.ts). */
+  whoSees: string;
   rows: readonly ConsentRow[];
   onToggle: (cap: Capability, on: boolean) => void;
   /** Where it will appear, which the installer narrows (SurfaceChoice); null where it declares nothing to choose. */
@@ -44,7 +46,7 @@ function useFingerprint(key: string): string | null {
   return shown;
 }
 
-export function ConsentPanel({ app, scopeSentence, rows, onToggle, surfaces, trust, problem, onAsk, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
+export function ConsentPanel({ app, scopeSentence, whoSees, rows, onToggle, surfaces, trust, problem, onAsk, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const fingerprint: string | null = useFingerprint(m.publisher.mldsa65_public_key);
   const gateOpen: boolean = useConsentGate(clock);
@@ -62,6 +64,7 @@ export function ConsentPanel({ app, scopeSentence, rows, onToggle, surfaces, tru
         </div>
       </header>
       <p className="break-words rounded-md bg-muted/50 p-[12px] text-sm text-foreground" data-testid="apps-consent-scope">{scopeSentence}</p>
+      <p className="break-words text-sm text-foreground/80" data-testid="apps-consent-who-sees">{whoSees}</p>
       {surfaces}
       <div className="flex flex-col gap-[8px]">
         <h4 className="text-sm font-medium text-foreground">It will be able to</h4>

@@ -20,6 +20,7 @@ import { agentFetchPort } from './agent-fetch-port';
 import { agentSessionPort, type OwnedSessionPort } from './agent-session-port';
 import { relayIhttpPort, type RelayIhttpPort } from './ihttp-relay-port';
 import { serverBlob, serverFiles, serverNet, serverStorage, type HostCaller } from './kernel-call-ports';
+import type { IdentityGate } from './identity-gate';
 import type { PlaneSeat } from './install-plane-registry';
 import { peerPorts, type PeerPorts, type PeerWorld } from './peer-ports';
 
@@ -57,12 +58,14 @@ export interface ZonePorts {
 export interface SessionBinding {
   readonly servers: readonly string[];
   readonly actingUsername: string;
+  /** The place's gate, where an open waits for a locked identity. */
+  readonly identity: IdentityGate;
 }
 
 /** The binding the manifest asks for: its `citadel.session` servers, acted on by `actingUsername`. */
-export function sessionBindingOf(manifest: AppManifest, actingUsername: string): SessionBinding | null {
+export function sessionBindingOf(manifest: AppManifest, actingUsername: string, identity: IdentityGate): SessionBinding | null {
   const servers: string[] | undefined = manifest.capabilities.find((r: CapabilityRequest) => r.cap === 'citadel.session')?.servers;
-  return servers === undefined ? null : { servers, actingUsername };
+  return servers === undefined ? null : { servers, actingUsername, identity };
 }
 
 /** `instance`: this running instance's name, which its advertisement is held under; `seat`: its place on the page. */
@@ -77,7 +80,7 @@ export function hostPortsFor(install: AppInstall, limits: AppLimits, instance: s
   });
   const session: OwnedSessionPort | null = agentSession === null || sessionBinding === null || limits.session === undefined || !install.granted.includes('citadel.session') ? null : agentSessionPort(w.agent, {
     cid: agentSession.cid, appId: install.app_id, installId: install.id, actingUsername: sessionBinding.actingUsername,
-    grant: { servers: sessionBinding.servers, limits: limits.session }, timeoutMs: w.policy.hostNetTimeoutMs, nowMs: w.nowMs, report: w.report,
+    grant: { servers: sessionBinding.servers, limits: limits.session }, timeoutMs: w.policy.hostNetTimeoutMs, nowMs: w.nowMs, report: w.report, identity: sessionBinding.identity,
   });
   const ihttp: RelayIhttpPort = relayIhttpPort({
     installId: install.id, seat, pushes: w.pushes, sha256Hex: w.sha256Hex, nowMs: w.nowMs, every: w.every,

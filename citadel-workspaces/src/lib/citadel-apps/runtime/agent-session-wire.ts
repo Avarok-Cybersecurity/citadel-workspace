@@ -24,7 +24,10 @@ export interface SessionTarget {
  * three is the agent's own trouble, read as `{unavailable: <reason>}`. `no_identity` among them is
  * how a guest learns to fall back to `net.host`.
  */
-const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set<string>(['no_identity', 'identity_locked', 'not_configured', 'session', 'authority', 'unavailable']);
+/** The member's identity is locked: the page unlocks it and asks again (identity-gate.ts); an app is not told. */
+export const IDENTITY_LOCKED: string = 'identity_locked';
+
+const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set<string>(['no_identity', IDENTITY_LOCKED, 'not_configured', 'session', 'authority', 'unavailable']);
 
 export function sessionRefusal(reason: unknown): Refused {
   if (reason === 'ungranted') return 'ungranted';

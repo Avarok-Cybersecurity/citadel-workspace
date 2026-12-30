@@ -238,6 +238,7 @@ there is judged as sampled and named.
 | `check-already-registered-is-not-a-failure.mjs` | Every consumer of `PeerRegisterFailure` must treat "already registered" as success. |
 | `check-app-conversation.mjs` | A conversation an app shows (`ui.conversation`), as the page draws it, in a real browser at 1440, 768 (touch and mouse) and 390 px, light and dark (lib/app-conversation-harness: the shipped component and store, a scripted app): |
 | `check-app-page.mjs` | An installed synchronized.work app opened as a node's full-pane page, in a real browser on the shipped runtime, with the member's agent holding its session and a recorded join arriving as one host notification (acceptance A8). |
+| `check-app-place.mjs` | An app's place around the app itself, in a real browser at 1440 and 390 px, light and dark (lib/app-page-harness: the shipped page pane, runtime, worker and session port; the committed synchronized.work module; the agent and server stood in, held back by scene.ts): |
 | `check-app-zone-geometry.mjs` | An installed app running in its page zone, measured in a real browser on the shipped runtime (lib/app-zone-harness: AppZone, zone-runtime.ts, the app worker, OffscreenCanvas and the SDK's hello-canvas fixture). |
 | `check-assertions-can-fail.mjs` | An assertion no input could falsify is worse than no assertion: it reports a guarantee it does not provide. |
 | `check-baselines-are-committed.mjs` | A gate that rewrites its own baseline, left uncommitted, stops being a gate. |

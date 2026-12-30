@@ -55,12 +55,17 @@ export function zoneSurface(host: HTMLElement, appName: string, size: SurfaceSiz
   return {
     canvas,
     show,
-    regions: (list: readonly CanvasRegion[]): void => overlay.show(host.dataset.appState === 'running' ? list : []),
+    regions: (list: readonly CanvasRegion[]): void => {
+      // Told of the first painted frame and after it (canvas-port.ts), so the place's skeleton goes with it.
+      host.dataset.appDrawn = 'true';
+      overlay.show(host.dataset.appState === 'running' ? list : []);
+    },
     dispose: (): void => {
       overlay.dispose();
       canvas.remove();
       status.remove();
       delete host.dataset.appState;
+      delete host.dataset.appDrawn;
     },
   };
 }
