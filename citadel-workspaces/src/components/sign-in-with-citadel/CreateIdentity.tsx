@@ -53,7 +53,9 @@ export function CreateIdentityForm({ busy, error, onCreate, onCancel }: {
 
 export function ConfirmPhrase({ phrase, checks, error, onConfirm, onCancel }: {
   phrase: readonly string[]; checks: readonly number[]; error: string | null;
-  onConfirm: (answers: string[]) => void; onCancel: () => void;
+  onConfirm: (answers: string[]) => void;
+  /** Null where there is nothing to go back to: the identity is made already. */
+  onCancel: (() => void) | null;
 }): JSX.Element {
   const [written, setWritten] = useState<boolean>(false);
   const [answers, setAnswers] = useState<string[]>(() => checks.map((): string => ''));
@@ -70,7 +72,7 @@ export function ConfirmPhrase({ phrase, checks, error, onConfirm, onCancel }: {
           ))}
         </ol>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+          {onCancel !== null && <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>}
           <Button type="button" onClick={(): void => setWritten(true)} data-testid="sign-in-phrase-written">I have written it down</Button>
         </div>
       </section>

@@ -11,6 +11,8 @@ import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { flowReducer, START, type FlowState } from '@/lib/citadel-apps/install-flow';
 import { installScopeOf, scopeDomain, scopeOptions, type ScopeChoice, type ScopeContext, type ScopeOption } from '@/lib/citadel-apps/scope-options';
 import { consentRows, grantOf, grantProblem, keyTrust, type ConsentRow } from '@/lib/citadel-apps/consent-model';
+import { scopeKindOf } from '@/lib/citadel-apps/chat-scope';
+import { eachSees, factsOf } from '@/lib/citadel-apps/who-sees';
 import { scopeSentence } from '@/lib/citadel-apps/scope-sentence';
 import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
 import { adminAskAbout, managersLine } from '@/lib/citadel-apps/refused-install';
@@ -115,6 +117,7 @@ export function AppFlow({ app, installs, deps, viewer, onInstalled, onDone, onSh
       <ConsentPanel
         app={app}
         scopeSentence={sentence(s.scope)}
+        whoSees={scopeKindOf(s.scope) === 'self' ? 'Only you will be able to open it.' : eachSees(factsOf(m, grantOf(rows)))}
         rows={rows}
         onToggle={(cap, on) => dispatch({ kind: 'toggle', cap, on })}
         surfaces={<SurfaceChoice switches={switchesAt(m.surfaces, s.scope)} here={drawnHere(m.surfaces, s.scope)} off={s.surfacesOff} onToggle={(surface, on) => dispatch({ kind: 'toggle-surface', surface, on })} />}

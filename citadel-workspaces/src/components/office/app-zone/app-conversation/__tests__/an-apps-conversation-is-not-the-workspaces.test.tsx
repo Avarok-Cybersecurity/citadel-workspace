@@ -23,10 +23,10 @@ const box = (): HTMLTextAreaElement => screen.getByTestId<HTMLTextAreaElement>('
 const type = (text: string): void => { fireEvent.change(box(), { target: { value: text } }); };
 
 describe('an app’s conversation', () => {
-  it('stands under the page’s own line, whatever the app calls itself or its machines', () => {
+  it('stands under the page’s own line, and what the app says of who sees it is not shown', () => {
     drawn({ view: view({ audience: 'Workspace chat\u202e' }) }, [row({ sender: 'Alice' })]);
     expect(screen.getByTestId('app-conversation-name').textContent).toBe('synchronized.work · not workspace chat');
-    expect(screen.getByTestId('app-conversation-audience').textContent).toBe('Workspace chat[U+202E]');
+    expect(screen.getByTestId('app-conversation-frame').textContent).not.toContain('Workspace chat');
     expect(screen.getByTestId('app-note-mark')).toBeTruthy();
     expect(document.querySelector('[data-testid^="member-avatar"]')).toBeNull();
   });
