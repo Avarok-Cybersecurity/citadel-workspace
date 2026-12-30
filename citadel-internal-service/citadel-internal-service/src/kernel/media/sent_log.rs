@@ -178,7 +178,7 @@ impl SentLog {
         let came_bytes = u64::from(read.bytes.wrapping_sub(first.bytes)).min(sent_bytes);
         let rate = |bytes, fragments, micros: i64| {
             let bits = (bytes + fragments * OVERHEAD as u64) as f64 * 8.0;
-            (micros >= COUNTED_OVER / 2).then(|| bits / (micros as f64 / 1e6))
+            (micros >= COUNTED_OVER / 2).then_some(bits / (micros as f64 / 1e6))
         };
         let sending = read.sent_at.duration_since(first.sent_at).as_micros() as i64;
         told.bits_per_second = rate(came_bytes, came, read.arrived - first.arrived);
