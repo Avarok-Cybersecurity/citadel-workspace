@@ -60,8 +60,8 @@ export function AppSkeleton({ label, onRetry }: { label: string; onRetry: () => 
           <Button variant="outline" className="min-h-[44px]" onClick={onRetry} data-testid="app-loading-retry">Try again</Button>
         </div>
       )}
-      <Skeleton aria-hidden="true" className="h-[24px] w-1/3 flex-shrink-0 motion-reduce:animate-none" />
-      <Skeleton aria-hidden="true" className="min-h-0 w-full flex-1 motion-reduce:animate-none" />
+      <Skeleton aria-hidden="true" className="h-[24px] w-1/3 bg-foreground/15 flex-shrink-0 motion-reduce:animate-none" />
+      <Skeleton aria-hidden="true" className="min-h-0 w-full bg-foreground/15 flex-1 motion-reduce:animate-none" />
     </div>
   );
 }

@@ -3,7 +3,7 @@
  * open: its password, or its security key alone. The agent and the account's server decide
  * whether it is right, and say so in words meant for this form.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,7 +33,7 @@ export function OpenHereTooForm({ username, join, submitLabel, initialError = nu
   useEffect((): void => { field.current?.focus(); }, []);
   /** Chromium takes the focus from a control as it is disabled: each refusal gives it back, to what was tried. */
   const [refused, setRefused] = useState<{ readonly tried: 'key' | 'password' } | null>(null);
-  useEffect((): void => {
+  useLayoutEffect((): void => {
     if (refused !== null) (refused.tried === 'key' ? keyButton : field).current?.focus();
   }, [refused]);
 
