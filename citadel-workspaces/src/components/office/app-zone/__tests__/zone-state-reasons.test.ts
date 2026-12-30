@@ -30,3 +30,25 @@ describe('why an app does not reach you', () => {
     expect(zoneView(PROPS, facts({ installs: [installOf('com.acme.other', 'Workspace')] }), 'tab')).toEqual({ kind: 'install', name: 'Kanban', elsewhere: false });
   });
 });
+
+describe('which install runs on a page', () => {
+  const mine: AppInstall = { ...installOf('com.acme.kanban', { SelfOnly: 'alice' }), id: 'mine' };
+  const pages: AppInstall = { ...installOf('com.acme.kanban', { NodeTree: 'n-1' }), id: 'the-pages' };
+  const running = (installs: AppInstall[], f: Partial<ZoneFacts> = {}): string => {
+    const view: ReturnType<typeof zoneView> = zoneView(PROPS, facts({ installs, ...f }), 'tab');
+    return view.kind === 'ready' ? view.install.id : view.kind;
+  };
+
+  it('the one made for the page, in whichever order they are listed; my own is in my Scratchpad', () => {
+    expect(running([mine, pages])).toBe('the-pages');
+    expect(running([pages, mine])).toBe('the-pages');
+  });
+
+  it('my own where none was made for the page', () => {
+    expect(running([mine])).toBe('mine');
+  });
+
+  it('never my own in place of the page\'s when that one is turned off for me', () => {
+    expect(running([mine, pages], { disabledForMe: new Set(['the-pages']) })).toBe('disabled');
+  });
+});

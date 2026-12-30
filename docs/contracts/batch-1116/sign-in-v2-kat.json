@@ -1,0 +1,35 @@
+{
+  "$contract": "docs/contracts/batch-1116/sign-in-with-citadel.md",
+  "rule": "challenge = SHA3-256(\"citadel-sign-in-challenge-v2\" ‖ 0x00 ‖ verifier[32] ‖ str16(device)); str16 is a big-endian u16 byte length and the bytes",
+  "tag": "citadel-sign-in-challenge-v2",
+  "verifier_hex": "33928820348ca568a13d20e2f85f2bce3e2d18274079d435322252bbecad232f",
+  "device": "citadel-app#lo3-DPqjiOqiG7LBLzafCLu0_FaUUCCVp21nsDEOibY",
+  "preimage_hex": "6369746164656c2d7369676e2d696e2d6368616c6c656e67652d76320033928820348ca568a13d20e2f85f2bce3e2d18274079d435322252bbecad232f00376369746164656c2d617070236c6f332d4450716a694f716947374c424c7a6166434c75305f466155554343567032316e7344454f696259",
+  "challenge_hex": "ccbc3c7555b5dc46da51050421b9452864f71c49feab3cc722482c31851acdcf",
+  "challenge_b64url": "zLw8dVW13EbaUQUEIblFKGT3HEn-qzzHIkgsMYUazc8",
+  "match_words": [
+    "nuclear",
+    "someone",
+    "course"
+  ],
+  "must_fail": [
+    {
+      "case": "another device",
+      "device": "citadel-app#HNteLVL08LnPpOwJPEvEOrirC6aDSDJ2KN-065nCkdQ",
+      "challenge_hex": "dc7a7ae56d1e1f413019dd89ec9647ce178ef3af97f4610c1b75fe5d8986f65c",
+      "reason": "verifier_mismatch"
+    },
+    {
+      "case": "a v 2 code completed as v 1",
+      "v": 1,
+      "challenge_hex": "da2ee3b3dbb0eb846f4b3548372c03c572d34322c8ea565f4c51455079c9b037",
+      "reason": "verifier_mismatch"
+    },
+    {
+      "case": "a v 1 code completed as v 2",
+      "stored_challenge_hex": "da2ee3b3dbb0eb846f4b3548372c03c572d34322c8ea565f4c51455079c9b037",
+      "v": 2,
+      "reason": "verifier_mismatch"
+    }
+  ]
+}

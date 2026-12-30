@@ -68,6 +68,8 @@ test('what an agent is built from moves its version', () => {
     'citadel-protocol/citadel_proto/src/lib.rs',
     'citadel-protocol/citadel_user/src/backend/mod.rs',
     'citadel-workspace-internal-service/src/main.rs',
+    'citadel-workspace-internal-service/src/apps_authority.rs',
+    'citadel-workspace-internal-service/src/apps_authority_tests.rs',
     // Root crates the native agent compiles (check-wasm-source-lists-are-complete holds the list to cargo).
     'citadel-workspace-types/src/lib.rs',
     'citadel-support-signature/src/lib.rs',
@@ -108,6 +110,7 @@ test('the page-only client sources, the E2E page and the integration tests do no
     `${HERE}/citadel-internal-service/tests/wt_upgrade_support/each_once.rs`,
     `${HERE}/ci/Dockerfile.websocket-server`,
     `${HERE}/ci/docker-compose.test.yml`,
+    'citadel-workspace-internal-service/src/apps_authority_session_tests.rs',
     'citadel-workspaces/src/App.tsx',
     'citadel-docs/crates/cdoc-model/src/lib.rs',
   ]) assert.ok(!isAgentChange(path), path);
@@ -117,6 +120,13 @@ test('the one thing the builds read of the client is where they read it', () => 
   const hash = readFileSync(join(ROOT, HERE, 'citadel-internal-service-types/build_types_hash.rs'), 'utf8');
   assert.equal(/const BINDINGS: &str = "([^"]+)"/.exec(hash)?.[1], '../typescript-client/src/types');
   assert.deepEqual(IN_NO_AGENT.filter((spec) => spec.includes('src/types')), []);
+});
+
+test('the test module named in the agent\'s src/ is compiled for tests alone', () => {
+  const src = join(ROOT, 'citadel-workspace-internal-service/src');
+  const takes = git(SCRATCH, `--git-dir=${gitDir}`, 'grep', '-l', 'apps_authority_\\(session_\\)*tests', 'HEAD', '--', '*.rs').split('\n');
+  assert.deepEqual(takes.map((line) => posix.basename(line)), ['apps_authority.rs', 'apps_authority_tests.rs']);
+  assert.match(readFileSync(join(src, 'apps_authority.rs'), 'utf8'), /#\[cfg\(test\)\]\r?\n#\[path = "apps_authority_tests\.rs"\]\r?\nmod /);
 });
 
 test('no source takes a file out of the excluded tests', () => {

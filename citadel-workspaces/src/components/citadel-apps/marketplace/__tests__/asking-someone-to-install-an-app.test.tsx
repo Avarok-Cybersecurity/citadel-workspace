@@ -123,4 +123,31 @@ describe('asking someone to install an app', () => {
     await waitFor(() => expect(h.kernel.requests).toContain('ListInstallAsks'));
     expect(screen.queryByTestId('apps-tab-requests')).toBeNull();
   });
+
+  it('a member stopped at a permission only an admin gives is told so, and asks from there for themselves', async () => {
+    const poll: AppListing = listingOf({ id: 'com.acme.poll', name: 'Poll', capabilities: [cap('canvas'), cap('storage.user')], scopes: ['self', 'node'] }, 'workspace');
+    const h: Harness = harness({ me: 'alice', visible: [poll], permissions: new Set(['AppInstall', 'AppInstallScoped', 'AppInstallAllowStorage']) }, catalogueText([]));
+    h.kernel.asks.approvers.add('carol');
+    openStore(h, viewerHolding(MEMBER));
+    toBrowse();
+    fireEvent.click(await screen.findByTestId('apps-listing-card'));
+    fireEvent.click(await screen.findByTestId('apps-detail-install'));
+    fireEvent.click(screen.getByTestId('apps-scope-self'));
+    fireEvent.click(screen.getByTestId('apps-scope-continue'));
+    expect((await screen.findByTestId('apps-consent-problem')).textContent).toContain('which you cannot allow');
+    expect((screen.getByTestId('apps-consent-install') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('apps-consent-ask'));
+    const chosen: HTMLInputElement[] = (await screen.findAllByTestId('apps-ask-where') as HTMLInputElement[]).filter((e) => e.checked);
+    expect(chosen.map((e) => (e.parentElement as HTMLElement).textContent)).toEqual(['Just you']);
+    fireEvent.click(screen.getByTestId('apps-ask-send'));
+    await screen.findByTestId('apps-ask-sent');
+    expect(h.kernel.asks.asks).toMatchObject([{ asked_by: 'alice', scope: { SelfOnly: 'alice' } }]);
+
+    h.kernel.world.me = 'carol';
+    openRequests(h);
+    const card: HTMLElement = await screen.findByTestId('apps-ask-to-answer');
+    fireEvent.click(within(card).getByTestId('apps-ask-approve'));
+    fireEvent.click(within(card).getByTestId('apps-ask-install'));
+    await waitFor(() => expect(h.kernel.world.installs[0]).toMatchObject({ scope: { SelfOnly: 'alice' }, installed_by: 'carol' }));
+  });
 });
