@@ -104,27 +104,6 @@ impl<T: IOInterface + Sync, R: Ratchet> CitadelWorkspaceService<T, R> {
             this.peer_link_failed(session_cid, peer_cid, instance, why);
         }
     }
-
-    /// What it calls each time another path carries the connection. ICE moves a page's path under
-    /// the channel a call sends on, so the channel does not say it (media/outbound.rs).
-    pub(crate) fn tell_the_call_of_another_path(
-        &self,
-        (session_cid, peer_cid): (u64, u64),
-        instance: Option<Instance>,
-    ) -> impl Fn() + Send + 'static {
-        let map = self.server_connection_map.clone();
-        move || {
-            let map = map.read();
-            let call = map
-                .get(&session_cid)
-                .and_then(|conn| conn.peers.get(&peer_cid))
-                .filter(|peer| peer.instance == instance)
-                .and_then(|peer| peer.media.as_ref());
-            if let Some(call) = call {
-                call.outbound().lock().new_line();
-            }
-        }
-    }
 }
 
 #[cfg(test)]

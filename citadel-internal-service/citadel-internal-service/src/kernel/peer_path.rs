@@ -62,7 +62,6 @@ impl PathWatch {
         connection: Option<Instance>,
         route: SessionRoute,
         supervisors: Arc<Supervisors>,
-        moved: impl Fn() + Send + 'static,
         closed: impl FnOnce() + Send + 'static,
     ) {
         let path = path_report(self.rx.borrow().path);
@@ -73,9 +72,6 @@ impl PathWatch {
             move |previous, status| {
                 if lost_its_direct_route(previous, status) {
                     ask_for_udp_back(&supervisors, cid, peer_cid);
-                }
-                if previous.path != status.path {
-                    moved();
                 }
                 supervisors.signal(cid, Signal::PeerPath(peer_cid, path_report(status.path)));
                 let notification = notification(cid, peer_cid, status, RouteFacts::of(&cell));
@@ -98,11 +94,10 @@ impl PathWatch {
         connection: Option<Instance>,
         route: SessionRoute,
         supervisors: Arc<Supervisors>,
-        moved: impl Fn() + Send + 'static,
         closed: impl FnOnce() + Send + 'static,
     ) -> HeldForward {
         HeldForward(Box::new(move || {
-            self.forward(pair, connection, route, supervisors, moved, closed)
+            self.forward(pair, connection, route, supervisors, closed)
         }))
     }
 }

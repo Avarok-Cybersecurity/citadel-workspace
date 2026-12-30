@@ -16,8 +16,6 @@ const REMEMBERED: usize = 2_048;
 const LEAST_APART: Duration = Duration::from_millis(25);
 /// Over how much of the peer's time what it received is counted.
 const COUNTED_OVER: i64 = 400_000;
-/// A fifth of a second of sound: the fate of fewer is chance.
-const MOST_OF: u64 = 10;
 /// What carrying a fragment costs beyond itself: Citadel's header and seal, SCTP, DTLS, UDP and IP.
 pub const OVERHEAD: usize = 180;
 
@@ -37,8 +35,6 @@ pub struct Told {
     pub anew: bool,
     /// The share of what was sent lately that did not come, 0 to 1.
     pub lost: f64,
-    /// More than half of what was sent since the last report did not come, and that was not little.
-    pub lost_most: bool,
 }
 
 struct Sent {
@@ -120,7 +116,7 @@ impl SentLog {
                 == (report.track, report.sequence, report.frag_index)
         })?;
         let mut last = self.read.back().copied();
-        let (mut anew, mut lost_most) = (false, false);
+        let mut anew = false;
         if let Some(before) = last {
             let sent_since = sent.fragments.checked_sub(before.sent_fragments)?;
             if sent_since == 0 {
@@ -132,7 +128,6 @@ impl SentLog {
                 self.read.clear();
                 (last, anew) = (None, true);
             }
-            lost_most = sent_since >= MOST_OF && came * 2 < sent_since;
         }
         let read = Read {
             // Less than half the counter's range passes between two reports.
@@ -150,7 +145,6 @@ impl SentLog {
             sent_at: sent.at,
             took_micros: read.arrived - since_start,
             anew,
-            lost_most,
             ..self.lately(&read)
         };
         self.read_at = Some(now);
@@ -181,7 +175,6 @@ impl SentLog {
             sent_bits_per_second: None,
             anew: false,
             lost: 0.0,
-            lost_most: false,
         };
         let Some(first) = self.read.front() else {
             return told;

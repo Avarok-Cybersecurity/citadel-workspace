@@ -1,17 +1,15 @@
 //! What is heard and seen over a line of a fixed rate.
 
-use super::virtual_line::{call, Line, LINE_HOLDS};
+use super::virtual_line::{call, Line};
 use std::time::Duration;
 
 const STAYS: Line = Line {
     bits_per_second: 0,
-    then: None,
-    holds: LINE_HOLDS,
     loses: 0,
     reports: true,
     queue_back: Duration::ZERO,
     moves_at: &[],
-    told_of_moves: None,
+    told_of_moves: true,
 };
 
 /// `least` pictures a second, on a line of `kbit` that loses nothing of itself.
@@ -96,55 +94,28 @@ fn an_end_that_reports_nothing_gets_the_whole_picture_on_an_open_line() {
     assert!(heard.pictures() > 29.9, "{}", heard.pictures());
 }
 
-/// What is forgotten with a line that is gone, the sound does not pay for, whether this end is told
-/// of the next one at once, late or never.
+/// What is forgotten with a line that is gone, the sound does not pay for.
 #[test]
 fn a_thin_line_that_is_replaced_again_and_again_keeps_its_sound() {
     for kbit in [300, 600, 1_000] {
-        let line = Line {
-            bits_per_second: kbit * 1_000,
-            ..STAYS
-        };
-        let stays = call(line).pictures();
-        for told_after in [Some(0), Some(100), Some(900), None] {
-            let heard = call(Line {
+        let moved = |told_of_moves| {
+            call(Line {
+                bits_per_second: kbit * 1_000,
                 moves_at: &[8, 14, 20],
-                told_of_moves: told_after.map(Duration::from_millis),
-                ..line
-            });
-            let (share, late, pictures) = (heard.share(), heard.late(95), heard.pictures());
-            let what = format!("{kbit} kbit/s, told after {told_after:?} ms: {share:.3}, {late} ms, {pictures:.1} pictures/s of {stays:.1}");
-            println!("{what}");
-            // Three times 0.8 s of 30 s went with the lines.
-            assert!(share >= 0.91, "{what}");
-            // A line of 1000 kbit/s that nothing replaces has 98 ms: half as much again is a real cost.
-            assert!(late < 150, "{what}");
-            assert!(pictures >= stays * 0.7, "{what}");
+                told_of_moves,
+                ..STAYS
+            })
+        };
+        let (anew, kept) = (moved(true), moved(false));
+        for (what, heard) in [("anew", &anew), ("kept", &kept)] {
+            let (share, late) = (heard.share(), heard.late(95));
+            let pictures = heard.pictures();
+            println!("{what} {kbit} kbit/s: {share:.3}, {late} ms, {pictures:.1} pictures/s");
         }
-    }
-}
-
-/// A line that is overfull may lose all of a moment as well, and is the same one after it. What the
-/// rate goes back to then is soon taken from it again.
-#[test]
-fn a_full_line_that_loses_all_of_a_moment_keeps_its_sound() {
-    let bursts = &[4, 7, 10, 13, 16, 19, 22, 25];
-    for (kbit, then) in [(1_000, None), (300, None), (3_000, Some(300_000))] {
-        let heard = call(Line {
-            bits_per_second: kbit * 1_000,
-            then,
-            holds: Duration::from_millis(50),
-            moves_at: bursts,
-            ..STAYS
-        });
-        let (share, half, most) = (heard.share(), heard.late(50), heard.late(95));
-        let (overflowed, pictures) = (heard.overflowed, heard.pictures());
-        let what = format!("bursts {kbit} kbit/s, then {then:?}: {share:.3}, {half}/{most} ms, {overflowed} too many, {pictures:.1} pictures/s");
-        println!("{what}");
-        // Eight times 0.8 s of 30 s went whatever was sent: 0.787 is all there is.
-        assert!(share >= 0.755, "{what}");
-        assert!(most < 150, "{what}");
-        // Ten datagrams after each are the first tenth of a second of a picture too large.
-        assert!(overflowed <= 80, "{what}");
+        assert!(anew.share() >= kept.share() - 0.002, "{kbit} kbit/s");
+        // A line of 1000 kbit/s that nothing replaces has 98 ms: half as much again is a real cost.
+        let late = anew.late(95);
+        assert!(late < 150, "{kbit} kbit/s: {late} ms");
+        assert!(anew.pictures() >= kept.pictures(), "{kbit} kbit/s");
     }
 }
