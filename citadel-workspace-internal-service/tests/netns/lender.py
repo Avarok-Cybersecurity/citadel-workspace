@@ -43,7 +43,7 @@ def meets_again():
     both()
     settings = A.vpn("GetVpnSettings")["settings"]
     A.vpn("SetVpnSettings", settings={**settings, "enabled": False})
-    A.window.ask("PeerDisconnect", ["PeerDisconnectSuccess"], cid=A.cid, peer_cid=X.cid)
+    A.window.ask("PeerDisconnect", ["DisconnectNotification"], cid=A.cid, peer_cid=X.cid)
     connect()
     uses()
 
