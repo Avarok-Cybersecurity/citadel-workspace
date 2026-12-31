@@ -27,9 +27,23 @@ fn settles(patience: Duration) -> Duration {
     SENT_AGAIN_WITHIN + patience
 }
 
-/// How long after ICE went over to another pair the peer is given to be heard on it. Two pages off
-/// their VPNs heard each other 420 to 690 ms after it; a connection opened anew takes no longer.
+/// How long after a path became usable the peer is given to be heard on it, while a standby waits to
+/// take its place: after ICE went over to another pair, and after a standby took over. Two pages off
+/// their VPNs heard each other 420 to 690 ms after it.
 const HEARD_WITHIN: Duration = Duration::from_millis(700);
+
+/// The same with nothing behind the path, where the next one has to be opened first. What waited is
+/// sent again once a second, and the peer's end may go over to the pair half a second later.
+const HEARD_WITHIN_ALONE: Duration = Duration::from_millis(1_500);
+
+/// What takes the place of a path that is let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Behind {
+    /// A standby, at once.
+    Standby,
+    /// The relay behind the server, which carries no call, until a new path is open.
+    Nothing,
+}
 
 #[derive(Default)]
 pub(crate) struct RestartAsk {
@@ -49,6 +63,9 @@ enum Stage {
         at: Instant,
         /// When ICE first went over to another pair since.
         found: Option<Instant>,
+        /// When a standby last took the path's place since. It may have started again with the path,
+        /// but only from then on does it carry what the peer can be heard by.
+        taken_over: Option<Instant>,
     },
 }
 
@@ -130,12 +147,25 @@ impl RestartAsk {
         }
     }
 
-    /// Whether a restart has ended and the path stayed silent for as long as its line needs, and as
-    /// long as a pair found meanwhile needs.
-    pub(super) fn unheard(&self, patience: Duration) -> bool {
-        matches!(*self.stage.lock(), Stage::Ended { at, found }
+    /// A standby took the place of the path that was looked for again.
+    pub(super) fn taken_over(&self) {
+        if let Stage::Ended { taken_over, .. } = &mut *self.stage.lock() {
+            *taken_over = Some(Instant::now());
+        }
+    }
+
+    /// Whether a restart has ended and the path stayed silent for as long as its line needs, as long
+    /// as a pair found meanwhile needs, and as long as a standby that took over needs.
+    pub(super) fn unheard(&self, patience: Duration, behind: Behind) -> bool {
+        let found_needs = match behind {
+            Behind::Standby => HEARD_WITHIN,
+            Behind::Nothing => HEARD_WITHIN_ALONE,
+        };
+        let since = |then: Option<Instant>, needs| then.is_none_or(|then| then.elapsed() >= needs);
+        matches!(*self.stage.lock(), Stage::Ended { at, found, taken_over }
             if at.elapsed() >= settles(patience)
-                && found.is_none_or(|found| found.elapsed() >= HEARD_WITHIN))
+                && since(found, found_needs)
+                && since(taken_over, HEARD_WITHIN))
     }
 
     /// Whether the path just lost had been looked for again and not been heard since. Asked once:
@@ -148,6 +178,7 @@ impl RestartAsk {
         *self.stage.lock() = Stage::Ended {
             at: Instant::now(),
             found: None,
+            taken_over: None,
         };
     }
 }
@@ -155,3 +186,7 @@ impl RestartAsk {
 #[cfg(test)]
 #[path = "restart_ask_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "restart_heard_tests.rs"]
+mod heard_tests;
