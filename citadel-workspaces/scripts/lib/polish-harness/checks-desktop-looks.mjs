@@ -91,8 +91,8 @@ async function ledgeGroupsWindowsByTaskAndTidies({ page, url, viewport }) {
   await page.keyboard.press('Enter');
   await page.getByTestId('desk-task-rename').waitFor({ state: 'hidden' });
   assert.ok((await groups()).some((g) => g.name !== null && g.name.includes('Launch review')), `the task is not called by its new name: ${JSON.stringify(await groups())}`);
-  // Nothing of who touched a window is shown yet; the room for it is kept.
-  assert.equal(await page.locator('[data-desk-slot="presence"]').evaluateAll((els) => els.filter((el) => el.childElementCount > 0 || el.textContent !== '').length), 0, 'a window shows presence nobody reported');
+  // Nobody else is here: no window draws or says that anybody is, and the place for it takes no room.
+  assert.equal(await page.locator('[data-desk-slot="presence"]').evaluateAll((els) => els.filter((el) => el.querySelector('button') !== null || el.textContent !== '' || el.getBoundingClientRect().width > 0).length), 0, 'a window shows presence nobody reported');
   const tidy = page.getByTestId('desk-tidy');
   assert.ok((await tidy.boundingBox()).height >= 44, 'Tidy is under 44px');
   await tidy.click();

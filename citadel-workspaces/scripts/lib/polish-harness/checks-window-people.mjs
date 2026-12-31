@@ -1,3 +1,4 @@
+import { tabKey } from './checks-home.mjs';
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 
@@ -85,8 +86,9 @@ async function pressedTheyAreListed({ page, url, viewport }) {
   const faces = page.getByTestId('desk-people');
   if (!phoneOf(viewport)) {
     await faces.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(`Shift+${tabKey(page)}`);
+    await page.keyboard.press(tabKey(page));
+    assert.ok(await faces.evaluate((el) => el === document.activeElement), 'the faces are not reached by key');
     assert.match(await page.getByTestId('desk-people-hint').first().innerText(), /Ada Lovelace, person\s+Grace Hopper, person/);
   }
   await faces.click();
