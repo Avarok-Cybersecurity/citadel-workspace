@@ -1191,7 +1191,11 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                 // Every line the handler logs is attributed to the session it acts for.
                 let span = crate::telemetry::span::optional_session_span(command.session_cid());
 
+                // Here, where requests are still in the order they came (send_order.rs).
+                let turn = this.apps.sessions.sends.arrived(conn_id, &command);
+
                 let task = async move {
+                    let _mine = turn.comes().await;
                     if let Some(HandledRequestResult { response, uuid }) =
                         handle_request(&this, conn_id, command).await
                     {
@@ -1202,14 +1206,9 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                         ) {
                             // The localhost CONNECTION is gone. The SESSIONS are not.
                             //
-                            // This also did
-                            // `server_connection_map.retain(|_, v| v.associated_localhost_connection != uuid)`,
-                            // deleting every session that connection owned. A failed
-                            // send is the ordinary case of a tab navigating between a
-                            // request and its response -- so a page refresh at the
-                            // wrong moment logged the user out of every session in
-                            // that tab, and any later claim or reconnect found
-                            // nothing to claim.
+                            // A failed send is the ordinary case of a tab navigating
+                            // between a request and its response: a refresh at the wrong
+                            // moment must not sign anyone out.
                             //
                             // `ext.rs` states the rule for exactly this case: "ALWAYS
                             // preserve sessions when TCP drops... Sessions are only
