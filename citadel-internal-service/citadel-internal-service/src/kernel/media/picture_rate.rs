@@ -34,6 +34,8 @@ const MANY_LOST: f64 = 0.10;
 const STILL_LOST: f64 = 0.05;
 /// A cut goes below what the line delivered, so that what waits on it leaves.
 const CUT: f64 = 0.85;
+/// A line that drops with no queue takes sound too each time it is full: this makes that rare.
+const CUT_FOR_LOSS: f64 = 0.7;
 /// Growth a second, until the line was first full and since.
 const OPENING_GROWTH: f64 = 2.0;
 const GROWTH: f64 = 1.08;
@@ -144,10 +146,10 @@ impl PictureRate {
         let before_the_cut = self.cut_at.is_some_and(|at| told.sent_at <= at);
         if wait > LONG_WAIT || told.lost > MANY_LOST {
             // What was lost once lowers the rate once, for as long as reports count it.
-            let goes_on = wait > LONG_WAIT || told.lost_since > STILL_LOST;
-            if !before_the_cut && goes_on {
+            if !before_the_cut && (self.full || told.lost_since > STILL_LOST) {
                 let delivered = told.bits_per_second.unwrap_or(self.bits_per_second);
-                self.cut(now, self.bits_per_second.min(delivered) * CUT, LEAST);
+                let share = if self.full { CUT } else { CUT_FOR_LOSS };
+                self.cut(now, self.bits_per_second.min(delivered) * share, LEAST);
             }
         } else if wait < SHORT_WAIT && told.lost < SOME_LOST {
             let passed = since.map_or(Duration::ZERO, |since| now.duration_since(since));
