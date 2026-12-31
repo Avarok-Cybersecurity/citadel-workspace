@@ -59,6 +59,13 @@ mod frame_tests;
     feature = "multi-threaded",
     not(target_family = "wasm")
 ))]
+mod key_after_refusal_e2e_tests;
+#[cfg(all(
+    test,
+    feature = "localhost-testing",
+    feature = "multi-threaded",
+    not(target_family = "wasm")
+))]
 mod late_resume_ack_e2e_tests;
 #[cfg(all(
     test,
