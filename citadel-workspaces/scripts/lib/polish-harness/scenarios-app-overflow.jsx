@@ -75,7 +75,7 @@ function Tabs({ glue }) {
       <NodeTabs screen={pageScreen}
         model={model} contentView={<div data-testid="node-tabs-page" className="p-[16px]">The page</div>} chatChannelId={null} nodeId="n1" roomName="Platform"
         currentUserId={VIEWER} currentUserName={VIEWER} currentUserCid={1n} rules={null} desktopPanel={null}
-        appPanel={(appId) => <AppTabPane appId={appId} tabId={appId} placed="tab" />}
+        appPanel={(appId) => <AppTabPane appId={appId} tabId={appId} placed="tab" file={null} card={false} />}
       />
     </AppZoneContext.Provider>
   );
