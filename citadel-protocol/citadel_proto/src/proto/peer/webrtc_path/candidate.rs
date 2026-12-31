@@ -120,7 +120,6 @@ where
         session.kernel_tx.clone(),
         primary_tx,
         peer_cid,
-        connection_id,
     );
     let counted = RouteMeter::new(connection_bytes, session.session_manager.traffic(), route);
     let meter = StreamMeter::Route(counted.clone());
@@ -144,10 +143,9 @@ where
         reader: CitadelSession::execute_inbound_stream(
             source,
             session.clone(),
-            Some(inbound),
+            inbound,
             header_obfuscator,
             meter,
-            None,
         ),
         stopper,
     });

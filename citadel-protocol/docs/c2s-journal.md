@@ -115,6 +115,14 @@ writer writes nothing more. This matters on the server when a reattach displaces
 half-open stream. Frames still arriving on the old stream must not be counted after the
 count was reported, or the client's resend would skip them.
 
+**What was counted is finished.** Nothing sends a counted frame again, so the session handles it
+once and to its end, whatever becomes of the stream it came on. The handlers in flight belong to
+the session (`session_inbound::Handling`), not to a stream's reader: they run on while the session
+is held or heals and beside the next stream's, and what they answer goes out on that stream. Group
+broadcasts keep their arrival order across streams, and the bound on frames handled at once covers
+the handlers of every stream together. A handler that fails ends the session, whenever it fails; a
+session that ends drops the handlers it still has.
+
 **Both counts are sealed** (`REATTACH_INTEGRITY_SINCE`, 0.12.15). Each end resends from the
 other's count, so a count rewritten in flight would leave a hole the session never notices:
 the frames it skips are lost, or are sent twice. The client's counts are bound in its proof

@@ -1,12 +1,11 @@
-//! One frame read from a primary stream, handled: `CitadelSession::execute_inbound_stream` runs
-//! [`handle_frame`] for each, up to its concurrency limit, in a `FuturesUnordered`.
+//! One frame read from a primary stream, handled: `session_inbound` runs [`handle_frame`] for
+//! each, up to its concurrency limit, in a `FuturesUnordered`.
 //!
 //! Each frame's future is allocated and moved into that set, so its size is paid per frame. What
-//! a frame needs from its stream is borrowed through one [`InboundContext`] rather than captured
+//! a frame needs from its session is borrowed through one [`InboundContext`] rather than captured
 //! piece by piece, and `process_raw_packet` boxes its rarely taken handlers, so the future stays
 //! the size of the common path (`inbound_frame_tests` bounds it).
 
-use crate::constants::HDP_HEADER_BYTE_LEN;
 use crate::error::NetworkError;
 use crate::proto::group_lane::Turn;
 use crate::proto::misc::dual_rwlock::DualRwLock;
@@ -15,65 +14,47 @@ use crate::proto::node_result::NodeResult;
 use crate::proto::outbound_sender::{OutboundPrimaryStreamSender, UnboundedSender};
 use crate::proto::packet_processor::{self, PrimaryProcessorResult};
 use crate::proto::session::{CitadelSession, SessionState, FINAL_REPLY_FLUSH_GRACE};
-use crate::proto::traffic::meter::StreamMeter;
 use bytes::BytesMut;
 use citadel_crypt::ratchets::Ratchet;
 use std::net::SocketAddr;
 
-/// What every frame of one stream is handled with, borrowed for the stream's life.
+/// What every frame is handled with: the session's or the direct route's, and nothing of the
+/// stream a frame came on, which its handling may outlive.
 pub(crate) struct InboundContext<'a, R: Ratchet, T: PlatformOps> {
     pub(crate) session: &'a CitadelSession<R, T>,
-    pub(crate) meter: &'a StreamMeter,
     pub(crate) session_cid: &'a DualRwLock<Option<u64>>,
     pub(crate) remote_peer: SocketAddr,
     pub(crate) local_primary_port: u16,
     pub(crate) primary_stream: &'a OutboundPrimaryStreamSender,
     pub(crate) kernel_tx: &'a UnboundedSender<NodeResult<R>>,
-    pub(crate) is_server: bool,
 }
 
-/// One frame, with what was decided about it in arrival order, as the reader yielded it.
+impl<'a, R: Ratchet, T: PlatformOps> InboundContext<'a, R, T> {
+    /// For the frames of `session`'s own streams; `None` before it has a queue to answer on.
+    pub(crate) fn of_session(session: &'a CitadelSession<R, T>) -> Option<Self> {
+        Some(Self {
+            session,
+            session_cid: &session.session_cid,
+            remote_peer: session.remote_peer,
+            local_primary_port: session.local_bind_addr.port(),
+            primary_stream: session.to_primary_stream.as_ref()?,
+            kernel_tx: &session.kernel_tx,
+        })
+    }
+}
+
+/// One frame to handle, with its place among the group broadcasts, taken in arrival order.
 pub(crate) struct InboundFrame {
     pub(crate) packet: BytesMut,
-    /// Whether the header deobfuscated to a packet worth handling.
-    pub(crate) deobfuscated: Result<bool, NetworkError>,
-    /// Read after a reattach fenced this stream: neither counted nor handled.
-    pub(crate) fenced: bool,
-    /// The C2S journal's acknowledgement this frame makes due.
-    pub(crate) ack: Option<u64>,
     /// The group lane's turn, for a group broadcast.
     pub(crate) turn: Option<Turn>,
 }
 
 pub(crate) async fn handle_frame<R: Ratchet, T: PlatformOps>(
     context: &InboundContext<'_, R, T>,
-    frame: InboundFrame,
+    InboundFrame { packet, turn }: InboundFrame,
 ) -> std::io::Result<()> {
-    let InboundFrame {
-        packet,
-        deobfuscated,
-        fenced,
-        ack,
-        turn,
-    } = frame;
     let session = context.session;
-    if fenced {
-        return Ok(());
-    }
-    if let Some(received) = ack {
-        crate::proto::link::journal::ack::send(session, received);
-    }
-    log::trace!(
-        "RECV Raw packet (header only | is_server: {}): {:?} | Len: {}",
-        context.is_server,
-        &packet.as_ref()[..HDP_HEADER_BYTE_LEN.min(packet.len())],
-        packet.len()
-    );
-    if !deobfuscated.map_err(|err| std::io::Error::other(err.into_string()))? {
-        return Ok(());
-    }
-    context.meter.received(&packet);
-
     let session_cid: Option<u64> = context.session_cid.get();
     let result = packet_processor::raw_primary_packet::process_raw_packet(
         session_cid,
