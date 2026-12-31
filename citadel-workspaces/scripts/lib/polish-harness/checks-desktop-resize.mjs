@@ -95,6 +95,8 @@ async function aHeldEdgeIsGivenBack({ page, url, viewport }) {
     assert.deepEqual(await measure(page, 1, 'desk-board'), start, `${how}: the window still follows the pointer`);
     await page.mouse.up();
     assert.equal(await told(page), before, `${how}: the window manager was told of a size nobody kept`);
+    // Selected text under the edge is what the next press would drag, and the edge with it stays where it is.
+    assert.equal(await page.evaluate(() => getSelection().toString()), '', `${how}: the pointer selected text on its way`);
   }
 }
 aHeldEdgeIsGivenBack.colourBlind = true;

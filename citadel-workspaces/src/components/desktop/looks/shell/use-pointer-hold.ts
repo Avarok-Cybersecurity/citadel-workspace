@@ -6,6 +6,8 @@
  *   it is let go, so what is on screen then is what is handed on.
  * - The pointer is captured, so nothing it passes over can take it.
  * - Escape, or the browser taking the pointer away, gives the thing back as it was.
+ * - The press selects no text until it ends, given back or not: the next press would drag what was
+ *   selected, and leave the thing where it is.
  */
 import { useCallback, useEffect, useMemo, useRef, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { useDeskPorts, type FramePort } from '../../desk-ports';
@@ -28,6 +30,18 @@ export interface HoldRules<T> {
   readonly drop: (last: T) => void;
   /** It was given back: whatever `lift` and `write` did is undone. */
   readonly back: () => void;
+}
+
+/** From here to the end of this press nothing is selected; a press whose end was missed ends with the next one. */
+function selectNothingInThisPress(): void {
+  const refuse = (event: Event): void => event.preventDefault();
+  const ends: readonly string[] = ['pointerup', 'pointercancel', 'pointerdown'];
+  const over = (): void => {
+    document.removeEventListener('selectstart', refuse, true);
+    ends.forEach((end: string): void => window.removeEventListener(end, over, true));
+  };
+  document.addEventListener('selectstart', refuse, true);
+  ends.forEach((end: string): void => window.addEventListener(end, over, true));
 }
 
 interface Held<T> {
@@ -78,6 +92,7 @@ export function usePointerHold<T>(): PointerHold<T> {
     if (held.current !== null || event.button !== 0) return;
     const by: HTMLElement = event.currentTarget;
     by.setPointerCapture(event.pointerId);
+    selectNothingInThisPress();
     const onKey = (key: KeyboardEvent): void => {
       if (key.key !== 'Escape') return;
       // This Escape is the hold's: it closes and steps back from nothing else.
