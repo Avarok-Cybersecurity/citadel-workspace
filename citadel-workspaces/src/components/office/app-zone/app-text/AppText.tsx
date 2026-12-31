@@ -8,6 +8,7 @@ import { Search } from 'lucide-react';
 import type { DialogAction } from '@/lib/citadel-apps/sdk/generated/DialogAction';
 import type { TextField, TextOnPage, TextSaved, TextStore } from '@/lib/citadel-apps/text/text-store';
 import { countSaid, countText } from '@/lib/citadel-apps/text/text-search';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
 import { FindBar } from './FindBar';
 import './app-text.css';
@@ -32,6 +33,7 @@ function useKeptOnLeaving(store: TextStore): void {
 }
 
 function Shown({ store, within, field, saved }: AppTextProps & { field: TextField; saved: TextSaved }): JSX.Element {
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const area: RefObject<HTMLTextAreaElement> = useRef<HTMLTextAreaElement>(null);
   const behind: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const [wraps, setWraps] = useState<boolean>(within === 'card');
@@ -69,7 +71,7 @@ function Shown({ store, within, field, saved }: AppTextProps & { field: TextFiel
       {finding && <FindBar field={area} behind={behind} wraps={wraps} onClose={(): void => { setFinding(false); area.current?.focus(); }} />}
       <div className="app-text-body">
         <div ref={behind} className="app-text-behind" aria-hidden="true" />
-        <textarea ref={area} aria-label={visibleLine(field.label)} placeholder={visibleLine(field.placeholder)} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap={wraps ? 'soft' : 'off'}
+        <textarea {...optOut} ref={area} aria-label={visibleLine(field.label)} placeholder={visibleLine(field.placeholder)} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap={wraps ? 'soft' : 'off'}
           readOnly={field.readOnly !== null} data-testid="app-text-field" onInput={(event): void => typed(event.currentTarget.value)} />
         {card && <span className="app-text-busy" aria-hidden="true" data-saved={saved.kind}><span className="app-text-dot" /></span>}
       </div>

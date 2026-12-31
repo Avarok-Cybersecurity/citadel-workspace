@@ -1,6 +1,8 @@
 /** Find in the field over it: the word, which of how many, and the ways to the next and the last. */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { isEnterCommit } from '@/lib/keyboard-commit';
+import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 import { nextPlace, placesOf } from '@/lib/citadel-apps/text/text-search';
 import { markFound, type Found } from './found-mark';
 
@@ -16,6 +18,7 @@ interface Which { readonly at: number; readonly of: number; readonly place: Foun
 export function FindBar({ field, behind, wraps, onClose }: FindBarProps): JSX.Element {
   const [wanted, setWanted] = useState<string>('');
   const [found, setFound] = useState<Which | null>(null);
+  const optOut: ReturnType<typeof useWritingAssistantOptOut> = useWritingAssistantOptOut({ secret: false });
   const input: RefObject<HTMLInputElement> = useRef<HTMLInputElement>(null);
   useEffect((): void => input.current?.focus(), []);
   const place: Found | null = found?.place ?? null;
@@ -43,14 +46,14 @@ export function FindBar({ field, behind, wraps, onClose }: FindBarProps): JSX.El
   };
   const next = (back: boolean): void => { const area: HTMLTextAreaElement | null = field.current; if (area !== null) go(wanted, back, back ? area.selectionStart : area.selectionEnd); };
   const onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Enter' && event.target === input.current) { event.preventDefault(); next(event.shiftKey); }
+    if (isEnterCommit(event) && event.target === input.current) { event.preventDefault(); next(event.shiftKey); }
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
   };
   const none: boolean = found === null || found.of === 0;
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape and Enter of the controls in it
     <div role="search" className="app-text-find" data-testid="app-text-find" onKeyDown={onKey}>
-      <input ref={input} type="text" aria-label="Find in this text" placeholder="Find" autoComplete="off" spellCheck={false} value={wanted}
+      <input {...optOut} ref={input} type="text" aria-label="Find in this text" placeholder="Find" autoComplete="off" spellCheck={false} value={wanted}
         onChange={(event): void => { setWanted(event.target.value); go(event.target.value, false, field.current?.selectionStart ?? 0); }} />
       <output aria-live="polite">{found === null ? '' : found.of === 0 ? 'Not found' : `${found.at} of ${found.of}`}</output>
       <button type="button" className="app-text-tool" aria-label="The one before" disabled={none} onClick={(): void => next(true)}><ChevronUp aria-hidden="true" /></button>
