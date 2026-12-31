@@ -176,13 +176,15 @@ async function aTypedPathLeadsThereOrSaysWhyNot({ page, url, viewport }) {
   const field = page.getByRole('combobox', { name: 'Path' });
   const ask = async () => { await page.getByRole('button', { name: 'Type a path' }).click({ position: { x: 20, y: 12 } }); await field.waitFor(); };
   const say = page.locator('.fx-say');
+  // The icons of the desktop behind are options too.
+  const offers = page.getByRole('listbox', { name: 'Folders' }).getByRole('option');
   const list = await page.getByTestId('files-list').boundingBox();
   await ask();
   await settled(page);
   assert.equal(await field.inputValue(), '/My files/');
   assert.deepEqual(await page.getByTestId('files-list').boundingBox(), list, 'opening the field moved the list');
   await field.fill('/halden works/op');
-  assert.deepEqual(await page.getByRole('option').allInnerTexts().then((all) => all.map((t) => t.split('\n')[0])), ['Operations']);
+  assert.deepEqual(await offers.allInnerTexts().then((all) => all.map((t) => t.split('\n')[0])), ['Operations']);
   await field.press('Tab');
   assert.equal(await field.inputValue(), '/Halden Works/Operations/');
   await field.press('Enter');
@@ -199,7 +201,7 @@ async function aTypedPathLeadsThereOrSaysWhyNot({ page, url, viewport }) {
   // Somebody's files are read when the path leads into them, and said to be unreadable when they are.
   await ask();
   await field.fill('/Shared/Ada Lovelace/Br');
-  await page.getByRole('option', { name: /Bridge revisions/ }).waitFor();
+  await offers.filter({ hasText: 'Bridge revisions' }).waitFor();
   await field.fill('/Shared/Pedro Ramos/');
   await field.press('Enter');
   await say.filter({ hasText: 'Those files could not be read: that person is not connected' }).waitFor();
