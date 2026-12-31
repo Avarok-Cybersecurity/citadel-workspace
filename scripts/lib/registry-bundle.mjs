@@ -17,6 +17,7 @@ import { ciSeedHex, keyProblem, kernelKeyLists, MODULE_FILE, seedFor, SEED_ENV }
 export const REGISTRY_APPS = {
   'synchronized-work': 'apps/first-party/synchronized-work/wasm/synchronized-work.wasm',
   'compute-pool': 'apps/first-party/compute-pool/wasm/compute-pool.wasm',
+  notepad: 'apps/first-party/notepad/wasm/notepad.wasm',
 };
 
 /** The bundle's file name and the tag its release goes out under, from the signed manifest. */

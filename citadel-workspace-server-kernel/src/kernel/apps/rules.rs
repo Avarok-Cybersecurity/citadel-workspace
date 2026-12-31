@@ -19,11 +19,11 @@ pub fn required_installer_permission(cap: Capability) -> Permission {
         // instead (`first_party_only`).
         Canvas | Ui | Events | Navigate | Log | Documents => Permission::AppInstall,
         // They reach nothing of the workspace; whoever installs reads them on the consent screen.
-        Random | Clock | UiConversation => Permission::AppInstall,
+        Random | Clock | UiConversation | UiText => Permission::AppInstall,
         NodesRead => Permission::AppInstallAllowNodeRead,
         NodesWrite => Permission::AppInstallAllowNodeWrite,
         MdEdit => Permission::AppInstallAllowMdEdit,
-        FilesRead | FilesWrite | StorageFiles => Permission::AppInstallAllowFiles,
+        FilesRead | FilesWrite | FilesOpened | StorageFiles => Permission::AppInstallAllowFiles,
         ChatRead | ChatSend => Permission::AppInstallAllowChat,
         MembersList => Permission::AppInstallAllowMembers,
         StorageUser | StorageScope | StorageNode | StorageNodeAuthored | StorageBlob
@@ -78,7 +78,9 @@ pub fn acting_user_requirement(cap: Capability) -> &'static [Permission] {
         MembersList => &[Permission::ViewMembers],
         ClipboardRead | ClipboardWrite | Notifications | NetHost | NetHostPrivate | NetServer
         | IhttpServe | IhttpCall | IhttpP2pServe | IhttpP2pCall | GroupTopicSubscribe
-        | GroupTopicPublish | CitadelSession | Random | Clock | UiConversation => &[],
+        | GroupTopicPublish | CitadelSession | Random | Clock | UiConversation | UiText => &[],
+        // The page saves it, to the member's own storage it came from: this server is not asked.
+        FilesOpened => &[],
     }
 }
 

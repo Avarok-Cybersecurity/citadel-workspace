@@ -30,6 +30,7 @@ export const SEED_ENV = 'CITADEL_APP_SIGNING_SEED_HEX';
 /** The apps provisioned into every workspace, and where each one's module is committed. */
 export const PROVISIONED_APPS = [
   { app: 'calendar', module: 'citadel-workspaces/public/calendar/calendar_glue_bg.wasm' },
+  { app: 'notepad', module: 'apps/first-party/notepad/wasm/notepad.wasm' },
   { app: 'synchronized-work', module: 'apps/first-party/synchronized-work/wasm/synchronized-work.wasm' },
 ];
 
