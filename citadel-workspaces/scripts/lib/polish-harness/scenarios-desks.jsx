@@ -36,9 +36,9 @@ const NOTE = { kind: /** @type {const} */ ('app'), appId: 'net.avarok.notepad' }
 const card = (/** @type {number} */ id) => ({ id, key: 'file:Handover.note', appId: NOTE.appId, size: { c: 3, r: 2 } });
 const withFiles = () => {
   const [here, there] = [desk(win(1, { ...NOTE, file: '/Desktop/Operations - Incident desk/Handover.note' }, 560, 200)), desk()];
-  return keptDeskRecord({ style: { id: new URLSearchParams(window.location.search).get('look') ?? 'classic', plain: false }, themes: [],
+  return /** @type {Record<string, unknown>} */ (keptDeskRecord({ style: { id: new URLSearchParams(window.location.search).get('look') ?? 'classic', plain: false }, themes: [],
     strip: { desks: [{ id: 'room', name: 'Incident desk', place: 'room', base: 'room', temporary: false }, { id: 'studio', name: 'Design studio', place: 'studio', base: 'studio', temporary: false }], current: 'room', page: 'room', next: 1 },
-    nodes: [{ node: 'room', at: 2, memory: { ...here, desk: { ...here.desk, cards: [card(2)], icons: [{ key: 'file:Handover.note', cell: { c: 1, r: 0 } }], nextId: 3 } } }, { node: 'studio', at: 1, memory: { ...there, desk: { ...there.desk, cards: [card(1)], icons: [{ key: 'file:Handover.note', cell: { c: 1, r: 2 } }], nextId: 2, background: { id: 'dawn', calm: false } } } }] });
+    nodes: [{ node: 'room', at: 2, memory: { ...here, desk: { ...here.desk, cards: [card(2)], icons: [{ key: 'file:Handover.note', cell: { c: 1, r: 0 } }], nextId: 3 } } }, { node: 'studio', at: 1, memory: { ...there, desk: { ...there.desk, cards: [card(1)], icons: [{ key: 'file:Handover.note', cell: { c: 1, r: 2 } }], nextId: 2, background: { id: 'dawn', calm: false } } } }] }));
 };
 
 const KEY = 'harness-desks';
