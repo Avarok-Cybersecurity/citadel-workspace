@@ -41,7 +41,7 @@ run_case() {
   local dir="$WORK/$1" list_json="$2"; shift 2
   local args=("$1" "$2" "$3" "$4"); shift 4
   mkdir -p "$dir"; DEST="$dir/dest"
-  printf '%s' "$list_json" >"$dir/list.json"; : >"$dir/blobs"
+  printf '%s' "$list_json" >"$dir/list.json"; : >"$dir/blobs"; : >"$dir/port" # read before the server writes it
   env ZIP_FILE="$WORK/whole.zip" LIST_FILE="$dir/list.json" LOG_FILE="$dir/blobs" RANGE=honour \
     CUT_TIMES=0 CUT_AFTER="$CUT" CUT_MODE=close CORRUPT_TIMES=0 "$@" node "$SERVER" >"$dir/port" &
   SERVER_PID=$!

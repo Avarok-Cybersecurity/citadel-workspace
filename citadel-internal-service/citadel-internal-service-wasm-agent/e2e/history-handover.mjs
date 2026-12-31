@@ -85,7 +85,10 @@ try {
     await reacts(bob, alice, liked, '👍', STEP_MS);
     await says(alice, bob, 'a3', STEP_MS);
     await says(bob, alice, 'b3', STEP_MS);
-    check('in the browser', line(await alices()), 'a3 | b3');
+    // The agent stopped as "b late" was seen: if its acknowledgement had not left, Bob sends it again
+    // and the browser keeps it too. "with the agent", below, holds that it is there once.
+    const here = line(await alices());
+    check('in the browser', here.replace(/^b late \| /, ''), 'a3 | b3');
     await reads(alice, bob, STEP_MS);
 
     await agentReturns();
