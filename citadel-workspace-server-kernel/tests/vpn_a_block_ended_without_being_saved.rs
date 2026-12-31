@@ -16,12 +16,16 @@ use citadel_sdk::vpn::citadel_vpn::{
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
 use citadel_vpn_helper_client::wire::{decode, encode, Ended, Request, Response, Why};
 use citadel_vpn_helper_client::HelperClient;
-use std::os::unix::net::UnixListener;
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use vpn_workspace_exit_support::member_machine::{helper, Helper};
-use vpn_workspace_exit_support::not_saved::{stays_off_at_the_next_start, with_vpn_on, Unwritable};
+use vpn_workspace_exit_support::not_saved::{
+    put_at, stays_off_at_the_next_start, with_vpn_on, Unwritable,
+};
 use vpn_workspace_exit_support::outage::{Ground, Names};
 use vpn_workspace_exit_support::person::nobody_signed_in;
 
@@ -146,4 +150,21 @@ async fn an_ended_block_that_is_on_no_disk_may_come_back_and_the_page_is_told() 
         page.leaves().await;
         drop(unwritable);
     }
+}
+
+/// The tests of this file share a process, and with it the numbers of its open files.
+#[test]
+fn a_store_made_writable_again_leaves_a_number_that_is_a_connection_by_now() {
+    let store = tempfile::tempdir().unwrap();
+    let mut held = std::fs::File::create(store.path().join("record")).unwrap();
+    let unwritable = Unwritable::of(store.path());
+    let (connection, mut far_end) = UnixStream::pair().unwrap();
+    put_at(&connection, held.as_raw_fd());
+    drop((unwritable, connection));
+
+    held.write_all(b"heard").unwrap();
+    drop(held);
+    let mut heard = String::new();
+    far_end.read_to_string(&mut heard).unwrap();
+    assert_eq!(heard, "heard");
 }
