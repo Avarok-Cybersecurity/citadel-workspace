@@ -83,7 +83,9 @@ async function aHeldEdgeIsGivenBack({ page, url, viewport }) {
     const from = await press(page, 1, 'nw');
     await page.mouse.move(from.x + 90, from.y + 50, { steps: 5 });
     await twoFrames(page);
-    assert.ok(near((await measure(page, 1, 'desk-board')).win.w, start.win.w - 90), `${how}: the window did not follow the corner first`);
+    const now = await measure(page, 1, 'desk-board');
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 160), [from.x, from.y]);
+    assert.ok(near(now.win.w, start.win.w - 90), `${how}: the window did not follow the corner first: ${JSON.stringify({ was: start.win, now: now.win, held: now.held, from, under })}`);
     if (how === 'Escape') await page.keyboard.press('Escape');
     else await page.evaluate(() => { const grip = document.querySelector('[data-testid="desk-window-1"] [data-edge="nw"]'); grip.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 })); });
     await twoFrames(page);
