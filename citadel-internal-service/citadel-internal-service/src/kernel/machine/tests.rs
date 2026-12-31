@@ -98,16 +98,24 @@ fn figures_stay_between_nothing_and_everything() {
     assert_eq!(rules::system_name(Some(" ")), std::env::consts::OS);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn spins_for(time: std::time::Duration) {
+    let until = std::time::Instant::now() + time;
+    while std::time::Instant::now() < until {
+        std::hint::spin_loop();
+    }
+}
+
 /// The real reader, on whatever computer runs this.
 #[cfg(not(target_arch = "wasm32"))]
 #[tokio::test]
 async fn this_computer_is_read() {
     let machine = Machine::here();
+    // Linux counts in hundredths of a second, and `sysinfo` takes a process still at none for one it
+    // has not read before. An agent is past that when it has started; this test's process may not be.
+    spins_for(std::time::Duration::from_millis(100));
     machine.figures().await.unwrap();
-    let busy_until = std::time::Instant::now() + rules::SAMPLE_EVERY;
-    while std::time::Instant::now() < busy_until {
-        std::hint::spin_loop();
-    }
+    spins_for(rules::SAMPLE_EVERY);
     let started = std::time::Instant::now();
     let (agent, figures) = machine.figures().await.unwrap();
     println!("one reading took {:?}", started.elapsed());
