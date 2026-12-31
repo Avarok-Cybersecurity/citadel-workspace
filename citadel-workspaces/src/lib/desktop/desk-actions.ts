@@ -10,13 +10,13 @@ import { SHARED_NAME } from '@/lib/explorer/place-tree';
 import type { CreatableFile } from './create-file';
 import type { StorageHere } from './desk-files';
 import type { GlyphName } from './looks/look-spec';
-import type { DeskAction, DeskTask, DeskWindow } from './window-types';
+import { openAbout, type DeskAction, type DeskTask, type DeskWindow } from './window-types';
 
 /** The places a shell offers besides apps. */
 export type DeskPlace = 'files' | 'network' | 'store' | 'all-apps' | 'style' | 'background' | 'close-desktop';
 export type KeyMode = 'move' | 'size';
 /** The look's own glyphs, and the plain ones every look shares (looks/shell/MenuGlyph.tsx). */
-export type MenuGlyphName = GlyphName | 'open' | 'rename' | 'duplicate' | 'delete' | 'create' | 'folder' | 'sort' | 'select' | 'background' | 'tab';
+export type MenuGlyphName = GlyphName | 'open' | 'rename' | 'duplicate' | 'delete' | 'create' | 'folder' | 'sort' | 'select' | 'background' | 'tab' | 'about';
 
 export interface MenuItem<D> {
   readonly kind: 'item';
@@ -118,6 +118,8 @@ export function groundRows({ creatable, storage, windows }: GroundAsked): readon
     LINE,
     PLACES.background,
     { ...PLACES.style, hint: null },
+    LINE,
+    item('about', 'About', { kind: 'desk', action: openAbout }, { glyph: 'about' }),
   ];
 }
 

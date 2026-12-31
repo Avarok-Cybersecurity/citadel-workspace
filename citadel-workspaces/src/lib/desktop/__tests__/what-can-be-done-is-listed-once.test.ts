@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CreatableFile } from '../create-file';
 import { groundRows, iconRows, keyRow, PLACES, windowRows, type DeskThing, type GroundDo, type MenuRow } from '../desk-actions';
-import type { DeskWindow } from '../window-types';
+import { openAbout, type DeskWindow } from '../window-types';
 
 const NOTE: CreatableFile = { appId: 'com.acme.pad', appName: 'Pad', icon: { png_base64: 'AA==', max_bytes: 1n }, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window' };
 const APP: DeskThing = { key: 'app:com.acme.pad', kind: 'entry', name: 'Pad' };
@@ -57,5 +57,10 @@ describe('what can be done', () => {
 
   it('names each place once, for every menu that offers it', () => {
     expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 1 }))).toEqual(expect.arrayContaining([PLACES.style.label, PLACES['all-apps'].label]));
+  });
+
+  it('ends the menu of the ground with About, which opens the one window of it', (): void => {
+    const last: MenuRow<GroundDo> | undefined = groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0 }).at(-1);
+    expect(last).toMatchObject({ kind: 'item', id: 'about', label: 'About', off: null, do: { kind: 'desk', action: openAbout } });
   });
 });
