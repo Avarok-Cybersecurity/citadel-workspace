@@ -34,12 +34,20 @@ start_server() {
     -e "s|\"/data/server/|\"$dir/data/|" "$image/kernel.toml" > "$dir/kernel.toml"
   [ "$(grep -cF -e "canonical_domain = \"$SERVER_NAME\"" -e "[$stun]" -e "$dir/data/sign-in/oprf-seed" -e "$dir/data/identity/server-key" "$dir/kernel.toml")" = 4 ] \
     || stuck "docker/workspace-server/kernel.toml no longer has the lines this test sets"
+  # What an operator who makes the server an exit adds.
+  [ -z "${VPN_EXIT:-}" ] || cat "$VPN_EXIT" >> "$dir/kernel.toml"
   on S "$WORK/bin/server" --init-sign-in-seed "$dir/data/sign-in/oprf-seed" >> "$OUT/server.log" 2>&1
   on S "$WORK/bin/server" --init-server-key "$dir/data/identity/server-key" >> "$OUT/server.log" 2>&1
-  start server S env "HOME=$dir" RUST_LOG=citadel=info WORKSPACE_BACKEND=filesystem "WORKSPACE_DATA_DIR=$dir/data/accounts" \
-    "WORKSPACE_MASTER_PASSWORD=$(openssl rand -hex 16)" WORKSPACE_ALLOW_FIRST_CONNECT_ADMIN=1 \
-    "WORKSPACE_WEB_BIND=127.0.0.1:$WEB_PORT" "WORKSPACE_WEB_ENDPOINT=wss://$SERVER_NAME/" "$WORK/bin/server" --config "$dir/kernel.toml"
+  (umask 077; openssl rand -hex 16 > "$dir/master-password")
+  run_server
   start_front front S server "$WEB_PORT"
+}
+# The server's process, on what start_server made: again after `stop server`.
+run_server() {
+  local dir="$WORK/server"
+  start server S env "HOME=$dir" RUST_LOG=citadel=info WORKSPACE_BACKEND=filesystem "WORKSPACE_DATA_DIR=$dir/data/accounts" \
+    "WORKSPACE_MASTER_PASSWORD=$(cat "$dir/master-password")" WORKSPACE_ALLOW_FIRST_CONNECT_ADMIN=1 \
+    "WORKSPACE_WEB_BIND=127.0.0.1:$WEB_PORT" "WORKSPACE_WEB_ENDPOINT=wss://$SERVER_NAME/" "$WORK/bin/server" --config "$dir/kernel.toml"
 }
 # `start_front <program's name> <host> <certificate's file> <port>`: TLS on 443 before a port of the
 # host's own.
@@ -107,19 +115,17 @@ start_agent() {
     --tenant-host-suffix .tenants.citadel.test --identity-unlock-idle-secs 900 --webtransport off "$@"
 }
 
-# `start_exit <its [peers] table>`: whom it serves.
-start_exit() {
-  agent_files X vpn-e2e-exit "$1" 0
-  cat >> "$WORK/agent-X/startup.toml" <<EOF
-
-[exit]
-label = "full-tunnel test"
+# `exit_keys <label> <whether private destinations are closed>`: what an exit is told, whichever
+# program it is; it leaves by its own eth0.
+exit_keys() {
+  cat <<EOF
+label = "$1"
 device = "$EXIT_DEVICE"
 uplink = "eth0"
 v4_pool = "10.77.0.0/24"
 v6_prefix = "fd43:7661:7073::/64"
 resolvers = ["$(v4 T)"]
-block_private_destinations = true
+block_private_destinations = $2
 block_outgoing_mail = true
 blocked_ports = []
 new_connections_per_second = 50
@@ -134,7 +140,13 @@ profile = "balanced"
 offload = "off"
 nft = "$(command -v nft)"
 EOF
-  on X sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
+}
+forwards() { on "$1" sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1; }
+# `start_exit <its [peers] table>`: whom it serves.
+start_exit() {
+  agent_files X vpn-e2e-exit "$1" 0
+  { printf '\n[exit]\n'; exit_keys "full-tunnel test" true; } >> "$WORK/agent-X/startup.toml"
+  forwards X
   start_agent X 0 --vpn-startup "$WORK/agent-X/startup.toml"
 }
 
