@@ -18,4 +18,9 @@ file_name: string,
 /**
  * Where the new product is shown: one of the app's `surfaces`.
  */
-surface: AppSurface, };
+surface: AppSurface, 
+/**
+ * Whether it can also stand on a desktop as a small card, in place of its icon: the app
+ * then runs in the card as it would in a window. Only for a product shown in one.
+ */
+widget?: boolean, };

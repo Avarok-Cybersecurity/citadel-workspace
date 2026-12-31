@@ -5,8 +5,8 @@ use crate::state::State;
 use citadel_app_sdk_types::calls::system::{LIMIT_RANDOM_BYTES, RANDOM_MAX_BYTES};
 use citadel_app_sdk_types::calls::*;
 use citadel_app_sdk_types::ops::{
-    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, SystemOps, TopicOps,
-    UiOps,
+    CanvasOps, EventsOps, FilesOps, IhttpOps, LogOps, NavigateOps, StorageOps, SystemOps, TextOps,
+    TopicOps, UiOps,
 };
 use citadel_app_sdk_types::{encode, Bytes, HostCall, HostReply, Refused};
 
@@ -60,10 +60,26 @@ pub fn respond(state: &mut State, call: &HostCall) -> Vec<u8> {
         HostCall::Topic(op) => topic(state, op),
         HostCall::System(op) => system(op),
         HostCall::Conversation(_) => ok(()),
+        HostCall::Text(op) => text(op),
         HostCall::Files(FilesOps::FilesRead(r)) => ok(BytesValue {
             bytes: Bytes(vec![0; r.len as usize]),
         }),
         _ => refused(Refused::Unavailable("no port in the reference host".into())),
+    }
+}
+
+/// A field nobody types in.
+fn text(op: &TextOps) -> Vec<u8> {
+    match op {
+        TextOps::TextShow(_) => ok(TextShown {
+            revision: 1,
+            draft: None,
+        }),
+        TextOps::TextRead(_) => ok(TextValue {
+            revision: 0,
+            text: String::new(),
+        }),
+        TextOps::TextMark(_) | TextOps::TextHide(_) => ok(()),
     }
 }
 

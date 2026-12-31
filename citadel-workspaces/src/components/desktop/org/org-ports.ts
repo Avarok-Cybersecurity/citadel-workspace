@@ -8,7 +8,7 @@ export interface OrgPorts {
   readonly About: (ask: CardAsk) => ReactNode;
   /** Whether an app runs in a place for this person; null while that is not known. */
   readonly mayRun: (app: WindowApp, nodeId: string) => boolean | null;
-  readonly version: string | null;
-  /** Opens the About page; null until there is one. */
-  readonly openAbout: (() => void) | null;
+  readonly version: string;
+  /** Opens the About window on the desktop the person is on. */
+  readonly openAbout: () => void;
 }

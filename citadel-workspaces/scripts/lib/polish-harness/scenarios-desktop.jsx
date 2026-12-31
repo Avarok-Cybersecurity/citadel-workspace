@@ -5,6 +5,7 @@
  * was opened lately, the people a folder is shared with, and what an app's window shows.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import DeskThemes from '@/components/desktop/themes/DeskThemes';
 import { useDeskStyle } from '@/components/desktop/use-desk-style';
 import { deskStore } from '@/lib/desktop/desk-store';
@@ -20,14 +21,16 @@ import { DeskPortsProvider } from '@/components/desktop/desk-ports';
 import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
 import { Launcher } from '@/components/desktop/Launcher';
 import { MY_FILES, folderPlace } from '@/lib/explorer/place';
-import { entryKey, FILES_ENTRY, LAUNCHER_ENTRY } from '@/components/desktop/desk-entries';
+import { AboutWindow } from '@/components/about/AboutWindow';
+import { ABOUT_ENTRY, entryKey, FILES_ENTRY, LAUNCHER_ENTRY } from '@/components/desktop/desk-entries';
 import { deskReducer } from '@/lib/desktop/window-reducer';
-import { EMPTY_DESK } from '@/lib/desktop/window-types';
+import { EMPTY_DESK, openAbout } from '@/lib/desktop/window-types';
 import { DeskMarkOf } from '@/components/desktop/DeskMark';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { inHome, NO_FILES, useStageGround } from './desktop-stage-ground.jsx';
 import { BackgroundPicker } from '@/components/desktop/looks/BackgroundPicker';
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
+import { WithAgent } from './scenarios-about.jsx';
 import { HarnessExplorer } from './scenarios-explorer.jsx';
 import { CALENDAR_PNG, KANBAN_PNG } from './fixtures-desk-icons.js';
 // The app that comes with Citadel is drawn from the manifest it really ships, icon included.
@@ -98,14 +101,14 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const [seeded, setSeeded] = useState(false);
   const dispatch = useCallback((/** @type {DeskAction} */ action) => setState((s) => deskReducer(s, action, area ?? { w: 390, h: 700 })), [area]);
   if (area !== null && !seeded) { setSeeded(true); open.forEach((entry) => dispatch({ kind: 'open', app: entry.app, reuse: false })); then.forEach(dispatch); }
-  const entryFor = (/** @type {import('@/lib/desktop/window-types').WindowApp} */ a) => ENTRIES.find((e) => entryKey(e) === entryKey({ app: a, name: '', icon: null })) ?? LAUNCHER_ENTRY;
+  const entryFor = (/** @type {import('@/lib/desktop/window-types').WindowApp} */ a) => a.kind === 'about' ? ABOUT_ENTRY : ENTRIES.find((e) => entryKey(e) === entryKey({ app: a, name: '', icon: null })) ?? LAUNCHER_ENTRY;
   const entryOf = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => entryFor(win.app);
   const onOpen = (/** @type {DeskEntry} */ entry) => dispatch({ kind: 'open', app: entry.app, reuse: true });
   const tile = (/** @type {DeskEntry} */ entry) => /** @type {RecentTile} */ ({ key: entry.name, name: entry.name, about: null, icon: { kind: 'entry', entry }, open: () => onOpen(entry) });
   const doc = (/** @type {string} */ name, /** @type {string} */ about) => /** @type {RecentTile} */ ({ key: `file:${name}`, name, about, icon: { kind: 'file', fileName: name }, open: () => onOpen(FILES_ENTRY) });
   const recents = [doc('Quarterly plan.cdoc', 'your files'), tile(APPS[1]), doc('analytical-engine-notes-final-v3.pdf', 'shared with Ada Lovelace'), tile(FILES_ENTRY), tile(APPS[0])];
   const launcher = { recents, apps: [FILES_ENTRY, ...APPS], appsKnown: true, onOpen, onStore, addTabFor: (/** @type {DeskEntry} */ entry) => (mayAddTabs && entry.app.kind === 'app' && entry.name !== 'Calendar' ? () => undefined : null) };
-  const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} onStyle={() => setChoosing(true)} /> : win.app.kind === 'files' ? <HarnessExplorer start={filesAt} rows={rows} space={nodeOf} /> : entryOf(win).name === 'Whiteboard' ? <Framed /> : <Board name={entryOf(win).name} />);
+  const content = (/** @type {import('@/lib/desktop/window-types').DeskWindow} */ win) => (win.app.kind === 'launcher' ? <Launcher {...launcher} onStyle={() => setChoosing(true)} /> : win.app.kind === 'about' ? <AboutWindow /> : win.app.kind === 'files' ? <HarnessExplorer start={filesAt} rows={rows} space={nodeOf} /> : entryOf(win).name === 'Whiteboard' ? <Framed /> : <Board name={entryOf(win).name} />);
   const port = useKeptStyle();
   const { look, chosen: style, themes, choose: setStyle } = useDeskStyle(port);
   const [choosing, setChoosing] = useState(false);
@@ -176,5 +179,6 @@ export const DESKTOP_SCENARIOS = {
   'desk-explorer-300': () => <Stage open={[APPS[1], APPS[0], FILES_ENTRY]} filesAt={mine('/')} rows={300} then={sized(3, { x: 200, y: 20, w: 900, h: 600 })} />,
   'desk-explorer-5000': () => <Stage open={[APPS[1], APPS[0], FILES_ENTRY]} filesAt={mine('/')} rows={5000} then={sized(3, { x: 200, y: 20, w: 900, h: 600 })} />,
   'desk-files-small': () => <Stage open={[FILES_ENTRY]} filesAt={withPeer(2n)} then={sized(1, { x: 140, y: 40, w: 380, h: 560 })} />,
+  'desk-about': () => <WithAgent><MemoryRouter><Stage open={[]} then={[openAbout]} /></MemoryRouter></WithAgent>,
   'desk-network': () => <Stage open={[FILES_ENTRY]} filesAt={{ kind: 'people' }} />,
 };

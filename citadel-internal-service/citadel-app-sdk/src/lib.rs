@@ -76,8 +76,8 @@ pub trait App: Sized + 'static {
     /// storage changes and internal-HTTP frames still do.
     fn suspend(&mut self, reason: SuspendReason);
     fn resume(&mut self);
-    /// The graceful end, called once. Persist what must survive through `storage` (the only
-    /// group besides `log` a closing app may call); attach `Pending::then` to the writes, and
+    /// The graceful end, called once. Persist what must survive through `storage`, `text`
+    /// or `files` (with `log`, the only groups a closing app may call); attach `Pending::then` to the writes, and
     /// the host delivers their replies before it ends the instance, within `ctx.grace_ms`.
     /// Nothing of the app runs after that.
     fn close(&mut self, ctx: &CloseContext, reason: CloseReason);

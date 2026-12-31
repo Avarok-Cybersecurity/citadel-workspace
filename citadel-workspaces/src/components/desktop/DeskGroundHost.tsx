@@ -33,7 +33,7 @@ export function DeskGroundHost({ desk, account, here, reaching, path, phone, ico
   const entries: readonly DeskEntry[] = useMemo((): DeskEntry[] => [FILES_ENTRY, LAUNCHER_ENTRY, ...apps], [apps]);
   const files: DeskFiles = useDeskFiles({ ports, account, here, path, desk, installed, dispatch, askFiles });
   const picture: DeskPicture = useDeskPicture({ pictures: ports.pictures, account, nodeId: desk.id, wanted: backing || memory.desk.background?.id === 'picture' });
-  const ground: GroundModel = useDeskGround({ desk: memory.desk, area: desk.area, phone, dispatch, entries, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: (entry: DeskEntry): void => dispatch({ kind: 'open', app: entry.app, reuse: true }), onFile: files.open, onPlace, tabFor });
+  const ground: GroundModel = useDeskGround({ id: desk.id, desk: memory.desk, area: desk.area, phone, dispatch, entries, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: (entry: DeskEntry): void => dispatch({ kind: 'open', app: entry.app, reuse: true }), onFile: files.open, onPlace, tabFor });
   return (
     <>
       <DeskPaper background={ground.background} picture={ground.picture} />

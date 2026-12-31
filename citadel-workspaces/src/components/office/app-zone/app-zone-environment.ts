@@ -9,6 +9,8 @@ import type { AppInstall, AppManifest, PeerConsent } from 'citadel-workspace-cli
 import type { ConsentChoice } from '@/lib/citadel-apps/member-consent-types';
 import type { AppLink } from '@/lib/citadel-apps/app-link';
 import type { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
+import type { TextStore } from '@/lib/citadel-apps/text/text-store';
+import type { MountedFile } from '@/lib/citadel-apps/runtime/mounted-file';
 import type { GlueInstance } from '@/lib/citadel-apps/host/glue-instance';
 import type { IdentityGate } from '@/lib/citadel-apps/runtime/identity-gate';
 import type { PanePlacement } from '@/lib/citadel-apps/runtime/placement';
@@ -41,6 +43,11 @@ export interface AppTabMount {
   placed: PanePlacement;
   nodeId: string;
   me: string;
+}
+/** An app mounted in a tab or a window. */
+export interface PaneMount extends AppTabMount {
+  /** The file it is opened on; null for an app opened by itself. */
+  file: MountedFile | null;
 }
 
 /** A node's own page the runtime is asked to run (node-page-abi.md §3): it fills the pane, resized in both dimensions. */
@@ -82,6 +89,8 @@ export interface ZoneHost {
   readonly toolbar: HTMLElement;
   /** Where the app's conversation is shown (`ui.conversation`), over the canvas. */
   readonly conversation: ConversationStore;
+  /** Where the app's field of text is (`ui.text`), over the canvas. */
+  readonly text: TextStore;
   /** Where the app's session waits while this person's Citadel identity is locked; the place draws the way to unlock it. */
   readonly identity: IdentityGate;
 }
@@ -95,7 +104,7 @@ export interface ZoneHost {
  */
 export interface AppZoneRuntime {
   mount: (host: ZoneHost, zone: AppZoneMount) => AppZoneHandle;
-  mountPane: (host: ZoneHost, tab: AppTabMount) => AppZoneHandle;
+  mountPane: (host: ZoneHost, tab: PaneMount) => AppZoneHandle;
   mountPage: (host: ZoneHost, page: AppPageMount) => AppZoneHandle;
   /** Binds a first-party glue app's ports for a tab (runtime/glue-steps.ts); nothing is drawn. */
   bindGlue: (tab: GlueTabMount) => GlueHandle;

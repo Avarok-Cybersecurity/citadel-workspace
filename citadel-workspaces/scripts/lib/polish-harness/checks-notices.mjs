@@ -179,16 +179,20 @@ async function severalInvitationsTakeTheRoomOfOne({ page, url, viewport }) {
 }
 
 /** On a touch screen the shelf gives its room to the conversation while someone types; a mouse and keyboard lose nothing. */
+/** Test bound (PCND): it takes a frame; a busy machine may be seconds late with one. */
+const STEPS_ASIDE_WITHIN_MS = 5_000;
+
 async function theShelfStepsAsideForTheKeyboard({ page, url }) {
   await open(page, url, 'notices-invite');
   await card(page, 'group-invite-card');
   const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const invitation = page.getByTestId('group-invite-card');
   await composer(page).focus();
-  await page.waitForTimeout(100);
-  assert.equal(await page.getByTestId('group-invite-card').isVisible(), !touch);
+  if (touch) await invitation.waitFor({ state: 'hidden', timeout: STEPS_ASIDE_WITHIN_MS });
+  // With a mouse nothing is to happen, so there is nothing to wait for but time.
+  else { await page.waitForTimeout(100); assert.ok(await invitation.isVisible()); }
   await composer(page).blur();
-  await page.waitForTimeout(100);
-  assert.ok(await page.getByTestId('group-invite-card').isVisible());
+  await invitation.waitFor({ state: 'visible', timeout: STEPS_ASIDE_WITHIN_MS });
 }
 
 async function theBellHoldsBoth({ page, url }) {

@@ -4,10 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { CreatableFile } from '../create-file';
-import { groundRows, iconRows, keyRow, PLACES, windowRows, type DeskThing, type GroundDo, type MenuRow } from '../desk-actions';
-import type { DeskWindow } from '../window-types';
+import { groundRows, iconRows, keyRow, PLACES, windowRows, type DeskThing, type GroundDo, type IconsAsked, type MenuRow } from '../desk-actions';
+import { openAbout, type DeskWindow } from '../window-types';
 
-const NOTE: CreatableFile = { appId: 'com.acme.pad', appName: 'Pad', icon: { png_base64: 'AA==', max_bytes: 1n }, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window' };
+const NOTE: CreatableFile = { appId: 'com.acme.pad', appName: 'Pad', icon: { png_base64: 'AA==', max_bytes: 1n }, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window', widget: false };
 const APP: DeskThing = { key: 'app:com.acme.pad', kind: 'entry', name: 'Pad' };
 const FILE: DeskThing = { key: 'file:a.txt', kind: 'file', name: 'a.txt' };
 const FOLDER: DeskThing = { key: 'file:Plans', kind: 'folder', name: 'Plans' };
@@ -16,17 +16,24 @@ const refused = <D,>(rows: readonly MenuRow<D>[]): Record<string, string> => Obj
 
 describe('what can be done', () => {
   it('with an app: open it, and make it a tab only for who may', () => {
-    expect(labels(iconRows({ things: [APP], tab: null, storage: { kind: 'ready' } }))).toEqual(['Open']);
-    expect(labels(iconRows({ things: [APP], tab: 'com.acme.pad', storage: { kind: 'ready' } }))).toEqual(['Open', 'Add as a tab for everyone']);
+    expect(labels(iconRows({ things: [APP], tab: null, storage: { kind: 'ready' }, card: null }))).toEqual(['Open']);
+    expect(labels(iconRows({ things: [APP], tab: 'com.acme.pad', storage: { kind: 'ready' }, card: null }))).toEqual(['Open', 'Add as a tab for everyone']);
   });
 
   it('with a file or a folder: rename, duplicate and delete it too', () => {
-    for (const thing of [FILE, FOLDER]) expect(labels(iconRows({ things: [thing], tab: null, storage: { kind: 'ready' } }))).toEqual(['Open', 'Rename', 'Duplicate', 'Delete…']);
+    for (const thing of [FILE, FOLDER]) expect(labels(iconRows({ things: [thing], tab: null, storage: { kind: 'ready' }, card: null }))).toEqual(['Open', 'Rename', 'Duplicate', 'Delete…']);
+  });
+
+  it('with a file an app shows as a card: stand it on the desktop, and take it back', () => {
+    const rows = (card: IconsAsked['card']): readonly MenuRow<GroundDo>[] => iconRows({ things: [FILE], tab: null, storage: { kind: 'ready' }, card });
+    expect(labels(rows({ on: false, appId: 'com.acme.pad', off: null })).slice(0, 2)).toEqual(['Open', 'Show as a widget']);
+    expect(labels(rows({ on: true })).slice(0, 2)).toEqual(['Open', 'Show as an icon']);
+    expect(refused(rows({ on: false, appId: 'com.acme.pad', off: 'This desktop has 8 widgets already' }))).toEqual({ 'Show as a widget': 'This desktop has 8 widgets already' });
   });
 
   it('with several: no renaming, and a reason where one of them is an app', () => {
-    expect(labels(iconRows({ things: [FILE, FOLDER], tab: null, storage: { kind: 'ready' } }))).toEqual(['Open 2 items', 'Duplicate', 'Delete 2 items…']);
-    expect(refused(iconRows({ things: [FILE, APP], tab: null, storage: { kind: 'ready' } }))).toEqual({ Duplicate: 'Only files and folders', 'Delete 2 items…': 'Only files and folders' });
+    expect(labels(iconRows({ things: [FILE, FOLDER], tab: null, storage: { kind: 'ready' }, card: null }))).toEqual(['Open 2 items', 'Duplicate', 'Delete 2 items…']);
+    expect(refused(iconRows({ things: [FILE, APP], tab: null, storage: { kind: 'ready' }, card: null }))).toEqual({ Duplicate: 'Only files and folders', 'Delete 2 items…': 'Only files and folders' });
   });
 
   it('with the ground: files can be made only by an app that is here, and only where they can be kept', () => {
@@ -42,11 +49,11 @@ describe('what can be done', () => {
   });
 
   it('with a key is what the menu says that key does, and nothing where it is refused', () => {
-    const rows: readonly MenuRow<GroundDo>[] = iconRows({ things: [FILE], tab: null, storage: { kind: 'ready' } });
+    const rows: readonly MenuRow<GroundDo>[] = iconRows({ things: [FILE], tab: null, storage: { kind: 'ready' }, card: null });
     expect(keyRow(rows, 'F2')?.do).toEqual({ kind: 'rename', key: FILE.key });
     expect(keyRow(rows, 'Mod+D')?.do).toEqual({ kind: 'duplicate', keys: [FILE.key] });
-    expect(keyRow(iconRows({ things: [APP, FILE], tab: null, storage: { kind: 'ready' } }), 'Delete')).toBeNull();
-    expect(keyRow(iconRows({ things: [APP], tab: null, storage: { kind: 'ready' } }), 'Delete')).toBeNull();
+    expect(keyRow(iconRows({ things: [APP, FILE], tab: null, storage: { kind: 'ready' }, card: null }), 'Delete')).toBeNull();
+    expect(keyRow(iconRows({ things: [APP], tab: null, storage: { kind: 'ready' }, card: null }), 'Delete')).toBeNull();
   });
 
   it('with a window says what it would do now', () => {
@@ -57,5 +64,10 @@ describe('what can be done', () => {
 
   it('names each place once, for every menu that offers it', () => {
     expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 1 }))).toEqual(expect.arrayContaining([PLACES.style.label, PLACES['all-apps'].label]));
+  });
+
+  it('ends the menu of the ground with About, which opens the one window of it', (): void => {
+    const last: MenuRow<GroundDo> | undefined = groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0 }).at(-1);
+    expect(last).toMatchObject({ kind: 'item', id: 'about', label: 'About', off: null, do: { kind: 'desk', action: openAbout } });
   });
 });

@@ -27,13 +27,14 @@ import { findNodeByPath } from '@/lib/revfs/tree-operations';
 import { parentPath } from '@/lib/revfs/tree-queries';
 import type { RecentFile } from '@/lib/recent-files/recent-file';
 import type { RevfsNode } from '@/types/revfs-types';
-import { useDeskPorts, type DeskMap, type DeskPorts } from '../desk-ports';
+import { useDeskPorts, type DeskMap, type DeskPorts, type FilesDesk } from '../desk-ports';
 import { useRecentFiles } from '../use-desk-recents';
 import { Explorer, type OpenFolder } from './Explorer';
 import type { SideSection } from './ExplorerSide';
 import { sideSections } from './side-sections';
 import { pageStorageReader } from './storage-reader';
 import type { ExplorerNav } from './use-explorer-nav';
+import { useDeskActions } from './use-desk-actions';
 import { useStorageTrees, type StorageTrees } from './use-storage-trees';
 
 const MINUTE_MS: number = 60_000;
@@ -53,7 +54,7 @@ function useNow(ports: DeskPorts): number {
   return now;
 }
 
-export function ExplorerWindow({ account, spaceId, nav }: { account: bigint | null; spaceId: string; nav: ExplorerNav }): JSX.Element {
+export function ExplorerWindow({ account, spaceId, nav, desk }: { account: bigint | null; spaceId: string; nav: ExplorerNav; desk: FilesDesk }): JSX.Element {
   const fm: UseFileManagerContentResult = useFileManagerContent();
   const v: FileManagerView = useFileManagerView(fm);
   const ports: DeskPorts = useDeskPorts();
@@ -88,7 +89,8 @@ export function ExplorerWindow({ account, spaceId, nav }: { account: bigint | nu
   }, [place, recents, sources, listed, fm.registeredPeers]);
 
   // Details open where they are asked for, beside the list, instead of with every selection.
-  const actions: VFSItemActions = useMemo((): VFSItemActions => ({ ...v.actions, inspect: (node: RevfsNode): void => setDetailed((was: string | null): string | null => (was === node.path ? null : node.path)) }), [v.actions]);
+  const onDesk: VFSItemActions = useDeskActions(v.actions, desk, fm);
+  const actions: VFSItemActions = useMemo((): VFSItemActions => ({ ...onDesk, inspect: (node: RevfsNode): void => setDetailed((was: string | null): string | null => (was === node.path ? null : node.path)) }), [onDesk]);
   const open = (entry: ExplorerEntry): boolean => {
     if (entry.leads !== null) nav.go(entry.leads);
     else if (entry.node?.type === 'directory') actions.openFolder(entry.node.path);

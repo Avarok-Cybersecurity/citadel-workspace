@@ -4,6 +4,7 @@
  * function. What happens on one desktop is the window manager's (window-reducer.ts), called from here.
  */
 import { withOpened, type DeskMemory } from './desk-memory';
+import { isBare } from './desk-things';
 import { clampRect, minSizeOf } from './window-geometry';
 import { deskReducer, frontWindow } from './window-reducer';
 import { EMPTY_DESK, type Area, type DeskAction, type DeskState, type DeskWindow, type Rect, type WindowMode } from './window-types';
@@ -46,11 +47,23 @@ export const windowAt = (state: Desks, at: WindowAt): DeskWindow | null => memor
 
 const kept = (state: Desks, id: string, memory: DeskMemory): Desks => ({ ...state, on: new Map(state.on).set(id, memory) });
 
+/** A passing desktop with something on it stays. */
+const stays = (state: Desks, id: string): Desks => (isBare(memoryOn(state, id)) ? state : { ...state, strip: settled(state.strip, id) });
+
+/** A file that went somewhere else went for every desktop that shows it; each knows it by its own folder. */
+function fileMoved(state: Desks, desk: string, action: Extract<DeskAction, { kind: 'file-moved' }>, area: Area): Desks {
+  const told: [string, DeskMemory][] = [...state.on].map(([id, memory]: [string, DeskMemory]): [string, DeskMemory] => {
+    const now: DeskState = deskReducer(memory.desk, id === desk ? action : { ...action, home: memory.home }, area);
+    return [id, now === memory.desk ? memory : { ...memory, desk: now }];
+  });
+  return told.every(([id, memory]: [string, DeskMemory]): boolean => memory === state.on.get(id)) ? state : { ...state, on: new Map(told) };
+}
+
 const moved = (state: Desks, strip: Strip): Desks => (strip === state.strip ? state : { ...state, strip });
 
 /** Without the passing desktops nobody is on and nothing is on. */
 function swept(state: Desks): Desks {
-  const idle: StripDesk[] = state.strip.desks.filter((d: StripDesk): boolean => d.temporary && d.id !== state.strip.current && memoryOn(state, d.id).desk.windows.length === 0);
+  const idle: StripDesk[] = state.strip.desks.filter((d: StripDesk): boolean => d.temporary && d.id !== state.strip.current && isBare(memoryOn(state, d.id)));
   return moved(state, idle.reduce((strip: Strip, d: StripDesk): Strip => without(strip, d.id), state.strip));
 }
 
@@ -65,21 +78,23 @@ function carried(state: Desks, { window: from, to, rect, mode }: Extract<DesksAc
   const placed: DeskWindow = { ...(same ? win : plain), id, rect: clampRect(rect, area, minSizeOf(win.app)), mode, minimised: false };
   const rest = (desk: DeskState): DeskWindow[] => desk.windows.filter((w: DeskWindow): boolean => !same || w.id !== win.id);
   const taken: Desks = same ? state : kept(state, from.desk, { ...source, desk: deskReducer(source.desk, { kind: 'close', id: win.id }, area) });
-  const put: Desks = kept(taken, to, { ...target, desk: { ...target.desk, windows: [...rest(target.desk), placed], nextId: Math.max(target.desk.nextId, id + 1), focused: id } });
+  // The Files window is where it was, whichever desktop it is on.
+  const folder: DeskMemory['folder'] = win.app.kind === 'files' ? source.folder : target.folder;
+  const put: Desks = kept(taken, to, { ...target, folder, desk: { ...target.desk, windows: [...rest(target.desk), placed], nextId: Math.max(target.desk.nextId, id + 1), focused: id } });
   return { ...put, keys: same ? put.keys : new Map(put.keys).set(`${to}#${id}`, frameKey(state, from)), strip: settled(put.strip, to) };
 }
 
 export function desksReducer(state: Desks, action: DesksAction, area: Area): Desks {
   switch (action.kind) {
     case 'on': {
+      if (action.action.kind === 'file-moved') return fileMoved(state, action.desk, action.action, area);
       const was: DeskMemory = memoryOn(state, action.desk);
       const desk: DeskState = deskReducer(was.desk, action.action, area);
       const recents: DeskMemory['recents'] = action.action.kind === 'open' ? withOpened(was.recents, action.action.app, action.at) : was.recents;
       if (desk === was.desk && recents === was.recents) return state;
-      const next: Desks = kept(state, action.desk, { ...was, desk, recents });
-      return desk.windows.length === 0 ? next : { ...next, strip: settled(next.strip, action.desk) };
+      return stays(kept(state, action.desk, { ...was, desk, recents }), action.desk);
     }
-    case 'remember': return kept(state, action.desk, { ...memoryOn(state, action.desk), ...action.change });
+    case 'remember': return stays(kept(state, action.desk, { ...memoryOn(state, action.desk), ...action.change }), action.desk);
     case 'opened-from': return moved(state, openedFrom(swept(state).strip, action.page));
     case 'sweep': return swept(state);
     case 'go': return moved(state, gone(state.strip, action.to));

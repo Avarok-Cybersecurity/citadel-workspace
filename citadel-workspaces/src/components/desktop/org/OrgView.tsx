@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { Maximize, Minus, Plus, Search } from 'lucide-react';
 import type { OrgBox, OrgLine, OrgPlace } from '@/lib/desktop/org-layout';
 import { CARD_W, cardAt, firstView, placeAt, showing, wholeView, zoomed, ZOOM_STEP, type OrgView as View } from '@/lib/desktop/org-view';
+import { cardsOf, nameOfCard, type DeskCard } from '@/lib/desktop/desk-cards';
+import { thingsOn, thingsWords } from '@/lib/desktop/desk-things';
 import type { MapNode } from '@/lib/desktop/desk-map';
 import type { WindowAt } from '@/lib/desktop/desks';
 import type { DeskState, DeskWindow, WindowApp } from '@/lib/desktop/window-types';
@@ -57,7 +59,7 @@ export function OrgView(p: OrgViewProps): JSX.Element {
 
   const mine: ReadonlyMap<string, 'open' | 'saved'> = useMemo((): ReadonlyMap<string, 'open' | 'saved'> => {
     const found: Map<string, 'open' | 'saved'> = new Map();
-    const walk = (id: string): void => { const n: MapNode | null = node(id); if (n === null || found.has(`#${id}`)) return; const d: ReturnType<typeof deskIn> = deskIn(id); if (d !== null && (d.open || d.desk.windows.length > 0)) found.set(id, d.open ? 'open' : 'saved'); n.children.forEach(walk); };
+    const walk = (id: string): void => { const n: MapNode | null = node(id); if (n === null || found.has(`#${id}`)) return; const d: ReturnType<typeof deskIn> = deskIn(id); if (d !== null && (d.open || thingsOn(d.desk) > 0)) found.set(id, d.open ? 'open' : 'saved'); n.children.forEach(walk); };
     let top: string = here;
     for (let i: number = 0; i < 64 && node(node(top)?.parent ?? '') !== null; i += 1) top = node(top)?.parent ?? top;
     walk(top);
@@ -151,7 +153,8 @@ export function OrgView(p: OrgViewProps): JSX.Element {
   };
 
   const shown: OrgPlace | undefined = card === null ? undefined : tree.get(card.id);
-  const there = (id: string): DeskThere => { const s: 'open' | 'saved' | undefined = mine.get(id); return s === undefined ? null : { kind: p.onPlaceDesk && id === here ? 'here' : s, entries: (deskIn(id)?.desk.windows ?? []).map((w: DeskWindow): DeskEntry => entryFor(w.app)) }; };
+  const there = (id: string): DeskThere => { const s: 'open' | 'saved' | undefined = mine.get(id); const desk: DeskState | undefined = deskIn(id)?.desk; return s === undefined || desk === undefined ? null : { kind: p.onPlaceDesk && id === here ? 'here' : s, words: thingsWords(desk),
+    entries: [...desk.windows.map((w: DeskWindow): DeskEntry => entryFor(w.app)), ...cardsOf(desk).map((c: DeskCard): DeskEntry => entryFor({ kind: 'app', appId: c.appId, file: nameOfCard(c.key) }))] }; };
   const spot: { x: number; y: number } | null = shown === undefined || phone ? null : cardAt(layout, view.rest, shown.id, { w: CARD_W, h: tall }, area);
   const count = (s: 'open' | 'saved'): number => [...mine.values()].filter((v: string): boolean => v === s).length;
   const name: string = bringApp === null ? '' : entryFor(bringApp).name;
@@ -179,7 +182,7 @@ export function OrgView(p: OrgViewProps): JSX.Element {
       <div className="org-tools"><button type="button" className="org-tool" aria-label="Zoom out" onClick={(): void => zoom(1 / ZOOM_STEP)}><Minus aria-hidden className="h-[16px] w-[16px]" /></button>
         <button type="button" className="org-tool" aria-label="Zoom in" onClick={(): void => zoom(ZOOM_STEP)}><Plus aria-hidden className="h-[16px] w-[16px]" /></button>
         <button type="button" className="org-tool" aria-label="Show everything" onClick={(): void => to(wholeView(layout, area), true)} data-testid="org-whole"><Maximize aria-hidden className="h-[16px] w-[16px]" /></button></div>
-      {ports.version !== null && (ports.openAbout === null ? <span className="org-version" data-testid="org-version">{ports.version}</span> : <button type="button" className="org-version" data-testid="org-version" onClick={(): void => { ports.openAbout?.(); onClose(); }}>{ports.version}</button>)}
+      <button type="button" className="org-version" data-testid="org-version" onClick={(): void => { ports.openAbout(); onClose(); }}>{ports.version}</button>
     </div>
   );
 }

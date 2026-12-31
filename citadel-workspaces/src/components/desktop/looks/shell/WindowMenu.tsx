@@ -9,6 +9,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { windowRows, type KeyMode, type MenuRow, type WindowDo } from '@/lib/desktop/desk-actions';
 import type { DeskAction, DeskTask, DeskWindow } from '@/lib/desktop/window-types';
+import { useHeldMenu, type HeldMenu } from '../../use-held-menu';
 import { lookRoot, useLook } from '../look-context';
 import { AT_POINTER, MenuRows, UNDER_BUTTON } from './MenuRows';
 import { TaskRename } from './TaskRename';
@@ -32,6 +33,7 @@ const MENU: string = 'desk desk-menu desk-window-menu min-w-[220px]';
 
 export function WindowMenu({ win, name, dispatch, onKeyMode, tasks, onAsked, icon, children }: WindowMenuProps): JSX.Element {
   const look: ReturnType<typeof useLook> = useLook();
+  const held: HeldMenu = useHeldMenu();
   const [renaming, setRenaming] = useState<boolean>(false);
   const mine: DeskTask | undefined = tasks?.find((t: DeskTask): boolean => t.id === win.task);
   // "Move" and "Size" send the focus to the title bar; every other row gives it back to where it was.
@@ -56,7 +58,7 @@ export function WindowMenu({ win, name, dispatch, onKeyMode, tasks, onAsked, ico
   return (
     <>
       <ContextMenu onOpenChange={(open: boolean): void => { if (open) onAsked(); }}>
-        <ContextMenuTrigger asChild>{children(button)}</ContextMenuTrigger>
+        <ContextMenuTrigger asChild {...held}>{children(button)}</ContextMenuTrigger>
         <ContextMenuContent {...lookRoot(look)} className={MENU} onCloseAutoFocus={closed}>
           <MenuRows rows={rows} kit={AT_POINTER} prefix="desk-window" flat={false} onDo={run} />
         </ContextMenuContent>

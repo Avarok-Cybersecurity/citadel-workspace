@@ -54,9 +54,10 @@ function write(out: number[], value: unknown): void {
     const bytes: Uint8Array = TEXT.encode(value);
     head(out, 3, BigInt(bytes.byteLength));
     for (const x of bytes) out.push(x);
-  } else if (value instanceof Uint8Array) {
+  } else if (ArrayBuffer.isView(value)) {
+    // Not `instanceof`: bytes may come from another realm (a worker, a test's window).
     head(out, 2, BigInt(value.byteLength));
-    for (const x of value) out.push(x);
+    for (const x of new Uint8Array(value.buffer, value.byteOffset, value.byteLength)) out.push(x);
   } else if (Array.isArray(value)) {
     head(out, 4, BigInt(value.length));
     for (const item of value) write(out, item);

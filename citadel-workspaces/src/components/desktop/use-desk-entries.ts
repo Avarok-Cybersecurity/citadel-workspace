@@ -15,7 +15,7 @@ import { AppZoneContext, type AppZoneEnvironment } from '@/components/office/app
 import { labelFromAppId } from '@/components/office/tabs/use-app-tab-names';
 import type { WindowApp } from '@/lib/desktop/window-types';
 import { deskPlacementOf } from '@/lib/desktop/app-placement';
-import { FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry } from './desk-entries';
+import { ABOUT_ENTRY, FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry } from './desk-entries';
 
 export interface DeskEntries {
   /** The apps that reach this space, in name order. */
@@ -47,8 +47,10 @@ export function useDeskEntries(reaching: readonly AppInstall[], also: readonly s
     const entryFor = (app: WindowApp): DeskEntry => {
       if (app.kind === 'files') return FILES_ENTRY;
       if (app.kind === 'launcher') return LAUNCHER_ENTRY;
+      if (app.kind === 'about') return ABOUT_ENTRY;
       const known: ListedApp | undefined = listed.get(app.appId);
-      return { app, name: known?.manifest.name ?? labelFromAppId(app.appId), icon: known?.manifest.icon ?? null };
+      // A window on a file is called what the file is.
+      return { app, name: app.file?.slice(app.file.lastIndexOf('/') + 1) ?? known?.manifest.name ?? labelFromAppId(app.appId), icon: known?.manifest.icon ?? null };
     };
     // An app whose listing is not read yet is listed: most open here, and a tile that goes is better than one that arrives late.
     const apps: DeskEntry[] = here.filter((appId: string): boolean => { const app: ListedApp | undefined = listed.get(appId); return app === undefined || opensHere(app); }).map((appId: string): DeskEntry => entryFor({ kind: 'app', appId })).sort((a: DeskEntry, b: DeskEntry): number => a.name.localeCompare(b.name));

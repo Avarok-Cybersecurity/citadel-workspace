@@ -14,6 +14,7 @@ import { EMPTY_DESK, type DeskAction } from '@/lib/desktop/window-types';
 import type { DeskFolder } from '../desk-ports';
 import { PAGE_DESK_PORTS } from '../desk-ports-page';
 import type { FilesAsk } from '../FilesWindow';
+import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { Desk } from '../use-desks';
 import { useDeskFiles, type DeskFiles } from '../use-desk-files';
 
@@ -22,12 +23,12 @@ const PATH: readonly MapStep[] = [{ nodeId: 'ops', name: 'Operations' }, { nodeI
 const item = (name: string, kind: FolderItem['kind'] = 'file'): FolderItem => ({ name, kind, path: `/Desktop/x/${name}` });
 
 interface Asked { readonly files: DeskFiles; readonly homes: string[]; readonly looked: (string | null)[]; readonly did: DeskAction[]; readonly asked: FilesAsk['to'][] }
-function shown({ exists, home, loaded = true }: { exists: boolean; home: string | null; loaded?: boolean }): Asked {
+function shown({ exists, home, loaded = true, installed = PAD, here = { kind: 'unknown' } }: { here?: InstallsHere; exists: boolean; home: string | null; loaded?: boolean; installed?: InstalledApp[] }): Asked {
   const [homes, looked, did, asked]: [string[], (string | null)[], DeskAction[], FilesAsk['to'][]] = [[], [], [], []];
   const none = (): Promise<void> => Promise.resolve();
-  const folder: DeskFolder = { storage: { kind: 'ready' }, exists, items: [], make: none, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array([1])) };
+  const folder: DeskFolder = { at: { account: 7n, path: '/Desktop/x' }, storage: { kind: 'ready' }, exists, items: [], make: none, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array([1])) };
   const desk: Desk = { id: 'n1', memory: { desk: EMPTY_DESK, recents: [], folder: null, home }, loaded, area: null, dispatch: (a: DeskAction): void => { did.push(a); }, setFolder: (): void => undefined, setHome: (to: string): void => { homes.push(to); } };
-  const { result } = renderHook((): DeskFiles => useDeskFiles({ ports: { ...PAGE_DESK_PORTS, useFolder: (_account: bigint | null, path: string | null): DeskFolder => { looked.push(path); return folder; } }, account: 7n, here: { kind: 'unknown' }, path: PATH, desk, installed: PAD, dispatch: desk.dispatch, askFiles: (to: FilesAsk['to']): void => { asked.push(to); } }));
+  const { result } = renderHook((): DeskFiles => useDeskFiles({ ports: { ...PAGE_DESK_PORTS, useFolder: (_account: bigint | null, path: string | null): DeskFolder => { looked.push(path); return folder; } }, account: 7n, here, path: PATH, desk, installed, dispatch: desk.dispatch, askFiles: (to: FilesAsk['to']): void => { asked.push(to); } }));
   return { files: result.current, homes, looked, did, asked };
 }
 
@@ -49,5 +50,20 @@ describe('the files of a desktop', () => {
     files.open(item('b.zzz'), null);
     expect(asked.map((to: FilesAsk['to']): string => (to.kind === 'target' ? to.target.path : to.kind))).toEqual(['/Desktop/x/Plans', '/Desktop/x/b.zzz']);
     expect(did).toHaveLength(1);
+  });
+  it('open in the app that makes such files here, before one that only reads them', () => {
+    const notes: InstalledApp[] = listedApps([listingOf({ id: 'com.acme.notes', name: 'Notes', surfaces: ['desktop_window'], opens: { extensions: ['txt', 'md'], surface: 'desktop_window', max_bytes: 1024n }, creates: [{ name: 'Text file', extension: 'txt', file_name: 'Untitled', surface: 'desktop_window' }] })])
+      .map((app: ListedApp): InstalledApp => ({ install: { ...installOf('com.acme.notes', 'Workspace'), granted: ['files.opened'] }, app }));
+    const { files, did, asked }: Asked = shown({ exists: true, home: null, installed: notes, here: { kind: 'known', installs: notes.map((a: InstalledApp): InstalledApp['install'] => a.install), me: 'maya', nodeId: 'room', ancestors: ['ops'], chosen: new Map() } });
+    files.open(item('a.txt'), null);
+    expect(did).toEqual([{ kind: 'open', app: { kind: 'app', appId: 'com.acme.notes', file: '/Desktop/x/a.txt' }, reuse: true }]);
+    files.open(item('b.md'), null);
+    expect(asked).toHaveLength(1);
+  });
+  it('open on the file itself in an app that was let save it, whatever kept a copy before', () => {
+    const lets: InstalledApp[] = PAD.map((a: InstalledApp): InstalledApp => ({ ...a, install: { ...a.install, granted: ['files.opened'] } }));
+    const { files, did }: Asked = shown({ exists: true, home: null, installed: lets });
+    files.open(item('a.note'), null);
+    expect(did).toEqual([{ kind: 'open', app: { kind: 'app', appId: 'com.acme.pad', file: '/Desktop/x/a.note' }, reuse: true }]);
   });
 });

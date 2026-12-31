@@ -52,18 +52,24 @@ async fn a_network_that_changes_again_is_followed_by_a_restart_of_its_own() {
 #[tokio::test(start_paused = true)]
 async fn a_path_silent_for_what_its_line_needs_after_a_restart_is_unheard() {
     let ask = RestartAsk::default();
-    assert!(!ask.unheard(A_FAST_LINE), "nothing was tried");
+    assert!(
+        !ask.unheard(A_FAST_LINE, Behind::Standby),
+        "nothing was tried"
+    );
     ask.under_way();
     tokio::time::advance(Duration::from_secs(9)).await;
-    assert!(!ask.unheard(A_FAST_LINE), "it is still being tried");
+    assert!(
+        !ask.unheard(A_FAST_LINE, Behind::Standby),
+        "it is still being tried"
+    );
     ask.ended();
     tokio::time::advance(Duration::from_millis(1_300)).await;
-    assert!(!ask.unheard(A_FAST_LINE));
+    assert!(!ask.unheard(A_FAST_LINE, Behind::Standby));
     tokio::time::advance(Duration::from_millis(200)).await;
-    assert!(ask.unheard(A_FAST_LINE));
-    assert!(!ask.unheard(A_SLOW_LINE));
+    assert!(ask.unheard(A_FAST_LINE, Behind::Standby));
+    assert!(!ask.unheard(A_SLOW_LINE, Behind::Standby));
     ask.proved();
-    assert!(!ask.unheard(A_FAST_LINE), "it answered");
+    assert!(!ask.unheard(A_FAST_LINE, Behind::Standby), "it answered");
 }
 
 /// Two pages, both off their VPN (call lab 52683325684): the restart was over at 0 ms, ICE went to
@@ -77,11 +83,17 @@ async fn a_path_ice_has_just_found_is_given_the_time_to_be_heard() {
     ms(1_330).await;
     ask.found();
     ms(200).await;
-    assert!(!ask.unheard(A_FAST_LINE), "ICE is back for 200 ms");
+    assert!(
+        !ask.unheard(A_FAST_LINE, Behind::Standby),
+        "ICE is back for 200 ms"
+    );
     ms(499).await;
-    assert!(!ask.unheard(A_FAST_LINE));
+    assert!(!ask.unheard(A_FAST_LINE, Behind::Standby));
     ms(1).await;
-    assert!(ask.unheard(A_FAST_LINE), "ICE is back and the peer is not");
+    assert!(
+        ask.unheard(A_FAST_LINE, Behind::Standby),
+        "ICE is back and the peer is not"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -92,7 +104,7 @@ async fn a_dead_path_is_held_no_longer_however_often_ice_finds_one() {
     // The last moment at which it is not let go yet.
     tokio::time::advance(settles(A_FAST_LINE) - Duration::from_millis(1)).await;
     let mut held = Duration::ZERO;
-    while !ask.unheard(A_FAST_LINE) {
+    while !ask.unheard(A_FAST_LINE, Behind::Standby) {
         ask.found();
         tokio::time::advance(Duration::from_millis(10)).await;
         held += Duration::from_millis(10);
@@ -106,7 +118,7 @@ async fn a_dead_path_is_held_no_longer_however_often_ice_finds_one() {
         tokio::time::advance(Duration::from_millis(100)).await;
         found_at.inspect(|_| ask.found());
         tokio::time::advance(settles(A_FAST_LINE) - Duration::from_millis(100)).await;
-        assert!(ask.unheard(A_FAST_LINE), "{found_at:?}");
+        assert!(ask.unheard(A_FAST_LINE, Behind::Standby), "{found_at:?}");
     }
 }
 
@@ -119,7 +131,7 @@ async fn the_next_silence_has_a_wait_of_its_own() {
         tokio::time::advance(Duration::from_millis(1_330)).await;
         ask.found();
         tokio::time::advance(Duration::from_millis(200)).await;
-        assert!(!ask.unheard(A_FAST_LINE));
+        assert!(!ask.unheard(A_FAST_LINE, Behind::Standby));
         ask.proved();
     }
 }

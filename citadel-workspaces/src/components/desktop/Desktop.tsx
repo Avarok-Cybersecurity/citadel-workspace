@@ -8,7 +8,7 @@
  * How any of it looks is a look's (looks/desk-look.ts), chosen by the person (use-desk-style.ts); what it does to the world goes through
  * the ports it is handed (desk-ports.ts).
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type LazyExoticComponent, type ReactNode } from 'react';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import type { NodeTabsModel } from '@/components/office/tabs/use-node-tabs';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -16,17 +16,18 @@ import { useSelfName } from '@/hooks/use-self-name';
 import { toast } from '@/hooks/use-toast';
 import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DesksPort } from '@/lib/desktop/desk-store';
-import { drawnWindows, frontAt, memoryOn, windowAt, type DesksAction, type WindowAt } from '@/lib/desktop/desks';
+import { drawnWindows, frameKey, frontAt, memoryOn, windowAt, type DesksAction, type WindowAt } from '@/lib/desktop/desks';
 import { deskOf, isFull, slotOf, type StripDesk } from '@/lib/desktop/strip';
+import { savedWords } from '@/lib/desktop/desk-things';
 import { covers } from '@/lib/citadel-apps/install-covers';
 import { DeskGroundHost } from './DeskGroundHost';
 import type { OrgPorts } from './org/org-ports';
-import { OrgView } from './org/OrgView';
+import type { OrgViewProps } from './org/OrgView';
 import type { StripPlace, StripShell } from './strip-shell';
 import { useDesks, type Desk, type DesksLive } from './use-desks';
 import { useNotice, type NoticeBoard } from './use-notice';
 import type { DeskMemory } from '@/lib/desktop/desk-memory';
-import type { DeskState, Rect, WindowApp } from '@/lib/desktop/window-types';
+import { openAbout, type DeskState, type Rect, type WindowApp } from '@/lib/desktop/window-types';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { appIdsOf } from '@/lib/node-tabs/tab-list';
 import { fileManagerTargetOf } from '@/lib/recent-files/recent-file-location';
@@ -44,6 +45,9 @@ import { PhoneDesk } from './looks/shell/PhoneDesk';
 import { Launcher, type LauncherProps } from './Launcher';
 import { useClock } from './use-clock';
 import type { DeskMap } from './desk-ports';
+import { DeskFilesPane } from './DeskFilesPane';
+import { homeOn } from './use-desk-files';
+import { paneFileOf } from './use-files-desk';
 import { useDeskStyle, type DeskStyle } from './use-desk-style';
 import { pathTo } from '@/lib/desktop/desk-map';
 import { useDeskEntries, type DeskEntries } from './use-desk-entries';
@@ -64,6 +68,8 @@ interface DesktopProps {
 
 /** After this long a desktop that was left empty is out of sight, and goes. */
 const SWEEP_MS: number = 460;
+/** Fetched when it is first looked at: many never do. */
+const OrgView: LazyExoticComponent<(props: OrgViewProps) => JSX.Element> = lazy(() => import('./org/OrgView').then((m) => ({ default: m.OrgView })));
 const NOWHERE: readonly AppInstall[] = [];
 
 export function Desktop({ nodeId, account, here, reaching, model, ports }: DesktopProps): JSX.Element {
@@ -101,12 +107,14 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const style: DeskStyle = useDeskStyle(useMemo(() => (signedIn === null ? null : ports.store.styleOf(signedIn)), [ports.store, signedIn]));
   const [choosing, setChoosing] = useState<boolean>(false);
   const path: DeskShellProps['path'] = useMemo((): DeskShellProps['path'] => pathTo(base, map.node), [base, map.node]);
-  const [filesAsk, setFilesAsk] = useState<FilesAsk | null>(null);
+  const [filesAsk, setFilesAsk] = useState<(FilesAsk & { readonly desk: string }) | null>(null);
+  const filesAsked: () => void = useCallback((): void => setFilesAsk(null), []);
   const openEntry: (entry: DeskEntry) => void = (entry: DeskEntry): void => dispatch({ kind: 'open', app: entry.app, reuse: true });
-  const askFiles = (to: FilesAsk['to']): void => {
-    openEntry(FILES_ENTRY);
-    setFilesAsk((asked: FilesAsk | null): FilesAsk => ({ n: (asked?.n ?? 0) + 1, to }));
+  const askFilesOn = (on: string) => (to: FilesAsk['to']): void => {
+    live.desk(on).dispatch({ kind: 'open', app: FILES_ENTRY.app, reuse: true });
+    setFilesAsk((asked) => ({ n: (asked?.n ?? 0) + 1, to, desk: on }));
   };
+  const askFiles: (to: FilesAsk['to']) => void = askFilesOn(current);
   const openFile = (file: RecentFile): void => askFiles({ kind: 'target', target: fileManagerTargetOf(file) });
   const recents: readonly RecentTile[] = useRecentTiles({ apps: memory.recents, files: useRecentFiles(ports.recentFiles, signedIn), entryFor: entries.entryFor, openApp: openEntry, openFile });
 
@@ -133,12 +141,15 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     else model.desktop.close();
   };
   const baseOf = (id: string): string => { const b: string | undefined = deskOf(desks.strip, id)?.base; return b === undefined || map.node(b) === null ? nodeId : b; };
-  const drawn: ReturnType<typeof drawnWindows> = drawnWindows(desks, visited);
+  /** What a desktop's folder is named for: its place, or a private one itself, whose files are not its base's. */
+  const filesPathOf = (id: string): DeskShellProps['path'] => { const d: StripDesk | null = deskOf(desks.strip, id); return d?.place === null ? [{ nodeId: d.id, name: d.name }] : pathTo(baseOf(id), map.node); };
   const content = (win: DeskWindow, at: string): ReactNode => {
     const its: Desk = live.desk(at);
     if (win.app.kind === 'launcher') return <Launcher {...launcher} />;
-    if (win.app.kind === 'files') return ports.filesPane({ account: signedIn, spaceId: baseOf(at), folder: its.memory.folder, onFolder: its.setFolder, ask: at === current ? filesAsk : null });
-    return <ports.Space nodeId={baseOf(at)} onHere={null}>{ports.appPane(win.app.appId, drawn.find((d): boolean => d.desk === at && d.win.id === win.id)?.key ?? `${at}#${win.id}`)}</ports.Space>;
+    if (win.app.kind === 'about') return ports.aboutPane();
+    const base: string = baseOf(at);
+    if (win.app.kind === 'files') return <DeskFilesPane desk={its} account={signedIn} spaceId={base} here={hereOf(base)} reaching={reachingIn(base)} path={filesPathOf(at)} ask={filesAsk?.desk === at ? filesAsk : null} onAsked={filesAsked} />;
+    return <ports.Space nodeId={base} onHere={null}>{ports.appPane(win.app.appId, frameKey(desks, { desk: at, id: win.id }), paneFileOf(win.app, signedIn, its.dispatch, homeOn(its, filesPathOf(at))))}</ports.Space>;
   };
 
   const nameOf = (d: StripDesk): string => (d.place === null ? d.name : map.node(d.place)?.name ?? d.name);
@@ -165,32 +176,32 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     const gone: StripDesk | null = deskOf(kept, id);
     if (gone === null) return;
     if (kept.desks.length < 2) { say('This is your only desktop, so it stays open.', null); return; }
-    const n: number = memoryOn(desks, id).desk.windows.length;
+    const { desk: left }: DeskMemory = memoryOn(desks, id);
     const slot: number = slotOf(kept, id);
     act({ kind: 'close', desk: id });
-    say(`${nameOf(gone)} is closed.${n === 0 ? '' : n === 1 ? ' Its window is saved.' : ` Its ${n} windows are saved.`}`, (): void => { act({ kind: 'reopen', desk: gone, slot }); act({ kind: 'go', to: kept.current ?? id }); });
+    say(`${nameOf(gone)} is closed. ${savedWords(left)}`.trim(), (): void => { act({ kind: 'reopen', desk: gone, slot }); act({ kind: 'go', to: kept.current ?? id }); });
   };
   const { look } = style;
   const strip: StripShell = {
     desks: kept.desks.map((d: StripDesk): StripPlace => ({ id: d.id, name: nameOf(d), temporary: d.temporary, place: d.place })),
-    current, full: isFull(kept), drawn: visited, windows: drawn, act: (action: DesksAction): void => { if (action.kind === 'new' && isFull(kept)) say('You have as many desktops as fit. Close one first.', null); else act(action); },
+    current, full: isFull(kept), drawn: visited, windows: drawnWindows(desks, visited), act: (action: DesksAction): void => { if (action.kind === 'new' && isFull(kept)) say('You have as many desktops as fit. Close one first.', null); else act(action); },
     near: (): void => setVisited((v) => { const at: number = slotOf(kept, current); return new Set([...v, ...[kept.desks[at - 1], kept.desks[at + 1]].flatMap((d?: StripDesk): string[] => (d === undefined ? [] : [d.id]))]); }),
     dispatchOn: (id: string) => live.desk(id).dispatch, front: frontAt(desks), carry,
     ground: (id: string): ReactNode => (
       <ports.Space nodeId={baseOf(id)} onHere={baseOf(id) === nodeId ? null : onHere}>
-        <DeskGroundHost desk={live.desk(id)} account={signedIn} here={hereOf(baseOf(id))} reaching={reachingIn(baseOf(id))} path={pathTo(baseOf(id), map.node)} phone={phone} icons={phone || look?.spec.backdrop.icons === true}
-          backing={backing && id === current} onBacking={setBacking} askFiles={askFiles} onPlace={onPlace} tabFor={tabFor} />
+        <DeskGroundHost desk={live.desk(id)} account={signedIn} here={hereOf(baseOf(id))} reaching={reachingIn(baseOf(id))} path={filesPathOf(id)} phone={phone} icons={phone || look?.spec.backdrop.icons === true}
+          backing={backing && id === current} onBacking={setBacking} askFiles={askFilesOn(id)} onPlace={onPlace} tabFor={tabFor} />
       </ports.Space>
     ),
   };
-  const org: OrgPorts = ports.useOrg(here);
+  const org: OrgPorts = ports.useOrg(here, useCallback((): void => act({ kind: 'on', desk: current, action: openAbout, at: clock.now() }), [act, current, clock]));
   const deskIn = (id: string): { readonly desk: DeskState; readonly open: boolean } | null => { const m: DeskMemory | undefined = desks.on.get(id); const isOpen: boolean = slotOf(kept, id) >= 0; return m === undefined && !isOpen ? null : { desk: memoryOn(desks, id).desk, open: isOpen }; };
   const middle = (win: DeskWindow | null): { x: number; y: number; w: number; h: number } => { const r: Rect = win?.rect ?? { x: 0, y: 0, w: 640, h: 440 }; return area === null ? r : { ...r, x: Math.max(0, (area.w - r.w) / 2), y: Math.max(0, (area.h - r.h) / 2) }; };
   const shell: DeskShellProps = {
     state: memory.desk, area, onArea: live.setArea, dispatch, entryOf: (win: DeskWindow): DeskEntry => entries.entryFor(win.app), entryFor: entries.entryFor, entries: [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], recents, onOpen: openEntry, onPlace,
     launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock: useClock(clock), content, path, onDesk: enter, strip, notice,
-    organisation: (props): ReactNode => <OrgView {...props} here={base} onPlaceDesk={on?.place === base} node={map.node} ports={org} deskIn={deskIn} entryFor={entries.entryFor} appOf={(w: WindowAt): WindowApp | null => windowAt(desks, w)?.app ?? null}
-      onEnter={enter} onPut={(w: WindowAt, id: string): void => { if (w.desk === id) { act({ kind: 'go', to: id }); return; } carry(w, id, { rect: middle(windowAt(desks, w)), mode: 'normal' }); act({ kind: 'go', to: id }); }} onCloseDesk={closeDesk} say={(text: string): void => say(text, null)} />,
+    organisation: (props): ReactNode => <Suspense fallback={null}><OrgView {...props} here={base} onPlaceDesk={on?.place === base} node={map.node} ports={org} deskIn={deskIn} entryFor={entries.entryFor} appOf={(w: WindowAt): WindowApp | null => windowAt(desks, w)?.app ?? null}
+      onEnter={enter} onPut={(w: WindowAt, id: string): void => { if (w.desk === id) { act({ kind: 'go', to: id }); return; } carry(w, id, { rect: middle(windowAt(desks, w)), mode: 'normal' }); act({ kind: 'go', to: id }); }} onCloseDesk={closeDesk} say={(text: string): void => say(text, null)} /></Suspense>,
   };
   const inUse: LookInUse | null = useMemo((): LookInUse | null => (look === null ? null : { spec: look.spec, plain: style.chosen.plain }), [look, style.chosen.plain]);
   return (

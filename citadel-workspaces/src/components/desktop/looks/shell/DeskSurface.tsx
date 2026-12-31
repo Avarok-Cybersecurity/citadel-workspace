@@ -43,16 +43,19 @@ export function useInert(el: RefObject<HTMLElement>, on: boolean): void {
   useEffect((): void => { if (el.current !== null) el.current.inert = on; }, [el, on]);
 }
 
-const idsOf = (strip: DeskShellProps['strip']): string[] => strip.desks.map((d: StripPlace): string => d.id);
-/** The desktop that was not there a moment ago and where it comes from; one that was there slides, a new one has nowhere to slide from. */
-function useNewcomer(strip: DeskShellProps['strip']): { readonly id: string; readonly from: 'left' | 'right' } | null {
-  const [seen, setSeen] = useState<{ ids: readonly string[]; current: string; newcomer: { id: string; from: 'left' | 'right' } | null }>({ ids: idsOf(strip), current: strip.current, newcomer: null });
-  const ids: string[] = idsOf(strip);
-  if (seen.current === strip.current && seen.ids.length === ids.length && seen.ids.every((id: string, i: number): boolean => id === ids[i])) return seen.newcomer;
-  const isNew: boolean = !seen.ids.includes(strip.current) && seen.ids.length > 0;
-  const next: typeof seen = { ids, current: strip.current, newcomer: isNew ? { id: strip.current, from: slotIn(strip, strip.current) < slotIn(strip, seen.current) ? 'left' : 'right' } : null };
-  setSeen(next);
-  return next.newcomer;
+interface Newcomer { readonly id: string; readonly from: 'left' | 'right'; /** The windows drawn before it: one of them that is on it now came along, and stays where it is. */ readonly before: ReadonlySet<string> }
+interface Drawn { readonly current: string; readonly known: boolean; readonly drawn: ReadonlySet<string>; readonly keys: string }
+const drawnNow = (strip: DeskShellProps['strip']): Drawn => ({ current: strip.current, known: strip.desks.length > 0, drawn: strip.drawn, keys: strip.windows.map((w: DrawnWindow): string => w.key).join('\n') });
+/** The desktop gone to that was not drawn a moment ago, and where it comes from: one that was drawn slides, this one has nowhere to slide from. */
+function useNewcomer(strip: DeskShellProps['strip']): Newcomer | null {
+  const now: Drawn = drawnNow(strip);
+  const [seen, setSeen] = useState<{ readonly last: Drawn; readonly newcomer: Newcomer | null }>({ last: now, newcomer: null });
+  const { last, newcomer }: typeof seen = seen;
+  if (last.current === now.current && last.known === now.known && last.drawn === now.drawn && last.keys === now.keys) return newcomer;
+  const came: Newcomer | null = last.current === now.current ? newcomer : !last.known || last.drawn.has(now.current) ? null
+    : { id: now.current, from: slotIn(strip, now.current) < slotIn(strip, last.current) ? 'left' : 'right', before: new Set(last.keys.split('\n')) };
+  setSeen({ last: now, newcomer: came });
+  return came;
 }
 
 export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: DeskLook }): JSX.Element {
@@ -105,7 +108,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
           {area !== null && windows.map(({ key, desk, slot: at, win, z }: DrawnWindow): JSX.Element => {
             const held: boolean = hand.held?.desk === desk && hand.held.id === win.id;
             return (
-              <DeskSlide key={key} kind="window" desk={desk} offset={at - slot} off={open} held={held} z={z + 1} hidden={win.minimised} enter={newcomer?.id === desk ? newcomer.from : null}>
+              <DeskSlide key={key} kind="window" desk={desk} offset={at - slot} off={open} held={held} z={z + 1} hidden={win.minimised} enter={newcomer?.id === desk && !newcomer.before.has(key) ? newcomer.from : null}>
                 <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={spec.shell === 'ledge' && desk === strip.current ? state.tasks : null}>
                   {content(win, desk)}
                 </DeskFrame>

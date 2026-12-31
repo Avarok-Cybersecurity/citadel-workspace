@@ -9,10 +9,14 @@
  * anyone. What a person's desktop holds that is not part of it (what they opened lately, their
  * folders) is kept beside it (desk-memory.ts), never in it. An icon's key can be a file's name.
  */
+import type { CardAction, DeskCard } from './desk-cards';
+
 export type WindowApp =
   | { readonly kind: 'launcher' }
   | { readonly kind: 'files' }
-  | { readonly kind: 'app'; readonly appId: string };
+  | { readonly kind: 'about' }
+  /** `file`: the file of the person's own storage it is open on, by its path. */
+  | { readonly kind: 'app'; readonly appId: string; readonly file?: string };
 
 export interface Rect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** The room windows have, in CSS px: whatever the look's shell leaves them. */
@@ -56,6 +60,8 @@ export interface DeskState {
   readonly icons: readonly IconPlace[];
   /** null: the ground as the look draws it. */
   readonly background: DeskBackground | null;
+  /** The files shown as cards in place of their icons (desk-cards.ts); none when absent. */
+  readonly cards?: readonly DeskCard[];
 }
 
 export const EMPTY_DESK: DeskState = { windows: [], nextId: 1, focused: null, tasks: [], icons: [], background: null };
@@ -82,10 +88,14 @@ export type DeskAction =
   | { readonly kind: 'place-icons'; readonly places: readonly IconPlace[] }
   /** What an icon stands for has another name: its place is the same. */
   | { readonly kind: 'rename-icon'; readonly from: string; readonly to: string }
+  | CardAction
   | { readonly kind: 'background'; readonly to: DeskBackground | null }
   /** The area changed: every window is brought back within it. */
   | { readonly kind: 'fit' };
 
-export const sameApp = (a: WindowApp, b: WindowApp): boolean => a.kind === b.kind && (a.kind !== 'app' || (b.kind === 'app' && a.appId === b.appId));
+/** What every way to the About page dispatches: a menu's row, a press on the version. */
+export const openAbout: DeskAction = { kind: 'open', app: { kind: 'about' }, reuse: true };
+
+export const sameApp = (a: WindowApp, b: WindowApp): boolean => a.kind === b.kind && (a.kind !== 'app' || (b.kind === 'app' && a.appId === b.appId && a.file === b.file));
 /** A name for an app that is the same wherever it is written: recents and React keys. */
-export const appKey = (app: WindowApp): string => (app.kind === 'app' ? `app:${app.appId}` : app.kind);
+export const appKey = (app: WindowApp): string => (app.kind === 'app' ? `app:${app.appId}${app.file === undefined ? '' : `:${app.file}`}` : app.kind);

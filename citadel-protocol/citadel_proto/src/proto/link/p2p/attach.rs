@@ -65,10 +65,9 @@ pub(crate) fn attach_p2p_stream<R: Ratchet, T: PlatformOps>(
     let reader_future = CitadelSession::execute_inbound_stream(
         stream,
         sess.clone(),
-        Some(inbound_handle),
+        inbound_handle,
         header_obfuscator,
         meter,
-        None,
     );
     let route_id = remote.route_id;
     let (p2p_dc_tx, p2p_dc_rx) = channel::<P2PDisconnectSignal>();

@@ -229,6 +229,7 @@ fn an_opened_file_reaches_the_app_as_its_name_mime_and_one_byte_string() {
         name: "a.md".into(),
         mime: "".into(),
         bytes: Bytes(vec![35, 10]),
+        saves: None,
     };
     let wire = encode(&event);
     assert_eq!(

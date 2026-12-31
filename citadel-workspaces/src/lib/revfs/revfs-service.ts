@@ -5,12 +5,7 @@
  * and handles incoming operations + sync.
  */
 
-import type {
-  RevfsNode,
-  RevfsOperation,
-  RevfsFileMetadata,
-  TreeKey,
-} from '@/types/revfs-types';
+import type { RevfsNode, RevfsOperation, RevfsFileMetadata, TreeKey } from '@/types/revfs-types';
 import { RevfsOpType, LIVE_DOCUMENTS_FEATURE } from '@/types/revfs-types';
 import * as liveOps from './live-document-ops';
 import { withSerialLock } from '@/lib/serial-queue';
@@ -42,6 +37,8 @@ import * as dirOps from './revfs-dir-ops';
 import type { FileOpsContext } from './revfs-file-ops';
 import * as fileOps from './revfs-file-ops';
 import * as serverFileOps from './revfs-server-file-ops';
+import { replaceServerFile, rereadServerTree, type FindFile, type ReplacedFile } from './server-file-versions';
+import { aloneInBrowser, onOtherWindow } from './tree-windows';
 import { readPulledChunk } from './revfs-read-ops';
 import { loadTree } from './tree-load';
 import type { PulledChunk, RevfsIntentResult } from '@/types/revfs-intents';
@@ -65,6 +62,7 @@ export class RevfsService {
     });
     // Completed chat transfers fill Sent Files / Received Files.
     wireTransferRecords(this);
+    onOtherWindow((cid: bigint): void => { withSerialLock(serverTreeKey(cid), () => rereadServerTree(this.fileCtx(), cid)).catch((e: unknown): void => console.error('[revfs] another window changed the file list, and it could not be read', e)); });
   }
 
   private ensureIO(): RevfsIO {
@@ -139,6 +137,8 @@ export class RevfsService {
   serverMove(myCid: bigint, src: string, dest: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => dirOps.serverMove(this.dirCtx(), myCid, src, dest)); }
   serverCopy(myCid: bigint, src: string, dest: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => dirOps.serverCopy(this.dirCtx(), myCid, src, dest)); }
   uploadFileToServer(myCid: bigint, dir: string, name: string, meta: RevfsFileMetadata, content: Uint8Array): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => serverFileOps.uploadFileToServer(this.fileCtx(), myCid, dir, name, meta, content)); }
+  /** Written only over the version `base`; see server-file-versions.ts. */
+  replaceServerFile(myCid: bigint, find: FindFile, base: string, content: Uint8Array): Promise<ReplacedFile> { return withSerialLock(serverTreeKey(myCid), () => aloneInBrowser(myCid, () => replaceServerFile(this.fileCtx(), myCid, find, base, content))); }
   removeFileFromServer(myCid: bigint, path: string): Promise<void> { return withSerialLock(serverTreeKey(myCid), () => serverFileOps.removeFileFromServer(this.fileCtx(), myCid, path)); }
   downloadFileFromServer(myCid: bigint, path: string): Promise<string | undefined> { return serverFileOps.downloadFileFromServer(this.fileCtx(), myCid, path); }
   /** A chunk of a file pulled from the peer's storage, or the server's when peerCid is null. */

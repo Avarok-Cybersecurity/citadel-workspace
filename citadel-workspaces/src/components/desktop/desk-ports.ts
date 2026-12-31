@@ -7,6 +7,7 @@
  */
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { AppStoreRequest } from '@/lib/citadel-apps/app-store-request';
+import type { FileOpener } from '@/lib/citadel-apps/openers/openers';
 import type { FolderItem, StorageHere } from '@/lib/desktop/desk-files';
 import type { MapNode } from '@/lib/desktop/desk-map';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
@@ -42,6 +43,8 @@ export interface DeskMap {
  * and the changes the desktop makes there. Every change rejects with a reason when it was not made.
  */
 export interface DeskFolder {
+  /** Whose storage it is in, and where; null while either is not known. */
+  readonly at: { readonly account: bigint; readonly path: string } | null;
   readonly storage: StorageHere;
   /** Whether the folder is there; it is made with the first thing put in it. */
   readonly exists: boolean;
@@ -52,6 +55,27 @@ export interface DeskFolder {
   readonly duplicate: (item: FolderItem) => Promise<void>;
   readonly remove: (item: FolderItem) => Promise<void>;
   readonly read: (item: FolderItem) => Promise<Uint8Array>;
+}
+
+/** The file of the person's own storage an app is open on here. */
+export interface PaneFile {
+  readonly account: bigint;
+  readonly path: string;
+  /** In a card on the desktop: only what the app shows. */
+  readonly card: boolean;
+  /** It is somewhere else, or called something else. */
+  readonly onMoved: (from: string, to: string) => void;
+}
+
+/** What the file browser asks of the desktop its window is on. */
+export interface FilesDesk {
+  /** The apps that open a file of the person's own storage in a window here, saving it where it is. */
+  readonly openers: readonly FileOpener[];
+  /** The app that makes files like this one here (create-file.ts). */
+  readonly makerOf: (name: string) => string | null;
+  readonly open: (path: string, appId: string) => void;
+  /** Stands the file at `path` on the desktop as a card, growing from `from`; null for a file that cannot be one, or is. */
+  readonly cardFor: (path: string) => ((from: DOMRect | null) => void) | null;
 }
 
 export interface DeskPorts {
@@ -68,9 +92,11 @@ export interface DeskPorts {
   /** Around whatever runs with a place's apps (DeskSpace.tsx). */
   readonly Space: ComponentType<DeskSpaceProps>;
   /** A hook, like `useMap`: what the organisation says of a place. */
-  readonly useOrg: (here: InstallsHere) => OrgPorts;
-  /** An app running in a window: `windowKey` is that window's own, so two windows of one app are two instances. */
-  readonly appPane: (appId: string, windowKey: string) => ReactNode;
+  readonly useOrg: (here: InstallsHere, openAbout: () => void) => OrgPorts;
+  /** An app running in a window or a card: `windowKey` is that one's own, so two windows of one app are two instances. `on` is the file it is open on. */
+  readonly appPane: (appId: string, windowKey: string, on: PaneFile | null) => ReactNode;
+  /** The version, and this computer's own figures. */
+  readonly aboutPane: () => ReactNode;
   /** The file browser in a window. */
   readonly filesPane: (props: FilesPaneProps) => ReactNode;
 }
@@ -82,6 +108,9 @@ export interface FilesPaneProps {
   readonly folder: import('@/lib/desktop/desk-memory').KeptFolder | null;
   readonly onFolder: (folder: import('@/lib/desktop/desk-memory').KeptFolder | null) => void;
   readonly ask: import('./FilesWindow').FilesAsk | null;
+  /** It went there: the asking is over, whichever desktop the window is taken to next. */
+  readonly onAsked: () => void;
+  readonly desk: FilesDesk;
 }
 
 const DeskPortsContext: React.Context<DeskPorts | null> = createContext<DeskPorts | null>(null);

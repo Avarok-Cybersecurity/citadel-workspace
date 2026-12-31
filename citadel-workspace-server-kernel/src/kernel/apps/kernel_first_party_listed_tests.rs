@@ -3,7 +3,7 @@
 //! fetcher (`workspace()` has none), and an uninstall does not sweep it. Refused, and nothing
 //! listed or stored, when another key signed it or the module is missing or not the manifest's.
 
-use super::first_party::{plan_provisioning, Provisioning, SignedBundle};
+use super::first_party::{plan_provisioning, Provisioning, SignedBundle, PREINSTALLED_APPS};
 use super::test_manifests::*;
 use super::test_support::{apps_keys, ask, workspace, Kernel};
 use citadel_app_signature::{sha256, AppSigningKey, ArtifactDigests};
@@ -164,7 +164,7 @@ fn each_refusal_is_the_decisions_own() {
         let trusted = trusted.public_key_hex();
         plan_provisioning(&bundle, &[trusted.as_str()]).map(|p| match p {
             Provisioning::List { .. } => "list",
-            Provisioning::Install(_) => "install",
+            Provisioning::Install { .. } => "install",
         })
     };
     assert_eq!(plan(Some(&module), &key), Ok("list"));
@@ -176,6 +176,32 @@ fn each_refusal_is_the_decisions_own() {
     let mismatch = Err(AppsRefusal::ArtifactMismatch);
     assert_eq!(plan(Some(&wasm(2, 4096)), &key), mismatch);
     assert_eq!(plan(Some(&module[..module.len() - 1]), &key), mismatch);
+}
+
+#[test]
+fn a_preinstalled_app_is_installed_with_its_module_and_asks_for_nothing_someone_must_agree_to() {
+    let (key, module) = (publisher(1), wasm(1, 4096));
+    let mut spec = Spec::new("1.0.0");
+    spec.id = PREINSTALLED_APPS[0];
+    let plan = |spec: &Spec| {
+        let (manifest, signature) = release(spec, &key, &module);
+        let bundle = SignedBundle {
+            manifest: &manifest,
+            signature: &signature,
+            module: Some(&module),
+        };
+        let trusted = key.public_key_hex();
+        plan_provisioning(&bundle, &[trusted.as_str()]).map(|p| {
+            assert_eq!(p.module(), Some(&module[..]));
+            matches!(p, Provisioning::Install { .. })
+        })
+    };
+    let asks =
+        |cap: &str| serde_json::json!([{ "cap": cap, "why": "Shows it", "optional": false }]);
+    spec.capabilities = asks("ui.text");
+    assert_eq!(plan(&spec), Ok(true));
+    spec.capabilities = asks("clipboard.read");
+    assert!(matches!(plan(&spec), Err(AppsRefusal::InvalidManifest(_))));
 }
 
 #[test]
@@ -195,7 +221,7 @@ fn a_glue_release_carrying_a_module_is_refused_and_without_one_is_installed() {
             module,
         };
         let planned = plan_provisioning(&bundle, &[trusted.as_str()]);
-        planned.map(|p| matches!(p, Provisioning::Install(_)))
+        planned.map(|p| matches!(p, Provisioning::Install { .. }))
     };
     assert!(matches!(
         plan(Some(&module)),

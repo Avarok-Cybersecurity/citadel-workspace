@@ -81,6 +81,7 @@ groups! {
         FilesRead = 2 -> BytesValue, FilesRead;
         FilesWrite = 3 -> (), FilesWrite;
         FilesDelete = 4 -> (), FilesWrite;
+        OpenedFileSave = 5 -> OpenedFileSaved, FilesOpened;
     }
     Chat = 7, "chat", ChatOps {
         ChatRecent = 1 -> ChatMessages, ChatRead;
@@ -151,5 +152,11 @@ groups! {
         ConversationRows = 2 -> (), UiConversation;
         ConversationAnswer = 3 -> (), UiConversation;
         ConversationHide = 4 -> (), UiConversation;
+    }
+    Text = 22, "text", TextOps {
+        TextShow = 1 -> TextShown, UiText;
+        TextRead = 2 -> TextValue, UiText;
+        TextMark = 3 -> (), UiText;
+        TextHide = 4 -> (), UiText;
     }
 }

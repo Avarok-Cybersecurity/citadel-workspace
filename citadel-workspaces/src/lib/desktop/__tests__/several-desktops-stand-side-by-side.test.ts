@@ -2,6 +2,7 @@ import type { Area } from '../window-types';
 /** Several desktops: their order, going from one to another, and a window taken along. Real rules, no doubles. */
 import { describe, expect, it } from 'vitest';
 import { desksReducer, drawnWindows, frontAt, memoryOn, type Desks, type DesksAction } from '../desks';
+import { savedWords } from '../desk-things';
 import { EMPTY_STRIP, MAX_STRIP, type StripDesk } from '../strip';
 import type { DeskWindow } from '../window-types';
 
@@ -65,5 +66,46 @@ describe('several desktops', () => {
     for (let i: number = 0; i < MAX_STRIP + 3; i += 1) full = run(full, { kind: 'new', side: 'right', temporary: false });
     expect(full.strip.desks).toHaveLength(MAX_STRIP);
     expect(run(full, { kind: 'opened-from', page: { id: 'room', name: 'Room' } }).strip).toMatchObject({ current: 'room', page: 'room' });
+  });
+
+  it('takes the file a window is open on along with it, and the folder the Files window is in', () => {
+    const note = (file: string): DesksAction => ({ kind: 'on', desk: 'ops', action: { kind: 'open', app: { kind: 'app', appId: 'com.acme.pad', file }, reuse: true }, at: 1 });
+    const folder: { storage: { kind: 'server' }; path: string } = { storage: { kind: 'server' }, path: '/Plans' };
+    const made: Desks = run(START, note('/a.note'), open('ops'), { kind: 'remember', desk: 'ops', change: { folder } }, { kind: 'new', side: 'right', temporary: false }, { kind: 'go', to: 'ops' });
+    const key: string = drawnWindows(made, new Set(['ops']))[0].key;
+    const carry = (id: number): DesksAction => ({ kind: 'carry', window: { desk: 'ops', id }, to: 'private:1', rect: { x: 0, y: 0, w: 600, h: 400 }, mode: 'normal' });
+    const moved: Desks = run(made, carry(1), carry(2));
+    expect(drawnWindows(moved, new Set(['private:1']))[0]).toMatchObject({ key, win: { app: { kind: 'app', appId: 'com.acme.pad', file: '/a.note' } } });
+    expect(memoryOn(moved, 'private:1').folder).toEqual(folder);
+    // Opened again where it was: a window of its own there, and the one that went stays where it is.
+    const again: Desks = run(moved, note('/a.note'));
+    expect([memoryOn(again, 'ops').desk.windows.length, memoryOn(again, 'private:1').desk.windows.length]).toEqual([1, 2]);
+  });
+
+  it('follows a file that is called something else on every desktop that shows it, closed ones too', () => {
+    const on = (desk: string, action: Extract<DesksAction, { kind: 'on' }>['action']): DesksAction => ({ kind: 'on', desk, action, at: 1 });
+    const shown: Desks = run(START, { kind: 'remember', desk: 'ops', change: { home: '/Desktop/Operations' } }, on('ops', { kind: 'card', key: 'file:a.note', appId: 'com.acme.pad' }),
+      { kind: 'enter', place: { id: 'room', name: 'Room' } }, on('room', { kind: 'open', app: { kind: 'app', appId: 'com.acme.pad', file: '/Desktop/Operations/a.note' }, reuse: true }),
+      { kind: 'new', side: 'right', temporary: false }, on('private:1', { kind: 'card', key: 'at:/Desktop/Operations/a.note', appId: 'com.acme.pad' }), { kind: 'close', desk: 'private:1' });
+    const after: Desks = run(shown, on('room', { kind: 'file-moved', from: '/Desktop/Operations/a.note', to: '/Desktop/Operations/b.note', home: null }));
+    expect(memoryOn(after, 'ops').desk.cards?.map((c) => c.key)).toEqual(['file:b.note']);
+    expect(memoryOn(after, 'room').desk.windows[0].app).toMatchObject({ file: '/Desktop/Operations/b.note' });
+    expect(memoryOn(after, 'private:1').desk.cards?.map((c) => c.key)).toEqual(['at:/Desktop/Operations/b.note']);
+    expect(run(after, on('ops', { kind: 'file-moved', from: '/Desktop/Operations/a.note', to: '/c.note', home: '/Desktop/Operations' }))).toBe(after);
+  });
+
+  it('keeps a passing desktop a card, a file or a background was put on, and brings a closed one back with its card', () => {
+    const made: Desks = run(START, { kind: 'step', side: 'right', make: true });
+    const left = (with_: DesksAction): string[] => order(run(made, with_, { kind: 'go', to: 'ops' }, { kind: 'sweep' }));
+    const card: DesksAction = { kind: 'on', desk: 'private:1', action: { kind: 'card', key: 'file:a.note', appId: 'com.acme.pad' }, at: 1 };
+    expect(left(card)).toEqual(['ops', 'private:1']);
+    expect(left({ kind: 'remember', desk: 'private:1', change: { home: '/Desktop/Desktop 1' } })).toEqual(['ops', 'private:1']);
+    expect(left({ kind: 'on', desk: 'private:1', action: { kind: 'background', to: { id: 'dawn', calm: false } }, at: 1 })).toEqual(['ops', 'private:1']);
+    expect(left({ kind: 'remember', desk: 'private:1', change: { folder: null } })).toEqual(['ops']);
+    const with1: Desks = run(made, card);
+    const back: Desks = run(with1, { kind: 'close', desk: 'private:1' }, { kind: 'reopen', desk: with1.strip.desks[1], slot: 1 }, { kind: 'go', to: 'private:1' });
+    expect(memoryOn(back, 'private:1').desk.cards).toEqual([{ id: 1, key: 'file:a.note', appId: 'com.acme.pad', size: { c: 3, r: 2 } }]);
+    expect(savedWords(memoryOn(back, 'private:1').desk)).toBe('Its widget is saved.');
+    expect(savedWords(memoryOn(run(back, open('private:1'), open('private:1')), 'private:1').desk)).toBe('Its 2 windows and 1 widget are saved.');
   });
 });

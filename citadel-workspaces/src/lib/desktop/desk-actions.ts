@@ -10,13 +10,13 @@ import { SHARED_NAME } from '@/lib/explorer/place-tree';
 import type { CreatableFile } from './create-file';
 import type { StorageHere } from './desk-files';
 import type { GlyphName } from './looks/look-spec';
-import type { DeskAction, DeskTask, DeskWindow } from './window-types';
+import { openAbout, type DeskAction, type DeskTask, type DeskWindow } from './window-types';
 
 /** The places a shell offers besides apps. */
 export type DeskPlace = 'files' | 'network' | 'store' | 'all-apps' | 'style' | 'background' | 'close-desktop';
 export type KeyMode = 'move' | 'size';
 /** The look's own glyphs, and the plain ones every look shares (looks/shell/MenuGlyph.tsx). */
-export type MenuGlyphName = GlyphName | 'open' | 'rename' | 'duplicate' | 'delete' | 'create' | 'folder' | 'sort' | 'select' | 'background' | 'tab';
+export type MenuGlyphName = GlyphName | 'open' | 'rename' | 'duplicate' | 'delete' | 'create' | 'folder' | 'sort' | 'select' | 'background' | 'tab' | 'about' | 'widget';
 
 export interface MenuItem<D> {
   readonly kind: 'item';
@@ -47,6 +47,8 @@ export type GroundDo =
   | { readonly kind: 'duplicate'; readonly keys: readonly string[] }
   | { readonly kind: 'delete'; readonly keys: readonly string[] }
   | { readonly kind: 'tab'; readonly appId: string }
+  | { readonly kind: 'card'; readonly key: string; readonly appId: string }
+  | { readonly kind: 'uncard'; readonly key: string }
   | { readonly kind: 'create'; readonly file: CreatableFile }
   | { readonly kind: 'new-folder' }
   | { readonly kind: 'tidy-icons' }
@@ -71,15 +73,17 @@ export const PLACES: Readonly<Record<DeskPlace, MenuItem<PlaceDo>>> = {
   'close-desktop': place('close', 'close-desktop', 'Close the desktop', null, 'close'),
 };
 
-interface IconsAsked {
+export interface IconsAsked {
   /** What is chosen; at least one. */
   readonly things: readonly DeskThing[];
   /** The one app chosen, when this person may make it a tab for everyone. */
   readonly tab: string | null;
   readonly storage: StorageHere;
+  /** The one file chosen is a card, or can be one in the app named; null when neither. */
+  readonly card: { readonly on: true } | { readonly on: false; readonly appId: string; readonly off: string | null } | null;
 }
 
-export function iconRows({ things, tab, storage }: IconsAsked): readonly MenuRow<GroundDo>[] {
+export function iconRows({ things, tab, storage, card }: IconsAsked): readonly MenuRow<GroundDo>[] {
   const keys: string[] = things.map((t: DeskThing): string => t.key);
   const several: string = things.length > 1 ? ` ${things.length} items` : '';
   const open: MenuItem<GroundDo> = item('open', `Open${several}`, { kind: 'open', keys }, { glyph: 'open', key: 'Enter' });
@@ -88,8 +92,11 @@ export function iconRows({ things, tab, storage }: IconsAsked): readonly MenuRow
   }
   const off: string | null = things.some((t: DeskThing): boolean => t.kind === 'entry') ? 'Only files and folders' : storage.kind === 'off' ? storage.why : null;
   const rename: MenuItem<GroundDo>[] = things.length === 1 ? [item('rename', 'Rename', { kind: 'rename', key: keys[0] }, { glyph: 'rename', key: 'F2', off })] : [];
+  const stands: MenuItem<GroundDo>[] = card === null ? []
+    : card.on ? [item('uncard', 'Show as an icon', { kind: 'uncard', key: keys[0] }, { glyph: 'widget' })]
+    : [item('card', 'Show as a widget', { kind: 'card', key: keys[0], appId: card.appId }, { glyph: 'widget', off: card.off })];
   return [
-    open, ...rename,
+    open, ...stands, ...rename,
     item('duplicate', 'Duplicate', { kind: 'duplicate', keys }, { glyph: 'duplicate', key: 'Mod+D', off }),
     LINE,
     // There is no bin to take it back from: the desktop asks first.
@@ -118,6 +125,8 @@ export function groundRows({ creatable, storage, windows }: GroundAsked): readon
     LINE,
     PLACES.background,
     { ...PLACES.style, hint: null },
+    LINE,
+    item('about', 'About', { kind: 'desk', action: openAbout }, { glyph: 'about' }),
   ];
 }
 

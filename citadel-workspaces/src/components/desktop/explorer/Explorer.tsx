@@ -3,7 +3,7 @@
  * place as a list or a grid, and its path along the foot. It is handed what to show and what can
  * be done; where that comes from is ExplorerWindow's.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import type { TransfersControl } from '@/components/file-manager/TransfersCount';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { found, orderAfter, sorted, type ExplorerEntry, type Order, type SortBy } from '@/lib/explorer/entries';
@@ -78,7 +78,8 @@ export function Explorer({ nav, at, sources, read, sections, entries, empty, dat
   const toList: () => void = useCallback((): void => scroller.current?.focus(), []);
   // The list takes the keyboard back once the field or the drawer has gone: moved while it is still there, its blur would close it ahead of what else changes with it.
   const back: MutableRefObject<boolean> = useRef<boolean>(false);
-  useEffect((): void => { if (back.current) { back.current = false; toList(); } });
+  // In the same step, not after the next frame: a key pressed right then would find nothing.
+  useLayoutEffect((): void => { if (back.current) { back.current = false; toList(); } });
   const onTyping: (next: boolean, keep: boolean) => void = useCallback((next: boolean, keep: boolean): void => { back.current = keep; setTyping(next); }, []);
   const closeDrawer = (): void => { back.current = drawer; setDrawer(false); };
   // Grouping is by date, so asking for it sorts by date too.

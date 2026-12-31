@@ -104,6 +104,8 @@ export function useFileManagerView(fm: UseFileManagerContentResult): FileManager
       },
       openersOf,
       openIn,
+      // A file manager on a page stands on no desktop (the desktop's own: components/desktop/explorer/use-desk-actions.ts).
+      asWidget: (): null => null,
       inspect: handleInfo,
       download: handleDownload,
       share,

@@ -78,4 +78,9 @@ connection_owner_checked: boolean,
  * This agent copies an account only to a connection that has shown it has it
  * (`AccountProof`). False from an agent that does not say.
  */
-takes_account_proofs: boolean, };
+takes_account_proofs: boolean, 
+/**
+ * This agent reads the computer it runs on (`MachineStats`). False from an agent that does
+ * not say, which would not answer, and from the page's own, which cannot.
+ */
+machine_stats: boolean, };

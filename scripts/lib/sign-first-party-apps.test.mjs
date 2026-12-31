@@ -78,5 +78,5 @@ test('every provisioned app is committed with the module the script signs', () =
     const manifest = JSON.parse(readFileSync(join(ROOT, 'apps/first-party', app, 'manifest.json'), 'utf8'));
     assert.equal(readFileSync(join(ROOT, module)).length, manifest.artifact.bytes, app);
   }
-  assert.deepEqual(PROVISIONED_APPS.map((a) => a.app), ['calendar', 'synchronized-work']);
+  assert.deepEqual(PROVISIONED_APPS.map((a) => a.app), ['calendar', 'notepad', 'synchronized-work']);
 });

@@ -149,6 +149,37 @@ async function aFingerGoesToTheNextDesktop({ page, url, viewport }) {
   }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page scrolls sideways');
 }
-for (const check of [anEdgeHeldOnMakesADesktop, anEmptyDesktopGoesWhenLeft, theOrganisationHidesNothing, aWindowIsTakenToAPlace, aFingerGoesToTheNextDesktop]) check.colourBlind = true;
+const cardIn = (desk) => `.desk-slide[data-kind="ground"][data-desk="${desk}"] [data-testid="desk-card"]`;
+const paneIn = (page, desk) => page.locator(`${cardIn(desk)} [data-testid="harness-app"]`).evaluate((el) => [el.dataset.key, el.dataset.file]);
 
-export const DESKS_CHECKS = { anEdgeHeldOnMakesADesktop, anEmptyDesktopGoesWhenLeft, theOrganisationHidesNothing, aWindowIsTakenToAPlace, aFingerGoesToTheNextDesktop };
+async function filesAreTheirDesktops({ page, url, viewport }) {
+  if (phoneOf(viewport)) return;
+  await open(page, url, 'desks-files');
+  assert.deepEqual(await paneIn(page, 'room'), ['room#card-2', '/Desktop/Operations - Incident desk/Handover.note']);
+  const app = page.locator(`${APP} [data-testid="harness-app"]`);
+  await app.evaluate((el) => { el.dataset.same = 'yes'; });
+  // The window on the file goes along; the card it was opened beside stays, and the other desktop has its own.
+  await page.keyboard.press('Control+Alt+Shift+ArrowRight');
+  await page.waitForFunction(() => document.querySelector('[data-desk-mark][aria-current="true"]')?.getAttribute('data-desk-mark') === 'studio');
+  await settled(page);
+  assert.deepEqual(await app.evaluate((el) => [el.dataset.key, el.dataset.file, el.dataset.same]), ['room#1', '/Desktop/Operations - Incident desk/Handover.note', 'yes'], 'the app was started again, or without its file');
+  assert.deepEqual(await paneIn(page, 'studio'), ['studio#card-1', '/Desktop/Design studio/Handover.note']);
+  const [there, here] = [await boxOf(page, cardIn('studio')), await boxOf(page, cardIn('room'))];
+  assert.ok(there.x >= 0 && there.x + there.w <= viewport.width && here.x + here.w <= 0, `the cards are at ${there.x} and ${here.x}`);
+  assert.equal(await page.locator(cardIn('room')).evaluate((el) => el.closest('[inert]') !== null), true, 'a card out of sight takes the keyboard');
+  // Closed with its card and window, and back with both.
+  await page.keyboard.press('Control+Alt+ArrowUp');
+  await page.locator('[data-place="studio"] .org-x').click();
+  await page.locator(cardIn('studio')).waitFor({ state: 'detached' });
+  assert.match(await page.getByTestId('desk-notice').innerText(), /Its window and widget are saved/);
+  await page.getByTestId('desk-undo').click();
+  await page.locator(cardIn('studio')).waitFor();
+  assert.deepEqual(await paneIn(page, 'studio'), ['studio#card-1', '/Desktop/Design studio/Handover.note']);
+  // The version in the corner opens About on the desktop the person is on.
+  await page.getByTestId('org-version').click();
+  await page.locator(`${APP} [data-testid="about-version"]`).waitFor();
+  assert.equal(await page.getByTestId('org').count(), 0);
+}
+for (const check of [anEdgeHeldOnMakesADesktop, anEmptyDesktopGoesWhenLeft, theOrganisationHidesNothing, aWindowIsTakenToAPlace, aFingerGoesToTheNextDesktop, filesAreTheirDesktops]) check.colourBlind = true;
+
+export const DESKS_CHECKS = { anEdgeHeldOnMakesADesktop, anEmptyDesktopGoesWhenLeft, theOrganisationHidesNothing, aWindowIsTakenToAPlace, aFingerGoesToTheNextDesktop, filesAreTheirDesktops };

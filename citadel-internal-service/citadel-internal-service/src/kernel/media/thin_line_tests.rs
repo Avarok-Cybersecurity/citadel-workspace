@@ -3,15 +3,18 @@
 use super::virtual_line::{call, Line};
 use std::time::Duration;
 
-const STAYS: Line = Line {
+pub const STAYS: Line = Line {
     latency: Duration::from_millis(20),
     bits_per_second: 0,
+    holds: Duration::from_millis(200),
     loses: 0,
     reports: true,
     queue_back: Duration::ZERO,
     moves_at: &[],
     gone_for: Duration::from_millis(800),
     told_of_moves: true,
+    stops: &[],
+    then: None,
 };
 
 /// `least` pictures a second, on a line of `kbit` that loses nothing of itself.

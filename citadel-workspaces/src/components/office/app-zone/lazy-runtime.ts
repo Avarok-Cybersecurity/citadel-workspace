@@ -5,7 +5,7 @@
  * mounts nothing.
  */
 import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
-import type { AppPageMount, AppTabMount, AppZoneHandle, AppZoneMount, AppZoneRuntime, GlueBound, GlueHandle, GlueTabMount, ZoneHost } from './app-zone-environment';
+import type { AppPageMount, PaneMount, AppZoneHandle, AppZoneMount, AppZoneRuntime, GlueBound, GlueHandle, GlueTabMount, ZoneHost } from './app-zone-environment';
 
 const NOT_LOADED: string = 'The part of the workspace that runs apps did not load.';
 
@@ -60,7 +60,7 @@ export function lazyRuntime(load: Loader): AppZoneRuntime {
   return {
     bindGlue: bindLater,
     mount: (host: ZoneHost, zone: AppZoneMount): AppZoneHandle => later(host, (runtime: AppZoneRuntime): AppZoneHandle => runtime.mount(host, zone)),
-    mountPane: (host: ZoneHost, tab: AppTabMount): AppZoneHandle => later(host, (runtime: AppZoneRuntime): AppZoneHandle => runtime.mountPane(host, tab)),
+    mountPane: (host: ZoneHost, tab: PaneMount): AppZoneHandle => later(host, (runtime: AppZoneRuntime): AppZoneHandle => runtime.mountPane(host, tab)),
     mountPage: (host: ZoneHost, page: AppPageMount): AppZoneHandle => later(host, (runtime: AppZoneRuntime): AppZoneHandle => runtime.mountPage(host, page)),
   };
 }

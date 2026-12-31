@@ -4,7 +4,7 @@
  * range. Anything else is the `Json` refusal, as in Rust.
  */
 import type { AppCategory, AppSurface, ScopeKind } from 'citadel-workspace-client-ts';
-import { CAPABILITIES } from '../host/capabilities';
+import { CAPABILITIES } from '../sdk/generated/GrantTable';
 
 export const CATEGORIES: readonly AppCategory[] = ['planning', 'productivity', 'communication', 'documents', 'files', 'developer', 'design', 'data', 'integrations', 'utilities'];
 export const SURFACES: readonly AppSurface[] = ['canvas_pane', 'md_zone', 'node_tab', 'node_page', 'side_panel', 'top_bar', 'chat_card', 'desktop_window'];
@@ -81,6 +81,6 @@ export function hasManifestShape(v: unknown): boolean {
   }, {
     previous_versions: strings,
     opens: (x: unknown) => fields(x, { extensions: strings, surface: oneOf(SURFACES), max_bytes: isU64 }),
-    creates: (x: unknown) => listOf(x, (p: unknown) => fields(p, { name: isString, extension: isString, file_name: isString, surface: oneOf(SURFACES) })),
+    creates: (x: unknown) => listOf(x, (p: unknown) => fields(p, { name: isString, extension: isString, file_name: isString, surface: oneOf(SURFACES) }, { widget: isBool })),
   });
 }

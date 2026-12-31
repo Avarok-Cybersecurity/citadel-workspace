@@ -1,5 +1,4 @@
 /** The page's part of a place's card: who is there and online, as the server lets this person know, and the app's own actions with their own checks. */
-import { useSyncExternalStore } from 'react';
 import { GroupCallControls } from '@/components/call/GroupCallControls';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { useShareLauncher, type ShareLauncher } from '@/components/share/use-share-launcher';
@@ -10,7 +9,6 @@ import { useMemberPresence, type MemberPresence } from '@/hooks/use-member-prese
 import { usePermission } from '@/hooks/use-permission';
 import { permits } from '@/hooks/use-permission-result';
 import { useSelectNode } from '@/hooks/use-select-node';
-import { releasedAgent } from '@/lib/agent-update/released-agent';
 import type { RoomCallRoster } from '@/lib/call/callable-members';
 import { errorLog } from '@/lib/debug-config';
 import { askNodeAction } from '@/lib/node-actions-request';
@@ -54,6 +52,3 @@ export function OrgAbout({ nodeId, name, phone, onLeave }: CardAsk): JSX.Element
     </>
   );
 }
-
-/** The release this page was built with, as the site names it. */
-export const useShippedVersion = (): string | null => useSyncExternalStore(releasedAgent.subscribe, releasedAgent.get);

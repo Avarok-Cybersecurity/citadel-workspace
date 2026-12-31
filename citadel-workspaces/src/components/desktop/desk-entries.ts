@@ -27,3 +27,4 @@ export const entryKey = (entry: DeskEntry): string => (entry.app.kind === 'app' 
 
 export const FILES_ENTRY: DeskEntry = { app: { kind: 'files' }, name: 'Files', icon: null };
 export const LAUNCHER_ENTRY: DeskEntry = { app: { kind: 'launcher' }, name: 'Apps', icon: null };
+export const ABOUT_ENTRY: DeskEntry = { app: { kind: 'about' }, name: 'About', icon: null };

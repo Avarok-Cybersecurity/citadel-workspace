@@ -32,6 +32,8 @@ pub(crate) mod lane;
 mod live_offer;
 #[cfg(test)]
 mod new_channel_tests;
+#[cfg(test)]
+mod one_loss_tests;
 mod outbound;
 mod picture_queue;
 mod picture_rate;

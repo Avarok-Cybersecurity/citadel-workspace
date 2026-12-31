@@ -1,0 +1,31 @@
+/* A file standing on the desktop as a card (DeskCard.tsx). The look gives it its corner and the workspace its colours. */
+.desk[data-look] .desk-room .desk-card-box { touch-action: auto; border-radius: var(--desk-radius); }
+.desk[data-look] .desk-room .desk-card-box[data-held] { opacity: 1; z-index: 20; }
+.desk[data-look] .desk-room .desk-card-box[data-held='size'] { will-change: auto; }
+.desk-card { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in oklab, hsl(var(--warning)) 45%, hsl(var(--card))); border-radius: var(--desk-radius); background: color-mix(in oklab, hsl(var(--warning)) 9%, hsl(var(--card))); color: hsl(var(--card-foreground)); box-shadow: 0 1px 0 rgb(0 0 0 / 0.12), 0 12px 24px -14px rgb(0 0 0 / 0.55); }
+.desk-card-box[data-chosen='true'] > .desk-card, .desk-card:has(textarea:focus) { border-color: hsl(var(--warning)); box-shadow: 0 0 0 1px hsl(var(--warning)), 0 12px 24px -14px rgb(0 0 0 / 0.55); }
+.desk-card-head { display: flex; align-items: center; gap: 8px; flex: none; height: 36px; padding-left: 8px; cursor: default; touch-action: none; }
+.desk-room[data-scrolls='true'] .desk-card-head { touch-action: pan-y; }
+.desk-card-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 600; }
+.desk-card-box[data-naming='true'] .desk-card-name { visibility: hidden; }
+.desk-card-back { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--desk-ctl-radius, 6px); background: none; color: hsl(var(--muted-foreground)); }
+.desk-card-back svg { width: 16px; height: 16px; }
+.desk-card-back:hover { color: inherit; background: hsl(var(--foreground) / 0.08); }
+.desk-card-back:focus-visible, .desk-card-size:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
+.desk-card-body { position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; cursor: auto; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+/* There is no room to say that the app starts, and it is there at once: only that it takes long. */
+.desk-card-body .app-skeleton { background: none; }
+.desk-card-body .app-skeleton:not([data-slow='true']) { visibility: hidden; }
+.desk-card-size { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 0 0 var(--desk-radius) 0; background: none; color: hsl(var(--muted-foreground)); cursor: nwse-resize; touch-action: none; }
+.desk-card-size::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; border-radius: 0 0 3px 0; opacity: 0.75; }
+.desk[data-look] .desk-card-icon { position: absolute; left: 0; top: 0; pointer-events: none; animation: desk-card-icon-goes 140ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.desk[data-look] .desk-card-icon[data-leaving='true'] { animation: desk-card-icon-comes 140ms 100ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes desk-card-icon-goes { from { opacity: 1; } to { opacity: 0; } }
+@keyframes desk-card-icon-comes { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 767px) {
+  .desk-card-head { height: 44px; }
+  .desk-card-back { width: 44px; height: 44px; }
+  .desk-card-name { font-size: 14px; line-height: 20px; }
+}
+@media (pointer: coarse) { .desk-card-size { width: 44px; height: 44px; } }
+@media (forced-colors: active) { .desk-card-box[data-chosen='true'] { outline: 2px solid Highlight; } }

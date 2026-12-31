@@ -12,9 +12,9 @@ import { tabKey } from './checks-home.mjs';
  * replaces it, with a 44px way back, and nothing scrolls sideways. Measured by bounding box in the
  * real shell (scenarios-settings).
  */
-const OWNER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'General', 'Members and roles', 'Network', 'Apps', 'Plan and billing'];
-const MEMBER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'Apps'];
-const SECTION_IDS = ['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'general', 'members', 'network', 'apps', 'billing'];
+const OWNER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'About', 'General', 'Members and roles', 'Network', 'Apps', 'Plan and billing'];
+const MEMBER_SEES = ['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'About', 'Apps'];
+const SECTION_IDS = ['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'about', 'general', 'members', 'network', 'apps', 'billing'];
 const PHONE = 600;
 const TOUCH_TARGET = 44;
 const at = (url, section, as = 'owner') => `${url('settings-page')}&as=${as}${section === null ? '' : `&section=${section}`}`;
@@ -173,7 +173,7 @@ async function aSignedOutDeviceHasItsOwnPage({ page, url, viewport }) {
   await page.getByTestId('settings-nav-appearance').waitFor();
   await settled(page);
   const m = await page.evaluate(layout);
-  assert.deepEqual(m.rows.map((r) => r.name), ['Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced']);
+  assert.deepEqual(m.rows.map((r) => r.name), ['Appearance', 'Notifications', 'Privacy', 'Sign-in and devices', 'Advanced', 'About']);
   assert.deepEqual(m.groups, ['You']);
   assert.ok(m.sideways <= 1, `the device's settings scroll sideways by ${m.sideways}px`);
   const back = await page.getByTestId('device-settings-back').boundingBox();

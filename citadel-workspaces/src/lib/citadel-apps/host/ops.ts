@@ -41,7 +41,7 @@ const BINDINGS: { readonly [N in OpName]: Binding } = {
   NodeGet: server('nodes'), NodeChildren: server('nodes'), NodeReadMdx: server('nodes'),
   NodeCreate: server('nodes'), NodeRename: server('nodes'), NodeMove: server('nodes'),
   MdReadZone: server('md'), MdReplaceZone: server('md'), MdAppend: server('md'),
-  FilesList: server('files'), FilesRead: server('files'), FilesWrite: server('files'), FilesDelete: server('files'),
+  FilesList: server('files'), FilesRead: server('files'), FilesWrite: server('files'), FilesDelete: server('files'), OpenedFileSave: server('openedFiles'),
   ChatRecent: server('chat'), ChatSend: server('chat'),
   MembersList: server('members'),
   KvGet: kv, KvSet: kv, KvSetMany: kv, KvDelete: kv, KvList: kv, KvListAuthored: server('storage'),
@@ -64,6 +64,7 @@ const BINDINGS: { readonly [N in OpName]: Binding } = {
   LogWrite: local('log'),
   RandomBytes: local('system'), ClockNow: local('system'),
   ConversationShow: local('conversation'), ConversationRows: local('conversation'), ConversationAnswer: local('conversation'), ConversationHide: local('conversation'),
+  TextShow: local('text'), TextRead: local('text'), TextMark: local('text'), TextHide: local('text'),
 };
 
 export interface OpEntry {

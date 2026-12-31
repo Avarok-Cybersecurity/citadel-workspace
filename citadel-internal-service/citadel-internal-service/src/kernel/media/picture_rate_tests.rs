@@ -32,6 +32,7 @@ impl Peer {
                 sent_bits_per_second: Some(sent),
                 anew: false,
                 lost,
+                lost_since: lost,
             };
             self.rate.told(self.now, told);
         }
@@ -97,6 +98,7 @@ fn a_peer_that_praises_the_line_raises_nothing_past_what_is_sent() {
             sent_bits_per_second: Some(800_000.0),
             anew: false,
             lost,
+            lost_since: lost,
         };
         peer.rate.told(peer.now, told);
         assert!((LEAST..=MOST_PRAISED).contains(&peer.bits()));
@@ -133,6 +135,7 @@ fn one_late_fragment_is_not_a_queue() {
             sent_bits_per_second: Some(300_000.0),
             anew: false,
             lost: 0.0,
+            lost_since: 0.0,
         };
         peer.now += ms(100);
         peer.rate.told(peer.now, told);

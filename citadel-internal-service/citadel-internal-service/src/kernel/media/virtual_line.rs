@@ -13,8 +13,6 @@ use std::collections::VecDeque;
 use std::time::Duration;
 use web_time::Instant;
 
-/// What the line holds before it drops.
-const LINE_HOLDS: Duration = Duration::from_millis(200);
 /// What passes at once when the line was idle, as shapers let it.
 const BURST: Duration = Duration::from_millis(400);
 const SOUND_EVERY: Duration = Duration::from_millis(20);
@@ -34,6 +32,8 @@ pub struct Line {
     /// One way, without a queue.
     pub latency: Duration,
     pub bits_per_second: u64,
+    /// What it holds before it drops.
+    pub holds: Duration,
     /// Of every hundred datagrams.
     pub loses: u32,
     /// Whether the far end tells what arrives.
@@ -45,17 +45,23 @@ pub struct Line {
     pub gone_for: Duration,
     /// Whether this end is told of it.
     pub told_of_moves: bool,
+    /// Milliseconds into the call when nothing passes, and for how many.
+    pub stops: &'static [(u64, u64)],
+    /// From this second on it is another: bits a second, and what it loses of every hundred.
+    pub then: Option<(u64, u64, u32)>,
 }
 
 #[derive(Default)]
 pub struct Heard {
     /// How late each sound was, in milliseconds; every one sent has its place.
-    sounds: Vec<Option<u128>>,
+    pub sounds: Vec<Option<u128>>,
     pictures: Vec<u32>,
     /// Sounds that were on a line when it went: nothing this end does brings them.
     went_with_a_line: usize,
     /// How long after the sound the picture was seen again, each time a line had taken over.
     pub picture_after_sound: Vec<Duration>,
+    /// What the window was told the line takes of the picture, in bits a second, and when.
+    pub takes: Vec<(Duration, u32)>,
     /// Datagrams the line had no place for.
     pub overflowed: u32,
     /// Times the picture was left out for lack of room.
@@ -101,7 +107,7 @@ fn is_sound(fragment: &[u8]) -> bool {
     matches!(parse(fragment), Ok(WireMessage::Fragment { header, .. }) if header.frame.kind == TrackKind::Audio)
 }
 
-pub fn call(line: Line) -> Heard {
+pub fn call(mut line: Line) -> Heard {
     let start = Instant::now();
     let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
     let mut heard = Heard::default();
@@ -131,6 +137,12 @@ pub fn call(line: Line) -> Heard {
             heard.sounds.push(None);
             sounds += 1;
         }
+        let into = now - start;
+        if let Some((_, rate, loses)) = line.then.take_if(|then| then.0 <= into.as_secs()) {
+            (line.bits_per_second, line.loses) = (rate, loses);
+        }
+        let stops = |(at, long): &(u64, u64)| (*at..at + long).contains(&(into.as_millis() as u64));
+        let stopped = line.stops.iter().any(stops);
         if next_move.is_some_and(|at| at <= now) {
             next_move = moves.next();
             gone_until = now + line.gone_for;
@@ -190,6 +202,8 @@ pub fn call(line: Line) -> Heard {
             false => Duration::ZERO,
         };
         queue.look(now, Some(line.latency * 2 + waits + peers));
+        let takes = queue.picture_rate(now).map(|takes| (into, takes));
+        heard.takes.extend(takes);
         let mut next = (start + SOUND_EVERY * sounds).min(start + PICTURE_EVERY * pictures);
         loop {
             let room = Room {
@@ -199,10 +213,10 @@ pub fn call(line: Line) -> Heard {
             match queue.next(now, room).unwrap() {
                 Next::Send(_, fragment) => {
                     given += 1;
-                    if gone_until > now {
+                    if gone_until > now || stopped {
                         continue;
                     }
-                    if free_at.saturating_duration_since(now) > LINE_HOLDS {
+                    if free_at.saturating_duration_since(now) > line.holds {
                         heard.overflowed += 1;
                         continue;
                     }
