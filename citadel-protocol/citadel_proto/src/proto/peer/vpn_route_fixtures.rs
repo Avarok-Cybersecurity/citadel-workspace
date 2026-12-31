@@ -9,7 +9,7 @@ use crate::proto::peer::vpn_want::VpnWant;
 use citadel_types::proto::{
     EffectivePlan, PathClass, PathClasses, PathKind, PlannedPath, RelayClass,
 };
-use citadel_wire::udp_traversal::turn_relay::RelayChoice;
+use citadel_wire::udp_traversal::turn_relay::{RelayChoice, TurnRelayIdentity};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,6 +55,22 @@ pub(crate) fn attach_turn(cell: &P2pPathCell, owner: Option<RelayClass>) {
     let quality = RouteQuality {
         relay: RelayChoice {
             owner,
+            ..RelayChoice::default()
+        },
+        rtt: None,
+    };
+    let route = P2pRoute::Turn {
+        relayed_both: false,
+    };
+    cell.set_attached(route, quality);
+}
+
+/// Moves `cell` onto a TURN route this end allocated on a relay of ours, which it knows by name.
+pub(crate) fn named_turn(cell: &P2pPathCell) {
+    let quality = RouteQuality {
+        relay: RelayChoice {
+            relay: TurnRelayIdentity::new("a relay", None),
+            owner: Some(RelayClass::Ours),
             ..RelayChoice::default()
         },
         rtt: None,

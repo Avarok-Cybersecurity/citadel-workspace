@@ -144,6 +144,7 @@ pub mod p2p_resume_step;
 pub(crate) mod p2p_return;
 pub(crate) mod p2p_seal_binding;
 pub(crate) mod p2p_select_driver;
+pub(crate) mod p2p_select_full_relay;
 pub(crate) mod p2p_select_paths;
 pub(crate) mod p2p_select_return;
 pub(crate) mod p2p_select_standby;

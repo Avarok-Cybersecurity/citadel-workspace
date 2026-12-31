@@ -60,6 +60,8 @@ pub(crate) mod path_work;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod relay_remake;
 #[cfg(not(target_family = "wasm"))]
+pub(crate) mod relay_room;
+#[cfg(not(target_family = "wasm"))]
 mod release;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod resume;

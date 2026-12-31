@@ -5,6 +5,8 @@ const STANDS_IN: Relayed = Relayed {
     in_call: true,
     stands_in: true,
     direct_first: true,
+    carries_vpn: false,
+    relay_full: false,
 };
 
 /// The seconds at which a try is due, looking once a second up to `until`.
@@ -61,5 +63,30 @@ fn a_relayed_route_a_call_chose_is_kept() {
     ] {
         let mut back = ReturnToDirect::new(FIRST);
         assert!(tries(&mut back, 0, 1000, route).is_empty());
+    }
+}
+
+#[test]
+fn a_vpn_keeps_its_relay_in_and_out_of_a_call_until_the_relay_is_full() {
+    let looks = |route: Relayed| {
+        let mut back = Back::new(FIRST);
+        (0..1000)
+            .filter(|s| back.is_due(Duration::from_secs(*s), route))
+            .collect::<Vec<_>>()
+    };
+    // The control: a call alone is timed as before.
+    assert_eq!(looks(STANDS_IN), [30, 90, 210, 450, 750]);
+    for in_call in [false, true] {
+        let vpn = Relayed {
+            in_call,
+            carries_vpn: true,
+            ..STANDS_IN
+        };
+        assert!(looks(vpn).is_empty(), "in a call: {in_call}");
+        let full = Relayed {
+            relay_full: true,
+            ..vpn
+        };
+        assert_eq!(looks(full), [0, 30, 90, 210, 450, 750]);
     }
 }

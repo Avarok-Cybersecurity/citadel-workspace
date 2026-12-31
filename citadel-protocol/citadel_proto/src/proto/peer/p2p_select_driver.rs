@@ -33,7 +33,7 @@ pub(crate) use super::p2p_select_paths::{
     agreed_move, current_path, established_volunteer, reachable, selectable_volunteer,
     with_unreached_pin, with_volunteer, SelectFacts, VolunteerTrace,
 };
-use super::p2p_select_return::{prefers_direct, Relayed, ReturnToDirect};
+use super::p2p_select_return::{prefers_direct, Back, Relayed};
 use super::p2p_select_standby::{observe_standby, with_standby};
 use crate::proto::state_container::SharedRtt;
 
@@ -105,7 +105,7 @@ async fn drive(
     ];
     let mut paths = cell.subscribe();
     let mut acted: Option<Instant> = None;
-    let mut back = ReturnToDirect::new(cfg.min_stay);
+    let mut back = Back::new(cfg.min_stay);
     let mut traced = None;
     loop {
         let status = *paths.borrow_and_update();
@@ -145,10 +145,7 @@ async fn drive(
         let waiting = cell.volunteer_slot().waiting_for_peer();
         for selector in &mut selectors {
             let traffic = selector.traffic();
-            let pin = match traffic {
-                TrafficClass::Reliable => pins.reliable,
-                TrafficClass::Unreliable => pins.unreliable,
-            };
+            let pin = pins.of(traffic);
             match pin {
                 Some(path) if selector.pinned() != Some(path) => selector.pin(path),
                 None if selector.pinned().is_some() => selector.unpin(),
@@ -198,10 +195,13 @@ async fn drive(
         let volunteer = cell.volunteer_slot();
         volunteer.want(wanted == Some(RankedPath::Volunteer));
         let wanted = agreed_move(wanted, volunteer.takes_stage());
+        let wants = cell.move_slot().vpn_wants();
         let relayed = Relayed {
+            carries_vpn: wants.wanted(),
+            relay_full: wants.relay_full(),
             in_call: governing == TrafficClass::Unreliable,
             stands_in: status.path == P2pPath::Turn && cell.move_slot().stands_in_for_direct(),
-            direct_first: (movable && facts.direct && pins.unreliable.is_none())
+            direct_first: (movable && facts.direct && pins.of(governing).is_none())
                 && prefers_direct(&ranking, current.path),
         };
         let rested = may_act(acted.map(|at| at.elapsed()), current.health, &cfg);
@@ -239,3 +239,7 @@ use carry::carry_out;
 #[cfg(test)]
 #[path = "p2p_select_driver_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "p2p_select_vpn_tests.rs"]
+mod vpn_tests;

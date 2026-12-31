@@ -73,6 +73,15 @@ impl Coturn {
 
     /// [`Self::start`] on ports chosen before, e.g. those a credential already names.
     pub fn start_on(ports: CoturnPorts, max_lifetime: Duration) -> Self {
+        Self::start_with(ports, max_lifetime, None)
+    }
+
+    /// [`Self::start`], holding at most `total` allocations at once, as an operator limits a relay.
+    pub fn start_holding(total: u32, max_lifetime: Duration) -> Self {
+        Self::start_with(CoturnPorts::free(), max_lifetime, Some(total))
+    }
+
+    fn start_with(ports: CoturnPorts, max_lifetime: Duration, total: Option<u32>) -> Self {
         let bin = which_turnserver();
         let dir = std::env::temp_dir().join(format!("citadel-coturn-{}", uuid_like()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -101,6 +110,7 @@ impl Coturn {
                 "--max-allocate-lifetime={}",
                 max_lifetime.as_secs()
             ))
+            .args(total.map(|total| format!("--total-quota={total}")))
             .arg("--cert")
             .arg(&cert_path)
             .arg("--pkey")
