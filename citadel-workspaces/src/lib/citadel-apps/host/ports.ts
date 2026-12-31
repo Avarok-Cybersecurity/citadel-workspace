@@ -12,6 +12,7 @@ import type { OpArgs, OpReplies } from '../sdk/generated/AbiConstants';
 import type { Caller } from '../sdk/generated/Caller';
 import type { HostReply } from '../sdk/generated/HostReply';
 import type { IhttpFrame } from '../sdk/generated/IhttpFrame';
+import type { PeopleHere } from '../sdk/generated/PeopleHere';
 import type { Refused } from '../sdk/generated/Refused';
 import type { TopicEvent } from '../sdk/generated/TopicEvent';
 import type { SessionEvent } from '../sdk/generated/SessionEvent';
@@ -59,6 +60,8 @@ export type ConversationPort = Port<'ConversationShow' | 'ConversationRows' | 'C
 export type TextPort = Port<'TextShow' | 'TextRead' | 'TextMark' | 'TextHide'>;
 /** The files a member opened in this instance, saved back (runtime/opened-file-seat.ts). */
 export type OpenedFilesPort = Port<'OpenedFileSave'>;
+/** Who else is in the app's window; `onChange` hears who is there after each change (runtime/window-people-port.ts). */
+export type WindowPeoplePort = Port<'WindowPeople'> & { readonly onChange: (listener: (now: PeopleHere) => void, failed: (error: unknown) => void) => () => void };
 /** App topics over the install's own Citadel group, never a chat group (runtime/topic-port.ts). */
 export type TopicPort = Port<'TopicOpen' | 'TopicPublish' | 'TopicClose'> & {
   /** Events on the topics this instance opened; returns the unsubscribe. */
@@ -135,6 +138,7 @@ export interface HostPorts {
   readonly conversation?: ConversationPort;
   readonly text?: TextPort;
   readonly openedFiles?: OpenedFilesPort;
+  readonly people?: WindowPeoplePort;
 }
 
 export type PortKey = keyof HostPorts;

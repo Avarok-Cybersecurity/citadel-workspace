@@ -27,6 +27,7 @@ extern "C" {
     fn system(op: i32, ptr: i32, len: i32) -> i32;
     fn conversation(op: i32, ptr: i32, len: i32) -> i32;
     fn text(op: i32, ptr: i32, len: i32) -> i32;
+    fn window(op: i32, ptr: i32, len: i32) -> i32;
     fn reply_len(handle: i32) -> i32;
     fn reply_read(handle: i32, ptr: i32, cap: i32) -> i32;
 }
@@ -64,6 +65,7 @@ impl RawAbi for Wasm {
                 Group::System => system(op, p, l),
                 Group::Conversation => conversation(op, p, l),
                 Group::Text => text(op, p, l),
+                Group::Window => window(op, p, l),
             }
         }
     }

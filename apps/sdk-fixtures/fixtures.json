@@ -101,7 +101,8 @@
         "random",
         "clock",
         "ui.conversation",
-        "ui.text"
+        "ui.text",
+        "window.people"
       ],
       "inspect": {"accepted": true},
       "run": {"granted": [], "host": {"max_memory_pages": 64, "close_grace_ms": 500}, "init": 0},

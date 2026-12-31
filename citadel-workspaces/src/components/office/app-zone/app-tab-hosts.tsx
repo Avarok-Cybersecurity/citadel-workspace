@@ -11,6 +11,8 @@ import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
 import type { GlueTabLoader, GlueTabProps } from '@/lib/citadel-apps/first-party/registry';
 import { usePermission } from '@/hooks/use-permission';
 import { permits } from '@/hooks/use-permission-result';
+import { useWindowPeopleStore } from '@/components/desktop/people/window-people-context';
+import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import type { MountedFile } from '@/lib/citadel-apps/runtime/mounted-file';
 import { factsOfInstall, keepsToEach } from '@/lib/citadel-apps/who-sees';
 import type { AppTabMount, AppZoneEnvironment, AppZoneHandle, AppZoneRuntime, ZoneHost } from './app-zone-environment';
@@ -39,9 +41,10 @@ interface TabRuntimeHostProps {
 }
 
 function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, placed, nodeId, me, file, card }: TabRuntimeHostProps): JSX.Element {
+  const people: PeopleStore | null = useWindowPeopleStore();
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
-    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me, file }),
-  [runtime, install, manifest, tabId, placed, nodeId, me, file]);
+    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me, file, people }),
+  [runtime, install, manifest, tabId, placed, nodeId, me, file, people]);
   // Said at the text's own foot ("Only you"): it is the member's file, and nothing the app was given reaches anyone.
   const alone: boolean = file !== null && keepsToEach(factsOfInstall(manifest, install));
   const { host, toolbar, conversation, text, identity, shows } = useRuntimeMount(install, mount, reasonFor);

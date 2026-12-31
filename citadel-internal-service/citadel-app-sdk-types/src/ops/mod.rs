@@ -159,4 +159,7 @@ groups! {
         TextMark = 3 -> (), UiText;
         TextHide = 4 -> (), UiText;
     }
+    Window = 23, "window", WindowOps {
+        WindowPeople = 1 -> PeopleHere, WindowPeople;
+    }
 }

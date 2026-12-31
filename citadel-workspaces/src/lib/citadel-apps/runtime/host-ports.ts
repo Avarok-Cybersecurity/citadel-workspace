@@ -22,6 +22,8 @@ import { relayIhttpPort, type RelayIhttpPort } from './ihttp-relay-port';
 import { serverBlob, serverFiles, serverNet, serverStorage, type HostCaller } from './kernel-call-ports';
 import type { IdentityGate } from './identity-gate';
 import type { PlaneSeat } from './install-plane-registry';
+import type { PeopleStore } from '@/lib/desktop/people/window-people';
+import { windowPeoplePort } from './window-people-port';
 import { peerPorts, type PeerPorts, type PeerWorld } from './peer-ports';
 
 /** The peer world (transport, agent and its session, pushes, clock, policy, ...) and the rest the ports need. */
@@ -52,6 +54,8 @@ export interface ZonePorts {
   readonly text: TextPort;
   /** Null for an app opened on no file. */
   readonly openedFiles: OpenedFilesPort | null;
+  /** Who else is in the window it is in, as the window's frame has it; null for an app in no window. */
+  readonly people: PeopleStore | null;
 }
 
 /**
@@ -102,6 +106,7 @@ export function hostPortsFor(install: AppInstall, limits: AppLimits, instance: s
     storage: w.ownWrites === null ? storage : announcingStorage(storage, install.id, w.ownWrites), blob: serverBlob(call), storeFiles: serverFiles(call),
     serverNet: serverNet(call), ihttp: peer.ihttp, log: w.log,
     ...(zone === null ? {} : { events: zone.events, ui: zone.ui, conversation: zone.conversation, text: zone.text, ...(zone.openedFiles === null ? {} : { openedFiles: zone.openedFiles }) }),
+    ...(zone === null || zone.people === null || !peer.held.has('window.people') ? {} : { people: windowPeoplePort(zone.people, install.id, w.sha256Hex) }),
     ...(hostNet === null ? {} : { hostNet }), ...(peer.topic === null ? {} : { topic: peer.topic }),
     ...(session === null ? {} : { session }), ...(notify === null ? {} : { notify }),
   };

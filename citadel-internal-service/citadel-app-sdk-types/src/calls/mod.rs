@@ -8,6 +8,7 @@ mod ihttp;
 mod misc;
 mod net;
 mod nodes;
+pub mod people;
 mod storage;
 pub mod system;
 pub mod text;
@@ -29,6 +30,7 @@ pub use ihttp::*;
 pub use misc::*;
 pub use net::*;
 pub use nodes::*;
+pub use people::{PeopleHere, PersonHere, PersonKind, WindowPeople};
 pub use storage::*;
 pub use system::{ClockNow, RandomBytes, UnixTime};
 pub use text::{

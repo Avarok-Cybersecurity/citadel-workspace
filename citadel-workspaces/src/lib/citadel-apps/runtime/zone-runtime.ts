@@ -14,14 +14,14 @@ export function createAppZoneRuntime(deps: ZoneRuntimeDeps): AppZoneRuntime {
   return {
     mount: (host: ZoneHost, zone: AppZoneMount): AppZoneHandle => mountPlaced(host, {
       install: zone.install, name: zone.manifest.name, nodeId: zone.nodeId, me: zone.me,
-      placement: { kind: 'zone', zoneId: zone.zoneId, height: zone.height }, file: null,
+      placement: { kind: 'zone', zoneId: zone.zoneId, height: zone.height }, file: null, people: null,
     }, deps, planes),
     mountPane: (host: ZoneHost, tab: PaneMount): AppZoneHandle => mountPlaced(host, {
       install: tab.install, name: tab.manifest.name, nodeId: tab.nodeId, me: tab.me,
-      placement: { kind: tab.placed, tabId: tab.tabId }, file: tab.file,
+      placement: { kind: tab.placed, tabId: tab.tabId }, file: tab.file, people: tab.people,
     }, deps, planes),
     mountPage: (host: ZoneHost, page: AppPageMount): AppZoneHandle => mountPlaced(host, {
-      install: page.install, name: page.manifest.name, nodeId: page.nodeId, me: page.me, placement: { kind: 'page' }, file: null,
+      install: page.install, name: page.manifest.name, nodeId: page.nodeId, me: page.me, placement: { kind: 'page' }, file: null, people: null,
     }, deps, planes),
     bindGlue: (tab: GlueTabMount): GlueHandle => bindGlue(tab, deps, planes),
   };
