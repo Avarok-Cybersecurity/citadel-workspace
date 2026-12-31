@@ -70,7 +70,7 @@ function Pane({ zoneEnv }: { zoneEnv: AppZoneEnvironment }): JSX.Element {
       <NodeTabs screen={pageScreen}
         model={model} contentView={<div data-testid="the-page" />} chatChannelId={null} nodeId="n1" roomName="Platform"
         currentUserId="1" currentUserName="alice" currentUserCid={1n} rules={null} desktopPanel={null}
-        appPanel={(appId: string): JSX.Element => <AppTabPane appId={appId} tabId={appId} placed="tab" />}
+        appPanel={(appId: string): JSX.Element => <AppTabPane appId={appId} tabId={appId} placed="tab" file={null} card={false} />}
       />
     </AppZoneContext.Provider>
   );

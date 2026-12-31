@@ -34,7 +34,8 @@ import { PhoneDesk } from './looks/shell/PhoneDesk';
 import { Launcher, type LauncherProps } from './Launcher';
 import { useClock } from './use-clock';
 import { useDesk, type Desk } from './use-desk';
-import type { DeskMap } from './desk-ports';
+import type { DeskMap, FilesDesk } from './desk-ports';
+import { paneFileOf, useFilesDesk } from './use-files-desk';
 import { useDeskFiles, type DeskFiles } from './use-desk-files';
 import { useDeskGround } from './use-desk-ground';
 import type { GroundModel } from './ground-model';
@@ -108,14 +109,15 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   };
   const content = (win: DeskWindow): ReactNode => {
     if (win.app.kind === 'launcher') return <Launcher {...launcher} />;
-    if (win.app.kind === 'files') return ports.filesPane({ account: signedIn, spaceId: nodeId, folder: memory.folder, onFolder: desk.setFolder, ask: filesAsk });
+    if (win.app.kind === 'files') return ports.filesPane({ account: signedIn, spaceId: nodeId, folder: memory.folder, onFolder: desk.setFolder, ask: filesAsk, desk: filesDesk });
     if (win.app.kind === 'about') return ports.aboutPane();
-    return ports.appPane(win.app.appId, String(win.id));
+    return ports.appPane(win.app.appId, String(win.id), paneFileOf(win.app, signedIn, dispatch, files.folder.at));
   };
   const entryOf = (win: DeskWindow): DeskEntry => entries.entryFor(win.app);
   const clock: string = useClock(ports.clock);
   const shown: readonly DeskEntry[] = useMemo((): DeskEntry[] => [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], [entries.apps]);
   const files: DeskFiles = useDeskFiles({ ports, account: signedIn, here, path, desk, installed: entries.installed, dispatch, askFiles });
+  const filesDesk: FilesDesk = useFilesDesk({ desk: memory.desk, home: files.folder.at?.path ?? null, installed: entries.installed, creatable: files.creatable, dispatch });
   const picture: DeskPicture = useDeskPicture({ pictures: ports.pictures, account: signedIn, nodeId, wanted: backing || memory.desk.background?.id === 'picture' });
   const ground: GroundModel = useDeskGround({ desk: memory.desk, area: desk.area, phone, dispatch, entries: shown, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: openEntry, onFile: files.open, onPlace, tabFor });
   const shell: DeskShellProps = {

@@ -15,14 +15,14 @@ fn listed(cap: Capability) -> bool {
         | ClipboardRead | ClipboardWrite | Notifications | Documents | NetHost | NetHostPrivate
         | NetServer | IhttpServe | IhttpCall | IhttpP2pServe | IhttpP2pCall
         | GroupTopicSubscribe | GroupTopicPublish | CitadelSession | Random | Clock
-        | UiConversation => Capability::ALL.contains(&cap),
+        | UiConversation | UiText | FilesOpened => Capability::ALL.contains(&cap),
     }
 }
 
 #[test]
 fn every_capability_is_listed_once_with_its_manifest_name() {
     assert!(Capability::ALL.iter().copied().all(listed));
-    assert_eq!(Capability::ALL.len(), 37);
+    assert_eq!(Capability::ALL.len(), 39);
     let names: Vec<String> = Capability::ALL
         .iter()
         .map(|c| {

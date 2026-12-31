@@ -92,6 +92,8 @@ capabilities! {
     Random = "random" => System, Basics, everyday;
     Clock = "clock" => System, Basics, everyday;
     UiConversation = "ui.conversation" => Conversation, Basics, everyday;
+    UiText = "ui.text" => Text, Basics, everyday;
+    FilesOpened = "files.opened" => Files, PagesAndFiles, everyday;
 }
 
 impl Capability {

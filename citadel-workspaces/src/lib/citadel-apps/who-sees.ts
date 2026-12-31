@@ -13,7 +13,7 @@ import { scopeKindOf } from './chat-scope';
  * the closed union, so a new capability does not compile here until it is judged.
  */
 const REACHES_OTHERS: Readonly<Record<Capability, 'no' | 'sends' | 'keeps'>> = {
-  canvas: 'no', ui: 'no', events: 'no', navigate: 'no', log: 'no', random: 'no', clock: 'no', 'ui.conversation': 'no',
+  canvas: 'no', ui: 'no', events: 'no', navigate: 'no', log: 'no', random: 'no', clock: 'no', 'ui.conversation': 'no', 'ui.text': 'no', 'files.opened': 'no',
   'nodes.read': 'no', 'files.read': 'no', 'chat.read': 'no', 'members.list': 'no', 'clipboard.read': 'no', 'clipboard.write': 'no', notifications: 'no',
   'storage.user': 'no', 'storage.local': 'no', 'net.host': 'no', 'net.host.private': 'no', 'net.server': 'sends', 'citadel.session': 'no',
   'chat.send': 'sends', 'ihttp.serve': 'sends', 'ihttp.call': 'sends', 'ihttp.p2p.serve': 'sends', 'ihttp.p2p.call': 'sends', 'group.topic.subscribe': 'no', 'group.topic.publish': 'sends',
@@ -38,6 +38,9 @@ export function factsOf(m: AppManifest, held: readonly Capability[]): SeenFacts 
   const asked: CapabilityRequest[] = m.capabilities.filter((c: CapabilityRequest) => held.includes(c.cap) && (c.cap === 'citadel.session' || c.cap === 'net.host'));
   return { held, servers: [...new Set(asked.flatMap((c: CapabilityRequest): string[] => [...(c.servers ?? []), ...(c.hosts ?? [])]))] };
 }
+
+/** Whether nothing it was given puts what a person does in it before anyone else. */
+export const keepsToEach = ({ held, servers }: SeenFacts): boolean => servers.length === 0 && held.every((c: Capability): boolean => REACHES_OTHERS[c] === 'no');
 
 const listed = (names: readonly string[]): string => (names.length <= 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} other servers`);
 

@@ -309,6 +309,12 @@ jobs:
           cargo fmt --all --check
           cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
           cargo test --locked -p compute-pool-core
+      - name: First-party Notepad - fmt, clippy for wasm32, and its core's tests
+        working-directory: apps/first-party/notepad
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+          cargo test --locked -p notepad-core
       # synchronized.work: the app is sw-app at a pinned commit; natively, the module crate is
       # the test that the manifest's id, servers, hosts and limits.session are sw-app's own.
       - name: First-party synchronized.work - fmt, clippy for wasm32, and the manifest against sw-app
@@ -381,6 +387,8 @@ jobs:
           CITADEL_APP_SIGNING_SEED_HEX="$(openssl rand -hex 32)" \
             node scripts/build-first-party-apps.mjs --sign "$RUNNER_TEMP/first-party-signed" --throwaway-key
           test -s "$RUNNER_TEMP/first-party-signed/calendar/app.mldsa.sig"
+          test -s "$RUNNER_TEMP/first-party-signed/notepad/app.mldsa.sig"
+          test -s "$RUNNER_TEMP/first-party-signed/notepad/module.wasm"
           test -s "$RUNNER_TEMP/first-party-signed/synchronized-work/app.mldsa.sig"
           test -s "$RUNNER_TEMP/first-party-signed/synchronized-work/module.wasm"
           test ! -e "$RUNNER_TEMP/first-party-signed/calendar/module.wasm"
@@ -392,7 +400,7 @@ jobs:
           node --test scripts/lib/registry-bundle.test.mjs
           CITADEL_APP_SIGNING_SEED_HEX="$(openssl rand -hex 32)"
           export CITADEL_APP_SIGNING_SEED_HEX
-          for app in synchronized-work compute-pool; do
+          for app in synchronized-work compute-pool notepad; do
             a="$(node scripts/registry-bundle.mjs "$app" "$RUNNER_TEMP/rb-a" --throwaway-key)"
             b="$(node scripts/registry-bundle.mjs "$app" "$RUNNER_TEMP/rb-b" --throwaway-key)"
             test "$(jq -er .sha256 <<< "$a")" = "$(jq -er .sha256 <<< "$b")" \
@@ -2911,6 +2919,15 @@ jobs:
         if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:app-page
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # Notepad on a desktop: Create File, what is saved and what is not, two windows on one file, text that outlives
+      # its page, a megabyte typed into, and an icon growing into a card and back; at 1280 and 390, in every look.
+      - name: Notepad on a desktop
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:notepad
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces

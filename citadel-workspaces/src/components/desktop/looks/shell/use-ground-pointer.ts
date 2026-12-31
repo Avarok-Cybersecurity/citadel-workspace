@@ -13,20 +13,20 @@ import { aimedAt, NONE_CHOSEN, pressed, type Chosen } from '@/lib/desktop/icon-c
 import { movedTo, spotOf, underBand, type Spot } from '@/lib/desktop/icon-grid';
 import type { Cell, IconPlace } from '@/lib/desktop/window-types';
 import type { GroundModel } from '../../ground-model';
+import { slideTo } from './ground-boxes';
 import { usePointerHold, type HoldRules, type Point, type PointerHold } from './use-pointer-hold';
 
 /** Up to this many px a press is a click, not a move: a finger is less steady than a mouse. */
 const SLOP_MOUSE: number = 4;
 const SLOP_TOUCH: number = 8;
-const NOWHERE: readonly Cell[] = [];
+const NOWHERE: readonly IconPlace[] = [];
 
-export const slideTo = (at: Spot): string => `translate3d(${at.x}px, ${at.y}px, 0)`;
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((key: string, i: number): boolean => key === b[i]);
 const adds = (event: MouseEvent | ReactPointerEvent): boolean => event.shiftKey || event.ctrlKey || event.metaKey;
 
 export interface GroundPointer {
   /** Where what is held would land. */
-  readonly lands: readonly Cell[];
+  readonly lands: readonly IconPlace[];
   readonly onIcon: { readonly press: (key: string) => (event: ReactPointerEvent<HTMLElement>) => void; readonly click: (key: string) => (event: MouseEvent) => void; readonly twice: () => void };
   readonly onGround: { readonly press: (event: ReactPointerEvent<HTMLElement>) => void };
   readonly on: PointerHold<unknown>['on'];
@@ -38,7 +38,7 @@ export interface GroundPointer {
 
 export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElement>, band: RefObject<HTMLElement>): GroundPointer {
   const icons: PointerHold<Point> = usePointerHold<Point>();
-  const [lands, setLands] = useState<readonly Cell[]>(NOWHERE);
+  const [lands, setLands] = useState<readonly IconPlace[]>(NOWHERE);
   // How the last press was made, and whether it became something else than a click.
   const by: MutableRefObject<string | null> = useRef<string | null>(null);
   const spent: MutableRefObject<boolean> = useRef<boolean>(false);
@@ -47,7 +47,7 @@ export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElemen
   const elementOf: (key: string) => HTMLElement | null = useCallback((key: string): HTMLElement | null => room.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null, [room]);
 
   const carrying = (keys: readonly string[], slop: number): HoldRules<Point> => {
-    const { layout, grid, place } = ground;
+    const { layout, grid, spans, place } = ground;
     const held: { readonly el: HTMLElement; readonly at: Spot }[] = keys.flatMap((key: string): { el: HTMLElement; at: Spot }[] => {
       const [el, cell]: readonly [HTMLElement | null, Cell | undefined] = [elementOf(key), layout.get(key)];
       return el === null || cell === undefined ? [] : [{ el, at: spotOf(cell, grid) }];
@@ -62,8 +62,8 @@ export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElemen
         const to: Cell = { c: Math.round(moved.x / grid.w), r: Math.round(moved.y / grid.h) };
         if (step !== `${to.c},${to.r}`) {
           step = `${to.c},${to.r}`;
-          landing = movedTo(layout, keys, to, grid);
-          setLands(landing.map((p: IconPlace): Cell => p.cell));
+          landing = movedTo(layout, keys, to, grid, spans);
+          setLands(landing);
         }
         return moved;
       },
@@ -74,7 +74,7 @@ export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElemen
   };
 
   const banding = (from: Spot, more: boolean): HoldRules<Point> => {
-    const { layout, grid, chosen, choose } = ground;
+    const { layout, grid, spans, chosen, choose } = ground;
     const before: readonly string[] = more ? chosen.keys : [];
     let within: readonly string[] = before;
     const box: HTMLElement | null = band.current;
@@ -84,7 +84,7 @@ export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElemen
       lift: (): void => { spent.current = true; if (box !== null) box.hidden = false; },
       at: (moved: Point): Point => {
         const to: Point = { x: from.x + moved.x, y: from.y + moved.y };
-        const keys: string[] = [...new Set([...before, ...underBand(layout, from, to, grid)])];
+        const keys: string[] = [...new Set([...before, ...underBand(layout, from, to, grid).filter((key: string): boolean => !spans.has(key))])];
         if (!same(keys, within)) { within = keys; choose({ keys, at: keys[keys.length - 1] ?? null }); }
         return to;
       },
@@ -113,8 +113,8 @@ export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElemen
       click: (key: string) => (event: MouseEvent): void => {
         event.stopPropagation();
         if (spent.current) { spent.current = false; return; }
-        // A tap opens. So does a click no pointer made: a screen reader's.
-        if (by.current !== 'mouse') { by.current = null; choose({ keys: [key], at: key }); run({ kind: 'open', keys: [key] }, null); return; }
+        // A tap opens an icon. So does a click no pointer made: a screen reader's.
+        if (by.current !== 'mouse' && !ground.spans.has(key)) { by.current = null; choose({ keys: [key], at: key }); run({ kind: 'open', keys: [key] }, null); return; }
         if (!adds(event)) choose({ keys: [key], at: key });
       },
       twice: (): void => { if (by.current === 'mouse' && chosen.at !== null) run({ kind: 'open', keys: chosen.keys }, null); },

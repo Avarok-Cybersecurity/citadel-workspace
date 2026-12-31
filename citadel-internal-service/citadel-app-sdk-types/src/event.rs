@@ -1,7 +1,8 @@
 //! What the host delivers through `app_event`, one CBOR [`AppEvent`] per call.
 
 use crate::calls::{
-    Caller, ConversationEvent, IhttpFrame, SessionEvent, StorageBackend, TopicEvent,
+    Caller, ConversationEvent, IhttpFrame, OpenedFileSaves, SessionEvent, StorageBackend,
+    TextEvent, TopicEvent,
 };
 use crate::lifecycle::SuspendReason;
 use crate::Bytes;
@@ -90,12 +91,24 @@ abi_types! {
         /// A file the member chose to open in this app, which its manifest's `opens` lists: its
         /// name, its MIME type (empty when none was recorded) and its bytes, read on this device
         /// and at most `opens.max_bytes`. Delivered to an instance on `opens.surface`.
-        OpenFile { name: String, mime: String, bytes: Bytes },
+        OpenFile {
+            name: String,
+            mime: String,
+            bytes: Bytes,
+            /// How it is saved back (`files.opened`); absent where it cannot be: it came from a
+            /// message, or another person keeps it. ABI minor 4.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            saves: Option<OpenedFileSaves>,
+        },
+        /// The opened file `file` was saved from somewhere else, and holds this now. ABI minor 4.
+        OpenedFileChanged { file: u32, rev: String, bytes: Bytes },
         /// Something happened on `session`, which the app opened (`citadel.session`).
         Session { session: u32, event: SessionEvent },
         /// The user activated the canvas `Region` `id` (keyboard or pointer). ABI minor 1.
         Activate { id: String },
         /// The person did something in the conversation the app shows. ABI minor 2.
         Conversation(ConversationEvent),
+        /// The person did something in the text field the app shows. ABI minor 4.
+        Text(TextEvent),
     }
 }

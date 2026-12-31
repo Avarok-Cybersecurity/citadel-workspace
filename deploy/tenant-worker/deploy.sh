@@ -99,6 +99,8 @@ if [ "$MODE" != dry-run ]; then
   [ -f "$CITADEL_FIRST_PARTY_SIGNED_DIR/synchronized-work/app.mldsa.sig" ] || fail "CITADEL_FIRST_PARTY_SIGNED_DIR holds no signed synchronized-work"
   # An app-ABI app is listed only with the module the server stores for it (kernel build.rs).
   [ -s "$CITADEL_FIRST_PARTY_SIGNED_DIR/synchronized-work/module.wasm" ] || fail "CITADEL_FIRST_PARTY_SIGNED_DIR holds no synchronized-work module.wasm"
+  [ -f "$CITADEL_FIRST_PARTY_SIGNED_DIR/notepad/app.mldsa.sig" ] || fail "CITADEL_FIRST_PARTY_SIGNED_DIR holds no signed notepad"
+  [ -s "$CITADEL_FIRST_PARTY_SIGNED_DIR/notepad/module.wasm" ] || fail "CITADEL_FIRST_PARTY_SIGNED_DIR holds no notepad module.wasm"
 fi
 
 # wr (wrangler with the token) and cf_retry (a read repeated on Cloudflare's 5xx/429).

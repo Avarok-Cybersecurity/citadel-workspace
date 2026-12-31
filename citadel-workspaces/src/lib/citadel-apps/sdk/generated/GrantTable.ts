@@ -9,7 +9,7 @@ export const GRANT_TABLE_VERSION = 1 as const;
 export const GRANT_CATEGORIES = ["basics", "pages_and_files", "people_and_chat", "between_members", "this_device", "network"] as const satisfies readonly GrantCategory[];
 
 /** Every capability, in the table's order. */
-export const CAPABILITIES = ["canvas", "ui", "events", "navigate", "log", "nodes.read", "nodes.write", "md.edit", "files.read", "files.write", "chat.read", "chat.send", "members.list", "storage.user", "storage.scope", "storage.node", "storage.blob", "storage.files", "storage.local", "storage.node.authored", "net.host", "net.host.private", "net.server", "ihttp.serve", "ihttp.call", "ihttp.p2p.serve", "ihttp.p2p.call", "clipboard.read", "clipboard.write", "notifications", "documents", "group.topic.subscribe", "group.topic.publish", "citadel.session", "random", "clock", "ui.conversation"] as const satisfies readonly Capability[];
+export const CAPABILITIES = ["canvas", "ui", "events", "navigate", "log", "nodes.read", "nodes.write", "md.edit", "files.read", "files.write", "chat.read", "chat.send", "members.list", "storage.user", "storage.scope", "storage.node", "storage.blob", "storage.files", "storage.local", "storage.node.authored", "net.host", "net.host.private", "net.server", "ihttp.serve", "ihttp.call", "ihttp.p2p.serve", "ihttp.p2p.call", "clipboard.read", "clipboard.write", "notifications", "documents", "group.topic.subscribe", "group.topic.publish", "citadel.session", "random", "clock", "ui.conversation", "ui.text", "files.opened"] as const satisfies readonly Capability[];
 
 /** What a capability is decided under, and whether it is on by default (`everyday`). */
 export const CAPABILITY_GRANT: Readonly<Record<Capability, { category: GrantCategory; everyday: boolean }>> = {
@@ -50,4 +50,6 @@ export const CAPABILITY_GRANT: Readonly<Record<Capability, { category: GrantCate
   "random": { category: "basics", everyday: true },
   "clock": { category: "basics", everyday: true },
   "ui.conversation": { category: "basics", everyday: true },
+  "ui.text": { category: "basics", everyday: true },
+  "files.opened": { category: "pages_and_files", everyday: true },
 };

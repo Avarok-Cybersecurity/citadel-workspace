@@ -98,7 +98,8 @@ const SKIP = new Map([
   // 434: HTTP_METHODS, rendered from HttpMethod::ALL so the host stops restating the methods.
   // 501: random bytes, the time and `ui.conversation` (docs/contracts/rel-1228/ui-conversation-abi.md).
   // 502: ABI_MINOR_LOOK, the minor that dresses a conversation (same contract, section 6).
-  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 502],
+  // 536: `ui.text` and saving back an opened file: their ops, events and limits (docs/contracts/ui-text-abi.md).
+  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 536],
 ]);
 
 /**

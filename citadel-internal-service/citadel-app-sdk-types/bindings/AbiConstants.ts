@@ -70,6 +70,8 @@ import type { NodeReadMdx } from "./NodeReadMdx";
 import type { NodeRename } from "./NodeRename";
 import type { Notify } from "./Notify";
 import type { OpenMenu } from "./OpenMenu";
+import type { OpenedFileSave } from "./OpenedFileSave";
+import type { OpenedFileSaved } from "./OpenedFileSaved";
 import type { RandomBytes } from "./RandomBytes";
 import type { RequestFrames } from "./RequestFrames";
 import type { RequestHeight } from "./RequestHeight";
@@ -89,7 +91,13 @@ import type { StreamChunk } from "./StreamChunk";
 import type { StreamHead } from "./StreamHead";
 import type { Subscribe } from "./Subscribe";
 import type { Text } from "./Text";
+import type { TextHide } from "./TextHide";
+import type { TextMark } from "./TextMark";
 import type { TextMetrics } from "./TextMetrics";
+import type { TextRead } from "./TextRead";
+import type { TextShow } from "./TextShow";
+import type { TextShown } from "./TextShown";
+import type { TextValue } from "./TextValue";
 import type { TopicClose } from "./TopicClose";
 import type { TopicOpen } from "./TopicOpen";
 import type { TopicOpened } from "./TopicOpened";
@@ -165,6 +173,7 @@ export const GROUPS: Readonly<Record<Group, number>> = {
   session: 18,
   system: 20,
   conversation: 21,
+  text: 22,
 };
 
 /** The group each capability opens. */
@@ -206,6 +215,8 @@ export const CAPABILITY_GROUP: Readonly<Record<Capability, Group>> = {
   "random": "system",
   "clock": "system",
   "ui.conversation": "conversation",
+  "ui.text": "text",
+  "files.opened": "files",
 };
 
 /** The capability a Kv* op needs, by its `backend` tag. */
@@ -241,10 +252,16 @@ export const TOPIC_ENVELOPE_OVERHEAD = 66 as const;
 export const LIMIT_TOPIC_RATE = "topic_rate" as const;
 export const LIMIT_TOPIC_BYTES = "topic_bytes" as const;
 export const TOPIC_ENVELOPE_TAG = "citadel-topic/1" as const;
-export const ABI_MINOR = 3 as const;
+export const ABI_MINOR = 4 as const;
 export const ABI_MINOR_CANVAS_EXT = 1 as const;
 export const ABI_MINOR_CONVERSATION = 2 as const;
 export const ABI_MINOR_LOOK = 3 as const;
+export const ABI_MINOR_TEXT = 4 as const;
+export const TEXT_MAX_BYTES = 4194304 as const;
+export const TEXT_MAX_LINE_CHARS = 512 as const;
+export const TEXT_MAX_ACTIONS = 3 as const;
+export const TEXT_SETTLES_MS = 400 as const;
+export const TEXT_SETTLES_WITHIN_MS = 1000 as const;
 export const RANDOM_MAX_BYTES = 4096 as const;
 export const CONVERSATION_MAX_ROWS = 500 as const;
 export const CONVERSATION_MAX_ROWS_PER_CALL = 100 as const;
@@ -261,6 +278,8 @@ export const REGION_LABEL_MAX_CHARS = 256 as const;
 export const MAX_REGIONS_PER_FRAME = 512 as const;
 export const LIMIT_RANDOM_BYTES = "random_bytes" as const;
 export const LIMIT_CONVERSATION = "conversation" as const;
+export const LIMIT_TEXT = "text" as const;
+export const REFUSED_TYPED_SINCE = "typed_since" as const;
 export const LIMIT_SESSION_BYTES = "session_bytes" as const;
 export const LIMIT_SESSION_RATE = "session_rate" as const;
 export const LIMIT_CANVAS_DRAW = "canvas_draw" as const;
@@ -291,6 +310,7 @@ export const OPS = [
   { group: "files", op: 2, name: "FilesRead", granted_by: ["files.read"] },
   { group: "files", op: 3, name: "FilesWrite", granted_by: ["files.write"] },
   { group: "files", op: 4, name: "FilesDelete", granted_by: ["files.write"] },
+  { group: "files", op: 5, name: "OpenedFileSave", granted_by: ["files.opened"] },
   { group: "chat", op: 1, name: "ChatRecent", granted_by: ["chat.read"] },
   { group: "chat", op: 2, name: "ChatSend", granted_by: ["chat.send"] },
   { group: "members", op: 1, name: "MembersList", granted_by: ["members.list"] },
@@ -334,6 +354,10 @@ export const OPS = [
   { group: "conversation", op: 2, name: "ConversationRows", granted_by: ["ui.conversation"] },
   { group: "conversation", op: 3, name: "ConversationAnswer", granted_by: ["ui.conversation"] },
   { group: "conversation", op: 4, name: "ConversationHide", granted_by: ["ui.conversation"] },
+  { group: "text", op: 1, name: "TextShow", granted_by: ["ui.text"] },
+  { group: "text", op: 2, name: "TextRead", granted_by: ["ui.text"] },
+  { group: "text", op: 3, name: "TextMark", granted_by: ["ui.text"] },
+  { group: "text", op: 4, name: "TextHide", granted_by: ["ui.text"] },
 ] as const satisfies readonly { group: Group; op: number; name: string; granted_by: readonly Capability[] | null }[];
 
 /** Op name -> its argument struct. */
@@ -362,6 +386,7 @@ export type OpArgs = {
   FilesRead: FilesRead;
   FilesWrite: FilesWrite;
   FilesDelete: FilesDelete;
+  OpenedFileSave: OpenedFileSave;
   ChatRecent: ChatRecent;
   ChatSend: ChatSend;
   MembersList: MembersList;
@@ -405,6 +430,10 @@ export type OpArgs = {
   ConversationRows: ConversationRows;
   ConversationAnswer: ConversationAnswer;
   ConversationHide: ConversationHide;
+  TextShow: TextShow;
+  TextRead: TextRead;
+  TextMark: TextMark;
+  TextHide: TextHide;
 };
 
 /** Op name -> the `ok` payload of its HostReply. */
@@ -433,6 +462,7 @@ export type OpReplies = {
   FilesRead: BytesValue;
   FilesWrite: null;
   FilesDelete: null;
+  OpenedFileSave: OpenedFileSaved;
   ChatRecent: ChatMessages;
   ChatSend: null;
   MembersList: MemberList;
@@ -476,6 +506,10 @@ export type OpReplies = {
   ConversationRows: null;
   ConversationAnswer: null;
   ConversationHide: null;
+  TextShow: TextShown;
+  TextRead: TextValue;
+  TextMark: null;
+  TextHide: null;
 };
 
 /** THE lifecycle transition table (citadel-app-sdk-types lifecycle.rs): state -> step -> next. A step not listed is illegal. */
@@ -499,4 +533,4 @@ export const CLOSE_REASON_CODE: Readonly<Record<CloseReason, number>> = {
 };
 
 /** The groups a closing app may still call. */
-export const CLOSING_GROUPS = ["storage", "log"] as const satisfies readonly Group[];
+export const CLOSING_GROUPS = ["storage", "files", "text", "log"] as const satisfies readonly Group[];

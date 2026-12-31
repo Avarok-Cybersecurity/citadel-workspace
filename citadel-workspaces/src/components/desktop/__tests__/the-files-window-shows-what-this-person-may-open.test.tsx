@@ -35,7 +35,7 @@ import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { PromptDialogProvider } from '@/components/shared/prompt-dialog';
 import type { MapNode } from '@/lib/desktop/desk-map';
 import { revfsService } from '@/lib/revfs';
-import { DeskPortsProvider, type DeskPorts } from '../desk-ports';
+import { DeskPortsProvider, type DeskPorts, type FilesDesk } from '../desk-ports';
 import { FilesWindow } from '../FilesWindow';
 import { PAGE_DESK_PORTS } from '../desk-ports-page';
 
@@ -64,15 +64,20 @@ beforeEach((): void => {
 });
 afterEach((): void => { cleanup(); vi.restoreAllMocks(); agent.move.mockClear(); agent.rename.mockClear(); });
 
-async function openWindow(): Promise<{ folders: Mock }> {
+async function openWindow(): Promise<{ folders: Mock; stood: string[] }> {
   const folders: Mock = vi.fn();
+  const stood: string[] = [];
+  const desk: FilesDesk = {
+    openers: [], makerOf: (): null => null, open: (): void => undefined,
+    cardFor: (path: string): (() => void) | null => (path.endsWith('.txt') ? (): void => { stood.push(path); } : null),
+  };
   render(
     <MemoryRouter initialEntries={['/workspace?nodeId=ops']}><ConfirmDialogProvider><PromptDialogProvider><DeskPortsProvider value={PORTS}>
-      <FilesWindow account={7n} spaceId="ops" folder={null} onFolder={folders} ask={null} />
+      <FilesWindow account={7n} spaceId="ops" folder={null} onFolder={folders} ask={null} desk={desk} />
     </DeskPortsProvider></PromptDialogProvider></ConfirmDialogProvider></MemoryRouter>,
   );
   await waitFor((): void => { expect(names()).toEqual(['Plans', 'notes.txt']); });
-  return { folders };
+  return { folders, stood };
 }
 const names = (): (string | null)[] => screen.queryAllByTestId('files-entry').map((el: HTMLElement): string | null => el.getAttribute('data-key')?.split('/').pop() ?? null).sort();
 const row = (name: string): HTMLElement => within(screen.getByTestId('files-list')).getByText(name).closest('[data-testid="files-entry"]') as HTMLElement;
@@ -112,6 +117,16 @@ describe('the Files window', () => {
     await act(async (): Promise<void> => { fireEvent.keyDown(field, { key: 'Enter' }); });
     expect(agent.rename).toHaveBeenCalledTimes(1);
     expect(agent.rename.mock.calls[0].slice(0, 2)).toEqual(['/notes.txt', 'minutes.txt']);
+  });
+
+  it('stands a file of this person\'s own on the desktop, and none of a folder shared with them', async () => {
+    const { stood } = await openWindow();
+    fireEvent.contextMenu(row('Plans'));
+    expect(screen.queryByTestId('vfs-as-widget')).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    fireEvent.contextMenu(row('notes.txt'));
+    fireEvent.click(await screen.findByTestId('vfs-as-widget'));
+    expect(stood).toEqual(['/notes.txt']);
   });
 
   it('moves a dragged file into the folder it is let go on, by the file manager\'s own move', async () => {

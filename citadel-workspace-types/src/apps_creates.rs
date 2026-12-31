@@ -32,6 +32,10 @@ pub struct ProductCreates {
     pub file_name: String,
     /// Where the new product is shown: one of the app's `surfaces`.
     pub surface: AppSurface,
+    /// Whether it can also stand on a desktop as a small card, in place of its icon: the app
+    /// then runs in the card as it would in a window. Only for a product shown in one.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub widget: bool,
 }
 
 fn file_name_ok(name: &str) -> bool {
@@ -64,6 +68,11 @@ fn product_problem(
     if !surfaces.contains(&product.surface) {
         return Some(format!(
             "\"{name}\": its surface is not one the app paints, so nothing would show it"
+        ));
+    }
+    if product.widget && product.surface != AppSurface::DesktopWindow {
+        return Some(format!(
+            "\"{name}\": a widget stands on a desktop, and its surface is not a window of one"
         ));
     }
     None

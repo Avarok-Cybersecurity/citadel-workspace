@@ -7,6 +7,7 @@ import { WindowAddressProvider } from '@/components/file-manager/file-manager-ad
 import type { KeptFolder } from '@/lib/desktop/desk-memory';
 import { MY_FILES, folderPlace, type ExplorerPlace } from '@/lib/explorer/place';
 import type { FileManagerTarget } from '@/lib/file-manager-location';
+import type { FilesDesk } from './desk-ports';
 import { ExplorerWindow } from './explorer/ExplorerWindow';
 import { useExplorerNav, type ExplorerNav } from './explorer/use-explorer-nav';
 
@@ -21,12 +22,14 @@ interface FilesWindowProps {
   folder: KeptFolder | null;
   onFolder: (folder: KeptFolder | null) => void;
   ask: FilesAsk | null;
+  /** What this window asks of the desktop it is on. */
+  desk: FilesDesk;
 }
 
 /** Only a storage's folder is kept; a list is somewhere to pass through. */
 const keptOf = (place: ExplorerPlace): KeptFolder | null => (place.kind === 'storage' ? { storage: place.target.storage, path: place.target.path } : null);
 
-export function FilesWindow({ account, spaceId, folder, onFolder, ask }: FilesWindowProps): JSX.Element {
+export function FilesWindow({ account, spaceId, folder, onFolder, ask, desk }: FilesWindowProps): JSX.Element {
   const onPlace: (place: ExplorerPlace) => void = useCallback((place: ExplorerPlace): void => onFolder(keptOf(place)), [onFolder]);
   const nav: ExplorerNav = useExplorerNav(folder === null ? MY_FILES : folderPlace(folder.storage, folder.path), account, onPlace);
   const asked: number | null = ask?.n ?? null;
@@ -35,5 +38,5 @@ export function FilesWindow({ account, spaceId, folder, onFolder, ask }: FilesWi
     // Keyed on the asking, not on what is asked: asking for the same place twice goes there twice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
-  return <WindowAddressProvider address={nav.address}><ExplorerWindow account={account} spaceId={spaceId} nav={nav} /></WindowAddressProvider>;
+  return <WindowAddressProvider address={nav.address}><ExplorerWindow account={account} spaceId={spaceId} nav={nav} desk={desk} /></WindowAddressProvider>;
 }

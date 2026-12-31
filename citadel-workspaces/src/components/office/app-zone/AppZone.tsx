@@ -45,13 +45,13 @@ function RuntimeHost({ runtime, view, reasonFor, props, nodeId, me }: RuntimeHos
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mount(slots, { install, manifest: app.manifest, zoneId: props.zone, nodeId, me, height: props.height }),
   [runtime, install, app.manifest, props.zone, props.height, nodeId, me]);
-  const { host, toolbar, conversation, identity, shows } = useRuntimeMount(install, mount, reasonFor);
+  const { host, toolbar, conversation, text, identity, shows } = useRuntimeMount(install, mount, reasonFor);
   return (
     <div className="not-prose my-4 w-full">
       <AppWhoSees install={install} manifest={app.manifest} />
       <div ref={toolbar} data-testid="app-zone-toolbar-slot" />
       <TopicJoinNotice installId={install.id} appName={app.manifest.name} />
-      <AppPlace host={host} testId="app-zone-host" conversation={conversation} identity={identity} shows={shows} appName={app.manifest.name} className="w-full overflow-hidden" style={{ height: `${props.height}px` }} />
+      <AppPlace host={host} testId="app-zone-host" conversation={conversation} text={text} textIn="place" identity={identity} shows={shows} appName={app.manifest.name} className="w-full overflow-hidden" style={{ height: `${props.height}px` }} />
     </div>
   );
 }

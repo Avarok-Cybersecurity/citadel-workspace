@@ -25,7 +25,7 @@ export const NO_ACTIONS = {
   openFolder: NOTHING, openFile: NOTHING, inspect: NOTHING, download: NOTHING, share: NOTHING, moveTo: NOTHING,
   copyLink: NOTHING, remove: NOTHING, rename: async () => {}, cut: NOTHING, copy: NOTHING, paste: async () => {},
   newFolder: NOTHING, upload: NOTHING, refresh: NOTHING, drop: NOTHING,
-  openersOf: (node) => openersOfNode(node, BUILT_IN_OPENERS, null), openIn: NOTHING,
+  openersOf: (node) => openersOfNode(node, BUILT_IN_OPENERS, null), openIn: NOTHING, asWidget: () => null,
 };
 
 const ME = 1n;

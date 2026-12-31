@@ -11,7 +11,7 @@ on:
         description: The first-party app to release
         required: true
         type: choice
-        options: [synchronized-work, compute-pool]
+        options: [synchronized-work, compute-pool, notepad]
 
 concurrency:
   group: registry-release-${{ inputs.app }}

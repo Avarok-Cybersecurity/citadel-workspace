@@ -75,7 +75,10 @@ fn nothing_leaves_closed() {
 
 #[test]
 fn a_closing_app_may_persist_and_log_and_a_closed_one_nothing() {
-    assert_eq!(CLOSING_GROUPS, [Group::Storage, Group::Log]);
+    assert_eq!(
+        CLOSING_GROUPS,
+        [Group::Storage, Group::Files, Group::Text, Group::Log]
+    );
     for group in Group::ALL {
         let closing = S::Closing.refusal_for(*group);
         let allowed = CLOSING_GROUPS.contains(group);

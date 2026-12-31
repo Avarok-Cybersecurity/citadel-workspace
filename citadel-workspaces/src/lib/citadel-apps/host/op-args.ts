@@ -12,6 +12,7 @@ import type { ToolbarItem } from '../sdk/generated/ToolbarItem';
 import type { CborMap } from './cbor';
 import { conversationAnswer, conversationRows, conversationShow, dialogAction } from './conversation-schemas';
 import { array, bool, bytes, empty, float, literal, nullable, omittable, str, struct, u32, u64, type Parsed, type Schema } from './schema';
+import { textMark, textShow } from './text-schemas';
 import { address, caller, drawCommand, httpRequest, ihttpFrame, kvBackend, route } from './wire-schemas';
 
 export type OpName = keyof OpArgs;
@@ -50,6 +51,7 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   FilesRead: s<OpArgs['FilesRead']>({ path: str, offset: u64, len: u32 }),
   FilesWrite: s<OpArgs['FilesWrite']>({ path: str, bytes }),
   FilesDelete: s<OpArgs['FilesDelete']>(path),
+  OpenedFileSave: s<OpArgs['OpenedFileSave']>({ file: u32, base: str, bytes }),
   ChatRecent: s<OpArgs['ChatRecent']>({ limit: u32 }),
   ChatSend: s<OpArgs['ChatSend']>({ text: str }),
   MembersList: empty,
@@ -92,6 +94,10 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   ConversationRows: conversationRows,
   ConversationAnswer: conversationAnswer,
   ConversationHide: empty,
+  TextShow: textShow,
+  TextRead: empty,
+  TextMark: textMark,
+  TextHide: empty,
   LogWrite: s<OpArgs['LogWrite']>({ level: literal('debug', 'info', 'warn', 'error'), message: str }),
 };
 

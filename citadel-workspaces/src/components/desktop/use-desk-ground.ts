@@ -9,12 +9,16 @@ import { useConfirm } from '@/components/shared/confirm-dialog';
 import { entryNameError } from '@/components/file-manager/vfs-content-helpers';
 import { recoveryToast } from '@/components/recovery-route/recovery-toast';
 import { recovery } from '@/lib/recovery-route/recovery';
+import { cardsOf, type CardAction, type CardSize, type DeskCard } from '@/lib/desktop/desk-cards';
 import type { CreatableFile } from '@/lib/desktop/create-file';
 import { groundRows, iconRows, type DeskPlace, type GroundDo, type MenuRow } from '@/lib/desktop/desk-actions';
 import { fileKey, freeName, type FolderItem } from '@/lib/desktop/desk-files';
 import { livingOf, NONE_CHOSEN, type Chosen } from '@/lib/desktop/icon-choice';
-import { gridFor, inOrder, laidOut, pinned, sortedPlaces, tidiedPlaces, type Grid, type Layout } from '@/lib/desktop/icon-grid';
+import { iconCellOf, settledCards } from '@/lib/desktop/card-places';
+import { gridWith, inOrder, laidOut, pinned, sortedPlaces, tidiedPlaces, type Grid, type Layout, type Spans } from '@/lib/desktop/icon-grid';
 import type { Area, Cell, DeskAction, DeskState, DeskWindow, IconPlace } from '@/lib/desktop/window-types';
+import { cardEntrances } from './card-entrances';
+import { cardRowFor, withCards } from './ground-cards';
 import { entryKey, type DeskEntry } from './desk-entries';
 import type { DeskFolder } from './desk-ports';
 import type { GroundItem, GroundModel } from './ground-model';
@@ -38,6 +42,7 @@ interface GroundAsk {
 
 const NO_AREA: Area = { w: 0, h: 0 };
 const NO_ROWS: readonly MenuRow<GroundDo>[] = [];
+const NONE_LEAVING: ReadonlySet<string> = new Set();
 const NEW_FOLDER: string = 'New folder';
 const byName = (a: GroundItem, b: GroundItem): number => a.name.localeCompare(b.name, undefined, { numeric: true });
 /** A file just made: it opens in its app once its name is settled. */
@@ -49,14 +54,21 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
   const [chosenNow, choose] = useState<Chosen>(NONE_CHOSEN);
   const [naming, setNaming] = useState<string | null>(null);
   const made: MutableRefObject<Made | null> = useRef<Made | null>(null);
+  const cards: readonly DeskCard[] = cardsOf(desk);
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(NONE_LEAVING);
 
   const items: readonly GroundItem[] = useMemo((): GroundItem[] => [
-    ...entries.map((entry: DeskEntry): GroundItem => ({ key: entryKey(entry), kind: 'entry', name: entry.name, entry, file: null })),
-    ...folder.items.map((file: FolderItem): GroundItem => ({ key: fileKey(file.name), kind: file.kind, name: file.name, entry: null, file })).sort((a: GroundItem, b: GroundItem): number => (a.kind === b.kind ? byName(a, b) : a.kind === 'folder' ? -1 : 1)),
-  ], [entries, folder.items]);
+    ...entries.map((entry: DeskEntry): GroundItem => ({ key: entryKey(entry), kind: 'entry', name: entry.name, entry, file: null, card: null })),
+    ...withCards(folder.items.map((file: FolderItem): GroundItem => ({ key: fileKey(file.name), kind: file.kind, name: file.name, entry: null, file, card: null })), cards, folder.at?.path ?? null).sort((a: GroundItem, b: GroundItem): number => (a.kind === b.kind ? byName(a, b) : a.kind === 'folder' ? -1 : 1)),
+  ], [entries, folder.items, cards, folder.at?.path]);
   const keys: readonly string[] = useMemo((): string[] => items.map((i: GroundItem): string => i.key), [items]);
-  const grid: Grid = useMemo((): Grid => gridFor(area ?? NO_AREA, phone, keys.length), [area, phone, keys.length]);
-  const layout: Layout = useMemo((): Layout => laidOut(desk.icons, keys, grid), [desk.icons, keys, grid]);
+  const spans: Spans = useMemo((): Spans => new Map(cards.map((c: DeskCard): [string, CardSize] => [c.key, c.size])), [cards]);
+  // A card just made has its corner before it is drawn, and it is kept once there is a desktop to keep it for.
+  const icons: readonly IconPlace[] = useMemo((): readonly IconPlace[] => settledCards(desk.icons, keys, gridWith(area ?? NO_AREA, phone, desk.icons, keys, spans), spans), [area, phone, desk.icons, keys, spans]);
+  useEffect((): void => { if (area !== null && icons !== desk.icons) dispatch({ kind: 'place-icons', places: icons }); }, [area, icons, desk.icons, dispatch]);
+  const grid: Grid = useMemo((): Grid => gridWith(area ?? NO_AREA, phone, icons, keys, spans), [area, phone, icons, keys, spans]);
+  const layout: Layout = useMemo((): Layout => laidOut(icons, keys, grid, spans), [icons, keys, grid, spans]);
+  const iconCell: GroundModel['iconCell'] = useCallback((key: string): Cell => iconCellOf(key, icons, keys, grid, spans), [icons, keys, grid, spans]);
   const chosen: Chosen = useMemo((): Chosen => livingOf(chosenNow, keys), [chosenNow, keys]);
   const picked: readonly GroundItem[] = useMemo((): GroundItem[] => items.filter((i: GroundItem): boolean => chosen.keys.includes(i.key)), [items, chosen]);
 
@@ -65,12 +77,12 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
   const forIcons: readonly MenuRow<GroundDo>[] = useMemo((): readonly MenuRow<GroundDo>[] => {
     if (picked.length === 0) return NO_ROWS;
     const only: DeskEntry | null = picked.length === 1 ? picked[0].entry : null;
-    return iconRows({ things: picked, storage, tab: only !== null && only.app.kind === 'app' && tabFor(only) !== null ? only.app.appId : null });
-  }, [picked, storage, tabFor]);
+    return iconRows({ things: picked, storage, card: picked.length === 1 ? cardRowFor(picked[0], creatable, cards.length) : null, tab: only !== null && only.app.kind === 'app' && tabFor(only) !== null ? only.app.appId : null });
+  }, [picked, storage, tabFor, creatable, cards.length]);
   const windows: number = desk.windows.filter((w: DeskWindow): boolean => !w.minimised).length;
   const forGround: readonly MenuRow<GroundDo>[] = useMemo((): readonly MenuRow<GroundDo>[] => groundRows({ creatable, storage, windows }), [creatable, storage, windows]);
 
-  const place: (moved: readonly IconPlace[]) => void = useCallback((moved: readonly IconPlace[]): void => dispatch({ kind: 'place-icons', places: pinned(desk.icons, layout, moved) }), [dispatch, desk.icons, layout]);
+  const place: (moved: readonly IconPlace[]) => void = useCallback((moved: readonly IconPlace[]): void => dispatch({ kind: 'place-icons', places: pinned(icons, layout, moved) }), [dispatch, icons, layout]);
   const failed = (what: string, again: () => void) => (error: unknown): void => recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { again(); } }), { title: what, description: error instanceof Error ? error.message : String(error) });
   const changed = (change: () => Promise<void>, notDone: string): void => { change().catch(failed(notDone, (): void => changed(change, notDone))); };
   const fileOf = (key: string): FolderItem[] => { const file: FolderItem | null | undefined = items.find((i: GroundItem): boolean => i.key === key)?.file; return file === null || file === undefined ? [] : [file]; };
@@ -96,6 +108,8 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
           else if (item.file !== null) ask.onFile(item.file, null);
         }
         return;
+      case 'card': cardEntrances.set(what.key, null); dispatch(what); return;
+      case 'uncard': setLeaving((all: ReadonlySet<string>): ReadonlySet<string> => new Set([...all, what.key])); return;
       case 'rename': made.current = null; setNaming(what.key); return;
       case 'tab': items.filter((i: GroundItem): boolean => i.entry?.app.kind === 'app' && i.entry.app.appId === what.appId).forEach((i: GroundItem): void => { if (i.entry !== null) tabFor(i.entry)?.(); }); return;
       case 'duplicate': what.keys.flatMap(fileOf).forEach((file: FolderItem): void => changed((): Promise<void> => folder.duplicate(file), `“${file.name}” was not duplicated`)); return;
@@ -103,14 +117,15 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
         const files: FolderItem[] = what.keys.flatMap(fileOf);
         const title: string = files.length === 1 ? `Delete “${files[0].name}”?` : `Delete ${files.length} items?`;
         void confirm({ title, description: 'It is deleted from your files, and cannot be brought back.', confirmLabel: 'Delete' }).then((yes: boolean): void => {
+          if (yes) what.keys.forEach((key: string): void => dispatch({ kind: 'uncard', key }));
           if (yes) files.forEach((file: FolderItem): void => changed((): Promise<void> => folder.remove(file), `“${file.name}” was not deleted`));
         });
         return;
       }
       case 'create': make('file', what.file.fileName, what.file.appId, at); return;
       case 'new-folder': make('folder', NEW_FOLDER, null, at); return;
-      case 'tidy-icons': dispatch({ kind: 'place-icons', places: tidiedPlaces(layout, grid) }); return;
-      case 'sort-icons': dispatch({ kind: 'place-icons', places: sortedPlaces([...items].sort(byName).map((i: GroundItem): string => i.key), grid) }); return;
+      case 'tidy-icons': dispatch({ kind: 'place-icons', places: tidiedPlaces(layout, grid, spans) }); return;
+      case 'sort-icons': dispatch({ kind: 'place-icons', places: sortedPlaces([...items].sort(byName).map((i: GroundItem): string => i.key), layout, grid, spans) }); return;
       case 'select-all': choose({ keys: inOrder(layout, grid), at: chosen.at ?? keys[0] ?? null }); return;
     }
   };
@@ -130,12 +145,23 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
     // Its place goes with the name before the folder says so, or the icon would jump to another and back.
     const key: string = fileKey(name);
     dispatch({ kind: 'rename-icon', from: naming, to: key });
-    folder.rename(file, name).then((): void => { choose({ keys: [key], at: key }); open({ ...file, name, path: `${file.path.slice(0, file.path.lastIndexOf('/'))}/${name}` }); })
+    const path: string = `${file.path.slice(0, file.path.lastIndexOf('/'))}/${name}`;
+    folder.rename(file, name).then((): void => {
+      // A window or a card on it goes with it, whether or not its app has heard of the new name.
+      dispatch({ kind: 'file-moved', from: file.path, to: path, home: folder.at?.path ?? null });
+      choose({ keys: [key], at: key });
+      open({ ...file, name, path });
+    })
       .catch((error: unknown): void => { dispatch({ kind: 'rename-icon', from: key, to: naming }); refused(error); });
   };
+
+  const tellCards: (action: CardAction) => void = useCallback((action: CardAction): void => {
+    if (action.kind === 'uncard') setLeaving((all: ReadonlySet<string>): ReadonlySet<string> => new Set([...all].filter((key: string): boolean => key !== action.key)));
+    dispatch(action);
+  }, [dispatch]);
 
   // An icon that went while its name was being written takes the field with it.
   useEffect((): void => { if (naming !== null && made.current === null && !keys.includes(naming)) setNaming(null); }, [naming, keys]);
 
-  return { items, grid, layout, place, chosen, choose, iconRows: forIcons, groundRows: forGround, run, naming, named, background: desk.background, picture };
+  return { items, grid, layout, spans, iconCell, home: folder.at, tellCards, leaving, place, chosen, choose, iconRows: forIcons, groundRows: forGround, run, naming, named, background: desk.background, picture };
 }

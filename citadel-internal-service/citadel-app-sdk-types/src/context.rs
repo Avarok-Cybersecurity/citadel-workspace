@@ -76,4 +76,10 @@ impl AppContext {
     pub fn has_look(&self) -> bool {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_LOOK
     }
+
+    /// Whether the host draws a text field and saves an opened file. An older one refuses a
+    /// module that imports `text` before it starts.
+    pub fn has_text(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_TEXT
+    }
 }

@@ -109,8 +109,9 @@ pub enum SuspendReason {
     Backgrounded,
 }
 
-/// The groups a closing app may still call: what it needs to persist its state, and its log.
-pub const CLOSING_GROUPS: [Group; 2] = [Group::Storage, Group::Log];
+/// The groups a closing app may still call: what it needs to persist its state (its stores, the
+/// text the person typed, the file it came from), and its log.
+pub const CLOSING_GROUPS: [Group; 4] = [Group::Storage, Group::Files, Group::Text, Group::Log];
 
 /// A step the lifecycle does not allow from where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
