@@ -18,9 +18,12 @@ const OFFERS = { supervisesP2p: true, stagesUploads: true, nativePicker: true, t
 const wave = (/** @type {number} */ at, /** @type {number} */ core) => 34 + 26 * Math.sin((at + core * 3) / 4) + (core % 5) * 3;
 let asked = 0;
 
+/** What an agent has not got yet crosses the wire as `undefined`, whatever its type says. */
+const NOT_YET = /** @type {null} */ (/** @type {unknown} */ (undefined));
+
 /** @param {boolean} measured @returns {import('citadel-internal-service-wasm-client').MachineFigures} */
 const figures = (measured) => ({
-  cpu: measured ? { percent: wave(asked, 0), per_core: Array.from({ length: 16 }, (_, core) => wave(asked, core)) } : null,
+  cpu: measured ? { percent: wave(asked, 0), per_core: Array.from({ length: 16 }, (_, core) => wave(asked, core)) } : NOT_YET,
   cores: 16, memory_used_bytes: 35n * GB + BigInt(asked) * 10_000_000n, memory_total_bytes: 64n * GB, system: 'macOS', system_version: '27.4', architecture: 'aarch64',
 });
 

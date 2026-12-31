@@ -43,6 +43,7 @@ import { LookProvider, type LookInUse } from './looks/look-context';
 import { DeskSurface } from './looks/shell/DeskSurface';
 import { PhoneDesk } from './looks/shell/PhoneDesk';
 import { Launcher, type LauncherProps } from './Launcher';
+import { WindowGuard } from './WindowGuard';
 import { useClock } from './use-clock';
 import type { DeskMap } from './desk-ports';
 import { DeskFilesPane } from './DeskFilesPane';
@@ -143,7 +144,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const baseOf = (id: string): string => { const b: string | undefined = deskOf(desks.strip, id)?.base; return b === undefined || map.node(b) === null ? nodeId : b; };
   /** What a desktop's folder is named for: its place, or a private one itself, whose files are not its base's. */
   const filesPathOf = (id: string): DeskShellProps['path'] => { const d: StripDesk | null = deskOf(desks.strip, id); return d?.place === null ? [{ nodeId: d.id, name: d.name }] : pathTo(baseOf(id), map.node); };
-  const content = (win: DeskWindow, at: string): ReactNode => {
+  const inside = (win: DeskWindow, at: string): ReactNode => {
     const its: Desk = live.desk(at);
     if (win.app.kind === 'launcher') return <Launcher {...launcher} />;
     if (win.app.kind === 'about') return ports.aboutPane();
@@ -151,6 +152,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
     if (win.app.kind === 'files') return <DeskFilesPane desk={its} account={signedIn} spaceId={base} here={hereOf(base)} reaching={reachingIn(base)} path={filesPathOf(at)} ask={filesAsk?.desk === at ? filesAsk : null} onAsked={filesAsked} />;
     return <ports.Space nodeId={base} onHere={null}>{ports.appPane(win.app.appId, frameKey(desks, { desk: at, id: win.id }), paneFileOf(win.app, signedIn, its.dispatch, homeOn(its, filesPathOf(at))))}</ports.Space>;
   };
+  const content = (win: DeskWindow, at: string): ReactNode => <WindowGuard>{inside(win, at)}</WindowGuard>;
 
   const nameOf = (d: StripDesk): string => (d.place === null ? d.name : map.node(d.place)?.name ?? d.name);
   const { strip: kept } = desks;

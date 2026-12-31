@@ -5,7 +5,21 @@ import { Check, ChevronRight, Circle } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-const ContextMenu: typeof ContextMenuPrimitive.Root = ContextMenuPrimitive.Root
+/** Which opening of its menu a content belongs to. */
+const Opening: React.Context<number> = React.createContext<number>(0)
+
+/**
+ * Each opening is a menu of its own. The library places a menu when it is put on the page, and one
+ * still leaving is on the page: opened again elsewhere before it has left, it would stay where it was.
+ */
+function ContextMenu({ onOpenChange, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>): JSX.Element {
+  const [opening, setOpening] = React.useState<number>(0)
+  const changed = (open: boolean): void => {
+    if (open) setOpening((n: number): number => n + 1)
+    onOpenChange?.(open)
+  }
+  return <Opening.Provider value={opening}><ContextMenuPrimitive.Root onOpenChange={changed} {...props} /></Opening.Provider>
+}
 
 const ContextMenuTrigger: typeof ContextMenuPrimitive.Trigger = ContextMenuPrimitive.Trigger
 
@@ -62,12 +76,15 @@ const ContextMenuContent: React.ForwardRefExoticComponent<React.ComponentPropsWi
 >(({ className, ...props }, ref) => (
   <ContextMenuPrimitive.Portal>
     <ContextMenuPrimitive.Content
+      key={React.useContext(Opening)}
       data-surface="float"
       ref={ref}
       className={cn(
         "z-overlay max-h-[var(--radix-context-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md animate-in fade-in-80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
         className
       )}
+      // A right click on the menu itself is not one for the browser's own menu, over this one.
+      onContextMenu={(event: React.MouseEvent): void => event.preventDefault()}
       {...props}
     />
   </ContextMenuPrimitive.Portal>
