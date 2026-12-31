@@ -47,6 +47,7 @@ mod handover_removed;
 mod identity;
 pub(crate) mod in_page;
 mod link_preview;
+mod machine_stats;
 pub(crate) mod media;
 pub(crate) mod message;
 mod notices;
@@ -522,6 +523,9 @@ where
         }
         InternalServiceRequest::TestTurnServer { .. } => {
             turn_test::handle(this, uuid, command).await
+        }
+        InternalServiceRequest::MachineStats { .. } => {
+            machine_stats::handle(this, uuid, command).await
         }
         InternalServiceRequest::OperatorStats { .. } => {
             operator_stats::handle(this, uuid, command).await

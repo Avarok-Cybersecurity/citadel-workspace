@@ -83,6 +83,7 @@ wasm-pack build citadel-internal-service-wasm-agent --target web --release
 | `wss://` URL endpoints in Register/Recover | dialled by the browser (SDK `WasmIO::connect_endpoint`); `required` refuses `ws://` | none |
 | DNS | a `host:port` name is refused (`rt::address_literal`); a `wss://host/` URL is resolved by the browser as it dials | none |
 | WebRTC | no `RTCPeerConnection` in a worker: the page holds it (see "WebRTC") | none |
+| This computer's CPU and memory (`kernel/machine/system.rs`) | not compiled: `MachineStats` answers for the agent alone, `machine: None`, and the greeting's `machine_stats` is false | none: a page may not read them |
 | Logs | `tracing` to `console.log` (`wasm-agent/src/console.rs`) | level from config |
 
 ## 3. The worker protocol
