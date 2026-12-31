@@ -9,6 +9,7 @@ import type { DialogAction } from '@/lib/citadel-apps/sdk/generated/DialogAction
 import { saidLine } from '../said-line';
 import { BotPicture, LookClaim, LookIcon } from './LookArt';
 import { LookAsides } from './LookAsides';
+import { LookNotice } from './LookNotice';
 
 function Tile({ party }: { party: ConversationParty }): JSX.Element {
   const bot: ConversationParty['bot'] = party.bot ?? null;
@@ -29,11 +30,11 @@ export function LookTiles({ view, add, act }: { view: ConversationView; add: Dia
   return (
     <div className={`al-cols ${view.asides.length === 0 ? 'al-one' : 'al-two'}`} data-testid="app-look-tiles">
       <div className="al-stack">
-        <p role="status" className="al-notice" data-testid="app-conversation-notice">{view.notice !== null && <><LookIcon name="off" />{saidLine(view.notice)}</>}</p>
+        <LookNotice notice={view.notice} answer={add} act={act} />
         {view.parties.length === 0 && <section className="al-glass al-pad al-empty" data-testid="app-conversation-empty"><p>{saidLine(view.empty)}</p></section>}
         <ul className="al-tiles">
           {view.parties.map((p: ConversationParty): JSX.Element => <Tile key={p.id} party={p} />)}
-          {add !== null && (
+          {add !== null && view.notice === null && (
             <li className="al-tile al-glass al-add">
               <span className="al-mark"><LookIcon name="plus" /></span>
               <button type="button" className="al-btn" data-testid="app-look-add" onClick={(): void => act(add.id)}>{visibleLine(add.label)}</button>
