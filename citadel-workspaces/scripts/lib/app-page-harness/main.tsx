@@ -120,7 +120,7 @@ async function start(): Promise<void> {
       ownWrites: null,
     }),
     pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
-    opened: new OpenedFiles(), inputHold: pageInputHold,
+    opened: new OpenedFiles(), inputHold: pageInputHold, textDrafts: async () => null,
   });
   const env: AppZoneEnvironment = {
     nodeId: NODE_ID, me: ME, ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,

@@ -31,7 +31,10 @@ fn apps() -> Vec<String> {
 #[test]
 fn every_committed_first_party_manifest_parses() {
     let apps = apps();
-    assert_eq!(apps, ["calendar", "compute-pool", "synchronized-work"]);
+    assert_eq!(
+        apps,
+        ["calendar", "compute-pool", "notepad", "synchronized-work"]
+    );
     for app in &apps {
         manifest(app);
     }

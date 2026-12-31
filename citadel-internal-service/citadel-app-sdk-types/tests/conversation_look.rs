@@ -29,7 +29,7 @@ fn card() -> ConversationCard {
 #[test]
 fn a_host_that_draws_looks_says_so_with_its_minor() {
     assert_eq!(ABI_MINOR_LOOK, 3);
-    assert_eq!(ABI_MINOR, ABI_MINOR_LOOK);
+    const { assert!(ABI_MINOR >= ABI_MINOR_LOOK) };
 }
 
 #[test]

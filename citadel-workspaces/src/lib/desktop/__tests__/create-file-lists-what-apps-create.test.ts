@@ -25,7 +25,7 @@ describe('"Create File" on a desktop', () => {
   it('lists each app\'s products in its own order, the apps by name, and none for an app that creates nothing', () => {
     const installed: InstalledApp[] = [app('com.acme.pad', { name: 'Pad', creates: [NOTE, BOARD] }), app('com.acme.quiet', { name: 'Quiet' }), app('com.acme.atlas', { name: 'Atlas', creates: [BOARD] })];
     expect(names(installed)).toEqual(['Atlas: Board', 'Pad: Note', 'Pad: Board']);
-    expect(creatableFiles(installed, REACH)[1]).toEqual({ appId: 'com.acme.pad', appName: 'Pad', icon: installed[0].app.manifest.icon, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window' });
+    expect(creatableFiles(installed, REACH)[1]).toEqual({ appId: 'com.acme.pad', appName: 'Pad', icon: installed[0].app.manifest.icon, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window', widget: false });
   });
 
   it('leaves out an app that does not reach the person here, is not running, or that they turned off', () => {

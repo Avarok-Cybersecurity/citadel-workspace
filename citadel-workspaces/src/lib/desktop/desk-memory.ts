@@ -7,6 +7,7 @@
  * It never leaves the device, and is no source of truth: a window whose app has gone simply says
  * so when it is drawn.
  */
+import { withoutFile } from './desk-cards';
 import type { ThemePackage } from './looks/theme-format';
 import { appKey, type DeskState, type WindowApp } from './window-types';
 
@@ -54,7 +55,8 @@ export const EMPTY_RECORD: DeskRecord = { nodes: [], style: null, themes: [] };
 /** `recents` with `app` now first. The launcher is how apps are opened, and About is no app: neither is ever one of them. */
 export function withOpened(recents: readonly RecentApp[], app: WindowApp, now: number): readonly RecentApp[] {
   if (app.kind === 'launcher' || app.kind === 'about') return recents;
-  return [{ app, at: now }, ...recents.filter((r: RecentApp): boolean => appKey(r.app) !== appKey(app))].slice(0, MAX_RECENTS);
+  const opened: WindowApp = withoutFile(app);
+  return [{ app: opened, at: now }, ...recents.filter((r: RecentApp): boolean => appKey(r.app) !== appKey(opened))].slice(0, MAX_RECENTS);
 }
 
 /** What is kept for `node`; null when this account has never had its desktop open there. */

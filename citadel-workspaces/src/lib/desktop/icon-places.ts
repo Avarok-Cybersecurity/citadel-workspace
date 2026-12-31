@@ -3,6 +3,7 @@
  * are read back. A desktop kept before it had either has none, and a background this client does
  * not draw (a newer one's) is the look's own ground. Pure.
  */
+import { cardFor } from './desk-cards';
 import type { BackgroundId, DeskBackground, DeskState, IconPlace } from './window-types';
 
 /** Places kept per desktop, of icons that are there and of ones that are away for now: a bound on the document. */
@@ -21,7 +22,8 @@ export function placed(state: DeskState, places: readonly IconPlace[]): DeskStat
 }
 
 export function renamed(state: DeskState, from: string, to: string): DeskState {
-  if (from === to || !state.icons.some((p: IconPlace): boolean => p.key === from)) return state;
+  // A card's place goes with its file, when it has the name (desk-cards.ts): until then it stands where it is.
+  if (from === to || cardFor(state, from) !== null || !state.icons.some((p: IconPlace): boolean => p.key === from)) return state;
   return { ...state, icons: state.icons.filter((p: IconPlace): boolean => p.key !== to).map((p: IconPlace): IconPlace => (p.key === from ? { ...p, key: to } : p)) };
 }
 

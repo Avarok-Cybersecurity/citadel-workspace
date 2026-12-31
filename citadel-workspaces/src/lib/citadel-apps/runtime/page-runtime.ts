@@ -35,6 +35,7 @@ import { p2pRegistrationService } from '@/lib/p2p-registration-service';
 import { p2pAutoConnectService } from '@/lib/p2p-auto-connect-service';
 import { shownPresence } from '@/lib/presence';
 import { pageZoneWatchers } from './zone-watchers';
+import { pageTextDrafts } from '../text/page-text-drafts';
 import { pageOpenedFiles } from './page-opened-files';
 import { pageAppNotices } from '../app-notices';
 import { ownWrites, type OwnWrites, type OwnWritesChannel } from './own-store-writes';
@@ -156,5 +157,6 @@ export const pageAppZoneRuntime: AppZoneRuntime = createAppZoneRuntime({
   dpr: (): number => window.devicePixelRatio,
   theme,
   opened: pageOpenedFiles,
+  textDrafts: pageTextDrafts,
   inputHold: pageInputHold,
 });

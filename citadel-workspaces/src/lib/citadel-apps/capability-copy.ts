@@ -28,6 +28,8 @@ export const CAPABILITY_COPY: Record<Capability, CapabilityCopy> = {
   log: own('Write to its own diagnostic log'),
   random: own('Make random numbers, for keys of its own'),
   clock: own('Know the current time'),
+  'ui.text': { label: 'Show you a text, and read what you write in it', risk: 'medium', installerNeeds: 'AppInstall' },
+  'files.opened': { label: 'Save the files you open in it, and no others', risk: 'medium', installerNeeds: 'AppInstallAllowFiles' },
   'ui.conversation': { label: 'Show a conversation of its own, and read what you write in it', risk: 'medium', installerNeeds: 'AppInstall' },
   'nodes.read': { label: 'Read pages and what they contain', risk: 'medium', installerNeeds: 'AppInstallAllowNodeRead' },
   'nodes.write': { label: 'Add, rename and move pages', risk: 'high', installerNeeds: 'AppInstallAllowNodeWrite' },

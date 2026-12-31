@@ -30,7 +30,8 @@ import { ConversationStore } from '../../conversation/conversation-store';
 import { InputHold } from '../input-hold';
 import { OpenedFiles } from '../opened-files';
 import { fakeWatchers, type FakeWatchers } from './fake-watchers';
-import type { AppPageMount, AppTabMount, AppZoneMount, AppZoneRuntime, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
+import { pageTextStore } from '../../text/page-text-store';
+import type { AppPageMount, PaneMount, AppZoneMount, AppZoneRuntime, ZoneHost } from '@/components/office/app-zone/app-zone-environment';
 
 export const APP_ID: string = 'com.acme.kanban';
 const KV_ARGS: Uint8Array = encodeCbor({ backend: 'user', key: 'k' });
@@ -174,7 +175,7 @@ export function rig(kernel: FakeRuntimeKernel, over: Partial<ZoneRuntimeDeps> = 
     // The in-process worker draws nothing (its surfaceOf answers null), so any clonable stands in for the bitmap.
     offscreen: (): OffscreenCanvas => ({}) as OffscreenCanvas,
     portWorld: async () => rigWorld(kernel, listeners, reports, notices),
-    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened, inputHold: new InputHold(),
+    pageUrl: (): string => 'https://work.example/workspace', locale: (): string => 'en', dpr: (): number => 2, theme: () => ({}), opened, inputHold: new InputHold(), textDrafts: async (): Promise<null> => null,
     ...over,
   });
   const push = (answer: unknown): void => [...listeners].forEach((l: (answer: unknown) => void) => l(answer));
@@ -188,9 +189,9 @@ export function zoneOf(r: Release): AppZoneMount {
 }
 
 /** The release as an app tab: the tab its node names it by, on node n-1, for alice. */
-export function tabOf(r: Release): AppTabMount {
+export function tabOf(r: Release): PaneMount {
   const { install, manifest, nodeId, me } = zoneOf(r);
-  return { install, manifest, tabId: 'calendar', placed: 'tab', nodeId, me };
+  return { install, manifest, tabId: 'calendar', placed: 'tab', nodeId, me, file: null };
 }
 
 /** The release as node n-1's page, for alice. */
@@ -214,5 +215,5 @@ export function hostOf(width: number, height: number = 240): HTMLDivElement {
 export function slotsOf(host: HTMLDivElement): ZoneHost {
   const toolbar: HTMLDivElement = document.createElement('div');
   host.before(toolbar);
-  return { canvas: host, toolbar, conversation: new ConversationStore(), identity: new IdentityGate() };
+  return { canvas: host, toolbar, conversation: new ConversationStore(), text: pageTextStore(), identity: new IdentityGate() };
 }

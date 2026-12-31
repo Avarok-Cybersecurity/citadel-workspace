@@ -1,9 +1,9 @@
 //! Installing the first-party apps every workspace is provisioned with (Calendar design §3.2): each
 //! glue release the server embeds (`apps::first_party_bundles`), once, as an Active install for
-//! the whole workspace, with the release stored for it. Decided by `apps::first_party`, which also
-//! lists an app-ABI release without installing it: its module is stored here (`store_artifact`,
-//! once per sha256), so an admin's install finds it `Stored` (`apps_offer::obtain_artifact`) and
-//! needs no upload or fetch.
+//! the whole workspace, with the release stored for it. Decided by `apps::first_party`, which
+//! installs a preinstalled app-ABI release the same way and only lists any other: the module of
+//! either is stored here (`store_artifact`, once per sha256), so a member's page gets it from the
+//! server and an admin's install finds it `Stored` (`apps_offer::obtain_artifact`).
 //!
 //! Run at every provisioning pass, so it is idempotent: an app installed for the workspace already
 //! is left as it is, whatever its version (an update is an admin's, as for any install). A release
@@ -71,8 +71,8 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
                 ))
             })?;
             // The module before the record, so a listed release always has its module stored.
-            if let Provisioning::List { manifest, module } = &provisioning {
-                let sha256 = &manifest.artifact.sha256;
+            if let Some(module) = provisioning.module() {
+                let sha256 = &provisioning.manifest().artifact.sha256;
                 if backend.artifact_meta(sha256).await?.is_none() {
                     backend.store_artifact(sha256, module).await?;
                 }
@@ -91,7 +91,7 @@ impl<R: Ratchet + Send + Sync + 'static> AsyncWorkspaceServerKernel<R> {
                     .iter()
                     .any(|e| e.actor == PROVISIONING_INSTALLER && e.app_id == manifest.id);
             backend.save_first_party_releases(&recorded).await?;
-            let Provisioning::Install(plan) = &provisioning else {
+            let Provisioning::Install { plan, .. } = &provisioning else {
                 info!(target: "citadel", "Listed the first-party app {} {} for the workspace", manifest.id, manifest.version);
                 continue;
             };

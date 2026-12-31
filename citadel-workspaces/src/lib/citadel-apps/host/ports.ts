@@ -55,6 +55,10 @@ export type LogPort = Port<'LogWrite'>;
 export type SystemPort = Port<'RandomBytes' | 'ClockNow'>;
 /** A conversation the page draws in the app's place (../conversation). */
 export type ConversationPort = Port<'ConversationShow' | 'ConversationRows' | 'ConversationAnswer' | 'ConversationHide'>;
+/** A field of plain text the page draws in the app's place (../text). */
+export type TextPort = Port<'TextShow' | 'TextRead' | 'TextMark' | 'TextHide'>;
+/** The files a member opened in this instance, saved back (runtime/opened-file-seat.ts). */
+export type OpenedFilesPort = Port<'OpenedFileSave'>;
 /** App topics over the install's own Citadel group, never a chat group (runtime/topic-port.ts). */
 export type TopicPort = Port<'TopicOpen' | 'TopicPublish' | 'TopicClose'> & {
   /** Events on the topics this instance opened; returns the unsubscribe. */
@@ -129,6 +133,8 @@ export interface HostPorts {
   readonly log?: LogPort;
   readonly system?: SystemPort;
   readonly conversation?: ConversationPort;
+  readonly text?: TextPort;
+  readonly openedFiles?: OpenedFilesPort;
 }
 
 export type PortKey = keyof HostPorts;

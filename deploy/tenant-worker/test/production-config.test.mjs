@@ -115,18 +115,19 @@ describe("Avarok support's public key", () => {
 
 // Without both, the server builds with no synchronized.work in its catalogue (kernel build.rs
 // lists an app-ABI app only with its stored module), and every new workspace lacks it.
-describe("deploy.sh and the signed synchronized.work app", () => {
+describe.each(["synchronized-work", "notepad"])("deploy.sh and the signed app %s", (app) => {
+  const literal = (text) => text.replace(/[$/.]/g, "\\$&");
   const lines = deployScript.split("\n");
   const lineWith = (needle) => lines.find((line) => line.includes(needle)) ?? "";
   const at = (needle) => deployScript.indexOf(needle);
-  const SIG = '"$CITADEL_FIRST_PARTY_SIGNED_DIR/synchronized-work/app.mldsa.sig"';
-  const MODULE = '"$CITADEL_FIRST_PARTY_SIGNED_DIR/synchronized-work/module.wasm"';
+  const SIG = `"$CITADEL_FIRST_PARTY_SIGNED_DIR/${app}/app.mldsa.sig"`;
+  const MODULE = `"$CITADEL_FIRST_PARTY_SIGNED_DIR/${app}/module.wasm"`;
 
-  it("refuses a deploy whose signed apps hold no synchronized-work signature, naming the app", () => {
-    expect(lineWith(SIG)).toMatch(/^\s*\[ -f "\$CITADEL_FIRST_PARTY_SIGNED_DIR\/synchronized-work\/app\.mldsa\.sig" \] \|\| fail "[^"]*synchronized-work[^"]*"$/);
+  it("refuses a deploy whose signed apps hold no signature for it, naming the app", () => {
+    expect(lineWith(SIG)).toMatch(new RegExp(`^\\s*\\[ -f ${literal(SIG)} \\] \\|\\| fail "[^"]*${app}[^"]*"$`));
   });
-  it("refuses one whose synchronized-work module is missing or empty, naming the app", () => {
-    expect(lineWith(MODULE)).toMatch(/^\s*\[ -s "\$CITADEL_FIRST_PARTY_SIGNED_DIR\/synchronized-work\/module\.wasm" \] \|\| fail "[^"]*synchronized-work[^"]*"$/);
+  it("refuses one whose module is missing or empty, naming the app", () => {
+    expect(lineWith(MODULE)).toMatch(new RegExp(`^\\s*\\[ -s ${literal(MODULE)} \\] \\|\\| fail "[^"]*${app}[^"]*"$`));
   });
   it("checks both before any build or network step", () => {
     const checks = [at(SIG), at(MODULE)];
@@ -134,7 +135,7 @@ describe("deploy.sh and the signed synchronized.work app", () => {
     for (const check of checks) expect(check).toBeGreaterThan(0);
     for (const step of steps) {
       expect(at(step), step).toBeGreaterThan(0);
-      for (const check of checks) expect(check, `${step.trim()} runs before a synchronized-work check`).toBeLessThan(at(step));
+      for (const check of checks) expect(check, `${step.trim()} runs before a check of ${app}`).toBeLessThan(at(step));
     }
   });
 });

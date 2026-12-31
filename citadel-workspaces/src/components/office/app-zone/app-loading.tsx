@@ -52,7 +52,7 @@ function useAfter(ms: number, counting: boolean): boolean {
 export function AppSkeleton({ label, onRetry }: { label: string; onRetry: () => void }): JSX.Element {
   const slow: boolean = useAfter(SLOW_LOAD_MS, true);
   return (
-    <div className="absolute inset-0 flex flex-col gap-[12px] overflow-hidden bg-background p-[16px]" data-testid="app-page-skeleton">
+    <div className="app-skeleton absolute inset-0 flex flex-col gap-[12px] overflow-hidden bg-background p-[16px]" data-slow={slow} data-testid="app-page-skeleton">
       <span className="sr-only" role="status">{label}</span>
       {slow && (
         <div role="status" className="flex flex-wrap items-center gap-[12px]" data-testid="app-loading-slow">
