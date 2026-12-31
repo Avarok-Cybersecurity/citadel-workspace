@@ -190,7 +190,7 @@ export function zoneOf(r: Release): AppZoneMount {
 /** The release as an app tab: the tab its node names it by, on node n-1, for alice. */
 export function tabOf(r: Release): AppTabMount {
   const { install, manifest, nodeId, me } = zoneOf(r);
-  return { install, manifest, tabId: 'calendar', nodeId, me };
+  return { install, manifest, tabId: 'calendar', placed: 'tab', nodeId, me };
 }
 
 /** The release as node n-1's page, for alice. */

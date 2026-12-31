@@ -4,6 +4,7 @@
  * (installed-openers.ts). Loaded on demand by FileOpenersProvider, so the page's first load does not
  * carry the apps client.
  */
+import { surfacesOf } from '@/lib/citadel-apps/runtime/placement';
 import type { AppInstall } from 'citadel-workspace-client-ts';
 import { sessionAppsTransport } from '@/lib/citadel-apps/apps-api';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
@@ -26,5 +27,5 @@ async function installedApps(data: ZoneDataPort): Promise<InstalledApp[]> {
 }
 
 export async function readInstalledOpeners(): Promise<FileOpener[]> {
-  return installedOpeners(await installedApps(zoneDataFrom(sessionAppsTransport)));
+  return installedOpeners(await installedApps(zoneDataFrom(sessionAppsTransport)), surfacesOf('tab'));
 }

@@ -27,14 +27,15 @@ interface TabRuntimeHostProps {
   manifest: AppManifest;
   reasonFor: (running: AppInstall) => CloseReason;
   tabId: string;
+  placed: AppTabMount['placed'];
   nodeId: string;
   me: string;
 }
 
-function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, nodeId, me }: TabRuntimeHostProps): JSX.Element {
+function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, placed, nodeId, me }: TabRuntimeHostProps): JSX.Element {
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
-    runtime.mountPane(slots, { install, manifest, tabId, nodeId, me }),
-  [runtime, install, manifest, tabId, nodeId, me]);
+    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me }),
+  [runtime, install, manifest, tabId, placed, nodeId, me]);
   const { host, toolbar, conversation, identity, shows } = useRuntimeMount(install, mount, reasonFor);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col" data-testid="app-tab-pane" data-app-id={manifest.id}>

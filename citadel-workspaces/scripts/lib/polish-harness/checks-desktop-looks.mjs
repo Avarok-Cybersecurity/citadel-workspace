@@ -19,8 +19,8 @@ async function aStyleIsChosenAtOnceAndKeepsEveryWindow({ page, url, viewport }) 
   await settled(page);
   assert.deepEqual(await page.evaluate(sheetsSrc), ['classic'], 'a look that was not chosen was fetched');
   if (phoneOf(viewport)) {
-    // A phone has no ground to press: the launcher carries the way in.
-    await page.getByTestId('desk-phone-bar').getByRole('button', { name: 'All apps' }).click();
+    // A window covers a phone's ground: the launcher, always at the foot, carries the way in.
+    await page.getByTestId('desk-switcher').getByRole('button', { name: 'All apps' }).click();
     const way = page.getByTestId('launcher-style');
     await way.waitFor();
     assert.ok((await way.boundingBox()).height >= 44, 'the launcher\'s way to the styles is under 44px');

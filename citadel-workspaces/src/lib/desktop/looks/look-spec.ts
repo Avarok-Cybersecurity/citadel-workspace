@@ -23,7 +23,7 @@ export interface LookTokens {
   readonly plateRadius: number;
   /** A title bar's height, px; fingers get 44 whatever this says. */
   readonly titleHeight: number;
-  /** How far a window stands off the ground: 0 none, 3 deepest. */
+  /** How far a window stands off the ground: 0 least, 3 deepest. Every window casts a shadow; the one in front a deeper one (structure.css). */
   readonly lift: number;
   /** How much of the workspace colour is in a bar, %. */
   readonly tint: number;
@@ -75,7 +75,7 @@ export interface LookSpec {
   /** The frame: whether its corner shows a grip, and whether a snapped window keeps its corners. */
   readonly frame: { readonly grip: boolean; readonly roundWhenSnapped: boolean };
   /** The title bar: its fill, and how the window with the keyboard is told apart. */
-  readonly titleBar: { readonly fill: 'gradient' | 'tinted' | 'bare'; readonly focus: 'colour' | 'line' | 'underline' };
+  readonly titleBar: { readonly fill: 'gradient' | 'tinted' | 'bare'; readonly focus: 'colour' | 'name' | 'underline' };
   readonly iconPlate: 'tile' | 'square' | 'ring';
   readonly glyphs: GlyphSet;
   /** A window's buttons, in the order they stand. Close is always one of them. */

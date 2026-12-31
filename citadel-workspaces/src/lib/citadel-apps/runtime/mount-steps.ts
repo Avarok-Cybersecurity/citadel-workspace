@@ -26,7 +26,7 @@ import { hostPortsFor, sessionBindingOf, type BoundPorts, type PortWorld } from 
 import type { InputHold } from './input-hold';
 import type { InstallPlaneRegistry } from './install-plane-registry';
 import { takeDeclared, type OpenedFile, type OpenedFiles } from './opened-files';
-import { placementId, placementPhrase, runsOn, sizeIn, surfaceKind, surfaceOf, type PlacedSize, type Placement } from './placement';
+import { placementId, placementPhrase, runsOn, sizeIn, surfacesOf, surfaceOf, type PlacedSize, type Placement } from './placement';
 import { loadRelease, type LoadedRelease } from './release-loader';
 import { closeZone, type ZoneCloseDeps } from './zone-close';
 import { stoppedCopy, failureCopy } from './zone-copy';
@@ -209,7 +209,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
         }
         sync();
         if (closing === null) {
-          watching.push(takeDeclared(deps.opened, install.app_id, loaded.manifest.opens, surfaceKind(placement.kind),
+          watching.push(takeDeclared(deps.opened, install.app_id, loaded.manifest.opens, surfacesOf(placement.kind),
             (file: OpenedFile): void => running.postEvent({ open_file: { ...file } }),
             (file: OpenedFile, why: string): void => deps.report(`[apps] ${name} was not handed ${file.name}: ${why}`, file.name)));
         }

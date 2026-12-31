@@ -24,7 +24,9 @@ import { FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry, type RecentTile } from './
 import { DeskMark } from './DeskMark';
 import { DeskPortsProvider, type DeskPorts } from './desk-ports';
 import type { FilesAsk } from './FilesWindow';
-import type { DeskPlace, DeskShellProps } from './looks/desk-look';
+import { BackgroundPicker } from './looks/BackgroundPicker';
+import type { DeskShellProps } from './looks/desk-look';
+import type { DeskPlace } from '@/lib/desktop/desk-actions';
 import { LookPicker } from './looks/LookPicker';
 import { LookProvider, type LookInUse } from './looks/look-context';
 import { DeskSurface } from './looks/shell/DeskSurface';
@@ -33,6 +35,10 @@ import { Launcher, type LauncherProps } from './Launcher';
 import { useClock } from './use-clock';
 import { useDesk, type Desk } from './use-desk';
 import type { DeskMap } from './desk-ports';
+import { useDeskFiles, type DeskFiles } from './use-desk-files';
+import { useDeskGround } from './use-desk-ground';
+import type { GroundModel } from './ground-model';
+import { useDeskPicture, type DeskPicture } from './use-desk-picture';
 import { useDeskStyle, type DeskStyle } from './use-desk-style';
 import { useMapLevels } from './use-map-levels';
 import { pathTo } from '@/lib/desktop/desk-map';
@@ -89,23 +95,31 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
       return (): void => { void model.change({ kind: 'add', appId: app.appId }).then((added: boolean): void => { if (added) toast({ title: `${entry.name} is now a tab`, description: 'Everyone who can see this space has it.' }); }); };
     },
   };
+  const tabFor: (entry: DeskEntry) => (() => void) | null = launcher.addTabFor;
+  const [backing, setBacking] = useState<boolean>(false);
   const onPlace = (place: DeskPlace): void => {
     if (place === 'files') askFiles({ kind: 'target', target: { storage: { kind: 'server' }, path: '/', item: null, via: null } });
     else if (place === 'network') askFiles({ kind: 'network' });
     else if (place === 'store') ports.openAppStore({ kind: 'browse' });
     else if (place === 'all-apps') openEntry(LAUNCHER_ENTRY);
     else if (place === 'style') setChoosing(true);
+    else if (place === 'background') setBacking(true);
     else model.desktop.close();
   };
   const content = (win: DeskWindow): ReactNode => {
     if (win.app.kind === 'launcher') return <Launcher {...launcher} />;
-    if (win.app.kind === 'files') return ports.filesPane({ account: signedIn, folder: memory.folder, onFolder: desk.setFolder, ask: filesAsk });
+    if (win.app.kind === 'files') return ports.filesPane({ account: signedIn, spaceId: nodeId, folder: memory.folder, onFolder: desk.setFolder, ask: filesAsk });
+    if (win.app.kind === 'about') return ports.aboutPane();
     return ports.appPane(win.app.appId, String(win.id));
   };
   const entryOf = (win: DeskWindow): DeskEntry => entries.entryFor(win.app);
   const clock: string = useClock(ports.clock);
+  const shown: readonly DeskEntry[] = useMemo((): DeskEntry[] => [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], [entries.apps]);
+  const files: DeskFiles = useDeskFiles({ ports, account: signedIn, here, path, desk, installed: entries.installed, dispatch, askFiles });
+  const picture: DeskPicture = useDeskPicture({ pictures: ports.pictures, account: signedIn, nodeId, wanted: backing || memory.desk.background?.id === 'picture' });
+  const ground: GroundModel = useDeskGround({ desk: memory.desk, area: desk.area, phone, dispatch, entries: shown, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: openEntry, onFile: files.open, onPlace, tabFor });
   const shell: DeskShellProps = {
-    state: memory.desk, area: desk.area, onArea: desk.setArea, dispatch, entryOf, entryFor: entries.entryFor, entries: [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], recents, onOpen: openEntry, onPlace,
+    state: memory.desk, area: desk.area, onArea: desk.setArea, dispatch, entryOf, entryFor: entries.entryFor, entries: shown, ground, recents, onOpen: openEntry, onPlace,
     launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock, content, levels, path, onDesk: map.goTo,
   };
   const { look } = style;
@@ -116,7 +130,8 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
         {/* Nothing is drawn until the look has arrived: a desk in no look would be a flash of bare boxes. */}
         {look !== null && inUse !== null && (
           <LookProvider value={inUse}>
-            {phone ? <PhoneDesk state={shell.state} onArea={shell.onArea} dispatch={dispatch} entryOf={entryOf} launcher={launcher} mark={shell.mark} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            {phone ? <PhoneDesk state={shell.state} area={shell.area} onArea={shell.onArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={shell.mark} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={memory.desk.background} onChoose={(to): void => dispatch({ kind: 'background', to })} picture={picture} />
           </LookProvider>
         )}
       </div>

@@ -14,44 +14,21 @@
  * reported up, so no request waits on an answer that has not been asked for.
  * A follower has no socket; it asks the leader what its socket was told.
  */
+import { OFFERED_AS, offersIn, type AgentOffers, type LeaderAnswer } from './agent-offers';
 import { TIMEOUT } from '../timeout-constants';
 import { LEADER_DECLARATION_WAIT_MS, untilDeclaredWithin } from './agent-not-connected';
-import { greetingSupervises } from '@/types/agent-supervisor';
 import { eventEmitter } from '../event-emitter';
 import { createValueStore, type ValueStore } from '../value-store';
 import { agentFacts, readGreetingFacts } from '../agent-update/agent-facts';
 import type { InternalServiceRequest, InternalServiceResponse } from 'citadel-workspace-client-ts';
-import type { VpnSupport } from 'citadel-internal-service-wasm-client';
-import { greetingVpn } from '../vpn/greeting';
+
+export type { AgentOffers, LeaderAnswer };
 
 /** What the leader's socket offers to declare through. */
 export interface DeclaringClient {
   sendDirectToInternalService(request: InternalServiceRequest): Promise<void>;
   nextResponse<T>(extract: (message: InternalServiceResponse) => T | undefined, timeoutMs: number): Promise<T>;
 }
-
-/** What the leader's agent said it does for this browser, read off its greeting (`ServiceConnectionAccepted`). */
-export interface AgentOffers {
-  /** The agent dials and heals peer links itself (types/agent-supervisor.ts). */
-  supervisesP2p: boolean;
-  /** The agent stages a browser file in chunks (`StageUploadChunk`); else inline only, 16 MiB. */
-  stagesUploads: boolean;
-  /** Whether the agent can open a file dialog on this machine (`native_picker`). */
-  nativePicker: boolean;
-  /** The agent takes this window's console lines into its opt-in diagnostic logs (`browser_console`). */
-  takesConsole: boolean;
-  /** The agent answers Citadel apps' requests (`apps`: AppFetch, AppKv, IhttpSend). */
-  servesApps: boolean;
-  /** The agent keeps the account's scratchpad and sends none of it (`notes_to_self`; lib/scratchpad). */
-  notesToSelf: boolean;
-  /** The agent reads a linked page for its card, and carries cards with messages (`link_previews`; lib/chat/link-card). */
-  linkPreviews: boolean;
-  /** The agent's VPN support (`vpn`; lib/vpn/greeting.ts); null from one built without VPN. */
-  vpn: VpnSupport | null;
-}
-
-/** What the leader tells a follower: its agent's capabilities, and `noticesHeard` as it stands. */
-export type LeaderAnswer = AgentOffers & { noticesHeard: boolean; appNotices: boolean };
 
 /** Set once by the websocket service: which tab this is, and how a follower asks the leader. */
 export interface CapabilityRoute {
@@ -102,7 +79,7 @@ export function watchGreeting(): Greeting {
     observe: (message: unknown): void => {
       const greeting: Record<string, unknown> | undefined = inner(message, 'ServiceConnectionAccepted');
       if (greeting) agentFacts.set(readGreetingFacts(greeting));
-      if (greeting) settle({ supervisesP2p: greetingSupervises(greeting), stagesUploads: greeting.stages_uploads === true, nativePicker: greeting.native_picker === true, takesConsole: greeting.browser_console === true, servesApps: greeting.apps === true, notesToSelf: greeting.notes_to_self === true, linkPreviews: greeting.link_previews === true, vpn: __VPN__ ? greetingVpn(greeting) : null });
+      if (greeting) settle(offersIn(greeting, OFFERED_AS));
       // The socket's every message passes here; the agent's change of notifier is one.
       const heard: Record<string, unknown> | undefined = inner(message, 'NoticesHeardNotification');
       if (heard) noticesHeard.set(heard.heard === true);
@@ -189,7 +166,7 @@ export function registerCapabilityRoute(r: CapabilityRoute): void {
 export function agentCapabilities(): Promise<AgentOffers> {
   if (decided) return decided;
   // No websocket service in this context (a test, a page without one): no agent offers anything.
-  if (!route) return Promise.resolve({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false, vpn: null });
+  if (!route) return Promise.resolve(offersIn({}, OFFERED_AS));
   // The leader's own socket has not declared yet: its answer is the one.
   // Bounded: a leader with no socket that will declare answers "not connected" (agent-not-connected.ts).
   if (route.isLeader()) {

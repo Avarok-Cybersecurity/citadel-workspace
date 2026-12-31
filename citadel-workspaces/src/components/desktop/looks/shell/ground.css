@@ -1,0 +1,60 @@
+/*
+ * What stands on a desktop's ground, the same in every look: the icons on their grid, what is
+ * chosen, where a held one would land, the name being written, and the drawn backgrounds. Unlike
+ * structure.css this has colours: they are the workspace's, and which one means "chosen" is not a
+ * look's to say. Every background is drawn here, from tokens alone: none is a file to fetch.
+ */
+.desk-room { position: absolute; inset: 0; overflow: hidden; outline: none; -webkit-user-select: none; user-select: none; }
+.desk-room[data-scrolls='true'] { overflow: hidden auto; }
+.desk[data-look] .desk-room .desk-stands { position: absolute; left: 0; top: 0; min-height: 0; padding-inline: 0; cursor: default; outline: none; touch-action: none; -webkit-touch-callout: none; }
+@media (max-width: 767px) { .desk[data-look] .desk-room .desk-icon-label { font-size: 12px; } }
+/* More icons than fit: a finger on one scrolls the desktop. */
+.desk[data-look] .desk-room[data-scrolls='true'] .desk-stands { touch-action: pan-y; }
+/* Solid: what is behind may be a person's own picture, and a name must read on any (looks/theme-contrast.ts). */
+.desk[data-look] .desk-room .desk-icon-label { max-width: calc(100% + 6px); margin-inline: -3px; padding: 1px 3px; border-radius: 6px; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.desk[data-look] .desk-room .desk-stands:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)), 0 0 0 4px hsl(var(--background)); }
+.desk[data-look] .desk-room .desk-stands[aria-selected='true'] { background: color-mix(in oklab, hsl(var(--primary)) 34%, transparent); border-color: hsl(var(--primary)); }
+.desk[data-look] .desk-room .desk-stands[aria-selected='true'] .desk-icon-label { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.desk[data-look] .desk-room .desk-stands[data-held] { z-index: 2; opacity: 0.94; transition: none; will-change: transform; }
+.desk[data-look] .desk-file.desk-folder { color: color-mix(in oklab, hsl(var(--primary)) 55%, hsl(var(--foreground))); }
+.desk[data-look] .desk-room .desk-stands[data-naming='true'] .desk-icon-label { visibility: hidden; }
+.desk-land { position: absolute; left: 0; top: 0; border: 2px dashed hsl(var(--primary)); border-radius: 10px; background: color-mix(in oklab, hsl(var(--primary)) 18%, transparent); pointer-events: none; }
+.desk-band { position: absolute; border: 1px solid hsl(var(--primary)); background: color-mix(in oklab, hsl(var(--primary)) 22%, transparent); pointer-events: none; }
+.desk-naming { position: absolute; z-index: 3; height: 28px; padding: 0 6px; border: 2px solid hsl(var(--primary)); border-radius: 6px; background: hsl(var(--card)); color: hsl(var(--foreground)); font: inherit; font-size: 13px; text-align: center; outline: none; -webkit-user-select: text; user-select: text; }
+@media (pointer: coarse) { .desk-naming { height: 44px; font-size: 16px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .desk[data-look] .desk-room .desk-stands { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .desk-land { transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+:root:is(.reduce-motion, .lite-motion) :is(.desk[data-look] .desk-room .desk-stands, .desk-land) { transition: none; }
+
+/* ---- a menu's rows, beyond what a look draws ---- */
+.desk-menu-hint { font-size: 12px; line-height: 1.3; opacity: 0.86; white-space: normal; }
+.desk-menu-key { flex: none; margin-left: auto; padding-left: 14px; font: inherit; font-size: 12px; opacity: 0.86; }
+/* A finger has no such keys. */
+@media (hover: none) and (pointer: coarse) { .desk-menu-key { display: none; } }
+.desk-menu-item[aria-disabled='true'] > :not(:has(.desk-menu-hint)) { opacity: 0.6; }
+.desk-menu-item[data-danger='true']:not([data-highlighted]) { color: hsl(var(--destructive-emphasis)); }
+.desk-menu-group { margin: 0; padding: 10px 10px 4px; font-size: 12.5px; font-weight: 650; }
+/* On a phone the menu is a sheet at the foot: a finger covers what is under it. */
+[data-radix-popper-content-wrapper]:has(> .desk-ground-menu[data-sheet='true']) { inset: auto 8px 8px !important; width: auto; min-width: 0 !important; transform: none !important; }
+.desk[data-look].desk-ground-menu[data-sheet='true'] { width: 100%; max-height: min(76dvh, 620px); border-radius: 20px; padding: 6px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.36); }
+.desk-ground-menu[data-sheet='true'] .desk-menu-item { min-height: 48px; font-size: 15px; }
+.desk-sheet-title { margin: 0; padding: 10px 12px 6px; font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.desk-swatch { height: 76px; }
+/* ---- backgrounds: one look at each tells it from the others ---- */
+.desk-paper { --pri: hsl(var(--primary)); --paper-band: color-mix(in oklab, var(--pri) 22%, hsl(var(--background))); position: absolute; inset: 0; background-position: center; background-size: cover; pointer-events: none; }
+.desk-paper[data-background='bands'] { background-image: linear-gradient(172deg, color-mix(in oklab, var(--paper-band) 45%, hsl(var(--background))) 0 46%, var(--paper-band) 46% 66%, color-mix(in oklab, var(--pri) 26%, var(--paper-band)) 66% 100%); }
+.desk-paper[data-background='slate'] { background-color: color-mix(in oklab, var(--pri) 10%, hsl(218 14% 46%)); }
+.desk-paper[data-background='contours'] { background-color: var(--paper-band); background-image: repeating-radial-gradient(circle at 18% 120%, transparent 0 46px, color-mix(in oklab, var(--pri) 55%, var(--paper-band)) 46px 47.5px); background-size: auto; }
+.desk-paper[data-background='grid'] { background-color: color-mix(in oklab, var(--paper-band) 50%, hsl(var(--background))); background-image: conic-gradient(from 90deg at 1px 1px, transparent 25%, color-mix(in oklab, var(--pri) 38%, var(--paper-band)) 0); background-position: 0 0; background-size: 32px 32px; }
+.desk-paper[data-background='dawn'] { background-image: linear-gradient(180deg, hsl(32 80% 78%) 0 38%, hsl(18 70% 66%) 38% 56%, hsl(256 30% 36%) 56% 74%, hsl(250 34% 22%) 74% 100%); }
+.dark .desk-paper[data-background='dawn'] { background-image: linear-gradient(180deg, hsl(28 46% 44%) 0 38%, hsl(14 44% 36%) 38% 56%, hsl(256 32% 24%) 56% 74%, hsl(250 36% 13%) 74% 100%); }
+.desk-paper[data-background='paper'] { background-color: hsl(44 30% 90%); }
+.dark .desk-paper[data-background='paper'] { background-color: hsl(38 14% 20%); }
+.desk-paper[data-calm='true']::after { content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / 0.36); }
+@media (forced-colors: active) {
+  .desk[data-look] .desk-room .desk-stands[aria-selected='true'] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .desk-land, .desk-band { border-color: Highlight; }
+}

@@ -119,7 +119,8 @@ const agentProxy = {
 const BUILD_SEQ: number = Math.floor(Date.now() / 1000);
 
 /**
- * The agent crate whose version is the release this build ships with (`agent` in /version.json).
+ * The agent crate whose version is the release this build ships with (`agent` in /version.json,
+ * `__APP_VERSION__` in the bundle, which the About page says).
  * Read at build time only; the production Docker build copies it in (docker/ui/Dockerfile).
  */
 /** The icons only the Calendar draws: their own chunk, loaded with it (src/build/lazy-icons.ts). */
@@ -185,7 +186,7 @@ export default defineConfig(({ mode }) => {
   // Where this build writes, which `--outDir` may move: a second build must not describe the first's dist/.
   let outDir: string | null = null;
   return {
-    define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ), __VPN__: JSON.stringify(vpnFlag(process.env[VPN_FLAG_ENV])) },
+    define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ), __APP_VERSION__: JSON.stringify(crateVersion(readFileSync(AGENT_CRATE_MANIFEST, 'utf8'))), __VPN__: JSON.stringify(vpnFlag(process.env[VPN_FLAG_ENV])) },
     plugins: [
       { name: 'built-into', configResolved: (config): void => { outDir = path.resolve(config.root, config.build.outDir); } },
       react(),

@@ -16,7 +16,7 @@ export interface OpenedFileState {
 
 export function useOpenedFile(inbox: OpenedFiles, appId: string, manifest: AppManifest): OpenedFileState {
   const [file, setFile] = useState<OpenedFile | null>(null);
-  useEffect(() => takeDeclared(inbox, appId, manifest.opens, 'node_tab', setFile, (refused: OpenedFile, why: string): void => {
+  useEffect(() => takeDeclared(inbox, appId, manifest.opens, ['node_tab'], setFile, (refused: OpenedFile, why: string): void => {
     toast.error(`${manifest.name} did not open ${refused.name}: ${why}.`);
   }), [inbox, appId, manifest]);
   const done: () => void = useCallback((): void => setFile(null), []);

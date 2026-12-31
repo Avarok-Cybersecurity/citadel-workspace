@@ -15,6 +15,8 @@ pub mod app_policy_decide;
 pub mod app_policy_protocol;
 /// Citadel Apps: capabilities, install scopes and audiences.
 pub mod apps;
+/// The products an app creates (`creates` in its manifest).
+pub mod apps_creates;
 /// An app install as stored, and why an apps request is refused.
 pub mod apps_install;
 /// An app's strict `manifest.json`.
@@ -26,6 +28,7 @@ pub mod apps_manifest_check_parts;
 /// The manifest rules of the peer-to-peer and topic capabilities and their limits.
 pub mod apps_manifest_check_peer;
 mod apps_manifest_newer;
+mod apps_manifest_refusal;
 /// Ratings and reviews of apps, and asks to install one, inside one workspace.
 pub mod apps_social;
 #[cfg(test)]

@@ -146,6 +146,9 @@ wtransport = { package = "citadel-wtransport", version = "0.7.2", default-featur
 citadel-release-signature = { workspace = true }
 # Probing whether the install location is writable, and atomic temporary files beside it.
 tempfile = "3"
+# This computer's CPU and memory for the About page (kernel/machine/system.rs). The version and
+# features the SDK's Argon2 tuner already compiles (citadel_crypt), so nothing new is built.
+sysinfo = { version = "0.29.8", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # `opfs` is the SDK's browser account stores (OPFS, and IndexedDB where OPFS is not writable);

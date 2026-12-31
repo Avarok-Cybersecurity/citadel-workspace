@@ -7,7 +7,7 @@ export const LEDGE_SPEC: LookSpec = {
   about: 'Calm frames, and a taskbar grouped by task.',
   tokens: { radius: 12, border: 1, controlRadius: 9, plateRadius: 29, titleHeight: 46, lift: 2, tint: 0, ground: 14, glass: 100, blur: 0, durationMs: 140 },
   frame: { grip: false, roundWhenSnapped: false },
-  titleBar: { fill: 'tinted', focus: 'line' },
+  titleBar: { fill: 'tinted', focus: 'name' },
   iconPlate: 'square',
   glyphs: {
     style: 'solid',

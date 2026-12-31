@@ -28,14 +28,10 @@ interface Pair { readonly what: string; readonly ink: Rgb; readonly on: Rgb; rea
 type Surfaces = (tokens: LookTokens, palette: ThemePalette) => Pair[];
 
 const SURFACES: { readonly [K in LookId]: Surfaces } = {
-  // classic.css: --desk-hue under a title (the gradient darkens only below it); an icon's name on its plate over the ground's glow.
+  // classic.css: --desk-hue under a title (the gradient darkens only below it).
   classic: (t: LookTokens, p: ThemePalette): Pair[] => {
     const hue: Rgb = mix(rgbOf(p.primary), t.tint, rgbOf(p.surface));
-    const ground: Rgb = mix(hue, t.ground, rgbOf(p.background));
-    return [
-      { what: 'a title bar', ink: rgbOf(p.primaryForeground), on: hue },
-      { what: 'an icon’s name on the ground', ink: rgbOf(p.foreground), on: over(rgbOf(p.background), 0.85, over(rgbOf(p.primaryAccent), 0.3, ground)) },
-    ];
+    return [{ what: 'a title bar', ink: rgbOf(p.primaryForeground), on: hue }];
   },
   // ledge.css: --l-surface2 under a title; the label's plate over the deepest band.
   ledge: (t: LookTokens, p: ThemePalette): Pair[] => {
@@ -60,10 +56,14 @@ const SURFACES: { readonly [K in LookId]: Surfaces } = {
   },
 };
 
+/** ground.css: an icon's name stands on a solid plate, as what is behind it may be a person's own picture; and on the brand colour while it is chosen. */
+const name = (p: ThemePalette): Pair => ({ what: 'an icon’s name', ink: rgbOf(p.foreground), on: rgbOf(p.card) });
+const chosenName = (p: ThemePalette): Pair => ({ what: 'a chosen icon’s name', ink: rgbOf(p.primaryForeground), on: rgbOf(p.primary) });
+
 interface Measured { readonly what: string; readonly ratio: number; readonly min: number; readonly colour: WorkspaceColour }
 function measured(base: LookId, tokens: LookTokens): Measured[] {
   return WORKSPACE_COLOURS.flatMap((colour: WorkspaceColour): Measured[] =>
-    SURFACES[base](tokens, colour.palette).map((pair: Pair): Measured => ({ what: pair.what, ratio: contrast(pair.ink, pair.on), min: pair.min ?? MIN_TEXT_CONTRAST, colour })));
+    [...SURFACES[base](tokens, colour.palette), name(colour.palette), chosenName(colour.palette)].map((pair: Pair): Measured => ({ what: pair.what, ratio: contrast(pair.ink, pair.on), min: pair.min ?? MIN_TEXT_CONTRAST, colour })));
 }
 
 /** The lowest contrast any text of this look reaches, over every workspace colour. */

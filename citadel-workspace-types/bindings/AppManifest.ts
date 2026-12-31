@@ -7,6 +7,7 @@ import type { AppSurface } from "./AppSurface";
 import type { ArtifactRef } from "./ArtifactRef";
 import type { CapabilityRequest } from "./CapabilityRequest";
 import type { FileOpens } from "./FileOpens";
+import type { ProductCreates } from "./ProductCreates";
 import type { Publisher } from "./Publisher";
 import type { ResourceRef } from "./ResourceRef";
 import type { ScopeKind } from "./ScopeKind";
@@ -45,6 +46,11 @@ scopes: Array<ScopeKind>, capabilities: Array<CapabilityRequest>, limits: AppLim
  * The files the app opens; absent for an app that opens none.
  */
 opens?: FileOpens, 
+/**
+ * The products the app creates, in the order it wants them listed; absent for an app that
+ * creates none.
+ */
+creates?: Array<ProductCreates>, 
 /**
  * Optional and informational: earlier versions, each lower than `version`.
  */

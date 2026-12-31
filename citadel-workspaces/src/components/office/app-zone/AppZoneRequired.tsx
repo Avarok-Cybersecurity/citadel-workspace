@@ -22,11 +22,11 @@ export type PlaceholderView = Exclude<ZoneView, { kind: 'ready' }> | { kind: 're
 export const placeholderFor = (view: ZoneView, waiting: boolean): PlaceholderView =>
   view.kind !== 'ready' ? view : { kind: waiting ? 'answering' : 'ready-unmounted', name: view.app.manifest.name };
 
-/** Where the app would run: a zone in a page, a tab of the node's pane, the node's page itself, or a page of settings. */
+/** Where the app would run: a zone in a page, a tab of the node's pane, a window of a desktop, the node's page itself, or a page of settings. */
 export type Placement = Placed['kind'] | 'setting';
 
-const SURFACE: Readonly<Record<Exclude<Placement, 'page'>, string>> = { zone: 'a page zone', tab: 'a tab', setting: 'these settings' };
-const GROUP: Readonly<Record<Placement, string>> = { zone: 'App zone', tab: 'App tab', page: 'App page', setting: 'App settings' };
+const SURFACE: Readonly<Record<Exclude<Placement, 'page'>, string>> = { zone: 'a page zone', tab: 'a tab', window: 'a window', setting: 'these settings' };
+const GROUP: Readonly<Record<Placement, string>> = { zone: 'App zone', tab: 'App tab', window: 'App window', page: 'App page', setting: 'App settings' };
 
 interface AppZoneRequiredProps {
   placement: Placement;

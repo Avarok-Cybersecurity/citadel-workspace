@@ -46,12 +46,11 @@
 /* ---- window ---- */
 .desk[data-look='ledge'] .desk-window {
   border: var(--desk-border) solid var(--l-edge); border-radius: var(--desk-radius); background: var(--l-surface); color: hsl(var(--card-foreground));
-  box-shadow: 0 1px 0 var(--l-shade), 0 calc(var(--desk-lift) * 8px) calc(var(--desk-lift) * 15px) calc(var(--desk-lift) * -7px) var(--l-shade);
 }
-.desk[data-look='ledge'] .desk-window[data-active='false'] { box-shadow: 0 1px 0 var(--l-shade); }
 .desk[data-look='ledge'] .desk-window[data-mode='maximised'], .desk[data-look='ledge'] .desk-window[data-mode='left'], .desk[data-look='ledge'] .desk-window[data-mode='right'] { border-radius: 0; }
 .desk[data-look='ledge'] .desk-titlebar { padding: 0 4px 0 6px; gap: 2px; background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); }
-.desk[data-look='ledge'] .desk-window[data-active='true'] .desk-titlebar { box-shadow: inset 0 3px 0 var(--l-pri); }
+/* Tools in the bar: the name's part is the places' colour and the rest is the list's, so bar and window are one. */
+.desk[data-look='ledge'] .desk-titlebar:has(.fx-tools) { border-bottom-color: transparent; background: linear-gradient(90deg, hsl(var(--surface)) 0 calc(var(--desk-side) - 1px), var(--l-line) calc(var(--desk-side) - 1px) var(--desk-side), var(--l-surface) var(--desk-side)); }
 .desk[data-look='ledge'] .desk-title { padding-left: 6px; font-size: 15px; font-weight: 650; }
 .desk[data-look='ledge'] .desk-ctl { color: var(--l-ink); }
 .desk[data-look='ledge'] .desk-ctl > span { width: 34px; height: 34px; border-radius: var(--desk-ctl-radius); }
@@ -59,17 +58,16 @@
 .desk[data-look='ledge'] .desk-ctl[data-kind='close']:hover > span { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
 .desk[data-look='ledge'] .desk-ctl:focus-visible { outline: none; }
 .desk[data-look='ledge'] .desk-ctl:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
-.desk[data-look='ledge'] .desk-outline { background: color-mix(in oklab, var(--l-pri) 20%, transparent); }
 .desk[data-look='ledge'] .desk-snap-hint { border-radius: var(--desk-radius); border: 2px solid var(--l-pri); background: color-mix(in oklab, var(--l-pri) 14%, transparent); }
 
-/* ---- the taskbar: a plate, groups with their task's name over them ---- */
-.desk[data-look='ledge'] .desk-taskbar { display: flex; align-items: flex-end; flex: none; gap: 8px; padding: 6px 8px 8px; background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
+/* ---- the taskbar: a plate 6px past its button, groups with their task's name before their buttons ---- */
+.desk[data-look='ledge'] .desk-taskbar { display: flex; align-items: center; flex: none; gap: 8px; padding: 6px 8px; background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
 .desk[data-look='ledge'] .desk-start { display: flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 44px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); }
 .desk[data-look='ledge'] .desk-start:hover, .desk[data-look='ledge'] .desk-start[data-state='open'] { background: var(--l-tint); }
 .desk[data-look='ledge'] .desk-brand { width: 34px; height: 34px; border-radius: 29%; background: var(--l-pri); color: var(--l-on-pri); }
-.desk[data-look='ledge'] .desk-groups { display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; gap: 12px; overflow: hidden; }
-.desk[data-look='ledge'] .desk-group { display: flex; flex-direction: column; gap: 2px; min-width: 44px; flex: 0 1 auto; }
-.desk[data-look='ledge'] .desk-group-name { padding-left: 2px; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk[data-look='ledge'] .desk-groups { display: flex; align-items: center; flex: 1 1 0; min-width: 0; gap: 12px; overflow: hidden; }
+.desk[data-look='ledge'] .desk-group { display: flex; align-items: center; gap: 7px; min-width: 44px; flex: 0 1 auto; }
+.desk[data-look='ledge'] .desk-group-name { flex: 0 1 auto; min-width: 28px; max-width: 132px; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desk[data-look='ledge'] .desk-group-row { display: flex; gap: 4px; min-width: 0; }
 .desk[data-look='ledge'] .desk-task { display: flex; flex: 0 1 168px; min-width: 44px; height: 44px; }
 .desk[data-look='ledge'] .desk-task > span { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 10px 0 6px; border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); font-size: 14px; font-weight: 600; }
@@ -107,7 +105,7 @@
 .desk[data-look='ledge'] .desk-file { border-radius: var(--desk-plate-radius); background: var(--l-surface); border: 1px solid var(--l-line); color: hsl(var(--muted-foreground)); }
 
 /* ---- a phone ---- */
-.desk[data-look='ledge'] .desk-phone-bar { background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); box-shadow: inset 0 3px 0 var(--l-pri); }
+.desk[data-look='ledge'] .desk-phone-bar { background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); }
 .desk[data-look='ledge'] .desk-switcher { background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }
 .desk[data-look='ledge'] .desk-switch { border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); font-weight: 600; }
 .desk[data-look='ledge'] .desk-switch[aria-pressed='true'] { background: var(--l-pri); border-color: var(--l-pri); color: var(--l-on-pri); }

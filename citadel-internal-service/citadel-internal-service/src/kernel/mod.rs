@@ -56,6 +56,7 @@ pub(crate) mod kept_files;
 pub(crate) mod kept_messages;
 pub mod kept_sessions;
 pub(crate) mod link_preview;
+mod machine;
 pub(crate) mod media;
 pub mod multipath;
 pub mod operator;
@@ -253,6 +254,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
     /// The owner's operator reads (kernel/operator.rs), when the binary holds an operator key.
     pub(crate) operator: Option<Arc<dyn operator::OperatorReads>>,
+    /// The computer this agent runs on, read while a page asks (kernel/machine).
+    pub(crate) machine: Arc<machine::Machine>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
@@ -377,6 +380,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             apps: self.apps.clone(),
             link_previews: self.link_previews.clone(),
             operator: self.operator.clone(),
+            machine: self.machine.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
             citadel_relays: self.citadel_relays.clone(),
@@ -477,6 +481,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             apps: Default::default(),
             link_previews: None,
             operator: None,
+            machine: Arc::new(machine::Machine::here()),
             identity: None,
             workspace_relays: None,
             citadel_relays: None,
@@ -557,6 +562,15 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
             .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Say `version` is running, on the About page (`MachineStats`): the agent binary's own, which
+    /// this crate cannot know.
+    pub fn with_version(mut self, version: &str) -> Self {
+        let mut machine = machine::Machine::here();
+        machine.version = Some(version.to_string());
+        self.machine = Arc::new(machine);
         self
     }
 
@@ -1280,7 +1294,11 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                 // Every line the handler logs is attributed to the session it acts for.
                 let span = crate::telemetry::span::optional_session_span(command.session_cid());
 
+                // Here, where requests are still in the order they came (send_order.rs).
+                let turn = this.apps.sessions.sends.arrived(conn_id, &command);
+
                 let task = async move {
+                    let _mine = turn.comes().await;
                     if let Some(HandledRequestResult { response, uuid }) =
                         handle_request(&this, conn_id, command).await
                     {
@@ -1291,14 +1309,9 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                         ) {
                             // The localhost CONNECTION is gone. The SESSIONS are not.
                             //
-                            // This also did
-                            // `server_connection_map.retain(|_, v| v.associated_localhost_connection != uuid)`,
-                            // deleting every session that connection owned. A failed
-                            // send is the ordinary case of a tab navigating between a
-                            // request and its response -- so a page refresh at the
-                            // wrong moment logged the user out of every session in
-                            // that tab, and any later claim or reconnect found
-                            // nothing to claim.
+                            // A failed send is the ordinary case of a tab navigating
+                            // between a request and its response: a refresh at the wrong
+                            // moment must not sign anyone out.
                             //
                             // `ext.rs` states the rule for exactly this case: "ALWAYS
                             // preserve sessions when TCP drops... Sessions are only

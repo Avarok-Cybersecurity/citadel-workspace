@@ -14,7 +14,8 @@
  *  - its stylesheet, every rule under `.desk[data-look='<id>']`, drawing the parts the shared
  *    shell (looks/shell) and window contents are built from: `desk-window`, `desk-titlebar`,
  *    `desk-ctl`, `desk-icon`, `desk-glyph`, `desk-mark` (`data-tint` 0-5), `desk-file`,
- *    `desk-brand`, `desk-menu`, `desk-switcher`, `desk-ground`. Colours are the workspace's.
+ *    `desk-brand`, `desk-menu`, `desk-switcher`, `desk-ground`. Colours are the workspace's. The icons on
+ *    the ground, what is chosen among them and the backgrounds are the shared shell's (shell/ground.css).
  *
  * The windows themselves, the phone's desk and the menus are the shared shell's, so choosing
  * another look restyles the windows that are open without taking them down.
@@ -23,11 +24,10 @@ import type { ComponentType, ReactNode } from 'react';
 import type { LookSpec } from '@/lib/desktop/looks/look-spec';
 import type { MapLevel, MapStep } from '@/lib/desktop/desk-map';
 import type { Area, DeskAction, DeskState, DeskWindow, WindowApp } from '@/lib/desktop/window-types';
+import type { DeskPlace } from '@/lib/desktop/desk-actions';
 import type { DeskEntry, RecentTile } from '../desk-entries';
+import type { GroundModel } from '../ground-model';
 import type { LauncherProps } from '../Launcher';
-
-/** The places a shell may offer besides apps; what each does is the desktop's. */
-export type DeskPlace = 'files' | 'network' | 'store' | 'all-apps' | 'style' | 'close-desktop';
 
 export interface DeskShellProps {
   readonly state: DeskState;
@@ -40,6 +40,8 @@ export interface DeskShellProps {
   readonly entryFor: (app: WindowApp) => DeskEntry;
   /** Everything that can be opened here, the desktop's own first. */
   readonly entries: readonly DeskEntry[];
+  /** What stands on the ground, and what is behind it. */
+  readonly ground: GroundModel;
   readonly recents: readonly RecentTile[];
   readonly onOpen: (entry: DeskEntry) => void;
   readonly onPlace: (place: DeskPlace) => void;

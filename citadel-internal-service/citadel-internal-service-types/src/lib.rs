@@ -68,6 +68,7 @@ mod connect_failure;
 mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
+mod machine_stats;
 mod multi_window;
 mod notices;
 mod operator_stats;
@@ -159,6 +160,9 @@ pub use kept_files::{
 pub use kept_messages::{
     EarlierMessages, KeptConversation, KeptMessages, KeptMessagesAnswer, KeptMessagesStep,
     KeptMessagesTaken, KeptRecord,
+};
+pub use machine_stats::{
+    AgentFigures, CpuUse, MachineFigures, MachineStatsFailure, MachineStatsResponse,
 };
 pub use multi_window::{
     AgentCapabilities, AttachProof, ClientCapabilities, SendReliableAccepted, SessionAttached,
@@ -518,6 +522,10 @@ pub struct ServiceConnectionAccepted {
     /// not say: a window shows no VPN section then.
     #[serde(default)]
     pub vpn: Option<VpnSupport>,
+    /// This agent reads the computer it runs on (`MachineStats`). False from an agent that does
+    /// not say, which would not answer, and from the page's own, which cannot.
+    #[serde(default)]
+    pub machine_stats: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -553,6 +561,7 @@ impl ServiceConnectionAccepted {
             connection_owner_checked,
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
             vpn,
+            machine_stats: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -1716,6 +1725,8 @@ pub enum InternalServiceResponse {
     UnpinPathFailure(UnpinPathFailure),
     ContactsRemovedNotification(ContactsRemovedNotification),
     AccountProof(AccountProof),
+    MachineStatsResponse(MachineStatsResponse),
+    MachineStatsFailure(MachineStatsFailure),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -3186,6 +3197,12 @@ pub enum InternalServiceRequest {
         request_id: Uuid,
         step: AccountProofStep,
     },
+    /// This computer's CPU and memory, and the agent's own part of them, for the About page.
+    /// Answered with `MachineStatsResponse`, or `MachineStatsFailure` to an asker that is not a
+    /// page. Asked only of an agent that greets with `machine_stats`.
+    MachineStats {
+        request_id: Uuid,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -3568,6 +3585,8 @@ impl InternalServiceRequest {
             //   EndVpnBlock            — the computer is blocked and nobody can sign in:
             //                            names no account, and refused while one signed
             //                            in here has the block (kernel/vpn/block.rs).
+            //   MachineStats           — the computer's figures, no session's; gated to an
+            //                            admitted page (requests/machine_stats.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3612,7 +3631,8 @@ impl InternalServiceRequest {
             | Self::SecurityKeyDecline { .. }
             | Self::GetVpnBlock { .. }
             | Self::EndVpnBlock { .. }
-            | Self::OperatorStats { .. } => None,
+            | Self::OperatorStats { .. }
+            | Self::MachineStats { .. } => None,
         }
     }
 }

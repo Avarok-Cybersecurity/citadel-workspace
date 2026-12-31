@@ -14,21 +14,21 @@ const ids = (standing: SettingsStanding): string[] => shownSections(standing).ma
 describe('the settings sections', () => {
   it('are "You" then the workspace, in the approved order, each with its full name', () => {
     expect(SECTIONS.filter((s: SectionInfo): boolean => s.group === 'you').map((s: SectionInfo): string => s.label))
-      .toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced']);
+      .toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'About']);
     expect(SECTIONS.filter((s: SectionInfo): boolean => s.group === 'workspace').map((s: SectionInfo): string => s.label))
       .toEqual(['General', 'Members and roles', 'Network', 'Apps', 'Plan and billing']);
   });
 
   it('show an owner everything', () => {
-    expect(ids(OWNER)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'general', 'members', 'network', 'apps', 'billing']);
+    expect(ids(OWNER)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'about', 'general', 'members', 'network', 'apps', 'billing']);
   });
 
   it('show a member their own settings and the apps, and no administration', () => {
-    expect(ids(MEMBER)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'apps']);
+    expect(ids(MEMBER)).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'about', 'apps']);
   });
 
   it('show someone who manages roles the members, and the workspace only if they may edit it', () => {
-    expect(ids({ ...MEMBER, isAdmin: true })).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'members', 'apps']);
+    expect(ids({ ...MEMBER, isAdmin: true })).toEqual(['profile', 'appearance', 'notifications', 'privacy', 'volunteer', 'security', 'advanced', 'about', 'members', 'apps']);
   });
 
   it('show Network only to someone who manages the network, whatever else they hold', () => {
@@ -43,7 +43,7 @@ describe('the settings sections', () => {
 
   it('show a signed-out device only what is the device\'s', () => {
     expect(ids({ signedIn: false, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true, agentHasVpn: false }))
-      .toEqual(['appearance', 'notifications', 'privacy', 'security', 'advanced']);
+      .toEqual(['appearance', 'notifications', 'privacy', 'security', 'advanced', 'about']);
   });
 
   it('hold VPN after Privacy only in a build with the VPN flag, for a signed-in account whose agent has it', () => {

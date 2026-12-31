@@ -12,6 +12,7 @@ import { hasManifestShape } from './manifest-shape';
 import { drawnAt } from './surface-places';
 import { hasDuplicateKeys } from './json-duplicate-keys';
 import { isHttpsUrl } from './net-rules';
+import { createsProblem } from './creates-rules';
 import { opensProblem } from './opens-rules';
 import { newerCapability } from './manifest-newer';
 import { artifactProblem, capabilitiesProblem, distinct, limitsProblem, lowerHex, plainText } from './manifest-rules-parts';
@@ -24,7 +25,7 @@ export const ABI_FIRST_PARTY_GLUE: string = 'wasm-bindgen-glue-firstparty';
 export type ManifestField =
   | 'TooLarge' | 'Json' | 'Newer' | 'Format' | 'Id' | 'Version' | 'Sdk' | 'Publisher' | 'Name' | 'Summary' | 'Description'
   | 'Icon' | 'Categories' | 'Audience' | 'Surfaces' | 'Scopes' | 'Capabilities' | 'Limits' | 'Artifact' | 'PreviousVersions'
-  | 'Opens';
+  | 'Opens' | 'Creates';
 
 export type ManifestReading = { ok: true; manifest: AppManifest } | { ok: false; field: ManifestField; why: string };
 
@@ -80,6 +81,8 @@ export function validateManifest(m: AppManifest): ManifestReading {
   if (artifact !== null) return refuse('Artifact', artifact);
   const opens: string | null = m.opens === undefined ? null : opensProblem(m.opens, m.surfaces);
   if (opens !== null) return refuse('Opens', opens);
+  const creates: string | null = m.creates === undefined ? null : createsProblem(m.creates, m.opens, m.surfaces);
+  if (creates !== null) return refuse('Creates', creates);
   const previous: string[] | undefined = m.previous_versions;
   if (previous !== undefined) {
     const older = (v: string): boolean => { const p: AppVersion | null = parseAppVersion(v); return p !== null && compareVersions(p, version) < 0; };
