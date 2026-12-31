@@ -4,6 +4,27 @@ import { box, card, choose, desktop, field, icon, menuOf, near, still } from './
 const NAME = 'Standup.txt';
 const FRAME_MS = 12;
 const SLOWER = 4;
+/** What `work` takes on the machine the limit was set on (an M-series Mac, Chromium, nothing slowed). */
+const REFERENCE_MS = 1.65;
+
+/** A fixed piece of a page's work, script and layout: how fast this machine is. The middle of many. */
+const work = (page) => page.evaluate(() => {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;visibility:hidden;width:300px';
+  document.body.append(host);
+  const took = [];
+  for (let i = 0; i < 41; i += 1) {
+    const from = performance.now();
+    host.replaceChildren(...Array.from({ length: 400 }, (_, n) => { const el = document.createElement('p'); el.textContent = `line ${n} of ${i}`; return el; }));
+    host.getBoundingClientRect();
+    took.push(performance.now() - from);
+  }
+  host.remove();
+  return took.sort((a, b) => a - b)[20];
+});
+
+/** How much to slow this machine so it is SLOWER times slower than the reference: a CI runner is part of the way there. */
+const slowdown = async (page) => { const here = await work(page); return { here, rate: Math.max(1, SLOWER / Math.max(1, here / REFERENCE_MS)) }; };
 
 /** The main thread's work in each frame while something moves: from the frame's start until it is painted. */
 const costs = (page) => page.evaluate(() => new Promise((done) => {
@@ -24,8 +45,9 @@ const costs = (page) => page.evaluate(() => new Promise((done) => {
 export async function costsLittle({ page, origin, v, query, check, engine }) {
   if (engine !== 'chromium') return;
   await desktop(page, origin, query);
+  const { here, rate } = await slowdown(page);
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate });
   const all = [];
   for (let i = 0; i < 4; i += 1) {
     await menuOf(page, icon(page, NAME), v.phone);
@@ -42,7 +64,7 @@ export async function costsLittle({ page, origin, v, query, check, engine }) {
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   all.sort((a, b) => a - b);
   const p95 = all[Math.floor(all.length * 0.95)] ?? Infinity;
-  check(all.length > 40 && p95 < FRAME_MS, `at a CPU ${SLOWER} times slower a frame of it costs ${p95.toFixed(1)} ms (p95 of ${all.length}; most ${(all.at(-1) ?? 0).toFixed(1)}; ${FRAME_MS} allowed)`);
+  check(all.length > 40 && p95 < FRAME_MS, `at a CPU ${SLOWER} times slower a frame of it costs ${p95.toFixed(1)} ms (p95 of ${all.length}; most ${(all.at(-1) ?? 0).toFixed(1)}; ${FRAME_MS} allowed; this machine's own ${here.toFixed(1)} ms of work, slowed ${rate.toFixed(1)}x)`);
 }
 
 export async function movesOnlyWhatIsCheapToMove({ page, origin, v, query, check }) {
