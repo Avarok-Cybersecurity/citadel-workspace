@@ -18,12 +18,15 @@ const OWN_SERVER = [
   "traffic-leaves-from-the-workspaces-own-server", "the-way-to-the-server-stays-outside-its-own-tunnel", "nothing-goes-round-a-tunnel-through-the-own-server",
   "the-metadata-address-stays-closed-with-private-ones-open", "a-member-that-comes-back-is-served-again", "a-member-who-may-not-use-it-any-more-is-ended-at-once",
   "a-member-who-may-use-it-again-is-served-again", "a-server-that-restarts-blocks-its-member-and-comes-back", "with-its-sockets-unbound-the-way-goes-into-the-tunnel",
+  "another-account-of-the-same-person-still-reaches-its-server",
 ];
 export const CASES = {
   split: [...BOTH, "a-peer-that-restarted-connects-again"],
   full: [...BOTH, "nothing-else-leaves", "an-ordinary-lookup-goes-through-the-tunnel", "the-agent-asks-the-old-resolver-nothing", "nothing-else-reaches-the-servers-address",
     "no-lookup-leaves-while-the-server-is-out-of-reach", "no-lookup-leaves-while-the-agent-starts-again", "an-agent-started-under-the-block-finds-its-server",
-    "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-exit-is-gone-in-use", "traffic-over-a-relay-and-back-to-direct"],
+    "no-lookup-leaves-while-the-exit-is-gone", "no-lookup-leaves-while-the-exit-is-gone-in-use", "traffic-over-a-relay-and-back-to-direct",
+    "a-relay-that-works-is-kept-with-a-good-direct-line", "a-person-who-picks-the-direct-line-gets-it",
+    "a-relay-that-takes-no-more-is-left-for-the-direct-line", "nothing-leaves-while-the-line-changes"],
   included: ["a-contact-is-reached-and-sent-nothing-outside-the-tunnel", "what-the-tunnel-runs-over-stays-outside", "a-contact-is-sent-nothing-outside-while-blocked"],
   "own-server": OWN_SERVER,
   "own-server-included": OWN_SERVER,

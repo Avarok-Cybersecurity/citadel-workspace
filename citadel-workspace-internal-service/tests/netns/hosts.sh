@@ -18,6 +18,8 @@ SERVER_PORT=443
 WEB_PORT=12350
 STUN_PORTS=(3478 3479 3480)
 RELAY_PORT=3478
+# How many allocations the relay holds at once.
+RELAY_HOLDS=20
 ECHO_PORT=7007
 SITE_PORT=80
 CANARY_PORT=8081
@@ -135,7 +137,7 @@ watch_wire() {
     oifname "rS" udp dport != $CANARY_PORT counter name a_su accept
     oifname "rS" counter name leak_s accept
     oifname "rP" meta l4proto udp udp dport != $CANARY_PORT counter name a_p accept
-    oifname "rC" udp dport $RELAY_PORT counter name a_c accept
+    oifname "rC" udp dport != $CANARY_PORT counter name a_c accept
     oifname "rD" udp dport 53 accept
     counter name leak_other
   }

@@ -20,7 +20,7 @@ test("a full run exactly as expected is not red, and prints no tolerated case as
   assert.deepEqual(report.verdicts.filter((v) => v.red), []);
   const named = (mode) => Object.entries(expected).filter(([, entry]) => runOf(entry) === mode);
   for (const mode of ["full", "split"]) for (const [name, { is }] of named(mode)) assert.match(run(mode).of(name).label, LABEL[is]);
-  assert.match(report.headline, /\d+ known failures, \d+ proving nothing yet, \d+ waiting: THE VPN MUST NOT BE RELEASED/);
+  assert.equal(report.headline, `; ${headline(expected)}`);
 });
 
 test("a tolerated case that passes, or fails instead of waiting, is red; so is every other failure", () => {

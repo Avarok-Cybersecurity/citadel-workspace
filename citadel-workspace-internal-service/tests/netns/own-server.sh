@@ -43,6 +43,7 @@ for host in P A; do
   start_agent "$host" "$AGENT_UID"
 done
 page P signs-up || stuck "the admin did not sign up"
+page A another-signs-up vpn-e2e-page-a-2 || stuck "the member's other account did not sign up"
 page A turns-on-own "${INCLUDED[@]}" || stuck "the member's page did not turn its VPN on"
 within 60 carries || stuck "the tunnel never carried"
 watch_the_way "$(tunnel_dev)"
@@ -50,6 +51,7 @@ watch_the_way "$(tunnel_dev)"
 traffic_leaves_from_the_server
 the_way_stays_outside
 nothing_goes_round
+another_account_reaches_its_server
 closed_addresses_stay_closed
 again_after_turning_off
 not_allowed_any_more

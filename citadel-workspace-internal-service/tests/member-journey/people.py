@@ -46,7 +46,7 @@ class Person:
 
     def attach(self):
         _, held = self.window.ask("GetSessions", ["GetSessionsResponse"])
-        (self.cid,) = [s["cid"] for s in held["sessions"]]
+        (self.cid,) = [s["cid"] for s in held["sessions"] if s["username"] == self.name]
         proof = {"Password": list((WORK / f"{self.name}.password").read_bytes())}
         self.window.ask("ConnectionManagement", ["SessionAttached"],
                         management_command={"AttachSession": {"session_cid": self.cid, "proof": proof, "security_key": False}})

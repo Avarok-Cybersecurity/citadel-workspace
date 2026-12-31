@@ -68,6 +68,18 @@ nothing_goes_round() {
   result nothing-goes-round-a-tunnel-through-the-own-server "$ok" "$left packets of an ordinary program left outside the tunnel"
 }
 
+# The same person's other accounts on that server: one that was signed in before the VPN was on, one
+# that joins while it is, and the first again after its connection was cut.
+another_account_reaches_its_server() {
+  local before joins again ok
+  before=$(yes_if within 60 page A another-asks vpn-e2e-page-a-2)
+  joins=$(yes_if page A another-signs-up vpn-e2e-page-a-3)
+  on A ss -tK dst "$(v4 S)" dport = "$SERVER_PORT" >> "$OUT/cut.log" 2>&1 || true
+  again=$(yes_if within 90 page A another-asks vpn-e2e-page-a-2)
+  if ! within 60 carries; then ok=unproven; elif [ "$before$joins$again" = yesyesyes ] && [ "$(own)" = 0 ]; then ok=pass; else ok=fail; fi
+  result another-account-of-the-same-person-still-reaches-its-server "$ok" "one signed in before the VPN is answered: $before; one joins while it is on: $joins; the first is answered after a cut: $again; $(own) of the agent's packets to the server went into the tunnel"
+}
+
 # The operator opened private destinations. The cloud's metadata address is none of them.
 closed_addresses_stay_closed() {
   local open closed there ok
