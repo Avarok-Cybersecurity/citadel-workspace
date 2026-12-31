@@ -8,9 +8,9 @@ use citadel_internal_service::{AGENT_SUPERVISOR, SERVER_RECONNECT};
 use citadel_internal_service_test_common::stored_agent::stored_agent_reconnecting;
 use citadel_internal_service_test_common::{open_localhost_connection, TEST_NOTICE_TOKEN};
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, TrayVpn, VpnBlock, VpnView,
+    InternalServiceRequest, InternalServiceResponse, TrayVpn, VpnBlock, VpnView, SIGN_IN_UDP_MODE,
 };
-use citadel_sdk::prelude::{default_session_security_settings, ConnectMode, UdpMode};
+use citadel_sdk::prelude::{default_session_security_settings, ConnectMode};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
@@ -180,7 +180,7 @@ pub async fn signs_in(person: &mut Person, server: SocketAddr, username: &str) {
         admission_token: None,
         resume_lifetime_s: None,
         connect_mode: ConnectMode::Standard { force_login: false },
-        udp_mode: UdpMode::Disabled,
+        udp_mode: SIGN_IN_UDP_MODE,
         keep_alive_timeout: None,
         session_security_settings: default_session_security_settings(),
         server_password: None,

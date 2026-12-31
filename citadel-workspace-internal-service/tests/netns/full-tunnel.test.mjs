@@ -43,6 +43,9 @@ test("the script reports exactly the cases verdict.mjs names", () => {
   const own = [...read("own-traffic.sh").matchAll(/^result ([a-z][a-z0-9-]+)/gm)].map((m) => m[1]);
   assert.deepEqual(own.sort(), [...CASES.included].sort());
 
+  const server = [...read("own-server-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
+  assert.deepEqual(server.sort(), [...CASES["own-server"]].sort());
+
   const lent = [...read("lent-cases.sh").matchAll(/^ *result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(lent.sort(), [...CASES.lent].sort());
 
@@ -64,6 +67,16 @@ test("the restarted agent's scripts use no function that only full-tunnel.sh def
 test("the lent line's scripts use no function that only another script defines", () => {
   const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
   const own = ["lent-line.sh", "lent-cases.sh", "homes.sh"];
+  const reached = [...own, "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
+  const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh"].flatMap(defined).filter((name) => !reached.includes(name));
+  assert.ok(elsewhere.includes("through_tunnel"));
+  const code = own.map(read).join("").replace(/^\s*#.*$/gm, "");
+  assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("the own server's scripts use no function that only another script defines", () => {
+  const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
+  const own = ["own-server.sh", "own-server-cases.sh"];
   const reached = [...own, "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
   const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh"].flatMap(defined).filter((name) => !reached.includes(name));
   assert.ok(elsewhere.includes("through_tunnel"));

@@ -17,8 +17,8 @@ use citadel_sdk::prelude::{
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// The session's server is the one the new link's sign-in named, or none if it named none. A VPN
-/// list is one server's: it goes with the id it was accepted under.
+/// The session's server is the one the new link's sign-in named, or none if it named none. The
+/// VPN servers are one workspace's: they go with the id they were accepted under.
 fn names_server<R: Ratchet>(cid: u64, conn: &mut Connection<R>, server: Option<ServerId>) {
     if conn.resumes_under == server {
         return;
@@ -29,7 +29,7 @@ fn names_server<R: Ratchet>(cid: u64, conn: &mut Connection<R>, server: Option<S
     conn.resumes_under = server;
     #[cfg(feature = "vpn")]
     {
-        conn.vpn_list = None;
+        conn.vpn_servers = Default::default();
     }
 }
 
@@ -53,8 +53,8 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
     // decides whether VPN traffic may ride our relays (kernel/datagram_pair_io).
     let server_policy = connected.path_policy.clone();
     let server = connected.server_id;
-    let (sink, stream, handle, server_hello) = match crate::kernel::sign_in::open(connected, &says)
-    {
+    let opened = crate::kernel::sign_in::open(connected, &says);
+    let (sink, stream, handle, server_hello, datagrams) = match opened {
         Ok(opened) => opened,
         Err(err) => {
             logged(cid, "opening the new link", Err(err));
@@ -72,6 +72,7 @@ pub(super) async fn put_link<T: IOInterface + Sync, R: Ratchet>(
                 conn.client_server_remote = remote.clone();
                 conn.sign_in.handle = handle;
                 conn.hellos.server_link(server_hello);
+                conn.server_datagrams(datagrams);
                 conn.server_policy = server_policy;
                 names_server(cid, conn, server);
                 conn.link = LinkState::Up;

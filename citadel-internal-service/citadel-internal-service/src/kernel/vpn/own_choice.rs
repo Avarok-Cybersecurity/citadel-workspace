@@ -7,6 +7,7 @@ use citadel_internal_service_types::vpn::{VpnCarrier, VpnSendThrough, VpnSetting
 use citadel_sdk::prelude::{NodeRemote, NodeResult, PeerEvent, PeerSignal, Ratchet};
 use tokio::sync::watch;
 
+use super::other_end::OtherEnd;
 use super::own_egress::{note, traffic, CAN_INCLUDE_CITADEL};
 use super::own_traffic::OwnTraffic;
 use super::store;
@@ -168,12 +169,9 @@ pub(crate) fn toward<T, R: Ratchet>(
     cid: u64,
     server: u64,
 ) -> bool {
-    use citadel_io::egress::{Side, Use};
-    let link = Some(Use::Peer {
-        session_cid: cid,
-        peer_cid: server,
-    });
-    let outside = traffic(|traffic| traffic.side(link) == Side::Outside);
+    use citadel_io::egress::Side;
+    let link = OtherEnd::of(server).link_of(cid);
+    let outside = traffic(|traffic| traffic.side(Some(link)) == Side::Outside);
     let _changed = note(|traffic| traffic.toward(cid, server));
     if !outside {
         make_again(this);

@@ -77,18 +77,18 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
         self
     }
 
-    /// The VPN datagrams waiting for a tunnel on session `cid`'s connection to `peer_cid`
-    /// (kernel/vpn/taps.rs), taken as a tunnel takes them.
+    /// The VPN datagrams waiting on session `cid`'s connection to `server`, as a tunnel takes them.
     pub fn take_vpn_datagrams_of(
         &self,
         cid: u64,
-        peer_cid: u64,
+        server: u64,
     ) -> Option<(
         citadel_sdk::vpn::VpnPacketSource,
         citadel_sdk::vpn::VpnPacketSink,
     )> {
         let sessions = self.server_connection_map.read();
-        let taken = sessions.get(&cid)?.vpn_taps.lock().follow(peer_cid);
+        let end = crate::kernel::vpn::other_end::OtherEnd::of(server);
+        let taken = sessions.get(&cid)?.vpn_taps.lock().follow(end);
         taken.and_then(|((source, sink), _newer)| Some((source.into_source()?, sink)))
     }
 }

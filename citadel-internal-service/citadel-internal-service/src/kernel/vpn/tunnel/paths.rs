@@ -2,12 +2,16 @@
 
 use citadel_internal_service_types::vpn::VpnCarrier;
 use citadel_sdk::prelude::{P2pPath, P2pPathStatus, Ratchet};
+use citadel_sdk::vpn::Budget;
 use futures::future::BoxFuture;
 use std::sync::Arc;
 
 use super::agent_ports::Sessions;
 use crate::kernel::peer_path::RouteFacts;
 use crate::kernel::peer_paths::PeerPaths;
+use crate::kernel::reconnect::LinkState;
+use crate::kernel::vpn::other_end::OtherEnd;
+use crate::kernel::Connection;
 
 /// A path that carries packets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,14 +37,24 @@ pub(crate) struct AccountPaths<R: Ratchet> {
 
 impl<R: Ratchet> Paths for AccountPaths<R> {
     fn now(&self, server: u64) -> Option<Route> {
-        let cell = self.paths.cell(self.cid, server)?;
         let sessions = self.sessions.read();
         let conn = sessions.get(&self.cid)?;
+        if OtherEnd::of(server) == OtherEnd::Server {
+            return own_link(conn);
+        }
+        let cell = self.paths.cell(self.cid, server)?;
         let pair_up = conn.hellos.pair_up(server);
         route_of(cell.status(), pair_up, RouteFacts::of(&cell))
     }
 
     fn moves(&self, server: u64) -> BoxFuture<'static, ()> {
+        if OtherEnd::of(server) == OtherEnd::Server {
+            let sessions = self.sessions.read();
+            return match sessions.get(&self.cid) {
+                Some(conn) => conn.heal.changes(),
+                None => Box::pin(std::future::pending()),
+            };
+        }
         let Some(cell) = self.paths.cell(self.cid, server) else {
             return Box::pin(std::future::pending());
         };
@@ -49,6 +63,19 @@ impl<R: Ratchet> Paths for AccountPaths<R> {
             let _gone = status.changed().await;
         })
     }
+}
+
+/// The session's own link, which goes to its server and through nobody.
+fn own_link<R: Ratchet>(conn: &Connection<R>) -> Option<Route> {
+    let up = conn.link == LinkState::Up && !conn.heal.is_on();
+    let taps = conn.vpn_taps.lock();
+    let (_, sink) = taps.newest(OtherEnd::Server)?;
+    let carrier = VpnCarrier::Direct;
+    let route = Route {
+        carrier,
+        rtt_ms: None,
+    };
+    (up && sink.budget().is_ok()).then_some(route)
 }
 
 /// What carries a connection's datagrams. On the workspace server's relay only a datagram pair

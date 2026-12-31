@@ -13,6 +13,26 @@ pub type ExitRole = citadel_sdk::vpn::exit_config::ExitRole;
 #[derive(Debug)]
 pub enum ExitRole {}
 
+/// Where an exit's traffic leaves.
+#[cfg(all(feature = "vpn", not(target_family = "wasm")))]
+pub type Egress = std::sync::Arc<dyn citadel_sdk::vpn::ExitEgress>;
+
+/// Nothing leaves by a build that cannot be an exit.
+#[cfg(not(all(feature = "vpn", not(target_family = "wasm"))))]
+pub struct Egress;
+
+/// The machine's own egress.
+#[cfg(all(feature = "vpn", not(target_family = "wasm")))]
+pub fn this_machine() -> Egress {
+    std::sync::Arc::new(citadel_sdk::vpn::MachineExit)
+}
+
+/// A build that cannot be an exit has none.
+#[cfg(not(all(feature = "vpn", not(target_family = "wasm"))))]
+pub fn this_machine() -> Egress {
+    Egress
+}
+
 /// The exit `section` describes, on a server that is `hosted` or not; `None` without one.
 pub fn resolve(section: Option<&toml::Table>, hosted: bool) -> Result<Option<ExitRole>, String> {
     let Some(section) = section else {
@@ -24,13 +44,14 @@ pub fn resolve(section: Option<&toml::Table>, hosted: bool) -> Result<Option<Exi
     checked(section).map(Some)
 }
 
-/// Starts the exit `role` describes.
+/// Starts the exit `role` describes, its traffic leaving by `egress`.
 #[cfg(all(feature = "vpn", not(target_family = "wasm")))]
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
+    egress: &Egress,
 ) -> Result<(), String> {
-    super::exit::start(kernel, role)
+    super::exit::start(kernel, role, egress.as_ref())
 }
 
 /// A build that cannot be an exit has no role to start.
@@ -38,6 +59,7 @@ pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
 pub fn start<R: citadel_sdk::prelude::Ratchet + Send + Sync + 'static>(
     _kernel: &crate::kernel::async_kernel::AsyncWorkspaceServerKernel<R>,
     role: ExitRole,
+    _egress: &Egress,
 ) -> Result<(), String> {
     match role {}
 }

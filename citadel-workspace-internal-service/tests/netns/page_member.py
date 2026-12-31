@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""The people of restarted-agent.sh whose agent has no start-up file: what their page sends
+"""The people of restarted-agent.sh and own-server.sh whose agent has no start-up file: what their page sends
 (citadel-workspaces/src/lib/websocket/auth-operations.ts, src/lib/vpn/), and what the desktop app
 that started the agent hears of it.
 
   page_member.py <host> turns-on         signs up, chooses the exit as a person's server, turns the VPN on
+  page_member.py <host> signs-up         and does no more: the first to connect to a server is its admin
+  page_member.py <host> sets-role <account> <role>
+  page_member.py <host> turns-on-own [included]
+                                         signs up, chooses the workspace's own server and turns the VPN on,
+                                         Citadel's own traffic through it too or not
+  page_member.py <host> turns-off | turns-on-saved
   page_member.py <host> signs-in         on an agent that was started again
   page_member.py <host> turns-on-again   in a page that is signed in
   page_member.py <host> state            prints what the page is told, and whether VPN is saved as on
@@ -38,6 +44,39 @@ def turns_on():
     page.agree_to(server)
     save(server={"Person": {"cid": server}}, send_through="All", block_when_dropped=True, enabled=True)
     page.vpn_until("connected", connected, 120)
+
+
+def signs_up():
+    page.open(60)
+    page.sign_up()
+
+
+def sets_role(account, role):
+    page.open(30)
+    page.attach()
+    page.window.workspace(page.cid, {"UpdateMemberRole": {"user_id": account, "role": role, "metadata": None}}, "MemberRoleUpdated")
+
+
+def offered_own():
+    """Until the page has the row: after a change of roles the server says it a second later."""
+    own = lambda v: next((s for s in v["offered"] if s["cid"] == 0 and s["source"] == "Workspace"), None)
+    page.vpn_until("offered the workspace's own server", own, 60)
+
+
+def turns_on_own(included):
+    signs_up()
+    offered_own()
+    page.vpn("VpnAct", action="AgreeWorkspace")
+    save(server={"WorkspaceServer": {"cid": 0}}, send_through="All", block_when_dropped=True, include_citadel=included, enabled=True)
+    page.vpn_until("connected", connected, 120)
+
+
+def turns(on):
+    page.open(30)
+    page.attach()
+    if on:
+        offered_own()
+    save(enabled=on)
 
 
 def signs_in():
@@ -86,6 +125,9 @@ def hears(seconds):
 if __name__ == "__main__":
     try:
         {"turns-on": turns_on, "signs-in": signs_in, "turns-on-again": turns_on_again, "state": state,
+         "signs-up": signs_up, "sets-role": lambda: sets_role(*sys.argv[3:5]),
+         "turns-on-own": lambda: turns_on_own(sys.argv[3:] == ["included"]),
+         "turns-off": lambda: turns(False), "turns-on-saved": lambda: turns(True),
          "hears": lambda: hears(int(sys.argv[3]))}[sys.argv[2]]()
     except (Failed, OSError) as why:
         raise SystemExit(f"{NAME}: {sys.argv[2]}: {why}")

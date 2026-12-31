@@ -4,6 +4,8 @@ use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnServerChoice, VpnSettings};
 use citadel_sdk::prelude::Ratchet;
 
+#[cfg(unix)]
+use super::other_end::OtherEnd;
 use super::tunnel::ask::Ask;
 use super::tunnel::handle::TunnelHandle;
 use crate::kernel::CitadelWorkspaceService;
@@ -181,9 +183,8 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             let heard = conn.hellos.heard_from(server);
             let confirms = conn.hellos.says().server_confirms;
             let person = (!listed_only).then(|| agreed_to(&this, cid, server));
-            let list = conn.vpn_list.as_ref();
-            super::usable::vet(list, person.as_ref(), server, heard, confirms)?;
-            conn.vpn_offering.yield_to_tunnel(server)?;
+            super::usable::vet(&conn.vpn_servers, person.as_ref(), server, heard, confirms)?;
+            conn.vpn_offering.yield_to_tunnel(OtherEnd::of(server))?;
         }
         match super::own_choice::toward(&this, cid, server) {
             true => Ok(()),

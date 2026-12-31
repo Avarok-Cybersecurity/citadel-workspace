@@ -30,3 +30,21 @@ fn citadels_own_traffic_is_included_only_where_the_system_and_the_choice_allow_a
     assert_eq!(on(&some_networks()), Some(false));
     assert_eq!(included_where(&settings(true, true), false), Some(false));
 }
+
+/// The workspace's own server carries the tunnel over the session's link, which is outside from the
+/// first connection on: nothing has to be made again before a tunnel is opened toward it.
+///
+/// Control: ask of a peer's link instead (`Use::Peer`), and it is through the tunnel at first.
+#[test]
+fn the_link_to_the_workspaces_own_server_is_outside_before_the_tunnel_is_opened() {
+    use crate::kernel::vpn::other_end::OWN_SERVER;
+    use citadel_io::egress::{Side, Use};
+    let mut traffic = OwnTraffic::default();
+    traffic.chose(7, Some(true));
+    let side = |traffic: &OwnTraffic, end: OtherEnd| traffic.side(Some(end.link_of(7)));
+    assert_eq!(side(&traffic, OtherEnd::of(OWN_SERVER)), Side::Outside);
+    assert_eq!(side(&traffic, OtherEnd::Peer(9)), Side::Through);
+    traffic.toward(7, OWN_SERVER);
+    assert_eq!(side(&traffic, OtherEnd::of(OWN_SERVER)), Side::Outside);
+    assert_eq!(OtherEnd::Server.link_of(7), Use::Server { cid: 7 });
+}

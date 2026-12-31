@@ -52,7 +52,7 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
     let session = this.server_connection_map.read().get(&cid).map(|conn| {
         (
             conn.subscribers.clone(),
-            conn.vpn_list.clone(),
+            conn.vpn_servers.clone(),
             super::drive::server_key(conn),
         )
     });
@@ -60,7 +60,7 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
     let Some((subscribers, advertised, key)) = session else {
         return;
     };
-    let workspace_servers = super::advertised::listed(advertised.as_ref());
+    let workspace_servers = advertised.cids();
     // A tunnel runs only over a helper that was ready.
     let reading = match &tunnel {
         Some(_) => None,
@@ -76,7 +76,7 @@ async fn tell_of<T: IOInterface + Sync, R: Ratchet>(
         workspace_servers: &workspace_servers,
         people: &people,
         tunnel,
-        advertised: advertised.as_ref(),
+        advertised: &advertised,
         unsaved: this.vpn_block.unsaved.of(cid),
         own_traffic: this.vpn_block.wishes.now(cid),
     };

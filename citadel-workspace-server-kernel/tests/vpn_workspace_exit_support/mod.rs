@@ -7,6 +7,7 @@ pub mod lender;
 pub mod member_machine;
 pub mod not_saved;
 pub mod outage;
+pub mod own_server;
 pub mod person;
 
 use citadel_internal_service::vpn_startup::{parse, ExitRole, Then, UnattendedVpn};
