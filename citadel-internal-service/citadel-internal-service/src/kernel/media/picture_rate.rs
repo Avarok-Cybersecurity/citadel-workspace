@@ -30,6 +30,8 @@ const LONG_WAIT: i64 = 60_000;
 const SOME_LOST: f64 = 0.02;
 /// Losing more than this is what a full line does.
 const MANY_LOST: f64 = 0.10;
+/// Losing more than this since the rate last fell shows that it did not fall enough.
+const STILL_LOST: f64 = 0.05;
 /// A cut goes below what the line delivered, so that what waits on it leaves.
 const CUT: f64 = 0.85;
 /// Growth a second, until the line was first full and since.
@@ -47,7 +49,7 @@ pub struct PictureRate {
     bits_per_second: f64,
     /// The line has not been full yet.
     opening: bool,
-    cut_at: Option<Instant>,
+    pub cut_at: Option<Instant>,
     peer: Telling,
     took: Shortest,
     /// The wait the last report told of: one late fragment is not a queue, two are.
@@ -141,7 +143,9 @@ impl PictureRate {
         self.full = wait > LONG_WAIT;
         let before_the_cut = self.cut_at.is_some_and(|at| told.sent_at <= at);
         if wait > LONG_WAIT || told.lost > MANY_LOST {
-            if !before_the_cut {
+            // What was lost once lowers the rate once, for as long as reports count it.
+            let goes_on = wait > LONG_WAIT || told.lost_since > STILL_LOST;
+            if !before_the_cut && goes_on {
                 let delivered = told.bits_per_second.unwrap_or(self.bits_per_second);
                 self.cut(now, self.bits_per_second.min(delivered) * CUT, LEAST);
             }

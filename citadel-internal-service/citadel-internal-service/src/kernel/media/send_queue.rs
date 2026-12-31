@@ -198,7 +198,7 @@ impl SendQueue {
         if self.rate.lost_the_line(now) {
             self.new_line();
         }
-        if let Some(told) = self.sent.read(now, report) {
+        if let Some(told) = self.sent.read(now, report, self.rate.cut_at) {
             self.rate.told(now, told);
         }
     }
