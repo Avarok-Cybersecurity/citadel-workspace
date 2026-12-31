@@ -187,9 +187,21 @@ async function aTypedPathLeadsThereOrSaysWhyNot({ page, url, viewport }) {
   assert.deepEqual(await offers.allInnerTexts().then((all) => all.map((t) => t.split('\n')[0])), ['Operations']);
   await field.press('Tab');
   assert.equal(await field.inputValue(), '/Halden Works/Operations/');
+  // Who has the keyboard is noted by the page as the field goes: a key pressed right after Enter must find the list.
+  await page.evaluate(() => {
+    window.__inHandAsItWent = new Promise((tell) => {
+      const went = new MutationObserver(() => {
+        if (document.querySelector('[data-testid="files-path-field"]') !== null) return;
+        went.disconnect();
+        tell(document.activeElement?.getAttribute('data-testid') ?? null);
+      });
+      went.observe(document.body, { childList: true, subtree: true });
+    });
+  });
   await field.press('Enter');
   await arrivedAt(page, 'Operations');
-  assert.equal(await inHand(page), 'files-list', 'going somewhere lost the keyboard');
+  assert.equal(await page.evaluate(() => window.__inHandAsItWent), 'files-list', 'going somewhere lost the keyboard');
+  assert.equal(await inHand(page), 'files-list', 'the list did not keep the keyboard');
   await ask();
   await field.fill('/My files/Incident 214/nope');
   await field.press('Enter');
