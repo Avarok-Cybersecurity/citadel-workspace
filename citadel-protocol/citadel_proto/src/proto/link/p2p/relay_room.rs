@@ -26,6 +26,7 @@ use crate::proto::peer::p2p_path::route_changes::RouteChanges;
 use crate::proto::peer::p2p_path::{P2pPath, P2pPathCell};
 use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::session::CitadelSession;
+use crate::proto::session_resume::random_bytes;
 
 /// How often a relay is asked while a VPN runs over it.
 pub(crate) const ASK_EVERY: Duration = Duration::from_secs(60);
@@ -128,7 +129,12 @@ pub(crate) async fn carry<R: Ratchet, T: PlatformOps>(ctx: Arc<P2pLinkContext<R,
             None => RelayRoom::Unsaid,
         }
     };
-    run_room(ctx.cell.clone(), ctx.peer_cid, ask, rand::random).await
+    run_room(ctx.cell.clone(), ctx.peer_cid, ask, anywhere).await
+}
+
+/// Somewhere in 0..1.
+fn anywhere() -> f64 {
+    f64::from(u32::from_ne_bytes(random_bytes())) / f64::from(u32::MAX)
 }
 
 /// The server the current route is allocated on, with the newest credential there is.
