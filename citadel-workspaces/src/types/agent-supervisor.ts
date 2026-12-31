@@ -39,7 +39,3 @@ export const WIRE_STATES: Readonly<Record<SupervisorState, SupervisorPhase>> = {
   GaveUp: 'degraded',
 };
 
-/** Whether a greeting declares the capability. */
-export function greetingSupervises(greeting: Record<string, unknown>): boolean {
-  return greeting[SUPERVISES_P2P_CAPABILITY] === true;
-}

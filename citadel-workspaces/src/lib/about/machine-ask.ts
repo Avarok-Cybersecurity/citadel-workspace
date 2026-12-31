@@ -6,6 +6,9 @@ import type { InternalServiceRequest, MachineStatsFailure, MachineStatsResponse 
 import { answerTo } from '@/lib/agent-conversations/sender';
 import { requestResponse } from '@/lib/websocket/request-response';
 
+/** The agent on this device reads the figures in under a millisecond: one that has not answered by now will not. Here and not in TIMEOUT, which the landing page downloads. */
+export const MACHINE_ANSWERS_WITHIN_MS: number = 5000;
+
 export type MachineStatsRequest = Extract<InternalServiceRequest, { MachineStats: unknown }>;
 
 export interface MachineAskDeps {

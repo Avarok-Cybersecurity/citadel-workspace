@@ -21,11 +21,11 @@ beforeEach((): void => {
     reads: async (): Promise<boolean> => true, ask: async (): Promise<MachineStatsResponse> => ANSWER,
     show: (next: boolean): void => { on = next; listeners.forEach((l) => l()); },
     connect: (): void => connected.forEach((l) => l()),
-    shown: { read: (): boolean => on, subscribe: (l) => joined(listeners, l) },
+    shown: { read: (): boolean => on, subscribe: (l: () => void): (() => void) => joined(listeners, l) },
     ports: {
-      reads: () => rig.reads(), ask: () => { asked += 1; return rig.ask(); },
-      onConnected: (run) => joined(connected, run),
-      after: (ms, run) => { const t = setTimeout(run, ms); return (): void => clearTimeout(t); },
+      reads: (): Promise<boolean> => rig.reads(), ask: (): Promise<MachineStatsResponse> => { asked += 1; return rig.ask(); },
+      onConnected: (run: () => void): (() => void) => joined(connected, run),
+      after: (ms: number, run: () => void): (() => void) => { const t: ReturnType<typeof setTimeout> = setTimeout(run, ms); return (): void => clearTimeout(t); },
     },
   };
 });

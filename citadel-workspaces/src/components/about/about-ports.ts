@@ -5,11 +5,10 @@
 import { agentCapabilities, type AgentOffers } from '@/lib/agent-conversations/capabilities';
 import { conversationSender, type RequestSender } from '@/lib/agent-conversations/sender';
 import type { BrowserFigures } from '@/lib/about/figures';
-import { machineAsker, type MachineStatsRequest } from '@/lib/about/machine-ask';
+import { MACHINE_ANSWERS_WITHIN_MS, machineAsker, type MachineStatsRequest } from '@/lib/about/machine-ask';
 import type { MachinePorts } from '@/lib/about/watch-machine';
 import { pageVisibility, type BooleanSignal } from '@/lib/browser-signals';
 import { eventEmitter } from '@/lib/event-emitter';
-import { TIMEOUT } from '@/lib/timeout-constants';
 
 export interface AboutPorts {
   readonly machine: MachinePorts;
@@ -47,7 +46,7 @@ const known = (value: unknown): number | null => (typeof value === 'number' && v
 export const PAGE_ABOUT_PORTS: AboutPorts = {
   machine: {
     reads: (): Promise<boolean> => agentCapabilities().then((offers: AgentOffers): boolean => offers.readsMachine),
-    ask: machineAsker({ send: sendToAgent, timeoutMs: TIMEOUT.MACHINE_STATS_MS, newRequestId: (): string => crypto.randomUUID() }),
+    ask: machineAsker({ send: sendToAgent, timeoutMs: MACHINE_ANSWERS_WITHIN_MS, newRequestId: (): string => crypto.randomUUID() }),
     onConnected: (run: () => void): (() => void) => eventEmitter.on('on-ws-connection-success', run),
     after: (ms: number, run: () => void): (() => void) => { const timer: ReturnType<typeof setTimeout> = setTimeout(run, ms); return (): void => clearTimeout(timer); },
   },
