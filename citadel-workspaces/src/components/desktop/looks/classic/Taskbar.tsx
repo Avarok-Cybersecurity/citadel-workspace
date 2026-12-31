@@ -9,9 +9,10 @@ import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import type { DeskChromeProps } from '../desk-look';
+import { StripMarks } from '../shell/StripMarks';
 import { DeskMenu } from '../shell/DeskMenu';
 
-export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace }: DeskChromeProps): JSX.Element {
+export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, strip, org }: DeskChromeProps): JSX.Element {
   // In the order they were opened: a button does not jump when its window comes to the front.
   const inOrder: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);
   return (
@@ -29,6 +30,7 @@ export function Taskbar({ state, entryOf, dispatch, mark, clock, personName, rec
           );
         })}
       </div>
+      <StripMarks strip={strip} org={org} />
       <div className="desk-tray" data-testid="desk-tray">
         <div data-desk-slot="tools" className="flex items-center gap-[2px]" />
         <time aria-label={`The time is ${clock}`}>{clock}</time>

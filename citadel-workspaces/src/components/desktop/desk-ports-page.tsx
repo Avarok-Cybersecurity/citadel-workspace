@@ -6,6 +6,8 @@ import { deviceDeskStore } from '@/lib/desktop/desk-device';
 import { deviceDeskPictures } from '@/lib/desktop/desk-picture';
 import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 import type { DeskPorts, FilesPaneProps } from './desk-ports';
+import { DeskSpace } from './DeskSpace';
+import { useOrgPorts } from './org/use-org-ports';
 import { FilesWindow } from './FilesWindow';
 import { useDeskFolder } from './use-desk-folder';
 import { useDeskMap } from './use-desk-map';
@@ -23,6 +25,8 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   useMap: useDeskMap,
   useFolder: useDeskFolder,
   pictures: deviceDeskPictures,
+  Space: DeskSpace,
+  useOrg: useOrgPorts,
   appPane: (appId: string, windowKey: string): ReactNode => <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} placed="window" />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
 };

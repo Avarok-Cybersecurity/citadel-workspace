@@ -8,4 +8,4 @@ import { CLASSIC_SPEC } from '@/lib/desktop/looks/builtin/classic';
 import type { DeskLook } from '../desk-look';
 import { Taskbar } from './Taskbar';
 
-export const CLASSIC_LOOK: DeskLook = { spec: CLASSIC_SPEC, Above: null, Below: Taskbar, Backdrop: null, Beyond: null };
+export const CLASSIC_LOOK: DeskLook = { spec: CLASSIC_SPEC, Above: null, Below: Taskbar, Backdrop: null };

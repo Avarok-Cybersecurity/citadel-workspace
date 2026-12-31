@@ -1,0 +1,67 @@
+/*
+ * The desktops side by side, in every look: the layers that slide, what a hold at an edge shows,
+ * the markers in the bar and the one line about what was done. The ledge and that line are black
+ * in both themes; everything else is the workspace's colours. Only transform and opacity move.
+ */
+.desk { --go: cubic-bezier(0.2, 0.7, 0.3, 1); }
+.desk-slide { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.desk-slide[hidden] { display: none; }
+.desk-slide[data-near='true'] { visibility: visible; }
+.desk-slide[data-kind='ground'][data-near='true'], .desk-slide[data-near='true'] > .desk-window { pointer-events: auto; }
+.desk-slide[data-held='true'] { z-index: 60; }
+[data-pulling='true'] .desk-slide { visibility: visible; transition: none; }
+.desk-plate { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 8px; max-width: calc(100% - 24px); margin: 0; padding: 4px 10px; border-radius: 9px; background: hsl(var(--card)); color: hsl(var(--foreground)); font-size: 12.5px; pointer-events: none; }
+.desk-plate span { color: hsl(var(--muted-foreground)); }
+
+.desk-snap-hint { transition: opacity 140ms var(--go); }
+.desk-snap-hint[data-filling='true'] { opacity: 0.3; }
+.desk-ledge { position: absolute; z-index: 70; display: flex; align-items: center; gap: 12px; padding: 0 16px; overflow: hidden; background: #000; color: #fff; pointer-events: none; }
+.desk-ledge[data-zone='right'] { border-radius: 16px 0 0 16px; --from: translateX(100%); }
+.desk-ledge[data-zone='left'] { border-radius: 0 16px 16px 0; --from: translateX(-100%); }
+.desk-ledge[data-zone='top'] { border-radius: 0 0 16px 16px; --from: translateY(-100%); }
+.desk-ledge-fill { position: absolute; inset: 0; background: hsl(var(--primary)); opacity: 0.55; transform: scaleX(0.5); transform-origin: 0 50%; }
+.desk-ledge[data-zone='right'] .desk-ledge-fill { transform-origin: 100% 50%; }
+.desk-ledge-glyph { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 2px solid #fff; border-radius: 50%; }
+.desk-ledge-words { position: relative; display: grid; min-width: 0; font-size: 12.5px; line-height: 1.35; text-shadow: 0 0 3px #000; }
+.desk-ledge-words strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+
+.desk-marks { display: flex; align-items: center; flex: none; align-self: center; height: 44px; }
+.desk-mark-row { display: flex; }
+/* More than the bar has room for: they scroll, and the name is the button's own title. */
+.desk-mark-row[data-many='true'] { max-width: 264px; overflow-x: auto; scrollbar-width: none; }
+.desk-mark-row[data-many='true'] .desk-mark-name { display: none; }
+.desk-mark-row > * { flex: none; }
+.desk-mark-tool, .desk-mark-at { position: relative; display: grid; place-items: center; height: 44px; color: inherit; border-radius: 6px; }
+.desk-mark-tool, .desk-mark-at { width: 44px; }
+.desk-mark-tool:hover:not(:disabled) { background: color-mix(in oklab, currentColor 14%, transparent); }
+.desk-mark-tool:disabled { opacity: 0.5; }
+.desk-mark-dot { width: 8px; height: 8px; border-radius: 4px; background: currentColor; opacity: 0.7; }
+.desk-mark-at[aria-current='true'] .desk-mark-dot { width: 20px; opacity: 1; }
+.desk-mark-name { position: absolute; z-index: 80; bottom: calc(100% + 6px); left: 50%; max-width: 220px; overflow: hidden; padding: 4px 10px; border-radius: 9px; background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 1px hsl(var(--border)); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 4px); }
+.desk-mark-at:is(:hover, :focus-visible) .desk-mark-name { opacity: 1; transform: translate(-50%, 0); }
+.desk-marks :focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+
+.desk-notice-room { position: absolute; z-index: 75; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.desk-notice { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; overflow: hidden; padding: 0 6px 0 16px; border-radius: 12px; background: #000; color: #fff; font-size: 13.5px; pointer-events: auto; }
+.desk-notice button { height: 44px; padding: 0 12px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.desk-notice button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.desk-notice-drain { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: #fff; opacity: 0.7; transform-origin: 0 50%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .desk-slide { transition: transform 420ms var(--go), visibility 0s 420ms; }
+  .desk-slide[data-near='true'] { transition: transform 420ms var(--go), visibility 0s; }
+  .desk-slide[data-held='true'], [data-pulling='true'] .desk-slide { transition: none; }
+  .desk-slide[data-near='true'][data-enter='right']:not([data-held='true']) { animation: desk-in 420ms var(--go); --in: 100%; }
+  .desk-slide[data-near='true'][data-enter='left']:not([data-held='true']) { animation: desk-in 420ms var(--go); --in: -100%; }
+  .desk-ledge { animation: desk-out 260ms var(--go); }
+  .desk-ledge-fill { transform: none; animation: desk-fill var(--fill) linear; }
+  .desk-mark-name { transition: opacity 140ms var(--go), transform 140ms var(--go); }
+  .desk-notice { animation: desk-rise 260ms var(--go); }
+  .desk-notice-drain { transform: scaleX(0); animation: desk-drain var(--drain) linear; }
+}
+@keyframes desk-in { from { transform: translate3d(var(--in), 0, 0); } }
+@keyframes desk-out { from { transform: var(--from); } }
+@keyframes desk-fill { from { transform: scaleX(0); } }
+@keyframes desk-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes desk-drain { from { transform: scaleX(1); } }
+:root:is(.reduce-motion, .lite-motion) .desk :is(.desk-slide, .desk-ledge, .desk-ledge-fill, .desk-notice) { animation: none !important; transition: none !important; }

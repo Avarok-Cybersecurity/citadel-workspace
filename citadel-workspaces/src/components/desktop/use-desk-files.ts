@@ -24,7 +24,7 @@ import type { DeskAction } from '@/lib/desktop/window-types';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { DeskFolder, DeskPorts } from './desk-ports';
 import type { FilesAsk } from './FilesWindow';
-import type { Desk } from './use-desk';
+import type { Desk } from './use-desks';
 
 interface FilesOf {
   readonly ports: DeskPorts;

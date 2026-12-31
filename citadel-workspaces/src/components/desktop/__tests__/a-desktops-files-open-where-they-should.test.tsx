@@ -14,7 +14,7 @@ import { EMPTY_DESK, type DeskAction } from '@/lib/desktop/window-types';
 import type { DeskFolder } from '../desk-ports';
 import { PAGE_DESK_PORTS } from '../desk-ports-page';
 import type { FilesAsk } from '../FilesWindow';
-import type { Desk } from '../use-desk';
+import type { Desk } from '../use-desks';
 import { useDeskFiles, type DeskFiles } from '../use-desk-files';
 
 const PAD: InstalledApp[] = listedApps([listingOf({ id: 'com.acme.pad', name: 'Pad', surfaces: ['desktop_window'], opens: { extensions: ['note'], surface: 'desktop_window', max_bytes: 1024n } })]).map((app: ListedApp): InstalledApp => ({ install: installOf('com.acme.pad', 'Workspace'), app }));
@@ -26,7 +26,7 @@ function shown({ exists, home, loaded = true }: { exists: boolean; home: string 
   const [homes, looked, did, asked]: [string[], (string | null)[], DeskAction[], FilesAsk['to'][]] = [[], [], [], []];
   const none = (): Promise<void> => Promise.resolve();
   const folder: DeskFolder = { storage: { kind: 'ready' }, exists, items: [], make: none, rename: none, duplicate: none, remove: none, read: (): Promise<Uint8Array> => Promise.resolve(new Uint8Array([1])) };
-  const desk: Desk = { memory: { desk: EMPTY_DESK, recents: [], folder: null, home }, loaded, area: null, setArea: (): void => undefined, dispatch: (a: DeskAction): void => { did.push(a); }, setFolder: (): void => undefined, setHome: (to: string): void => { homes.push(to); } };
+  const desk: Desk = { id: 'n1', memory: { desk: EMPTY_DESK, recents: [], folder: null, home }, loaded, area: null, dispatch: (a: DeskAction): void => { did.push(a); }, setFolder: (): void => undefined, setHome: (to: string): void => { homes.push(to); } };
   const { result } = renderHook((): DeskFiles => useDeskFiles({ ports: { ...PAGE_DESK_PORTS, useFolder: (_account: bigint | null, path: string | null): DeskFolder => { looked.push(path); return folder; } }, account: 7n, here: { kind: 'unknown' }, path: PATH, desk, installed: PAD, dispatch: desk.dispatch, askFiles: (to: FilesAsk['to']): void => { asked.push(to); } }));
   return { files: result.current, homes, looked, did, asked };
 }
