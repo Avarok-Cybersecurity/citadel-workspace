@@ -19,6 +19,8 @@ pub struct PictureQueue {
     started: VecDeque<BytesMut>,
     /// Tracks that are dropped until their next keyframe.
     broken: HashSet<u8>,
+    /// Those of them whose keyframe is to be asked for again.
+    ask_again: HashSet<u8>,
 }
 
 impl PictureQueue {
@@ -28,8 +30,12 @@ impl PictureQueue {
             // Nothing after a keyframe needs what came before it.
             self.waiting.retain(|(_, waiting)| waiting.track != track);
             self.broken.remove(&track);
+            self.ask_again.remove(&track);
         } else if self.broken.contains(&track) {
-            return Pushed::Skipped;
+            return match self.ask_again.remove(&track) {
+                true => Pushed::Dropped,
+                false => Pushed::Skipped,
+            };
         } else if self.waited(now, track) > VIDEO_PATIENCE {
             let resumes = frame.resumes;
             let before = self.waiting.len();
@@ -43,6 +49,11 @@ impl PictureQueue {
         }
         self.waiting.push_back((now, frame));
         Pushed::Queued
+    }
+
+    /// A keyframe that was asked for may have met no channel, and is asked for once more.
+    pub fn new_channel(&mut self) {
+        self.ask_again.clone_from(&self.broken);
     }
 
     fn waited(&self, now: Instant, track: u8) -> Duration {

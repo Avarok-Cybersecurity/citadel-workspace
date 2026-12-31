@@ -95,7 +95,7 @@ impl MediaOutbound {
     /// so the receiver sees one unbroken stream across the change of transport.
     pub fn replace_sink(&mut self, sink: impl FragmentSink) {
         self.sending.abort();
-        self.outbox.queue.lock().new_line();
+        self.outbox.queue.lock().new_channel();
         self.sending = crate::rt::spawn(send_all(self.outbox.clone(), sink));
     }
 

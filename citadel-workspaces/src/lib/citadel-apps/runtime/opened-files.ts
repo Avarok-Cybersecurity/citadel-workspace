@@ -13,10 +13,10 @@ import { extensionOf } from '../openers/file-extension';
 /** What reaches the app: AppEvent `open_file`'s name, MIME type (empty when none was recorded) and bytes. */
 export type OpenedFile = Readonly<Extract<AppEvent, { open_file: unknown }>['open_file']>;
 
-/** Why `file` may not be handed to an app on `surface` that declared `opens`, or null when it may. */
-export function openedFileProblem(opens: FileOpens | undefined, surface: AppSurface, file: OpenedFile): string | null {
+/** Why `file` may not be handed to an app drawn as one of `on` that declared `opens`, or null when it may. */
+export function openedFileProblem(opens: FileOpens | undefined, on: readonly AppSurface[], file: OpenedFile): string | null {
   if (opens === undefined) return 'the app opens no files';
-  if (opens.surface !== surface) return `the app opens files on ${opens.surface}, not on ${surface}`;
+  if (!on.includes(opens.surface)) return `the app opens files on ${opens.surface}, not on ${on.join(' or ')}`;
   const extension: string = extensionOf(file.name);
   if (!opens.extensions.includes(extension)) return extension === '' ? 'the app opens no files without an extension' : `the app does not open .${extension} files`;
   if (BigInt(file.bytes.byteLength) > opens.max_bytes) return `the file is larger than the ${opens.max_bytes} bytes the app opens`;
@@ -50,12 +50,12 @@ export class OpenedFiles {
 }
 
 /**
- * `deliver` is handed each file offered to `appId` that its declaration allows on `surface`;
+ * `deliver` is handed each file offered to `appId` that its declaration allows where it is drawn, `on`;
  * `refuse` is told of each one it does not, and why. Returns the stop.
  */
-export function takeDeclared(inbox: OpenedFiles, appId: string, opens: FileOpens | undefined, surface: AppSurface, deliver: OpenedFileTaker, refuse: (file: OpenedFile, why: string) => void): () => void {
+export function takeDeclared(inbox: OpenedFiles, appId: string, opens: FileOpens | undefined, on: readonly AppSurface[], deliver: OpenedFileTaker, refuse: (file: OpenedFile, why: string) => void): () => void {
   return inbox.take(appId, (file: OpenedFile): void => {
-    const why: string | null = openedFileProblem(opens, surface, file);
+    const why: string | null = openedFileProblem(opens, on, file);
     if (why === null) deliver(file);
     else refuse(file, why);
   });

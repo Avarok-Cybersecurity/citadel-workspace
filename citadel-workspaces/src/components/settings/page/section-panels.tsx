@@ -39,8 +39,9 @@ function AdvancedPanel(): JSX.Element {
   return <><AdvancedSettingsTab /><AgentUpdateRow /></>;
 }
 
-// The workspace's sections load when opened: most people never see them.
+// These sections load when opened: most people never see them.
 type Later = LazyExoticComponent<ComponentType>;
+const About: Later = lazy(() => import('@/components/about/About').then((m) => ({ default: m.About })));
 const General: Later = lazy(() => import('@/components/admin/workspace-settings/WorkspaceGeneralSettings').then((m) => ({ default: m.WorkspaceGeneralSettings })));
 const Members: Later = lazy(() => import('@/components/members/MembersAndRoles').then((m) => ({ default: m.MembersAndRoles })));
 const Network: Later = lazy(() => import('@/components/admin/workspace-settings/network/NetworkSection').then((m) => ({ default: m.NetworkSection })));
@@ -57,6 +58,7 @@ export function SectionPanel({ section, signedIn }: PanelProps & { section: Sett
     case 'volunteer': return <VolunteerPage resolveCid={getCurrentCid} />;
     case 'security': return <SecuritySettingsTab />;
     case 'advanced': return <AdvancedPanel />;
+    case 'about': return <About />;
     case 'general': return <General />;
     case 'members': return <Members />;
     case 'network': return <Network />;
@@ -75,6 +77,7 @@ export function sectionSummary(section: SettingsSection, workspaceName: string):
     case 'volunteer': return VOLUNTEER_PAGE_COPY.summary;
     case 'security': return 'How you sign in, the devices you sign in on, and what this device keeps.';
     case 'advanced': return 'For this device: updates to the local agent, and internals.';
+    case 'about': return 'The version you are using, and the computer it runs on.';
     case 'general': return `The name, icon and rules of ${workspaceName}. Every member sees the name and icon.`;
     case 'members': return `Everyone in ${workspaceName}. A role sets what someone can do everywhere; a space can add to it.`;
     case 'network': return "Relays carry encrypted traffic when two members can't connect directly. They forward ciphertext and can't read it.";

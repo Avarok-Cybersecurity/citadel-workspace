@@ -14,6 +14,7 @@ import type { NotificationService } from './lib/notification-service';
 declare global {
   /** Unix seconds at which this build was made; see multi-instance/build-identity.ts. */
   const __BUILD_SEQ__: number;
+  const __APP_VERSION__: string;
 
   interface Window {
     __p2pRegistrationService?: P2PRegistrationService;

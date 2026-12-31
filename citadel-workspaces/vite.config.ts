@@ -118,7 +118,8 @@ const agentProxy = {
 const BUILD_SEQ: number = Math.floor(Date.now() / 1000);
 
 /**
- * The agent crate whose version is the release this build ships with (`agent` in /version.json).
+ * The agent crate whose version is the release this build ships with (`agent` in /version.json,
+ * `__APP_VERSION__` in the bundle, which the About page says).
  * Read at build time only; the production Docker build copies it in (docker/ui/Dockerfile).
  */
 /** The icons only the Calendar draws: their own chunk, loaded with it (src/build/lazy-icons.ts). */
@@ -182,7 +183,7 @@ const DEV_PAGE_META: PageMetaValues = { 'citadel-tenant-domain': 'work.avarok.ne
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   return {
-    define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ) },
+    define: { __BUILD_SEQ__: JSON.stringify(BUILD_SEQ), __APP_VERSION__: JSON.stringify(crateVersion(readFileSync(AGENT_CRATE_MANIFEST, 'utf8'))) },
     plugins: [
       react(),
       // The theme and root font size the page paints in before the bundle runs (lib/first-paint-defaults.ts).

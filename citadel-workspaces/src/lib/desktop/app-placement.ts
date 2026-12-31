@@ -1,19 +1,22 @@
 /**
  * Where an app opens when it is opened from a desktop, read from the surfaces its signed manifest
- * declares and nothing else. Pure, and the one place this is decided: a surface that declares an
- * app as made for the desktop (a later addition to `AppSurface`) is one more line here.
+ * declares and nothing else. Pure, and the one place this is decided.
  */
 import type { AppSurface } from 'citadel-workspace-client-ts';
 
 export type DeskPlacement =
-  /** In a window of the desktop, drawing as it draws in a tab. */
-  | { readonly kind: 'window' }
+  /** In a window of the desktop, drawing what it draws on `surface`. */
+  | { readonly kind: 'window'; readonly surface: AppSurface }
   /** Nowhere on the desktop: the app declares no surface that fills a pane. */
   | { readonly kind: 'none' };
 
-/** The surfaces that draw a whole pane, which is what a window holds. */
-const FILLS_A_PANE: ReadonlySet<AppSurface> = new Set<AppSurface>(['node_tab', 'node_page', 'side_panel', 'canvas_pane']);
+/**
+ * The surfaces that draw a whole pane, which is what a window holds, best first: the one made for
+ * a window, then a tab, then the others.
+ */
+const FILLS_A_PANE: readonly AppSurface[] = ['desktop_window', 'node_tab', 'node_page', 'side_panel', 'canvas_pane'];
 
 export function deskPlacementOf(surfaces: readonly AppSurface[]): DeskPlacement {
-  return surfaces.some((surface: AppSurface): boolean => FILLS_A_PANE.has(surface)) ? { kind: 'window' } : { kind: 'none' };
+  const surface: AppSurface | undefined = FILLS_A_PANE.find((s: AppSurface): boolean => surfaces.includes(s));
+  return surface === undefined ? { kind: 'none' } : { kind: 'window', surface };
 }

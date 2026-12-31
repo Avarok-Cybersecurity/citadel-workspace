@@ -6,7 +6,7 @@
  * Pure: who is asking is the caller's to say (use-admin-standing for a signed-in person).
  */
 export type SettingsSection =
-  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'volunteer' | 'security' | 'advanced'
+  | 'profile' | 'appearance' | 'notifications' | 'privacy' | 'volunteer' | 'security' | 'advanced' | 'about'
   | 'general' | 'members' | 'network' | 'apps' | 'billing';
 
 export type SettingsGroup = 'you' | 'workspace';
@@ -26,6 +26,7 @@ export const SECTIONS: readonly SectionInfo[] = [
   { id: 'volunteer', group: 'you', label: 'Volunteer' },
   { id: 'security', group: 'you', label: 'Sign-in and devices' },
   { id: 'advanced', group: 'you', label: 'Advanced' },
+  { id: 'about', group: 'you', label: 'About' },
   { id: 'general', group: 'workspace', label: 'General' },
   { id: 'members', group: 'workspace', label: 'Members and roles' },
   { id: 'network', group: 'workspace', label: 'Network' },

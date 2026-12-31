@@ -142,17 +142,24 @@ function CanvasItems({ folder, actions, hasPasteItems }: { folder: string; actio
   );
 }
 
-export function VFSContextMenu({ node, folder, actions, hasPasteItems, onStartRename, children }: VFSContextMenuProps): JSX.Element {
+/** The menu itself, for a list that has one trigger for all its items (the desktop's explorer). */
+export function VFSMenuContent({ node, folder, actions, hasPasteItems, onStartRename }: Omit<VFSContextMenuProps, 'children'>): JSX.Element {
+  return (
+    // A right-opening menu cannot shift sideways, and a long-press mid-row on a phone leaves no side
+    // wide enough for 224px: it is capped at the room Radix measures, so it never runs off the screen.
+    <ContextMenuContent className="w-56 max-w-[var(--radix-context-menu-content-available-width)]" collisionPadding={8}>
+      {node === null && <CanvasItems folder={folder} actions={actions} hasPasteItems={hasPasteItems} />}
+      {node?.type === 'directory' && <FolderItems node={node} actions={actions} onStartRename={onStartRename} />}
+      {node?.type === 'file' && <FileItems node={node} actions={actions} onStartRename={onStartRename} />}
+    </ContextMenuContent>
+  );
+}
+
+export function VFSContextMenu({ children, ...menu }: VFSContextMenuProps): JSX.Element {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      {/* A right-opening menu cannot shift sideways, and a long-press mid-row on a phone leaves no side
-          wide enough for 224px: it is capped at the room Radix measures, so it never runs off the screen. */}
-      <ContextMenuContent className="w-56 max-w-[var(--radix-context-menu-content-available-width)]" collisionPadding={8}>
-        {node === null && <CanvasItems folder={folder} actions={actions} hasPasteItems={hasPasteItems} />}
-        {node?.type === 'directory' && <FolderItems node={node} actions={actions} onStartRename={onStartRename} />}
-        {node?.type === 'file' && <FileItems node={node} actions={actions} onStartRename={onStartRename} />}
-      </ContextMenuContent>
+      <VFSMenuContent {...menu} />
     </ContextMenu>
   );
 }

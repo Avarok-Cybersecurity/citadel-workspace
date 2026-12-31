@@ -1,6 +1,6 @@
 /**
  * Ledge's chrome: a taskbar on a plate. The workspace's mark opens the menu; then the open
- * windows, grouped by the task each was put in with the task's name over its group (windows in
+ * windows, grouped by the task each was put in with the task's name before its buttons (windows in
  * no task come first, unnamed); then Tidy, which lays the shown windows side by side in one
  * press; then the tools' place and the time. Tasks are the person's own, kept with their desktop.
  */
@@ -39,8 +39,7 @@ export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, re
       <div className="desk-groups" data-testid="desk-groups">
         {groupedByTask(state).map((group: TaskGroup): JSX.Element => (
           <div key={group.task?.id ?? 'none'} className="desk-group" role="group" aria-label={groupName(group)} data-testid="desk-group">
-            {/* A group with no task keeps the line its name would stand on, so every button stands at one height. */}
-            <span className="desk-group-name" aria-hidden="true" title={group.task?.name}>{group.task?.name ?? '\u00a0'}</span>
+            {group.task !== null && <span className="desk-group-name" aria-hidden="true" title={group.task.name}>{group.task.name}</span>}
             <div className="desk-group-row">
               {group.windows.map((win: DeskWindow): JSX.Element => {
                 const entry: DeskEntry = entryOf(win);

@@ -243,6 +243,7 @@ mod the_phrase_recovers_the_files;
 mod the_phrase_recovers_the_groups;
 mod the_saved_accounts_list_keeps_its_own_fields;
 mod the_tray_switch_changes_each_accounts_volunteer_mode;
+mod this_computers_figures_are_for_a_page;
 mod transfer_ticks_name_their_request;
 mod updater_engine;
 mod updater_install_refusals;

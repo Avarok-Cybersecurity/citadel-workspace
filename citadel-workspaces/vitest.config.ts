@@ -28,7 +28,7 @@ export default defineConfig({
   plugins: [react(), stubWasmClient()],
   // The build's clock (multi-instance/build-identity.ts). Under test every tab is one build, so
   // one fixed value: a test about tabs of different builds mocks build-identity per tab.
-  define: { __BUILD_SEQ__: '1000' },
+  define: { __BUILD_SEQ__: '1000', __APP_VERSION__: '"0.0.1"' },
   test: {
     globals: true,
     environment: 'jsdom',

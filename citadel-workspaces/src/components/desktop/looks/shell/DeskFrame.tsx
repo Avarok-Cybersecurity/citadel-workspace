@@ -7,7 +7,7 @@
  * the arrow keys to the window until Enter or Escape.
  */
 import { isOwnKey } from './own-key';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import { Minus, Square, Copy, X } from 'lucide-react';
 import type { Edge } from '@/lib/desktop/window-geometry';
@@ -15,9 +15,11 @@ import type { WindowControl } from '@/lib/desktop/looks/look-spec';
 import type { Area, DeskAction, DeskTask, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
+import { TitlebarProvider, type TitlebarRoom } from '../../titlebar-tools';
 import { useLook } from '../look-context';
-import { WindowMenu, type KeyMode } from './WindowMenu';
-import { useWindowPointer, type WindowPointer } from './use-window-pointer';
+import type { KeyMode } from '@/lib/desktop/desk-actions';
+import { WindowMenu } from './WindowMenu';
+import { boxStyle, useWindowPointer, type WindowPointer } from './use-window-pointer';
 
 interface DeskFrameProps {
   win: DeskWindow;
@@ -35,31 +37,28 @@ interface DeskFrameProps {
 
 /** How far one arrow key moves or sizes a window. */
 const KEY_STEP: number = 24;
-const EDGES: readonly { edge: Edge; className: string }[] = [
-  { edge: 'n', className: 'left-[10px] right-[10px] top-0 h-[6px] cursor-ns-resize' },
-  { edge: 's', className: 'left-[10px] right-[10px] bottom-0 h-[6px] cursor-ns-resize' },
-  { edge: 'w', className: 'top-[10px] bottom-[10px] left-0 w-[6px] cursor-ew-resize' },
-  { edge: 'e', className: 'top-[10px] bottom-[10px] right-0 w-[6px] cursor-ew-resize' },
-  { edge: 'nw', className: 'left-0 top-0 h-[12px] w-[12px] cursor-nwse-resize' },
-  { edge: 'ne', className: 'right-0 top-0 h-[12px] w-[12px] cursor-nesw-resize' },
-  { edge: 'sw', className: 'bottom-0 left-0 h-[12px] w-[12px] cursor-nesw-resize' },
-  { edge: 'se', className: 'bottom-0 right-0 h-[16px] w-[16px] cursor-nwse-resize' },
-];
+/** Sides first: a corner lies over the ends of its two. Where each stands is structure.css's. */
+const EDGES: readonly Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onSnapHint, tasks, children }: DeskFrameProps): JSX.Element {
   const frame: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   const bar: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const outline: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, outline, dispatch, onSnapHint });
+  const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint });
   const [keyMode, setKeyMode] = useState<KeyMode | null>(null);
+  // Tools its contents put in the bar, and what pressing the bar between them does.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const { move, on } = pointer;
+  const room: TitlebarRoom = useMemo((): TitlebarRoom => ({
+    slot, bar: { ...on, onPointerDown: move, onDoubleClick: (): void => dispatch({ kind: 'toggle-maximise', id: win.id }) },
+  }), [slot, on, move, dispatch, win.id]);
   const maximised: boolean = win.mode === 'maximised';
   const { spec } = useLook();
 
-  // The window that gets the keyboard takes the focus, unless something in it already has it.
+  // The window that gets the keyboard takes the focus, unless something in it already has it; what is inside may name the part that keys are for.
   useEffect((): void => {
     const el: HTMLElement | null = frame.current;
-    if (active && el !== null && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    if (active && el !== null && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[data-desk-focus]') ?? el).focus({ preventScroll: true });
   }, [active]);
   useEffect((): void => { if (keyMode !== null) bar.current?.focus(); }, [keyMode]);
 
@@ -89,9 +88,10 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
       data-mode={win.mode}
       data-task={win.task}
       data-arrive="true"
-      style={{ left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` }}
+      style={boxStyle(rect)}
       onPointerDownCapture={(): void => { if (!active) dispatch({ kind: 'focus', id: win.id }); }}
     >
+      <WindowMenu win={win} name={entry.name} dispatch={dispatch} onKeyMode={setKeyMode} tasks={tasks} onAsked={pointer.letGo} icon={<DeskGlyph entry={entry} size={Math.min(30, spec.tokens.titleHeight - 18)} />}>{(menu: ReactNode): JSX.Element => (
       <div
         ref={bar}
         role="toolbar"
@@ -101,16 +101,17 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
         aria-label={keyMode === null ? `${entry.name} window` : `${keyMode === 'move' ? 'Moving' : 'Sizing'} ${entry.name}. Arrow keys ${keyMode}, Enter when done.`}
         onKeyDown={onBarKey}
         onBlur={(): void => setKeyMode(null)}
-        onPointerDown={pointer.begin('move')}
-        onPointerMove={pointer.move}
-        onPointerUp={pointer.end}
-        onPointerCancel={pointer.end}
+        onPointerDown={pointer.move}
+        {...pointer.on}
         onDoubleClick={(): void => dispatch({ kind: 'toggle-maximise', id: win.id })}
       >
-        <WindowMenu win={win} name={entry.name} dispatch={dispatch} onKeyMode={setKeyMode} tasks={tasks}><DeskGlyph entry={entry} size={Math.min(30, spec.tokens.titleHeight - 18)} /></WindowMenu>
+        <div className="desk-name">
+        {menu}
         <span className="desk-title min-w-0 flex-1 truncate px-[4px]">
           {keyMode === null ? entry.name : `${entry.name}: arrow keys ${keyMode}, Enter when done`}
         </span>
+        </div>
+        <div ref={setSlot} data-desk-slot="tools" />
         {/* Whoever else is touching this window is named here once presence can say so; until then it holds nothing. */}
         <span data-desk-slot="presence" className="flex flex-none items-center" />
         {spec.controls.map((control: WindowControl): JSX.Element => (control === 'minimise' ? (
@@ -127,10 +128,10 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
           </button>
         )))}
       </div>
-      <div className="desk-body" data-testid="desk-window-body">{children}</div>
-      <div ref={outline} hidden aria-hidden="true" className="desk-outline" data-testid="desk-outline" />
-      {win.mode === 'normal' && EDGES.map(({ edge, className }): JSX.Element => (
-        <div key={edge} aria-hidden="true" data-edge={edge} className={`absolute touch-none ${className}`} onPointerDown={pointer.begin(edge)} onPointerMove={pointer.move} onPointerUp={pointer.end} onPointerCancel={pointer.end} />
+      )}</WindowMenu>
+      <div className="desk-body" data-testid="desk-window-body"><TitlebarProvider value={room}>{children}</TitlebarProvider></div>
+      {win.mode === 'normal' && EDGES.map((edge: Edge): JSX.Element => (
+        <div key={edge} aria-hidden="true" data-edge={edge} className="desk-edge" onPointerDown={pointer.resize(edge)} {...pointer.on} />
       ))}
       {spec.frame.grip && win.mode === 'normal' && <span aria-hidden="true" className="desk-grip" />}
     </section>

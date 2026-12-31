@@ -34,6 +34,11 @@ impl Telling {
         self.told_at.replace(now)
     }
 
+    /// Another line carries what is sent from here on, and the silence was the last one's.
+    pub fn new_line(&mut self) {
+        self.untold_since = None;
+    }
+
     pub fn ever_did(&self) -> bool {
         self.told_at.is_some()
     }

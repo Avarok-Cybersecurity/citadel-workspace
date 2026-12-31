@@ -16,8 +16,8 @@ import type { Area, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-ty
 import type { DeskChromeProps, DeskLook, DeskShellProps } from '../desk-look';
 import { lookRoot, useLook } from '../look-context';
 import { DeskFrame } from './DeskFrame';
-import { DeskIcons } from './DeskIcons';
-import { GroundMenu } from './GroundMenu';
+import { DeskGround } from './DeskGround';
+import { DeskPaper } from './DeskPaper';
 import './structure.css';
 
 type Snap = Exclude<WindowMode, 'normal'>;
@@ -42,7 +42,7 @@ export function useInert(el: RefObject<HTMLElement>, on: boolean): void {
 }
 
 export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: DeskLook }): JSX.Element {
-  const { state, area, onArea, dispatch, entryOf, entries, onOpen, onPlace, content } = shell;
+  const { state, area, onArea, dispatch, entryOf, ground, content } = shell;
   const inUse: ReturnType<typeof useLook> = useLook();
   const layer: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const beyond: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
@@ -85,11 +85,8 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
       <div className="desk-stage relative min-h-0 flex-1 overflow-hidden">
         {look.Beyond !== null && <div ref={beyond} className="desk-beyond" data-testid="desk-beyond"><look.Beyond {...chrome} /></div>}
         <div ref={layer} className="desk-ground" data-testid="desk-ground" aria-keyshortcuts="F6">
-          <GroundMenu onPlace={onPlace} dispatch={dispatch}>
-            <div className="absolute inset-0" data-testid="desk-backdrop">
-              {spec.backdrop.icons && <DeskIcons entries={entries} onOpen={onOpen} />}
-            </div>
-          </GroundMenu>
+          <DeskPaper background={ground.background} picture={ground.picture} />
+          {spec.backdrop.icons && area !== null && <DeskGround ground={ground} phone={false} />}
           {hintRect !== null && <div aria-hidden="true" className="desk-snap-hint" style={{ left: `${hintRect.x + 6}px`, top: `${hintRect.y + 6}px`, width: `${hintRect.w - 12}px`, height: `${hintRect.h - 12}px`, zIndex: state.windows.length }} />}
           {area !== null && inOrder.map((win: DeskWindow): JSX.Element => (
             <div key={win.id} hidden={win.minimised} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: state.windows.indexOf(win) + 1 }}>

@@ -6,4 +6,4 @@
  * belongs in neither: import it from lucide-react as usual. check-bundle-budget.mjs fails if this
  * chunk reaches the landing page.
  */
-export { Minimize, Monitor, Pin, Power, Store } from 'lucide-react';
+export { ArrowDownAZ, ArrowDownUp, ArrowUpRight, BoxSelect, CornerDownLeft, FilePlus2, FolderTree, Minimize, Monitor, PanelLeft, Pin, Power, Store } from 'lucide-react';

@@ -29,6 +29,7 @@ use citadel_sdk::prelude::{
     StackedRatchet,
 };
 use std::error::Error;
+use std::sync::Arc;
 
 pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
     let (telemetry_collector, telemetry_uplink) =
@@ -199,15 +200,13 @@ pub(crate) async fn run() -> Result<(), Box<dyn Error>> {
         tenant_hosts,
     )
     .with_supervisor(AGENT_SUPERVISOR)
+    .with_version(env!("CARGO_PKG_VERSION"))
     .with_stop_on_signal()
     .with_telemetry(telemetry_uplink)
-    .with_app_net(
-        app_net,
-        std::sync::Arc::new(apps_authority::WorkspaceHostNetAuthority),
-    )
+    .with_app_net(app_net, Arc::new(apps_authority::WorkspaceHostNetAuthority))
     .with_app_sessions(app_sessions)
-    .with_workspace_relays(std::sync::Arc::new(WorkspaceRelaysCodec))
-    .with_citadel_relays(std::sync::Arc::new(CitadelRelaysCodec));
+    .with_workspace_relays(Arc::new(WorkspaceRelaysCodec))
+    .with_citadel_relays(Arc::new(CitadelRelaysCodec));
     // Each account's RE-VFS key, from a seed sealed under a vault that follows the backend.
     let revfs_keys = service.revfs_key_source(revfs_seed::vault_for(&backend_type)?)?;
     // Each identity session signs its P2P key exchanges, and peers' keys are pinned.

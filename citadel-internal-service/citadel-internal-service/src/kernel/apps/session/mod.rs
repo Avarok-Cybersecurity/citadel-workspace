@@ -20,6 +20,7 @@ pub(crate) mod pins;
 pub(crate) mod recheck;
 pub(crate) mod route;
 pub(crate) mod rules;
+mod send_order;
 
 use crate::kernel::apps::net::authority::{KernelGrant, SessionLimits};
 use citadel_internal_service_types::SessionStatus;
@@ -78,6 +79,8 @@ pub(crate) struct AppSessions {
     pub(crate) rechecks: recheck::Rechecks,
     /// Whose sign-in or sign-out is under way (account_turn.rs).
     pub(crate) turns: account_turn::AccountTurns,
+    /// The order of what each window sends (send_order.rs).
+    pub(crate) sends: send_order::SendOrder,
 }
 
 impl State {

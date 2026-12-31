@@ -962,6 +962,7 @@ dependencies = [
  "sigstore-trust-root",
  "sigstore-types",
  "sigstore-verify",
+ "sysinfo",
  "tempfile",
  "tokio",
  "tracing-log",

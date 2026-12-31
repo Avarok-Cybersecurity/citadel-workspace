@@ -65,6 +65,6 @@ export const RECENTLY_OPENED_SCENARIOS = {
   'fm-recent': recentScreen(RECENT),
   'fm-recent-empty': recentScreen([]),
   'fm-peer-live-docs': () => (
-    <Screen state={STATE} above={<><SharedLiveDocuments transcripts={transcripts} peerCid={ADA.cid} peers={[ADA, GRACE]} /><Address /></>} />
+    <Screen state={STATE} above={<><SharedLiveDocuments whenEmpty="say" transcripts={transcripts} peerCid={ADA.cid} peers={[ADA, GRACE]} /><Address /></>} />
   ),
 };

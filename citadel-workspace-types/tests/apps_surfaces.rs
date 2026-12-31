@@ -39,6 +39,11 @@ fn each_surface_is_drawn_where_its_place_is() {
     }
     assert_eq!(at(S::ChatCard), [K::SelfOnly, K::GroupChat, K::PeerChat]);
     assert_eq!(at(S::MdZone).len(), all.len());
+    // A desktop is a member's own: named people's and one person's installs reach it, a chat's do not.
+    assert_eq!(
+        at(S::DesktopWindow),
+        [K::Workspace, K::Node, K::NodeTree, K::Users, K::SelfOnly]
+    );
 }
 
 #[test]

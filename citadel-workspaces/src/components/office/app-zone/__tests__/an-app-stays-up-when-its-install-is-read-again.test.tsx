@@ -40,7 +40,7 @@ function wrapper({ children }: { children: ReactNode }): JSX.Element {
 const MANIFEST: AppManifest = { name: 'Calendar' } as AppManifest;
 /** The install as a fresh read returns it: equal in every field, a new object each time. */
 const read = (extra: Partial<AppInstall> = {}): AppInstall => installOf('net.avarok.calendar', 'Workspace', { granted: ['storage.node', 'group.topic.subscribe'], ...extra });
-const tab = (install: AppInstall): AppTabMount => ({ install, manifest: { ...MANIFEST }, tabId: 'calendar', nodeId: 'n1', me: 'amy' });
+const tab = (install: AppInstall): AppTabMount => ({ install, manifest: { ...MANIFEST }, tabId: 'calendar', placed: 'tab', nodeId: 'n1', me: 'amy' });
 
 describe('a glue app whose install is read again', () => {
   it('stays bound through re-reads of the same install: no render with its events gone', async () => {

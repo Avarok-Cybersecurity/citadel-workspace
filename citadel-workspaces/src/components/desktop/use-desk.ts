@@ -14,14 +14,18 @@ import type { ClockPort } from './desk-ports';
 
 export interface Desk {
   readonly memory: DeskMemory;
+  /** Whether what was kept has been read: until then the memory says nothing about this space. */
+  readonly loaded: boolean;
   /** The room windows have; null until it has been measured. */
   readonly area: Area | null;
   readonly setArea: (area: Area) => void;
   readonly dispatch: (action: DeskAction) => void;
   readonly setFolder: (folder: KeptFolder | null) => void;
+  /** Where the desktop's own files are, once there is such a folder. */
+  readonly setHome: (home: string) => void;
 }
 
-const NOTHING: DeskMemory = { desk: EMPTY_DESK, recents: [], folder: null };
+const NOTHING: DeskMemory = { desk: EMPTY_DESK, recents: [], folder: null, home: null };
 /** How long after the last change the desktop is written: a drag is one write, not hundreds. */
 export const SAVE_AFTER_MS: number = 400;
 
@@ -99,5 +103,9 @@ export function useDesk(port: DeskPort | null, clock: ClockPort): Desk {
     setHeld((h: Held): Held => ({ ...h, memory: { ...h.memory, folder } }));
   }, []);
 
-  return { memory: held.memory, area, setArea, dispatch, setFolder };
+  const setHome: (home: string) => void = useCallback((home: string): void => {
+    setHeld((h: Held): Held => (h.memory.home === home ? h : { ...h, memory: { ...h.memory, home } }));
+  }, []);
+
+  return { memory: held.memory, loaded, setHome, area, setArea, dispatch, setFolder };
 }

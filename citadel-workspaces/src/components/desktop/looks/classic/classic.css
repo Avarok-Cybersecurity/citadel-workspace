@@ -52,36 +52,19 @@
 
 /* ---- window ---- */
 .desk[data-look='classic'] .desk-window {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
   border: var(--desk-border) solid var(--desk-edge);
   border-radius: var(--desk-radius) var(--desk-radius) 6px 6px;
   background: hsl(var(--card));
   color: hsl(var(--card-foreground));
-  box-shadow: 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 30%, transparent) inset, 0 18px 44px -12px color-mix(in oklab, hsl(var(--desk-shade)) 46%, transparent), 0 3px 10px -2px color-mix(in oklab, hsl(var(--desk-shade)) 26%, transparent);
-  overflow: hidden;
 }
-/* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
-.desk[data-look='classic'] .desk-window { contain: layout style; }
-.desk[data-look='classic'] .desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden auto; contain: layout paint style; }
-/* Held by its title bar: what is inside takes no pointer, so an app's frame cannot swallow the drag. */
-.desk[data-look='classic'] .desk-window[data-held] .desk-body { pointer-events: none; }
-/* The outline a resize stretches (use-window-pointer.ts): a flat fill, so scaling it distorts nothing. */
-.desk[data-look='classic'] .desk-outline { position: absolute; inset: 0; z-index: 2; transform-origin: 0 0; pointer-events: none; border-radius: inherit; background: color-mix(in oklab, var(--desk-hue) 22%, transparent); }
-.desk[data-look='classic'] .desk-outline[hidden] { display: none; }
-.desk[data-look='classic'] .desk-window[data-active='false'] { box-shadow: 0 8px 22px -12px color-mix(in oklab, hsl(var(--desk-shade)) 36%, transparent); }
+.desk[data-look='classic'] .desk-titlebar { --desk-name-in: 4px; }
 .desk[data-look='classic'] .desk-window[data-active='false'] .desk-titlebar { filter: saturate(0.42); }
 .desk[data-look='classic'] .desk-window[data-mode='maximised'], .desk[data-look='classic'] .desk-window[data-mode='left'], .desk[data-look='classic'] .desk-window[data-mode='right'] { border-radius: 0; }
 .desk[data-look='classic'] .desk-titlebar {
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: var(--desk-title-h);
   padding-left: 4px;
-  touch-action: none;
-  user-select: none;
-  cursor: default;
+  /* The bars' gradient without its bright top: a window has no strip along its top. */
+  background: linear-gradient(180deg, var(--desk-hue) 72%, var(--desk-lo) 100%);
+  box-shadow: none;
 }
 .desk[data-look='classic'] .desk-title { font-size: 13px; font-weight: 650; letter-spacing: 0.01em; text-shadow: 0 1px 1px color-mix(in oklab, hsl(var(--desk-shade)) 50%, transparent); }
 .desk[data-look='classic'] .desk-ctl {
@@ -162,7 +145,6 @@
 .desk[data-look='classic'] .desk-icon { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92px; min-height: 84px; padding: 8px 4px 6px; border-radius: 8px; border: 1px solid transparent; text-align: center; }
 .desk[data-look='classic'] .desk-icon:hover, .desk[data-look='classic'] .desk-icon:focus-visible { background: color-mix(in oklab, var(--desk-hue) 18%, transparent); border-color: color-mix(in oklab, var(--desk-hue) 40%, transparent); outline: none; }
 .desk[data-look='classic'] .desk-icon:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)); }
-.desk[data-look='classic'] .desk-ground .desk-icon-label { border-radius: 4px; background: color-mix(in oklab, hsl(var(--background)) 85%, transparent); }
 .desk[data-look='classic'] .desk-icon-label { font-size: 12.5px; line-height: 1.25; color: hsl(var(--foreground)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; word-break: normal; max-width: 100%; }
 .desk[data-look='classic'] .desk-glyph { display: flex; align-items: center; justify-content: center; flex: none; border-radius: var(--desk-plate-radius); color: var(--desk-ink); background: linear-gradient(160deg, var(--desk-hi), var(--desk-hue) 55%, var(--desk-lo)); box-shadow: inset 0 1px 0 color-mix(in oklab, hsl(var(--desk-shine)) 45%, transparent), 0 2px 5px -2px color-mix(in oklab, hsl(var(--desk-shade)) 50%, transparent); }
 /* An app's mark: its initials on a tint. Each tint is one token; the ground is that token thinned over the card and the letters are it thickened with the text colour, so both follow the scheme. */

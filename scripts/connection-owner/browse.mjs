@@ -76,7 +76,13 @@ const inPage = {
   },
 };
 
-const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: CAPABILITIES[browser] } });
+const opens = () => call('POST', '/session', { capabilities: { alwaysMatch: CAPABILITIES[browser] } });
+// A runner's Safari that did not start in time does the second time. Nothing of the agent is asked before this.
+const { sessionId, capabilities } = await opens().catch((e) => {
+  if (!/timed out while connecting to a Safari instance/.test(e.message)) throw e;
+  console.error(`Safari did not start, asked once more: ${e.message}`);
+  return opens();
+});
 try {
   await call('POST', `/session/${sessionId}/timeouts`, { script: 55_000 });
   await call('POST', `/session/${sessionId}/url`, { url: page });

@@ -20,6 +20,7 @@ pub(super) async fn attempt_once<R: Ratchet, T: PlatformOps>(
     dial: &HealDial,
     cid: u64,
     token: &ResumeToken,
+    refused_v2: &mut bool,
 ) -> Result<Attempt<T::Stream>, Failure> {
     let resumes_by_v3 = session.link.resume().is_some();
     if !resumes_by_v3 {
@@ -27,7 +28,7 @@ pub(super) async fn attempt_once<R: Ratchet, T: PlatformOps>(
     }
     match super::v3::heal::resume_once(session, dial, token).await? {
         Attempt::RefusedUnsealed(ReattachRefusal::SchemeMismatch) => {
-            no_key_yet(session, dial, cid, token).await
+            no_key_yet(session, dial, cid, token, refused_v2).await
         }
         attempt => Ok(attempt),
     }
@@ -35,12 +36,33 @@ pub(super) async fn attempt_once<R: Ratchet, T: PlatformOps>(
 
 /// The v2 reattach after a v3 resume refused `SchemeMismatch`, whether the refusal answered the
 /// attempt or a resume sent ahead of it (`client_heal`).
+///
+/// The server may read the key from the old path between the two, and then refuses the v2 reattach
+/// as a downgrade: the session resumes by v3 after all, which `refused_v2` remembers, also past a
+/// resume sent ahead of its answer. A server that then still holds no key refused the v2 reattach
+/// for what it is: it holds another session of the account, and that refusal ends the heal.
 pub(super) async fn no_key_yet<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     dial: &HealDial,
     cid: u64,
     token: &ResumeToken,
+    refused_v2: &mut bool,
 ) -> Result<Attempt<T::Stream>, Failure> {
+    if *refused_v2 {
+        return Ok(Attempt::Refused(ReattachRefusal::ProofInvalid));
+    }
     log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
-    super::heal_frame::reattach_once(session, dial, cid, token).await
+    match super::heal_frame::reattach_once(session, dial, cid, token).await? {
+        Attempt::Refused(ReattachRefusal::ProofInvalid) => {
+            log::info!(target: "citadel", "C2S session {cid}: the server may hold the resume key by now; resuming by v3");
+            *refused_v2 = true;
+            match super::v3::heal::resume_once(session, dial, token).await? {
+                Attempt::RefusedUnsealed(ReattachRefusal::SchemeMismatch) => {
+                    Ok(Attempt::Refused(ReattachRefusal::ProofInvalid))
+                }
+                attempt => Ok(attempt),
+            }
+        }
+        attempt => Ok(attempt),
+    }
 }

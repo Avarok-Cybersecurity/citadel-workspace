@@ -30,8 +30,12 @@ const LONG_WAIT: i64 = 60_000;
 const SOME_LOST: f64 = 0.02;
 /// Losing more than this is what a full line does.
 const MANY_LOST: f64 = 0.10;
+/// Losing more than this since the rate last fell shows that it did not fall enough.
+const STILL_LOST: f64 = 0.05;
 /// A cut goes below what the line delivered, so that what waits on it leaves.
 const CUT: f64 = 0.85;
+/// A line that drops with no queue takes sound too each time it is full: this makes that rare.
+const CUT_FOR_LOSS: f64 = 0.7;
 /// Growth a second, until the line was first full and since.
 const OPENING_GROWTH: f64 = 2.0;
 const GROWTH: f64 = 1.08;
@@ -47,7 +51,7 @@ pub struct PictureRate {
     bits_per_second: f64,
     /// The line has not been full yet.
     opening: bool,
-    cut_at: Option<Instant>,
+    pub cut_at: Option<Instant>,
     peer: Telling,
     took: Shortest,
     /// The wait the last report told of: one late fragment is not a queue, two are.
@@ -141,9 +145,11 @@ impl PictureRate {
         self.full = wait > LONG_WAIT;
         let before_the_cut = self.cut_at.is_some_and(|at| told.sent_at <= at);
         if wait > LONG_WAIT || told.lost > MANY_LOST {
-            if !before_the_cut {
+            // What was lost once lowers the rate once, for as long as reports count it.
+            if !before_the_cut && (self.full || told.lost_since > STILL_LOST) {
                 let delivered = told.bits_per_second.unwrap_or(self.bits_per_second);
-                self.cut(now, self.bits_per_second.min(delivered) * CUT, LEAST);
+                let share = if self.full { CUT } else { CUT_FOR_LOSS };
+                self.cut(now, self.bits_per_second.min(delivered) * share, LEAST);
             }
         } else if wait < SHORT_WAIT && told.lost < SOME_LOST {
             let passed = since.map_or(Duration::ZERO, |since| now.duration_since(since));
@@ -174,6 +180,8 @@ impl PictureRate {
     /// What was learnt of how long the line takes says nothing of it any more.
     pub fn new_line(&mut self) {
         self.took = Shortest::default();
+        self.peer.new_line();
+        self.full = false;
         self.untold.new_line();
         (self.last_wait, self.long_since) = (0, None);
     }

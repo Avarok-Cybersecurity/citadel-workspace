@@ -18,6 +18,7 @@ export const SURFACE_LABEL: Readonly<Record<AppSurface, string>> = {
   side_panel: 'a side panel',
   top_bar: 'a button in the top bar',
   chat_card: 'cards in a chat',
+  desktop_window: 'a window on the desktop',
 };
 
 /**

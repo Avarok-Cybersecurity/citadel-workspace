@@ -39,7 +39,7 @@ const stateWith = (name: string): WorkspaceState => ({ nodes: { n1: { id: 'n1', 
 /** One install and manifest, as the pane's view holds them: a new object would be a new tab to bind. */
 const INSTALL: AppInstall = { id: 'i1' } as AppInstall;
 const MANIFEST: AppManifest = { name: 'Calendar' } as AppManifest;
-const tabOn = (nodeId: string): AppTabMount => ({ install: INSTALL, manifest: MANIFEST, tabId: 'calendar', nodeId, me: 'amy' });
+const tabOn = (nodeId: string): AppTabMount => ({ install: INSTALL, manifest: MANIFEST, tabId: 'calendar', placed: 'tab', nodeId, me: 'amy' });
 
 describe("a glue tab's binding", () => {
   it('reads binding, then the bound instance, and its tree port reads the tree as it is now', async () => {

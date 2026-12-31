@@ -88,6 +88,28 @@ describe('an app mounted as a node tab', () => {
     expect(r.spawned()).toBe(1);
   });
 
+  it('runs in a window of a desktop when it is made for one, or for a tab, and is told it is in a tab (control: in a tab, only the second)', async () => {
+    const windowed = (r: Rig, kernel: FakeRuntimeKernel, host: HTMLDivElement): void => { r.runtime.mountPane(slotsOf(host), { ...tabOf(kernel.rel), tabId: 'desktop:3', placed: 'window' }); };
+    for (const surface of ['desktop_window', 'node_tab'] as const) {
+      const kernel: FakeRuntimeKernel = new FakeRuntimeKernel(release(appModule(), [], { surfaces: [surface] }));
+      const r: Rig = make(kernel);
+      const host: HTMLDivElement = hostOf(700, 420);
+      windowed(r, kernel, host);
+      await until(() => stateOf(host) === 'running', 4000);
+      expect([contextOf(r).surface, contextOf(r).size]).toEqual([{ node_tab: { tab_id: 'desktop:3' } }, { width: 700, height: 420 }]);
+    }
+    const only: FakeRuntimeKernel = new FakeRuntimeKernel(release(appModule(), [], { surfaces: ['desktop_window'] }));
+    const tab: HTMLDivElement = hostOf(320, 500);
+    make(only).runtime.mountPane(slotsOf(tab), tabOf(only.rel));
+    await until(() => stateOf(tab) === 'stopped', 4000);
+    expect(statusOf(tab)).toBe('Kanban cannot run in a tab, so it was not started.');
+    const zoned: FakeRuntimeKernel = new FakeRuntimeKernel(release(appModule(), []));
+    const window_: HTMLDivElement = hostOf(320, 500);
+    windowed(make(zoned), zoned, window_);
+    await until(() => stateOf(window_) === 'stopped', 4000);
+    expect(statusOf(window_)).toBe('Kanban cannot run in a window, so it was not started.');
+  });
+
   it('shares the page’s instance cap with its zones', async () => {
     const kernel: FakeRuntimeKernel = new FakeRuntimeKernel(release(appModule(), [], { surfaces: ['md_zone', 'node_tab'] }));
     const r: Rig = make(kernel, { slots: new InstanceSlots(1), policy: STANDARD_HOST_POLICY });

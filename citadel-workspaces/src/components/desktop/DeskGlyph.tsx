@@ -5,6 +5,7 @@
  * desktop's own two (Files, Apps) have glyphs from the look's set. And how its name is written on a tile.
  */
 import { Fragment } from 'react';
+import { Folder, Info } from 'lucide-react';
 import { AppIconImage } from '@/components/citadel-apps/marketplace/AppIconImage';
 import { FileTypeIcon } from '@/lib/file-icons/file-icon';
 import { appMark, labelPieces, type AppMark } from '@/lib/desktop/app-mark';
@@ -21,7 +22,7 @@ export function DeskGlyph({ entry, size }: { entry: DeskEntry; size: number }): 
   }
   return (
     <span aria-hidden="true" className="desk-glyph" data-tone={entry.app.kind === 'files' ? 'accent' : 'hue'} style={box(size)}>
-      <LookGlyph name={entry.app.kind === 'files' ? 'files' : 'apps'} size={Math.round(size * 0.58)} />
+      {entry.app.kind === 'about' ? <Info size={Math.round(size * 0.58)} /> : <LookGlyph name={entry.app.kind === 'files' ? 'files' : 'apps'} size={Math.round(size * 0.58)} />}
     </span>
   );
 }
@@ -29,6 +30,10 @@ export function DeskGlyph({ entry, size }: { entry: DeskEntry; size: number }): 
 export function RecentGlyph({ icon, size }: { icon: RecentTile['icon']; size: number }): JSX.Element {
   if (icon.kind === 'entry') return <DeskGlyph entry={icon.entry} size={size} />;
   return <span aria-hidden="true" className="desk-file" style={box(size)}><FileTypeIcon name={icon.fileName} className="h-[58%] w-[58%]" /></span>;
+}
+
+export function FolderGlyph({ size }: { size: number }): JSX.Element {
+  return <span aria-hidden="true" className="desk-file desk-folder" style={box(size)}><Folder size={size * 0.62} /></span>;
 }
 
 /** A tile's label: it may wrap after a dot or a hyphen, never inside a word (labelPieces). */
