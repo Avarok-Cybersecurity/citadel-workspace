@@ -49,9 +49,9 @@ export const MAX_WINDOWS: number = 24;
 export const MAX_DESKS: number = 60;
 export const EMPTY_RECORD: DeskRecord = { nodes: [], style: null, themes: [] };
 
-/** `recents` with `app` now first. The launcher is how apps are opened, so it is never one of them. */
+/** `recents` with `app` now first. The launcher is how apps are opened, and About is no app: neither is ever one of them. */
 export function withOpened(recents: readonly RecentApp[], app: WindowApp, now: number): readonly RecentApp[] {
-  if (app.kind === 'launcher') return recents;
+  if (app.kind === 'launcher' || app.kind === 'about') return recents;
   return [{ app, at: now }, ...recents.filter((r: RecentApp): boolean => appKey(r.app) !== appKey(app))].slice(0, MAX_RECENTS);
 }
 

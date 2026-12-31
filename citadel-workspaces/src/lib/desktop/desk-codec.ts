@@ -24,7 +24,7 @@ const list = (value: unknown): unknown[] => { if (!Array.isArray(value)) throw n
 
 function readApp(raw: unknown): WindowApp {
   const a: Fields = fields(raw);
-  if (a.kind === 'launcher' || a.kind === 'files') return { kind: a.kind };
+  if (a.kind === 'launcher' || a.kind === 'files' || a.kind === 'about') return { kind: a.kind };
   if (a.kind === 'app' && typeof a.appId === 'string' && a.appId !== '') return { kind: 'app', appId: a.appId };
   throw new Error(SHAPE);
 }

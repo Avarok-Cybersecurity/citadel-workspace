@@ -100,6 +100,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const content = (win: DeskWindow): ReactNode => {
     if (win.app.kind === 'launcher') return <Launcher {...launcher} />;
     if (win.app.kind === 'files') return ports.filesPane({ account: signedIn, folder: memory.folder, onFolder: desk.setFolder, ask: filesAsk });
+    if (win.app.kind === 'about') return ports.aboutPane();
     return ports.appPane(win.app.appId, String(win.id));
   };
   const entryOf = (win: DeskWindow): DeskEntry => entries.entryFor(win.app);

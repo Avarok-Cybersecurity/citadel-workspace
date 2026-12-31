@@ -22,6 +22,7 @@ const FIRST_X: number = 128;
 const OPENS_AT: Record<WindowApp['kind'], { readonly w: number; readonly h: number }> = {
   launcher: { w: 720, h: 520 },
   files: { w: 920, h: 580 },
+  about: { w: 460, h: 650 },
   app: { w: 880, h: 600 },
 };
 

@@ -42,6 +42,8 @@ export interface DeskPorts {
   readonly useMap: (account: bigint | undefined) => DeskMap;
   /** An app running in a window: `windowKey` is that window's own, so two windows of one app are two instances. */
   readonly appPane: (appId: string, windowKey: string) => ReactNode;
+  /** The version, and this computer's own figures. */
+  readonly aboutPane: () => ReactNode;
   /** The file browser in a window. */
   readonly filesPane: (props: FilesPaneProps) => ReactNode;
 }

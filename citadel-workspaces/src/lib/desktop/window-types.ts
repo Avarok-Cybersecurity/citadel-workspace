@@ -6,6 +6,7 @@
 export type WindowApp =
   | { readonly kind: 'launcher' }
   | { readonly kind: 'files' }
+  | { readonly kind: 'about' }
   | { readonly kind: 'app'; readonly appId: string };
 
 export interface Rect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -63,6 +64,9 @@ export type DeskAction =
   | { readonly kind: 'tidy' }
   /** The area changed: every window is brought back within it. */
   | { readonly kind: 'fit' };
+
+/** What every way to the About page dispatches: a menu's row, a press on the version. */
+export const openAbout: DeskAction = { kind: 'open', app: { kind: 'about' }, reuse: true };
 
 export const sameApp = (a: WindowApp, b: WindowApp): boolean => a.kind === b.kind && (a.kind !== 'app' || (b.kind === 'app' && a.appId === b.appId));
 /** A name for an app that is the same wherever it is written: recents and React keys. */
