@@ -13,7 +13,9 @@ import { LookProvider } from '@/components/desktop/looks/look-context';
 import { LookPicker } from '@/components/desktop/looks/LookPicker';
 import { DeskSurface } from '@/components/desktop/looks/shell/DeskSurface';
 import { PhoneDesk } from '@/components/desktop/looks/shell/PhoneDesk';
-import { mapLevels, pathTo } from '@/lib/desktop/desk-map';
+import { pathTo } from '@/lib/desktop/desk-map';
+import { DeskPaper } from '@/components/desktop/looks/shell/DeskPaper';
+import { DeskGround } from '@/components/desktop/looks/shell/DeskGround';
 import { DeskPortsProvider } from '@/components/desktop/desk-ports';
 import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
 import { Launcher } from '@/components/desktop/Launcher';
@@ -34,12 +36,13 @@ import SYNCHRONIZED_WORK from '../../../../apps/first-party/synchronized-work/ma
 /** @param {string} appId @param {string} name @param {string | null} [png] an icon of its own, as a listing carries one @returns {import('@/components/desktop/desk-entries').DeskEntry} */
 const app = (appId, name, png = null) => ({ app: { kind: 'app', appId }, name, icon: png === null ? null : { png_base64: png, max_bytes: 65536n } });
 const APPS = [app('net.avarok.calendar', 'Calendar', CALENDAR_PNG), app('com.acme.kanban', 'Kanban', KANBAN_PNG), app(SYNCHRONIZED_WORK.id, SYNCHRONIZED_WORK.name, SYNCHRONIZED_WORK.icon.png_base64), app('com.acme.incident-board', 'Incident board'), app('io.example.whiteboard', 'Whiteboard'), app('org.example.retro', 'Supercalifragilistic retrospectives')];
+export { APPS };
 const ENTRIES = [FILES_ENTRY, LAUNCHER_ENTRY, ...APPS];
 /** @type {DeskAction[]} */
 const NOTHING_MORE = [];
 const MARK = <DeskMarkOf logo={{ type: 'initials', data: 'AC' }} />;
 
-const Board = ({ name }) => (
+export const Board = ({ name }) => (
   <div className="grid h-full grid-cols-3 gap-[10px] bg-muted/40 p-[12px] text-[13px]" data-testid="desk-board">
     {['To do', 'Doing', 'Done'].map((column) => <div key={column} className="rounded-lg bg-card p-[10px]"><p className="mb-[8px] font-semibold">{column}</p><p className="rounded-md border border-border p-[8px]">{name}</p></div>)}
   </div>
@@ -61,9 +64,9 @@ const TREE = {
   room: { id: 'room', name: 'Incident desk', kind: 'Room', parent: 'ops', children: [] },
   cap: { id: 'cap', name: 'Capacity room with a long name nobody shortened', kind: 'Room', parent: 'ops', children: [] },
 };
-/** What the person left open elsewhere, as their device would say. */
 const PATH = pathTo('room', (/** @type {string} */ id) => TREE[id] ?? null);
-const ELSEWHERE = { ops: [APPS[0].app, FILES_ENTRY.app], studio: [APPS[4].app] };
+const ONE = new Set(['room']);
+const QUIET = { now: null, say: () => undefined };
 /** The page's ports, without its tree: a scenario supplies its own. */
 const nodeOf = (/** @type {string} */ id) => TREE[id] ?? null;
 const HARNESS_PORTS = { ...PAGE_DESK_PORTS, useMap: () => ({ node: nodeOf, goTo: () => undefined }) };
@@ -108,18 +111,20 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const [choosing, setChoosing] = useState(false);
   const [went, setWent] = useState('');
   const inUse = useMemo(() => (look === null ? null : { spec: look.spec, plain: style.plain }), [look, style.plain]);
-  const levels = useMemo(() => (look?.Beyond ? mapLevels('room', (id) => TREE[id] ?? null, (id) => (id === 'room' ? [...state.windows].sort((a, b) => a.id - b.id).map((w) => w.app) : ELSEWHERE[id] ?? [])) : []), [look, state.windows]);
   const onPlace = (/** @type {string} */ place) => { if (place === 'all-apps') onOpen(LAUNCHER_ENTRY); if (place === 'files' || place === 'network') onOpen(FILES_ENTRY); if (place === 'style') setChoosing(true); if (place === 'background') setBacking(true); };
   const [backing, setBacking] = useState(false);
   const { ground, picture, opened } = useStageGround({ files, state, area, phone, dispatch, entries: ENTRIES, onOpen, onPlace, tabFor: launcher.addTabFor, backing });
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, ground, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
+  /** One desktop and no other: several are scenarios-desks.jsx's. */
+  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room' }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
+    ground: () => <><DeskPaper background={ground.background} picture={ground.picture} />{area !== null && (phone || look?.spec.backdrop.icons) && <DeskGround ground={ground} phone={phone} />}</> };
+  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>
         {look !== null && inUse !== null && (
           <LookProvider value={inUse}>
-            {phone ? <PhoneDesk state={state} area={area} onArea={setArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={MARK} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            {phone ? <PhoneDesk shell={shell} /> : <DeskSurface shell={shell} look={look} />}
             <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={state.background} onChoose={(to) => dispatch({ kind: 'background', to })} picture={picture} />
           </LookProvider>
         )}
