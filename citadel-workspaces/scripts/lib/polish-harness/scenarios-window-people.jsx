@@ -40,7 +40,7 @@ const asked = () => new URLSearchParams(window.location.search);
 /** One window of the app, `?w=` wide, on a desktop others can see; `?off`: on one they cannot. */
 const kept = () => {
   const windows = [{ id: 1, app: APPS[1].app, rect: { x: 12, y: 16, w: Number(asked().get('w') ?? '900'), h: 420 }, mode: /** @type {const} */ ('normal'), minimised: false }];
-  const share = /** @type {const} */ (asked().has('off') ? 'off' : 'read');
+  const share = asked().has('off') ? /** @type {const} */ ('off') : /** @type {const} */ ('read');
   return /** @type {Record<string, unknown>} */ (keptDeskRecord({ style: { id: asked().get('look') ?? 'classic', plain: false }, themes: [],
     strip: { desks: [{ id: 'room', name: 'Incident desk', place: 'room', base: 'room', temporary: false, share }], current: 'room', page: 'room', next: 1, unseen: [] },
     nodes: [{ node: 'room', at: 1, memory: { desk: { ...EMPTY_DESK, windows, nextId: 2, focused: 1 }, recents: [], folder: null, home: null } }] }));

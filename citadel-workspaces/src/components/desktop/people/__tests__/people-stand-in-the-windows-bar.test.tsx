@@ -14,7 +14,7 @@ import { listedApps } from '@/lib/citadel-apps/listing-model';
 import { keptDeskRecord } from '@/lib/desktop/desk-codec';
 import type { MapNode } from '@/lib/desktop/desk-map';
 import { deskStore } from '@/lib/desktop/desk-store';
-import type { PeopleWire, WindowPerson } from '@/lib/desktop/people/window-people';
+import type { PeopleStore, PeopleWire, WindowPerson } from '@/lib/desktop/people/window-people';
 import { Relay, Clock } from '@/lib/desktop/people/__tests__/relay';
 import type { ShareMode } from '@/lib/desktop/strip';
 import { EMPTY_DESK, type DeskWindow } from '@/lib/desktop/window-types';
@@ -42,10 +42,11 @@ function App(): JSX.Element {
   const [run, setRun] = useState<number>(0);
   return <div><button type="button" onClick={(): void => setRun(run + 1)}>Start again</button><Inside key={run} /></div>;
 }
-function Inside(): JSX.Element { const store = useWindowPeopleStore(); if (store === null) throw new Error('no frame'); return <Names of={store} />; }
+function Inside(): JSX.Element { const store: PeopleStore | null = useWindowPeopleStore(); if (store === null) throw new Error('no frame'); return <Names of={store} />; }
 function Names({ of }: { of: Parameters<typeof usePeopleIn>[0] }): JSX.Element { return <output>{usePeopleIn(of).map((p: WindowPerson): string => p.name).join(', ')}</output>; }
 
-function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as string | null } = {}): { readonly root: HTMLElement; readonly messaged: string[] } {
+interface Shown { readonly root: HTMLElement; readonly messaged: string[] }
+function desktop(cid: bigint, { share = 'read' as ShareMode, place = 'room' as string | null }: { share?: ShareMode; place?: string | null } = {}): Shown {
   const id: string = place ?? 'private:1';
   let kept: unknown = keptDeskRecord({ style: { id: 'classic', plain: false }, themes: [],
     strip: { desks: [{ id, name: 'Here', place, base: 'room', temporary: false, share }], current: id, page: 'room', next: 2, unseen: [] },
@@ -85,11 +86,11 @@ afterEach((): void => { vi.restoreAllMocks(); });
 
 describe('the bar of a window', () => {
   it('names whoever else has it open, just before its controls, and is bare when nobody has', async () => {
-    const maya = desktop(1n);
+    const maya: Shown = desktop(1n);
     await ready(maya.root);
     pass(2_000);
     expect(faces(maya.root)).toBeNull();
-    const ada = desktop(2n);
+    const ada: Shown = desktop(2n);
     await ready(ada.root);
     pass(3_000);
     expect(faces(maya.root)?.getAttribute('aria-label')).toBe('1 person in this window: Ada Lovelace');
@@ -101,7 +102,7 @@ describe('the bar of a window', () => {
   });
 
   it('keeps them, and hands them to what is inside, while the app is started again', async () => {
-    const maya = desktop(1n); const ada = desktop(2n);
+    const maya: Shown = desktop(1n); const ada: Shown = desktop(2n);
     await ready(maya.root); await ready(ada.root);
     pass(3_000);
     const before: HTMLElement | null = faces(maya.root);
@@ -112,7 +113,7 @@ describe('the bar of a window', () => {
   });
 
   it('lists them with what they are and since when, and writes to the one asked for', async () => {
-    const maya = desktop(1n); const ada = desktop(2n); const rota = desktop(3n);
+    const maya: Shown = desktop(1n); const ada: Shown = desktop(2n); const rota: Shown = desktop(3n);
     for (const d of [maya, ada, rota]) await ready(d.root);
     pass(5_000);
     fireEvent.click(faces(maya.root) as HTMLElement);
@@ -141,16 +142,16 @@ describe('the bar of a window', () => {
   });
 
   it('is said aloud once it is quiet, not at each coming and going', async () => {
-    const maya = desktop(1n);
+    const maya: Shown = desktop(1n);
     await ready(maya.root);
     const said = (): string => within(maya.root).getByTestId('desk-people-said').textContent ?? '';
-    const ada = desktop(2n);
+    const ada: Shown = desktop(2n);
     await ready(ada.root);
     pass(2_500);
     expect(said()).toBe('');
     pass(2_000);
     expect(said()).toBe('1 person in this window: Ada Lovelace');
-    const rota = desktop(3n);
+    const rota: Shown = desktop(3n);
     await ready(rota.root);
     pass(10_000);
     expect(said()).toBe('1 person in this window: Ada Lovelace');
@@ -161,7 +162,7 @@ describe('the bar of a window', () => {
 
 describe('a desktop that is not shared', () => {
   it.each([['private', { place: null, share: 'off' as const }], ['set to Off', { share: 'off' as const }]])('%s says nothing and shows nothing', async (_what, how) => {
-    const maya = desktop(1n, how); const ada = desktop(2n);
+    const maya: Shown = desktop(1n, how); const ada: Shown = desktop(2n);
     await ready(maya.root); await ready(ada.root);
     pass(120_000);
     expect(relay.sent.length).toBeGreaterThan(0);

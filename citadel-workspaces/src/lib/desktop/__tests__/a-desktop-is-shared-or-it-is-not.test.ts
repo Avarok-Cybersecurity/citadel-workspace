@@ -26,7 +26,7 @@ describe('sharing a desktop', () => {
   it('is kept, and a desktop kept before there was a choice stays unseen', () => {
     const { strip } = run(START, { kind: 'share', desk: 'ops', as: 'off' });
     expect(readStrip(kept(strip))).toEqual(strip);
-    const old = { desks: [{ id: 'ops', name: 'Operations', place: 'ops', base: 'ops', temporary: false }], current: 'ops', page: 'ops', next: 1 };
+    const old: Record<string, unknown> = { desks: [{ id: 'ops', name: 'Operations', place: 'ops', base: 'ops', temporary: false }], current: 'ops', page: 'ops', next: 1 };
     expect(readStrip(old).desks[0].share).toBe('off');
   });
   it('a kept record that shares a private desktop, or in a way there is not, is not read', () => {

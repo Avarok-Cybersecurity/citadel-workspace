@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { AppInstall, InstallScope } from 'citadel-workspace-client-ts';
 import type { StripDesk } from '../../strip';
 import type { DeskWindow, WindowApp } from '../../window-types';
-import { MAX_SEATS, readMessage, writeMessage } from '../message';
+import { MAX_SEATS, readMessage, writeMessage, type PeopleMessage } from '../message';
 import { isPeopleMessage } from '../mark';
 import { reachesThePlace, sharedWindows, type SharedWindow } from '../seats';
 import type { WindowPeople } from '../window-people';
@@ -93,7 +93,7 @@ describe('what is sent', () => {
 describe('what is believed', () => {
   const say = (seats: { install: string; forMs: number }[], source: string = 'p'): Uint8Array => writeMessage({ source, asks: false, beatMs: 8_000, seats });
   it('who somebody is comes from the server’s stamp: the message has no room to claim another', () => {
-    const read = readMessage(say([{ install: 'i', forMs: 4_000 }]));
+    const read: PeopleMessage | null = readMessage(say([{ install: 'i', forMs: 4_000 }]));
     expect(Object.keys(read ?? {}).sort()).toEqual(['asks', 'beatMs', 'seats', 'source']);
   });
   it('what does not read, reads as another version, or is a document’s own is nobody’s', () => {

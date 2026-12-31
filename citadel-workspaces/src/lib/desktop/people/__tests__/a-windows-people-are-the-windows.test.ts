@@ -1,20 +1,20 @@
 /** The list of people belongs to the window: what is in it, and which desktop is before the person, change nothing about it. */
 import { beforeEach, expect, it } from 'vitest';
-import type { PeopleNow, PeopleStore } from '../window-people';
+import type { PeopleNow, PeopleStore, WindowPerson } from '../window-people';
 import { PeopleBook } from '../book';
 import type { PeopleMessage } from '../message';
-import { Clock, Relay } from './relay';
+import { Clock, Relay, type Page } from './relay';
 
 let clock: Clock; let relay: Relay;
 beforeEach((): void => { clock = new Clock(); relay = new Relay(clock); relay.allow('room', 1n, 2n); });
 const now = (over: Partial<PeopleNow> = {}, here: boolean = true): PeopleNow => ({ windows: ['w'], shared: [{ key: 'w', place: 'room', install: 'i', here }], present: true, ...over });
 
 it('is the same store with the same people when the window is put away or another desktop gone to', () => {
-  const a = relay.page(1n); const b = relay.page(2n);
+  const a: Page = relay.page(1n); const b: Page = relay.page(2n);
   const store: PeopleStore = a.people.of('w');
   a.people.update(now()); b.people.update(now());
   clock.forward(3_000);
-  const list = store.get();
+  const list: readonly WindowPerson[] = store.get();
   expect(list).toHaveLength(1);
   a.people.update(now({}, false));
   clock.forward(60_000);
@@ -24,7 +24,7 @@ it('is the same store with the same people when the window is put away or anothe
 });
 
 it('is told of a change once, and of nothing when nothing changed', () => {
-  const a = relay.page(1n); const b = relay.page(2n);
+  const a: Page = relay.page(1n); const b: Page = relay.page(2n);
   let told: number = 0;
   a.people.of('w').subscribe((): void => { told += 1; });
   a.people.update(now()); b.people.update(now());
@@ -35,7 +35,7 @@ it('is told of a change once, and of nothing when nothing changed', () => {
 });
 
 it('goes with the window, and empties when they sign out', () => {
-  const a = relay.page(1n); const b = relay.page(2n);
+  const a: Page = relay.page(1n); const b: Page = relay.page(2n);
   a.people.update(now()); b.people.update(now());
   const store: PeopleStore = a.people.of('w');
   a.people.join(null);

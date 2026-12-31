@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SharedWindow } from '../seats';
 import type { WindowPeople, WindowPerson } from '../window-people';
-import { Clock, Relay, type Sent } from './relay';
+import { Clock, Relay, type Sent, type Page } from './relay';
 
 const ROOM: string = 'room';
 const NAMES: ReadonlyMap<bigint, string> = new Map([[1n, 'alice'], [2n, 'bob'], [3n, 'cleo']]);
@@ -15,7 +15,7 @@ const seen = (people: WindowPeople, key: string): string[] => people.of(key).get
 
 describe('people in one window', () => {
   it('see each other, by the names each has for the other, and nobody sees themselves', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban');
     expect(seen(a.people, 'kanban')).toEqual([]);
     on(b.people, 'kanban');
@@ -25,7 +25,7 @@ describe('people in one window', () => {
   });
 
   it('are in the window they have open and in no other', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban', 'calendar'); on(b.people, 'calendar');
     clock.forward(2_000);
     expect(seen(a.people, 'kanban')).toEqual([]);
@@ -33,7 +33,7 @@ describe('people in one window', () => {
   });
 
   it('are gone within a second of closing it', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban'); on(b.people, 'kanban');
     on(b.people);
     clock.forward(1_000);
@@ -41,7 +41,7 @@ describe('people in one window', () => {
   });
 
   it('are gone at once when their page goes, and within twenty seconds when it goes without a word', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES); const c = relay.page(3n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES); const c: Page = relay.page(3n, NAMES);
     [a, b, c].forEach((p): void => on(p.people, 'kanban'));
     clock.forward(3_000);
     expect(seen(a.people, 'kanban')).toEqual(['bob', 'cleo']);
@@ -53,13 +53,13 @@ describe('people in one window', () => {
   });
 
   it('stay for as long as they are there', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban'); on(b.people, 'kanban');
     for (let s: number = 0; s < 600; s += 1) { clock.forward(1_000); expect(seen(a.people, 'kanban')).toEqual(['bob']); if (s > 1) expect(seen(b.people, 'kanban')).toEqual(['alice']); }
   });
 
   it('are one face on several pages, and gone with the last of them', () => {
-    const a = relay.page(1n, NAMES); const b1 = relay.page(2n, NAMES); const b2 = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b1: Page = relay.page(2n, NAMES); const b2: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban'); on(b1.people, 'kanban'); on(b2.people, 'kanban');
     clock.forward(2_000);
     expect(seen(a.people, 'kanban')).toEqual(['bob']);
@@ -71,7 +71,7 @@ describe('people in one window', () => {
   });
 
   it('keep their places when somebody comes, who stands at the end', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES); const c = relay.page(3n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES); const c: Page = relay.page(3n, NAMES);
     on(a.people, 'kanban'); on(c.people, 'kanban');
     clock.forward(5_000);
     on(b.people, 'kanban');
@@ -81,7 +81,7 @@ describe('people in one window', () => {
   });
 
   it('find each other again after the link was down, and those who left meanwhile are gone in seconds', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES); const c = relay.page(3n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES); const c: Page = relay.page(3n, NAMES);
     [a, b, c].forEach((p): void => on(p.people, 'kanban'));
     clock.forward(3_000);
     relay.cut(a.session, false);
@@ -96,7 +96,7 @@ describe('people in one window', () => {
 describe('who may not see the place', () => {
   it('hears nothing of who is in it, and is told so once', () => {
     relay.allow(ROOM, 1n);
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban'); on(b.people, 'kanban');
     clock.forward(120_000);
     expect(seen(b.people, 'kanban')).toEqual([]);
@@ -105,7 +105,7 @@ describe('who may not see the place', () => {
   });
 
   it('who loses the right is gone for the others within twenty seconds, and knows of nobody', () => {
-    const a = relay.page(1n, NAMES); const b = relay.page(2n, NAMES);
+    const a: Page = relay.page(1n, NAMES); const b: Page = relay.page(2n, NAMES);
     on(a.people, 'kanban'); on(b.people, 'kanban');
     clock.forward(3_000);
     relay.allow(ROOM, 1n, 3n);
@@ -136,7 +136,7 @@ describe('what it costs', () => {
   it('forty who come at once are each answered, and nobody passes the server’s limits', () => {
     const cids: bigint[] = Array.from({ length: 40 }, (_, i: number): bigint => BigInt(i + 1));
     relay.allow(ROOM, ...cids);
-    const pages = cids.map((cid: bigint): WindowPeople => relay.page(cid).people);
+    const pages: WindowPeople[] = cids.map((cid: bigint): WindowPeople => relay.page(cid).people);
     pages.forEach((p: WindowPeople): void => on(p, 'kanban'));
     clock.forward(12_000);
     pages.forEach((p: WindowPeople): void => expect(p.of('kanban').get()).toHaveLength(39));

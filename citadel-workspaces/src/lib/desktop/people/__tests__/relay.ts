@@ -41,6 +41,9 @@ export class Clock {
 export interface Sent { readonly from: bigint; readonly place: string; readonly payload: Uint8Array; readonly at: number }
 interface Session { readonly cid: bigint; heard: ((place: string, from: bigint, payload: Uint8Array) => void) | null; link: ((up: boolean) => void) | null; up: boolean }
 
+/** One page a person has open. */
+export interface Page { readonly people: WindowPeople; readonly wire: PeopleWire; readonly session: Session }
+
 export class Relay {
   readonly sent: Sent[] = [];
   /** Who of them each client knows for a bot. */
@@ -62,7 +65,7 @@ export class Relay {
   }
 
   /** One page of `cid`'s. */
-  page(cid: bigint, names: ReadonlyMap<bigint, string> = new Map()): { readonly people: WindowPeople; readonly wire: PeopleWire; readonly session: Session } {
+  page(cid: bigint, names: ReadonlyMap<bigint, string> = new Map()): Page {
     const session: Session = { cid, heard: null, link: null, up: true };
     this.sessions.add(session);
     const wire: PeopleWire = {

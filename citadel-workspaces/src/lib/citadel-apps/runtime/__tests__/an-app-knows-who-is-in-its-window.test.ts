@@ -11,7 +11,7 @@ import { appModule, callGroup, type AppModuleOptions } from '../../host/__tests_
 import { sha256Hex } from '../../host/__tests__/fake-verifier';
 import { until } from '../../host/__tests__/in-process';
 import { decodeCbor, encodeCbor, type Decoded } from '../../host/cbor';
-import type { WindowPeoplePort } from '../../host/ports';
+import type { PortAnswer, WindowPeoplePort } from '../../host/ports';
 import type { ToWorker } from '../../host/worker-protocol';
 import { PEOPLE_MAX, PEOPLE_MAX_NAME_CHARS } from '../../sdk/generated/AbiConstants';
 import type { PeopleHere } from '../../sdk/generated/PeopleHere';
@@ -24,7 +24,7 @@ const ROTA: WindowPerson = { cid: 77n, username: 'rota', name: 'Rota', kind: 'bo
 const NEW: WindowPerson = { cid: 4242424242n, username: null, name: 'User 4242', kind: 'person', since: 3 };
 const hash = async (b: Uint8Array): Promise<string> => sha256Hex(b);
 const storeOf = (...people: WindowPerson[]): ValueStore<readonly WindowPerson[]> => createValueStore<readonly WindowPerson[]>('people', people);
-const asked = async (port: WindowPeoplePort): Promise<PeopleHere> => { const answer = await port.WindowPeople({}); if (!('ok' in answer)) throw new Error('refused'); return answer.ok; };
+const asked = async (port: WindowPeoplePort): Promise<PeopleHere> => { const answer: PortAnswer<PeopleHere> = await port.WindowPeople({}); if (!('ok' in answer)) throw new Error('refused'); return answer.ok; };
 
 describe('what an app is told', () => {
   it('is an id, a name and what they are; no number, no username, not since when', async () => {
@@ -46,7 +46,7 @@ describe('what an app is told', () => {
     expect(people[0].name).toHaveLength(PEOPLE_MAX_NAME_CHARS);
   });
   it('is only the newest when several changes overlap', async () => {
-    const store = storeOf();
+    const store: ValueStore<readonly WindowPerson[]> = storeOf();
     const waiting: ((hex: string) => void)[] = [];
     const port: WindowPeoplePort = windowPeoplePort(store, 'i', () => new Promise<string>((done) => { waiting.push(done); }));
     const told: string[][] = [];
@@ -80,7 +80,7 @@ function mounted(granted: Capability[], people: PeopleStore | null): { r: Rig; h
 
 describe('a running app', () => {
   it('asks once and is told of each change after', async () => {
-    const store = storeOf(ADA);
+    const store: ValueStore<readonly WindowPerson[]> = storeOf(ADA);
     const { r, host } = mounted(['window.people'], store);
     await until(() => host.dataset.appState === 'running' && replies(r).length === 1, 4000);
     expect(replies(r)).toMatchObject([{ ok: { people: [{ name: 'Ada Lovelace', kind: 'person' }] } }]);
@@ -91,7 +91,7 @@ describe('a running app', () => {
     expect(events(r)).toMatchObject([{ people: [{ name: 'Ada Lovelace' }, { name: 'Rota', kind: 'bot' }] }, { people: [] }]);
   });
   it('is told nothing without the permission, though the window knows', async () => {
-    const store = storeOf(ADA);
+    const store: ValueStore<readonly WindowPerson[]> = storeOf(ADA);
     const { r, host } = mounted([], store);
     await until(() => host.dataset.appState === 'running', 4000);
     store.set([ADA, ROTA]);
