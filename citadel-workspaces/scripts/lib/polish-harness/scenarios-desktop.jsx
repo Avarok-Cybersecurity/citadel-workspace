@@ -26,6 +26,9 @@ import { EMPTY_DESK } from '@/lib/desktop/window-types';
 import { DeskMarkOf } from '@/components/desktop/DeskMark';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Screen } from './scenarios-file-manager.jsx';
+import { inHome, NO_FILES, useStageGround } from './desktop-stage-ground.jsx';
+import { BackgroundPicker } from '@/components/desktop/looks/BackgroundPicker';
+import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { CALENDAR_PNG, KANBAN_PNG } from './fixtures-desk-icons.js';
 // The app that comes with Citadel is drawn from the manifest it really ships, icon included.
 import SYNCHRONIZED_WORK from '../../../../apps/first-party/synchronized-work/manifest.json';
@@ -75,7 +78,7 @@ const Framed = () => <iframe title="An app's frame" sandbox="allow-scripts" srcD
 /** @typedef {import('@/components/desktop/FilesSidebar').FilesHere} FilesHere */
 
 /**
- * @param {{ open: DeskEntry[], filesAt?: FilesHere, path?: string, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void }} props
+ * @param {{ open: DeskEntry[], filesAt?: FilesHere, path?: string, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles }} props
  */
 /** The tree a scenario's desktop stands in: a workspace, two offices, the space itself and a room beside it. */
 const TREE = {
@@ -108,7 +111,10 @@ function useKeptStyle() {
   return port;
 }
 
-export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined }) {
+/** The desktop with the page's question dialog over it, as App.tsx has it. */
+export const Stage = (/** @type {Parameters<typeof Desk>[0]} */ props) => <ConfirmDialogProvider><Desk {...props} /></ConfirmDialogProvider>;
+
+function Desk({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES }) {
   const phone = useIsMobile();
   const [area, setArea] = useState(/** @type {import('@/lib/desktop/window-types').Area | null} */ (null));
   const [state, setState] = useState(EMPTY_DESK);
@@ -129,21 +135,25 @@ export function Stage({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, m
   const [went, setWent] = useState('');
   const inUse = useMemo(() => (look === null ? null : { spec: look.spec, plain: style.plain }), [look, style.plain]);
   const levels = useMemo(() => (look?.Beyond ? mapLevels('room', (id) => TREE[id] ?? null, (id) => (id === 'room' ? [...state.windows].sort((a, b) => a.id - b.id).map((w) => w.app) : ELSEWHERE[id] ?? [])) : []), [look, state.windows]);
-  const onPlace = (/** @type {string} */ place) => { if (place === 'all-apps') onOpen(LAUNCHER_ENTRY); if (place === 'files' || place === 'network') onOpen(FILES_ENTRY); if (place === 'style') setChoosing(true); };
+  const onPlace = (/** @type {string} */ place) => { if (place === 'all-apps') onOpen(LAUNCHER_ENTRY); if (place === 'files' || place === 'network') onOpen(FILES_ENTRY); if (place === 'style') setChoosing(true); if (place === 'background') setBacking(true); };
+  const [backing, setBacking] = useState(false);
+  const { ground, picture, opened } = useStageGround({ files, state, area, phone, dispatch, entries: ENTRIES, onOpen, onPlace, tabFor: launcher.addTabFor, backing });
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
+  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, ground, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>
         {look !== null && inUse !== null && (
           <LookProvider value={inUse}>
-            {phone ? <PhoneDesk state={state} onArea={setArea} dispatch={dispatch} entryOf={entryOf} launcher={withStyle} mark={MARK} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            {phone ? <PhoneDesk state={state} area={area} onArea={setArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={MARK} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={state.background} onChoose={(to) => dispatch({ kind: 'background', to })} picture={picture} />
           </LookProvider>
         )}
         <LookPicker open={choosing} onOpenChange={setChoosing} chosen={style} themes={themes} onChoose={setStyle} onMore={() => setWent('themes')} />
       </DeskPortsProvider>
       <output hidden data-testid="desk-state">{JSON.stringify(state)}</output>
       <output hidden data-testid="desk-went">{went}</output>
+      <output hidden data-testid="desk-opened">{opened}</output>
     </div>
   );
 }
@@ -160,7 +170,15 @@ const sized = (id, rect) => [{ kind: 'resize', id, rect }];
 /** @param {bigint} cid @returns {FilesHere} */
 const withPeer = (cid) => ({ kind: 'peer', cid });
 
+const FILES_ON_IT = [inHome('Plans', 'folder'), inHome('Quarterly plan.cdoc'), inHome('analytical-engine-notes-final-v3.pdf'), inHome('Site photo.png'), inHome('budget.csv')];
+/** The background the address asks for: `?background=dawn`, `&calm`. @returns {DeskAction[]} */
+const asked = () => { const q = new URLSearchParams(window.location.search); const id = q.get('background'); return id === null ? [] : [{ kind: 'background', to: { id: /** @type {import('@/lib/desktop/window-types').BackgroundId} */ (id), calm: q.has('calm') } }]; };
+
 export const DESKTOP_SCENARIOS = {
+  'desk-ground': () => <Stage open={[]} then={asked()} ground={{ items: FILES_ON_IT }} />,
+  'desk-ground-creates': () => <Stage open={[]} then={asked()} ground={{ items: FILES_ON_IT, creates: true }} />,
+  'desk-ground-refused': () => <Stage open={[]} ground={{ items: [inHome('budget.csv')], creates: true, off: 'Server storage is turned off on this server.' }} />,
+  'desk-ground-window': () => <Stage open={[APPS[1]]} then={[...sized(1, { x: 420, y: 90, w: 560, h: 400 }), ...asked()]} ground={{ items: FILES_ON_IT }} />,
   'desk-themes': () => <Themes />,
   'desk-launcher': () => <Stage open={[LAUNCHER_ENTRY]} />,
   'desk-launcher-member': () => <Stage open={[LAUNCHER_ENTRY]} mayAddTabs={false} />,
