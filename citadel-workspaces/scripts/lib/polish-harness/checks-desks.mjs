@@ -90,6 +90,13 @@ async function theOrganisationHidesNothing({ page, url, viewport }) {
     parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => assert.ok(!onEachOther(a, b), `${look} ${scenario}: ${a.of} lies on ${b.of}`)));
     const drawn = await page.evaluate(() => [...document.querySelectorAll('.org-fold, .org-x')].map((e) => Math.min(e.offsetWidth, e.offsetHeight)));
     assert.ok(drawn.every((n) => n >= 44), `a control is ${Math.min(...drawn)}px`);
+    // A window's corners in the small drawing lie inside the round disc, or its edge cuts the window off.
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.org-disc .org-shape')].map((e) => {
+      const d = e.closest('.org-disc').getBoundingClientRect(), r = e.getBoundingClientRect(), x = d.x + d.width / 2, y = d.y + d.height / 2;
+      return Math.max(...[[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].map(([a, b]) => Math.hypot(a - x, b - y))) - d.width / 2;
+    }));
+    assert.ok(cut.length > 0 || scenario !== 'desks', `${look}: no window is drawn in the graph`);
+    assert.ok(cut.every((n) => n <= 0.5), `${look} ${scenario}: a window reaches ${Math.max(...cut).toFixed(1)}px past its disc`);
     if (phone || scenario !== 'desks') continue;
     for (const id of ['room', 'studio', 'hw']) {
       await page.locator(`[data-org-disc="${id}"]`).hover();

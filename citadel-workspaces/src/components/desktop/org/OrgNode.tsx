@@ -21,8 +21,10 @@ function Drawing({ desk, area }: { desk: DeskState; area: Area }): JSX.Element {
   const drawn: DeskWindow[] = desk.windows.filter((w: DeskWindow): boolean => !w.minimised);
   // A phone keeps the windows where a larger screen had them: the drawing is as wide as they are.
   const room: Area = { w: Math.max(area.w, ...drawn.map((w: DeskWindow): number => w.rect.x + w.rect.w)), h: Math.max(area.h, ...drawn.map((w: DeskWindow): number => w.rect.y + w.rect.h)) };
+  // The disc is round: it is as wide as the desktop is from corner to corner, so that no window is cut off by its edge.
+  const across: number = Math.hypot(room.w, room.h);
   return (
-    <svg aria-hidden="true" className="org-drawing" viewBox={`0 0 ${room.w} ${room.h}`} preserveAspectRatio="xMidYMid slice" data-testid="org-drawing">
+    <svg aria-hidden="true" className="org-drawing" viewBox={`${(room.w - across) / 2} ${(room.h - across) / 2} ${across} ${across}`} data-testid="org-drawing">
       {drawn.map((w: DeskWindow): JSX.Element => {
         const r: Rect = shownRect(w, room);
         return <g key={w.id}><rect className="org-shape" x={r.x} y={r.y} width={r.w} height={r.h} rx={24} /><rect className="org-shape-bar" x={r.x} y={r.y} width={r.w} height={Math.min(r.h, 90)} rx={24} /></g>;
