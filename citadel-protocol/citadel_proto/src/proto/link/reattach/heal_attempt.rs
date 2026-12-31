@@ -35,6 +35,10 @@ pub(super) async fn attempt_once<R: Ratchet, T: PlatformOps>(
 
 /// The v2 reattach after a v3 resume refused `SchemeMismatch`, whether the refusal answered the
 /// attempt or a resume sent ahead of it (`client_heal`).
+///
+/// The server may read the key from the old path between the two, and then refuses the v2 reattach
+/// as a downgrade: the session resumes by v3 after all. Without a key that is refused once more,
+/// as any resume is.
 pub(super) async fn no_key_yet<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     dial: &HealDial,
@@ -42,5 +46,11 @@ pub(super) async fn no_key_yet<R: Ratchet, T: PlatformOps>(
     token: &ResumeToken,
 ) -> Result<Attempt<T::Stream>, Failure> {
     log::info!(target: "citadel", "C2S session {cid}: the server holds no resume key yet; reattaching by v2, which delivers it");
-    super::heal_frame::reattach_once(session, dial, cid, token).await
+    match super::heal_frame::reattach_once(session, dial, cid, token).await? {
+        Attempt::Refused(ReattachRefusal::ProofInvalid) => {
+            log::info!(target: "citadel", "C2S session {cid}: the server may hold the resume key by now; resuming by v3");
+            super::v3::heal::resume_once(session, dial, token).await
+        }
+        attempt => Ok(attempt),
+    }
 }

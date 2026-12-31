@@ -6,6 +6,7 @@ use std::time::Duration;
 pub const STAYS: Line = Line {
     latency: Duration::from_millis(20),
     bits_per_second: 0,
+    holds: Duration::from_millis(200),
     loses: 0,
     reports: true,
     queue_back: Duration::ZERO,

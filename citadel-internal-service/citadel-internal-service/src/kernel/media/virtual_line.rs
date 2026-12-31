@@ -13,8 +13,6 @@ use std::collections::VecDeque;
 use std::time::Duration;
 use web_time::Instant;
 
-/// What the line holds before it drops.
-const LINE_HOLDS: Duration = Duration::from_millis(200);
 /// What passes at once when the line was idle, as shapers let it.
 const BURST: Duration = Duration::from_millis(400);
 const SOUND_EVERY: Duration = Duration::from_millis(20);
@@ -34,6 +32,8 @@ pub struct Line {
     /// One way, without a queue.
     pub latency: Duration,
     pub bits_per_second: u64,
+    /// What it holds before it drops.
+    pub holds: Duration,
     /// Of every hundred datagrams.
     pub loses: u32,
     /// Whether the far end tells what arrives.
@@ -54,7 +54,7 @@ pub struct Line {
 #[derive(Default)]
 pub struct Heard {
     /// How late each sound was, in milliseconds; every one sent has its place.
-    sounds: Vec<Option<u128>>,
+    pub sounds: Vec<Option<u128>>,
     pictures: Vec<u32>,
     /// Sounds that were on a line when it went: nothing this end does brings them.
     went_with_a_line: usize,
@@ -216,7 +216,7 @@ pub fn call(mut line: Line) -> Heard {
                     if gone_until > now || stopped {
                         continue;
                     }
-                    if free_at.saturating_duration_since(now) > LINE_HOLDS {
+                    if free_at.saturating_duration_since(now) > line.holds {
                         heard.overflowed += 1;
                         continue;
                     }
