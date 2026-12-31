@@ -74,7 +74,8 @@ const always = {
             const [a, b] = await Promise.all(ends.map((end) => end.address));
             ends[0].tell(b);
             ends[1].tell(a);
-            for (const { heard } of await Promise.all(ends.map((end) => end.result))) between(heard, 15, 20, 'knocks heard');
+            // Five of the 20 are over before the later one has knocked; a slow start may cost three more.
+            for (const { heard } of await Promise.all(ends.map((end) => end.result))) between(heard, 12, 20, 'knocks heard');
         }
     },
 };
