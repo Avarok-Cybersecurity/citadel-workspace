@@ -77,9 +77,6 @@ const Framed = () => <iframe title="An app's frame" sandbox="allow-scripts" srcD
 /** @typedef {import('@/lib/desktop/window-types').DeskAction} DeskAction */
 /** @typedef {import('@/components/desktop/FilesSidebar').FilesHere} FilesHere */
 
-/**
- * @param {{ open: DeskEntry[], filesAt?: FilesHere, path?: string, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles }} props
- */
 /** The tree a scenario's desktop stands in: a workspace, two offices, the space itself and a room beside it. */
 const TREE = {
   hw: { id: 'hw', name: 'Halden Works', kind: 'Workspace', parent: null, children: ['ops', 'studio'] },
@@ -111,9 +108,9 @@ function useKeptStyle() {
   return port;
 }
 
-/** The desktop with the page's question dialog over it, as App.tsx has it. */
-export const Stage = (/** @type {Parameters<typeof Desk>[0]} */ props) => <ConfirmDialogProvider><Desk {...props} /></ConfirmDialogProvider>;
-
+/**
+ * @param {{ open: DeskEntry[], filesAt?: FilesHere, path?: string, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles }} props
+ */
 function Desk({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES }) {
   const phone = useIsMobile();
   const [area, setArea] = useState(/** @type {import('@/lib/desktop/window-types').Area | null} */ (null));
@@ -157,6 +154,9 @@ function Desk({ open, filesAt = MINE, path = '/', then = NOTHING_MORE, mayAddTab
     </div>
   );
 }
+
+/** The desktop with the page's question dialog over it, as App.tsx has it. */
+export const Stage = (/** @type {Parameters<typeof Desk>[0]} */ props) => <ConfirmDialogProvider><Desk {...props} /></ConfirmDialogProvider>;
 
 /** The App Store's desktop themes on their own, over the same kept style. */
 function Themes() {

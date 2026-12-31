@@ -34,7 +34,7 @@ export function BackgroundPicker({ open, onOpenChange, chosen, onChoose, picture
   const calm: boolean = chosen?.calm ?? false;
   const swatch = (id: BackgroundId, name: string, shown: ReactNode): JSX.Element => (
     <button key={id} type="button" role="radio" aria-checked={chosen?.id === id} aria-label={name} className={CARD} onClick={(): void => onChoose({ id, calm })} data-testid={`desk-background-${id}`}>
-      <span aria-hidden="true" className="relative block h-[76px] w-full overflow-hidden rounded-[6px] border border-border">{shown}</span>{name}
+      <span aria-hidden="true" className="desk-swatch relative block w-full overflow-hidden rounded-[6px] border border-border">{shown}</span>{name}
     </button>
   );
   const take = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -51,12 +51,12 @@ export function BackgroundPicker({ open, onOpenChange, chosen, onChoose, picture
           <DialogTitle>Background</DialogTitle>
           <DialogDescription>What is behind this desktop. Only you see it; it is kept for your account on this device.</DialogDescription>
         </DialogHeader>
-        <div role="radiogroup" aria-label="Background" className="grid max-h-[54vh] grid-cols-2 gap-[10px] overflow-y-auto p-[2px] sm:grid-cols-4">
-          <button type="button" role="radio" aria-checked={chosen === null} className={CARD} onClick={(): void => onChoose(null)} data-testid="desk-background-own"><span className="block h-[76px] overflow-hidden rounded-[6px]"><LookPreview spec={spec} /></span>As the style draws it</button>
+        <div role="radiogroup" aria-label="Background" className="grid max-h-[60vh] grid-cols-2 gap-[10px] overflow-y-auto p-[2px] sm:grid-cols-4">
+          <button type="button" role="radio" aria-checked={chosen === null} className={CARD} onClick={(): void => onChoose(null)} data-testid="desk-background-own"><span className="desk-swatch block overflow-hidden rounded-[6px]"><LookPreview spec={spec} /></span>As the style draws it</button>
           {BACKGROUNDS.map(({ id, name }: (typeof BACKGROUNDS)[number]): JSX.Element => swatch(id, name, <span className="desk-paper" data-background={id} />))}
           {picture.url !== null && swatch('picture', 'Your picture', <span className="desk-paper" style={{ backgroundImage: `url("${picture.url}")` }} />)}
         </div>
-        <label htmlFor={field} className="flex min-h-[44px] w-fit cursor-pointer items-center rounded-md border border-border px-[14px] text-sm font-medium text-foreground focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
+        <label htmlFor={field} className="flex min-h-[44px] self-start cursor-pointer items-center rounded-md border border-border px-[14px] text-sm font-medium text-foreground focus-within:ring-2 focus-within:ring-ring hover:bg-muted">
           Choose a picture of your own…
           <input ref={chooser} id={field} type="file" accept={PICTURES} className="sr-only" onChange={take} data-testid="desk-background-file" />
         </label>

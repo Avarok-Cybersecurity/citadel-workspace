@@ -4,7 +4,7 @@
  * into a new picture no larger than a screen, which is what is kept. So what comes back is pixels
  * and nothing else: no place it was taken, no markup, and never a format that can hold a script.
  */
-import { deskPictureKey, localRecordGet, localRecordPut } from '@/lib/document-replica-cache';
+import { documentCacheKey, localRecordGet, localRecordPut } from '@/lib/document-replica-cache';
 import { MAX_PREVIEW_BYTES, pictureOf, type Picture } from '@/lib/received-files/image-preview';
 
 export interface DeskPictures {
@@ -48,12 +48,19 @@ async function redrawn(file: Blob): Promise<Blob | string> {
   return new Promise<Blob | string>((done: (made: Blob | string) => void): void => canvas.toBlob((made: Blob | null): void => done(made ?? NOT_A_PICTURE), KEPT_TYPE, QUALITY));
 }
 
+/** Under the space's own records, so it goes with the space, and with the account when it signs out. */
+const deskPictureKey = (account: bigint, nodeId: string): string => `${documentCacheKey(account, nodeId)}#desk-picture`;
+
+/** Where a picture's bytes are kept. */
+export interface PictureRecords { readonly get: (key: string) => Promise<unknown>; readonly put: (key: string, value: unknown) => Promise<void> }
+
 /** Kept as bytes: a sealed record holds no Blob. */
-export const deviceDeskPictures: DeskPictures = {
+export const deskPictures = (records: PictureRecords): DeskPictures => ({
   load: async (account: bigint, nodeId: string): Promise<Blob | null> => {
-    const kept: unknown = await localRecordGet(deskPictureKey(account, nodeId));
+    const kept: unknown = await records.get(deskPictureKey(account, nodeId));
     return ArrayBuffer.isView(kept) ? new Blob([new Uint8Array(kept.buffer, kept.byteOffset, kept.byteLength).slice()], { type: KEPT_TYPE }) : null;
   },
-  save: async (account: bigint, nodeId: string, picture: Blob): Promise<void> => localRecordPut(deskPictureKey(account, nodeId), new Uint8Array(await picture.arrayBuffer())),
+  save: async (account: bigint, nodeId: string, picture: Blob): Promise<void> => records.put(deskPictureKey(account, nodeId), new Uint8Array(await picture.arrayBuffer())),
   read: redrawn,
-};
+});
+export const deviceDeskPictures: DeskPictures = deskPictures({ get: localRecordGet, put: localRecordPut });

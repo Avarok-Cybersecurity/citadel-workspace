@@ -33,7 +33,7 @@ export function RecentGlyph({ icon, size }: { icon: RecentTile['icon']; size: nu
 }
 
 export function FolderGlyph({ size }: { size: number }): JSX.Element {
-  return <span aria-hidden="true" className="desk-file desk-folder" style={box(size)}><Folder className="h-[62%] w-[62%]" /></span>;
+  return <span aria-hidden="true" className="desk-file desk-folder" style={box(size)}><Folder size={size * 0.62} /></span>;
 }
 
 /** A tile's label: it may wrap after a dot or a hyphen, never inside a word (labelPieces). */

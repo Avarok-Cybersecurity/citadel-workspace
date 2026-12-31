@@ -40,6 +40,7 @@
 .desk-ground-menu[data-sheet='true'] .desk-menu-item { min-height: 48px; font-size: 15px; }
 .desk-sheet-title { margin: 0; padding: 10px 12px 6px; font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.desk-swatch { height: 76px; }
 /* ---- backgrounds: one look at each tells it from the others ---- */
 .desk-paper { --pri: hsl(var(--primary)); --paper-band: color-mix(in oklab, var(--pri) 22%, hsl(var(--background))); position: absolute; inset: 0; background-position: center; background-size: cover; pointer-events: none; }
 .desk-paper[data-background='bands'] { background-image: linear-gradient(172deg, color-mix(in oklab, var(--paper-band) 45%, hsl(var(--background))) 0 46%, var(--paper-band) 46% 66%, color-mix(in oklab, var(--pri) 26%, var(--paper-band)) 66% 100%); }
