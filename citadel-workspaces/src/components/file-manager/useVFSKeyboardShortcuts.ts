@@ -2,8 +2,8 @@ import { useEffect, useCallback } from "react";
 import type { RevfsNode } from "@/types/revfs-types";
 import { findNodeByPath } from "@/lib/revfs/tree-operations";
 import { globalShortcutMayFire } from "@/lib/global-shortcut";
-import { VFS_SHORTCUTS, matchesShortcut, isForeignKeyTarget, type VfsShortcut } from "./vfs-shortcuts";
-import { canDelete, canDownload, canModify } from './item-permissions';
+import { isForeignKeyTarget } from "./vfs-shortcuts";
+import { answerVFSKey } from './vfs-key-actions';
 import type { VFSItemActions } from './vfs-item-actions';
 
 interface KeyboardShortcutsDeps {
@@ -36,35 +36,7 @@ export function useVFSKeyboardShortcuts({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
       if (renamingPath || !globalShortcutMayFire(e) || isForeignKeyTarget(e.target)) return;
-
-      const selected: RevfsNode[] = getSelectedNodes();
-      const modifiable: RevfsNode[] = selected.filter(canModify);
-      const on = (s: VfsShortcut): boolean => matchesShortcut(e, s);
-
-      if (on(VFS_SHORTCUTS.rename)) {
-        if (selected.length === 1 && modifiable.length === 1) {
-          e.preventDefault();
-          setRenamingPath(modifiable[0].path);
-        }
-      } else if (on(VFS_SHORTCUTS.download)) {
-        if (selected.length === 1 && canDownload(selected[0])) {
-          e.preventDefault();
-          actions.download(selected[0]);
-        }
-      } else if (on(VFS_SHORTCUTS.remove)) {
-        const deletable: RevfsNode[] = selected.filter(canDelete);
-        if (deletable.length > 0) { e.preventDefault(); actions.remove(deletable); }
-      } else if (on(VFS_SHORTCUTS.copy)) {
-        if (modifiable.length > 0) { e.preventDefault(); actions.copy(modifiable); }
-      } else if (on(VFS_SHORTCUTS.cut)) {
-        if (modifiable.length > 0) { e.preventDefault(); actions.cut(modifiable); }
-      } else if (on(VFS_SHORTCUTS.paste)) {
-        if (hasPasteItems) { e.preventDefault(); void actions.paste(currentPath); }
-      } else if (on(VFS_SHORTCUTS.selectAll)) {
-        e.preventDefault(); onSelectAll();
-      } else if (on(VFS_SHORTCUTS.clear)) {
-        if (selected.length > 0) { e.preventDefault(); onClearSelection(); }
-      }
+      answerVFSKey(e, { selected: getSelectedNodes(), currentPath, hasPasteItems, actions, onRename: setRenamingPath, onSelectAll, onClearSelection });
     };
 
     document.addEventListener('keydown', handleKeyDown);

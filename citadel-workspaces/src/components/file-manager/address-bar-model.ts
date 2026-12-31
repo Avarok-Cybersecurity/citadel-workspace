@@ -1,12 +1,11 @@
 /**
  * What the address bar shows and accepts, as pure functions of the tree.
  *
- * A typed path resolves one segment at a time: the folder spelled exactly as
- * typed if there is one, otherwise the one that matches ignoring case. Two
- * folders differing only in case are both reachable that way, and nobody has to
- * remember whether it was "Received files" or "Received Files".
+ * A typed path resolves one segment at a time, each to the folder its name means
+ * (lib/explorer/name-match.ts, which the explorer's typed path reads by too).
  */
 import type { RevfsNode } from '@/types/revfs-types';
+import { namedIn } from '@/lib/explorer/name-match';
 import { normalizePath } from '@/lib/revfs/tree-queries';
 
 export type PathResolution = { ok: true; path: string } | { ok: false };
@@ -16,19 +15,11 @@ export interface Crumb {
   path: string;
 }
 
-function childFolder(parent: RevfsNode, segment: string): RevfsNode | null {
-  const folders: RevfsNode[] = (parent.children ?? []).filter((n: RevfsNode): boolean => n.type === 'directory');
-  const exact: RevfsNode | undefined = folders.find((n: RevfsNode): boolean => n.name === segment);
-  if (exact) return exact;
-  const folded: string = segment.toLowerCase();
-  return folders.find((n: RevfsNode): boolean => n.name.toLowerCase() === folded) ?? null;
-}
-
 export function resolveTypedPath(tree: RevfsNode, typed: string): PathResolution {
   const segments: string[] = normalizePath(typed.trim()).split('/').filter(Boolean);
   let at: RevfsNode = tree;
   for (const segment of segments) {
-    const next: RevfsNode | null = childFolder(at, segment);
+    const next: RevfsNode | null = namedIn((at.children ?? []).filter((n: RevfsNode): boolean => n.type === 'directory'), segment);
     if (next === null) return { ok: false };
     at = next;
   }
