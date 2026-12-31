@@ -87,6 +87,22 @@ describe('a look', () => {
     expect(screen.getByTestId('app-conversation-empty').textContent).toContain('No machine of yours is signed in yet.');
   });
 
+  it('while a notice holds, puts the look’s action beside it and nowhere else (control: without one, with the parties)', () => {
+    const retry: ConversationLook['add'] = { id: 'retry', label: 'Try again' };
+    const { heard, show } = drawn({ view: view({ notice: said('It could not be reached.') }) }, look({ add: retry }));
+    for (const layout of ['notes', 'tiles'] as const) {
+      show({ view: view({ notice: said('It could not be reached.') }) }, look({ add: retry, layout }));
+      const beside: HTMLElement = screen.getByTestId('app-look-answer');
+      expect(beside.parentElement?.textContent).toBe('It could not be reached.Try again');
+      expect(screen.getAllByRole('button', { name: 'Try again' })).toEqual([beside]);
+      fireEvent.click(beside);
+    }
+    expect(heard).toEqual([{ action: { id: 'retry', text: null } }, { action: { id: 'retry', text: null } }]);
+    show({ view: view() }, look({ add: retry, layout: 'tiles' }));
+    expect(screen.queryByTestId('app-look-answer')).toBeNull();
+    expect(screen.getByTestId('app-look-add').textContent).toBe('Try again');
+  });
+
   it('offers the look’s action with the parties, and first where there are none', () => {
     const { heard, show } = drawn({ view: view() }, look());
     expect(screen.queryByTestId('app-look-add-first')).toBeNull();

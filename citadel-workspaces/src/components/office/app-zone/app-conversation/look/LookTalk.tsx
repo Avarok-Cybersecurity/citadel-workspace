@@ -15,6 +15,7 @@ import { LookIcon } from './LookArt';
 import { LookAsides } from './LookAsides';
 import { LookComposer } from './LookComposer';
 import { LookNotes } from './LookNotes';
+import { LookNotice } from './LookNotice';
 import { LookParties } from './LookParties';
 
 interface LookTalkProps { view: ConversationView; shown: ConversationShown; store: ConversationStore; add: DialogAction | null; appName: string }
@@ -37,6 +38,7 @@ export function LookTalk({ view, shown, store, add, appName }: LookTalkProps): J
     setChosen(id !== null && view.parties.some((p) => p.id === id && p.writable) ? new Set([id]) : 'everyone');
   };
   const act = (id: string): void => store.act(id, null);
+  const offered: DialogAction | null = view.notice === null ? add : null;
   const headings: readonly string[] = view.asides.map((a) => visibleLine(a.heading));
   const lists: string = headings.length > 1 ? `${headings[0]} and more` : headings[0] ?? '';
   // The newest note is what a person came for: shown on opening, and kept in view while they are at the end.
@@ -61,15 +63,14 @@ export function LookTalk({ view, shown, store, add, appName }: LookTalkProps): J
         </div>
       )}
       <div className={`al-cols${view.asides.length === 0 ? ' al-noaside' : ''}`}>
-        <LookParties parties={view.parties} everyone={view.everyone} shown={party} onShow={show} add={add} act={act} />
+        <LookParties parties={view.parties} everyone={view.everyone} shown={party} onShow={show} add={offered} act={act} />
         <section className="al-pane-talk" aria-label="Notes" style={{ minWidth: 0 }}>
-          {/* Always mounted, so a notice that arrives is read out. */}
-          <p role="status" className="al-notice" data-testid="app-conversation-notice">{view.notice !== null && <><LookIcon name="off" />{saidLine(view.notice)}</>}</p>
+          <LookNotice notice={view.notice} answer={add} act={act} />
           <div className="al-glass al-pad" tabIndex={0} role="region" aria-label="Notes, newest last">
             {rows.length === 0 && (
               <div className="al-empty" data-testid="app-conversation-empty">
                 <p>{saidLine(view.empty)}</p>
-                {add !== null && view.parties.length === 0 && <button type="button" className="al-btn al-primary" data-testid="app-look-add-first" onClick={(): void => act(add.id)}><LookIcon name="setup" />{visibleLine(add.label)}</button>}
+                {offered !== null && view.parties.length === 0 && <button type="button" className="al-btn al-primary" data-testid="app-look-add-first" onClick={(): void => act(offered.id)}><LookIcon name="setup" />{visibleLine(offered.label)}</button>}
               </div>
             )}
             <LookNotes rows={rows} appName={appName} />

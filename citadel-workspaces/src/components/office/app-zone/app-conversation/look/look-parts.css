@@ -15,8 +15,10 @@
 .al-tabs { display: none; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 999px; margin-bottom: 14px; }
 .al-tabs button { flex: 1; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--al-ink); font-weight: 650; cursor: pointer; }
 .al-tabs button[aria-pressed="true"] { background: var(--al-primary); color: var(--al-on-primary); }
-.al-notice { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: var(--al-solid); border: 1px solid var(--al-line); color: var(--al-ink); font-weight: 650; margin-bottom: 14px; }
-.al-notice:empty { display: none; }
+.al-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; border-radius: 16px; background: var(--al-solid); border: 1px solid var(--al-line); color: var(--al-ink); font-weight: 650; margin-bottom: 14px; }
+.al-notice[data-shown="no"] { display: contents; }
+.al-notice p { display: flex; align-items: flex-start; gap: 10px; flex: 1 1 240px; min-width: 0; }
+.al-notice p:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .al-notice .al-ico { color: var(--al-warn); }
 .al-whose { margin-top: 18px; max-width: 70ch; }
 
@@ -43,7 +45,8 @@
 .al-note.al-own .al-slip { background: var(--al-primary); color: var(--al-on-primary); border-left-color: var(--al-ink); }
 .al-ack { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--al-body); }
 .al-ack .al-ico { width: 16px; height: 16px; margin-top: 2px; color: var(--al-ok); }
-.al-empty { display: grid; gap: 14px; justify-items: start; padding: 8px 0; }
+.al-empty { display: grid; gap: 14px; justify-items: start; }
+.al-pad > .al-empty { padding: 8px 0; }
 
 /* The box holds its place above the end of its column; the room under it is the column's own, so at the end it lies over no note. */
 .al-pane-talk::after { content: ''; display: block; height: var(--al-stick, 16px); }
