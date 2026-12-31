@@ -1,7 +1,7 @@
 /**
  * What an account keeps of its desktops on this device: for each space, the windows left open
- * and where, what was opened there lately, and the folder the file browser was last in. The
- * rules, with no I/O; desk-store.ts keeps what they return.
+ * and where, what was opened there lately, the folder the file browser was last in and the
+ * one the desktop's own files are in. The rules, with no I/O; desk-store.ts keeps what they return.
  *
  * A space's desktop is its own: nothing here is read from, or falls back to, another space's.
  * It never leaves the device, and is no source of truth: a window whose app has gone simply says
@@ -19,6 +19,8 @@ export interface RecentApp { readonly app: WindowApp; readonly at: number }
 
 export interface DeskMemory {
   readonly desk: DeskState;
+  /** Where the files on this desktop are, in the person's own storage; null until there has been one. */
+  readonly home: string | null;
   /** Newest first, each app once. */
   readonly recents: readonly RecentApp[];
   readonly folder: KeptFolder | null;

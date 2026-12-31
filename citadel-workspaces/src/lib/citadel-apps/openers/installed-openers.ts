@@ -1,12 +1,13 @@
 /**
- * Installed Citadel Apps as file openers, from their signed manifests: an app whose `opens` names
- * its node tab is offered for those extensions, under its own name and icon, and a file opened in
- * it is handed over (runtime/opened-files.ts) and shown in its tab. An app that opens files only in
- * a page zone is not offered: no surface here can show that zone. One opener per app, whichever of
- * its installs reaches the member first. Pure.
+ * Installed Citadel Apps as file openers, from their signed manifests: an app whose `opens` names a
+ * surface the asker can show (its node tab for the file manager, a window for the desktop) is offered
+ * for those extensions, under its own name and icon, and a file opened in it is handed over
+ * (runtime/opened-files.ts) and shown there. An app that opens files only in a page zone is not
+ * offered: nothing that lists files can show that zone. One opener per app, whichever of its installs
+ * reaches the member first. Pure.
  */
 import { createElement, type ComponentType } from 'react';
-import type { AppInstall, InstallScope } from 'citadel-workspace-client-ts';
+import type { AppInstall, AppSurface, InstallScope } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '../listing-model';
 import { appTabKey } from '@/lib/node-tabs/tab-list';
 import type { FileOpener } from './openers';
@@ -28,11 +29,12 @@ function iconOf(pngBase64: string): ComponentType<{ className?: string }> {
   };
 }
 
-export function installedOpeners(installed: readonly InstalledApp[]): InstalledOpener[] {
+/** `shown` are the surfaces the asker can show: an app that opens files on any other is not offered. */
+export function installedOpeners(installed: readonly InstalledApp[], shown: readonly AppSurface[]): InstalledOpener[] {
   const seen: Set<string> = new Set();
   return installed.flatMap(({ install, app }: InstalledApp): InstalledOpener[] => {
     const { opens } = app.manifest;
-    if (opens === undefined || opens.surface !== 'node_tab' || seen.has(install.app_id)) return [];
+    if (opens === undefined || !shown.includes(opens.surface) || seen.has(install.app_id)) return [];
     seen.add(install.app_id);
     return [{
       kind: 'installed', id: install.app_id, name: app.manifest.name, icon: iconOf(app.manifest.icon.png_base64),

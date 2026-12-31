@@ -29,8 +29,8 @@ const OPENS_AT: Record<WindowApp['kind'], { readonly w: number; readonly h: numb
 const within = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 
 export interface Size { readonly w: number; readonly h: number }
-/** The file browser lays itself out for a page: narrower than this its bars no longer fit, so its window stops here. */
-const FILES_MIN: Size = { w: 620, h: 360 };
+/** The file explorer's narrow layout, with its tools and the window's controls in one bar, fits from here. */
+const FILES_MIN: Size = { w: 380, h: 300 };
 const ANY_MIN: Size = { w: MIN_W, h: MIN_H };
 /** An app's window holds its place: the place's own least height, the line that says who sees it, and the tallest title bar a look has. Lower than this the place's last control lay under the window's edge. */
 const APP_MIN: Size = { w: MIN_W, h: APP_PLACE_MIN_H + WHO_SEES_ROOM + TOKEN_LIMITS.titleHeight.max };

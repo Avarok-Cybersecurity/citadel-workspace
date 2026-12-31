@@ -5,6 +5,7 @@
  * started again by the store.
  */
 import { EMPTY_RECORD } from './desk-memory';
+import { readBackground, readPlaces } from './icon-places';
 import { MAX_THEMES } from './looks/kept-looks';
 import { readTheme, type ThemePackage, type ThemeRead } from './looks/theme-format';
 import type { DeskEntryKept, DeskMemory, DeskRecord, KeptFolder, KeptStorage, KeptStyle, RecentApp } from './desk-memory';
@@ -49,7 +50,7 @@ function readDesk(raw: unknown): DeskState {
   const tasks: DeskTask[] = d.tasks === undefined ? [] : list(d.tasks).map((raw: unknown): DeskTask => { const t: Fields = fields(raw); if (typeof t.name !== 'string' || t.name === '') throw new Error(SHAPE); return { id: num(t.id), name: t.name }; });
   const known: Set<number> = new Set(tasks.map((t: DeskTask): number => t.id));
   if (known.size !== tasks.length || windows.some((w: DeskWindow): boolean => w.task !== undefined && !known.has(w.task))) throw new Error(SHAPE);
-  return { windows, nextId, focused: d.focused, tasks };
+  return { windows, nextId, focused: d.focused, tasks, icons: readPlaces(d.icons), background: readBackground(d.background) };
 }
 
 function readStorage(raw: unknown): KeptStorage {
@@ -66,6 +67,13 @@ function readFolder(raw: unknown): KeptFolder | null {
   return { storage: readStorage(f.storage), path: f.path };
 }
 
+/** A desktop kept before it had files of its own has no folder. */
+function readHome(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string' || !raw.startsWith('/')) throw new Error(SHAPE);
+  return raw;
+}
+
 function readRecent(raw: unknown): RecentApp {
   const r: Fields = fields(raw);
   return { app: readApp(r.app), at: num(r.at) };
@@ -74,7 +82,7 @@ function readRecent(raw: unknown): RecentApp {
 function readEntry(raw: unknown): DeskEntryKept {
   const e: Fields = fields(raw);
   if (typeof e.node !== 'string' || e.node === '') throw new Error(SHAPE);
-  const memory: DeskMemory = { desk: readDesk(e.desk), recents: list(e.recents).map(readRecent), folder: readFolder(e.folder) };
+  const memory: DeskMemory = { desk: readDesk(e.desk), recents: list(e.recents).map(readRecent), folder: readFolder(e.folder), home: readHome(e.home) };
   return { node: e.node, memory, at: num(e.at) };
 }
 
@@ -106,14 +114,15 @@ export function readDeskRecord(value: unknown): DeskRecord {
   return { nodes: list(v.nodes).map(readEntry), style: readStyle(v.style), themes: readThemes(v.themes) };
 }
 
+const keptDesk = ({ windows, nextId, focused, tasks, icons, background }: DeskState): DeskState => ({ windows, nextId, focused, tasks, icons, background });
+
 export function keptDeskRecord(record: DeskRecord): unknown {
   return {
     store_version: DESK_RECORD_VERSION,
     style: record.style,
     themes: record.themes,
     nodes: record.nodes.map((n: DeskEntryKept): unknown => ({
-      node: n.node, at: n.at, folder: n.memory.folder, recents: n.memory.recents,
-      desk: { windows: n.memory.desk.windows, nextId: n.memory.desk.nextId, focused: n.memory.desk.focused, tasks: n.memory.desk.tasks },
+      node: n.node, at: n.at, folder: n.memory.folder, home: n.memory.home, recents: n.memory.recents, desk: keptDesk(n.memory.desk),
     })),
   };
 }

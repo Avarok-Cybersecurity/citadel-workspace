@@ -45,6 +45,8 @@ interface Held<T> {
 export interface PointerHold<T> {
   /** Takes hold for a press; nothing happens while something is held already. */
   readonly take: (event: ReactPointerEvent<HTMLElement>, rules: HoldRules<T>) => void;
+  /** Gives back what is held, as Escape does: the press turned out to be for something else (a menu). */
+  readonly letGo: () => void;
   /** For the element pressed: the rest of the hold is heard there. */
   readonly on: {
     readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -119,5 +121,5 @@ export function usePointerHold<T>(): PointerHold<T> {
   // A thing that goes away while held leaves nothing listening and no frame asked for.
   useEffect((): (() => void) => (): void => { release(); }, [release]);
 
-  return useMemo((): PointerHold<T> => ({ take, on }), [take, on]);
+  return useMemo((): PointerHold<T> => ({ take, letGo: giveBack, on }), [take, giveBack, on]);
 }

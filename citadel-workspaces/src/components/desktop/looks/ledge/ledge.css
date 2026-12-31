@@ -49,6 +49,8 @@
 }
 .desk[data-look='ledge'] .desk-window[data-mode='maximised'], .desk[data-look='ledge'] .desk-window[data-mode='left'], .desk[data-look='ledge'] .desk-window[data-mode='right'] { border-radius: 0; }
 .desk[data-look='ledge'] .desk-titlebar { padding: 0 4px 0 6px; gap: 2px; background: var(--l-surface2); border-bottom: 1px solid var(--l-line); color: var(--l-ink); }
+/* Tools in the bar: the name's part is the places' colour and the rest is the list's, so bar and window are one. */
+.desk[data-look='ledge'] .desk-titlebar:has(.fx-tools) { border-bottom-color: transparent; background: linear-gradient(90deg, hsl(var(--surface)) 0 calc(var(--desk-side) - 1px), var(--l-line) calc(var(--desk-side) - 1px) var(--desk-side), var(--l-surface) var(--desk-side)); }
 .desk[data-look='ledge'] .desk-title { padding-left: 6px; font-size: 15px; font-weight: 650; }
 .desk[data-look='ledge'] .desk-ctl { color: var(--l-ink); }
 .desk[data-look='ledge'] .desk-ctl > span { width: 34px; height: 34px; border-radius: var(--desk-ctl-radius); }

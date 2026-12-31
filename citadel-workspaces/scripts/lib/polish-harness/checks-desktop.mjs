@@ -3,14 +3,17 @@ import { settled } from './checks-controls.mjs';
 import { DESKTOP_LOOK_CHECKS } from './checks-desktop-looks.mjs';
 import { DESKTOP_EDGE_CHECKS } from './checks-desktop-edges.mjs';
 import { DESKTOP_FRAME_CHECKS } from './checks-desktop-frame.mjs';
+import { DESKTOP_GROUND_CHECKS } from './checks-desktop-ground.mjs';
+import { DESKTOP_GROUND_MENU_CHECKS } from './checks-desktop-ground-menus.mjs';
 import { DESKTOP_RESIZE_CHECKS } from './checks-desktop-resize.mjs';
+import { EXPLORER_CHECKS } from './checks-explorer.mjs';
 import { PANE_FULLSCREEN_CHECKS } from './checks-pane-fullscreen.mjs';
 
 /**
  * A space's desktop, in a real browser: "+" and the Desktop tab for a member who may change
  * nothing; the launcher's tiles and their names; a window that follows the pointer on a layer of
- * its own and is told to the window manager once, when let go; the file browser's real list in a
- * window; and the workspace's mark on Start. Resizing is checks-desktop-resize.mjs and -edges.mjs, the frame and the bar -frame.mjs, full screen checks-pane-fullscreen.mjs.
+ * its own and is told to the window manager once, when let go; and the workspace's mark on Start. The file explorer is checks-explorer.mjs, resizing is checks-desktop-resize.mjs and -edges.mjs,
+ * the frame and the bar -frame.mjs, full screen checks-pane-fullscreen.mjs, the icons -ground.mjs, their menus and the backgrounds -ground-menus.mjs.
  */
 const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
 const boxSrc = `const box = ${box.toString()};`;
@@ -150,50 +153,6 @@ async function aHeldWindowMovesOnItsOwnLayer({ page, url, viewport }) {
 }
 aHeldWindowMovesOnItsOwnLayer.colourBlind = true;
 
-async function theFileBrowserFitsItsWindow({ page, url, viewport }) {
-  for (const scenario of ['desk-files', 'desk-files-small', 'desk-files-empty']) {
-    await page.goto(url(scenario));
-    await page.getByTestId('desk-files').waitFor();
-    await page.getByTestId('fm-screen').waitFor();
-    await settled(page);
-    const m = await page.evaluate(`(() => { ${boxSrc}
-      const files = document.querySelector('[data-testid="desk-files"]');
-      const inside = box(files);
-      const spill = [...files.querySelectorAll('button, input, a, [role="row"], th, td')].filter((el) => el.offsetParent !== null).map((el) => ({ what: (el.getAttribute('aria-label') || el.innerText || el.tagName).slice(0, 40), b: box(el) }))
-        .filter(({ b }) => b.w > 0 && (b.x < inside.x - 1 || b.right > inside.right + 1));
-      const places = [...files.querySelectorAll('[data-testid="files-places"] button')].filter((el) => el.offsetParent !== null).map((el) => ({ name: el.innerText.trim(), current: el.getAttribute('aria-current') === 'page', title: el.getAttribute('title'), b: box(el), cut: el.querySelector('span').scrollWidth > el.querySelector('span').clientWidth }));
-      const rows = [...files.querySelectorAll('[data-testid^="vfs-item-"]')].map((el) => box(el)).filter((b) => b.h > 0);
-      const list = files.querySelector('[data-testid="fm-screen"]');
-      return { inside, spill, places, rows, sideways: list.scrollWidth - list.clientWidth, text: list.innerText };
-    })()`);
-    assert.deepEqual(m.spill.map((s) => s.what), [], `${scenario}: these overhang the window`);
-    assert.ok(m.sideways <= 1, `${scenario}: the file list is ${m.sideways}px wider than its window`);
-    for (const place of m.places) {
-      assert.ok(place.b.h >= 44, `${scenario}: the place "${place.name}" is ${place.b.h}px high`);
-      assert.ok(!place.cut || place.title === place.name, `${scenario}: "${place.name}" is cut with no full name to read`);
-    }
-    const names = m.places.map((p) => p.name);
-    assert.deepEqual(names.slice(0, 2), ['My files', 'Network'], `${scenario}: the places are ${names.join(', ')}`);
-    assert.ok(!/This desktop|later update|not available/i.test(await page.getByTestId('desk-files').innerText()), `${scenario}: the browser talks about what it cannot do`);
-    // Exactly one place says where the browser is; on a phone a shared folder is under Network.
-    if (scenario !== 'desk-files-empty') assert.deepEqual(m.places.filter((p) => p.current).map((p) => p.name), [phoneOf(viewport) ? 'Network' : 'Shared with Ada Lovelace'], `${scenario}: the place marked as chosen`);
-    if (phoneOf(viewport)) assert.equal(names.length, 2, `${scenario}: a phone's places row holds ${names.join(', ')}`);
-    else assert.ok(names.slice(2).every((n) => n.startsWith('Shared with ')) && names.length === 5, `${scenario}: the shared folders are named ${names.slice(2).join(', ')}`);
-    if (scenario === 'desk-files-empty') assert.ok(/empty|nothing|no files/i.test(m.text), `an empty folder says: ${m.text.slice(0, 120)}`);
-    else {
-      assert.ok(m.rows.length >= 6, `${scenario}: ${m.rows.length} rows are drawn`);
-      for (const row of m.rows) assert.ok(row.h >= 40 && row.h <= 64, `${scenario}: a row is ${row.h}px high`);
-    }
-  }
-  // The network page is where a phone finds the people.
-  await page.goto(url('desk-network'));
-  const shared = page.getByTestId('files-network-peer');
-  await shared.first().waitFor();
-  assert.deepEqual((await shared.allInnerTexts()).map((t) => t.split('\n')[0]), ['Shared with Ada Lovelace', 'Shared with Pedro Ramos', 'Shared with Tove Virtanen-Lindqvist af Hällström']);
-  for (const card of await shared.all()) { const b = await card.boundingBox(); assert.ok(b.height >= 44 && b.x >= 0 && b.x + b.width <= viewport.width + 0.5, `a shared folder's card is ${JSON.stringify(b)}`); }
-}
-theFileBrowserFitsItsWindow.colourBlind = true;
-
 /** What each look's menu button says and is called. */
 const START = { classic: { text: 'Start', name: 'Start' }, ledge: { text: '', name: 'Apps and places' }, altitude: { text: 'Open', name: 'Open' } };
 
@@ -234,5 +193,5 @@ export const forEveryLook = (checks) => Object.fromEntries(Object.entries(checks
   return [look === 'classic' ? name : `${name} (${look})`, run];
 })));
 
-const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, theFileBrowserFitsItsWindow, startCarriesTheWorkspaceMark, ...DESKTOP_RESIZE_CHECKS, ...DESKTOP_EDGE_CHECKS, ...DESKTOP_FRAME_CHECKS, ...PANE_FULLSCREEN_CHECKS };
+const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, startCarriesTheWorkspaceMark, ...DESKTOP_GROUND_CHECKS, ...DESKTOP_GROUND_MENU_CHECKS, ...DESKTOP_RESIZE_CHECKS, ...DESKTOP_EDGE_CHECKS, ...DESKTOP_FRAME_CHECKS, ...PANE_FULLSCREEN_CHECKS, ...EXPLORER_CHECKS };
 export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_LOOK_CHECKS };

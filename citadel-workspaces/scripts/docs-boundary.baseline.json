@@ -28,7 +28,7 @@
     "src/components/documents/NotOpened",
     "src/lib/cdoc/runtime-loader"
   ],
-  "src/components/file-manager/FileManagerContent.tsx": [
+  "src/components/file-manager/FileManagerBody.tsx": [
     "src/lib/cdoc/runtime-loader"
   ],
   "src/components/layout/sidebar/__tests__/sign-out-never-claims-more-than-the-agent-confirmed.test.ts": [

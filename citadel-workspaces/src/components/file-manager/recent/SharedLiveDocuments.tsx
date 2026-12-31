@@ -18,9 +18,11 @@ interface SharedLiveDocumentsProps {
   readonly transcripts: ChatTranscripts;
   readonly peerCid: bigint;
   readonly peers: readonly StoragePeer[];
+  /** With none shared yet: say what will be listed, or draw nothing. */
+  readonly whenEmpty: 'say' | 'nothing';
 }
 
-export function SharedLiveDocuments({ transcripts, peerCid, peers }: SharedLiveDocumentsProps): JSX.Element {
+export function SharedLiveDocuments({ transcripts, peerCid, peers, whenEmpty }: SharedLiveDocumentsProps): JSX.Element | null {
   const { documents, failure }: SharedDocumentsState = useSharedDocuments(transcripts, peerCid);
   const names: ChatNames = useChatNames(peers);
   const open: (destination: ChatDestination) => void = useOpenInChat();
@@ -29,6 +31,7 @@ export function SharedLiveDocuments({ transcripts, peerCid, peers }: SharedLiveD
     (): readonly OpenedRow[] | null => (documents === null ? null : sharedRows(peerCid, documents, names, { pathname, search })),
     [documents, peerCid, names, pathname, search],
   );
+  if (whenEmpty === 'nothing' && failure === null && (rows === null || rows.length === 0)) return null;
   return (
     <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-border">
       <OpenedList

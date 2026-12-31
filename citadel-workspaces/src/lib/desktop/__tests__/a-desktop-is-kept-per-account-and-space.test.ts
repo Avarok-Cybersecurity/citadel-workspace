@@ -30,7 +30,7 @@ function store(records: Map<string, unknown> = new Map<string, unknown>(), repor
 }
 
 const DESK: DeskState = deskReducer(deskReducer(EMPTY_DESK, { kind: 'open', app: { kind: 'files' }, reuse: false }, { w: 1200, h: 700 }), { kind: 'open', app: { kind: 'app', appId: 'com.acme.kanban' }, reuse: false }, { w: 1200, h: 700 });
-const MEMORY: DeskMemory = { desk: DESK, recents: [{ app: { kind: 'files' }, at: 5 }], folder: { storage: { kind: 'peer', cid: 18446744073709551557n }, path: '/Plans' } };
+const MEMORY: DeskMemory = { desk: DESK, recents: [{ app: { kind: 'files' }, at: 5 }], folder: { storage: { kind: 'peer', cid: 18446744073709551557n }, path: '/Plans' }, home: null };
 
 describe('a desktop kept on this device', () => {
   it('comes back as it was left: windows, places, order, the last folder and its bigint CID', async () => {

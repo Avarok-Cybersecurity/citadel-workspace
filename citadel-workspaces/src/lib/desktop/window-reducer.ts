@@ -1,10 +1,11 @@
 /**
- * The window manager: every change to a desktop's windows, as a pure function of the state, the
+ * The window manager: every change to a desktop (its windows here, its icons in icon-places.ts), as a pure function of the state, the
  * action and the room there is. Open, focus, move, resize, minimise, maximise, snap to a half,
  * close, and the order they are stacked in. The shell (components/desktop) turns pointer and key
  * events into actions and draws the result; nothing here knows of either.
  */
 import { clampRect, minSizeOf, openingRect } from './window-geometry';
+import { placed, renamed } from './icon-places';
 import { named, tasked, tidied, withLiveTasks } from './window-tasks';
 import { sameApp, type Area, type DeskAction, type DeskState, type DeskWindow, type Rect } from './window-types';
 
@@ -91,6 +92,12 @@ export function deskReducer(state: DeskState, action: DeskAction, area: Area): D
       return named(state, action.task, action.name);
     case 'tidy':
       return tidied(state, area);
+    case 'place-icons':
+      return placed(state, action.places);
+    case 'rename-icon':
+      return renamed(state, action.from, action.to);
+    case 'background':
+      return { ...state, background: action.to };
     case 'fit':
       return fitted(state, area);
   }

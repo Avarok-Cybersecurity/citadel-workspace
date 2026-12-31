@@ -34,6 +34,7 @@ const SLOP: number = 4;
 export interface WindowPointer {
   readonly move: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly resize: (edge: Edge) => (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly letGo: PointerHold<Rect>['letGo'];
   readonly on: PointerHold<Rect>['on'];
 }
 
@@ -46,7 +47,7 @@ const scaleOf = (layer: HTMLElement): number => (layer.offsetWidth === 0 ? 1 : l
 const modeAction = (id: number, mode: Exclude<WindowMode, 'normal'>): DeskAction => (mode === 'maximised' ? { kind: 'toggle-maximise', id } : { kind: 'snap', id, side: mode });
 
 export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint }: WindowPointerInput): WindowPointer {
-  const { take, on }: PointerHold<Rect> = usePointerHold<Rect>();
+  const { take, letGo, on }: PointerHold<Rect> = usePointerHold<Rect>();
   const min: Size = minSizeOf(win.app);
 
   const moving: (el: HTMLElement, from: Point, scale: number) => HoldRules<Rect> = useCallback((el: HTMLElement, from: Point, scale: number): HoldRules<Rect> => {
@@ -107,5 +108,5 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
     if (frame.current !== null && layer.current !== null) take(event, resizing(frame.current, edge, scaleOf(layer.current)));
   }, [take, resizing, frame, layer]);
 
-  return { move, resize, on };
+  return { move, resize, letGo, on };
 }

@@ -49,7 +49,7 @@ describe('tasks', () => {
   });
   it('is kept with the desktop, and a desktop kept before tasks reads as having none', () => {
     const state: DeskState = run([{ kind: 'task', id: 2, to: 'new' }], FOUR);
-    const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null } }], style: null, themes: [] }));
+    const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null, home: null } }], style: null, themes: [] }));
     expect(readDeskRecord(kept).nodes[0].memory.desk).toEqual(state);
     type Old = { nodes: { desk: { tasks?: unknown; windows: { task?: number }[] } }[] };
     const old: Old = kept as Old;
@@ -81,8 +81,8 @@ describe('Tidy', () => {
     shown.forEach((r: Rect, i: number): void => shown.slice(i + 1).forEach((o: Rect): void => expect(overlap(r, o)).toBe(false)));
   });
   it('gives each window a cell it fits, and steps them when the room has no such grid, every title bar in reach', () => {
-    // A file browser is at least 620 wide: four windows in 1100 do not fit two by two.
-    const small: Area = { w: 1100, h: 640 };
+    // A file browser is at least 380 wide: four windows in 740 do not fit two by two.
+    const small: Area = { w: 740, h: 640 };
     const open: DeskAction[] = [{ kind: 'open', app: { kind: 'files' }, reuse: false }, ...['a', 'b', 'c'].map((appId: string): DeskAction => ({ kind: 'open', app: { kind: 'app', appId }, reuse: false }))];
     const tidy: DeskState = [...open, { kind: 'focus', id: 2 } as DeskAction, { kind: 'tidy' } as DeskAction].reduce((s: DeskState, action: DeskAction): DeskState => deskReducer(s, action, small), EMPTY_DESK);
     const rects: Rect[] = tidy.windows.map((w: DeskWindow): Rect => w.rect);

@@ -1,7 +1,13 @@
 /**
- * A space's desktop, as plain data: the windows a person has open on it, back to front. What a
- * window shows is named, never held: the launcher, the file browser, or an app that reaches the
- * space. No I/O and no DOM here; window-reducer.ts changes it and the shell draws it.
+ * A space's desktop, as plain data: the windows a person has open on it, back to front, where its
+ * icons stand and what is behind them. What a window shows is named, never held: the launcher, the
+ * file browser, or an app that reaches the space. No I/O and no DOM here; window-reducer.ts changes
+ * it, by a `DeskAction` and nothing else, and the shell draws it. So a desktop is this document and
+ * the actions since, whoever holds it.
+ *
+ * Whose it is: one person's. A space has no desktop of its own yet, and nothing here is sent to
+ * anyone. What a person's desktop holds that is not part of it (what they opened lately, their
+ * folders) is kept beside it (desk-memory.ts), never in it. An icon's key can be a file's name.
  */
 export type WindowApp =
   | { readonly kind: 'launcher' }
@@ -31,6 +37,14 @@ export interface DeskWindow {
 /** A job a person groups windows under. Theirs alone, like the rest of the desktop. */
 export interface DeskTask { readonly id: number; readonly name: string }
 
+/** One place of the icon grid: its column and row, from the top left. */
+export interface Cell { readonly c: number; readonly r: number }
+/** Where someone put an icon. A wish: what is shown is worked out from these and the room there is (icon-grid.ts). */
+export interface IconPlace { readonly key: string; readonly cell: Cell }
+/** What is behind the icons: one of the drawn ones, or the person's own picture, which is kept beside the desktop. */
+export type BackgroundId = 'bands' | 'slate' | 'contours' | 'grid' | 'dawn' | 'paper' | 'picture';
+export interface DeskBackground { readonly id: BackgroundId; /** Shaded, so what stands on it is easier to read. */ readonly calm: boolean }
+
 export interface DeskState {
   /** Back to front: the last one not minimised is in front. */
   readonly windows: readonly DeskWindow[];
@@ -39,9 +53,13 @@ export interface DeskState {
   readonly focused: number | null;
   /** In the order they were made; one with no window left is gone. */
   readonly tasks: readonly DeskTask[];
+  /** The one placed last first: it keeps its place when two want the same one. */
+  readonly icons: readonly IconPlace[];
+  /** null: the ground as the look draws it. */
+  readonly background: DeskBackground | null;
 }
 
-export const EMPTY_DESK: DeskState = { windows: [], nextId: 1, focused: null, tasks: [] };
+export const EMPTY_DESK: DeskState = { windows: [], nextId: 1, focused: null, tasks: [], icons: [], background: null };
 
 export type DeskAction =
   /** A new window, or with `reuse` the front one already showing this app. */
@@ -62,6 +80,10 @@ export type DeskAction =
   | { readonly kind: 'name-task'; readonly task: number; readonly name: string }
   /** Every shown window laid side by side. */
   | { readonly kind: 'tidy' }
+  | { readonly kind: 'place-icons'; readonly places: readonly IconPlace[] }
+  /** What an icon stands for has another name: its place is the same. */
+  | { readonly kind: 'rename-icon'; readonly from: string; readonly to: string }
+  | { readonly kind: 'background'; readonly to: DeskBackground | null }
   /** The area changed: every window is brought back within it. */
   | { readonly kind: 'fit' };
 

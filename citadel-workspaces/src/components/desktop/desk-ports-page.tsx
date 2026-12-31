@@ -4,9 +4,11 @@ import { AppTabPane } from '@/components/office/app-zone/AppTabPane';
 import { AboutWindow } from '@/components/about/AboutWindow';
 import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { deviceDeskStore } from '@/lib/desktop/desk-device';
+import { deviceDeskPictures } from '@/lib/desktop/desk-picture';
 import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 import type { DeskPorts, FilesPaneProps } from './desk-ports';
 import { FilesWindow } from './FilesWindow';
+import { useDeskFolder } from './use-desk-folder';
 import { useDeskMap } from './use-desk-map';
 
 export const PAGE_DESK_PORTS: DeskPorts = {
@@ -20,6 +22,8 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   frames: { request: (run: () => void): number => requestAnimationFrame(run), cancel: (frame: number): void => cancelAnimationFrame(frame) },
   openAppStore,
   useMap: useDeskMap,
+  useFolder: useDeskFolder,
+  pictures: deviceDeskPictures,
   appPane: (appId: string, windowKey: string): ReactNode => <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} placed="window" />,
   aboutPane: (): ReactNode => <AboutWindow />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
