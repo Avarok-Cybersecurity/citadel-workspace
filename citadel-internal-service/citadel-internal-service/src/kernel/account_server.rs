@@ -97,6 +97,16 @@ pub(crate) async fn held<R: Ratchet>(
     account_server(remote, cid).await
 }
 
+/// Which way account `username`'s link goes past a VPN depends on its server, `host`.
+#[cfg(feature = "vpn")]
+pub(crate) fn about_to_dial(username: &str, host: &str) {
+    let cid = citadel_sdk::types::user::username_to_cid(username);
+    crate::kernel::vpn::own_egress::on_server(cid, host);
+}
+
+#[cfg(not(feature = "vpn"))]
+pub(crate) fn about_to_dial(_username: &str, _host: &str) {}
+
 /// Ok when this agent's account `username` is registered to `requested`.
 pub(crate) async fn check<R: Ratchet>(
     remote: &NodeRemote<R>,
@@ -109,9 +119,11 @@ pub(crate) async fn check<R: Ratchet>(
         .await
         .map_err(Refusal::InvalidServer)?
     else {
+        about_to_dial(username, &requested);
         return Err(Refusal::NoSuchAccount);
     };
     if decide(&account, &requested) {
+        about_to_dial(username, &requested);
         Ok(())
     } else {
         Err(Refusal::OnAnotherServer(account.as_requested()))

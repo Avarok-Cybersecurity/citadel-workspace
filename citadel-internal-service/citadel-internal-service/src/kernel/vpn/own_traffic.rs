@@ -1,5 +1,7 @@
 //! Which of the agent's own connections go through its tunnel (06 §6.4). The tunnel's own packets
-//! never do, nor does the link of its account to its own server, which they may run over. An app's
+//! never do, nor does the link of its account to its own server, which they may run over. Where that
+//! server is the tunnel's other end, nor do the links of the person's other accounts to it: the
+//! exit lets nobody at its own machine from inside, and the server learns no new address. An app's
 //! sessions to other servers always do: they are the app's traffic, not Citadel's. Everything else
 //! goes the way the person chose (`VpnSettings::include_citadel`).
 //!
@@ -9,6 +11,8 @@
 use citadel_io::egress::{Side, Use};
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+
+use super::other_end::OWN_SERVER;
 
 /// What is known of the machine's one tunnel and of the accounts that ask for it.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -21,6 +25,8 @@ pub(crate) struct OwnTraffic {
     blocked: bool,
     /// What each of them runs its tunnel over.
     carriers: HashMap<u64, Carriers>,
+    /// The server each account is on, as `server_host` writes it.
+    servers: HashMap<u64, String>,
     /// The accounts apps hold on other servers.
     apps: HashSet<u64>,
     /// The tunnel's own addresses, while it is up.
@@ -47,7 +53,7 @@ impl OwnTraffic {
                 },
             ) if self.apps.contains(&cid) && !account(cid) => false,
             _ if !self.includes_citadel() => true,
-            Some(Use::Server { cid }) => account(cid),
+            Some(Use::Server { cid }) => account(cid) || self.is_at_the_exit(cid),
             Some(Use::Peer {
                 session_cid,
                 peer_cid,
@@ -81,6 +87,22 @@ impl OwnTraffic {
             || self.inside.contains(&address)
             || self.side(what) == Side::Outside
             || !self.includes_citadel()
+    }
+
+    /// Whether account `cid`'s server is itself the exit of the tunnel, by another account's link.
+    fn is_at_the_exit(&self, cid: u64) -> bool {
+        let ends_there = |account: &u64| {
+            let host = self.servers.get(account);
+            host.is_some() && host == self.servers.get(&cid)
+        };
+        self.carriers
+            .iter()
+            .any(|(account, by)| by.servers.contains(&OWN_SERVER) && ends_there(account))
+    }
+
+    /// Account `cid` is on the server `host`.
+    pub(crate) fn on_server(&mut self, cid: u64, host: String) {
+        self.servers.insert(cid, host);
     }
 
     fn carries(&self, account: u64, peer: u64) -> bool {

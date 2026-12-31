@@ -1,4 +1,5 @@
 use super::*;
+use crate::kernel::vpn::other_end::OWN_SERVER;
 use Side::{Outside, Through};
 
 const ME: u64 = 1;
@@ -74,6 +75,34 @@ fn with_citadel_included_only_what_carries_the_tunnel_stays_outside() {
     );
     let another = to(OTHER_ACCOUNT, VPN_SERVER);
     assert_eq!(on.side(another), Through, "the server, for another account");
+}
+
+/// The workspace's own server, as an exit, is reached from inside its tunnel by nobody: the person's
+/// other accounts there keep the way they had.
+///
+/// Control: leave out the server's name and an account of another workspace goes outside too.
+#[test]
+fn another_account_on_the_server_the_tunnel_ends_at_stays_outside_with_it() {
+    let mut on = running(true, None);
+    on.on_server(ME, "work.example".into());
+    on.on_server(OTHER_ACCOUNT, "work.example".into());
+    on.on_server(FRIEND, "other.example".into());
+    assert_eq!(
+        on.side(own(OTHER_ACCOUNT)),
+        Through,
+        "a contact is the exit"
+    );
+
+    on.toward(ME, OWN_SERVER);
+    on.runs(ME, OWN_SERVER, None);
+    assert_eq!(on.side(own(OTHER_ACCOUNT)), Outside);
+    assert_eq!(on.side(to(OTHER_ACCOUNT, FRIEND)), Through, "its contacts");
+    assert_eq!(on.side(own(FRIEND)), Through, "another workspace's server");
+    assert_eq!(on.side(own(VOLUNTEER)), Through, "nobody said whose");
+    assert_eq!(on.side(own(APP)), Through);
+
+    on.runs(ME, VPN_SERVER, None);
+    assert_eq!(on.side(own(OTHER_ACCOUNT)), Through, "the tunnel moved");
 }
 
 /// Somebody who offers to carry the way once the tunnel is on is inside it.

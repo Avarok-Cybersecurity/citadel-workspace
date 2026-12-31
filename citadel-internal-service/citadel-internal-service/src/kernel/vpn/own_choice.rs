@@ -8,13 +8,14 @@ use citadel_sdk::prelude::{NodeRemote, NodeResult, PeerEvent, PeerSignal, Ratche
 use tokio::sync::watch;
 
 use super::other_end::OtherEnd;
-use super::own_egress::{note, traffic, CAN_INCLUDE_CITADEL};
+use super::own_egress::{note, on_server, traffic, CAN_INCLUDE_CITADEL};
 use super::own_traffic::OwnTraffic;
 use super::store;
 use super::tunnel::ask::TunnelStatus;
 use super::unattended::choices::asks_for;
 use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::requests::peer::query_server_peer_list;
+use crate::kernel::server_host;
 use crate::kernel::CitadelWorkspaceService;
 
 /// Whether `settings` have Citadel's own traffic go through the VPN; `None` with the VPN off. A
@@ -30,7 +31,7 @@ fn included_where(settings: &VpnSettings, can: bool) -> Option<bool> {
     settings.enabled.then_some(include)
 }
 
-/// Before the agent's first sign-in: what every account it holds chose last.
+/// Before the agent's first sign-in: the server of every account it holds, and what each chose last.
 pub(crate) async fn before_sign_in<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
 ) {
@@ -48,6 +49,11 @@ pub(crate) async fn before_sign_in<T: IOInterface + Sync, R: Ratchet>(
         }
     };
     for cid in held.iter().map(|account| account.cid) {
+        match server_host::load_from(store, cid).await {
+            Ok(Some(host)) => on_server(cid, &host),
+            Ok(None) => {}
+            Err(why) => log::error!(target: "citadel", "[VPN] {cid}'s server is unreadable: {why}"),
+        }
         match store::load(&HostKv::account(this.host_io(), cid)).await {
             Ok(settings) => {
                 if let Some(include) = included(&settings) {
