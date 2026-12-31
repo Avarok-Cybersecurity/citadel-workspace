@@ -98,6 +98,20 @@ async function aFileIsMadeWhereItWasAskedFor({ page, url, viewport }) {
 }
 aFileIsMadeWhereItWasAskedFor.colourBlind = true;
 
+async function aLongNameIsWrittenInFull({ page, url, viewport }) {
+  await ground(page, url);
+  await page.locator('[data-key="file:analytical-engine-notes-final-v3.pdf"]').dispatchEvent('contextmenu', { clientX: 200, clientY: 200 });
+  await page.getByTestId('desk-icon-rename').click();
+  const field = page.getByTestId('desk-naming');
+  await page.waitForFunction(() => document.activeElement?.dataset.testid === 'desk-naming');
+  await settled(page);
+  const m = await field.evaluate((el) => { const r = el.getBoundingClientRect(), room = document.querySelector('.desk-room').getBoundingClientRect(); return { cut: el.scrollWidth - el.clientWidth, left: r.left - room.left, right: room.right - r.right, start: el.scrollLeft, label: getComputedStyle(document.querySelector('[data-naming="true"] .desk-icon-label')).visibility }; });
+  assert.ok(m.left >= 0 && m.right >= 0, `the field leaves the desktop: ${JSON.stringify(m)}`);
+  assert.ok(m.cut <= 0 || (phoneOf(viewport) && m.start === 0), `the name is cut by ${m.cut}px`);
+  assert.equal(m.label, 'hidden', 'the old name is drawn under the field');
+}
+aLongNameIsWrittenInFull.colourBlind = true;
+
 async function whatCannotBeDoneIsAbsentOrSaysWhy({ page, url, viewport }) {
   if (phoneOf(viewport)) return;
   await ground(page, url);
@@ -117,7 +131,7 @@ whatCannotBeDoneIsAbsentOrSaysWhy.colourBlind = true;
 
 async function aLongPressOpensASheet({ page, url, viewport }) {
   if (!phoneOf(viewport)) return;
-  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true, reducedMotion: 'reduce' });
+  const context = await newParityContext(page.context().browser(), { viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   try {
     const phone = await context.newPage();
     await ground(phone, url, 'desk-ground-creates');
@@ -132,6 +146,9 @@ async function aLongPressOpensASheet({ page, url, viewport }) {
     assert.ok((await menu.evaluate((el) => getComputedStyle(el).boxShadow)).includes('0.36'), 'the desktop behind the sheet is not dimmed');
     const heights = await menu.getByRole('menuitem').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
     assert.ok(heights.length >= 4 && heights.every((h) => h >= 44), `rows ${heights}`);
+    const keys = await menu.locator('.desk-menu-key').evaluateAll((els) => ({ touch: matchMedia('(hover: none) and (pointer: coarse)').matches, all: els.length, drawn: els.filter((el) => el.getClientRects().length > 0).length }));
+    assert.ok(keys.touch && keys.all > 0, `this is no touch screen, or no row has a key: ${JSON.stringify(keys)}`);
+    assert.equal(keys.drawn, 0, 'the sheet shows keys a finger does not have');
     assert.equal(await menu.locator('.desk-sheet-title').innerText(), 'budget.csv');
     await phone.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
@@ -168,6 +185,7 @@ async function everyBackgroundIsDrawnAndEveryNameReads({ page, url, viewport }) 
   for (const id of BACKGROUNDS) {
     await ground(page, url, 'desk-ground', `&background=${id}`);
     seen.add(await page.getByTestId('desk-paper').evaluate((el) => { const s = getComputedStyle(el); return s.backgroundImage + s.backgroundColor + s.backgroundSize; }));
+    assert.ok((await page.locator('.desk-room .desk-icon-label').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))).every((c) => c.startsWith('rgb(')), `${id}: a name's plate is see-through`);
     const names = await drawnNames(page);
     const texts = (await paintedContrast(page, '.desk-room')).texts.filter((t) => names.includes(t.text));
     assert.ok(texts.length >= 12, `${id}: only ${texts.length} names were measured`);
@@ -197,4 +215,4 @@ async function aPictureOfOnesOwnIsKeptAndCalmed({ page, url, viewport }) {
 }
 aPictureOfOnesOwnIsKeptAndCalmed.colourBlind = true;
 
-export const DESKTOP_GROUND_MENU_CHECKS = { everyWayToAMenuGivesTheSameRows, aFileIsMadeWhereItWasAskedFor, whatCannotBeDoneIsAbsentOrSaysWhy, aLongPressOpensASheet, everyBackgroundIsDrawnAndEveryNameReads, aPictureOfOnesOwnIsKeptAndCalmed };
+export const DESKTOP_GROUND_MENU_CHECKS = { everyWayToAMenuGivesTheSameRows, aFileIsMadeWhereItWasAskedFor, aLongNameIsWrittenInFull, whatCannotBeDoneIsAbsentOrSaysWhy, aLongPressOpensASheet, everyBackgroundIsDrawnAndEveryNameReads, aPictureOfOnesOwnIsKeptAndCalmed };

@@ -28,14 +28,10 @@ interface Pair { readonly what: string; readonly ink: Rgb; readonly on: Rgb; rea
 type Surfaces = (tokens: LookTokens, palette: ThemePalette) => Pair[];
 
 const SURFACES: { readonly [K in LookId]: Surfaces } = {
-  // classic.css: --desk-hue under a title (the gradient darkens only below it); an icon's name on its plate over the ground's glow.
+  // classic.css: --desk-hue under a title (the gradient darkens only below it).
   classic: (t: LookTokens, p: ThemePalette): Pair[] => {
     const hue: Rgb = mix(rgbOf(p.primary), t.tint, rgbOf(p.surface));
-    const ground: Rgb = mix(hue, t.ground, rgbOf(p.background));
-    return [
-      { what: 'a title bar', ink: rgbOf(p.primaryForeground), on: hue },
-      { what: 'an icon’s name on the ground', ink: rgbOf(p.foreground), on: over(rgbOf(p.background), 0.85, over(rgbOf(p.primaryAccent), 0.3, ground)) },
-    ];
+    return [{ what: 'a title bar', ink: rgbOf(p.primaryForeground), on: hue }];
   },
   // ledge.css: --l-surface2 under a title; the label's plate over the deepest band.
   ledge: (t: LookTokens, p: ThemePalette): Pair[] => {

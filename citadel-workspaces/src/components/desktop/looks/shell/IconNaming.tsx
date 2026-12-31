@@ -7,7 +7,9 @@ import { isEnterCommit } from '@/lib/keyboard-commit';
 
 interface IconNamingProps { name: string; at: Spot; /** The icon's width. */ wide: number; /** The grid's right edge: a name is never written past it. */ right: number; onDone: (to: string | null) => void }
 
-const FIELD_W: number = 148;
+/** The field is as wide as what is typed needs, between these; past the widest it scrolls, with the start of the name in view. */
+const NARROWEST: number = 112;
+const WIDEST: number = 360;
 /** From the icon's top to its name (ground.css). */
 const NAME_Y: number = 50;
 
@@ -33,7 +35,7 @@ export function IconNaming({ name, at, wide, right, onDone }: IconNamingProps): 
   };
   return (
     <input {...optOut} ref={field} type="text" className="desk-naming" value={typed} onChange={(event: ChangeEvent<HTMLInputElement>): void => setTyped(event.target.value)} aria-label={`New name for ${name}`} spellCheck={false} autoComplete="off" data-testid="desk-naming"
-      style={{ left: `${Math.max(2, Math.min(right - FIELD_W, at.x + (wide - FIELD_W) / 2))}px`, top: `${at.y + NAME_Y}px`, width: `${FIELD_W}px` }}
+      style={{ ['--w' as string]: `clamp(${NARROWEST}px, calc(${[...typed].length + 1}ch + 16px), ${Math.min(WIDEST, right - 4)}px)`, width: 'var(--w)', left: `clamp(2px, calc(${at.x + wide / 2}px - var(--w) / 2), calc(${right}px - var(--w)))`, top: `${at.y + NAME_Y}px` }}
       onKeyDown={onKey} onPointerDown={(event): void => event.stopPropagation()} onClick={(event): void => event.stopPropagation()} onContextMenu={(event): void => event.stopPropagation()} onBlur={(): void => done(typed)} />
   );
 }

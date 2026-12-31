@@ -41,6 +41,21 @@ function apart({ room, scrolls, icons }, when) {
     for (const b of icons.slice(i + 1)) assert.ok(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y, `${when}: ${a.key} is over ${b.key}`);
   }
 }
+/** Every line of every name is drawn whole: what does not fit ends in an ellipsis, never in half a letter. */
+async function namesAreWhole(page, when) {
+  const cut = await page.locator('.desk-room .desk-icon-label').evaluateAll((labels) => labels.flatMap((label) => {
+    const box = label.getBoundingClientRect();
+    const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    const over = [];
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const range = document.createRange(); range.selectNodeContents(node);
+      // Lines past the second are not drawn: the second ends in the browser's own ellipsis.
+      for (const line of range.getClientRects()) if (line.top < box.bottom - 4 && (line.left < box.left - 0.5 || line.right > box.right + 0.5)) over.push(`${label.textContent}: "${node.nodeValue}" ${line.left}-${line.right} in ${box.left}-${box.right}`);
+    }
+    return over;
+  }));
+  assert.deepEqual(cut, [], `${when}: a name is cut in the middle of a letter`);
+}
 /** Takes `key` by its middle and moves the pointer by `dx, dy`; the caller lets go. */
 async function carry(page, key, dx, dy) {
   const from = await icon(page, key).boundingBox();
@@ -54,6 +69,7 @@ async function onePressChoosesAndTwoOpen({ page, url, viewport }) {
   if (phoneOf(viewport)) return;
   await ground(page, url);
   apart(await boxes(page), 'at rest');
+  await namesAreWhole(page, 'at rest');
   await icon(page, CSV).click();
   assert.deepEqual(await chosen(page), [CSV]);
   assert.equal(await opened(page), '', 'one press opened it');
@@ -167,6 +183,7 @@ async function aTapOpensAndAPhoneHasFourAcross({ page, url, viewport }) {
     await ground(phone, url);
     const m = await boxes(phone);
     apart(m, 'on a phone');
+    await namesAreWhole(phone, 'on a phone');
     assert.equal(new Set(m.icons.map((i) => Math.round(i.x))).size, 4, 'a phone does not have four icons across');
     const at = await icon(phone, CSV).boundingBox();
     await phone.touchscreen.tap(at.x + at.width / 2, at.y + 24);
