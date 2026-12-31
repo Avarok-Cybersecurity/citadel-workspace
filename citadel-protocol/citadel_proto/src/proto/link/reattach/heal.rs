@@ -38,6 +38,8 @@ pub(crate) struct HealProgress {
     pub(crate) attempt: u32,
     step: u32,
     refused_unsealed: bool,
+    /// The server refused a v2 reattach: a resume it then holds no key for ends the heal.
+    refused_v2: bool,
 }
 
 /// What one attempt came to. One is made per attempt and matched where it returns.
@@ -84,12 +86,14 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
         mut attempt,
         mut step,
         mut refused_unsealed,
+        mut refused_v2,
     } = carried.as_ref().map_or(
         HealProgress {
             dropped: clock.now(),
             attempt: 0,
             step: 0,
             refused_unsealed: false,
+            refused_v2: false,
         },
         |unanswered| unanswered.progress,
     );
@@ -128,8 +132,8 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
             let deadline = clock.now().after(policy.seal_deadline);
             let attempted = async {
                 match no_key {
-                    true => no_key_yet(session, &dial, cid, &token).await,
-                    false => attempt_once(session, &dial, cid, &token).await,
+                    true => no_key_yet(session, &dial, cid, &token, &mut refused_v2).await,
+                    false => attempt_once(session, &dial, cid, &token, &mut refused_v2).await,
                 }
             };
             citadel_io::tokio::select! {
@@ -162,6 +166,7 @@ pub(crate) async fn client_heal<R: Ratchet, T: PlatformOps>(
                     attempt,
                     step,
                     refused_unsealed,
+                    refused_v2,
                 };
                 let pending = super::v3::zero_rtt::PendingResume { binding, progress };
                 *session.link.pending() = Some(pending);
