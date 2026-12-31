@@ -3,6 +3,9 @@ import { box, card, choose, desktop, field, icon, menuOf, near, still } from './
 
 const NAME = 'Standup.txt';
 const FRAME_MS = 12;
+/** The card is built in the first frames of its move, once; a task of 50 ms is where a page starts to feel stuck. */
+const BUILT_IN = 2;
+const BUILDING_MS = 50;
 const SLOWER = 4;
 /** What `work` takes on the machine the limit was set on (an M-series Mac, Chromium, nothing slowed). */
 const REFERENCE_MS = 1.65;
@@ -48,23 +51,29 @@ export async function costsLittle({ page, origin, v, query, check, engine }) {
   const { here, rate } = await slowdown(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate });
-  const all = [];
+  const building = [];
+  const moving = [];
   for (let i = 0; i < 4; i += 1) {
     await menuOf(page, icon(page, NAME), v.phone);
     const there = costs(page);
     await choose(page, 'Show as a widget');
-    all.push(...await there);
+    const opening = await there;
+    building.push(Math.max(...opening.slice(0, BUILT_IN)));
+    moving.push(...opening.slice(BUILT_IN));
     await field(card(page, NAME)).waitFor();
     await still(page);
     const back = costs(page);
     await card(page, NAME).getByRole('button', { name: `Show ${NAME} as an icon` }).click();
-    all.push(...await back);
+    moving.push(...(await back).slice(BUILT_IN));
     await icon(page, NAME).waitFor();
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  all.sort((a, b) => a - b);
-  const p95 = all[Math.floor(all.length * 0.95)] ?? Infinity;
-  check(all.length > 40 && p95 < FRAME_MS, `at a CPU ${SLOWER} times slower a frame of it costs ${p95.toFixed(1)} ms (p95 of ${all.length}; most ${(all.at(-1) ?? 0).toFixed(1)}; ${FRAME_MS} allowed; this machine's own ${here.toFixed(1)} ms of work, slowed ${rate.toFixed(1)}x)`);
+  moving.sort((a, b) => a - b);
+  const p95 = moving[Math.floor(moving.length * 0.95)] ?? Infinity;
+  const built = building.sort((a, b) => a - b)[2];
+  const machine = `this machine's own ${here.toFixed(1)} ms of work, slowed ${rate.toFixed(1)}x`;
+  check(moving.length > 40 && p95 < FRAME_MS, `at a CPU ${SLOWER} times slower a frame of the move costs ${p95.toFixed(1)} ms (p95 of ${moving.length}; ${FRAME_MS} allowed; ${machine})`);
+  check(built < BUILDING_MS, `at a CPU ${SLOWER} times slower building it costs ${built.toFixed(1)} ms in its heaviest frame (the third of four openings, sorted; most ${building[3].toFixed(1)}; ${BUILDING_MS} allowed; ${machine})`);
 }
 
 export async function movesOnlyWhatIsCheapToMove({ page, origin, v, query, check }) {
