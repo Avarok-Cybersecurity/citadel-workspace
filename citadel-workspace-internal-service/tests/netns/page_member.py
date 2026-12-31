@@ -57,10 +57,15 @@ def sets_role(account, role):
     page.window.workspace(page.cid, {"UpdateMemberRole": {"user_id": account, "role": role, "metadata": None}}, "MemberRoleUpdated")
 
 
-def turns_on_own(included):
-    signs_up()
+def offered_own():
+    """Until the page has the row: after a change of roles the server says it a second later."""
     own = lambda v: next((s for s in v["offered"] if s["cid"] == 0 and s["source"] == "Workspace"), None)
     page.vpn_until("offered the workspace's own server", own, 60)
+
+
+def turns_on_own(included):
+    signs_up()
+    offered_own()
     page.vpn("VpnAct", action="AgreeWorkspace")
     save(server={"WorkspaceServer": {"cid": 0}}, send_through="All", block_when_dropped=True, include_citadel=included, enabled=True)
     page.vpn_until("connected", connected, 120)
@@ -69,6 +74,8 @@ def turns_on_own(included):
 def turns(on):
     page.open(30)
     page.attach()
+    if on:
+        offered_own()
     save(enabled=on)
 
 

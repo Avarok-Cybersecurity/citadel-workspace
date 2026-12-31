@@ -108,8 +108,8 @@ not_allowed_any_more() {
 }
 
 the_server_restarts() {
-  local round blocked again ok
-  round=$(went_round)
+  local round blocked again before ok
+  before=$(yes_if carries) round=$(went_round)
   stop server
   blocked=yes
   for _ in $(seq 6); do
@@ -120,8 +120,8 @@ the_server_restarts() {
   within 60 server_answers || stuck "the server did not listen again"
   again=$(yes_if within 240 carries)
   round=$(($(went_round) - round))
-  if [ "$blocked$again" = yesyes ] && [ "$round" = 0 ] && [ "$(own)" = 0 ]; then ok=pass; else ok=fail; fi
-  result a-server-that-restarts-blocks-its-member-and-comes-back "$ok" "nothing answered meanwhile: $blocked; back by itself: $again; $round packets left outside the tunnel, $(own) of the agent's to the server went into it"
+  if [ "$before" = no ]; then ok=unproven; elif [ "$blocked$again" = yesyes ] && [ "$round" = 0 ] && [ "$(own)" = 0 ]; then ok=pass; else ok=fail; fi
+  result a-server-that-restarts-blocks-its-member-and-comes-back "$ok" "carried until then: $before; nothing answered meanwhile: $blocked; back by itself: $again; $round packets left outside the tunnel, $(own) of the agent's to the server went into it"
 }
 
 # The control: the same programs, on a machine where no socket can be bound to a link. That is all
