@@ -5,7 +5,7 @@
  * Pure rules: no mocks.
  */
 import { describe, it, expect } from 'vitest';
-import { SECTIONS, sectionFromParam, sectionsBuilt, settingsPath, shownFrom, shownSections, type SectionInfo, type SettingsStanding } from '../sections';
+import { sectionFromParam, sectionsBuilt, settingsPath, shownFrom, shownSections, type SectionInfo, type SettingsStanding } from '../sections';
 
 const MEMBER: SettingsStanding = { signedIn: true, isAdmin: false, canEditWorkspace: false, managesNetwork: false, offersBilling: false, adminAnswered: true, agentHasVpn: false };
 const OWNER: SettingsStanding = { signedIn: true, isAdmin: true, canEditWorkspace: true, managesNetwork: true, offersBilling: true, adminAnswered: true, agentHasVpn: false };
@@ -13,9 +13,9 @@ const ids = (standing: SettingsStanding): string[] => shownSections(standing).ma
 
 describe('the settings sections', () => {
   it('are "You" then the workspace, in the approved order, each with its full name', () => {
-    expect(SECTIONS.filter((s: SectionInfo): boolean => s.group === 'you').map((s: SectionInfo): string => s.label))
+    expect(sectionsBuilt(false).filter((s: SectionInfo): boolean => s.group === 'you').map((s: SectionInfo): string => s.label))
       .toEqual(['Profile', 'Appearance', 'Notifications', 'Privacy', 'Volunteer', 'Sign-in and devices', 'Advanced', 'About']);
-    expect(SECTIONS.filter((s: SectionInfo): boolean => s.group === 'workspace').map((s: SectionInfo): string => s.label))
+    expect(sectionsBuilt(false).filter((s: SectionInfo): boolean => s.group === 'workspace').map((s: SectionInfo): string => s.label))
       .toEqual(['General', 'Members and roles', 'Network', 'Apps', 'Plan and billing']);
   });
 
