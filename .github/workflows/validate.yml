@@ -2349,7 +2349,14 @@ jobs:
     #
     # This is also the Linux leg of the agent suite (agent.yml has macOS and Windows), and it
     # runs on every change, not only the agent's.
-    name: Rust Tests - citadel-internal-service workspace
+    # Two machines, each building everything and running half the tests: the build alone takes
+    # 15-23 of a machine's minutes and the tests 13-17, which together reached the 40-minute limit
+    # (run 52957067618 stopped with 41 of 3776 tests to go). Each half says how many it ran.
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
+    name: Rust Tests - citadel-internal-service workspace (${{ matrix.half }}/2)
     # A hung job otherwise runs to GitHub's 360-minute default: six hours of a
     # runner, and six hours before anyone learns anything. The longest observed
     # here is 15m; this is generous headroom over it, not a target.
@@ -2391,7 +2398,7 @@ jobs:
         # suite for which browser origins may open a control connection to the
         # agent. Production ships the feature. `webtransport` likewise: the loopback
         # WebTransport listener's admission, framing and certificate tests.
-        run: cargo nextest run --workspace --features websockets,webtransport
+        run: cargo nextest run --workspace --features websockets,webtransport --partition count:${{ matrix.half }}/2
         working-directory: citadel-internal-service
         env:
           # The tests give every node a filesystem backend under temp_dir(). On a
@@ -2411,12 +2418,14 @@ jobs:
       # The agent's tests ignored for want of coturn's `turnserver`, found by their ignore text;
       # the SDK's run in its own suite (citadel-protocol.yml).
       - name: coturn, as the relays build it
+        if: matrix.half == 1
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq libssl-dev libevent-dev libsystemd-dev pkg-config
           timeout 10m deploy/turn/server/build-coturn.sh "$RUNNER_TEMP/coturn"
       - name: The agent over a real relay
+        if: matrix.half == 1
         # The workspace's features and package set, so the binaries above are reused.
         run: ../citadel-protocol/ci/turnserver-tests.sh citadel-internal-service --workspace --features websockets,webtransport
         working-directory: citadel-internal-service
