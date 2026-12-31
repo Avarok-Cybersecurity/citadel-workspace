@@ -1,9 +1,10 @@
+use super::super::other_end::OWN_SERVER;
 use super::*;
 use citadel_proto::constants::PROTOCOL_VERSION;
 use citadel_sdk::citadel_negotiation::VpnRoles;
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedEntry, Audience, IpNet, Records, ServerOffer, Serves, VPN_MTU,
+    AdvertisedEntry, AdvertisedList, Audience, IpNet, Records, ServerOffer, Serves, VPN_MTU,
 };
 
 const NODE: u64 = 77;
@@ -46,6 +47,13 @@ fn list() -> AdvertisedList {
     }
 }
 
+fn listed() -> WorkspaceServers {
+    WorkspaceServers {
+        own: None,
+        list: Some(list()),
+    }
+}
+
 fn hello(server: bool, offer: Option<ServerOffer>) -> Hello {
     let roles = VpnRoles {
         relay: false,
@@ -66,7 +74,7 @@ fn vetted(proved: Option<[u8; 32]>, hello: Option<&Hello>) -> Result<(), NotTake
         hello,
         laneless: false,
     };
-    vet(Some(&list()), None, NODE, heard, true)
+    vet(&listed(), None, NODE, heard, true)
 }
 
 /// 07 §7.10: where nobody can confirm this account to the server, listed or a person's, it is not
@@ -82,7 +90,8 @@ fn a_server_nobody_can_confirm_this_account_to_is_not_used() {
     };
     let refused = |why| Err(NotTaken::Unusable(why));
     for person in [None, Some(&Agreed::InFile)] {
-        let vetted = |heard, confirms| vet(None, person, NODE, heard, confirms);
+        let vetted =
+            |heard, confirms| vet(&WorkspaceServers::default(), person, NODE, heard, confirms);
         let too_old = refused(VpnStopReason::ServerTooOld);
         assert_eq!(vetted(heard(Some(&older), false), true), too_old);
         assert_eq!(vetted(heard(None, true), true), too_old, "says no Hello");
@@ -132,9 +141,9 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
     let agreed = Agreed::To(people::terms_of(heard).ok());
     let nobody = Agreed::To(None);
     let changed = Err(NotTaken::Unusable(VpnStopReason::ServerChanged));
-    for list in [None, Some(&list())] {
-        assert_eq!(vet(list, Some(&agreed), NODE, heard, true), Ok(()));
-        assert_eq!(vet(list, Some(&nobody), NODE, heard, true), changed);
+    for servers in [&WorkspaceServers::default(), &listed()] {
+        assert_eq!(vet(servers, Some(&agreed), NODE, heard, true), Ok(()));
+        assert_eq!(vet(servers, Some(&nobody), NODE, heard, true), changed);
     }
     // The offer may be late; an agreement taken back is over at once.
     let silent = hello(false, None);
@@ -142,7 +151,15 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
         hello: Some(&silent),
         ..heard
     };
-    let vetted = |agreed| vet(None, Some(agreed), NODE, heard, true);
+    let vetted = |agreed| {
+        vet(
+            &WorkspaceServers::default(),
+            Some(agreed),
+            NODE,
+            heard,
+            true,
+        )
+    };
     assert_eq!(vetted(&agreed), Err(NotTaken::NotYet));
     assert_eq!(vetted(&nobody), changed);
 }
@@ -153,19 +170,47 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
 fn a_workspaces_server_is_waited_for_until_the_list_names_it() {
     let heard = Heard::default();
     assert_eq!(
-        vet(Some(&list()), None, NODE + 1, heard, true),
+        vet(&listed(), None, NODE + 1, heard, true),
         Err(NotTaken::NotYet)
     );
-    assert_eq!(vet(None, None, NODE, heard, true), Err(NotTaken::NotYet));
+    assert_eq!(
+        vet(&WorkspaceServers::default(), None, NODE, heard, true),
+        Err(NotTaken::NotYet)
+    );
 }
 
 /// Control: reach any server asked for, and an account registers itself with one the workspace
 /// never named.
 #[test]
 fn only_a_listed_server_is_reached_for_a_choice_among_the_workspaces() {
-    let named = list();
-    assert!(may_reach(Some(&named), true, NODE));
-    assert!(!may_reach(Some(&named), true, NODE + 1));
-    assert!(!may_reach(None, true, NODE), "no list yet");
-    assert!(may_reach(None, false, NODE), "a person's own computer");
+    let named = listed();
+    assert!(may_reach(&named, true, NODE));
+    assert!(!may_reach(&named, true, NODE + 1));
+    assert!(
+        !may_reach(&WorkspaceServers::default(), true, NODE),
+        "no list yet"
+    );
+    assert!(
+        may_reach(&WorkspaceServers::default(), false, NODE),
+        "a person's own computer"
+    );
+}
+
+/// The workspace's own server is on no list and proves itself at sign-in, so its offer, held only
+/// for the account's own workspace, is what it is used by. No confirming is asked of anybody.
+///
+/// Control: vet it as a listed one, and it is waited for without end.
+#[test]
+fn the_workspaces_own_server_is_used_while_its_offer_is_held() {
+    let own = WorkspaceServers {
+        own: Some(offer("the office")),
+        list: None,
+    };
+    let unheard = Heard::default();
+    assert_eq!(vet(&own, None, OWN_SERVER, unheard, false), Ok(()));
+    let gone = vet(&listed(), None, OWN_SERVER, unheard, true);
+    assert_eq!(gone, Err(NotTaken::NotYet));
+    // Chosen as a person's, it is nobody who agreed to anything.
+    let person = Agreed::To(None);
+    assert!(vet(&own, Some(&person), OWN_SERVER, unheard, true).is_err());
 }

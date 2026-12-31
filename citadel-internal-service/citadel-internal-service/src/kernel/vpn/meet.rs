@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::kernel::requests::peer::pair_heal::{pair, PairPlan};
 use crate::kernel::requests::peer::register;
 use crate::kernel::supervisor::Signal;
+use crate::kernel::vpn::other_end::OtherEnd;
 use crate::kernel::vpn::usable::may_reach;
 use crate::kernel::CitadelWorkspaceService;
 
@@ -34,10 +35,14 @@ pub(crate) fn reach<T: IOInterface + Sync, R: Ratchet>(
 ) -> Box<dyn Fn(u64) + Send> {
     let asking = Arc::new(AtomicBool::new(false));
     Box::new(move |server| {
+        // The session is connected to the workspace's own server as it is.
+        if OtherEnd::of(server).peer().is_none() {
+            return;
+        }
         let named = {
             let sessions = this.server_connection_map.read();
-            let list = sessions.get(&cid).and_then(|conn| conn.vpn_list.as_ref());
-            may_reach(list, listed_only, server)
+            let conn = sessions.get(&cid);
+            conn.is_some_and(|conn| may_reach(&conn.vpn_servers, listed_only, server))
         };
         if !named {
             return;

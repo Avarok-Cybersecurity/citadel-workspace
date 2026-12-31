@@ -845,12 +845,12 @@ pub struct Connection<R: Ratchet> {
     pub(crate) server_policy: Option<citadel_sdk::prelude::PathPolicy>,
     /// The workspace's advertised VPN servers, as last accepted (kernel/vpn/advertised.rs).
     #[cfg(feature = "vpn")]
-    pub(crate) vpn_list: Option<citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
+    pub(crate) vpn_servers: vpn::workspace_servers::WorkspaceServers,
     /// How each peer stands with the account's exit, by the workspace server's last word
     /// (07 §7.10; kernel/vpn/standings).
     #[cfg(feature = "vpn")]
     pub(crate) vpn_standings: vpn::standings::Standings,
-    /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
+    /// Each connection's VPN datagrams, the server's and the peers' (kernel/vpn/taps.rs).
     #[cfg(feature = "vpn")]
     pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
     /// The account's exit for its peers, off until it is started.
@@ -966,7 +966,7 @@ impl<R: Ratchet> Connection<R> {
             hellos: negotiation::Hellos::new(negotiation::Says::default(), server_hello),
             server_policy: None,
             #[cfg(feature = "vpn")]
-            vpn_list: None,
+            vpn_servers: Default::default(),
             #[cfg(feature = "vpn")]
             vpn_standings: vpn::standings::Standings::default(),
             #[cfg(feature = "vpn")]
@@ -1014,7 +1014,9 @@ impl<R: Ratchet> Connection<R> {
         udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
     ) {
         #[cfg(feature = "vpn")]
-        let udp_rx = udp_rx.map(|rx| vpn::tap_udp::tap_offer(&self.vpn_taps, peer_cid, rx));
+        let udp_rx = udp_rx.map(|rx| {
+            vpn::tap_udp::tap_offer(&self.vpn_taps, vpn::other_end::OtherEnd::Peer(peer_cid), rx)
+        });
         match self.peers.entry(peer_cid) {
             std::collections::hash_map::Entry::Occupied(mut entry) => {
                 let peer = entry.get_mut();
@@ -1081,7 +1083,11 @@ impl<R: Ratchet> Connection<R> {
             return false;
         }
         #[cfg(feature = "vpn")]
-        vpn::tap_udp::tap_channel(&vpn_taps, peer_cid, &mut channel);
+        vpn::tap_udp::tap_channel(
+            &vpn_taps,
+            vpn::other_end::OtherEnd::Peer(peer_cid),
+            &mut channel,
+        );
         if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
             let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {

@@ -1047,15 +1047,24 @@ pub async fn run_server_with_base_path(
 ) -> Result<(), NetworkError> {
     let site_verify = kernel::sign_in::native::siteverify::CloudflareSiteVerify::new()
         .map_err(NetworkError::msg)?;
-    run_server_with_site_verify(config, config_base_path, std::sync::Arc::new(site_verify)).await
+    let exit = kernel::workspace_vpn::exit_config::this_machine();
+    run_server_with_site_verify(
+        config,
+        config_base_path,
+        std::sync::Arc::new(site_verify),
+        exit,
+    )
+    .await
 }
 
-/// `run_server_with_base_path`, asking `site_verify` for each Turnstile verdict.
+/// `run_server_with_base_path`, asking `site_verify` for each Turnstile verdict and serving
+/// `[vpn_exit]` on `exit_egress`.
 #[cfg(not(target_family = "wasm"))]
 pub async fn run_server_with_site_verify(
     config: ServerConfig,
     config_base_path: Option<&Path>,
     site_verify: std::sync::Arc<dyn kernel::sign_in::turnstile::SiteVerify>,
+    exit_egress: kernel::workspace_vpn::exit_config::Egress,
 ) -> Result<(), NetworkError> {
     setup_log();
     info!(target: "citadel", "Starting Citadel Workspace Server Kernel...");
@@ -1232,7 +1241,8 @@ pub async fn run_server_with_site_verify(
     let vpn_exit = kernel::workspace_vpn::exit_config::resolve(config.vpn_exit.as_ref(), false)
         .map_err(NetworkError::msg)?;
     if let Some(role) = vpn_exit {
-        kernel::workspace_vpn::exit_config::start(&kernel, role).map_err(NetworkError::msg)?;
+        kernel::workspace_vpn::exit_config::start(&kernel, role, &exit_egress)
+            .map_err(NetworkError::msg)?;
     }
 
     // Build and await server execution

@@ -68,13 +68,6 @@ pub(crate) fn check(
         .map_err(|why| NotAccepted::Refused(format!("{why:?}")))
 }
 
-/// The servers an accepted list names, in the admin's order; none without a list.
-pub(crate) fn listed(list: Option<&AdvertisedList>) -> Vec<u64> {
-    list.iter()
-        .flat_map(|list| list.entries.iter().map(|entry| entry.cid))
-        .collect()
-}
-
 /// What a server says it keeps, as the page reads it.
 pub(crate) fn records(said: Records) -> VpnRecords {
     match said {

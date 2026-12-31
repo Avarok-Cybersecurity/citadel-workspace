@@ -19,16 +19,18 @@ pub(crate) mod window;
 use crate::kernel::negotiation::{self, Sent};
 use crate::kernel::p2p_kex::standing::Standing;
 use crate::kernel::reconnect::Reauth;
-use crate::kernel::CitadelWorkspaceService;
+use crate::kernel::{CitadelWorkspaceService, Connection};
 use citadel_internal_service_types::{
     AdmissionChallengeWire, AdmissionProviderWire, FailureReason,
 };
 use citadel_sdk::prelude::{
     challenge_of, AdmissionProvider, CitadelClientServerConnection, NetworkError,
     PeerChannelRecvHalf, PeerChannelSendHalf, Ratchet, ResumeCredential, SecBuffer, SessionScope,
+    UdpChannel,
 };
 use citadel_user::device_roster::DeviceSignIn;
 use std::sync::Arc;
+use tokio::sync::oneshot;
 
 /// What a session's sign-in proved, and the SDK handle its management requests go through.
 pub(crate) struct SessionSignIn<R: Ratchet> {
@@ -57,28 +59,42 @@ impl<T, R: Ratchet> CitadelWorkspaceService<T, R> {
     }
 }
 
-/// A new link's send and receive halves, the connection kept for management, and the lane its
-/// Hello went out on.
+/// A link's own datagram channel, once it arrives; `None` for a link without one.
+pub(crate) type ServerDatagrams<R> = Option<oneshot::Receiver<UdpChannel<R>>>;
+
+/// A new link's send and receive halves, the connection kept for management, the lane its Hello
+/// went out on, and its datagram channel.
 pub(crate) type Opened<R> = (
     PeerChannelSendHalf<R>,
     PeerChannelRecvHalf<R>,
     Arc<CitadelClientServerConnection<R>>,
     Option<Sent<R>>,
+    ServerDatagrams<R>,
 );
 
-/// Says `says` on the SDK's connection, then splits it, keeping it for management. Its UDP
-/// receiver is dropped as `split()` dropped it.
+/// Says `says` on the SDK's connection, then splits it, keeping it for management.
 pub(crate) fn open<R: Ratchet>(
     mut connected: CitadelClientServerConnection<R>,
     says: &negotiation::Says,
 ) -> Result<Opened<R>, NetworkError> {
-    drop(connected.udp_channel_rx.take());
+    let datagrams = connected.udp_channel_rx.take();
     let mut channel = connected
         .take_channel()
         .ok_or_else(|| NetworkError::msg("The SDK's connection had no channel"))?;
     let sent = negotiation::open(&mut channel, says, negotiation::Lane::Server);
     let (sink, stream) = channel.split();
-    Ok((sink, stream, Arc::new(connected), sent))
+    Ok((sink, stream, Arc::new(connected), sent, datagrams))
+}
+
+impl<R: Ratchet> Connection<R> {
+    /// The datagram channel of the session's link, which carries the VPN and nothing else: a build
+    /// without it lets the channel go.
+    pub(crate) fn server_datagrams(&self, offered: ServerDatagrams<R>) {
+        #[cfg(feature = "vpn")]
+        crate::kernel::vpn::tap_udp::tap_server(&self.vpn_taps, offered);
+        #[cfg(not(feature = "vpn"))]
+        drop(offered);
+    }
 }
 
 /// What a sign-in that succeeded leaves its session.

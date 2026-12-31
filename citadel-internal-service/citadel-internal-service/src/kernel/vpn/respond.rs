@@ -37,8 +37,8 @@ pub(crate) struct Context<'a> {
     pub(crate) people: &'a [super::people::PersonOffer],
     /// The account's tunnel, when one runs.
     pub(crate) tunnel: Option<TunnelStatus>,
-    /// The workspace server's signed list those come from, as the agent accepted it.
-    pub(crate) advertised: Option<&'a citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
+    /// What the workspace offers, as the agent accepted it.
+    pub(crate) advertised: &'a super::workspace_servers::WorkspaceServers,
     /// The person turned the VPN off and that is not saved: how long it lasts.
     pub(crate) unsaved: Option<Lasts>,
     /// What is known of Citadel's own traffic.
@@ -181,8 +181,7 @@ pub(super) fn view(
         support: cx.support,
         offered: cx
             .advertised
-            .map(|list| super::advertised::offered(list, consents, cx.server))
-            .unwrap_or_default()
+            .rows(consents, cx.server)
             .into_iter()
             .chain(super::people::rows(cx.people, consents))
             .collect(),

@@ -6,12 +6,12 @@
 
 use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
-use citadel_sdk::vpn::citadel_vpn::{
-    usable_entry, AdvertisedEntry, AdvertisedList, EntryRefusal, ServerOffer, VpnHelloBody,
-};
+use citadel_sdk::vpn::citadel_vpn::{usable_entry, EntryRefusal, ServerOffer, VpnHelloBody};
 
+use super::other_end::OtherEnd;
 use super::people::{self, Agreed};
 use super::tunnel::ports::NotTaken;
+use super::workspace_servers::WorkspaceServers;
 use crate::kernel::negotiation::confirms_members;
 
 /// What the node said and proved on this session's connection with it.
@@ -27,12 +27,8 @@ pub(crate) struct Heard<'a> {
 
 /// Whether the account may be registered with `server` and connected to it: a workspace's own
 /// (`listed_only`) only once the list the session holds names it.
-pub(crate) fn may_reach(list: Option<&AdvertisedList>, listed_only: bool, server: u64) -> bool {
-    !listed_only || entry_of(list, server).is_some()
-}
-
-fn entry_of(list: Option<&AdvertisedList>, server: u64) -> Option<&AdvertisedEntry> {
-    list?.entries.iter().find(|entry| entry.cid == server)
+pub(crate) fn may_reach(servers: &WorkspaceServers, listed_only: bool, server: u64) -> bool {
+    !listed_only || servers.entry(server).is_some()
 }
 
 /// The offer in `hello`, if it carries one.
@@ -44,14 +40,18 @@ pub(super) fn offer_in(hello: &Hello) -> Option<ServerOffer> {
 /// Whether `server` may be used. A workspace's own (`person` is `None`) must be on the list the
 /// session holds now, and is waited for until it is; a person's must be what the account `agreed`
 /// to. Neither is used where nobody can confirm this account to it (07 §7.10): the
-/// workspace server (`confirms`) or its own agent is too old.
+/// workspace server (`confirms`) or its own agent is too old. The workspace's own server confirms its
+/// members to itself, and its offer is held only once it is known to be the account's (`list_key`).
 pub(crate) fn vet(
-    list: Option<&AdvertisedList>,
+    servers: &WorkspaceServers,
     person: Option<&Agreed>,
     server: u64,
     heard: Heard<'_>,
     confirms: bool,
 ) -> Result<(), NotTaken> {
+    if person.is_none() && OtherEnd::of(server) == OtherEnd::Server {
+        return servers.own.as_ref().map(|_| ()).ok_or(NotTaken::NotYet);
+    }
     if !confirms {
         return Err(NotTaken::Unusable(VpnStopReason::WorkspaceTooOld));
     }
@@ -62,7 +62,7 @@ pub(crate) fn vet(
     if let Some(agreed) = person {
         people::vet(heard, agreed)?;
     }
-    let Some(entry) = entry_of(list, server) else {
+    let Some(entry) = servers.entry(server) else {
         return person.map(|_| ()).ok_or(NotTaken::NotYet);
     };
     let hello = heard.hello.ok_or(NotTaken::NotYet)?;

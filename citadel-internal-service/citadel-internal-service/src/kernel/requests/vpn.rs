@@ -36,10 +36,9 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
         .server_connection_map
         .read()
         .get(&cid)
-        .map_or((None, None), |conn| {
-            (drive::server_key(conn), conn.vpn_list.clone())
-        });
-    let workspace_servers = crate::kernel::vpn::advertised::listed(advertised.as_ref());
+        .map(|conn| (drive::server_key(conn), conn.vpn_servers.clone()))
+        .unwrap_or_default();
+    let workspace_servers = advertised.cids();
     let mut reading = reading_now(this, cid).await;
     if crate::kernel::vpn::helper_approval::is_for(&request, reading) {
         use crate::kernel::vpn::helper_approval::{ask, outcome};
@@ -63,7 +62,7 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
         workspace_servers: &workspace_servers,
         people: &people,
         tunnel: drive::tunnel_status(this, cid),
-        advertised: advertised.as_ref(),
+        advertised: &advertised,
         // Turned on, it is saved over.
         unsaved: this.vpn_block.unsaved.of(cid).filter(|_| !turns_on),
         own_traffic: this.vpn_block.wishes.now(cid),

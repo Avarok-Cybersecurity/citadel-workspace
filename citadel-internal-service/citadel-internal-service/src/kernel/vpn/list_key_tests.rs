@@ -133,3 +133,38 @@ fn a_pin_is_never_set_aside_for_the_carried_key() {
         Err(NotAccepted::PinUnproved)
     );
 }
+
+/// What the workspace's server says of itself is taken where its list would be: from the server the
+/// account pinned, or, without a pin, from one whose word at sign-in is taken.
+///
+/// Control: leave the pin's digest out, and a server under another key offers itself as the exit.
+#[test]
+fn a_servers_own_offer_is_taken_only_from_the_accounts_server() {
+    let named = |seed| Some(server_id(&key(seed)));
+    let pinned = Pinned::Key(key(1));
+    let changed = Err(NotAccepted::ServerKeyChanged);
+    assert_eq!(is_the_accounts(&pinned, PLAIN, named(1)), Ok(()));
+    assert_eq!(is_the_accounts(&pinned, PLAIN, named(2)), changed);
+    let too_old = Err(NotAccepted::ServerTooOld);
+    assert_eq!(is_the_accounts(&pinned, PLAIN, None), too_old);
+    let without = |with, session| is_the_accounts(&Pinned::None, with, session);
+    assert_eq!(without(PLAIN, named(2)), Ok(()));
+    assert_eq!(without(PLAIN, None), too_old);
+    let another = Unpinned {
+        another_server_before: true,
+        ..PLAIN
+    };
+    assert_eq!(without(another, named(2)), changed);
+    let uncertified = Unpinned {
+        server_certified: false,
+        ..PLAIN
+    };
+    let refused = Err(NotAccepted::UncertifiedServer);
+    assert_eq!(without(uncertified, named(2)), refused);
+    for (pin, why) in [
+        (Pinned::Unreadable, NotAccepted::PinUnreadable),
+        (Pinned::FingerprintOnly, NotAccepted::PinUnproved),
+    ] {
+        assert_eq!(is_the_accounts(&pin, PLAIN, named(1)), Err(why));
+    }
+}

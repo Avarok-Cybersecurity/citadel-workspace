@@ -70,28 +70,7 @@ impl ExitEgress for Nowhere {
     }
 }
 
-const SECTION: &str = r#"
-label = "the office"
-device = "citun0"
-uplink = "eth0"
-v4_pool = "10.77.0.0/16"
-v6_prefix = "fd00:1::/64"
-resolvers = ["9.9.9.9"]
-block_private_destinations = true
-block_outgoing_mail = true
-blocked_ports = []
-new_connections_per_second = 50
-new_connections_per_second_total = 500
-tracked_connections = 2000
-tracked_connections_total = 8000
-masquerade_ports = "50000-59999"
-bandwidth_kbps_total = "unlimited"
-bandwidth_kbps_per_peer = "unlimited"
-records = "counts"
-profile = "balanced"
-offload = "off"
-nft = "/usr/sbin/nft"
-"#;
+const SECTION: &str = include_str!("vpn_workspace_exit_support/own_exit.toml");
 
 /// A workspace server with its exit on, and an admin.
 async fn exit_on() -> std::sync::Arc<GateKernel> {
