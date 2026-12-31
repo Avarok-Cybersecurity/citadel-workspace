@@ -30,6 +30,8 @@ mod delivers_tests;
 mod fragments;
 pub(crate) mod lane;
 mod live_offer;
+#[cfg(test)]
+mod new_channel_tests;
 mod outbound;
 mod picture_queue;
 mod picture_rate;
@@ -40,6 +42,7 @@ mod pump_epoch_tests;
 mod pump_restart_tests;
 #[cfg(test)]
 mod reports_tests;
+mod send_next;
 mod send_queue;
 mod sender_restart;
 mod sent_log;
