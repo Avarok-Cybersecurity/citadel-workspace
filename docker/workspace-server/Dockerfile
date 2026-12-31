@@ -158,13 +158,19 @@ FROM ghcr.io/avarok-cybersecurity/ci-base/debian:trixie-slim@sha256:faa19aad47c2
 # can never pass.
 #
 # `ca-certificates` is required for outbound TLS verification.
+#
+# `nftables` is what a server that its operator made a VPN exit (kernel.toml's `[vpn_exit]`,
+# docs/INSTALL.md) sets its firewall with. Without that section nothing runs it, and the image
+# asks for no right and no device either way.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         libssl3t64 \
         libzstd1 \
         zlib1g \
-        netcat-openbsd && \
+        netcat-openbsd \
+        nftables && \
+    test -x /usr/sbin/nft && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
