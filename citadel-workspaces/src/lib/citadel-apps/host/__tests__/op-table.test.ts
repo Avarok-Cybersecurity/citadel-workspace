@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { OPS } from '../../sdk/generated/AbiConstants';
 import type { HostCall } from '../../sdk/generated/HostCall';
 import { ABI_GROUPS, groupIndex } from '../abi';
-import { CAPABILITIES } from '../capabilities';
+import { CAPABILITIES } from '../../sdk/generated/GrantTable';
 import { OP_ARGS, type OpName } from '../op-args';
 import { findOp } from '../ops';
 

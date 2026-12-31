@@ -69,6 +69,9 @@ export async function saysWhatIsSaved({ page, origin, v, query, check, shot }) {
   const found = await until(() => windowOf(page).innerText(), (s) => /1 of 1/.test(s), 3000);
   await shot('find');
   check(/1 of 1/.test(found), 'find says how many there are');
+  // The mark is drawn again when the field gets its size: read once nothing moves.
+  await still(page);
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
   const mark = await windowOf(page).locator('.app-text-behind mark').evaluate((el) => { const b = el.getBoundingClientRect(); const t = el.closest('.app-text-body').getBoundingClientRect(); const s = getComputedStyle(el); return { x: b.x - t.x, y: b.y - t.y, w: b.width, h: b.height, tall: parseFloat(s.lineHeight), pad: parseFloat(getComputedStyle(el.closest('.app-text-body').querySelector('textarea')).paddingLeft), letter: b.width / el.textContent.length }; });
   check(Math.abs(mark.x - mark.pad - 4 * mark.letter) < 1.5 && Math.floor((mark.y - 8) / mark.tall) === 2, `and marks the word where it stands (${JSON.stringify(mark)})`);
   await page.keyboard.press('Escape');

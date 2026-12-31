@@ -9,8 +9,6 @@ import type { Capability } from '../sdk/generated/Capability';
 export type { Capability };
 export { CAPABILITY_GROUP };
 
-export const CAPABILITIES: readonly Capability[] = Object.keys(CAPABILITY_GROUP) as Capability[];
-
 export function isCapability(value: unknown): value is Capability {
   return typeof value === 'string' && Object.hasOwn(CAPABILITY_GROUP, value);
 }

@@ -82,10 +82,7 @@ installEndedSessionRelease({
 // What an account typed and did not send goes with its sign-out; see forget-text-on-sign-out.ts.
 installTextForgetting({
   onWire: (heard: (message: unknown) => void): void => { eventEmitter.on(LEADER_WIRE_EVENT, heard); },
-  forget: async (cid: bigint): Promise<void> => {
-    const [chats, apps] = await Promise.all([import('../chat/kept-text/kept-text-page'), import('../citadel-apps/text/page-text-drafts')]);
-    await Promise.all([chats.forgetTextOf(cid), apps.forgetAppTextOf(cid)]);
-  },
+  forget: async (cid: bigint): Promise<void> => (await import('../chat/kept-text/forget-typed')).forgetTypedBy(cid),
   failed: (error: unknown): void => { errorLog('KeptText', 'what a signed-out account typed could not be removed', error); },
 });
 

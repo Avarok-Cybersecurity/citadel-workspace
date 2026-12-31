@@ -4,7 +4,7 @@
  * range. Anything else is the `Json` refusal, as in Rust.
  */
 import type { AppCategory, AppSurface, ScopeKind } from 'citadel-workspace-client-ts';
-import { CAPABILITIES } from '../host/capabilities';
+import { CAPABILITIES } from '../sdk/generated/GrantTable';
 
 export const CATEGORIES: readonly AppCategory[] = ['planning', 'productivity', 'communication', 'documents', 'files', 'developer', 'design', 'data', 'integrations', 'utilities'];
 export const SURFACES: readonly AppSurface[] = ['canvas_pane', 'md_zone', 'node_tab', 'node_page', 'side_panel', 'top_bar', 'chat_card', 'desktop_window'];
