@@ -49,7 +49,7 @@ describe('tasks', () => {
   });
   it('is kept with the desktop, and a desktop kept before tasks reads as having none', () => {
     const state: DeskState = run([{ kind: 'task', id: 2, to: 'new' }], FOUR);
-    const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null } }], style: null, themes: [] }));
+    const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null, home: null } }], style: null, themes: [] }));
     expect(readDeskRecord(kept).nodes[0].memory.desk).toEqual(state);
     type Old = { nodes: { desk: { tasks?: unknown; windows: { task?: number }[] } }[] };
     const old: Old = kept as Old;

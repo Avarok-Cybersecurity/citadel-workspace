@@ -24,6 +24,6 @@ export const ALTITUDE_SPEC: LookSpec = {
   },
   controls: ['minimise', 'maximise', 'close'],
   motion: 'zoom',
-  backdrop: { art: 'contours', icons: false },
+  backdrop: { art: 'contours', icons: true },
   shell: 'altitude',
 };

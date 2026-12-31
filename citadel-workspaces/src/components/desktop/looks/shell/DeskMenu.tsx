@@ -7,11 +7,11 @@
  */
 import type { ReactElement } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import type { GlyphName } from '@/lib/desktop/looks/look-spec';
+import { PLACES, type DeskPlace } from '@/lib/desktop/desk-actions';
 import type { RecentTile } from '../../desk-entries';
 import { RecentGlyph } from '../../DeskGlyph';
-import type { DeskPlace } from '../desk-look';
-import { LookGlyph, lookRoot, useLook } from '../look-context';
+import { MenuGlyph } from './MenuGlyph';
+import { lookRoot, useLook } from '../look-context';
 
 interface DeskMenuProps {
   /** The button that opens it: the look's own. */
@@ -27,10 +27,12 @@ interface DeskMenuProps {
 
 const initials = (name: string): string => name.split(/\s+/).filter((part: string): boolean => part !== '').slice(0, 2).map((part: string): string => part[0].toUpperCase()).join('');
 
-function Place({ glyph, label, hint, onSelect, testId }: { glyph: GlyphName; label: string; hint: string | null; onSelect: () => void; testId: string }): JSX.Element {
+/** A place, by the name every menu gives it (desk-actions.ts). */
+function Place({ at, onPlace }: { at: DeskPlace; onPlace: (place: DeskPlace) => void }): JSX.Element {
+  const { id, glyph, label, hint } = PLACES[at];
   return (
-    <DropdownMenuItem className="desk-menu-item" onSelect={onSelect} data-testid={testId}>
-      <LookGlyph name={glyph} size={20} />
+    <DropdownMenuItem className={at === 'close-desktop' ? 'desk-menu-item desk-menu-close font-semibold' : 'desk-menu-item'} onSelect={(): void => onPlace(at)} data-testid={`desk-menu-${id}`}>
+      {glyph !== null && <MenuGlyph name={glyph} />}
       <span className="flex min-w-0 flex-col"><span className="truncate font-semibold">{label}</span>{hint !== null && <span className="truncate text-[11.5px] opacity-80">{hint}</span>}</span>
     </DropdownMenuItem>
   );
@@ -56,22 +58,20 @@ export function DeskMenu({ trigger, side, align, personName, recents, onPlace }:
               </DropdownMenuItem>
             ))}
             <div className="mt-auto border-t border-border pt-[4px]">
-              <Place glyph="apps" label="All apps" hint={null} onSelect={(): void => onPlace('all-apps')} testId="desk-menu-all-apps" />
+              <Place at="all-apps" onPlace={onPlace} />
             </div>
           </div>
           <div className="desk-menu-side flex min-w-0 flex-col p-[6px]" role="group" aria-label="Places">
-            <Place glyph="files" label="My files" hint="Yours, in this workspace" onSelect={(): void => onPlace('files')} testId="desk-menu-files" />
-            <Place glyph="network" label="Network" hint="Folders you share with someone" onSelect={(): void => onPlace('network')} testId="desk-menu-network" />
-            <Place glyph="store" label="App Store" hint="Find more apps" onSelect={(): void => onPlace('store')} testId="desk-menu-store" />
+            <Place at="files" onPlace={onPlace} />
+            <Place at="network" onPlace={onPlace} />
+            <Place at="store" onPlace={onPlace} />
             <div className="mt-auto border-t border-border pt-[4px]">
-              <Place glyph="style" label="Desktop style" hint="How your desktop looks" onSelect={(): void => onPlace('style')} testId="desk-menu-style" />
+              <Place at="style" onPlace={onPlace} />
             </div>
           </div>
         </div>
         <div className="desk-menu-foot flex justify-end px-[6px] py-[2px]">
-          <DropdownMenuItem className="desk-menu-item desk-menu-close font-semibold" onSelect={(): void => onPlace('close-desktop')} data-testid="desk-menu-close">
-            <LookGlyph name="close" size={18} />Close the desktop
-          </DropdownMenuItem>
+          <Place at="close-desktop" onPlace={onPlace} />
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

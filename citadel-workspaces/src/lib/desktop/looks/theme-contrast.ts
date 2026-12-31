@@ -60,10 +60,14 @@ const SURFACES: { readonly [K in LookId]: Surfaces } = {
   },
 };
 
+/** ground.css: an icon's name stands on a solid plate, as what is behind it may be a person's own picture; and on the brand colour while it is chosen. */
+const name = (p: ThemePalette): Pair => ({ what: 'an icon’s name', ink: rgbOf(p.foreground), on: rgbOf(p.card) });
+const chosenName = (p: ThemePalette): Pair => ({ what: 'a chosen icon’s name', ink: rgbOf(p.primaryForeground), on: rgbOf(p.primary) });
+
 interface Measured { readonly what: string; readonly ratio: number; readonly min: number; readonly colour: WorkspaceColour }
 function measured(base: LookId, tokens: LookTokens): Measured[] {
   return WORKSPACE_COLOURS.flatMap((colour: WorkspaceColour): Measured[] =>
-    SURFACES[base](tokens, colour.palette).map((pair: Pair): Measured => ({ what: pair.what, ratio: contrast(pair.ink, pair.on), min: pair.min ?? MIN_TEXT_CONTRAST, colour })));
+    [...SURFACES[base](tokens, colour.palette), name(colour.palette), chosenName(colour.palette)].map((pair: Pair): Measured => ({ what: pair.what, ratio: contrast(pair.ink, pair.on), min: pair.min ?? MIN_TEXT_CONTRAST, colour })));
 }
 
 /** The lowest contrast any text of this look reaches, over every workspace colour. */

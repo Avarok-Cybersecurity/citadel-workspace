@@ -41,6 +41,8 @@ export const documentEditsPrefix = (account: bigint, nodeId: string): string => 
 export const documentEditsKey = (account: bigint, nodeId: string, instance: string): string => `${documentEditsPrefix(account, nodeId)}${instance}`;
 export const documentDeviceKey = (account: bigint, nodeId: string): string => `${nodeKey(account, nodeId)}${RESERVED}device`;
 export const documentAccessKey = (account: bigint, nodeId: string): string => `${nodeKey(account, nodeId)}${RESERVED}access`;
+/** The picture this person put behind this space's desktop (lib/desktop/desk-picture.ts). */
+export const deskPictureKey = (account: bigint, nodeId: string): string => `${nodeKey(account, nodeId)}${RESERVED}desk-picture`;
 /** Where a chat document's records sit: under its node, so the node's removal takes them too. */
 export const chatDocumentRecordId = (nodeId: string, chatDoc: string): string => `${nodeId}${CHAT}${chatDoc}`;
 

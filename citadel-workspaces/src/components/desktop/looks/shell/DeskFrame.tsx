@@ -16,7 +16,8 @@ import type { Area, DeskAction, DeskTask, DeskWindow, Rect, WindowMode } from '@
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import { useLook } from '../look-context';
-import { WindowMenu, type KeyMode } from './WindowMenu';
+import type { KeyMode } from '@/lib/desktop/desk-actions';
+import { WindowMenu } from './WindowMenu';
 import { boxStyle, useWindowPointer, type WindowPointer } from './use-window-pointer';
 
 interface DeskFrameProps {
@@ -83,6 +84,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
       style={boxStyle(rect)}
       onPointerDownCapture={(): void => { if (!active) dispatch({ kind: 'focus', id: win.id }); }}
     >
+      <WindowMenu win={win} name={entry.name} dispatch={dispatch} onKeyMode={setKeyMode} tasks={tasks} onAsked={pointer.letGo} icon={<DeskGlyph entry={entry} size={Math.min(30, spec.tokens.titleHeight - 18)} />}>{(menu: ReactNode): JSX.Element => (
       <div
         ref={bar}
         role="toolbar"
@@ -96,7 +98,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
         {...pointer.on}
         onDoubleClick={(): void => dispatch({ kind: 'toggle-maximise', id: win.id })}
       >
-        <WindowMenu win={win} name={entry.name} dispatch={dispatch} onKeyMode={setKeyMode} tasks={tasks}><DeskGlyph entry={entry} size={Math.min(30, spec.tokens.titleHeight - 18)} /></WindowMenu>
+        {menu}
         <span className="desk-title min-w-0 flex-1 truncate px-[4px]">
           {keyMode === null ? entry.name : `${entry.name}: arrow keys ${keyMode}, Enter when done`}
         </span>
@@ -116,6 +118,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onS
           </button>
         )))}
       </div>
+      )}</WindowMenu>
       <div className="desk-body" data-testid="desk-window-body">{children}</div>
       {win.mode === 'normal' && EDGES.map((edge: Edge): JSX.Element => (
         <div key={edge} aria-hidden="true" data-edge={edge} className="desk-edge" onPointerDown={pointer.resize(edge)} {...pointer.on} />
