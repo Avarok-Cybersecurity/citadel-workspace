@@ -1,10 +1,11 @@
 /**
- * A person's desktops, side by side, as one space's Desktop tab shows them: what "+" opens. They are theirs alone:
+ * A person's desktops, side by side, as one space's Desktop tab shows them: what "+" opens. They are theirs:
  * what is open, where, and the last folder are kept per account and space on this device
  * (lib/desktop/desk-store.ts), and nothing of it is written to the space.
  *
  * This wires the parts: the window manager's state (use-desks.ts), what can be opened
  * (use-desk-entries.ts), what was opened lately (use-desk-recents.ts) and each window's contents.
+ * Others may see which apps are open on a desktop that is shared, and nothing else of it (people/).
  * How any of it looks is a look's (looks/desk-look.ts), chosen by the person (use-desk-style.ts); what it does to the world goes through
  * the ports it is handed (desk-ports.ts).
  */
@@ -17,13 +18,17 @@ import { toast } from '@/hooks/use-toast';
 import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DesksPort } from '@/lib/desktop/desk-store';
 import { drawnWindows, frameKey, frontAt, memoryOn, windowAt, type DesksAction, type WindowAt } from '@/lib/desktop/desks';
-import { deskOf, isFull, slotOf, type StripDesk } from '@/lib/desktop/strip';
+import { deskOf, isFull, sharedPlace, slotOf, type StripDesk } from '@/lib/desktop/strip';
 import { savedWords } from '@/lib/desktop/desk-things';
 import { covers } from '@/lib/citadel-apps/install-covers';
 import { DeskGroundHost } from './DeskGroundHost';
 import type { OrgPorts } from './org/org-ports';
 import type { OrgViewProps } from './org/OrgView';
 import type { StripPlace, StripShell } from './strip-shell';
+import type { Sharing } from './ground-model';
+import { useSharing } from './people/use-sharing';
+import { useWindowPeople } from './people/use-window-people';
+import type { WindowPeople } from '@/lib/desktop/people/window-people';
 import { useDesks, type Desk, type DesksLive } from './use-desks';
 import { useNotice, type NoticeBoard } from './use-notice';
 import type { DeskMemory } from '@/lib/desktop/desk-memory';
@@ -104,6 +109,9 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const notice: NoticeBoard = useNotice(clock);
   const { say } = notice;
 
+  const people: WindowPeople = useWindowPeople({ port: ports.people, account: signedIn, desks, node: map.node, reachingIn });
+  const sharingOf: (id: string) => Sharing | null = useSharing({ of: port?.key ?? null, live, notice, placeName: (id: string): string => map.node(id)?.name ?? 'this space' });
+
   const style: DeskStyle = useDeskStyle(useMemo(() => (signedIn === null ? null : ports.store.styleOf(signedIn)), [ports.store, signedIn]));
   const [choosing, setChoosing] = useState<boolean>(false);
   const path: DeskShellProps['path'] = useMemo((): DeskShellProps['path'] => pathTo(base, map.node), [base, map.node]);
@@ -183,14 +191,14 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   };
   const { look } = style;
   const strip: StripShell = {
-    desks: kept.desks.map((d: StripDesk): StripPlace => ({ id: d.id, name: nameOf(d), temporary: d.temporary, place: d.place })),
+    desks: kept.desks.map((d: StripDesk): StripPlace => ({ id: d.id, name: nameOf(d), temporary: d.temporary, place: d.place, shared: sharedPlace(d) !== null })),
     current, full: isFull(kept), drawn: visited, windows: drawnWindows(desks, visited), act: (action: DesksAction): void => { if (action.kind === 'new' && isFull(kept)) say('You have as many desktops as fit. Close one first.', null); else act(action); },
     near: (): void => setVisited((v) => { const at: number = slotOf(kept, current); return new Set([...v, ...[kept.desks[at - 1], kept.desks[at + 1]].flatMap((d?: StripDesk): string[] => (d === undefined ? [] : [d.id]))]); }),
     dispatchOn: (id: string) => live.desk(id).dispatch, front: frontAt(desks), carry,
     ground: (id: string): ReactNode => (
       <ports.Space nodeId={baseOf(id)} onHere={baseOf(id) === nodeId ? null : onHere}>
         <DeskGroundHost desk={live.desk(id)} account={signedIn} here={hereOf(baseOf(id))} reaching={reachingIn(baseOf(id))} path={filesPathOf(id)} phone={phone} icons={phone || look?.spec.backdrop.icons === true}
-          backing={backing && id === current} onBacking={setBacking} askFiles={askFilesOn(id)} onPlace={onPlace} tabFor={tabFor} />
+          backing={backing && id === current} onBacking={setBacking} askFiles={askFilesOn(id)} onPlace={onPlace} tabFor={tabFor} sharing={sharingOf(id)} />
       </ports.Space>
     ),
   };
@@ -199,7 +207,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const middle = (win: DeskWindow | null): { x: number; y: number; w: number; h: number } => { const r: Rect = win?.rect ?? { x: 0, y: 0, w: 640, h: 440 }; return area === null ? r : { ...r, x: Math.max(0, (area.w - r.w) / 2), y: Math.max(0, (area.h - r.h) / 2) }; };
   const shell: DeskShellProps = {
     state: memory.desk, area, onArea: live.setArea, dispatch, entryOf: (win: DeskWindow): DeskEntry => entries.entryFor(win.app), entryFor: entries.entryFor, entries: [FILES_ENTRY, LAUNCHER_ENTRY, ...entries.apps], recents, onOpen: openEntry, onPlace,
-    launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock: useClock(clock), content, path, onDesk: enter, strip, notice,
+    launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock: useClock(clock), content, path, onDesk: enter, strip, notice, peopleIn: (win: DeskWindow, at: string) => people.of(frameKey(desks, { desk: at, id: win.id })),
     organisation: (props): ReactNode => <Suspense fallback={null}><OrgView {...props} here={base} onPlaceDesk={on?.place === base} node={map.node} ports={org} deskIn={deskIn} entryFor={entries.entryFor} appOf={(w: WindowAt): WindowApp | null => windowAt(desks, w)?.app ?? null}
       onEnter={enter} onPut={(w: WindowAt, id: string): void => { if (w.desk === id) { act({ kind: 'go', to: id }); return; } carry(w, id, { rect: middle(windowAt(desks, w)), mode: 'normal' }); act({ kind: 'go', to: id }); }} onCloseDesk={closeDesk} say={(text: string): void => say(text, null)} /></Suspense>,
   };

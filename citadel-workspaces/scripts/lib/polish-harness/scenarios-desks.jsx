@@ -18,7 +18,7 @@ import { APPS, Board } from './scenarios-desktop.jsx';
 /** @typedef {import('@/lib/desktop/desk-map').MapNode} MapNode */
 /** @param {[string, string | null, string, string][]} rows @returns {Map<string, MapNode>} */
 const treeOf = (rows) => new Map(rows.map(([id, parent, name, kind]) => [id, { id, name, kind, parent, children: rows.filter((r) => r[1] === id).map((r) => r[0]) }]));
-const SMALL = treeOf([
+export const SMALL = treeOf([
   ['hw', null, 'Halden Works', 'Workspace'], ['ops', 'hw', 'Operations', 'Office'], ['studio', 'hw', 'Design studio', 'Office'], ['people', 'hw', 'People and pay', 'Office'],
   ['room', 'ops', 'Incident desk', 'Room'], ['cap', 'ops', 'Capacity room with a long name nobody shortened', 'Room'], ['night', 'room', 'Night shift', 'Room'], ['brand', 'studio', 'Brand', 'Room'], ['type', 'studio', 'Typefaces', 'Room'],
 ]);
@@ -37,11 +37,11 @@ const card = (/** @type {number} */ id) => ({ id, key: 'file:Handover.note', app
 const withFiles = () => {
   const [here, there] = [desk(win(1, { ...NOTE, file: '/Desktop/Operations - Incident desk/Handover.note' }, 560, 200)), desk()];
   return /** @type {Record<string, unknown>} */ (keptDeskRecord({ style: { id: new URLSearchParams(window.location.search).get('look') ?? 'classic', plain: false }, themes: [],
-    strip: { desks: [{ id: 'room', name: 'Incident desk', place: 'room', base: 'room', temporary: false }, { id: 'studio', name: 'Design studio', place: 'studio', base: 'studio', temporary: false }], current: 'room', page: 'room', next: 1 },
+    strip: { desks: [{ id: 'room', name: 'Incident desk', place: 'room', base: 'room', temporary: false, share: 'off' }, { id: 'studio', name: 'Design studio', place: 'studio', base: 'studio', temporary: false, share: 'off' }], current: 'room', page: 'room', next: 1, unseen: [] },
     nodes: [{ node: 'room', at: 2, memory: { ...here, desk: { ...here.desk, cards: [card(2)], icons: [{ key: 'file:Handover.note', cell: { c: 1, r: 0 } }], nextId: 3 } } }, { node: 'studio', at: 1, memory: { ...there, desk: { ...there.desk, cards: [card(1)], icons: [{ key: 'file:Handover.note', cell: { c: 1, r: 2 } }], nextId: 2, background: { id: 'dawn', calm: false } } } }] }));
 };
 
-const KEY = 'harness-desks';
+export const KEY = 'harness-desks';
 const read = () => JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
 const STORE = deskStore({ records: { keyOf: () => KEY, keys: async () => [KEY], get: async () => read(), put: async (_k, v) => { sessionStorage.setItem(KEY, JSON.stringify(v)); } }, locks: { run: (_n, work) => work() }, now: Date.now, report: (e) => { throw e; } });
 const DENIED = 'people';
@@ -56,16 +56,19 @@ const FOLDERS = new Map();
 /** One object per folder, as the page's hook gives. */
 const useFolder = (/** @type {bigint} */ _account, /** @type {string | null} */ path) => FOLDERS.get(path) ?? FOLDERS.set(path, folderOf(path)).get(path);
 const useOrg = (/** @type {unknown} */ _here, /** @type {() => void} */ openAbout) => useMemo(() => ({ ...ORG, openAbout }), [openAbout]);
+/** @type {import('citadel-workspace-client-ts').AppInstall[]} */
+const NONE = [];
+const AppPane = (/** @type {string} */ id, /** @type {string} */ key, /** @type {import('@/components/desktop/desk-ports').PaneFile | null} */ on) => <div data-testid="harness-app" data-key={key} data-file={on?.path} className="h-full">{on === null ? <Board name={id} /> : <p className="p-[12px] text-[13px] leading-[1.6]">Maya has the pager until six. The north cooler was reset at 11:40 and holds; look at it again at two.</p>}</div>;
 const MODEL = { list: { tabs: [], source: 'none' }, canConfigure: false, desktop: { open: true, show: () => undefined, close: () => undefined } };
 
-function Desks({ tree, at, kept = before }) {
+/** `people`: who else is in its windows, and `reaching` the installs they are in by; `pane` what an app's window shows. */
+export function Desks({ tree, at, kept = before, people = PAGE_DESK_PORTS.people, reaching = NONE, pane = AppPane }) {
   useState(() => { if (sessionStorage.getItem(KEY) === null) sessionStorage.setItem(KEY, JSON.stringify(kept())); });
-  const ports = useMemo(() => ({ ...PAGE_DESK_PORTS, store: STORE, recentFiles: { ...PAGE_DESK_PORTS.recentFiles }, useMap: () => MAPS.get(tree), useFolder, useOrg, Space: ({ children }) => <>{children}</>,
-    appPane: (/** @type {string} */ id, /** @type {string} */ key, /** @type {import('@/components/desktop/desk-ports').PaneFile | null} */ on) => <div data-testid="harness-app" data-key={key} data-file={on?.path} className="h-full">{on === null ? <Board name={id} /> : <p className="p-[12px] text-[13px] leading-[1.6]">Maya has the pager until six. The north cooler was reset at 11:40 and holds; look at it again at two.</p>}</div>, filesPane: () => <p>Files</p> }), [tree]);
+  const ports = useMemo(() => ({ ...PAGE_DESK_PORTS, store: STORE, recentFiles: { ...PAGE_DESK_PORTS.recentFiles }, useMap: () => MAPS.get(tree), useFolder, useOrg, people, Space: ({ children }) => <>{children}</>,
+    appPane: pane, filesPane: () => <p>Files</p> }), [tree, people, pane]);
   // @ts-ignore -- the model's tab half is not this scenario's
-  return <ConfirmDialogProvider><WithAgent><MemoryRouter><div style={{ height: '100dvh' }}><Desktop nodeId={at} account={7n} here={INSTALLS_UNKNOWN} reaching={NONE} model={MODEL} ports={ports} /></div></MemoryRouter></WithAgent></ConfirmDialogProvider>;
+  return <ConfirmDialogProvider><WithAgent><MemoryRouter><div style={{ height: '100dvh' }}><Desktop nodeId={at} account={7n} here={INSTALLS_UNKNOWN} reaching={reaching} model={MODEL} ports={ports} /></div></MemoryRouter></WithAgent></ConfirmDialogProvider>;
 }
-const NONE = [];
 const MAPS = new Map([SMALL, LARGE].map((tree) => [tree, { node: (/** @type {string} */ id) => tree.get(id) ?? null, goTo: () => undefined }]));
 
 export const DESKS_SCENARIOS = {

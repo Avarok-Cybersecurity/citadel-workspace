@@ -5,12 +5,15 @@
  * messages pane -- and it takes a USERNAME, never a picture: the picture comes from
  * `useAvatarUrl`, the single source, so changing it in profile settings updates every avatar.
  */
+import type { CSSProperties } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { getUserInitials } from '@/lib/workspace-metadata-service';
 import { useAvatarUrl } from '@/hooks/use-avatar-url';
 import { useDeviceOnline } from '@/lib/device-online';
 import { cn } from '@/lib/utils';
 import { personAvatarSwatch, type AvatarSwatch } from '@/lib/avatar-color';
+
+const BOT: CSSProperties = { backgroundColor: 'hsl(var(--foreground))', color: 'hsl(var(--card))' };
 
 interface MemberAvatarProps {
   username: string;
@@ -23,20 +26,22 @@ interface MemberAvatarProps {
   renderInitials?: (initials: string) => JSX.Element;
   /** An account that is signed out: drawn absent (ui/avatar.tsx), its picture dimmed. */
   signedOut?: boolean;
+  /** A bot: square with soft corners where people are round, and in no person's colour. */
+  bot?: boolean;
 }
 
-export function MemberAvatar({ username, name, className, online, renderInitials, signedOut = false }: MemberAvatarProps): JSX.Element {
+export function MemberAvatar({ username, name, className, online, renderInitials, signedOut = false, bot = false }: MemberAvatarProps): JSX.Element {
   const avatarUrl: string | undefined = useAvatarUrl(username);
   // This device offline: nobody is known to be online.
   const here: boolean = useDeviceOnline();
   // The person's own colours (lib/avatar-color.ts), the same their document cursor wears.
   const swatch: AvatarSwatch = personAvatarSwatch(username);
   const avatar: JSX.Element = (
-    <Avatar className={cn('h-6 w-6 shrink-0 text-xs', className)} data-testid={`member-avatar-${username}`} data-avatar-src={avatarUrl ?? ''}>
+    <Avatar className={cn('h-6 w-6 shrink-0 text-xs', bot && 'rounded-[7px]', className)} data-testid={`member-avatar-${username}`} data-avatar-src={avatarUrl ?? ''}>
       {/* Decorative: the name is rendered beside it, so a meaningful alt would announce the
           person twice. */}
       {avatarUrl ? <AvatarImage src={avatarUrl} alt="" className={signedOut ? 'opacity-60' : undefined} /> : null}
-      <AvatarFallback absent={signedOut} className="font-semibold" style={signedOut ? undefined : { backgroundColor: swatch.fill, color: swatch.ink }}>
+      <AvatarFallback absent={signedOut} className={cn('font-semibold', bot && 'rounded-none')} style={signedOut ? undefined : bot ? BOT : { backgroundColor: swatch.fill, color: swatch.ink }}>
         {renderInitials ? renderInitials(getUserInitials(name)) : getUserInitials(name)}
       </AvatarFallback>
     </Avatar>

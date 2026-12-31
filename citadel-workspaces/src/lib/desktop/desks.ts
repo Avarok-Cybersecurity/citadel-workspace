@@ -8,7 +8,7 @@ import { isBare } from './desk-things';
 import { clampRect, minSizeOf } from './window-geometry';
 import { deskReducer, frontWindow } from './window-reducer';
 import { EMPTY_DESK, type Area, type DeskAction, type DeskState, type DeskWindow, type Rect, type WindowMode } from './window-types';
-import { added, deskOf, entered, gone, neighbour, openedFrom, restored, settled, slotOf, without, type Beside, type Strip, type StripDesk } from './strip';
+import { added, deskOf, entered, gone, neighbour, openedFrom, restored, settled, sharedAs, slotOf, without, type Beside, type ShareMode, type Strip, type StripDesk } from './strip';
 
 export const NO_MEMORY: DeskMemory = { desk: EMPTY_DESK, recents: [], folder: null, home: null };
 
@@ -37,6 +37,7 @@ export type DesksAction =
   | { readonly kind: 'carry'; readonly window: WindowAt; readonly to: string; readonly rect: Rect; readonly mode: WindowMode }
   /** The window and the person to the desktop on that side, made when there is none. */
   | { readonly kind: 'take'; readonly window: WindowAt; readonly side: Beside; readonly rect: Rect; readonly mode: WindowMode }
+  | { readonly kind: 'share'; readonly desk: string; readonly as: ShareMode }
   /** Leaves the strip; what was on it stays kept. */
   | { readonly kind: 'close'; readonly desk: string }
   | { readonly kind: 'reopen'; readonly desk: StripDesk; readonly slot: number };
@@ -114,6 +115,7 @@ export function desksReducer(state: Desks, action: DesksAction, area: Area): Des
       const to: string | null = there.strip.current;
       return to === null || to === state.strip.current ? state : carried(there, { kind: 'carry', window: action.window, to, rect: action.rect, mode: action.mode }, area);
     }
+    case 'share': return moved(state, sharedAs(state.strip, action.desk, action.as));
     case 'close': return state.strip.desks.length < 2 ? state : { ...state, strip: without(state.strip, action.desk) };
     case 'reopen': return { ...state, strip: restored(state.strip, action.desk, action.slot) };
   }

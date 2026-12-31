@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { EditorSession } from '../../editor/editor-session';
+import { writeMessage } from '@/lib/desktop/people/message';
+import type { DocumentsTransport } from '../ports';
 import { DOCUMENTS_RELAY_LIMITS } from '../relay-limits';
 import { ALICE, BOB, newDocument, openTab, type Tab } from './doubles/harness';
 import type { ManualClock } from './doubles/manual-clock';
@@ -105,6 +107,17 @@ describe('awareness', () => {
     const after: number | undefined = (bobOnAlice(alice)[0] as { rect: { x: number } } | null)?.rect.x;
     expect(before).toBeDefined();
     expect(after).toBeGreaterThan(before ?? Infinity);
+  });
+
+  it('leaves who is in a window of the place to the desktop: it is no peer of the document, and no problem with it', async () => {
+    const { kernel, alice, bob } = await pair();
+    const problems: number = alice.problems.length;
+    const peers: number = alice.replica().peers.current.length;
+    const elsewhere: DocumentsTransport = kernel.connect(77n);
+    await elsewhere.send({ Awareness: { node_id: kernel.nodeId, payload: writeMessage({ source: 'p', asks: true, beatMs: 8_000, seats: [{ install: 'i', forMs: 0 }] }) } });
+    await kernel.settle([alice.session, bob.session]);
+    expect(alice.problems.slice(problems)).toEqual([]);
+    expect(alice.replica().peers.current).toHaveLength(peers);
   });
 
   it('keeps a quiet peer alive by heartbeat, and forgets one whose session went away', async () => {

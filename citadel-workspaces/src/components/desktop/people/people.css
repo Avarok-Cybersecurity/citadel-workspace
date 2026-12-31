@@ -1,0 +1,45 @@
+/*
+ * The people in a window: their faces in its bar, and the list that folds down from it. Sizes and
+ * places here, for every look; the colours are the look's bar's own (--who-*, in looks/<id>/<id>.css).
+ */
+.desk-people { display: inline-flex; flex: none; align-items: center; align-self: center; justify-content: center; height: 32px; margin: 0 4px 0 8px; padding: 0 4px; border-radius: 16px; color: var(--who-ink); cursor: pointer; }
+.desk-people > * + * { margin-left: -4px; }
+.desk-people > .desk-face { width: 24px; height: 24px; font-size: 9px; letter-spacing: 0; box-shadow: 0 0 0 2px var(--who-bar); }
+.desk-people > [class*='rounded-['] { border-radius: 6px; }
+.desk-people-n { display: grid; flex: none; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--who-count); color: var(--who-ink); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.desk-people > .desk-people-n { box-shadow: 0 0 0 2px var(--who-bar); }
+.desk-people:hover { background: var(--who-tint); }
+.desk-people:active { background: var(--who-press); }
+.desk-people[aria-expanded='true'] { background: var(--who-tint); box-shadow: inset 0 0 0 1px var(--who-edge); }
+.desk .desk-people:focus-visible { outline: 2px solid var(--who-focus); outline-offset: 2px; }
+/* A finger's: what can be pressed is 44 px, what is drawn stays as it is. */
+@media (pointer: coarse) { .desk-people { position: relative; } .desk-people::before { content: ''; position: absolute; inset: -6px min(-4px, calc((100% - 44px) / 2)); } }
+
+.desk-people-hint { display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.5; }
+
+.desk-people-panel { position: absolute; z-index: 25; top: calc(var(--who-bar-h) - 1px); right: 8px; display: flex; flex-direction: column; width: 336px; max-width: calc(100% - 16px); max-height: calc(100% - var(--who-bar-h) - 7px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--who-edge); border-top: 0; border-radius: 0 0 16px 16px; outline: none; background: var(--who-bar); color: var(--who-ink); box-shadow: 0 24px 48px -12px var(--desk-cast-panel), 0 8px 16px -8px var(--desk-cast-panel); font-size: 14px; line-height: 20px; animation: desk-people-in 200ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+.desk { --who-bar-h: var(--desk-title-h); --desk-cast-panel: color-mix(in oklab, var(--desk-cast) 28%, transparent); }
+.dark .desk { --desk-cast-panel: color-mix(in oklab, var(--desk-cast) 60%, transparent); }
+.desk[data-testid='desk-phone'] { --who-bar-h: 48px; position: relative; }
+/* On a phone the desktop is what it folds down over, and a look may place that one's own parts. */
+.desk[data-testid='desk-phone'] > .desk-people-panel[role] { position: absolute; }
+@media (pointer: coarse) { .desk { --who-bar-h: max(44px, var(--desk-title-h)); } }
+@keyframes desk-people-in { from { opacity: 0; transform: translateY(-8px); } }
+.desk-people-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 8px 4px; font-size: 15px; line-height: 20px; font-weight: 650; }
+.desk-people-head > span { min-width: 34px; padding: 2px 8px; border: 1px solid var(--who-edge); border-radius: 12px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: center; }
+.desk-people-rows { flex: none; margin: 0; padding: 0; list-style: none; }
+.desk-people-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 4px 8px; border-radius: 9px; text-align: left; }
+.desk-people-who { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; }
+.desk-people-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-people-who strong { font-weight: 650; }
+.desk-people-who > small { font-size: 12px; line-height: 16px; }
+.desk-people-faint { color: var(--who-faint); }
+.desk-people-write { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 9px; }
+.desk-people-more { cursor: pointer; }
+.desk-people-more > .desk-people-n { min-width: 36px; height: 36px; border-radius: 18px; font-size: 13px; }
+.desk-people-write:hover, .desk-people-more:hover { background: var(--who-tint); }
+.desk .desk-people-panel button:focus-visible { outline: 2px solid var(--who-focus); outline-offset: -2px; }
+.desk-people-foot { flex: none; margin: 4px 0 0; padding: 12px 8px 4px; border-top: 1px solid color-mix(in oklab, var(--who-ink) 16%, transparent); font-size: 12px; line-height: 16px; }
+@media (prefers-reduced-motion: reduce) { .desk-people-panel { animation: none; } }
+.lite-motion .desk-people-panel { animation: none; }
+@media (forced-colors: active) { .desk-people-panel { border: 1px solid ButtonText; } .desk-people-n { border: 1px solid ButtonText; } }

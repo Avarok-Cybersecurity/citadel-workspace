@@ -61,6 +61,6 @@ export function useStageGround({ files, state, area, phone, dispatch, entries, o
   const folder = useFolder(files);
   const [opened, setOpened] = useState('');
   const picture = useDeskPicture({ pictures: PICTURES, account: 7n, nodeId: 'room', wanted: backing || state.background?.id === 'picture' });
-  const ground = useDeskGround({ id: 'room', desk: state, area, phone, dispatch, entries, folder, creatable: files.creates === true ? CREATABLE : NONE, picture: picture.url, onOpen, onPlace, tabFor, onFile: (item, appId) => setOpened(`${item.name}${appId === null ? '' : ` in ${appId}`}`) });
+  const ground = useDeskGround({ id: 'room', desk: state, area, phone, dispatch, entries, folder, creatable: files.creates === true ? CREATABLE : NONE, picture: picture.url, onOpen, onPlace, tabFor, sharing: null, onFile: (item, appId) => setOpened(`${item.name}${appId === null ? '' : ` in ${appId}`}`) });
   return { ground, picture, opened };
 }

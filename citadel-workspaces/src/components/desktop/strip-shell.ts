@@ -7,7 +7,7 @@ import type { DesksAction, DrawnWindow, WindowAt } from '@/lib/desktop/desks';
 import type { Beside } from '@/lib/desktop/strip';
 import type { DeskAction, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-types';
 
-export interface StripPlace { readonly id: string; readonly name: string; readonly temporary: boolean; readonly place: string | null }
+export interface StripPlace { readonly id: string; readonly name: string; readonly temporary: boolean; readonly place: string | null; /** Others may see which apps are open on it. */ readonly shared: boolean }
 
 export interface StripShell {
   readonly desks: readonly StripPlace[];

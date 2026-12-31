@@ -10,13 +10,14 @@ import { SHARED_NAME } from '@/lib/explorer/place-tree';
 import type { CreatableFile } from './create-file';
 import type { StorageHere } from './desk-files';
 import type { GlyphName } from './looks/look-spec';
+import type { ShareMode } from './strip';
 import { openAbout, type DeskAction, type DeskTask, type DeskWindow } from './window-types';
 
 /** The places a shell offers besides apps. */
 export type DeskPlace = 'files' | 'network' | 'store' | 'all-apps' | 'style' | 'background' | 'close-desktop';
 export type KeyMode = 'move' | 'size';
 /** The look's own glyphs, and the plain ones every look shares (looks/shell/MenuGlyph.tsx). */
-export type MenuGlyphName = GlyphName | 'open' | 'rename' | 'duplicate' | 'delete' | 'create' | 'folder' | 'sort' | 'select' | 'background' | 'tab' | 'about' | 'widget';
+export type MenuGlyphName = GlyphName | 'open' | 'rename' | 'duplicate' | 'delete' | 'create' | 'folder' | 'sort' | 'select' | 'background' | 'tab' | 'about' | 'widget' | 'people';
 
 export interface MenuItem<D> {
   readonly kind: 'item';
@@ -53,7 +54,8 @@ export type GroundDo =
   | { readonly kind: 'new-folder' }
   | { readonly kind: 'tidy-icons' }
   | { readonly kind: 'sort-icons' }
-  | { readonly kind: 'select-all' };
+  | { readonly kind: 'select-all' }
+  | { readonly kind: 'share'; readonly as: ShareMode };
 
 /** What stands on the ground: something to open (an app, or the desktop's own), or a file or folder of its folder. */
 export interface DeskThing { readonly key: string; readonly kind: 'entry' | 'file' | 'folder'; readonly name: string }
@@ -104,14 +106,17 @@ export function iconRows({ things, tab, storage, card }: IconsAsked): readonly M
   ];
 }
 
-interface GroundAsked { readonly creatable: readonly CreatableFile[]; readonly storage: StorageHere; /** Windows shown. */ readonly windows: number }
+interface GroundAsked { readonly creatable: readonly CreatableFile[]; readonly storage: StorageHere; /** Windows shown. */ readonly windows: number; /** Who may see what is open on it; null on a private desktop, which nobody may. */ readonly share: ShareMode | null }
 
-export function groundRows({ creatable, storage, windows }: GroundAsked): readonly MenuRow<GroundDo>[] {
+export function groundRows({ creatable, storage, windows, share }: GroundAsked): readonly MenuRow<GroundDo>[] {
   const off: string | null = storage.kind === 'off' ? storage.why : null;
   const create: MenuRow<GroundDo>[] = creatable.length === 0 ? [] : [{
     kind: 'more', id: 'create', label: 'Create File', glyph: 'create', off,
     rows: creatable.map((file: CreatableFile): MenuItem<GroundDo> => item(`create-${file.appId}-${file.name}`, file.name, { kind: 'create', file }, { hint: file.appName, glyph: 'create' })),
   }];
+  const seen: MenuRow<GroundDo>[] = share === null ? [] : [LINE, share === 'off'
+    ? item<GroundDo>('share', 'Be seen in the apps you open', { kind: 'share', as: 'read' }, { hint: 'By those who can open this space. You see them too', glyph: 'people' })
+    : item<GroundDo>('share', 'Stop being seen here', { kind: 'share', as: 'off' }, { hint: 'Others see which apps you have open here', glyph: 'people' })];
   return [
     ...create,
     item('new-folder', 'New folder', { kind: 'new-folder' }, { glyph: 'folder', off }),
@@ -125,6 +130,7 @@ export function groundRows({ creatable, storage, windows }: GroundAsked): readon
     LINE,
     PLACES.background,
     { ...PLACES.style, hint: null },
+    ...seen,
     LINE,
     item('about', 'About', { kind: 'desk', action: openAbout }, { glyph: 'about' }),
   ];
