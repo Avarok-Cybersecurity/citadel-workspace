@@ -229,6 +229,7 @@ fn a_window_whose_picture_was_left_out_is_told_once_the_line_has_ample_room() {
                 sent_bits_per_second: Some(900_000.0),
                 anew: false,
                 lost: 0.0,
+                lost_since: 0.0,
             };
             queue.rate.told(start + late + ms(100) * n, told);
         }
