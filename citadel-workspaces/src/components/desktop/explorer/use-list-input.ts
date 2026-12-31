@@ -9,10 +9,9 @@ import { answerVFSKey, type VFSKeyDeps } from '@/components/file-manager/vfs-key
 import { isEnterCommit } from '@/lib/keyboard-commit';
 import type { ExplorerEntry } from '@/lib/explorer/entries';
 import { indexAfter, scrollToShow, type RowsLayout } from '@/lib/explorer/rows-layout';
+import { HELD_MS } from '../use-held-menu';
 import { selectAt, type SelectHow, type Selecting } from '@/lib/explorer/selection';
 
-/** Holding a finger this long is asking for the menu, not opening. */
-const HELD_MS: number = 500;
 /** Letters typed closer together than this are one word to look for. */
 const WORD_MS: number = 700;
 

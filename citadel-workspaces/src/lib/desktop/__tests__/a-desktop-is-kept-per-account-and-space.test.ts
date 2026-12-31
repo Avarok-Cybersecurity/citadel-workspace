@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { memoryExclusiveLocks } from '@/lib/storage/__tests__/doubles/memory-locks';
 import { DESK_RECORD_VERSION, keptDeskRecord, readDeskRecord } from '../desk-codec';
 import { MAX_DESKS, MAX_RECENTS, withOpened, type DeskMemory, type RecentApp } from '../desk-memory';
-import { deskStore, type DeskStore } from '../desk-store';
+import { deskStore, type DeskStore, type DesksPort } from '../desk-store';
+import { added, EMPTY_STRIP, openedFrom, type Strip } from '../strip';
 import { mergeRecents } from '../recents';
 import { deskReducer } from '../window-reducer';
 import { EMPTY_DESK, type DeskState } from '../window-types';
@@ -29,45 +30,51 @@ function store(records: Map<string, unknown> = new Map<string, unknown>(), repor
   });
 }
 
+/** One desktop of an account, read and written through the port that has them all. */
+const one = (device: DeskStore, account: bigint, id: string): { load: () => Promise<DeskMemory | null>; save: (memory: DeskMemory) => Promise<void> } => {
+  const port: DesksPort = device.desksOf(account);
+  return { load: async (): Promise<DeskMemory | null> => (await port.load()).on.get(id) ?? null, save: (memory: DeskMemory): Promise<void> => port.save({ strip: EMPTY_STRIP, on: new Map([[id, memory]]), dropped: [] }) };
+};
+
 const DESK: DeskState = deskReducer(deskReducer(EMPTY_DESK, { kind: 'open', app: { kind: 'files' }, reuse: false }, { w: 1200, h: 700 }), { kind: 'open', app: { kind: 'app', appId: 'com.acme.kanban' }, reuse: false }, { w: 1200, h: 700 });
 const MEMORY: DeskMemory = { desk: DESK, recents: [{ app: { kind: 'files' }, at: 5 }], folder: { storage: { kind: 'peer', cid: 18446744073709551557n }, path: '/Plans' }, home: null };
 
 describe('a desktop kept on this device', () => {
   it('comes back as it was left: windows, places, order, the last folder and its bigint CID', async () => {
     const device: DeskStore = store();
-    await device.forNode(7n, 'n1').save(MEMORY);
-    expect(await device.forNode(7n, 'n1').load()).toEqual(MEMORY);
+    await one(device, 7n, 'n1').save(MEMORY);
+    expect(await one(device, 7n, 'n1').load()).toEqual(MEMORY);
   });
 
   it('is one account\'s, in one space: another space and another account start with nothing', async () => {
     const device: DeskStore = store();
-    await device.forNode(7n, 'n1').save(MEMORY);
-    expect(await device.forNode(7n, 'n2').load()).toBeNull();
-    expect(await device.forNode(9n, 'n1').load()).toBeNull();
-    expect((): unknown => device.forNode(0n, 'n1')).toThrow(/signed-in account/);
+    await one(device, 7n, 'n1').save(MEMORY);
+    expect(await one(device, 7n, 'n2').load()).toBeNull();
+    expect(await one(device, 9n, 'n1').load()).toBeNull();
+    expect((): unknown => one(device, 0n, 'n1')).toThrow(/signed-in account/);
   });
 
   it('keeps two spaces apart when both are saved', async () => {
     const device: DeskStore = store();
-    await Promise.all([device.forNode(7n, 'n1').save(MEMORY), device.forNode(7n, 'n2').save({ ...MEMORY, folder: null })]);
-    expect((await device.forNode(7n, 'n1').load())?.folder).toEqual(MEMORY.folder);
-    expect((await device.forNode(7n, 'n2').load())?.folder).toBeNull();
+    await Promise.all([one(device, 7n, 'n1').save(MEMORY), one(device, 7n, 'n2').save({ ...MEMORY, folder: null })]);
+    expect((await one(device, 7n, 'n1').load())?.folder).toEqual(MEMORY.folder);
+    expect((await one(device, 7n, 'n2').load())?.folder).toBeNull();
   });
 
   it('forgets the space left longest once there are too many, and a space that was deleted', async () => {
     const device: DeskStore = store();
-    for (let i: number = 0; i <= MAX_DESKS; i += 1) await device.forNode(7n, `n${i}`).save(MEMORY);
-    expect(await device.forNode(7n, 'n0').load()).toBeNull();
-    expect(await device.forNode(7n, 'n1').load()).not.toBeNull();
+    for (let i: number = 0; i <= MAX_DESKS; i += 1) await one(device, 7n, `n${i}`).save(MEMORY);
+    expect(await one(device, 7n, 'n0').load()).toBeNull();
+    expect(await one(device, 7n, 'n1').load()).not.toBeNull();
     await device.forgetNodes(['n1']);
-    expect(await device.forNode(7n, 'n1').load()).toBeNull();
-    expect(await device.forNode(7n, 'n2').load()).not.toBeNull();
+    expect(await one(device, 7n, 'n1').load()).toBeNull();
+    expect(await one(device, 7n, 'n2').load()).not.toBeNull();
   });
 
   it('starts again, and says so, when the record cannot be read', async () => {
     const reported: unknown[] = [];
     const records: Map<string, unknown> = new Map<string, unknown>([['desk:7', { store_version: DESK_RECORD_VERSION + 1, nodes: [] }]]);
-    expect(await store(records, reported).forNode(7n, 'n1').load()).toBeNull();
+    expect(await one(store(records, reported), 7n, 'n1').load()).toBeNull();
     expect(String(reported[0])).toMatch(/another layout/);
   });
 
@@ -78,8 +85,8 @@ describe('a desktop kept on this device', () => {
     ['a CID that is not a bigint', (n): void => { (n.folder as { storage: unknown }).storage = { kind: 'peer', cid: '12' }; }],
     ['an app with no id', (n): void => { (n.recents as unknown[])[0] = { app: { kind: 'app' }, at: 1 }; }],
   ])('refuses %s', (_what: string, spoil: (kept: Record<string, unknown>) => void) => {
-    const kept: { nodes: Record<string, unknown>[] } = structuredClone(keptDeskRecord({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [] })) as { nodes: Record<string, unknown>[] };
-    expect(readDeskRecord(structuredClone(kept))).toEqual({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [] });
+    const kept: { nodes: Record<string, unknown>[] } = structuredClone(keptDeskRecord({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [], strip: EMPTY_STRIP })) as { nodes: Record<string, unknown>[] };
+    expect(readDeskRecord(structuredClone(kept))).toEqual({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [], strip: EMPTY_STRIP });
     spoil(kept.nodes[0]);
     expect((): unknown => readDeskRecord(kept)).toThrow(/not in the shape/);
   });
@@ -106,23 +113,29 @@ describe('what was opened lately', () => {
   it('keeps the style an account chose, for all its spaces, beside its desktops and not instead of them', async () => {
     const device: DeskStore = store();
     expect(await device.styleOf(7n).load()).toEqual({ style: null, themes: [] });
-    await device.forNode(7n, 'n1').save(MEMORY);
+    await one(device, 7n, 'n1').save(MEMORY);
     await device.styleOf(7n).save({ id: 'ledge', plain: true });
-    await device.forNode(7n, 'n2').save(MEMORY);
+    await one(device, 7n, 'n2').save(MEMORY);
     expect((await device.styleOf(7n).load()).style).toEqual({ id: 'ledge', plain: true });
-    expect(await device.forNode(7n, 'n1').load()).toEqual(MEMORY);
+    expect(await one(device, 7n, 'n1').load()).toEqual(MEMORY);
     expect((await device.styleOf(8n).load()).style).toBeNull();
     await device.forgetNodes(['n1']);
     expect((await device.styleOf(7n).load()).style).toEqual({ id: 'ledge', plain: true });
   });
 
-  it('says what an account left open on each of its desktops, in the order opened, for that account only', async () => {
+  it('reads a record from before there were several desktops: every one is there, and no strip yet', async () => {
+    const { strip: _none, ...before } = keptDeskRecord({ nodes: [{ node: 'n1', memory: MEMORY, at: 1 }], style: null, themes: [], strip: EMPTY_STRIP }) as Record<string, unknown>;
+    const kept: Awaited<ReturnType<DesksPort['load']>> = await store(new Map<string, unknown>([['desk:7', before]])).desksOf(7n).load();
+    expect(kept.strip).toEqual(EMPTY_STRIP);
+    expect(kept.on.get('n1')).toEqual(MEMORY);
+  });
+
+  it('keeps the strip, and takes a deleted place out of it', async () => {
     const device: DeskStore = store();
-    await device.forNode(7n, 'n1').save(MEMORY);
-    await device.forNode(7n, 'n2').save({ ...MEMORY, desk: EMPTY_DESK });
-    const open: ReadonlyMap<string, readonly unknown[]> = await device.openOn(7n);
-    expect(open.get('n1')).toEqual([{ kind: 'files' }, { kind: 'app', appId: 'com.acme.kanban' }]);
-    expect(open.get('n2')).toEqual([]);
-    expect((await device.openOn(8n)).size).toBe(0);
+    const strip: Strip = added(openedFrom(EMPTY_STRIP, { id: 'n1', name: 'One' }), 'right', false).strip;
+    await device.desksOf(7n).save({ strip, on: new Map([['n1', MEMORY]]), dropped: [] });
+    expect((await device.desksOf(7n).load()).strip).toEqual(strip);
+    await device.forgetNodes(['n1']);
+    expect((await device.desksOf(7n).load()).strip).toMatchObject({ desks: [{ id: 'private:1' }], current: 'private:1' });
   });
 });

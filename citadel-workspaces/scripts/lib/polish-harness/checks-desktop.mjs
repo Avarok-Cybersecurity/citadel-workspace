@@ -5,6 +5,7 @@ import { DESKTOP_EDGE_CHECKS } from './checks-desktop-edges.mjs';
 import { DESKTOP_FRAME_CHECKS } from './checks-desktop-frame.mjs';
 import { DESKTOP_GROUND_CHECKS } from './checks-desktop-ground.mjs';
 import { DESKTOP_GROUND_MENU_CHECKS } from './checks-desktop-ground-menus.mjs';
+import { DESKS_CHECKS } from './checks-desks.mjs';
 import { DESKTOP_RESIZE_CHECKS } from './checks-desktop-resize.mjs';
 import { EXPLORER_CHECKS } from './checks-explorer.mjs';
 import { PANE_FULLSCREEN_CHECKS } from './checks-pane-fullscreen.mjs';
@@ -193,5 +194,5 @@ export const forEveryLook = (checks) => Object.fromEntries(Object.entries(checks
   return [look === 'classic' ? name : `${name} (${look})`, run];
 })));
 
-const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, startCarriesTheWorkspaceMark, ...DESKTOP_GROUND_CHECKS, ...DESKTOP_GROUND_MENU_CHECKS, ...DESKTOP_RESIZE_CHECKS, ...DESKTOP_EDGE_CHECKS, ...DESKTOP_FRAME_CHECKS, ...PANE_FULLSCREEN_CHECKS, ...EXPLORER_CHECKS };
+const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, startCarriesTheWorkspaceMark, ...DESKTOP_GROUND_CHECKS, ...DESKTOP_GROUND_MENU_CHECKS, ...DESKTOP_RESIZE_CHECKS, ...DESKS_CHECKS, ...DESKTOP_EDGE_CHECKS, ...DESKTOP_FRAME_CHECKS, ...PANE_FULLSCREEN_CHECKS, ...EXPLORER_CHECKS };
 export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_LOOK_CHECKS };

@@ -11,7 +11,7 @@ import type { CardSize, DeskCard as Card } from '@/lib/desktop/desk-cards';
 import { NONE_CHOSEN } from '@/lib/desktop/icon-choice';
 import { ICON_GAP, spotOf, type Spot } from '@/lib/desktop/icon-grid';
 import type { Cell } from '@/lib/desktop/window-types';
-import { cardEntrances } from '../../card-entrances';
+import { cardEntrances, entranceOf } from '../../card-entrances';
 import { DeskName, RecentGlyph } from '../../DeskGlyph';
 import { useDeskPorts, type DeskPorts, type PaneFile } from '../../desk-ports';
 import type { GroundItem, GroundModel } from '../../ground-model';
@@ -59,7 +59,7 @@ export function DeskCard({ item, card, ground, pointer, phone }: DeskCardProps):
   const tier: MotionTier = useMotionTier();
   const box: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const face: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const [entrance] = useState<{ readonly from: DOMRect | null } | null>((): { from: DOMRect | null } | null => { const from: DOMRect | null | undefined = cardEntrances.get(key); return from === undefined ? null : { from }; });
+  const [entrance] = useState<{ readonly from: DOMRect | null } | null>((): { from: DOMRect | null } | null => { const from: DOMRect | null | undefined = cardEntrances.get(entranceOf(ground.id, key)); return from === undefined ? null : { from }; });
   const [arrived, setArrived] = useState<boolean>(entrance === null);
   const leaving: boolean = ground.leaving.has(key);
   const cell: Cell = layout.get(key) as Cell;
@@ -70,7 +70,7 @@ export function DeskCard({ item, card, ground, pointer, phone }: DeskCardProps):
 
   useCardMotion({
     card: face, entrance, icon, leaving, tier, middleX: (grid.w - ICON_GAP) / 2,
-    onArrived: (): void => { cardEntrances.delete(key); setArrived(true); },
+    onArrived: (): void => { cardEntrances.delete(entranceOf(ground.id, key)); setArrived(true); },
     onLeft: (): void => tellCards({ kind: 'uncard', key }),
   });
   // On a phone a keyboard coming up over what was just made would be the sudden thing.
@@ -101,7 +101,7 @@ export function DeskCard({ item, card, ground, pointer, phone }: DeskCardProps):
           </div>
           {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- keeps what is done inside from the ground */}
           <div className="desk-card-body" data-testid="desk-card-body" onPointerDown={(event): void => { event.stopPropagation(); ground.choose(NONE_CHOSEN); }} onContextMenu={own} onKeyDown={outOfText}>
-            {ports.appPane(card.appId, `card-${card.id}`, on)}
+            {ports.appPane(card.appId, `${ground.id}#card-${card.id}`, on)}
           </div>
           <button type="button" className="desk-card-size" aria-label={`Size of ${name}, ${shown.c} by ${shown.r}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" title="Drag to change the size" onPointerDown={sizing.press} {...sizing.on} onKeyDown={sizing.onKey} onClick={own} onDoubleClick={own} />
         </div>

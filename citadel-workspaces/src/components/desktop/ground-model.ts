@@ -20,6 +20,8 @@ export interface GroundItem extends DeskThing {
 }
 
 export interface GroundModel {
+  /** The desktop it is the ground of. */
+  readonly id: string;
   readonly items: readonly GroundItem[];
   readonly grid: Grid;
   readonly layout: Layout;

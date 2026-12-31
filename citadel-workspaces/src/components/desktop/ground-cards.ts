@@ -1,10 +1,8 @@
 /** The cards among what stands on a desktop's ground. Pure. */
-import { pathElsewhere, MAX_CARDS, type DeskCard } from '@/lib/desktop/desk-cards';
+import { nameOfCard, pathElsewhere, MAX_CARDS, type DeskCard } from '@/lib/desktop/desk-cards';
 import { widgetAppFor, type CreatableFile } from '@/lib/desktop/create-file';
 import type { IconsAsked } from '@/lib/desktop/desk-actions';
 import type { GroundItem } from './ground-model';
-
-const OWN: string = 'file:';
 
 /** `icons` with each card in place of its icon. A card whose file is not in the list stands all the same: the list may not be read yet, and one that is gone says so itself. */
 export function withCards(icons: readonly GroundItem[], cards: readonly DeskCard[], home: string | null): GroundItem[] {
@@ -15,7 +13,7 @@ export function withCards(icons: readonly GroundItem[], cards: readonly DeskCard
     ...icons.map((i: GroundItem): GroundItem => ({ ...i, card: shown.get(i.key) ?? null })),
     ...cards.filter((c: DeskCard): boolean => !there.has(c.key)).map((card: DeskCard): GroundItem => {
       const elsewhere: string | null = pathElsewhere(card.key);
-      const name: string = elsewhere === null ? card.key.slice(OWN.length) : elsewhere.slice(elsewhere.lastIndexOf('/') + 1);
+      const name: string = nameOfCard(card.key);
       return { key: card.key, kind: 'file', name, entry: null, file: { name, kind: 'file', path: elsewhere ?? `${home ?? ''}/${name}` }, card };
     }),
   ];

@@ -22,6 +22,7 @@ interface FilesWindowProps {
   folder: KeptFolder | null;
   onFolder: (folder: KeptFolder | null) => void;
   ask: FilesAsk | null;
+  onAsked: () => void;
   /** What this window asks of the desktop it is on. */
   desk: FilesDesk;
 }
@@ -29,12 +30,14 @@ interface FilesWindowProps {
 /** Only a storage's folder is kept; a list is somewhere to pass through. */
 const keptOf = (place: ExplorerPlace): KeptFolder | null => (place.kind === 'storage' ? { storage: place.target.storage, path: place.target.path } : null);
 
-export function FilesWindow({ account, spaceId, folder, onFolder, ask, desk }: FilesWindowProps): JSX.Element {
+export function FilesWindow({ account, spaceId, folder, onFolder, ask, onAsked, desk }: FilesWindowProps): JSX.Element {
   const onPlace: (place: ExplorerPlace) => void = useCallback((place: ExplorerPlace): void => onFolder(keptOf(place)), [onFolder]);
   const nav: ExplorerNav = useExplorerNav(folder === null ? MY_FILES : folderPlace(folder.storage, folder.path), account, onPlace);
   const asked: number | null = ask?.n ?? null;
   useEffect((): void => {
-    if (ask !== null) nav.go(ask.to.kind === 'network' ? { kind: 'people' } : { kind: 'storage', target: ask.to.target });
+    if (ask === null) return;
+    nav.go(ask.to.kind === 'network' ? { kind: 'people' } : { kind: 'storage', target: ask.to.target });
+    onAsked();
     // Keyed on the asking, not on what is asked: asking for the same place twice goes there twice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);

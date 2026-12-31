@@ -15,8 +15,8 @@ import { isLiveDocument } from '@/lib/revfs/file-states';
 import type { RevfsNode } from '@/types/revfs-types';
 import type { FilesDesk } from '../desk-ports';
 
-/** The picture of the entry at `path`, where a card grows from. */
-const pictureOf = (path: string): DOMRect | null => document.querySelector(`.fx [data-key="${CSS.escape(path)}"] .fx-plate`)?.getBoundingClientRect() ?? null;
+/** The picture of the entry at `path`, where a card grows from: in the window in sight, not one on another desktop. */
+const pictureOf = (path: string): DOMRect | null => [...document.querySelectorAll(`.fx [data-key="${CSS.escape(path)}"] .fx-plate`)].find((el: Element): boolean => el.closest('[inert]') === null)?.getBoundingClientRect() ?? null;
 
 export function useDeskActions(base: VFSItemActions, desk: FilesDesk, { storage }: Pick<UseFileManagerContentResult, 'storage'>): VFSItemActions {
   const { available, lastChoices }: FileOpeners = useFileOpeners();

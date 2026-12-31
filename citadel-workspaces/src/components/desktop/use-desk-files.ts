@@ -26,7 +26,7 @@ import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { DeskFolder, DeskPorts } from './desk-ports';
 import type { FilesAsk } from './FilesWindow';
 import { savesBack } from './use-files-desk';
-import type { Desk } from './use-desk';
+import type { Desk } from './use-desks';
 
 interface FilesOf {
   readonly ports: DeskPorts;
@@ -47,15 +47,23 @@ export interface DeskFiles {
 
 const NOTHING: readonly CreatableFile[] = [];
 
+/** Where the files of `desk` are: the folder it remembers, or the one it is named for at `path`; null until what was kept is read. */
+export const homeOn = (desk: Pick<Desk, 'loaded' | 'memory'>, path: readonly MapStep[]): string | null => (desk.loaded ? desk.memory.home ?? homeFor(path) : null);
+
+/** What the apps of a place create there, for this person. */
+export function useCreatable(here: InstallsHere, installed: readonly InstalledApp[]): readonly CreatableFile[] {
+  const disabledForMe: ReadonlySet<string> = useDisabledForMe();
+  return useMemo((): readonly CreatableFile[] => (here.kind === 'unknown' ? NOTHING : creatableFiles(installed, { me: here.me, nodeId: here.nodeId, ancestors: here.ancestors, chosen: here.chosen, disabledForMe })), [here, installed, disabledForMe]);
+}
+
 export function useDeskFiles({ ports, account, here, path, desk, installed, dispatch, askFiles }: FilesOf): DeskFiles {
   const kept: string | null = desk.memory.home;
-  const home: string | null = desk.loaded ? kept ?? homeFor(path) : null;
+  const home: string | null = homeOn(desk, path);
   const folder: DeskFolder = ports.useFolder(account, home);
   const { setHome } = desk;
   useEffect((): void => { if (folder.exists && home !== null && kept === null) setHome(home); }, [folder.exists, home, kept, setHome]);
 
-  const disabledForMe: ReadonlySet<string> = useDisabledForMe();
-  const creatable: readonly CreatableFile[] = useMemo((): readonly CreatableFile[] => (here.kind === 'unknown' ? NOTHING : creatableFiles(installed, { me: here.me, nodeId: here.nodeId, ancestors: here.ancestors, chosen: here.chosen, disabledForMe })), [here, installed, disabledForMe]);
+  const creatable: readonly CreatableFile[] = useCreatable(here, installed);
 
   const { read } = folder;
   const openIn: (app: Extract<FileOpener, { kind: 'installed' }>, item: FolderItem) => void = useCallback((app: Extract<FileOpener, { kind: 'installed' }>, item: FolderItem): void => {

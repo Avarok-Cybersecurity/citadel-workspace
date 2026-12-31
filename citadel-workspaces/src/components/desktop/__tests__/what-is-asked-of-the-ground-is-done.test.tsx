@@ -35,7 +35,7 @@ function shown(items: readonly FolderItem[], refuse: string | null = null): Show
   const hook: Shown['hook'] = renderHook(({ items: now }: { items: readonly FolderItem[] }): GroundModel => {
     const [desk, dispatch] = useReducer((s: DeskState, a: DeskAction): DeskState => deskReducer(s, a, AREA), EMPTY_DESK);
     state = desk;
-    return useDeskGround({ desk, area: AREA, phone: false, dispatch, entries: [], folder: folderOf(now), creatable: [NOTE], picture: null, onOpen: (): void => undefined, onFile: (item: FolderItem, appId: string | null): void => { log.push(`open ${item.path} ${appId ?? '-'}`); }, onPlace: (): void => undefined, tabFor: (): null => null });
+    return useDeskGround({ id: 'n1', desk, area: AREA, phone: false, dispatch, entries: [], folder: folderOf(now), creatable: [NOTE], picture: null, onOpen: (): void => undefined, onFile: (item: FolderItem, appId: string | null): void => { log.push(`open ${item.path} ${appId ?? '-'}`); }, onPlace: (): void => undefined, tabFor: (): null => null });
   }, { initialProps: { items }, wrapper: ({ children }: { children: ReactNode }): JSX.Element => <ConfirmDialogProvider>{children}</ConfirmDialogProvider> });
   return { hook, log, state: (): DeskState => state };
 }

@@ -13,12 +13,12 @@ import { aimedAt, NONE_CHOSEN, pressed, type Chosen } from '@/lib/desktop/icon-c
 import { movedTo, spotOf, underBand, type Spot } from '@/lib/desktop/icon-grid';
 import type { Cell, IconPlace } from '@/lib/desktop/window-types';
 import type { GroundModel } from '../../ground-model';
+import { FINGER_SLOP } from '../../use-held-menu';
 import { slideTo } from './ground-boxes';
 import { usePointerHold, type HoldRules, type Point, type PointerHold } from './use-pointer-hold';
 
 /** Up to this many px a press is a click, not a move: a finger is less steady than a mouse. */
 const SLOP_MOUSE: number = 4;
-const SLOP_TOUCH: number = 8;
 const NOWHERE: readonly IconPlace[] = [];
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((key: string, i: number): boolean => key === b[i]);
@@ -108,7 +108,7 @@ export function useGroundPointer(ground: GroundModel, room: RefObject<HTMLElemen
         const next: Chosen = !touch && adds(event) ? pressed(chosen, key, true) : aimedAt(chosen, key);
         if (event.button !== 0) return;
         if (!touch) choose(next);
-        if (next.keys.includes(key)) take(event, carrying(next.keys, touch ? SLOP_TOUCH : SLOP_MOUSE));
+        if (next.keys.includes(key)) take(event, carrying(next.keys, touch ? FINGER_SLOP : SLOP_MOUSE));
       },
       click: (key: string) => (event: MouseEvent): void => {
         event.stopPropagation();

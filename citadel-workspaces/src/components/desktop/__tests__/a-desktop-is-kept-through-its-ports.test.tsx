@@ -6,15 +6,29 @@
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { DeskMemory } from '@/lib/desktop/desk-memory';
-import type { DeskPort } from '@/lib/desktop/desk-store';
+import type { DesksChange, DesksPort } from '@/lib/desktop/desk-store';
+import { EMPTY_STRIP } from '@/lib/desktop/strip';
 import type { WindowApp } from '@/lib/desktop/window-types';
 import type { ClockPort } from '../desk-ports';
-import { SAVE_AFTER_MS, useDesk, type Desk } from '../use-desk';
+import { SAVE_AFTER_MS, useDesks, type Desk as OneDesk, type DesksLive } from '../use-desks';
 
+/** The desktop of the page, as this file's tests speak of it: the current one, and the room there is. */
+interface Desk extends OneDesk { readonly setArea: DesksLive['setArea'] }
+interface DeskPort { readonly page: string; readonly desks: DesksPort }
 interface Kept { port: DeskPort; saved: DeskMemory[] }
 function keeping(first: DeskMemory | null, key: string = 'a:n1'): Kept {
   const saved: DeskMemory[] = [];
-  return { saved, port: { key, load: (): Promise<DeskMemory | null> => Promise.resolve(first), save: (memory: DeskMemory): Promise<void> => { saved.push(memory); return Promise.resolve(); } } };
+  const page: string = key.slice(2);
+  return { saved, port: { page, desks: {
+    key: 'a',
+    load: () => Promise.resolve({ strip: EMPTY_STRIP, on: new Map(first === null ? [] : [[page, first] as const]) }),
+    save: ({ on }: DesksChange): Promise<void> => { saved.push(...on.values()); return Promise.resolve(); },
+  } } };
+}
+function useDesk(port: DeskPort | null, clock: ClockPort): Desk {
+  const page: string = port?.page ?? 'n1';
+  const live: DesksLive = useDesks(port?.desks ?? null, { id: page, name: page }, clock);
+  return { ...live.desk(live.desks.strip.current ?? page), setArea: live.setArea };
 }
 
 interface Clock { port: ClockPort; pass: (ms: number) => void }
@@ -95,21 +109,20 @@ describe('a desktop, live', () => {
   });
 
   it('keeps each space its own when the page goes from one to another', async () => {
-    const one: Kept = keeping(null, 'a:n1');
-    const two: Kept = keeping(null, 'a:n2');
+    const kept: Kept = keeping(null, 'a:n1');
+    const changes: DesksChange[] = [];
+    const desks: DesksPort = { ...kept.port.desks, save: (change: DesksChange): Promise<void> => { changes.push(change); return Promise.resolve(); } };
     const clock: Clock = clockAt(1_000);
-    const hook: RenderHookResult<Desk, { port: DeskPort | null }> = renderHook(({ port }: { port: DeskPort | null }): Desk => useDesk(port, clock.port), { initialProps: { port: one.port as DeskPort | null } });
+    const hook: RenderHookResult<Desk, { page: string }> = renderHook(({ page }: { page: string }): Desk => useDesk({ page, desks }, clock.port), { initialProps: { page: 'n1' } });
     await act(async (): Promise<void> => { await Promise.resolve(); });
     act((): void => hook.result.current.setArea({ w: 1200, h: 700 }));
     act((): void => hook.result.current.dispatch({ kind: 'open', app: { kind: 'files' }, reuse: true }));
-    // Gone before the moment is up: the change belongs to the space it was made in.
-    hook.rerender({ port: two.port });
-    expect(apps(hook.result.current)).not.toContain('files');
-    await act(async (): Promise<void> => { await Promise.resolve(); });
-    act((): void => clock.pass(SAVE_AFTER_MS));
-    expect(one.saved.map((m: DeskMemory): number => m.desk.windows.length)).toEqual([2]);
+    hook.rerender({ page: 'n2' });
     expect(apps(hook.result.current)).toEqual(['launcher']);
-    expect(two.saved.flatMap((m: DeskMemory): string[] => m.desk.windows.map((w: { app: WindowApp }): string => w.app.kind))).toEqual(['launcher']);
+    act((): void => clock.pass(SAVE_AFTER_MS));
+    const kinds = (id: string): string[] | undefined => changes[changes.length - 1].on.get(id)?.desk.windows.map((w: { app: WindowApp }): string => w.app.kind);
+    expect([kinds('n1'), kinds('n2')]).toEqual([['launcher', 'files'], ['launcher']]);
+    expect(changes[changes.length - 1].strip.desks.map((d: { id: string }): string => d.id)).toEqual(['n1', 'n2']);
   });
 
   it('never writes over what is kept while the account is still being found', async () => {

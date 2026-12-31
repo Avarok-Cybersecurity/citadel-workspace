@@ -73,7 +73,7 @@ async function openWindow(): Promise<{ folders: Mock; stood: string[] }> {
   };
   render(
     <MemoryRouter initialEntries={['/workspace?nodeId=ops']}><ConfirmDialogProvider><PromptDialogProvider><DeskPortsProvider value={PORTS}>
-      <FilesWindow account={7n} spaceId="ops" folder={null} onFolder={folders} ask={null} desk={desk} />
+      <FilesWindow account={7n} spaceId="ops" folder={null} onFolder={folders} ask={null} onAsked={(): void => undefined} desk={desk} />
     </DeskPortsProvider></PromptDialogProvider></ConfirmDialogProvider></MemoryRouter>,
   );
   await waitFor((): void => { expect(names()).toEqual(['Plans', 'notes.txt']); });

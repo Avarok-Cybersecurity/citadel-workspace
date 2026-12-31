@@ -85,22 +85,8 @@
 .desk[data-look='altitude'] .desk-task[aria-pressed='true'] > span { background: var(--a-pri); border-color: var(--a-pri); color: var(--a-on-pri); }
 .desk[data-look='altitude'] .desk-task[aria-pressed='true'] .desk-glyph { background: var(--a-on-pri); color: var(--a-pri); box-shadow: none; }
 .desk[data-look='altitude'] .desk-tray { display: flex; align-items: center; gap: 8px; flex: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--a-ink); }
-.desk[data-look='altitude'] .desk-topbar :focus-visible, .desk[data-look='altitude'] .desk-dock :focus-visible, .desk[data-look='altitude'] .desk-map :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 
 /* ---- the map ---- */
-.desk[data-look='altitude'] .desk-map { padding: 6px 18px 18px; }
-.desk[data-look='altitude'] .desk-map-title { display: inline-block; padding: 2px 8px; border-radius: 8px; background: var(--a-surface); font-size: 21px; font-weight: 700; }
-.desk[data-look='altitude'] .desk-map-about { display: table; margin: 8px 0 12px; padding: 2px 8px; border-radius: 8px; background: var(--a-surface); font-size: 14px; }
-.desk[data-look='altitude'] .desk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.desk[data-look='altitude'] .desk-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 168px; padding: 12px; border: 1px solid var(--a-rim); border-radius: var(--desk-radius); background: var(--a-surface); color: var(--a-ink); text-align: left; box-shadow: 0 18px 30px -22px var(--a-shade); }
-.desk[data-look='altitude'] .desk-tile:hover { background: var(--a-tint); }
-.desk[data-look='altitude'] .desk-tile[aria-current='true'] { border-color: var(--a-pri-ink); box-shadow: 0 0 0 1px var(--a-pri-ink), 0 18px 30px -22px var(--a-shade); }
-.desk[data-look='altitude'] .desk-tile-view { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; height: 84px; padding: 8px; overflow: hidden; border-radius: calc(var(--desk-radius) * 0.6); background: var(--a-tint); }
-.desk[data-look='altitude'] .desk-tile:hover .desk-tile-view { background: var(--a-surface); }
-.desk[data-look='altitude'] .desk-tile-name { font-size: 15.5px; font-weight: 700; overflow-wrap: anywhere; }
-.desk[data-look='altitude'] .desk-tile-kind { font-size: 13px; color: var(--a-muted); }
-.desk[data-look='altitude'] .desk-tile:hover .desk-tile-kind { color: var(--a-ink); }
-.desk[data-look='altitude'] .desk-tile-here { margin-top: auto; font-size: 13px; font-weight: 650; }
 
 /* ---- the menus ---- */
 .desk[data-look='altitude'].desk-menu { border: 1px solid var(--a-line); border-radius: var(--desk-radius); background: var(--a-surface); color: var(--a-ink); box-shadow: 0 26px 50px -26px var(--a-shade); }
@@ -136,20 +122,11 @@
 .desk[data-look='altitude'] .desk-phone-bar :focus-visible, .desk[data-look='altitude'] .desk-switcher :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -2px; }
 
 /* ---- zoom: two layers, moved and faded; the desk shrinks away as the map comes down to meet it ---- */
-/* The map's layer only fades: the map itself arrives larger and settles (altitude-level). A hidden layer kept scaled up stood out past the stage on every side, and the stage had to cut it off. */
-.desk[data-look='altitude'] .desk-beyond { opacity: 0; }
-.desk[data-look='altitude'][data-depth]:not([data-depth='0']) .desk-beyond { opacity: 1; }
-.desk[data-look='altitude'][data-depth]:not([data-depth='0']) .desk-ground { opacity: 0; transform: scale(0.7); }
 @media (prefers-reduced-motion: no-preference) {
-  .desk[data-look='altitude'] .desk-beyond { transition: opacity var(--desk-dur) var(--a-ease); }
   .desk[data-look='altitude'] .desk-ground { transition: transform var(--desk-dur) var(--a-ease), opacity var(--desk-dur) var(--a-ease); }
-  .desk[data-look='altitude'] .desk-map { animation: altitude-level var(--desk-dur) var(--a-ease); }
   .desk[data-look='altitude'] .desk-window[data-arrive='true'] { animation: altitude-arrive var(--desk-dur) var(--a-ease); }
 }
-@keyframes altitude-level { from { opacity: 0; transform: scale(1.08); } }
 @keyframes altitude-arrive { from { opacity: 0; transform: scale(0.94); } }
-:root:is(.reduce-motion, .lite-motion) .desk[data-look='altitude'] .desk-window, :root:is(.reduce-motion, .lite-motion) .desk[data-look='altitude'] .desk-map { animation: none; }
-:root:is(.reduce-motion, .lite-motion) .desk[data-look='altitude'] .desk-beyond, :root:is(.reduce-motion, .lite-motion) .desk[data-look='altitude'] .desk-ground { transition: none; }
 
 /* ---- the plain version ---- */
 .desk[data-look='altitude'][data-plain] .desk-window, :root.lite-motion .desk[data-look='altitude'] .desk-window { background: var(--a-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }

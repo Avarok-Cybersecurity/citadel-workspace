@@ -9,6 +9,7 @@ import { readCards } from './desk-cards';
 import { readBackground, readPlaces } from './icon-places';
 import { MAX_THEMES } from './looks/kept-looks';
 import { readTheme, type ThemePackage, type ThemeRead } from './looks/theme-format';
+import { readStrip } from './strip-codec';
 import type { DeskEntryKept, DeskMemory, DeskRecord, KeptFolder, KeptStorage, KeptStyle, RecentApp } from './desk-memory';
 import type { DeskState, DeskTask, DeskWindow, Rect, WindowApp, WindowMode } from './window-types';
 
@@ -114,7 +115,7 @@ export function readDeskRecord(value: unknown): DeskRecord {
   if (v.store_version !== DESK_RECORD_VERSION) {
     throw new Error(`the desktops kept on this device were written in another layout (store version ${String(v.store_version)}; this client reads ${DESK_RECORD_VERSION})`);
   }
-  return { nodes: list(v.nodes).map(readEntry), style: readStyle(v.style), themes: readThemes(v.themes) };
+  return { nodes: list(v.nodes).map(readEntry), style: readStyle(v.style), themes: readThemes(v.themes), strip: readStrip(v.strip) };
 }
 
 const keptDesk = ({ windows, nextId, focused, tasks, icons, background, cards }: DeskState): DeskState => ({ windows, nextId, focused, tasks, icons, background, ...(cards === undefined ? {} : { cards }) });
@@ -124,6 +125,7 @@ export function keptDeskRecord(record: DeskRecord): unknown {
     store_version: DESK_RECORD_VERSION,
     style: record.style,
     themes: record.themes,
+    strip: record.strip,
     nodes: record.nodes.map((n: DeskEntryKept): unknown => ({
       node: n.node, at: n.at, folder: n.memory.folder, home: n.memory.home, recents: n.memory.recents, desk: keptDesk(n.memory.desk),
     })),

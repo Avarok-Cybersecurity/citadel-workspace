@@ -42,6 +42,9 @@ export const keptAt = (path: string, home: string | null): string => {
 /** Where a card's file is when it is kept elsewhere; null for one of the desktop's own. */
 export const pathElsewhere = (key: string): string | null => (key.startsWith(ELSEWHERE) ? key.slice(ELSEWHERE.length) : null);
 
+/** What a card's file is called. */
+export const nameOfCard = (key: string): string => { const path: string = pathElsewhere(key) ?? key.slice(fileKey('').length); return path.slice(path.lastIndexOf('/') + 1); };
+
 const within = (n: number, least: number, most: number): number => Math.max(least, Math.min(most, Math.round(n)));
 export const cardSize = (wanted: CardSize): CardSize => ({ c: within(wanted.c, LEAST.c, MOST.c), r: within(wanted.r, LEAST.r, MOST.r) });
 

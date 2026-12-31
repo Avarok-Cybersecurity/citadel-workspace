@@ -17,13 +17,15 @@ import { livingOf, NONE_CHOSEN, type Chosen } from '@/lib/desktop/icon-choice';
 import { iconCellOf, settledCards } from '@/lib/desktop/card-places';
 import { gridWith, inOrder, laidOut, pinned, sortedPlaces, tidiedPlaces, type Grid, type Layout, type Spans } from '@/lib/desktop/icon-grid';
 import type { Area, Cell, DeskAction, DeskState, DeskWindow, IconPlace } from '@/lib/desktop/window-types';
-import { cardEntrances } from './card-entrances';
+import { cardEntrances, entranceOf } from './card-entrances';
 import { cardRowFor, withCards } from './ground-cards';
 import { entryKey, type DeskEntry } from './desk-entries';
 import type { DeskFolder } from './desk-ports';
 import type { GroundItem, GroundModel } from './ground-model';
 
 interface GroundAsk {
+  /** Which desktop it is. */
+  readonly id: string;
   readonly desk: DeskState;
   readonly area: Area | null;
   readonly phone: boolean;
@@ -108,7 +110,7 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
           else if (item.file !== null) ask.onFile(item.file, null);
         }
         return;
-      case 'card': cardEntrances.set(what.key, null); dispatch(what); return;
+      case 'card': cardEntrances.set(entranceOf(ask.id, what.key), null); dispatch(what); return;
       case 'uncard': setLeaving((all: ReadonlySet<string>): ReadonlySet<string> => new Set([...all, what.key])); return;
       case 'rename': made.current = null; setNaming(what.key); return;
       case 'tab': items.filter((i: GroundItem): boolean => i.entry?.app.kind === 'app' && i.entry.app.appId === what.appId).forEach((i: GroundItem): void => { if (i.entry !== null) tabFor(i.entry)?.(); }); return;
@@ -163,5 +165,5 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
   // An icon that went while its name was being written takes the field with it.
   useEffect((): void => { if (naming !== null && made.current === null && !keys.includes(naming)) setNaming(null); }, [naming, keys]);
 
-  return { items, grid, layout, spans, iconCell, home: folder.at, tellCards, leaving, place, chosen, choose, iconRows: forIcons, groundRows: forGround, run, naming, named, background: desk.background, picture };
+  return { id: ask.id, items, grid, layout, spans, iconCell, home: folder.at, tellCards, leaving, place, chosen, choose, iconRows: forIcons, groundRows: forGround, run, naming, named, background: desk.background, picture };
 }

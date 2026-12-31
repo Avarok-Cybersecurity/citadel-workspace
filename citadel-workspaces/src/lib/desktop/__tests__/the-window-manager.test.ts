@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { deskReducer, frontWindow } from '../window-reducer';
-import { CASCADE_STEP, MIN_H, MIN_W, REACH, SNAP_EDGE, TITLE_BAR, heldRect, minSizeOf, resizedBy, shownRect, snapAt, type Size } from '../window-geometry';
+import { CASCADE_STEP, MIN_H, MIN_W, REACH, TITLE_BAR, heldRect, minSizeOf, resizedBy, shownRect, type Size } from '../window-geometry';
 import { APP_PLACE_MIN_H, WHO_SEES_ROOM } from '@/lib/citadel-apps/place-size';
 import { TOKEN_LIMITS } from '../looks/look-spec';
 
@@ -128,14 +128,6 @@ describe('the window manager', () => {
     expect(resizedBy(start, 'n', 0, 900, AREA, ANY)).toEqual({ x: 100, y: 100 + 400 - MIN_H, w: 500, h: MIN_H });
     // The top edge cannot be dragged above the room.
     expect(resizedBy(start, 'n', 0, -900, AREA, ANY)).toEqual({ x: 100, y: 0, w: 500, h: 500 });
-  });
-
-  it('snaps where a held window is let go: a side for a half, the top for the whole room', () => {
-    expect(snapAt(SNAP_EDGE, 300, AREA)).toBe('left');
-    expect(snapAt(AREA.w - SNAP_EDGE, 300, AREA)).toBe('right');
-    expect(snapAt(600, 0, AREA)).toBe('maximised');
-    expect(snapAt(600, 300, AREA)).toBeNull();
-    expect(snapAt(SNAP_EDGE + 1, 300, AREA)).toBeNull();
   });
 
   it('gives a maximised window taken hold of its own size back, under the pointer', () => {

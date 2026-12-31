@@ -4,7 +4,7 @@
  * What it draws and what each thing does is the ground's model (ground-model.ts); pointers are
  * use-ground-pointer.ts. One icon at a time is in the tab order; the arrow keys go to the others.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type MutableRefObject, type RefObject } from 'react';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { APPLE } from '@/lib/apple-keys';
 import { keyRow, type GroundDo, type MenuItem } from '@/lib/desktop/desk-actions';
@@ -13,6 +13,7 @@ import { cellAt, movedTo, type Spot } from '@/lib/desktop/icon-grid';
 import type { Cell, IconPlace } from '@/lib/desktop/window-types';
 import { DeskGlyph, DeskName, FolderGlyph, RecentGlyph } from '../../DeskGlyph';
 import type { GroundItem, GroundModel } from '../../ground-model';
+import { useHeldMenu, type HeldMenu } from '../../use-held-menu';
 import { lookRoot, useLook } from '../look-context';
 import { IconNaming, startNaming } from './IconNaming';
 import { AT_POINTER, MenuRows } from './MenuRows';
@@ -38,7 +39,7 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
   const [onIcons, setOnIcons] = useState<boolean>(false);
   /** Where on the ground the menu was asked for: a thing made from it goes there. */
   const asked: MutableRefObject<Cell | null> = useRef<Cell | null>(null);
-  const finger: MutableRefObject<{ readonly on: EventTarget; readonly x: number; readonly y: number } | null> = useRef<{ readonly on: EventTarget; readonly x: number; readonly y: number } | null>(null);
+  const held: HeldMenu = useHeldMenu();
   const first: string | null = chosen.at ?? items[0]?.key ?? null;
   const firstIcon: string | null = first !== null && !spans.has(first) ? first : items.find((i: GroundItem): boolean => i.card === null)?.key ?? null;
 
@@ -67,13 +68,7 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
     choose(key === null ? NONE_CHOSEN : aimedAt(chosen, key));
   };
 
-  const opened = (open: boolean): void => {
-    if (!open) return;
-    pointer.menuOpened();
-    // A long press names no event of its own: it is of whatever the finger went down on.
-    if (finger.current !== null) aim(finger.current.on, finger.current.x, finger.current.y);
-    finger.current = null;
-  };
+  const opened = (open: boolean): void => { if (open) pointer.menuOpened(); };
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     // The ground's own keys: not those of what is inside a card, nor of the name being written.
@@ -110,12 +105,11 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
   const named: { readonly at: Spot; readonly wide: number } | null = naming === null || !layout.has(naming) ? null : nameSpot({ key: naming, cell: layout.get(naming) as Cell }, ground);
   return (
     <ContextMenu onOpenChange={opened}>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild {...held}>
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the ground itself: its icons are the controls, and every key they answer is heard here on its way up */}
         <div ref={room} className="desk-room" data-testid="desk-backdrop" data-scrolls={grid.scrolls} onKeyDown={onKey}
           onPointerDown={pointer.onGround.press} {...pointer.on}
-          onContextMenu={(event: MouseEvent<HTMLDivElement>): void => { finger.current = null; aim(event.target, event.clientX, event.clientY); }}
-          onPointerDownCapture={(event: PointerEvent<HTMLDivElement>): void => { finger.current = event.pointerType === 'touch' ? { on: event.target, x: event.clientX, y: event.clientY } : null; }}>
+          onContextMenu={(event: MouseEvent<HTMLDivElement>): void => aim(event.target, event.clientX, event.clientY)}>
           <div role="listbox" aria-multiselectable="true" aria-label="Desktop icons" data-testid="desk-icons" style={{ height: `${grid.y + grid.rows * grid.h}px` }}>
             {items.map((item: GroundItem): JSX.Element | null => {
               const cell: Cell | undefined = layout.get(item.key);
