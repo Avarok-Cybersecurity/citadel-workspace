@@ -54,7 +54,7 @@ def signs_up():
 def sets_role(account, role):
     page.open(30)
     page.attach()
-    page.window.workspace(page.cid, {"UpdateMemberRole": {"user_id": account, "role": role, "metadata": None}}, "Success")
+    page.window.workspace(page.cid, {"UpdateMemberRole": {"user_id": account, "role": role, "metadata": None}}, "MemberRoleUpdated")
 
 
 def turns_on_own(included):
