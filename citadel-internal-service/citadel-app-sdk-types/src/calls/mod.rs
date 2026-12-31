@@ -10,6 +10,7 @@ mod net;
 mod nodes;
 mod storage;
 pub mod system;
+pub mod text;
 pub mod topic;
 mod ui;
 
@@ -30,6 +31,10 @@ pub use net::*;
 pub use nodes::*;
 pub use storage::*;
 pub use system::{ClockNow, RandomBytes, UnixTime};
+pub use text::{
+    TextDraft, TextEvent, TextHide, TextKeep, TextMark, TextRead, TextShow, TextShown, TextState,
+    TextValue,
+};
 pub use topic::{TopicClose, TopicEvent, TopicOpen, TopicOpened, TopicPublish};
 pub use ui::*;
 

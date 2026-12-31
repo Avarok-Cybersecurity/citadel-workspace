@@ -2,7 +2,7 @@
 //! the Rust uses. Part of [`crate::ts_constants::render`].
 
 use crate::abi;
-use crate::calls::{canvas_check as canvas, conversation, session, system, topic};
+use crate::calls::{canvas_check as canvas, conversation, session, system, text, topic};
 use std::fmt::Write;
 use std::string::String;
 
@@ -38,6 +38,12 @@ pub(crate) fn render(o: &mut String) {
         ("ABI_MINOR_CANVAS_EXT", abi::ABI_MINOR_CANVAS_EXT),
         ("ABI_MINOR_CONVERSATION", abi::ABI_MINOR_CONVERSATION),
         ("ABI_MINOR_LOOK", abi::ABI_MINOR_LOOK),
+        ("ABI_MINOR_TEXT", abi::ABI_MINOR_TEXT),
+        ("TEXT_MAX_BYTES", text::TEXT_MAX_BYTES),
+        ("TEXT_MAX_LINE_CHARS", text::TEXT_MAX_LINE_CHARS as u32),
+        ("TEXT_MAX_ACTIONS", text::TEXT_MAX_ACTIONS as u32),
+        ("TEXT_SETTLES_MS", text::TEXT_SETTLES_MS),
+        ("TEXT_SETTLES_WITHIN_MS", text::TEXT_SETTLES_WITHIN_MS),
         ("RANDOM_MAX_BYTES", system::RANDOM_MAX_BYTES),
         (
             "CONVERSATION_MAX_ROWS",
@@ -85,6 +91,8 @@ pub(crate) fn render(o: &mut String) {
     for (name, value) in [
         ("LIMIT_RANDOM_BYTES", system::LIMIT_RANDOM_BYTES),
         ("LIMIT_CONVERSATION", conversation::LIMIT_CONVERSATION),
+        ("LIMIT_TEXT", text::LIMIT_TEXT),
+        ("REFUSED_TYPED_SINCE", text::REFUSED_TYPED_SINCE),
         ("LIMIT_SESSION_BYTES", session::LIMIT_SESSION_BYTES),
         ("LIMIT_SESSION_RATE", session::LIMIT_SESSION_RATE),
         ("LIMIT_CANVAS_DRAW", canvas::LIMIT_CANVAS_DRAW),
