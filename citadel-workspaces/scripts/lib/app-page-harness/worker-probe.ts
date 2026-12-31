@@ -10,6 +10,8 @@ import { spawnAppWorker } from '@/lib/citadel-apps/host/spawn-app-worker';
 import { decodeCbor, isCborMap, type Decoded } from '@/lib/citadel-apps/host/cbor';
 import type { HostChannel, ToWorker } from '@/lib/citadel-apps/host/worker-protocol';
 
+const PERSONS: readonly string[] = ['pointer', 'wheel', 'key', 'activate', 'ui_action', 'conversation'];
+
 /** The AppContext fields the check reads, as the instance was loaded with them. */
 export interface LoadedContext {
   readonly surface: string;
@@ -27,6 +29,8 @@ export interface WorkerProbe {
   notifyCalls: number;
   /** Frames the host delivered (the app asks for them while its tree moves). */
   frames: number;
+  /** What the person did that the page gave to an app, by event kind, in order. */
+  personEvents: string[];
   /** What the worker sent, by kind: `regions` per frame drawn, `busy` per event it was too busy for, ... */
   fromWorker: Record<string, number>;
   /** One per instance loaded, in order. */
@@ -62,6 +66,8 @@ export function watchedSpawn(probe: WorkerProbe): () => HostChannel {
           if (c !== null) probe.contexts.push(c);
         }
         if (m.kind === 'event') {
+          const d: Decoded = decodeCbor(m.event);
+          if (d.ok && isCborMap(d.value)) probe.personEvents.push(...Object.keys(d.value).filter((k: string): boolean => PERSONS.includes(k)));
           pending.add(m.seq);
           probe.pendingEvents++;
         }

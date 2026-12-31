@@ -13,22 +13,24 @@ import { usePaneFullscreen, type PaneFullscreen } from '@/hooks/use-pane-fullscr
 import type { ScreenPort } from '@/lib/fullscreen/screen-port';
 import { FilledPaneBar, FullscreenButton } from '../FullscreenPane';
 
-interface MemoryScreen extends ScreenPort { readonly asked: string[]; readonly browserLeaves: () => void; readonly pressEscape: () => void }
+interface MemoryScreen extends ScreenPort { /** The browser gives the screen a page that was `slow` to get it. */ readonly gives: () => void; readonly asked: string[]; readonly browserLeaves: () => void; readonly pressEscape: () => void }
 
-function memoryScreen(can: 'yes' | 'no' | 'refuses'): MemoryScreen {
+function memoryScreen(can: 'yes' | 'slow' | 'no' | 'refuses'): MemoryScreen {
   let filled: boolean = false;
   const changes: Set<() => void> = new Set();
   const escapes: Set<() => void> = new Set();
   const asked: string[] = [];
+  let gives: () => void = (): void => undefined;
   const set = (next: boolean): void => { filled = next; changes.forEach((l: () => void): void => l()); };
   return {
     asked,
     canFill: (): boolean => can !== 'no',
     isFilled: (): boolean => filled,
-    fill: async (): Promise<void> => { asked.push('fill'); if (can === 'refuses') throw new TypeError('Permissions check failed'); set(true); },
+    fill: async (): Promise<void> => { asked.push('fill'); if (can === 'refuses') throw new TypeError('Permissions check failed'); if (can === 'slow') await new Promise<void>((given: () => void): void => { gives = given; }); set(true); },
     unfill: async (): Promise<void> => { asked.push('unfill'); set(false); },
     onChange: (l: () => void): (() => void) => { changes.add(l); return (): void => { changes.delete(l); }; },
     onEscape: (l: () => void): (() => void) => { escapes.add(l); return (): void => { escapes.delete(l); }; },
+    gives: (): void => gives(),
     browserLeaves: (): void => set(false),
     pressEscape: (): void => escapes.forEach((l: () => void): void => l()),
   };
@@ -112,6 +114,18 @@ describe('a pane shown full screen', () => {
     const shown: ReturnType<typeof render> = render(<Pane port={port} />);
     await userEvent.click(button());
     shown.unmount();
+    expect(port.asked).toEqual(['fill', 'unfill']);
+  });
+
+  it.each<['the button' | 'the pane going away']>([['the button'], ['the pane going away']])('gives back a screen that comes only after it was left by %s', async (by: 'the button' | 'the pane going away') => {
+    const port: MemoryScreen = memoryScreen('slow');
+    const shown: ReturnType<typeof render> = render(<Pane port={port} />);
+    await userEvent.click(button());
+    expect(port.isFilled()).toBe(false);
+    if (by === 'the button') await userEvent.click(button());
+    else shown.unmount();
+    await act(async (): Promise<void> => { port.gives(); });
+    expect(port.isFilled()).toBe(false);
     expect(port.asked).toEqual(['fill', 'unfill']);
   });
 });

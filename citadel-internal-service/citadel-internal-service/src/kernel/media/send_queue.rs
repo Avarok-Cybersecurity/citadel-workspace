@@ -18,6 +18,8 @@ use citadel_sdk::prelude::{DatagramLane, NetworkError};
 use std::time::Duration;
 use web_time::Instant;
 
+pub use super::send_next::{Next, Room, Wait};
+
 /// The picture leaves this evenly: a keyframe sent at once is a queue the sound waits in.
 const PICTURE_BURST: Duration = Duration::from_millis(30);
 
@@ -48,34 +50,13 @@ pub struct Frame {
 pub enum Pushed {
     Queued,
     /// The link did not keep up and frames of this track were dropped: nothing more of it is
-    /// sent until a keyframe comes. Said once each time.
+    /// sent until a keyframe comes. Said once each time, and again on another channel.
     Dropped,
     /// Part of the run that is being dropped.
     Skipped,
     /// Queued, but audio before it waited past its patience and was dropped: the link does not
     /// keep up. Said once each time.
     LateAudio,
-}
-
-/// Which lanes take a fragment now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Room {
-    pub paced: bool,
-    pub waits: bool,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Next {
-    Send(DatagramLane, BytesMut),
-    Wait(Wait),
-}
-
-/// What there is to wait for; whatever is pushed ends the wait too.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Wait {
-    pub until: Option<Instant>,
-    pub paced_room: bool,
-    pub room: bool,
 }
 
 pub struct SendQueue {
@@ -234,6 +215,12 @@ impl SendQueue {
         self.sent.new_line();
         self.rate.new_line();
         self.window = WindowRate::default();
+    }
+
+    /// The call goes out on another channel. Between the two a frame met none.
+    pub fn new_channel(&mut self) {
+        self.new_line();
+        self.picture.new_channel();
     }
 
     /// The transport's round trip, where it tells one.

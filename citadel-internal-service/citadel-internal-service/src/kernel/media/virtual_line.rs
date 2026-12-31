@@ -13,8 +13,6 @@ use std::collections::VecDeque;
 use std::time::Duration;
 use web_time::Instant;
 
-/// One way, without a queue.
-const LATENCY: Duration = Duration::from_millis(20);
 /// What the line holds before it drops.
 const LINE_HOLDS: Duration = Duration::from_millis(200);
 /// What passes at once when the line was idle, as shapers let it.
@@ -33,6 +31,8 @@ const IN_FLIGHT: Duration = Duration::from_millis(150);
 /// What a line does to a stream.
 #[derive(Clone, Copy)]
 pub struct Line {
+    /// One way, without a queue.
+    pub latency: Duration,
     pub bits_per_second: u64,
     /// Of every hundred datagrams.
     pub loses: u32,
@@ -40,19 +40,22 @@ pub struct Line {
     pub reports: bool,
     /// What the peer's own stream adds to a round trip after two seconds.
     pub queue_back: Duration,
-    /// Seconds into the call when another line takes over, after [`NO_LINE`] without one.
+    /// Seconds into the call when another line takes over, after `gone_for` without one.
     pub moves_at: &'static [u64],
+    pub gone_for: Duration,
     /// Whether this end is told of it.
     pub told_of_moves: bool,
 }
-
-pub const NO_LINE: Duration = Duration::from_millis(800);
 
 #[derive(Default)]
 pub struct Heard {
     /// How late each sound was, in milliseconds; every one sent has its place.
     sounds: Vec<Option<u128>>,
     pictures: Vec<u32>,
+    /// Sounds that were on a line when it went: nothing this end does brings them.
+    went_with_a_line: usize,
+    /// How long after the sound the picture was seen again, each time a line had taken over.
+    pub picture_after_sound: Vec<Duration>,
     /// Datagrams the line had no place for.
     pub overflowed: u32,
     /// Times the picture was left out for lack of room.
@@ -62,7 +65,7 @@ pub struct Heard {
 impl Heard {
     pub fn share(&self) -> f64 {
         let heard = self.sounds.iter().flatten().count();
-        heard as f64 / self.sounds.len() as f64
+        heard as f64 / (self.sounds.len() - self.went_with_a_line) as f64
     }
 
     pub fn late(&self, percent: usize) -> u128 {
@@ -94,6 +97,10 @@ fn frame(kind: TrackKind, keyframe: bool, bytes: usize) -> Frame {
     }
 }
 
+fn is_sound(fragment: &[u8]) -> bool {
+    matches!(parse(fragment), Ok(WireMessage::Fragment { header, .. }) if header.frame.kind == TrackKind::Audio)
+}
+
 pub fn call(line: Line) -> Heard {
     let start = Instant::now();
     let mut queue = SendQueue::new(TEST_EPOCH).unwrap();
@@ -114,6 +121,8 @@ pub fn call(line: Line) -> Heard {
         .map(|at| start + Duration::from_secs(*at));
     let mut next_move = moves.next();
     let mut gone_until = start;
+    let mut sound_again = None;
+    let mut awaits_sound = false;
     while now < start + Duration::from_secs(SECONDS) {
         while start + SOUND_EVERY * sounds <= now {
             let sound = frame(TrackKind::Audio, false, 80);
@@ -124,15 +133,18 @@ pub fn call(line: Line) -> Heard {
         }
         if next_move.is_some_and(|at| at <= now) {
             next_move = moves.next();
-            gone_until = now + NO_LINE;
-            there.clear();
+            gone_until = now + line.gone_for;
+            heard.went_with_a_line += there.drain(..).filter(|(_, sent)| is_sound(sent)).count();
             back.clear();
             free_at = now.checked_sub(BURST).unwrap();
         }
         if gone_until > start && gone_until <= now {
             gone_until = start;
+            awaits_sound = true;
             if line.told_of_moves {
+                // As a call moves to a new channel: what comes in on it is counted from the start.
                 queue.new_line();
+                arrivals = Arrivals::default();
             }
         }
         while start + PICTURE_EVERY * pictures <= now {
@@ -150,13 +162,18 @@ pub fn call(line: Line) -> Heard {
             let outcome = reassembler.push(&fragment, clock);
             let report = arrivals.saw(&outcome, &fragment, clock);
             if let Some(report) = report.filter(|_| line.reports) {
-                back.push_back((now + LATENCY, report));
+                back.push_back((now + line.latency, report));
             }
             let sequence = header.frame.sequence as usize;
             if header.frame.kind == TrackKind::Audio {
+                if std::mem::take(&mut awaits_sound) {
+                    sound_again = Some(now);
+                }
                 // Numbered as they are sent, and none here is left out before that.
                 heard.sounds[sequence] = Some((now - said[sequence]).as_millis());
             } else {
+                let after = sound_again.take().map(|at| now - at);
+                heard.picture_after_sound.extend(after);
                 heard
                     .pictures
                     .resize(heard.pictures.len().max(sequence + 1), 0);
@@ -172,7 +189,7 @@ pub fn call(line: Line) -> Heard {
             true => line.queue_back,
             false => Duration::ZERO,
         };
-        queue.look(now, Some(LATENCY * 2 + waits + peers));
+        queue.look(now, Some(line.latency * 2 + waits + peers));
         let mut next = (start + SOUND_EVERY * sounds).min(start + PICTURE_EVERY * pictures);
         loop {
             let room = Room {
@@ -197,7 +214,7 @@ pub fn call(line: Line) -> Heard {
                         bits / (line.bits_per_second - GOES_WITH_IT) as f64,
                     );
                     free_at = free_at.max(now.checked_sub(BURST).unwrap()) + takes;
-                    there.push_back((free_at.max(now) + LATENCY, fragment));
+                    there.push_back((free_at.max(now) + line.latency, fragment));
                 }
                 Next::Wait(wait) => {
                     next = wait.until.map_or(next, |until| next.min(until));

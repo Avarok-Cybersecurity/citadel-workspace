@@ -4,7 +4,8 @@
  * synchronized.work module; the agent and server stood in, held back by scene.ts):
  *
  *  1. while the member's identity is locked, the workspace's panel is in the place, the app under it
- *     cannot be reached, and the app is told nothing;
+ *     cannot be reached, and the app is told nothing; the password is asked for in a dialog over the
+ *     whole page, where no app draws, and no app gets what is typed, pointed at or pasted meanwhile;
  *  2. a wrong password says so; the right one, by keyboard alone, connects the app without a reload;
  *  3. an unlock in another window connects it here too;
  *  4. while the app loads there is a skeleton, "Try again" once it takes long, and the canvas is
@@ -20,7 +21,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ledger, until } from './lib/app-page-harness/probe.mjs';
-import { connectsByItself, fits, isLocked, loads, retriesAFailedLoad, saysWhoSees, unlocksByKeyboard } from './lib/app-page-harness/checks-place.mjs';
+import { asksOverThePage, connectsByItself, fits, isLocked, loads, retriesAFailedLoad, saysWhoSees, unlocksByKeyboard } from './lib/app-page-harness/checks-place.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'app-page-harness');
 const ENGINES = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',');
@@ -57,6 +58,9 @@ async function locked(page, label, shot) {
   await saysWhoSees(page, label, check);
   await fits(page, `${label} locked`, check);
   await shot('locked');
+  await asksOverThePage(page, label, check);
+  await fits(page, `${label} asked`, check);
+  await shot('asked');
   await unlocksByKeyboard(page, label, check, () => shot('wrong-password'));
   await fits(page, `${label} connected`, check);
   await shot('connected');
