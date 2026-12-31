@@ -6,7 +6,7 @@
  * The file manager asks for its address here and never for the router's: whoever stands it in a
  * window provides one (WindowAddressProvider), and everywhere else it is the page's.
  */
-import { createContext, createElement, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 
 export interface FileManagerAddress {
@@ -20,12 +20,6 @@ export interface FileManagerAddress {
 
 const WindowAddressContext: React.Context<FileManagerAddress | null> = createContext<FileManagerAddress | null>(null);
 
-/** The query of a workspace href: what a window keeps of it, since a window has no path. */
-export function searchOf(href: string): string {
-  const at: number = href.indexOf('?');
-  return at < 0 ? '' : href.slice(at);
-}
-
 /** The file manager's address: its window's when it stands in one, the page's otherwise. */
 export function useFileManagerAddress(): FileManagerAddress {
   const windowed: FileManagerAddress | null = useContext(WindowAddressContext);
@@ -37,21 +31,12 @@ export function useFileManagerAddress(): FileManagerAddress {
 }
 
 interface WindowAddressProps {
-  /** Where the window starts: the query it was left on, or the empty string for the top of the person's own files. */
-  initialSearch: string;
-  /** Told each query the window moves to, so it can be kept. */
-  onMove: (search: string) => void;
+  /** The window's own address: the place it is at, and how it is moved (components/desktop/explorer/use-explorer-nav.ts). */
+  address: FileManagerAddress;
   children: ReactNode;
 }
 
-/** Gives the file manager below it an address of its own, held here and nowhere in the page's. */
-export function WindowAddressProvider({ initialSearch, onMove, children }: WindowAddressProps): JSX.Element {
-  const [at, setAt] = useState<{ search: string; moves: number }>({ search: initialSearch, moves: 0 });
-  const go: (href: string) => void = useCallback((href: string): void => {
-    const search: string = searchOf(href);
-    setAt((now: { search: string; moves: number }): { search: string; moves: number } => ({ search, moves: now.moves + 1 }));
-    onMove(search);
-  }, [onMove]);
-  const address: FileManagerAddress = useMemo((): FileManagerAddress => ({ search: at.search, key: `window-${at.moves}`, go }), [at, go]);
+/** Gives the file manager below it an address of its own, held by its window and nowhere in the page's. */
+export function WindowAddressProvider({ address, children }: WindowAddressProps): JSX.Element {
   return createElement(WindowAddressContext.Provider, { value: address }, children);
 }

@@ -154,7 +154,7 @@ describe('the window manager', () => {
     expect(win(both, 2).rect).toMatchObject(minSizeOf(KANBAN));
     expect(minSizeOf(FILES).w).toBeGreaterThan(MIN_W);
     // In a room narrower than that, the room is the limit.
-    expect(win(run([open(FILES)], EMPTY_DESK, { w: 400, h: 300 }), 1).rect).toMatchObject({ w: 400, h: 300 });
+    expect(win(run([open(FILES)], EMPTY_DESK, { w: 360, h: 300 }), 1).rect).toMatchObject({ w: 360, h: 300 });
   });
 
   it('keeps an app\'s window high enough for its place: the place\'s own least height, the line that says who sees it, and the tallest title bar a look has', () => {

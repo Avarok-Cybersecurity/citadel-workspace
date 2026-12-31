@@ -57,6 +57,7 @@
   background: hsl(var(--card));
   color: hsl(var(--card-foreground));
 }
+.desk[data-look='classic'] .desk-titlebar { --desk-name-in: 4px; }
 .desk[data-look='classic'] .desk-window[data-active='false'] .desk-titlebar { filter: saturate(0.42); }
 .desk[data-look='classic'] .desk-window[data-mode='maximised'], .desk[data-look='classic'] .desk-window[data-mode='left'], .desk[data-look='classic'] .desk-window[data-mode='right'] { border-radius: 0; }
 .desk[data-look='classic'] .desk-titlebar {

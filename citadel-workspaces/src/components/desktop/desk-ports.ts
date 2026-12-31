@@ -70,6 +70,8 @@ export interface DeskPorts {
 
 export interface FilesPaneProps {
   readonly account: bigint | null;
+  /** The space whose desktop the window is on. */
+  readonly spaceId: string;
   readonly folder: import('@/lib/desktop/desk-memory').KeptFolder | null;
   readonly onFolder: (folder: import('@/lib/desktop/desk-memory').KeptFolder | null) => void;
   readonly ask: import('./FilesWindow').FilesAsk | null;

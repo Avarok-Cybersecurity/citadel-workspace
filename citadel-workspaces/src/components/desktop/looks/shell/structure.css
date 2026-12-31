@@ -15,6 +15,18 @@
 /* While a window is held, by its title bar or an edge, what is inside any window takes no pointer, so an app's frame cannot swallow the drag. */
 .desk-ground:has(.desk-window[data-held]) .desk-body { pointer-events: none; }
 .desk-titlebar { display: flex; align-items: center; flex: none; height: var(--desk-title-h); touch-action: none; user-select: none; cursor: default; }
+/* A window whose contents put their tools in its bar (titlebar-tools.tsx): its name stands over their side, as wide as that is, and the tools have the rest. */
+.desk-name { display: contents; }
+.desk-titlebar > [data-desk-slot='tools'] { display: flex; flex: 1 1 0; min-width: 0; align-self: stretch; align-items: center; }
+.desk-titlebar > [data-desk-slot='tools']:empty { display: none; }
+.desk-titlebar > [data-desk-slot='tools'] > .fx-tools { height: 100%; }
+.desk-titlebar:has(.fx-tools) { --desk-side: 200px; }
+.desk-titlebar:has(.fx-tools[data-room='medium']) { --desk-side: 168px; }
+.desk-titlebar:has(.fx-tools[data-room='narrow']) { --desk-side: 0px; }
+/* --desk-name-in is what a look puts beside the name (its bar's padding and gap), so the tools start where the list does. */
+.desk-titlebar:has(.fx-tools) .desk-name { display: flex; align-items: center; flex: none; width: calc(var(--desk-side) - var(--desk-name-in, 8px)); overflow: hidden; }
+.desk-titlebar:has(.fx-tools[data-room='narrow']) .desk-name { width: auto; }
+.desk-titlebar:has(.fx-tools[data-room='narrow']) .desk-title { display: none; }
 .desk-ctl { display: flex; flex: none; align-items: center; justify-content: center; width: var(--desk-ctl-w); height: var(--desk-title-h); }
 .desk-ctl > span { display: flex; align-items: center; justify-content: center; }
 

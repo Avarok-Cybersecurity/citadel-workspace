@@ -6,6 +6,7 @@
  *
  * What a person may never do here is left out. What cannot be done just now stays, and says why. Pure.
  */
+import { SHARED_NAME } from '@/lib/explorer/place-tree';
 import type { CreatableFile } from './create-file';
 import type { StorageHere } from './desk-files';
 import type { GlyphName } from './looks/look-spec';
@@ -62,7 +63,7 @@ const place = (id: string, at: DeskPlace, label: string, hint: string | null, gl
 
 export const PLACES: Readonly<Record<DeskPlace, MenuItem<PlaceDo>>> = {
   files: place('files', 'files', 'My files', 'Yours, in this workspace', 'files'),
-  network: place('network', 'network', 'Network', 'Folders you share with someone', 'network'),
+  network: place('network', 'network', SHARED_NAME, 'Folders you share with someone', 'network'),
   store: place('store', 'store', 'App Store', 'Find more apps', 'store'),
   'all-apps': place('all-apps', 'all-apps', 'All apps', null, 'apps'),
   style: place('style', 'style', 'Desktop style', 'How your desktop looks', 'style'),
