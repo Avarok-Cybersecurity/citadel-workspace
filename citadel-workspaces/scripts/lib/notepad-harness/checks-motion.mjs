@@ -1,0 +1,75 @@
+/** The movement itself: what a frame of it costs on a slower machine, what moves, and none of it for a person who asked for none. */
+import { box, card, choose, desktop, field, icon, menuOf, near, still } from './drive.mjs';
+
+const NAME = 'Standup.txt';
+const FRAME_MS = 12;
+const SLOWER = 4;
+
+/** The main thread's work in each frame while something moves: from the frame's start until it is painted. */
+const costs = (page) => page.evaluate(() => new Promise((done) => {
+  const seen = [];
+  const t0 = performance.now();
+  const moving = () => document.querySelector('.desk-card')?.getAnimations().some((a) => a.playState === 'running') === true;
+  const frame = () => {
+    const from = performance.now();
+    const on = moving();
+    const c = new MessageChannel();
+    c.port1.onmessage = () => { if (on) seen.push(performance.now() - from); };
+    c.port2.postMessage(0);
+    if (from - t0 < 1500) requestAnimationFrame(frame); else done(seen);
+  };
+  requestAnimationFrame(frame);
+}));
+
+export async function costsLittle({ page, origin, v, query, check, engine }) {
+  if (engine !== 'chromium') return;
+  await desktop(page, origin, query);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER });
+  const all = [];
+  for (let i = 0; i < 4; i += 1) {
+    await menuOf(page, icon(page, NAME), v.phone);
+    const there = costs(page);
+    await choose(page, 'Show as a widget');
+    all.push(...await there);
+    await field(card(page, NAME)).waitFor();
+    await still(page);
+    const back = costs(page);
+    await card(page, NAME).getByRole('button', { name: `Show ${NAME} as an icon` }).click();
+    all.push(...await back);
+    await icon(page, NAME).waitFor();
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  all.sort((a, b) => a - b);
+  const p95 = all[Math.floor(all.length * 0.95)] ?? Infinity;
+  check(all.length > 40 && p95 < FRAME_MS, `at a CPU ${SLOWER} times slower a frame of it costs ${p95.toFixed(1)} ms (p95 of ${all.length}; most ${(all.at(-1) ?? 0).toFixed(1)}; ${FRAME_MS} allowed)`);
+}
+
+export async function movesOnlyWhatIsCheapToMove({ page, origin, v, query, check }) {
+  await desktop(page, origin, query);
+  await menuOf(page, icon(page, NAME), v.phone);
+  const props = page.evaluate(() => new Promise((done) => {
+    const seen = new Set();
+    const t0 = performance.now();
+    const look = () => {
+      for (const a of document.querySelector('.desk-room').getAnimations({ subtree: true })) for (const k of a.effect.getKeyframes()) Object.keys(k).forEach((p) => seen.add(p));
+      if (performance.now() - t0 < 800) requestAnimationFrame(look); else done([...seen]);
+    };
+    look();
+  }));
+  await choose(page, 'Show as a widget');
+  const moved = (await props).filter((p) => !['offset', 'computedOffset', 'easing', 'composite'].includes(p));
+  check(moved.length > 0 && moved.every((p) => p === 'transform' || p === 'opacity'), `only transform and opacity move (${moved.join(', ')})`);
+}
+
+export async function isStillWhenAsked({ page, origin, v, query, check }) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await desktop(page, origin, query);
+  await menuOf(page, icon(page, NAME), v.phone);
+  await choose(page, 'Show as a widget');
+  await card(page, NAME).waitFor();
+  const at = await box(card(page, NAME).locator('.desk-card'));
+  const full = await box(card(page, NAME));
+  const turning = await card(page, NAME).evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.effect.getKeyframes().some((k) => 'transform' in k && k.transform !== 'none')).length);
+  check(near(at.w, full.w) && turning === 0, 'with reduced motion it is there at once, at its size');
+}

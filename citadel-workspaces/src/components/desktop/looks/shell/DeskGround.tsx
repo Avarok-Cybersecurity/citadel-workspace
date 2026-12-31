@@ -9,14 +9,16 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { APPLE } from '@/lib/apple-keys';
 import { keyRow, type GroundDo, type MenuItem } from '@/lib/desktop/desk-actions';
 import { aimedAt, NONE_CHOSEN, pressed, stepped } from '@/lib/desktop/icon-choice';
-import { cellAt, ICON_GAP, movedTo, spotOf, type Spot } from '@/lib/desktop/icon-grid';
-import type { Cell } from '@/lib/desktop/window-types';
+import { cellAt, movedTo, type Spot } from '@/lib/desktop/icon-grid';
+import type { Cell, IconPlace } from '@/lib/desktop/window-types';
 import { DeskGlyph, DeskName, FolderGlyph, RecentGlyph } from '../../DeskGlyph';
 import type { GroundItem, GroundModel } from '../../ground-model';
 import { lookRoot, useLook } from '../look-context';
 import { IconNaming, startNaming } from './IconNaming';
 import { AT_POINTER, MenuRows } from './MenuRows';
-import { slideTo, useGroundPointer, type GroundPointer } from './use-ground-pointer';
+import { DeskCard } from './DeskCard';
+import { boxAt, nameSpot } from './ground-boxes';
+import { useGroundPointer, type GroundPointer } from './use-ground-pointer';
 import './ground.css';
 
 const ARROWS: Readonly<Record<string, Cell>> = { ArrowLeft: { c: -1, r: 0 }, ArrowRight: { c: 1, r: 0 }, ArrowUp: { c: 0, r: -1 }, ArrowDown: { c: 0, r: 1 } };
@@ -28,7 +30,7 @@ const wantsMenu = (event: KeyboardEvent): boolean => event.key === 'ContextMenu'
 interface DeskGroundProps { ground: GroundModel; phone: boolean }
 
 export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
-  const { items, layout, grid, chosen, choose, naming } = ground;
+  const { items, layout, grid, spans, chosen, choose, naming } = ground;
   const look: ReturnType<typeof useLook> = useLook();
   const room: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const band: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
@@ -38,16 +40,23 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
   const asked: MutableRefObject<Cell | null> = useRef<Cell | null>(null);
   const finger: MutableRefObject<{ readonly on: EventTarget; readonly x: number; readonly y: number } | null> = useRef<{ readonly on: EventTarget; readonly x: number; readonly y: number } | null>(null);
   const first: string | null = chosen.at ?? items[0]?.key ?? null;
+  const firstIcon: string | null = first !== null && !spans.has(first) ? first : items.find((i: GroundItem): boolean => i.card === null)?.key ?? null;
 
   // The keyboard goes with the icon it is at, while it is on the ground at all.
   const { elementOf } = pointer;
   useEffect((): void => {
     const on: Element | null = document.activeElement;
-    if (chosen.at === null || on === null || room.current?.contains(on) !== true || on instanceof HTMLInputElement) return;
+    if (chosen.at === null || on === null || room.current?.contains(on) !== true || on instanceof HTMLInputElement || on instanceof HTMLTextAreaElement) return;
     const icon: HTMLElement | null = elementOf(chosen.at);
     icon?.focus({ preventScroll: true });
     icon?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [chosen.at, elementOf]);
+
+  /** Back to the thing the menu was of, unless what was chosen put the keyboard inside it already. */
+  const toFirst = (): void => {
+    const thing: HTMLElement | null = first === null ? null : elementOf(first);
+    if (thing !== null && !thing.contains(document.activeElement)) thing.focus({ preventScroll: true });
+  };
 
   /** The menu is the thing's under it: an icon's (it joins what is chosen, or is chosen), or the ground's. */
   const aim = (target: EventTarget, x: number, y: number): void => {
@@ -67,11 +76,13 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
   };
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.target instanceof HTMLInputElement || room.current?.contains(event.target as Node) !== true) return;
+    // The ground's own keys: not those of what is inside a card, nor of the name being written.
+    const on: HTMLElement = event.target as HTMLElement;
+    if (on !== room.current && (on.dataset.key === undefined || room.current?.contains(on) !== true)) return;
     const way: Cell | undefined = ARROWS[event.key];
     if (way !== undefined) {
       event.preventDefault();
-      if (event.altKey) ground.place(movedTo(layout, chosen.keys, way, grid));
+      if (event.altKey) ground.place(movedTo(layout, chosen.keys, way, grid, spans));
       else choose(stepped(chosen, layout, way, event.shiftKey));
       return;
     }
@@ -80,10 +91,10 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
     if (wantsMenu(event)) {
       event.preventDefault();
       // Of what is chosen; of the ground when nothing is.
-      const on: HTMLElement | null = chosen.at === null ? room.current : event.target as HTMLElement;
-      const at: DOMRect | undefined = on?.getBoundingClientRect();
-      if (on === null || at === undefined) return;
-      on.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + at.width / 2, clientY: at.top + ICON }));
+      const of: HTMLElement | null = chosen.at === null ? room.current : on;
+      const at: DOMRect | undefined = of?.getBoundingClientRect();
+      if (of === null || at === undefined) return;
+      of.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + at.width / 2, clientY: at.top + ICON }));
       return;
     }
     const wanted: string = keyOf(event);
@@ -95,7 +106,8 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
 
   const rows: GroundModel['groundRows'] = onIcons ? ground.iconRows : ground.groundRows;
   const title: string = onIcons ? (chosen.keys.length > 1 ? `${chosen.keys.length} items` : items.find((i: GroundItem): boolean => i.key === chosen.at)?.name ?? '') : 'Desktop';
-  const at = (cell: Cell): React.CSSProperties => { const spot: Spot = spotOf(cell, grid); return { width: `${grid.w - ICON_GAP}px`, height: `${grid.h - ICON_GAP}px`, transform: slideTo(spot) }; };
+  const at = (cell: Cell, key: string): React.CSSProperties => boxAt({ key, cell }, ground);
+  const named: { readonly at: Spot; readonly wide: number } | null = naming === null || !layout.has(naming) ? null : nameSpot({ key: naming, cell: layout.get(naming) as Cell }, ground);
   return (
     <ContextMenu onOpenChange={opened}>
       <ContextMenuTrigger asChild>
@@ -107,11 +119,11 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
           <div role="listbox" aria-multiselectable="true" aria-label="Desktop icons" data-testid="desk-icons" style={{ height: `${grid.y + grid.rows * grid.h}px` }}>
             {items.map((item: GroundItem): JSX.Element | null => {
               const cell: Cell | undefined = layout.get(item.key);
-              if (cell === undefined) return null;
+              if (cell === undefined || item.card !== null) return null;
               return (
                 // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- its keys are the ground's, above
-                <div key={item.key} role="option" aria-selected={chosen.keys.includes(item.key)} aria-label={item.kind === 'folder' ? `${item.name}, folder` : item.name} tabIndex={item.key === first ? 0 : -1} title={item.name}
-                  className="desk-icon desk-stands" data-key={item.key} data-kind={item.kind} data-naming={naming === item.key} data-testid="desk-icon" style={at(cell)}
+                <div key={item.key} role="option" aria-selected={chosen.keys.includes(item.key)} aria-label={item.kind === 'folder' ? `${item.name}, folder` : item.name} tabIndex={item.key === firstIcon ? 0 : -1} title={item.name}
+                  className="desk-icon desk-stands" data-key={item.key} data-kind={item.kind} data-naming={naming === item.key} data-testid="desk-icon" style={at(cell, item.key)}
                   onPointerDown={pointer.onIcon.press(item.key)} onClick={pointer.onIcon.click(item.key)} onDoubleClick={pointer.onIcon.twice}>
                   {item.entry !== null ? <DeskGlyph entry={item.entry} size={ICON} /> : item.kind === 'folder' ? <FolderGlyph size={ICON} /> : <RecentGlyph icon={{ kind: 'file', fileName: item.name }} size={ICON} />}
                   <DeskName name={item.name} />
@@ -119,13 +131,14 @@ export function DeskGround({ ground, phone }: DeskGroundProps): JSX.Element {
               );
             })}
           </div>
-          {pointer.lands.map((cell: Cell): JSX.Element => <div key={`${cell.c},${cell.r}`} aria-hidden="true" className="desk-land" data-testid="desk-land" style={at(cell)} />)}
+          {items.map((item: GroundItem): JSX.Element | null => (item.card === null || !layout.has(item.key) ? null : <DeskCard key={item.card.id} item={item} card={item.card} ground={ground} pointer={pointer} phone={phone} />))}
+          {pointer.lands.map(({ key, cell }: IconPlace): JSX.Element => <div key={key} aria-hidden="true" className="desk-land" data-testid="desk-land" style={at(cell, key)} />)}
           <div ref={band} hidden aria-hidden="true" className="desk-band" data-testid="desk-band" />
-          {naming !== null && layout.has(naming) && <IconNaming key={naming} name={items.find((i: GroundItem): boolean => i.key === naming)?.name ?? ''} at={spotOf(layout.get(naming) as Cell, grid)} wide={grid.w - ICON_GAP} right={grid.x + grid.cols * grid.w} onDone={ground.named} />}
+          {naming !== null && named !== null && <IconNaming key={naming} name={items.find((i: GroundItem): boolean => i.key === naming)?.name ?? ''} at={named.at} wide={named.wide} right={grid.x + grid.cols * grid.w} onDone={ground.named} />}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent {...lookRoot(look)} className="desk desk-menu desk-ground-menu" data-sheet={phone} data-testid={onIcons ? 'desk-icon-menu' : 'desk-ground-menu'}
-        onCloseAutoFocus={(event: Event): void => { event.preventDefault(); if (naming !== null) startNaming(room.current); else if (first !== null) elementOf(first)?.focus({ preventScroll: true }); }}>
+        onCloseAutoFocus={(event: Event): void => { event.preventDefault(); if (naming !== null) startNaming(room.current); else toFirst(); }}>
         {phone && <p className="desk-sheet-title">{title}</p>}
         <MenuRows rows={rows} kit={AT_POINTER} prefix={onIcons ? 'desk-icon' : 'desk-ground'} flat={phone} onDo={(what: GroundDo): void => ground.run(what, asked.current)} />
       </ContextMenuContent>

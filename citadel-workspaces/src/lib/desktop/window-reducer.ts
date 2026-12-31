@@ -5,6 +5,7 @@
  * events into actions and draws the result; nothing here knows of either.
  */
 import { clampRect, minSizeOf, openingRect } from './window-geometry';
+import { cardsReducer } from './desk-cards';
 import { placed, renamed } from './icon-places';
 import { named, tasked, tidied, withLiveTasks } from './window-tasks';
 import { sameApp, type Area, type DeskAction, type DeskState, type DeskWindow, type Rect } from './window-types';
@@ -96,6 +97,8 @@ export function deskReducer(state: DeskState, action: DeskAction, area: Area): D
       return placed(state, action.places);
     case 'rename-icon':
       return renamed(state, action.from, action.to);
+    case 'card': case 'uncard': case 'size-card': case 'file-moved':
+      return cardsReducer(state, action);
     case 'background':
       return { ...state, background: action.to };
     case 'fit':
