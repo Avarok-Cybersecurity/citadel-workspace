@@ -89,7 +89,7 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
       currentUserName={reader.displayName}
       currentUserCid={readerCid}
       rules={node?.rules ? node.rules : null}
-      appPanel={(appId: string): ReactNode => <AppTabPane appId={appId} tabId={appId} placed="tab" />}
+      appPanel={(appId: string): ReactNode => <AppTabPane appId={appId} tabId={appId} placed="tab" file={null} card={false} />}
       desktopPanel={<Desktop nodeId={nodeId} account={readerCid} here={here} reaching={reaching} model={model} ports={PAGE_DESK_PORTS} />}
       screen={pageScreen}
     />
@@ -97,7 +97,7 @@ function NodePaneBody({ nodeId, node, chat, contentView, roomName, reader, reade
   return (
     <>
       <TopBarApps surfaces={surfaces} />
-      <PlaceWithPanel surfaces={surfaces} renderApp={(app: PlacedApp): ReactNode => <AppTabPane appId={app.manifest.id} tabId={`panel:${app.manifest.id}`} placed="tab" />}>{body}</PlaceWithPanel>
+      <PlaceWithPanel surfaces={surfaces} renderApp={(app: PlacedApp): ReactNode => <AppTabPane appId={app.manifest.id} tabId={`panel:${app.manifest.id}`} placed="tab" file={null} card={false} />}>{body}</PlaceWithPanel>
     </>
   );
 }

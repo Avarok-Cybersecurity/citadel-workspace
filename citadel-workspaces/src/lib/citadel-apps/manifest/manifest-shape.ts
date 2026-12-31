@@ -81,6 +81,6 @@ export function hasManifestShape(v: unknown): boolean {
   }, {
     previous_versions: strings,
     opens: (x: unknown) => fields(x, { extensions: strings, surface: oneOf(SURFACES), max_bytes: isU64 }),
-    creates: (x: unknown) => listOf(x, (p: unknown) => fields(p, { name: isString, extension: isString, file_name: isString, surface: oneOf(SURFACES) })),
+    creates: (x: unknown) => listOf(x, (p: unknown) => fields(p, { name: isString, extension: isString, file_name: isString, surface: oneOf(SURFACES) }, { widget: isBool })),
   });
 }

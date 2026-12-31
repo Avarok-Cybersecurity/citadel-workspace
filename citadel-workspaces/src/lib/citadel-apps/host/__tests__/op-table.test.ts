@@ -23,9 +23,9 @@ describe('the op table', () => {
     expect(Object.keys(OP_ARGS).sort()).toEqual(OPS.map((o) => o.name).sort());
   });
 
-  it('indexes the groups canvas 0 ... log 15, topic 16, session 18, system 20, then conversation 21 (17 is reserved for identity, 19 for fs)', () => {
-    expect(ABI_GROUPS.map(groupIndex)).toEqual([...Array.from({ length: 17 }, (_, i: number) => i), 18, 20, 21]);
-    expect([ABI_GROUPS[0], ABI_GROUPS[15], ABI_GROUPS[16], ABI_GROUPS[17], ABI_GROUPS[18], ABI_GROUPS[19]]).toEqual(['canvas', 'log', 'topic', 'session', 'system', 'conversation']);
+  it('indexes the groups canvas 0 ... log 15, topic 16, session 18, system 20, then conversation 21, text 22 (17 is reserved for identity, 19 for fs)', () => {
+    expect(ABI_GROUPS.map(groupIndex)).toEqual([...Array.from({ length: 17 }, (_, i: number) => i), 18, 20, 21, 22]);
+    expect([ABI_GROUPS[0], ABI_GROUPS[15], ABI_GROUPS[16], ABI_GROUPS[17], ABI_GROUPS[18], ABI_GROUPS[19], ABI_GROUPS[20]]).toEqual(['canvas', 'log', 'topic', 'session', 'system', 'conversation', 'text']);
   });
 
   it('numbers ops from 1 within each group, each bound and found', () => {
@@ -37,9 +37,9 @@ describe('the op table', () => {
     expect(findOp('canvas', 0)).toBeUndefined();
   });
 
-  it('carries the SDK capability list: 37, storage.files, the P2P and topic planes, citadel.session, random, clock and ui.conversation in, presence out', () => {
-    expect(CAPABILITIES.length).toBe(37);
-    expect(CAPABILITIES).toEqual(expect.arrayContaining(['citadel.session', 'random', 'clock', 'ui.conversation']));
+  it('carries the SDK capability list: 39, storage.files, the P2P and topic planes, citadel.session, random, clock, ui.conversation, ui.text and files.opened in, presence out', () => {
+    expect(CAPABILITIES.length).toBe(39);
+    expect(CAPABILITIES).toEqual(expect.arrayContaining(['citadel.session', 'random', 'clock', 'ui.conversation', 'ui.text', 'files.opened']));
     expect(CAPABILITIES).toEqual(expect.arrayContaining(['ihttp.p2p.serve', 'ihttp.p2p.call', 'group.topic.subscribe', 'group.topic.publish']));
     expect(CAPABILITIES).toContain('storage.files');
     expect(CAPABILITIES as readonly string[]).not.toContain('presence');

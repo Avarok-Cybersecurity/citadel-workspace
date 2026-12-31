@@ -11,6 +11,8 @@ import type { CloseReason } from '@/lib/citadel-apps/sdk/generated/CloseReason';
 import type { GlueTabLoader, GlueTabProps } from '@/lib/citadel-apps/first-party/registry';
 import { usePermission } from '@/hooks/use-permission';
 import { permits } from '@/hooks/use-permission-result';
+import type { MountedFile } from '@/lib/citadel-apps/runtime/mounted-file';
+import { factsOfInstall, keepsToEach } from '@/lib/citadel-apps/who-sees';
 import type { AppTabMount, AppZoneEnvironment, AppZoneHandle, AppZoneRuntime, ZoneHost } from './app-zone-environment';
 import { AppBoundary } from './boundary/AppBoundary';
 import { AppStopped, useAppRun, type AppRun } from './boundary/app-failure';
@@ -30,19 +32,25 @@ interface TabRuntimeHostProps {
   placed: AppTabMount['placed'];
   nodeId: string;
   me: string;
+  /** The file it is opened on; null for an app opened by itself. */
+  file: MountedFile | null;
+  /** In a small card: only what the app shows, with nothing of the frame's round it. */
+  card: boolean;
 }
 
-function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, placed, nodeId, me }: TabRuntimeHostProps): JSX.Element {
+function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, placed, nodeId, me, file, card }: TabRuntimeHostProps): JSX.Element {
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
-    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me }),
-  [runtime, install, manifest, tabId, placed, nodeId, me]);
-  const { host, toolbar, conversation, identity, shows } = useRuntimeMount(install, mount, reasonFor);
+    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me, file }),
+  [runtime, install, manifest, tabId, placed, nodeId, me, file]);
+  // Said at the text's own foot ("Only you"): it is the member's file, and nothing the app was given reaches anyone.
+  const alone: boolean = file !== null && keepsToEach(factsOfInstall(manifest, install));
+  const { host, toolbar, conversation, text, identity, shows } = useRuntimeMount(install, mount, reasonFor);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col" data-testid="app-tab-pane" data-app-id={manifest.id}>
-      <AppWhoSees install={install} manifest={manifest} />
+      {!(alone || card) && <AppWhoSees install={install} manifest={manifest} />}
       <div ref={toolbar} data-testid="app-tab-toolbar-slot" className="flex-shrink-0 px-[8px]" />
       <div className="flex-shrink-0 px-[8px]"><TopicJoinNotice installId={install.id} appName={manifest.name} /></div>
-      <AppPlace host={host} testId="app-tab-host" conversation={conversation} identity={identity} shows={shows} appName={manifest.name} className="min-h-[320px] w-full flex-1" />
+      <AppPlace host={host} testId="app-tab-host" conversation={conversation} text={text} textIn={card ? 'card' : alone ? 'alone' : 'place'} identity={identity} shows={shows} appName={manifest.name} className={`${card ? 'min-h-0' : 'min-h-[320px]'} w-full flex-1`} />
     </div>
   );
 }
