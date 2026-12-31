@@ -4,11 +4,13 @@ use super::virtual_line::{call, Line};
 use std::time::Duration;
 
 const STAYS: Line = Line {
+    latency: Duration::from_millis(20),
     bits_per_second: 0,
     loses: 0,
     reports: true,
     queue_back: Duration::ZERO,
     moves_at: &[],
+    gone_for: Duration::from_millis(800),
     told_of_moves: true,
 };
 
@@ -117,5 +119,33 @@ fn a_thin_line_that_is_replaced_again_and_again_keeps_its_sound() {
         let late = anew.late(95);
         assert!(late < 150, "{kbit} kbit/s: {late} ms");
         assert!(anew.pictures() >= kept.pictures(), "{kbit} kbit/s");
+    }
+}
+
+/// The report that ends a silence says that the line carries again.
+#[test]
+fn the_picture_comes_back_with_the_sound_after_a_silence() {
+    for (gone_for, latency) in [600, 1_000, 1_400, 1_700, 2_200]
+        .into_iter()
+        .flat_map(|gone_for| [20, 40, 80].map(|latency| (gone_for, latency)))
+    {
+        for told_of_moves in [true, false] {
+            let heard = call(Line {
+                latency: Duration::from_millis(latency),
+                bits_per_second: 5_000_000,
+                moves_at: &[8, 16],
+                gone_for: Duration::from_millis(gone_for),
+                told_of_moves,
+                ..STAYS
+            });
+            let after = &heard.picture_after_sound;
+            assert_eq!(after.len(), 2);
+            // A round trip for the first report, and a picture's turn.
+            let most = Duration::from_millis(2 * latency + 100);
+            assert!(
+                after.iter().all(|after| *after <= most),
+                "{gone_for} ms gone, {latency} ms away, told {told_of_moves}: {after:?}"
+            );
+        }
     }
 }

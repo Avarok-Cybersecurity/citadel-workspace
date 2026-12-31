@@ -174,6 +174,8 @@ impl PictureRate {
     /// What was learnt of how long the line takes says nothing of it any more.
     pub fn new_line(&mut self) {
         self.took = Shortest::default();
+        self.peer.new_line();
+        self.full = false;
         self.untold.new_line();
         (self.last_wait, self.long_since) = (0, None);
     }
