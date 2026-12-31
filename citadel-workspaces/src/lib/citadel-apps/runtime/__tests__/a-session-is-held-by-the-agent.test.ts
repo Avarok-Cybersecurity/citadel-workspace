@@ -91,6 +91,11 @@ describe('opening a session', () => {
     const silent: FakeAgent = new FakeAgent(() => []);
     expect(await open(dispatcher(agentSessionPort(silent, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: 'agent' } });
   });
+
+  it.each(['server_outdated', 'agent_outdated'])('a refusal for the protocol version says which is older: %s', async (reason: string) => {
+    const refusing: FakeAgent = new FakeAgent((r: Json) => [{ AppSessionFailure: { cid: 42n, request_id: bodyOf(r).request_id, install_id: 'inst-1', reason } }]);
+    expect(await open(dispatcher(agentSessionPort(refusing, DEPS)), 'synchronized.work')).toEqual({ refused: { unavailable: reason } });
+  });
 });
 
 describe('sending', () => {

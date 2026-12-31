@@ -38,6 +38,55 @@ pub fn check_peer_protocol_version(version: u32) -> Result<(), NetworkError> {
     ))
 }
 
+/// This node's own protocol version: major, minor, patch.
+pub const PROTOCOL_VERSION_PARTS: (u8, u8, u8) = (
+    crate::constants::MAJOR_VERSION,
+    crate::constants::MINOR_VERSION,
+    crate::constants::PATCH_VERSION,
+);
+
+/// Which of the two nodes has to be updated after a refusal for the protocol version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OlderNode {
+    /// The node this runs on.
+    This,
+    /// The node it connected to.
+    Other,
+}
+
+/// The older of the two nodes, from the two versions a [`ErrorCode::ProtocolVersionUnsupported`]
+/// carries (the one refused, and the oldest the refusing node admits), whichever of the two
+/// refused the other. `None` for any other error.
+pub fn older_node(refusal: &NetworkError) -> Option<OlderNode> {
+    older_than(PROTOCOL_VERSION_PARTS, refusal)
+}
+
+fn older_than(own: (u8, u8, u8), refusal: &NetworkError) -> Option<OlderNode> {
+    if refusal.code() != ErrorCode::ProtocolVersionUnsupported {
+        return None;
+    }
+    let refused = version_argument(refusal, 0)?;
+    let the_refused_is_older = refused < version_argument(refusal, 1)?;
+    // No node refuses its own version: where that is the one refused, the other node refused.
+    let this_was_refused = refused == own;
+    Some(if the_refused_is_older == this_was_refused {
+        OlderNode::This
+    } else {
+        OlderNode::Other
+    })
+}
+
+fn version_argument(refusal: &NetworkError, index: usize) -> Option<(u8, u8, u8)> {
+    let version = refusal.argument(index)?;
+    let mut parts = version.split('.').map(|part| part.parse::<u8>().ok());
+    let parsed = (parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(parsed)
+}
+
+#[cfg(test)]
+#[path = "version_gate_older_tests.rs"]
+mod older_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -72,7 +72,11 @@ mod tests {
             let read = round_trip(err.clone());
             assert_eq!(read.code(), err.code());
             assert_eq!(read.to_string(), err.to_string());
+            assert_eq!(read.argument(0), err.argument(0));
         }
+        let read = round_trip(error!(ErrorCode::PqSignInMalformed, "a device label"));
+        assert_eq!(read.argument(0).as_deref(), Some("a device label"));
+        assert_eq!(read.argument(1), None);
     }
 
     #[test]

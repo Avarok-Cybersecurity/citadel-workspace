@@ -71,6 +71,9 @@ shape fixture each; the fixture-coverage test is the gate.
   uses that one. A password account has none on record: the open answers `identity_not_linked`
   until a window signed in to the account sends `IdentityUnlock` naming it in `for_account`,
   which ties the two on this agent. Whose the identity is comes before whether it is locked.
+- **Which side needs an update.** Added 2026-12-30: when one node refuses the other for its
+  protocol version, the open answers `server_outdated` (the external server is the older) or
+  `agent_outdated` (this agent is), in place of `unavailable`. Asking again cannot help the second.
 - **How long it lasts.** Added 2026-12-29 (agent 0.15.44): `AppSessionClose` lets go of the
   session for the window that sends it. The account stays signed in, under the same `session`,
   for the member's other windows and the next open, which so needs no unlocked identity, until

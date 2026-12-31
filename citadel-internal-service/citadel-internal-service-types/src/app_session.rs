@@ -96,4 +96,8 @@ pub mod app_session_reason {
     pub const AUTHORITY: &str = "authority";
     /// Allowed, and the external server could not be registered with, signed in to or sent to.
     pub const UNAVAILABLE: &str = "unavailable";
+    /// The external server runs a protocol version older than this agent takes part with.
+    pub const SERVER_OUTDATED: &str = "server_outdated";
+    /// This agent is older than the external server takes part with: it must be updated.
+    pub const AGENT_OUTDATED: &str = "agent_outdated";
 }

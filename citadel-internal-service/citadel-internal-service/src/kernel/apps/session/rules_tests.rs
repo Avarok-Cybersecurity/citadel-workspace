@@ -235,6 +235,8 @@ fn every_refusal_has_its_wire_name() {
         Refusal::Session,
         Refusal::Authority,
         Refusal::Unavailable("x".into()),
+        Refusal::ServerOutdated,
+        Refusal::AgentOutdated,
     ]
     .iter()
     .map(Refusal::wire)

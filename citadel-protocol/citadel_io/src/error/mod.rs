@@ -103,6 +103,12 @@ impl NetworkError {
         self.0.origin
     }
 
+    /// What fills the `index`-th `{}` of the code's form, rendered: for a caller that must act on
+    /// one value of the message, not on its words.
+    pub fn argument(&self, index: usize) -> Option<String> {
+        self.0.args.as_ref()?.get(index).map(ToString::to_string)
+    }
+
     /// Consume into the full rendered message.
     pub fn into_string(self) -> String {
         self.to_string()

@@ -7,6 +7,7 @@
 //! member's `AppSessionMessage` and `AppSessionState`, sent to the member session's windows.
 
 use super::account_route::spawn_route;
+use super::signed_in::signed_in;
 use crate::kernel::apps::session::core::{AppAccount, SessionTransport};
 use crate::kernel::apps::session::rules::{app_handle, Refusal};
 use crate::kernel::identity::{link, pin};
@@ -16,8 +17,7 @@ use crate::kernel::CitadelWorkspaceService;
 use citadel_identity::{canonical_domain, make_username};
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    FailureReason, InternalServiceRequest, InternalServiceResponse, SecurityLevel,
-    SessionSecuritySettings,
+    InternalServiceRequest, InternalServiceResponse, SecurityLevel, SessionSecuritySettings,
 };
 use citadel_sdk::prelude::Ratchet;
 use tokio::sync::mpsc::unbounded_channel;
@@ -27,7 +27,7 @@ pub(super) struct ServiceTransport<'a, T, R: Ratchet> {
     pub(super) this: &'a CitadelWorkspaceService<T, R>,
 }
 
-fn unavailable(what: &str, detail: impl std::fmt::Display) -> Refusal {
+pub(super) fn unavailable(what: &str, detail: impl std::fmt::Display) -> Refusal {
     Refusal::Unavailable(format!("{what}: {detail}"))
 }
 
@@ -141,22 +141,6 @@ impl<T: IOInterface + Sync, R: Ratchet> ServiceTransport<'_, T, R> {
                 clients.remove(&route);
             }
         }
-    }
-}
-
-/// The account's CID from what its sign-in answered.
-fn signed_in(answer: InternalServiceResponse) -> Result<u64, Refusal> {
-    match answer {
-        InternalServiceResponse::ConnectSuccess(ok) => Ok(ok.cid),
-        InternalServiceResponse::SessionAlreadyActive(live) => Ok(live.cid),
-        InternalServiceResponse::ConnectFailure(f)
-            if f.reason_code == Some(FailureReason::IdentityLocked) =>
-        {
-            Err(Refusal::IdentityLocked)
-        }
-        InternalServiceResponse::ConnectFailure(f) => Err(unavailable("connect", f.message)),
-        InternalServiceResponse::RegisterFailure(f) => Err(unavailable("register", f.message)),
-        other => Err(unavailable("signing in", format!("{other:?}"))),
     }
 }
 

@@ -25,6 +25,10 @@ pub(crate) enum Refusal {
     Authority,
     /// Allowed, and the external server could not be reached; the detail is logged only.
     Unavailable(String),
+    /// Allowed, and the external server's protocol version is too old for this agent.
+    ServerOutdated,
+    /// Allowed, and this agent's protocol version is too old for the external server.
+    AgentOutdated,
 }
 
 impl Refusal {
@@ -41,6 +45,8 @@ impl Refusal {
             Self::Session => r::SESSION,
             Self::Authority => r::AUTHORITY,
             Self::Unavailable(_) => r::UNAVAILABLE,
+            Self::ServerOutdated => r::SERVER_OUTDATED,
+            Self::AgentOutdated => r::AGENT_OUTDATED,
         }
     }
 }

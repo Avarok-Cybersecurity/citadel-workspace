@@ -4,6 +4,7 @@
 
 mod account_route;
 mod recheck;
+mod signed_in;
 mod transport;
 
 use crate::kernel::apps::net::grant_reader::InstallsWatch;
