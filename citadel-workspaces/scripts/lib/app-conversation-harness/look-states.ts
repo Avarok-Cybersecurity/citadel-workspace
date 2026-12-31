@@ -103,6 +103,20 @@ const CODE: ConversationCard = {
   copy: { label: 'Copy', text: 'https://work.avarok.net/sign-in?client=synchronized.work&state=9b1f0c2e55aa&challenge=pq3l0aB7xW1zq9mV2kd8Yt4uR6nH5cE0sJgKfTiLoPM' }, words: ['amber', 'falcon', 'tide'],
   field: { label: 'Code from that page', hint: 'It works once and for ten minutes.', max_chars: 64 }, error: 'That code has expired. Ask the page for a new one.', busy: false, actions: [{ id: 'enter', label: 'Continue' }, { id: 'sign_in', label: 'Start again' }],
 };
+// Without a connection: what happened once, and "Try again" beside it. With no machine known every section shows the card.
+const UNREACHED: string = 'Your Citadel agent could not reach synchronized.work.';
+const TRY_AGAIN: ConversationLook['add'] = { id: 'retry', label: 'Try again' };
+const COPY_ADDRESS: ConversationCard['actions'][number] = { id: 'open-site', label: 'Copy the synchronized.work address' };
+const CUT_OFF: ConversationCard = {
+  heading: 'synchronized.work is not available', lines: [UNREACHED, 'This app tries again by itself. If this lasts, synchronized.work may be down or need an update.'],
+  copy: null, words: [], field: null, error: null, busy: false, actions: [{ id: 'retry', label: 'Try again' }, COPY_ADDRESS],
+};
+const CONNECTING: ConversationCard = { ...CUT_OFF, heading: 'Connecting to synchronized.work', lines: ['Your Citadel agent is opening a session for this app.'], busy: true, actions: [] };
+const LINK: ConversationCard = {
+  ...CUT_OFF, heading: 'Link a project', lines: ['Its tasks then show here as a live tree.', 'On a machine of yours, run “sw-mcp link-code --project <id>” and type the code it prints here.'],
+  field: { label: 'Link code', hint: '8 letters and digits. It works once.', max_chars: 32 }, error: 'That code was not accepted. Get a new one and try again.', actions: [{ id: 'submit-code', label: 'Link' }, COPY_ADDRESS],
+};
+const PROJECT_LOOK: ConversationLook = look('board', 'Project', 'Its tasks, as a live tree', { add: null });
 const BARE: ConversationLook = look('talk', 'synchronized.work', 'Your machines and their coding agents, in one place', { sections: [], section: null, add: null });
 const SETUP_LOOK: ConversationLook = look('setup', 'Setup', 'One line on each machine');
 const BOTS_LOOK: ConversationLook = look('bots', 'Your bots', 'Four bots on three machines', { layout: 'tiles' });
@@ -111,12 +125,18 @@ export const LOOK_STATES: Readonly<Record<string, HarnessState>> = {
   'look-talk': { face: { view: VIEW }, look: TALK, rows: ROWS, draft: '' },
   'look-claims': { face: { view: VIEW }, look: TALK, rows: ROWS.map(claimed), draft: '' },
   'look-bots-claims': { face: { view: { ...BOTS_VIEW, parties: BOTS_VIEW.parties.map(claimed) } }, look: BOTS_LOOK, rows: [], draft: '' },
-  'look-offline': { face: { view: { ...VIEW, notice: said('Not connected. Last updated', at(10, 10)), composer: { off: { why: 'Nothing can be sent now. What you typed is kept.' } } } }, look: TALK, rows: ROWS, draft: 'And send me the log when you are back.' },
+  'look-offline': { face: { view: { ...VIEW, notice: said(`${UNREACHED} Last updated`, at(10, 10)), composer: { off: { why: 'Nothing can be sent now. What you typed is kept.' } } } }, look: { ...TALK, add: TRY_AGAIN }, rows: ROWS, draft: 'And send me the log when you are back.' },
   'look-empty': { face: { view: { ...VIEW, parties: [], asides: [VIEW.asides[0] === undefined ? VIEW.asides[0] : { ...VIEW.asides[0], items: [] }], empty: said('No machine of yours is signed in to synchronized.work yet. Set one up and it appears here.'), composer: { off: { why: 'No machine to write to yet.' } } } }, look: TALK, rows: [], draft: '' },
   'look-loading': { face: { view: { ...VIEW, parties: [], asides: [], composer: 'absent' } }, look: { ...TALK, loading: true }, rows: [], draft: '' },
   'look-bots': { face: { view: BOTS_VIEW }, look: BOTS_LOOK, rows: [], draft: '' },
   'look-bots-loading': { face: { view: { ...BOTS_VIEW, parties: [], asides: [] } }, look: { ...BOTS_LOOK, subtitle: '', loading: true }, rows: [], draft: '' },
   'look-start': { face: { card: START }, look: look('bots', 'Your bots', 'No bots yet', { add: null }), rows: [], draft: '' },
+  'look-bots-offline': { face: { view: { ...BOTS_VIEW, notice: said(`${UNREACHED} Last updated`, at(10, 10)) } }, look: { ...BOTS_LOOK, add: TRY_AGAIN }, rows: [], draft: '' },
+  'look-cut-off': { face: { card: CUT_OFF }, look: look('bots', 'Your bots', '', { add: null, layout: 'tiles' }), rows: [], draft: '' },
+  'look-project-connecting': { face: { card: CONNECTING }, look: PROJECT_LOOK, rows: [], draft: '' },
+  'look-project-cut-off': { face: { card: CUT_OFF }, look: PROJECT_LOOK, rows: [], draft: '' },
+  'look-project-link': { face: { card: LINK }, look: PROJECT_LOOK, rows: [], draft: '' },
+  'look-forgotten': { face: { view: { ...BOTS_VIEW, parties: [], asides: BOTS_VIEW.asides.slice(0, 1), empty: said('synchronized.work does not know this app now, so it cannot show your machines. Sign it out, then in again.') } }, look: look('bots', 'Your bots', '', { add: null, layout: 'tiles' }), rows: [], draft: '' },
   'look-setup': { face: { card: SETUP }, look: SETUP_LOOK, rows: [], draft: '' },
   'look-setup-done': { face: { card: FOUND }, look: SETUP_LOOK, rows: [], draft: '' },
   'look-setup-late': { face: { card: LATE }, look: SETUP_LOOK, rows: [], draft: '' },

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import { ledger } from './lib/app-page-harness/probe.mjs';
 import { fitsAndReads, reachableByTouch, namesWhole, saysWhoseItIs, staysText, timesAsTheBrowsers } from './lib/app-conversation-harness/checks-drawn.mjs';
-import { blursLittle, coversNoNote, cutsNothing, opensWhole, stepsLeaveNoHole, goesSolidWhenAsked, ringsEveryStop, standsStill } from './lib/app-conversation-harness/checks-look.mjs';
+import { answersBesideTheNotice, blursLittle, coversNoNote, cutsNothing, keepsOffTheEdge, opensWhole, stepsLeaveNoHole, goesSolidWhenAsked, ringsEveryStop, standsStill } from './lib/app-conversation-harness/checks-look.mjs';
 import { isTheChats } from './lib/app-conversation-harness/checks-twin.mjs';
 import { aboveTheKeyboard, writesByKeyboard } from './lib/app-conversation-harness/checks-writing.mjs';
 
@@ -35,7 +35,7 @@ const VIEWPORTS = [
 ];
 const STATES = ['talk', 'read', 'empty', 'offline', 'hostile', 'signin', 'code', 'signedout'];
 // Dressed (ABI minor 3, look-states.ts): every face of the "landscape" skin.
-const LOOKS = ['look-talk', 'look-claims', 'look-bots-claims', 'look-offline', 'look-empty', 'look-loading', 'look-bots', 'look-bots-loading', 'look-start', 'look-setup', 'look-setup-done', 'look-setup-late', 'look-first', 'look-code'];
+const LOOKS = ['look-talk', 'look-claims', 'look-bots-claims', 'look-offline', 'look-empty', 'look-loading', 'look-bots', 'look-bots-loading', 'look-bots-offline', 'look-cut-off', 'look-project-connecting', 'look-project-cut-off', 'look-project-link', 'look-forgotten', 'look-start', 'look-setup', 'look-setup-done', 'look-setup-late', 'look-first', 'look-code'];
 // APP_CONVERSATION_ENGINE=webkit draws it in Safari's engine; the plain states' twin and keyboard checks are Chromium's.
 const ENGINE = process.env.APP_CONVERSATION_ENGINE ?? 'chromium';
 const chromium = engines[ENGINE];
@@ -83,6 +83,8 @@ try {
         if (v.hasTouch) await reachableByTouch(page, label, check);
         await saysWhoseItIs(page, label, check);
         await cutsNothing(page, label, check);
+        await keepsOffTheEdge(page, label, check);
+        if (name.endsWith('-offline')) await answersBesideTheNotice(page, label, check);
         await blursLittle(page, label, check);
         await coversNoNote(page, label, check);
         await opensWhole(page, label, check);

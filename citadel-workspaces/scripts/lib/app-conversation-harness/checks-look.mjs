@@ -14,6 +14,27 @@ export async function cutsNothing(page, label, check) {
   check(cut.length === 0, `${label}: no words are cut or shortened${cut.length ? `: ${cut.slice(0, 3).join(' | ')}` : ''}`);
 }
 
+/** Words on a card or a strip never touch its edge. */
+export async function keepsOffTheEdge(page, label, check) {
+  const near = await page.locator(`${LOOK} :is(.al-glass, .al-notice, .al-status) p, ${LOOK} .al-notice span`).evaluateAll((els) => els.flatMap((el) => {
+    const card = el.closest('.al-glass, .al-notice, .al-status');
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const words = range.getBoundingClientRect(), box = card.getBoundingClientRect();
+    if (words.width <= 1 || el.closest('.al-sr') !== null) return [];
+    return words.left - box.left < 12 || box.right - words.right < 12 ? [`"${el.textContent.slice(0, 30)}" ${Math.round(words.left - box.left)}px`] : [];
+  }));
+  check(near.length === 0, `${label}: words keep 12px from the edge of their card${near.length ? `: ${near.slice(0, 3).join(' | ')}` : ''}`);
+}
+
+/** What was said above the parties has its answer beside it, and nothing else offers it again. */
+export async function answersBesideTheNotice(page, label, check) {
+  const notice = page.locator(`${LOOK} .al-notice`);
+  const beside = await notice.getByRole('button').count();
+  const all = await page.locator(LOOK).getByRole('button', { name: 'Try again' }).count();
+  check(beside === 1 && all === 1, `${label}: "Try again" is there once, beside what happened (${beside} of ${all})`);
+}
+
 /** Blur costs frames: only the pill and the message box have it, and with solid surfaces none. */
 export async function blursLittle(page, label, check) {
   const blurred = await page.locator(`${LOOK} *`).evaluateAll((els) => els.filter((el) => {
