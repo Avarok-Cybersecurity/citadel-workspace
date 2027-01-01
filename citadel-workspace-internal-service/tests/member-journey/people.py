@@ -101,9 +101,9 @@ class Person:
         held = self.window.ask("GetVpnOffer", ["VpnOffer"], cid=self.cid)[1]["offer"]
         return self.window.ask("SetVpnOffer", ["VpnOffer"], offer={**held, **changes}, cid=self.cid)[1]
 
-    def lends_to(self, people, total_kbps, per_person_kbps):
+    def lends_to(self, people, total_kbps, per_person_kbps, **more):
         said = self.offers_its_line(enabled=True, to={"Chosen": {"people": people, "rooms": []}},
-                                    limits={"total_kbps": total_kbps, "per_person_kbps": per_person_kbps})
+                                    limits={"total_kbps": total_kbps, "per_person_kbps": per_person_kbps}, **more)
         if said["state"] != "On":
             raise Failed(f"{self.name} does not lend its line: {said}")
 

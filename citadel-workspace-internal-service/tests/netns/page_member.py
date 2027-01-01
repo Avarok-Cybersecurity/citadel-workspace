@@ -10,6 +10,11 @@ that started the agent hears of it.
   page_member.py <host> turns-on-own [included]
                                          signs up, chooses the workspace's own server and turns the VPN on,
                                          Citadel's own traffic through it too or not
+  page_member.py <host> turns-on-own-recorded
+                                         the same with a server that keeps records: refused until they are
+                                         agreed to; prints what the page then says is kept
+  page_member.py <host> records-off      the account's own choice, and what the page says once it is confirmed
+  page_member.py <host> account          prints the account's id
   page_member.py <host> another-signs-up <account>
                                          another account of the same person, on the same server
   page_member.py <host> another-asks <account>
@@ -65,7 +70,7 @@ def sets_role(account, role):
 def offered_own():
     """Until the page has the row: after a change of roles the server says it a second later."""
     own = lambda v: next((s for s in v["offered"] if s["cid"] == 0 and s["source"] == "Workspace"), None)
-    page.vpn_until("offered the workspace's own server", own, 60)
+    return own(page.vpn_until("offered the workspace's own server", own, 60))
 
 
 def turns_on_own(included):
@@ -74,6 +79,36 @@ def turns_on_own(included):
     page.vpn("VpnAct", action="AgreeWorkspace")
     save(server={"WorkspaceServer": {"cid": 0}}, send_through="All", block_when_dropped=True, include_citadel=included, enabled=True)
     page.vpn_until("connected", connected, 120)
+
+
+def turns_on_own_recorded():
+    signs_up()
+    due = offered_own()["records_due"]
+    page.vpn("VpnAct", action="AgreeWorkspace")
+    chosen = {"server": {"WorkspaceServer": {"cid": 0}}, "send_through": "All", "block_when_dropped": True, "enabled": True}
+    try:
+        save(**chosen)
+    except Failed as why:
+        if "RecordsNotAgreed" not in str(why):
+            raise
+    else:
+        raise Failed("the VPN was turned on with nobody asked about the records")
+    page.vpn("VpnAct", action={"AgreeRecords": {"cid": 0, "days": due}})
+    save(**chosen)
+    print(json.dumps(page.vpn_until("connected and recorded", lambda v: connected(v) and v["records"]["kept"] == {"Connections": {"days": due}}, 120)["records"]))
+
+
+def records_off():
+    page.open(30)
+    page.attach()
+    page.vpn("VpnAct", action={"ChooseRecords": {"choice": "Off", "agree_to": None}})
+    print(json.dumps(page.vpn_until("recorded no more", lambda v: connected(v) and v["records"]["kept"] == "Counts" and not v["records"]["waiting"], 30)["records"]))
+
+
+def account():
+    page.open(30)
+    page.attach()
+    print(page.cid)
 
 
 def another(name):
@@ -146,6 +181,7 @@ if __name__ == "__main__":
         {"turns-on": lambda: turns_on(sys.argv[3:] != ["without-the-kill-switch"]), "signs-in": signs_in, "turns-on-again": turns_on_again, "state": state,
          "signs-up": signs_up, "sets-role": lambda: sets_role(*sys.argv[3:5]),
          "turns-on-own": lambda: turns_on_own(sys.argv[3:] == ["included"]),
+         "turns-on-own-recorded": turns_on_own_recorded, "records-off": records_off, "account": account,
          "another-signs-up": lambda: another_signs_up(sys.argv[3]), "another-asks": lambda: another_asks(sys.argv[3]),
          "turns-off": lambda: turns(False), "turns-on-saved": lambda: turns(True),
          "hears": lambda: hears(int(sys.argv[3]))}[sys.argv[2]]()

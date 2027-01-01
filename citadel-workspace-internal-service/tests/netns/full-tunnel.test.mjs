@@ -45,6 +45,8 @@ test("the script reports exactly the cases verdict.mjs names", () => {
 
   const server = [...read("own-server-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(server.sort(), [...CASES["own-server"]].sort());
+  const records = [...read("records-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm), ...read("own-server.sh").matchAll(/^  goes_on_after ([a-z][a-z0-9-]+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(records.sort(), CASES["own-server-records"].filter((name) => !server.includes(name)).sort());
 
   const lent = [...read("lent-cases.sh").matchAll(/^ *result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(lent.sort(), [...CASES.lent].sort());
@@ -106,7 +108,7 @@ test("one socket is told how each server sees it, and only a reason the page can
 
 test("the own server's scripts use no function that only another script defines", () => {
   const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
-  const own = ["own-server.sh", "own-server-cases.sh"];
+  const own = ["own-server.sh", "own-server-cases.sh", "records-cases.sh"];
   const reached = [...own, "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
   const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh"].flatMap(defined).filter((name) => !reached.includes(name));
   assert.ok(elsewhere.includes("through_tunnel"));

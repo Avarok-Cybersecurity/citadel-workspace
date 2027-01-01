@@ -4,7 +4,7 @@
  * case that failed, waited, is missing or is not named here makes the run red. So does one that
  * is unproven: nothing leaked, but nothing that may flow was seen flowing either.
  *
- *   node verdict.mjs <split|full|included|own-server|own-server-included|lent|carrier|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
+ *   node verdict.mjs <split|full|included|own-server|own-server-included|own-server-records|lent|carrier|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -29,6 +29,12 @@ export const CASES = {
   included: ["a-contact-is-reached-and-sent-nothing-outside-the-tunnel", "what-the-tunnel-runs-over-stays-outside", "a-contact-is-sent-nothing-outside-while-blocked"],
   "own-server": OWN_SERVER,
   "own-server-included": OWN_SERVER,
+  "own-server-records": [
+    "a-server-that-keeps-records-is-used-only-once-they-are-agreed-to", "the-server-keeps-the-members-connections-as-agreed",
+    "a-member-whose-agent-starts-again-has-its-vpn-back", "records-go-on-after-the-members-agent-starts-again",
+    "a-server-that-restarts-blocks-its-member-and-comes-back", "records-go-on-after-the-server-starts-again",
+    "a-member-who-turns-records-off-is-carried-and-not-recorded",
+  ],
   lent: [
     "between-two-homes-traffic-leaves-from-the-lender", "the-two-homes-talk-directly-and-the-page-says-so", "the-lenders-own-traffic-goes-on",
     "nothing-of-the-borrower-goes-round-the-lent-line", "the-lenders-home-is-closed-to-the-borrower", "one-person-gets-no-more-than-the-lender-gives",
@@ -41,7 +47,7 @@ export const CASES = {
     "with-no-relay-the-borrower-behind-the-carrier-is-told-why", "with-relays-closed-to-vpn-the-borrower-behind-the-carrier-is-told-why",
     "a-relay-carries-the-line-lent-behind-the-same-carrier", "the-page-says-the-line-behind-the-carrier-is-relayed",
     "nothing-goes-round-the-line-lent-behind-the-carrier", "a-carrier-that-changes-its-address-is-survived-with-nobody-signing-in",
-    "nothing-leaves-while-the-carriers-address-changes",
+    "nothing-leaves-while-the-carriers-address-changes", "records-go-on-under-the-carriers-new-address",
   ],
   restarts: [
     ...["with-a-start-up-file", "from-the-page"].flatMap((by) => [
@@ -79,7 +85,7 @@ export function judge(mode, results) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, file] = process.argv.slice(2);
-  if (!file) throw new Error("usage: node verdict.mjs <split|full|included|own-server|own-server-included|lent|carrier|restarts> <results.tsv>");
+  if (!file) throw new Error("usage: node verdict.mjs <split|full|included|own-server|own-server-included|own-server-records|lent|carrier|restarts> <results.tsv>");
   const verdicts = judge(mode, readResults(readFileSync(file, "utf8")));
   const red = verdicts.filter((v) => v.red);
   const head = `${mode}: ${red.length} of ${verdicts.length} cases red`;

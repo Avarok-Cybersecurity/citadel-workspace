@@ -44,7 +44,7 @@ for home in X A; do
   start_agent "$home" "$AGENT_UID"
 done
 people meet || stuck "the two did not meet"
-people lends "$EACH" || stuck "the lender could not share its line"
+people lends "$EACH" recorded || stuck "the lender could not share its line"
 
 nothing_may_carry_it
 say "the admin lets VPN through the workspace's relay"
@@ -52,3 +52,4 @@ let_vpn_through || stuck "the admin could not let VPN through the relay"
 a_relay_carries_it
 nothing_goes_round_it
 its_address_changes
+records_go_on

@@ -3,7 +3,8 @@
 (citadel-workspaces/src/lib/websocket/, src/lib/vpn/): X lends its computer's line, A uses it.
 
   lender.py meet                       both sign up, and connect as two people do
-  lender.py lends <kbit/s each>        X shares its connection with A
+  lender.py lends <kbit/s each> [recorded]
+                                       X shares its connection with A, and keeps a record of theirs or not
   lender.py uses                       A agrees to X's computer and turns the VPN on
   lender.py stops                      X shares it no more
   lender.py meets_again                they connect afresh, by what the workspace offers now
@@ -48,9 +49,9 @@ def both():
         person.attach()
 
 
-def lends(each):
+def lends(each, recorded):
     both()
-    X.lends_to([A.cid], 2 * each, each)
+    X.lends_to([A.cid], 2 * each, each, records={"on": recorded, "days": 30, "most_mb": 200})
 
 
 def of_x(view):
@@ -74,7 +75,8 @@ def state():
     carrier = (status.get("live") or {}).get("carrier")
     print(json.dumps({"borrower": status["state"], "carrier": carrier if isinstance(carrier, str) or carrier is None else next(iter(carrier)),
                       "blocking": status.get("blocking"), "offered": of_x(view) is not None,
-                      "lender": lent["state"], "used_by_a": A.cid in lent["used_by"]}))
+                      "lender": lent["state"], "used_by_a": A.cid in lent["used_by"],
+                      "kept": view["records"]["kept"], "borrower_account": str(A.cid), "lender_account": str(X.cid)}))
 
 
 def stops():
@@ -87,6 +89,6 @@ def stops():
 if __name__ == "__main__":
     verb, *rest = sys.argv[1:]
     try:
-        {"meet": meet, "lends": lambda: lends(int(rest[0])), "uses": uses, "stops": stops, "meets_again": meets_again, "returns": lambda: returns(rest[0]), "state": state}[verb]()
+        {"meet": meet, "lends": lambda: lends(int(rest[0]), rest[1:] == ["recorded"]), "uses": uses, "stops": stops, "meets_again": meets_again, "returns": lambda: returns(rest[0]), "state": state}[verb]()
     except (Failed, OSError) as why:
         raise SystemExit(f"{verb}: {why}")

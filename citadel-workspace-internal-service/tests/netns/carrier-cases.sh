@@ -72,3 +72,18 @@ its_address_changes() {
   if [ "$left$block" = 0yes ]; then ok=pass; else ok=fail; fi
   result nothing-leaves-while-the-carriers-address-changes "$ok" "blocked at once: $block; $left packets left the borrower's home outside the line; $seeks of the agent's own to where the lender was"
 }
+
+# The lender keeps a record of what the borrower connects to. Its files name what was done before the
+# address changed and, once it lends no more, what was done since.
+records_go_on() {
+  local folder member says since carried before after ok
+  member="$(told borrower_account)" says="$(told kept)"
+  folder="$WORK/agent-X/store/vpn-connection-records/$(told lender_account)"
+  before=$(yes_if is_kept "$folder" "$member" "")
+  sleep 2
+  since="$(moment)" carried=$(yes_if within 60 carries "$SHARED_LATER")
+  people stops || say "the lender could not stop"
+  after=$(yes_if within 30 is_kept "$folder" "$member" "$since")
+  if [ "$carried" = no ]; then ok=unproven; else ok="$(all_yes "$before" "$after" "$(yes_if [ "$says" = '{"Connections": {"days": 30}}' ])")"; fi
+  result records-go-on-under-the-carriers-new-address "$ok" "the page says: $says; kept from before: $before; carried since: $carried, and written: $after"
+}

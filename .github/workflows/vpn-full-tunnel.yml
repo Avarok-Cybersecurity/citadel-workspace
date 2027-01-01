@@ -77,6 +77,10 @@ jobs:
             name: The workspace's own server as the exit, with Citadel's own traffic through it too
             script: own-server.sh
             minutes: 25
+          - mode: own-server-records
+            name: The workspace's own server as the exit, keeping a record of its members' connections
+            script: own-server.sh
+            minutes: 30
           - mode: lent
             name: A person's computer lent to another, both behind home routers
             script: lent-line.sh
