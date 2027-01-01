@@ -90,7 +90,7 @@ def allow_by_hand():
 
 def is_offered():
     global exit_cid
-    exit_cid = SERVER.offer(admin)
+    exit_cid = SERVER.offer(admin, member)
     return f"offered: {SERVER.what}"
 
 

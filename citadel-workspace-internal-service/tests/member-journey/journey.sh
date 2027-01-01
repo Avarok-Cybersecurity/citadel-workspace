@@ -27,6 +27,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 NETNS="$HERE/../netns"
 PYTHONPATH="$NETNS" python3 "$HERE/servers.py" may-run "$KIND"
+[ -z "$PAGE" ] || [ "$KIND" = advertised ] || { echo "::error::the page's journey knows a server the admin advertises, not '$KIND'" >&2; exit 1; }
 WORK="$(mktemp -d /tmp/cvmj.XXXXXX)"
 mkdir -p "$OUT" "$WORK/bin" "$WORK/deb"
 chmod 755 "$WORK" "$WORK/bin"
@@ -72,8 +73,8 @@ comes_up server 60 server_answers || stuck "the server never listened"
 [ -z "$PAGE" ] || { serve_page "$PAGE"; comes_up page 30 page_answers || stuck "the page is not served"; page_is_whole "$NODE" || stuck "the page lacks a file it starts with"; }
 install -d -o "$AGENT_UID" -g "$AGENT_UID" "$WORK/agent-P" "$WORK/agent-P/store"
 start_agent P "$AGENT_UID"
-agent_answers() { grep -q LISTEN <<<"$(ip netns exec "$(ns P)" ss -Hltn "sport = :9360")"; }
-comes_up agent-P 30 agent_answers || stuck "the admin's agent never listened"
+agent_answers() { grep -q LISTEN <<<"$(ip netns exec "$(ns "$1")" ss -Hltn "sport = :9360")"; }
+comes_up agent-P 30 agent_answers P || stuck "the admin's agent never listened"
 JOURNEY=(env "WORK=$WORK" "OUT=$OUT" "SERVER=wss://$SERVER_NAME/" "SITE=http://$SITE_NAME/" "SITE_NAME=$SITE_NAME"
   "MEMBER_ADDRESSES=$(v4 A) $(v6 A)" "EXIT_ADDRESSES=$(v4 X) $(v6 X)" "OUTSIDE_ADDRESSES=$(v4 T) $(v6 T)" "SERVER_ADDRESS=$(v4 S)" "SERVER_PORT=$SERVER_PORT"
   "CANARY_PORT=$CANARY_PORT" "COMPUTER=$COMPUTER" "PASSWORD_FILE=$6" "KIND=$KIND" "EXIT_LABEL=$EXIT_LABEL" PYTHONUNBUFFERED=1 python3)
@@ -81,8 +82,17 @@ JOURNEY=(env "WORK=$WORK" "OUT=$OUT" "SERVER=wss://$SERVER_NAME/" "SITE=http://$
 
 say "the VPN server"
 exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
-start_exit "$(accepts_its_workspace)"
-comes_up agent-X 120 exit_up || stuck "the VPN server never opened its device"
+if [ "$KIND" = member ]; then
+  # A member's own computer, with the package's agent and helper: they sign up and lend it in the journey.
+  install -m 755 "$WORK/deb/usr/libexec/citadel-agent/citadel-vpn-helper" "$WORK/bin/helper"
+  start_helper X
+  install -d -o "$AGENT_UID" -g "$AGENT_UID" "$WORK/agent-X" "$WORK/agent-X/store"
+  start_agent X "$AGENT_UID"
+  comes_up agent-X 30 agent_answers X || stuck "the other member's agent never listened"
+else
+  start_exit "$(accepts_its_workspace)"
+  comes_up agent-X 120 exit_up || stuck "the VPN server never opened its device"
+fi
 
 if [ -n "$SET_UP_ONLY" ]; then say "every program took its settings and came up"; exit 0; fi
 

@@ -80,12 +80,19 @@ class Servers(unittest.TestCase):
             return servers("may-run", kind), said.getvalue()
 
     def test_only_a_kind_that_is_built_may_run_and_the_others_say_what_they_wait_for(self):
-        self.assertEqual(self.may_run("advertised"), (0, ""))
-        for kind, waits_for in (("member", "J11"), ("workspace", "J19"), ("both", "J11")):
+        for kind in ("advertised", "member"):
+            self.assertEqual(self.may_run(kind), (0, ""))
+        for kind, waits_for in (("workspace", "J19"), ("both", "a run of its own")):
             status, said = self.may_run(kind)
             self.assertEqual((status, waits_for in said), (1, True))
             self.assertRaises(Failed, KINDS[kind].offer, None)
         self.assertEqual(self.may_run("someone")[0], 2)
+
+    def test_a_person_lends_to_somebody_and_never_to_nobody(self):
+        os.environ.setdefault("SERVER", "none")
+        os.environ.setdefault("WORK", "none")
+        with self.assertRaisesRegex(Failed, "no member to lend to"):
+            KINDS["member"].offer(None)
 
     def test_each_kind_asks_for_its_own_agreement(self):
         view = {"workspace_agreed": True, "offered": [{"cid": 7, "agreed": False}, {"cid": 8, "agreed": True}]}

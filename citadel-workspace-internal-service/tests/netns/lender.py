@@ -10,7 +10,7 @@
   lender.py state                      what each is told now, as one line of JSON
 """
 import json, sys
-from people import SECURITY, Person
+from people import Person
 from window import Failed
 
 OWN = "http://127.0.0.1:9360"
@@ -22,23 +22,7 @@ def meet():
     for person in (X, A):
         person.open(60)
         person.sign_up()
-    asked = A.window.send("PeerRegister", cid=A.cid, peer_cid=X.cid, session_security_settings=SECURITY,
-                          connect_after_register=False, peer_session_password=None)
-    X.window.wait("request to connect", lambda k, b: k == "PeerRegisterNotification" and b["peer_cid"] == A.cid, 60)
-    X.window.ask("PeerRegister", ["PeerRegisterSuccess"], cid=X.cid, peer_cid=A.cid, session_security_settings=SECURITY,
-                 connect_after_register=False, peer_session_password=None)
-    kind, body = A.window.wait("answer to it", lambda k, b: b.get("request_id") == asked, 60)
-    if kind != "PeerRegisterSuccess":
-        raise Failed(f"{kind}: {body.get('message', body)}")
-    connect()
-
-
-def connect():
-    """X's agent dials a contact it lost by itself, and may be first: that is connected too, as a page takes it."""
-    kind, body = A.window.ask("PeerConnect", ["PeerConnectSuccess", "PeerConnectFailure"], cid=A.cid, peer_cid=X.cid, udp_mode="Enabled",
-                              session_security_settings=SECURITY, peer_session_password=None, turn=None)
-    if kind == "PeerConnectFailure" and not body["message"].startswith("Already connected to peer"):
-        raise Failed(f"PeerConnect was refused: {body['message']}")
+    A.meets(X)
 
 
 def meets_again():
@@ -47,7 +31,7 @@ def meets_again():
     settings = A.vpn("GetVpnSettings")["settings"]
     A.vpn("SetVpnSettings", settings={**settings, "enabled": False})
     A.window.ask("PeerDisconnect", ["DisconnectNotification"], cid=A.cid, peer_cid=X.cid)
-    connect()
+    A.dial(X.cid)
     uses()
 
 
@@ -57,18 +41,9 @@ def both():
         person.attach()
 
 
-def offer(**changes):
-    asked = {"cid": X.cid}
-    held = X.window.ask("GetVpnOffer", ["VpnOffer"], **asked)[1]["offer"]
-    return X.window.ask("SetVpnOffer", ["VpnOffer"], offer={**held, **changes}, **asked)[1]
-
-
 def lends(each):
     both()
-    to = {"Chosen": {"people": [A.cid], "rooms": []}}
-    said = offer(enabled=True, to=to, limits={"total_kbps": 2 * each, "per_person_kbps": each})
-    if said["state"] != "On":
-        raise Failed(f"X does not lend its line: {said}")
+    X.lends_to([A.cid], 2 * each, each)
 
 
 def of_x(view):
@@ -97,7 +72,7 @@ def state():
 
 def stops():
     both()
-    said = offer(enabled=False)
+    said = X.offers_its_line(enabled=False)
     if said["state"] != "Off" or said["used_by"]:
         raise Failed(f"X still lends its line: {said}")
 

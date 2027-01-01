@@ -26,18 +26,12 @@ on:
       - 'scripts/package-linux-agent.sh'
       - 'Cargo.lock'
   workflow_dispatch:
-    inputs:
-      server:
-        description: Which kind of VPN server the member uses
-        type: choice
-        options: [advertised, member, workspace, both]
-        default: advertised
 
 permissions:
   contents: read
 
 concurrency:
-  group: vpn-linux-${{ github.ref }}-${{ inputs.server || 'advertised' }}
+  group: vpn-linux-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -151,5 +145,4 @@ jobs:
       actions: read
     uses: ./.github/workflows/vpn-journey.yml
     with:
-      server: ${{ inputs.server || 'advertised' }}
       built_by: ${{ github.run_id }}
