@@ -1,5 +1,5 @@
 """What decides the journey's verdict, with nothing running: python3 -m unittest discover."""
-import contextlib, io, os, re, subprocess, sys, tempfile, unittest
+import contextlib, io, ipaddress, os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -108,6 +108,16 @@ class Computer(unittest.TestCase):
         has = re.search(r"--include=(\S+)", (HERE / "make-computer.sh").read_text()).group(1).split(",")
         self.assertEqual([p for line in asked for p in line.split(", ") if p not in has], [])
         self.assertIn("libnotify-bin", asked)
+
+
+class LentLine(unittest.TestCase):
+    def test_the_network_answers_for_every_resolver_a_lent_line_names(self):
+        here = Path(__file__).resolve().parent
+        named = subprocess.run([here / "lent-resolvers.sh"], check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual([str(ipaddress.IPv4Address(one)) for one in named.split(", ")], named.split(", "))
+        rules = here.parents[2] / "citadel-internal-service/citadel-internal-service/src/kernel/vpn/lend/rules.rs"
+        count = re.search(r"const RESOLVERS: \[IpAddr; (\d+)\]", rules.read_text())
+        self.assertEqual(len(named.split(", ")), int(count.group(1)))
 
 
 class BuiltBy(unittest.TestCase):

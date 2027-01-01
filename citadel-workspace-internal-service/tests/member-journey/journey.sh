@@ -83,6 +83,11 @@ JOURNEY=(env "WORK=$WORK" "OUT=$OUT" "SERVER=wss://$SERVER_NAME/" "SITE=http://$
 say "the VPN server"
 exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
 if [ "$KIND" = member ]; then
+  # A lent line names public resolvers, whose questions this network's own one answers.
+  LENT_RESOLVERS="$("$HERE/lent-resolvers.sh")"
+  ip netns exec "$(ns R)" nft -f - <<< "table ip public_resolvers {
+    chain in { type nat hook prerouting priority dstnat; ip daddr { $LENT_RESOLVERS } meta l4proto { tcp, udp } th dport 53 dnat to $(v4 T); }
+  }"
   # A member's own computer, with the package's agent and helper: they sign up and lend it in the journey.
   install -m 755 "$WORK/deb/usr/libexec/citadel-agent/citadel-vpn-helper" "$WORK/bin/helper"
   start_helper X
