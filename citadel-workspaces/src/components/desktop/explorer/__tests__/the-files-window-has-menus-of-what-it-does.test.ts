@@ -4,8 +4,8 @@ import { doneBy, type OwnItem, type OwnMenu, type OwnRow } from '@/lib/desktop/b
 import { MY_FILES } from '@/lib/explorer/place';
 import { explorerMenus, type ExplorerNow } from '../explorer-menus';
 
-const nav = { place: MY_FILES, back: null, forward: vi.fn(), go: vi.fn() } as unknown as ExplorerNow['nav'];
-const tools = { upload: { kind: 'offered' }, onUpload: vi.fn(), onNewFolder: vi.fn(), onSend: null, refreshLabel: 'Refresh', onRefresh: vi.fn() } as unknown as NonNullable<ExplorerNow['folder']>;
+const nav: ExplorerNow['nav'] = { place: MY_FILES, back: null, forward: vi.fn(), go: vi.fn() } as unknown as ExplorerNow['nav'];
+const tools: NonNullable<ExplorerNow['folder']> = { upload: { kind: 'offered' }, onUpload: vi.fn(), onNewFolder: vi.fn(), onSend: null, refreshLabel: 'Refresh', onRefresh: vi.fn() } as unknown as NonNullable<ExplorerNow['folder']>;
 const now = (over: Partial<ExplorerNow> = {}): ExplorerNow => ({
   nav, up: null, folder: tools, reading: false, view: 'list', onView: vi.fn(), order: { by: 'name', down: false }, dateName: 'Modified', onOrder: vi.fn(), grouped: false, onGrouped: vi.fn(),
   sections: [{ heading: null, rows: [{ name: 'Recents', place: { kind: 'recents' }, icon: 'recents' }, { name: 'My files', place: MY_FILES, icon: 'mine' }] }], onPath: vi.fn(), onFind: vi.fn(), ...over,

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BarMenu } from '../../bar/bar-menus';
 import { closeRow, doneBy, barMenusOf, row, type OwnMenu } from '../../bar/own-menus';
-import { AppWindow, AppWindows, type SavedFile, type WindowDoor } from '../app-window';
+import { AppWindow, AppWindows, type NewFile, type SavedFile, type WindowDoor } from '../app-window';
 import { fileNameOf, nameProblem, suggestedName } from '../new-file';
 import { windowAt } from '../../suspended/__tests__/suspended-rig';
 
@@ -48,7 +48,7 @@ describe('a row that is chosen', () => {
   it('marks the wrapping as the field has it', () => {
     const own: AppWindow = new AppWindow(door(), windowAt(1));
     own.show(null, wrap);
-    const mark = (): unknown => { const r = own.menus[0].rows[0]; return r.kind === 'item' ? r.mark : null; };
+    const mark = (): unknown => { const r: BarMenu['rows'][number] = own.menus[0].rows[0]; return r.kind === 'item' ? r.mark : null; };
     expect(mark()).toBe('none');
     own.hold({ run: vi.fn(), wraps: true });
     expect(mark()).toBe('tick');
@@ -56,7 +56,7 @@ describe('a row that is chosen', () => {
 });
 
 describe('a new file', () => {
-  const file = { name: 'a', extension: 'txt', bytes: new Uint8Array() };
+  const file: NewFile = { name: 'a', extension: 'txt', bytes: new Uint8Array() };
   it('is answered once: with the file, or with no', async () => {
     const own: AppWindow = new AppWindow(door(), windowAt(1));
     const first: Promise<SavedFile | null> = own.ask(file);

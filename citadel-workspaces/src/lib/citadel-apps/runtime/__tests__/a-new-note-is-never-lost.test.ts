@@ -92,7 +92,7 @@ describe('a new note', () => {
     o.slots.text.typed('# Plan for May\nmilk');
     o.own.choose({ kind: 'app', menu: 'file', row: 'save', role: null });
     await until(() => o.own.snapshot().asking !== null, 6000);
-    const asked = o.own.snapshot().asking;
+    const asked: ReturnType<AppWindow['snapshot']>['asking'] = o.own.snapshot().asking;
     expect([asked?.name, asked?.extension, new TextDecoder().decode(asked?.bytes)]).toEqual(['Plan for May', 'txt', '# Plan for May\nmilk']);
     let [text, n]: [string, number] = ['# Plan for May\nmilk', 1];
     const file: SavedFile = {
@@ -120,7 +120,7 @@ describe('a new note', () => {
   });
 
   it('that was kept by a later Notepad stays kept, and the window closes', async () => {
-    const held = await apps.claim({ appId: APP_ID, appName: 'Notepad', appVersion: '9' }, () => windowAt(1));
+    const held: Awaited<ReturnType<SuspendedApps['claim']>> = await apps.claim({ appId: APP_ID, appName: 'Notepad', appVersion: '9' }, () => windowAt(1));
     await held.keep({ version: 99, bytes: new Uint8Array([1]) }, 'x', null);
     held.release();
     const o: Open = await open(1);

@@ -76,7 +76,7 @@ class Clock implements DispatchClock {
   private at: number = 0;
   private readonly due: { at: number; run: () => void }[] = [];
   now = (): number => this.at;
-  after = (ms: number, run: () => void): (() => void) => { const one = { at: this.at + ms, run }; this.due.push(one); return (): void => { const i: number = this.due.indexOf(one); if (i >= 0) this.due.splice(i, 1); }; };
+  after = (ms: number, run: () => void): (() => void) => { const one: { at: number; run: () => void } = { at: this.at + ms, run }; this.due.push(one); return (): void => { const i: number = this.due.indexOf(one); if (i >= 0) this.due.splice(i, 1); }; };
   pass(ms: number): void { this.at += ms; for (const d of this.due.filter((x) => x.at <= this.at)) { this.due.splice(this.due.indexOf(d), 1); d.run(); } }
 }
 
@@ -94,7 +94,7 @@ describe('the time it has', () => {
   it('is not spent waiting once all it asked for has come', () => {
     const clock: Clock = new Clock();
     let [quiet, times]: [boolean, number] = [false, 0];
-    const ask = stopAsk(clock, () => quiet, (): void => { times += 1; });
+    const ask: ReturnType<typeof stopAsk> = stopAsk(clock, () => quiet, (): void => { times += 1; });
     ask.check();
     ask.asked(1000);
     expect(times).toBe(0);

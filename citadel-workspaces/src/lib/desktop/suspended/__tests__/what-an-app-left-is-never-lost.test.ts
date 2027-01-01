@@ -101,7 +101,7 @@ describe('what an app left', () => {
 
   it('follows its window to another desktop and onto a file', async () => {
     const apps: SuspendedApps = new Browser().tab(ME);
-    let at = windowAt(1);
+    let at: ReturnType<typeof windowAt> = windowAt(1);
     const h: HeldEntry = await apps.claim(NOTE, () => at);
     await h.keep(kept('a'), '', null);
     at = windowAt(1, { place: { desk: 'd2', id: 5 }, file: '/x/a.txt' });

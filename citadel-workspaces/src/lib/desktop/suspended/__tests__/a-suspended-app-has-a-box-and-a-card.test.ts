@@ -31,7 +31,7 @@ describe('a box', () => {
 });
 
 describe('its card', () => {
-  const here = { versions: ['1'] };
+  const here: { versions: string[] } = { versions: ['1'] };
   it('writes the time as the clock does', () => { expect(cardOf(entry({ trouble: 'late' }), here).said).toContain(`at ${timeOfDay(entry().at)}.`); });
   it('says nothing of its own when all went well', () => { expect(cardOf(entry({}), here)).toEqual({ said: null, can: 'resume' }); });
   it.each([['late', 'did not answer in time. Kept as it was at'], ['failed', 'reported an error'], ['crashed', 'stopped by itself. Kept as it was at']] as const)('says what happened: %s', (trouble, said) => {
@@ -48,7 +48,7 @@ describe('its card', () => {
 describe('a copy of it', () => {
   const text = (b: Uint8Array): string => new TextDecoder().decode(b);
   it('is the person’s text, without what the app put behind it', () => {
-    const copy = copyOf(entry({ title: 'a/b', kept: { version: 2, bytes: new TextEncoder().encode('milk\0r7') } }));
+    const copy: ReturnType<typeof copyOf> = copyOf(entry({ title: 'a/b', kept: { version: 2, bytes: new TextEncoder().encode('milk\0r7') } }));
     expect([copy.name, text(copy.bytes)]).toEqual(['a-b.txt', 'milk']);
     expect(copyOf(entry({ kept: { version: 1, bytes: new Uint8Array([0xff, 0xfe]) } })).name).toBe('Untitled.bin');
   });
