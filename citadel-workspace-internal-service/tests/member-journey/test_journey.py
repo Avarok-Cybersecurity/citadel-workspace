@@ -100,6 +100,16 @@ class Servers(unittest.TestCase):
         self.assertEqual((KINDS["workspace"].choice(7), KINDS["both"].choice(7)), ({"WorkspaceServer": {"cid": 7}}, {"Person": {"cid": 7}}))
 
 
+class Computer(unittest.TestCase):
+    def test_it_has_what_the_package_asks_for(self):
+        """Its network has no package archive: apt could fetch nothing."""
+        repo = HERE.parents[2]
+        asked = re.findall(r"(?:Recommends|Depends): ([^\n]+)", (repo / "scripts/package-linux-agent.sh").read_text())
+        has = re.search(r"--include=(\S+)", (HERE / "make-computer.sh").read_text()).group(1).split(",")
+        self.assertEqual([p for line in asked for p in line.split(", ") if p not in has], [])
+        self.assertIn("libnotify-bin", asked)
+
+
 class BuiltBy(unittest.TestCase):
     RUN = {"id": 7, "path": ".github/workflows/vpn-linux.yml", "head_sha": "abc", "head_repository": {"full_name": "o/r"}}
 

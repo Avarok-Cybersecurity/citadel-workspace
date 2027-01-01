@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The member's computer: an Ubuntu 24.04 in a folder, with what an Ubuntu desktop has that the
-# package and its helper meet: systemd, systemd-resolved, polkit, nftables, and a person who is an
+# package and its helper meet: systemd, systemd-resolved, polkit, nftables, notify-send (this network
+# has no package archive, so all the .deb recommends is here before it), and a person who is an
 # administrator: the user who runs this with sudo, as whom their browser runs too (page-host.sh), and
 # the agent answers its own user's programs only. Root, Linux.
 #
@@ -10,7 +11,7 @@ set -euo pipefail
 DIR="$1" PASSWORD_FILE="$2"
 [ ! -e "$DIR" ] || { echo "$DIR is there already" >&2; exit 2; }
 debootstrap --variant=minbase --components=main,universe \
-  --include=systemd,systemd-sysv,systemd-resolved,libpam-systemd,dbus,polkitd,pkexec,sudo,iproute2,nftables,ca-certificates,curl \
+  --include=systemd,systemd-sysv,systemd-resolved,libpam-systemd,dbus,polkitd,pkexec,sudo,iproute2,nftables,ca-certificates,curl,libnotify-bin \
   noble "$DIR" http://azure.archive.ubuntu.com/ubuntu > "$DIR.log" 2>&1 || { tail -n 30 "$DIR.log" >&2; exit 1; }
 # Before the resolver's package first runs there is no stub file: the link is what an installed
 # Ubuntu has.
