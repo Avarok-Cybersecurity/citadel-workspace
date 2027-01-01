@@ -44,7 +44,7 @@ fn saving_an_opened_file_needs_neither_the_right_to_read_nor_to_write_files() {
     assert_eq!(save.granted_by(), [Capability::FilesOpened]);
     assert_eq!(Capability::FilesOpened.name(), "files.opened");
     let group = OPS.iter().filter(|o| o.group == Group::Files);
-    let others = group.filter(|o| o.name != "OpenedFileSave");
+    let others = group.filter(|o| !["OpenedFileSave", "NewFileSave"].contains(&o.name));
     for op in others {
         assert!(
             !op.granted_by.unwrap().contains(&Capability::FilesOpened),

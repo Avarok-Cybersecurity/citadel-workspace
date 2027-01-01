@@ -5,6 +5,7 @@
  */
 import { appMenu, deskMenus, windowMenu, type BarDo, type BarMenu } from '@/lib/desktop/bar/bar-menus';
 import { frontWindow } from '@/lib/desktop/window-reducer';
+import type { AppWindow } from '@/lib/desktop/app-window/app-window';
 import type { MapStep } from '@/lib/desktop/desk-map';
 import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DeskShellProps } from '../../desk-look';
@@ -26,8 +27,9 @@ export const aboveOf = ({ path, strip }: DeskShellProps): readonly MapStep[] => 
 
 /** `atDesk`: the ground was pressed last, so the bar is the desktop's though a window is open. */
 export function barOf(shell: DeskShellProps, org: OrgSwitch, atDesk: boolean): Bar {
-  const { state, dispatch, entryOf, bar, onPlace, onDesk } = shell;
+  const { state, dispatch, entryOf, entryFor, bar, onPlace, onDesk } = shell;
   const front: DeskWindow | null = atDesk || org.open ? null : frontWindow(state.windows);
+  const own: AppWindow | null = front === null ? null : shell.windowIn(front, shell.strip.current);
   const ground: GroundHand | null = bar.ground();
   const desk: readonly BarMenu[] = deskMenus({ ground: ground?.rows ?? null, looks: bar.looks, look: bar.look, above: aboveOf(shell), share: bar.sharing?.mode ?? null });
   const run = (what: BarDo): void => {
@@ -42,13 +44,14 @@ export function barOf(shell: DeskShellProps, org: OrgSwitch, atDesk: boolean): B
       case 'go': org.set(false); onDesk(what.nodeId); return;
       case 'share': bar.sharing?.set(what.as); return;
       case 'app-page': bar.onAppPage(what.appId); return;
+      case 'app': if (own !== null) own.choose(what); return;
       case 'close-all': what.ids.forEach((id: number): void => dispatch({ kind: 'close', id })); return;
     }
   };
   return {
     front, run,
-    chip: front === null ? desk[0] : appMenu(front, entryOf({ ...front, app: front.app.kind === 'app' ? { kind: 'app', appId: front.app.appId } : front.app }).name, state.windows),
-    menus: front === null ? desk.slice(1) : [],
+    chip: front === null ? desk[0] : appMenu(front, entryFor(front.app.kind === 'app' ? { kind: 'app', appId: front.app.appId } : front.app).name, state.windows),
+    menus: own === null ? desk.slice(1) : own.menus,
     window: windowMenu({ windows: state.windows.map((win: DeskWindow) => ({ win, name: entryOf(win).name })), front, screen: bar.screen }),
   };
 }

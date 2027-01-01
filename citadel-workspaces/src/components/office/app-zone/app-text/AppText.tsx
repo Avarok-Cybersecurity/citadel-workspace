@@ -10,7 +10,9 @@ import type { TextField, TextOnPage, TextSaved, TextStore } from '@/lib/citadel-
 import { countSaid, countText } from '@/lib/citadel-apps/text/text-search';
 import { useWritingAssistantOptOut } from '@/hooks/use-writing-assistant-opt-out';
 import { visibleLine } from '@/lib/citadel-apps/conversation/visible-text';
+import { useAppWindow, useWindowFace } from '@/components/desktop/app-window-context';
 import { FindBar } from './FindBar';
+import { inField } from './text-hands';
 import './app-text.css';
 
 export interface AppTextProps {
@@ -20,7 +22,9 @@ export interface AppTextProps {
 
 /** Counting waits for a pause: it reads the whole text. */
 const COUNT_AFTER_MS: number = 300;
-const SAID: Readonly<Record<TextSaved['kind'], string>> = { saved: 'Saved', saving: 'Saving…', unsaved: 'Not saved' };
+const SAID: Readonly<Record<Exclude<TextSaved['kind'], 'new'>, string>> = { saved: 'Saved', saving: 'Saving…', unsaved: 'Not saved' };
+/** `folder`: where the file this window made is. */
+const says = (saved: TextSaved, folder: string | null): string => (saved.kind === 'new' ? visibleLine(saved.said) : saved.kind === 'saved' && folder !== null ? `Saved in ${folder}` : SAID[saved.kind]);
 
 function useKeptOnLeaving(store: TextStore): void {
   useEffect((): (() => void) => {
@@ -42,6 +46,24 @@ function Shown({ store, within, field, saved }: AppTextProps & { field: TextFiel
   const counting: MutableRefObject<ReturnType<typeof setTimeout> | null> = useRef<ReturnType<typeof setTimeout> | null>(null);
   const card: boolean = within === 'card';
   useKeptOnLeaving(store);
+  const made: string | undefined = useWindowFace(useAppWindow())?.made?.path();
+  const folder: string | null = made === undefined ? null : made.slice(0, made.lastIndexOf('/') + 1);
+  // The menus over the window do in the field what its own keys do.
+  useEffect((): (() => void) => {
+    store.hold({ wraps, run: (role): void => {
+      const at: HTMLTextAreaElement | null = area.current;
+      if (at === null) return;
+      if (role === 'find') setFinding(true);
+      else if (role === 'wrap') setWraps((on: boolean): boolean => !on);
+      else inField(at, role, (error: unknown): void => console.warn('[apps] the clipboard was not read', error));
+    } });
+    return (): void => store.hold(null);
+  }, [store, wraps]);
+  // A window that has the keyboard gives it to its text as that appears.
+  useEffect((): void => {
+    const frame: HTMLElement | null = area.current?.closest<HTMLElement>('.desk-window[data-active="true"], .desk-full:not([hidden])') ?? null;
+    if (!card && frame !== null && (document.activeElement === frame || document.activeElement === document.body)) area.current?.focus({ preventScroll: true });
+  }, [card]);
 
   // Another text is put in the field; what the person types never goes round through React.
   useLayoutEffect((): void => {
@@ -83,7 +105,7 @@ function Shown({ store, within, field, saved }: AppTextProps & { field: TextFiel
       </div>
       {!card && (
         <div className="app-text-foot">
-          {field.readOnly === null && <span className="app-text-state" data-saved={saved.kind} data-testid="app-text-state"><span className="app-text-dot" aria-hidden="true" />{SAID[saved.kind]}</span>}
+          {field.readOnly === null && <span className="app-text-state" data-saved={saved.kind} data-testid="app-text-state"><span className="app-text-dot" aria-hidden="true" /><span className="min-w-0 truncate">{says(saved, folder)}</span></span>}
           <span className="app-text-count" data-testid="app-text-count">{count}</span>
           {within === 'alone' && <span>Only you</span>}
           <span className="app-text-tools">

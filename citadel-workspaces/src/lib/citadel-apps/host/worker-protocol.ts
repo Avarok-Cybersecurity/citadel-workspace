@@ -15,6 +15,7 @@ import type { CloseReason } from '../sdk/generated/CloseReason';
 import type { IhttpFrame } from '../sdk/generated/IhttpFrame';
 import type { LifecycleStep } from '../sdk/generated/LifecycleStep';
 import type { LogLevel } from '../sdk/generated/LogLevel';
+import type { StopAnswer } from '../sdk/generated/StopAnswer';
 import type { Transport } from '../sdk/generated/Transport';
 import type { HostPolicy, InstanceLimits } from './limits';
 import type { PortAnswer } from './ports';
@@ -47,6 +48,8 @@ export type ToWorker =
   | { readonly kind: 'canvas'; readonly canvas: OffscreenCanvas; readonly dpr: number }
   /** The zone's new size in CSS px: the bitmap follows, then AppEvent resize. */
   | { readonly kind: 'resize'; readonly seq: number; readonly width: number; readonly height: number; readonly dpr: number }
+  /** Runs app_stop, once nothing it waits on is pending or `afterMs` have gone; `stopped` answers. */
+  | { readonly kind: 'stop'; readonly afterMs: number }
   /** Runs app_close; `closing` answers when it returned, `settled` once nothing it waits on is left. */
   | { readonly kind: 'close'; readonly reason: CloseReason };
 
@@ -62,13 +65,15 @@ export type FromWorker =
   | { readonly kind: 'ihttp_out'; readonly peer: Caller; readonly frame: IhttpFrame }
   /** A frame on a call whose server has not answered yet, so only its address is known. */
   | { readonly kind: 'ihttp_call_out'; readonly to: Address; readonly frame: IhttpFrame; readonly transport: Transport }
+  /** What app_stop answered, and the end of its `busy`; null for an answer that does not read, and `has` says whether the module has one. */
+  | { readonly kind: 'stopped'; readonly seq: number; readonly has: boolean; readonly answer: StopAnswer | null }
   | { readonly kind: 'closing'; readonly result: number }
   /** The last painted frame's `Region`s in draw order (an empty list clears), sent when they change. */
   | { readonly kind: 'regions'; readonly regions: readonly CanvasRegion[] }
   | { readonly kind: 'settled' };
 
-const TO_WORKER: ReadonlySet<string> = new Set<ToWorker['kind']>(['load', 'event', 'frame', 'port_reply', 'ihttp', 'canvas', 'resize', 'close']);
-const FROM_WORKER: ReadonlySet<string> = new Set<FromWorker['kind']>(['done', 'busy', 'loaded', 'trapped', 'log', 'port_call', 'ihttp_out', 'ihttp_call_out', 'closing', 'settled',
+const TO_WORKER: ReadonlySet<string> = new Set<ToWorker['kind']>(['load', 'event', 'frame', 'port_reply', 'ihttp', 'canvas', 'resize', 'stop', 'close']);
+const FROM_WORKER: ReadonlySet<string> = new Set<FromWorker['kind']>(['done', 'busy', 'loaded', 'trapped', 'log', 'port_call', 'ihttp_out', 'ihttp_call_out', 'stopped', 'closing', 'settled',
   'regions',
 ]);
 

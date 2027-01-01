@@ -36,12 +36,15 @@ const kv: Binding = { port: 'storage', server: 'kv', clock: 'port' };
 const BINDINGS: { readonly [N in OpName]: Binding } = {
   CanvasMeasure: local('canvas'), CanvasDraw: local('canvas'), MeasureText: local('canvas'),
   SetToolbar: local('ui'), OpenMenu: local('ui'), ShowDialog: local('ui'), ShowToast: local('ui'), RequestHeight: local('ui'),
+  SetMenus: local('ui'), KeepState: local('ui'),
   Subscribe: local('events'), RequestFrames: local('events'),
   NavigateOpen: local('navigate'),
   NodeGet: server('nodes'), NodeChildren: server('nodes'), NodeReadMdx: server('nodes'),
   NodeCreate: server('nodes'), NodeRename: server('nodes'), NodeMove: server('nodes'),
   MdReadZone: server('md'), MdReplaceZone: server('md'), MdAppend: server('md'),
   FilesList: server('files'), FilesRead: server('files'), FilesWrite: server('files'), FilesDelete: server('files'), OpenedFileSave: server('openedFiles'),
+  // The person names it, in their own time.
+  NewFileSave: { port: 'openedFiles', server: true, clock: 'person' },
   ChatRecent: server('chat'), ChatSend: server('chat'),
   MembersList: server('members'),
   KvGet: kv, KvSet: kv, KvSetMany: kv, KvDelete: kv, KvList: kv, KvListAuthored: server('storage'),

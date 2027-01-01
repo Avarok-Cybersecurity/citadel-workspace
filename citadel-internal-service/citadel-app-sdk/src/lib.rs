@@ -35,6 +35,7 @@ mod route;
 #[doc(hidden)]
 pub mod rt;
 pub mod session;
+mod stop;
 pub mod topic;
 
 #[cfg(target_arch = "wasm32")]
@@ -44,6 +45,8 @@ pub use citadel_app_sdk_types::{AppContext, AppEvent, CloseReason, Refused, Susp
 #[cfg(target_arch = "wasm32")]
 pub use ffi::{call, call_now};
 pub use pending::Pending;
+pub use stop::StopError;
+pub use types::{Kept, Suspension};
 
 /// Why `init` did not start the app: the code `app_init` answers. 0 and 1 are the ABI's own
 /// (`OK`, `BAD_CONTEXT`) and are answered as [`InitFailure::DECLINED`].
@@ -52,6 +55,9 @@ pub struct InitFailure(pub i32);
 
 impl InitFailure {
     pub const DECLINED: InitFailure = InitFailure(types::abi::InitResult::Declined.code());
+    /// What the app kept is not something this release reads. The host goes on keeping it, and
+    /// offers the person a copy.
+    pub const CANNOT_READ: InitFailure = InitFailure(types::abi::InitResult::CannotRead.code());
 }
 
 /// How long a closing app has: the install's `close_grace_ms` (`AppContext::close_grace_ms`).
@@ -66,9 +72,15 @@ pub struct CloseContext {
 ///
 /// Its life is [`types::lifecycle`]'s state machine: `init` -> started by `AppEvent::Init` ->
 /// `suspend`/`resume` while its surface is out of sight -> `close`, exactly once. Every method
-/// is required except `frame`, so an app states what each step means to it.
+/// is required except `frame` and what suspension needs, so an app states what each step means.
 pub trait App: Sized + 'static {
     fn init(ctx: AppContext) -> Result<Self, InitFailure>;
+    /// The start of an app the person resumes: in place of `init`, with what it handed over in
+    /// [`App::suspension_state`] or last gave [`suspension::keep`]. An app that keeps nothing is
+    /// never started so.
+    fn start_from(_ctx: AppContext, _suspension: Suspension) -> Result<Self, InitFailure> {
+        Err(InitFailure::CANNOT_READ)
+    }
     fn event(&mut self, event: AppEvent);
     /// One animation frame (`app_frame`, or `AppEvent::Frame`), only while running.
     fn frame(&mut self, _dt_ms: u32) {}
@@ -76,6 +88,21 @@ pub trait App: Sized + 'static {
     /// storage changes and internal-HTTP frames still do.
     fn suspend(&mut self, reason: SuspendReason);
     fn resume(&mut self);
+    /// The person closes the window: whether the app can go with nothing lost. Asked once what
+    /// they typed has been read. `Err`, like no answer in time, counts as no.
+    fn can_cleanly_stop(&self) -> Result<bool, StopError> {
+        Ok(true)
+    }
+    /// What the person reads of the suspended app: one line, plain text ("3 lines not saved").
+    /// Asked only of an app that cannot stop cleanly.
+    fn get_suspension_tooltip(&self) -> String {
+        String::new()
+    }
+    /// What to start from again; asked only of an app that cannot stop cleanly. Without it the
+    /// host falls back to what [`suspension::keep`] was last given.
+    fn suspension_state(&mut self) -> Result<Kept, StopError> {
+        Err(StopError("the app keeps no state".into()))
+    }
     /// The graceful end, called once. Persist what must survive through `storage`, `text`
     /// or `files` (with `log`, the only groups a closing app may call); attach `Pending::then` to the writes, and
     /// the host delivers their replies before it ends the instance, within `ctx.grace_ms`.
@@ -83,7 +110,7 @@ pub trait App: Sized + 'static {
     fn close(&mut self, ctx: &CloseContext, reason: CloseReason);
 }
 
-/// Export `app_alloc`, `app_free`, `app_init`, `app_event`, `app_frame` and `app_close` for
+/// Export `app_alloc`, `app_free`, `app_init`, `app_event`, `app_frame`, `app_stop` and `app_close` for
 /// `$app`: an app built with it cannot lack the close path the ABI requires.
 #[macro_export]
 macro_rules! export_app {
@@ -119,6 +146,11 @@ macro_rules! export_app {
         #[no_mangle]
         pub extern "C" fn app_frame(dt_ms: i32) {
             $crate::rt::wasm_frame(&__CITADEL_APP, dt_ms)
+        }
+
+        #[no_mangle]
+        pub extern "C" fn app_stop() -> i32 {
+            $crate::rt::wasm_stop(&__CITADEL_APP)
         }
 
         #[no_mangle]

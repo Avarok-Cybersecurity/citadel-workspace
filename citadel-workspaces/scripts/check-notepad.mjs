@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
 import * as cards from './lib/notepad-harness/checks-card.mjs';
 import * as explorer from './lib/notepad-harness/checks-explorer.mjs';
+import * as newNote from './lib/notepad-harness/checks-new-note.mjs';
 import * as writing from './lib/notepad-harness/checks-writing.mjs';
 import * as motion from './lib/notepad-harness/checks-motion.mjs';
 
@@ -25,7 +26,8 @@ const VIEWPORTS = [
   { name: 'phone', phone: true, options: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
 ];
 const LOOKS = [['classic', 'light'], ['ledge', 'dark'], ['altitude', 'light'], ['classic', 'dark'], ['ledge', 'light'], ['altitude', 'dark']];
-const parts = Object.entries({ ...cards, ...explorer, ...writing, ...motion }).filter(([name, run]) => typeof run === 'function' && run.length === 1 && (process.env.NOTEPAD_ONLY === undefined || process.env.NOTEPAD_ONLY === name));
+const EVERY_LOOK = new Set(['growsAndGoesBack', 'aNewNoteIsWrittenInAtOnce', 'aNoteIsSuspended']);
+const parts = Object.entries({ ...cards, ...explorer, ...newNote, ...writing, ...motion }).filter(([name, run]) => typeof run === 'function' && run.length === 1 && (process.env.NOTEPAD_ONLY === undefined || process.env.NOTEPAD_ONLY === name));
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',');
 const shots = process.env.NOTEPAD_SHOTS;
 if (shots !== undefined) mkdirSync(shots, { recursive: true });
@@ -35,7 +37,7 @@ const harness = await serveHarness(resolve(dirname(fileURLToPath(import.meta.url
 try {
   for (const engine of engines) {
     for (const v of VIEWPORTS) for (const [i, [part, run]] of parts.entries()) {
-      const looks = part === 'growsAndGoesBack' ? LOOKS : [LOOKS[i % LOOKS.length]];
+      const looks = EVERY_LOOK.has(part) ? LOOKS : [LOOKS[i % LOOKS.length]];
       for (const [look, theme] of looks) {
         const where = `${engine} ${v.name} ${look} ${theme}: ${part}`;
         // A profile on disk: WebKit gives a private one no file storage, which is where the file list is kept.

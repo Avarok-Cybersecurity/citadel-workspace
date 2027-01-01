@@ -8,6 +8,8 @@ import { Pin, Store } from '@/components/desktop/desktop-icons';
 import { Button } from '@/components/ui/button';
 import { entryKey, type DeskEntry, type RecentTile } from './desk-entries';
 import { DeskGlyph, DeskName, RecentGlyph } from './DeskGlyph';
+import { closeRow, LINE, row } from '@/lib/desktop/bar/own-menus';
+import { useOwnMenus } from './use-own-menus';
 import { LookGlyph } from './looks/look-context';
 
 export interface LauncherProps {
@@ -60,6 +62,7 @@ const HEADING: string = 'mb-[6px] text-[11.5px] font-semibold uppercase tracking
 const GRID: string = 'm-0 grid list-none grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-x-[6px] gap-y-[10px] p-0';
 
 export function Launcher({ recents, apps, appsKnown, onOpen, onStore, onStyle, addTabFor }: LauncherProps): JSX.Element {
+  useOwnMenus([{ id: 'file', label: 'File', rows: [row('store', 'App Store…', onStore), row('style', 'Desktop style…', onStyle), LINE, closeRow] }]);
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="desk-launcher">
       <div className="min-h-0 flex-1 overflow-y-auto p-[16px]">

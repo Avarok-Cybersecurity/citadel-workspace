@@ -30,7 +30,7 @@ export type OpHandler<N extends OpName> = (args: OpArgs[N]) => PortReply<OpRepli
 type Port<N extends OpName> = { readonly [K in N]: OpHandler<K> };
 
 export type CanvasPort = Port<'CanvasMeasure' | 'CanvasDraw' | 'MeasureText'>;
-export type UiPort = Port<'SetToolbar' | 'OpenMenu' | 'ShowDialog' | 'ShowToast' | 'RequestHeight'>;
+export type UiPort = Port<'SetToolbar' | 'OpenMenu' | 'ShowDialog' | 'ShowToast' | 'RequestHeight' | 'SetMenus' | 'KeepState'>;
 export type EventsPort = Port<'Subscribe' | 'RequestFrames'>;
 export type NodesPort = Port<'NodeGet' | 'NodeChildren' | 'NodeReadMdx' | 'NodeCreate' | 'NodeRename' | 'NodeMove'>;
 export type MdPort = Port<'MdReadZone' | 'MdReplaceZone' | 'MdAppend'>;
@@ -58,8 +58,8 @@ export type SystemPort = Port<'RandomBytes' | 'ClockNow'>;
 export type ConversationPort = Port<'ConversationShow' | 'ConversationRows' | 'ConversationAnswer' | 'ConversationHide'>;
 /** A field of plain text the page draws in the app's place (../text). */
 export type TextPort = Port<'TextShow' | 'TextRead' | 'TextMark' | 'TextHide'>;
-/** The files a member opened in this instance, saved back (runtime/opened-file-seat.ts). */
-export type OpenedFilesPort = Port<'OpenedFileSave'>;
+/** The files a member opened in this instance, saved back, and the one it makes (runtime/opened-file-seat.ts). */
+export type OpenedFilesPort = Port<'OpenedFileSave' | 'NewFileSave'>;
 /** Who else is in the app's window; `onChange` hears who is there after each change (runtime/window-people-port.ts). */
 export type WindowPeoplePort = Port<'WindowPeople'> & { readonly onChange: (listener: (now: PeopleHere) => void, failed: (error: unknown) => void) => () => void };
 /** App topics over the install's own Citadel group, never a chat group (runtime/topic-port.ts). */

@@ -113,5 +113,8 @@ abi_types! {
         /// Somebody came into the app's window or left it: everyone who is there now
         /// (`window.people`). ABI minor 5.
         People(PeopleHere),
+        /// A row of the app's own menus was chosen: by pointer, touch, letter or the row's keys,
+        /// always this. `menu` is the one in the bar. ABI minor 6.
+        MenuChosen { menu: String, row: String },
     }
 }

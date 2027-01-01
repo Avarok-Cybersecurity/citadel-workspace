@@ -5,6 +5,7 @@ pub mod conversation;
 mod conversation_look;
 mod files;
 mod ihttp;
+pub mod menus;
 mod misc;
 mod net;
 mod nodes;
@@ -18,6 +19,7 @@ mod ui;
 pub mod canvas_check;
 pub mod session;
 
+pub use crate::suspension::KeepState;
 pub use canvas::*;
 pub use conversation::{
     ConversationAck, ConversationAnswer, ConversationAside, ConversationCard, ConversationComposer,
@@ -27,6 +29,7 @@ pub use conversation::{
 };
 pub use files::*;
 pub use ihttp::*;
+pub use menus::{Menu, MenuInner, MenuItemRow, MenuMark, MenuRole, MenuRow, SetMenus};
 pub use misc::*;
 pub use net::*;
 pub use nodes::*;

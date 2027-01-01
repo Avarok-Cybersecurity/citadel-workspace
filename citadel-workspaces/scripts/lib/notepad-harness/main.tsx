@@ -40,6 +40,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { instanceManager } from '@/lib/multi-instance';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { revfsService } from '@/lib/revfs';
+import type { RevfsNode } from '@/types/revfs-types';
 import { harnessServer, type HarnessServer } from '../app-page-harness/apps-server';
 import { forgetEverything, serverStorage, type ServerStorage } from './server-storage';
 import { spawnAppWorker } from '@/lib/citadel-apps/host/spawn-app-worker';
@@ -77,7 +78,14 @@ async function seed(): Promise<void> {
   for (const [name, text] of Object.entries(FIRST)) await put(name, text);
 }
 
-interface DeskProbe { readonly server: ServerStorage; readonly text: (name: string) => Promise<string | null>; readonly put: typeof put; readonly complaints: string[] }
+async function homeFiles(): Promise<ReadonlyMap<string, RevfsNode>> {
+  const walk = (n: RevfsNode, at: string): [string, RevfsNode][] => (n.children ?? []).flatMap((c: RevfsNode): [string, RevfsNode][] => (c.fileMetadata === undefined ? walk(c, `${at}${c.name}/`) : [[`${at}${c.name}`, c]]));
+  const root: RevfsNode = await revfsService.getServerTree(ACCOUNT);
+  const home: RevfsNode | undefined = (root.children ?? []).find((n): boolean => n.name === 'Desktop')?.children?.[0];
+  return new Map(home === undefined ? [] : walk(home, ''));
+}
+
+interface DeskProbe { readonly server: ServerStorage; /** Every file, by its path in the space's own folder. */ readonly names: () => Promise<readonly string[]>; readonly text: (name: string) => Promise<string | null>; readonly put: typeof put; readonly complaints: string[] }
 
 async function start(): Promise<void> {
   const wasm: Uint8Array = new Uint8Array(await (await fetch(wasmUrl)).arrayBuffer());
@@ -128,13 +136,14 @@ async function start(): Promise<void> {
   const here: InstallsHere = { kind: 'known', installs: [install], me: ME, nodeId: SPACE, ancestors: ['ops', 'hw'], chosen: new Map() };
   const ports: DeskPorts = { ...PAGE_DESK_PORTS, useMap: () => ({ node: (id: string) => TREE[id] ?? null, goTo: (): void => undefined }) };
   const model = { list: { tabs: [] }, canConfigure: false, desktop: { open: true, show: (): void => undefined, close: (): void => undefined }, change: async (): Promise<boolean> => false } as unknown as NodeTabsModel;
+  const textOf = async (path: string): Promise<string | null> => {
+    const node: RevfsNode | undefined = (await homeFiles()).get(path);
+    const bytes: Uint8Array | null = node?.fileMetadata === undefined ? null : await server.bytes(node.fileMetadata.virtualDirectory);
+    return bytes === null ? null : new TextDecoder().decode(bytes);
+  };
   const probe: DeskProbe = {
     server, put, complaints,
-    text: async (name: string): Promise<string | null> => {
-      const node = (await revfsService.getServerTree(ACCOUNT)).children?.flatMap((d) => d.children ?? []).flatMap((d) => d.children ?? []).find((n): boolean => n.name === name);
-      const bytes: Uint8Array | null = node?.fileMetadata === undefined ? null : await server.bytes(node.fileMetadata.virtualDirectory);
-      return bytes === null ? null : new TextDecoder().decode(bytes);
-    },
+    names: async (): Promise<readonly string[]> => [...(await homeFiles()).keys()], text: textOf,
   };
   (window as unknown as { __desk: DeskProbe }).__desk = probe;
   // The server says what it stores as often as it is asked; here it says so unasked.

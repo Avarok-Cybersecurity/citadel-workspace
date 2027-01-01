@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 import { DESKTOP_BAR_CHECKS } from './checks-desktop-bar.mjs';
+import { DESKTOP_SUSPENDED_CHECKS } from './checks-desktop-suspended.mjs';
 import { DESKTOP_LOOK_CHECKS } from './checks-desktop-looks.mjs';
 import { DESKTOP_EDGE_CHECKS } from './checks-desktop-edges.mjs';
 import { DESKTOP_FRAME_CHECKS } from './checks-desktop-frame.mjs';
@@ -198,4 +199,4 @@ export const forEveryLook = (checks) => Object.fromEntries(Object.entries(checks
 })));
 
 const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, startCarriesTheWorkspaceMark, ...DESKTOP_GROUND_CHECKS, ...DESKTOP_GROUND_MENU_CHECKS, ...DESKTOP_MENU_MOVES_CHECKS, ...DESKTOP_RESIZE_CHECKS, ...DESKS_CHECKS, ...WINDOW_PEOPLE_CHECKS, ...DESKTOP_EDGE_CHECKS, ...DESKTOP_FRAME_CHECKS, ...PANE_FULLSCREEN_CHECKS, ...EXPLORER_CHECKS };
-export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_BAR_CHECKS, ...DESKTOP_LOOK_CHECKS };
+export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_BAR_CHECKS, ...DESKTOP_SUSPENDED_CHECKS, ...DESKTOP_LOOK_CHECKS };

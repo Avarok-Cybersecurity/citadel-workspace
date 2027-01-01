@@ -167,8 +167,7 @@
 .desk[data-look='classic'] .desk-glyph[data-tone='accent'] { background: linear-gradient(160deg, color-mix(in oklab, hsl(var(--warning)) 62%, hsl(var(--desk-shine))), hsl(var(--warning)) 60%, color-mix(in oklab, hsl(var(--warning)) 80%, hsl(var(--desk-shade)))); color: hsl(var(--warning-foreground)); }
 
 /* ---- a phone: one window, a switcher under it ---- */
-.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
-.desk[data-look='classic'] .desk-switcher::-webkit-scrollbar { display: none; }
+.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; }
 .desk[data-look='classic'] .desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--desk-ink); border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent); }
 .desk[data-look='classic'] .desk-switch[aria-pressed='true'] { background: color-mix(in oklab, hsl(var(--desk-shade)) 34%, transparent); font-weight: 650; }
 
@@ -201,3 +200,10 @@
 
 /* ---- the people in a window, on its bar (people/people.css) ---- */
 .desk[data-look='classic'] { --who-bar: var(--desk-hue); --who-ink: var(--desk-ink); --who-faint: color-mix(in oklab, var(--desk-ink) 88%, var(--desk-hue)); --who-count: color-mix(in oklab, var(--desk-ink) 18%, var(--desk-lo)); --who-tint: color-mix(in oklab, var(--desk-ink) 16%, var(--desk-hue)); --who-press: color-mix(in oklab, var(--desk-ink) 28%, var(--desk-hue)); --who-edge: color-mix(in oklab, var(--desk-ink) 55%, var(--desk-hue)); --who-focus: var(--desk-ink); }
+
+/* ---- suspended apps (shell/suspended) ---- */
+.desk[data-look='classic'] .desk-zz { --zz-ring: rgb(255 255 255 / 0.5); --zz-wash: rgb(0 0 0 / 0.28); --zz-wash-on: rgb(0 0 0 / 0.44); align-self: center; margin-right: 6px; }
+.desk[data-look='classic'] .desk-zz-box { height: 34px; border-radius: 5px; color: #fff; }
+.desk[data-look='classic'] .desk-zz-box[data-hot='true']::after { top: 3px; right: 3px; box-shadow: none; }
+.desk[data-look='classic'] .desk-zz-box:focus-visible { outline-color: #fff; }
+@media (pointer: coarse) { .desk[data-look='classic'] .desk-zz-box { height: 44px; } }

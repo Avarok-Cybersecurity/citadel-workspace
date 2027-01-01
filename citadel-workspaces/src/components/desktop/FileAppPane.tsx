@@ -6,11 +6,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppTabPane } from '@/components/office/app-zone/AppTabPane';
 import { Button } from '@/components/ui/button';
-import { revfsService } from '@/lib/revfs';
-import { ServerFiles, type ServerFile } from '@/lib/revfs/server-file-source';
+import type { ServerFile } from '@/lib/revfs/server-file-source';
 import type { PaneFile } from './desk-ports';
+import { PAGE_SERVER_FILES } from './page-files';
 
-const FILES: ServerFiles = new ServerFiles(revfsService);
 type Found = { readonly kind: 'looking' } | { readonly kind: 'file'; readonly file: ServerFile } | { readonly kind: 'none'; readonly why: string };
 const LOOKING: Found = { kind: 'looking' };
 
@@ -20,7 +19,7 @@ export function FileAppPane({ appId, tabId, on }: { appId: string; tabId: string
   const file: ServerFile | null = found.kind === 'file' ? found.file : null;
   const look: () => () => void = useCallback((): (() => void) => {
     let live: boolean = true;
-    FILES.at(account, path).then(
+    PAGE_SERVER_FILES.at(account, path).then(
       (now: ServerFile): void => { if (live) setFound({ kind: 'file', file: now }); },
       (error: unknown): void => { if (live) setFound({ kind: 'none', why: error instanceof Error ? error.message : String(error) }); },
     );

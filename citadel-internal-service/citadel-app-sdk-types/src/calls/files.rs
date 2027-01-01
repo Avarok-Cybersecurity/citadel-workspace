@@ -59,4 +59,22 @@ abi_types! {
         /// Nothing was written: the file is no longer the version `base`. This is what it holds.
         Changed { rev: String, bytes: Bytes },
     }
+
+    /// Save a file that is nowhere yet. The page asks the person for its name and says where it
+    /// goes, in their own storage; reply `NewFileSaved`, once they chose.
+    pub struct NewFileSave {
+        /// What it is called unless the person says otherwise, without the extension.
+        pub name: String,
+        /// Of the app's own `opens`.
+        pub extension: String,
+        pub bytes: Bytes,
+    }
+
+    #[serde(rename_all = "snake_case")]
+    pub enum NewFileSaved {
+        /// From now on it is the app's opened file, as if it had been opened on it.
+        Saved { name: String, saves: OpenedFileSaves },
+        /// The person did not save it. Nothing was written.
+        Cancelled,
+    }
 }

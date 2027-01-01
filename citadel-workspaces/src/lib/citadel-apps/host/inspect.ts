@@ -7,11 +7,11 @@
  * Order: `threads`; then per import (foreign_import / unknown_import / wrong_import_kind /
  * wrong_import_signature / undeclared_group / shared_memory / memory64 / memory_initial_too_large);
  * then memory_not_imported, memory_defined, start_function; then each required export (app_close
- * among them) and app_frame. A module the engine cannot compile, or that is outside wasm 2.0 + threads, is
+ * among them) and each optional one. A module the engine cannot compile, or that is outside wasm 2.0 + threads, is
  * `malformed` alone. The engine's own import list is cross-checked against the bytes.
  */
 import {
-  ABI_NAMESPACE, EXPORT_FRAME, MEMORY_IMPORT, REPLY_LEN, REPLY_READ, REQUIRED_EXPORTS, isAbiGroup,
+  ABI_NAMESPACE, EXPORT_FRAME, MEMORY_IMPORT, OPTIONAL_EXPORTS, REPLY_LEN, REPLY_READ, REQUIRED_EXPORTS, isAbiGroup,
 } from './abi';
 import { declaredGroups, type Capability } from './capabilities';
 import { readBinaryFacts, type BinaryExport, type BinaryFacts, type BinaryImport, type FuncSig, type MemoryLimits } from './wasm-binary';
@@ -29,7 +29,7 @@ const I32: number = 0x7f;
 const sig = (params: number, results: number): FuncSig => ({ params: Array<number>(params).fill(I32), results: Array<number>(results).fill(I32) });
 const GROUP_SIG: FuncSig = sig(3, 1);
 const REPLY_LEN_SIG: FuncSig = sig(1, 1);
-const FRAME_SIG: FuncSig = sig(1, 0);
+const OPTIONAL_SIGS: Readonly<Record<(typeof OPTIONAL_EXPORTS)[number], FuncSig>> = { app_frame: sig(1, 0), app_stop: sig(0, 1) };
 const EXPORT_SIGS: Readonly<Record<(typeof REQUIRED_EXPORTS)[number], FuncSig>> = {
   app_alloc: sig(1, 1), app_free: sig(2, 0), app_init: sig(2, 1), app_event: sig(2, 0), app_close: sig(1, 1),
 };
@@ -77,8 +77,10 @@ function exportRules(exports: readonly BinaryExport[], out: string[]): void {
     if (e === undefined) out.push(`missing_export:${name}`);
     else if (e.kind !== 'function' || !sameSig(e.sig, EXPORT_SIGS[name])) out.push(`wrong_export_signature:${name}`);
   }
-  const frame: BinaryExport | undefined = find(EXPORT_FRAME);
-  if (frame !== undefined && (frame.kind !== 'function' || !sameSig(frame.sig, FRAME_SIG))) out.push(`wrong_export_signature:${EXPORT_FRAME}`);
+  for (const name of OPTIONAL_EXPORTS) {
+    const e: BinaryExport | undefined = find(name);
+    if (e !== undefined && (e.kind !== 'function' || !sameSig(e.sig, OPTIONAL_SIGS[name]))) out.push(`wrong_export_signature:${name}`);
+  }
 }
 
 /** The ABI memory import, as Inspection::memory() finds it. */

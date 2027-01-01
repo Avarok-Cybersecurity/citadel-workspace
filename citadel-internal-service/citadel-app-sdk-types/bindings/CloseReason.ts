@@ -3,4 +3,4 @@
 /**
  * Why the host closes an app: the closed set `app_close(reason)` receives as [`Self::code`].
  */
-export type CloseReason = "unmount" | "uninstall" | "access_revoked" | "host_shutdown" | "version_update" | "host_error";
+export type CloseReason = "unmount" | "uninstall" | "access_revoked" | "host_shutdown" | "version_update" | "host_error" | "suspended";

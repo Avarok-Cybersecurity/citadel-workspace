@@ -2,7 +2,7 @@
 
 use crate::model::{ExportKind, FuncSig, ImportKind, Inspection, Rejection, ValKind};
 use crate::Policy;
-use citadel_app_sdk_types::abi::{self, EXPORT_FRAME, NAMESPACE};
+use citadel_app_sdk_types::abi::{self, NAMESPACE};
 use citadel_app_sdk_types::{Capability, Group};
 
 const I: ValKind = ValKind::I32;
@@ -28,8 +28,12 @@ fn required_exports() -> [(&'static str, FuncSig); 5] {
     ]
 }
 
-fn frame_sig() -> FuncSig {
-    FuncSig::of(&[I], &[])
+/// The optional exports and their signatures, in `abi::OPTIONAL_EXPORTS` order.
+fn optional_exports() -> [(&'static str, FuncSig); 2] {
+    [
+        (abi::EXPORT_FRAME, FuncSig::of(&[I], &[])),
+        (abi::EXPORT_STOP, FuncSig::of(&[], &[I])),
+    ]
 }
 
 fn push_once(out: &mut Vec<Rejection>, r: Rejection) {
@@ -109,12 +113,12 @@ fn exports(insp: &Inspection, out: &mut Vec<Rejection>) {
             Some(_) => out.push(Rejection::WrongExportSignature { name: name.into() }),
         }
     }
-    match find(EXPORT_FRAME) {
-        None => {}
-        Some(ExportKind::Func(sig)) if *sig == frame_sig() => {}
-        Some(_) => out.push(Rejection::WrongExportSignature {
-            name: EXPORT_FRAME.into(),
-        }),
+    for (name, want) in optional_exports() {
+        match find(name) {
+            None => {}
+            Some(ExportKind::Func(sig)) if *sig == want => {}
+            Some(_) => out.push(Rejection::WrongExportSignature { name: name.into() }),
+        }
     }
 }
 

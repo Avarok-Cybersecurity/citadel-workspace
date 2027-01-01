@@ -1,9 +1,10 @@
 /** The desktop's ports on a workspace page: IndexedDB, the wall clock, the display's frames, the App Store and the app runtime. */
 import type { ReactNode } from 'react';
-import { AppTabPane } from '@/components/office/app-zone/AppTabPane';
 import { AboutWindow } from '@/components/about/AboutWindow';
 import { openAppStore } from '@/lib/citadel-apps/app-store-request';
 import { deviceDeskStore } from '@/lib/desktop/desk-device';
+import { suspendedOf } from '@/lib/desktop/suspended/page-suspended';
+import { downloadBlob } from '@/lib/document-files';
 import { deviceDeskPictures } from '@/lib/desktop/desk-picture';
 import { pageRecentFiles } from '@/lib/recent-files/page-recent-files';
 import type { DeskPorts, FilesPaneProps, PaneFile } from './desk-ports';
@@ -13,6 +14,8 @@ import { useOrgPorts } from './org/use-org-ports';
 import { deskClock } from './page-clock';
 import { PAGE_PEOPLE } from './people/page-people';
 import { FilesWindow } from './FilesWindow';
+import { PAGE_NEW_FILES } from './page-files';
+import { WindowAppPane } from './WindowAppPane';
 import { useDeskFolder } from './use-desk-folder';
 import { useDeskMap } from './use-desk-map';
 
@@ -28,9 +31,12 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   Space: DeskSpace,
   useOrg: useOrgPorts,
   people: PAGE_PEOPLE,
-  appPane: (appId: string, windowKey: string, on: PaneFile | null): ReactNode => (on === null
-    ? <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} placed="window" file={null} card={false} />
-    : <FileAppPane appId={appId} tabId={`desktop:${windowKey}`} on={on} />),
+  appPane: (appId: string, windowKey: string, on: PaneFile | null): ReactNode => (on?.card === true
+    ? <FileAppPane appId={appId} tabId={`desktop:${windowKey}`} on={on} />
+    : <WindowAppPane appId={appId} tabId={`desktop:${windowKey}`} on={on} />),
+  suspendedOf,
+  newFiles: PAGE_NEW_FILES,
+  download: (name: string, bytes: Uint8Array): void => downloadBlob(new Blob([bytes.slice().buffer]), name),
   aboutPane: (): ReactNode => <AboutWindow />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
 };

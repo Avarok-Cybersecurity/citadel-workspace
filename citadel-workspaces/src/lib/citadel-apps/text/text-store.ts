@@ -5,6 +5,7 @@
  * and works out what the person is told: saved is said only of the text that is there now.
  */
 import { LIMIT_TEXT, REFUSED_TYPED_SINCE, TEXT_MAX_ACTIONS, TEXT_MAX_BYTES, TEXT_MAX_LINE_CHARS, TEXT_SETTLES_MS, TEXT_SETTLES_WITHIN_MS } from '../sdk/generated/AbiConstants';
+import type { MenuRole } from '../sdk/generated/MenuRole';
 import type { DialogAction } from '../sdk/generated/DialogAction';
 import type { TextDraft } from '../sdk/generated/TextDraft';
 import type { TextEvent } from '../sdk/generated/TextEvent';
@@ -19,7 +20,12 @@ type Unsaved = Extract<TextState, { unsaved: unknown }>['unsaved'];
 /** What the person is told: the app's own state, less what only the two of them need (which text, over which version). */
 export type TextSaved =
   | { readonly kind: Exclude<TextState, object> | 'saved' }
-  | ({ readonly kind: 'unsaved' } & Readonly<Unsaved>);
+  | ({ readonly kind: 'unsaved' } & Readonly<Unsaved>)
+  /** It is in no file yet; the app's own line says so. */
+  | { readonly kind: 'new'; readonly said: string };
+
+/** What a menu does in the field itself, and whether its long lines wrap. */
+export interface TextHands { readonly run: (role: Exclude<MenuRole, 'close'>) => void; readonly wraps: boolean }
 
 /** The field an app shows. `load` goes up each time the app puts another `text` in it. */
 export interface TextField extends Pick<TextShow, 'label' | 'placeholder' | 'text'> {
@@ -29,7 +35,7 @@ export interface TextField extends Pick<TextShow, 'label' | 'placeholder' | 'tex
   readonly same: boolean;
 }
 
-export interface TextOnPage { readonly field: TextField | null; readonly saved: TextSaved }
+export interface TextOnPage { readonly field: TextField | null; readonly saved: TextSaved; readonly hands: TextHands | null }
 
 export interface TextTimers {
   readonly now: () => number;
@@ -41,7 +47,7 @@ export interface TextTimers {
 const KEPT_WITHIN_MS: number = 250;
 const SAVED: TextSaved = { kind: 'saved' };
 const SAVING: TextSaved = { kind: 'saving' };
-const NOTHING: TextOnPage = { field: null, saved: SAVED };
+const NOTHING: TextOnPage = { field: null, saved: SAVED, hands: null };
 const DONE: PortAnswer<null> = { ok: null };
 const REFUSED: PortAnswer<never> = { refused: { limit: LIMIT_TEXT } };
 
@@ -87,7 +93,10 @@ export class TextStore {
     TextRead: () => (this.page.field === null || this.isTooLong() ? REFUSED : { ok: { revision: this.revision, text: this.text } }),
     TextMark: ({ state }) => {
       if (state === 'saving') this.says(SAVING);
-      else if ('saved' in state) this.wasSaved(state.saved.revision, state.saved.base);
+      else if ('new' in state) {
+        if (!line(state.new.said)) return REFUSED;
+        this.says({ kind: 'new', said: state.new.said });
+      } else if ('saved' in state) this.wasSaved(state.saved.revision, state.saved.base);
       else {
         const { why, actions } = state.unsaved;
         if (actions.length > TEXT_MAX_ACTIONS || !line(why) || !actions.every((a: DialogAction): boolean => line(a.id) && line(a.label))) return REFUSED;
@@ -132,6 +141,17 @@ export class TextStore {
     this.stopSettling?.();
     const left: number = this.unsettledSince + TEXT_SETTLES_WITHIN_MS - this.timers.now();
     this.stopSettling = this.timers.after(Math.max(0, Math.min(TEXT_SETTLES_MS, left)), (): void => this.settled());
+  }
+
+  /** The field drawn now, for the menus over it; null when it goes. */
+  hold(hands: TextHands | null): void { this.tell({ hands }); }
+
+  /** The app is about to be asked what it holds: it is told of the last change at once. */
+  flush(): void {
+    this.keepNow();
+    if (this.stopSettling === null) return;
+    this.stopSettling();
+    this.settled();
   }
 
   act(id: string): void {
@@ -209,12 +229,12 @@ export class TextStore {
     this.stopTimers();
     this.keep = null;
     this.text = '';
-    if (this.page !== NOTHING) this.tell(NOTHING);
+    if (this.page.field !== null) this.tell({ field: null, saved: SAVED });
   }
 
   private tell(part: Partial<TextOnPage>): void {
-    if (part.field === undefined && part.saved === this.page.saved) return;
-    this.page = part === NOTHING ? NOTHING : { ...this.page, ...part };
+    if (part.field === undefined && part.hands === undefined && part.saved === this.page.saved) return;
+    this.page = { ...this.page, ...part };
     for (const listener of [...this.listeners]) listener();
   }
 }

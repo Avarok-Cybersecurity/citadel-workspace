@@ -150,3 +150,7 @@
 
 /* ---- the people in a window, on its bar (people/people.css) ---- */
 .desk[data-look='altitude'] { --who-bar: var(--a-surface); --who-ink: var(--a-ink); --who-faint: hsl(var(--muted-foreground)); --who-count: color-mix(in oklab, var(--a-ink) 18%, var(--who-bar)); --who-tint: var(--a-tint); --who-press: color-mix(in oklab, var(--a-pri) 40%, var(--a-surface)); --who-edge: hsl(var(--control-border)); --who-focus: hsl(var(--ring)); }
+
+/* ---- suspended apps (shell/suspended) ---- */
+.desk[data-look='altitude'] .desk-zz { margin-left: 2px; padding-left: 10px; border-left: 1px solid hsl(var(--border)); }
+.desk[data-look='altitude'] .desk-zz-box { width: 44px; border-radius: 22px; }

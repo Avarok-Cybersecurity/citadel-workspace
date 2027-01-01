@@ -10,13 +10,14 @@ import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import type { DeskChromeProps } from '../desk-look';
 import { LookGlyph } from '../look-context';
+import { SuspendedBoxes } from '../shell/suspended/SuspendedBoxes';
 import { StripMarks } from '../shell/StripMarks';
 import { DeskMenu } from '../shell/DeskMenu';
 import { DeskSearch } from '../shell/DeskSearch';
 
 const groupName = (group: TaskGroup): string => (group.task === null ? 'Open windows in no task' : `Task: ${group.task.name}`);
 
-export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, entries, onOpen, strip, org }: DeskChromeProps): JSX.Element {
+export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, entries, onOpen, strip, org, suspended, area }: DeskChromeProps): JSX.Element {
   return (
     <nav className="desk-taskbar" aria-label="Taskbar" data-testid="desk-taskbar">
       <DeskMenu side="top" align="start" personName={personName} recents={recents} onPlace={onPlace}
@@ -30,7 +31,7 @@ export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, re
               {group.windows.map((win: DeskWindow): JSX.Element => {
                 const entry: DeskEntry = entryOf(win);
                 return (
-                  <button key={win.id} type="button" className="desk-task" aria-pressed={state.focused === win.id && !win.minimised} title={entry.name} data-testid={`desk-task-${win.id}`} onClick={(): void => dispatch({ kind: 'switch', id: win.id })}>
+                  <button key={win.id} type="button" className="desk-task" data-back={suspended.back === win.id} aria-pressed={state.focused === win.id && !win.minimised} title={entry.name} data-testid={`desk-task-${win.id}`} onClick={(): void => dispatch({ kind: 'switch', id: win.id })}>
                     <span><DeskGlyph entry={entry} size={30} /><span className="min-w-0 truncate">{entry.name}</span></span>
                   </button>
                 );
@@ -41,6 +42,7 @@ export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, re
       </div>
       <button type="button" className="desk-tool" aria-label="Tidy: lay the windows side by side" title="Tidy" data-testid="desk-tidy" onClick={(): void => dispatch({ kind: 'tidy' })}><LookGlyph name="tidy" size={20} /></button>
       <StripMarks strip={strip} org={org} />
+      <SuspendedBoxes suspended={suspended} deskW={area?.w ?? 0} phone={false} />
       <div className="desk-tray" data-testid="desk-tray">
         <div data-desk-slot="tools" className="flex items-center gap-[2px]" />
         <time aria-label={`The time is ${clock}`}>{clock}</time>

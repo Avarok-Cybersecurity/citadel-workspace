@@ -18,7 +18,7 @@ export function BarRowText({ row }: { row: Pick<BarItem, 'label' | 'mark' | 'not
       <span aria-hidden="true" className="desk-bar-mark">{row.mark === 'tick' ? <Check className="h-[16px] w-[16px]" /> : row.mark === 'radio' ? <i /> : null}</span>
       <span className="desk-bar-label">{row.label}</span>
       {row.mark !== 'none' && <span className="sr-only">, on</span>}
-      {said !== null && <span className="desk-bar-note">{said}</span>}
+      {said !== null && said !== '' && <span className="desk-bar-note">{said}</span>}
       {row.keys.length > 0 && <span aria-hidden="true" className="desk-bar-keys">{row.keys.map((k: string): JSX.Element => <kbd key={k}>{keyCap(k)}</kbd>)}</span>}
     </>
   );

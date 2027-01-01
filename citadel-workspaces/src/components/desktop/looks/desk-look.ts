@@ -33,6 +33,9 @@ import type { NoticeBoard } from '../use-notice';
 import type { BarShell } from './shell/bar/bar-shell';
 import type { WindowHand } from './shell/use-window-hand';
 import type { LauncherProps } from '../Launcher';
+import type { AppWindow } from '@/lib/desktop/app-window/app-window';
+import type { SuspendedShell } from '../use-app-windows';
+import type { SaveHome } from './shell/SaveSheet';
 
 export interface DeskShellProps {
   readonly state: DeskState;
@@ -40,7 +43,8 @@ export interface DeskShellProps {
   readonly area: Area | null;
   readonly onArea: (area: Area) => void;
   readonly dispatch: (action: DeskAction) => void;
-  readonly entryOf: (win: DeskWindow) => DeskEntry;
+  /** `desk`: the desktop it is on; this one when absent. */
+  readonly entryOf: (win: DeskWindow, desk?: string) => DeskEntry;
   /** The entry for an app wherever it is named, open here or not. */
   readonly entryFor: (app: WindowApp) => DeskEntry;
   /** Everything that can be opened here, the desktop's own first. */
@@ -67,6 +71,11 @@ export interface DeskShellProps {
   readonly path: readonly MapStep[];
   /** Another space's desktop, from the map or the path. */
   readonly onDesk: (nodeId: string) => void;
+  /** What is in a window, as it shares it with the desktop: its menus, and the file it asks a name for. */
+  readonly windowIn: (win: DeskWindow, desk: string) => AppWindow;
+  /** Where a new file of a window on this desktop goes. */
+  readonly saveHome: (desk: string) => SaveHome | null;
+  readonly suspended: SuspendedShell;
   /** What its bar needs besides (shell/bar/bar-shell.ts). */
   readonly bar: BarShell;
 }

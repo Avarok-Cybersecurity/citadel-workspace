@@ -4,6 +4,7 @@
  * them out. In a window or under the bar, on a phone as a sheet: one list, whatever draws it. What
  * cannot be done just now stays, and says why. Pure.
  */
+import type { MenuRole } from '@/lib/citadel-apps/sdk/generated/MenuRole';
 import type { GroundDo, MenuRow } from '../desk-actions';
 import type { ShareMode } from '../strip';
 import type { DeskAction, DeskWindow } from '../window-types';
@@ -33,6 +34,8 @@ export type BarDo =
   | { readonly kind: 'go'; readonly nodeId: string }
   | { readonly kind: 'share'; readonly as: ShareMode }
   | { readonly kind: 'app-page'; readonly appId: string }
+  /** A row of what is in the window: its own to carry out, but for what the page does in its text field. */
+  | { readonly kind: 'app'; readonly menu: string; readonly row: string; readonly role: MenuRole | null }
   | { readonly kind: 'close-all'; readonly ids: readonly number[] };
 
 const LINE: BarRow = { kind: 'line' };

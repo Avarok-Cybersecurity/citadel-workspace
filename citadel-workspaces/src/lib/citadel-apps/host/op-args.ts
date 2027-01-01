@@ -11,6 +11,7 @@ import type { ServeOn } from '../sdk/generated/ServeOn';
 import type { ToolbarItem } from '../sdk/generated/ToolbarItem';
 import type { CborMap } from './cbor';
 import { conversationAnswer, conversationRows, conversationShow, dialogAction } from './conversation-schemas';
+import { kept, setMenus } from './menu-schemas';
 import { array, bool, bytes, empty, float, literal, nullable, omittable, str, struct, u32, u64, type Parsed, type Schema } from './schema';
 import { textMark, textShow } from './text-schemas';
 import { address, caller, drawCommand, httpRequest, ihttpFrame, kvBackend, route } from './wire-schemas';
@@ -35,6 +36,8 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   ShowDialog: s<OpArgs['ShowDialog']>({ title: str, body_text: str, actions: array(dialogAction) }),
   ShowToast: s<OpArgs['ShowToast']>({ text: str }),
   RequestHeight: s<OpArgs['RequestHeight']>({ px: u32 }),
+  SetMenus: setMenus,
+  KeepState: s<OpArgs['KeepState']>({ kept }),
   Subscribe: s<OpArgs['Subscribe']>({ kinds: array(literal('pointer', 'key', 'wheel', 'focus', 'visibility')) }),
   RequestFrames: s<OpArgs['RequestFrames']>({ on: bool }),
   NavigateOpen: s<OpArgs['NavigateOpen']>({ href: str }),
@@ -52,6 +55,7 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   FilesWrite: s<OpArgs['FilesWrite']>({ path: str, bytes }),
   FilesDelete: s<OpArgs['FilesDelete']>(path),
   OpenedFileSave: s<OpArgs['OpenedFileSave']>({ file: u32, base: str, bytes }),
+  NewFileSave: s<OpArgs['NewFileSave']>({ name: str, extension: str, bytes }),
   ChatRecent: s<OpArgs['ChatRecent']>({ limit: u32 }),
   ChatSend: s<OpArgs['ChatSend']>({ text: str }),
   MembersList: empty,

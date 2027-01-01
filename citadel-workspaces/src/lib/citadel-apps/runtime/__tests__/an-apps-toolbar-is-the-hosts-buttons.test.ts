@@ -12,6 +12,7 @@ import { encodeCbor } from '../../host/cbor';
 import { until } from '../../host/__tests__/in-process';
 import { appModule, callGroup, type AppModuleOptions } from '../../host/__tests__/app-fixtures';
 import { MAX_TOOLBAR_ITEMS, MAX_TOOLBAR_LABEL_CHARS, readToolbar } from '../toolbar-model';
+import { NO_WINDOW_UI } from '../window-seat';
 import { zoneUiPort } from '../ui-port';
 import { zoneToolbar, type ZoneToolbar } from '../zone-toolbar';
 import type { UiPort } from '../../host/ports';
@@ -86,7 +87,7 @@ describe('the toolbar’s bounds and updates', () => {
 
   it('refuses a toolbar out of bounds whole, keeping the one shown', () => {
     const t: ZoneToolbar = zoneToolbar(document, 'Kanban', () => undefined);
-    const ui: UiPort = zoneUiPort(t);
+    const ui: UiPort = zoneUiPort(t, NO_WINDOW_UI);
     expect(ui.SetToolbar({ items: [item('a')] })).toEqual({ ok: null });
     const many: ToolbarItem[] = Array.from({ length: MAX_TOOLBAR_ITEMS + 1 }, (_v, i: number) => item(`b${i}`));
     expect(ui.SetToolbar({ items: many })).toEqual({ refused: { limit: 'toolbar_items' } });

@@ -7,7 +7,7 @@
 //! The module imports its linear memory as `citadel_app_abi_1.memory` (so the host sets the hard
 //! maximum) and one function per capability [`Group`], each `(op, ptr, len) -> handle`, plus
 //! [`abi::REPLY_LEN`] and [`abi::REPLY_READ`]. It exports [`abi::REQUIRED_EXPORTS`] (`app_close`
-//! among them) and, optionally, [`abi::EXPORT_FRAME`]. Its life is the one state machine in
+//! among them) and, optionally, [`abi::EXPORT_FRAME`] and [`abi::EXPORT_STOP`]. Its life is the one state machine in
 //! [`lifecycle`]. Every payload is CBOR: the request is the op's argument
 //! struct ([`HostOp`]), the reply a [`HostReply`] of the op's `Reply`. A group the install was not
 //! granted is still importable, and every call to it answers `{refused: "ungranted"}`.
@@ -44,6 +44,7 @@ mod event;
 pub mod lifecycle;
 pub mod ops;
 mod refused;
+pub mod suspension;
 #[cfg(feature = "ts")]
 mod ts_constants;
 #[cfg(feature = "ts")]
@@ -66,3 +67,4 @@ pub use event::*;
 pub use lifecycle::{CloseReason, LifecycleState, LifecycleStep, SuspendReason};
 pub use ops::{Group, HostCall, HostOp, OpInfo, OPS};
 pub use refused::{HostReply, Refused};
+pub use suspension::{Kept, StartedFrom, StopAnswer, Suspension};

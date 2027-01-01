@@ -12,6 +12,8 @@ import type { GlueTabLoader, GlueTabProps } from '@/lib/citadel-apps/first-party
 import { usePermission } from '@/hooks/use-permission';
 import { permits } from '@/hooks/use-permission-result';
 import { useWindowPeopleStore } from '@/components/desktop/people/window-people-context';
+import { useAppWindow } from '@/components/desktop/app-window-context';
+import type { AppWindow } from '@/lib/desktop/app-window/app-window';
 import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import type { MountedFile } from '@/lib/citadel-apps/runtime/mounted-file';
 import { factsOfInstall, keepsToEach } from '@/lib/citadel-apps/who-sees';
@@ -42,12 +44,21 @@ interface TabRuntimeHostProps {
 
 function TabRuntimeHost({ runtime, install, manifest, reasonFor, tabId, placed, nodeId, me, file, card }: TabRuntimeHostProps): JSX.Element {
   const people: PeopleStore | null = useWindowPeopleStore();
+  const own: AppWindow | null = useAppWindow();
+  const inWindow: AppWindow | null = card ? null : own;
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
-    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me, file, people }),
-  [runtime, install, manifest, tabId, placed, nodeId, me, file, people]);
+    runtime.mountPane(slots, { install, manifest, tabId, placed, nodeId, me, file, people, window: inWindow }),
+  [runtime, install, manifest, tabId, placed, nodeId, me, file, people, inWindow]);
   // Said at the text's own foot ("Only you"): it is the member's file, and nothing the app was given reaches anyone.
-  const alone: boolean = file !== null && keepsToEach(factsOfInstall(manifest, install));
+  const writes: boolean = file !== null || (inWindow !== null && manifest.capabilities.some((c): boolean => c.cap === 'ui.text'));
+  const alone: boolean = writes && keepsToEach(factsOfInstall(manifest, install));
   const { host, toolbar, conversation, text, identity, shows } = useRuntimeMount(install, mount, reasonFor);
+  useEffect((): (() => void) | undefined => {
+    if (inWindow === null) return undefined;
+    const hold = (): void => inWindow.hold(text.snapshot().hands);
+    hold();
+    return text.subscribe(hold);
+  }, [inWindow, text]);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col" data-testid="app-tab-pane" data-app-id={manifest.id}>
       {!(alone || card) && <AppWhoSees install={install} manifest={manifest} />}

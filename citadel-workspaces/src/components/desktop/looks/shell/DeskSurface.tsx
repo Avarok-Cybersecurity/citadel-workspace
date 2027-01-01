@@ -9,11 +9,13 @@
  * The organisation lies over the desktops while it is open; they then take no pointer and no keyboard.
  */
 import { isOwnKey } from './own-key';
+import { pressedIn } from './window-keys';
+import { frontWindow } from '@/lib/desktop/window-reducer';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type MutableRefObject, type RefObject } from 'react';
 import type { DrawnWindow, WindowAt } from '@/lib/desktop/desks';
 import { shownRect } from '@/lib/desktop/window-geometry';
 import { snapOf } from '@/lib/desktop/edge-hold';
-import type { Area, Rect } from '@/lib/desktop/window-types';
+import type { Area, DeskWindow, Rect } from '@/lib/desktop/window-types';
 import type { DeskChromeProps, DeskLook, DeskShellProps } from '../desk-look';
 import { lookRoot, useLook } from '../look-context';
 import { slotIn, type OrgSwitch, type StripPlace } from '../../strip-shell';
@@ -60,7 +62,7 @@ function useNewcomer(strip: DeskShellProps['strip']): Newcomer | null {
 }
 
 export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: DeskLook }): JSX.Element {
-  const { state, area, onArea, dispatch, entryOf, content, strip, notice, organisation, peopleIn } = shell;
+  const { state, area, onArea, dispatch, entryOf, content, strip, notice, organisation, peopleIn, windowIn, saveHome } = shell;
   const inUse: ReturnType<typeof useLook> = useLook();
   const layer: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const root: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
@@ -95,7 +97,10 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
   const atDesk: boolean = left !== null && left === state.focused;
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (!isOwnKey(event) || event.key !== 'F6' || open) return;
+    if (!isOwnKey(event) || open) return;
+    const front: DeskWindow | null = frontWindow(state.windows);
+    if (front !== null && !event.defaultPrevented && !event.nativeEvent.isComposing && pressedIn(windowIn(front, strip.current), event)) { event.preventDefault(); return; }
+    if (event.key !== 'F6') return;
     event.preventDefault();
     dispatch({ kind: 'cycle', back: event.shiftKey });
   };
@@ -118,7 +123,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
             const held: boolean = hand.held?.desk === desk && hand.held.id === win.id;
             return (
               <DeskSlide key={key} kind="window" desk={desk} offset={at - slot} off={open} held={held} z={z + 1} hidden={win.minimised} enter={newcomer?.id === desk && !newcomer.before.has(key) ? newcomer.from : null}>
-                <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={spec.shell === 'ledge' && desk === strip.current ? state.tasks : null} people={peopleIn(win, desk)}>
+                <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win, desk)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={spec.shell === 'ledge' && desk === strip.current ? state.tasks : null} people={peopleIn(win, desk)} own={windowIn(win, desk)} saveHome={saveHome(desk)}>
                   {content(win, desk)}
                 </DeskFrame>
               </DeskSlide>

@@ -7,10 +7,11 @@ import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import type { DeskChromeProps } from '../desk-look';
 import { LookGlyph } from '../look-context';
+import { SuspendedBoxes } from '../shell/suspended/SuspendedBoxes';
 import { StripMarks } from '../shell/StripMarks';
 import { DeskMenu } from '../shell/DeskMenu';
 
-export function Dock({ state, entryOf, dispatch, mark, personName, recents, onPlace, strip, org }: DeskChromeProps): JSX.Element {
+export function Dock({ state, entryOf, dispatch, mark, personName, recents, onPlace, strip, org, suspended, area }: DeskChromeProps): JSX.Element {
   const inOrder: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);
   return (
     <nav className="desk-dock" aria-label="Dock" data-testid="desk-taskbar">
@@ -20,7 +21,7 @@ export function Dock({ state, entryOf, dispatch, mark, personName, recents, onPl
         {inOrder.map((win: DeskWindow): JSX.Element => {
           const entry: DeskEntry = entryOf(win);
           return (
-            <button key={win.id} type="button" className="desk-task" disabled={org.open} aria-pressed={state.focused === win.id && !win.minimised} title={entry.name} data-testid={`desk-task-${win.id}`} onClick={(): void => dispatch({ kind: 'switch', id: win.id })}>
+            <button key={win.id} type="button" className="desk-task" data-back={suspended.back === win.id} disabled={org.open} aria-pressed={state.focused === win.id && !win.minimised} title={entry.name} data-testid={`desk-task-${win.id}`} onClick={(): void => dispatch({ kind: 'switch', id: win.id })}>
               <span><DeskGlyph entry={entry} size={30} /><span className="min-w-0 truncate">{entry.name}</span></span>
             </button>
           );
@@ -28,6 +29,7 @@ export function Dock({ state, entryOf, dispatch, mark, personName, recents, onPl
       </div>
       <StripMarks strip={strip} org={org} />
       <button type="button" className="desk-tool" disabled={org.open} onClick={(): void => dispatch({ kind: 'tidy' })} data-testid="desk-tidy" title="Lay the windows side by side"><LookGlyph name="tidy" size={20} />Tidy</button>
+      <SuspendedBoxes suspended={suspended} deskW={area?.w ?? 0} phone={false} />
     </nav>
   );
 }
