@@ -1,6 +1,5 @@
-//! In-process competitors (feature `competitors`, CI only): `docx-rs` opening the same `.docx`
-//! fixtures, rustybuzz shaping the same text with the same features, yrs typing the same
-//! characters and encoding the same keystroke's update in the same 1 MB document. Each run is written in the
+//! In-process competitors (feature `competitors`, CI only): rustybuzz shaping the same text with
+//! the same features, yrs typing the same characters and encoding the same keystroke's update in the same 1 MB document. Each run is written in the
 //! competitor-file shape every runner shares, with its non-comparable cells said honestly.
 
 use super::crdt_sync::yrs_workload::{yrs_keystroke_diff, yrs_megabyte_doc};
@@ -13,44 +12,10 @@ use cdoc_shape::{Feature, HARFBUZZ_DEFAULTS_NOT_IMPLEMENTED};
 use std::collections::BTreeMap;
 use std::hint::black_box;
 
-/// The pinned `docx-rs` version (Cargo.toml pins the same with `=`).
-pub const DOCX_RS_VERSION: &str = "0.4.22";
-/// The pinned rustybuzz version.
+/// The pinned rustybuzz version (Cargo.toml pins the same with `=`).
 pub const RUSTYBUZZ_VERSION: &str = "0.20.1";
 /// The pinned yrs version.
 pub const YRS_VERSION: &str = "0.21.3";
-
-/// `docx-rs` on every fixture: `docx_open` measured; the rest it cannot do.
-pub fn docx_rs(ctx: &Ctx<'_>, fixtures: &[Fixture]) -> Result<CompetitorRun, BenchError> {
-    let mut results = BTreeMap::new();
-    for fx in fixtures {
-        let key = paged(Family::DocxOpen, fx.pages);
-        let t = ctx.time(&format!("docx-rs/{key}"), || {
-            let doc =
-                docx_rs::read_docx(black_box(&fx.docx)).map_err(|e| BenchError::Competitor {
-                    tool: "docx-rs",
-                    message: e.to_string(),
-                })?;
-            black_box(doc);
-            Ok(())
-        })?;
-        results.insert(key, CompetitorResult::Measured(t));
-        for family in [Family::PdfExport, Family::DocxToPdf, Family::LayoutFull] {
-            results.insert(
-                paged(family, fx.pages),
-                CompetitorResult::NotComparable {
-                    reason: "docx-rs has no layout engine and no PDF export".to_owned(),
-                },
-            );
-        }
-    }
-    Ok(CompetitorRun {
-        tool: "docx-rs".to_owned(),
-        version: DOCX_RS_VERSION.to_owned(),
-        results,
-        provenance: Provenance::ThisRun,
-    })
-}
 
 fn rb_features() -> Vec<rustybuzz::Feature> {
     let features = shape_params().features;
