@@ -38,10 +38,11 @@ yes_if() { if "$@"; then echo yes; else echo no; fi; }
 all_yes() { local one; for one in "$@"; do [ "$one" = yes ] || { echo fail; return 0; }; done; echo pass; }
 # `moment`: now, as a connection record writes it.
 moment() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-# `is_kept <folder> <member> <since>`: is there a record of that member's connection to what `ask` asks, begun since then?
+# `is_kept <folder> <member> <since> [until]`: is there a record of that member's connection to what `ask` asks, begun since
+# then and before `until`?
 is_kept() {
-  awk -F'\t' -v member="$2" -v since="$3" -v to="$(v4 T)" -v port="$ECHO_PORT" \
-    '$1 >= since && ($3 "") == (member "") && $5 == to && $6 == port && $7 > 0 && $8 > 0 { found = 1 } END { exit !found }' "$1"/connections-*.tsv 2>/dev/null
+  awk -F'\t' -v member="$2" -v since="$3" -v until="${4:-9999}" -v to="$(v4 T)" -v port="$ECHO_PORT" \
+    '$1 >= since && $1 < until && ($3 "") == (member "") && $5 == to && $6 == port && $7 > 0 && $8 > 0 { found = 1 } END { exit !found }' "$1"/connections-*.tsv 2>/dev/null
 }
 # `names_nobody_else <folder> <member>`: every record there is of that member.
 names_nobody_else() { awk -F'\t' -v member="$2" 'FNR > 2 && ($3 "") != (member "") { other = 1 } END { exit other }' "$1"/connections-*.tsv; }

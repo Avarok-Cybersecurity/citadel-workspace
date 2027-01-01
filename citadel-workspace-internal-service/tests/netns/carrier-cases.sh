@@ -62,6 +62,7 @@ its_address_changes() {
   local leak left block back state before to others seeks
   leak=$(box a_leak) others=$(not_the_agents) seeks=$(box a_lender) before=$(yes_if carries)
   for to in left_udp left_tcp; do ip netns exec "$(ns K)" nft flush set inet carrier "$to"; done
+  CHANGED="$(moment)"
   changes_its_address
   block=$(yes_if has_block A)
   # An ordinary program asks all the while: `carries` counts what it sends, and who sends it on.
@@ -73,17 +74,17 @@ its_address_changes() {
   result nothing-leaves-while-the-carriers-address-changes "$ok" "blocked at once: $block; $left packets left the borrower's home outside the line; $seeks of the agent's own to where the lender was"
 }
 
-# The lender keeps a record of what the borrower connects to. Its files name what was done before the
-# address changed and, once it lends no more, what was done since.
+# The lender keeps a record of what the borrower connects to. The line goes on under the new address, so
+# its files name what was done before and since once it lends no more.
 records_go_on() {
   local folder member says since carried before after ok
   member="$(told borrower_account)" says="$(told kept)"
   folder="$WORK/agent-X/store/vpn-connection-records/$(told lender_account)"
-  before=$(yes_if is_kept "$folder" "$member" "")
   sleep 2
   since="$(moment)" carried=$(yes_if within 60 carries "$SHARED_LATER")
   people stops || say "the lender could not stop"
   after=$(yes_if within 30 is_kept "$folder" "$member" "$since")
+  before=$(yes_if is_kept "$folder" "$member" "" "$CHANGED")
   if [ "$carried" = no ]; then ok=unproven; else ok="$(all_yes "$before" "$after" "$(yes_if [ "$says" = '{"Connections": {"days": 30}}' ])")"; fi
-  result records-go-on-under-the-carriers-new-address "$ok" "the page says: $says; kept from before: $before; carried since: $carried, and written: $after"
+  result records-go-on-under-the-carriers-new-address "$ok" "the page says: $says; written of before the change: $before; carried since: $carried, and written: $after"
 }
