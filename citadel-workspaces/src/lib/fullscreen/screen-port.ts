@@ -24,6 +24,8 @@ export interface ScreenPort {
    */
   readonly holdEscape: () => void;
   readonly freeEscape: () => void;
+  /** Whether a press of Escape comes to the page and leaves the screen as it is: false where the browser leaves full screen on it. */
+  readonly escapeIsOurs: () => boolean;
   /** Told when Escape is pressed and nothing on the page took it (an open menu or dialog does). */
   readonly onEscape: (listener: () => void) => () => void;
 }
@@ -44,6 +46,7 @@ export function browserScreen(doc: Document): ScreenPort {
   const prefixed: PrefixedDocument = doc as unknown as PrefixedDocument;
   const root: HTMLElement & PrefixedElement = doc.documentElement as HTMLElement & PrefixedElement;
   const standard: boolean = typeof root.requestFullscreen === 'function';
+  let held: boolean = typeof keys?.lock === 'function';
   const filledBy = (): Element | null => doc.fullscreenElement ?? prefixed.webkitFullscreenElement ?? null;
   return {
     canFill: (): boolean => (standard ? doc.fullscreenEnabled : typeof root.webkitRequestFullscreen === 'function' && prefixed.webkitFullscreenEnabled === true),
@@ -58,8 +61,9 @@ export function browserScreen(doc: Document): ScreenPort {
       doc.addEventListener('webkitfullscreenchange', listener);
       return (): void => { doc.removeEventListener('fullscreenchange', listener); doc.removeEventListener('webkitfullscreenchange', listener); };
     },
-    holdEscape: (): void => { keys?.lock?.(['Escape']).catch((error: unknown): void => debugLog('Fullscreen', 'the browser keeps Escape: one press leaves full screen', error)); },
+    holdEscape: (): void => { keys?.lock?.(['Escape']).catch((error: unknown): void => { held = false; debugLog('Fullscreen', 'the browser keeps Escape: one press leaves full screen', error); }); },
     freeEscape: (): void => keys?.unlock?.(),
+    escapeIsOurs: (): boolean => held || filledBy() === null,
     onEscape: (listener: () => void): (() => void) => {
       // In the bubble phase, after whatever is open had its turn: a menu or dialog that closes on Escape marks the event taken.
       const onKey = (event: KeyboardEvent): void => { if (event.key === 'Escape' && !event.defaultPrevented) listener(); };

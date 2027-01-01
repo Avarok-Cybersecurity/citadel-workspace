@@ -65,6 +65,15 @@ async function aPaneFillsTheScreen({ page, url, viewport }, withoutApi = false) 
   assert.deepEqual([filled.deskTop, filled.rows], [0, 0], 'something stands over the desktop in full screen');
   if (!phone) assert.deepEqual([await page.getByTestId('desk-notch-screen').getAttribute('aria-label'), await page.getByTestId('desk-notch-screen').getAttribute('aria-pressed')], ['Leave full screen', 'true']);
 
+  // Once its first moment is over the notch is at rest, and the way out still stands in it.
+  if (!phone) {
+    await page.mouse.move(600, 500);
+    await page.locator('[data-testid="desk-notch"][data-view="rest"]').waitFor({ timeout: 8000 });
+    await settled(page);
+    const out = await page.getByTestId('desk-notch-screen').evaluate((el) => { const r = el.getBoundingClientRect(); const n = el.closest('.desk-notch').getBoundingClientRect(); const svg = el.querySelector('svg').getBoundingClientRect(); return { seen: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)), within: r.right <= n.right && r.bottom <= n.bottom + 0.5, glyph: svg.width }; });
+    assert.deepEqual(out, { seen: true, within: true, glyph: 16 }, 'the way out of full screen is not in sight at rest');
+  }
+
   // What the app draws beside a pane is in sight and in reach: a menu, a toast, a question, a ringing call.
   const reachable = (locator) => locator.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && r.height > 0 && r.x >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && top !== null && el.contains(top); });
   if (!phone) {
@@ -99,8 +108,10 @@ async function aPaneFillsTheScreen({ page, url, viewport }, withoutApi = false) 
 
   // Escape: first what it says it will do, then it does it. Any other key takes the first press back.
   if (keepsEscape) {
+    await page.evaluate(() => { window.hinted = false; new MutationObserver(() => { window.hinted ||= document.querySelector('[data-testid="desk-notch-hint"]') !== null; }).observe(document.body, { childList: true, subtree: true }); });
     await page.keyboard.press('Escape');
     await filledIs(page, false);
+    assert.equal(await page.evaluate(() => window.hinted), false, 'a second press was promised where the first leaves');
     await pressIn(page, phone);
     await holdsScreen(page, true, 'after Escape and the button again');
     await page.evaluate(() => (document.exitFullscreen ?? document.webkitExitFullscreen).call(document));

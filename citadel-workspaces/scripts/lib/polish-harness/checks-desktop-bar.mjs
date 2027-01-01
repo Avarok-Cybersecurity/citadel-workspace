@@ -38,6 +38,8 @@ async function theNotchIsAsHighAsTheBarAndHasNoLine({ page, url, viewport }) {
     const end = look === 'altitude' ? await page.locator('.desk-bar-side').first().evaluate((el) => el.getBoundingClientRect().bottom) : m.bar.b;
     assert.ok(Math.abs(m.notch.b - end) <= 0.1 && Math.abs(m.notch.y - m.bar.y) <= 0.1, `${look}${more}: the notch is from ${m.notch.y} to ${m.notch.b}, the bar from ${m.bar.y} to ${end}`);
     apart(m, look);
+    const ends = await page.evaluate(() => { const n = document.querySelector('[data-testid="desk-notch"]').getBoundingClientRect(); return { left: document.querySelector('.desk-notch-mark').getBoundingClientRect().x - n.x, right: n.right - document.querySelector('.desk-notch-top').lastElementChild.getBoundingClientRect().right }; });
+    assert.ok(Math.abs(ends.left - ends.right) <= 0.5, `${look}${more}: ${ends.left}px before the mark and ${ends.right}px after the last word`);
     const lines = await page.evaluate(() => ['[data-testid="desk-bar"]', '[data-testid="desk-notch"]', '.desk-notch-slot'].flatMap((at) => { const s = getComputedStyle(document.querySelector(at)); return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth, s.outlineStyle === 'none' ? '0px' : s.outlineWidth].filter((w) => w !== '0px').concat(s.boxShadow === 'none' ? [] : [s.boxShadow]); }));
     assert.deepEqual(lines, [], `${look}${more}: a line round the bar or the notch`);
     // As painted: straight down through the notch's last rows it is black, apart from the light a shared desktop has inside them.
@@ -142,6 +144,8 @@ async function aPhoneHasTheMenusInASheet({ page, url, viewport }) {
     const sheet = page.getByTestId('desk-menu-sheet');
     await sheet.waitFor();
     await settled(page);
+    // Opened by a press, it rings no row; the keyboard is in it, and Tab reaches the first.
+    assert.equal(await sheet.evaluate((el) => el === document.activeElement && getComputedStyle(el).outlineStyle), 'none', `${look}: a row is ringed after a press`);
     const box = await sheet.boundingBox();
     assert.ok(Math.abs(box.y + box.height - viewport.height) <= 1 && box.width === viewport.width, `${look}: the sheet is at ${JSON.stringify(box)}`);
     assert.ok((await sheet.locator('button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))).every((h) => h >= 44), `${look}: a row under 44px`);

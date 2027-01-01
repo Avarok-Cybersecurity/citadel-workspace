@@ -44,10 +44,10 @@ export function notchView({ near, reached, announcing, open, hint }: NotchState,
   return (near || reached || announcing) && grows ? 'grown' : 'rest';
 }
 
-/** What Escape does when nothing on the page took it. */
+/** What Escape does when nothing on the page took it. `asksTwice`: a second press can be promised, so the first only says so. */
 export type EscapeStep = 'close' | 'hint' | 'leave' | 'nothing';
-export function escapeStep({ open, hint }: NotchState, filled: boolean): EscapeStep {
+export function escapeStep({ open, hint }: NotchState, filled: boolean, asksTwice: boolean): EscapeStep {
   if (open) return 'close';
   if (!filled) return 'nothing';
-  return hint ? 'leave' : 'hint';
+  return hint || !asksTwice ? 'leave' : 'hint';
 }

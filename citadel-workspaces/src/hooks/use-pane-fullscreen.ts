@@ -16,6 +16,8 @@ export interface PaneFullscreen {
   readonly on: boolean;
   readonly enter: () => void;
   readonly leave: () => void;
+  /** Whether a first Escape can say what a second does; false where the browser leaves at the first. */
+  readonly asksTwice: () => boolean;
   /** The one button that says and changes the state, wherever it is drawn. */
   readonly button: RefObject<HTMLButtonElement>;
 }
@@ -91,5 +93,5 @@ export function usePaneFullscreen(screen: ScreenPort, answersEscape: boolean): P
     button.current?.focus({ preventScroll: true });
   }, [on]);
 
-  return { on, enter, leave, button };
+  return { on, enter, leave, asksTwice: screen.escapeIsOurs, button };
 }

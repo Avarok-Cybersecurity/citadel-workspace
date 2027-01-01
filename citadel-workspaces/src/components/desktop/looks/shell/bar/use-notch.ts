@@ -48,7 +48,7 @@ export function useNotch({ screen, grows, onFind }: NotchAsked): NotchHand {
       if (event.key !== 'Escape' && !NOT_A_KEY.has(event.key)) tell('unhint');
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.key === 'Escape') {
-        const step: EscapeStep = escapeStep(at, full?.on === true);
+        const step: EscapeStep = escapeStep(at, full?.on === true, full?.asksTwice() === true);
         if (step === 'nothing' || event.repeat) return;
         event.preventDefault();
         if (step === 'close') { tell('close'); place.current?.focus({ preventScroll: true }); } else if (step === 'hint') tell('hint'); else full?.leave();

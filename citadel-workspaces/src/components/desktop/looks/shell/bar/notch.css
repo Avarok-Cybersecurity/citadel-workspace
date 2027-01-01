@@ -22,6 +22,8 @@
 .desk-notch button > * { pointer-events: none; }
 .desk-notch-mark { --citadel-ink: #fff; --citadel-arrow: #9b87f5; display: inline-flex; flex: none; }
 .desk-notch-sign { display: inline-flex; align-items: center; flex: none; gap: 6px; color: var(--notch-dim); font-weight: 600; }
+/* With nothing after it, it stands as far from its end as the mark does from the other. */
+.desk-notch-sign:last-child { margin-right: 4px; }
 .desk-notch-sign > i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--notch-dim); }
 .desk-notch-sign > i[data-on='true'] { background: hsl(140 62% 62%); box-shadow: none; }
 .desk-notch-do { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 9px; color: var(--notch-ink); }

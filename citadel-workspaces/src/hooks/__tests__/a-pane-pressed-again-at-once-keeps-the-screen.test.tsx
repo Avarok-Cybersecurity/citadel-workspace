@@ -33,6 +33,7 @@ function slowScreen(): SlowScreen {
     onEscape: (): (() => void) => (): void => undefined,
     holdEscape: (): void => undefined,
     freeEscape: (): void => undefined,
+    escapeIsOurs: (): boolean => true,
     exiting: (): boolean => finish !== null,
     exitFinishes: async (): Promise<void> => { await act(async (): Promise<void> => { finish?.(); await Promise.resolve(); }); },
   };

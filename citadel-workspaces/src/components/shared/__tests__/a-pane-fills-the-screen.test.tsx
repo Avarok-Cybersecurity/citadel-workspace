@@ -32,6 +32,7 @@ function memoryScreen(can: 'yes' | 'slow' | 'no' | 'refuses'): MemoryScreen {
     onEscape: (l: () => void): (() => void) => { escapes.add(l); return (): void => { escapes.delete(l); }; },
     holdEscape: (): void => { asked.push('hold Escape'); },
     freeEscape: (): void => { asked.push('free Escape'); },
+    escapeIsOurs: (): boolean => true,
     gives: (): void => gives(),
     browserLeaves: (): void => set(false),
     pressEscape: (): void => escapes.forEach((l: () => void): void => l()),

@@ -25,7 +25,9 @@ export function MenuSheet({ open, onOpenChange, entry, menu, onDo }: MenuSheetPr
     <DialogPrimitive.Root open={open} onOpenChange={change}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-overlay bg-black/50" />
-        <DialogPrimitive.Content {...lookRoot(look)} className="desk desk-sheet" aria-describedby={undefined} data-testid="desk-menu-sheet">
+        <DialogPrimitive.Content {...lookRoot(look)} className="desk desk-sheet" aria-describedby={undefined}
+          // The sheet itself takes the keyboard: a browser rings a row that is given it after a press too.
+          onOpenAutoFocus={(event: Event): void => { event.preventDefault(); (event.currentTarget as HTMLElement).focus({ preventScroll: true }); }} data-testid="desk-menu-sheet">
           <span aria-hidden="true" className="desk-sheet-grab" />
           <div className="desk-sheet-head">
             {into.length > 0 ? <button type="button" className="desk-sheet-back" aria-label="Back" onClick={(): void => setInto(into.slice(0, -1))}><ChevronLeft aria-hidden className="h-[22px] w-[22px]" /></button> : <DeskGlyph entry={entry} size={30} />}
