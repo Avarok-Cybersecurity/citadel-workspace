@@ -90,8 +90,8 @@ describe('net.host over the agent', () => {
       const answer: PortAnswer = await port.HostFetch({ request: GET });
       return [(bodyOf(agent.sent[0] as Record<string, unknown>) as { grant: unknown }).grant, answer];
     };
-    const listed = { hosts: ['api.acme.com'], private: false };
-    const denied = { refused: { policy: 'denied' } };
+    const listed: Omit<HostFetchTarget['grant'], 'public'> = { hosts: ['api.acme.com'], private: false };
+    const denied: PortAnswer = { refused: { policy: 'denied' } };
     expect(await sent(true, true)).toEqual([{ ...listed, public: true }, denied]);
     expect(await sent(true, false)).toEqual([listed, { refused: { unavailable: 'public_web' } }]);
     expect(await sent(false, true)).toEqual([listed, denied]);
