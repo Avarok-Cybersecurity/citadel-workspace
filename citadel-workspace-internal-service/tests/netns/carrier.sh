@@ -36,6 +36,7 @@ behind_one_carrier() {
 table inet carrier {
   counter a_relay { }
   counter a_server { }
+  counter a_lender { }
   counter a_leak { }
   counter x_target { }
   # Where what a_leak counts went, for who reads a red run.
@@ -57,6 +58,8 @@ table inet carrier {
     ip daddr $(v4 S) tcp dport $SERVER_PORT accept
     ip daddr $(v4 S) udp dport != $CANARY_PORT counter name a_server accept
     ip daddr $(v4 D) udp dport 53 accept
+    # Where the two agents know each other to be; whose_to_the_lender tells whose these are.
+    ip daddr { $SHARED, $SHARED_LATER } meta l4proto { tcp, udp } th dport != $CANARY_PORT counter name a_lender accept
     meta l4proto udp add @left_udp { ip daddr . udp dport }
     meta l4proto tcp add @left_tcp { ip daddr . tcp dport }
     counter name a_leak accept
@@ -69,11 +72,29 @@ table ip shared {
   }
 }
 EOF
+  whose_to_the_lender
   # What take_down deletes.
   NET[K]=0
 }
+# The agent looks for a way to the lender outside the tunnel. On A's own computer, where the sender
+# is known, count every packet to where the lender is that the agent did not send. Last of the
+# output chains: what the helper's rules refuse has not left.
+whose_to_the_lender() {
+  ip netns exec "$(ns A)" nft -f - <<EOF
+table inet whose {
+  counter not_the_agent { }
+  chain out {
+    type filter hook output priority 300; policy accept;
+    oifname "eth0" ip daddr { $SHARED, $SHARED_LATER } meta skgid $AGENT_GID accept
+    oifname "eth0" ip daddr { $SHARED, $SHARED_LATER } counter name not_the_agent
+  }
+}
+EOF
+}
+# Packets to the lender from A that its agent did not send.
+not_the_agents() { ip netns exec "$(ns A)" nft list counter inet whose not_the_agent | sed -n 's/.*packets \([0-9]*\).*/\1/p'; }
 # Packets the carrier counted under <name>: a_relay from A to the relay, a_leak from A to whom only
-# the tunnel may reach, x_target from X to what A reads through it.
+# the tunnel may reach, a_lender from A to where the lender is, x_target from X to what A reads through it.
 box() { ip netns exec "$(ns K)" nft list counter inet carrier "$1" | sed -n 's/.*packets \([0-9]*\).*/\1/p'; }
 # One socket in <host>'s home, as two servers see it: the same address, and another port for each.
 looks_shared() {
