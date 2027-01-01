@@ -5,8 +5,8 @@
  * note that says what is saved and keeps what is not, two windows on one file, text that outlives
  * its page, a megabyte typed into, and an icon that grows into a card on the desktop and goes back.
  *
- * Each part starts from a fresh browser profile. POLISH_ENGINES picks the engines, NOTEPAD_ONLY one
- * part, NOTEPAD_SHOTS a folder for pictures. Nothing the page asks for may leave its own server.
+ * Each part starts from a fresh browser profile. POLISH_ENGINES picks the engines, NOTEPAD_PARTS the
+ * parts of one CI step (lib/notepad-harness/parts.mjs), NOTEPAD_ONLY one part, NOTEPAD_SHOTS a folder for pictures. Nothing the page asks for may leave its own server.
  */
 import { chromium, webkit } from 'playwright';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -14,20 +14,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveHarness } from './lib/docs-harness/serve.mjs';
-import * as cards from './lib/notepad-harness/checks-card.mjs';
-import * as explorer from './lib/notepad-harness/checks-explorer.mjs';
-import * as newNote from './lib/notepad-harness/checks-new-note.mjs';
-import * as writing from './lib/notepad-harness/checks-writing.mjs';
-import * as motion from './lib/notepad-harness/checks-motion.mjs';
+import { partsFor } from './lib/notepad-harness/parts.mjs';
 
 const ENGINES = { chromium, webkit };
 const VIEWPORTS = [
   { name: 'desktop', phone: false, options: { viewport: { width: 1280, height: 800 } } },
   { name: 'phone', phone: true, options: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
 ];
-const LOOKS = [['classic', 'light'], ['ledge', 'dark'], ['altitude', 'light'], ['classic', 'dark'], ['ledge', 'light'], ['altitude', 'dark']];
-const EVERY_LOOK = new Set(['growsAndGoesBack', 'aNewNoteIsWrittenInAtOnce', 'aNoteIsSuspended', 'newOpensAnotherNote']);
-const parts = Object.entries({ ...cards, ...explorer, ...newNote, ...writing, ...motion }).filter(([name, run]) => typeof run === 'function' && run.length === 1 && (process.env.NOTEPAD_ONLY === undefined || process.env.NOTEPAD_ONLY === name));
+const parts = partsFor({ shard: process.env.NOTEPAD_PARTS, only: process.env.NOTEPAD_ONLY });
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',');
 const shots = process.env.NOTEPAD_SHOTS;
 if (shots !== undefined) mkdirSync(shots, { recursive: true });
@@ -36,8 +30,7 @@ const failures = [];
 const harness = await serveHarness(resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'notepad-harness'));
 try {
   for (const engine of engines) {
-    for (const v of VIEWPORTS) for (const [i, [part, run]] of parts.entries()) {
-      const looks = EVERY_LOOK.has(part) ? LOOKS : [LOOKS[i % LOOKS.length]];
+    for (const v of VIEWPORTS) for (const { name: part, run, looks } of parts) {
       for (const [look, theme] of looks) {
         const where = `${engine} ${v.name} ${look} ${theme}: ${part}`;
         // A profile on disk: WebKit gives a private one no file storage, which is where the file list is kept.

@@ -17,8 +17,8 @@ export async function until(read, is, ms = 8000) {
     await new Promise((done) => { setTimeout(done, 50); });
   }
 }
-/** Nothing on the desktop is moving any more. */
-export const still = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity));
+/** Nothing on the desktop is moving any more. A notice's line counts down its six seconds and moves nothing else. */
+export const still = (page) => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.animationName === 'desk-drain' || a.effect?.getComputedTiming().iterations === Infinity));
 
 /** The menu of a thing on the desktop: the right button, or a finger held on it. */
 export async function menuOf(page, at, phone) {
