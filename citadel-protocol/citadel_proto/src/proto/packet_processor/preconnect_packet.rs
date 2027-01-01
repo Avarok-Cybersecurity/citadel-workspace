@@ -409,15 +409,11 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                     }
                 };
 
-                {
-                    let udp = punch.run(session).await;
-                    handle_success_as_receiver(
-                        udp,
-                        session,
-                        session_cid,
-                        &mut inner_mut_state!(session.state_container),
-                    )
-                }
+                punch.start(session, move |session, udp| {
+                    let mut state_container = inner_mut_state!(session.state_container);
+                    handle_success_as_receiver(udp, session, session_cid, &mut state_container);
+                });
+                Ok(PrimaryProcessorResult::Void)
             }
 
             packet_flags::cmd::aux::do_preconnect::STAGE0 => {
@@ -481,19 +477,12 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                     }
                 };
 
-                {
-                    let udp = punch.run(session).await;
-
+                punch.start(session, move |session, udp| {
+                    let mut state_container = inner_mut_state!(session.state_container);
                     if udp.is_some() {
-                        handle_success_as_receiver(
-                            udp,
-                            session,
-                            session_cid,
-                            &mut inner_mut_state!(session.state_container),
-                        )
+                        handle_success_as_receiver(udp, session, session_cid, &mut state_container);
                     } else {
                         log::warn!(target: "citadel", "Hole punch not available or failed. Will fallback to TCP only mode");
-                        let mut state_container = inner_mut_state!(session.state_container);
                         state_container.udp_mode = UdpMode::Disabled;
                         state_container.pre_connect_state.last_stage =
                             packet_flags::cmd::aux::do_preconnect::SUCCESS;
@@ -503,9 +492,9 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                         // receiver instead of leaving its holder waiting forever.
                         state_container.pre_connect_state.udp_channel_oneshot_tx =
                             UdpChannelSender::empty();
-                        Ok(PrimaryProcessorResult::Void)
                     }
-                }
+                });
+                Ok(PrimaryProcessorResult::Void)
             }
 
             // Alice (initiator) sends this to Bob (receiver)
@@ -566,12 +555,12 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                             .take()
                             .map(UdpSplittableTypes::WebTransport);
                         log::trace!(target: "citadel", "[Server/WT-datagrams] Loading ...");
-                        let _ = handle_success_as_receiver(
+                        handle_success_as_receiver(
                             udp,
                             session,
                             header.session_cid.get(),
                             &mut state_container,
-                        )?;
+                        );
                     } else if state_container.udp_mode == UdpMode::Enabled {
                         if let Some(quic_conn) = inner_mut!(session.primary_stream_quic_conn).take()
                         {
@@ -579,12 +568,12 @@ pub async fn process_preconnect<R: Ratchet, T: PlatformOps>(
                                 T::quic_udp_channel(quic_conn, session.local_bind_addr)
                             {
                                 log::trace!(target: "citadel", "[Server/QUIC-UDP] Loading ...");
-                                let _ = handle_success_as_receiver(
+                                handle_success_as_receiver(
                                     Some(udp),
                                     session,
                                     header.session_cid.get(),
                                     &mut state_container,
-                                )?;
+                                );
                             }
                         }
                     }
@@ -753,7 +742,7 @@ fn send_success_as_initiator<R: Ratchet, T: PlatformOps>(
     let on_stream = session.c2s_stream_carriage.load(Ordering::Relaxed);
     let algorithm =
         preconnect_datagrams::success(udp_splittable.is_some(), on_session_datagrams, on_stream);
-    let _ = handle_success_as_receiver(udp_splittable, session, session_cid, state_container)?;
+    handle_success_as_receiver(udp_splittable, session, session_cid, state_container);
 
     let success_packet = packet_crafter::pre_connect::craft_stage_final(
         ratchet,
@@ -803,7 +792,7 @@ fn handle_success_as_receiver<R: Ratchet, T: PlatformOps>(
     session: &CitadelSession<R, T>,
     session_cid: u64,
     state_container: &mut StateContainerInner<R>,
-) -> Result<PrimaryProcessorResult, NetworkError> {
+) {
     let tcp_loaded_alerter_rx = state_container.setup_tcp_alert_if_udp_c2s();
 
     state_container.pre_connect_state.last_stage = packet_flags::cmd::aux::do_preconnect::SUCCESS;
@@ -864,8 +853,6 @@ fn handle_success_as_receiver<R: Ratchet, T: PlatformOps>(
     } else {
         log::warn!(target: "citadel", "No UDP splittable was specified. UdpMode: {:?}", state_container.udp_mode);
     }
-    // the server will await for the client to send an initiation packet
-    Ok(PrimaryProcessorResult::Void)
 }
 
 /// Returns the instant in time when the sync_time happens, and the inscribable i64 thereof

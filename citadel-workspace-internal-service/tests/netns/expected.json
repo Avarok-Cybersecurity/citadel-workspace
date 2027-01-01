@@ -1,3 +1,0 @@
-{
-  "$comment": "TEMPORARY, with tolerate.mjs, which says how both are deleted. The cases that do not pass yet, each a release blocker, by the run they are in: `full`, or `split` where an entry says so. 'known-failure' fails today; the run goes red the moment it passes, until its line here is deleted. 'unproven' saw no leak and no allowed traffic either. 'waiting' is written but not run. Every case not named here must pass."
-}
