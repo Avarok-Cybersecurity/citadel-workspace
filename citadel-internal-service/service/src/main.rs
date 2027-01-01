@@ -1,4 +1,5 @@
 mod backend_choice;
+mod options;
 
 use backend_choice::{choose_backend, BackendChoice, BACKEND_ENV, DATA_DIR_ENV};
 use citadel_internal_service::direct_path::{self, DIRECT_PATH_ENV};
@@ -10,10 +11,10 @@ use citadel_internal_service::{
     sweep_stale_browser_transfers, BrowserTransferRoot, SystemLauncher,
 };
 use citadel_sdk::prelude::{BackendType, CertVerification, NodeBuilder, StackedRatchet};
+use clap::Parser;
+use options::Options;
 use std::error::Error;
-use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use structopt::StructOpt;
 
 /// What this agent demands of a workspace server's certificate. The generic agent takes a server
 /// that says its certificate is self-signed, as self-hosted workspace servers present; an identity
@@ -38,7 +39,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let _ = *DEADLOCK_INIT;
     }
 
-    let opts: Options = Options::from_args();
+    let opts: Options = Options::parse();
 
     // Required, like --bind: resolved before anything listens, so a missing or
     // malformed list stops startup instead of the SDK's built-in servers
@@ -331,41 +332,6 @@ fn create_private_data_dir(path: &Path) -> std::io::Result<()> {
         // ACLs restrict access to the service's own account.
         std::fs::create_dir_all(path)
     }
-}
-
-#[derive(Debug, StructOpt)]
-#[structopt(
-    name = "internal-service",
-    about = "Used for running a local service for citadel applications"
-)]
-struct Options {
-    #[structopt(short, long)]
-    bind: SocketAddr,
-    #[structopt(short, long)]
-    dangerous: Option<bool>,
-    /// Account storage backend: "filesystem" or "in-memory" (tests/dev only: ephemeral).
-    /// Required (no default); `INTERNAL_SERVICE_BACKEND` env var overrides this.
-    #[structopt(long)]
-    backend: Option<String>,
-    /// Directory used by the filesystem backend; required with it (no default).
-    /// Ignored when backend is "in-memory".
-    /// `INTERNAL_SERVICE_DATA_DIR` env var overrides this.
-    #[structopt(long, parse(from_os_str))]
-    data_dir: Option<PathBuf>,
-    /// Exactly three comma-separated STUN servers as host:port (no scheme), e.g.
-    /// "stun.cloudflare.com:3478,stun1.l.google.com:19302,stun4.l.google.com:19302".
-    /// Required; `INTERNAL_SERVICE_STUN_SERVERS` env var overrides this.
-    #[structopt(long)]
-    stun_servers: Option<String>,
-    /// The domain hosted workspaces live one label under, with a leading dot, e.g.
-    /// ".work.avarok.net". Required; `INTERNAL_SERVICE_TENANT_HOST_SUFFIX` env var overrides this.
-    #[structopt(long)]
-    tenant_host_suffix: Option<String>,
-    /// When a direct P2P route is trusted and when it is demoted to the server relay, e.g.
-    /// "probe_interval_ms=2000,probe_timeout_ms=10000,ack_timeout_ms=10000".
-    /// Required; `INTERNAL_SERVICE_DIRECT_PATH` env var overrides this.
-    #[structopt(long)]
-    direct_path: Option<String>,
 }
 
 #[cfg(feature = "deadlock-detection")]
