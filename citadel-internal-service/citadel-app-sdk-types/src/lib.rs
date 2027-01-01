@@ -54,6 +54,8 @@ mod ts_limits;
 pub use ts_constants::render as render_ts_constants;
 #[cfg(feature = "ts")]
 pub use ts_grants::render as render_ts_grants;
+#[cfg(feature = "ts")]
+pub use ts_limits::render as render_ts_limits;
 
 pub use bytes::Bytes;
 pub use capability::Capability;

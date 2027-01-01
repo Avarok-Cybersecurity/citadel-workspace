@@ -64,6 +64,7 @@ fn every_group() -> Vec<(Group, Option<Result<(), Refused>>)> {
         (Group::System, Some(system::now().map(drop))),
         (Group::Conversation, now(conversation::hide())),
         (Group::Text, now(text::hide())),
+        (Group::Window, now(window::people())),
     ]
 }
 

@@ -28,7 +28,7 @@ export interface LauncherProps {
 function AppTile({ entry, onOpen, addTab }: { entry: DeskEntry; onOpen: () => void; addTab: (() => void) | null }): JSX.Element {
   return (
     <li className="relative flex justify-center">
-      <button type="button" className="desk-icon" onClick={onOpen} aria-label={`Open ${entry.name}`} title={entry.name} data-testid="launcher-app">
+      <button type="button" className="desk-icon" onClick={onOpen} aria-label={`Open ${entry.name}`} title={entry.name} data-testid="launcher-app" data-app-id={entry.app.kind === 'app' ? entry.app.appId : undefined}>
         <DeskGlyph entry={entry} size={48} />
         <DeskName name={entry.name} />
       </button>

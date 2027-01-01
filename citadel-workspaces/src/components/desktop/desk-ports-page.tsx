@@ -10,6 +10,8 @@ import type { DeskPorts, FilesPaneProps, PaneFile } from './desk-ports';
 import { DeskSpace } from './DeskSpace';
 import { FileAppPane } from './FileAppPane';
 import { useOrgPorts } from './org/use-org-ports';
+import { deskClock } from './page-clock';
+import { PAGE_PEOPLE } from './people/page-people';
 import { FilesWindow } from './FilesWindow';
 import { useDeskFolder } from './use-desk-folder';
 import { useDeskMap } from './use-desk-map';
@@ -17,11 +19,7 @@ import { useDeskMap } from './use-desk-map';
 export const PAGE_DESK_PORTS: DeskPorts = {
   store: deviceDeskStore,
   recentFiles: pageRecentFiles,
-  clock: {
-    now: (): number => Date.now(),
-    after: (ms: number, run: () => void): (() => void) => { const timer: ReturnType<typeof setTimeout> = setTimeout(run, ms); return (): void => clearTimeout(timer); },
-    every: (ms: number, run: () => void): (() => void) => { const timer: ReturnType<typeof setInterval> = setInterval(run, ms); return (): void => clearInterval(timer); },
-  },
+  clock: deskClock,
   frames: { request: (run: () => void): number => requestAnimationFrame(run), cancel: (frame: number): void => cancelAnimationFrame(frame) },
   openAppStore,
   useMap: useDeskMap,
@@ -29,6 +27,7 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   pictures: deviceDeskPictures,
   Space: DeskSpace,
   useOrg: useOrgPorts,
+  people: PAGE_PEOPLE,
   appPane: (appId: string, windowKey: string, on: PaneFile | null): ReactNode => (on === null
     ? <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} placed="window" file={null} card={false} />
     : <FileAppPane appId={appId} tabId={`desktop:${windowKey}`} on={on} />),

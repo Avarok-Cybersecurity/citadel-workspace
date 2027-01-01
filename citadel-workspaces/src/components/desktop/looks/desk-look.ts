@@ -25,6 +25,7 @@ import type { WindowAt } from '@/lib/desktop/desks';
 import type { MapStep } from '@/lib/desktop/desk-map';
 import type { Area, DeskAction, DeskState, DeskWindow, WindowApp } from '@/lib/desktop/window-types';
 import type { DeskPlace } from '@/lib/desktop/desk-actions';
+import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import type { DeskEntry, RecentTile } from '../desk-entries';
 import type { OrgSwitch, StripShell } from '../strip-shell';
 import type { NoticeBoard } from '../use-notice';
@@ -53,6 +54,8 @@ export interface DeskShellProps {
   /** The time of day, as text. */
   readonly clock: string;
   readonly content: (win: DeskWindow, desk: string) => ReactNode;
+  /** Who else is in a window, for as long as it is open. */
+  readonly peopleIn: (win: DeskWindow, desk: string) => PeopleStore;
   /** The desktops side by side; `state` and the rest are the current one's. */
   readonly strip: StripShell;
   readonly notice: NoticeBoard;

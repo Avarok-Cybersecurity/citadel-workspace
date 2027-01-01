@@ -5,6 +5,7 @@ import type { ConversationEvent } from "./ConversationEvent";
 import type { IhttpFrame } from "./IhttpFrame";
 import type { KeyEvent } from "./KeyEvent";
 import type { OpenedFileSaves } from "./OpenedFileSaves";
+import type { PeopleHere } from "./PeopleHere";
 import type { PointerEvent } from "./PointerEvent";
 import type { SessionEvent } from "./SessionEvent";
 import type { StorageBackend } from "./StorageBackend";
@@ -18,4 +19,4 @@ export type AppEvent = "init" | { "suspend": { reason: SuspendReason, } } | "res
  * How it is saved back (`files.opened`); absent where it cannot be: it came from a
  * message, or another person keeps it. ABI minor 4.
  */
-saves?: OpenedFileSaves | null, } } | { "opened_file_changed": { file: number, rev: string, bytes: Bytes, } } | { "session": { session: number, event: SessionEvent, } } | { "activate": { id: string, } } | { "conversation": ConversationEvent } | { "text": TextEvent };
+saves?: OpenedFileSaves | null, } } | { "opened_file_changed": { file: number, rev: string, bytes: Bytes, } } | { "session": { session: number, event: SessionEvent, } } | { "activate": { id: string, } } | { "conversation": ConversationEvent } | { "text": TextEvent } | { "people": PeopleHere };

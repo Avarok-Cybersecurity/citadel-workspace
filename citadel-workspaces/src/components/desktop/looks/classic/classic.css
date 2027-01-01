@@ -192,3 +192,6 @@
 .desk[data-look='classic'] .desk-menu-close { background: transparent; color: inherit; }
 .desk[data-look='classic'] .desk-menu-close[data-highlighted] { background: transparent; color: inherit; text-decoration: underline; }
 .desk[data-look='classic'] .desk-title { font-size: 13px; }
+
+/* ---- the people in a window, on its bar (people/people.css) ---- */
+.desk[data-look='classic'] { --who-bar: var(--desk-hue); --who-ink: var(--desk-ink); --who-faint: color-mix(in oklab, var(--desk-ink) 88%, var(--desk-hue)); --who-count: color-mix(in oklab, var(--desk-ink) 18%, var(--desk-lo)); --who-tint: color-mix(in oklab, var(--desk-ink) 16%, var(--desk-hue)); --who-press: color-mix(in oklab, var(--desk-ink) 28%, var(--desk-hue)); --who-edge: color-mix(in oklab, var(--desk-ink) 55%, var(--desk-hue)); --who-focus: var(--desk-ink); }

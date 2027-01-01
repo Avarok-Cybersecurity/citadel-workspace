@@ -123,3 +123,6 @@
   .desk[data-look='ledge'] .desk-task[aria-pressed='true'] > span, .desk[data-look='ledge'] .desk-switch[aria-pressed='true'], .desk[data-look='ledge'] .desk-menu-item[data-highlighted] { background: Highlight; color: HighlightText; }
   .desk[data-look='ledge'] .desk-glyph, .desk[data-look='ledge'] .desk-mark { border: 1px solid ButtonText; forced-color-adjust: auto; }
 }
+
+/* ---- the people in a window, on its bar (people/people.css) ---- */
+.desk[data-look='ledge'] { --who-bar: var(--l-surface2); --who-ink: var(--l-ink); --who-faint: hsl(var(--muted-foreground)); --who-count: color-mix(in oklab, var(--l-ink) 18%, var(--who-bar)); --who-tint: var(--l-tint); --who-press: color-mix(in oklab, var(--l-pri) 40%, var(--l-surface)); --who-edge: hsl(var(--control-border)); --who-focus: hsl(var(--ring)); }

@@ -1,4 +1,4 @@
-//! Writes `bindings/AbiConstants.ts` and `bindings/GrantTable.ts` beside ts-rs's own exports (`cargo test --features ts`);
+//! Writes `bindings/AbiConstants.ts`, `bindings/AbiLimits.ts` and `bindings/GrantTable.ts` beside ts-rs's own exports (`cargo test --features ts`);
 //! CI regenerates and diffs, like every other generated binding here.
 #![cfg(feature = "ts")]
 
@@ -9,6 +9,11 @@ fn export_abi_constants() {
     std::fs::write(
         dir.join("AbiConstants.ts"),
         citadel_app_sdk_types::render_ts_constants(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("AbiLimits.ts"),
+        citadel_app_sdk_types::render_ts_limits(),
     )
     .unwrap();
     std::fs::write(
@@ -42,8 +47,19 @@ fn the_plane_tables_render_as_the_host_reads_them() {
         r#"  prefer_p2p_then_relay: { first: "ihttp.p2p.call", fallback: "ihttp.call" },"#,
         r#"  relay: "ihttp.serve","#,
         r#"  p2p: "ihttp.p2p.serve","#,
+        r#"export * from "./AbiLimits";"#,
+    ] {
+        assert!(ts.lines().any(|l| l == line), "missing {line}\n{ts}");
+    }
+}
+
+#[test]
+fn the_limits_render_as_the_host_reads_them() {
+    let ts = citadel_app_sdk_types::render_ts_limits();
+    for line in [
         r#"export const LIMIT_TOPIC_RATE = "topic_rate" as const;"#,
         r#"export const MAX_TOPICS = 4 as const;"#,
+        r#"export const PEOPLE_MAX = 200 as const;"#,
     ] {
         assert!(ts.lines().any(|l| l == line), "missing {line}\n{ts}");
     }

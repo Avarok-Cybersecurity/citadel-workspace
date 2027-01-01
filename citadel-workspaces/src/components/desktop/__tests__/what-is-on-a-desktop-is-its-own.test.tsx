@@ -35,7 +35,7 @@ interface Seen { readonly folders: Set<string | null>; readonly panes: Map<strin
 async function shown(): Promise<Seen> {
   const seen: Seen = { folders: new Set(), panes: new Map(), files: { last: null } };
   let kept: unknown = keptDeskRecord({ style: { id: 'classic', plain: false }, themes: [],
-    strip: { desks: [{ id: 'room', name: 'Room', place: 'room', base: 'room', temporary: false }, { id: 'private:1', name: 'Desktop 1', place: null, base: 'room', temporary: false }], current: 'room', page: 'room', next: 2 },
+    strip: { desks: [{ id: 'room', name: 'Room', place: 'room', base: 'room', temporary: false, share: 'off' }, { id: 'private:1', name: 'Desktop 1', place: null, base: 'room', temporary: false, share: 'off' }], current: 'room', page: 'room', next: 2, unseen: [] },
     nodes: [
       { node: 'room', at: 2, memory: memory({ windows: [win(1, { kind: 'files' })], cards: [{ id: 2, key: 'file:Ideas.note', appId: PAD, size: { c: 3, r: 2 } }], nextId: 3, focused: 1 }, '/Desktop/Room') },
       { node: 'private:1', at: 1, memory: memory({ cards: [{ id: 2, key: 'file:Ideas.note', appId: PAD, size: { c: 3, r: 2 } }], nextId: 3 }, null) },

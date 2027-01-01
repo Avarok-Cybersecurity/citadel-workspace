@@ -1,8 +1,8 @@
 //! What the host delivers through `app_event`, one CBOR [`AppEvent`] per call.
 
 use crate::calls::{
-    Caller, ConversationEvent, IhttpFrame, OpenedFileSaves, SessionEvent, StorageBackend,
-    TextEvent, TopicEvent,
+    Caller, ConversationEvent, IhttpFrame, OpenedFileSaves, PeopleHere, SessionEvent,
+    StorageBackend, TextEvent, TopicEvent,
 };
 use crate::lifecycle::SuspendReason;
 use crate::Bytes;
@@ -110,5 +110,8 @@ abi_types! {
         Conversation(ConversationEvent),
         /// The person did something in the text field the app shows. ABI minor 4.
         Text(TextEvent),
+        /// Somebody came into the app's window or left it: everyone who is there now
+        /// (`window.people`). ABI minor 5.
+        People(PeopleHere),
     }
 }

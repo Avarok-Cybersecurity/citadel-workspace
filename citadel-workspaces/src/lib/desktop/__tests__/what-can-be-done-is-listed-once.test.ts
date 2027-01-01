@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CreatableFile } from '../create-file';
 import { groundRows, iconRows, keyRow, PLACES, windowRows, type DeskThing, type GroundDo, type IconsAsked, type MenuRow } from '../desk-actions';
+import type { ShareMode } from '../strip';
 import { openAbout, type DeskWindow } from '../window-types';
 
 const NOTE: CreatableFile = { appId: 'com.acme.pad', appName: 'Pad', icon: { png_base64: 'AA==', max_bytes: 1n }, name: 'Note', fileName: 'Untitled note.note', surface: 'desktop_window', widget: false };
@@ -37,15 +38,22 @@ describe('what can be done', () => {
   });
 
   it('with the ground: files can be made only by an app that is here, and only where they can be kept', () => {
-    expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0 }))).not.toContain('Create File');
-    const rows: readonly MenuRow<GroundDo>[] = groundRows({ creatable: [NOTE], storage: { kind: 'ready' }, windows: 2 });
+    expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0, share: null }))).not.toContain('Create File');
+    const rows: readonly MenuRow<GroundDo>[] = groundRows({ creatable: [NOTE], storage: { kind: 'ready' }, windows: 2, share: null });
     const create: MenuRow<GroundDo> | undefined = rows.find((r: MenuRow<GroundDo>): boolean => r.kind === 'more');
     if (create?.kind !== 'more') throw new Error('nothing can be created');
     expect(create.rows.map((r) => [r.label, r.hint, r.do])).toEqual([['Note', 'Pad', { kind: 'create', file: NOTE }]]);
     expect(refused(rows)).toEqual({});
-    expect(refused(groundRows({ creatable: [NOTE], storage: { kind: 'off', why: 'Server storage is turned off on this server.' }, windows: 0 }))).toEqual({
+    expect(refused(groundRows({ creatable: [NOTE], storage: { kind: 'off', why: 'Server storage is turned off on this server.' }, windows: 0, share: null }))).toEqual({
       'Create File': 'Server storage is turned off on this server.', 'New folder': 'Server storage is turned off on this server.', 'Tidy the windows': 'No window is open',
     });
+  });
+
+  it('with the ground of a place: be seen or not, each said as what it does now; a private one has nobody to be seen by', () => {
+    const rows = (share: ShareMode | null): (GroundDo | null)[] => groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0, share }).flatMap((r) => (r.kind === 'item' && r.id === 'share' ? [r.do] : []));
+    expect(rows('off')).toEqual([{ kind: 'share', as: 'read' }]);
+    expect(rows('read')).toEqual([{ kind: 'share', as: 'off' }]);
+    expect(rows(null)).toEqual([]);
   });
 
   it('with a key is what the menu says that key does, and nothing where it is refused', () => {
@@ -63,11 +71,11 @@ describe('what can be done', () => {
   });
 
   it('names each place once, for every menu that offers it', () => {
-    expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 1 }))).toEqual(expect.arrayContaining([PLACES.style.label, PLACES['all-apps'].label]));
+    expect(labels(groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 1, share: null }))).toEqual(expect.arrayContaining([PLACES.style.label, PLACES['all-apps'].label]));
   });
 
   it('ends the menu of the ground with About, which opens the one window of it', (): void => {
-    const last: MenuRow<GroundDo> | undefined = groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0 }).at(-1);
+    const last: MenuRow<GroundDo> | undefined = groundRows({ creatable: [], storage: { kind: 'ready' }, windows: 0, share: null }).at(-1);
     expect(last).toMatchObject({ kind: 'item', id: 'about', label: 'About', off: null, do: { kind: 'desk', action: openAbout } });
   });
 });

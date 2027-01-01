@@ -25,7 +25,7 @@ pub fn required_installer_permission(cap: Capability) -> Permission {
         MdEdit => Permission::AppInstallAllowMdEdit,
         FilesRead | FilesWrite | FilesOpened | StorageFiles => Permission::AppInstallAllowFiles,
         ChatRead | ChatSend => Permission::AppInstallAllowChat,
-        MembersList => Permission::AppInstallAllowMembers,
+        MembersList | WindowPeople => Permission::AppInstallAllowMembers,
         StorageUser | StorageScope | StorageNode | StorageNodeAuthored | StorageBlob
         | StorageLocal => Permission::AppInstallAllowStorage,
         ClipboardRead | ClipboardWrite => Permission::AppInstallAllowClipboard,
@@ -79,8 +79,9 @@ pub fn acting_user_requirement(cap: Capability) -> &'static [Permission] {
         ClipboardRead | ClipboardWrite | Notifications | NetHost | NetHostPrivate | NetServer
         | IhttpServe | IhttpCall | IhttpP2pServe | IhttpP2pCall | GroupTopicSubscribe
         | GroupTopicPublish | CitadelSession | Random | Clock | UiConversation | UiText => &[],
-        // The page saves it, to the member's own storage it came from: this server is not asked.
-        FilesOpened => &[],
+        // The page answers: it saves the file to the member's own storage it came from, and says who
+        // is in the window as the member sees it. This server is not asked.
+        FilesOpened | WindowPeople => &[],
     }
 }
 

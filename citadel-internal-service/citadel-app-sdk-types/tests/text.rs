@@ -9,7 +9,7 @@ use serde::Serialize;
 #[test]
 fn the_text_field_is_abi_minor_4() {
     assert_eq!(ABI_MINOR_TEXT, ABI_MINOR_LOOK + 1);
-    assert_eq!(ABI_MINOR, ABI_MINOR_TEXT);
+    const { assert!(ABI_MINOR >= ABI_MINOR_TEXT) };
 }
 
 #[test]

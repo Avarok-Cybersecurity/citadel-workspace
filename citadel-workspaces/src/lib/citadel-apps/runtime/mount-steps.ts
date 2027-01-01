@@ -35,6 +35,7 @@ import { stoppedCopy, failureCopy } from './zone-copy';
 import { scopeKeyOf, zoneContext } from './zone-context';
 import { zoneInput, type FrameLoop, type ZoneInput } from './zone-input';
 import { ZonePresence } from './zone-presence';
+import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import { zoneSurface, type ZoneSurface } from './zone-surface';
 import { zoneToolbar, type ZoneToolbar } from './zone-toolbar';
 import { reportingVia } from './via-badge';
@@ -77,6 +78,8 @@ export interface PlacedMount {
   readonly placement: Placement;
   /** The file it is opened on; null for an app opened by itself. */
   readonly file: MountedFile | null;
+  /** Who else is in the window it is in; null in no window. */
+  readonly people: PeopleStore | null;
 }
 
 const measure = (host: HTMLElement): PlacedSize => {
@@ -200,7 +203,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     const drafts: TextDrafts | null = await deps.textDrafts(install.app_id);
     const scopeKey: string = await scopeKeyOf(install.scope, world.sha256Hex);
     if (closing !== null) return;
-    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar), conversation: slots.conversation.port, text: slots.text.port, openedFiles: seat?.port ?? null }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
+    bound = hostPortsFor(install, loaded.manifest.limits, deps.newInstanceId(), scopeKey, { events: input.port, ui: zoneUiPort(toolbar), conversation: slots.conversation.port, text: slots.text.port, openedFiles: seat?.port ?? null, people: placed.people }, planes.attach(install.id, install.app_id), world, sessionBindingOf(loaded.manifest, placed.me, slots.identity), {
       id: loaded.manifest.id, name: loaded.manifest.name, nodeId: placed.nodeId,
     });
     const opening: Promise<Seated> | null = seat?.open(loaded.manifest.opens, surfacesOf(placement.kind), bound.held.has('files.opened')) ?? null;
@@ -217,7 +220,7 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     }
     const running: AppInstance = launch.instance;
     instance = running;
-    watching.push(feedApp(running, (): boolean => closing === null, bound.ports, slots, drafts));
+    watching.push(feedApp(running, (): boolean => closing === null, bound.ports, slots, drafts, deps.report));
     watching.push(running.onRegions(surface.regions));
     running.attachCanvas(deps.offscreen(surface.canvas), dpr);
     running.onState((state: InstanceState): void => {

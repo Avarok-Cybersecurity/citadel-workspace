@@ -61,6 +61,7 @@ pub fn respond(state: &mut State, call: &HostCall) -> Vec<u8> {
         HostCall::System(op) => system(op),
         HostCall::Conversation(_) => ok(()),
         HostCall::Text(op) => text(op),
+        HostCall::Window(_) => ok(PeopleHere { people: vec![] }),
         HostCall::Files(FilesOps::FilesRead(r)) => ok(BytesValue {
             bytes: Bytes(vec![0; r.len as usize]),
         }),

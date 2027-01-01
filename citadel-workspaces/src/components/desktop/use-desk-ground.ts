@@ -21,7 +21,8 @@ import { cardEntrances, entranceOf } from './card-entrances';
 import { cardRowFor, withCards } from './ground-cards';
 import { entryKey, type DeskEntry } from './desk-entries';
 import type { DeskFolder } from './desk-ports';
-import type { GroundItem, GroundModel } from './ground-model';
+import type { GroundItem, GroundModel, Sharing } from './ground-model';
+import type { ShareMode } from '@/lib/desktop/strip';
 
 interface GroundAsk {
   /** Which desktop it is. */
@@ -40,6 +41,8 @@ interface GroundAsk {
   readonly onPlace: (place: DeskPlace) => void;
   /** Makes an app a tab for everyone; null for a person who may not, or an app that is one. */
   readonly tabFor: (entry: DeskEntry) => (() => void) | null;
+  /** Who may see what is open on it, and the switch; null on a private desktop. */
+  readonly sharing: Sharing | null;
 }
 
 const NO_AREA: Area = { w: 0, h: 0 };
@@ -82,7 +85,8 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
     return iconRows({ things: picked, storage, card: picked.length === 1 ? cardRowFor(picked[0], creatable, cards.length) : null, tab: only !== null && only.app.kind === 'app' && tabFor(only) !== null ? only.app.appId : null });
   }, [picked, storage, tabFor, creatable, cards.length]);
   const windows: number = desk.windows.filter((w: DeskWindow): boolean => !w.minimised).length;
-  const forGround: readonly MenuRow<GroundDo>[] = useMemo((): readonly MenuRow<GroundDo>[] => groundRows({ creatable, storage, windows }), [creatable, storage, windows]);
+  const share: ShareMode | null = ask.sharing?.mode ?? null;
+  const forGround: readonly MenuRow<GroundDo>[] = useMemo((): readonly MenuRow<GroundDo>[] => groundRows({ creatable, storage, windows, share }), [creatable, storage, windows, share]);
 
   const place: (moved: readonly IconPlace[]) => void = useCallback((moved: readonly IconPlace[]): void => dispatch({ kind: 'place-icons', places: pinned(icons, layout, moved) }), [dispatch, icons, layout]);
   const failed = (what: string, again: () => void) => (error: unknown): void => recoveryToast(recovery('action.failed', { retry: async (): Promise<void> => { again(); } }), { title: what, description: error instanceof Error ? error.message : String(error) });
@@ -110,6 +114,7 @@ export function useDeskGround(ask: GroundAsk): GroundModel {
           else if (item.file !== null) ask.onFile(item.file, null);
         }
         return;
+      case 'share': ask.sharing?.set(what.as); return;
       case 'card': cardEntrances.set(entranceOf(ask.id, what.key), null); dispatch(what); return;
       case 'uncard': setLeaving((all: ReadonlySet<string>): ReadonlySet<string> => new Set([...all, what.key])); return;
       case 'rename': made.current = null; setNaming(what.key); return;

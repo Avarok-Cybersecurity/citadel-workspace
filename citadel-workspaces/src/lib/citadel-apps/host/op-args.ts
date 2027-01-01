@@ -98,6 +98,7 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   TextRead: empty,
   TextMark: textMark,
   TextHide: empty,
+  WindowPeople: empty,
   LogWrite: s<OpArgs['LogWrite']>({ level: literal('debug', 'info', 'warn', 'error'), message: str }),
 };
 

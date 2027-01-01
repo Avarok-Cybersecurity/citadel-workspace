@@ -186,7 +186,7 @@ pub fn render() -> String {
         "}} as const satisfies Readonly<Record<keyof ServeOn, Capability>>;\n"
     )
     .unwrap();
-    crate::ts_limits::render(&mut o);
+    writeln!(o, "\nexport * from \"./AbiLimits\";").unwrap();
     writeln!(o, "\n/** Every op. `granted_by`: holding ANY ONE of these admits the call; null = decided by the arguments (KV_BACKEND_CAPABILITY). */").unwrap();
     writeln!(o, "export const OPS = [").unwrap();
     for op in OPS {
