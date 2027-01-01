@@ -107,16 +107,10 @@ impl Hostile {
         for (name, part) in probes {
             report(name, &put(vec![good(), part]));
         }
-        report(
-            "too_many",
-            &put(vec![good(); PIXELS_MAX_PARTS as usize + 1]),
-        );
+        report("too_many", &put(vec![good(); PIXELS_MAX_PARTS + 1]));
         // Every refused ask left the turn whole.
         report("the_allowed_one", &put(vec![good()]));
-        report(
-            "too_many_in_all",
-            &put(vec![good(); PIXELS_MAX_PARTS as usize]),
-        );
+        report("too_many_in_all", &put(vec![good(); PIXELS_MAX_PARTS]));
         self.too_much(size.width, size.height);
     }
 
