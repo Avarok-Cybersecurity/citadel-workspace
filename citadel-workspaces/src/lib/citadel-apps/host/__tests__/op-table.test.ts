@@ -37,8 +37,8 @@ describe('the op table', () => {
     expect(findOp('canvas', 0)).toBeUndefined();
   });
 
-  it('carries the SDK capability list: 40, storage.files, the P2P and topic planes, citadel.session, random, clock, ui.conversation, ui.text, files.opened and window.people in, presence out', () => {
-    expect(CAPABILITIES.length).toBe(40);
+  it('carries the SDK capability list: 41, storage.files, net.host.public, the P2P and topic planes, citadel.session, random, clock, ui.conversation, ui.text, files.opened and window.people in, presence out', () => {
+    expect(CAPABILITIES.length).toBe(41);
     expect(CAPABILITIES).toEqual(expect.arrayContaining(['citadel.session', 'random', 'clock', 'ui.conversation', 'ui.text', 'files.opened', 'window.people']));
     expect(CAPABILITIES).toEqual(expect.arrayContaining(['ihttp.p2p.serve', 'ihttp.p2p.call', 'group.topic.subscribe', 'group.topic.publish']));
     expect(CAPABILITIES).toContain('storage.files');

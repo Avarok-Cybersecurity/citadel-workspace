@@ -1,11 +1,12 @@
-//! The grants a rule writes, worked out when it is saved, and what a standing one takes in later.
+//! The grants a rule writes, worked out when it is saved. What a standing one takes in later:
+//! grown.rs.
 
 use citadel_app_sdk_types::GrantCategory;
 use citadel_workspace_types::app_grant::{takes_parameter, AppGrant, GrantKind};
 use citadel_workspace_types::app_needs::AppNeeds;
 use citadel_workspace_types::app_pattern::GrantPattern;
-use citadel_workspace_types::app_policy::{AppPolicy, PolicyEffect, PolicyEntry, PolicySelector};
-use citadel_workspace_types::app_policy_answers::{PolicyRefusal, SubjectChange};
+use citadel_workspace_types::app_policy::{PolicyEffect, PolicyEntry, PolicySelector};
+use citadel_workspace_types::app_policy_answers::PolicyRefusal;
 use citadel_workspace_types::app_policy_protocol::{DraftSelector, EntryDraft, MAX_ENTRY_GRANTS};
 use citadel_workspace_types::apps::Capability;
 use std::collections::BTreeSet;
@@ -39,7 +40,7 @@ fn needs_of<'a>(apps: &'a [AppNeeds], app_id: &str) -> Option<&'a AppNeeds> {
 
 /// Whether an app needing `needs` asks nothing beyond `grants`, its identity, its own copies and
 /// the basics aside.
-fn needs_no_more_than(needs: &AppNeeds, grants: &BTreeSet<AppGrant>) -> bool {
+pub(super) fn needs_no_more_than(needs: &AppNeeds, grants: &BTreeSet<AppGrant>) -> bool {
     let own = |grant: &AppGrant| match grant.kind() {
         Some(GrantKind::App(_)) => true,
         Some(GrantKind::Parameter(Capability::IhttpCall, id)) => id == needs.app_id,
@@ -105,17 +106,24 @@ fn app_grants(
     Ok(grants)
 }
 
+/// Whether `grant` is allowed only by name, or by allowing an app that asks for it: a rule about
+/// more than it may block it, and never allows it. The public web is every site there is.
+pub(super) fn allowed_by_name_only(grant: &AppGrant) -> bool {
+    grant.kind() == Some(GrantKind::Permission(Capability::NetHostPublic))
+}
+
 /// What a pattern may write. An allowing one never writes a whole family, which would let in
 /// every host that is ever named.
 fn pattern_may_write(effect: PolicyEffect, grant: &AppGrant) -> bool {
     match grant.kind() {
+        _ if effect == PolicyEffect::Allow && allowed_by_name_only(grant) => false,
         Some(GrantKind::Permission(cap)) => effect == PolicyEffect::Block || !takes_parameter(cap),
         Some(_) => true,
         None => false,
     }
 }
 
-fn pattern_grants(
+pub(super) fn pattern_grants(
     pattern: &GrantPattern,
     effect: PolicyEffect,
     apps: &[AppNeeds],
@@ -156,7 +164,10 @@ pub fn resolve(
         }
         DraftSelector::Category(category) => {
             let within = Capability::ALL.iter().filter(|c| c.category() == *category);
-            let grants = within.map(|cap| AppGrant::permission(*cap)).collect();
+            let grants = within
+                .map(|cap| AppGrant::permission(*cap))
+                .filter(|grant| effect == PolicyEffect::Block || !allowed_by_name_only(grant))
+                .collect();
             (PolicySelector::Category(*category), grants)
         }
         DraftSelector::Grants(grants) => {
@@ -182,69 +193,9 @@ pub fn resolve(
     })
 }
 
-fn within_bound(grants: &BTreeSet<AppGrant>) -> Result<(), PolicyRefusal> {
+pub(super) fn within_bound(grants: &BTreeSet<AppGrant>) -> Result<(), PolicyRefusal> {
     if grants.len() > MAX_ENTRY_GRANTS {
         return Err(PolicyRefusal::Limit("entry_grants".to_string()));
     }
     Ok(())
-}
-
-/// What `entry` takes in of an app the server meets, if it is a standing one.
-fn taken_in(entry: &PolicyEntry, met: &AppNeeds) -> BTreeSet<AppGrant> {
-    if !entry.standing {
-        return BTreeSet::new();
-    }
-    match &entry.selector {
-        PolicySelector::Pattern(text) => match GrantPattern::compile(text) {
-            Ok(pattern) => pattern_grants(&pattern, entry.effect, std::slice::from_ref(met)),
-            Err(_) => BTreeSet::new(),
-        },
-        PolicySelector::App(_) if needs_no_more_than(met, &entry.grants) => {
-            AppGrant::app(&met.app_id).into_iter().collect()
-        }
-        PolicySelector::App(_) | PolicySelector::Category(_) | PolicySelector::Grants => {
-            BTreeSet::new()
-        }
-    }
-}
-
-/// The rules once the standing entries have taken in what `met` asks for, and what that changed;
-/// None when it changes nothing.
-pub fn grown(
-    policy: &AppPolicy,
-    met: &AppNeeds,
-) -> Result<Option<(AppPolicy, Vec<SubjectChange>)>, PolicyRefusal> {
-    let mut next = policy.clone();
-    let mut changes = Vec::new();
-    for subject in policy.subjects() {
-        let Some(mut layer) = policy.layer(&subject).cloned() else {
-            continue;
-        };
-        let mut change = SubjectChange {
-            subject: subject.clone(),
-            added: Vec::new(),
-            removed: Vec::new(),
-            default_before: layer.default,
-            default_after: layer.default,
-        };
-        for entry in &mut layer.entries {
-            let mut grants = entry.grants.clone();
-            grants.extend(taken_in(entry, met));
-            if grants.len() > entry.grants.len() {
-                within_bound(&grants)?;
-                change.removed.push(entry.clone());
-                entry.grants = grants;
-                change.added.push(entry.clone());
-            }
-        }
-        if !change.added.is_empty() {
-            next.set_layer(&subject, layer);
-            changes.push(change);
-        }
-    }
-    if changes.is_empty() {
-        return Ok(None);
-    }
-    next.revision += 1;
-    Ok(Some((next, changes)))
 }

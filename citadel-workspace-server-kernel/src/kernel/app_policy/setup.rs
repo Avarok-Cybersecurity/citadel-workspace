@@ -2,13 +2,13 @@
 //! when asked, what the apps that run today use. Every one is an ordinary entry, listed and
 //! removable.
 //!
-//! Device-to-device serving is never written here, whatever the choice: it lets other devices
-//! run requests on this one, unseen by the server, so it stays off until someone allows it by
-//! name. An app that cannot run without it gets no entry, so the list never says an app is
+//! Two things are never written here, whatever the choice, and stay off until someone allows them
+//! by name: device-to-device serving, which lets other devices run requests on this one, unseen by
+//! the server, and the public web, which is every site there is. An app that cannot run without it gets no entry, so the list never says an app is
 //! allowed that does not run.
 
 use super::edit::{difference, within_layer_bound, within_policy_bounds, Edited};
-use super::resolve::{is_basic, resolve, Maker};
+use super::resolve::{allowed_by_name_only, is_basic, resolve, Maker};
 use citadel_app_sdk_types::GRANT_TABLE_VERSION;
 use citadel_workspace_types::app_grant::{AppGrant, GrantKind};
 use citadel_workspace_types::app_needs::AppNeeds;
@@ -38,12 +38,12 @@ pub struct SetupFacts<'a> {
     pub apps: &'a [AppNeeds],
 }
 
-fn is_peer_serving(grant: &AppGrant) -> bool {
-    grant.capability() == Some(Capability::IhttpP2pServe)
+fn never_set_up(grant: &AppGrant) -> bool {
+    grant.capability() == Some(Capability::IhttpP2pServe) || allowed_by_name_only(grant)
 }
 
-fn needs_peer_serving(needs: &AppNeeds) -> bool {
-    needs.required.iter().any(is_peer_serving)
+fn needs_what_is_never_set_up(needs: &AppNeeds) -> bool {
+    needs.required.iter().any(never_set_up)
 }
 
 /// What one of Citadel's own apps gets under `mode`. Locked: the app, and what it asks for.
@@ -51,7 +51,7 @@ fn needs_peer_serving(needs: &AppNeeds) -> bool {
 fn first_party_grants(mode: PolicyMode, needs: &AppNeeds) -> BTreeSet<AppGrant> {
     needs
         .all()
-        .filter(|grant| !is_basic(grant) && !is_peer_serving(grant))
+        .filter(|grant| !is_basic(grant) && !never_set_up(grant))
         .filter(|grant| match mode {
             PolicyMode::Locked => true,
             PolicyMode::Everyday => {
@@ -94,7 +94,7 @@ pub fn set_up(
             at_ms: maker.at_ms,
         });
     };
-    let runs = |needs: &&AppNeeds| !needs_peer_serving(needs) && !left_out(needs);
+    let runs = |needs: &&AppNeeds| !needs_what_is_never_set_up(needs) && !left_out(needs);
     for needs in facts.first_party.iter().filter(runs) {
         allow(&needs.app_id, first_party_grants(mode, needs));
     }
@@ -102,8 +102,7 @@ pub fn set_up(
     for in_use in kept.filter(|app| runs(&&app.needs)) {
         let identity = AppGrant::app(&in_use.needs.app_id).ok();
         let used = in_use.used.iter().cloned().chain(identity);
-        let used =
-            used.filter(|g| !is_peer_serving(g) && by_default(mode, g) == PolicyEffect::Block);
+        let used = used.filter(|g| !never_set_up(g) && by_default(mode, g) == PolicyEffect::Block);
         allow(&in_use.needs.app_id, used.collect());
     }
     for draft in &draft.add {

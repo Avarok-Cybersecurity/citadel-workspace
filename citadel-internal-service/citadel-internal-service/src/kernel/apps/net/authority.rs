@@ -18,6 +18,8 @@ pub struct KernelGrant {
     /// Whether the install may reach private addresses: its installer still holds the right
     /// to allow it. The member's own grant on this agent is needed as well.
     pub private: bool,
+    /// Whether the install may open any public web site (`net.host.public`), listed or not.
+    pub public: bool,
     /// The manifest's `servers` the install was approved `citadel.session` to, as canonical
     /// domains (kernel/apps/session). Empty when it was not granted the capability.
     pub servers: Vec<String>,

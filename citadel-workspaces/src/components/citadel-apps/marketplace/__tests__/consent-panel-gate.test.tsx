@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ConsentPanel } from '../ConsentPanel';
 import { listedApps, type ListedApp } from '@/lib/citadel-apps/listing-model';
+import { CAPABILITY_COPY, OFF_UNTIL_ALLOWED } from '@/lib/citadel-apps/capability-copy';
 import { consentRows, type ConsentRow } from '@/lib/citadel-apps/consent-model';
 import type { Tri } from '@/lib/citadel-apps/scope-options';
 import type { Clock } from '@/lib/host-ports/clock';
@@ -27,6 +28,16 @@ const setVisibility = (state: DocumentVisibilityState): void => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
   act(() => { document.dispatchEvent(new Event('visibilitychange')); });
 };
+
+describe('what the consent panel says', () => {
+  it('any public web site is explained in full beside its switch, which is off; control: no other row is', () => {
+    const app: ListedApp = listedApps([listingOf({ capabilities: [cap('canvas'), cap('net.host.public', true)] })])[0];
+    const rows: ConsentRow[] = consentRows(app.manifest, new Set(OFF_UNTIL_ALLOWED), { holds: (): Tri => 'yes' }, 'root');
+    render(<ConsentPanel app={app} scopeSentence="Just you" whoSees="Only you will be able to open it." rows={rows} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
+    expect(screen.getAllByTestId('apps-consent-detail').map((e: HTMLElement) => e.textContent)).toEqual([CAPABILITY_COPY['net.host.public'].detail]);
+    expect(screen.getByRole('switch', { name: 'Allow: Open any public web site you ask it to' }).getAttribute('aria-checked')).toBe('false');
+  });
+});
 
 describe('the consent gate', () => {
   afterEach(() => { setVisibility('visible'); clock = new ManualClock(); });

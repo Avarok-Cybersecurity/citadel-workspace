@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppInstall, AppManifest } from 'citadel-workspace-client-ts';
 import { canNever, consentRows, grantOf, grantProblem, keyTrust, keyTrustCopy, type ConsentRow } from '../consent-model';
 import { gateOpen, gateReducer, HIDDEN_GATE, msUntilElapsed, type GateState } from '../consent-gate';
+import { flowReducer, type FlowState } from '../install-flow';
 import { scopeSentence } from '../scope-sentence';
 import type { Authority, Tri } from '../scope-options';
 import { readManifestBytes, type ManifestReading } from '../manifest/manifest-rules';
@@ -46,6 +47,22 @@ describe('consent rows', () => {
     const rows: ConsentRow[] = consentRows(m, new Set(), only('AppInstall', 'AppInstallAllowNodeRead'), 'root');
     expect(rows[2]).toMatchObject({ cap: 'storage.user', on: false });
     expect(grantOf(rows)).toEqual(['canvas', 'nodes.read']);
+  });
+
+  it('any public web site is said in full, and is off until its switch is turned on, by someone who may', () => {
+    const web: AppManifest = manifest([['canvas'], ['net.host.public', true]]);
+    const scope: FlowState = { step: 'scope', choice: null, people: [] };
+    const first: FlowState = flowReducer(scope, { kind: 'consent', scope: 'Workspace' });
+    if (first.step !== 'consent') throw new Error(first.step);
+    const rows: ConsentRow[] = consentRows(web, new Set(first.turnedOff), all, 'root');
+    expect(rows[1]).toMatchObject({ on: false, risk: 'high', blocked: null });
+    expect(rows[1].detail).toBe('This app can open any public web site you ask it to. Pages travel through your own Citadel agent, from your own address. It cannot reach your own computer, your home or work network, or this workspace.');
+    expect(rows[0].detail).toBeNull();
+    const on: FlowState = flowReducer(first, { kind: 'toggle', cap: 'net.host.public', on: true });
+    if (on.step !== 'consent') throw new Error(on.step);
+    expect(grantOf(consentRows(web, new Set(on.turnedOff), all, 'root'))).toEqual(['canvas', 'net.host.public']);
+    const others: Authority = only('AppInstall', 'AppInstallAllowHostNetwork', 'AppInstallAllowPrivateNetwork');
+    expect(consentRows(web, new Set(on.turnedOff), others, 'root')[1]).toMatchObject({ on: false, blocked: 'You need “Let an app open any public web site” to allow this.' });
   });
 
   it('documents is first-party only, whatever the installer holds', () => {

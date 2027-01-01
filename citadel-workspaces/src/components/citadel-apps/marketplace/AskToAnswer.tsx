@@ -72,7 +72,7 @@ export function AskToAnswer({ ask, app, where, transport, onInstalled, onAnswere
       <p className="break-words text-sm text-foreground">For: {where}</p>
       {ask.note !== '' && <p className="whitespace-pre-wrap break-words border-l-2 border-border pl-[8px] text-sm text-foreground/80">{ask.note}</p>}
       <ul className="flex list-disc flex-col gap-[2px] pl-[20px] text-sm text-foreground/80" aria-label="It will be able to">
-        {ask.capabilities.map((c) => <li key={c} className="break-words">{CAPABILITY_COPY[c].label}</li>)}
+        {ask.capabilities.map((c) => <li key={c} className="break-words">{CAPABILITY_COPY[c].detail ?? CAPABILITY_COPY[c].label}</li>)}
         {ask.unknownCapabilities.map((c: string) => <li key={c} className="break-words" data-testid="apps-ask-unknown-capability">{UNKNOWN_CAPABILITY}</li>)}
       </ul>
       <p className="text-sm text-muted-foreground" data-testid="apps-ask-state">{askStateLine(ask.state)}</p>

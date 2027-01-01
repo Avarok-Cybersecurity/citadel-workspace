@@ -84,7 +84,8 @@ export function hostPortsFor(install: AppInstall, limits: AppLimits, instance: s
   const local: StoragePort | null = agentSession === null ? null : agentKvPort(w.agent, { cid: agentSession.cid, appId: install.app_id, scopeKey, timeoutMs: w.policy.portTimeoutMs });
   const hostNet: (HostNetPort & { readonly closeAll: () => void }) | null = agentSession === null ? null : agentFetchPort(w.agent, {
     cid: agentSession.cid, appId: install.app_id, installId: install.id, timeoutMs: w.policy.hostNetTimeoutMs,
-    grant: { hosts: install.details.host_network_hosts, private: install.granted.includes('net.host.private') }, handsBackRedirects: agentSession.handsBackRedirects,
+    grant: { hosts: install.details.host_network_hosts, private: install.granted.includes('net.host.private'), public: install.granted.includes('net.host.public') },
+    handsBackRedirects: agentSession.handsBackRedirects, opensPublicWeb: agentSession.opensPublicWeb,
   });
   const session: OwnedSessionPort | null = agentSession === null || sessionBinding === null || limits.session === undefined || !install.granted.includes('citadel.session') ? null : agentSessionPort(w.agent, {
     cid: agentSession.cid, appId: install.app_id, installId: install.id, actingUsername: sessionBinding.actingUsername,

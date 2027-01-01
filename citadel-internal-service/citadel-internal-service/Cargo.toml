@@ -120,6 +120,9 @@ citadel_wire = { workspace = true }
 # The agent's updater (src/updater): the GitHub release check and downloads, over
 # the client TLS src/https_client.rs builds (Mozilla's roots: no platform store to differ by host).
 # Native only: an in-page agent is updated by the web deploy that serves it.
+# The networks this computer is attached to, which no app reaches as a public web site. The
+# version citadel_wire already builds.
+if-addrs = { version = "0.15.0", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
 # GitHub artifact attestations (Sigstore bundles), verified against the embedded production trust
 # root: no TUF fetch, so no network beyond GitHub's.

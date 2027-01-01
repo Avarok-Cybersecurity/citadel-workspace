@@ -10,6 +10,8 @@ mod handed_back;
 mod lifecycle;
 mod limits;
 mod private_network;
+mod public_web;
+mod public_web_hops;
 mod redirects;
 mod server_fakes;
 mod streaming;
@@ -21,6 +23,7 @@ use super::authority::KernelGrant;
 use super::ports::NetPorts;
 use super::rate::InstallKey;
 use super::{AppNet, AppNetConfig, FetchInput};
+use citadel_app_net_policy::OwnPlaces;
 use citadel_internal_service_types::{AppHttpHeader, AppHttpRequest, AppNetGrant};
 use citadel_io::time::Instant;
 use std::sync::Arc;
@@ -35,6 +38,8 @@ pub(super) struct World {
     pub resolver: Arc<FakeResolver>,
     pub connector: Arc<FakeConnector>,
     pub clock: Arc<FakeClock>,
+    pub attached: Arc<FakeAttached>,
+    pub workspace: OwnPlaces,
     pub settings: FakeSettings,
     pub server: FakeServer,
 }
@@ -59,6 +64,7 @@ pub(super) fn server_grant(app_id: &str, hosts: &[&str], private: bool) -> Kerne
         app_id: app_id.to_string(),
         hosts: hosts.iter().map(|h| h.to_string()).collect(),
         private,
+        public: false,
         servers: Vec::new(),
         session: None,
     }
@@ -68,10 +74,12 @@ pub(super) fn world_with(agent_port: u16, settings: FakeSettings) -> World {
     let resolver = Arc::new(FakeResolver::default());
     let connector = Arc::new(FakeConnector::default());
     let clock = Arc::new(FakeClock::default());
+    let attached = Arc::new(FakeAttached::default());
     let ports = NetPorts {
         resolver: Box::new(resolver.clone()),
         connector: Box::new(connector.clone()),
         clock: Box::new(clock.clone()),
+        attached: Box::new(attached.clone()),
     };
     let config = AppNetConfig {
         page_origin_hosts: vec![PAGE.to_string()],
@@ -84,6 +92,8 @@ pub(super) fn world_with(agent_port: u16, settings: FakeSettings) -> World {
         resolver,
         connector,
         clock,
+        attached,
+        workspace: OwnPlaces::default(),
         settings,
         server,
     }
@@ -111,6 +121,7 @@ pub(super) fn grant(private: bool, hosts: &[&str]) -> AppNetGrant {
     AppNetGrant {
         hosts: hosts.iter().map(|h| h.to_string()).collect(),
         private,
+        public: false,
     }
 }
 
@@ -174,6 +185,7 @@ impl World {
             app_id,
             grant,
             request,
+            workspace: &self.workspace,
             hand_back_redirects: false,
             member: &self.settings,
             link: &self.server,

@@ -25,6 +25,8 @@ export interface AgentOffers {
   readsMachine: boolean;
   /** The agent hands an app a redirect to judge instead of following it (`AppFetch.hand_back_redirects`). */
   handsBackRedirects: boolean;
+  /** The agent opens any public web site for an app granted that (`AppNetGrant.public`). */
+  opensPublicWeb: boolean;
 }
 
 /** What the leader tells a follower: its agent's capabilities, and `noticesHeard` as it stands. */
@@ -41,6 +43,7 @@ export const OFFERED_AS: Readonly<Record<keyof AgentOffers, keyof ServiceConnect
   linkPreviews: 'link_previews',
   readsMachine: 'machine_stats',
   handsBackRedirects: 'hands_back_redirects',
+  opensPublicWeb: 'opens_public_web',
 };
 
 /** The offers `said` makes, each under its name in `names`, or its own without one. Only `true` is a yes: an older agent, or an older leader tab, says nothing. */

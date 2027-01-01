@@ -54,7 +54,7 @@ export class FetchStreams {
           if (answering(message, 'AppFetchStreamEnd', fetchId) !== undefined) stream.ended = true;
           const failure: Json | undefined = answering(message, 'AppFetchFailure', fetchId);
           if (failure !== undefined) {
-            stream.failed = fetchRefusal(failure.refusal);
+            stream.failed = fetchRefusal(failure.refusal, this.target);
             settle({ refused: stream.failed });
           }
           stream.wake?.();

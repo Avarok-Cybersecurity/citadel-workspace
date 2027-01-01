@@ -34,6 +34,7 @@ fn fetch(cid: u64) -> InternalServiceRequest {
         grant: AppNetGrant {
             hosts: vec!["api.acme.com".into()],
             private: false,
+            public: false,
         },
         request: AppHttpRequest {
             method: "GET".into(),

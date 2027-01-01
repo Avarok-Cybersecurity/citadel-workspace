@@ -22,6 +22,8 @@ export interface ConsentRow {
   blocked: string | null;
   /** The hosts of a network capability, each shown on its own; empty otherwise. */
   hosts: string[];
+  /** More than the label says, for a capability that needs it; null otherwise. */
+  detail: string | null;
   /** For a capability each member also allows for themselves: says so, and what the server sees; null otherwise. */
   memberNote: string | null;
 }
@@ -43,7 +45,7 @@ export function consentRows(manifest: AppManifest, turnedOff: ReadonlySet<Capabi
       : held === 'unknown' ? 'Checking your permissions…' : null;
     return {
       cap: r.cap, label: r.servers === undefined ? copy.label : sessionLabel(r.servers), why: r.why, risk: copy.risk, optional: r.optional,
-      on: !r.optional || (!turnedOff.has(r.cap) && blocked === null), blocked, hosts: r.hosts ?? [], memberNote: memberNoteFor(r.cap),
+      on: !r.optional || (!turnedOff.has(r.cap) && blocked === null), blocked, hosts: r.hosts ?? [], detail: copy.detail ?? null, memberNote: memberNoteFor(r.cap),
     };
   });
 }

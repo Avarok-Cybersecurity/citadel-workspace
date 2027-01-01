@@ -88,4 +88,9 @@ machine_stats: boolean,
  * This agent reads `AppFetch::hand_back_redirects`. False from an agent that does not say:
  * it would follow the redirect, so an app that asks to judge it is refused in the page.
  */
-hands_back_redirects: boolean, };
+hands_back_redirects: boolean, 
+/**
+ * This agent reads `AppNetGrant::public`. False from an agent that does not say: it would
+ * refuse the whole request.
+ */
+opens_public_web: boolean, };

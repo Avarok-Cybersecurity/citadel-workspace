@@ -10,6 +10,8 @@
  *   refused by name, and only the allowed square is painted.
  * - `redirects`: the app is handed each redirect and is refused a private address, an unnamed host
  *   and an endless loop. (The addresses themselves are the agent's: kernel/apps/net tests.)
+ * - `public-web`: the same app allowed any public web site is handed the page on the unnamed host,
+ *   still not the private address; an agent too old for it says so.
  * - `roomy`: an app gets the 256 MiB it declared on a computer and half of that on a phone.
  *
  * Nothing but the harness's own server is reachable: any other request, WebSockets included, is
@@ -153,7 +155,14 @@ try {
         await pixels(browser, harness.origin, v, engine);
         await hostile(browser, harness.origin, v, engine);
       }
-      await reports(browser, harness.origin, VIEWPORTS[0], engine, 'redirects', FIXTURES.redirects.run.report);
+      const walked = FIXTURES.redirects.run.report;
+      await reports(browser, harness.origin, VIEWPORTS[0], engine, 'redirects', walked);
+      // Any public web site: the page on the host it did not name opens (one request fewer is left for
+      // the loop), and the private address still does not. Above, the same walks without the grant.
+      const anySite = { ...walked, to_unlisted: '200 after 1', loop: 'limit:rate after 14' };
+      await reports(browser, harness.origin, VIEWPORTS[0], engine, 'public-web', anySite);
+      const older = Object.fromEntries(Object.keys(walked).map((walk) => [walk, 'unavailable:public_web after 0']));
+      await reports(browser, harness.origin, VIEWPORTS[0], engine, 'public-web-older-agent', older);
       await reports(browser, harness.origin, VIEWPORTS[0], engine, 'roomy', FIXTURES.roomy.run.report);
       await reports(browser, harness.origin, VIEWPORTS[1], engine, 'roomy-phone', FIXTURES.roomy.extra_runs[0].report);
     } finally {

@@ -82,7 +82,7 @@ async function agentSession(): Promise<AgentSession | null> {
   const caps: AgentOffers | null = await agentCapabilities().catch((): null => null);
   if (caps === null || !caps.servesApps) return null;
   const cid: bigint | null = await getCurrentCid();
-  return cid === null ? null : { cid, handsBackRedirects: caps.handsBackRedirects };
+  return cid === null ? null : { cid, handsBackRedirects: caps.handsBackRedirects, opensPublicWeb: caps.opensPublicWeb };
 }
 
 /** The browser's channel for the member's own-store writes (own-store-writes.ts), shared by every window and tab. */

@@ -15,6 +15,8 @@ export interface CapabilityCopy {
   label: string;
   risk: Risk;
   installerNeeds: Permission;
+  /** What the label cannot say in one line, read under it before anyone allows it. */
+  detail?: string;
 }
 
 const own = (label: string): CapabilityCopy => ({ label, risk: 'low', installerNeeds: 'AppInstall' });
@@ -53,6 +55,8 @@ export const CAPABILITY_COPY: Record<Capability, CapabilityCopy> = {
   documents: { label: 'Edit documents together in real time', risk: 'high', installerNeeds: 'AppInstall' },
   'net.host': { label: 'Reach these websites from each person’s computer', risk: 'high', installerNeeds: 'AppInstallAllowHostNetwork' },
   'net.host.private': { label: 'Reach the local network of each person’s computer', risk: 'critical', installerNeeds: 'AppInstallAllowPrivateNetwork' },
+  'net.host.public': { label: 'Open any public web site you ask it to', risk: 'high', installerNeeds: 'AppInstallAllowPublicWeb',
+    detail: 'This app can open any public web site you ask it to. Pages travel through your own Citadel agent, from your own address. It cannot reach your own computer, your home or work network, or this workspace.' },
   'net.server': { label: 'Reach these websites from the workspace server', risk: 'high', installerNeeds: 'AppInstallAllowServerNetwork' },
   'ihttp.serve': { label: 'Offer a service other members’ apps can call', risk: 'medium', installerNeeds: 'AppInstallAllowInternalServe' },
   'ihttp.call': { label: 'Call services other members’ apps offer', risk: 'medium', installerNeeds: 'AppInstallAllowInternalCall' },
@@ -81,6 +85,9 @@ export const MEMBER_CONSENT_COPY: Partial<Record<Capability, string>> = {
   'group.topic.subscribe': 'Join this app’s topics. Messages there are visible to everyone in the topic (members who installed and allowed this app); the server relays them but cannot read them.',
   'group.topic.publish': 'Post in this app’s topics. Everyone in the topic (members who installed and allowed this app) sees what it posts; the server relays it but cannot read it.',
 };
+
+/** Optional ones the install screen starts without: allowing one is a choice of its own, never the default. */
+export const OFF_UNTIL_ALLOWED: readonly Capability[] = ['net.host.public'];
 
 /** Granted only to an app signed by the first-party key (`first_party_only` in rules.rs). */
 export const FIRST_PARTY_ONLY: ReadonlySet<Capability> = new Set<Capability>(['documents']);

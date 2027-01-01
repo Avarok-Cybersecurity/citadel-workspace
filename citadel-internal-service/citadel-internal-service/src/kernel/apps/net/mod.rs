@@ -7,7 +7,8 @@
 //! reach (authorize.rs), narrowed by what the page asks; then the rate limit, then the policy
 //! (`citadel_app_net_policy::decide`) before any name is resolved, then the resolver, then the
 //! policy again over every address the name resolved to, then one connection to the checked
-//! addresses and nowhere else. A redirect is decided again (`decide_redirect`: same host, at
+//! addresses and nowhere else. A site nobody listed is reached only by an install granted any
+//! public one, under rules of its own (public_web.rs). A redirect is decided again (`decide_redirect`: same host, at
 //! most three) and resolved and pinned again. Whatever the policy refuses is answered with the
 //! one `Policy` refusal, before anything connects.
 
@@ -19,6 +20,7 @@ pub(crate) mod grant_reader;
 pub(crate) mod grants;
 pub(crate) mod meter;
 pub(crate) mod ports;
+pub(crate) mod public_web;
 pub(crate) mod rate;
 pub(crate) mod stream;
 #[cfg(not(target_arch = "wasm32"))]
@@ -98,6 +100,9 @@ pub(crate) struct FetchInput<'a> {
     /// What the page asks to reach: a request, never more than the server allows.
     pub grant: &'a citadel_internal_service_types::AppNetGrant,
     pub request: &'a citadel_internal_service_types::AppHttpRequest,
+    /// The workspace server's hosts as this session knows them, which no app reaches as a public
+    /// web site (`public_web::workspace_places`).
+    pub workspace: &'a citadel_app_net_policy::OwnPlaces,
     /// Whether a redirect is the answer, or followed.
     pub hand_back_redirects: bool,
     /// The member's own grants on this agent (kernel/apps/settings.rs).

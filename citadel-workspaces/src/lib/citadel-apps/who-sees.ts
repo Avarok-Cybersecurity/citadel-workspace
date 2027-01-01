@@ -15,7 +15,7 @@ import { scopeKindOf } from './chat-scope';
 const REACHES_OTHERS: Readonly<Record<Capability, 'no' | 'sends' | 'keeps'>> = {
   canvas: 'no', ui: 'no', events: 'no', navigate: 'no', log: 'no', random: 'no', clock: 'no', 'ui.conversation': 'no', 'ui.text': 'no', 'files.opened': 'no',
   'nodes.read': 'no', 'files.read': 'no', 'chat.read': 'no', 'members.list': 'no', 'window.people': 'no', 'clipboard.read': 'no', 'clipboard.write': 'no', notifications: 'no',
-  'storage.user': 'no', 'storage.local': 'no', 'net.host': 'no', 'net.host.private': 'no', 'net.server': 'sends', 'citadel.session': 'no',
+  'storage.user': 'no', 'storage.local': 'no', 'net.host': 'no', 'net.host.private': 'no', 'net.host.public': 'no', 'net.server': 'sends', 'citadel.session': 'no',
   'chat.send': 'sends', 'ihttp.serve': 'sends', 'ihttp.call': 'sends', 'ihttp.p2p.serve': 'sends', 'ihttp.p2p.call': 'sends', 'group.topic.subscribe': 'no', 'group.topic.publish': 'sends',
   'storage.scope': 'keeps', 'storage.node': 'keeps', 'storage.node.authored': 'keeps', 'storage.blob': 'keeps', 'storage.files': 'keeps',
   'nodes.write': 'keeps', 'md.edit': 'keeps', 'files.write': 'keeps', documents: 'keeps',

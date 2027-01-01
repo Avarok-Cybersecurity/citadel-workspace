@@ -54,7 +54,7 @@ describe('storage.local over the agent', () => {
   });
 });
 
-const FETCH: HostFetchTarget = { cid: 42n, appId: 'com.acme.kanban', installId: 'inst-1', grant: { hosts: ['api.acme.com'], private: false }, timeoutMs: 200, handsBackRedirects: true } as const;
+const FETCH: HostFetchTarget = { cid: 42n, appId: 'com.acme.kanban', installId: 'inst-1', grant: { hosts: ['api.acme.com'], private: false, public: false }, timeoutMs: 200, handsBackRedirects: true, opensPublicWeb: true } as const;
 const GET: HttpRequest = { method: 'GET', url: 'https://api.acme.com/x', headers: [['accept', 'text/plain']], body: new Uint8Array(0) };
 
 describe('net.host over the agent', () => {
@@ -81,6 +81,20 @@ describe('net.host over the agent', () => {
     expect(await port.HostFetchHop({ request: GET })).toEqual({ refused: { unavailable: 'redirects' } });
     expect(await port.HostFetchHopOpen({ request: GET })).toEqual({ refused: { unavailable: 'redirects' } });
     expect(agent.sent).toEqual([]);
+  });
+
+  it('says it may open the public web only when granted, and only to an agent that reads it', async () => {
+    const sent = async (granted: boolean, opensPublicWeb: boolean): Promise<[unknown, PortAnswer]> => {
+      const agent: FakeAgent = new FakeAgent((r) => [{ AppFetchFailure: { cid: 42n, request_id: (bodyOf(r) as { request_id: string }).request_id, refusal: { kind: 'Policy' } } }]);
+      const port: HostNetPort = agentFetchPort(agent, { ...FETCH, grant: { ...FETCH.grant, public: granted }, opensPublicWeb });
+      const answer: PortAnswer = await port.HostFetch({ request: GET });
+      return [(bodyOf(agent.sent[0] as Record<string, unknown>) as { grant: unknown }).grant, answer];
+    };
+    const listed = { hosts: ['api.acme.com'], private: false };
+    const denied = { refused: { policy: 'denied' } };
+    expect(await sent(true, true)).toEqual([{ ...listed, public: true }, denied]);
+    expect(await sent(true, false)).toEqual([listed, { refused: { unavailable: 'public_web' } }]);
+    expect(await sent(false, true)).toEqual([listed, denied]);
   });
 
   it('the agent’s policy refusal is one answer for every reason; a limit names what', async () => {

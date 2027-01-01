@@ -11,6 +11,8 @@ export interface AgentSession {
   readonly cid: bigint;
   /** The agent hands an app a redirect instead of following it (`hands_back_redirects` in its greeting). */
   readonly handsBackRedirects: boolean;
+  /** The agent reads a grant of any public web site (`opens_public_web`). */
+  readonly opensPublicWeb: boolean;
 }
 
 export interface AgentLink {

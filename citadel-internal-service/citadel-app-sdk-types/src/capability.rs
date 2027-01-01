@@ -77,6 +77,7 @@ capabilities! {
     StorageNodeAuthored = "storage.node.authored" => Storage, PeopleAndChat, everyday;
     NetHost = "net.host" => Net, Network, on_request;
     NetHostPrivate = "net.host.private" => Net, Network, on_request;
+    NetHostPublic = "net.host.public" => Net, Network, on_request;
     NetServer = "net.server" => Net, Network, on_request;
     IhttpServe = "ihttp.serve" => Ihttp, BetweenMembers, everyday;
     IhttpCall = "ihttp.call" => Ihttp, BetweenMembers, everyday;

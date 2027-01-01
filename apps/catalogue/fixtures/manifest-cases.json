@@ -1779,6 +1779,26 @@
    ]
   },
   {
+   "name": "net.host.public with hosts",
+   "expect": "Capabilities",
+   "set": [
+    {
+     "path": [
+      "capabilities",
+      2
+     ],
+     "value": {
+      "cap": "net.host.public",
+      "why": "Opens the sites you type",
+      "optional": true,
+      "hosts": [
+       "*"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "name": "net.host.private without net.host",
    "expect": "Capabilities",
    "set": [

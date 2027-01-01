@@ -497,6 +497,10 @@ pub struct ServiceConnectionAccepted {
     /// it would follow the redirect, so an app that asks to judge it is refused in the page.
     #[serde(default)]
     pub hands_back_redirects: bool,
+    /// This agent reads `AppNetGrant::public`. False from an agent that does not say: it would
+    /// refuse the whole request.
+    #[serde(default)]
+    pub opens_public_web: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -532,6 +536,7 @@ impl ServiceConnectionAccepted {
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
             machine_stats: cfg!(not(target_arch = "wasm32")),
             hands_back_redirects: cfg!(not(target_arch = "wasm32")),
+            opens_public_web: cfg!(not(target_arch = "wasm32")),
         })
     }
 }

@@ -7,7 +7,7 @@ use super::test_runtime::{ask_on, install as install_with};
 use super::test_support::{ask, Kernel};
 use crate::WORKSPACE_ROOT_ID;
 use citadel_workspace_types::apps::{Capability, InstallScope};
-use citadel_workspace_types::apps_install::{HostNetGrant, InstallState};
+use citadel_workspace_types::apps_install::{AppsRefusal, HostNetGrant, InstallState};
 use citadel_workspace_types::apps_protocol::AppsRequest;
 use citadel_workspace_types::apps_responses::AppsResponse;
 use citadel_workspace_types::structs::Permission;
@@ -93,6 +93,7 @@ fn full(private: bool) -> Option<HostNetGrant> {
         app_id: "com.acme.kanban".to_string(),
         hosts: HOSTS.map(str::to_string).to_vec(),
         private,
+        public: false,
         servers: Vec::new(),
         session: None,
     })
@@ -108,6 +109,52 @@ async fn the_grant_follows_the_installers_role_at_the_time_of_the_question() {
 
     set_installer_holds(&kernel, Permission::AppInstallAllowHostNetwork, false).await;
     assert_eq!(grant_for(&kernel, "alice", &id).await, None);
+}
+
+/// The public web is answered on its own: no host is listed for it, and it goes when its
+/// installer's permission does.
+#[tokio::test]
+async fn the_public_web_is_answered_while_its_installer_may_grant_it() {
+    let asks = |cap: &str| json!({ "cap": cap, "why": "Opens sites", "optional": cap != "canvas" });
+    let spec = Spec {
+        capabilities: json!([asks("canvas"), asks("net.host.public")]),
+        ..Spec::new("1.0.0")
+    };
+    let (key, bytes) = (publisher(1), wasm(1, 4096));
+    let kernel = workspace_serving(bytes.clone()).await;
+    let install = |caps: &[Capability]| {
+        let listing = signed(&spec, &key, &bytes);
+        install_request(&spec, &key, listing, InstallScope::Workspace, caps, false)
+    };
+    let both = [Capability::Canvas, Capability::NetHostPublic];
+    let refused = ask(&kernel, "inst", install(&both)).await;
+    let why = AppsRefusal::CapabilityNotGrantable(Capability::NetHostPublic);
+    assert_eq!(refused, AppsResponse::Refused(why), "not theirs to grant");
+
+    set_installer_holds(&kernel, Permission::AppInstallAllowPublicWeb, true).await;
+    let AppsResponse::Installed { install: without } =
+        ask(&kernel, "inst", install(&both[..1])).await
+    else {
+        panic!("not installed")
+    };
+    assert_eq!(grant_for(&kernel, "alice", &without.id).await, None);
+    let removed = AppsRequest::Uninstall {
+        install_id: without.id,
+        purge_storage: true,
+    };
+    ask(&kernel, "inst", removed).await;
+
+    let AppsResponse::Installed { install } = ask(&kernel, "inst", install(&both)).await else {
+        panic!("not installed")
+    };
+    let open = HostNetGrant {
+        hosts: Vec::new(),
+        public: true,
+        ..full(false).unwrap()
+    };
+    assert_eq!(grant_for(&kernel, "alice", &install.id).await, Some(open));
+    set_installer_holds(&kernel, Permission::AppInstallAllowPublicWeb, false).await;
+    assert_eq!(grant_for(&kernel, "alice", &install.id).await, None);
 }
 
 #[tokio::test]

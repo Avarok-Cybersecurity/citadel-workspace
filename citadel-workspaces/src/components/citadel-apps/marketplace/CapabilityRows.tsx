@@ -28,6 +28,7 @@ export function CapabilityRows({ rows, onToggle }: CapabilityRowsProps): JSX.Ele
           <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
             <span className="break-words font-medium text-foreground">{row.label}</span>
             <span className="break-words text-sm text-foreground/80">“{row.why}”</span>
+            {row.detail !== null && <span className="break-words text-sm text-foreground" data-testid="apps-consent-detail">{row.detail}</span>}
             {row.hosts.length > 0 && (
               <ul className="flex flex-col gap-[2px] pl-[4px]" aria-label="Websites">
                 {row.hosts.map((host: string) => (

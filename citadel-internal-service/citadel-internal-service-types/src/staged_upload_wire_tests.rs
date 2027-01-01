@@ -35,7 +35,7 @@ fn an_agent_that_does_not_say_it_takes_what_a_browser_kept_takes_none() {
     let now = greeting(false);
     assert!(now.takes_kept_files && now.takes_kept_messages && now.takes_page_values);
     assert!(now.lends_file_keys && now.lists_record_copies && now.machine_stats);
-    assert!(now.hands_back_redirects);
+    assert!(now.hands_back_redirects && now.opens_public_web);
     let mut older = serde_json::to_value(&now).unwrap();
     let fields = older.as_object_mut().unwrap();
     fields.remove("takes_kept_files").unwrap();
@@ -45,8 +45,9 @@ fn an_agent_that_does_not_say_it_takes_what_a_browser_kept_takes_none() {
     fields.remove("lists_record_copies").unwrap();
     fields.remove("machine_stats").unwrap();
     fields.remove("hands_back_redirects").unwrap();
+    fields.remove("opens_public_web").unwrap();
     let older: ServiceConnectionAccepted = serde_json::from_value(older).unwrap();
     assert!(!older.takes_kept_files && !older.takes_kept_messages && !older.takes_page_values);
     assert!(!older.lends_file_keys && !older.lists_record_copies && !older.machine_stats);
-    assert!(!older.hands_back_redirects);
+    assert!(!older.hands_back_redirects && !older.opens_public_web);
 }

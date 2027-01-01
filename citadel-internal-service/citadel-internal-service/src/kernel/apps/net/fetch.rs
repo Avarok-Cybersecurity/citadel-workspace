@@ -1,12 +1,10 @@
 //! One request, decided, resolved, decided again, pinned and opened; redirects likewise.
 
 use super::ports::{PinnedRequest, Upstream};
+use super::public_web::{Door, Rules};
 use super::{AppNet, FetchInput};
 use crate::rt::time::{timeout_at, Instant};
-use citadel_app_net_policy::{
-    decide, decide_redirect, Allowed, DenyReason, Egress, EgressRequest, NetGrant, Scheme,
-    TargetUrl, Verdict,
-};
+use citadel_app_net_policy::{Allowed, DenyReason, EgressRequest, Scheme, TargetUrl, Verdict};
 use citadel_internal_service_types::{AppFetchLimit, AppFetchRefusal, AppFetchUnavailable};
 use citadel_sdk::logging::info;
 use std::net::IpAddr;
@@ -80,11 +78,7 @@ impl AppNet {
         {
             return Err(AppFetchRefusal::Limit(AppFetchLimit::Rate));
         }
-        let hosts: Vec<&str> = reach.hosts.iter().map(String::as_str).collect();
-        let egress = Egress::Host {
-            private: reach.private,
-        };
-        let grant = NetGrant::new(egress, &hosts).map_err(|fault| {
+        let door = Door::to(&input.request.url, &reach, input.workspace).map_err(|fault| {
             info!(target: "citadel", "[APP-NET] {install}: refused grant: {fault:?}");
             AppFetchRefusal::Policy
         })?;
@@ -108,7 +102,7 @@ impl AppNet {
                 previous: previous.as_ref(),
                 number,
             };
-            let allowed = self.check(install, &hop, &grant, deadline).await?;
+            let allowed = self.check(install, &hop, &door, deadline).await?;
             let pinned = PinnedRequest {
                 method: method.clone(),
                 url: target_url(&allowed.target),
@@ -148,22 +142,17 @@ impl AppNet {
     }
 
     /// The policy over every deployment the agent serves: allowed only if all allow.
-    fn decide_all(&self, hop: &Hop<'_>, resolved: &[IpAddr], grant: &NetGrant) -> Verdict {
+    fn decide_all(&self, hop: &Hop<'_>, resolved: &[IpAddr], rules: &Rules<'_>) -> Verdict {
         let request = EgressRequest {
             method: hop.method,
             url: hop.url,
             headers: hop.headers,
             body_len: hop.body_len,
         };
+        let previous = hop.previous.map(|previous| (previous, hop.number));
         let mut allowed = None;
         for deployment in &self.deployments {
-            let verdict = match hop.previous {
-                None => decide(&request, resolved, grant, deployment),
-                Some(previous) => {
-                    decide_redirect(previous, hop.number, &request, resolved, grant, deployment)
-                }
-            };
-            match verdict {
+            match rules.decide(&request, previous, resolved, deployment) {
                 Verdict::Allow(a) => allowed = Some(a),
                 refused => return refused,
             }
@@ -181,10 +170,15 @@ impl AppNet {
         &self,
         install: &str,
         hop: &Hop<'_>,
-        grant: &NetGrant,
+        door: &Door<'_>,
         deadline: Instant,
     ) -> Result<Allowed, AppFetchRefusal> {
-        let allowed = match self.decide_all(hop, &[], grant) {
+        let rules = door.rules(&self.deployments, self.ports.attached.as_ref());
+        let rules = rules.map_err(|why| {
+            info!(target: "citadel", "[APP-NET] {install}: this computer's networks are unknown: {why}");
+            AppFetchRefusal::Unavailable(AppFetchUnavailable::Network)
+        })?;
+        let allowed = match self.decide_all(hop, &[], &rules) {
             Verdict::Allow(allowed) => allowed,
             Verdict::Policy(DenyReason::NoAddress) => {
                 let target = TargetUrl::parse(hop.url)
@@ -194,7 +188,7 @@ impl AppNet {
                     .await
                     .map_err(|_| AppFetchRefusal::Limit(AppFetchLimit::Time))?
                     .unwrap_or_default();
-                match self.decide_all(hop, &resolved, grant) {
+                match self.decide_all(hop, &resolved, &rules) {
                     Verdict::Allow(allowed) => allowed,
                     Verdict::Policy(reason) => return Err(policy(install, &reason)),
                 }

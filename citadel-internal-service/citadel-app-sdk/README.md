@@ -183,6 +183,23 @@ for the next address yourself. Every address you ask for is judged as the first 
 manifest names, never a private or loopback one unless granted, by name and by what the name
 resolves to. An agent too old to do it answers `unavailable: redirects`.
 
+## Any public web site
+
+An app that opens the addresses its user types asks for `net.host.public`, which takes no `hosts` and
+stands beside `net.host` or without it. Whoever installs it is asked for that by name; it is off until
+they allow it. The same calls reach any site, and the member's agent refuses, by name and by the
+address it connects to, at every hop:
+
+- anything but `https`, on port 443 or 8443;
+- private, loopback, link-local, carrier and unique-local addresses, whatever `net.host.private` says,
+  and any address of the member's computer or of a network it is attached to;
+- the workspace's own hosts, and the agent.
+
+Of your request headers it sends `accept`, `accept-language`, `cache-control`, `content-type`, `if-match`,
+`if-modified-since`, `if-none-match`, `if-range`, `pragma`, `range` and `user-agent`, and refuses a
+request with any other. There is no cookie and no sign-in. A redirect to another host is followed only
+by you (`Redirects::HandBack`). An agent too old to do it answers `unavailable: public_web`.
+
 ## Memory
 
 `limits.memory_pages` may be up to 4096 (256 MiB); above 1024 (64 MiB) the install screen says how

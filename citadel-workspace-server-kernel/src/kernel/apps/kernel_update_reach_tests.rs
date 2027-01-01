@@ -4,7 +4,7 @@
 use super::test_manifests::*;
 use super::test_runtime::ask_on;
 use citadel_workspace_types::apps::{Capability, InstallScope};
-use citadel_workspace_types::apps_install::{ConsentReason, InstallState};
+use citadel_workspace_types::apps_install::{AppInstall, ConsentReason, InstallState};
 use citadel_workspace_types::apps_protocol::AppsRequest;
 use citadel_workspace_types::apps_responses::AppsResponse;
 use serde_json::{json, Value};
@@ -36,6 +36,10 @@ fn spec(version: &'static str, servers: Value, routes: Value, topics: Value) -> 
 /// How the install of 1.0.0, granted `caps`, stands once `newer` is offered to it; `lost`: the
 /// server no longer has the release it runs.
 async fn after(newer: &Spec, caps: &[Capability], lost: bool) -> InstallState {
+    updated(newer, caps, lost).await.state
+}
+
+async fn updated(newer: &Spec, caps: &[Capability], lost: bool) -> AppInstall {
     let (key, module) = (publisher(1), wasm(1, 4096));
     let kernel = workspace_serving(module.clone()).await;
     let older = spec(
@@ -62,7 +66,7 @@ async fn after(newer: &Spec, caps: &[Capability], lost: bool) -> InstallState {
             .unwrap();
     }
     match ask_on(&kernel, "boss", None, request).await {
-        AppsResponse::Updated { install } => install.state,
+        AppsResponse::Updated { install } => install,
         other => panic!("{other:?}"),
     }
 }
@@ -121,4 +125,31 @@ async fn more_memory_than_every_app_may_have_waits_for_consent() {
         after(&asking(1024), &CAPS, false).await,
         InstallState::Active
     );
+}
+
+/// The public web is never an update's to take: required, the update waits; optional, it is taken
+/// without it. An install that has it keeps it.
+#[tokio::test]
+async fn an_update_that_asks_for_the_public_web_does_not_get_it_by_itself() {
+    let asking = |version, optional: bool| {
+        let mut newer = spec(version, json!(["a.example"]), json!([]), json!([]));
+        newer.capabilities = json!([
+            { "cap": "canvas", "why": "Draws", "optional": false },
+            { "cap": "net.host.public", "why": "Opens sites", "optional": optional },
+        ]);
+        newer.limits = Spec::new(version).limits;
+        newer
+    };
+    let canvas = [Capability::Canvas];
+    let waits = InstallState::NeedsConsent {
+        version: "1.1.0".into(),
+        reason: ConsentReason::CapabilitiesGrew,
+    };
+    let required = updated(&asking("1.1.0", false), &canvas, false).await;
+    assert_eq!(required.state, waits);
+    assert_eq!(required.granted, canvas.into());
+    let optional = updated(&asking("1.1.0", true), &canvas, false).await;
+    assert_eq!(optional.state, InstallState::Active);
+    assert_eq!(optional.version, "1.1.0");
+    assert_eq!(optional.granted, canvas.into());
 }

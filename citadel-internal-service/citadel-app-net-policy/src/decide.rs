@@ -43,11 +43,15 @@ pub enum DenyReason {
     /// The agent's loopback name, or a name below it.
     AgentHost,
     PageOrigin,
+    /// One of the workspace's own hosts, or a name below one (`decide_public`).
+    OwnHost,
     /// The caller resolved the name to nothing.
     NoAddress,
     AgentPort,
     Metadata(IpAddr),
     Address(IpAddr, AddressClass),
+    /// The member's computer, or a network it is attached to (`decide_public`).
+    OwnNetwork(IpAddr),
     TooManyRedirects,
     RedirectOffHost,
     RedirectDowngrade,

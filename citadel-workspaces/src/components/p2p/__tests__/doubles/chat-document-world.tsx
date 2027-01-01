@@ -64,7 +64,7 @@ export class ChatDocumentWorld {
     // The leader's answer to "what does the agent host": nothing, so this browser runs its own messaging.
     registerCapabilityRoute({
       isLeader: (): boolean => false,
-      askLeader: async () => ({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, noticesHeard: false, appNotices: false, servesApps: false, notesToSelf: false, linkPreviews: false, readsMachine: false, handsBackRedirects: false }),
+      askLeader: async () => ({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, noticesHeard: false, appNotices: false, servesApps: false, notesToSelf: false, linkPreviews: false, readsMachine: false, handsBackRedirects: false, opensPublicWeb: false }),
     });
     vi.spyOn(websocketService, 'sendLocalDBGet').mockImplementation(async (cid: bigint, key: string): Promise<{ value: Uint8Array } | null> => {
       const found: { readonly value: Uint8Array } | null = await this.connection.get(cid, key);
