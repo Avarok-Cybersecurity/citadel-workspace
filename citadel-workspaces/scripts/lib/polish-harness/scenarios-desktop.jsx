@@ -69,7 +69,7 @@ const PATH = pathTo('room', (/** @type {string} */ id) => TREE[id] ?? null);
 const ELSEWHERE = { ops: [APPS[0].app, FILES_ENTRY.app], studio: [APPS[4].app] };
 /** The page's ports, without its tree: a scenario supplies its own. */
 const nodeOf = (/** @type {string} */ id) => TREE[id] ?? null;
-const HARNESS_PORTS = { ...PAGE_DESK_PORTS, useMap: () => ({ node: nodeOf, goTo: () => undefined }) };
+const HARNESS_PORTS = { ...PAGE_DESK_PORTS, useMap: () => ({ node: nodeOf, goTo: () => undefined }), tools: () => null };
 /** The look a scenario is drawn in: `?look=`, the first one when the address names none. */
 /**
  * The style kept for the scenario's person: the real desk store over a Map, holding what the address asks for
@@ -89,9 +89,9 @@ function useKeptStyle() {
 }
 
 /**
- * @param {{ open: DeskEntry[], filesAt?: ExplorerPlace, rows?: number, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles }} props
+ * @param {{ open: DeskEntry[], filesAt?: ExplorerPlace, rows?: number, then?: DeskAction[], mayAddTabs?: boolean, height?: string, onStore?: () => void, ground?: import('./desktop-stage-ground.jsx').StageFiles, tools?: React.ReactNode }} props
  */
-function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES }) {
+function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddTabs = true, height = '100dvh', onStore = () => undefined, ground: files = NO_FILES, tools = null }) {
   const phone = useIsMobile();
   const [area, setArea] = useState(/** @type {import('@/lib/desktop/window-types').Area | null} */ (null));
   const [state, setState] = useState(EMPTY_DESK);
@@ -116,13 +116,13 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const [backing, setBacking] = useState(false);
   const { ground, picture, opened } = useStageGround({ files, state, area, phone, dispatch, entries: ENTRIES, onOpen, onPlace, tabFor: launcher.addTabFor, backing });
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, ground, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
+  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, ground, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, tools, clock: '13:42', content, onPlace, levels, path: PATH, onDesk: setWent };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>
         {look !== null && inUse !== null && (
           <LookProvider value={inUse}>
-            {phone ? <PhoneDesk state={state} area={area} onArea={setArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={MARK} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            {phone ? <PhoneDesk state={state} area={area} onArea={setArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={MARK} tools={tools} content={content} /> : <DeskSurface shell={shell} look={look} />}
             <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={state.background} onChoose={(to) => dispatch({ kind: 'background', to })} picture={picture} />
           </LookProvider>
         )}
@@ -145,6 +145,8 @@ function Themes() {
 }
 
 export const DESK_LAUNCHER = LAUNCHER_ENTRY;
+/** More windows than a phone's foot has room for. */
+export const MANY_WINDOWS = [FILES_ENTRY, ...APPS];
 /** @param {import('@/lib/desktop/window-types').Rect} rect @param {number} id @returns {DeskAction[]} */
 const sized = (id, rect) => [{ kind: 'resize', id, rect }];
 /** @param {bigint} cid */

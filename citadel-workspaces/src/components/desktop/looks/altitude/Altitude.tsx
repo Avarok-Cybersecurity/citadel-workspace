@@ -12,7 +12,7 @@ import { LookGlyph } from '../look-context';
 import { DeskMenu } from '../shell/DeskMenu';
 import { DeskSearch } from '../shell/DeskSearch';
 
-export function TopBar({ levels, path, depth, onDepth, clock, entries, onOpen }: DeskChromeProps): JSX.Element {
+export function TopBar({ levels, path, depth, onDepth, clock, entries, onOpen, tools }: DeskChromeProps): JSX.Element {
   const here: MapStep | undefined = path[path.length - 1];
   // Each space on the way that the map has a level for is a way out to it; the last crumb is the way back in.
   const out: { step: MapStep; at: number }[] = path.flatMap((step: MapStep): { step: MapStep; at: number }[] => {
@@ -30,7 +30,7 @@ export function TopBar({ levels, path, depth, onDepth, clock, entries, onOpen }:
       </nav>
       <DeskSearch entries={entries} onOpen={(entry: DeskEntry): void => { onDepth(0); onOpen(entry); }} side="bottom" />
       <div className="desk-tray" data-testid="desk-tray">
-        <div data-desk-slot="tools" className="flex items-center gap-[2px]" />
+        <div data-desk-slot="tools" className="flex items-center gap-[2px]">{tools}</div>
         <time aria-label={`The time is ${clock}`}>{clock}</time>
       </div>
     </header>

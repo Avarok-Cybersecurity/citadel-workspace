@@ -6,6 +6,8 @@
 import { MemoryRouter } from 'react-router-dom';
 import { VpnOfferCard } from '@/components/settings/vpn/offer/VpnOfferCard';
 import { VpnPanel } from '@/components/settings/vpn/VpnPanel';
+import { VpnTraySwitch } from '@/components/settings/vpn/VpnTraySwitch';
+import { MANY_WINDOWS, Stage } from './scenarios-desktop.jsx';
 import { registerConversationSender } from '@/lib/agent-conversations/sender';
 import { eventEmitter } from '@/lib/event-emitter';
 import { asTheClientGives } from '@/lib/vpn/__tests__/client-shape';
@@ -38,13 +40,26 @@ const VIEWS = {
   'vpn-stopped': { ...up({ state: { Stopped: 'RelayRuleClosed' }, blocking: null }), offered: [GATEWAY, ...offered.slice(1)], turn_off_command: 'citadel-agent --turn-vpn-off' },
 };
 
+/** A desktop whose tools hold the switch: off, on, and the two longest words it shows. */
+const DESKS = {
+  'desk-vpn-off': VIEWS['vpn-off'],
+  'desk-vpn-on': VIEWS['vpn-direct'],
+  'desk-vpn-blocked': VIEWS['vpn-blocked'],
+  'desk-vpn-reconnecting': up({ state: { Reconnecting: { attempt: 3, next_try_ms: 8_000n, because: null } }, blocking: true }),
+  'desk-vpn-asks': { ...VIEWS['vpn-off'], offered: [FULL_TUNNEL], workspace_agreed: false },
+};
+
 const signedIn = async () => SESSION;
 
-function Panel({ view }) {
+function answersWith(view) {
   registerConversationSender(async (request) => {
     const { request_id, settings = view.settings } = /** @type {{ request_id: string, settings?: typeof view.settings }} */ (Object.values(request)[0]);
     queueMicrotask(() => { eventEmitter.emit('websocket-message', asTheClientGives({ VpnSettings: { ...view, settings, request_id } })); });
   });
+}
+
+function Panel({ view }) {
+  answersWith(view);
   return (
     <MemoryRouter>
       <div style={{ padding: 16, maxWidth: 672 }} data-testid="vpn-harness">
@@ -52,6 +67,14 @@ function Panel({ view }) {
       </div>
     </MemoryRouter>
   );
+}
+
+const NO_ANSWER = new Proxy({}, { get: () => () => new Promise(() => {}) });
+
+function DeskWithVpn({ view }) {
+  answersWith(view);
+  const tools = <VpnTraySwitch account={SESSION} workspace="Tidewater Labs" managesNetwork={false} policyApi={/** @type {any} */ (NO_ANSWER)} hosted={false} />;
+  return <MemoryRouter><Stage open={MANY_WINDOWS} tools={tools} /></MemoryRouter>;
 }
 
 const KNOWN = [
@@ -83,5 +106,6 @@ function Offer({ holds }) {
 
 export const VPN_SCENARIOS = Object.fromEntries([
   ...Object.entries(VIEWS).map(([name, view]) => [name, () => <Panel view={view} />]),
+  ...Object.entries(DESKS).map(([name, view]) => [name, () => <DeskWithVpn view={view} />]),
   ...Object.entries(OFFERS).map(([name, holds]) => [name, () => <Offer holds={holds} />]),
 ]);

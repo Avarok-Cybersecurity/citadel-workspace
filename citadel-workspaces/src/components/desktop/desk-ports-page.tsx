@@ -1,5 +1,5 @@
 /** The desktop's ports on a workspace page: IndexedDB, the wall clock, the display's frames, the App Store and the app runtime. */
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
 import { AppTabPane } from '@/components/office/app-zone/AppTabPane';
 import { AboutWindow } from '@/components/about/AboutWindow';
 import { openAppStore } from '@/lib/citadel-apps/app-store-request';
@@ -10,6 +10,9 @@ import type { DeskPorts, FilesPaneProps } from './desk-ports';
 import { FilesWindow } from './FilesWindow';
 import { useDeskFolder } from './use-desk-folder';
 import { useDeskMap } from './use-desk-map';
+
+/** In a build with VPN. */
+const Vpn: LazyExoticComponent<ComponentType<{ account: bigint }>> | null = __VPN__ ? lazy(() => import('@/components/settings/vpn/VpnDeskTool')) : null;
 
 export const PAGE_DESK_PORTS: DeskPorts = {
   store: deviceDeskStore,
@@ -25,6 +28,7 @@ export const PAGE_DESK_PORTS: DeskPorts = {
   useFolder: useDeskFolder,
   pictures: deviceDeskPictures,
   appPane: (appId: string, windowKey: string): ReactNode => <AppTabPane appId={appId} tabId={`desktop:${windowKey}`} placed="window" />,
+  tools: (account: bigint): ReactNode => (Vpn === null ? null : <Suspense fallback={null}><Vpn account={account} /></Suspense>),
   aboutPane: (): ReactNode => <AboutWindow />,
   filesPane: (props: FilesPaneProps): ReactNode => <FilesWindow {...props} />,
 };
