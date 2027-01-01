@@ -44,7 +44,7 @@ const MARK = <DeskMarkOf logo={{ type: 'initials', data: 'AC' }} />;
 
 const Board = ({ name }) => (
   <div className="grid h-full grid-cols-3 gap-[10px] bg-muted/40 p-[12px] text-[13px]" data-testid="desk-board">
-    {['To do', 'Doing', 'Done'].map((column) => <div key={column} className="rounded-lg bg-card p-[10px]"><p className="mb-[8px] font-semibold">{column}</p><p className="rounded-md border border-border p-[8px]">{name}</p></div>)}
+    {['To do', 'Doing', 'Done'].map((column) => <div key={column} className="min-w-0 rounded-lg bg-card p-[10px]"><p className="mb-[8px] font-semibold">{column}</p><p className="rounded-md border border-border p-[8px] [overflow-wrap:anywhere]">{name}</p></div>)}
   </div>
 );
 
