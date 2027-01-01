@@ -38,7 +38,6 @@ use crate::proto::node_result::NodeResult;
 use crate::proto::outbound_sender::OutboundPrimaryStreamSender;
 use crate::proto::outbound_sender::UnboundedSender;
 use crate::proto::packet_processor::includes::SocketAddr;
-use crate::proto::remote::Ticket;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 use std::fmt::Debug;
@@ -126,8 +125,6 @@ pub struct P2PInboundHandle<R: Ratchet> {
     pub kernel_tx: UnboundedSender<NodeResult<R>>,
     pub to_primary_stream: OutboundPrimaryStreamSender,
     pub peer_cid: u64,
-    /// The P2P connection this stream carries, named in the disconnect its end reports.
-    pub p2p_connection_id: Ticket,
 }
 
 impl<R: Ratchet> P2PInboundHandle<R> {
@@ -138,7 +135,6 @@ impl<R: Ratchet> P2PInboundHandle<R> {
         kernel_tx: UnboundedSender<NodeResult<R>>,
         to_primary_stream: OutboundPrimaryStreamSender,
         peer_cid: u64,
-        p2p_connection_id: Ticket,
     ) -> Self {
         Self {
             remote_peer,
@@ -147,7 +143,6 @@ impl<R: Ratchet> P2PInboundHandle<R> {
             kernel_tx,
             to_primary_stream,
             peer_cid,
-            p2p_connection_id,
         }
     }
 }
@@ -175,6 +170,7 @@ pub(crate) mod native_p2p {
     use crate::proto::peer::peer_layer::PeerConnectionType;
     use crate::proto::peer::quic_binding::QuicBinding;
     use crate::proto::peer::webrtc_path::proof::PeerProof;
+    use crate::proto::remote::Ticket;
     use crate::proto::session::{CitadelSession, SessionAliveTracker};
     use crate::proto::state_container::VirtualConnectionType;
     use citadel_types::prelude::{SessionSecuritySettings, UdpMode};

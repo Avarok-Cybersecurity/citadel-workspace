@@ -9,7 +9,7 @@ use std::sync::{Mutex, OnceLock};
 
 static WAITS: OnceLock<Mutex<Vec<mpsc::UnboundedSender<u64>>>> = OnceLock::new();
 static WRITES: OnceLock<Mutex<Vec<mpsc::UnboundedSender<u64>>>> = OnceLock::new();
-static RELAY_HOLDS: OnceLock<Mutex<HashMap<u64, watch::Receiver<bool>>>> = OnceLock::new();
+static RELAY_HOLDS: OnceLock<Mutex<HashMap<u64, HeldRelay>>> = OnceLock::new();
 static RELAYED: OnceLock<Mutex<HashMap<u64, usize>>> = OnceLock::new();
 static ACKS: OnceLock<Mutex<Vec<mpsc::UnboundedSender<CommitAcknowledged>>>> = OnceLock::new();
 
@@ -49,18 +49,40 @@ pub(crate) fn group_message_written(session_cid: u64) {
     notify(&WRITES, session_cid);
 }
 
+struct HeldRelay {
+    arrived: watch::Sender<bool>,
+    released: watch::Receiver<bool>,
+}
+
 /// Holds the server's relay of every group message `sender` sends, and with it every group
 /// broadcast after it from that session, until the returned handle is released or dropped.
 pub fn hold_group_relays(sender: u64) -> RelayHold {
     let (release, released) = watch::channel(false);
-    let _ = lock(&RELAY_HOLDS, HashMap::new).insert(sender, released);
-    RelayHold { sender, release }
+    let (arrived_tx, arrived) = watch::channel(false);
+    let held = HeldRelay {
+        arrived: arrived_tx,
+        released,
+    };
+    let _ = lock(&RELAY_HOLDS, HashMap::new).insert(sender, held);
+    RelayHold {
+        sender,
+        arrived,
+        release,
+    }
 }
 
 /// A hold placed by [`hold_group_relays`]. Dropping it releases the sender.
 pub struct RelayHold {
     sender: u64,
+    arrived: watch::Receiver<bool>,
     release: watch::Sender<bool>,
+}
+
+impl RelayHold {
+    /// Resolves once a message of the sender's is being held.
+    pub async fn arrived(&mut self) {
+        let _ = self.arrived.wait_for(|arrived| *arrived).await;
+    }
 }
 
 impl Drop for RelayHold {
@@ -71,7 +93,10 @@ impl Drop for RelayHold {
 }
 
 pub(crate) async fn relay_held(sender: u64) {
-    let held = lock(&RELAY_HOLDS, HashMap::new).get(&sender).cloned();
+    let held = lock(&RELAY_HOLDS, HashMap::new).get(&sender).map(|held| {
+        let _ = held.arrived.send(true);
+        held.released.clone()
+    });
     if let Some(mut released) = held {
         let _ = released.wait_for(|released| *released).await;
     }

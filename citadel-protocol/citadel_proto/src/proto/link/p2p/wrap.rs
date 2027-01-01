@@ -152,7 +152,6 @@ pub(crate) fn wrap_p2p_stream<R: Ratchet, T: PlatformOps>(
         kernel_tx.clone(),
         primary_tx.clone(),
         peer_cid,
-        connection_id,
     );
     let (stopper_tx, stopper_rx) = channel();
     let mut remote = DirectP2PRemote::new(
