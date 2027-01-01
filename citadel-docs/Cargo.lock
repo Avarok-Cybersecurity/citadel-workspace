@@ -168,7 +168,6 @@ dependencies = [
  "cdoc-para",
  "cdoc-pdf",
  "cdoc-shape",
- "flate2",
  "rustybuzz",
  "serde",
  "serde_json",

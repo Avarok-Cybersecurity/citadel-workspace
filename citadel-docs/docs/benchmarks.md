@@ -42,6 +42,11 @@ time. A test pins the 10-page fingerprint; changing the corpus is deliberate or 
 
 Competitors and how each is measured: [`bench/competitors/README.md`](../bench/competitors/README.md).
 
+Ours is timed by a harness built without them: linked into the same binary, they change the code the
+compiler makes of our engine, and the features they ask of a shared crate reach ours. `.docx` timings
+from before that change were taken with flate2's zlib-rs, which docx-rs asked for; they are now taken
+with miniz_oxide, as `cdoc-pkg` ships it, and are 17-38 % higher (one local run).
+
 ## How to read the table
 
 The job posts one comment on the PR (updated in place) and uploads `bench-results.json` and
@@ -198,6 +203,8 @@ and never set a budget.
 ```sh
 export CARGO_TARGET_DIR=...   # your own target dir
 cargo build --release -p cdoc-bench --features competitors
+cp $CARGO_TARGET_DIR/release/cdoc-bench /tmp/competitors-bench
+cargo build --release -p cdoc-bench   # ours is timed without the competitors linked in
 scripts/build-wasm.sh /tmp/wasm   # needs wasm-bindgen (Cargo.lock's version), wasm-opt, brotli
 bin=$CARGO_TARGET_DIR/release/cdoc-bench
 $bin corpus --out /tmp/corpus --pages 1,10,100,500
@@ -205,7 +212,7 @@ $bin run --corpus /tmp/corpus --pages 1,10,100,500 --plan bench/plan.toml \
   --wasm full=/tmp/wasm/cdoc_wasm_full_bg.wasm --wasm editor=/tmp/wasm/cdoc_wasm_editor_bg.wasm \
   --wasm convert=/tmp/wasm/cdoc_wasm_convert_bg.wasm \
   --machine local --commit local --out /tmp/ours.json
-$bin competitors --corpus /tmp/corpus --pages 1,10,100,500 --plan bench/plan.toml --out /tmp/comp
+/tmp/competitors-bench competitors --corpus /tmp/corpus --pages 1,10,100,500 --plan bench/plan.toml --out /tmp/comp
 $bin report --results /tmp/ours.json --competitors /tmp/comp \
   --competitors bench/competitors/results --budgets bench/budgets.toml \
   --out /tmp/bench-results.json --markdown /tmp/bench-results.md
