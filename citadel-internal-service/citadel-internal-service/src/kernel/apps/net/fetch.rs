@@ -14,7 +14,8 @@ use std::net::IpAddr;
 /// Statuses whose `location` is followed (and decided again).
 const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
 
-/// An upstream response that is not a redirect, and how many redirects led to it.
+/// An upstream response to hand on, and how many redirects were followed to it. It is a redirect
+/// itself only where the app asked for those.
 pub(crate) struct Opened {
     pub upstream: Upstream,
     pub redirects: u8,
@@ -125,8 +126,7 @@ impl AppNet {
                     AppFetchRefusal::Unavailable(AppFetchUnavailable::Network)
                 })?;
             let status = upstream.head.status;
-            let location = REDIRECT_STATUSES
-                .contains(&status)
+            let location = (!input.hand_back_redirects && REDIRECT_STATUSES.contains(&status))
                 .then(|| upstream.head.header("location").map(str::to_string))
                 .flatten();
             let Some(location) = location else {

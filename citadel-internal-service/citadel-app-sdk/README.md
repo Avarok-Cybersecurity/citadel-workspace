@@ -158,6 +158,36 @@ match window::people().await {
 An `id` is the same for a person each time in this install and different in every other; no call
 takes it. Check `AppContext::has_people()` when `min_sdk_minor` is below 5.
 
+## Your own pixels
+
+An app that draws its own picture puts rectangles of it on the canvas, straight from its memory:
+RGBA8, not premultiplied, in device pixels (`size().scale` of them to a CSS pixel).
+
+```rust
+let size = pixels::size()?;
+let frame = Frame::new(&self.rgba, size.width, size.height).expect("a picture of that size");
+pixels::put(&[frame.part(0, 0, size.width, size.height).expect("all of it")])?;  // then only what changed
+```
+
+A call is painted whole or refused whole: `policy: pixels_memory | pixels_row | pixels_place`, or
+`limit: pixels_parts | pixels_area` past 256 rectangles or 33,554,432 pixels (one 8K screen) in one
+`event` or `frame`. `AppEvent::Resize` empties the canvas and may bring another scale: ask for the
+size again. Lay `Region`s over the picture with `canvas::draw`, or a keyboard and a screen reader
+find nothing in it. Check `AppContext::has_pixels()` when `min_sdk_minor` is below 7.
+
+## Redirects you judge yourself
+
+`net::host_fetch` follows a redirect to the same host. With `host_fetch_with(request,
+Redirects::HandBack)` the redirect is the answer, its status and its `location` header, and you ask
+for the next address yourself. Every address you ask for is judged as the first was: the hosts the
+manifest names, never a private or loopback one unless granted, by name and by what the name
+resolves to. An agent too old to do it answers `unavailable: redirects`.
+
+## Memory
+
+`limits.memory_pages` may be up to 4096 (256 MiB); above 1024 (64 MiB) the install screen says how
+much. A phone gives at most 2048, and then `memory.grow` fails: have a smaller way to work.
+
 ## A database: the `lattice` feature
 
 [LatticeDB](https://crates.io/crates/latticedb-core): a graph, vectors and text in one database, in

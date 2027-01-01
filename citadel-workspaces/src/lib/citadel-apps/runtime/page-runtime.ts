@@ -17,12 +17,13 @@ import type { AppsFailure } from '@/lib/workspace-service/apps-operations';
 import { sessionAppsTransport } from '../apps-api';
 import { InstanceSlots } from '../host/instance-slots';
 import { STANDARD_HOST_POLICY, validateHostPolicy, type HostPolicy } from '../host/limits';
+import { memoryMaxPagesOn } from '../host/memory-policy';
 import type { DispatchClock } from '../host/dispatch';
 import type { LogPort } from '../host/ports';
 import { spawnAppWorker } from '../host/spawn-app-worker';
 import type { ArtifactVerifierPort } from '../host/verify-artifact';
 import type { AppZoneRuntime } from '@/components/office/app-zone/app-zone-environment';
-import type { AgentLink } from './agent-link';
+import type { AgentLink, AgentSession } from './agent-link';
 import type { PortWorld } from './host-ports';
 import { pageArtifactVerifier, wasmAppSignatureCheck } from './verifier';
 import type { ZoneAudit } from './zone-close';
@@ -41,7 +42,15 @@ import { pageAppNotices } from '../app-notices';
 import { ownWrites, type OwnWrites, type OwnWritesChannel } from './own-store-writes';
 import { groupHoldAnnouncer, type GroupHoldAnnouncer } from './group-hold-announcer';
 
-const policy: HostPolicy = validateHostPolicy(STANDARD_HOST_POLICY);
+/** `deviceMemory` is Chromium's only, and not in the DOM types. */
+const deviceMemory: unknown = (navigator as Navigator & { readonly deviceMemory?: unknown }).deviceMemory;
+const policy: HostPolicy = validateHostPolicy({
+  ...STANDARD_HOST_POLICY,
+  memoryMaxPages: memoryMaxPagesOn({
+    touch: window.matchMedia('(pointer: coarse)').matches, shortSidePx: Math.min(window.screen.width, window.screen.height),
+    memoryGib: typeof deviceMemory === 'number' ? deviceMemory : null,
+  }),
+});
 const verifier: ArtifactVerifierPort = pageArtifactVerifier(crypto.subtle, wasmAppSignatureCheck(loadWasmModule));
 
 const clock: DispatchClock = {
@@ -69,11 +78,11 @@ const log: LogPort = {
 };
 
 /** The session the agent ports act for: only when the agent says it serves apps and someone is signed in. */
-async function agentSession(): Promise<{ readonly cid: bigint } | null> {
+async function agentSession(): Promise<AgentSession | null> {
   const caps: AgentOffers | null = await agentCapabilities().catch((): null => null);
   if (caps === null || !caps.servesApps) return null;
   const cid: bigint | null = await getCurrentCid();
-  return cid === null ? null : { cid };
+  return cid === null ? null : { cid, handsBackRedirects: caps.handsBackRedirects };
 }
 
 /** The browser's channel for the member's own-store writes (own-store-writes.ts), shared by every window and tab. */

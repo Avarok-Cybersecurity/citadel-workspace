@@ -493,6 +493,10 @@ pub struct ServiceConnectionAccepted {
     /// not say, which would not answer, and from the page's own, which cannot.
     #[serde(default)]
     pub machine_stats: bool,
+    /// This agent reads `AppFetch::hand_back_redirects`. False from an agent that does not say:
+    /// it would follow the redirect, so an app that asks to judge it is refused in the page.
+    #[serde(default)]
+    pub hands_back_redirects: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -527,6 +531,7 @@ impl ServiceConnectionAccepted {
             connection_owner_checked,
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
             machine_stats: cfg!(not(target_arch = "wasm32")),
+            hands_back_redirects: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -2665,6 +2670,10 @@ pub enum InternalServiceRequest {
         grant: AppNetGrant,
         request: AppHttpRequest,
         stream: bool,
+        /// A redirect is the answer (its status, `location` among the headers) instead of
+        /// being followed; the app then asks for the next hop itself, under every rule.
+        #[serde(default)]
+        hand_back_redirects: bool,
     },
     /// `n` more chunks for the stream `AppFetch { request_id: fetch_id, stream: true }` opened
     /// on this connection. Answered with nothing.

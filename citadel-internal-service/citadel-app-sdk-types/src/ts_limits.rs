@@ -2,7 +2,9 @@
 //! Rust uses. `AbiConstants.ts` hands them on, so the host has one place to import from.
 
 use crate::abi;
-use crate::calls::{canvas_check as canvas, conversation, people, session, system, text, topic};
+use crate::calls::{
+    canvas_check as canvas, conversation, people, pixels, session, system, text, topic,
+};
 use std::fmt::Write;
 use std::string::String;
 
@@ -43,6 +45,10 @@ pub fn render() -> String {
         ("ABI_MINOR_LOOK", abi::ABI_MINOR_LOOK),
         ("ABI_MINOR_TEXT", abi::ABI_MINOR_TEXT),
         ("ABI_MINOR_PEOPLE", abi::ABI_MINOR_PEOPLE),
+        ("ABI_MINOR_PIXELS", abi::ABI_MINOR_PIXELS),
+        ("PIXEL_BYTES", pixels::PIXEL_BYTES),
+        ("PIXELS_MAX_PARTS", pixels::PIXELS_MAX_PARTS as u32),
+        ("PIXELS_MAX_AREA", pixels::PIXELS_MAX_AREA),
         ("PEOPLE_MAX", people::PEOPLE_MAX as u32),
         (
             "PEOPLE_MAX_NAME_CHARS",
@@ -98,6 +104,11 @@ pub fn render() -> String {
         writeln!(o, "export const {name} = {value} as const;").unwrap();
     }
     for (name, value) in [
+        ("REFUSED_PIXELS_MEMORY", pixels::REFUSED_PIXELS_MEMORY),
+        ("REFUSED_PIXELS_ROW", pixels::REFUSED_PIXELS_ROW),
+        ("REFUSED_PIXELS_PLACE", pixels::REFUSED_PIXELS_PLACE),
+        ("LIMIT_PIXELS_PARTS", pixels::LIMIT_PIXELS_PARTS),
+        ("LIMIT_PIXELS_AREA", pixels::LIMIT_PIXELS_AREA),
         ("LIMIT_RANDOM_BYTES", system::LIMIT_RANDOM_BYTES),
         ("LIMIT_CONVERSATION", conversation::LIMIT_CONVERSATION),
         ("LIMIT_TEXT", text::LIMIT_TEXT),

@@ -100,7 +100,8 @@ const SKIP = new Map([
   // 502: ABI_MINOR_LOOK, the minor that dresses a conversation (same contract, section 6).
   // 536: `ui.text` and saving back an opened file: their ops, events and limits (docs/contracts/ui-text-abi.md).
   // 506: the limits are a file of their own now (AbiLimits.ts), and `window.people` is in (docs/contracts/window-people-abi.md).
-  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 506],
+  // 523: an app's own pixels and redirects handed back: four ops, their limits and refusals.
+  ['lib/citadel-apps/sdk/generated/AbiConstants.ts', 523],
 ]);
 
 /**

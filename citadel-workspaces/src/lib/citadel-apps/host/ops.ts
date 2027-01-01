@@ -34,7 +34,7 @@ const server = (port: PortKey): Binding => ({ port, server: true, clock: 'port' 
 const kv: Binding = { port: 'storage', server: 'kv', clock: 'port' };
 
 const BINDINGS: { readonly [N in OpName]: Binding } = {
-  CanvasMeasure: local('canvas'), CanvasDraw: local('canvas'), MeasureText: local('canvas'),
+  CanvasMeasure: local('canvas'), CanvasDraw: local('canvas'), MeasureText: local('canvas'), CanvasPixels: local('canvas'), CanvasPixelSize: local('canvas'),
   SetToolbar: local('ui'), OpenMenu: local('ui'), ShowDialog: local('ui'), ShowToast: local('ui'), RequestHeight: local('ui'),
   Subscribe: local('events'), RequestFrames: local('events'),
   NavigateOpen: local('navigate'),
@@ -49,6 +49,8 @@ const BINDINGS: { readonly [N in OpName]: Binding } = {
   StoreFileWrite: server('storeFiles'), StoreFileRead: server('storeFiles'), StoreFileList: server('storeFiles'),
   HostFetch: { port: 'hostNet', server: false, clock: 'host_net' },
   HostFetchOpen: { port: 'hostNet', server: false, clock: 'host_net' },
+  HostFetchHop: { port: 'hostNet', server: false, clock: 'host_net' },
+  HostFetchHopOpen: { port: 'hostNet', server: false, clock: 'host_net' },
   NetStreamRead: { port: 'hostNet', server: false, clock: 'host_net' },
   NetStreamClose: local('hostNet'),
   ServerFetch: { port: 'serverNet', server: true, clock: 'server_net' },

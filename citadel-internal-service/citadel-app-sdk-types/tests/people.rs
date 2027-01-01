@@ -21,7 +21,7 @@ fn here() -> PeopleHere {
 #[test]
 fn the_people_in_a_window_are_abi_minor_5() {
     assert_eq!(ABI_MINOR_PEOPLE, ABI_MINOR_TEXT + 1);
-    assert_eq!(ABI_MINOR, ABI_MINOR_PEOPLE);
+    const { assert!(ABI_MINOR >= ABI_MINOR_PEOPLE) };
 }
 
 #[test]

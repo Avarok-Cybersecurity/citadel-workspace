@@ -25,6 +25,7 @@ fn apps_requests(cid: u64) -> Vec<InternalServiceRequest> {
                 body: vec![],
             },
             stream: true,
+            hand_back_redirects: false,
         },
         InternalServiceRequest::AppFetchCredit {
             request_id,

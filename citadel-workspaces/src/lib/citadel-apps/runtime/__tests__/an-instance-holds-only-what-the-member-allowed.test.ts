@@ -61,7 +61,7 @@ function world(session: boolean, mine: PeerForMe | null): World {
     },
   };
   const w: PeerWorld = {
-    transport, agent, agentSession: session ? { cid: 100n } : null, sha256Hex: async () => 'd', nowMs: () => 0, policy: STANDARD_HOST_POLICY,
+    transport, agent, agentSession: session ? { cid: 100n, handsBackRedirects: true } : null, sha256Hex: async () => 'd', nowMs: () => 0, policy: STANDARD_HOST_POLICY,
     pushes: (l) => { pushed.add(l); return () => pushed.delete(l); },
     peerCid: (u: string) => (u === 'bob' ? 200n : null), presence: () => null, peerForMe: () => mine,
     topicRecord: { group: () => undefined, request: () => undefined },

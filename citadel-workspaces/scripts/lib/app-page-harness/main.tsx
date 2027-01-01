@@ -108,7 +108,7 @@ async function start(): Promise<void> {
     audit: (): void => undefined, report: (what: string, detail: unknown): void => console.error(what, detail),
     offscreen: (c: HTMLCanvasElement) => c.transferControlToOffscreen(),
     portWorld: async () => ({
-      transport, agent: scene.link(agent.link), agentSession: { cid: MEMBER_CID },
+      transport, agent: scene.link(agent.link), agentSession: { cid: MEMBER_CID, handsBackRedirects: true },
       log: { LogWrite: ({ level, message }) => { console.info(`[app ${level}] ${message}`); return { ok: null }; } },
       pushes: () => () => undefined, sha256Hex: verifier.sha256Hex, nowMs: () => Date.now(), every: () => () => undefined,
       // Nobody else is on this page's peer plane, and the install grants no P2P or topics.

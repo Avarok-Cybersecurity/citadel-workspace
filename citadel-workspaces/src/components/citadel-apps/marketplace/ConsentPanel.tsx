@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import type { Capability } from 'citadel-workspace-client-ts';
 import type { ListedApp } from '@/lib/citadel-apps/listing-model';
 import { canNever, keyTrustCopy, type ConsentRow, type KeyTrust } from '@/lib/citadel-apps/consent-model';
+import { memoryNote } from '@/lib/citadel-apps/host/memory-policy';
 import { publisherFingerprint } from '@/lib/citadel-apps/fingerprint';
 import { AppIconImage } from './AppIconImage';
 import { CapabilityRows } from './CapabilityRows';
@@ -49,6 +50,7 @@ function useFingerprint(key: string): string | null {
 export function ConsentPanel({ app, scopeSentence, whoSees, rows, onToggle, surfaces, trust, problem, onAsk, onInstall, onBack, clock }: ConsentPanelProps): JSX.Element {
   const m: ListedApp['manifest'] = app.manifest;
   const fingerprint: string | null = useFingerprint(m.publisher.mldsa65_public_key);
+  const memory: string | null = memoryNote(m.limits.memory_pages);
   const gateOpen: boolean = useConsentGate(clock);
   return (
     <section className="flex flex-col gap-[16px]" data-testid="apps-consent" aria-labelledby="apps-consent-title">
@@ -69,6 +71,7 @@ export function ConsentPanel({ app, scopeSentence, whoSees, rows, onToggle, surf
       <div className="flex flex-col gap-[8px]">
         <h4 className="text-sm font-medium text-foreground">It will be able to</h4>
         <CapabilityRows rows={rows} onToggle={onToggle} />
+        {memory !== null && <p className="break-words text-sm text-foreground/80" data-testid="apps-consent-memory">{memory}</p>}
       </div>
       <div className="flex flex-col gap-[6px]">
         <h4 className="text-sm font-medium text-foreground">This app can never:</h4>

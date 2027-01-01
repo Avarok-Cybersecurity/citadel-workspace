@@ -54,7 +54,7 @@ describe('storage.local over the agent', () => {
   });
 });
 
-const FETCH: HostFetchTarget = { cid: 42n, appId: 'com.acme.kanban', installId: 'inst-1', grant: { hosts: ['api.acme.com'], private: false }, timeoutMs: 200 } as const;
+const FETCH: HostFetchTarget = { cid: 42n, appId: 'com.acme.kanban', installId: 'inst-1', grant: { hosts: ['api.acme.com'], private: false }, timeoutMs: 200, handsBackRedirects: true } as const;
 const GET: HttpRequest = { method: 'GET', url: 'https://api.acme.com/x', headers: [['accept', 'text/plain']], body: new Uint8Array(0) };
 
 describe('net.host over the agent', () => {
@@ -66,6 +66,21 @@ describe('net.host over the agent', () => {
       request_id: 'req-1', cid: 42n, app_id: 'com.acme.kanban', install_id: 'inst-1', grant: { hosts: ['api.acme.com'], private: false },
       request: { method: 'GET', url: 'https://api.acme.com/x', headers: [{ name: 'accept', value: 'text/plain' }], body: new Uint8Array() }, stream: false,
     } });
+  });
+
+  it('a hop asks the agent not to follow, streamed or not, and reads the redirect as its answer', async () => {
+    const agent: FakeAgent = new FakeAgent((r) => [{ AppFetchResponse: { cid: 42n, request_id: (bodyOf(r) as { request_id: string }).request_id, status: 302, headers: [{ name: 'location', value: '/next' }], body: new Uint8Array(), redirects: 0 } }]);
+    expect(await agentFetchPort(agent, FETCH).HostFetchHop({ request: GET })).toEqual({ ok: { status: 302, headers: [['location', '/next']], body: new Uint8Array() } });
+    void agentFetchPort(agent, FETCH).HostFetchHopOpen({ request: GET });
+    expect(agent.sent.map((r) => bodyOf(r) as { hand_back_redirects?: boolean; stream: boolean }).map((b) => [b.hand_back_redirects, b.stream])).toEqual([[true, false], [true, true]]);
+  });
+
+  it('an agent that cannot hand a redirect back is asked nothing: it would follow it', async () => {
+    const agent: FakeAgent = new FakeAgent(() => []);
+    const port: HostNetPort = agentFetchPort(agent, { ...FETCH, handsBackRedirects: false });
+    expect(await port.HostFetchHop({ request: GET })).toEqual({ refused: { unavailable: 'redirects' } });
+    expect(await port.HostFetchHopOpen({ request: GET })).toEqual({ refused: { unavailable: 'redirects' } });
+    expect(agent.sent).toEqual([]);
   });
 
   it('the agent’s policy refusal is one answer for every reason; a limit names what', async () => {

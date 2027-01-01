@@ -57,6 +57,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
             grant,
             request,
             stream,
+            hand_back_redirects,
         } => {
             if !this.attached(cid, uuid) {
                 return unavailable(cid, request_id, AppFetchUnavailable::Session);
@@ -76,6 +77,7 @@ pub async fn handle<T: IOInterface + Sync, R: Ratchet>(
                 app_id: &app_id,
                 grant: &grant,
                 request: &request,
+                hand_back_redirects,
                 member: &member,
                 link: &link,
             };

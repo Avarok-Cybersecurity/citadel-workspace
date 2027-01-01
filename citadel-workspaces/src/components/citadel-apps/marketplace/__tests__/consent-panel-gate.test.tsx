@@ -144,3 +144,18 @@ describe('the consent gate when the timer and the clock disagree', () => {
     expect(hand.pending).toBe(0);
   });
 });
+
+describe('memory above what every app may have', () => {
+  const shown = (memory_pages: number): string | null => {
+    const limits: ListedApp['manifest']['limits'] = { ...APP.manifest.limits, memory_pages };
+    const { unmount } = render(<ConsentPanel app={{ ...APP, manifest: { ...APP.manifest, limits } }} scopeSentence="Just you" whoSees="" rows={ROWS} onToggle={() => {}} surfaces={null} trust={{ kind: 'first-time' }} problem={null} onAsk={null} onInstall={() => {}} onBack={() => {}} clock={clock} />);
+    const text: string | null = screen.queryByTestId('apps-consent-memory')?.textContent ?? null;
+    unmount();
+    return text;
+  };
+
+  it('is said to the person who installs it, and nothing is said of the rest', () => {
+    expect(shown(1024)).toBeNull();
+    expect(shown(4096)).toMatch(/up to 256 MB of memory/);
+  });
+});

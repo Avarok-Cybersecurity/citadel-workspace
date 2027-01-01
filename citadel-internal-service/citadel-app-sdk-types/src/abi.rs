@@ -35,9 +35,12 @@ pub const ABI_MINOR_LOOK: u32 = 3;
 pub const ABI_MINOR_TEXT: u32 = 4;
 /// The minor that added the group `window` and `AppEvent::People`.
 pub const ABI_MINOR_PEOPLE: u32 = 5;
+/// The minor that added `CanvasPixels`, `CanvasPixelSize`, `HostFetchHop` and
+/// `HostFetchHopOpen`. 6 is taken by work that is not in this tree yet.
+pub const ABI_MINOR_PIXELS: u32 = 7;
 /// The ABI minor this crate defines: additive changes within `ABI_ID`. A host sends it as
 /// `AppContext::sdk_abi_minor`.
-pub const ABI_MINOR: u32 = ABI_MINOR_PEOPLE;
+pub const ABI_MINOR: u32 = ABI_MINOR_PIXELS;
 /// The memory import's field name. The module must import it, never define it.
 pub const MEMORY: &str = "memory";
 /// `(handle: i32) -> i32`: the reply's length, or an [`AbiError`].

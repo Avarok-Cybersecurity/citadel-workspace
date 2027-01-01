@@ -42,7 +42,11 @@ fn start(name: &str, run: &Value) -> Instance {
         }),
         calls_per_frame: None,
     };
-    Instance::new(&bytes, initial, &caps(&run["granted"]), limits)
+    let mut instance = Instance::new(&bytes, initial, &caps(&run["granted"]), limits);
+    if let Some(web) = host.get("web") {
+        instance.serve_web(serde_json::from_value(web.clone()).expect("host.web"));
+    }
+    instance
 }
 
 fn expect_init(name: &str, inst: &mut Instance, run: &Value) {

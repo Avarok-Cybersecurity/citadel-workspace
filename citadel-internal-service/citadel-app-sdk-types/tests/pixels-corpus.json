@@ -1,0 +1,28 @@
+{
+  "about": "CanvasPixels judged by the Rust check and the page's (pixels-check.ts) alike. A part is [at, len, row_bytes, x, y, width, height]. `memory` in bytes, `canvas` in device pixels, `spent` [parts, area] of the turn so far; `want` is the refusal, or [parts, area] after it.",
+  "memory": 65536,
+  "canvas": [100, 50],
+  "cases": [
+    {"name": "a whole picture", "parts": [[0, 20000, 400, 0, 0, 100, 50]], "want": [1, 5000]},
+    {"name": "the last byte of memory", "parts": [[65532, 4, 4, 99, 49, 1, 1]], "want": [1, 1]},
+    {"name": "a rectangle out of a wider picture", "parts": [[40, 1240, 400, 10, 0, 10, 4]], "want": [1, 40]},
+    {"name": "none", "parts": [], "want": [0, 0]},
+    {"name": "one byte past memory", "parts": [[65533, 4, 4, 0, 0, 1, 1]], "want": "pixels_memory"},
+    {"name": "an address that wraps", "parts": [[4294967292, 8, 4, 0, 0, 1, 2]], "want": "pixels_memory"},
+    {"name": "a length past memory though the rows are not", "parts": [[0, 65537, 4, 0, 0, 1, 1]], "want": "pixels_memory"},
+    {"name": "rows past the length", "parts": [[0, 1239, 400, 0, 0, 10, 4]], "want": "pixels_memory"},
+    {"name": "rows so far apart that they wrap", "parts": [[0, 400, 4294967292, 0, 0, 1, 50]], "want": "pixels_memory"},
+    {"name": "rows that overlap", "parts": [[0, 400, 36, 0, 0, 10, 4]], "want": "pixels_row"},
+    {"name": "rows of broken pixels", "parts": [[0, 400, 42, 0, 0, 10, 4]], "want": "pixels_row"},
+    {"name": "no width", "parts": [[0, 400, 4, 0, 0, 0, 4]], "want": "pixels_place"},
+    {"name": "no height", "parts": [[0, 400, 4, 0, 0, 1, 0]], "want": "pixels_place"},
+    {"name": "over the right edge", "parts": [[0, 400, 8, 99, 0, 2, 1]], "want": "pixels_place"},
+    {"name": "over the lower edge", "parts": [[0, 400, 4, 0, 49, 1, 2]], "want": "pixels_place"},
+    {"name": "a place that wraps", "parts": [[0, 400, 4, 4294967295, 0, 1, 1]], "want": "pixels_place"},
+    {"name": "the second part is wrong", "parts": [[0, 4, 4, 0, 0, 1, 1], [0, 4, 4, 100, 0, 1, 1]], "want": "pixels_place"},
+    {"name": "the last part of the turn", "spent": [255, 0], "parts": [[0, 4, 4, 0, 0, 1, 1]], "want": [256, 1]},
+    {"name": "one part too many", "spent": [256, 0], "parts": [[0, 4, 4, 0, 0, 1, 1]], "want": "pixels_parts"},
+    {"name": "the last pixel of the turn", "spent": [1, 33554431], "parts": [[0, 4, 4, 0, 0, 1, 1]], "want": [2, 33554432]},
+    {"name": "one pixel too many", "spent": [1, 33554432], "parts": [[0, 4, 4, 0, 0, 1, 1]], "want": "pixels_area"}
+  ]
+}

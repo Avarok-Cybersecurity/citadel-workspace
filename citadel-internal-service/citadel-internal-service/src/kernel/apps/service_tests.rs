@@ -42,6 +42,7 @@ fn fetch(cid: u64) -> InternalServiceRequest {
             body: vec![],
         },
         stream: false,
+        hand_back_redirects: false,
     }
 }
 

@@ -23,6 +23,8 @@ export interface AgentOffers {
   linkPreviews: boolean;
   /** The agent reads the computer it runs on, for the About page (`machine_stats`; lib/about). */
   readsMachine: boolean;
+  /** The agent hands an app a redirect to judge instead of following it (`AppFetch.hand_back_redirects`). */
+  handsBackRedirects: boolean;
 }
 
 /** What the leader tells a follower: its agent's capabilities, and `noticesHeard` as it stands. */
@@ -38,6 +40,7 @@ export const OFFERED_AS: Readonly<Record<keyof AgentOffers, keyof ServiceConnect
   notesToSelf: 'notes_to_self',
   linkPreviews: 'link_previews',
   readsMachine: 'machine_stats',
+  handsBackRedirects: 'hands_back_redirects',
 };
 
 /** The offers `said` makes, each under its name in `names`, or its own without one. Only `true` is a yes: an older agent, or an older leader tab, says nothing. */

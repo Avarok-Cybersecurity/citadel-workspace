@@ -134,5 +134,9 @@ pub mod fs;
 /// LatticeDB (graph, vectors, text) over the folders of [`fs`]; see [`lattice::Db`].
 #[cfg(all(feature = "lattice", target_arch = "wasm32"))]
 pub use citadel_app_data::lattice;
+/// The rectangles [`pixels::put`] takes.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[path = "pixels.rs"]
+mod pixel_parts;
 #[cfg(feature = "fs")]
 pub mod task;

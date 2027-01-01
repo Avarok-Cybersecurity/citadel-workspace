@@ -1,4 +1,4 @@
-//! An update that names a new server, topic or device route asks for consent; one that names
+//! An update that names a new server, topic or device route, or may use more memory, asks for consent; one that names
 //! those it had, or fewer, is taken.
 
 use super::test_manifests::*;
@@ -96,5 +96,29 @@ async fn a_new_server_topic_or_device_route_waits_for_consent() {
         after(&fewer, &CAPS, true).await,
         waits,
         "nothing to compare with"
+    );
+}
+
+#[tokio::test]
+async fn more_memory_than_every_app_may_have_waits_for_consent() {
+    let asking = |pages: u32| {
+        let mut newer = spec("1.1.0", json!([]), json!([]), json!([]));
+        newer.capabilities = json!([{ "cap": "canvas", "why": "Draws", "optional": false }]);
+        newer.limits["memory_pages"] = json!(pages);
+        newer
+            .limits
+            .as_object_mut()
+            .unwrap()
+            .retain(|k, _| !["session", "p2p", "topics"].contains(&k.as_str()));
+        newer
+    };
+    let waits = InstallState::NeedsConsent {
+        version: "1.1.0".into(),
+        reason: ConsentReason::CapabilitiesGrew,
+    };
+    assert_eq!(after(&asking(1025), &CAPS, false).await, waits);
+    assert_eq!(
+        after(&asking(1024), &CAPS, false).await,
+        InstallState::Active
     );
 }

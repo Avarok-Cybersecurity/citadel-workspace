@@ -6,6 +6,7 @@ mod allowed;
 mod authority;
 mod denied;
 pub(crate) mod fakes;
+mod handed_back;
 mod lifecycle;
 mod limits;
 mod private_network;
@@ -173,6 +174,7 @@ impl World {
             app_id,
             grant,
             request,
+            hand_back_redirects: false,
             member: &self.settings,
             link: &self.server,
         }

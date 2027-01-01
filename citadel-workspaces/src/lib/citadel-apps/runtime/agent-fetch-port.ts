@@ -6,6 +6,7 @@
  * Streams (`HostFetchOpen`) are read against credit, one chunk per credit (agent-fetch-stream.ts).
  */
 import type { OpArgs, OpReplies } from '../sdk/generated/AbiConstants';
+import type { HttpRequest } from '../sdk/generated/HttpRequest';
 import type { HostNetPort, PortAnswer, Refused } from '../host/ports';
 import { agentAsk, answering, bytesOf, type AgentLink, type AgentOutcome, type Json } from './agent-link';
 import { FetchStreams } from './agent-fetch-stream';
@@ -27,13 +28,18 @@ function readFetched(message: unknown, requestId: string): Fetched | undefined {
 
 export function agentFetchPort(link: AgentLink, target: HostFetchTarget): HostNetPort & { readonly closeAll: () => void } {
   const streams: FetchStreams = new FetchStreams(link, target);
+  const fetched = async (request: HttpRequest, handBack: boolean): Promise<PortAnswer<OpReplies['HostFetch']>> => {
+    const asked: AgentOutcome<Fetched> = await agentAsk(link, appFetchRequest(target, request, false, handBack), readFetched, target.timeoutMs);
+    if (!asked.ok) return { refused: { unavailable: 'agent' } };
+    return asked.value.ok ? { ok: asked.value.reply } : { refused: asked.value.refused };
+  };
+  /** Refused before anything is sent: an agent that cannot hand a redirect back would follow it. */
+  const cannot: PortAnswer<never> | null = target.handsBackRedirects ? null : { refused: { unavailable: 'redirects' } };
   return {
-    HostFetch: async ({ request }: OpArgs['HostFetch']): Promise<PortAnswer<OpReplies['HostFetch']>> => {
-      const asked: AgentOutcome<Fetched> = await agentAsk(link, appFetchRequest(target, request, false), readFetched, target.timeoutMs);
-      if (!asked.ok) return { refused: { unavailable: 'agent' } };
-      return asked.value.ok ? { ok: asked.value.reply } : { refused: asked.value.refused };
-    },
-    HostFetchOpen: ({ request }: OpArgs['HostFetchOpen']) => streams.open(request),
+    HostFetch: ({ request }: OpArgs['HostFetch']) => fetched(request, false),
+    HostFetchHop: ({ request }: OpArgs['HostFetchHop']) => cannot ?? fetched(request, true),
+    HostFetchOpen: ({ request }: OpArgs['HostFetchOpen']) => streams.open(request, false),
+    HostFetchHopOpen: ({ request }: OpArgs['HostFetchHopOpen']) => cannot ?? streams.open(request, true),
     NetStreamRead: ({ stream, max }: OpArgs['NetStreamRead']) => streams.read(stream, max),
     NetStreamClose: ({ stream }: OpArgs['NetStreamClose']) => streams.close(stream),
     closeAll: (): void => streams.closeAll(),

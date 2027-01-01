@@ -13,6 +13,8 @@ export interface HostFetchTarget {
   readonly installId: string;
   readonly grant: { readonly hosts: readonly string[]; readonly private: boolean };
   readonly timeoutMs: number;
+  /** The agent reads `hand_back_redirects` (its greeting). One that does not would follow. */
+  readonly handsBackRedirects: boolean;
 }
 
 /** The agent's closed `AppFetchRefusal` as the app reads it: never upstream text. */
@@ -34,13 +36,13 @@ export function headersOf(value: unknown): [string, string][] | null {
   return out;
 }
 
-export function appFetchRequest(target: HostFetchTarget, request: HttpRequest, stream: boolean): (requestId: string) => Json {
+export function appFetchRequest(target: HostFetchTarget, request: HttpRequest, stream: boolean, handBack: boolean): (requestId: string) => Json {
   return (request_id: string): Json => ({
     AppFetch: {
       request_id, cid: target.cid, app_id: target.appId, install_id: target.installId,
       grant: { hosts: [...target.grant.hosts], private: target.grant.private },
       request: { method: request.method, url: request.url, headers: request.headers.map(([name, value]: [string, string]) => ({ name, value })), body: ownedBytes(request.body) },
-      stream,
+      stream, ...(handBack ? { hand_back_redirects: true } : {}),
     },
   });
 }

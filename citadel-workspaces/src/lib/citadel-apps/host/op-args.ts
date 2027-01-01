@@ -7,6 +7,7 @@
 import type { OpArgs } from '../sdk/generated/AbiConstants';
 import type { KvEntry } from '../sdk/generated/KvEntry';
 import type { MenuItem } from '../sdk/generated/MenuItem';
+import type { PixelPart } from '../sdk/generated/PixelPart';
 import type { ServeOn } from '../sdk/generated/ServeOn';
 import type { ToolbarItem } from '../sdk/generated/ToolbarItem';
 import type { CborMap } from './cbor';
@@ -19,6 +20,7 @@ export type OpName = keyof OpArgs;
 
 const s: typeof struct = struct;
 const toolbarItem: Schema<ToolbarItem> = s<ToolbarItem>({ id: str, label: str, icon_name: nullable(str) });
+const pixelPart: Schema<PixelPart> = s<PixelPart>({ at: u32, len: u32, row_bytes: u32, x: u32, y: u32, width: u32, height: u32 });
 const menuItem: Schema<MenuItem> = s<MenuItem>({ id: str, label: str });
 const kvEntry: Schema<KvEntry> = s<KvEntry>({ key: str, value: bytes });
 const serveOn: Schema<ServeOn> = s<ServeOn>({ relay: bool, p2p: bool });
@@ -30,6 +32,8 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   CanvasMeasure: empty,
   CanvasDraw: s<OpArgs['CanvasDraw']>({ commands: array(drawCommand) }),
   MeasureText: s<OpArgs['MeasureText']>({ text: str, px: float }),
+  CanvasPixels: s<OpArgs['CanvasPixels']>({ parts: array(pixelPart) }),
+  CanvasPixelSize: empty,
   SetToolbar: s<OpArgs['SetToolbar']>({ items: array(toolbarItem) }),
   OpenMenu: s<OpArgs['OpenMenu']>({ x: float, y: float, items: array(menuItem) }),
   ShowDialog: s<OpArgs['ShowDialog']>({ title: str, body_text: str, actions: array(dialogAction) }),
@@ -70,6 +74,8 @@ export const OP_ARGS: { readonly [N in OpName]: Schema<OpArgs[N]> } = {
   HostFetch: s<OpArgs['HostFetch']>({ request: httpRequest }),
   ServerFetch: s<OpArgs['ServerFetch']>({ request: httpRequest }),
   HostFetchOpen: s<OpArgs['HostFetchOpen']>({ request: httpRequest }),
+  HostFetchHop: s<OpArgs['HostFetchHop']>({ request: httpRequest }),
+  HostFetchHopOpen: s<OpArgs['HostFetchHopOpen']>({ request: httpRequest }),
   NetStreamRead: s<OpArgs['NetStreamRead']>({ stream: u32, max: u32 }),
   NetStreamClose: s<OpArgs['NetStreamClose']>({ stream: u32 }),
   IhttpServe: s<OpArgs['IhttpServe']>({ routes: array(route), on: serveOn }),

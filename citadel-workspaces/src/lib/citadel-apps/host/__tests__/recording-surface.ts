@@ -3,6 +3,7 @@
  * what was painted, in order. It stands in for the OffscreenCanvas 2D context only: jsdom and Node
  * have no canvas, and the port's job is the calls it makes, not the pixels a browser makes of them.
  */
+import type { PixelRows } from '../canvas-pixels';
 import type { CanvasSurface } from '../canvas-port';
 
 export type RecordingSurface = CanvasSurface & { readonly calls: string[] };
@@ -10,7 +11,9 @@ export type RecordingSurface = CanvasSurface & { readonly calls: string[] };
 export function recordingSurface(): RecordingSurface {
   const calls: string[] = [];
   const s: RecordingSurface = {
-    calls, width: 300, height: 150, dpr: 2, fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, font: '',
+    calls, width: 300, height: 150, dpr: 2,
+    pixels: { width: 600, height: 300, put: (p: PixelRows): void => { calls.push(`pixels ${p.x} ${p.y} ${p.width}x${p.rows} of ${p.columns} from ${p.rgba.byteOffset}`); } },
+    fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, font: '',
     fillRect: (x: number, y: number, w: number, h: number): void => { calls.push(`rect ${x} ${y} ${w} ${h}`); },
     strokeRect: (x: number, y: number, w: number, h: number): void => { calls.push(`stroke ${x} ${y} ${w} ${h}`); },
     beginPath: (): void => { calls.push('path'); },

@@ -98,6 +98,8 @@ pub(crate) struct FetchInput<'a> {
     /// What the page asks to reach: a request, never more than the server allows.
     pub grant: &'a citadel_internal_service_types::AppNetGrant,
     pub request: &'a citadel_internal_service_types::AppHttpRequest,
+    /// Whether a redirect is the answer, or followed.
+    pub hand_back_redirects: bool,
     /// The member's own grants on this agent (kernel/apps/settings.rs).
     pub member: &'a dyn crate::kernel::apps::settings::MemberGrants,
     /// The session's link to its server, which the question about the install goes over.

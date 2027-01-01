@@ -51,6 +51,7 @@ pub mod raw {
     #[link(wasm_import_module = "citadel_app_abi_1")]
     extern "C" {
         pub fn log(op: i32, ptr: i32, len: i32) -> i32;
+        pub fn canvas(op: i32, ptr: i32, len: i32) -> i32;
         pub fn nodes(op: i32, ptr: i32, len: i32) -> i32;
         pub fn reply_len(handle: i32) -> i32;
         pub fn reply_read(handle: i32, ptr: i32, cap: i32) -> i32;

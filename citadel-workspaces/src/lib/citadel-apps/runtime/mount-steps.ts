@@ -90,7 +90,7 @@ const measure = (host: HTMLElement): PlacedSize => {
 export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRuntimeDeps, planes: InstallPlaneRegistry): AppZoneHandle {
   const host: HTMLElement = slots.canvas;
   const { install, name, placement } = placed;
-  const dpr: number = deps.dpr();
+  let dpr: number = deps.dpr();
   let size: PlacedSize = sizeIn(placement, measure(host));
   const surface: ZoneSurface = zoneSurface(host, name, { ...size, dpr }, placement.kind !== 'zone', (id: string): void => given({ activate: { id } }));
   const input: ZoneInput = zoneInput(deps.frames);
@@ -153,8 +153,8 @@ export function mountPlaced(slots: ZoneHost, placed: PlacedMount, deps: ZoneRunt
     deps.watch.pageVisible((visible: boolean): void => { presence.pageVisible = visible; sync(); }),
     deps.watch.size(host, (measured: PlacedSize): void => {
       const next: PlacedSize = sizeIn(placement, measured);
-      if (next.width === size.width && next.height === size.height) return;
-      size = next;
+      if (next.width === size.width && next.height === size.height && deps.dpr() === dpr) return;
+      [size, dpr] = [next, deps.dpr()];
       instance?.resize(size.width, size.height, dpr);
     }),
     deps.watch.pageLife((life: PageLife): void => {

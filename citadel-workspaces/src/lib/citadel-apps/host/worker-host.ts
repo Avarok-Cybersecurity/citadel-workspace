@@ -18,7 +18,8 @@ import { ABI_ERROR, INIT_RESULT } from './abi';
 import { encodeAppEvent } from './app-event';
 import type { CborMap } from './cbor';
 import { effectiveGrant, type Capability } from './capabilities';
-import { canvasPort, type CanvasSurface } from './canvas-port';
+import { workerCanvas, type WorkerCanvas } from './canvas-pixels';
+import type { CanvasSurface } from './canvas-port';
 import type { CanvasRegion } from './canvas-limits';
 import { Dispatcher, isPortAnswer, type DispatchClock, type PortInvoker } from './dispatch';
 import { IhttpRouter, type ClosingAction, type RouterAction } from './ihttp-router';
@@ -46,6 +47,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   let dead: boolean = false;
   let canvas: OffscreenCanvas | null = null;
   let surface: CanvasSurface | null = null;
+  let painter: WorkerCanvas | null = null;
   let router: IhttpRouter | null = null;
   let replies: ReplyTable | null = null;
   let memoryPages: number = 0;
@@ -82,6 +84,7 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
   /** Runs guest code, then every event it queued; false if it trapped. */
   const run = (seq: number, body: (g: Guest) => void): boolean => {
     if (dead || guest === null) return false;
+    painter?.turn();
     try {
       body(guest);
       while (queue.length > 0) deliver(guest, queue.shift() as Uint8Array);
@@ -146,7 +149,8 @@ export function startWorkerHost(channel: WorkerChannel, clock: DispatchClock, su
     replies = table;
     router = new IhttpRouter(msg.appId, msg.policy.ihttp, msg.limits.p2p);
     const painted = (regions: readonly CanvasRegion[]): void => channel.post({ kind: 'regions', regions });
-    const local: HostPorts = { canvas: canvasPort(() => surface, painted), system: systemPort(sources), ...(msg.hasLogPort ? { log: logToPage } : {}) };
+    painter = workerCanvas(() => surface, memory, painted);
+    const local: HostPorts = { canvas: painter.port, system: systemPort(sources), ...(msg.hasLogPort ? { log: logToPage } : {}) };
     const invoker: PortInvoker = splitInvoker(local, LOCAL_PORTS, remote);
     const topics: TopicGate | null = msg.limits.topics === null ? null : new TopicGate(msg.limits.topics);
     const dispatcher: Dispatcher = new Dispatcher({ granted, policy: msg.policy, clock, invoker, router, pageUrl: msg.pageUrl, routerActions, topics });

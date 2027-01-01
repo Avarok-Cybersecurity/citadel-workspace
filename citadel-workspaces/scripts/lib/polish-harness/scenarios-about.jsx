@@ -13,7 +13,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { agentMode } from '@/lib/mobile-onboarding/agent-mode';
 
 const GB = 1024n ** 3n;
-const OFFERS = { supervisesP2p: true, stagesUploads: true, nativePicker: true, takesConsole: false, servesApps: true, notesToSelf: true, linkPreviews: true, noticesHeard: false, appNotices: false };
+const OFFERS = { supervisesP2p: true, stagesUploads: true, nativePicker: true, takesConsole: false, servesApps: true, notesToSelf: true, linkPreviews: true, noticesHeard: false, appNotices: false, handsBackRedirects: false };
 /** A busy minute, the same one each time: what a screenshot shows does not change from run to run. */
 const wave = (/** @type {number} */ at, /** @type {number} */ core) => 34 + 26 * Math.sin((at + core * 3) / 4) + (core % 5) * 3;
 let asked = 0;

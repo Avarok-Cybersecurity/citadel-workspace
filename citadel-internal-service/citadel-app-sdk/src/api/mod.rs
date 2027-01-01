@@ -7,6 +7,7 @@ pub mod log;
 pub mod misc;
 pub mod net;
 pub mod nodes;
+pub mod pixels;
 pub mod storage;
 pub mod system;
 pub mod text;

@@ -16,6 +16,7 @@ import { onStorageChanged } from './storage-changed';
 import { toldAuthors, type ToldAuthors } from './told-authors';
 import { agentKvPort, splitStorage } from './agent-kv-port';
 import { announcingStorage, type OwnWrites } from './own-store-writes';
+import type { AgentSession } from './agent-link';
 import { agentFetchPort } from './agent-fetch-port';
 import { agentSessionPort, type OwnedSessionPort } from './agent-session-port';
 import { relayIhttpPort, type RelayIhttpPort } from './ihttp-relay-port';
@@ -79,11 +80,11 @@ export function sessionBindingOf(manifest: AppManifest, actingUsername: string, 
 /** `limits`: the release's manifest limits (its topics' sizes and rates, its sessions'); `origin`: the app and the node it is mounted on. */
 export function hostPortsFor(install: AppInstall, limits: AppLimits, instance: string, scopeKey: string, zone: ZonePorts | null, seat: PlaneSeat, w: PortWorld, sessionBinding: SessionBinding | null, origin: NoticeOrigin): BoundPorts {
   const call: HostCaller = (bytes: Uint8Array) => callHost(w.transport, install.id, bytes);
-  const agentSession: { readonly cid: bigint } | null = w.agentSession;
+  const agentSession: AgentSession | null = w.agentSession;
   const local: StoragePort | null = agentSession === null ? null : agentKvPort(w.agent, { cid: agentSession.cid, appId: install.app_id, scopeKey, timeoutMs: w.policy.portTimeoutMs });
   const hostNet: (HostNetPort & { readonly closeAll: () => void }) | null = agentSession === null ? null : agentFetchPort(w.agent, {
     cid: agentSession.cid, appId: install.app_id, installId: install.id, timeoutMs: w.policy.hostNetTimeoutMs,
-    grant: { hosts: install.details.host_network_hosts, private: install.granted.includes('net.host.private') },
+    grant: { hosts: install.details.host_network_hosts, private: install.granted.includes('net.host.private') }, handsBackRedirects: agentSession.handsBackRedirects,
   });
   const session: OwnedSessionPort | null = agentSession === null || sessionBinding === null || limits.session === undefined || !install.granted.includes('citadel.session') ? null : agentSessionPort(w.agent, {
     cid: agentSession.cid, appId: install.app_id, installId: install.id, actingUsername: sessionBinding.actingUsername,

@@ -4,6 +4,7 @@
  * app. If any name survives the scrub, no app runs in this worker at all.
  */
 import type { DispatchClock } from './dispatch';
+import type { PixelRows } from './canvas-pixels';
 import type { CanvasSurface } from './canvas-port';
 import { AMBIENT_AUTHORITY, captureChannel, scrubAmbientAuthority } from './scrub';
 import type { SystemSources } from './system-port';
@@ -53,6 +54,12 @@ function surfaceOf(canvas: OffscreenCanvas, dpr: number): CanvasSurface | null {
     get width(): number { return Math.round(canvas.width / dpr); },
     get height(): number { return Math.round(canvas.height / dpr); },
     dpr,
+    pixels: {
+      get width(): number { return canvas.width; },
+      get height(): number { return canvas.height; },
+      // The view is the guest's memory: ImageData keeps it, and putImageData copies out of it, once, past the transform.
+      put: (p: PixelRows): void => ctx.putImageData(new ImageData(p.rgba as Uint8ClampedArray<ArrayBuffer>, p.columns, p.rows), p.x, p.y, 0, 0, p.width, p.rows),
+    },
     get fillStyle(): string | CanvasGradient | CanvasPattern { return ctx.fillStyle; },
     set fillStyle(v: string | CanvasGradient | CanvasPattern) { ctx.fillStyle = v; },
     get strokeStyle(): string | CanvasGradient | CanvasPattern { return ctx.strokeStyle; },
