@@ -68,6 +68,8 @@ pub struct CloseContext {
 /// `suspend`/`resume` while its surface is out of sight -> `close`, exactly once. Every method
 /// is required except `frame`, so an app states what each step means to it.
 pub trait App: Sized + 'static {
+    /// Make the app's state. Its canvas is not there yet: a picture drawn or put here reaches nobody,
+    /// so draw the first one on `AppEvent::Init`.
     fn init(ctx: AppContext) -> Result<Self, InitFailure>;
     fn event(&mut self, event: AppEvent);
     /// One animation frame (`app_frame`, or `AppEvent::Frame`), only while running.

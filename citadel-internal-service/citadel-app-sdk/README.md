@@ -169,6 +169,14 @@ let frame = Frame::new(&self.rgba, size.width, size.height).expect("a picture of
 pixels::put(&[frame.part(0, 0, size.width, size.height).expect("all of it")])?;  // then only what changed
 ```
 
+To scroll, keep the picture, move it in your own memory and draw the rows that are left. Then put the
+whole canvas: there is no call to move what is on it, which is slower in the browsers than a put.
+
+```rust
+let left = FrameBuf::new(&mut self.rgba, size.width, size.height).expect("as above").scroll(rows);
+self.draw_rows(left);  // the strip the scroll uncovered; all of it for a screenful or more
+```
+
 A call is painted whole or refused whole: `policy: pixels_memory | pixels_row | pixels_place`, or
 `limit: pixels_parts | pixels_area` past 256 rectangles or 33,554,432 pixels (one 8K screen) in one
 `event` or `frame`. `AppEvent::Resize` empties the canvas and may bring another scale: ask for the

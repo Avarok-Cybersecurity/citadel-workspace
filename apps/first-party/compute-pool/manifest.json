@@ -119,8 +119,8 @@
     }
   },
   "artifact": {
-    "sha256": "1573ebc551c76c5a11f159219babeefa7122381433eac818c9f1e025d811dc92",
-    "bytes": 822538,
+    "sha256": "2817e0bdeb2f4151f29c93c602e5fb92de313134ba75437e21bc31688104a013",
+    "bytes": 822843,
     "locations": [
       {
         "kind": "https",

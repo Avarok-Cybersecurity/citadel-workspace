@@ -12,7 +12,7 @@
 //! `Region`s over it.
 
 use crate::call_now as call;
-pub use crate::pixel_parts::{Frame, Part};
+pub use crate::pixel_parts::{Frame, FrameBuf, Part};
 pub use citadel_app_sdk_types::calls::PixelSize;
 use citadel_app_sdk_types::calls::{CanvasPixelSize, CanvasPixels};
 use citadel_app_sdk_types::Refused;
