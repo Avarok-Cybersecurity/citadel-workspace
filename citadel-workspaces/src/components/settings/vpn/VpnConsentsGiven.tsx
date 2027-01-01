@@ -5,16 +5,16 @@
  */
 import { Button } from '@/components/ui/button';
 import { CONSENT_COPY } from '@/lib/vpn/copy';
-import type { ConsentSubject } from '@/lib/vpn/consent';
+import type { GivenSubject } from '@/lib/vpn/consent';
 import { SETTING_BLOCK } from '../setting-row';
 
 interface Props {
-  given: readonly ConsentSubject[];
+  given: readonly GivenSubject[];
   busy: boolean;
-  onWithdraw: (subject: ConsentSubject) => void;
+  onWithdraw: (subject: GivenSubject) => void;
 }
 
-const label = (s: ConsentSubject): string => (s.kind === 'workspace' ? CONSENT_COPY.withdrawWorkspace(s.workspace) : CONSENT_COPY.withdrawPerson(s.name));
+const label = (s: GivenSubject): string => (s.kind === 'workspace' ? CONSENT_COPY.withdrawWorkspace(s.workspace) : CONSENT_COPY.withdrawPerson(s.name));
 
 export function VpnConsentsGiven({ given, busy, onWithdraw }: Props): JSX.Element | null {
   if (given.length === 0) return null;
@@ -22,7 +22,7 @@ export function VpnConsentsGiven({ given, busy, onWithdraw }: Props): JSX.Elemen
     <div className={SETTING_BLOCK} data-testid="vpn-consents">
       <p className="text-xs text-muted-foreground">{CONSENT_COPY.given}</p>
       <div className="flex flex-wrap gap-[8px]">
-        {given.map((s: ConsentSubject): JSX.Element => (
+        {given.map((s: GivenSubject): JSX.Element => (
           <Button key={s.kind === 'workspace' ? 'workspace' : s.cid.toString()} type="button" variant="outline" size="sm"
             className="h-auto min-h-[44px] max-w-full whitespace-normal break-words py-[6px] text-left md:min-h-[32px]" disabled={busy} onClick={(): void => onWithdraw(s)}>{label(s)}</Button>
         ))}

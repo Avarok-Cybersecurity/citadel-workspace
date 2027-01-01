@@ -16,9 +16,9 @@ import { VpnOfferCard } from '../VpnOfferCard';
 const ANNA: OfferPerson = { cid: 11n, name: 'Anna Berg', username: 'anna' };
 const OTHER_ANNA: OfferPerson = { cid: 12n, name: 'Anna Berg', username: 'anna2' };
 const LIMITS: VpnOffer['limits'] = { total_kbps: 50_000, per_person_kbps: 20_000 };
-const offer = (over: Partial<VpnOffer> = {}): VpnOffer => ({ enabled: false, to: { Chosen: { people: [], rooms: [] } }, limits: LIMITS, blocked_ports: [], ...over });
+const offer = (over: Partial<VpnOffer> = {}): VpnOffer => ({ enabled: false, to: { Chosen: { people: [], rooms: [] } }, limits: LIMITS, blocked_ports: [], records: { on: false, days: 30, most_mb: 100 }, ...over });
 const chosen = (...people: bigint[]): VpnOffer['to'] => ({ Chosen: { people, rooms: [] } });
-const holds = (over: Partial<VpnOfferView> = {}): VpnOfferView => ({ cid: SESSION, request_id: null, offer: offer(), cannot_lend: null, state: 'Off', used_by: [], ...over });
+const holds = (over: Partial<VpnOfferView> = {}): VpnOfferView => ({ cid: SESSION, request_id: null, offer: offer(), cannot_lend: null, state: 'Off', used_by: [], cannot_write: null, ...over });
 
 /** The agent: what it holds, and each offer it was asked to save. */
 function agent(first: VpnOfferView, refuse?: VpnOfferRefusal): VpnOffer[] {

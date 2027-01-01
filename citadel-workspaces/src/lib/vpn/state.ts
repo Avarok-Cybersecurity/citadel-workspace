@@ -7,21 +7,25 @@
  */
 import type { VpnAction, VpnOfferedServer, VpnRetryReason, VpnState, VpnStopReason, VpnStatus } from 'citadel-internal-service-wasm-client';
 import { STATE_COPY, VPN_COPY } from './copy';
+import { agreedTo, type RecordsDue } from './records';
+import { RECORDS_COPY } from './records-copy';
 import { isKeyWait, keyChangedCopy, keyWaitCopy, type KeyContext } from './server-key-copy';
 import { agentSilent, GOES_OUTSIDE, LEFT_OUTSIDE, RETRY_COPY, STOP_COPY } from './why-copy';
 
-export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again' | 'pause' | 'resume' | 'continue' | 'open-system-settings';
+export type StateAction = 'turn-off' | 'cancel' | 'choose-another' | 'try-again' | 'pause' | 'resume' | 'continue' | 'open-system-settings' | 'keep-using' | 'records-off';
 
 /** 10 §10.4's "Pause for 5 minutes". */
 export const PAUSE_SECONDS: number = 300;
 
-/** The agent action a row action sends; null for one that is a settings change or a focus. */
-export function agentActionFor(action: StateAction): VpnAction | null {
+/** The agent action a row action sends, `records` being what it agrees to; null for one that is a settings change or a focus. */
+export function agentActionFor(action: StateAction, records: RecordsDue | null): VpnAction | null {
   switch (action) {
     case 'pause': return { Pause: { seconds: PAUSE_SECONDS } };
     case 'resume': return 'Resume';
     case 'continue': return 'ContinueDespiteOverlap';
     case 'open-system-settings': return 'PrepareHelper';
+    case 'keep-using': return records === null ? null : { AgreeRecords: agreedTo(records) };
+    case 'records-off': return { ChooseRecords: { choice: 'Off', agree_to: null } };
     case 'turn-off': case 'cancel': case 'try-again': case 'choose-another': return null;
   }
 }
@@ -46,6 +50,12 @@ export interface StateContext {
   rttMs: number | null;
   /** Only the networks the person chose go through the VPN. */
   onlyNetworks: boolean;
+}
+
+/** The server the tunnel was to, where records it keeps wait for this account's word. */
+export function recordsWaiting(status: VpnStatus, offered: readonly VpnOfferedServer[]): RecordsDue | null {
+  const server: VpnOfferedServer | undefined = offered.find((s: VpnOfferedServer): boolean => s.cid === status.server);
+  return server === undefined || server.records_due === null ? null : { server, days: server.records_due };
 }
 
 /** An offered server's label; null when the list does not hold it. Never a guessed name. */
@@ -73,6 +83,14 @@ function over(pill: string, why: string, blocking: boolean | null | undefined, o
   if (blocking === true) return line(STATE_COPY.blocked, 'bad', sentences(why, STATE_COPY.blockedUntilOff(onlyNetworks)), ['turn-off']);
   if (blocking === false) return line(pill, 'bad', why, otherwise);
   return line(pill, 'bad', sentences(why, STATE_COPY.maybeBlocked(onlyNetworks)), ['turn-off', ...otherwise.filter((a: StateAction) => a !== 'turn-off')]);
+}
+
+/** A VPN that ended over its records goes on with them off, or with another server; what blocks holds meanwhile. */
+function overRecords(stopped: 'KeepsMoreRecords' | 'CannotRecord', server: string, status: VpnStatus, offered: readonly VpnOfferedServer[], ctx: StateContext): StateLine {
+  const due: RecordsDue | null = stopped === 'KeepsMoreRecords' ? recordsWaiting(status, offered) : null;
+  const why: string = capital(due === null ? STOP_COPY[stopped](server, ctx.workspace) : RECORDS_COPY.nowKeeps(server, due.days));
+  const ways: readonly StateAction[] = [...(due === null ? [] : ['keep-using' as const]), 'records-off', 'choose-another', 'turn-off'];
+  return { ...over(STATE_COPY.stopped, why, status.blocking, ctx.onlyNetworks, []), actions: ways };
 }
 
 const keyContext = (status: VpnStatus, ctx: StateContext): KeyContext => ({
@@ -120,6 +138,7 @@ export function describeState(status: VpnStatus, offered: readonly VpnOfferedSer
     // The agent's one word for a path the policy closes. With a server that has no VPN every path
     // is closed, the direct one too, so "only a relay reaches it" would be false.
     if (state.Stopped === 'RelayRuleClosed' && ctx.noServerVpn !== null && !blocks) return over(STATE_COPY.stopped, ctx.noServerVpn, status.blocking, ctx.onlyNetworks, []);
+    if (state.Stopped === 'KeepsMoreRecords' || state.Stopped === 'CannotRecord') return overRecords(state.Stopped, server, status, offered, ctx);
     const why: string = capital(STOP_COPY[state.Stopped](server, ctx.workspace));
     // Access removed: reconnecting would not help, so nothing is retried.
     if (state.Stopped === 'NotForYou') return over(STATE_COPY.stopped, why, status.blocking, ctx.onlyNetworks, ['turn-off']);

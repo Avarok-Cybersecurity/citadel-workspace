@@ -17,7 +17,7 @@ import { VpnPathCard } from '../VpnPathCard';
 const graph: TopologyGraph = toGraph(sampleTopology(1n, 0));
 const view: VpnView = connectedView({ server: SAMPLE_CIDS.priya });
 const path: LivePath = livePath(withLive(view, reported({ Contact: { cid: SAMPLE_CIDS.jordan } }, Date.now())).status, true);
-const withServer: VpnView = { ...view, offered: [{ cid: SAMPLE_CIDS.priya, label: 'Lisbon', region: null, source: 'Workspace' as const, records: 'Counts' as const, online: true, agreed: false, new_since_agreed: false }] };
+const withServer: VpnView = { ...view, offered: [{ cid: SAMPLE_CIDS.priya, label: 'Lisbon', region: null, source: 'Workspace' as const, records: 'Counts' as const, states: { on: false, days: 30 }, records_due: null, online: true, agreed: false, new_since_agreed: false }] };
 afterEach((): void => { document.documentElement.className = ''; });
 
 describe('the live path card', () => {

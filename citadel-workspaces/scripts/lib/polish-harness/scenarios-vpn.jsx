@@ -13,11 +13,12 @@ import { reported, withLive } from '@/lib/vpn/__tests__/live-path-fixtures';
 import { connectedView, FRANKFURT, LISBON, MIRA, offView, SESSION, UNCHOSEN } from '@/lib/vpn/__tests__/vpn-view-fixtures';
 
 const FULL_TUNNEL = { ...FRANKFURT, cid: 9_004n, label: 'full-tunnel test', region: null };
-const offered = [FULL_TUNNEL, FRANKFURT, LISBON, { ...MIRA, label: 'Bartholomew Extraordinarily-Long-Surname', records: { Connections: { days: 365 } } }];
+const offered = [FULL_TUNNEL, FRANKFURT, LISBON, { ...MIRA, label: 'Bartholomew Extraordinarily-Long-Surname', records: { Connections: { days: 365 } }, states: { on: true, days: 365 } }];
 const server = { WorkspaceServer: { cid: FULL_TUNNEL.cid } };
 
 const up = (over) => ({ ...connectedView({ server: FULL_TUNNEL.cid, ...over }), offered, settings: { ...UNCHOSEN, enabled: true, server } });
 const GATEWAY = { ...FULL_TUNNEL, label: 'Frankfurt production gateway' };
+const KEEPING = { ...GATEWAY, records: { Connections: { days: 365 } }, states: { on: true, days: 365 }, records_due: 365 };
 const through = (carrier) => withLive(up({}), reported(carrier, Date.UTC(2026, 11, 26, 14, 5)));
 
 const VIEWS = {
@@ -28,6 +29,10 @@ const VIEWS = {
   'vpn-own-traffic-cannot': offView({ offered, settings: { ...UNCHOSEN, server }, own_traffic: { can_include: false, address_seen: null } }),
   'vpn-long-name': { ...through('Direct'), offered: [GATEWAY, ...offered.slice(1)] },
   'vpn-relay': through({ Relay: { name: null } }),
+  // A longer name than the dialog's buttons are wide, and a change the server has not confirmed.
+  'vpn-recording': { ...through('Direct'), offered: [GATEWAY, ...offered.slice(1)], records: { choice: 'Off', kept: { Connections: { days: 365 } }, waiting: true } },
+  'vpn-records-asked': offView({ offered: [KEEPING, ...offered.slice(1)], settings: { ...UNCHOSEN, server } }),
+  'vpn-records-longer': { ...up({ state: { Stopped: 'KeepsMoreRecords' }, blocking: true }), offered: [KEEPING, ...offered.slice(1)] },
   'vpn-blocked': { ...up({ state: 'Blocked', blocking: true }), turn_off_command: 'citadel-agent --turn-vpn-off' },
   // The longest a stop is said: why, that a block may remain, and both ways on.
   'vpn-stopped': { ...up({ state: { Stopped: 'RelayRuleClosed' }, blocking: null }), offered: [GATEWAY, ...offered.slice(1)], turn_off_command: 'citadel-agent --turn-vpn-off' },
@@ -54,8 +59,8 @@ const KNOWN = [
   { cid: 9_102n, name: 'Mira Okafor', username: 'mira' },
 ];
 const lent = (over, offer) => ({
-  cid: SESSION, request_id: null, cannot_lend: null, state: 'Off', used_by: [], ...over,
-  offer: { enabled: false, to: { Chosen: { people: [], rooms: [] } }, limits: { total_kbps: 50_000, per_person_kbps: 20_000 }, blocked_ports: [], ...offer },
+  cid: SESSION, request_id: null, cannot_lend: null, state: 'Off', used_by: [], cannot_write: null, ...over,
+  offer: { enabled: false, to: { Chosen: { people: [], rooms: [] } }, limits: { total_kbps: 50_000, per_person_kbps: 20_000 }, blocked_ports: [], records: { on: false, days: 30, most_mb: 100 }, ...offer },
 });
 const OFFERS = {
   'vpn-offer-off': lent({}),
