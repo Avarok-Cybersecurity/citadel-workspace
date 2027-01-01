@@ -64,7 +64,7 @@ export function VpnTraySwitch({ account, workspace, managesNetwork, policyApi, h
       {/* A phone's foot has no width for the word beside the name, so it stands under it. */}
       <span className="flex flex-col md:flex-row md:items-center md:gap-[6px]">
         <Label htmlFor={id} className="cursor-pointer text-[13px] font-medium text-inherit">{VPN_COPY.title}</Label>
-        {line.word !== null && <span className="max-w-[110px] truncate text-[11px] leading-[14px] md:text-[12px]" data-testid="desk-vpn-word">{line.word}</span>}
+        {line.word !== null && <span className="max-w-[110px] truncate text-[12px] leading-[14px]" data-testid="desk-vpn-word">{line.word}</span>}
       </span>
       <Switch id={id} aria-describedby={`${id}-says`} checked={on} disabled={held.saving} onCheckedChange={press} />
       <span id={`${id}-says`} role="status" aria-live="polite" className="sr-only">{STATE_COPY.announce(line.says, null)}</span>
