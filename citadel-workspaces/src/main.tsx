@@ -5,7 +5,6 @@ import './index.css'
 // Logo colours, apart from the design tokens on purpose: the mark must not inherit a workspace's palette.
 import './styles/brand-tokens.css'
 import './styles/touch-controls.css'
-import './styles/loading.css'
 
 // Initialize WASM peer bridge (provides peer connection state to WASM ILM via JS callback)
 import { initWasmPeerBridge } from './lib/wasm-peer-bridge'

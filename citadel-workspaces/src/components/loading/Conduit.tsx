@@ -1,3 +1,4 @@
+import '@/styles/loading.css';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ConduitMark, type ConduitState } from './ConduitMark';
 import { markLeaves, markTakesOver } from './hand-over';

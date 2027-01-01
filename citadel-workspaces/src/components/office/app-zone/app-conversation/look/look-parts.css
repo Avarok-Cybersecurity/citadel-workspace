@@ -92,8 +92,7 @@
 .al-status .al-ico { margin-top: 2px; }
 .al-status[data-kind="done"] .al-ico { color: var(--al-ok); }
 .al-status[data-kind="late"] .al-ico { color: var(--al-warn); }
-.al-wait { width: 18px; height: 18px; margin-top: 3px; flex: none; border-radius: 50%; border: 3px solid var(--al-inset-strong); border-top-color: var(--al-primary-ink); animation: al-turn 1s linear infinite; }
-@keyframes al-turn { to { transform: rotate(360deg); } }
+.al-wait { width: 18px; height: 18px; margin-top: 3px; color: var(--al-primary-ink); }
 .al-error { color: var(--al-danger); font-weight: 650; }
 .al-error:empty { display: none; }
 

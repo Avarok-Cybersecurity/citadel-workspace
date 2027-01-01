@@ -50,24 +50,6 @@
   transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* The line's mark: a 12px spinner in Full, an 8px dot elsewhere. */
-@keyframes sign-in-turn {
-  to { transform: rotate(360deg); }
-}
-@keyframes sign-in-pulse {
-  50% { opacity: 0.35; }
-}
-.sign-in-mark {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  border: 2px solid hsl(var(--muted-foreground) / 0.3);
-  border-top-color: hsl(var(--primary-accent));
-  animation: sign-in-turn 0.9s linear infinite;
-}
-
 .lite-motion .sign-in-arrive {
   animation: sign-in-fade 150ms linear backwards;
 }
@@ -78,17 +60,7 @@
 .lite-motion .sign-in-glide {
   transition: none;
 }
-:is(.lite-motion, .reduce-motion) .sign-in-mark {
-  width: 8px;
-  height: 8px;
-  border: 0;
-  background-color: hsl(var(--primary-accent));
-}
-.lite-motion .sign-in-mark {
-  animation: sign-in-pulse 1.2s ease-in-out infinite;
-}
-
-.reduce-motion :is(.sign-in-arrive, .sign-in-mark, [data-sign-in-mask] .sign-in-word, [data-sign-in-mask] .sign-in-box) {
+.reduce-motion :is(.sign-in-arrive, [data-sign-in-mask] .sign-in-word, [data-sign-in-mask] .sign-in-box) {
   animation: none !important;
 }
 .reduce-motion [data-sign-in-mask] :is(.sign-in-word, .sign-in-box) {
@@ -98,17 +70,11 @@
   transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.sign-in-arrive, .sign-in-mark, [data-sign-in-mask] .sign-in-word, [data-sign-in-mask] .sign-in-box) {
+  :is(.sign-in-arrive, [data-sign-in-mask] .sign-in-word, [data-sign-in-mask] .sign-in-box) {
     animation: none !important;
   }
   [data-sign-in-mask] :is(.sign-in-word, .sign-in-box) {
     background-image: none;
-  }
-  .sign-in-mark {
-    width: 8px;
-    height: 8px;
-    border: 0;
-    background-color: hsl(var(--primary-accent));
   }
   .sign-in-glide {
     transition: none !important;

@@ -1,3 +1,4 @@
+import '@/styles/loading.css';
 import { SMALL_ARROW, SMALL_BOX, SMALL_CURVE } from './mark-paths';
 
 interface TraceProps {

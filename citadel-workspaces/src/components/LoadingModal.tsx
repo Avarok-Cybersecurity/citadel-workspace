@@ -1,3 +1,4 @@
+import '@/styles/loading.css';
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { ConduitMark } from "./loading/ConduitMark";

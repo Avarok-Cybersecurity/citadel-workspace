@@ -14,7 +14,7 @@ const sources: string[] = (readdirSync(SRC, { recursive: true }) as string[]).fi
 describe('loaders', () => {
   it('are the two shared ones, and no spinner besides', () => {
     expect(sources.length).toBeGreaterThan(1000);
-    expect(sources.filter((f: string): boolean => /animate-spin|\bLoader2\b|\bLoaderCircle\b/.test(readFileSync(join(SRC, f), 'utf8')))).toEqual([]);
+    expect(sources.filter((f: string): boolean => /animate-spin|rotate\((360deg|1turn)\)|\bLoader2\b|\bLoaderCircle\b/.test(readFileSync(join(SRC, f), 'utf8')))).toEqual([]);
   });
 
   it('start in index.html: Conduit\'s own mark, under 3 KB, with no script and no text', () => {

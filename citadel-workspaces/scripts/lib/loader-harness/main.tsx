@@ -7,7 +7,6 @@ import { createRoot } from 'react-dom/client';
 import { RefreshCw } from 'lucide-react';
 import '@/index.css';
 import '@/styles/brand-tokens.css';
-import '@/styles/loading.css';
 import { paintHarnessLook } from '../harness-look';
 import { Button } from '@/components/ui/button';
 import { WorkspaceLoaderSpinner } from '@/components/ui/workspace-loader-ui';
