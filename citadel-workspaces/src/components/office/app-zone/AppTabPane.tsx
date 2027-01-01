@@ -10,6 +10,7 @@ import { useContext } from 'react';
 import { glueTab, mountFor, type GlueTabLoader } from '@/lib/citadel-apps/first-party/registry';
 import { AppZoneContext, type AppZoneEnvironment } from './app-zone-environment';
 import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZoneRequired';
+import type { MountedFile } from '@/lib/citadel-apps/runtime/mounted-file';
 import type { PanePlacement } from '@/lib/citadel-apps/runtime/placement';
 import type { ZoneProps } from './zone-state';
 import { usePlacedApp, type PlacedApp } from './use-placed-app';
@@ -25,15 +26,18 @@ interface AppTabPaneProps {
   tabId: string;
   /** In a tab (or a panel beside a space), or in a window of a desktop. */
   placed: PanePlacement;
+  /** The file it is opened on; null for an app opened by itself. */
+  file: MountedFile | null;
+  card: boolean;
 }
 
-function PlacedTab({ appId, tabId, placed, env }: AppTabPaneProps & { env: AppZoneEnvironment }): JSX.Element {
+function PlacedTab({ appId, tabId, placed, file, card, env }: AppTabPaneProps & { env: AppZoneEnvironment }): JSX.Element {
   const props: ZoneProps = { app: appId, zone: tabId, height: PLACEHOLDER_HEIGHT, floor: null };
   const { facts, view, waiting, reasonFor, actions }: PlacedApp = usePlacedApp(props, env, placed, null);
   if (view.kind === 'ready' && !waiting && env.me !== null) {
     const mounts: ReturnType<typeof mountFor> = mountFor(view.app.manifest.sdk.abi);
     if (mounts === 'worker' && env.runtime !== null) {
-      return <RuntimeTab env={env} runtime={env.runtime} install={view.install} manifest={view.app.manifest} reasonFor={reasonFor} tabId={tabId} placed={placed} nodeId={env.nodeId} me={env.me} />;
+      return <RuntimeTab env={env} runtime={env.runtime} install={view.install} manifest={view.app.manifest} reasonFor={reasonFor} tabId={tabId} placed={placed} nodeId={env.nodeId} me={env.me} file={file} card={card} />;
     }
     const load: GlueTabLoader | null = mounts === 'glue' ? glueTab(appId) : null;
     if (load !== null && env.runtime !== null) {
@@ -59,10 +63,10 @@ function PlacedTab({ appId, tabId, placed, env }: AppTabPaneProps & { env: AppZo
   );
 }
 
-export function AppTabPane({ appId, tabId, placed }: AppTabPaneProps): JSX.Element {
+export function AppTabPane({ appId, tabId, placed, file, card }: AppTabPaneProps): JSX.Element {
   const env: AppZoneEnvironment | null = useContext(AppZoneContext);
   if (env === null) {
     return <p role="alert" className="m-[16px] text-sm text-destructive-emphasis">This tab can only be shown on a workspace page.</p>;
   }
-  return <PlacedTab appId={appId} tabId={tabId} placed={placed} env={env} />;
+  return <PlacedTab appId={appId} tabId={tabId} placed={placed} file={file} card={card} env={env} />;
 }

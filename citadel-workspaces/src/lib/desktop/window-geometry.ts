@@ -5,7 +5,7 @@
  */
 import { APP_PLACE_MIN_H, WHO_SEES_ROOM } from '@/lib/citadel-apps/place-size';
 import { TOKEN_LIMITS } from './looks/look-spec';
-import type { Area, DeskWindow, Rect, WindowApp, WindowMode } from './window-types';
+import type { Area, DeskWindow, Rect, WindowApp } from './window-types';
 
 export const MIN_W: number = 320;
 export const MIN_H: number = 220;
@@ -87,17 +87,6 @@ export function resizedBy(start: Rect, edge: Edge, dx: number, dy: number, area:
   if (edge.includes('w')) { w = within(Math.round(start.w - dx), Math.max(minW, right - Math.max(0, area.w - REACH)), Math.min(area.w, right - Math.min(start.x, 0))); x = right - w; }
   if (edge.includes('n')) { h = within(Math.round(start.h - dy), Math.max(minH, foot - Math.max(0, area.h - TITLE_BAR)), Math.min(area.h, foot)); y = foot - h; }
   return { x, y, w, h };
-}
-
-/** How near an edge of the area a held window's pointer must be for letting go to snap it there. */
-export const SNAP_EDGE: number = 14;
-
-/** Where a window let go of with the pointer at (px, py) would snap; null inside the area. */
-export function snapAt(px: number, py: number, area: Area): Exclude<WindowMode, 'normal'> | null {
-  if (py <= SNAP_EDGE / 2) return 'maximised';
-  if (px <= SNAP_EDGE) return 'left';
-  if (px >= area.w - SNAP_EDGE) return 'right';
-  return null;
 }
 
 /**

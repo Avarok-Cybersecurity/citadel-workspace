@@ -54,6 +54,7 @@
     "check:app-zone": "node scripts/check-app-zone-geometry.mjs",
     "check:app-conversation": "node scripts/check-app-conversation.mjs",
     "check:app-page": "node scripts/check-app-page.mjs",
+    "check:notepad": "node scripts/check-notepad.mjs",
     "check:app-place": "node scripts/check-app-place.mjs",
     "check:calendar-grid": "node scripts/check-calendar-grid-keyboard.mjs",
     "check:calendar-guide": "node scripts/check-calendar-guide.mjs",

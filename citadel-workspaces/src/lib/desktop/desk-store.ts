@@ -12,16 +12,16 @@ import { keptDeskRecord, readDeskRecord } from './desk-codec';
 import type { DeskEntryKept } from './desk-memory';
 import { withTheme, withoutTheme, type KeptLooks } from './looks/kept-looks';
 import type { ThemePackage } from './looks/theme-format';
-import type { DeskWindow, WindowApp } from './window-types';
-import { EMPTY_RECORD, memoryOf, withMemory, withoutNodes, type DeskMemory, type DeskRecord, type KeptStyle } from './desk-memory';
+import type { Strip } from './strip';
+import { EMPTY_RECORD, withMemory, withoutNodes, type DeskMemory, type DeskRecord, type KeptStyle } from './desk-memory';
 
-/** One space's desktop, for one account. */
-export interface DeskPort {
-  /** Which desktop: a port for the same one, rebuilt, has the same key. */
+/** What changed on an account's desktops since it was last written: written at once, so a window is never kept on two or on none. */
+export interface DesksChange { readonly strip: Strip; readonly on: ReadonlyMap<string, DeskMemory>; /** Passing desktops that went. */ readonly dropped: readonly string[] }
+export interface DesksPort {
   readonly key: string;
-  /** null when this account has never had its desktop open in this space. */
-  load(): Promise<DeskMemory | null>;
-  save(memory: DeskMemory): Promise<void>;
+  /** What is kept of every desktop, closed ones too: the organisation shows where something was left open. */
+  load(): Promise<{ readonly strip: Strip; readonly on: ReadonlyMap<string, DeskMemory> }>;
+  save(change: DesksChange): Promise<void>;
 }
 
 /** The style an account chose and the themes it installed, for all its desktops on this device. */
@@ -36,10 +36,9 @@ export interface StylePort {
 }
 
 export interface DeskStore {
-  forNode(account: bigint, nodeId: string): DeskPort;
   styleOf(account: bigint): StylePort;
-  /** What this account left open on each of its desktops here, by space: the map's tiles read it. */
-  openOn(account: bigint): Promise<ReadonlyMap<string, readonly WindowApp[]>>;
+  /** Every desktop of this account and their order. */
+  desksOf(account: bigint): DesksPort;
   /** Spaces deleted on their server: their desktops go, for every account here. */
   forgetNodes(nodeIds: readonly string[]): Promise<void>;
 }
@@ -77,7 +76,15 @@ export function deskStore({ records, locks, now, report }: DeskStoreDeps): DeskS
     return records.keyOf(account);
   };
   return {
-    openOn: async (account: bigint): Promise<ReadonlyMap<string, readonly WindowApp[]>> => new Map((await read(recordOf(account))).nodes.map((n: DeskEntryKept): [string, WindowApp[]] => [n.node, [...n.memory.desk.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id).map((w: DeskWindow): WindowApp => w.app)])),
+    desksOf: (account: bigint): DesksPort => {
+      const record: string = recordOf(account);
+      return {
+        key: record,
+        load: async (): ReturnType<DesksPort['load']> => { const r: DeskRecord = await read(record); return { strip: r.strip, on: new Map(r.nodes.map((n: DeskEntryKept): [string, DeskMemory] => [n.node, n.memory])) }; },
+        save: ({ strip, on, dropped }: DesksChange): Promise<void> => update(record, (r: DeskRecord): DeskRecord =>
+          [...on].reduce((so: DeskRecord, [id, memory]: [string, DeskMemory]): DeskRecord => withMemory(so, id, memory, now()), { ...withoutNodes(r, new Set(dropped)), strip })),
+      };
+    },
     styleOf: (account: bigint): StylePort => {
       const record: string = recordOf(account);
       return {
@@ -89,14 +96,6 @@ export function deskStore({ records, locks, now, report }: DeskStoreDeps): DeskS
           return { ...r, themes: kept.themes, style: use ? { id: theme.id, plain: r.style?.plain ?? false } : kept.style };
         }),
         remove: (themeId: string): Promise<void> => update(record, (r: DeskRecord): DeskRecord => ({ ...r, ...withoutTheme({ style: r.style, themes: r.themes }, themeId) })),
-      };
-    },
-    forNode: (account: bigint, nodeId: string): DeskPort => {
-      const record: string = recordOf(account);
-      return {
-        key: `${record}\n${nodeId}`,
-        load: async (): Promise<DeskMemory | null> => memoryOf(await read(record), nodeId),
-        save: (memory: DeskMemory): Promise<void> => update(record, (r: DeskRecord): DeskRecord => withMemory(r, nodeId, memory, now())),
       };
     },
     forgetNodes: async (nodeIds: readonly string[]): Promise<void> => {

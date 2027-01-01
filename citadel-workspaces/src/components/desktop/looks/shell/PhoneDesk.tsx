@@ -5,32 +5,20 @@
  * window was put and how large it was, and leaves both as they were. Every look is this desk on a
  * phone; a look's stylesheet is what makes it its own.
  */
-import { useRef, type ReactNode, type RefObject } from 'react';
-import { ChevronLeft, X } from 'lucide-react';
+import { useRef, useState, type RefObject } from 'react';
+import { ChevronLeft, Network, X } from 'lucide-react';
 import { frontWindow } from '@/lib/desktop/window-reducer';
-import type { Area, DeskAction, DeskState, DeskWindow } from '@/lib/desktop/window-types';
-import { DeskGround } from './DeskGround';
-import { DeskPaper } from './DeskPaper';
+import type { DeskWindow } from '@/lib/desktop/window-types';
+import type { DeskShellProps } from '../desk-look';
+import { currentIn, slotIn, type StripPlace } from '../../strip-shell';
+import { DeskNotice } from './DeskNotice';
+import { DeskSlide } from './DeskSlide';
+import { useBarSwipe } from './use-bar-swipe';
+import './strip.css';
 import { useMeasuredArea } from './DeskSurface';
-import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
-import type { GroundModel } from '../../ground-model';
 import { lookRoot, useLook } from '../look-context';
 import './structure.css';
-
-interface PhoneDeskProps {
-  state: DeskState;
-  /** The room a window has: the whole shell. */
-  area: Area | null;
-  onArea: (area: Area) => void;
-  dispatch: (action: DeskAction) => void;
-  entryOf: (win: DeskWindow) => DeskEntry;
-  /** What stands on the ground, and what is behind it. */
-  ground: GroundModel;
-  /** The workspace's mark, on the button that shows every app (DeskMark.tsx). */
-  mark: ReactNode;
-  content: (win: DeskWindow) => ReactNode;
-}
 
 const BAR_BUTTON: string = 'flex h-[44px] w-[44px] flex-none items-center justify-center';
 
@@ -38,7 +26,13 @@ const BAR_BUTTON: string = 'flex h-[44px] w-[44px] flex-none items-center justif
 const SHOWN: string = 'absolute inset-0 flex flex-col overflow-hidden bg-card';
 const PUT_AWAY: string = 'hidden';
 
-export function PhoneDesk({ state, area, onArea, dispatch, entryOf, ground, mark, content }: PhoneDeskProps): JSX.Element {
+export function PhoneDesk({ shell }: { shell: DeskShellProps }): JSX.Element {
+  const { state, area, onArea, dispatch, entryOf, mark, content, strip, notice, organisation } = shell;
+  const [open, setOpen] = useState<boolean>(false);
+  const stage: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  const swipe: ReturnType<typeof useBarSwipe> = useBarSwipe(strip, stage);
+  const slot: number = slotIn(strip, strip.current);
+  const orgName: string = `The organisation. You are on ${currentIn(strip)?.name ?? 'your desktop'}, desktop ${slot + 1} of ${strip.desks.length}`;
   const windows: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);
   const front: DeskWindow | null = frontWindow(state.windows);
   const home = (): void => windows.filter((w: DeskWindow): boolean => !w.minimised).forEach((w: DeskWindow): void => dispatch({ kind: 'minimise', id: w.id }));
@@ -55,19 +49,21 @@ export function PhoneDesk({ state, area, onArea, dispatch, entryOf, ground, mark
           <button type="button" className={BAR_BUTTON} onClick={(): void => dispatch({ kind: 'close', id: front.id })} aria-label={`Close ${entryOf(front).name}`} title="Close"><X aria-hidden className="h-[20px] w-[20px]" /></button>
         </header>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div ref={stage} className="desk-stage relative min-h-0 flex-1 overflow-hidden">
         <div className="desk-ground" hidden={front !== null}>
-          <DeskPaper background={ground.background} picture={ground.picture} />
-          {area !== null && <DeskGround ground={ground} phone />}
+          {strip.desks.map((d: StripPlace, i: number): JSX.Element | null => (strip.drawn.has(d.id) ? <DeskSlide key={d.id} kind="ground" desk={d.id} offset={i - slot} off={open}>{strip.ground(d.id)}</DeskSlide> : null))}
         </div>
         {windows.map((win: DeskWindow): JSX.Element => (
           <section key={win.id} aria-label={entryOf(win).name} hidden={front?.id !== win.id} className={front?.id === win.id ? SHOWN : PUT_AWAY} data-testid={`desk-window-${win.id}`}>
-            {content(win)}
+            {content(win, strip.current)}
           </section>
         ))}
+        {open && area !== null && organisation({ area: { w: area.w, h: area.h - 60 }, hand: null, parked: null, onClose: (): void => setOpen(false), phone: true })}
+        <DeskNotice notice={notice} />
       </div>
-      <nav className="desk-switcher" aria-label="Open windows" data-testid="desk-switcher">
+      <nav {...swipe} className="desk-switcher" aria-label="Open windows" data-testid="desk-switcher">
         <button type="button" className="desk-switch" aria-pressed={front?.app.kind === 'launcher'} onClick={allApps} aria-label="All apps" title="All apps">{mark}</button>
+        <button type="button" className="desk-switch" aria-pressed={open} onClick={(): void => setOpen(!open)} aria-label={orgName} data-testid="desk-org-button"><Network aria-hidden className="h-[20px] w-[20px]" /><span aria-hidden="true">{slot + 1}/{strip.desks.length}</span></button>
         {/* The mark is the launcher's own way in, so it has no second one beside it. */}
         {windows.filter((w: DeskWindow): boolean => w.app.kind !== 'launcher').map((win: DeskWindow): JSX.Element => (
           <button key={win.id} type="button" className="desk-switch" aria-pressed={front?.id === win.id} onClick={(): void => dispatch({ kind: 'focus', id: win.id })}>

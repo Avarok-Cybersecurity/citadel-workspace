@@ -17,6 +17,8 @@ export interface VFSItemActions {
   openersOf: (node: RevfsNode) => Openers | null;
   /** Open the file in `app` (one of `openersOf(node)`). */
   openIn: (app: FileOpener, node: RevfsNode) => void;
+  /** Stands the file on the desktop this list is on, as a card; null where there is none, or for a file that cannot be one. */
+  asWidget: (node: RevfsNode) => (() => void) | null;
   /** Put it in the inspector. */
   inspect: (node: RevfsNode) => void;
   download: (node: RevfsNode) => void;

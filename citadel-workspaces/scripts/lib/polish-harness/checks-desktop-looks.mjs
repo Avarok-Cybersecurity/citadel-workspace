@@ -106,59 +106,6 @@ async function ledgeGroupsWindowsByTaskAndTidies({ page, url, viewport }) {
   return undefined;
 }
 
-async function altitudeZoomsOutToWhatThePageKnows({ page, url, viewport }) {
-  if (phoneOf(viewport)) return 'a phone shows one app at a time: the map is a desktop\'s';
-  await page.goto(`${url('desk-four-windows')}&look=altitude`);
-  const desk = page.getByTestId('desk');
-  await desk.waitFor();
-  await settled(page);
-  assert.equal(await desk.getAttribute('data-depth'), '0');
-  // Every rule that gives the two zooming layers a transition, whatever the person's motion setting lets through.
-  const moved = await page.evaluate(() => {
-    const rules = (list) => [...list].flatMap((r) => (r.cssRules && !r.selectorText ? rules(r.cssRules) : [r]));
-    return [...document.styleSheets].flatMap((sh) => { try { return rules(sh.cssRules); } catch { return []; } })
-      .filter((r) => /\.desk-(ground|beyond)\b(?!-)/.test(r.selectorText ?? ''))
-      // A shorthand that holds a var() has no longhands to read: take each transition's first word.
-      .flatMap((r) => (r.style.transition || r.style.transitionProperty).split(/,(?![^(]*\))/).map((p) => p.trim().split(/\s+/)[0]).filter((p) => p !== ''));
-  });
-  assert.ok(moved.length >= 2, 'the zoom has no transition of its own');
-  assert.ok(moved.every((p) => p === 'transform' || p === 'opacity' || p === 'none'), `the zoom animates ${moved.join(', ')}`);
-  const fillOf = (el) => ({ blur: getComputedStyle(el).backdropFilter, alpha: (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number)[3] ?? 1 });
-  const glass = await page.locator('[data-testid="desk-window-3"]').evaluate(fillOf);
-  assert.ok(glass.blur.includes('blur(') && glass.alpha < 1, `a window is not see-through: ${JSON.stringify(glass)}`);
-  await page.getByTestId('desk-zoom-out').click();
-  await page.locator('[data-testid="desk"][data-depth="1"]').waitFor();
-  await settled(page);
-  const at = async () => page.evaluate(() => ({
-    groundInert: document.querySelector('[data-testid="desk-ground"]').inert,
-    tiles: [...document.querySelectorAll('[data-testid="desk-map"]:not([inert]) [data-testid="desk-tile"]')].map((el) => ({ text: el.innerText.replace(/\s+/g, ' ').trim(), h: el.getBoundingClientRect().height, here: el.dataset.here ?? el.getAttribute('aria-current') })),
-  }));
-  const one = await at();
-  assert.ok(one.groundInert, 'the desktop under the map still takes the keyboard');
-  // The first level out is never a map of one card: the desktop is shown among the others of its space.
-  assert.ok(one.tiles.length >= 2 && one.tiles.some((t) => t.here === 'true') && one.tiles.every((t) => t.h >= 44), `the space's level shows ${JSON.stringify(one.tiles)}`);
-  // A tile says its name and its apps, and nothing nobody told the page: no people, no counts of them, no "active".
-  for (const t of one.tiles) assert.ok(!/\b(online|active|people|person|members?|editing|viewing|ago)\b/i.test(t.text), `a tile says something the page was not told: "${t.text}"`);
-  await page.getByTestId('desk-zoom-out').click();
-  await page.locator('[data-testid="desk"][data-depth="2"]').waitFor();
-  await settled(page);
-  const two = await at();
-  assert.ok(two.tiles.length >= 2, `the parent's level shows ${JSON.stringify(two.tiles)}`);
-  for (const t of two.tiles) assert.ok(!/\b(online|active|people|person|members?|editing|viewing|ago)\b/i.test(t.text), `a tile says something the page was not told: "${t.text}"`);
-  await page.keyboard.press('Escape');
-  await page.locator('[data-testid="desk"][data-depth="1"]').waitFor();
-  await page.keyboard.press('Escape');
-  await page.locator('[data-testid="desk"][data-depth="0"]').waitFor();
-  assert.equal(await page.evaluate(() => document.querySelector('[data-testid="desk-ground"]').inert), false, 'the desktop is still inert after zooming back in');
-  // The plain version, for a weak computer: nothing see-through, nothing blurred.
-  await page.goto(`${url('desk-four-windows')}&look=altitude&plain`);
-  await page.getByTestId('desk').waitFor();
-  await settled(page);
-  const plain = await page.locator('[data-testid="desk-window-3"]').evaluate(fillOf);
-  assert.ok((plain.blur === 'none' || plain.blur === 'blur(0px)') && plain.alpha === 1, `the plain version is still see-through: ${JSON.stringify(plain)}`);
-  return undefined;
-}
-
 async function aThemeFromTheShelfIsDrawnOnItsBase({ page, url, viewport }) {
   await page.goto(`${url('desk-two-windows')}&deskTheme=net.avarok.paper`);
   const root = page.locator('[data-look="ledge"][data-testid="desk"], [data-look="ledge"][data-testid="desk-phone"]');
@@ -208,4 +155,4 @@ async function theDesktopSaysWhereItIsAndFindsApps({ page, url, viewport }) {
   return undefined;
 }
 
-export const DESKTOP_LOOK_CHECKS = { theDesktopSaysWhereItIsAndFindsApps,  aStyleIsChosenAtOnceAndKeepsEveryWindow, ledgeGroupsWindowsByTaskAndTidies, altitudeZoomsOutToWhatThePageKnows, aThemeFromTheShelfIsDrawnOnItsBase };
+export const DESKTOP_LOOK_CHECKS = { theDesktopSaysWhereItIsAndFindsApps,  aStyleIsChosenAtOnceAndKeepsEveryWindow, ledgeGroupsWindowsByTaskAndTidies, aThemeFromTheShelfIsDrawnOnItsBase };

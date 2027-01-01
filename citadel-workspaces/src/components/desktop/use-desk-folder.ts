@@ -26,6 +26,8 @@ function storageOf(files: UseServerRevfsTreeResult, known: boolean): StorageHere
   return storageOffer.kind === 'checking' || !known ? { kind: 'off', why: SERVER_STORAGE_CHECKING } : { kind: 'ready' };
 }
 
+type Changes = Omit<DeskFolder, 'at' | 'storage' | 'exists' | 'items'>;
+
 export function useDeskFolder(account: bigint | null, path: string | null): DeskFolder {
   const files: UseServerRevfsTreeResult = useServerRevfsTree(account);
   const latest: MutableRefObject<UseServerRevfsTreeResult> = useRef<UseServerRevfsTreeResult>(files);
@@ -34,7 +36,7 @@ export function useDeskFolder(account: bigint | null, path: string | null): Desk
   const folder: RevfsNode | null = useMemo((): RevfsNode | null => { const node: RevfsNode | null = tree === null || path === null ? null : findNode(tree, path); return node?.type === 'directory' ? node : null; }, [tree, path]);
   const items: readonly FolderItem[] = useMemo((): readonly FolderItem[] => folder?.children?.map(itemOf) ?? NO_ITEMS, [folder]);
 
-  const changes: Omit<DeskFolder, 'storage' | 'exists' | 'items'> = useMemo((): Omit<DeskFolder, 'storage' | 'exists' | 'items'> => {
+  const changes: Changes = useMemo((): Changes => {
     /** `false` is a change that reached no server: there is no session. */
     const made = async (change: Promise<boolean>): Promise<void> => { if (!(await change)) throw new Error(NOT_READY); };
     const node = (item: FolderItem): RevfsNode => {
@@ -65,5 +67,5 @@ export function useDeskFolder(account: bigint | null, path: string | null): Desk
   const known: boolean = tree !== null && path !== null;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the hook's result is new on every render: these are the parts read
   const storage: StorageHere = useMemo((): StorageHere => storageOf(files, known), [storageOffer, error, known]);
-  return useMemo((): DeskFolder => ({ storage, exists: folder !== null, items, ...changes }), [storage, folder, items, changes]);
+  return useMemo((): DeskFolder => ({ at: account === null || path === null ? null : { account, path }, storage, exists: folder !== null, items, ...changes }), [account, path, storage, folder, items, changes]);
 }

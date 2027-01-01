@@ -6,6 +6,7 @@
  */
 import type { AppIcon, AppInstall, AppSurface, ProductCreates } from 'citadel-workspace-client-ts';
 import { covers } from '@/lib/citadel-apps/install-covers';
+import { extensionOf } from '@/lib/citadel-apps/openers/file-extension';
 import type { InstalledApp } from '@/lib/citadel-apps/openers/installed-openers';
 import { surfacesOf } from '@/lib/citadel-apps/runtime/placement';
 import { surfacesOn } from '@/lib/citadel-apps/surfaces';
@@ -21,6 +22,8 @@ export interface CreatableFile {
   readonly fileName: string;
   /** Which of the app's surfaces shows it. */
   readonly surface: AppSurface;
+  /** Whether one can stand on a desktop as a card, in place of its icon. */
+  readonly widget: boolean;
 }
 
 /** Who is asking, and where. */
@@ -50,7 +53,14 @@ export function creatableFiles(installed: readonly InstalledApp[], reach: Deskto
         const key: string = `${manifest.id}/${p.name}`;
         if (!on.includes(p.surface) || listed.has(key)) return [];
         listed.add(key);
-        return [{ appId: manifest.id, appName: manifest.name, icon: manifest.icon, name: p.name, fileName: `${p.file_name}.${p.extension}`, surface: p.surface }];
+        return [{ appId: manifest.id, appName: manifest.name, icon: manifest.icon, name: p.name, fileName: `${p.file_name}.${p.extension}`, surface: p.surface, widget: p.widget === true }];
       });
     });
 }
+
+const isOne = (name: string) => (f: CreatableFile): boolean => extensionOf(f.fileName) === extensionOf(name);
+
+/** The app that makes files like the one called `name`: what opens it here while the person has chosen no other. */
+export const makerOf = (name: string, creatable: readonly CreatableFile[]): string | null => creatable.find(isOne(name))?.appId ?? null;
+/** The app that shows the file called `name` as a card: one whose product, of that extension, can be one. */
+export const widgetAppFor = (name: string, creatable: readonly CreatableFile[]): string | null => makerOf(name, creatable.filter((f: CreatableFile): boolean => f.widget));

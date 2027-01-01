@@ -35,7 +35,7 @@ function useFolder(/** @type {StageFiles} */ files) {
     const names = new Set(items.map((i) => i.name));
     const copyName = (/** @type {string} */ name) => { const dot = name.lastIndexOf('.'); const at = dot > 0 ? dot : name.length; return `${name.slice(0, at)} (copy)${name.slice(at)}`; };
     return {
-      storage: files.off === undefined ? /** @type {const} */ ({ kind: 'ready' }) : /** @type {const} */ ({ kind: 'off', why: files.off }), exists: true, items,
+      at: { account: 7n, path: HOME }, storage: files.off === undefined ? /** @type {const} */ ({ kind: 'ready' }) : /** @type {const} */ ({ kind: 'off', why: files.off }), exists: true, items,
       make: async (/** @type {{ kind: 'file' | 'folder', name: string }} */ what) => setItems((all) => [...all, inHome(what.name, what.kind)]),
       rename: async (/** @type {FolderItem} */ item, /** @type {string} */ to) => { if (names.has(to)) throw new Error('taken'); setItems((all) => all.map((i) => (i.name === item.name ? inHome(to, i.kind) : i))); },
       duplicate: async (/** @type {FolderItem} */ item) => setItems((all) => [...all, inHome(copyName(item.name), item.kind)]),
@@ -61,6 +61,6 @@ export function useStageGround({ files, state, area, phone, dispatch, entries, o
   const folder = useFolder(files);
   const [opened, setOpened] = useState('');
   const picture = useDeskPicture({ pictures: PICTURES, account: 7n, nodeId: 'room', wanted: backing || state.background?.id === 'picture' });
-  const ground = useDeskGround({ desk: state, area, phone, dispatch, entries, folder, creatable: files.creates === true ? CREATABLE : NONE, picture: picture.url, onOpen, onPlace, tabFor, onFile: (item, appId) => setOpened(`${item.name}${appId === null ? '' : ` in ${appId}`}`) });
+  const ground = useDeskGround({ id: 'room', desk: state, area, phone, dispatch, entries, folder, creatable: files.creates === true ? CREATABLE : NONE, picture: picture.url, onOpen, onPlace, tabFor, onFile: (item, appId) => setOpened(`${item.name}${appId === null ? '' : ` in ${appId}`}`) });
   return { ground, picture, opened };
 }

@@ -1,13 +1,13 @@
 /** A menu row's glyph: the look's own where its set has one, and one plain set, the same in every look, for the rest. */
 import { AppWindow, Copy, FolderPlus, Image, Info, PanelTop, Pencil, Trash2, type LucideIcon } from 'lucide-react';
-import { ArrowDownAZ, BoxSelect, FilePlus2 } from '@/components/desktop/desktop-icons';
+import { ArrowDownAZ, BoxSelect, FilePlus2, StickyNote } from '@/components/desktop/desktop-icons';
 import type { MenuGlyphName } from '@/lib/desktop/desk-actions';
 import { GLYPH_NAMES, type GlyphName } from '@/lib/desktop/looks/look-spec';
 import { LookGlyph } from '../look-context';
 
 type Plain = Exclude<MenuGlyphName, GlyphName>;
 const PLAIN: Readonly<Record<Plain, LucideIcon>> = {
-  open: AppWindow, rename: Pencil, duplicate: Copy, delete: Trash2, create: FilePlus2, folder: FolderPlus, sort: ArrowDownAZ, select: BoxSelect, background: Image, tab: PanelTop, about: Info,
+  open: AppWindow, rename: Pencil, duplicate: Copy, delete: Trash2, create: FilePlus2, folder: FolderPlus, sort: ArrowDownAZ, select: BoxSelect, background: Image, tab: PanelTop, about: Info, widget: StickyNote,
 };
 const isLooks = (name: MenuGlyphName): name is GlyphName => (GLYPH_NAMES as readonly string[]).includes(name);
 

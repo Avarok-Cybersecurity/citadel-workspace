@@ -3,6 +3,7 @@
  * is named, the last window out takes its task with it, and Tidy lays the shown windows side by
  * side without touching what is put away. Plain state, nothing mocked.
  */
+import { EMPTY_STRIP } from '../strip';
 import { describe, expect, it } from 'vitest';
 import { keptDeskRecord, readDeskRecord } from '../desk-codec';
 import { minSizeOf, TITLE_BAR } from '../window-geometry';
@@ -49,7 +50,7 @@ describe('tasks', () => {
   });
   it('is kept with the desktop, and a desktop kept before tasks reads as having none', () => {
     const state: DeskState = run([{ kind: 'task', id: 2, to: 'new' }], FOUR);
-    const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null, home: null } }], style: null, themes: [] }));
+    const kept: unknown = structuredClone(keptDeskRecord({ nodes: [{ node: 'n', at: 1, memory: { desk: state, recents: [], folder: null, home: null } }], style: null, themes: [], strip: EMPTY_STRIP }));
     expect(readDeskRecord(kept).nodes[0].memory.desk).toEqual(state);
     type Old = { nodes: { desk: { tasks?: unknown; windows: { task?: number }[] } }[] };
     const old: Old = kept as Old;

@@ -199,6 +199,7 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) known_accounts: Arc<handover::known_accounts::KnownAccounts>,
     /// Held by whoever reads the handover manifest to write it back (kernel/handover/sign_out.rs).
     pub(crate) manifest_turn: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) dial_turns: Arc<requests::peer::dial_turns::DialTurns>,
     /// Accounts deleted while the installed agent was away (kernel/handover/removals.rs).
     pub(crate) removals: Arc<handover::removals::RemovedAccounts>,
     /// Native notices and the menu-bar app's account rows (kernel/notices).
@@ -328,6 +329,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             set_by: self.set_by.clone(),
             known_accounts: self.known_accounts.clone(),
             manifest_turn: self.manifest_turn.clone(),
+            dial_turns: self.dial_turns.clone(),
             removals: self.removals.clone(),
             local_attempts: self.local_attempts.clone(),
             notices: self.notices.clone(),
@@ -418,6 +420,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             set_by: Default::default(),
             known_accounts: Default::default(),
             manifest_turn: Default::default(),
+            dial_turns: Default::default(),
             removals: Default::default(),
             local_attempts: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]

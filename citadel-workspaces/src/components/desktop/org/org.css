@@ -1,0 +1,71 @@
+/*
+ * The organisation, in every look: one sheet of glass over the desktops, and on it solid things.
+ * All colours are the workspace's. The graph moves as one layer; the blur is dropped for a person who
+ * asks for less of it, and by the view itself when frames come late (use-org-view.ts).
+ */
+.org { position: absolute; inset: 0; z-index: 50; overflow: hidden; touch-action: none; background: hsl(var(--background) / 0.62); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: hsl(var(--foreground)); font-size: 13.5px; user-select: none; -webkit-user-select: none; }
+.org[data-plain='true'], .desk[data-plain='true'] .org { background: hsl(var(--background) / 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) { .org { background: hsl(var(--background) / 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.org-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+.org-lines { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: hsl(var(--control-border)); stroke-width: 1.5; pointer-events: none; }
+.org-place > * { position: absolute; }
+.org-place[data-faded='true'] { opacity: 0.28; }
+.org-disc { display: grid; place-items: center; overflow: hidden; border: 1.5px solid hsl(var(--control-border)); border-radius: 50%; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.org-disc:hover { background: color-mix(in oklab, hsl(var(--primary)) 14%, hsl(var(--card))); }
+.org-disc:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.org-initial { font-size: 20px; font-weight: 650; }
+.org-place[data-state='open'] .org-disc { border: 2px solid hsl(var(--foreground)); }
+.org-place[data-state='here'] .org-disc { border: 3px solid hsl(var(--primary)); }
+.org-place[data-state='saved'] .org-disc { border: 2px dashed hsl(var(--foreground)); }
+.org-place[data-mark='target'] .org-disc { border: 3px solid hsl(var(--primary)); background: color-mix(in oklab, hsl(var(--primary)) 30%, hsl(var(--card))); }
+.org-place[data-mark='refused'] .org-disc { border: 2px dashed hsl(var(--destructive)); opacity: 0.55; }
+.org-drawing { width: 100%; height: 100%; background: color-mix(in oklab, hsl(var(--primary)) 22%, hsl(var(--background))); }
+.org-shape { fill: hsl(var(--card)); stroke: hsl(var(--foreground)); stroke-width: 14; }
+.org-shape-bar { fill: hsl(var(--primary)); }
+.org-name { display: flex; flex-direction: column; justify-content: center; line-height: 1.25; pointer-events: none; }
+.org-name > span { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.org-name small { font-size: 12.5px; }
+.org:not([data-phone='true']) .org-place[data-depth='1'] .org-name { justify-content: flex-start; text-align: center; }
+.org-fold { display: grid; place-items: center; color: hsl(var(--foreground)); }
+.org-fold > span { display: flex; align-items: center; gap: 4px; min-width: 28px; height: 24px; justify-content: center; padding: 0 7px; border: 1px solid hsl(var(--control-border)); border-radius: 12px; background: hsl(var(--card)); font-size: 12.5px; }
+.org-fold:hover > span { background: color-mix(in oklab, hsl(var(--primary)) 18%, hsl(var(--card))); }
+.org-x { display: grid; place-items: center; width: 44px; height: 44px; }
+.org-x > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); box-shadow: 0 0 0 2px hsl(var(--background)); }
+.org[data-far='true'] :is(.org-place[data-depth='2'] .org-name, .org-fold, .org-x) { visibility: hidden; }
+.org[data-far='true'] .org-name > span { overflow: visible; font-size: min(calc(13px / var(--org-k)), 44px); }
+.org[data-far='true'] .org-name small { display: none; }
+.org-head { position: absolute; left: 16px; right: 16px; top: 10px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+.org-head > * { pointer-events: auto; }
+.org-search { display: flex; align-items: center; gap: 8px; width: min(280px, 100%); height: 44px; padding: 0 12px; border: 1px solid hsl(var(--control-border)); border-radius: 12px; background: hsl(var(--card)); }
+.org-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+.org-search:focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+.org-chip, .org-tool, .org-card button { min-height: 44px; border: 1px solid hsl(var(--control-border)); border-radius: 12px; background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.org-chip { padding: 0 14px; }
+.org-chip[aria-pressed='true'], .org-card .org-go { border-color: hsl(var(--primary)); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.org :is(.org-chip, .org-tool, .org-card button, .org-fold, .org-x, .org-version):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.org-tool { display: grid; place-items: center; width: 44px; }
+.org-tools { position: absolute; left: 16px; bottom: 12px; display: flex; gap: 6px; }
+.org-version { position: absolute; right: 16px; bottom: 12px; padding: 4px 8px; border-radius: 6px; background: hsl(var(--card)); font-size: 12px; }
+.org-bring { position: absolute; left: 50%; bottom: 64px; margin: 0; padding: 8px 14px; border-radius: 12px; background: #000; color: #fff; transform: translateX(-50%); pointer-events: none; }
+.org-card { position: absolute; z-index: 2; left: 0; top: 0; display: grid; gap: 10px; width: 304px; max-height: calc(100% - 76px); overflow: auto; padding: 14px; border: 1px solid hsl(var(--control-border)); border-radius: 16px; background: hsl(var(--card)); box-shadow: 0 12px 32px -8px black; user-select: text; -webkit-user-select: text; }
+.org-card[data-phone='true'] { top: auto; bottom: 0; width: 100%; max-height: 70%; border-radius: 16px 16px 0 0; }
+.org-card[data-ready='false'] { visibility: hidden; }
+.org-card header { display: flex; gap: 8px; align-items: flex-start; }
+.org-card header > div { flex: 1; min-width: 0; }
+.org-card h3 { margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.org-card p { margin: 0; }
+.org-card header p, .org-card small { color: hsl(var(--muted-foreground)); }
+.org-card ul { display: grid; gap: 4px; margin: 6px 0; padding: 0; list-style: none; }
+.org-card li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.org-card li > span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-card .org-go { font-weight: 650; }
+.org-card .org-go:disabled { opacity: 0.55; }
+.org-no { color: hsl(var(--foreground)); font-weight: 600; }
+.org-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.org-acts > button { padding: 0 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .org { animation: org-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+  .org-world[data-glide='true'] { transition: transform 260ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+}
+@keyframes org-in { from { opacity: 0; } }
+:root:is(.reduce-motion, .lite-motion) :is(.org, .org-world) { animation: none; transition: none !important; }

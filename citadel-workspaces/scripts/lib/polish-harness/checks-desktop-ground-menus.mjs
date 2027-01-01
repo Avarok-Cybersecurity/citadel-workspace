@@ -135,7 +135,7 @@ async function aLongPressOpensASheet({ page, url, viewport }) {
   try {
     const phone = await context.newPage();
     await ground(phone, url, 'desk-ground-creates');
-    const press = (selector) => phone.locator(selector).evaluate((el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', isPrimary: true, pointerId: 9, button: 0, clientX: r.left + 20, clientY: r.top + r.height - 90 })); });
+    const press = (selector) => phone.locator(selector).evaluate((el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', isPrimary: true, pointerId: 9, button: 0, clientX: r.left + 20, clientY: r.top + r.height - 90 })); });
     await press(CSV);
     const menu = phone.getByTestId('desk-icon-menu');
     await menu.waitFor();

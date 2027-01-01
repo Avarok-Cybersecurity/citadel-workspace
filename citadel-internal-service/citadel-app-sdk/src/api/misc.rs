@@ -34,6 +34,8 @@ wrappers! {
         fn read(path: &str, offset: u64, len: u32) -> Vec<u8> = FilesRead { path: path.into(), offset, len }, |b: BytesValue| b.bytes.0;
         fn write(path: &str, bytes: &[u8]) -> () = FilesWrite { path: path.into(), bytes: Bytes(bytes.to_vec()) }, |r| r;
         fn delete(path: &str) -> () = FilesDelete { path: path.into() }, |r| r;
+        /// A file the member opened, over the version `base` (`files.opened`).
+        fn save_opened(file: u32, base: &str, bytes: Vec<u8>) -> OpenedFileSaved = OpenedFileSave { file, base: base.into(), bytes: Bytes(bytes) }, |r| r;
     }
     chat {
         fn recent(limit: u32) -> Vec<ChatMessage> = ChatRecent { limit }, |m: ChatMessages| m.messages;

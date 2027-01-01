@@ -5,9 +5,11 @@
  * started again by the store.
  */
 import { EMPTY_RECORD } from './desk-memory';
+import { readCards } from './desk-cards';
 import { readBackground, readPlaces } from './icon-places';
 import { MAX_THEMES } from './looks/kept-looks';
 import { readTheme, type ThemePackage, type ThemeRead } from './looks/theme-format';
+import { readStrip } from './strip-codec';
 import type { DeskEntryKept, DeskMemory, DeskRecord, KeptFolder, KeptStorage, KeptStyle, RecentApp } from './desk-memory';
 import type { DeskState, DeskTask, DeskWindow, Rect, WindowApp, WindowMode } from './window-types';
 
@@ -26,7 +28,7 @@ const list = (value: unknown): unknown[] => { if (!Array.isArray(value)) throw n
 function readApp(raw: unknown): WindowApp {
   const a: Fields = fields(raw);
   if (a.kind === 'launcher' || a.kind === 'files' || a.kind === 'about') return { kind: a.kind };
-  if (a.kind === 'app' && typeof a.appId === 'string' && a.appId !== '') return { kind: 'app', appId: a.appId };
+  if (a.kind === 'app' && typeof a.appId === 'string' && a.appId !== '') return typeof a.file === 'string' && a.file.startsWith('/') ? { kind: 'app', appId: a.appId, file: a.file } : { kind: 'app', appId: a.appId };
   throw new Error(SHAPE);
 }
 
@@ -50,7 +52,9 @@ function readDesk(raw: unknown): DeskState {
   const tasks: DeskTask[] = d.tasks === undefined ? [] : list(d.tasks).map((raw: unknown): DeskTask => { const t: Fields = fields(raw); if (typeof t.name !== 'string' || t.name === '') throw new Error(SHAPE); return { id: num(t.id), name: t.name }; });
   const known: Set<number> = new Set(tasks.map((t: DeskTask): number => t.id));
   if (known.size !== tasks.length || windows.some((w: DeskWindow): boolean => w.task !== undefined && !known.has(w.task))) throw new Error(SHAPE);
-  return { windows, nextId, focused: d.focused, tasks, icons: readPlaces(d.icons), background: readBackground(d.background) };
+  const desk: DeskState = { windows, nextId, focused: d.focused, tasks, icons: readPlaces(d.icons), background: readBackground(d.background) };
+  const cards: DeskState['cards'] = readCards(d.cards, nextId);
+  return cards === undefined ? desk : { ...desk, cards };
 }
 
 function readStorage(raw: unknown): KeptStorage {
@@ -111,16 +115,17 @@ export function readDeskRecord(value: unknown): DeskRecord {
   if (v.store_version !== DESK_RECORD_VERSION) {
     throw new Error(`the desktops kept on this device were written in another layout (store version ${String(v.store_version)}; this client reads ${DESK_RECORD_VERSION})`);
   }
-  return { nodes: list(v.nodes).map(readEntry), style: readStyle(v.style), themes: readThemes(v.themes) };
+  return { nodes: list(v.nodes).map(readEntry), style: readStyle(v.style), themes: readThemes(v.themes), strip: readStrip(v.strip) };
 }
 
-const keptDesk = ({ windows, nextId, focused, tasks, icons, background }: DeskState): DeskState => ({ windows, nextId, focused, tasks, icons, background });
+const keptDesk = ({ windows, nextId, focused, tasks, icons, background, cards }: DeskState): DeskState => ({ windows, nextId, focused, tasks, icons, background, ...(cards === undefined ? {} : { cards }) });
 
 export function keptDeskRecord(record: DeskRecord): unknown {
   return {
     store_version: DESK_RECORD_VERSION,
     style: record.style,
     themes: record.themes,
+    strip: record.strip,
     nodes: record.nodes.map((n: DeskEntryKept): unknown => ({
       node: n.node, at: n.at, folder: n.memory.folder, home: n.memory.home, recents: n.memory.recents, desk: keptDesk(n.memory.desk),
     })),

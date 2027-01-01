@@ -10,11 +10,14 @@
  * the one it keeps.
  */
 import { useCallback, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { clampRect, heldRect, minSizeOf, resizedBy, shownRect, snapAt, type Edge, type Size } from '@/lib/desktop/window-geometry';
+import { clampRect, heldRect, minSizeOf, resizedBy, shownRect, type Edge, type Size } from '@/lib/desktop/window-geometry';
 import type { Area, DeskAction, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-types';
+import type { WindowHand } from './use-window-hand';
 import { usePointerHold, type HoldRules, type Point, type PointerHold } from './use-pointer-hold';
 
-type Snap = Exclude<WindowMode, 'normal'> | null;
+/** Over the organisation a held window is drawn this small, this far below and right of the pointer. */
+const SMALL: number = 0.3;
+const BESIDE: number = 18;
 
 interface WindowPointerInput {
   win: DeskWindow;
@@ -24,8 +27,9 @@ interface WindowPointerInput {
   /** The window's own element. */
   frame: RefObject<HTMLElement>;
   dispatch: (action: DeskAction) => void;
-  /** Where letting go now would snap it, for the shell to show. */
-  onSnapHint: (mode: Snap) => void;
+  /** The desktop it is on, and what the hand does with it beyond that desktop. */
+  desk: string;
+  hand: WindowHand;
 }
 
 /** Up to this many px a press on the title bar is a click or half a double click, not a move. */
@@ -46,15 +50,14 @@ const scaleOf = (layer: HTMLElement): number => (layer.offsetWidth === 0 ? 1 : l
 
 const modeAction = (id: number, mode: Exclude<WindowMode, 'normal'>): DeskAction => (mode === 'maximised' ? { kind: 'toggle-maximise', id } : { kind: 'snap', id, side: mode });
 
-export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint }: WindowPointerInput): WindowPointer {
+export function useWindowPointer({ win, area, layer, frame, dispatch, desk, hand }: WindowPointerInput): WindowPointer {
   const { take, letGo, on }: PointerHold<Rect> = usePointerHold<Rect>();
   const min: Size = minSizeOf(win.app);
 
-  const moving: (el: HTMLElement, from: Point, scale: number) => HoldRules<Rect> = useCallback((el: HTMLElement, from: Point, scale: number): HoldRules<Rect> => {
+  const moving: (el: HTMLElement, from: Point, page: Point, scale: number) => HoldRules<Rect> = useCallback((el: HTMLElement, from: Point, page: Point, scale: number): HoldRules<Rect> => {
     const start: Rect = heldRect(win, from.x, area);
-    let snap: Snap = null;
-    const hint = (next: Snap): void => { if (next !== snap) { snap = next; onSnapHint(next); } };
-    const settle = (): void => { el.style.transform = ''; el.style.willChange = ''; delete el.dataset.held; };
+    let at: Point = from;
+    const settle = (): void => { el.style.transformOrigin = ''; el.style.transform = ''; el.style.willChange = ''; delete el.dataset.held; };
     return {
       start, slop: SLOP,
       lift: (): void => {
@@ -62,28 +65,32 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
         if (win.mode !== 'normal') dispatch({ kind: 'move', id: win.id, x: start.x, y: start.y });
         el.style.willChange = 'transform';
         el.dataset.held = 'move';
+        hand.lift({ desk, id: win.id });
       },
       at: (by: Point): Rect => {
         const [dx, dy]: readonly [number, number] = [by.x / scale, by.y / scale];
-        hint(snapAt(from.x + dx, from.y + dy, area));
+        at = { x: from.x + dx, y: from.y + dy };
+        hand.track(at, { x: page.x + by.x, y: page.y + by.y }, area);
         return clampRect({ ...start, x: start.x + dx, y: start.y + dy }, area, min);
       },
-      write: (now: Rect): void => { el.style.transform = `translate3d(${now.x - start.x}px, ${now.y - start.y}px, 0)`; },
+      write: (now: Rect): void => {
+        el.style.transformOrigin = '0 0';
+        el.style.transform = hand.small() ? `translate3d(${at.x + BESIDE - start.x}px, ${at.y + BESIDE - start.y}px, 0) scale(${SMALL})` : `translate3d(${now.x - start.x}px, ${now.y - start.y}px, 0)`;
+      },
       drop: (last: Rect): void => {
-        const to: Snap = snap;
+        const to: ReturnType<WindowHand['drop']> = hand.drop(last);
         settle();
-        hint(null);
-        dispatch(to === null ? { kind: 'move', id: win.id, x: last.x, y: last.y } : modeAction(win.id, to));
+        if (to !== 'placed') dispatch(to === null ? { kind: 'move', id: win.id, x: last.x, y: last.y } : modeAction(win.id, to));
       },
       back: (): void => {
         settle();
-        hint(null);
+        hand.back();
         if (win.mode === 'normal') return;
         dispatch({ kind: 'resize', id: win.id, rect: win.rect });
         dispatch(modeAction(win.id, win.mode));
       },
     };
-  }, [win, area, min, dispatch, onSnapHint]);
+  }, [win, area, min, dispatch, desk, hand]);
 
   const resizing: (el: HTMLElement, edge: Edge, scale: number) => HoldRules<Rect> = useCallback((el: HTMLElement, edge: Edge, scale: number): HoldRules<Rect> => {
     const start: Rect = shownRect(win, area);
@@ -102,7 +109,7 @@ export function useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint
     if (frame.current === null || layer.current === null || (event.target as HTMLElement).closest('button, [role="menuitem"]') !== null) return;
     const room: DOMRect = layer.current.getBoundingClientRect();
     const scale: number = scaleOf(layer.current);
-    take(event, moving(frame.current, { x: (event.clientX - room.left) / scale, y: (event.clientY - room.top) / scale }, scale));
+    take(event, moving(frame.current, { x: (event.clientX - room.left) / scale, y: (event.clientY - room.top) / scale }, { x: event.clientX, y: event.clientY }, scale));
   }, [take, moving, frame, layer]);
   const resize: WindowPointer['resize'] = useCallback((edge: Edge) => (event: ReactPointerEvent<HTMLElement>): void => {
     if (frame.current !== null && layer.current !== null) take(event, resizing(frame.current, edge, scaleOf(layer.current)));

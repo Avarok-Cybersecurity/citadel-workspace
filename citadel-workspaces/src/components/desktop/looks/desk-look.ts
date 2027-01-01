@@ -9,8 +9,7 @@
  *    plate, glyph set, controls, motion, backdrop and which shell it uses. Data, complete or it
  *    does not compile; a theme package may change only this.
  *  - its chrome: what stands around the windows from md up (`Above`, `Below`), what is drawn
- *    under them (`Backdrop`) and, for a look with a map, what lies one zoom out (`Beyond`). All
- *    get the same props and keep no state of the desktop.
+ *    under them (`Backdrop`). All get the same props and keep no state of the desktop.
  *  - its stylesheet, every rule under `.desk[data-look='<id>']`, drawing the parts the shared
  *    shell (looks/shell) and window contents are built from: `desk-window`, `desk-titlebar`,
  *    `desk-ctl`, `desk-icon`, `desk-glyph`, `desk-mark` (`data-tint` 0-5), `desk-file`,
@@ -22,11 +21,14 @@
  */
 import type { ComponentType, ReactNode } from 'react';
 import type { LookSpec } from '@/lib/desktop/looks/look-spec';
-import type { MapLevel, MapStep } from '@/lib/desktop/desk-map';
+import type { WindowAt } from '@/lib/desktop/desks';
+import type { MapStep } from '@/lib/desktop/desk-map';
 import type { Area, DeskAction, DeskState, DeskWindow, WindowApp } from '@/lib/desktop/window-types';
 import type { DeskPlace } from '@/lib/desktop/desk-actions';
 import type { DeskEntry, RecentTile } from '../desk-entries';
-import type { GroundModel } from '../ground-model';
+import type { OrgSwitch, StripShell } from '../strip-shell';
+import type { NoticeBoard } from '../use-notice';
+import type { WindowHand } from './shell/use-window-hand';
 import type { LauncherProps } from '../Launcher';
 
 export interface DeskShellProps {
@@ -40,8 +42,6 @@ export interface DeskShellProps {
   readonly entryFor: (app: WindowApp) => DeskEntry;
   /** Everything that can be opened here, the desktop's own first. */
   readonly entries: readonly DeskEntry[];
-  /** What stands on the ground, and what is behind it. */
-  readonly ground: GroundModel;
   readonly recents: readonly RecentTile[];
   readonly onOpen: (entry: DeskEntry) => void;
   readonly onPlace: (place: DeskPlace) => void;
@@ -52,25 +52,33 @@ export interface DeskShellProps {
   readonly mark: ReactNode;
   /** The time of day, as text. */
   readonly clock: string;
-  readonly content: (win: DeskWindow) => ReactNode;
-  /** From this desktop outward: its space, that space's parent, up to the workspace. Empty for a look with no map. */
-  readonly levels: readonly MapLevel[];
+  readonly content: (win: DeskWindow, desk: string) => ReactNode;
+  /** The desktops side by side; `state` and the rest are the current one's. */
+  readonly strip: StripShell;
+  readonly notice: NoticeBoard;
+  /** The organisation, drawn over the desktops while it is open. */
+  readonly organisation: (props: OrganisationProps) => ReactNode;
   /** Where this desktop is, outermost first: the workspace down to this space. */
   readonly path: readonly MapStep[];
   /** Another space's desktop, from the map or the path. */
   readonly onDesk: (nodeId: string) => void;
 }
 
-/** What a look's chrome is handed: the shell's props, and how far out the view is (0 is the desk itself). */
-export interface DeskChromeProps extends DeskShellProps {
-  readonly depth: number;
-  readonly onDepth: (depth: number) => void;
+export interface OrganisationProps {
+  readonly area: Area;
+  readonly hand: WindowHand | null;
+  /** The window a place is being chosen for by key. */
+  readonly parked: WindowAt | null;
+  readonly onClose: () => void;
+  readonly phone: boolean;
 }
+
+/** What a look's chrome is handed: the shell's props, and the way to the organisation. */
+export interface DeskChromeProps extends DeskShellProps { readonly org: OrgSwitch }
 
 export interface DeskLook {
   readonly spec: LookSpec;
   readonly Above: ComponentType<DeskChromeProps> | null;
   readonly Below: ComponentType<DeskChromeProps> | null;
   readonly Backdrop: ComponentType | null;
-  readonly Beyond: ComponentType<DeskChromeProps> | null;
 }

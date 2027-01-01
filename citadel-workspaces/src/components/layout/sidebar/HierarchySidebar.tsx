@@ -1,3 +1,4 @@
+import { useNodeActionRequests, type NodeActionRequest } from '@/lib/node-actions-request';
 import { useState, useCallback, useMemo } from 'react';
 import { describeFailure } from '@/lib/failure-message';
 import { debugLog } from '@/lib/debug-config';
@@ -153,6 +154,13 @@ export function HierarchySidebar(): JSX.Element {
   const handleAdminSettings: (node: DomainNode) => void = useCallback((node: DomainNode): void => {
     setAdminNode(node);
   }, []);
+
+  // Asked for from the organisation, whose cards offer what a place's own menu does.
+  useNodeActionRequests(({ action, nodeId }: NodeActionRequest): void => {
+    if (action === 'create-inside') { handleNodeCreate(nodeId === WORKSPACE_ROOT_ID ? null : nodeId); return; }
+    const node: DomainNode | undefined = state.nodes[nodeId];
+    if (node !== undefined) handleAdminSettings(node);
+  });
 
   const handleSetDefault: (node: DomainNode) => Promise<void> = useCallback(async (node: DomainNode): Promise<void> => {
     try {

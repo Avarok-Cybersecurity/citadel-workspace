@@ -12,12 +12,14 @@ import { isEnterCommit } from '@/lib/keyboard-commit';
 import { Minus, Square, Copy, X } from 'lucide-react';
 import type { Edge } from '@/lib/desktop/window-geometry';
 import type { WindowControl } from '@/lib/desktop/looks/look-spec';
-import type { Area, DeskAction, DeskTask, DeskWindow, Rect, WindowMode } from '@/lib/desktop/window-types';
+import type { Area, DeskAction, DeskTask, DeskWindow, Rect } from '@/lib/desktop/window-types';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import { TitlebarProvider, type TitlebarRoom } from '../../titlebar-tools';
 import { useLook } from '../look-context';
 import type { KeyMode } from '@/lib/desktop/desk-actions';
+import type { WindowHand } from './use-window-hand';
+import { useSettle } from './use-settle';
 import { WindowMenu } from './WindowMenu';
 import { boxStyle, useWindowPointer, type WindowPointer } from './use-window-pointer';
 
@@ -29,7 +31,9 @@ interface DeskFrameProps {
   area: Area;
   layer: RefObject<HTMLElement>;
   dispatch: (action: DeskAction) => void;
-  onSnapHint: (mode: Exclude<WindowMode, 'normal'> | null) => void;
+  /** The desktop it is on, and the hand that may take it to another. */
+  desk: string;
+  hand: WindowHand;
   /** The desktop's tasks, for a look that groups by them; null for one that does not. */
   tasks: readonly DeskTask[] | null;
   children: ReactNode;
@@ -41,10 +45,11 @@ const KEY_STEP: number = 24;
 const EDGES: readonly Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, onSnapHint, tasks, children }: DeskFrameProps): JSX.Element {
+export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, desk, hand, tasks, children }: DeskFrameProps): JSX.Element {
   const frame: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   const bar: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
-  const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, dispatch, onSnapHint });
+  const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, dispatch, desk, hand });
+  useSettle(frame, rect, win.mode);
   const [keyMode, setKeyMode] = useState<KeyMode | null>(null);
   // Tools its contents put in the bar, and what pressing the bar between them does.
   const [slot, setSlot] = useState<HTMLElement | null>(null);

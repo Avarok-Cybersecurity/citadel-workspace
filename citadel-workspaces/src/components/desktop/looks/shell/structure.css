@@ -4,7 +4,6 @@
  * and its edges are here, one rule for every look: how deep the shadow is comes from the look's `lift`.
  */
 .desk-ground { position: absolute; inset: 0; overflow: hidden; }
-.desk-beyond { position: absolute; inset: 0; overflow: auto; }
 .desk-window { position: absolute; display: flex; flex-direction: column; }
 /* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
 .desk-window { contain: layout style; }

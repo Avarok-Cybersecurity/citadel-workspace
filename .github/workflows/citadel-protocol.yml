@@ -377,6 +377,9 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'macOS' && steps.macos_fixtures.outcome == 'success' }}
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features="std,filesystem,localhost-testing$VENDORED"
       # The tests ignored for want of coturn's `turnserver`: a call over a relay, its moves, its
       # release. They ran in no job, and eleven went red unnoticed. Here, on the macOS leg, because
@@ -469,6 +472,9 @@ jobs:
       - name: ${{ matrix.threading }} testing
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk ${{ matrix.default_features }} --features="${{ matrix.features }}$VENDORED"
       # Blocking. It ran with continue-on-error, so a failure could never turn the run red; the
       # last runs before this change all passed (0 failures in 10 iterations each).
@@ -647,6 +653,9 @@ jobs:
       - name: single-threaded testing
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk --no-default-features --features=std,filesystem,localhost-testing --release
       - name: Fetch media test fixtures (multi-threaded build)
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && steps.fixtures.outcome == 'success' }}
@@ -655,6 +664,9 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && steps.fixtures.outcome == 'success' }}
         env:
           CITADEL_OFFLINE: "1"
+          # What the peer connection does, for the failed test's log: run 52993425176 had one with no
+          # path within 30 s and nothing to say which half of the handshake was waited for.
+          RUST_LOG: "citadel=info,str0m=debug,is=debug,dimpl=debug"
         run: cargo nextest run --locked --package citadel_sdk --features=multi-threaded,localhost-testing --release
 
   coverage:

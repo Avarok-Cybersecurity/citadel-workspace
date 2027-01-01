@@ -3,7 +3,7 @@
  * sorted by it. Only the lines in view are on the page (rows-layout.ts), however many there are.
  */
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type MouseEvent, type MutableRefObject, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type MouseEvent, type MutableRefObject, type RefObject } from 'react';
 import { canModify } from '@/components/file-manager/item-permissions';
 import type { VFSItemActions } from '@/components/file-manager/vfs-item-actions';
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
@@ -17,6 +17,7 @@ import { ExplorerRow } from './ExplorerRow';
 import type { ExplorerView } from './ExplorerTools';
 import type { ExplorerRoom } from './use-explorer-size';
 import type { FolderDrops } from './use-folder-drops';
+import { useHeldMenu, type HeldMenu } from '../use-held-menu';
 import { useListInput, type ListInput } from './use-list-input';
 import { useRowsWindow, type RowsWindow } from './use-rows-window';
 
@@ -85,6 +86,7 @@ export function ExplorerList(props: ExplorerListProps): JSX.Element {
   const renamed: MutableRefObject<boolean> = useRef<boolean>(false);
   useEffect((): void => { if (renamed.current) { renamed.current = false; if (document.activeElement === document.body) scroller.current?.focus(); } });
   const endRename: () => void = useCallback((): void => { renamed.current = true; setRenaming(null); }, []);
+  const held: HeldMenu = useHeldMenu();
   const [menuOn, setMenuOn] = useState<RevfsNode | null>(null);
   const byDate: boolean = grouped && order.by === 'date' && entries.some((e: ExplorerEntry): boolean => e.at !== null);
   const layout: RowsLayout = useMemo((): RowsLayout => layoutRows({
@@ -141,7 +143,7 @@ export function ExplorerList(props: ExplorerListProps): JSX.Element {
       ref={scroller} role="grid" tabIndex={0} data-desk-focus="true" aria-label={title} aria-multiselectable="true" aria-rowcount={(view === 'grid' ? layout.lines.length : entries.length) + 1}
       aria-activedescendant={drawn ? `${ids}-${cursor}` : undefined} className="fx-scroll" data-view={view} data-takes={folder !== null && drops.takes === folder.path ? true : undefined} data-testid="files-list"
       onScroll={onScroll} {...input.on}
-      onPointerDownCapture={(e: PointerEvent): void => { if (e.pointerType === 'touch') askMenu(e.target); }} onContextMenuCapture={onContextMenuCapture}
+      onContextMenuCapture={onContextMenuCapture}
       onDragStart={lift} onDragOver={(e: DragEvent): void => drops.over(e, folderAt(e))} onDragLeave={(e: DragEvent): void => { if (e.target === e.currentTarget) drops.over(e, null); }}
       onDrop={(e: DragEvent): void => drops.drop(e, folderAt(e))} onDragEnd={drops.end}
     >
@@ -158,7 +160,7 @@ export function ExplorerList(props: ExplorerListProps): JSX.Element {
   // One element whatever is listed: put inside a menu only for a storage, the list would be made anew, and lose the keyboard, between a folder and a list of people.
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild disabled={folder === null}>{list}</ContextMenuTrigger>
+      <ContextMenuTrigger asChild {...held} disabled={folder === null}>{list}</ContextMenuTrigger>
       {folder !== null && <VFSMenuContent node={menuOn} folder={folder.path} actions={folder.actions} hasPasteItems={folder.hasPasteItems} onStartRename={(node: RevfsNode): void => setRenaming(node.path)} />}
     </ContextMenu>
   );

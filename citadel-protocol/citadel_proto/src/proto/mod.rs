@@ -94,6 +94,7 @@ pub mod server_probe;
 pub(crate) mod session;
 mod session_abandon;
 pub(crate) mod session_end_devices;
+pub(crate) mod session_inbound;
 mod session_inbound_frame;
 pub(crate) mod session_ledger;
 pub(crate) mod session_manager;

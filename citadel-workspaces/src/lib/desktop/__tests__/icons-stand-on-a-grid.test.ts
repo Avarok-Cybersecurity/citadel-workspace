@@ -3,7 +3,7 @@
  * and nothing an icon does moves another. Pure rules on real state; nothing is stood in for.
  */
 import { describe, expect, it } from 'vitest';
-import { cellAt, gridFor, laidOut, movedTo, nextIcon, pinned, sortedPlaces, tidiedPlaces, underBand, type Grid, type Layout } from '../icon-grid';
+import { cellAt, gridFor, laidOut, movedTo, nextIcon, NO_SPANS, pinned, sortedPlaces, tidiedPlaces, underBand, type Grid, type Layout } from '../icon-grid';
 import type { Cell, IconPlace } from '../window-types';
 
 const at = (c: number, r: number): Cell => ({ c, r });
@@ -62,8 +62,8 @@ describe('the icon grid', () => {
 
   it('tidies away the gaps in the order they are read, and sorts in the order it is given', () => {
     const layout: Layout = laidOut(places(['a', 5, 0], ['b', 0, 3], ['c', 2, 2]), ['a', 'b', 'c'], GRID);
-    expect(shown(laidOut(tidiedPlaces(layout, GRID), ['a', 'b', 'c'], GRID))).toEqual({ b: '0,0', c: '0,1', a: '0,2' });
-    expect(sortedPlaces(['c', 'a', 'b'], GRID)).toEqual(places(['c', 0, 0], ['a', 0, 1], ['b', 0, 2]));
+    expect(shown(laidOut(tidiedPlaces(layout, GRID, NO_SPANS), ['a', 'b', 'c'], GRID))).toEqual({ b: '0,0', c: '0,1', a: '0,2' });
+    expect(sortedPlaces(['c', 'a', 'b'], layout, GRID, NO_SPANS)).toEqual(places(['c', 0, 0], ['a', 0, 1], ['b', 0, 2]));
   });
 
   it('steps to the nearest icon in a direction, and stays when there is none', () => {

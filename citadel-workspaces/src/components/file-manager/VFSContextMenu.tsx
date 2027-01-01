@@ -1,7 +1,7 @@
 /**
  * The three right-click menus: a file, a folder, and the empty canvas.
  *
- * File: Preview, Open in <app> and Open with… (file-openers: only where an app opens it), Download, Share, Rename, Move to, Copy link, Delete.
+ * File: Preview, Open in <app> and Open with… (file-openers: only where an app opens it), Show as a widget (only in a desktop's window), Download, Share, Rename, Move to, Copy link, Delete.
  * Folder: Open, Share folder, Rename, Move to, Delete.
  * Canvas: New folder, Upload, Paste, Refresh.
  *
@@ -17,6 +17,7 @@ import {
 import {
   ClipboardPaste, Download, Eye, FileUp, FolderInput, FolderOpen, FolderPlus, Link2, Pencil, RefreshCw, Share2, Trash2,
 } from 'lucide-react';
+import { StickyNote } from '@/components/desktop/desktop-icons';
 import { RevfsFileState, type RevfsNode } from '@/types/revfs-types';
 import { canDelete, canDownload, canModify } from './item-permissions';
 import { fileMenuModel, type FileMenuModel } from '@/lib/citadel-apps/openers/openers';
@@ -57,6 +58,7 @@ function DeleteItem({ onSelect }: { onSelect: () => void }): JSX.Element {
 
 function FileItems({ node, actions, onStartRename }: { node: RevfsNode; actions: VFSItemActions; onStartRename: (n: RevfsNode) => void }): JSX.Element {
   const modifiable: boolean = canModify(node);
+  const asWidget: (() => void) | null = actions.asWidget(node);
   const menu: FileMenuModel = fileMenuModel(actions.openersOf(node), canDownload(node));
   return (
     <>
@@ -64,6 +66,11 @@ function FileItems({ node, actions, onStartRename }: { node: RevfsNode; actions:
         <Eye className="mr-2 h-4 w-4" aria-hidden="true" />Preview<Hint s={VFS_SHORTCUTS.preview} />
       </ContextMenuItem>
       <VFSOpenItems menu={menu} onOpen={(app) => actions.openIn(app, node)} />
+      {asWidget !== null && (
+        <ContextMenuItem onSelect={asWidget} className={ITEM} data-testid="vfs-as-widget">
+          <StickyNote className="mr-2 h-4 w-4" aria-hidden="true" />Show as a widget
+        </ContextMenuItem>
+      )}
       {canDownload(node) && (
         <ContextMenuItem onSelect={() => actions.download(node)} {...keys(VFS_SHORTCUTS.download)} className={ITEM}>
           <Download className="mr-2 h-4 w-4" aria-hidden="true" />

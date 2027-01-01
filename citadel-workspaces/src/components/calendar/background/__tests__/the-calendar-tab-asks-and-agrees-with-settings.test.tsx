@@ -58,7 +58,7 @@ const { default: CalendarNotificationsHere } = await import('../CalendarNotifica
 const { WORKSPACE_ROOT_ID } = await import('@/lib/workspace-constants');
 
 const TOPICS: AppInstall['granted'] = ['group.topic.subscribe', 'group.topic.publish'];
-const tab = (): JSX.Element => <AppZonePage nodeId={WORKSPACE_ROOT_ID} runtime={null}><AppTabPane appId={CALENDAR} tabId="calendar" placed="tab" /></AppZonePage>;
+const tab = (): JSX.Element => <AppZonePage nodeId={WORKSPACE_ROOT_ID} runtime={null}><AppTabPane appId={CALENDAR} tabId="calendar" placed="tab" file={null} card={false} /></AppZonePage>;
 
 /** What a placeholder says and offers: its state, its words, and its buttons. */
 interface Shown { state: string | null; text: string; buttons: string[] }

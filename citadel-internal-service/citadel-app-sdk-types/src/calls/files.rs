@@ -1,4 +1,5 @@
-//! `files`: the workspace's server file store, under the install's scope.
+//! `files`: the workspace's server file store, under the install's scope; and the files a member
+//! opened in the app, each saved back to where it came from and nowhere else.
 
 use crate::Bytes;
 use alloc::string::String;
@@ -33,5 +34,29 @@ abi_types! {
 
     pub struct FilesDelete {
         pub path: String,
+    }
+
+    /// How a file the member opened is saved back (`AppEvent::OpenFile::saves`).
+    pub struct OpenedFileSaves {
+        /// This opening of the file, for as long as the instance runs.
+        pub file: u32,
+        /// Names the file among those of the app, the same when it is opened again.
+        pub name: String,
+        /// The version these bytes are.
+        pub rev: String,
+    }
+
+    /// Save an opened file over the version `base`; reply `OpenedFileSaved`.
+    pub struct OpenedFileSave {
+        pub file: u32,
+        pub base: String,
+        pub bytes: Bytes,
+    }
+
+    #[serde(rename_all = "snake_case")]
+    pub enum OpenedFileSaved {
+        Saved { rev: String },
+        /// Nothing was written: the file is no longer the version `base`. This is what it holds.
+        Changed { rev: String, bytes: Bytes },
     }
 }

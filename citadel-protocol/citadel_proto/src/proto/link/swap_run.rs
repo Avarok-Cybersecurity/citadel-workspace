@@ -1,6 +1,6 @@
 //! One stream's run of a session (`super::swap::run_links`): its writer on a task of its own, its
 //! reader merged across a Migrate's two paths (`super::merge`, `super::swap_cut`), until the run
-//! ends and says how.
+//! ends and says how. What it read and is still being handled then is the session's to finish.
 
 use super::journal::StreamJournal;
 use super::merge::{Frames, MergedReader};
@@ -18,12 +18,15 @@ use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::outbound_sender::OutboundPrimaryStreamReceiver;
 use crate::proto::packet::HeaderObfuscator;
 use crate::proto::session::{CitadelSession, FINAL_REPLY_FLUSH_GRACE};
+use crate::proto::session_inbound::{read_stream, stream_error, Handling, InboundStream};
+use crate::proto::session_inbound_frame::InboundFrame;
 use crate::proto::traffic::meter::StreamMeter;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::tokio::sync::mpsc::UnboundedReceiver;
 use citadel_io::NetworkError;
 use futures::StreamExt;
+use std::future::Future;
 
 /// The streams a run can be handed: a server's reattached or migrated one, a client's migrate.
 pub(super) struct Arrivals<'a, T: PlatformOps> {
@@ -48,15 +51,21 @@ fn frames_of<T: PlatformOps>(
     Box::pin(futures::stream::iter(first.into_iter().map(Ok)).chain(reader))
 }
 
-pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn run_one<R: Ratchet, T: PlatformOps, H, F>(
     session: &CitadelSession<R, T>,
+    handling: &mut Handling<H, F>,
     mut stream: T::Stream,
     preface: Option<Preface>,
     outbound: &mut OutboundPrimaryStreamReceiver,
     meter: &StreamMeter,
     stopper: &mut broadcast::Receiver<()>,
     arrivals: Arrivals<'_, T>,
-) -> Ended<T::Stream> {
+) -> Ended<T::Stream>
+where
+    H: Fn(InboundFrame) -> F,
+    F: Future<Output = std::io::Result<()>>,
+{
     let Arrivals { incoming, handoffs } = arrivals;
     // Until it closes, the node's stop waits on this stream (`OutboundDrain::stream`).
     let _open = session.outbound_drain.stream();
@@ -114,22 +123,22 @@ pub(super) async fn run_one<R: Ratchet, T: PlatformOps>(
     }
     // A resume sent ahead (`reattach::v3::zero_rtt`): its answer is the stream's first frame.
     let pending = session.link.pending().take();
-    let (inbound, generation) = (session.clone(), journal.generation);
-    let (meter_in, obfuscator_in) = (meter.clone(), obfuscator.clone());
+    let mut stream = InboundStream {
+        frames: merged,
+        obfuscator: obfuscator.clone(),
+        meter: meter.clone(),
+        generation: journal.generation,
+        peer_cid: None,
+    };
     let reader = async move {
-        let mut reader = merged;
         if let Some(pending) = pending {
-            client_reads_answer(&inbound, pending, &mut reader).await?;
+            let answer = client_reads_answer(session, pending, &mut stream.frames);
+            match handling.beside(answer).await {
+                Ok(answered) => answered?,
+                Err(err) => return stream_error(session, err, None),
+            }
         }
-        CitadelSession::execute_inbound_stream(
-            reader,
-            inbound,
-            None,
-            obfuscator_in,
-            meter_in,
-            generation,
-        )
-        .await
+        read_stream(session, stream, handling).await
     };
     citadel_io::tokio::pin!(reader);
     let repath = session.link.repath.notified();

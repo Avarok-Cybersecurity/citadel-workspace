@@ -8,7 +8,7 @@ use citadel_types::proto::SmoothedRtt;
 
 use super::end::WebRtcEnd;
 use super::prover::{tick, ProbedRoute};
-use super::restart_ask::Why;
+use super::restart_ask::{Behind, Why};
 use super::restart_link::RestartLink;
 use crate::proto::link::server_look::look_at_server;
 use crate::proto::misc::platform_ops::PlatformOps;
@@ -91,13 +91,19 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
                 let now = started.elapsed();
                 // Only the route carrying the messages answers for their acks, and has a call on it.
                 let state = inner_state!(session.state_container);
-                carries = state.carries(route.peer_cid, route.route_id);
+                let carried = std::mem::replace(
+                    &mut carries,
+                    state.carries(route.peer_cid, route.route_id),
+                );
                 let oldest = carries
                     .then(|| state.journal_for(route.peer_cid))
                     .flatten()
                     .and_then(|journal| journal.lock().oldest_wait(Instant::now()));
                 drop(state);
                 if let (Some(cell), true) = (&cell, carries) {
+                    if !carried {
+                        cell.move_slot().restart().taken_over();
+                    }
                     hearing.heard(cell.datagram_arrivals(), now);
                 }
                 probe.probe_every(hearing.probe_every(now, policy.probe_interval));
@@ -111,7 +117,11 @@ pub(super) async fn keep_carrying<R: Ratchet, T: PlatformOps, E: WebRtcEnd>(
                 if carries && probe.is_silent(now, patience) {
                     look_again(Why::Silent);
                     if let Some(cell) = cell.as_ref().filter(|_| session.link.reach.is_up()) {
-                        if cell.move_slot().restart().unheard(patience) {
+                        let behind = match cell.standby_slot().route() {
+                            Some(_) => Behind::Standby,
+                            None => Behind::Nothing,
+                        };
+                        if cell.move_slot().restart().unheard(patience, behind) {
                             log::info!(target: "citadel", "[WebRTC P2P] {} is not heard over the data channel since it was looked for again; letting it go for a new one", route.peer_cid);
                             // The next route is opened at once: it brings the call's channel with it.
                             if cell.release_slot().is_held() {

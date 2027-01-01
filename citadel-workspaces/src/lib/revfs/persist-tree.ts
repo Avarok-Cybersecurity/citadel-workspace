@@ -58,9 +58,16 @@ export function markTreeRead(treeKey: string): void {
   readKeys.add(treeKey);
 }
 
+/** Keys whose last write did not reach the disk: what this session holds is ahead of it. */
+const unwritten: Set<string> = new Set<string>();
+
+/** Whether the disk has everything this session did to a key's tree. */
+export const isTreeWritten = (treeKey: string): boolean => !unwritten.has(treeKey);
+
 /** For tests: forget what has been read, so a scenario starts cold. */
 export function resetTreeReadTracking(): void {
   readKeys.clear();
+  unwritten.clear();
 }
 
 export async function persistTree(io: RevfsIO, treeKey: string, tree: RevfsNode): Promise<void> {
@@ -80,7 +87,9 @@ export async function persistTree(io: RevfsIO, treeKey: string, tree: RevfsNode)
 
   const result: RevfsIntentResult = await io.execute({ type: 'persist-tree', treeKey, tree });
 
-  if (result.type !== 'persist-tree' || !result.success) {
+  if (result.type === 'persist-tree' && result.success) unwritten.delete(treeKey);
+  else {
+    unwritten.add(treeKey);
     debugLog('RevfsPersist', `Tree ${treeKey} could not be written to disk — changes may not survive a reload`);
     eventEmitter.emit('revfs:persist-failed', { treeKey });
   }

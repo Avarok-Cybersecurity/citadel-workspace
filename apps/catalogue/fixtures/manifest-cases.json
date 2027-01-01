@@ -4612,6 +4612,174 @@
    ]
   },
   {
+   "name": "creates a note that can be a widget",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window",
+       "widget": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a note that says it is no widget",
+   "expect": "ok",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window",
+       "widget": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a widget shown in a tab",
+   "expect": "Creates",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "node_tab",
+       "widget": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "creates a product whose widget is a word",
+   "expect": "Json",
+   "set": [
+    {
+     "path": [
+      "surfaces"
+     ],
+     "value": [
+      "node_tab",
+      "desktop_window"
+     ]
+    },
+    {
+     "path": [
+      "opens"
+     ],
+     "value": {
+      "extensions": [
+       "note",
+       "md"
+      ],
+      "surface": "desktop_window",
+      "max_bytes": 1048576
+     }
+    },
+    {
+     "path": [
+      "creates"
+     ],
+     "value": [
+      {
+       "name": "Note",
+       "extension": "note",
+       "file_name": "Untitled note",
+       "surface": "desktop_window",
+       "widget": "yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "name": "creates an empty list of products",
    "expect": "Creates",
    "set": [

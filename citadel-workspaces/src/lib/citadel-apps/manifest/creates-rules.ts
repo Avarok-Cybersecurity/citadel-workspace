@@ -24,6 +24,7 @@ function productProblem(product: ProductCreates, opens: FileOpens, surfaces: rea
   if (!fileNameOk(product.file_name)) return `"${name}": its file name is not one`;
   if (!opens.extensions.includes(product.extension)) return `"${name}": the app does not open what it creates`;
   if (!surfaces.includes(product.surface)) return `"${name}": its surface is not one the app paints, so nothing would show it`;
+  if (product.widget === true && product.surface !== 'desktop_window') return `"${name}": it stands on a desktop as a card, so a desktop's window has to show it`;
   return null;
 }
 
