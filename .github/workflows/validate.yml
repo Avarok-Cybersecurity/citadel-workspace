@@ -517,8 +517,10 @@ jobs:
     name: The ${{ matrix.target }} agent ships no build-machine home path
     # The Intel Mac leg cross-compiles on Apple Silicon, and the agent crate alone is most of it:
     # 42 min of a 52m40s build on master (run 50360246429), and still compiling after 47 min when
-    # 0.15.31 hit the old 60-minute bound (run 50410979642). The same bound as the release leg.
-    timeout-minutes: 90
+    # 0.15.31 hit the old 60-minute bound (run 50410979642). The Apple Silicon leg took 54 to 66
+    # min and, on a slow runner, was still compiling after 90 (run 53046457634). The same bound as
+    # the release leg.
+    timeout-minutes: 120
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
