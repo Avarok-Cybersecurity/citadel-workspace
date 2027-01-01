@@ -11,7 +11,10 @@ use citadel_sdk::vpn::exit_config::ExitRole;
 use citadel_sdk::vpn::{Ended, ExitEgress, MachineNetworks};
 
 use super::drive::tunnel_status;
+use super::meet::want;
+use super::served_again;
 use super::standings::{ask_anew, keep};
+use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::negotiation::ExitSays;
 use crate::kernel::CitadelWorkspaceService;
 
@@ -73,10 +76,14 @@ pub(crate) fn serve<T: IOInterface + Sync, R: Ratchet>(
     Ok(async move {
         let through = || tunnel_status(&this, me).and_then(|status| status.server);
         let stands = |peer| standings.on_arrival(peer);
+        let store = HostKv::account(this.host_io(), me);
+        let served = || offering.users();
+        let reach = |peer| want(&this, me, peer);
         let over = tokio::select! {
             ended = runs => Over::Exit(ended),
             () = offering.admit_arrivals(&taps, through, stands) => Over::Session,
             () = keep(&this, me, &standings, &offering) => Over::Session,
+            () = served_again::keep(&store, served, reach, tokio::time::sleep) => Over::Session,
         };
         say_exit(&this, me, None);
         over

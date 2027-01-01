@@ -32,6 +32,7 @@ pub(crate) mod person_news;
 pub(crate) mod protection;
 pub(crate) mod respond;
 pub(crate) mod serve;
+pub(crate) mod served_again;
 mod served_routes;
 #[cfg(unix)]
 pub(crate) mod server_addresses;
