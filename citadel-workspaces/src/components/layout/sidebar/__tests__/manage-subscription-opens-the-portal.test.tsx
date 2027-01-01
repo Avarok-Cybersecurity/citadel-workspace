@@ -133,6 +133,15 @@ describe('manage subscription, with the claim code', () => {
     expect((screen.getByLabelText('Claim code') as HTMLInputElement).type).toBe('password');
   });
 
+  it('takes a code pasted with the gaps it was shown with', async () => {
+    const { fake } = await refusedToClaim({ status: 200, body: { portal_url: PORTAL } });
+    await userEvent.click(screen.getByLabelText('Claim code'));
+    await userEvent.paste(CODE.replace(/.{8}/g, '$& '));
+    await manage();
+    await screen.findByText(/opened in a new tab/i);
+    expect(fake.requests[0]).toMatchObject({ body: { claim_code: CODE } });
+  });
+
   it('opens the portal in a new tab, clears the code, and never logs it', async () => {
     const printed: unknown[][] = [];
     for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {

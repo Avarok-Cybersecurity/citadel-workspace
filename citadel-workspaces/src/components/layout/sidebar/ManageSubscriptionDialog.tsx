@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { presentedClaimCode } from '@/lib/onboarding/claim-code';
 import type { ControlPlane } from '@/lib/onboarding/control-plane-client';
 import {
   describePortalRefusal,
@@ -106,7 +107,7 @@ export function ManageSubscriptionDialog({ open, onOpenChange, slug, api, openTa
 
   const viaClaim = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const presented: string = claimCode.trim();
+    const presented: string = presentedClaimCode(claimCode).trim();
     if (presented.length === 0 || outcome.kind === 'opening') return;
     try {
       await settle(async (): Promise<SessionPortalOutcome> => ({ kind: 'opened', portalUrl: await api.openPortal(slug, presented) }));

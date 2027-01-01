@@ -27,8 +27,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ErrorPayload } from '@/lib/workspace-events';
+import type { WorkspaceProtocolPayload } from 'citadel-workspace-client-ts';
 import { pageTenantDomain } from '@/lib/deployment/page-meta';
 import { WorkspaceInitializationModal } from '../WorkspaceInitializationModal';
+
+/** What the dialog last asked of the server. */
+let sent: WorkspaceProtocolPayload | null = null;
 
 /** Captured when the modal subscribes, so the test can answer as the server. */
 let rejectWith: ((payload: ErrorPayload) => void) | null = null;
@@ -48,7 +52,7 @@ vi.mock('@/lib/workspace-events', () => ({
 
 vi.mock('@/lib/workspace-service', () => ({
   default: {
-    sendWorkspaceRequest: async (): Promise<void> => {},
+    sendWorkspaceRequest: async (payload: WorkspaceProtocolPayload): Promise<void> => { sent = payload; },
     getUserPermissions: async (): Promise<void> => {},
   },
 }));
@@ -75,6 +79,21 @@ function visibleText(): string {
 
 beforeEach((): void => {
   rejectWith = null;
+  sent = null;
+});
+
+describe('what the prompt sends', () => {
+  const CODE: string = '0123abcd'.repeat(8);
+  it.each([
+    ['a claim code pasted with the gaps it was shown with', CODE.replace(/.{8}/g, '$& '), CODE],
+    ['a master password with spaces in it', ' correct horse battery ', ' correct horse battery '],
+  ])('%s', async (_what: string, pasted: string, secret: string): Promise<void> => {
+    renderPrompt();
+    await userEvent.click(screen.getByLabelText(/workspace master password/i));
+    await userEvent.paste(pasted);
+    await userEvent.click(screen.getByTestId('init-modal-submit'));
+    await waitFor((): void => expect(sent).toMatchObject({ Request: { UpdateWorkspace: { workspace_master_password: secret } } }));
+  });
 });
 
 describe('what the initialization prompt tells you', () => {

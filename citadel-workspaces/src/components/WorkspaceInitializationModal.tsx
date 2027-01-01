@@ -26,6 +26,7 @@ import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { forgetIssuedClaim } from '@/lib/onboarding/claim-handoff';
 import { forgetGrant } from '@/lib/onboarding/claim-reissue';
 import { browserSealedSecrets } from '@/lib/sealed-secret';
+import { presentedClaimCode } from '@/lib/onboarding/claim-code';
 import { useClaimCodePrefill } from '@/lib/onboarding/use-claim-code-prefill';
 
 export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModalProps> = ({
@@ -76,7 +77,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
             const request: WorkspaceProtocolRequest = {
                 UpdateWorkspace: {
                     workspace_id: null,
-                    workspace_master_password: masterPassword,
+                    workspace_master_password: presentedClaimCode(masterPassword),
                     name: null,
                     description: null,
                     metadata: metadataBytes

@@ -1,16 +1,9 @@
-import { useState, type JSX } from 'react';
+import { Fragment, useState, type JSX } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { claimCodeGroups } from '@/lib/onboarding/claim-code';
 
 type CopyState = 'idle' | 'copied' | 'failed';
-
-/**
- * The control plane issues a 64-hex-character code. Shown in groups of eight so it
- * can be read back and checked by eye; the Copy button always copies it raw.
- */
-function groupClaimCode(code: string): string {
-  return /^[0-9a-f]{64}$/.test(code) ? (code.match(/.{8}/g) ?? [code]).join(' ') : code;
-}
 
 /** A claim code to read or copy, and whether copying worked. */
 export function ClaimCodeValue({ claimCode }: { readonly claimCode: string }): JSX.Element {
@@ -31,9 +24,10 @@ export function ClaimCodeValue({ claimCode }: { readonly claimCode: string }): J
         <code
           data-testid="claim-code"
           aria-label="Claim code"
-          className="min-w-0 flex-1 select-all break-all rounded-lg border border-border bg-background px-4 py-3 font-mono text-lg tracking-wider text-foreground"
+          className="min-w-0 flex-1 select-all break-words rounded-lg border border-border bg-background px-4 py-3 font-mono text-lg tracking-wider text-foreground"
         >
-          {groupClaimCode(claimCode)}
+          {/* Set apart by a margin, never by a character: what is selected here is pasted as it is. */}
+          {claimCodeGroups(claimCode).map((group: string, i: number): JSX.Element => <Fragment key={i}>{i > 0 && <wbr />}<span className="mr-3 last:mr-0">{group}</span></Fragment>)}
         </code>
         <Button type="button" variant="outline" size="lg" onClick={() => { void copyCode(); }} className="h-11 gap-2" data-testid="claim-code-copy">
           {copy === 'copied' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
