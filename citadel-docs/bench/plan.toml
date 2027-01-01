@@ -247,6 +247,22 @@ iterations = 300
 
 # In-process competitors (feature `competitors`).
 
+[plan."docx-rs/docx_open/1p"]
+warmup = 200
+iterations = 1000
+
+[plan."docx-rs/docx_open/10p"]
+warmup = 50
+iterations = 300
+
+[plan."docx-rs/docx_open/100p"]
+warmup = 3
+iterations = 30
+
+[plan."docx-rs/docx_open/500p"]
+warmup = 2
+iterations = 10
+
 [plan."yrs/crdt_type/10k_chars"]
 warmup = 5
 iterations = 50

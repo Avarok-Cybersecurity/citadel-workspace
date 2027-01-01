@@ -118,7 +118,7 @@ jobs:
             "$bin" run --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" --plan bench/plan.toml $wasm \
               --machine "$(scripts/runner-machine.sh)" --commit "$leg" --out "$RUNNER_TEMP/$leg.json"
           done
-      - name: in-process competitors (rustybuzz, yrs)
+      - name: in-process competitors (docx-rs, rustybuzz, yrs)
         run: |
           target/release/cdoc-bench competitors --corpus "$RUNNER_TEMP/corpus" --pages "$PAGES" \
             --plan bench/plan.toml --out "$RUNNER_TEMP/competitors"
