@@ -202,8 +202,8 @@
 .desk[data-look='classic'] { --who-bar: var(--desk-hue); --who-ink: var(--desk-ink); --who-faint: color-mix(in oklab, var(--desk-ink) 88%, var(--desk-hue)); --who-count: color-mix(in oklab, var(--desk-ink) 18%, var(--desk-lo)); --who-tint: color-mix(in oklab, var(--desk-ink) 16%, var(--desk-hue)); --who-press: color-mix(in oklab, var(--desk-ink) 28%, var(--desk-hue)); --who-edge: color-mix(in oklab, var(--desk-ink) 55%, var(--desk-hue)); --who-focus: var(--desk-ink); }
 
 /* ---- suspended apps (shell/suspended) ---- */
-.desk[data-look='classic'] .desk-zz { --zz-ring: rgb(255 255 255 / 0.5); --zz-wash: rgb(0 0 0 / 0.28); --zz-wash-on: rgb(0 0 0 / 0.44); align-self: center; margin-right: 6px; }
-.desk[data-look='classic'] .desk-zz-box { height: 34px; border-radius: 5px; color: #fff; }
+.desk[data-look='classic'] .desk-zz { --zz-ring: color-mix(in oklab, var(--desk-ink) 50%, transparent); --zz-wash: color-mix(in oklab, black 28%, transparent); --zz-wash-on: color-mix(in oklab, black 44%, transparent); align-self: center; margin-right: 6px; }
+.desk[data-look='classic'] .desk-zz-box { height: 34px; border-radius: 5px; color: var(--desk-ink); }
 .desk[data-look='classic'] .desk-zz-box[data-hot='true']::after { top: 3px; right: 3px; box-shadow: none; }
-.desk[data-look='classic'] .desk-zz-box:focus-visible { outline-color: #fff; }
+.desk[data-look='classic'] .desk-zz-box:focus-visible { outline-color: var(--desk-ink); }
 @media (pointer: coarse) { .desk[data-look='classic'] .desk-zz-box { height: 44px; } }
