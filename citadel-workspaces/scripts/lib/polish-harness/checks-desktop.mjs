@@ -173,7 +173,7 @@ async function startCarriesTheWorkspaceMark({ page, url, viewport, look }) {
     const probe = document.createElement('canvas').getContext('2d');
     const rgbOf = (colour) => { probe.fillStyle = colour; probe.fillRect(0, 0, 1, 1); const d = probe.getImageData(0, 0, 1, 1).data; return 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'; };
     const chip = lum(rgbOf(getComputedStyle(mark).backgroundColor));
-    const ink = lum(rgbOf(getComputedStyle(mark).color));
+    const ink = lum(rgbOf(getComputedStyle(mark.querySelector('path') ?? mark)[mark.querySelector('path') === null ? 'color' : 'stroke']));
     return { mark: box(mark), button: box(button), name: button.getAttribute('aria-label'), brand: mark.dataset.brand, logo: mark.querySelector('svg, img') !== null, contrast: (Math.max(chip, ink) + 0.05) / (Math.min(chip, ink) + 0.05), text: button.innerText.trim() };
   })()`);
   assert.equal(m.brand, 'citadel', 'a workspace with no logo does not show the Citadel mark');

@@ -64,7 +64,7 @@
 .desk[data-look='ledge'] .desk-start:hover, .desk[data-look='ledge'] .desk-start[data-state='open'] { background: var(--l-tint); }
 .desk[data-look='ledge'] .desk-brand { width: 34px; height: 34px; border-radius: 29%; background: var(--l-pri); color: var(--l-on-pri); }
 /* The Citadel mark has its own two colours, which need the surface under them. */
-.desk[data-look='ledge'] .desk-brand[data-brand='citadel'] { background: var(--l-surface); }
+.desk[data-look='ledge'] .desk-brand[data-brand='citadel'] { background: var(--l-surface); color: var(--l-ink); }
 .desk[data-look='ledge'] .desk-groups { display: flex; align-items: center; flex: 1 1 0; min-width: 0; gap: 12px; overflow: hidden; }
 .desk[data-look='ledge'] .desk-group { display: flex; align-items: center; gap: 7px; min-width: 44px; flex: 0 1 auto; }
 .desk[data-look='ledge'] .desk-group-name { flex: 0 1 auto; min-width: 28px; max-width: 132px; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
