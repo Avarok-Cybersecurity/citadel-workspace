@@ -5,15 +5,16 @@
 //! the older with REPLACED; a side alone for `wait` closes with ALONE; `close_all` closes every
 //! session with a code. The end-to-end test against a real edge checks the two agree.
 
+use crate::proto::misc::native_wt_endpoint::ServerEndpoint;
 use crate::proto::peer::datagram_pair::lifetime::edge_close_code;
 use crate::proto::session_migrate::WebTransportPathTrust;
 use citadel_io::tokio;
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use wtransport::{Connection, Endpoint, Identity, ServerConfig};
+use wtransport::{Connection, Identity, ServerConfig};
 
 /// How a test relay behaves.
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +32,8 @@ pub const EDGE_RULES: RelayRules = RelayRules {
     wait: Duration::from_secs(30),
     drop_first: 0,
 };
+
+const ANY_LOOPBACK_PORT: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 
 type Seats = Arc<Mutex<HashMap<String, (u64, Connection)>>>;
 
@@ -51,11 +54,11 @@ impl TestRelay {
         let identity = Identity::self_signed(["localhost", "127.0.0.1"]).unwrap();
         let hash = *identity.certificate_chain().as_slice()[0].hash().as_ref();
         let config = ServerConfig::builder()
-            .with_bind_address("127.0.0.1:0".parse().unwrap())
+            .with_bind_address(ANY_LOOPBACK_PORT)
             .with_identity(identity)
             .keep_alive_interval(Some(Duration::from_secs(1)))
             .build();
-        let endpoint = Endpoint::server(config).unwrap();
+        let endpoint = ServerEndpoint::bind(&config, ANY_LOOPBACK_PORT).unwrap();
         let addr = endpoint.local_addr().unwrap();
         let seats: Seats = Arc::default();
         let held = seats.clone();
@@ -63,9 +66,10 @@ impl TestRelay {
         let counted = relayed.clone();
         tokio::spawn(async move {
             let mut next_id = 0u64;
-            loop {
-                let request = endpoint.accept().await.await;
-                let Ok(request) = request else { continue };
+            while let Some(incoming) = endpoint.accept().await {
+                let Ok(request) = incoming.await else {
+                    continue;
+                };
                 let Some(seat) = request.path().strip_prefix("/p/").map(str::to_owned) else {
                     request.forbidden().await;
                     continue;
