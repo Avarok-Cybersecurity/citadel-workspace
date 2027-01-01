@@ -77,3 +77,31 @@ fn a_persons_exit_reaches_no_home_network_and_sends_no_mail() {
     assert_eq!(role.machine, None, "the helper names the devices");
     assert_eq!(role.limit.per_peer, Bound::AtMost(20_000));
 }
+
+/// Control: leave the days or the size out of `check`, or the records out of `same_exit`.
+#[test]
+fn an_offer_states_what_it_keeps_and_the_exit_does_as_it_says() {
+    use citadel_internal_service_types::VpnLendRecords;
+    let keeps = |on, days, most_mb| VpnOffer {
+        records: VpnLendRecords { on, days, most_mb },
+        ..to(vec![7], 0)
+    };
+    for bad in [keeps(false, 0, 1), keeps(true, 366, 1), keeps(true, 1, 0)] {
+        assert_eq!(check(&bad), Err(VpnOfferRefusal::BadRecords), "{bad:?}");
+    }
+    let offer = keeps(true, 365, 2);
+    assert_eq!(check(&offer), Ok(()));
+    let pool = IpNet::new("10.3.4.0".parse().unwrap(), 22).unwrap();
+    let said = |offer: &VpnOffer| role(offer, pool, "lena".into()).records;
+    let rule = RecordsRule {
+        default: RecordsDefault::On,
+        days: 365,
+        most_bytes: 2_000_000,
+    };
+    assert_eq!(said(&offer), rule);
+    assert_eq!(said(&keeps(false, 365, 2)).default, RecordsDefault::Off);
+    assert!(same_exit(&offer, &offer.clone()));
+    for other in [keeps(false, 365, 2), keeps(true, 7, 2), keeps(true, 365, 3)] {
+        assert!(!same_exit(&offer, &other), "{other:?}");
+    }
+}

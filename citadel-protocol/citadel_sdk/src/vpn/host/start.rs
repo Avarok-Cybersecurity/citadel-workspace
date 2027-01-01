@@ -3,7 +3,9 @@
 use super::{ExitHost, Inner, Running};
 use crate::vpn::exit_config::ExitRole;
 use crate::vpn::open_tunnels::OpenTunnels;
-use crate::vpn::{Ended, ExitEgress, ExitRun, MachineNetworks, Recording};
+use crate::vpn::{
+    ConnectionRecording, Ended, ExitEgress, ExitRun, MachineNetworks, RecordFiles, Recording,
+};
 use citadel_vpn::{Audience, CloseReason};
 use futures::channel::{mpsc, oneshot};
 use futures::future::{select, Either};
@@ -14,6 +16,8 @@ use std::time::Duration;
 
 /// How often an exit looks for a finished day to write its clients' lines.
 const RECORDS_CHECK: Duration = Duration::from_secs(60);
+/// How often an exit writes the connections that are over.
+const CONNECTIONS_WRITE: Duration = Duration::from_secs(5);
 
 /// Takes its start off the host as it ends, however it ends.
 struct Ends<A> {
@@ -32,17 +36,24 @@ impl<A> Drop for Ends<A> {
 
 impl<A: Clone + Send + 'static> ExitHost<A> {
     /// Offers `role` to `audience` from now on, its traffic leaving by `egress`, on the machine
-    /// whose networks are `own`. What it returns is the exit: it runs while that is polled, and
-    /// ends with it, or with [`stop`](Self::stop). `Err` before anything is offered or changed
-    /// on the machine.
+    /// whose networks are `own`, its connection records in `files`. What it returns is the exit:
+    /// it runs while that is polled, and ends with it, or with [`stop`](Self::stop). `Err` before
+    /// anything is offered or changed on the machine.
     pub fn start(
         &self,
         role: &ExitRole,
         audience: Audience,
         egress: &dyn ExitEgress,
         own: Box<dyn MachineNetworks>,
+        files: Box<dyn RecordFiles>,
     ) -> Result<impl Future<Output = io::Result<Ended>> + Send + 'static, String> {
         let ready = egress.ready(role)?;
+        let connections = ConnectionRecording {
+            files,
+            most_bytes: role.records.most_bytes,
+            per_member: role.per_member(),
+            every: CONNECTIONS_WRITE,
+        };
         let (joins, clients) = mpsc::unbounded();
         let (stop, stopped) = oneshot::channel();
         let open = OpenTunnels::default();
@@ -68,7 +79,7 @@ impl<A: Clone + Send + 'static> ExitHost<A> {
             audience,
             clients: clients.boxed(),
             open,
-            recording: Recording::to_log(RECORDS_CHECK),
+            recording: Recording::to_log(RECORDS_CHECK, connections),
             own,
         });
         Ok(async move {

@@ -4,10 +4,10 @@ use super::*;
 use crate::vpn::exec_tests::Egress;
 use crate::vpn::exit_config::tests::a_role;
 use crate::vpn::exit_config::ExitRole;
-use crate::vpn::mem::{framed, sink, source, unframe, v4, Stuck};
+use crate::vpn::mem::{framed, sink, source, unframe, v4, Stuck, ASK};
 use crate::vpn::{exec, Ended, ExitEgress, ReadyExit, ThisMachine};
 use citadel_io::tokio;
-use citadel_vpn::{Audience, CloseReason, Frame, Packet, RefuseReason, Want};
+use citadel_vpn::{Audience, CloseReason, Frame, Packet, RefuseReason};
 use futures::channel::mpsc::UnboundedReceiver;
 use futures::StreamExt;
 use std::io;
@@ -38,14 +38,22 @@ impl ExitEgress for Memory {
     }
 }
 
+fn files() -> Box<dyn crate::vpn::RecordFiles> {
+    Box::new(crate::vpn::mem_disk::Disk::default())
+}
+
 type Host = ExitHost<&'static str>;
 type Run = tokio::task::JoinHandle<io::Result<Ended>>;
 
 fn started(host: &Host) -> (Memory, Run) {
+    started_with(host, files())
+}
+
+fn started_with(host: &Host, files: Box<dyn crate::vpn::RecordFiles>) -> (Memory, Run) {
     let egress = Memory::default();
     let own = Box::new(ThisMachine);
     let exit = host
-        .start(&a_role(), Audience::Workspace, &egress, own)
+        .start(&a_role(), Audience::Workspace, &egress, own, files)
         .expect("it starts");
     (egress, tokio::spawn(exit))
 }
@@ -79,7 +87,7 @@ impl Client {
     }
 
     async fn asks(&mut self) -> Frame {
-        self.say(Frame::Ask(Want::Everything));
+        self.say(Frame::Ask(ASK));
         self.hears().await
     }
 }
@@ -177,10 +185,47 @@ async fn an_exit_runs_once_and_offers_nothing_once_it_ended() {
     let host = Host::default();
     let (egress, run) = started(&host);
     let own = Box::new(ThisMachine);
-    let twice = host.start(&a_role(), Audience::Workspace, &egress, own);
+    let twice = host.start(&a_role(), Audience::Workspace, &egress, own, files());
     assert!(twice.is_err());
     assert!(host.offer().is_some(), "the first runs on");
     run.abort();
     let _aborted = run.await;
     assert_eq!(host.offer(), None);
+}
+
+/// On a real disk. Control: leave out the wait for the last write, or hand the host other files.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_member_that_asked_to_be_recorded_is_in_the_days_file_once_the_exit_stopped() {
+    let name = format!("citadel-host-records-{}", std::process::id());
+    let folder = std::env::temp_dir().join(name);
+    let host = Host::default();
+    let files = crate::vpn::ConnectionFiles::in_folder(Some(folder.clone()));
+    let (egress, run) = started_with(&host, Box::new(files));
+    let mut member = Client::admitted(&host, 7, Standing::Served);
+    let on = citadel_vpn::Ask {
+        records: citadel_vpn::RecordsChoice::On,
+        ..ASK
+    };
+    // An exit that has not looked at its files yet says nothing.
+    let granted = loop {
+        member.say(Frame::Ask(on));
+        let answer = tokio::time::timeout(SOON / 25, member.hears.next()).await;
+        if let Ok(answer) = answer {
+            break unframe(answer.unwrap());
+        }
+    };
+    let me = address(granted);
+    member.say(Frame::Packet(v4(me, SITE, 60).0.freeze()));
+    let mut went = egress.went.lock().take().unwrap();
+    let _ = went.next().await.unwrap();
+    host.stop().await;
+    let _ended = run.await.unwrap().unwrap();
+    let days = std::fs::read_dir(&folder).unwrap();
+    let paths: Vec<_> = days.map(|day| day.unwrap().path()).collect();
+    let text = std::fs::read_to_string(&paths[0]).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!((paths.len(), text.lines().count()), (1, 3), "{text}");
+    let recorded = text.lines().last().unwrap();
+    assert!(recorded.contains("\t7\t") && recorded.contains("93.184.216.34"));
 }

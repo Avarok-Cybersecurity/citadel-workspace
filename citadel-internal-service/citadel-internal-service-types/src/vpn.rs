@@ -17,6 +17,9 @@ use ts_rs::TS;
 pub use crate::vpn_act::{VpnAction, VpnFamilies};
 pub use crate::vpn_live::{VpnCarrier, VpnLive};
 pub use crate::vpn_own_traffic::{VpnAddressSeen, VpnOwnTraffic};
+pub use crate::vpn_records::{
+    VpnMyRecords, VpnRecords, VpnRecordsAgreed, VpnRecordsChoice, VpnRecordsStated,
+};
 pub use crate::vpn_status::{
     VpnFailureReason, VpnRetryReason, VpnState, VpnStatus, VpnStopReason, VpnTurnOffWait,
 };
@@ -175,15 +178,6 @@ pub enum VpnServerSource {
     Person,
 }
 
-/// What an offered server keeps: the operator's own statement.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[cfg_attr(feature = "typescript", ts(export))]
-pub enum VpnRecords {
-    Counts,
-    Connections { days: u16 },
-}
-
 /// One row of "Handled by".
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -194,7 +188,11 @@ pub struct VpnOfferedServer {
     pub label: String,
     pub region: Option<String>,
     pub source: VpnServerSource,
+    /// What it would keep of this account, by the account's own choice.
     pub records: VpnRecords,
+    pub states: VpnRecordsStated,
+    /// The days to agree to first (`VpnAction::AgreeRecords`); `None`: nothing to agree to.
+    pub records_due: Option<u16>,
     /// A person's row: the identity their computer proved.
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
@@ -218,6 +216,7 @@ pub struct VpnView {
     pub cid: u64,
     pub request_id: Option<Uuid>,
     pub settings: VpnSettings,
+    pub records: VpnMyRecords,
     pub status: VpnStatus,
     pub support: VpnSupport,
     pub offered: Vec<VpnOfferedServer>,

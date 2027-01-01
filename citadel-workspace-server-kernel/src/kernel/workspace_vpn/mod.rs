@@ -15,22 +15,26 @@ mod exit_config_tests;
 #[cfg(feature = "vpn")]
 pub mod issuer;
 #[cfg(feature = "vpn")]
+mod keeps;
+#[cfg(feature = "vpn")]
 pub mod live;
 #[cfg(all(test, feature = "vpn"))]
 mod test_offer;
 
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
-use citadel_logging::warn;
+use citadel_logging::{info, warn};
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::structs::Permission;
 use citadel_workspace_types::workspace_vpn::{
     validate_vpn_policy, vpn_candidate_rows, VpnAdvertisePolicy, VpnServerCandidate,
     WorkspaceVpnRefusal as Refusal, WorkspaceVpnRequest as Req, WorkspaceVpnResponse as Answer,
 };
+use citadel_workspace_types::workspace_vpn_records::{validate_vpn_lending_start, VpnOwnServer};
 use citadel_workspace_types::WorkspaceProtocolResponse;
 
 pub(crate) const NEEDS_PERMISSION: &str =
     "Permission denied: choosing the advertised VPN servers needs ManageNetwork";
+const NEEDS_USE: &str = "Permission denied: sharing a connection needs UseVpn";
 const INTERNAL: &str = "the server could not answer; try again";
 pub(crate) const NOT_BUILT: &str = "this workspace's server was built without VPN";
 
@@ -69,20 +73,39 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
     if !BUILT {
         return Ok(refused(Refusal::NotBuilt, NOT_BUILT.into()));
     }
+    let (needed, without) = match request {
+        Req::GetLendingStart => (Permission::UseVpn, NEEDS_USE),
+        _ => (Permission::ManageNetwork, NEEDS_PERMISSION),
+    };
     if !kernel
         .domain_operations
-        .holds_workspace_permission(actor, Permission::ManageNetwork)
+        .holds_workspace_permission(actor, needed)
         .await?
     {
-        return Ok(refused(Refusal::Permission, NEEDS_PERMISSION.into()));
+        return Ok(refused(Refusal::Permission, without.into()));
     }
     let backend = &kernel.domain_operations.backend_tx_manager;
     let candidates = candidates(kernel);
     let policy = match request {
-        Req::GetPolicy => backend
-            .workspace_vpn_policy()
-            .await?
-            .unwrap_or_else(VpnAdvertisePolicy::unchosen),
+        Req::GetLendingStart => {
+            let start = backend.workspace_vpn_lending_start().await?;
+            return Ok(Answer::LendingStart { start });
+        }
+        Req::SetLendingStart { start } => {
+            if let Err(reason) = validate_vpn_lending_start(start) {
+                return Ok(refused(Refusal::Invalid, reason));
+            }
+            backend.save_workspace_vpn_lending_start(start).await?;
+            return Ok(Answer::LendingStart {
+                start: Some(*start),
+            });
+        }
+        Req::SetRecordsDefault { on } => {
+            backend.save_workspace_vpn_records_default(*on).await?;
+            info!(target: "citadel", "[WorkspaceVpn] {actor} set connection records by default to {on}");
+            stored_policy(kernel).await?
+        }
+        Req::GetPolicy => stored_policy(kernel).await?,
         Req::SetPolicy { policy } => {
             if let Err(reason) = validate_vpn_policy(policy, &candidates) {
                 return Ok(refused(Refusal::Invalid, reason));
@@ -108,7 +131,35 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
         policy,
         hosted: HOSTED,
         own_turn: crate::kernel::workspace_turn::has_own(kernel).await?,
+        records_default: backend.workspace_vpn_records_default().await? == Some(true),
+        own_server: own_server(kernel),
     })
+}
+
+async fn stored_policy<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Result<VpnAdvertisePolicy, NetworkError> {
+    let backend = &kernel.domain_operations.backend_tx_manager;
+    let stored = backend.workspace_vpn_policy().await?;
+    Ok(stored.unwrap_or_else(VpnAdvertisePolicy::unchosen))
+}
+
+/// This server's own exit, while it runs.
+#[cfg(feature = "vpn")]
+fn own_server<R: Ratchet + Send + Sync + 'static>(
+    kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Option<VpnOwnServer> {
+    kernel.vpn_exit().offer().map(|offer| VpnOwnServer {
+        keeps: keeps::states(&offer),
+        label: offer.label,
+    })
+}
+
+#[cfg(not(feature = "vpn"))]
+fn own_server<R: Ratchet + Send + Sync + 'static>(
+    _kernel: &AsyncWorkspaceServerKernel<R>,
+) -> Option<VpnOwnServer> {
+    None
 }
 
 /// Applies the stored policy's relay choice to the node's relay, at start-up.
@@ -116,12 +167,7 @@ async fn answer<R: Ratchet + Send + Sync + 'static>(
 pub(crate) async fn apply_stored_relay_choice<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
 ) -> Result<(), NetworkError> {
-    let policy = kernel
-        .domain_operations
-        .backend_tx_manager
-        .workspace_vpn_policy()
-        .await?
-        .unwrap_or_else(VpnAdvertisePolicy::unchosen);
+    let policy = stored_policy(kernel).await?;
     kernel
         .vpn_advertiser()
         .allow_through_relays(policy.allow_citadel_relays);

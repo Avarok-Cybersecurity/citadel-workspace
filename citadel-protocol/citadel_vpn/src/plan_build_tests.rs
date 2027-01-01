@@ -1,5 +1,6 @@
 use crate::frame::Grant;
 use crate::net::IpNet;
+use crate::offer::Records;
 use crate::plan::*;
 use crate::plan_build::*;
 
@@ -14,6 +15,8 @@ fn grant(v6: bool) -> Grant {
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         routes: vec![net("0.0.0.0", 0), net("::", 0)],
         mtu: 1280,
+        round: 0,
+        records: Records::Counts,
     }
 }
 

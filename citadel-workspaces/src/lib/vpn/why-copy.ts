@@ -1,5 +1,6 @@
 /** Why a tunnel stopped, and why it waits: one sentence each, in the page's words. */
 import type { VpnRetryReason, VpnStopReason } from 'citadel-internal-service-wasm-client';
+import { RECORDS_COPY } from './records-copy';
 import type { KeyWait } from './server-key-copy';
 
 /** The agent went silent with the kill switch off, and the helper put everything back. */
@@ -10,7 +11,7 @@ export function agentSilent(onlyNetworks: boolean): string {
 
 /** Said after the reasons in `LEFT_OUTSIDE`, and only where the helper confirmed that nothing is blocked. */
 export const GOES_OUTSIDE: string = 'Your traffic goes out without it.';
-export const LEFT_OUTSIDE: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['WorkspaceAway', 'CouldNotStart', 'NothingInForce']);
+export const LEFT_OUTSIDE: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['WorkspaceAway', 'CouldNotStart', 'NoDatagramPath', 'NothingInForce']);
 
 export const STOP_COPY: Readonly<Record<Exclude<VpnStopReason, 'AgentSilent' | 'WorkspaceKeyChanged'>, (server: string, workspace: string) => string>> = {
   NoLongerOffered: (server: string): string => `${server} is not available right now.`,
@@ -29,6 +30,8 @@ export const STOP_COPY: Readonly<Record<Exclude<VpnStopReason, 'AgentSilent' | '
   WorkspaceTooOld: (server: string, workspace: string): string => `${workspace}'s server is too old to confirm you to ${server}. Ask your workspace admin to update it.`,
   ServerTooOld: (server: string): string => `The Citadel Agent on ${server} is too old to share its VPN with you. It needs an update.`,
   ServerChanged: (): string => 'This server\'s details changed. Ask your workspace admin.',
+  KeepsMoreRecords: RECORDS_COPY.nowKeepsMore,
+  CannotRecord: RECORDS_COPY.couldNotWrite,
 };
 
 /** Why a tunnel that is retrying waits, beyond a lost connection (VpnState::Reconnecting.because). */

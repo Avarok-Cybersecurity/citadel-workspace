@@ -4,6 +4,8 @@
 EXIT_DEVICE=cvftexit0
 # Whether a client's start-up file sends Citadel's own traffic through the VPN too.
 INCLUDE_CITADEL=false
+# Whether an exit with a configuration records a member who made no choice.
+KEEPS_RECORDS=off
 
 # `install_agent <file>`: as the package installs it, set-group-id to its own group.
 install_agent() { install -o 0 -g "$AGENT_GID" -m 2755 "$1" "$WORK/bin/agent"; }
@@ -135,7 +137,9 @@ tracked_connections_total = 8000
 masquerade_ports = "10000-48999"
 bandwidth_kbps_total = 300000
 bandwidth_kbps_per_peer = "unlimited"
-records = "counts"
+records = "$KEEPS_RECORDS"
+records_days = 30
+records_most_mb = 200
 profile = "balanced"
 offload = "off"
 nft = "$(command -v nft)"
@@ -162,6 +166,8 @@ exit = "$3"
 send_through = $2
 local_network = false
 include_citadel = $INCLUDE_CITADEL
+records = "server_setting"
+records_days_agreed = 0
 on_agent_gone = "hold"
 profile = "balanced"
 path = "automatic"

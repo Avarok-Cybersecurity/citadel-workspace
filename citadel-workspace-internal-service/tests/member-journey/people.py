@@ -44,6 +44,13 @@ class Person:
         self.cid = body["cid"]
         self.workspace_answers()
 
+    def sign_in(self):
+        """On an agent that was started again."""
+        password = list((WORK / f"{self.name}.password").read_bytes())
+        self.window.ask("Connect", ["ConnectSuccess", "SessionAlreadyActive"], 90, username=self.name, server_address=SERVER, password=password,
+                        security_key=False, resume_lifetime_s=28800, connect_mode={"Standard": {"force_login": True}},
+                        udp_mode="Enabled", keep_alive_timeout=None, server_password=None, session_security_settings=SECURITY)
+
     def attach(self):
         _, held = self.window.ask("GetSessions", ["GetSessionsResponse"])
         (self.cid,) = [s["cid"] for s in held["sessions"] if s["username"] == self.name]
@@ -68,8 +75,37 @@ class Person:
         except Failed as why:
             if "already registered" not in str(why):
                 raise
-        self.window.ask("PeerConnect", ["PeerConnectSuccess"], cid=self.cid, peer_cid=peer, udp_mode="Enabled",
-                        session_security_settings=SECURITY, peer_session_password=None, turn=None)
+        self.dial(peer)
+
+    def dial(self, peer):
+        """The other's agent dials a contact it lost by itself, and may be first: that is connected too, as a page takes it."""
+        kind, body = self.window.ask("PeerConnect", ["PeerConnectSuccess", "PeerConnectFailure"], cid=self.cid, peer_cid=peer, udp_mode="Enabled",
+                                     session_security_settings=SECURITY, peer_session_password=None, turn=None)
+        if kind == "PeerConnectFailure" and not body["message"].startswith("Already connected to peer"):
+            raise Failed(f"{self.name}: PeerConnect was refused: {body['message']}")
+
+    def meets(self, other):
+        """Asks `other`, who accepts in a page of their own; then they connect, as two people do."""
+        asked = self.window.send("PeerRegister", cid=self.cid, peer_cid=other.cid, session_security_settings=SECURITY,
+                                 connect_after_register=False, peer_session_password=None)
+        other.window.wait("request to connect", lambda k, b: k == "PeerRegisterNotification" and b["peer_cid"] == self.cid, 60)
+        other.window.ask("PeerRegister", ["PeerRegisterSuccess"], cid=other.cid, peer_cid=self.cid, session_security_settings=SECURITY,
+                         connect_after_register=False, peer_session_password=None)
+        kind, body = self.window.wait("answer to it", lambda k, b: b.get("request_id") == asked, 60)
+        if kind != "PeerRegisterSuccess":
+            raise Failed(f"{self.name}: {kind}: {body.get('message', body)}")
+        self.dial(other.cid)
+
+    def offers_its_line(self, **changes):
+        """What this person's page sends for their own computer's sharing, and what the agent then says of it."""
+        held = self.window.ask("GetVpnOffer", ["VpnOffer"], cid=self.cid)[1]["offer"]
+        return self.window.ask("SetVpnOffer", ["VpnOffer"], offer={**held, **changes}, cid=self.cid)[1]
+
+    def lends_to(self, people, total_kbps, per_person_kbps, **more):
+        said = self.offers_its_line(enabled=True, to={"Chosen": {"people": people, "rooms": []}},
+                                    limits={"total_kbps": total_kbps, "per_person_kbps": per_person_kbps}, **more)
+        if said["state"] != "On":
+            raise Failed(f"{self.name} does not lend its line: {said}")
 
     def agree_to(self, server):
         """Once the page lists that person's computer: the agreement names what was shown of it."""

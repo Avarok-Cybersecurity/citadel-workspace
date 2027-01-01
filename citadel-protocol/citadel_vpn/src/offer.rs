@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_256};
 use std::net::IpAddr;
 
+use crate::frame::RecordsChoice;
 use crate::list::SignedAdvertisedList;
 use crate::net::IpNet;
 use citadel_types::proto::volunteer::{Bound, ResourceLimit};
@@ -20,13 +21,37 @@ pub enum Serves {
     Networks(Vec<IpNet>),
 }
 
-/// What a server keeps about its clients' traffic (07 §7.7). The operator's own statement.
+/// What a server keeps about a client's traffic (07 §7.7). The operator's own statement.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Records {
     /// Byte counts per account, and nothing else.
     Counts,
     /// Time, account, destination and bytes of each connection, kept this many days.
     Connections { days: u16 },
+}
+
+/// What an exit says of records (19 §19.4). A member may turn them on where the exit's setting is
+/// off, so the days are always said.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct RecordsOffer {
+    /// For a member who made no choice of its own.
+    pub on: bool,
+    pub days: u16,
+}
+
+impl RecordsOffer {
+    /// What the exit keeps of a member that chose `choice`.
+    pub fn outcome(&self, choice: RecordsChoice) -> Records {
+        let on = match choice {
+            RecordsChoice::ServerSetting => self.on,
+            RecordsChoice::On => true,
+            RecordsChoice::Off => false,
+        };
+        match on {
+            true => Records::Connections { days: self.days },
+            false => Records::Counts,
+        }
+    }
 }
 
 /// Whom a server serves.
@@ -52,7 +77,7 @@ pub struct ServerOffer {
     pub v6_prefix: Option<IpNet>,
     pub resolvers: Vec<IpAddr>,
     pub mtu: u16,
-    pub records: Records,
+    pub records: RecordsOffer,
     /// Kilobits a second, in all and per member; each may be unlimited.
     pub limit: ResourceLimit<Bound<u32>>,
     pub audience: Audience,
@@ -106,7 +131,10 @@ pub(crate) fn sample_offer() -> ServerOffer {
         v6_prefix: Some(IpNet::new("fd77::".parse().unwrap(), 64).unwrap()),
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         mtu: VPN_MTU,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,
@@ -133,7 +161,7 @@ mod tests {
     fn the_digest_moves_with_any_field() {
         let a = sample_offer();
         let mut b = a.clone();
-        b.records = Records::Connections { days: 30 };
+        b.records.on = true;
         assert_eq!(a.digest(), sample_offer().digest());
         assert_ne!(a.digest(), b.digest());
     }

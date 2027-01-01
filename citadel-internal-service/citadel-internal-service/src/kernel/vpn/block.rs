@@ -35,6 +35,8 @@ pub(crate) struct BlockNotes {
     pub(crate) unsaved: Arc<Unsaved>,
     pub(crate) wishes: Arc<super::address_seen::Wishes>,
     pub(crate) people: Arc<super::people::People>,
+    /// Held while an account's consents are read, changed and saved.
+    pub(crate) consenting: Arc<citadel_io::tokio::sync::Mutex<()>>,
 }
 
 #[derive(Debug, Default)]

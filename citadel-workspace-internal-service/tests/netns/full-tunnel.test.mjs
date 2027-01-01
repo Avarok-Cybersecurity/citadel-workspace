@@ -45,9 +45,14 @@ test("the script reports exactly the cases verdict.mjs names", () => {
 
   const server = [...read("own-server-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(server.sort(), [...CASES["own-server"]].sort());
+  const records = [...read("records-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm), ...read("own-server.sh").matchAll(/^  goes_on_after ([a-z][a-z0-9-]+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(records.sort(), CASES["own-server-records"].filter((name) => !server.includes(name)).sort());
 
   const lent = [...read("lent-cases.sh").matchAll(/^ *result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(lent.sort(), [...CASES.lent].sort());
+
+  const carrier = [...read("carrier-cases.sh").matchAll(/^ *(?:result|is_refused) ([a-z][a-z0-9-]+)/gm)].map((m) => m[1]);
+  assert.deepEqual(carrier.sort(), [...CASES.carrier].sort());
 
   // Those of the restarted agent end with how its client was started.
   const restarts = [...read("restarted-cases.sh").matchAll(/(?:result|name=) ?"?([a-z][a-z0-9-]*[a-z0-9])(-\$\(by "\$host"\))?"?[ ;\n]/g)];
@@ -74,9 +79,36 @@ test("the lent line's scripts use no function that only another script defines",
   assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
 });
 
+test("every host has addresses of its own, and its router's on the same network, past the ninth too", () => {
+  const { stdout } = spawnSync("bash", ["-euc", `. <(grep -E '^(v4|v6|router_v6)\\(\\)' "$0"); declare -A NET=([A]=1 [G]=10); for h in A G; do v4 $h; v6 $h; router_v6 $h; done`, join(here, "hosts.sh")], { encoding: "utf8" });
+  assert.deepEqual(stdout.trim().split("\n"), ["11.22.1.2", "2a0d:7600:7601::2", "2a0d:7600:7601::1", "11.22.10.2", "2a0d:7600:760a::2", "2a0d:7600:760a::1"]);
+  assert.doesNotMatch(read("hosts.sh").replace(/^(v6|router_v6)\(\).*$/gm, ""), /2a0d:7600:760/);
+});
+
+test("the carrier's scripts use no function that only another script defines", () => {
+  const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
+  const own = ["carrier-line.sh", "carrier-cases.sh", "carrier.sh"];
+  const reached = [...own, "lent-cases.sh", "homes.sh", "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
+  const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh", "own-server-cases.sh"].flatMap(defined).filter((name) => !reached.includes(name));
+  assert.ok(elsewhere.includes("through_tunnel"));
+  const code = own.map(read).join("").replace(/^\s*#.*$/gm, "");
+  assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("one socket is told how each server sees it, and only a reason the page can say is a refusal", async () => {
+  await served(["--stun=23578", "--stun=23579"], () => {
+    const { stdout } = spawnSync("python3", [join(here, "net.py"), "mapped", "127.0.0.1", "23578", "23579"], { encoding: "utf8" });
+    assert.match(stdout, /^127\.0\.0\.1:(\d+)\n127\.0\.0\.1:\1\n$/);
+  });
+  const says = /^says_why\(\) \{[\s\S]*?^\}$/m.exec(read("carrier-cases.sh"))[0];
+  const of = (state) => spawnSync("bash", ["-euc", `${says}\nsays_why "$1"`, "judge", state]).status;
+  assert.deepEqual(['{"Stopped": "RelayRuleClosed"}', '{"Reconnecting": {"attempt": 1, "next_try_ms": 5000, "because": "RelayMayNotCarry"}}'].map(of), [0, 0]);
+  for (const state of ["Connecting", "Connected", "unknown", '{"Reconnecting": {"attempt": 9, "next_try_ms": 5000, "because": null}}']) assert.equal(of(state), 1, state);
+});
+
 test("the own server's scripts use no function that only another script defines", () => {
   const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
-  const own = ["own-server.sh", "own-server-cases.sh"];
+  const own = ["own-server.sh", "own-server-cases.sh", "records-cases.sh"];
   const reached = [...own, "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
   const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh"].flatMap(defined).filter((name) => !reached.includes(name));
   assert.ok(elsewhere.includes("through_tunnel"));
@@ -111,7 +143,7 @@ test("the line no restarted agent may log under its block is one the agent has",
 });
 
 test("what must all hold is a pass only when all of it does", () => {
-  const all = /^all_yes\(\).*$/m.exec(read("restarted-cases.sh"))[0];
+  const all = /^all_yes\(\).*$/m.exec(read("lab.sh"))[0];
   const of = (...args) => spawnSync("bash", ["-euc", `${all}\nall_yes "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
   assert.deepEqual([of("yes", "yes"), of("yes", "no"), of("yes", ""), of("fail", "yes")], ["pass", "fail", "fail", "fail"]);
 });

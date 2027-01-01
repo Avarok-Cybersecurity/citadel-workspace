@@ -3,6 +3,15 @@ use proptest::prelude::*;
 
 use crate::frame::*;
 use crate::net::IpNet;
+use crate::offer::Records;
+
+fn ask(want: Want, records: RecordsChoice) -> Ask {
+    Ask {
+        want,
+        records,
+        round: 3,
+    }
+}
 
 fn grant() -> Grant {
     Grant {
@@ -11,14 +20,16 @@ fn grant() -> Grant {
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         routes: vec![IpNet::new("0.0.0.0".parse().unwrap(), 0).unwrap()],
         mtu: 1280,
+        round: 0,
+        records: Records::Counts,
     }
 }
 
 #[test]
 fn every_control_kind_round_trips() {
     for frame in [
-        Frame::Ask(Want::Everything),
-        Frame::Ask(Want::ServedNetworks),
+        Frame::Ask(ask(Want::Everything, RecordsChoice::On)),
+        Frame::Ask(ask(Want::ServedNetworks, RecordsChoice::Off)),
         Frame::Grant(grant()),
         Frame::Refuse(RefuseReason::NotForYou),
         Frame::Close(CloseReason::PathTooNarrow),

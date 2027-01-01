@@ -8,7 +8,7 @@ use citadel_sdk::vpn::citadel_vpn::IpNet;
 #[cfg(not(target_os = "linux"))]
 use citadel_sdk::vpn::{
     citadel_vpn::{Audience, CloseReason},
-    ExitHost,
+    ConnectionFiles, ExitHost,
 };
 use citadel_vpn_helper_client::fdpass::{read_frame, write_frame};
 use citadel_vpn_helper_client::wire::{decode, encode, Request, Response};
@@ -109,6 +109,11 @@ fn says(agent: &UnixStream, says: ShareSays) {
     write_frame(agent, &encode(&Response::Share(says)), None).unwrap();
 }
 
+#[cfg(not(target_os = "linux"))]
+fn files() -> Box<ConnectionFiles> {
+    Box::new(ConnectionFiles::in_folder(None))
+}
+
 /// Not on Linux, where only a TUN device is adopted and opening one needs root.
 #[cfg(not(target_os = "linux"))]
 #[tokio::test(flavor = "multi_thread")]
@@ -126,7 +131,13 @@ async fn an_exit_is_open_before_it_is_offered_and_ends_with_the_helpers_reason()
     assert_eq!(asked, ShareAsk::On(on));
     let host = ExitHost::<()>::default();
     let runs = host
-        .start(&role(), Audience::Named, &exit, Box::new(own.clone()))
+        .start(
+            &role(),
+            Audience::Named,
+            &exit,
+            Box::new(own.clone()),
+            files(),
+        )
         .unwrap();
     let runs = tokio::spawn(runs);
     assert!(host.offer().is_some());
@@ -162,7 +173,15 @@ async fn letting_go_of_an_exit_ends_the_helpers() {
 
     let (exit, agent, _device, _) = helper.opens(&own).await;
     let host = ExitHost::<()>::default();
-    let start = || host.start(&role(), Audience::Named, &exit, Box::new(own.clone()));
+    let start = || {
+        host.start(
+            &role(),
+            Audience::Named,
+            &exit,
+            Box::new(own.clone()),
+            files(),
+        )
+    };
     let runs = tokio::spawn(start().unwrap());
     host.stop().await;
     let ended = runs.await.unwrap().unwrap();

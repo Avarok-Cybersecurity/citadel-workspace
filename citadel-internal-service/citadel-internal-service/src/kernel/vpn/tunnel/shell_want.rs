@@ -3,6 +3,7 @@
 //! VPN again (`citadel_sdk::vpn::Wants`). A wait for a path that may not carry VPN ends early
 //! once it may.
 
+use futures::FutureExt;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,11 +22,19 @@ impl<W: Carried> HeldWant<W> {
         self.0.as_ref().map(|(server, _)| *server)
     }
 
-    /// Holds a want for `server`, made by `make` unless one is held for it already.
+    /// Holds the want `make` makes for `server`, whose connection may be a newer one. The want
+    /// before it is let go after, so that one connection is wanted all along.
     pub(super) fn take_for(&mut self, server: u64, make: impl FnOnce() -> W) {
-        if self.server() != Some(server) {
-            self.0 = Some((server, Arc::new(Mutex::new(make()))));
-        }
+        self.0 = Some((server, Arc::new(Mutex::new(make()))));
+    }
+
+    /// The server has no ends now. A want whose path may carry VPN all the same counts on a
+    /// connection that ended, and no wait may end by it.
+    pub(super) fn without_ends(&mut self) {
+        self.0 = self.0.take().filter(|(_, want)| {
+            let now = want.try_lock().ok();
+            now.is_none_or(|mut want| want.carried().now_or_never().is_none())
+        });
     }
 
     /// Withdraws the want unless the tunnel is still for its server and not paused.

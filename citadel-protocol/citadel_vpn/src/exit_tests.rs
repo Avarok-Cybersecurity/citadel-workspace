@@ -3,16 +3,30 @@ use std::net::{IpAddr, Ipv6Addr};
 use std::time::Duration;
 
 use crate::exit::*;
-use crate::frame::{Frame, Grant, RefuseReason, Want};
+use crate::frame::{Ask, Frame, Grant, RecordsChoice, RefuseReason, Want};
 use crate::ip::{v4_packet, v6_packet};
 use crate::offer::sample_offer;
 use crate::standing::Standing;
 
 const T: Duration = Duration::from_secs(5);
 
+/// What `table` answers `cid`, standing so, where records can be written.
+fn answer(table: &mut ExitTable, cid: u64, standing: Standing, now: Duration) -> Option<Frame> {
+    let ask = asks(RecordsChoice::ServerSetting, 0);
+    table.answer(cid, ask, standing, CanRecord::Yes, now)
+}
+
+fn asks(records: RecordsChoice, round: u64) -> Ask {
+    Ask {
+        want: Want::Everything,
+        records,
+        round,
+    }
+}
+
 fn granted(table: &mut ExitTable, cid: u64) -> Grant {
-    match table.answer(cid, Want::Everything, Standing::Served, T) {
-        Frame::Grant(g) => g,
+    match answer(table, cid, Standing::Served, T) {
+        Some(Frame::Grant(g)) => g,
         other => panic!("not granted: {other:?}"),
     }
 }
@@ -31,13 +45,13 @@ fn every_ask_gets_the_same_grant() {
 fn refusals_carry_their_reason() {
     let mut t = ExitTable::new(sample_offer(), true);
     assert_eq!(
-        t.answer(1, Want::Everything, Standing::NotForYou, T),
-        Frame::Refuse(RefuseReason::NotForYou)
+        answer(&mut t, 1, Standing::NotForYou, T),
+        Some(Frame::Refuse(RefuseReason::NotForYou))
     );
     t.stop();
     assert_eq!(
-        t.answer(1, Want::Everything, Standing::Served, T),
-        Frame::Refuse(RefuseReason::Closing)
+        answer(&mut t, 1, Standing::Served, T),
+        Some(Frame::Refuse(RefuseReason::Closing))
     );
 }
 
@@ -46,7 +60,7 @@ fn an_address_is_held_for_a_day_then_reused() {
     let mut t = ExitTable::new(sample_offer(), true);
     granted(&mut t, 1);
     let later = T + V4_HOLD;
-    let Frame::Grant(g) = t.answer(2, Want::Everything, Standing::Served, later) else {
+    let Some(Frame::Grant(g)) = answer(&mut t, 2, Standing::Served, later) else {
         panic!()
     };
     assert_eq!(g.v4.unwrap().0.to_string(), "10.77.0.2");

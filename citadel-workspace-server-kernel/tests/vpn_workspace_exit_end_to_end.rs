@@ -5,7 +5,8 @@
 //!
 //! 1. The member holds Use VPN: the server says yes, the exit grants it, and a packet the member
 //!    sends leaves by the exit's egress.
-//! 2. The admin makes the member a guest: the exit closes the tunnel, NotForYou.
+//! 2. The admin makes the member a guest: the exit closes the tunnel, NotForYou. The member asked
+//!    to be recorded, so the connection is in the day file beside the exit's agent's accounts.
 //! 3. A member again: the exit takes it back, and grants a new ask.
 //! 4. The server is killed: the last yes is good for a while (ten minutes, kernel/vpn/standings),
 //!    so the exit goes on serving.
@@ -21,11 +22,12 @@ use citadel_internal_service::vpn_startup::{
     Account, ClientRole, Peers, Startup, Then, UnattendedVpn,
 };
 use citadel_internal_service_test_common::stored_agent::{register_from_store, stored_agent};
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 use citadel_sdk::vpn::citadel_vpn::{
-    ClientChoices, CloseReason, OnAgentGone, RefuseReason, SendThrough, Want,
+    Ask as Asked, ClientChoices, CloseReason, OnAgentGone, RecordsChoice, RefuseReason,
+    SendThrough, Want, Wish,
 };
-use citadel_sdk::vpn::{open, Ended};
+use citadel_sdk::vpn::{open, Ended, Wishes};
 use citadel_workspace_types::roles::{GUEST_ROLE_ID, MEMBER_ROLE_ID};
 use common::production_server::{sign_in_dir, test_identity_toml};
 use common::production_server_process::ServerProcess;
@@ -44,6 +46,34 @@ const MEMBER: &str = common::test_user!("mia7w");
 /// Longer than an exit waits for a first word, or looks whether one ran out.
 const STILL_SERVED: Duration = Duration::from_secs(15);
 
+/// All traffic, of a member that wants its connections recorded and agreed to the sample's days.
+fn recorded() -> Wishes {
+    let ask = Asked {
+        want: Want::Everything,
+        records: RecordsChoice::On,
+        round: 0,
+    };
+    Wishes::always(Wish {
+        ask,
+        agreed: Some(30),
+    })
+}
+
+/// The one day file the exit of account `cid` keeps in its agent's `store`, once it holds a
+/// connection.
+async fn day_file(store: &Path, cid: u64) -> String {
+    let folder = store.join("vpn-connection-records").join(cid.to_string());
+    loop {
+        for day in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let text = std::fs::read_to_string(day.path()).unwrap();
+            if text.lines().count() > 2 {
+                return text;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// The member's file: a client of the exit, with no helper, so its tunnel's ends are the test's.
 fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
     let client = Some(ClientRole {
@@ -55,6 +85,8 @@ fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
             accept_overlap: false,
         },
         include_citadel: false,
+        records: VpnRecordsChoice::ServerSetting,
+        records_days_agreed: 0,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: store.join("no-helper.sock"),
@@ -115,7 +147,7 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_and_while_the_s
         .expect("the member reached the exit");
 
     // 1. Served: granted, and a packet leaves by the egress.
-    let grant = timeout(WITHIN, open(&mut ends, Want::Everything))
+    let grant = timeout(WITHIN, open(&mut ends, recorded()))
         .await
         .expect("answered in time")
         .expect("the exit granted the member");
@@ -130,11 +162,17 @@ async fn a_workspace_exit_serves_a_member_until_its_role_changes_and_while_the_s
         .await
         .expect("closed in time");
     assert_eq!(reason, Some(CloseReason::NotForYou));
+    let member_cid = cid_of(&member, MEMBER).unwrap();
+    let text = timeout(WITHIN, day_file(exit_store, exit_cid))
+        .await
+        .expect("the connection is in the exit's file");
+    let line = format!("\t{member_cid}\tudp\t1.1.1.1\t443\t32\t0");
+    assert!(text.trim_end().ends_with(&line), "{text}");
 
     // 3. A member again: refused until the exit hears of it, then a new ask is granted.
     ask(&asks, Ask::Role(MEMBER, MEMBER_ROLE_ID)).await;
     let granted = async {
-        while let Err(why) = open(&mut ends, Want::Everything).await {
+        while let Err(why) = open(&mut ends, recorded()).await {
             assert!(
                 matches!(why, Ended::Refused(RefuseReason::NotForYou)),
                 "{why:?}"

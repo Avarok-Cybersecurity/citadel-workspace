@@ -4,10 +4,10 @@
 use super::*;
 use crate::vpn::exec_tests::{offer, Egress};
 use crate::vpn::exit_config::tests::a_role;
-use crate::vpn::mem::{framed, sink, source, unframe, v4, MemSink, Source};
+use crate::vpn::mem::{framed, sink, source, unframe, v4, MemSink, Source, ASK};
 use crate::vpn::ThisMachine;
 use citadel_io::tokio::{self, sync::mpsc};
-use citadel_vpn::{Frame, Standing, Want};
+use citadel_vpn::{Frame, Standing};
 use futures::StreamExt;
 
 const SOON: Duration = Duration::from_secs(5);
@@ -64,8 +64,7 @@ async fn clients_are_served_while_the_holder_takes_its_time() {
     let exit = tokio::spawn(serve_held(setup(), egress, hold, clients));
     let own = tokio::time::timeout(SOON, looked.recv()).await.unwrap();
     assert_eq!(own.unwrap(), ThisMachine.own().unwrap());
-    says.unbounded_send(framed(&Frame::Ask(Want::Everything)))
-        .unwrap();
+    says.unbounded_send(framed(&Frame::Ask(ASK))).unwrap();
     let granted = tokio::time::timeout(SOON, hears.next()).await.unwrap();
     let Frame::Grant(grant) = unframe(granted.unwrap()) else {
         panic!("not granted");

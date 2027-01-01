@@ -9,7 +9,7 @@ mod raw;
 pub use super::unattended::{Ended, Then, UnattendedVpn};
 pub use password::{password, password_file_is_private, PasswordError};
 
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 use citadel_sdk::vpn::citadel_vpn::ClientChoices;
 pub use citadel_sdk::vpn::exit_config::{ExitConfigError, ExitRole};
 use std::path::PathBuf;
@@ -55,6 +55,9 @@ pub struct ClientRole {
     pub choices: ClientChoices,
     /// Citadel's own traffic goes through the tunnel too, but for what the tunnel runs over.
     pub include_citadel: bool,
+    /// What the exit may keep of this account, and the most days it may keep it; 0: nothing.
+    pub records: VpnRecordsChoice,
+    pub records_days_agreed: u16,
     pub profile: VpnProfile,
     pub path: VpnPath,
     pub helper_socket: PathBuf,
@@ -117,3 +120,6 @@ pub fn parse(text: &str) -> Result<Startup, StartupError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod records_tests;

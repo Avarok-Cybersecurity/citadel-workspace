@@ -2,7 +2,6 @@
 # Sourced by full-tunnel.sh: while the helper's block is on, no question for a name leaves A, the
 # agent's own included, in three states: its server out of reach, the agent killed under a tunnel and
 # started again on the same data folder, and its exit lost under a tunnel of a new account.
-BLOCK_TABLE=citadel_vpn_client
 
 # What really leaves A for a resolver, by the user that owns the socket: after the helper's rules,
 # which refuse in the output hook. `watch_dns [host]`, then `dns_left <counter> [host]`.
@@ -50,8 +49,6 @@ blocked_state() {
   result "$1" "$(judge_block "$there" "$agent" "$others" "$DNS_COUNTED" "$worked")" \
     "$agent packets of the agent to a resolver and $others of others left; the block was there when it began: $BLOCK_AT_FIRST, and all along: $there$gone; the agent was seen at work: $after, of $2 s; both are counted without a block: $DNS_COUNTED"
 }
-# `has_block [host]`
-has_block() { on "${1:-A}" nft list table inet "$BLOCK_TABLE" >/dev/null 2>&1; }
 # Called before the state is made: what is counted, and whether the block was there, from then on.
 from_here() { if has_block; then BLOCK_AT_FIRST=yes; else BLOCK_AT_FIRST=no; fi; DNS_AGENT=$(dns_left agent) DNS_OTHERS=$(dns_left others) TRIED=$(dns_left tried) SYNS=$(wire syn); for c in a_s s_a; do FLOW[$c]=$(wire $c); done; }
 dials() { [ "$(wire syn)" -gt "$SYNS" ]; }

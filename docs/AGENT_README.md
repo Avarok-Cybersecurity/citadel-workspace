@@ -110,6 +110,11 @@ through the VPN too, apart from what the VPN itself runs over; `false` leaves it
 and the people the account is connected to directly see this computer's address. `true`
 has an effect on Linux only, and only with `send_through = ["all"]`.
 
+It must also say what the server may keep of this computer's connections. `records` is
+`"server_setting"`, `"on"` or `"off"`, and `records_days_agreed` the most days a record may
+be kept: 0 agrees to none, and is the only value with `"off"`. A server that would keep more
+is not used, and the log says so.
+
 With `on_agent_gone = "hold"` in that file the kill switch is on, and on a machine
 nobody watches blocking can last until somebody comes: if the VPN does not return, only
 one of the commands above ends it. The agent's log says so at every start. Choose

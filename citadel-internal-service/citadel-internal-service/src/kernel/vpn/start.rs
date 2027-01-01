@@ -92,6 +92,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         SessionTaps::new(this.server_connection_map.clone(), cid),
         vet(this.clone(), cid, listed_only),
         super::meet::reach(this.clone(), cid, listed_only),
+        no_path(this.peer_paths.clone(), cid),
     );
     let paths = Box::new(AccountPaths {
         paths: this.peer_paths.clone(),
@@ -104,6 +105,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         paths,
         tell,
         save_end,
+        records: this.vpn_block.people.records(cid),
     };
     let (asks, status) = super::tunnel::shell::start(core, helper, ends, around);
     crate::rt::spawn(super::windows::tell_changes(
@@ -183,7 +185,9 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             let heard = conn.hellos.heard_from(server);
             let confirms = conn.hellos.says().server_confirms;
             let person = (!listed_only).then(|| agreed_to(&this, cid, server));
-            super::usable::vet(&conn.vpn_servers, person.as_ref(), server, heard, confirms)?;
+            let mine = this.vpn_block.people.records(cid).borrow().clone();
+            let agreed = (person.as_ref(), &mine);
+            super::usable::vet(&conn.vpn_servers, agreed, server, heard, confirms)?;
             conn.vpn_offering.yield_to_tunnel(OtherEnd::of(server))?;
         }
         match super::own_choice::toward(&this, cid, server) {
@@ -191,6 +195,17 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             false => Err(NotTaken::NotYet),
         }
     })
+}
+
+/// Whether session `cid`'s connection to a peer goes through the workspace's server, with no try
+/// for another way under way.
+#[cfg(unix)]
+fn no_path(
+    paths: std::sync::Arc<crate::kernel::peer_paths::PeerPaths>,
+    cid: u64,
+) -> Box<dyn Fn(u64) -> bool + Send> {
+    let parked = move |peer| paths.path_parked(cid, peer);
+    Box::new(move |server| OtherEnd::of(server).peer().is_some_and(&parked))
 }
 
 /// The helper's socket: the start-up file's, for an unattended client, else the system's.

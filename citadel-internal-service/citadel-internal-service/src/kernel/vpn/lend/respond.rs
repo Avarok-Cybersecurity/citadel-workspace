@@ -137,6 +137,7 @@ async fn view<T: IOInterface + Sync, R: Ratchet>(
         cannot_lend,
         state,
         used_by: session.offering.users(),
+        cannot_write: None,
     })
 }
 

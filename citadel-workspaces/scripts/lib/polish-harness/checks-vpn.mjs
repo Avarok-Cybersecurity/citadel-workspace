@@ -156,7 +156,46 @@ const theOfferIsUsable = async ({ page, url, viewport }) => {
   assert.equal(await page.locator('#vpn-offer-switch').getAttribute('aria-checked'), 'false');
 };
 
+/** What is recorded stands on the page while it is; the question about it has all three answers in reach, by finger and by keyboard. */
+const connectionRecordsAreSaidAndAsked = async ({ page, url, viewport }) => {
+  await open(page, url, viewport, 'vpn-recording');
+  const row = await page.getByTestId('vpn-records').boundingBox();
+  for (const id of ['vpn-records-choice', 'vpn-records-why']) {
+    const at = await page.locator(`#${id}`).boundingBox();
+    assert.ok(at.x >= row.x - 0.5 && at.x + at.width <= row.x + row.width + 0.5, `${id} leaves its row`);
+  }
+  const said = await page.getByTestId('vpn-records-waiting').boundingBox();
+  const choice = await page.locator('#vpn-records-choice').boundingBox();
+  const why = await page.locator('#vpn-records-why').boundingBox();
+  assert.ok(said.y >= Math.max(choice.y + choice.height, why.y + why.height), 'the wait is not under the choice and its words');
+  if (viewport.width < 768) assert.ok(choice.height >= 44, 'the choice is too low for a finger');
+  assert.deepEqual(await brokenWords(page, 'vpn-recording'), []);
+  await open(page, url, viewport, 'vpn-records-longer');
+  assert.deepEqual(await page.getByTestId('vpn-switch-row').getByRole('button').allTextContents(), ['Keep using it', 'Turn records off for me', 'Choose another', 'Turn VPN off']);
+  await open(page, url, viewport, 'vpn-records-asked');
+  await page.locator('#vpn-switch').focus();
+  await page.keyboard.press('Space');
+  const dialog = page.getByRole('alertdialog');
+  await page.locator('[role="alertdialog"][style*="pointer-events: auto"]').waitFor();
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const box = await dialog.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height, 'the question leaves the screen');
+  const answers = await dialog.getByRole('button').evaluateAll((nodes) => nodes.map((n) => ({ text: n.textContent, cut: n.scrollWidth > n.clientWidth + 1, ...n.getBoundingClientRect().toJSON() })));
+  assert.equal(answers.length, 3);
+  for (const a of answers) {
+    assert.ok(!a.cut && a.left >= box.x && a.right <= box.x + box.width + 0.5, `"${a.text}" does not fit the question`);
+    if (viewport.width < 768) assert.ok(a.height >= 44, `"${a.text}" is too low for a finger`);
+  }
+  for (const [i, a] of answers.entries()) for (const b of answers.slice(i + 1)) assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `"${a.text}" and "${b.text}" overlap`);
+  if (process.env.VPN_SHOTS) await page.screenshot({ path: `${process.env.VPN_SHOTS}/vpn-records-question-${viewport.width}.png` });
+  await dialog.getByRole('button', { name: 'Choose another' }).focus();
+  await page.keyboard.press('Enter');
+  await dialog.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.id === 'vpn-server');
+};
+
 export const VPN_CHECKS = {
+  connectionRecordsAreSaidAndAsked,
   theOfferIsUsable,
   citadelsOwnTraffic,
   vpnPathOff: theCardHoldsItsPath('vpn-off', 3),

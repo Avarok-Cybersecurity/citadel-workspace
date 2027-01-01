@@ -30,7 +30,7 @@ export function LedgePath({ path, onDesk }: DeskChromeProps): JSX.Element | null
   );
 }
 
-export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, entries, onOpen }: DeskChromeProps): JSX.Element {
+export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, entries, onOpen, tools }: DeskChromeProps): JSX.Element {
   return (
     <nav className="desk-taskbar" aria-label="Taskbar" data-testid="desk-taskbar">
       <DeskMenu side="top" align="start" personName={personName} recents={recents} onPlace={onPlace}
@@ -55,7 +55,7 @@ export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, re
       </div>
       <button type="button" className="desk-tool" aria-label="Tidy: lay the windows side by side" title="Tidy" data-testid="desk-tidy" onClick={(): void => dispatch({ kind: 'tidy' })}><LookGlyph name="tidy" size={20} /></button>
       <div className="desk-tray" data-testid="desk-tray">
-        <div data-desk-slot="tools" className="flex items-center gap-[2px]" />
+        <div data-desk-slot="tools" className="flex items-center gap-[2px]">{tools}</div>
         <time aria-label={`The time is ${clock}`}>{clock}</time>
       </div>
     </nav>

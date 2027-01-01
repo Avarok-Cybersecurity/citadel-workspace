@@ -5,9 +5,13 @@
 //! entries offered. Pure but for the serial store it is handed.
 
 use citadel_identity::{verify_vpn_list, MlDsa65Pk};
-use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnRecords, VpnServerSource};
+use citadel_internal_service_types::vpn::{
+    VpnOfferedServer, VpnRecords, VpnRecordsStated, VpnServerSource,
+};
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
-use citadel_sdk::vpn::citadel_vpn::{accept_list, AdvertisedList, Records, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{
+    accept_list, AdvertisedList, Records, RecordsOffer, VpnHelloBody,
+};
 use std::collections::BTreeMap;
 
 use super::consents::Consents;
@@ -76,6 +80,14 @@ pub(crate) fn records(said: Records) -> VpnRecords {
     }
 }
 
+/// What a server states of records, whoever uses it.
+pub(crate) fn states(said: RecordsOffer) -> VpnRecordsStated {
+    VpnRecordsStated {
+        on: said.on,
+        days: said.days,
+    }
+}
+
 /// The rows of "Handled by" for an accepted list, in the admin's order. A row not on the list
 /// the account agreed to is marked new, and is never picked automatically until acknowledged.
 pub(crate) fn offered(
@@ -90,7 +102,9 @@ pub(crate) fn offered(
             label: entry.label.clone(),
             region: entry.region.clone(),
             source: VpnServerSource::Workspace,
-            records: records(entry.records),
+            records: records(consents.records.kept_by(entry.records)),
+            states: states(entry.records),
+            records_due: consents.records.due(entry.cid, entry.records),
             online: true,
             agreed: false,
             identity: None,

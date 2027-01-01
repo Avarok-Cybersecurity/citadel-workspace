@@ -118,9 +118,10 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
   const files: DeskFiles = useDeskFiles({ ports, account: signedIn, here, path, desk, installed: entries.installed, dispatch, askFiles });
   const picture: DeskPicture = useDeskPicture({ pictures: ports.pictures, account: signedIn, nodeId, wanted: backing || memory.desk.background?.id === 'picture' });
   const ground: GroundModel = useDeskGround({ desk: memory.desk, area: desk.area, phone, dispatch, entries: shown, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: openEntry, onFile: files.open, onPlace, tabFor });
+  const tools: ReactNode = signedIn === null ? null : ports.tools(signedIn);
   const shell: DeskShellProps = {
     state: memory.desk, area: desk.area, onArea: desk.setArea, dispatch, entryOf, entryFor: entries.entryFor, entries: shown, ground, recents, onOpen: openEntry, onPlace,
-    launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock, content, levels, path, onDesk: map.goTo,
+    launcher, personName: self.name ?? self.username ?? 'You', mark: <DeskMark />, clock, tools, content, levels, path, onDesk: map.goTo,
   };
   const { look } = style;
   const inUse: LookInUse | null = useMemo((): LookInUse | null => (look === null ? null : { spec: look.spec, plain: style.chosen.plain }), [look, style.chosen.plain]);
@@ -130,7 +131,7 @@ export function Desktop({ nodeId, account, here, reaching, model, ports }: Deskt
         {/* Nothing is drawn until the look has arrived: a desk in no look would be a flash of bare boxes. */}
         {look !== null && inUse !== null && (
           <LookProvider value={inUse}>
-            {phone ? <PhoneDesk state={shell.state} area={shell.area} onArea={shell.onArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={shell.mark} content={content} /> : <DeskSurface shell={shell} look={look} />}
+            {phone ? <PhoneDesk state={shell.state} area={shell.area} onArea={shell.onArea} dispatch={dispatch} entryOf={entryOf} ground={ground} mark={shell.mark} tools={tools} content={content} /> : <DeskSurface shell={shell} look={look} />}
             <BackgroundPicker open={backing} onOpenChange={setBacking} chosen={memory.desk.background} onChoose={(to): void => dispatch({ kind: 'background', to })} picture={picture} />
           </LookProvider>
         )}

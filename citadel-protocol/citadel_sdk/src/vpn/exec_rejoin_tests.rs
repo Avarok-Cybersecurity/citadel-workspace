@@ -2,10 +2,10 @@
 //! first stream, and that stream's end, or a late packet from it, must not reach the new one.
 
 use super::exec_tests::{offer, Egress};
-use super::mem::{framed, sink, source, unframe, v4, v6, MemSink, Source};
+use super::mem::{framed, sink, source, unframe, v4, v6, wishes, MemSink, Source, ASK};
 use super::{exec, open, ClientStream, ExecPolicy};
 use citadel_io::tokio;
-use citadel_vpn::{Frame, IpNet, Packet, RefuseReason, Standing, Want};
+use citadel_vpn::{Frame, IpNet, Packet, RefuseReason, Standing};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::StreamExt;
 use std::time::Duration;
@@ -61,8 +61,7 @@ async fn the_first_streams_end_leaves_the_client_that_replaced_it_served() {
             budget: Ok(1200),
         },
     );
-    let granted =
-        tokio::time::timeout(Duration::from_secs(5), open(&mut ends, Want::Everything)).await;
+    let granted = tokio::time::timeout(Duration::from_secs(5), open(&mut ends, wishes())).await;
     assert!(
         matches!(granted, Ok(Ok(_))),
         "the second stream went unanswered: {granted:?}"
@@ -151,7 +150,7 @@ impl Member {
     }
 
     async fn granted(&mut self) -> [u8; 4] {
-        self.send(Frame::Ask(Want::Everything));
+        self.send(Frame::Ask(ASK));
         match unframe(self.heard.next().await.unwrap()) {
             Frame::Grant(grant) => grant.v4.unwrap().0.octets(),
             other => panic!("not granted: {other:?}"),
@@ -185,7 +184,7 @@ async fn a_member_that_joins_again_refused_has_no_tunnel_left() {
     again.send(Frame::Packet(v4(me, SITE, 100).0.freeze()));
     let sent = tokio::time::timeout(QUIET, exit.egress_saw.next()).await;
     assert!(sent.is_err(), "its packet went out: {sent:?}");
-    again.send(Frame::Ask(Want::Everything));
+    again.send(Frame::Ask(ASK));
     let heard = unframe(again.heard.next().await.unwrap());
     assert_eq!(heard, Frame::Refuse(RefuseReason::NotForYou));
 }

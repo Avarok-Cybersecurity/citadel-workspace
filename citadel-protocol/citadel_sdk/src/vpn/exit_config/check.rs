@@ -1,11 +1,11 @@
 //! From the section as written to the exit it describes: every value checked.
 
 use citadel_tun::{Offload, Performance, LINUX_CLIENT_DEVICE};
-use citadel_vpn::{ruleset, ExitRules, IpNet, MasqueradePorts, OwnNetworks, Records};
+use citadel_vpn::{ruleset, ExitRules, IpNet, MasqueradePorts, OwnNetworks};
 use std::net::IpAddr;
 
 use super::raw::{ExitSection, RawBound, RawOffload, RawProfile, RawRecords};
-use super::{ExitConfigError, ExitRole, MachineEnds};
+use super::{ExitConfigError, ExitRole, MachineEnds, RecordsDefault, RecordsRule};
 use crate::prelude::volunteer_relay::{Bound, ResourceLimit};
 
 fn invalid(key: &'static str, why: impl ToString) -> ExitConfigError {
@@ -60,6 +60,27 @@ fn bound(key: &'static str, raw: RawBound) -> Result<Bound<u32>, ExitConfigError
     }
 }
 
+const MOST_DAYS: u16 = 365;
+
+fn records(raw: RawRecords, days: u16, most_mb: u32) -> Result<RecordsRule, ExitConfigError> {
+    if !(1..=MOST_DAYS).contains(&days) {
+        let why = format!("{days} is not from 1 to {MOST_DAYS}");
+        return Err(invalid("records_days", why));
+    }
+    if most_mb == 0 {
+        return Err(invalid("records_most_mb", "must be at least 1"));
+    }
+    Ok(RecordsRule {
+        default: match raw {
+            RawRecords::Workspace => RecordsDefault::Workspace,
+            RawRecords::On => RecordsDefault::On,
+            RawRecords::Off => RecordsDefault::Off,
+        },
+        days,
+        most_bytes: u64::from(most_mb) * 1_000_000,
+    })
+}
+
 impl ExitSection {
     /// The exit this section describes, or the first value that cannot be used.
     pub fn check(self) -> Result<ExitRole, ExitConfigError> {
@@ -112,9 +133,7 @@ impl ExitSection {
                 total: bound("bandwidth_kbps_total", raw.bandwidth_kbps_total)?,
                 per_peer: bound("bandwidth_kbps_per_peer", raw.bandwidth_kbps_per_peer)?,
             },
-            records: match raw.records {
-                RawRecords::Counts => Records::Counts,
-            },
+            records: records(raw.records, raw.records_days, raw.records_most_mb)?,
             profile: match raw.profile {
                 RawProfile::Balanced => Performance::Balanced,
                 RawProfile::MaxThroughput => Performance::MaxThroughput,

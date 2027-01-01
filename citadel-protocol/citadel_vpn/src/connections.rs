@@ -49,7 +49,8 @@ struct Member {
     open: HashMap<Flow, Open>,
     /// The same connections, the one idle longest first.
     by_last: BTreeSet<(u64, Flow)>,
-    /// The second in which connections were last opened, and how many.
+    /// The second in which connections were last opened, and how many. It outlives them, so a
+    /// member that ends its tunnel or its records and begins again opens no more by it.
     opened: (u64, u32),
 }
 
@@ -149,12 +150,13 @@ impl Connections {
                 }
             }
         }
-        self.members.retain(|_, m| !m.open.is_empty());
+        self.members
+            .retain(|_, m| !m.open.is_empty() || m.opened.0 >= now);
     }
 
     /// `cid`'s tunnel ended, or its connections are recorded no more.
     pub fn end(&mut self, cid: u64) {
-        if let Some(mut member) = self.members.remove(&cid) {
+        if let Some(member) = self.members.get_mut(&cid) {
             while !member.by_last.is_empty() {
                 self.due.extend(member.end_idlest(cid));
             }

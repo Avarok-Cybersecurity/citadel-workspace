@@ -8,10 +8,14 @@ use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_sdk::prelude::Ratchet;
 use citadel_sdk::vpn::citadel_vpn::Audience;
 use citadel_sdk::vpn::exit_config::ExitRole;
-use citadel_sdk::vpn::{Ended, ExitEgress, MachineNetworks};
+use citadel_sdk::vpn::{ConnectionFiles, Ended, ExitEgress, MachineNetworks};
 
 use super::drive::tunnel_status;
+use super::meet::want;
+use super::records_folder::records_folder;
+use super::served_again;
 use super::standings::{ask_anew, keep};
+use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::negotiation::ExitSays;
 use crate::kernel::CitadelWorkspaceService;
 
@@ -61,7 +65,11 @@ pub(crate) fn serve<T: IOInterface + Sync, R: Ratchet>(
         )
     };
     let offer = role.offer(on.audience.clone());
-    let runs = offering.host.start(role, on.audience, on.egress, on.own)?;
+    let folder = records_folder(this.remote().account_manager().get_backend_type(), me);
+    let files = Box::new(ConnectionFiles::in_folder(folder));
+    let runs = offering
+        .host
+        .start(role, on.audience, on.egress, on.own, files)?;
     let says = ExitSays {
         offer,
         users: standings.told(),
@@ -73,10 +81,14 @@ pub(crate) fn serve<T: IOInterface + Sync, R: Ratchet>(
     Ok(async move {
         let through = || tunnel_status(&this, me).and_then(|status| status.server);
         let stands = |peer| standings.on_arrival(peer);
+        let store = HostKv::account(this.host_io(), me);
+        let served = || offering.users();
+        let reach = |peer| want(&this, me, peer);
         let over = tokio::select! {
             ended = runs => Over::Exit(ended),
             () = offering.admit_arrivals(&taps, through, stands) => Over::Session,
             () = keep(&this, me, &standings, &offering) => Over::Session,
+            () = served_again::keep(&store, served, reach, tokio::time::sleep) => Over::Session,
         };
         say_exit(&this, me, None);
         over

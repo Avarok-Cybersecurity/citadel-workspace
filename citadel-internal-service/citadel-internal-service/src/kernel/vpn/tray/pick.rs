@@ -51,20 +51,31 @@ pub(super) fn server(view: &VpnView) -> Result<VpnServerChoice, VpnFailureReason
                     row.cid == cid
                         && row.source == VpnServerSource::Workspace
                         && !row.new_since_agreed
+                        && row.records_due.is_none()
                 })
         }
-        VpnServerChoice::Person { cid } => view
-            .offered
-            .iter()
-            .any(|row| row.cid == cid && row.source == VpnServerSource::Person && row.agreed),
+        VpnServerChoice::Person { cid } => view.offered.iter().any(|row| {
+            row.cid == cid
+                && row.source == VpnServerSource::Person
+                && row.agreed
+                && row.records_due.is_none()
+        }),
     };
     let people = view.offered.iter().map(|row| row.cid);
     let people = people.map(|cid| VpnServerChoice::Person { cid });
     let order = [view.settings.server, VpnServerChoice::Automatic];
     let found = order.into_iter().chain(people).find(|c| usable(*c));
-    found.ok_or(match view.offered.is_empty() {
+    let agreed_but_for_records = view.offered.iter().find_map(|row| {
+        let agreed = match row.source {
+            VpnServerSource::Workspace => view.workspace_agreed && !row.new_since_agreed,
+            VpnServerSource::Person => row.agreed,
+        };
+        let (cid, days) = (row.cid, row.records_due.filter(|_| agreed)?);
+        Some(VpnFailureReason::RecordsNotAgreed { cid, days })
+    });
+    found.ok_or_else(|| match view.offered.is_empty() {
         true => VpnFailureReason::NotOffered,
-        false => VpnFailureReason::NoConsent,
+        false => agreed_but_for_records.unwrap_or(VpnFailureReason::NoConsent),
     })
 }
 

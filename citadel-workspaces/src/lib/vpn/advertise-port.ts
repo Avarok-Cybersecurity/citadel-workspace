@@ -72,7 +72,8 @@ function ask(cid: bigint, deps: VpnPolicyPortDeps, request: WorkspaceVpnRequest)
         return;
       }
       const answer: WorkspaceVpnResponse | null = readVpnPolicyAnswer(response);
-      if (answer === null) return;
+      // What a sharing card starts from answers another question.
+      if (answer === null || 'LendingStart' in answer) return;
       cleanup();
       if ('Policy' in answer) resolve(answer.Policy); else reject(new VpnPolicyRefusedError(answer.Refused.refusal, answer.Refused.reason));
     };

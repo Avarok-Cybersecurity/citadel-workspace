@@ -28,6 +28,14 @@ fn endings() -> Vec<(Ending, VpnState)> {
             Ending::Refused(RefuseReason::CouldNotCheck),
             waits(Some(CouldNotCheck)),
         ),
+        (
+            Ending::Refused(RefuseReason::CannotRecord),
+            stopped(CannotRecord),
+        ),
+        (
+            Ending::Closed(CloseReason::CannotRecord),
+            stopped(CannotRecord),
+        ),
         (Ending::Closed(CloseReason::NotForYou), stopped(NotForYou)),
         (
             Ending::Closed(CloseReason::NoLongerOffered),
@@ -62,6 +70,10 @@ fn endings() -> Vec<(Ending, VpnState)> {
             waits(Some(VolunteerNotRelaying)),
         ),
         (Ending::Unusable(ServerChanged), stopped(ServerChanged)),
+        (
+            Ending::Unusable(KeepsMoreRecords),
+            stopped(KeepsMoreRecords),
+        ),
     ]
 }
 
@@ -140,6 +152,26 @@ fn a_first_start_nothing_answers_is_given_up_after_the_usual_tries() {
     assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::CouldNotStart));
 }
 
+/// Control: give up without looking at the reason -> the person is told that nobody answered.
+#[test]
+fn a_first_start_with_no_way_that_carries_it_says_so_while_it_tries_and_after() {
+    let path = PathKind::ServerRelay;
+    let refused = Event::Ended(Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
+        path,
+    }));
+    let mut t = tunnel(true);
+    t.on(Event::TurnOn { server: EXIT });
+    for (tried, ms) in (1..).zip(REOPEN_DELAYS_MS) {
+        t.on(refused.clone());
+        let because = Some(VpnRetryReason::RelayMayNotCarry);
+        assert_eq!(t.state(), reconnecting(tried, ms, because));
+        t.on(Event::RetryDue);
+    }
+    t.on(refused);
+    assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::NoDatagramPath));
+    assert_eq!(t.blocking(), Some(false));
+}
+
 #[test]
 fn a_grant_that_cannot_be_planned_keeps_the_block() {
     let unroutable = Grant {
@@ -162,6 +194,51 @@ fn a_grant_that_cannot_be_planned_keeps_the_block() {
     ));
     assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::GrantUnusable));
     assert_eq!(t.blocking(), Some(true));
+}
+
+/// Control: give up after the usual tries, or forget while it opens again.
+#[test]
+fn a_server_that_cannot_record_stays_stopped_and_is_tried_until_it_can() {
+    let refused = || Event::Ended(Ending::Refused(RefuseReason::CannotRecord));
+    let stopped = VpnState::Stopped(VpnStopReason::CannotRecord);
+    let mut first = tunnel(true);
+    first.on(Event::TurnOn { server: 7 });
+    for (mut t, blocks) in [(first, false), (connected(true), true)] {
+        for _ in 0..3 * TRIES {
+            let commands = after(&mut t, refused());
+            let again = matches!(commands[..], [.., Command::RetryIn { .. }]);
+            assert!(again, "{commands:?}");
+            assert_eq!((t.state(), t.blocking()), (stopped, Some(blocks)));
+            let opens = after(&mut t, Event::RetryDue);
+            assert!(matches!(opens[..], [Command::Open { .. }]), "{opens:?}");
+            assert_eq!(t.state(), stopped);
+        }
+        let local = vec![];
+        after(
+            &mut t,
+            Event::Granted {
+                grant: grant(),
+                local,
+            },
+        );
+        assert_eq!(t.state(), VpnState::Connecting);
+    }
+}
+
+/// Control: keep saying the first reason -> the person turns records off, which helps nothing.
+#[test]
+fn a_server_that_could_not_record_and_then_has_no_way_that_carries_vpn_says_the_later_reason() {
+    let mut t = tunnel(true);
+    t.on(Event::TurnOn { server: EXIT });
+    t.on(Event::Ended(Ending::Refused(RefuseReason::CannotRecord)));
+    t.on(Event::RetryDue);
+    let path = PathKind::ServerRelay;
+    let refusal = VpnPathRefusal::RelayNotAllowed { path };
+    t.on(Event::Ended(Ending::PathRefused(refusal)));
+    let VpnState::Reconnecting { because, .. } = t.state() else {
+        panic!("{:?}", t.state());
+    };
+    assert_eq!(because, Some(VpnRetryReason::RelayMayNotCarry));
 }
 
 /// 08 §8.3: VPN resumes when a route that carries it stands. The workspace's rule on relays ends

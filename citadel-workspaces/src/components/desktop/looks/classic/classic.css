@@ -131,6 +131,9 @@
   margin-right: -6px;
 }
 
+/* The bar is the colour of a switch that is on: its edge is what shows it. */
+.desk[data-look='classic'] .desk-vpn [role='switch'][data-state='checked'] { border-color: currentColor; }
+
 /* ---- the menu ---- */
 .desk[data-look='classic'].desk-menu {
   border: 1px solid var(--desk-edge); border-radius: 8px;
@@ -161,8 +164,7 @@
 .desk[data-look='classic'] .desk-glyph[data-tone='accent'] { background: linear-gradient(160deg, color-mix(in oklab, hsl(var(--warning)) 62%, hsl(var(--desk-shine))), hsl(var(--warning)) 60%, color-mix(in oklab, hsl(var(--warning)) 80%, hsl(var(--desk-shade)))); color: hsl(var(--warning-foreground)); }
 
 /* ---- a phone: one window, a switcher under it ---- */
-.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
-.desk[data-look='classic'] .desk-switcher::-webkit-scrollbar { display: none; }
+.desk[data-look='classic'] .desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; }
 .desk[data-look='classic'] .desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; border-radius: 8px; font-size: 13px; color: var(--desk-ink); border: 1px solid color-mix(in oklab, var(--desk-ink) 22%, transparent); }
 .desk[data-look='classic'] .desk-switch[aria-pressed='true'] { background: color-mix(in oklab, hsl(var(--desk-shade)) 34%, transparent); font-weight: 650; }
 

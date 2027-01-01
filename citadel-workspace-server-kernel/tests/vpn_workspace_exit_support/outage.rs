@@ -11,7 +11,7 @@ use citadel_internal_service::{ReconnectPolicy, AGENT_SUPERVISOR};
 use citadel_internal_service_test_common::stored_agent::{
     register_from_store, stored_agent_reconnecting,
 };
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnState};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice, VpnState};
 use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
 use common::production_server::{sign_in_dir, test_identity_toml};
 use common::production_server_process::ServerProcess;
@@ -47,6 +47,8 @@ pub fn client_of(exit: &str, helper_socket: PathBuf) -> ClientRole {
             accept_overlap: false,
         },
         include_citadel: false,
+        records: VpnRecordsChoice::ServerSetting,
+        records_days_agreed: 0,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket,

@@ -29,6 +29,8 @@ fn plan() -> citadel_vpn::Plan {
         routes: vec![net("0.0.0.0", 0)],
         resolvers: vec!["10.77.0.1".parse().unwrap()],
         mtu: citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::All,

@@ -40,6 +40,8 @@ pub(super) struct RawClient {
     pub(super) local_network: bool,
     pub(super) include_citadel: bool,
     pub(super) on_agent_gone: RawOnAgentGone,
+    pub(super) records: RawRecordsChoice,
+    pub(super) records_days_agreed: u16,
     pub(super) profile: RawProfile,
     pub(super) path: RawPath,
     pub(super) helper_socket: PathBuf,
@@ -50,6 +52,14 @@ pub(super) struct RawClient {
 pub(super) enum RawOnAgentGone {
     Hold,
     Restore,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum RawRecordsChoice {
+    ServerSetting,
+    On,
+    Off,
 }
 
 #[derive(Deserialize)]

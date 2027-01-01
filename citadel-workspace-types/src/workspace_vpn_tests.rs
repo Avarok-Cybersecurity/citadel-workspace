@@ -1,4 +1,5 @@
 use crate::workspace_vpn::*;
+use crate::workspace_vpn_records::VpnServerKeeps;
 
 fn candidate(cid: u64) -> VpnServerCandidate {
     VpnServerCandidate {
@@ -6,7 +7,12 @@ fn candidate(cid: u64) -> VpnServerCandidate {
         label: format!("node {cid}"),
         operator: "alice".into(),
         region: None,
-        records: VpnServerRecords::Counts,
+        keeps: VpnServerKeeps {
+            by_default: VpnServerRecords::Counts,
+            days: 30,
+            follows_workspace: false,
+            cannot_write: None,
+        },
         online: true,
     }
 }

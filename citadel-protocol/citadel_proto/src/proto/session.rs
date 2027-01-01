@@ -36,7 +36,7 @@ use std::sync::atomic::Ordering;
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::packet_processor::includes::Instant;
 use bytes::BytesMut;
-use futures::{FutureExt, StreamExt, TryFutureExt, TryStreamExt};
+use futures::{FutureExt, StreamExt};
 
 use citadel_crypt::ratchets::Ratchet;
 use citadel_types::proto::{ClientConnectionType, UdpMode};
@@ -62,7 +62,8 @@ use crate::proto::misc::dual_cell::DualCell;
 use crate::proto::misc::dual_late_init::DualLateInit;
 use crate::proto::misc::dual_rwlock::DualRwLock;
 use crate::proto::misc::udp_internal_interface::SessionDatagrams;
-use crate::proto::session_inbound_frame::{handle_frame, InboundContext, InboundFrame};
+use crate::proto::session_inbound::{read_stream, Handling, InboundStream};
+use crate::proto::session_inbound_frame::{handle_frame, InboundContext};
 use crate::proto::session_resume::HeldSessionResume;
 use crate::proto::session_send::{reject_pending_message, send_ratchet_message};
 use crate::proto::session_unsent::stop_sender;
@@ -76,7 +77,6 @@ use crate::proto::outbound_sender::{OutboundPrimaryStreamReceiver, OutboundPrima
 use crate::proto::packet::{packet_flags, HdpPacket, HeaderObfuscator};
 use crate::proto::packet_crafter::peer_cmd::C2S_IDENTITY_CID;
 use crate::proto::packet_crafter::{self, ObjectTransmitter};
-use crate::proto::packet_processor::disconnect_packet::SUCCESS_DISCONNECT;
 use crate::proto::packet_processor::includes::{Duration, SocketAddr};
 use crate::proto::packet_processor::raw_primary_packet::{check_proxy, ReceivePortType};
 use crate::proto::packet_processor::{self, PrimaryProcessorResult};
@@ -142,22 +142,12 @@ pub struct CitadelSession<R: Ratchet, T: PlatformOps> {
     pub inner: std::sync::Arc<CitadelSessionInner<R, T>>,
 }
 
-enum SessionShutdownReason {
-    ProperShutdown,
-    Error(NetworkError),
-}
-
 /// The bound on a session's final reply reaching the socket before the session ends (S-C5): the
 /// flush barrier behind an `EndSessionAndReplyToSender` reply and behind the disconnect
 /// responder's FINAL. The barrier is acknowledged as soon as the writer has flushed, so this is
 /// paid in full only when the peer has stopped reading and the write can never finish.
 pub(crate) const FINAL_REPLY_FLUSH_GRACE: std::time::Duration =
     std::time::Duration::from_millis(250);
-
-/// How long handlers already running may finish once the inbound stream has ended. They
-/// were answering a peer that has gone; the grace only lets a final packet's processing
-/// (a disconnect, a last request) complete rather than being cut mid-way.
-const STREAM_END_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Which half of a session's future ended it.
 ///
@@ -1304,7 +1294,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
         Ok(())
     }
 
-    /// NOTE: We need to have at least one owning/strong reference to the session. Having the inbound stream own a single strong count makes the most sense
+    /// Reads a direct route to a peer. What it is handling when the route ends goes with it.
     #[cfg_attr(
         feature = "localhost-testing",
         tracing::instrument(level = "trace", target = "citadel", skip_all, ret, err(Debug))
@@ -1315,194 +1305,30 @@ impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
             + crate::macros::ContextRequirements
             + 'static,
     >(
-        mut reader: Rd,
+        frames: Rd,
         this_main: CitadelSession<R, T>,
-        p2p_handle: Option<P2PInboundHandle<R>>,
-        header_obfuscator: HeaderObfuscator,
+        p2p_handle: P2PInboundHandle<R>,
+        obfuscator: HeaderObfuscator,
         meter: StreamMeter,
-        link_generation: Option<u64>,
     ) -> Result<(), NetworkError> {
-        let this_main = &this_main;
-        let header_obfuscator = &header_obfuscator;
-        let meter = &meter;
         log::trace!(target: "citadel", "HdpSession async inbound-stream subroutine executed");
-        let (
-            ref remote_peer,
-            ref local_primary_port,
-            ref session_cid,
-            ref kernel_tx,
-            ref primary_stream,
-            peer,
-            is_server,
-        ) = if let Some(p2p) = p2p_handle {
-            (
-                p2p.remote_peer,
-                p2p.local_bind_port,
-                p2p.session_cid,
-                p2p.kernel_tx,
-                p2p.to_primary_stream,
-                Some((p2p.peer_cid, p2p.p2p_connection_id)),
-                false,
-            )
-        } else {
-            let borrow = this_main;
-            let remote_peer = borrow.remote_peer;
-            let local_primary_port = borrow.local_bind_addr.port();
-            let session_cid = borrow.session_cid.clone();
-            let kernel_tx = borrow.kernel_tx.clone();
-            let primary_stream = borrow.to_primary_stream.clone().unwrap();
-            let is_server = borrow.is_server;
-            (
-                remote_peer,
-                local_primary_port,
-                session_cid,
-                kernel_tx,
-                primary_stream,
-                None,
-                is_server,
-            )
-        };
-
-        fn handle_session_terminating_error<R: Ratchet, T: PlatformOps>(
-            session: &CitadelSession<R, T>,
-            err: std::io::Error,
-            is_server: bool,
-            peer: Option<(u64, Ticket)>,
-        ) -> SessionShutdownReason {
-            const _WINDOWS_FORCE_SHUTDOWN: i32 = 10054;
-            const _RST: i32 = 104;
-            const _ECONN_RST: i32 = 54; // for macs
-
-            let error = err.raw_os_error().unwrap_or(-1);
-            // error != WINDOWS_FORCE_SHUTDOWN && error != RST && error != ECONN_RST &&
-            if error != -1 {
-                log::error!(target: "citadel", "primary port reader error {}: {err}. is server: {}. P2P: {}", error, is_server, peer.is_some());
-            }
-
-            let err_string = err.to_string();
-
-            if err_string.contains(SUCCESS_DISCONNECT) {
-                SessionShutdownReason::ProperShutdown
-            } else {
-                let session_cid = session.session_cid.get().unwrap_or_default();
-
-                if let Some((peer_cid, _)) = peer {
-                    // Only the end of a DIRECT route: whether the connection ends with it is
-                    // decided by p2p_conn_handler once this reader returns. A live connection
-                    // falls back to the server relay and carries on; one that really ends is
-                    // reported to the kernel when its vconn drops (the disconnect notifier).
-                    // Reporting a Disconnect here told the application a connection had ended
-                    // that was still up, and an application that believes it tears down what
-                    // was still working -- the channel, the call -- and redials. It also used
-                    // up the tracker's one report, silencing the real end that might follow.
-                    log::trace!(target: "citadel", "Direct route to peer {peer_cid} ended: {err_string}");
-                } else {
-                    // C2S disconnect — route through tracker-gated path only.
-                    // send_session_dc_signal checks try_c2s_disconnect() and includes
-                    // a proper DisconnectToken, preventing duplicate signals.
-                    //
-                    // `None` for the same reason as `execute`'s error arm: an I/O error
-                    // between `disconnect()` sending STAGE0 and FINAL being read (on
-                    // Windows, the server's close after FINAL arrives as os error 10053)
-                    // must resolve the caller's pending ticket, not the kernel's.
-                    log::warn!(target: "citadel", "[DC_SIGNAL:handle_session_terminating_error] C2S terminating | session_cid: {} | reason: {} | strong_count: {} | is_provisional: {}",
-                        session_cid, err_string.as_str(), session.strong_count(), session.is_provisional());
-                    // A session held for a new stream has not ended: if no stream comes, its end
-                    // is reported then (`execute`).
-                    if crate::proto::link::swap::hold_for(session).is_none() {
-                        session.send_session_dc_signal(None, false, err_string.as_str(), None);
-                    }
-                }
-
-                SessionShutdownReason::Error(NetworkError::generic(err_string))
-            }
-        }
-
-        // The stream's end, told apart from the handlers still running. A clean EOF lets
-        // `try_for_each_concurrent` finish only once every in-flight handler has, and the
-        // keep-alive handler sleeps a whole KEEP_ALIVE_INTERVAL_MS (15 minutes) before it
-        // replies. So a FIN left the session registered, and the account was refused
-        // "Session Already Connected" until that sleep ran out. On Cloudflare, where a
-        // WebSocket close is the only way a dropped client reaches the server, that was
-        // every drop. An I/O error was never affected: it short-circuits the loop.
-        let (stream_ended_tx, stream_ended_rx) = citadel_io::tokio::sync::oneshot::channel::<()>();
-        let reader = async_stream::stream! {
-            while let Some(packet) = reader.next().await {
-                yield packet
-            }
-            let _ = stream_ended_tx.send(());
-        };
-        let stream_ended = async move {
-            if stream_ended_rx.await.is_ok() {
-                citadel_io::time::sleep(STREAM_END_GRACE).await;
-            } else {
-                std::future::pending::<()>().await;
-            }
-        };
-
-        // Bound inbound concurrency. The inbound reader and the outbound writer share one task via the
-        // `select!` in `load_session`; with `None` (unbounded) a saturated inbound stream keeps pulling
-        // packets and never yields the task, starving the writer (ACK/WAVE_ACK flush, OUTBOUND_FLUSH_BURST
-        // = 32). A finite cap makes `try_for_each_concurrent` go Pending once it's full, giving the
-        // writer branch a turn. Ordering is enforced downstream by `OrderedChannel`, so a cap is safe.
-        // 64 (2x the flush burst) keeps inbound parallelism while bounding writer starvation. (Tunable —
-        // sweep on the bidirectional macro bench.)
-        const INBOUND_CONCURRENCY_LIMIT: usize = 64;
-        // Group messages are handled in arrival order (`group_lane`); everything else
-        // concurrently. The turn is taken here, as the reader yields the packet, not in the
-        // handler, whose first poll may come after a later packet's.
-        let group_lane = crate::proto::group_lane::GroupLane::default();
-        let group_lane = &group_lane;
         let context = InboundContext {
-            session: this_main,
+            session: &this_main,
+            session_cid: &p2p_handle.session_cid,
+            remote_peer: p2p_handle.remote_peer,
+            local_primary_port: p2p_handle.local_bind_port,
+            primary_stream: &p2p_handle.to_primary_stream,
+            kernel_tx: &p2p_handle.kernel_tx,
+        };
+        let stream = InboundStream {
+            frames,
+            obfuscator,
             meter,
-            session_cid,
-            remote_peer: *remote_peer,
-            local_primary_port: *local_primary_port,
-            primary_stream,
-            kernel_tx,
-            is_server,
+            generation: None,
+            peer_cid: Some(p2p_handle.peer_cid),
         };
-        let context = &context;
-        let res = reader
-            .try_for_each_concurrent(Some(INBOUND_CONCURRENCY_LIMIT), |mut packet| {
-                let deobfuscated = header_obfuscator.on_packet_received(&mut packet);
-                // Counted here, in arrival order, for the C2S journal; a frame read after a
-                // reattach fenced this stream is neither counted nor handled.
-                let counted = link_generation
-                    .filter(|_| matches!(deobfuscated, Ok(true)))
-                    .and_then(|generation| this_main.link.ledger().map(|l| l.count(generation)));
-                let fenced = matches!(counted, Some(None));
-                let ack = counted.flatten().and_then(|counted| counted.ack);
-                let turn = (matches!(deobfuscated, Ok(true))
-                    && !fenced
-                    && crate::proto::group_lane::is_group_broadcast(&packet[..]))
-                .then(|| group_lane.take());
-                let frame = InboundFrame {
-                    packet,
-                    deobfuscated,
-                    fenced,
-                    ack,
-                    turn,
-                };
-                handle_frame(context, frame)
-            })
-            .map_err(|err| handle_session_terminating_error(this_main, err, is_server, peer));
-        let res = citadel_io::tokio::select! {
-            res = res => res,
-            _ = stream_ended => {
-                log::warn!(target: "citadel", "[DC_SIGNAL:inbound] stream ended; handlers still in flight after {STREAM_END_GRACE:?} dropped | is_server: {is_server}");
-                Ok(())
-            }
-        };
-
-        match res {
-            Ok(ok) => Ok(ok),
-            Err(err) => match err {
-                SessionShutdownReason::Error(err) => Err(err),
-                SessionShutdownReason::ProperShutdown => Ok(()),
-            },
-        }
+        let mut handling = Handling::new(|frame| handle_frame(&context, frame));
+        read_stream(&this_main, stream, &mut handling).await
     }
 
     pub(crate) fn send_to_primary_stream_closure(

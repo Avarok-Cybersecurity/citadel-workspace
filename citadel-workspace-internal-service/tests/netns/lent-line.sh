@@ -66,3 +66,5 @@ else
   people uses || say "the borrower could not turn its VPN on again"
 fi
 its_agent_dies
+its_agent_starts_again
+the_borrowers_agent_starts_again

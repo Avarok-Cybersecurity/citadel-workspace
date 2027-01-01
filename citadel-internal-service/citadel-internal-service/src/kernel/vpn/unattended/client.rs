@@ -8,10 +8,11 @@ use std::future::Future;
 use super::again::Halt;
 use super::route::Route;
 use super::{choices, key, peers};
+use crate::kernel::conversations::kv::HostKv;
 use crate::kernel::reconnect::policy::SERVER_RECONNECT;
 use crate::kernel::requests::vpn_reading_now;
 use crate::kernel::vpn::startup::ClientRole;
-use crate::kernel::vpn::{confirm_me, drive, ended, own_choice};
+use crate::kernel::vpn::{confirm_me, consents, drive, ended, own_choice};
 use crate::kernel::CitadelWorkspaceService;
 
 /// The exit the account's own traffic is to go through.
@@ -75,11 +76,28 @@ impl<'a> Using<'a> {
             log::info!(target: "citadel", "[VPN] unattended: no tunnel is made: VPN was turned off");
             own_choice::chose(this, me, None);
         } else if key::may_start(this, me, !self.resuming).await {
+            self.says_what_may_be_kept(this, me).await?;
             let wanted = choices::client_settings(self.client, exit);
             drive::set(this, me, &wanted, Some(exit), reading.held).await;
             log::info!(target: "citadel", "[VPN] unattended: the tunnel through {exit} is asked for ({:?})", reading.support);
         }
         Ok(())
+    }
+
+    async fn says_what_may_be_kept<T: IOInterface + Sync, R: Ratchet>(
+        &self,
+        this: &CitadelWorkspaceService<T, R>,
+        me: u64,
+    ) -> Result<(), String> {
+        let account = HostKv::account(this.host_io(), me);
+        let _alone = this.vpn_block.consenting.lock().await;
+        let saved = async {
+            let saved = consents::load(&account).await?;
+            let now = choices::client_records(saved, self.client, self.exit);
+            consents::save(&account, &now).await
+        };
+        let unsaved = |why| format!("what the exit may keep is not saved: {why:?}");
+        saved.await.map_err(unsaved)
     }
 }
 

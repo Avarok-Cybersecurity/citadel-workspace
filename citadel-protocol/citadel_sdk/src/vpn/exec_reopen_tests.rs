@@ -3,10 +3,10 @@
 
 use super::exec_records_tests::recording;
 use super::exec_tests::{offer, Egress};
-use super::mem::{framed, sink, source, unframe, v4, MemSink};
+use super::mem::{framed, sink, source, unframe, v4, wishes, MemSink, ASK};
 use super::{exec, open, ClientStream, Ended, ExecPolicy};
 use citadel_io::tokio;
-use citadel_vpn::{outbound, CloseReason, Frame, MemberDay, Packet, Standing, Want};
+use citadel_vpn::{outbound, CloseReason, Frame, MemberDay, Packet, Standing};
 use futures::channel::mpsc::unbounded;
 use futures::StreamExt;
 use std::time::Duration;
@@ -48,7 +48,7 @@ async fn a_second_tunnel_on_the_same_connection_is_granted_counted_and_its_own()
     let tx = to_exit.clone();
     let mut ends = (from_exit.map(Ok), MemSink { tx, budget });
 
-    let first = open(&mut ends, Want::Everything).await.unwrap();
+    let first = open(&mut ends, wishes()).await.unwrap();
     let me = first.v4.unwrap().0.octets();
     let packet = |len: usize| v4(me, SITE, len).0.freeze();
     send(Frame::Packet(packet(100)));
@@ -59,11 +59,11 @@ async fn a_second_tunnel_on_the_same_connection_is_granted_counted_and_its_own()
     send(Frame::Close(CloseReason::PathTooNarrow));
     send(Frame::Packet(packet(300)));
 
-    let second = open(&mut ends, Want::Everything).await.unwrap();
+    let second = open(&mut ends, wishes()).await.unwrap();
     assert_eq!(second, first, "the same address, granted again");
     let [first_half, second_half] = halves(SITE).try_into().expect("two halves");
     send(first_half);
-    send(Frame::Ask(Want::Everything));
+    send(Frame::Ask(ASK));
     send(second_half);
     let whole = tokio::time::timeout(Duration::from_secs(5), egress_saw.next()).await;
     let whole = whole.expect("the first tunnel's half spoiled the second's packet");

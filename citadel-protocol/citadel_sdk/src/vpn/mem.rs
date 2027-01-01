@@ -2,14 +2,30 @@
 //! packets with real headers.
 
 use super::link::{Budget, Room};
+use super::wishes::Wishes;
 use bytes::BytesMut;
 use citadel_types::proto::vpn::VpnPathRefusal;
-use citadel_vpn::{Frame, Packet};
+use citadel_vpn::{Ask, Frame, Packet, RecordsChoice, Want, Wish};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::Sink;
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+
+/// What a member asks that made no choice about records.
+pub(super) const ASK: Ask = Ask {
+    want: Want::Everything,
+    records: RecordsChoice::ServerSetting,
+    round: 0,
+};
+
+/// That member, who agreed to no records.
+pub(super) fn wishes() -> Wishes {
+    Wishes::always(Wish {
+        ask: ASK,
+        agreed: None,
+    })
+}
 
 pub(super) type Source = UnboundedReceiver<io::Result<Packet>>;
 

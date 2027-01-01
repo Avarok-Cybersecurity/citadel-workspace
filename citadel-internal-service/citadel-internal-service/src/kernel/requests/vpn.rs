@@ -67,11 +67,16 @@ pub(crate) async fn answer<T: IOInterface + Sync, R: Ratchet>(
         unsaved: this.vpn_block.unsaved.of(cid).filter(|_| !turns_on),
         own_traffic: this.vpn_block.wishes.now(cid),
     };
-    let answer = respond(cx(), request.clone()).await;
-    if let InternalServiceRequest::VpnAct { .. } = &request {
-        this.vpn_block.people.read(cid, &store).await;
-        crate::kernel::vpn::person_news::hold_to_agreement(this, cid);
-    }
+    let answer = match &request {
+        InternalServiceRequest::VpnAct { .. } => {
+            let _alone = this.vpn_block.consenting.lock().await;
+            let answer = respond(cx(), request.clone()).await;
+            this.vpn_block.people.read(cid, &store).await;
+            crate::kernel::vpn::person_news::hold_to_agreement(this, cid);
+            answer
+        }
+        _ => respond(cx(), request.clone()).await,
+    };
     if let InternalServiceRequest::SetVpnSettings { settings, .. } = &request {
         if off::refused(&answer) && turns_off {
             off::all_the_same(this, cid, &request, reading.held).await;

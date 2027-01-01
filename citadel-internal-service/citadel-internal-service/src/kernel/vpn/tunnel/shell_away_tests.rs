@@ -7,8 +7,10 @@ use super::fakes::*;
 use super::rig::*;
 use super::*;
 use crate::kernel::vpn::tunnel::agent_ports::Reaching;
+use crate::kernel::vpn::tunnel::ports::{Carried, NotTaken};
 use citadel_internal_service_types::vpn::VpnRetryReason;
 use futures::channel::mpsc::unbounded;
+use futures::future::BoxFuture;
 
 const AWAY: VpnState = VpnState::Reconnecting {
     attempt: 0,
@@ -25,6 +27,7 @@ async fn the_block_holds_while_the_session_is_away_and_the_tunnel_returns_on_a_n
         reach: Box::new(move |server| {
             let _ = reach.unbounded_send(server);
         }),
+        no_path: Box::new(|_| false),
     };
     let mut r = rig_with(true, current, ends);
     let up = r.connected().await;
@@ -73,6 +76,47 @@ async fn an_exit_gone_for_an_hour_is_blocked_all_along_and_found_again() {
     assert_eq!(r.calls_so_far(), [Made::Hold]);
     let mut exit = r.current.connects();
     // Longer than the longest wait between two tries.
+    r.pass(21).await;
+    r.grants(&mut exit).await;
+    r.reaches(VpnState::Connected).await;
+}
+
+/// Counts on a connection that ended on a path that may carry VPN, as that path still reads.
+struct EndedOnAGoodPath;
+
+impl Carried for EndedOnAGoodPath {
+    fn carried(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(std::future::ready(()))
+    }
+}
+
+/// The server came back through the workspace's server alone: no ends, and no way found.
+struct Parked(Current, u32);
+
+impl CitadelEnds for Parked {
+    type Source = Source;
+    type Sink = MemSink;
+    type Want = EndedOnAGoodPath;
+    fn take(&mut self, server: u64) -> Result<(Source, MemSink), NotTaken> {
+        self.1 += 1;
+        assert!(self.1 < 50, "asked again and again with no wait");
+        self.0.take(server).map_err(|_| NotTaken::NoPath)
+    }
+    fn want(_: &MemSink) -> EndedOnAGoodPath {
+        EndedOnAGoodPath
+    }
+}
+
+/// Control: keep the want of the connection that ended -> the tries follow with no wait.
+#[tokio::test(start_paused = true)]
+async fn a_server_back_with_no_way_that_carries_vpn_is_tried_at_the_usual_pace_until_there_is_one()
+{
+    let current = Current::default();
+    let mut r = rig_with(true, current.clone(), Parked(current, 0));
+    drop(r.connected().await);
+    r.pass(120).await;
+    assert_eq!(r.status.borrow().blocking, Some(true));
+    let mut exit = r.current.connects();
     r.pass(21).await;
     r.grants(&mut exit).await;
     r.reaches(VpnState::Connected).await;

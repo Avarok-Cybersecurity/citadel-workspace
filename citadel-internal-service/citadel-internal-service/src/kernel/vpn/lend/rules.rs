@@ -8,14 +8,16 @@ use citadel_internal_service_types::vpn_offer::{
 };
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
 use citadel_sdk::vpn::citadel_vpn::{
-    ExitRules, IfAddr, IpNet, MasqueradePorts, OwnNetworks, Records, MAX_CONFIRMED, MAX_ROOMS,
+    ExitRules, IfAddr, IpNet, MasqueradePorts, OwnNetworks, MAX_CONFIRMED, MAX_ROOMS,
 };
-use citadel_sdk::vpn::exit_config::ExitRole;
+use citadel_sdk::vpn::exit_config::{ExitRole, RecordsDefault, RecordsRule};
 use citadel_sdk::vpn::os::Performance;
 use citadel_vpn_helper_client::CannotShare;
 
 use crate::kernel::vpn::standings::OfferedTo;
 
+/// The longest a record is kept.
+const MOST_DAYS: u16 = 365;
 const MAX_PORTS: usize = 64;
 /// Room for more than may be confirmed to one computer at a time.
 const POOL_PREFIX: u8 = 22;
@@ -46,6 +48,9 @@ pub(super) fn check(offer: &VpnOffer) -> Result<(), VpnOfferRefusal> {
         let max = MAX_PORTS as u16;
         return Err(VpnOfferRefusal::TooManyPorts { max });
     }
+    if !(1..=MOST_DAYS).contains(&offer.records.days) || offer.records.most_mb == 0 {
+        return Err(VpnOfferRefusal::BadRecords);
+    }
     let limits = offer.limits;
     match limits.per_person_kbps > 0 && limits.per_person_kbps <= limits.total_kbps {
         true => Ok(()),
@@ -66,7 +71,7 @@ pub(super) fn offered(to: &VpnOfferedTo) -> (OfferedTo, Vec<String>) {
 
 /// Whether an exit running for `was` need not start anew to do as `now` says.
 pub(super) fn same_exit(was: &VpnOffer, now: &VpnOffer) -> bool {
-    was.limits == now.limits && was.blocked_ports == now.blocked_ports
+    was.limits == now.limits && was.blocked_ports == now.blocked_ports && was.records == now.records
 }
 
 /// Addresses for the clients that none of the networks in `taken` uses, picked with `random`.
@@ -105,7 +110,14 @@ pub(super) fn role(offer: &VpnOffer, pool: IpNet, label: String) -> ExitRole {
             total: Bound::AtMost(offer.limits.total_kbps),
             per_peer: Bound::AtMost(offer.limits.per_person_kbps),
         },
-        records: Records::Counts,
+        records: RecordsRule {
+            default: match offer.records.on {
+                true => RecordsDefault::On,
+                false => RecordsDefault::Off,
+            },
+            days: offer.records.days,
+            most_bytes: u64::from(offer.records.most_mb) * 1_000_000,
+        },
         profile: Performance::Balanced,
         machine: None,
     }

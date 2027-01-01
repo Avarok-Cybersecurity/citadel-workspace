@@ -13,8 +13,8 @@ mod vpn_members;
 mod vpn_workspace_exit_support;
 
 use citadel_internal_service_test_common::stored_agent::register_from_store;
-use citadel_sdk::vpn::citadel_vpn::{CloseReason, Want};
-use citadel_sdk::vpn::open;
+use citadel_sdk::vpn::citadel_vpn::{Ask as AskFrame, CloseReason, RecordsChoice, Want, Wish};
+use citadel_sdk::vpn::{open, Wishes};
 use citadel_workspace_types::roles::GUEST_ROLE_ID;
 use futures::SinkExt;
 use tokio::time::timeout;
@@ -41,7 +41,15 @@ async fn a_members_traffic_leaves_by_its_own_server_until_its_role_changes() {
     let mut ends = timeout(WITHIN, ends_to(&person.agent, MEMBER, OWN_SERVER))
         .await
         .expect("the agent has the VPN datagrams of its own server");
-    let grant = timeout(WITHIN, open(&mut ends, Want::Everything))
+    let wishes = Wishes::always(Wish {
+        ask: AskFrame {
+            want: Want::Everything,
+            records: RecordsChoice::ServerSetting,
+            round: 0,
+        },
+        agreed: None,
+    });
+    let grant = timeout(WITHIN, open(&mut ends, wishes))
         .await
         .expect("answered in time")
         .expect("the server granted the member");

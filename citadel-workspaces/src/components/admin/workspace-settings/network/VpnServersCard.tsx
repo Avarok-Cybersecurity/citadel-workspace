@@ -21,7 +21,7 @@ import { movedBy, withAdvertised } from '@/lib/vpn/advertise';
 import type { VpnPolicyAnswer, VpnPolicyApi } from '@/lib/vpn/advertise-port';
 import { ADVERTISE_COPY } from '@/lib/vpn/copy';
 import { noServerVpnSentence } from '@/lib/vpn/server-vpn';
-import { recordsLine } from '@/components/settings/vpn/VpnServerSelect';
+import { keptByDefault } from '@/lib/vpn/records';
 import { useVpnServers, type VpnServersState } from './use-vpn-servers';
 import { CARD, CARD_HEAD, ICON_BUTTON, MUTED, ROW } from './network-styles';
 
@@ -32,7 +32,7 @@ function Row({ server, policy, saving, onSave }: { server: VpnServerCandidate; p
     <li className={ROW} data-testid="vpn-advertise-row">
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium">{server.label}</p>
-        <p className={MUTED}>{[ADVERTISE_COPY.runBy(server.operator), server.region, recordsLine(server.records)].filter((p: string | null): p is string => p !== null).join(' · ')}</p>
+        <p className={MUTED}>{[ADVERTISE_COPY.runBy(server.operator), server.region, keptByDefault(server.keeps.by_default)].filter((p: string | null): p is string => p !== null).join(' · ')}</p>
         <p className={cn('text-xs', server.online ? 'text-success-emphasis' : 'text-muted-foreground')}>{server.online ? ADVERTISE_COPY.online : ADVERTISE_COPY.offline}</p>
       </div>
       {at >= 0 && (

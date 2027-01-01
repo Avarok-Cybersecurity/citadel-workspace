@@ -57,7 +57,9 @@ watch_own "$(tunnel_dev)"
 say "up on $(tunnel_dev) at $(date +%s.%3N), after ${SECONDS} s; to the exit: $(ip -n "$(ns A)" route get "$(v4 X)" | sed -n 1p)"
 on A nft list ruleset > "$OUT/firewall-A.txt"
 MARK_X=$(wire leak_x) MARK_S=$(wire leak_s) MARK_O=$(wire leak_other)
-# From the moment the helper changed A's resolver, which is before this script saw the tunnel.
+# From the moment the helper changed A's resolver: it does so after the route this script saw.
+resolver_changed() { ! grep -qxF "nameserver $(v4 D)" "$WORK/etc-A/resolv.conf"; }
+[ "$MODE" != full ] || within 10 resolver_changed || stuck "the client's tunnel left the resolver as it was"
 MARK_D=$(lines_before "$(stat -c %.9Y "$WORK/etc-A/resolv.conf")" "$WORK/net-D.log")
 
 # T must answer in both families, having seen the exit's address and nobody else's.

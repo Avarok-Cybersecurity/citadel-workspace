@@ -6,12 +6,14 @@
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnServerSource, VpnStopReason};
 use citadel_sdk::prelude::Ratchet;
-use citadel_sdk::vpn::citadel_vpn::Records;
+use citadel_sdk::vpn::citadel_vpn::RecordsOffer;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
+use tokio::sync::watch;
 
-use super::consents::Consents;
+use super::consents::{self, Consents};
+use super::my_records::MyRecords;
 use super::tunnel::ports::NotTaken;
 use super::usable::{offer_in, Heard};
 use crate::kernel::conversations::kv::ConversationKv;
@@ -22,35 +24,27 @@ use crate::kernel::{CitadelWorkspaceService, Connection};
 pub(crate) struct Terms {
     /// The identity their computer proved, as hex.
     pub(crate) identity: String,
-    pub(crate) records: Records,
 }
 
 impl Terms {
-    /// Whether who agreed to these agreed to `now` too: the same identity, keeping no more.
+    /// Whether who agreed to these agreed to `now` too. What may be recorded is agreed to apart
+    /// (`my_records`).
     pub(crate) fn cover(&self, now: &Terms) -> bool {
-        let keeps_no_more = match (self.records, now.records) {
-            (_, Records::Counts) => true,
-            (Records::Counts, Records::Connections { .. }) => false,
-            (Records::Connections { days: agreed }, Records::Connections { days }) => {
-                days <= agreed
-            }
-        };
-        self.identity == now.identity && keeps_no_more
+        self.identity == now.identity
     }
 }
 
 /// The terms a peer offers this account now, or why there are none.
 pub(super) fn terms_of(heard: Heard<'_>) -> Result<Terms, NotTaken> {
     let hello = heard.hello.ok_or(NotTaken::NotYet)?;
-    let offer = offer_in(hello)
-        .filter(|_| hello.vpn_roles().server)
-        .ok_or(NotTaken::Unusable(VpnStopReason::NoLongerOffered))?;
+    if offer_in(hello).is_none() || !hello.vpn_roles().server {
+        return Err(NotTaken::Unusable(VpnStopReason::NoLongerOffered));
+    }
     let proved = heard
         .proved
         .ok_or(NotTaken::Unusable(VpnStopReason::ServerChanged))?;
     Ok(Terms {
         identity: hex::encode(proved),
-        records: offer.records,
     })
 }
 
@@ -61,6 +55,8 @@ pub(crate) struct PersonOffer {
     /// The name this account knows them by.
     pub(crate) name: String,
     pub(crate) terms: Terms,
+    /// What their computer states of records, whoever uses it.
+    pub(crate) states: RecordsOffer,
 }
 
 /// The people who offer account `cid` their line now. Whoever offers is named from the account's own
@@ -103,6 +99,7 @@ fn offering_to<R: Ratchet>(
                 cid: peer,
                 name: names.get(&(cid, peer))?.clone(),
                 terms: terms_of(heard).ok()?,
+                states: offer_in(heard.hello?)?.records,
             })
         })
         .collect();
@@ -117,7 +114,9 @@ pub(crate) fn rows(people: &[PersonOffer], consents: &Consents) -> Vec<VpnOffere
         label: person.name.clone(),
         region: None,
         source: VpnServerSource::Person,
-        records: super::advertised::records(person.terms.records),
+        records: super::advertised::records(consents.records.kept_by(person.states)),
+        states: super::advertised::states(person.states),
+        records_due: consents.records.due(person.cid, person.states),
         identity: Some(person.terms.identity.clone()),
         online: true,
         agreed: consents.covers(person.cid, &person.terms),
@@ -135,8 +134,13 @@ pub(crate) enum Agreed {
     InFile,
 }
 
-/// Whether a person's server, of which this was `heard`, may be used as `agreed`.
-pub(super) fn vet(heard: Heard<'_>, agreed: &Agreed) -> Result<(), NotTaken> {
+/// Whether person `server`'s computer, of which this was `heard`, may be used as `agreed`, keeping
+/// what it states of an account that lets servers keep `mine`.
+pub(super) fn vet(
+    (server, heard): (u64, Heard<'_>),
+    agreed: &Agreed,
+    mine: &MyRecords,
+) -> Result<(), NotTaken> {
     // The offer may only be late: a server that ended it says so itself.
     let now = terms_of(heard).map_err(|why| match why {
         NotTaken::Unusable(VpnStopReason::NoLongerOffered) => NotTaken::NotYet,
@@ -144,35 +148,82 @@ pub(super) fn vet(heard: Heard<'_>, agreed: &Agreed) -> Result<(), NotTaken> {
     });
     let changed = NotTaken::Unusable(VpnStopReason::ServerChanged);
     match agreed {
-        Agreed::To(None) => Err(changed),
-        Agreed::To(Some(terms)) => match terms.cover(&now?) {
-            true => Ok(()),
-            false => Err(changed),
-        },
-        Agreed::InFile => now.map(|_| ()),
+        // An agreement taken back is over at once.
+        Agreed::To(None) => return Err(changed),
+        Agreed::To(Some(terms)) => {
+            if !terms.cover(&now?) {
+                return Err(changed);
+            }
+        }
+        Agreed::InFile => drop(now?),
+    }
+    let offer = heard.hello.and_then(offer_in);
+    offer.map_or(Ok(()), |offer| keeps_as_agreed(mine, server, offer.records))
+}
+
+/// Whether `server`, which states `stated`, keeps no more of an account than `mine` lets it.
+pub(super) fn keeps_as_agreed(
+    mine: &MyRecords,
+    server: u64,
+    stated: RecordsOffer,
+) -> Result<(), NotTaken> {
+    match mine.due(server, stated) {
+        None => Ok(()),
+        Some(days) => {
+            log::warn!(target: "citadel", "[VPN] {server} is not used: it would keep this account's connections for {days} days, which was not agreed to");
+            Err(NotTaken::Unusable(VpnStopReason::KeepsMoreRecords))
+        }
     }
 }
 
-/// The people each account agreed to, as its store holds them: a tunnel asks this at each attempt.
+/// What each account agreed to, as its store holds it: a tunnel asks this at each attempt, and
+/// hears of a change of what may be recorded while it runs.
 #[derive(Debug, Default)]
-pub(crate) struct People(Mutex<HashMap<u64, BTreeMap<u64, Terms>>>);
+pub(crate) struct People(Mutex<HashMap<u64, Held>>);
+
+#[derive(Debug)]
+struct Held {
+    people: BTreeMap<u64, Terms>,
+    records: watch::Sender<MyRecords>,
+}
+
+impl Default for Held {
+    fn default() -> Self {
+        Self {
+            people: BTreeMap::new(),
+            records: watch::channel(MyRecords::default()).0,
+        }
+    }
+}
 
 impl People {
-    /// Reads what account `cid` agreed to. Unreadable, it agreed to nobody.
+    /// Reads what account `cid` agreed to. Unreadable, it agreed to nobody and to no record.
     pub(crate) async fn read(&self, cid: u64, store: &dyn ConversationKv) {
-        let people = match super::consents::load(store).await {
-            Ok(consents) => consents.people,
-            Err(why) => {
-                log::error!(target: "citadel", "[VPN] {cid}'s consents are unreadable, so no person's server is used: {why:?}");
-                BTreeMap::new()
-            }
-        };
-        let _was = self.0.lock().insert(cid, people);
+        let consents = consents::load(store).await.unwrap_or_else(|why| {
+            log::error!(target: "citadel", "[VPN] {cid}'s consents are unreadable, so no person's server is used: {why:?}");
+            Consents::default()
+        });
+        let mut accounts = self.0.lock();
+        let held = accounts.entry(cid).or_default();
+        held.people = consents.people;
+        let now = consents.records;
+        held.records
+            .send_if_modified(|last| std::mem::replace(last, now.clone()) != now);
+    }
+
+    /// What account `cid` lets servers keep of it, now and as it changes.
+    pub(crate) fn records(&self, cid: u64) -> watch::Receiver<MyRecords> {
+        self.0.lock().entry(cid).or_default().records.subscribe()
     }
 
     pub(crate) fn agreed(&self, cid: u64, person: u64) -> Agreed {
         let accounts = self.0.lock();
-        Agreed::To(accounts.get(&cid).and_then(|p| p.get(&person)).cloned())
+        Agreed::To(
+            accounts
+                .get(&cid)
+                .and_then(|held| held.people.get(&person))
+                .cloned(),
+        )
     }
 }
 

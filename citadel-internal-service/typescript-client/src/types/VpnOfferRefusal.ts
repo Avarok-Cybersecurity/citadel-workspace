@@ -4,4 +4,4 @@ import type { VpnCannotLend } from "./VpnCannotLend";
 /**
  * Why `GetVpnOffer` or `SetVpnOffer` failed; nothing was saved.
  */
-export type VpnOfferRefusal = "NotBuilt" | "NotYourSession" | "Unavailable" | { "TooManyPeople": { max: number, } } | { "TooManyRooms": { max: number, } } | "NobodyChosen" | "BadLimits" | { "TooManyPorts": { max: number, } } | { "CannotLend": VpnCannotLend };
+export type VpnOfferRefusal = "NotBuilt" | "NotYourSession" | "Unavailable" | { "TooManyPeople": { max: number, } } | { "TooManyRooms": { max: number, } } | "NobodyChosen" | "BadLimits" | "BadRecords" | { "TooManyPorts": { max: number, } } | { "CannotLend": VpnCannotLend };

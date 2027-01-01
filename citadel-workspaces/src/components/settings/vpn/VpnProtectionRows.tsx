@@ -17,9 +17,11 @@ interface Props {
   server: string;
   saving: boolean;
   onChange: (next: Partial<VpnSettings>) => void;
+  /** The row of connection records, under the kill switch. */
+  children: React.ReactNode;
 }
 
-export function VpnProtectionRows({ settings, resolvers, families, server, saving, onChange }: Props): JSX.Element {
+export function VpnProtectionRows({ settings, resolvers, families, server, saving, onChange, children }: Props): JSX.Element {
   const onlyNetworks: boolean = settings.send_through !== 'All';
   return (
     <>
@@ -32,6 +34,7 @@ export function VpnProtectionRows({ settings, resolvers, families, server, savin
         <Switch id="vpn-block" checked={settings.block_when_dropped} disabled={saving}
           onCheckedChange={(block_when_dropped: boolean): void => onChange({ block_when_dropped })} />
       </div>
+      {children}
       <div className={SETTING_ROW} data-testid="vpn-dns">
         <p className="text-sm font-medium">{VPN_COPY.dns}</p>
         <p className="min-w-0 break-words text-right text-sm tabular-nums text-muted-foreground">

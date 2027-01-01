@@ -7,8 +7,10 @@ use citadel_sdk::vpn::citadel_vpn::{IpNet, Plan};
 use citadel_sdk::vpn::{Budget, PacketSink, PacketSource, Room};
 use futures::future::BoxFuture;
 use std::net::IpAddr;
+use tokio::sync::watch;
 
 use super::paths::Paths;
+use crate::kernel::vpn::my_records::MyRecords;
 use crate::kernel::vpn::protection::Protection;
 use crate::kernel::vpn::store::Known;
 
@@ -75,6 +77,9 @@ pub(crate) enum NotTaken {
     NotYet,
     /// An earlier tunnel on its connection has not let go of it yet: tried again in a moment.
     StillClosing,
+    /// It is connected through the workspace's server alone, and no other way was found: that one
+    /// never carries a VPN. Tried again in a moment.
+    NoPath,
     /// It is not to be used, for this reason.
     Unusable(VpnStopReason),
 }
@@ -109,6 +114,8 @@ pub(crate) trait Surroundings: Send + 'static {
     /// The agent's own servers and relays, reachable outside the tunnel (06 §6.4).
     fn carriers(&self) -> Vec<IpAddr>;
     fn now_ms(&self) -> u64;
+    /// What the account lets servers keep of it, now and as it changes.
+    fn records(&self) -> watch::Receiver<MyRecords>;
     /// The paths the account's connections take.
     fn paths(&self) -> &dyn Paths;
     /// Where it is said that a machine nobody watches lost its VPN, or has it back.

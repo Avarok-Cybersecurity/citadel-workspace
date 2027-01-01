@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::vpn_records::{VpnCannotWrite, VpnLendRecords};
+
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
@@ -42,10 +44,12 @@ pub struct VpnOffer {
     pub limits: VpnOfferLimits,
     /// Ports on the internet that nobody reaches through this line, beside those of outgoing mail.
     pub blocked_ports: Vec<u16>,
+    pub records: VpnLendRecords,
 }
 
 impl VpnOffer {
-    /// What an account that never chose has: off, to nobody, 50 Mbit/s in all and 20 a person.
+    /// What an account that never chose has: off, to nobody, 50 Mbit/s in all and 20 a person,
+    /// records off, and 30 days and 100 MB for those of people who turn them on.
     pub fn unchosen() -> Self {
         Self {
             enabled: false,
@@ -58,6 +62,11 @@ impl VpnOffer {
                 per_person_kbps: 20_000,
             },
             blocked_ports: Vec::new(),
+            records: VpnLendRecords {
+                on: false,
+                days: 30,
+                most_mb: 100,
+            },
         }
     }
 }
@@ -132,6 +141,8 @@ pub struct VpnOfferView {
     /// Who uses the line now.
     #[cfg_attr(feature = "typescript", ts(type = "bigint[]"))]
     pub used_by: Vec<u64>,
+    /// While it lends and cannot write the records of those who are recorded.
+    pub cannot_write: Option<VpnCannotWrite>,
 }
 
 /// Why `GetVpnOffer` or `SetVpnOffer` failed; nothing was saved.
@@ -154,6 +165,8 @@ pub enum VpnOfferRefusal {
     NobodyChosen,
     /// A limit of nothing, or more for one person than for all.
     BadLimits,
+    /// Days outside 1 to 365, or no room for records.
+    BadRecords,
     TooManyPorts {
         max: u16,
     },

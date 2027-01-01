@@ -29,6 +29,8 @@ interface PhoneDeskProps {
   ground: GroundModel;
   /** The workspace's mark, on the button that shows every app (DeskMark.tsx). */
   mark: ReactNode;
+  /** The switches at the end of the foot (desk-ports.ts). */
+  tools: ReactNode;
   content: (win: DeskWindow) => ReactNode;
 }
 
@@ -38,7 +40,7 @@ const BAR_BUTTON: string = 'flex h-[44px] w-[44px] flex-none items-center justif
 const SHOWN: string = 'absolute inset-0 flex flex-col overflow-hidden bg-card';
 const PUT_AWAY: string = 'hidden';
 
-export function PhoneDesk({ state, area, onArea, dispatch, entryOf, ground, mark, content }: PhoneDeskProps): JSX.Element {
+export function PhoneDesk({ state, area, onArea, dispatch, entryOf, ground, mark, tools, content }: PhoneDeskProps): JSX.Element {
   const windows: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);
   const front: DeskWindow | null = frontWindow(state.windows);
   const home = (): void => windows.filter((w: DeskWindow): boolean => !w.minimised).forEach((w: DeskWindow): void => dispatch({ kind: 'minimise', id: w.id }));
@@ -67,13 +69,16 @@ export function PhoneDesk({ state, area, onArea, dispatch, entryOf, ground, mark
         ))}
       </div>
       <nav className="desk-switcher" aria-label="Open windows" data-testid="desk-switcher">
-        <button type="button" className="desk-switch" aria-pressed={front?.app.kind === 'launcher'} onClick={allApps} aria-label="All apps" title="All apps">{mark}</button>
-        {/* The mark is the launcher's own way in, so it has no second one beside it. */}
-        {windows.filter((w: DeskWindow): boolean => w.app.kind !== 'launcher').map((win: DeskWindow): JSX.Element => (
-          <button key={win.id} type="button" className="desk-switch" aria-pressed={front?.id === win.id} onClick={(): void => dispatch({ kind: 'focus', id: win.id })}>
-            <DeskGlyph entry={entryOf(win)} size={20} /><span className="min-w-0 truncate">{entryOf(win).name}</span>
-          </button>
-        ))}
+        <div className="desk-switches">
+          <button type="button" className="desk-switch" aria-pressed={front?.app.kind === 'launcher'} onClick={allApps} aria-label="All apps" title="All apps">{mark}</button>
+          {/* The mark is the launcher's own way in, so it has no second one beside it. */}
+          {windows.filter((w: DeskWindow): boolean => w.app.kind !== 'launcher').map((win: DeskWindow): JSX.Element => (
+            <button key={win.id} type="button" className="desk-switch" aria-pressed={front?.id === win.id} onClick={(): void => dispatch({ kind: 'focus', id: win.id })}>
+              <DeskGlyph entry={entryOf(win)} size={20} /><span className="min-w-0 truncate">{entryOf(win).name}</span>
+            </button>
+          ))}
+        </div>
+        <div data-desk-slot="tools" className="flex flex-none items-center pl-[4px]">{tools}</div>
       </nav>
     </div>
   );

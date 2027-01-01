@@ -9,9 +9,6 @@ is_told() { [ "$(told "$1")" = "$2" ]; }
 # As whom T sees an ordinary program there; nothing when nobody answers it.
 seen_as() { person_on "$1" ask "$(v4 T)" "$ECHO_PORT" 5 0.2 2>/dev/null | sed -n 's/.*the target saw \(::ffff:\)\{0,1\}//p' | grep -vx nobody || true; }
 carries() { [ "$(seen_as A)" = "$(v4 X)" ]; }
-has_block() { on "$1" nft list table inet citadel_vpn_client >/dev/null 2>&1; }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
-all_yes() { local one; for one in "$@"; do [ "$one" = yes ] || { echo fail; return 0; }; done; echo pass; }
 # `flows <counter...>`: does each go up by three packets in ten seconds?
 flows() {
   local c; declare -A was
@@ -122,4 +119,30 @@ its_agent_dies() {
   kill -KILL "$(running agent-X)"
   gone=$(yes_if within 15 lends_nothing) block=$(yes_if has_block A)
   result a-lender-whose-agent-dies-lends-nothing "$(all_yes "$before" "$gone" "$block" "$(yes_if [ -z "$(seen_as A)" ])")" "carried until then: $before; the lender's computer as before: $gone; the borrower is blocked: $block"
+}
+
+# Nobody asks for anything: the lender's page signs in, as it does by itself.
+its_agent_starts_again() {
+  local mark lent back began
+  mark=$(leaks)
+  start_agent X "$AGENT_UID"
+  people returns lender || say "the lender did not sign in again"
+  began=$SECONDS
+  back=$(yes_if comes_back_blocked A 240)
+  began=$((SECONDS - began)) lent="$(told lender)"
+  result a-lender-whose-agent-starts-again-lends-again "$(all_yes "$back" "$(yes_if [ "$lent" = On ])" "$(yes_if [ "$(leaks)" = "$mark" ])")" \
+    "the lender's page: $lent; the borrower's tunnel carries again and the block was there until then: $back, after $began s; $(($(leaks) - mark)) packets left"
+}
+the_borrowers_agent_starts_again() {
+  local mark before held back began
+  mark=$(leaks) before=$(yes_if carries)
+  kills A
+  start_agent A "$AGENT_UID"
+  sleep 2
+  held=$(yes_if has_block A)
+  people returns borrower || say "the borrower did not sign in again"
+  began=$SECONDS
+  back=$(yes_if comes_back_blocked A 240)
+  result a-borrower-whose-agent-starts-again-has-its-vpn-back "$(all_yes "$before" "$held" "$back" "$(yes_if [ "$(leaks)" = "$mark" ])")" \
+    "carried until then: $before; blocked before it signed in: $held; the tunnel carries again and the block was there until then: $back, after $((SECONDS - began)) s; $(($(leaks) - mark)) packets left"
 }
