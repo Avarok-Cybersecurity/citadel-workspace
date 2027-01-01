@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent, 
 import { createPortal } from 'react-dom';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { barRoom, type BarRoom } from '@/lib/desktop/people/bar-room';
+import type { BarRoom } from '@/lib/desktop/people/bar-room';
 import type { PeopleStore, WindowPerson } from '@/lib/desktop/people/window-people';
 import { aloud, hintLines, peopleWords, sayAfter } from '@/lib/desktop/people/words';
 import { useDeskPorts, type ClockPort } from '../desk-ports';
@@ -29,10 +29,8 @@ function useAloud(text: string, clock: ClockPort): string {
 
 interface WindowFacesProps {
   store: PeopleStore;
-  /** Of the whole bar. */
-  widthPx: number;
-  /** What is in the window has tools of its own in the bar. */
-  tools: boolean;
+  /** How many of them the bar has room for (lib/desktop/people/bar-room.ts). */
+  room: (people: number) => BarRoom;
   /** The window in front: the one that says aloud who is in it, and whose list can be open. */
   active: boolean;
   /** The frame, over which the list is drawn. */
@@ -42,13 +40,13 @@ interface WindowFacesProps {
 /** The bar under it moves the window; what is pressed here is this one's. */
 const own = (event: { stopPropagation: () => void }): void => event.stopPropagation();
 
-export function WindowFaces({ store, widthPx, tools, active, over }: WindowFacesProps): JSX.Element {
+export function WindowFaces({ store, room, active, over }: WindowFacesProps): JSX.Element {
   const people: readonly WindowPerson[] = usePeopleIn(store);
   const { clock } = useDeskPorts();
   const [open, setOpen] = useState<boolean>(false);
   const button: MutableRefObject<HTMLButtonElement | null> = useRef<HTMLButtonElement>(null);
   const said: string = useAloud(active ? aloud(people) : '', clock);
-  const { faces, rest }: BarRoom = barRoom({ widthPx, tools, people: people.length });
+  const { faces, rest }: BarRoom = room(people.length);
   // Nobody is left to list, or another window came in front of this one.
   if (open && (people.length === 0 || !active)) setOpen(false);
   return (

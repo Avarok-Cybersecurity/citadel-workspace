@@ -20,7 +20,7 @@
 .desk-people-panel { position: absolute; z-index: 25; top: calc(var(--who-bar-h) - 1px); right: 8px; display: flex; flex-direction: column; width: 336px; max-width: calc(100% - 16px); max-height: calc(100% - var(--who-bar-h) - 7px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--who-edge); border-top: 0; border-radius: 0 0 16px 16px; outline: none; background: var(--who-bar); color: var(--who-ink); box-shadow: 0 24px 48px -12px var(--desk-cast-panel), 0 8px 16px -8px var(--desk-cast-panel); font-size: 14px; line-height: 20px; animation: desk-people-in 200ms cubic-bezier(0.2, 0.7, 0.3, 1); }
 .desk { --who-bar-h: var(--desk-title-h); --desk-cast-panel: color-mix(in oklab, var(--desk-cast) 28%, transparent); }
 .dark .desk { --desk-cast-panel: color-mix(in oklab, var(--desk-cast) 60%, transparent); }
-.desk[data-testid='desk-phone'] { --who-bar-h: 48px; position: relative; }
+.desk[data-testid='desk-phone'] { --who-bar-h: 52px; position: relative; }
 /* On a phone the desktop is what it folds down over, and a look may place that one's own parts. */
 .desk[data-testid='desk-phone'] > .desk-people-panel[role] { position: absolute; }
 @media (pointer: coarse) { .desk { --who-bar-h: max(44px, var(--desk-title-h)); } }

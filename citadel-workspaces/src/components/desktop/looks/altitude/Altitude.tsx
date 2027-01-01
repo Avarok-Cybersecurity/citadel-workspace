@@ -1,35 +1,14 @@
 /**
- * Altitude's chrome. Above: "Zoom out", to the organisation, and where you are, as a path from the workspace
- * down to this desktop. Below: a dock with the menu, the open windows
- * and Tidy. Under the windows: contour lines.
+ * Altitude's chrome: a dock with the menu, the open windows, the organisation and Tidy, and contour
+ * lines behind everything. Its search and its clock are in the bar (looks/shell/bar).
  */
 import type { DeskWindow } from '@/lib/desktop/window-types';
-import type { MapStep } from '@/lib/desktop/desk-map';
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import type { DeskChromeProps } from '../desk-look';
 import { LookGlyph } from '../look-context';
 import { StripMarks } from '../shell/StripMarks';
 import { DeskMenu } from '../shell/DeskMenu';
-import { DeskSearch } from '../shell/DeskSearch';
-
-export function TopBar({ path, org, onDesk, clock, entries, onOpen }: DeskChromeProps): JSX.Element {
-  return (
-    <header className="desk-topbar" data-testid="desk-topbar">
-      <button type="button" className="desk-tool" aria-pressed={org.open} onClick={(): void => org.set(!org.open)} data-testid="desk-zoom-out"><LookGlyph name="map" size={20} />Zoom out</button>
-      <nav className="desk-crumbs" aria-label="Where this desktop is">
-        {path.map((step: MapStep, i: number): JSX.Element => (i === path.length - 1
-          ? <button key={step.nodeId} type="button" className="desk-crumb" aria-current={org.open ? undefined : 'true'} title={`${step.name}: your desktop`} onClick={(): void => org.set(false)} data-testid="desk-crumb-here">{step.name} · desktop</button>
-          : <button key={step.nodeId} type="button" className="desk-crumb" title={`${step.name}: go to its desktop`} onClick={(): void => { org.set(false); onDesk(step.nodeId); }} data-testid="desk-crumb">{step.name}</button>))}
-      </nav>
-      <DeskSearch entries={entries} onOpen={(entry: DeskEntry): void => { org.set(false); onOpen(entry); }} side="bottom" />
-      <div className="desk-tray" data-testid="desk-tray">
-        <div data-desk-slot="tools" className="flex items-center gap-[2px]" />
-        <time aria-label={`The time is ${clock}`}>{clock}</time>
-      </div>
-    </header>
-  );
-}
 
 export function Dock({ state, entryOf, dispatch, mark, personName, recents, onPlace, strip, org }: DeskChromeProps): JSX.Element {
   const inOrder: DeskWindow[] = [...state.windows].sort((a: DeskWindow, b: DeskWindow): number => a.id - b.id);

@@ -14,6 +14,9 @@
 /* While a window is held, by its title bar or an edge, what is inside any window takes no pointer, so an app's frame cannot swallow the drag. */
 .desk-ground:has(.desk-window[data-held]) .desk-body { pointer-events: none; }
 .desk-titlebar { display: flex; align-items: center; flex: none; height: var(--desk-title-h); touch-action: none; user-select: none; cursor: default; }
+/* One that fills the desktop has no bar of its own (bar/DeskBar.tsx has its name and its buttons), but for the tools its contents put there; and no frame. */
+.desk-titlebar[data-bare='true']:not(:has(> [data-desk-slot='tools']:not(:empty))) { display: none; }
+.desk[data-look] .desk-window[data-mode='maximised'] { border-width: 0; box-shadow: none; }
 /* A window whose contents put their tools in its bar (titlebar-tools.tsx): its name stands over their side, as wide as that is, and the tools have the rest. */
 .desk-name { display: contents; }
 .desk-titlebar > [data-desk-slot='tools'] { display: flex; flex: 1 1 0; min-width: 0; align-self: stretch; align-items: center; }

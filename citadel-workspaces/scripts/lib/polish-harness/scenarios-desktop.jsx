@@ -4,9 +4,11 @@
  * (lib/desktop), and the real file explorer (scenarios-explorer.jsx) in the Files window; what a scenario supplies is what the app would: the apps that reach the space, what
  * was opened lately, the people a folder is shared with, and what an app's window shows.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import DeskThemes from '@/components/desktop/themes/DeskThemes';
+import { PaneScreen } from '@/components/shared/pane-screen';
+import { LOOK_IDS, lookName } from '@/lib/desktop/looks/look-spec';
 import { useDeskStyle } from '@/components/desktop/use-desk-style';
 import { deskStore } from '@/lib/desktop/desk-store';
 import { shelfThemes } from '@/lib/desktop/looks/shelf';
@@ -121,10 +123,14 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const [backing, setBacking] = useState(false);
   const { ground, picture, opened } = useStageGround({ files, state, area, phone, dispatch, entries: ENTRIES, onOpen, onPlace, tabFor: launcher.addTabFor, backing });
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
+  const screen = useContext(PaneScreen);
+  const [share, setShare] = useState(/** @type {import('@/lib/desktop/strip').ShareMode} */ (new URLSearchParams(window.location.search).has('shared') ? 'read' : 'off'));
+  const sharing = { mode: share, set: setShare };
+  const bar = { screen, sharing, ground: () => ({ rows: ground.groundRows, run: (/** @type {import('@/lib/desktop/desk-actions').GroundDo} */ what) => ground.run(what, null) }), look: style.id, looks: LOOK_IDS.map((id) => ({ id, name: lookName(id) })), onLook: (/** @type {string} */ id) => setStyle({ ...style, id }), onAppPage: (/** @type {string} */ id) => setWent(`app:${id}`) };
   /** One desktop and no other: several are scenarios-desks.jsx's. */
-  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: false }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
+  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: sharing.mode === 'read' }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
     ground: () => <><DeskPaper background={ground.background} picture={ground.picture} />{area !== null && (phone || look?.spec.backdrop.icons) && <DeskGround ground={ground} phone={phone} />}</> };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE };
+  const shell = { bar, state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>

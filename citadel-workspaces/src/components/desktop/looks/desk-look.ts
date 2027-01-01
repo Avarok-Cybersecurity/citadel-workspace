@@ -8,8 +8,9 @@
  *  - its description (`spec`, lib/desktop/looks/look-spec.ts): tokens, frame, title bar, icon
  *    plate, glyph set, controls, motion, backdrop and which shell it uses. Data, complete or it
  *    does not compile; a theme package may change only this.
- *  - its chrome: what stands around the windows from md up (`Above`, `Below`), what is drawn
- *    under them (`Backdrop`). All get the same props and keep no state of the desktop.
+ *  - its chrome: what stands under the windows from md up (`Below`), what is drawn
+ *    behind them (`Backdrop`). The bar over them, with the menus and the notch, is the shared
+ *    shell's (looks/shell/bar), dressed by the look's stylesheet. All get the same props and keep no state of the desktop.
  *  - its stylesheet, every rule under `.desk[data-look='<id>']`, drawing the parts the shared
  *    shell (looks/shell) and window contents are built from: `desk-window`, `desk-titlebar`,
  *    `desk-ctl`, `desk-icon`, `desk-glyph`, `desk-mark` (`data-tint` 0-5), `desk-file`,
@@ -29,6 +30,7 @@ import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import type { DeskEntry, RecentTile } from '../desk-entries';
 import type { OrgSwitch, StripShell } from '../strip-shell';
 import type { NoticeBoard } from '../use-notice';
+import type { BarShell } from './shell/bar/bar-shell';
 import type { WindowHand } from './shell/use-window-hand';
 import type { LauncherProps } from '../Launcher';
 
@@ -65,6 +67,8 @@ export interface DeskShellProps {
   readonly path: readonly MapStep[];
   /** Another space's desktop, from the map or the path. */
   readonly onDesk: (nodeId: string) => void;
+  /** What its bar needs besides (shell/bar/bar-shell.ts). */
+  readonly bar: BarShell;
 }
 
 export interface OrganisationProps {
@@ -81,7 +85,6 @@ export interface DeskChromeProps extends DeskShellProps { readonly org: OrgSwitc
 
 export interface DeskLook {
   readonly spec: LookSpec;
-  readonly Above: ComponentType<DeskChromeProps> | null;
   readonly Below: ComponentType<DeskChromeProps> | null;
   readonly Backdrop: ComponentType | null;
 }

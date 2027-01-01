@@ -32,6 +32,7 @@ import { useTabActions } from './use-tab-actions';
 import { SCROLLING_PANE, panelOverflowClass } from './panel-overflow';
 import { usePaneFullscreen, type PaneFullscreen } from '@/hooks/use-pane-fullscreen';
 import type { ScreenPort } from '@/lib/fullscreen/screen-port';
+import { PaneScreen } from '@/components/shared/pane-screen';
 import { FILLED_PANE, FilledPaneBar, FullscreenButton } from '@/components/shared/FullscreenPane';
 
 interface NodeTabsProps {
@@ -156,8 +157,10 @@ export function NodeTabs({
   const editPage: JSX.Element | null = bar !== null && !bar.edit.editing && model.active === 'content' ? <EditPageButton edit={bar.edit} /> : null;
 
   // An app's pane and the desktop can fill the screen; the page and the chat are read where they stand.
-  const screen: PaneFullscreen = usePaneFullscreen(screenPort);
   const openTab: NodeTab | undefined = model.tabs.find((tab: NodeTab): boolean => tab.key === model.active);
+  // The desktop draws its own way in and out, in its notch, and answers Escape itself; on a phone the way in is the tab row's, as for every pane.
+  const own: boolean = openTab?.kind === 'desktop';
+  const screen: PaneFullscreen = usePaneFullscreen(screenPort, own);
   const fills: string | null = openTab?.kind === 'desktop' ? 'the desktop' : openTab?.kind === 'app' ? (names.get(openTab.appId)?.label ?? openTab.appId) : null;
   const { on: filled, leave: leaveFullScreen } = screen;
   // Another tab opened under it (a link, a notification): full screen was for the pane that is gone.
@@ -165,7 +168,7 @@ export function NodeTabs({
 
   const panel = (tab: NodeTab): ReactNode => {
     if (tab.kind === 'content') return contentView;
-    if (tab.kind === 'desktop') return desktopPanel;
+    if (tab.kind === 'desktop') return <PaneScreen.Provider value={screen}>{desktopPanel}</PaneScreen.Provider>;
     if (tab.kind === 'chat') {
       return chatChannelId === null ? null : (
         <NodeChat nodeId={nodeId} channelId={chatChannelId} channelName={roomName} self={self} sendRestriction={sendRestriction} rules={rules} members={members} managesSubscription={managesSubscription} />
@@ -198,7 +201,7 @@ export function NodeTabs({
           menu={bar === null ? <TabMenu model={model} names={names} actions={actions} /> : null}
           onCloseDesktop={model.desktop.close}
           onAdd={desktopPanel === null ? null : model.desktop.show}
-          fullscreen={fills !== null && !filled ? <FullscreenButton screen={screen} what={fills} /> : null}
+          fullscreen={fills !== null && !filled && (!own || phone) ? <FullscreenButton screen={screen} what={fills} /> : null}
           trailing={bar === null ? calls : editPage}
         />)}
         {bar !== null && bar.calls !== null && calls !== null && createPortal(calls, bar.calls)}
@@ -211,7 +214,7 @@ export function NodeTabs({
             value={tab.key}
             className={filled && fills !== null ? FILLED_PANE : panelOverflowClass(tab.kind)}
           >
-            {filled && fills !== null && <FilledPaneBar screen={screen} what={fills} />}
+            {filled && fills !== null && !own && <FilledPaneBar screen={screen} what={fills} />}
             {/* The same element in both states, so going full screen never remounts what the pane shows; unfilled it takes no part in layout. */}
             <div key="pane" className={!filled || fills === null ? 'contents' : SCROLLING_PANE}>{panel(tab)}</div>
           </TabsContent>

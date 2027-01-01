@@ -9,7 +9,7 @@
  * The organisation lies over the desktops while it is open; they then take no pointer and no keyboard.
  */
 import { isOwnKey } from './own-key';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type MutableRefObject, type RefObject } from 'react';
 import type { DrawnWindow, WindowAt } from '@/lib/desktop/desks';
 import { shownRect } from '@/lib/desktop/window-geometry';
 import { snapOf } from '@/lib/desktop/edge-hold';
@@ -17,6 +17,7 @@ import type { Area, Rect } from '@/lib/desktop/window-types';
 import type { DeskChromeProps, DeskLook, DeskShellProps } from '../desk-look';
 import { lookRoot, useLook } from '../look-context';
 import { slotIn, type OrgSwitch, type StripPlace } from '../../strip-shell';
+import { DeskBar } from './bar/DeskBar';
 import { DeskFrame } from './DeskFrame';
 import { DeskNotice } from './DeskNotice';
 import { DeskSlide } from './DeskSlide';
@@ -69,7 +70,9 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
   const [parked, setParked] = useState<WindowAt | null>(null);
   const org: OrgSwitch = useMemo((): OrgSwitch => ({ open, set: (to: boolean): void => { setOpen(to); setParked(null); } }), [open]);
   const hand: WindowHand = useWindowHand(strip, open, useCallback((): void => setOpen(true), []));
-  useStripInput(layer, { strip, org, state, area, undo: notice.now?.undo ?? null, onPark: (): void => { setOpen(true); setParked(strip.front); } });
+  useStripInput(layer, { strip, org, state, dispatch, area, undo: notice.now?.undo ?? null, onPark: (): void => { setOpen(true); setParked(strip.front); } });
+  const stageBox: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState<number | null>(null);
   const newcomer: ReturnType<typeof useNewcomer> = useNewcomer(strip);
   const slot: number = slotIn(strip, strip.current);
   // A desktop with no window has nothing to give the keyboard to: the desktop itself takes it, so its keys go on.
@@ -84,6 +87,13 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
   const { stage } = hand;
   const hint: Rect | null = stage === null || area === null ? null : shownRect({ id: 0, app: { kind: 'launcher' }, rect: { x: 0, y: 0, w: 0, h: 0 }, mode: snapOf(stage.zone), minimised: false }, area);
 
+  /** The bar follows what was pressed last: the window that was in front when the ground was, or a window again. */
+  const onPress = (event: PointerEvent<HTMLDivElement>): void => {
+    const on: EventTarget = event.target;
+    if (on instanceof Element) setLeft(on.closest('.desk-window') === null && on.closest('.desk-room') !== null ? state.focused : null);
+  };
+  const atDesk: boolean = left !== null && left === state.focused;
+
   const onKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!isOwnKey(event) || event.key !== 'F6' || open) return;
     event.preventDefault();
@@ -95,13 +105,12 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
     <div {...lookRoot(inUse)} ref={root} tabIndex={-1} className="desk relative flex h-full min-h-0 w-full flex-col overflow-hidden outline-none" data-testid="desk" onKeyDown={onKey}>
       {/* Behind everything, bars included: a look's drawing runs from edge to edge, and the bars stand on it. */}
       {look.Backdrop !== null && <look.Backdrop />}
-      {look.Above !== null && <look.Above {...chrome} />}
-      <div className="desk-stage relative min-h-0 flex-1 overflow-hidden">
-        <div ref={layer} className="desk-ground" data-testid="desk-ground" data-org={open} aria-keyshortcuts="F6">
+      <DeskBar {...chrome} atDesk={atDesk} over={stageBox} />
+      <div ref={stageBox} className="desk-stage relative min-h-0 flex-1 overflow-hidden">
+        <div ref={layer} className="desk-ground" data-testid="desk-ground" data-org={open} aria-keyshortcuts="F6" onPointerDownCapture={onPress}>
           {strip.desks.map((d: StripPlace, i: number): JSX.Element | null => (strip.drawn.has(d.id) ? (
             <DeskSlide key={d.id} kind="ground" desk={d.id} offset={i - slot} off={open} z={0} enter={newcomer?.id === d.id ? newcomer.from : null}>
               {strip.ground(d.id)}
-              <p className="desk-plate" data-testid="desk-plate"><strong>{d.name}</strong><span>{d.place === null ? 'Private: only you' : d.shared ? 'Your desktop here: others see which apps you have open' : 'Your desktop here: only you see it'}</span></p>
             </DeskSlide>
           ) : null))}
           {hint !== null && <div aria-hidden="true" className="desk-snap-hint" data-filling={stage?.filling} style={{ left: `${hint.x + 6}px`, top: `${hint.y + 6}px`, width: `${hint.w - 12}px`, height: `${hint.h - 12}px`, zIndex: state.windows.length }} />}

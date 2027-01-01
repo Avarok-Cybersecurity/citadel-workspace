@@ -13,23 +13,8 @@ import { LookGlyph } from '../look-context';
 import { StripMarks } from '../shell/StripMarks';
 import { DeskMenu } from '../shell/DeskMenu';
 import { DeskSearch } from '../shell/DeskSearch';
-import type { MapStep } from '@/lib/desktop/desk-map';
 
 const groupName = (group: TaskGroup): string => (group.task === null ? 'Open windows in no task' : `Task: ${group.task.name}`);
-
-/** Where this desktop is, over the ground's first band: each space on the way is a way to its desktop; the last is this one. */
-export function LedgePath({ path, onDesk }: DeskChromeProps): JSX.Element | null {
-  if (path.length === 0) return null;
-  return (
-    <nav className="desk-path" aria-label="Where this desktop is" data-testid="desk-path">
-      {path.map((step: MapStep, i: number): JSX.Element => (
-        i === path.length - 1
-          ? <span key={step.nodeId} className="desk-crumb" aria-current="page" data-testid="desk-crumb-here"><span>{step.name}</span></span>
-          : <button key={step.nodeId} type="button" className="desk-crumb" title={`${step.name}: go to its desktop`} onClick={(): void => onDesk(step.nodeId)} data-testid="desk-crumb"><span>{step.name}</span></button>
-      ))}
-    </nav>
-  );
-}
 
 export function LedgeBar({ state, entryOf, dispatch, mark, clock, personName, recents, onPlace, entries, onOpen, strip, org }: DeskChromeProps): JSX.Element {
   return (

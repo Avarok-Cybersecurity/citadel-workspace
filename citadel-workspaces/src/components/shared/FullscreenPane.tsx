@@ -1,7 +1,8 @@
 /**
  * Full screen for a pane, the same for every pane that has it (an app's tab, the desktop): one
  * button, which says which state it is in and changes it, and the bar the pane wears while it
- * fills the screen, where that button then stands (hooks/use-pane-fullscreen.ts).
+ * fills the screen, where that button then stands (hooks/use-pane-fullscreen.ts). The desktop
+ * wears no such bar: its own has the button (components/desktop/looks/shell/bar).
  *
  * The filled pane is laid over the app's own chrome and under everything the app draws above a
  * page: loaders, banners, menus, dialogs, toasts and an incoming call all stay in sight and in

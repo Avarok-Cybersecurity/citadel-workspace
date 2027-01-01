@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
+import { DESKTOP_BAR_CHECKS } from './checks-desktop-bar.mjs';
 import { DESKTOP_LOOK_CHECKS } from './checks-desktop-looks.mjs';
 import { DESKTOP_EDGE_CHECKS } from './checks-desktop-edges.mjs';
 import { DESKTOP_FRAME_CHECKS } from './checks-desktop-frame.mjs';
@@ -16,7 +17,7 @@ import { PANE_FULLSCREEN_CHECKS } from './checks-pane-fullscreen.mjs';
  * A space's desktop, in a real browser: "+" and the Desktop tab for a member who may change
  * nothing; the launcher's tiles and their names; a window that follows the pointer on a layer of
  * its own and is told to the window manager once, when let go; and the workspace's mark on Start. The file explorer is checks-explorer.mjs, resizing is checks-desktop-resize.mjs and -edges.mjs,
- * the frame and the bar -frame.mjs, full screen checks-pane-fullscreen.mjs, the icons -ground.mjs, their menus and the backgrounds -ground-menus.mjs.
+ * the frame and the strip -frame.mjs, the bar and its notch -bar.mjs, full screen checks-pane-fullscreen.mjs, the icons -ground.mjs, their menus and the backgrounds -ground-menus.mjs.
  */
 const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
 const boxSrc = `const box = ${box.toString()};`;
@@ -197,4 +198,4 @@ export const forEveryLook = (checks) => Object.fromEntries(Object.entries(checks
 })));
 
 const DESK = { plusOpensEachPersonsDesktop, theLauncherNamesWhatItOpens, aHeldWindowMovesOnItsOwnLayer, startCarriesTheWorkspaceMark, ...DESKTOP_GROUND_CHECKS, ...DESKTOP_GROUND_MENU_CHECKS, ...DESKTOP_MENU_MOVES_CHECKS, ...DESKTOP_RESIZE_CHECKS, ...DESKS_CHECKS, ...WINDOW_PEOPLE_CHECKS, ...DESKTOP_EDGE_CHECKS, ...DESKTOP_FRAME_CHECKS, ...PANE_FULLSCREEN_CHECKS, ...EXPLORER_CHECKS };
-export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_LOOK_CHECKS };
+export const DESKTOP_CHECKS = { ...forEveryLook(DESK), ...DESKTOP_BAR_CHECKS, ...DESKTOP_LOOK_CHECKS };

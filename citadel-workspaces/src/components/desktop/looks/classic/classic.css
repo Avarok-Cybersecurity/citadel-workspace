@@ -131,6 +131,12 @@
   margin-right: -6px;
 }
 
+/* ---- the bar over the windows (shell/bar/bar.css): the same gradient ---- */
+.desk[data-look='classic'] {
+  --bar-bg: linear-gradient(180deg, var(--desk-hi), var(--desk-hue) 55%, var(--desk-lo)); --bar-ink: var(--desk-ink);
+  --bar-hot: var(--desk-ink); --bar-on-hot: hsl(var(--primary)); --bar-hover: color-mix(in oklab, var(--desk-ink) 20%, transparent); --bar-menu-r: 8px; --bar-row-r: 4px;
+}
+
 /* ---- the menu ---- */
 .desk[data-look='classic'].desk-menu {
   border: 1px solid var(--desk-edge); border-radius: 8px;

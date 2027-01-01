@@ -27,12 +27,6 @@
 }
 
 /* ---- where this desktop is: chips over the ground's first band ---- */
-.desk[data-look='ledge'] .desk-path { display: flex; align-items: center; flex: none; gap: 20px; min-width: 0; padding: 6px 8px 0; background: color-mix(in oklab, color-mix(in oklab, var(--l-pri) var(--desk-ground-tint), hsl(var(--background))) 45%, hsl(var(--background))); color: var(--l-ink); font-size: 14px; font-weight: 600; }
-.desk[data-look='ledge'] .desk-crumb { position: relative; display: flex; align-items: center; flex: 0 1 auto; min-width: 44px; height: 44px; }
-.desk[data-look='ledge'] .desk-crumb > span { max-width: 100%; padding: 4px 9px; border-radius: var(--desk-ctl-radius); background: var(--l-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desk[data-look='ledge'] .desk-crumb + .desk-crumb::before { content: '›'; position: absolute; left: -13px; }
-.desk[data-look='ledge'] button.desk-crumb:hover > span { background: var(--l-tint); }
-.desk[data-look='ledge'] .desk-crumb:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -4px; border-radius: var(--desk-ctl-radius); }
 
 /* ---- search ---- */
 .desk[data-look='ledge'] .desk-search-box { border: 1px solid var(--l-edge); border-radius: var(--desk-ctl-radius); background: var(--l-surface); }
@@ -59,6 +53,10 @@
 .desk[data-look='ledge'] .desk-ctl:focus-visible { outline: none; }
 .desk[data-look='ledge'] .desk-ctl:focus-visible > span { box-shadow: 0 0 0 2px hsl(var(--ring)); }
 .desk[data-look='ledge'] .desk-snap-hint { border-radius: var(--desk-radius); border: 2px solid var(--l-pri); background: color-mix(in oklab, var(--l-pri) 14%, transparent); }
+
+/* ---- the bar over the windows (shell/bar/bar.css) ---- */
+.desk[data-look='ledge'] { --bar-bg: color-mix(in oklab, hsl(var(--primary)) 13%, hsl(var(--surface))); --bar-ink: var(--l-ink); --bar-hot: var(--l-pri); --bar-on-hot: var(--l-on-pri); --bar-hover: var(--l-tint); }
+.desk[data-look='ledge'] .desk-bar { --who-bar: var(--bar-bg); }
 
 /* ---- the taskbar: a plate 6px past its button, groups with their task's name before their buttons ---- */
 .desk[data-look='ledge'] .desk-taskbar { display: flex; align-items: center; flex: none; gap: 8px; padding: 6px 8px; background: var(--l-surface); border-top: 1px solid var(--l-edge); color: var(--l-ink); }

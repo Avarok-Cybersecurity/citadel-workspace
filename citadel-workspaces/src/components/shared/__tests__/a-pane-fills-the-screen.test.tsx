@@ -30,14 +30,16 @@ function memoryScreen(can: 'yes' | 'slow' | 'no' | 'refuses'): MemoryScreen {
     unfill: async (): Promise<void> => { asked.push('unfill'); set(false); },
     onChange: (l: () => void): (() => void) => { changes.add(l); return (): void => { changes.delete(l); }; },
     onEscape: (l: () => void): (() => void) => { escapes.add(l); return (): void => { escapes.delete(l); }; },
+    holdEscape: (): void => { asked.push('hold Escape'); },
+    freeEscape: (): void => { asked.push('free Escape'); },
     gives: (): void => gives(),
     browserLeaves: (): void => set(false),
     pressEscape: (): void => escapes.forEach((l: () => void): void => l()),
   };
 }
 
-function Pane({ port }: { port: ScreenPort }): JSX.Element {
-  const full: PaneFullscreen = usePaneFullscreen(port);
+function Pane({ port, answers = false }: { port: ScreenPort; /** It answers Escape itself, as the desktop does. */ answers?: boolean }): JSX.Element {
+  const full: PaneFullscreen = usePaneFullscreen(port, answers);
   return (
     <div data-testid="pane" data-filled={full.on}>
       {full.on ? <FilledPaneBar screen={full} what="Kanban" /> : <FullscreenButton screen={full} what="Kanban" />}
@@ -107,6 +109,17 @@ describe('a pane shown full screen', () => {
     await userEvent.click(button());
     act((): void => port.pressEscape());
     expect(filled()).toBe('true');
+  });
+
+  it.each<['yes' | 'no']>([['yes'], ['no']])('leaves Escape to a pane that answers it itself (the browser gives the screen: %s)', async (can: 'yes' | 'no') => {
+    const port: MemoryScreen = memoryScreen(can);
+    render(<Pane port={port} answers />);
+    await userEvent.click(button());
+    expect(port.asked).toContain('hold Escape');
+    act((): void => port.pressEscape());
+    expect(filled()).toBe('true');
+    await userEvent.click(button());
+    expect(port.asked).toContain('free Escape');
   });
 
   it('gives the screen back when the pane goes away', async () => {
