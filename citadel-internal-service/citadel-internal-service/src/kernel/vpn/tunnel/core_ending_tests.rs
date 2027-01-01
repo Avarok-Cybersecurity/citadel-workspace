@@ -225,6 +225,22 @@ fn a_server_that_cannot_record_stays_stopped_and_is_tried_until_it_can() {
     }
 }
 
+/// Control: keep saying the first reason -> the person turns records off, which helps nothing.
+#[test]
+fn a_server_that_could_not_record_and_then_has_no_way_that_carries_vpn_says_the_later_reason() {
+    let mut t = tunnel(true);
+    t.on(Event::TurnOn { server: EXIT });
+    t.on(Event::Ended(Ending::Refused(RefuseReason::CannotRecord)));
+    t.on(Event::RetryDue);
+    let path = PathKind::ServerRelay;
+    let refusal = VpnPathRefusal::RelayNotAllowed { path };
+    t.on(Event::Ended(Ending::PathRefused(refusal)));
+    let VpnState::Reconnecting { because, .. } = t.state() else {
+        panic!("{:?}", t.state());
+    };
+    assert_eq!(because, Some(VpnRetryReason::RelayMayNotCarry));
+}
+
 /// 08 §8.3: VPN resumes when a route that carries it stands. The workspace's rule on relays ends
 /// the tunnel here until the route's return is told apart from the rule's: this mark fails then.
 #[test]

@@ -84,6 +84,7 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                         self.spawn_note(async { Note::ReadEnded(Ended::CitadelEnded) })
                     }
                     Err(NotTaken::NoPath) => {
+                        self.vpn_want.without_ends();
                         let path = PathKind::ServerRelay;
                         let refused = Ended::PathRefused(VpnPathRefusal::RelayNotAllowed { path });
                         self.spawn_note(async move { Note::ReadEnded(refused) })

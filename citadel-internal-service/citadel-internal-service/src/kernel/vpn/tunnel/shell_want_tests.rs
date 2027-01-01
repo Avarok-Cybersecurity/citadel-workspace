@@ -34,11 +34,30 @@ fn a_want_is_held_for_its_server_until_the_tunnel_pauses_or_moves() {
     assert_eq!(held.held(), None, "off");
 }
 
+/// A server that was away comes back on another connection, which makes its route for the tunnel.
 #[test]
-fn a_held_want_is_not_made_again() {
+fn a_want_taken_again_counts_on_the_newer_connection_and_the_one_before_is_let_go_after() {
+    let (older, want) = gate();
     let mut held = HeldWant::none();
-    held.take_for(5, || gate().1);
-    held.take_for(5, || panic!("made again"));
+    held.take_for(5, || want);
+    let (newer, want) = gate();
+    held.take_for(5, || {
+        assert!(!older.is_closed(), "for a moment nothing was wanted");
+        want
+    });
+    assert!(older.is_closed() && !newer.is_closed());
+}
+
+#[test]
+fn with_no_ends_only_a_want_that_waits_for_its_path_is_kept() {
+    let (open, want) = gate();
+    let mut held = HeldWant::none();
+    held.take_for(5, || want);
+    held.without_ends();
+    assert_eq!(held.held(), Some(5), "its path may come to carry VPN");
+    open.send(true).unwrap();
+    held.without_ends();
+    assert_eq!(held.held(), None, "it counts on a connection that ended");
 }
 
 #[tokio::test(start_paused = true)]
