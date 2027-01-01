@@ -24,6 +24,7 @@ import { sessionCandidates, useNewAppPage, type NewAppPageFlow } from './use-new
 import type { NavigateFunction } from 'react-router';
 import { midSentence } from '@/lib/level-text';
 import { levelLabel } from './FocusedTree/level-labels';
+import { emptyWorkspaceRoot } from './tree-node-utils';
 
 /**
  * Orchestrator component that wires TreeNodesSection to workspace state.
@@ -158,7 +159,8 @@ export function HierarchySidebar(): JSX.Element {
   // Asked for from the organisation, whose cards offer what a place's own menu does.
   useNodeActionRequests(({ action, nodeId }: NodeActionRequest): void => {
     if (action === 'create-inside') { handleNodeCreate(nodeId === WORKSPACE_ROOT_ID ? null : nodeId); return; }
-    const node: DomainNode | undefined = state.nodes[nodeId];
+    // The workspace is no node of the tree the server sends; its settings are asked for by its own row.
+    const node: DomainNode | undefined = state.nodes[nodeId] ?? (nodeId === WORKSPACE_ROOT_ID ? emptyWorkspaceRoot(state.workspace?.name ?? 'Workspace', []) : undefined);
     if (node !== undefined) handleAdminSettings(node);
   });
 

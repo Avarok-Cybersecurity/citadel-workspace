@@ -15,15 +15,19 @@ import { readPulledFile } from '@/components/file-manager/pulled-file-reader';
 import type { DeskFolder } from './desk-ports';
 
 const NO_ITEMS: readonly FolderItem[] = [];
+export const PLACE_UNKNOWN: string = 'This desktop has no folder: where it is in the workspace is not known.';
+export const READING: string = 'Reading your files…';
 const NOT_READY: string = 'Your files are not ready yet. Try again in a moment.';
 
 const itemOf = (node: RevfsNode): FolderItem => ({ name: node.name, kind: node.type === 'directory' ? 'folder' : 'file', path: node.path });
 
-function storageOf(files: UseServerRevfsTreeResult, known: boolean): StorageHere {
-  const { storageOffer, error } = files;
+/** What the desktop may do with its files now; when nothing, why, and only what is so: a wait is named for what it waits for. */
+export function storageOf({ storageOffer, error, tree }: Pick<UseServerRevfsTreeResult, 'storageOffer' | 'error' | 'tree'>, path: string | null): StorageHere {
   if (storageOffer.kind === 'refused') return { kind: 'off', why: storageOffer.reason };
   if (error !== null) return { kind: 'off', why: 'Your files could not be read.' };
-  return storageOffer.kind === 'checking' || !known ? { kind: 'off', why: SERVER_STORAGE_CHECKING } : { kind: 'ready' };
+  if (storageOffer.kind === 'checking') return { kind: 'off', why: SERVER_STORAGE_CHECKING };
+  if (path === null) return { kind: 'off', why: PLACE_UNKNOWN };
+  return tree === null ? { kind: 'off', why: READING } : { kind: 'ready' };
 }
 
 type Changes = Omit<DeskFolder, 'at' | 'storage' | 'exists' | 'items'>;
@@ -64,8 +68,6 @@ export function useDeskFolder(account: bigint | null, path: string | null): Desk
   }, [account, path]);
 
   const { storageOffer, error } = files;
-  const known: boolean = tree !== null && path !== null;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the hook's result is new on every render: these are the parts read
-  const storage: StorageHere = useMemo((): StorageHere => storageOf(files, known), [storageOffer, error, known]);
+  const storage: StorageHere = useMemo((): StorageHere => storageOf({ storageOffer, error, tree }, path), [storageOffer, error, tree, path]);
   return useMemo((): DeskFolder => ({ at: account === null || path === null ? null : { account, path }, storage, exists: folder !== null, items, ...changes }), [account, path, storage, folder, items, changes]);
 }

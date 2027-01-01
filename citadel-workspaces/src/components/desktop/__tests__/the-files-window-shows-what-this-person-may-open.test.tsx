@@ -34,8 +34,11 @@ vi.mock('@/hooks/useRevfsTree', () => {
 import { ConfirmDialogProvider } from '@/components/shared/confirm-dialog';
 import { PromptDialogProvider } from '@/components/shared/prompt-dialog';
 import type { MapNode } from '@/lib/desktop/desk-map';
+import { mapOf } from '@/lib/desktop/page-map';
 import { revfsService } from '@/lib/revfs';
-import { DeskPortsProvider, type DeskPorts, type FilesDesk } from '../desk-ports';
+import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { domainNode } from '@/components/layout/sidebar/__tests__/render-hierarchy';
+import { DeskPortsProvider, type DeskMap, type DeskPorts, type FilesDesk } from '../desk-ports';
 import { FilesWindow } from '../FilesWindow';
 import { PAGE_DESK_PORTS } from '../desk-ports-page';
 
@@ -48,13 +51,11 @@ const file = (path: string, fileState: RevfsFileState): RevfsNode => ({
 agent.own = dir('/', [dir('/Plans', [file('/Plans/q1.txt', RevfsFileState.ServerStored)]), file('/notes.txt', RevfsFileState.ServerStored)]);
 agent.adas = dir('/', [file('/girders.pdf', RevfsFileState.Remote)]);
 
-/** What this person may see of the organisation: the tree has nothing else to give. */
-const SPACES: Record<string, MapNode> = {
-  hw: { id: 'hw', name: 'Halden Works', parent: null, children: ['ops'], kind: 'Workspace' },
-  ops: { id: 'ops', name: 'Operations', parent: 'hw', children: [], kind: 'Office' },
-};
+/** What this person may see of the organisation: the tree has nothing else to give, and the workspace is not in it. */
+const ORGANISATION: (id: string) => MapNode | null = mapOf({ ops: domainNode('ops', WORKSPACE_ROOT_ID, 'Office', [], 'Operations') }, 'Halden Works');
 const goTo: Mock = vi.fn();
-const PORTS: DeskPorts = { ...PAGE_DESK_PORTS, recentFiles: { ...PAGE_DESK_PORTS.recentFiles, list: (): Promise<[]> => Promise.resolve([]), subscribe: () => (): void => {} }, useMap: () => ({ node: (id: string): MapNode | null => SPACES[id] ?? null, goTo }) };
+const MAP: DeskMap = { node: ORGANISATION, goTo };
+const PORTS: DeskPorts = { ...PAGE_DESK_PORTS, recentFiles: { ...PAGE_DESK_PORTS.recentFiles, list: (): Promise<[]> => Promise.resolve([]), subscribe: () => (): void => {} }, useMap: () => MAP };
 
 beforeEach((): void => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
@@ -103,9 +104,9 @@ describe('the Files window', () => {
   it('walks the spaces this person may see, and leads to one', async () => {
     await openWindow();
     fireEvent.click(place('Halden Works'));
-    expect(row('Operations').textContent).toContain('Office');
+    expect(row('Operations').textContent).toContain('Space');
     fireEvent.click(screen.getByRole('button', { name: 'Go to Halden Works' }));
-    expect(goTo).toHaveBeenCalledWith('hw');
+    expect(goTo).toHaveBeenCalledWith(WORKSPACE_ROOT_ID);
   });
 
   it('renames through the file manager', async () => {
