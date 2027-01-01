@@ -43,6 +43,40 @@ pub(crate) struct Replant {
     pub(crate) origin: Origin,
 }
 
+/// A session's C2S channel as its heals see it. Both ends run the punches of a session in the order
+/// its streams were adopted, each punch paired with the other end's, so a stream adopted before
+/// this end has its channel is counted, and answered once it has.
+#[derive(Default)]
+pub(crate) struct Replants {
+    running: Option<Replant>,
+    /// The session's first stream is the one the pre-connect runs on: no heal made it.
+    began: bool,
+    missed: u32,
+}
+
+impl Replants {
+    /// At each stream the session adopts: where the next carrier goes.
+    pub(crate) fn adopted(&mut self) -> Option<Replant> {
+        let healed = std::mem::replace(&mut self.began, true);
+        if self.running.is_none() && healed {
+            self.missed += 1;
+        }
+        self.running.clone()
+    }
+
+    /// The channel runs. How often it is to be offered a carrier now: once for each punch the
+    /// other end began meanwhile; of the links adopted, only the last is still there.
+    pub(crate) fn runs(&mut self, replant: Replant) -> u32 {
+        let missed = std::mem::take(&mut self.missed);
+        let offers = match replant.origin {
+            Origin::Punch => missed,
+            Origin::Link => missed.min(1),
+        };
+        self.running = Some(replant);
+        offers
+    }
+}
+
 /// How `socket` began a C2S channel; `None` for a transport no C2S channel starts on.
 pub(crate) fn origin_of(socket: &UdpSplittableTypes) -> Option<Origin> {
     match carrier_of(socket) {
