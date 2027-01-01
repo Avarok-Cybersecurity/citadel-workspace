@@ -65,6 +65,7 @@ const RENDERED_INDIRECTLY = new Map([
   ['VolunteerVpnRelayRow', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnRelayRow in a build with __VPN__, rendered in General'],
   ['VolunteerVpnLimitsHeld', 'settings/volunteer/VolunteerPage.tsx lazy-imports it as VpnLimits in a build with __VPN__, rendered on the Network tab'],
   ['VpnServersCard', 'admin/workspace-settings/network/NetworkSection.tsx lazy-imports it as VpnServers in a build with __VPN__'],
+  ['VpnDeskTool', 'desktop/desk-ports-page.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> among the desktop\'s tools'],
   ['VpnSection', 'settings/page/section-panels.tsx lazy-imports it as Vpn in a build with __VPN__, rendered as <Vpn /> by SectionPanel'],
   ['VpnBlockNotice', 'first-screen/FirstScreen.tsx lazy-imports it in a build with __VPN__, rendered as <VpnBlockNotice />'],
   // Phone onboarding loads only on phones, by import(), so a computer never downloads it.

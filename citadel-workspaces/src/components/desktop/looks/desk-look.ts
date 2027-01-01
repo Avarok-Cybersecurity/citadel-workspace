@@ -52,6 +52,8 @@ export interface DeskShellProps {
   readonly mark: ReactNode;
   /** The time of day, as text. */
   readonly clock: string;
+  /** The switches that stand beside the clock (desk-ports.ts). */
+  readonly tools: ReactNode;
   readonly content: (win: DeskWindow) => ReactNode;
   /** From this desktop outward: its space, that space's parent, up to the workspace. Empty for a look with no map. */
   readonly levels: readonly MapLevel[];

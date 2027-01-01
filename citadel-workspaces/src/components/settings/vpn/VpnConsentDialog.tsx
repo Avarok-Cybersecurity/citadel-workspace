@@ -21,8 +21,8 @@ export interface VpnConsentDialogProps {
   onAgree: () => void;
   onRecordsOff: () => void;
   onCancel: () => void;
-  /** Where "Choose another" goes once the dialog is gone. */
-  chooser: React.RefObject<HTMLSelectElement>;
+  /** "Choose another", once the dialog is gone. */
+  onChooseAnother: () => void;
 }
 
 interface Said { title: string; body: readonly string[]; agree: string; cancel: string; records: boolean }
@@ -40,14 +40,14 @@ function said(subject: ConsentSubject): Said {
 
 const BUTTON: string = 'h-auto min-h-[44px] max-w-full whitespace-normal break-words md:min-h-[36px]';
 
-export function VpnConsentDialog({ subject, agreeing, onAgree, onRecordsOff, onCancel, chooser }: VpnConsentDialogProps): JSX.Element {
+export function VpnConsentDialog({ subject, agreeing, onAgree, onRecordsOff, onCancel, onChooseAnother }: VpnConsentDialogProps): JSX.Element {
   const choosing: React.MutableRefObject<boolean> = useRef<boolean>(false);
   const words: Said | null = subject === null ? null : said(subject);
   const closed = (e: Event): void => {
     if (!choosing.current) return;
     choosing.current = false;
     e.preventDefault();
-    chooser.current?.focus();
+    onChooseAnother();
   };
   return (
     <AlertDialog open={words !== null} onOpenChange={(open: boolean): void => { if (!open) onCancel(); }}>

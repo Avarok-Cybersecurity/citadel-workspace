@@ -64,6 +64,8 @@ export interface DeskPorts {
   readonly pictures: DeskPictures;
   /** An app running in a window: `windowKey` is that window's own, so two windows of one app are two instances. */
   readonly appPane: (appId: string, windowKey: string) => ReactNode;
+  /** The switches beside the clock: what this computer does whichever window is in front. */
+  readonly tools: (account: bigint) => ReactNode;
   /** The version, and this computer's own figures. */
   readonly aboutPane: () => ReactNode;
   /** The file browser in a window. */

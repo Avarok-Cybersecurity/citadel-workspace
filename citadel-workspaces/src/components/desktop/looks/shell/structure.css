@@ -81,8 +81,10 @@
 .desk-menu-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; font-size: 13.5px; cursor: default; outline: none; }
 .desk-main-menu { width: min(432px, calc(100vw - 16px)); padding: 0; overflow: hidden; }
 .desk-window-menu, .desk-ground-menu { min-width: 220px; }
-.desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
-.desk-switcher::-webkit-scrollbar { display: none; }
+.desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; }
+/* The windows' buttons scroll; the tools after them stay. */
+.desk-switches { display: flex; align-items: stretch; flex: 1 1 0; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.desk-switches::-webkit-scrollbar { display: none; }
 .desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; font-size: 13px; }
 /* Fingers: every bar and every control in one is 44px, whatever a look's title bar is. */
 .desk { --desk-ctl-w: 34px; }

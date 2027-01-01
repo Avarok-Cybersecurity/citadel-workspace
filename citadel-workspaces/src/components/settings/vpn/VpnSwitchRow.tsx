@@ -20,6 +20,7 @@ import { ACTION_COPY, BLOCKED_COPY, failureSentence, STATE_COPY, VPN_COPY } from
 import { agentActionFor, describeState, recordsWaiting, serverLabel, type StateLine, type StateTone, type StateAction } from '@/lib/vpn/state';
 import { daysOf } from '@/lib/vpn/records';
 import { RECORDS_COPY } from '@/lib/vpn/records-copy';
+import { withoutFigures } from '@/lib/vpn/tray';
 import { changedTo } from '@/lib/vpn/path';
 import type { LivePath } from '@/lib/vpn/live';
 import { SETTING_BLOCK } from '../setting-row';
@@ -105,7 +106,7 @@ export function VpnSwitchRow({ view, held, workspace, managesNetwork, serverVpn,
   const recorded: number | null = daysOf(view.records.kept);
   const server: string = serverLabel(view.offered, view.status.server) ?? VPN_COPY.aServer;
   // Announced once per state, without the ticking figures.
-  const announced: string = STATE_COPY.announce(counting ? line.pill.replace(/ [\d:]+$/, '') : line.pill, counting ? null : line.sentence);
+  const announced: string = STATE_COPY.announce(counting ? withoutFigures(line.pill) : line.pill, counting ? null : line.sentence);
   const act = (action: StateAction): void => {
     const agent: VpnAction | null = agentActionFor(action, recordsWaiting(view.status, view.offered));
     if (agent !== null) (action === 'keep-using' || action === 'records-off' ? onGoOn : onAct)(agent);
