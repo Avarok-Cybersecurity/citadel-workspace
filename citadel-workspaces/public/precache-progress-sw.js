@@ -15,6 +15,8 @@
  * the ones it lacks. The bytes are counted as the bodies stream in, from the fetches Workbox makes
  * for those entries, and posted to every window of the origin as
  * `{type: 'CITADEL_PRECACHE_PROGRESS', received, total}` (src/lib/pwa/precache-count.ts reads it).
+ * The page is stored only if it is this build's own: while a deploy is half way out the site can answer
+ * with the old one, which would be kept under the new build's revision and never fetched again.
  * Nothing is posted when the total is unknown: the banner then shows an indeterminate bar, never an
  * invented one.
  */
@@ -107,6 +109,16 @@
     return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   }
 
+  /** This build's page, or a failed install: the next one asks again. Its entry chunk is in sw.js (src/build/worker-shell-entry.ts). */
+  function ownPage(url, response) {
+    if (url !== scope.registration.scope || !response.ok) return response;
+    var entry = scope.__CITADEL_SHELL_ENTRY__;
+    return response.clone().text().then(function (html) {
+      if (typeof entry === 'string' && html.includes('"' + entry + '"')) return response;
+      throw new Error('the site answered with the page of another build than ' + entry);
+    });
+  }
+
   /** Read to its end now: an unread body would hold its connection until Workbox came to it. */
   function readWhole(response) {
     if (!response.ok) broken = true;
@@ -126,6 +138,7 @@
 
   function startAhead(entry) {
     var response = networkFetch(new Request(entry.url, { cache: entry.cache, credentials: 'same-origin' }))
+      .then(function (answer) { return ownPage(entry.url, answer); })
       .then(function (answer) { return readWhole(counted(entry.url, answer)); });
     // Workbox hears of a failure when it asks for this entry; until then nobody else is listening.
     response.catch(function () { broken = true; });
@@ -177,7 +190,7 @@
     var ready = takeAhead(input, init);
     fetchAhead();
     if (ready !== null) return ready;
-    return networkFetch(input, init).then(function (response) {
+    return networkFetch(input, init).then(function (response) { return ownPage(url, response); }).then(function (response) {
       return plan !== null && !plan.missing.has(url) ? response : counted(url, response);
     });
   };
