@@ -23,7 +23,7 @@ use crate::kernel::CitadelWorkspaceService;
 
 /// How long a tunnel's want of its server holds: renewed at every take that finds no ends, which
 /// the tunnel's own retries repeat.
-const REACH_FOR: Duration = Duration::from_secs(60);
+pub(crate) const REACH_FOR: Duration = Duration::from_secs(60);
 
 /// Session `cid`'s way to the server its tunnel wants: registered first where it must be, then
 /// wanted of the account's supervisor, which dials it. `listed_only`: the person chose among the

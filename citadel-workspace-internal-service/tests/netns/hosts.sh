@@ -12,7 +12,9 @@
 # shellcheck disable=SC2034 # read by full-tunnel.sh
 declare -A NET=([A]=1 [X]=2 [S]=3 [P]=4 [T]=5 [D]=6 [C]=7)
 v4() { echo "11.22.${NET[$1]}.2"; }
-v6() { echo "2a0d:7600:760${NET[$1]}::2"; }
+v6() { printf '2a0d:7600:760%x::2\n' "${NET[$1]}"; }
+# R's own on that host's network.
+router_v6() { printf '2a0d:7600:760%x::1\n' "${NET[$1]}"; }
 SERVER_NAME=server.citadel.test
 SERVER_PORT=443
 WEB_PORT=12350
@@ -98,13 +100,13 @@ put_up() {
     ip -n "$(ns "$host")" link set lo up
     ip link add eth0 netns "$(ns "$host")" type veth peer name "r$host" netns "$(ns R)"
     ip -n "$(ns R)" addr add "11.22.$n.1/24" dev "r$host"
-    ip -n "$(ns R)" addr add "2a0d:7600:760$n::1/64" dev "r$host" nodad
+    ip -n "$(ns R)" addr add "$(router_v6 "$host")/64" dev "r$host" nodad
     ip -n "$(ns R)" link set "r$host" up
     ip -n "$(ns "$host")" addr add "$(v4 "$host")/24" dev eth0
     ip -n "$(ns "$host")" addr add "$(v6 "$host")/64" dev eth0 nodad
     ip -n "$(ns "$host")" link set eth0 up
     ip -n "$(ns "$host")" route add default via "11.22.$n.1"
-    ip -n "$(ns "$host")" -6 route add default via "2a0d:7600:760$n::1"
+    ip -n "$(ns "$host")" -6 route add default via "$(router_v6 "$host")"
     cp -a /etc "$WORK/etc-$host"
     echo "$AGENT_GROUP:x:$AGENT_GID:" >> "$WORK/etc-$host/group"
     rm -f "$WORK/etc-$host/resolv.conf"

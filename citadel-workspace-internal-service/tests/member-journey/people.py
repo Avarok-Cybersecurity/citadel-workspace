@@ -44,6 +44,13 @@ class Person:
         self.cid = body["cid"]
         self.workspace_answers()
 
+    def sign_in(self):
+        """On an agent that was started again."""
+        password = list((WORK / f"{self.name}.password").read_bytes())
+        self.window.ask("Connect", ["ConnectSuccess", "SessionAlreadyActive"], 90, username=self.name, server_address=SERVER, password=password,
+                        security_key=False, resume_lifetime_s=28800, connect_mode={"Standard": {"force_login": True}},
+                        udp_mode="Enabled", keep_alive_timeout=None, server_password=None, session_security_settings=SECURITY)
+
     def attach(self):
         _, held = self.window.ask("GetSessions", ["GetSessionsResponse"])
         (self.cid,) = [s["cid"] for s in held["sessions"] if s["username"] == self.name]

@@ -81,6 +81,7 @@ does not know keeps it too.
 |---|---|
 | The agent quits, is stopped by the system, or replaces itself in an update | the helper goes on blocking. The agent that starts next brings the tunnel back over the block (section 24.6) |
 | The agent gives up on the session, and the account is signed out by it | the block stays. A page with no signed-in account shows it and can end it (section 24.1) |
+| The computer that serves the VPN starts its agent again | the block stays. That agent reaches whom it served last, since it holds none of its old connections, and the tunnel is made over the new one |
 | The server or a setting is changed while connected | the new `Plan` is applied over a hold, so the rules are never off between two tunnels ([06](06-client-os.md), section 6.5) |
 | The helper or the computer restarts | a block goes on from the helper's journal, whatever the machine's setting for an agent that stops. It is there before anyone signs in |
 | The machine sleeps and wakes, or changes network | the rules stay, and the tunnel heals ([06](06-client-os.md), section 6.7) |

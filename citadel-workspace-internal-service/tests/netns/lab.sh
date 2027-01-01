@@ -31,3 +31,21 @@ tunnel_dev() { ip -n "$(ns "${1:-A}")" -o link show type tun | sed -n 's/^[0-9]*
 exit_up() { ip -n "$(ns X)" link show dev "$EXIT_DEVICE" >/dev/null 2>&1; }
 # `command_line <host> <flag>`: the installed agent, run by hand as its own user; the last line it prints.
 command_line() { on "$1" setpriv --reuid "$AGENT_UID" --regid "$AGENT_UID" --clear-groups env "HOME=$WORK/agent-$1" "$WORK/bin/agent" "$2" 2>&1 | tail -n 1; }
+# The helper's block, on <host>.
+BLOCK_TABLE=citadel_vpn_client
+has_block() { on "${1:-A}" nft list table inet "$BLOCK_TABLE" >/dev/null 2>&1; }
+yes_if() { if "$@"; then echo yes; else echo no; fi; }
+all_yes() { local one; for one in "$@"; do [ "$one" = yes ] || { echo fail; return 0; }; done; echo pass; }
+# `kills <host>`: its agent, as a crash or a power cut ends it. A stopped agent dies of it too.
+kills() { kill -KILL "$(running "agent-$1")" 2>/dev/null || true; }
+# `comes_back_blocked <host> <seconds>`: its tunnel carries again by then, as the script's own `carries` sees it, with the
+# block there at every look until it does.
+comes_back_blocked() {
+  local until=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$until" ]; do
+    has_block "$1" || return 1
+    if carries "$1"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
