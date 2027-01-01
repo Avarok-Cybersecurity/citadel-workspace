@@ -13,7 +13,9 @@ publish = false
 
 [features]
 # Competitor libraries measured in-process on the same corpus. CI-only; never in a shipped tree.
-competitors = ["dep:rustybuzz", "dep:yrs"]
+# flate2's zlib-rs is what the committed corpus and every earlier measurement were made with, so a
+# run stays comparable with them. The engine that ships uses miniz_oxide (cdoc-pkg).
+competitors = ["dep:rustybuzz", "dep:yrs", "dep:flate2"]
 
 [dependencies]
 cdoc-model = { workspace = true }
@@ -31,6 +33,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
 rustybuzz = { version = "=0.20.1", optional = true }
 yrs = { version = "=0.21.3", optional = true }
 
