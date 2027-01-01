@@ -104,7 +104,7 @@ class Computer(unittest.TestCase):
     def test_it_has_what_the_package_asks_for(self):
         """Its network has no package archive: apt could fetch nothing."""
         repo = HERE.parents[2]
-        asked = re.findall(r"(?:Recommends|Depends): ([^\n]+)", (repo / "scripts/package-linux-agent.sh").read_text())
+        asked = re.findall(r"^(?:\$\{VPN_HELPER:\+)?(?:Recommends|Depends): ([^\n]+)", (repo / "scripts/package-linux-agent.sh").read_text(), re.M)
         has = re.search(r"--include=(\S+)", (HERE / "make-computer.sh").read_text()).group(1).split(",")
         self.assertEqual([p for line in asked for p in line.split(", ") if p not in has], [])
         self.assertIn("libnotify-bin", asked)
