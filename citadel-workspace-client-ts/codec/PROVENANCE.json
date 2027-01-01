@@ -15,7 +15,7 @@
     "citadel-workspace-types/Cargo.toml": "65fbd26bf46581f6e310efac37310e212630efa6",
     "citadel-internal-service/citadel-app-id": "a153ac3a304a2dfc02ead82a4c6f4cce823f1934",
     "citadel-internal-service/citadel-app-net-policy": "88fc7a5b38b3299757c290594baeaa8eb83fd1ab",
-    "citadel-internal-service/citadel-app-sdk-types": "5265be6846dd6b35d93237061a7368ad0e17c6de",
+    "citadel-internal-service/citadel-app-sdk-types": "42d6d1aaab971ef9a205a0cf99b4895aff4bf982",
     "citadel-internal-service/citadel-app-signature": "1777bd70b5d219f4101f8e8ceb6a94e9ca4f9e9d",
     "citadel-internal-service/citadel-identity": "ffa2b9348bceb2abb89546004b94dbad15c29fdd",
     "citadel-internal-service/citadel-ihttp-types": "b99b1dccbe72bdd5318cc72dbc047bd07b512bc7",
