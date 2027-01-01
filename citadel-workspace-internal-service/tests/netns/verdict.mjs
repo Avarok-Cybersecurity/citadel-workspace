@@ -8,7 +8,6 @@
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tolerate } from "./tolerate.mjs"; // TEMPORARY: goes with tolerate.mjs
 
 const BOTH = [
   "a-self-hosted-server-offers-its-own-relay", "traffic-after-60s", "workspace-after-60s", "new-direct-path-to-a-third-peer",
@@ -74,11 +73,10 @@ export function judge(mode, results) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, file] = process.argv.slice(2);
   if (!file) throw new Error("usage: node verdict.mjs <split|full|included|own-server|own-server-included|lent|restarts> <results.tsv>");
-  const report = { headline: "", verdicts: judge(mode, readResults(readFileSync(file, "utf8"))) };
-  tolerate(mode, report); // TEMPORARY: goes with tolerate.mjs
-  const red = report.verdicts.filter((v) => v.red);
-  const head = `${mode}: ${red.length} of ${report.verdicts.length} cases red${report.headline}`;
-  const lines = report.verdicts.map((v) => `${v.label}: ${v.name}: ${v.seen}`);
+  const verdicts = judge(mode, readResults(readFileSync(file, "utf8")));
+  const red = verdicts.filter((v) => v.red);
+  const head = `${mode}: ${red.length} of ${verdicts.length} cases red`;
+  const lines = verdicts.map((v) => `${v.label}: ${v.name}: ${v.seen}`);
   console.log([head, ...lines].join("\n"));
   for (const v of red) console.log(`::error::${mode}: ${v.label}: ${v.name}: ${v.seen}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${head}\n\n${lines.map((l) => `- ${l}\n`).join("")}\n`);

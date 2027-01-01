@@ -16,6 +16,8 @@ const VALIDATE = readFileSync(join(ROOT, '.github/workflows/validate.yml'), 'utf
 const JOBS = new Map(readJobs(VALIDATE).map((job) => [job.id, job]));
 const ALL = Object.keys(PATH_OWNED);
 const OTHERS = ['sdk-suite', 'docs-engine-suite', 'docs-engine-bench'];
+// What the full-tunnel test is built from is held in vpn-full-tunnel-is-required.test.mjs.
+const VPN = 'vpn-full-tunnel';
 
 test("each suite runs for what it tests: its own folder, and the folders that one is built from", () => {
   assert.deepEqual(suitesNotNeeded(['citadel-workspaces/src/App.tsx', 'docs/GATES.md']), ALL);
@@ -24,12 +26,12 @@ test("each suite runs for what it tests: its own folder, and the folders that on
   assert.deepEqual(suitesNotNeeded(['citadel-internal-service/Cargo.lock']), OTHERS);
   assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_wire/src/lib.rs']), ['ilm-suite', 'docs-engine-suite', 'docs-engine-bench']);
   assert.deepEqual(suitesNotNeeded(['citadel-protocol/citadel_io/src/lib.rs']), ['docs-engine-suite', 'docs-engine-bench']);
-  assert.deepEqual(suitesNotNeeded(['citadel-docs/crates/cdoc-edit/src/lib.rs']), ['agent-suite', 'ilm-suite', 'sdk-suite']);
+  assert.deepEqual(suitesNotNeeded(['citadel-docs/crates/cdoc-edit/src/lib.rs']), ['agent-suite', 'ilm-suite', 'sdk-suite', VPN]);
 });
 
 test('a change to how a suite runs needs it; a change to the plan, or one that cannot be read, needs all', () => {
   for (const path of ['.github/workflows/validate.yml', '.github/workflows/agent.yml', '.github/workflows/ilm.yml', '.github/actions/rust-toolchain/action.yml']) {
-    assert.deepEqual(suitesNotNeeded(['README.md', path]), OTHERS, path);
+    assert.deepEqual(suitesNotNeeded(['README.md', path]).filter((id) => id !== VPN), OTHERS, path);
   }
   for (const path of ['.github/workflows/citadel-protocol.yml', '.github/workflows/citadel-docs-bench.yml', 'scripts/ci/workspace-is-folder.sh']) {
     assert.deepEqual(suitesNotNeeded([path]).filter((id) => OTHERS.includes(id)), [], path);

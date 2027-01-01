@@ -1,7 +1,7 @@
 /**
  * The suites a run owes only when its change touches what they test, in EVERY tier: the own jobs of
  * the agent, its messaging layer, the SDK and the docs engine, which ran in their own repositories
- * until those were folded in.
+ * until those were folded in, and the VPN's full-tunnel test.
  *
  * This is not the fast tier (lib/fast-tier-plan.mjs), whose skipped jobs are still owed and run in
  * the merge queue. A suite named here as not needed is owed by nobody: the change cannot alter its
@@ -24,6 +24,14 @@ const CI = /^\.github\/(workflows\/(validate|agent|ilm)\.yml|actions\/)/;
 const GENERATED = /^(\.github\/(workflows\/citadel-(protocol|docs)[\w-]*\.yml|actions\/no-nested-repos\/)|scripts\/ci\/workspace-is-folder\.sh$)/;
 
 /**
+ * What the VPN's full-tunnel test runs: the agent, the server and the helper, the server's shipped
+ * settings, the TURN client that fills a relay, and its own workflow. Every crate compiled into them
+ * is held to this by vpn-full-tunnel-is-required.test.mjs.
+ */
+const VPN_PROGRAMS = /^(citadel-(internal-service|protocol|workspace-(internal-service|server-kernel|types|executor)|support-signature|wake-notice)\/|tools\/release-sign\/|citadel-docs\/(Cargo\.toml$|crates\/cdoc-crdt\/)|docker\/workspace-server\/|deploy\/turn\/probe\/|Cargo\.(toml|lock)$|rust-toolchain(\.toml)?$|\.cargo\/)/;
+const VPN_RUN = /^\.github\/(workflows\/vpn-full-tunnel\.yml$|actions\/(rust-toolchain|pinned-caddy|no-nested-repos)\/)/;
+
+/**
  * validate.yml job id -> its `name:` (what the API calls the job when it is skipped) and the paths
  * that own it. The agent's workspace compiles the SDK by path, so a change there runs the agent's
  * suite too. ILM builds inside the agent's workspace, from its lock file, on two SDK crates. The SDK
@@ -38,6 +46,7 @@ export const PATH_OWNED = {
   'sdk-suite': { name: 'SDK suite', paths: [PLAN, GENERATED, /^citadel-protocol\//] },
   'docs-engine-suite': { name: 'Docs engine suite', paths: [PLAN, GENERATED, /^citadel-docs\//] },
   'docs-engine-bench': { name: 'Docs engine benchmark', paths: [PLAN, GENERATED, /^citadel-docs\//] },
+  'vpn-full-tunnel': { name: 'VPN full tunnel', paths: [PLAN, VPN_RUN, VPN_PROGRAMS] },
 };
 
 /**

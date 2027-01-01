@@ -931,11 +931,9 @@ jobs:
         run: node --test scripts/lib/agent-test-features.test.mjs scripts/lib/releases-have-no-vpn.test.mjs && node scripts/check-releases-have-no-vpn.mjs
       - name: Every root test of the VPN helper is run
         run: node --test scripts/lib/vpn-root-tests-run.test.mjs && node scripts/check-vpn-root-tests-run.mjs
-      - name: The VPN is not released with known failures
-        # Refuses the queue, master and a pull request into master that is not a draft while
-        # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.
+      - name: The full-tunnel test decides this run, for a change to anything it is built from
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/vpn-full-tunnel-is-proved.test.mjs citadel-workspace-internal-service/tests/netns/tolerate.test.mjs && node scripts/check-vpn-full-tunnel-is-proved.mjs
+        run: node --test scripts/lib/vpn-full-tunnel-is-required.test.mjs
       - name: The terms' effective date is not a placeholder
         # The merge queue only: a branch may carry approved terms whose date is pinned at the
         # version-move step, and its PR checks stay green, but master never receives the placeholder.
@@ -5084,7 +5082,8 @@ jobs:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
   # The own suites of the agent, its messaging layer, the SDK and the docs engine, which ran in
-  # their own repositories until those were folded in: each runs when the change touches what it tests, in every tier. Skipped
+  # their own repositories until those were folded in, and the VPN's full-tunnel test: each runs when
+  # the change touches what it tests, in every tier. Skipped
   # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
@@ -5119,6 +5118,11 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-bench') }}
     uses: ./.github/workflows/citadel-docs-bench.yml
+  vpn-full-tunnel:
+    name: VPN full tunnel
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'vpn-full-tunnel') }}
+    uses: ./.github/workflows/vpn-full-tunnel.yml
 
   all-green:
     name: Validation passed
@@ -5158,6 +5162,7 @@ jobs:
       - sdk-suite
       - docs-engine-suite
       - docs-engine-bench
+      - vpn-full-tunnel
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
     # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and
