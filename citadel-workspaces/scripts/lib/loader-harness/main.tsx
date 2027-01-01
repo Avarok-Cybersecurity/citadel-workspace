@@ -2,7 +2,7 @@
  * The two loaders (src/components/loading) in the places people meet them, chosen by `?scene=`, the
  * theme by `?mode=` and the motion tier by `?motion=`. check-loaders.mjs drives it. Not part of the app.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RefreshCw } from 'lucide-react';
 import '@/index.css';
@@ -16,6 +16,13 @@ import { AppSkeleton } from '@/components/office/app-zone/app-loading';
 import { AppLoadingPane } from '@/components/app-loading/AppLoadingPane';
 import { ErrorScreen, LoadingScreen } from '@/components/file-manager/FileManagerStatusScreens';
 import { Trace } from '@/components/loading/Trace';
+import { SignInSilhouette } from '@/components/first-screen/SignInSilhouette';
+import { CARD_WIDTH, ScreenCard } from '@/components/first-screen/ScreenCard';
+import AllowAccessBlock from '@/components/connection/AllowAccessBlock';
+import { LookPlace } from '@/components/office/app-zone/app-conversation/look/LookPlace';
+import { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
+import type { ConversationFace } from '@/lib/citadel-apps/sdk/generated/ConversationFace';
+import type { ConversationLook } from '@/lib/citadel-apps/sdk/generated/ConversationLook';
 import { MemoryRouter } from 'react-router-dom';
 
 const nothing = (): void => undefined;
@@ -35,6 +42,24 @@ function Small(): JSX.Element {
     </div>
   );
 }
+
+function OnTheCard({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+  return (
+    <div className="flex items-center justify-center bg-background p-[16px]" style={{ minHeight: '100vh' }}>
+      <ScreenCard label={label} width={CARD_WIDTH} testId="card" state={undefined} height={null} innerRef={undefined}>{children}</ScreenCard>
+    </div>
+  );
+}
+
+const APPROVAL_FACE: ConversationFace = { card: {
+  heading: 'Approve this computer', lines: ['Open the link on a device where you are signed in, and compare the words.'],
+  copy: { label: 'Copy link', text: 'https://example.com/approve' }, words: ['amber', 'lantern', 'river'], field: null, error: null, busy: false,
+  actions: [{ id: 'cancel', label: 'Cancel' }],
+  guide: { status: { kind: 'waiting', text: 'Waiting for your approval…' }, steps: [] },
+} };
+const APPROVAL_LOOK: ConversationLook = { skin: 'landscape', title: '', subtitle: '', sections: [], section: null, layout: 'tiles', loading: false, add: null };
+const approval: ConversationStore = new ConversationStore();
+void approval.port.ConversationShow({ face: APPROVAL_FACE, look: APPROVAL_LOOK });
 
 /** A loader, then the page, then the next loader: how one leaves and the next goes on. */
 function HandOver(): JSX.Element {
@@ -56,6 +81,9 @@ const SCENES: Readonly<Record<string, () => JSX.Element>> = {
   files: () => <div className="flex" style={{ height: 480 }}><LoadingScreen label="Loading file system..." /></div>,
   'files-failed': () => <div className="flex" style={{ height: 480 }}><ErrorScreen error="Request timed out" onRetry={nothing} /></div>,
   docs: () => <div className="flex" style={{ height: 700 }}><AppLoadingPane appName="Citadel Docs" stage={{ kind: 'engine', bytes: { loaded: 3 * MB, total: 4 * MB } }} /></div>,
+  'first-screen': () => <OnTheCard label="Sign in"><SignInSilhouette wait="connecting" computer /></OnTheCard>,
+  'allow-access': () => <OnTheCard label="Sign in"><AllowAccessBlock view="waiting" /></OnTheCard>,
+  approval: () => <div className="flex flex-col" style={{ height: '100vh' }}><LookPlace face={APPROVAL_FACE} look={APPROVAL_LOOK} shown={approval.snapshot()} store={approval} appName="synchronized.work" /></div>,
   small: Small,
   'hand-over': HandOver,
 };

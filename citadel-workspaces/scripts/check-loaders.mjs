@@ -19,7 +19,7 @@ import { serveHarness } from './lib/docs-harness/serve.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), 'lib', 'loader-harness');
 const ENGINES = { chromium, webkit };
-const SCENES = ['workspace', 'workspace-first', 'route', 'connecting', 'connected', 'connect-failed', 'app', 'app-low', 'files', 'files-failed', 'docs', 'small'];
+const SCENES = ['workspace', 'workspace-first', 'route', 'connecting', 'connected', 'connect-failed', 'app', 'app-low', 'files', 'files-failed', 'docs', 'first-screen', 'allow-access', 'approval', 'small'];
 const SLOW = ['workspace', 'app', 'app-low'];
 const WIDTHS = [{ name: '1280', viewport: { width: 1280, height: 800 } }, { name: '390', viewport: { width: 390, height: 844 } }];
 const LONG_MS = 15_000; // Conduit.tsx
@@ -45,6 +45,11 @@ const moving = (page) => page.evaluate(() => document.getAnimations()
   .filter((a) => a.effect?.target?.closest('[data-loader], .conduit') && a.effect.getComputedTiming().iterations === Infinity)
   .flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !['offset', 'easing', 'composite', 'computedOffset'].includes(p)))));
 
+/** In the page: how much of each loader is inside the window and everything that clips it. */
+const inSight = (page) => page.evaluate(() => Promise.all([...document.querySelectorAll('.conduit-mark, .trace')].map((el) => new Promise((seen) => {
+  new IntersectionObserver(([e], watch) => { watch.disconnect(); seen(e.intersectionRatio); }).observe(el);
+}))));
+
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 async function open(browser, origin, scene, { viewport, mode = 'dark', motion = null, reducedMotion = 'no-preference' }) {
@@ -68,6 +73,7 @@ async function looks(browser, engine, origin) {
     check(during.some((o) => o > 0 && o < 1), `${where}: it does not fade in (${during})`);
     check(after.every((o) => o === 1), `${where}: it has not arrived after ${ARRIVED_MS} ms (${after})`);
     check((await moving(page)).every((p) => p === 'transform' || p === 'opacity'), `${where}: more than transform and opacity move`);
+    check((await inSight(page)).every((part) => part > 0.99), `${where}: a loader is nowhere to be seen`);
     check(await overflow(page) <= 0, `${where}: it overflows sideways`);
     if (SHOTS !== null) await page.screenshot({ path: join(SHOTS, `${scene}-${mode}-${name}-${engine}.png`) });
     if (SLOW.includes(scene)) {
