@@ -74,6 +74,12 @@ test("the lent line's scripts use no function that only another script defines",
   assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
 });
 
+test("every host has addresses of its own, and its router's on the same network, past the ninth too", () => {
+  const { stdout } = spawnSync("bash", ["-euc", `. <(grep -E '^(v4|v6|router_v6)\\(\\)' "$0"); declare -A NET=([A]=1 [G]=10); for h in A G; do v4 $h; v6 $h; router_v6 $h; done`, join(here, "hosts.sh")], { encoding: "utf8" });
+  assert.deepEqual(stdout.trim().split("\n"), ["11.22.1.2", "2a0d:7600:7601::2", "2a0d:7600:7601::1", "11.22.10.2", "2a0d:7600:760a::2", "2a0d:7600:760a::1"]);
+  assert.doesNotMatch(read("hosts.sh").replace(/^(v6|router_v6)\(\).*$/gm, ""), /2a0d:7600:760/);
+});
+
 test("the own server's scripts use no function that only another script defines", () => {
   const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
   const own = ["own-server.sh", "own-server-cases.sh"];
