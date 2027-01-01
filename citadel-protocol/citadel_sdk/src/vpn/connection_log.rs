@@ -4,7 +4,7 @@
 
 use citadel_vpn::connection_record::{first_line, kept_on, ConnectionRecord};
 use citadel_vpn::exit_records::SECS_PER_DAY;
-use citadel_vpn::record_space::{RecordSpace, Share};
+use citadel_vpn::record_space::{RecordSpace, Share, Shares};
 use std::collections::BTreeMap;
 use std::io;
 use std::time::Duration;
@@ -12,7 +12,8 @@ use std::time::Duration;
 /// The day files, each named by its day since the Unix epoch.
 pub trait RecordFiles: Send {
     fn days(&self) -> io::Result<Vec<u64>>;
-    fn read(&self, day: u64) -> io::Result<String>;
+    /// Hands each line of `day`'s file to `each`, its end included.
+    fn read(&self, day: u64, each: &mut dyn FnMut(&str)) -> io::Result<()>;
     /// Adds `text` to `day`'s file, made if there is none: all of it, or on an error nothing.
     fn append(&mut self, day: u64, text: &str) -> io::Result<()>;
     fn delete(&mut self, day: u64) -> io::Result<()>;
@@ -36,6 +37,27 @@ pub enum CannotRecord {
     MemberFull,
 }
 
+/// Who can be recorded, as the disk last answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Verdict {
+    failed: bool,
+    shares: Shares,
+}
+
+impl Verdict {
+    /// Whether `member`'s connections can be recorded.
+    pub fn of(&self, member: u64) -> Result<(), CannotRecord> {
+        if self.failed {
+            return Err(CannotRecord::WriteFailed);
+        }
+        match self.shares.room(member) {
+            Share::Left => Ok(()),
+            Share::Full => Err(CannotRecord::Full),
+            Share::MemberFull => Err(CannotRecord::MemberFull),
+        }
+    }
+}
+
 pub struct ConnectionLog {
     files: Box<dyn RecordFiles>,
     keeping: Keeping,
@@ -44,37 +66,52 @@ pub struct ConnectionLog {
     begins: BTreeMap<u64, String>,
     /// What a write that failed left to be written.
     waiting: Vec<ConnectionRecord>,
+    /// Whether what the files take is known.
+    measured: bool,
     failed: bool,
 }
 
 impl ConnectionLog {
-    /// Deletes the files that are too old by `now`, and measures the rest.
-    pub fn open(files: Box<dyn RecordFiles>, keeping: Keeping, now: Duration) -> io::Result<Self> {
+    /// Measures the files there are, and deletes those too old by `now`. Where that fails nobody
+    /// can be recorded, and the next [`write`](Self::write) tries again.
+    pub fn open(files: Box<dyn RecordFiles>, keeping: Keeping, now: Duration) -> Self {
         let mut log = Self {
             files,
             keeping,
             space: RecordSpace::new(keeping.most_bytes),
             begins: BTreeMap::new(),
             waiting: Vec::new(),
+            measured: false,
             failed: false,
         };
-        for day in log.files.days()? {
-            let text = log.files.read(day)?;
-            for line in text.split_inclusive('\n') {
-                log.space.wrote(day, member_of(line), line.len());
+        log.write(Vec::new(), now);
+        log
+    }
+
+    fn measure(&mut self) -> io::Result<()> {
+        self.space = RecordSpace::new(self.keeping.most_bytes);
+        self.begins.clear();
+        for day in self.files.days()? {
+            let (space, mut begins) = (&mut self.space, None);
+            self.files.read(day, &mut |line| {
+                space.wrote(day, member_of(line), line.len());
+                let _ = begins.get_or_insert_with(|| line.to_owned());
+            })?;
+            match begins {
+                Some(begins) => drop(self.begins.insert(day, begins)),
+                // Its first write failed. Left there, it would get no first line and stay for ever.
+                None => self.files.delete(day)?,
             }
-            let begins = text.lines().next().unwrap_or_default();
-            drop(log.begins.insert(day, begins.to_owned()));
         }
-        log.sweep(now)?;
-        Ok(log)
+        self.measured = true;
+        Ok(())
     }
 
     /// Writes `due` and what waits. What cannot be written waits on, and is tried again at the
     /// next call.
     pub fn write(&mut self, due: Vec<ConnectionRecord>, now: Duration) {
         self.waiting.extend(due);
-        let done = self.sweep(now).and_then(|()| self.write_waiting());
+        let done = self.try_all(now);
         if let Err(why) = &done {
             if !self.failed {
                 log::error!(target: "citadel", "vpn exit: connection records are not written, and nobody who is recorded is served: {why}");
@@ -85,16 +122,19 @@ impl ConnectionLog {
         self.failed = done.is_err();
     }
 
-    /// Whether `member`'s connections can be recorded.
-    pub fn records(&self, member: u64) -> Result<(), CannotRecord> {
-        if self.failed {
-            return Err(CannotRecord::WriteFailed);
+    pub fn verdict(&self) -> Verdict {
+        Verdict {
+            failed: self.failed,
+            shares: self.space.shares(),
         }
-        match self.space.room(member) {
-            Share::Left => Ok(()),
-            Share::Full => Err(CannotRecord::Full),
-            Share::MemberFull => Err(CannotRecord::MemberFull),
+    }
+
+    fn try_all(&mut self, now: Duration) -> io::Result<()> {
+        if !self.measured {
+            self.measure()?;
         }
+        self.sweep(now)?;
+        self.write_waiting()
     }
 
     fn write_waiting(&mut self) -> io::Result<()> {

@@ -106,6 +106,7 @@ mod vpn_block;
 mod vpn_live;
 pub mod vpn_offer;
 mod vpn_own_traffic;
+mod vpn_records;
 mod vpn_status;
 #[cfg(test)]
 mod vpn_wire_tests;
@@ -210,6 +211,7 @@ pub use volunteer::{
 pub use vpn::{VpnFailure, VpnSettings, VpnSupport, VpnView};
 pub use vpn_block::{VpnBlock, VpnBlockFailure, VpnBlockFailureReason};
 pub use vpn_offer::{VpnOffer, VpnOfferFailure, VpnOfferView};
+pub use vpn_records::{VpnCannotWrite, VpnCannotWriteWhy, VpnLendRecords};
 
 /// The `LocalDBGetKVFailure` message that means "no such key", as opposed to a
 /// real backend error.

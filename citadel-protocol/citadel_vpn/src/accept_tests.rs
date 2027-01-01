@@ -1,6 +1,6 @@
 use crate::accept::*;
 use crate::list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
-use crate::offer::{sample_offer, Records};
+use crate::offer::sample_offer;
 
 const WS: [u8; 32] = [9; 32];
 
@@ -87,7 +87,7 @@ fn an_entry_must_match_what_the_node_itself_proves_and_says() {
         Err(EntryRefusal::NotServer)
     );
     let mut changed = offer;
-    changed.records = Records::Connections { days: 30 };
+    changed.records.days += 1;
     assert_eq!(
         usable_entry(&entry(), [1; 32], true, &changed),
         Err(EntryRefusal::OfferChanged)

@@ -1,7 +1,7 @@
 use citadel_identity::{server_id, ServerKey, SEED_LEN};
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::vpn::citadel_vpn::{
-    AdvertisedEntry, AdvertisedList, Records, SignedAdvertisedList, VpnHelloBody,
+    AdvertisedEntry, AdvertisedList, RecordsOffer, SignedAdvertisedList, VpnHelloBody,
 };
 
 use super::*;
@@ -24,7 +24,7 @@ fn list(workspace: [u8; 32], serial: u64, cids: &[u64]) -> AdvertisedList {
             roles: 4,
             identity_fingerprint: [*cid as u8; 32],
             offer_digest: [0; 32],
-            records: Records::Connections { days: 30 },
+            records: RecordsOffer { on: true, days: 30 },
         })
         .collect();
     AdvertisedList {

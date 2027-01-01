@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { VpnState } from 'citadel-internal-service-wasm-client';
-import { agentActionFor, describeState, type StateContext, type StateLine } from '../state';
+import type { VpnOfferedServer, VpnState } from 'citadel-internal-service-wasm-client';
+import { agentActionFor, describeState, recordsWaiting, type StateContext, type StateLine } from '../state';
 import { connectedView, FRANKFURT, LISBON, offView } from './vpn-view-fixtures';
 
 const ctx = (over: Partial<StateContext> = {}): StateContext => ({ workspace: 'Tidewater Labs', noServerVpn: null, nowMs: 1_000_000, receivedAtMs: 1_000_000, rttMs: 23, onlyNetworks: false, ...over });
@@ -12,11 +12,18 @@ const open = (state: VpnState): StateLine => line(state, {}, FRANKFURT.cid, fals
 
 describe('each action the row offers is one request', () => {
   it('Pause is five minutes, Resume, Continue and the system step are agent actions; the rest are settings', () => {
-    expect(agentActionFor('pause')).toEqual({ Pause: { seconds: 300 } });
-    expect(agentActionFor('resume')).toBe('Resume');
-    expect(agentActionFor('continue')).toBe('ContinueDespiteOverlap');
-    expect(agentActionFor('open-system-settings')).toBe('PrepareHelper');
-    for (const a of ['turn-off', 'cancel', 'try-again', 'choose-another'] as const) expect(agentActionFor(a)).toBeNull();
+    expect(agentActionFor('pause', null)).toEqual({ Pause: { seconds: 300 } });
+    expect(agentActionFor('resume', null)).toBe('Resume');
+    expect(agentActionFor('continue', null)).toBe('ContinueDespiteOverlap');
+    expect(agentActionFor('open-system-settings', null)).toBe('PrepareHelper');
+    for (const a of ['turn-off', 'cancel', 'try-again', 'choose-another'] as const) expect(agentActionFor(a, null)).toBeNull();
+  });
+
+  it('records: turned off for every server, or agreed to for the one that waits for it', () => {
+    const due: VpnOfferedServer = { ...FRANKFURT, records: { Connections: { days: 30 } }, states: { on: true, days: 30 }, records_due: 30 };
+    expect(agentActionFor('records-off', null)).toEqual({ ChooseRecords: { choice: 'Off', agree_to: null } });
+    expect(agentActionFor('keep-using', recordsWaiting(connectedView().status, [due]))).toEqual({ AgreeRecords: { cid: FRANKFURT.cid, days: 30 } });
+    expect(recordsWaiting(connectedView().status, [FRANKFURT])).toBeNull();
   });
 });
 

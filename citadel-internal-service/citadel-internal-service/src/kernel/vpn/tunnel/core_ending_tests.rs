@@ -28,6 +28,14 @@ fn endings() -> Vec<(Ending, VpnState)> {
             Ending::Refused(RefuseReason::CouldNotCheck),
             waits(Some(CouldNotCheck)),
         ),
+        (
+            Ending::Refused(RefuseReason::CannotRecord),
+            stopped(CannotRecord),
+        ),
+        (
+            Ending::Closed(CloseReason::CannotRecord),
+            stopped(CannotRecord),
+        ),
         (Ending::Closed(CloseReason::NotForYou), stopped(NotForYou)),
         (
             Ending::Closed(CloseReason::NoLongerOffered),
@@ -62,6 +70,10 @@ fn endings() -> Vec<(Ending, VpnState)> {
             waits(Some(VolunteerNotRelaying)),
         ),
         (Ending::Unusable(ServerChanged), stopped(ServerChanged)),
+        (
+            Ending::Unusable(KeepsMoreRecords),
+            stopped(KeepsMoreRecords),
+        ),
     ]
 }
 
@@ -162,6 +174,35 @@ fn a_grant_that_cannot_be_planned_keeps_the_block() {
     ));
     assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::GrantUnusable));
     assert_eq!(t.blocking(), Some(true));
+}
+
+/// Control: give up after the usual tries, or forget while it opens again.
+#[test]
+fn a_server_that_cannot_record_stays_stopped_and_is_tried_until_it_can() {
+    let refused = || Event::Ended(Ending::Refused(RefuseReason::CannotRecord));
+    let stopped = VpnState::Stopped(VpnStopReason::CannotRecord);
+    let mut first = tunnel(true);
+    first.on(Event::TurnOn { server: 7 });
+    for (mut t, blocks) in [(first, false), (connected(true), true)] {
+        for _ in 0..3 * TRIES {
+            let commands = after(&mut t, refused());
+            let again = matches!(commands[..], [.., Command::RetryIn { .. }]);
+            assert!(again, "{commands:?}");
+            assert_eq!((t.state(), t.blocking()), (stopped, Some(blocks)));
+            let opens = after(&mut t, Event::RetryDue);
+            assert!(matches!(opens[..], [Command::Open { .. }]), "{opens:?}");
+            assert_eq!(t.state(), stopped);
+        }
+        let local = vec![];
+        after(
+            &mut t,
+            Event::Granted {
+                grant: grant(),
+                local,
+            },
+        );
+        assert_eq!(t.state(), VpnState::Connecting);
+    }
 }
 
 /// 08 §8.3: VPN resumes when a route that carries it stands. The workspace's rule on relays ends

@@ -1,7 +1,7 @@
 use super::super::startup::ClientRole;
 use super::super::tunnel::core::TurnedOnBy;
 use super::*;
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
 
 /// Control: swap the two and a person's tunnel comes back by itself, and an unwatched machine's
@@ -17,6 +17,8 @@ fn only_a_start_up_client_is_turned_on_by_its_file() {
             accept_overlap: false,
         },
         include_citadel: false,
+        records: VpnRecordsChoice::ServerSetting,
+        records_days_agreed: 0,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: "/unused".into(),

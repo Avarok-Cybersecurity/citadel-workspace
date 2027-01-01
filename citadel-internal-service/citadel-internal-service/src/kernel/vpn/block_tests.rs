@@ -11,6 +11,7 @@ fn status(blocking: Option<bool>) -> TunnelStatus {
         resolvers: vec![],
         live: None,
         blocking,
+        kept: None,
     }
 }
 

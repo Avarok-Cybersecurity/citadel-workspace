@@ -4,12 +4,12 @@
 use super::exec_records_tests::recording;
 use super::exec_tests::{offer, Egress};
 use super::link::Budget;
-use super::mem::{framed, sink, source, unframe, v4, MemSink};
+use super::mem::{framed, sink, source, unframe, v4, MemSink, ASK};
 use super::{exec, ClientStream, ExecPolicy};
 use citadel_io::tokio;
 use citadel_types::proto::vpn::VpnPathRefusal;
 use citadel_types::proto::PathKind;
-use citadel_vpn::{Frame, Packet, Standing, Want};
+use citadel_vpn::{Frame, Packet, Standing};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::{Sink, StreamExt};
 use std::io;
@@ -95,7 +95,7 @@ async fn a_client_is_answered_again_once_its_path_carries_vpn_again() {
     let (recorded, _clock, _lines) = recording(0);
     let exit = tokio::spawn(exec(clients, Egress(requests, responses), policy, recorded));
     let ask = || {
-        let frame = framed(&Frame::Ask(Want::Everything)).unwrap();
+        let frame = framed(&Frame::Ask(ASK)).unwrap();
         to_exit.unbounded_send(frame).unwrap()
     };
 

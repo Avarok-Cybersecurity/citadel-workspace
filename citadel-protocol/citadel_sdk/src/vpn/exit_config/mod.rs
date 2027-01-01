@@ -13,7 +13,7 @@ pub use raw::ExitSection;
 
 use crate::prelude::volunteer_relay::{Bound, ResourceLimit};
 use citadel_tun::{Offload, Performance};
-use citadel_vpn::{Audience, ExitRules, Records, ServerOffer, Serves, VPN_MTU};
+use citadel_vpn::{Audience, ExitRules, PerMember, RecordsOffer, ServerOffer, Serves, VPN_MTU};
 use std::path::PathBuf;
 
 /// A checked exit section: what the exit installs and what it offers, from one source.
@@ -25,11 +25,30 @@ pub struct ExitRole {
     pub rules: ExitRules,
     /// Kilobits a second, in all and per member.
     pub limit: ResourceLimit<Bound<u32>>,
-    pub records: Records,
+    pub records: RecordsRule,
     pub profile: Performance,
     /// What the host itself sets the exit up on. `None` where somebody else does, who names both
     /// ends: the privileged helper of a person's computer.
     pub machine: Option<MachineEnds>,
+}
+
+/// What an exit's operator states of connection records (19-connection-records.md §19.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordsRule {
+    pub default: RecordsDefault,
+    /// How long a record is kept.
+    pub days: u16,
+    /// The most the records may take on disk.
+    pub most_bytes: u64,
+}
+
+/// Whether members who made no choice of their own are recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordsDefault {
+    /// As the workspace's setting says: off until the workspace says on.
+    Workspace,
+    On,
+    Off,
 }
 
 /// Where a host with the privilege for it sets an exit up.
@@ -70,9 +89,20 @@ impl ExitRole {
             v6_prefix: self.rules.v6_prefix,
             resolvers: self.rules.resolvers.clone(),
             mtu: VPN_MTU,
-            records: self.records,
+            records: RecordsOffer {
+                on: self.records.default == RecordsDefault::On,
+                days: self.records.days,
+            },
             limit: self.limit,
             audience,
+        }
+    }
+
+    /// The connections the exit lets one member have.
+    pub(crate) fn per_member(&self) -> PerMember {
+        PerMember {
+            open: self.rules.tracked_connections as usize,
+            new_per_second: self.rules.new_connections_per_second,
         }
     }
 

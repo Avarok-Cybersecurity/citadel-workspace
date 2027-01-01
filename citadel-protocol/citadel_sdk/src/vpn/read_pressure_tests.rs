@@ -3,12 +3,12 @@
 //! down; when room returns, it reads again.
 
 use super::link::{Budget, Room};
-use super::mem::{sink, source, v4, MemSink, Source};
+use super::mem::{sink, source, v4, wishes, MemSink, Source};
 use super::read;
 use citadel_io::tokio;
 use citadel_io::tokio::sync::watch;
 use citadel_types::proto::vpn::VpnPathRefusal;
-use citadel_vpn::{Grant, Packet, Want, VPN_MTU};
+use citadel_vpn::{Grant, Packet, Records, VPN_MTU};
 use futures::future::BoxFuture;
 use futures::{Sink, Stream, StreamExt};
 use std::io;
@@ -30,6 +30,8 @@ fn grant() -> Grant {
         resolvers: vec![],
         routes: vec![],
         mtu: VPN_MTU,
+        round: 0,
+        records: Records::Counts,
     }
 }
 
@@ -93,7 +95,7 @@ async fn read_takes_nothing_off_the_device_while_the_link_has_no_room() {
     let _run = tokio::spawn(read(
         device,
         (from_exit, Gated(to_exit, room_rx)),
-        Want::Everything,
+        wishes(),
         grant(),
     ));
     for _ in 0..3 {

@@ -28,7 +28,6 @@ fn a_new_server_is_acknowledged_only_under_the_agreement() {
 fn terms() -> Terms {
     Terms {
         identity: "ab".into(),
-        records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
     }
 }
 

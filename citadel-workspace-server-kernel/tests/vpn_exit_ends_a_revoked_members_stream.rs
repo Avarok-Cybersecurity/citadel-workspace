@@ -7,9 +7,13 @@
 //! member's stream stays open, the promoted guest is refused still, and both tests go red.
 #![cfg(all(unix, feature = "vpn"))]
 
-use citadel_sdk::vpn::citadel_vpn::{Audience, CloseReason, Frame, Packet, RefuseReason, Want};
+use citadel_sdk::vpn::citadel_vpn::{
+    Ask, Audience, CloseReason, Frame, Packet, RecordsChoice, RefuseReason, Want,
+};
 use citadel_sdk::vpn::exit_config::{ExitRole, ExitSection};
-use citadel_sdk::vpn::{exec, Budget, ExitAdmitted, ExitEgress, ReadyExit, ThisMachine};
+use citadel_sdk::vpn::{
+    exec, Budget, ConnectionFiles, ExitAdmitted, ExitEgress, ReadyExit, ThisMachine,
+};
 use citadel_sdk::vpn::{Serve, VpnPathRefusal};
 use citadel_workspace_server_kernel::kernel::command_processor::async_process_command::process_command_with_user;
 use citadel_workspace_server_kernel::kernel::workspace_vpn::exit;
@@ -81,7 +85,13 @@ async fn exit_on() -> std::sync::Arc<GateKernel> {
     let audience = Audience::Workspace;
     let exit = kernel
         .vpn_exit()
-        .start(&role, audience, &Nowhere, Box::new(ThisMachine))
+        .start(
+            &role,
+            audience,
+            &Nowhere,
+            Box::new(ThisMachine),
+            Box::new(ConnectionFiles::in_folder(None)),
+        )
         .expect("it starts");
     drop(tokio::spawn(exit));
     kernel
@@ -122,7 +132,12 @@ impl Member {
     }
 
     async fn asks(&mut self) -> Option<Frame> {
-        let ask = Frame::Ask(Want::Everything).encode();
+        let ask = Frame::Ask(Ask {
+            want: Want::Everything,
+            records: RecordsChoice::ServerSetting,
+            round: 0,
+        })
+        .encode();
         let ask = Packet(ask[..].into());
         self.says.unbounded_send(Ok(ask)).expect("the exit reads");
         self.hears().await

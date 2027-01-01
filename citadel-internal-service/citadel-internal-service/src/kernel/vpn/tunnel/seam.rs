@@ -59,6 +59,7 @@ pub(crate) async fn block<T: IOInterface + Sync, R: Ratchet>(
         }),
         tell: Box::new(|_| {}),
         save_end: Box::new(|_| Box::pin(std::future::ready(true))),
+        records: tokio::sync::watch::channel(Default::default()).1,
     };
     let (asks, mut status) = super::shell::start(core, Yes, ends, around);
     let handle = TunnelHandle::new(settings, asks, status.clone(), Default::default());

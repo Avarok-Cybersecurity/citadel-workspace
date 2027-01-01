@@ -4,10 +4,12 @@ use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
 use citadel_sdk::vpn::exit_config::parse_cidr;
 use std::path::Path;
 
-use super::raw::{RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile};
+use super::raw::{
+    RawClient, RawFile, RawOnAgentGone, RawPath, RawPeers, RawProfile, RawRecordsChoice,
+};
 use super::STARTUP_VERSION;
 use super::{Account, ClientRole, Peers, Startup, StartupError};
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 
 /// Keys an earlier format had: named, with why, rather than refused as unknown.
 pub(super) fn retired(file: &toml::Table) -> Result<(), StartupError> {
@@ -42,6 +44,9 @@ fn invalid(key: &'static str, why: impl ToString) -> StartupError {
     }
 }
 
+/// The most an exit can say.
+const MOST_DAYS: u16 = 365;
+
 fn absolute(key: &'static str, path: &Path) -> Result<(), StartupError> {
     match path.is_absolute() {
         true => Ok(()),
@@ -64,6 +69,23 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
         RawOnAgentGone::Hold => OnAgentGone::Hold,
         RawOnAgentGone::Restore => OnAgentGone::Restore,
     };
+    let records = match raw.records {
+        RawRecordsChoice::ServerSetting => VpnRecordsChoice::ServerSetting,
+        RawRecordsChoice::On => VpnRecordsChoice::On,
+        RawRecordsChoice::Off => VpnRecordsChoice::Off,
+    };
+    let days = raw.records_days_agreed;
+    let agrees_to_what_it_chose = match records {
+        VpnRecordsChoice::ServerSetting => days <= MOST_DAYS,
+        VpnRecordsChoice::On => (1..=MOST_DAYS).contains(&days),
+        VpnRecordsChoice::Off => days == 0,
+    };
+    if !agrees_to_what_it_chose {
+        return Err(invalid(
+            "client.records_days_agreed",
+            "is from 0 to 365: 0 with records off, and at least 1 with records on",
+        ));
+    }
     Ok(ClientRole {
         exit: raw.exit,
         choices: ClientChoices {
@@ -73,6 +95,8 @@ fn client(raw: RawClient) -> Result<ClientRole, StartupError> {
             accept_overlap: false,
         },
         include_citadel: raw.include_citadel,
+        records,
+        records_days_agreed: days,
         profile: match raw.profile {
             RawProfile::Balanced => VpnProfile::Balanced,
             RawProfile::MaxThroughput => VpnProfile::MaxThroughput,

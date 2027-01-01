@@ -6,7 +6,7 @@
 //! of the size, two never over two thirds, and there is always room for one more: nobody stops
 //! another's service by making connections.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Below this much free, nothing more is begun: a line and a day's first line fit in it.
 const LEAST_FREE: u64 = 1024;
@@ -50,18 +50,42 @@ impl RecordSpace {
         self.days.keys().copied().collect()
     }
 
+    /// Who may go on being recorded.
+    pub fn shares(&self) -> Shares {
+        let mut own: HashMap<u64, u64> = HashMap::new();
+        let mut taken = 0;
+        for (member, bytes) in self.days.values().flatten() {
+            taken += bytes;
+            if let Some(member) = member {
+                *own.entry(*member).or_default() += bytes;
+            }
+        }
+        let free = self.limit.saturating_sub(taken);
+        Shares {
+            full: free < LEAST_FREE,
+            members: own
+                .into_iter()
+                .filter_map(|(member, bytes)| (bytes > free).then_some(member))
+                .collect(),
+        }
+    }
+}
+
+/// What is left of the size, and to whom.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shares {
+    full: bool,
+    /// Those who have their share.
+    members: HashSet<u64>,
+}
+
+impl Shares {
     /// Whether `member`'s connections may go on being recorded.
     pub fn room(&self, member: u64) -> Share {
-        let taken: u64 = self.days.values().flat_map(HashMap::values).sum();
-        let free = self.limit.saturating_sub(taken);
-        if free < LEAST_FREE {
-            return Share::Full;
-        }
-        let of = |day: &HashMap<Option<u64>, u64>| day.get(&Some(member)).copied();
-        let own: u64 = self.days.values().filter_map(of).sum();
-        match own > free {
-            true => Share::MemberFull,
-            false => Share::Left,
+        match (self.full, self.members.contains(&member)) {
+            (true, _) => Share::Full,
+            (false, true) => Share::MemberFull,
+            (false, false) => Share::Left,
         }
     }
 }
@@ -75,7 +99,7 @@ mod tests {
     /// Writes for `member` until it is refused; what it took.
     fn fill(space: &mut RecordSpace, member: u64) -> u64 {
         let mut took = 0;
-        while space.room(member) == Share::Left {
+        while space.shares().room(member) == Share::Left {
             space.wrote(1, Some(member), 100);
             took += 100;
         }
@@ -88,10 +112,10 @@ mod tests {
         let mut space = RecordSpace::new(SIZE);
         let first = fill(&mut space, 7);
         assert!((SIZE / 2..=SIZE / 2 + 100).contains(&first), "{first}");
-        assert_eq!(space.room(7), Share::MemberFull);
+        assert_eq!(space.shares().room(7), Share::MemberFull);
         let second = fill(&mut space, 8);
         assert!(second >= SIZE / 4 - 100, "{second}");
-        assert_eq!(space.room(9), Share::Left);
+        assert_eq!(space.shares().room(9), Share::Left);
     }
 
     #[test]
@@ -99,15 +123,21 @@ mod tests {
         let mut space = RecordSpace::new(SIZE);
         space.wrote(1, Some(7), 600_000);
         space.wrote(2, Some(7), 100);
-        assert_eq!(space.room(7), Share::MemberFull);
+        assert_eq!(space.shares().room(7), Share::MemberFull);
         space.deleted(1);
-        assert_eq!((space.room(7), space.days()), (Share::Left, vec![2]));
+        assert_eq!(
+            (space.shares().room(7), space.days()),
+            (Share::Left, vec![2])
+        );
     }
 
     #[test]
     fn a_size_that_is_taken_is_full_for_everybody() {
         let mut space = RecordSpace::new(SIZE);
         space.wrote(1, None, SIZE as usize - 1000);
-        assert_eq!((space.room(7), space.room(8)), (Share::Full, Share::Full));
+        assert_eq!(
+            (space.shares().room(7), space.shares().room(8)),
+            (Share::Full, Share::Full)
+        );
     }
 }

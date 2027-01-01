@@ -8,6 +8,7 @@ use citadel_internal_service_types::vpn::VpnStopReason;
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::vpn::citadel_vpn::{usable_entry, EntryRefusal, ServerOffer, VpnHelloBody};
 
+use super::my_records::MyRecords;
 use super::other_end::OtherEnd;
 use super::people::{self, Agreed};
 use super::tunnel::ports::NotTaken;
@@ -42,15 +43,17 @@ pub(super) fn offer_in(hello: &Hello) -> Option<ServerOffer> {
 /// to. Neither is used where nobody can confirm this account to it (07 §7.10): the
 /// workspace server (`confirms`) or its own agent is too old. The workspace's own server confirms its
 /// members to itself, and its offer is held only once it is known to be the account's (`list_key`).
+/// None is used that would keep more of the account's connections than `mine` lets it.
 pub(crate) fn vet(
     servers: &WorkspaceServers,
-    person: Option<&Agreed>,
+    (person, mine): (Option<&Agreed>, &MyRecords),
     server: u64,
     heard: Heard<'_>,
     confirms: bool,
 ) -> Result<(), NotTaken> {
     if person.is_none() && OtherEnd::of(server) == OtherEnd::Server {
-        return servers.own.as_ref().map(|_| ()).ok_or(NotTaken::NotYet);
+        let own = servers.own.as_ref().ok_or(NotTaken::NotYet)?;
+        return people::keeps_as_agreed(mine, server, own.records);
     }
     if !confirms {
         return Err(NotTaken::Unusable(VpnStopReason::WorkspaceTooOld));
@@ -60,7 +63,7 @@ pub(crate) fn vet(
         return Err(NotTaken::Unusable(VpnStopReason::ServerTooOld));
     }
     if let Some(agreed) = person {
-        people::vet(heard, agreed)?;
+        people::vet((server, heard), agreed, mine)?;
     }
     let Some(entry) = servers.entry(server) else {
         return person.map(|_| ()).ok_or(NotTaken::NotYet);
@@ -77,7 +80,7 @@ pub(crate) fn vet(
         None => Some(EntryRefusal::NotServer),
     };
     match refusal {
-        None => Ok(()),
+        None => people::keeps_as_agreed(mine, server, entry.records),
         // It says so only to an account the workspace server has confirmed to it, and that may be
         // on its way. One that ends its exit tells the accounts it serves.
         Some(EntryRefusal::NotServer) => Err(NotTaken::NotYet),

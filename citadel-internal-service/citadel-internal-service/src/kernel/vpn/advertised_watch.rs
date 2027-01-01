@@ -65,6 +65,7 @@ pub(crate) fn watch<T: IOInterface + Sync, R: Ratchet>(
                     conn.vpn_standings.heard(&says);
                 }
             }
+            super::records_follow::follow(&this, cid).await;
             super::signed_in::turn_on_again(&this, cid);
         }
     }));

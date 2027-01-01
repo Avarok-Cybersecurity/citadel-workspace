@@ -21,7 +21,9 @@ fn section() -> serde_json::Value {
         "masquerade_ports": "50000-59999",
         "bandwidth_kbps_total": 300000,
         "bandwidth_kbps_per_peer": "unlimited",
-        "records": "counts",
+        "records": "workspace",
+        "records_days": 30,
+        "records_most_mb": 200,
         "profile": "balanced",
         "offload": "off",
         "nft": "/usr/sbin/nft"
@@ -67,6 +69,16 @@ fn a_whole_section_is_the_exit_it_describes_and_offers_what_it_installs() {
 }
 
 #[test]
+fn the_offer_says_whether_the_exit_records_by_default_and_always_the_days() {
+    for (records, on) in [("on", true), ("off", false), ("workspace", false)] {
+        let exit = checked(with("records", serde_json::json!(records))).unwrap();
+        assert_eq!(exit.records.most_bytes, 200_000_000);
+        let offer = exit.offer(Audience::Named);
+        assert_eq!(offer.records, RecordsOffer { on, days: 30 }, "{records}");
+    }
+}
+
+#[test]
 fn each_unusable_value_is_named_by_its_key() {
     let cases = [
         ("v4_pool", serde_json::json!("fd00::/64"), "v4_pool"),
@@ -93,6 +105,9 @@ fn each_unusable_value_is_named_by_its_key() {
             serde_json::json!("lots"),
             "bandwidth_kbps_per_peer",
         ),
+        ("records_days", serde_json::json!(0), "records_days"),
+        ("records_days", serde_json::json!(366), "records_days"),
+        ("records_most_mb", serde_json::json!(0), "records_most_mb"),
         ("nft", serde_json::json!("nft"), "nft"),
         ("uplink", serde_json::json!("citvpn0"), "device, uplink"),
         ("device", serde_json::json!("citvpn0"), "device, uplink"),
@@ -117,6 +132,9 @@ fn a_key_missing_or_unknown_is_refused() {
         "uplink",
         "new_connections_per_second_total",
         "tracked_connections_total",
+        "records",
+        "records_days",
+        "records_most_mb",
     ] {
         let mut missing = section();
         let _removed = missing.as_object_mut().unwrap().remove(key);

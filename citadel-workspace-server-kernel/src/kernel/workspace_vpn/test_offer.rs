@@ -1,7 +1,9 @@
 //! A VPN server's offer and `Hello`, as a member's agent would send them, for the unit tests.
 
 use citadel_sdk::citadel_negotiation::{Hello, SettingId, VpnRoles};
-use citadel_sdk::vpn::citadel_vpn::{Audience, IpNet, Records, ServerOffer, Serves, VpnHelloBody};
+use citadel_sdk::vpn::citadel_vpn::{
+    Audience, IpNet, RecordsOffer, ServerOffer, Serves, VpnHelloBody,
+};
 use citadel_types::proto::volunteer::{Bound, ResourceLimit};
 
 pub(crate) fn offer(label: &str) -> ServerOffer {
@@ -13,7 +15,10 @@ pub(crate) fn offer(label: &str) -> ServerOffer {
         v6_prefix: None,
         resolvers: vec!["9.9.9.9".parse().unwrap()],
         mtu: 1280,
-        records: Records::Counts,
+        records: RecordsOffer {
+            on: false,
+            days: 30,
+        },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,

@@ -23,6 +23,11 @@ fn the_view_round_trips_as_the_page_reads_it() {
         cid: 9,
         request_id: Some(Uuid::nil()),
         settings: settings(),
+        records: VpnMyRecords {
+            choice: VpnRecordsChoice::On,
+            kept: Some(VpnRecords::Connections { days: 30 }),
+            waiting: true,
+        },
         status: VpnStatus {
             state: VpnState::Reconnecting {
                 attempt: 3,
@@ -48,6 +53,11 @@ fn the_view_round_trips_as_the_page_reads_it() {
             region: None,
             source: VpnServerSource::Workspace,
             records: VpnRecords::Connections { days: 30 },
+            states: VpnRecordsStated {
+                on: false,
+                days: 30,
+            },
+            records_due: Some(30),
             online: true,
             agreed: false,
             identity: None,
@@ -155,6 +165,11 @@ fn an_action_is_a_session_request_and_round_trips() {
             records: VpnRecords::Counts,
         },
         VpnAction::WithdrawPerson { cid: 3 },
+        VpnAction::ChooseRecords {
+            choice: VpnRecordsChoice::On,
+            agree_to: Some(VpnRecordsAgreed { cid: 3, days: 30 }),
+        },
+        VpnAction::AgreeRecords(VpnRecordsAgreed { cid: 3, days: 30 }),
         VpnAction::AcknowledgeNewServer { cid: 5 },
     ] {
         let act = crate::InternalServiceRequest::VpnAct {
@@ -201,4 +216,18 @@ fn a_helper_another_account_holds_is_named_on_the_wire() {
         serde_json::to_string(&VpnFailureReason::HelperInUse).unwrap(),
         "\"HelperInUse\""
     );
+}
+
+/// Control: give `records` a default, and an offer that says nothing of them is saved.
+#[test]
+fn an_offer_says_what_it_keeps() {
+    let offer = crate::VpnOffer::unchosen();
+    let json = serde_json::to_string(&offer).unwrap();
+    assert_eq!(
+        serde_json::from_str::<crate::VpnOffer>(&json).unwrap(),
+        offer
+    );
+    let without = json.replace(r#","records":{"on":false,"days":30,"most_mb":100}"#, "");
+    assert_ne!(without, json);
+    assert!(serde_json::from_str::<crate::VpnOffer>(&without).is_err());
 }

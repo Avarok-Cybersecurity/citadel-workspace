@@ -129,6 +129,9 @@ pub mod workspace_turn_validate;
 #[cfg(test)]
 mod workspace_turn_validate_tests;
 pub mod workspace_vpn;
+pub mod workspace_vpn_records;
+#[cfg(test)]
+mod workspace_vpn_records_tests;
 #[cfg(test)]
 mod workspace_vpn_tests;
 

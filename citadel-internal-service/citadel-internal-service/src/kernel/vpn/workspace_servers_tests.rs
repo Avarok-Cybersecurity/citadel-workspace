@@ -1,7 +1,7 @@
 use super::super::consents::{acknowledge, agree_workspace};
 use super::*;
 use citadel_sdk::prelude::volunteer_relay::{Bound, ResourceLimit};
-use citadel_sdk::vpn::citadel_vpn::{Audience, Records, Serves, VPN_MTU};
+use citadel_sdk::vpn::citadel_vpn::{Audience, Records, RecordsOffer, Serves, VPN_MTU};
 
 const SRV: &str = "srv";
 
@@ -14,7 +14,7 @@ fn office() -> ServerOffer {
         v6_prefix: None,
         resolvers: Vec::new(),
         mtu: VPN_MTU,
-        records: Records::Connections { days: 7 },
+        records: RecordsOffer { on: true, days: 7 },
         limit: ResourceLimit {
             total: Bound::Unlimited,
             per_peer: Bound::Unlimited,
@@ -36,7 +36,7 @@ fn frankfurt() -> AdvertisedList {
             roles: 4,
             identity_fingerprint: [5; 32],
             offer_digest: [0; 32],
-            records: Records::Counts,
+            records: RecordsOffer { on: false, days: 7 },
         }],
     }
 }
@@ -58,6 +58,7 @@ fn the_workspaces_own_server_is_a_row_of_its_workspace_before_the_listed_ones() 
     assert_eq!(own.source, VpnServerSource::Workspace);
     assert_eq!(own.region.as_deref(), Some("Bern"));
     assert_eq!(own.records, records(Records::Connections { days: 7 }));
+    assert_eq!((own.states.on, own.records_due), (true, Some(7)));
     assert_eq!(both().cids(), [OWN_SERVER, 5]);
     assert!(WorkspaceServers::default().cids().is_empty());
 }

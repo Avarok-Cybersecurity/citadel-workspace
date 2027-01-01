@@ -3,7 +3,7 @@
 //! for a tunnel that is gone, so every result carries the generation it was started in.
 
 use citadel_internal_service_types::vpn::{VpnState, VpnStopReason};
-use citadel_sdk::vpn::citadel_vpn::Grant;
+use citadel_sdk::vpn::citadel_vpn::{Grant, Kept};
 use citadel_sdk::vpn::Ended;
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -25,6 +25,7 @@ enum Note<S, K> {
     Applied(Result<Device, HelperFailure>),
     ReadEnded(Ended),
     Unusable(VpnStopReason),
+    Kept(Option<Kept>),
     Due(Event),
     /// Of the machine, not of one tunnel: true whatever was started since.
     Standing(HelperNote),
@@ -62,6 +63,8 @@ pub(crate) struct Shell<H, E: CitadelEnds, S> {
     /// What keeps the device of the running read alive.
     held: Option<Box<dyn Send>>,
     grant: Option<Grant>,
+    /// What the server keeps, as the running tunnel heard it last.
+    kept: Option<Kept>,
     vpn_want: HeldWant<E::Want>,
     notes: mpsc::UnboundedSender<Stamped<E::Source, E::Sink>>,
     status: watch::Sender<TunnelStatus>,
@@ -81,7 +84,7 @@ pub(crate) fn start<H: Helper, E: CitadelEnds, S: Surroundings>(
 ) -> (mpsc::UnboundedSender<Ask>, watch::Receiver<TunnelStatus>) {
     let (asks_tx, asks) = mpsc::unbounded_channel();
     let (notes, notes_rx) = mpsc::unbounded_channel();
-    let (status, status_rx) = watch::channel(status_of(&core, None, None));
+    let (status, status_rx) = watch::channel(status_of(&core, None, None, None));
     let helper = Arc::new(Mutex::new(helper));
     let calls = calls::answered(helper.clone(), notes.clone());
     let shell = Shell {
@@ -96,6 +99,7 @@ pub(crate) fn start<H: Helper, E: CitadelEnds, S: Surroundings>(
         device: None,
         held: None,
         grant: None,
+        kept: None,
         vpn_want: HeldWant::none(),
         notes,
         status,
@@ -165,6 +169,10 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     HelperFailure::Gone(_) => ApplyFailed::HelperGone { now_ms },
                 })
             }
+            Note::Kept(kept) => {
+                self.kept = kept;
+                self.looked()
+            }
             Note::Due(event) => event,
             Note::Standing(standing) => self.take_standing(standing),
         }
@@ -192,6 +200,8 @@ mod live;
 mod run;
 #[path = "shell_want.rs"]
 mod want;
+#[path = "shell_wish.rs"]
+mod wish;
 use calls::Call;
 use live::status_of;
 use want::HeldWant;
@@ -217,6 +227,9 @@ mod here;
 #[cfg(test)]
 #[path = "shell_path_tests.rs"]
 mod path_tests;
+#[cfg(test)]
+#[path = "shell_records_tests.rs"]
+mod records_tests;
 #[cfg(test)]
 #[path = "shell_rig.rs"]
 mod rig;

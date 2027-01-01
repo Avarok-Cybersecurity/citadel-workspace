@@ -4,6 +4,7 @@
  */
 import type { VpnFailureReason } from 'citadel-internal-service-wasm-client';
 import { BLOCK_COPY } from './block-copy';
+import { RECORDS_COPY } from './records-copy';
 import { STUCK_COPY, STUCK_RESTART } from './stuck-copy';
 
 /** What the kill switch blocks, as a sentence starts: all traffic, or only what goes through the VPN. */
@@ -52,12 +53,6 @@ export const VPN_COPY = {
   failed: 'Your VPN setting was not saved',
   readFailed: 'VPN settings could not be read.',
   tryAgain: 'Try again',
-} as const;
-
-/** What an offered server says it keeps (17-decisions.md #10). */
-export const RECORDS_COPY = {
-  counts: 'Keeps only how much data you use each day',
-  connections: (days: number): string => `Keeps connection records for ${days} ${days === 1 ? 'day' : 'days'}`,
 } as const;
 
 /** 10 §10.3: why the switch cannot be used, one sentence and at most one action. */
@@ -164,6 +159,7 @@ export const FAMILIES_COPY = {
 /** A refused request, said as what to do. */
 export function failureSentence(reason: VpnFailureReason, workspace: string): string {
   if (typeof reason === 'object' && 'LinuxTooOld' in reason) return BLOCKED_COPY.linuxTooOld(`${reason.LinuxTooOld.major}.${reason.LinuxTooOld.minor}`);
+  if (typeof reason === 'object' && 'RecordsNotAgreed' in reason) return RECORDS_COPY.notAgreed(reason.RecordsNotAgreed.days);
   if (typeof reason === 'object') return 'HelperRecoveryFailed' in reason ? `${STUCK_COPY[reason.HelperRecoveryFailed.at]} ${STUCK_RESTART}` : BLOCKED_COPY.onElsewhere;
   switch (reason) {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';

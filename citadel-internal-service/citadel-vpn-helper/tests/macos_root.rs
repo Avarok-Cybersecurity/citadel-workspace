@@ -33,6 +33,8 @@ fn split() -> Apply {
         routes: vec![net],
         resolvers: vec![],
         mtu: citadel_vpn::VPN_MTU,
+        round: 0,
+        records: citadel_vpn::Records::Counts,
     };
     let choices = ClientChoices {
         send_through: SendThrough::OnlyNetworks(vec![net]),

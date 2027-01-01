@@ -97,6 +97,7 @@ export function offerRefusalSentence(reason: VpnOfferRefusal): string {
     case 'NotYourSession': return 'This window is not signed in to that account. Reload it to continue.';
     case 'NobodyChosen': return OFFER_COPY.chooseFirst;
     case 'BadLimits': return OFFER_COPY.perPersonAboveTotal;
+    case 'BadRecords': return 'Records are kept from 1 to 365 days, in at least 1 MB.';
     case 'Unavailable': return 'This could not be saved right now. Try again in a moment.';
   }
 }

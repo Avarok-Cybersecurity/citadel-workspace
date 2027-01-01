@@ -104,6 +104,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         paths,
         tell,
         save_end,
+        records: this.vpn_block.people.records(cid),
     };
     let (asks, status) = super::tunnel::shell::start(core, helper, ends, around);
     crate::rt::spawn(super::windows::tell_changes(
@@ -183,7 +184,9 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             let heard = conn.hellos.heard_from(server);
             let confirms = conn.hellos.says().server_confirms;
             let person = (!listed_only).then(|| agreed_to(&this, cid, server));
-            super::usable::vet(&conn.vpn_servers, person.as_ref(), server, heard, confirms)?;
+            let mine = this.vpn_block.people.records(cid).borrow().clone();
+            let agreed = (person.as_ref(), &mine);
+            super::usable::vet(&conn.vpn_servers, agreed, server, heard, confirms)?;
             conn.vpn_offering.yield_to_tunnel(OtherEnd::of(server))?;
         }
         match super::own_choice::toward(&this, cid, server) {

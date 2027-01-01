@@ -8,6 +8,7 @@ use citadel_internal_service_types::vpn::{
 use citadel_internal_service_types::VolunteerSettings;
 use citadel_sdk::vpn::citadel_vpn::{OnAgentGone, SendThrough};
 
+use super::super::consents::Consents;
 use super::super::ended::turned_off;
 use super::super::own_choice::included;
 use super::super::startup::{ClientRole, Startup};
@@ -38,6 +39,15 @@ pub(super) fn client_settings(client: &ClientRole, exit: u64) -> VpnSettings {
         path: client.path,
         profile: client.profile,
         include_citadel: Some(client.include_citadel),
+    }
+}
+
+/// `saved` as `client` says it: its choice, and the most days the exit may keep.
+pub(super) fn client_records(saved: Consents, client: &ClientRole, exit: u64) -> Consents {
+    let records = saved.records.choose(client.records);
+    Consents {
+        records: records.agree(exit, client.records_days_agreed),
+        ..saved
     }
 }
 
@@ -133,8 +143,8 @@ pub(super) fn stays_off(asks_for_vpn: bool, ended: Option<Ended>) -> Option<Stri
 mod tests {
     use super::*;
     use crate::kernel::vpn::tunnel::handle::{asked_of, chosen_server};
-    use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
-    use citadel_sdk::vpn::citadel_vpn::{ClientChoices, IpNet};
+    use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
+    use citadel_sdk::vpn::citadel_vpn::{ClientChoices, IpNet, RecordsOffer};
 
     fn client(send_through: SendThrough, on_agent_gone: OnAgentGone) -> ClientRole {
         ClientRole {
@@ -146,6 +156,8 @@ mod tests {
                 accept_overlap: false,
             },
             include_citadel: true,
+            records: VpnRecordsChoice::ServerSetting,
+            records_days_agreed: 7,
             profile: VpnProfile::Balanced,
             path: VpnPath::Automatic,
             helper_socket: "/run/helper.sock".into(),
@@ -170,6 +182,21 @@ mod tests {
             assert_eq!(asked.block_when_dropped, gone == OnAgentGone::Hold);
             assert_eq!(settings.include_citadel, Some(true));
         }
+    }
+
+    #[test]
+    fn what_the_file_lets_the_exit_keep_is_what_the_account_lets_it() {
+        let mine = |days| {
+            let client = ClientRole {
+                records_days_agreed: days,
+                ..client(SendThrough::All, OnAgentGone::Hold)
+            };
+            client_records(Consents::default(), &client, 42).records
+        };
+        let states = |days| RecordsOffer { on: true, days };
+        assert_eq!(mine(7).due(42, states(7)), None);
+        assert_eq!(mine(7).due(42, states(8)), Some(8));
+        assert_eq!(mine(0).due(42, states(1)), Some(1));
     }
 
     #[test]

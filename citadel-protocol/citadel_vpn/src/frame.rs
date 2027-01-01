@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use crate::net::IpNet;
+use crate::offer::Records;
 
 pub const KIND_PACKET: u8 = 0;
 pub const KIND_FRAGMENT: u8 = 1;
@@ -29,6 +30,25 @@ pub enum Want {
     ServedNetworks,
 }
 
+/// Whether a member's connections are to be recorded (docs/plans/vpn/19-connection-records.md
+/// §19.3): its own choice, which comes before the exit's setting.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RecordsChoice {
+    ServerSetting,
+    On,
+    Off,
+}
+
+/// A client's `ask`, sent again every twenty seconds while its tunnel is open.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Ask {
+    pub want: Want,
+    pub records: RecordsChoice,
+    /// Rises each time the choice changes, and comes back in the grant: neither side takes a
+    /// datagram that arrives late for the newest.
+    pub round: u64,
+}
+
 /// What the exit grants: the client's addresses, the resolvers, the routes and the MTU.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Grant {
@@ -40,6 +60,22 @@ pub struct Grant {
     /// What the client may route through the tunnel.
     pub routes: Vec<IpNet>,
     pub mtu: u16,
+    /// The `ask` it answers.
+    pub round: u64,
+    /// What the exit keeps of this client while the grant holds.
+    pub records: Records,
+}
+
+impl Grant {
+    /// Whether the machine is set up alike for both: they differ at most in what is recorded.
+    pub fn same_network(&self, other: &Self) -> bool {
+        let alike = Self {
+            round: other.round,
+            records: other.records,
+            ..self.clone()
+        };
+        alike == *other
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -52,6 +88,8 @@ pub enum RefuseReason {
     CouldNotCheck,
     /// The exit's own tunnel is through the account that asks, or both asked at once (07 §7.12).
     WouldLoop,
+    /// The account's connections would be recorded, and the exit cannot write them (19 §19.8).
+    CannotRecord,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -67,6 +105,8 @@ pub enum CloseReason {
     NotForYou,
     /// The exit's last answer about the account went stale without a new one (07 §7.10).
     CouldNotCheck,
+    /// The account's connections are recorded, and the exit cannot write them (19 §19.8).
+    CannotRecord,
 }
 
 /// One VPN frame.
@@ -79,7 +119,7 @@ pub enum Frame {
         last: bool,
         bytes: Bytes,
     },
-    Ask(Want),
+    Ask(Ask),
     Grant(Grant),
     Refuse(RefuseReason),
     Close(CloseReason),
@@ -127,7 +167,7 @@ impl Frame {
                 out.put_slice(bytes);
                 out.freeze()
             }
-            Frame::Ask(want) => with_body(KIND_ASK, want),
+            Frame::Ask(ask) => with_body(KIND_ASK, ask),
             Frame::Grant(grant) => with_body(KIND_GRANT, grant),
             Frame::Refuse(reason) => with_body(KIND_REFUSE, reason),
             Frame::Close(reason) => with_body(KIND_CLOSE, reason),

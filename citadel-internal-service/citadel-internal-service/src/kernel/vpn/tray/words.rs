@@ -84,7 +84,10 @@ pub(super) fn refusal(why: VpnFailureReason) -> Said<&'static str> {
     use VpnFailureReason as Why;
     match why {
         Why::NotOffered => Said("Nobody offers you a VPN server right now", OPEN),
-        Why::NoConsent | Why::OfferChanged | Why::TermsNotAccepted => Said(
+        Why::NoConsent
+        | Why::OfferChanged
+        | Why::RecordsNotAgreed { .. }
+        | Why::TermsNotAccepted => Said(
             "Choose a server in Citadel once. Then this switch works",
             OPEN,
         ),

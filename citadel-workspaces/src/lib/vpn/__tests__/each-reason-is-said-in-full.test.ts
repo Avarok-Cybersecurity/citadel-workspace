@@ -20,6 +20,8 @@ describe('each reason is said in full', () => {
     ['HelperRefused', 'VPN support on this computer refused the connection.'],
     ['GrantUnusable', 'This computer cannot use the addresses Frankfurt gave it.'],
     ['ServerChanged', "This server's details changed. Ask your workspace admin."],
+    ['KeepsMoreRecords', 'Frankfurt now keeps a record of where you connect.'],
+    ['CannotRecord', "Frankfurt couldn't write its connection records, so it ended your connection."],
     ['WorkspaceAway', "Tidewater Labs can't be reached, so the VPN is off until it is back. Your traffic goes out without it."],
     ['NothingInForce', 'The VPN stopped on this computer, and Citadel could not find out why. Your traffic goes out without it.'],
     ['AgentSilent', 'The Citadel Agent did not respond for a while, so the VPN was turned off. Your traffic leaves without the VPN.'],

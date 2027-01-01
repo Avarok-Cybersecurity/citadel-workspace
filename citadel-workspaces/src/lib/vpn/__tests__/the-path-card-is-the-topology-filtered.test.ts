@@ -9,8 +9,8 @@ import { changedTo, previewPath, reportedPath, type VpnPathView } from '../path'
 // The sample network's peers stand in for servers: Alex is reached directly, Priya through Jordan, a volunteer.
 const graph: TopologyGraph = toGraph(sampleTopology(1n, 0));
 const OFFERED: VpnOfferedServer[] = [
-  { cid: SAMPLE_CIDS.alex, label: 'Frankfurt', region: 'Germany', source: 'Workspace', records: 'Counts', online: true, agreed: false, new_since_agreed: false },
-  { cid: SAMPLE_CIDS.priya, label: 'Lisbon', region: null, source: 'Workspace', records: 'Counts', online: true, agreed: false, new_since_agreed: false },
+  { cid: SAMPLE_CIDS.alex, label: 'Frankfurt', region: 'Germany', source: 'Workspace', records: 'Counts', states: { on: false, days: 30 }, records_due: null, online: true, agreed: false, new_since_agreed: false },
+  { cid: SAMPLE_CIDS.priya, label: 'Lisbon', region: null, source: 'Workspace', records: 'Counts', states: { on: false, days: 30 }, records_due: null, online: true, agreed: false, new_since_agreed: false },
 ];
 const JORDAN: Carrier = { kind: 'contact', cid: SAMPLE_CIDS.jordan };
 const path = (carrier: Carrier): ReportedPath => ({ shown: 'path', carrier, sinceMs: 0, rttMs: 23, rates: { sentBps: 1_200_000, receivedBps: 18_400_000 } });

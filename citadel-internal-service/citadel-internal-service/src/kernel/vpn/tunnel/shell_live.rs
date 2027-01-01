@@ -1,7 +1,7 @@
 //! What the shell looks at while its tunnel runs, and what the page is told of it.
 
 use citadel_internal_service_types::vpn::{VpnLive, VpnState};
-use citadel_sdk::vpn::citadel_vpn::Grant;
+use citadel_sdk::vpn::citadel_vpn::{Grant, Kept};
 use citadel_vpn_helper_client::wire::ALIVE_EVERY_SECS;
 use futures::future::BoxFuture;
 use std::time::Duration;
@@ -18,6 +18,7 @@ pub(super) fn status_of(
     core: &Tunnel,
     grant: Option<&Grant>,
     live: Option<VpnLive>,
+    kept: Option<Kept>,
 ) -> TunnelStatus {
     let state = core.state();
     let resolvers = match (state, grant) {
@@ -30,6 +31,7 @@ pub(super) fn status_of(
         resolvers,
         live,
         blocking: core.blocking(),
+        kept: kept.filter(|_| state == VpnState::Connected),
     }
 }
 
@@ -112,7 +114,12 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                 false
             }
         };
-        let status = status_of(&self.core, self.grant.as_ref(), self.reports.live());
+        let status = status_of(
+            &self.core,
+            self.grant.as_ref(),
+            self.reports.live(),
+            self.kept,
+        );
         self.status
             .send_if_modified(|now| std::mem::replace(now, status.clone()) != status || due);
     }

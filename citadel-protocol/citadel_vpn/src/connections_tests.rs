@@ -116,6 +116,20 @@ fn nobody_opens_more_in_a_second_than_the_exit_allows() {
     assert_eq!(c.take_due().len(), 4, "what was refused is in no record");
 }
 
+/// A member may end its tunnel, or its records, as often as it likes. Control: forget the count
+/// with the member's connections.
+#[test]
+fn ending_and_beginning_again_opens_no_more_in_a_second() {
+    let mut c = tracker(100, 3);
+    let mut opened = 0;
+    for port in 1..=50 {
+        opened += usize::from(out(&mut c, 7, port, 1, NOON));
+        c.end(7);
+        c.sweep(at(NOON));
+    }
+    assert_eq!((opened, c.take_due().len()), (3, 3));
+}
+
 #[test]
 fn a_limit_of_nothing_is_refused() {
     for (open, new_per_second) in [(0, 1), (1, 0)] {
