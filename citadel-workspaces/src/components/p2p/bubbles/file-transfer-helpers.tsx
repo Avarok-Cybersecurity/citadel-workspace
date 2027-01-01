@@ -1,3 +1,4 @@
+import { Trace } from '@/components/loading/Trace';
 import { File, Download, X, Check, Clock, AlertCircle, Ban } from 'lucide-react';
 
 export interface StatusContent {
@@ -35,7 +36,7 @@ export function getStatusContent(state: string, isOwn: boolean, reason: string |
   // agent goes on; a queued one goes from its first byte, so it says why its progress is back at 0.
   if (resuming) {
     return {
-      icon: <Clock className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')} animate-spin`} />,
+      icon: <Trace className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')}`} label={null} />,
       text: state === 'queued' ? 'Starting again…' : 'Resuming…',
       showProgress: state === 'transferring',
       showCancel: isOwn
@@ -59,7 +60,7 @@ export function getStatusContent(state: string, isOwn: boolean, reason: string |
     case 'preparing':
       // Only the sender has this state: the file is going to their agent first.
       return {
-        icon: <Clock className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')} animate-spin`} />,
+        icon: <Trace className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')}`} label={null} />,
         text: 'Preparing to send...',
         showProgress: true,
         showCancel: true
@@ -76,7 +77,7 @@ export function getStatusContent(state: string, isOwn: boolean, reason: string |
     case 'transferring':
       if (progress <= 0) {
         return {
-          icon: <Clock className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')} animate-spin`} />,
+          icon: <Trace className={`h-4 w-4 ${iconTone(isOwn, 'text-primary-accent')}`} label={null} />,
           text: isOwn ? 'Starting to send…' : 'Starting download…'
         };
       }

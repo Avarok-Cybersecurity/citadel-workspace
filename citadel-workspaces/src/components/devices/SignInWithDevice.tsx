@@ -1,5 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,7 +15,7 @@ import type { PairingPorts } from './pairing-ports';
 import { WRITING_ASSISTANT_OPT_OUT } from '@/lib/writing-assistants';
 
 const Busy = ({ text }: { text: string }): JSX.Element => (
-  <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{text}</p>
+  <p role="status" className="flex items-center gap-2 text-sm"><Trace className="h-4 w-4" label={null} />{text}</p>
 );
 
 function CodeAsText({ text }: { text: string }): JSX.Element {

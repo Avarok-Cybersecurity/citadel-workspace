@@ -4,8 +4,12 @@
  * place before there were several is the same desktop; a private one has an id of its own, and a
  * `base`: the place whose installed apps its windows run with.
  *
- * It is one person's, on this device. Nothing here is sent to anyone.
+ * It is one person's, on this device. What of it others may see is `share`, and people/ is what says it.
  */
+/** Who besides the person sees anything of a desktop: nobody, or those who can open its place. `collaborate` is kept for a desktop others may also work on; it says no more than `read` today. */
+export type ShareMode = 'off' | 'read' | 'collaborate';
+export const SHARE_MODES: readonly ShareMode[] = ['off', 'read', 'collaborate'];
+
 export interface StripDesk {
   readonly id: string;
   readonly name: string;
@@ -14,6 +18,8 @@ export interface StripDesk {
   readonly base: string;
   /** Made by holding a window at the edge or by a key: it goes when it is left with nothing on it. */
   readonly temporary: boolean;
+  /** Always `off` for a private one. */
+  readonly share: ShareMode;
 }
 
 export interface Strip {
@@ -24,10 +30,14 @@ export interface Strip {
   readonly page: string | null;
   /** The number the next private desktop gets. */
   readonly next: number;
+  /** The places where they chose not to be seen: a desktop closed and started there again is as they left it. */
+  readonly unseen: readonly string[];
 }
 
 export type Beside = 'left' | 'right';
-export const EMPTY_STRIP: Strip = { desks: [], current: null, page: null, next: 1 };
+export const EMPTY_STRIP: Strip = { desks: [], current: null, page: null, next: 1, unseen: [] };
+/** Places remembered as chosen Off; the oldest choice goes first. */
+export const MAX_UNSEEN: number = 200;
 /** More than a bar has markers for; past it a new desktop is refused and says so. */
 export const MAX_STRIP: number = 20;
 
@@ -35,6 +45,18 @@ export const slotOf = (strip: Strip, id: string | null): number => strip.desks.f
 export const deskOf = (strip: Strip, id: string | null): StripDesk | null => strip.desks[slotOf(strip, id)] ?? null;
 export const currentDesk = (strip: Strip): StripDesk | null => deskOf(strip, strip.current);
 export const isFull = (strip: Strip): boolean => strip.desks.length >= MAX_STRIP;
+
+/** The place whose people may see which windows are open on it; null when nobody does. */
+export const sharedPlace = (desk: StripDesk): string | null => (desk.share === 'off' ? null : desk.place);
+
+/** `id` shared as asked; a private desktop has nobody to be shared with. */
+export function sharedAs(strip: Strip, id: string, share: ShareMode): Strip {
+  const desk: StripDesk | null = deskOf(strip, id);
+  if (desk === null || desk.place === null || desk.share === share) return strip;
+  const { place } = desk;
+  const others: string[] = strip.unseen.filter((p: string): boolean => p !== place);
+  return { ...strip, unseen: share === 'off' ? [...others, place].slice(-MAX_UNSEEN) : others, desks: strip.desks.map((d: StripDesk): StripDesk => (d.id === id ? { ...d, share } : d)) };
+}
 
 /** The desktop beside the one the person is on; null at an end. */
 export function neighbour(strip: Strip, side: Beside): StripDesk | null {
@@ -47,11 +69,11 @@ const inserted = (strip: Strip, desk: StripDesk, at: number): Strip => ({ ...str
 /** `strip` with the person on `id`; unchanged when there is no such desktop. */
 export const gone = (strip: Strip, id: string): Strip => (strip.current === id || slotOf(strip, id) < 0 ? strip : { ...strip, current: id });
 
-/** On the place's desktop, which is made beside the current one when there is none: one per place. */
+/** On the place's desktop, which is made beside the current one when there is none: one per place. A new one is seen by the place's people unless the person chose otherwise there; the desktop says so as it starts. */
 export function entered(strip: Strip, place: { readonly id: string; readonly name: string }): Strip {
   if (slotOf(strip, place.id) >= 0) return gone(strip, place.id);
   if (isFull(strip)) return strip;
-  return { ...inserted(strip, { id: place.id, name: place.name, place: place.id, base: place.id, temporary: false }, slotOf(strip, strip.current) + 1), current: place.id };
+  return { ...inserted(strip, { id: place.id, name: place.name, place: place.id, base: place.id, temporary: false, share: strip.unseen.includes(place.id) ? 'off' : 'read' }, slotOf(strip, strip.current) + 1), current: place.id };
 }
 
 /** A new private desktop beside the current one, not gone to; the strip as it was when it is full or empty. */
@@ -59,7 +81,7 @@ export function added(strip: Strip, side: Beside, temporary: boolean): { readonl
   const from: StripDesk | null = currentDesk(strip);
   if (from === null || isFull(strip)) return { strip, id: null };
   const id: string = `private:${strip.next}`;
-  const desk: StripDesk = { id, name: `Desktop ${strip.next}`, place: null, base: from.base, temporary };
+  const desk: StripDesk = { id, name: `Desktop ${strip.next}`, place: null, base: from.base, temporary, share: 'off' };
   return { strip: { ...inserted(strip, desk, slotOf(strip, from.id) + (side === 'left' ? 0 : 1)), next: strip.next + 1 }, id };
 }
 

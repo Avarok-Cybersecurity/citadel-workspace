@@ -1,3 +1,4 @@
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState } from 'react';
 import type { RoleDefinition } from 'citadel-workspace-client-ts';
 import { useMemberAdminActions } from './use-member-admin-actions';
@@ -14,7 +15,7 @@ import { useAdminMembers, type AdminMembers } from './use-admin-members';
 import { BannedSection } from './BannedSection';
 import { usePermission } from '@/hooks/use-permission';
 import { confirms } from '@/hooks/use-permission-result';
-import { Loader2, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { MemberRow } from './MemberRow';
 import { useMemberRowRules, type MemberRules } from './use-member-row-rules';
 import { RoleLegend } from './RoleLegend';
@@ -60,7 +61,7 @@ export function MembersTab({ entityType, entityId, onClose: _onClose }: AdminTab
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8" data-testid="members-tab-loading">
-        <Loader2 className="h-6 w-6 animate-spin text-primary-accent" />
+        <PanelLoader says="Loading the members" />
       </div>
     );
   }

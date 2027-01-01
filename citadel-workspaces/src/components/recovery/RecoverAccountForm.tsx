@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, LifeBuoy, Loader2 } from 'lucide-react';
+import { ChevronLeft, LifeBuoy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -143,7 +144,7 @@ export function RecoverAccountForm({ port, interrupted, initialUsername, initial
         </p>
       )}
       <Button type="submit" className="w-full min-h-[44px] gap-2" disabled={busy} data-testid="recover-submit">
-        {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{RECOVER_COPY.working}</> : interrupted === null ? RECOVER_COPY.submit : RECOVER_COPY.goOn}
+        {busy ? <><Trace className="h-4 w-4" label={null} />{RECOVER_COPY.working}</> : interrupted === null ? RECOVER_COPY.submit : RECOVER_COPY.goOn}
       </Button>
     </form>
   );

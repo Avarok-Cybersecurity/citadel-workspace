@@ -2,7 +2,9 @@
  * What the file manager shows in place of a folder while it cannot show one.
  * The top bar stays above these, so the way to another storage is always there.
  */
-import { Loader2, FolderOpen, RefreshCw, Server, UserX } from "lucide-react";
+import { RefreshCw, Server, UserX } from "lucide-react";
+import { Conduit } from '@/components/loading/Conduit';
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import type { StorageRef } from '@/lib/file-manager-location';
 import { peerDisplayName } from '@/lib/peer-display';
 
@@ -11,10 +13,7 @@ const ACTION: string = "flex items-center gap-2 rounded bg-primary px-4 py-2 tex
 
 export function ConnectingScreen(): JSX.Element {
   return (
-    <div className={SCREEN} role="status">
-      <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
-      <p>Connecting...</p>
-    </div>
+    <div className={SCREEN}><PanelLoader says="Connecting…" /></div>
   );
 }
 
@@ -24,10 +23,7 @@ interface LoadingScreenProps {
 
 export function LoadingScreen({ label }: LoadingScreenProps): JSX.Element {
   return (
-    <div className={SCREEN} role="status">
-      <Loader2 className="h-8 w-8 animate-spin" aria-hidden="true" />
-      <p>{label}</p>
-    </div>
+    <div className={SCREEN}><PanelLoader says={label} /></div>
   );
 }
 
@@ -73,14 +69,15 @@ interface ErrorScreenProps {
 
 export function ErrorScreen({ error, onRetry }: ErrorScreenProps): JSX.Element {
   return (
-    <div className={SCREEN}>
-      <FolderOpen className="h-12 w-12" aria-hidden="true" />
-      <h2 className="text-xl text-foreground">File system error</h2>
-      <p className="max-w-md text-sm">{error ?? 'Failed to load tree'}</p>
-      <button type="button" onClick={onRetry} className={ACTION}>
-        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        Try again
-      </button>
+    <div className={SCREEN} data-testid="vfs-load-failed">
+      <Conduit place="panel" says="The files could not be loaded" words="drawn" detail={error ?? 'The server sent no list of files.'} progress={null} failed actionsWhenLong={null}
+        actions={(
+          <button type="button" onClick={onRetry} className={ACTION}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Try again
+          </button>
+        )}
+      />
     </div>
   );
 }

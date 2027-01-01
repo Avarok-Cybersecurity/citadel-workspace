@@ -1,4 +1,5 @@
 /** The pop-up's end screens: waiting for the app, done, and refused. */
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
 import { oauthRefusalSurface } from '@/lib/recovery-route/surfaces/oauth';
@@ -7,9 +8,8 @@ import { reasonCopy, type ReasonCopy } from './consent-copy';
 
 export function ProvingStep(): JSX.Element {
   return (
-    <div className="flex flex-col items-center gap-[12px] py-[16px] text-center" role="status">
-      <span aria-hidden="true" className="h-[28px] w-[28px] rounded-full border-[3px] border-primary/30 border-t-primary motion-safe:animate-spin" />
-      <p className="text-[14px]">Connecting to the app that opened this window…</p>
+    <div className="py-[16px]">
+      <PanelLoader says="Connecting to the app that opened this window…" />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { LookProvider } from '@/components/desktop/looks/look-context';
 import { LookPicker } from '@/components/desktop/looks/LookPicker';
 import { DeskSurface } from '@/components/desktop/looks/shell/DeskSurface';
 import { PhoneDesk } from '@/components/desktop/looks/shell/PhoneDesk';
+import { NOBODY } from '@/lib/desktop/people/window-people';
 import { pathTo } from '@/lib/desktop/desk-map';
 import { DeskPaper } from '@/components/desktop/looks/shell/DeskPaper';
 import { DeskGround } from '@/components/desktop/looks/shell/DeskGround';
@@ -69,6 +70,8 @@ const TREE = {
 };
 const PATH = pathTo('room', (/** @type {string} */ id) => TREE[id] ?? null);
 const ONE = new Set(['room']);
+/** Nobody else is in any window here: who is, is scenarios-window-people.jsx's. */
+const ALONE = { get: () => NOBODY, subscribe: () => () => undefined };
 const QUIET = { now: null, say: () => undefined };
 /** The page's ports, without its tree: a scenario supplies its own. */
 const nodeOf = (/** @type {string} */ id) => TREE[id] ?? null;
@@ -119,9 +122,9 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   const { ground, picture, opened } = useStageGround({ files, state, area, phone, dispatch, entries: ENTRIES, onOpen, onPlace, tabFor: launcher.addTabFor, backing });
   const withStyle = { ...launcher, onStyle: () => setChoosing(true) };
   /** One desktop and no other: several are scenarios-desks.jsx's. */
-  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room' }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
+  const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: false }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
     ground: () => <><DeskPaper background={ground.background} picture={ground.picture} />{area !== null && (phone || look?.spec.backdrop.icons) && <DeskGround ground={ground} phone={phone} />}</> };
-  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null };
+  const shell = { state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>

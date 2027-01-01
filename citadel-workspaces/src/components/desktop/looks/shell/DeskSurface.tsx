@@ -59,7 +59,7 @@ function useNewcomer(strip: DeskShellProps['strip']): Newcomer | null {
 }
 
 export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: DeskLook }): JSX.Element {
-  const { state, area, onArea, dispatch, entryOf, content, strip, notice, organisation } = shell;
+  const { state, area, onArea, dispatch, entryOf, content, strip, notice, organisation, peopleIn } = shell;
   const inUse: ReturnType<typeof useLook> = useLook();
   const layer: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const root: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
@@ -101,7 +101,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
           {strip.desks.map((d: StripPlace, i: number): JSX.Element | null => (strip.drawn.has(d.id) ? (
             <DeskSlide key={d.id} kind="ground" desk={d.id} offset={i - slot} off={open} z={0} enter={newcomer?.id === d.id ? newcomer.from : null}>
               {strip.ground(d.id)}
-              <p className="desk-plate" data-testid="desk-plate"><strong>{d.name}</strong><span>{d.place === null ? 'Private: only you' : 'Your desktop here: only you see it'}</span></p>
+              <p className="desk-plate" data-testid="desk-plate"><strong>{d.name}</strong><span>{d.place === null ? 'Private: only you' : d.shared ? 'Your desktop here: others see which apps you have open' : 'Your desktop here: only you see it'}</span></p>
             </DeskSlide>
           ) : null))}
           {hint !== null && <div aria-hidden="true" className="desk-snap-hint" data-filling={stage?.filling} style={{ left: `${hint.x + 6}px`, top: `${hint.y + 6}px`, width: `${hint.w - 12}px`, height: `${hint.h - 12}px`, zIndex: state.windows.length }} />}
@@ -109,7 +109,7 @@ export function DeskSurface({ shell, look }: { shell: DeskShellProps; look: Desk
             const held: boolean = hand.held?.desk === desk && hand.held.id === win.id;
             return (
               <DeskSlide key={key} kind="window" desk={desk} offset={at - slot} off={open} held={held} z={z + 1} hidden={win.minimised} enter={newcomer?.id === desk && !newcomer.before.has(key) ? newcomer.from : null}>
-                <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={spec.shell === 'ledge' && desk === strip.current ? state.tasks : null}>
+                <DeskFrame win={win} rect={shownRect(win, area)} active={desk === strip.current && !open && state.focused === win.id} entry={entryOf(win)} area={area} layer={layer} dispatch={strip.dispatchOn(desk)} hand={hand} desk={desk} tasks={spec.shell === 'ledge' && desk === strip.current ? state.tasks : null} people={peopleIn(win, desk)}>
                   {content(win, desk)}
                 </DeskFrame>
               </DeskSlide>

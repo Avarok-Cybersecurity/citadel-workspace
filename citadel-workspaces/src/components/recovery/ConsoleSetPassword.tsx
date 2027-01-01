@@ -1,6 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -61,7 +61,7 @@ export function ConsoleSetPassword({ username, save, onSet }: {
       </div>
       {error !== null && <p id="console-password-error" role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
       <Button type="submit" className="w-full min-h-[44px] gap-2" disabled={busy || password === '' || again === ''} data-testid="console-password-save">
-        {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{CONSOLE_COPY.savePassword}
+        {busy && <Trace className="h-4 w-4" label={null} />}{CONSOLE_COPY.savePassword}
       </Button>
     </form>
   );

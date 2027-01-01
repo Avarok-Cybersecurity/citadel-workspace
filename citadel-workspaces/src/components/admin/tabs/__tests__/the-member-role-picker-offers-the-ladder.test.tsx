@@ -73,6 +73,6 @@ describe('the member role picker', () => {
   it('waits for the table rather than offering nothing', () => {
     row('member', rules({ roles: null }));
     expect(screen.getByTestId('member-role-select-sam')).toBeDisabled();
-    expect(screen.getByLabelText('Loading roles')).toBeInTheDocument();
+    expect(screen.getByText('Loading roles')).toBeInTheDocument();
   });
 });

@@ -14,6 +14,7 @@ import { askWhyTheAgentIsUnreachable } from '@/lib/agent-attention';
 import { downTitle } from '@/lib/connection-states/agent-pill';
 import { installedAgentRecovery, type RecoveryState } from '@/lib/mobile-onboarding/installed-agent-recovery';
 import type { AskView } from '@/lib/loopback-ask/loopback-ask';
+import { Trace } from '@/components/loading/Trace';
 import { useAllowAccessView } from '@/components/connection/AllowAccess';
 import type { CardWait } from './first-screen-wait';
 import { RECOVER_LINK } from '@/lib/recovery/recover-link';
@@ -52,7 +53,7 @@ function WaitLine({ wait, computer, needsChrome }: { wait: CardWait; computer: b
   if (wait === 'connecting') {
     return (
       <span className="flex flex-wrap items-center justify-center gap-x-[10px] text-muted-foreground" data-testid="first-screen-wait-line">
-        <i className="sign-in-mark" aria-hidden="true" />
+        <Trace className="h-[14px] w-[14px]" label={null} />
         {computer ? CARD_WAIT_LINE.computer : <>{CARD_WAIT_LINE.phone}<AgentDownloadBytes /></>}
       </span>
     );

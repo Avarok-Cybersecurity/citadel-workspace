@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useRef } from 'react';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -47,7 +48,7 @@ export function SecurityKeyPrompt(): JSX.Element | null {
         <AlertDialogFooter>
           <Button type="button" variant="ghost" onClick={p.cancel} data-testid="security-key-cancel">Cancel</Button>
           <Button type="button" ref={continueRef} disabled={p.busy} onClick={p.answer} data-testid="security-key-continue">
-            {p.busy ? (<><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{SIGN_IN_COPY.waitingForKey}</>) : SIGN_IN_COPY.continueWithKey}
+            {p.busy ? (<><Trace className="h-4 w-4" label={null} />{SIGN_IN_COPY.waitingForKey}</>) : SIGN_IN_COPY.continueWithKey}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

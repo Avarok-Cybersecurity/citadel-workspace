@@ -11,8 +11,8 @@ describe('an unknown address', () => {
     expect(nextRoute('loading', news)).toBe('loading');
   });
 
-  it('is a 404 once the newer build could not be loaded', () => {
-    expect(nextRoute('loading', 'load-failed')).toBe('missing');
+  it('is not called a 404 once the newer build could not be loaded', () => {
+    expect(nextRoute('loading', 'load-failed')).toBe('behind');
   });
 
   it('otherwise says what was learnt last', () => {

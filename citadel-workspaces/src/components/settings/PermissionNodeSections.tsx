@@ -2,8 +2,8 @@
  * Permission node sections: ChildNodePermissionSection, ParentNodePermissionSection
  */
 
+import { Trace } from '@/components/loading/Trace';
 import { useEffect , type ComponentType } from 'react';
-import { Loader2 } from 'lucide-react';
 import {
   Accordion,
   AccordionContent,
@@ -45,7 +45,7 @@ export function ChildNodePermissionSection({
           <Icon className="h-4 w-4 text-primary-accent" />
           <span>{nodeName}</span>
           <RoleBadge />
-          {loading && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+          {loading && <Trace className="h-3 w-3 text-muted-foreground" label="Loading permissions" />}
         </div>
       </AccordionTrigger>
       <AccordionContent className="pl-6">
@@ -86,7 +86,7 @@ export function ParentNodePermissionSection({
           <Icon className="h-4 w-4 text-primary-accent" />
           <span>{nodeName}</span>
           <RoleBadge />
-          {loading && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+          {loading && <Trace className="h-3 w-3 text-muted-foreground" label="Loading permissions" />}
         </div>
       </AccordionTrigger>
       <AccordionContent className="pl-4">

@@ -1,3 +1,4 @@
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -137,8 +138,7 @@ export const Connect: () => JSX.Element = (): JSX.Element => {
 
         {loading ? (
           <CardContent className="px-0 py-8 text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary-accent mx-auto"></div>
-            <p className="text-foreground mt-4">Loading saved workspaces...</p>
+            <PanelLoader says="Loading saved workspaces…" />
           </CardContent>
         ) : servers.length === 0 ? (
           <CardContent className="px-0 py-8 text-center">

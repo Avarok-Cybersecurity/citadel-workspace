@@ -29,7 +29,7 @@ import { Join } from '../Join';
 vi.mock('../useJoinRegistration', () => ({
   useJoinRegistration: (): JoinRegistration => ({
     formData: { fullName: '', username: '', password: '', confirmPassword: '' },
-    isRegistering: false,
+    isRegistering: false, failure: null, retry: vi.fn(),
     showNotInitializedModal: false,
     showConnectModal: false,
     connectStatus: 'connecting',
@@ -75,7 +75,7 @@ describe('the registration stepper', () => {
 
   it('still calls it Workspace once it is completed, on the profile step', () => {
     renderStep(
-      <Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="citadel.example.com:12400" serverPassword="" />,
+      <Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="citadel.example.com:12400" serverPassword="" />,
     );
     expect(firstStepText()).toMatch(/Completed:.*Workspace/);
     expect(firstStepText()).not.toMatch(/Server/);

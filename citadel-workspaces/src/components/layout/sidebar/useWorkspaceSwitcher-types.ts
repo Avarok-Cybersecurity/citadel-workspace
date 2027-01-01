@@ -31,5 +31,6 @@ export interface UseWorkspaceSwitcherResult {
   handleAddAccountToWorkspace: (wsName: string, serverAddress: string) => void;
   handleManageAccounts: () => void;
   handleNext: (address?: string, password?: string) => void;
-  handleBack: () => void;
+  handleAddressStep: () => void;
+  handleJoinBack: () => void;
 }

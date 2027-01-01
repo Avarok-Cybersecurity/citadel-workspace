@@ -82,4 +82,10 @@ impl AppContext {
     pub fn has_text(&self) -> bool {
         self.sdk_abi_minor >= crate::abi::ABI_MINOR_TEXT
     }
+
+    /// Whether the host says who else is in the app's window. An older one refuses a module that
+    /// imports `window` before it starts.
+    pub fn has_people(&self) -> bool {
+        self.sdk_abi_minor >= crate::abi::ABI_MINOR_PEOPLE
+    }
 }

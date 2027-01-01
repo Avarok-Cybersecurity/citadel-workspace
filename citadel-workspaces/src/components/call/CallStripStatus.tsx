@@ -3,6 +3,7 @@
  * state, the timer and, on a desktop, the path and who is muted. One polite live region announces
  * the transitions (calling, connected, reconnecting, reconnected) and never the timer.
  */
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { Radio, Route } from 'lucide-react';
 import { STILL_CONNECTING_AFTER_MS } from '@/lib/call/call-constants';
@@ -82,12 +83,7 @@ function useAnnouncement(phase: CallPhase, title: string): string {
 
 function Indicator({ phase }: { phase: CallPhase }): JSX.Element | null {
   if (phase === 'reconnecting') {
-    // The ring turns inside a still box: a turning square's corners would push the row's edges.
-    return (
-      <span aria-hidden="true" className="block h-[11px] w-[11px] shrink-0">
-        <span className="block h-full w-full animate-spin rounded-full border-2 border-warning-emphasis/30 border-t-warning-emphasis" />
-      </span>
-    );
+    return <Trace className="h-[11px] w-[11px] text-warning-emphasis" label={null} />;
   }
   if (phase === 'active' || phase === 'connecting') {
     return (

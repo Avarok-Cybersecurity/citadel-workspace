@@ -1,6 +1,7 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { useTheme } from 'next-themes';
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { loadTurnstile, type TurnstileApi } from '@/lib/onboarding/turnstile';
 
@@ -82,7 +83,7 @@ export function TurnstileWidget({ sitekey, action, cData, onToken, resetSignal }
       <div ref={container} className="flex justify-center" />
       {load.kind === 'loading' && (
         <p className="inline-flex items-center gap-2 text-sm text-muted-foreground" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <Trace className="h-4 w-4" label={null} />
           Loading the verification check…
         </p>
       )}

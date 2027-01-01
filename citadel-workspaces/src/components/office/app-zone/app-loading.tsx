@@ -1,14 +1,12 @@
 /**
- * What an app's place shows until the app has drawn: a skeleton filling the place at once, and,
- * when it takes long, a plain line with "Try again" (the boundary starts the app anew). It lies
+ * What an app's place shows until the app has drawn: the loader, and, when it takes
+ * long, that said with "Try again" (the boundary starts the app anew). It lies
  * over the app's own canvas, which already has its size, so nothing moves when it goes.
  */
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Conduit } from '@/components/loading/Conduit';
 
-/** After this long without the app, the place says so. */
-export const SLOW_LOAD_MS: number = 15_000;
 /** A running app that has drawn nothing by now is shown as it is: it may have nothing to draw. */
 export const FIRST_FRAME_MS: number = 3000;
 
@@ -50,18 +48,11 @@ function useAfter(ms: number, counting: boolean): boolean {
 
 /** Fills its positioned parent. `onRetry` is offered once it takes long. */
 export function AppSkeleton({ label, onRetry }: { label: string; onRetry: () => void }): JSX.Element {
-  const slow: boolean = useAfter(SLOW_LOAD_MS, true);
   return (
-    <div className="app-skeleton absolute inset-0 flex flex-col gap-[12px] overflow-hidden bg-background p-[16px]" data-slow={slow} data-testid="app-page-skeleton">
-      <span className="sr-only" role="status">{label}</span>
-      {slow && (
-        <div role="status" className="flex flex-wrap items-center gap-[12px]" data-testid="app-loading-slow">
-          <p className="min-w-0 flex-1 basis-[200px] break-words text-sm text-foreground">This is taking longer than usual.</p>
-          <Button variant="outline" className="min-h-[44px]" onClick={onRetry} data-testid="app-loading-retry">Try again</Button>
-        </div>
-      )}
-      <Skeleton aria-hidden="true" className="h-[24px] w-1/3 bg-foreground/15 flex-shrink-0 motion-reduce:animate-none" />
-      <Skeleton aria-hidden="true" className="min-h-0 w-full bg-foreground/15 flex-1 motion-reduce:animate-none" />
+    <div className="app-skeleton absolute inset-0 flex justify-center overflow-auto bg-background p-[8px]" data-testid="app-page-skeleton">
+      <Conduit place="panel" says={label} words="drawn" detail={null} progress={null} failed={false} actions={null}
+        actionsWhenLong={<Button variant="outline" className="min-h-[44px]" onClick={onRetry} data-testid="app-loading-retry">Try again</Button>}
+      />
     </div>
   );
 }

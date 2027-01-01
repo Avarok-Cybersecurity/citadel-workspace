@@ -94,6 +94,7 @@ capabilities! {
     UiConversation = "ui.conversation" => Conversation, Basics, everyday;
     UiText = "ui.text" => Text, Basics, everyday;
     FilesOpened = "files.opened" => Files, PagesAndFiles, everyday;
+    WindowPeople = "window.people" => Window, PeopleAndChat, everyday;
 }
 
 impl Capability {

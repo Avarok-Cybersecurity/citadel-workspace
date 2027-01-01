@@ -1,6 +1,7 @@
+import { Trace } from '@/components/loading/Trace';
 import type { FormEvent, JSX } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Loader2, X } from 'lucide-react';
+import { ArrowRight, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,7 @@ function AvailabilityLine({ availability }: { readonly availability: Availabilit
     case 'checking':
       return (
         <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <Trace className="h-3.5 w-3.5" label={null} />
           Checking availability…
         </span>
       );

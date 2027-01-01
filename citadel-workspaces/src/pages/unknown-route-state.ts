@@ -7,6 +7,8 @@ export type UnknownRoute =
   | 'loading'
   /** A newer build is out, and a call, an upload or an unsaved edit holds the reload. */
   | 'held'
+  /** A newer build is out and could not be loaded: it may have this address, so nobody is told it does not exist. */
+  | 'behind'
   /** No newer build has this address, as far as a reload can tell. */
   | 'missing'
   /** The site did not say. */
@@ -21,6 +23,6 @@ export type RouteNews = UnknownRoute | 'load-failed';
  * update's own code, whose loader then raises the notice it would have taken (pwa/deploy-notice.ts).
  */
 export function nextRoute(now: UnknownRoute, news: RouteNews): UnknownRoute {
-  if (news === 'load-failed') return 'missing';
+  if (news === 'load-failed') return 'behind';
   return now === 'loading' ? now : news;
 }

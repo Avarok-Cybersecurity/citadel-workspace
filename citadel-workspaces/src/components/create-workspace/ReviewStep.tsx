@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState, type JSX } from 'react';
-import { AlertCircle, ArrowLeft, Loader2, Lock } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { workspaceHostFor } from '@/lib/onboarding/slug';
@@ -147,7 +148,7 @@ export function ReviewStep({ displayName, slug, plan, coupon, onBack, onSubmit }
           data-testid="create-submit"
           className="h-11 gap-2"
         >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : charges && <Lock className="h-4 w-4" aria-hidden="true" />}
+          {busy ? <Trace className="h-4 w-4" label={null} /> : charges && <Lock className="h-4 w-4" aria-hidden="true" />}
           {busy ? 'Working…' : submitLabel(paid, priced)}
         </Button>
       </div>

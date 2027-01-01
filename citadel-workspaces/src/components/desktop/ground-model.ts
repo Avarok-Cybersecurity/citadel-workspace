@@ -9,8 +9,12 @@ import type { FolderItem } from '@/lib/desktop/desk-files';
 import type { Chosen } from '@/lib/desktop/icon-choice';
 import type { Grid, Layout, Spans } from '@/lib/desktop/icon-grid';
 import type { Cell, DeskBackground, IconPlace } from '@/lib/desktop/window-types';
+import type { ShareMode } from '@/lib/desktop/strip';
 import type { DeskEntry } from './desk-entries';
 import type { DeskFolder } from './desk-ports';
+
+/** Who may see what is open on a desktop, and the switch. */
+export interface Sharing { readonly mode: ShareMode; readonly set: (to: ShareMode) => void }
 
 /** One icon: something to open, or a file or folder of the desktop's own; or a file shown as a card in place of its icon. */
 export interface GroundItem extends DeskThing {

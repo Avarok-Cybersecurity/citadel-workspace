@@ -5,8 +5,9 @@
  *
  * Which sections there are is lib/settings/sections.ts; what each shows is section-panels.tsx.
  */
+import { Trace } from '@/components/loading/Trace';
 import { Suspense, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react';
-import { ChevronLeft, Loader2 } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import '@/styles/settings-page.css';
 import { cn } from '@/lib/utils';
@@ -62,7 +63,7 @@ export function SettingsPage({ section, standing, workspaceName }: SettingsPageP
           {open !== undefined ? (
             <>
               <p className="mb-[10px] mt-[4px] text-[14px] text-muted-foreground">{sectionSummary(open.id, workspaceName)}</p>
-              <Suspense fallback={<p role="status" className="flex items-center gap-2 py-[14px] text-[14px] text-muted-foreground"><Loader2 className="h-[16px] w-[16px] animate-spin" aria-hidden="true" />Loading…</p>}>
+              <Suspense fallback={<p role="status" className="flex items-center gap-2 py-[14px] text-[14px] text-muted-foreground"><Trace className="h-[16px] w-[16px]" label={null} />Loading…</p>}>
                 <SectionPanel section={open.id} signedIn={standing.signedIn} />
               </Suspense>
             </>

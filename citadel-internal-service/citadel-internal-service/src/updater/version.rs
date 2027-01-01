@@ -24,7 +24,7 @@ pub fn is_upgrade(current: &Version, candidate: &Version) -> bool {
     candidate > current
 }
 
-/// What `<binary> --version` prints for `version`: structopt's `name version`.
+/// What `<binary> --version` prints for `version`: clap's `name version`.
 pub fn version_line(version: &Version) -> String {
     format!("citadel-agent {version}")
 }
@@ -68,7 +68,7 @@ mod tests {
     }
 
     #[test]
-    fn the_version_line_is_what_structopt_prints() {
+    fn the_version_line_is_what_clap_prints() {
         assert_eq!(version_line(&v("0.8.8")), "citadel-agent 0.8.8");
     }
 

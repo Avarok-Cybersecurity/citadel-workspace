@@ -7,6 +7,7 @@ import type { RecoveryPhrase } from '@/lib/recovery/secret';
  * and its contract with the form is twelve.
  */
 
+import type { JoinFailure } from './join-failure';
 import type { JoinFormData } from './useJoinRegistration';
 import type { ConnectStatus } from './LoadingModalConfigs';
 import type { JoinFieldErrorsResult } from './join-field-errors';
@@ -21,6 +22,9 @@ export type OptionalFieldChange = <K extends keyof JoinOptionalFields>(field: K,
 export interface JoinRegistration {
   formData: JoinFormData;
   isRegistering: boolean;
+  failure: JoinFailure | null;
+  /** The same attempt again, checks and all. */
+  retry: () => Promise<void>;
   showNotInitializedModal: boolean;
   showConnectModal: boolean;
   connectStatus: ConnectStatus;

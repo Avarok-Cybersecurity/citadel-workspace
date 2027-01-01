@@ -7,6 +7,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { openChat, closeChat } from './checks-chat-ux-open.mjs';
+import { layerTakesKeys } from '../layer-takes-keys.mjs';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 const row = (page, id) => page.locator(`[data-message-id="${id}"] [data-testid="message-row"]`);
@@ -34,6 +35,7 @@ async function rightClick(page, id) {
 }
 
 async function closeMenu(page) {
+  await layerTakesKeys(page);
   await page.keyboard.press('Escape');
   await menu(page).waitFor({ state: 'detached', timeout: 3000 });
 }

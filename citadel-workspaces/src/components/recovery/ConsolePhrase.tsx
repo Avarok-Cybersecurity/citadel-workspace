@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PHRASE_COPY, TASK_COPY } from '@/lib/recovery/copy';
 import { RECOVERY_STEP_UP, regeneratePhrase } from '@/lib/recovery/console-ops';
@@ -54,7 +55,7 @@ export function ConsolePhrase({ send, account, serverAddress, onDone }: {
       {error !== null && <p role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
       {risk !== null && <NewPhraseRiskPanel risk={risk} busy={busy} onMake={makeAnyway} onCancel={(): void => { opener.kept(); setRisk(null); }} />}
       {risk === null && <Button type="button" className="w-full min-h-[44px] gap-2" disabled={busy} onClick={make} data-testid="console-phrase-make">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}
+        {busy ? <Trace className="h-4 w-4" label={null} /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />}
         {PHRASE_COPY.regenerate}
       </Button>}
     </div>

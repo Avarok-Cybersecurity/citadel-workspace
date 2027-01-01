@@ -13,6 +13,9 @@ import path from 'node:path';
 const SOURCE: string = readFileSync(path.resolve(__dirname, '../../../../public/precache-progress-sw.js'), 'utf8');
 export const SCOPE: string = 'https://update.test/';
 
+/** The entry chunk of the build the worker came with, as the build writes it into sw.js (src/build/worker-shell-entry.ts). */
+export const SHELL_ENTRY: string = '/assets/index-new.js';
+
 export interface Entry { readonly url: string; readonly revision: string | null; readonly size: number }
 
 export interface Asked {
@@ -20,7 +23,8 @@ export interface Asked {
   readonly cache: string;
   readonly credentials: string;
   readonly integrity: string;
-  answer: (status: number) => void;
+  /** `body`: what it says, instead of `size` bytes of nothing. */
+  answer: (status: number, body?: string) => void;
   fail: () => void;
 }
 
@@ -68,13 +72,14 @@ export function precacheWorker(entries: readonly Entry[], held: readonly Entry[]
     return new Promise<Response>((resolve: (r: Response) => void, reject: (why: Error) => void): void => {
       const a: Asked = {
         url: entry.url, cache: input.cache, credentials: input.credentials, integrity: input.integrity,
-        answer: (status: number): void => { closed.add(a); resolve(new Response(new Uint8Array(entry.size), { status })); },
+        answer: (status: number, body?: string): void => { closed.add(a); resolve(new Response(body ?? new Uint8Array(entry.size), { status })); },
         fail: (): void => { closed.add(a); reject(new TypeError('Failed to fetch')); },
       };
       asked.push(a);
     });
   };
   const scope: { fetch: (input: string | Request, init: RequestInit | undefined) => Promise<Response> } & Record<string, unknown> = {
+    __CITADEL_SHELL_ENTRY__: SHELL_ENTRY,
     registration: { scope: SCOPE },
     location: { href: `${SCOPE}sw.js` },
     clients: { matchAll: (): Promise<unknown[]> => Promise.resolve([{ postMessage: (m: { received: number; total: number }): void => { w.posted.push(m); } }]) },

@@ -18,6 +18,8 @@ export const LOCKED_TREE_NOTICE: string = 'The workspace tree kept on this devic
 
 export interface LoaderInputs {
   isLoading: boolean;
+  /** The workspace itself has been read; its rooms and messages may not have been. */
+  hasWorkspace: boolean;
   isAutoClaiming: boolean;
   loadingTimeout: boolean;
   hasConnection: boolean | null;
@@ -39,7 +41,7 @@ export type LoaderView =
   | { kind: 'held-elsewhere' }
   | { kind: 'refused' }
   | { kind: 'unavailable'; outage: OutageKind }
-  | { kind: 'spinner'; message: string; showConnectButton: boolean };
+  | { kind: 'spinner'; message: string; progress: number; showConnectButton: boolean };
 
 /**
  * Whether the loader has nothing to show yet. A read of the workspace or its nodes again
@@ -67,7 +69,17 @@ function spinnerMessage(inputs: LoaderInputs): string {
   if (inputs.reconnectingTo !== null) return inputs.keptTreeLocked ? `${reconnectingMessage(inputs.reconnectingTo)} ${LOCKED_TREE_NOTICE}` : reconnectingMessage(inputs.reconnectingTo);
   if (inputs.workspaceDataTimeout) return 'Workspace data is taking longer than expected...';
   if (inputs.loadingTimeout) return 'Checking connection...';
-  return 'Loading workspace...';
+  if (inputs.hasWorkspace) return 'Loading spaces and messages…';
+  return inputs.hasConnection === true ? 'Opening your workspace…' : 'Reaching your agent…';
+}
+
+/** The way into a workspace: Citadel starts, reaches the agent, signs in, opens the workspace, reads its rooms and messages. */
+const STEPS_IN: number = 5;
+
+/** What of that way is known to be finished. A claim reaches the agent and signs in as one, so neither counts until it is over. */
+function progressIn(inputs: LoaderInputs): number {
+  const signedIn: boolean = inputs.hasConnection === true && !inputs.isAutoClaiming && inputs.reconnectingTo === null;
+  return (signedIn ? (inputs.hasWorkspace ? 4 : 3) : 1) / STEPS_IN;
 }
 
 export function loaderView(inputs: LoaderInputs): LoaderView {
@@ -83,6 +95,7 @@ export function loaderView(inputs: LoaderInputs): LoaderView {
   return {
     kind: 'spinner',
     message: spinnerMessage(inputs),
+    progress: progressIn(inputs),
     showConnectButton: !waitingOnTheAgent
       && ((inputs.loadingTimeout && !inputs.isAutoClaiming) || inputs.workspaceDataTimeout),
   };

@@ -50,7 +50,7 @@ export function LandingSteps({
           choices={choices}
           serverAddress={serverAddress}
           serverPassword={serverPassword}
-          onSecurityBack={handleSecurityBack}
+          onAddressStep={handleSecurityBack}
           onSecurityChosen={() => setCurrentStep('join')}
           onJoinBack={handleJoinBack}
           onJoined={handleJoinNext}

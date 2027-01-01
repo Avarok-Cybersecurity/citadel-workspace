@@ -40,19 +40,32 @@ case "$ARTEFACT" in
   *) upload="$work/notarize.zip"; ditto -c -k "$ARTEFACT" "$upload"; staple=0 ;;
 esac
 
-set +e
-out="$(xcrun notarytool submit "$upload" --key "$key" --key-id "$NOTARY_KEY_ID" \
-  --issuer "$NOTARY_ISSUER_ID" --wait --timeout 30m 2>&1)"
-rc=$?
-set -e
-echo "$out"
-if [ "$rc" -ne 0 ] || ! grep -q "status: Accepted" <<<"$out"; then
-  id="$(printf '%s' "$out" | awk '!found && /id:/ {print $2; found = 1}')"
-  echo "::error::notarisation did not return Accepted." >&2
-  [ -n "$id" ] && xcrun notarytool log "$id" --key "$key" --key-id "$NOTARY_KEY_ID" \
-    --issuer "$NOTARY_ISSUER_ID" >&2 || true
-  exit 1
-fi
+# A release build must not be lost to a moment without network. So: a submission that never reached
+# Apple is sent again; one that got an id is never sent twice, its id is waited for instead; and any
+# answer from Apple other than Accepted ends this at once. Seconds before each further try:
+pauses=(15 30 60 120)
+
+auth=(--key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+# NSURLError: timed out, host not found, cannot connect, connection lost, DNS failed, offline.
+lost_connection() { grep -qE 'NSURLErrorDomain Code=-100[134569]([^0-9]|$)' <<<"$1"; }
+submission_id() { awk '!found && $1 == "id:" {print $2; found = 1}' <<<"$1"; }
+
+id=""
+for ((try = 0; ; try++)); do
+  if [ -n "$id" ]; then ask=(wait "$id"); else ask=(submit "$upload" --wait); fi
+  rc=0
+  out="$(xcrun notarytool "${ask[@]}" "${auth[@]}" --timeout 30m 2>&1)" || rc=$?
+  echo "$out"
+  [ -n "$id" ] || id="$(submission_id "$out")"
+  if [ "$rc" -eq 0 ] && grep -q "status: Accepted" <<<"$out"; then break; fi
+  if [ "$rc" -eq 0 ] || ! lost_connection "$out" || [ "$try" -ge "${#pauses[@]}" ]; then
+    echo "::error::notarisation did not return Accepted." >&2
+    [ -n "$id" ] && xcrun notarytool log "$id" "${auth[@]}" >&2 || true
+    exit 1
+  fi
+  echo "notarise-macos: no connection to Apple; trying again in ${pauses[$try]} s" >&2
+  sleep "${pauses[$try]}"
+done
 
 if [ "$staple" = 1 ]; then
   xcrun stapler staple "$ARTEFACT"

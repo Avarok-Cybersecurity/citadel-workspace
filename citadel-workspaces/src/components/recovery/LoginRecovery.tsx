@@ -3,10 +3,10 @@
  * console the phrase sign-in lands in. Both are loaded only when opened: neither, nor the
  * 2048-word list the phrase is checked against, is on the landing path.
  */
+import { Trace } from '@/components/loading/Trace';
 import { lazy, Suspense, type LazyExoticComponent } from 'react';
 import type { RecoverAccountForm as RecoverAccountFormComponent } from './RecoverAccountForm';
 import type { RecoveryConsole as RecoveryConsoleComponent } from './RecoveryConsole';
-import { Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { browserSignInDeps, tenantOf } from '@/lib/sign-in';
 import type { AccountRef } from '@/lib/sign-in/types';
@@ -24,7 +24,7 @@ const RecoveryConsole: LazyExoticComponent<typeof RecoveryConsoleComponent> = la
 export const showsRecovery = (recovery: AccountRecovery): boolean => recovery.recovering || recovery.recovered !== null;
 
 const Loading = (): JSX.Element => (
-  <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Loading…</p>
+  <p className="flex items-center gap-2 text-sm text-muted-foreground"><Trace className="h-4 w-4" label={null} />Loading…</p>
 );
 
 export function LoginRecoveryCard({ h, recovery, scope }: { h: LoginHandler; recovery: AccountRecovery; scope: string | null }): JSX.Element {

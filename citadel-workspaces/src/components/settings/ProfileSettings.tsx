@@ -1,7 +1,8 @@
+import { Trace } from '@/components/loading/Trace';
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState, useEffect, useCallback } from 'react';
 import { describeFailure } from '@/lib/failure-message';
 import { debugLog } from '@/lib/debug-config';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast, useEventListener } from '@/hooks';
@@ -109,7 +110,7 @@ export function ProfileSettings(): JSX.Element {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <PanelLoader says="Loading your profile" />
       </div>
     );
   }
@@ -167,7 +168,7 @@ export function ProfileSettings(): JSX.Element {
         >
           {isSaving ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Trace className="h-4 w-4" label={null} />
               Saving...
             </>
           ) : (

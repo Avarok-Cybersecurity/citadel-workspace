@@ -4,14 +4,14 @@ use citadel_sdk::prelude::{
     BackendType, LinkManagerMode, MaxSecurityLevel, NodeBuilder, NodeType, SecurityLevel, ServerId,
     StackedRatchet,
 };
+use clap::Parser;
 use std::error::Error;
 use std::net::SocketAddr;
-use structopt::StructOpt;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     citadel_sdk::logging::setup_log();
-    let opts: Options = Options::from_args();
+    let opts: Options = Options::parse();
     // Required, as for the agent: the SDK has no default STUN list.
     let stun_servers = StunServers::resolve(
         std::env::var(STUN_SERVERS_ENV).ok().as_deref(),
@@ -39,23 +39,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[derive(Debug, StructOpt)]
-#[structopt(
+#[derive(Debug, Parser)]
+#[command(
     name = "citadel-service-bin",
+    version,
     about = "Used for running a local service for citadel applications"
 )]
 struct Options {
-    #[structopt(short, long)]
+    #[arg(short, long)]
     bind: SocketAddr,
-    #[structopt(short, long)]
+    #[arg(short, long)]
     dangerous: Option<bool>,
     /// Three comma-separated STUN servers as host:port (no scheme). Required;
     /// `INTERNAL_SERVICE_STUN_SERVERS` env var overrides this.
-    #[structopt(long)]
+    #[arg(long)]
     stun_servers: Option<String>,
     /// The id this server's sessions resume under: 64 hex digits, the digest of its long-term
     /// identity key (`citadel_identity::server_id`). Required; there is no default.
-    #[structopt(long)]
+    #[arg(long)]
     server_id: String,
 }
 

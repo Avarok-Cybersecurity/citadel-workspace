@@ -18,7 +18,8 @@ export interface SecurityAndProfileStepsProps {
   serverAddress: string;
   serverPassword: string;
   defaultWorkspace?: string;
-  onSecurityBack: () => void;
+  /** Back to the step the address and the server password are on. */
+  onAddressStep: () => void;
   onSecurityChosen: () => void;
   onJoinBack: () => void;
   onJoined: (cid: string) => void;
@@ -30,7 +31,7 @@ export function SecurityAndProfileSteps({
   serverAddress,
   serverPassword,
   defaultWorkspace,
-  onSecurityBack,
+  onAddressStep,
   onSecurityChosen,
   onJoinBack,
   onJoined,
@@ -39,7 +40,7 @@ export function SecurityAndProfileSteps({
     return (
       <SecuritySettings
         onNext={onSecurityChosen}
-        onBack={onSecurityBack}
+        onBack={onAddressStep}
         onComplete={(chosen: SecuritySettingsValues): void => {
           choices.setSecuritySettings(chosen);
           onSecurityChosen();
@@ -56,6 +57,7 @@ export function SecurityAndProfileSteps({
         onJoined(cid);
       }}
       onBack={onJoinBack}
+      onAddressStep={onAddressStep}
       defaultWorkspace={defaultWorkspace}
       serverAddress={serverAddress}
       serverPassword={serverPassword}

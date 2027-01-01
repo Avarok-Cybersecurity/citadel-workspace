@@ -13,6 +13,7 @@ import type { MapNode } from '@/lib/desktop/desk-map';
 import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import type { DeskSpaceProps } from './DeskSpace';
 import type { OrgPorts } from './org/org-ports';
+import type { PeoplePort } from './people/people-port';
 import type { DeskPictures } from '@/lib/desktop/desk-picture';
 import type { DeskStore } from '@/lib/desktop/desk-store';
 import type { RecentFilesStore } from '@/lib/recent-files/recent-files-store';
@@ -93,6 +94,8 @@ export interface DeskPorts {
   readonly Space: ComponentType<DeskSpaceProps>;
   /** A hook, like `useMap`: what the organisation says of a place. */
   readonly useOrg: (here: InstallsHere, openAbout: () => void) => OrgPorts;
+  /** Who else is in the windows of a shared desktop. */
+  readonly people: PeoplePort;
   /** An app running in a window or a card: `windowKey` is that one's own, so two windows of one app are two instances. `on` is the file it is open on. */
   readonly appPane: (appId: string, windowKey: string, on: PaneFile | null) => ReactNode;
   /** The version, and this computer's own figures. */

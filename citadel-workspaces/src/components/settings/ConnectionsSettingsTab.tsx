@@ -1,3 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState, useEffect } from 'react';
 import { describeFailure } from '@/lib/failure-message';
 import { debugLog } from '@/lib/debug-config';
@@ -5,7 +7,6 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { p2pRegistrationService } from '@/lib/p2p-registration-service';
-import { Loader2 } from 'lucide-react';
 import { runAsyncSetup } from '@/lib/utils/async-utils';
 import { SETTING_ROW } from './setting-row';
 import { PeerRelayConsentSection } from './PeerRelayConsentSection';
@@ -57,7 +58,7 @@ export function ConnectionsSettingsTab(): JSX.Element {
   if (loading) {
     return (
       <div className="flex justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-primary-accent" />
+        <PanelLoader says="Loading your connections" />
       </div>
     );
   }
@@ -74,7 +75,7 @@ export function ConnectionsSettingsTab(): JSX.Element {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {savingAutoAccept && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+          {savingAutoAccept && <Trace className="h-4 w-4 text-muted-foreground" label="Saving" />}
           <Switch
             id="auto-accept-registrations"
             checked={autoAcceptRegistrations}

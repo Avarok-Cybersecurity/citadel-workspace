@@ -1,7 +1,8 @@
-/** Until an app has drawn, its place shows a skeleton; when that takes long, "Try again"; nothing once it has drawn. */
+/** Until an app has drawn, its place shows the loader; when that takes long, "Try again"; nothing once it has drawn. */
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { AppStarting, FIRST_FRAME_MS, SLOW_LOAD_MS, type HostShows } from '../app-loading';
+import { LONG_MS } from '@/components/loading/Conduit';
+import { AppStarting, FIRST_FRAME_MS, type HostShows } from '../app-loading';
 
 const pass = (ms: number): void => { act((): void => { vi.advanceTimersByTime(ms); }); };
 const skeleton = (): HTMLElement | null => screen.queryByTestId('app-page-skeleton');
@@ -10,14 +11,14 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('an app that is starting', () => {
-  it('has a skeleton at once, and "Try again" only once it takes long', () => {
+  it('has its loader at once, and "Try again" only once it takes long', () => {
     const retry: Mock<() => void> = vi.fn<() => void>();
     render(<AppStarting name="Kanban" shows={{ state: 'starting', drawn: false }} covered={false} onRetry={retry} />);
     expect(skeleton()).not.toBeNull();
-    pass(SLOW_LOAD_MS - 1);
+    pass(LONG_MS - 1);
     expect(screen.queryByTestId('app-loading-retry')).toBeNull();
     pass(1);
-    expect(screen.getByTestId('app-loading-slow').textContent).toContain('This is taking longer than usual.');
+    expect(skeleton()?.textContent).toContain('Taking longer than usual.');
     fireEvent.click(screen.getByTestId('app-loading-retry'));
     expect(retry).toHaveBeenCalledTimes(1);
   });

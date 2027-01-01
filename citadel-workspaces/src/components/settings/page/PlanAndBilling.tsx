@@ -1,6 +1,7 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ArrowUpCircle, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowUpCircle, ExternalLink } from 'lucide-react';
 import type { BillingPortalAnswer, UpgradeCheckoutAnswer, UpgradePlan } from 'citadel-workspace-client-ts';
 import { Button } from '@/components/ui/button';
 import { ManageSubscriptionDialog } from '@/components/layout/sidebar/ManageSubscriptionDialog';
@@ -63,7 +64,7 @@ export function PlanAndBilling({ slug, api, openTab, openSessionPortal, openChec
           </p>
         )}
       </div>
-      {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />}
+      {busy && <Trace className="h-4 w-4 text-muted-foreground" label={null} />}
       {!busy && upgrade && (
         <Button className={BUTTON} onClick={(): void => setAsking('upgrade')} data-testid="open-upgrade-plan">
           <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />Upgrade plan

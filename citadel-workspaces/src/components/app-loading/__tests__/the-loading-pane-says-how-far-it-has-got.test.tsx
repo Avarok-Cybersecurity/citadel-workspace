@@ -1,6 +1,6 @@
 /**
  * The loading pane every app shows: a sheet of paper where the document will be (never an empty
- * pane), a sentence in a live region that changes once per stage, and a bar that is measured only
+ * pane), a sentence in a live region that changes once per stage, and a loader that is measured only
  * when the stage has a fraction. No mocks.
  */
 import { describe, expect, it } from 'vitest';
@@ -16,11 +16,11 @@ describe('the loading pane', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading Citadel Docs…');
   });
 
-  it('is indeterminate while nothing is measured: no value, and the bar sweeps', () => {
+  it('is indeterminate while nothing is measured: no value, and nothing on the mark is finished', () => {
     render(<AppLoadingPane appName="Citadel Docs" stage={{ kind: 'document' }} />);
     const bar: HTMLElement = screen.getByRole('progressbar', { name: 'Opening the document…' });
     expect(bar).not.toHaveAttribute('aria-valuenow');
-    expect(bar.firstElementChild).toHaveAttribute('data-indeterminate');
+    expect(bar.querySelectorAll('.core.lit')).toHaveLength(0);
   });
 
   it('is measured during a download of known size, with the bytes as its value text', () => {
@@ -30,16 +30,14 @@ describe('the loading pane', () => {
     expect(bar).toHaveAttribute('aria-valuemin', '0');
     expect(bar).toHaveAttribute('aria-valuemax', '100');
     expect(bar).toHaveAttribute('aria-valuetext', '1 MB of 4 MB');
-    expect(bar.firstElementChild).not.toHaveAttribute('data-indeterminate');
-    expect((bar.firstElementChild as HTMLElement).style.width).toBe('25%');
+    expect(bar.querySelectorAll('.core.lit'), 'a fifth is finished, two are not').toHaveLength(1);
     // Shown to the eye; the progressbar already says it to a screen reader.
-    expect(screen.getByTestId('app-loading-detail')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('1 MB of 4 MB').closest('p')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('announces the stage, not the bytes: the live region holds only the sentence', () => {
     render(<AppLoadingPane appName="Citadel Docs" stage={{ kind: 'engine', bytes: { loaded: 10, total: 40 } }} />);
     const live: HTMLElement = screen.getByRole('status');
-    expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live.textContent).toBe('Downloading the Citadel Docs engine…');
   });
 });

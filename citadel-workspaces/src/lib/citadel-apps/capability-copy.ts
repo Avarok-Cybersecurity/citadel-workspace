@@ -38,6 +38,7 @@ export const CAPABILITY_COPY: Record<Capability, CapabilityCopy> = {
   'files.write': { label: 'Save files to this workspace', risk: 'high', installerNeeds: 'AppInstallAllowFiles' },
   'chat.read': { label: 'Read messages in the page’s chat', risk: 'medium', installerNeeds: 'AppInstallAllowChat' },
   'chat.send': { label: 'Send messages in the page’s chat', risk: 'medium', installerNeeds: 'AppInstallAllowChat' },
+  'window.people': { label: 'See who else is in this window', risk: 'medium', installerNeeds: 'AppInstallAllowMembers' },
   'members.list': { label: 'See who is a member', risk: 'medium', installerNeeds: 'AppInstallAllowMembers' },
   'storage.user': storage('Keep its own data for each person'),
   'storage.scope': storage('Keep data shared by everyone it is installed for'),

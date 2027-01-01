@@ -1,8 +1,9 @@
+import { Trace } from '@/components/loading/Trace';
 import { LoginAdvancedOptions } from "./LoginAdvancedOptions";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, User, LogIn } from "lucide-react";
+import { User, LogIn } from "lucide-react";
 import { SecuritySettings, SecuritySettingsValues } from "./SecuritySettings";
 import { useLoginHandler, type LoginHandler } from "./useLoginHandler";
 import { SignInAccounts, SignInScopeLine } from "./sign-in/SignInAccounts";
@@ -191,7 +192,7 @@ export function Login({ onNext, onCancel, focusOnOpen = false, initialUsername, 
         >
           {loading ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <Trace className="h-4 w-4" label={null} />
               Signing in...
             </>
           ) : (

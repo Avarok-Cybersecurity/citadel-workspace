@@ -95,6 +95,11 @@ function forThePage(covering: readonly AppInstall[]): readonly AppInstall[] {
   return shared.length > 0 ? shared : covering;
 }
 
+/** The install of an app that runs on a page: the first of `covering` that is on for this person and active. */
+export function runningOf(covering: readonly AppInstall[], disabledForMe: ReadonlySet<string>): AppInstall | null {
+  return forThePage(covering).find((i: AppInstall): boolean => !disabledForMe.has(i.id) && i.state === 'Active') ?? null;
+}
+
 export function zoneView(props: ZoneProps, f: ZoneFacts, placed: Placement['kind']): ZoneView {
   if (f.listing === 'failed' || f.installs === 'failed') return { kind: 'failed' };
   if (f.listing === 'unavailable' || f.installs === 'unavailable') return { kind: 'not-available' };
@@ -103,15 +108,16 @@ export function zoneView(props: ZoneProps, f: ZoneFacts, placed: Placement['kind
   if (!runsOn(f.listing.manifest, placed)) return { kind: 'wrong-surface', name };
   const me: string = f.me;
   const ofApp: AppInstall[] = f.installs.filter((i: AppInstall) => i.app_id === props.app);
-  const covering: readonly AppInstall[] = forThePage(ofApp.filter((i: AppInstall) => covers(i.scope, me, f.nodeId, f.ancestors)));
+  const reaching: AppInstall[] = ofApp.filter((i: AppInstall) => covers(i.scope, me, f.nodeId, f.ancestors));
+  const covering: readonly AppInstall[] = forThePage(reaching);
   if (covering.length === 0) {
     const elsewhere: boolean = ofApp.length > 0;
     return f.mayInstall === 'yes' ? { kind: 'install', name, elsewhere } : f.mayInstall === 'no' ? { kind: 'ask-admin', name, elsewhere } : { kind: 'loading' };
   }
   const enabled: AppInstall[] = covering.filter((i: AppInstall) => !f.disabledForMe.has(i.id));
   if (enabled.length === 0) return { kind: 'disabled', name, install: covering[0] };
-  const active: AppInstall | undefined = enabled.find((i: AppInstall) => i.state === 'Active');
-  if (active === undefined) {
+  const active: AppInstall | null = runningOf(reaching, f.disabledForMe);
+  if (active === null) {
     const s: AppInstall['state'] = enabled[0].state;
     return typeof s === 'object' && 'NeedsConsent' in s ? { kind: 'needs-consent', name, version: s.NeedsConsent.version } : { kind: 'suspended', name };
   }

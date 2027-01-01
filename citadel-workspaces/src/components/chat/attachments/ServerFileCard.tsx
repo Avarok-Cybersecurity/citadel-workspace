@@ -4,8 +4,9 @@
  * saves the original bytes under the sender's name, sanitised, and the file's menu (Open in the
  * app that opens it, Download), which a right-click on the card opens too.
  */
+import { Trace } from '@/components/loading/Trace';
 import { useContext, useMemo } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/format-bytes';
 import { FileTypeIcon } from '@/lib/file-icons/file-icon';
@@ -52,7 +53,7 @@ export function ServerFileCard({ file }: { file: SharedFile }): JSX.Element {
               data-testid="server-file-download"
               className="h-[44px] w-[44px] shrink-0"
             >
-              {view.busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <Download className="h-4 w-4" />}
+              {view.busy ? <Trace className="h-4 w-4" label="Downloading" /> : <Download className="h-4 w-4" />}
             </Button>
           )}
           <ChatFileMenu name={file.name} opening={opening} download={view.download} />

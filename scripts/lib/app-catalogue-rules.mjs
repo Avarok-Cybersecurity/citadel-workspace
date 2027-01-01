@@ -25,7 +25,7 @@ export const RULE_MODULES = [
   'manifest/manifest-rules-session.ts', 'manifest/canonical-domain.ts',
   'app-identity.ts', 'icon.ts',
   // The capability list is the SDK's generated one, read from its grant table and through the host's module.
-  'host/capabilities.ts', 'sdk/generated/AbiConstants.ts', 'sdk/generated/GrantTable.ts',
+  'host/capabilities.ts', 'sdk/generated/AbiConstants.ts', 'sdk/generated/AbiLimits.ts', 'sdk/generated/GrantTable.ts',
 ];
 
 const RELATIVE_IMPORT = /(from\s+['"])(\.{1,2}\/[^'"]+)(['"])/g;

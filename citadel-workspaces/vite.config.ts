@@ -10,6 +10,7 @@ import { IN_PAGE_AGENT_WASM_CACHE, IN_PAGE_AGENT_WASM_PATH } from "./src/lib/mob
 import { manifestForBuild, checkedMinSeq, crateVersion, recordedUxScore } from "./src/lib/pwa/version-manifest";
 import { MIN_BUILD_SEQ } from "./src/lib/pwa/min-build-seq";
 import { VERSION_MANIFEST_PATH } from "./src/lib/pwa/deployed-version";
+import { workerShellEntryPlugin } from "./src/build/worker-shell-entry";
 import { KIT_MANIFEST } from "./src/pwa/kit-manifest.generated";
 import { serviceChunkFor, sharedServiceDependencyChunkFor } from "./src/build/service-chunks";
 import { appCataloguePlugin } from "./src/build/app-catalogue-asset";
@@ -368,6 +369,7 @@ export default defineConfig(({ mode }) => {
           type: 'module',
         },
       }),
+      workerShellEntryPlugin(path.resolve(__dirname, 'dist')),
     ].filter(Boolean),
 
     // Prevent vite from obscuring rust errors

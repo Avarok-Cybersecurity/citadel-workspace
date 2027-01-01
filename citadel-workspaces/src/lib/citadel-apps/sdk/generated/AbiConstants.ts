@@ -72,6 +72,7 @@ import type { Notify } from "./Notify";
 import type { OpenMenu } from "./OpenMenu";
 import type { OpenedFileSave } from "./OpenedFileSave";
 import type { OpenedFileSaved } from "./OpenedFileSaved";
+import type { PeopleHere } from "./PeopleHere";
 import type { RandomBytes } from "./RandomBytes";
 import type { RequestFrames } from "./RequestFrames";
 import type { RequestHeight } from "./RequestHeight";
@@ -104,6 +105,7 @@ import type { TopicOpened } from "./TopicOpened";
 import type { TopicPublish } from "./TopicPublish";
 import type { Transport } from "./Transport";
 import type { UnixTime } from "./UnixTime";
+import type { WindowPeople } from "./WindowPeople";
 
 export const ABI_NAMESPACE = "citadel_app_abi_1" as const;
 export const ABI_ID = "citadel-app-abi-1" as const;
@@ -174,6 +176,7 @@ export const GROUPS: Readonly<Record<Group, number>> = {
   system: 20,
   conversation: 21,
   text: 22,
+  window: 23,
 };
 
 /** The group each capability opens. */
@@ -217,6 +220,7 @@ export const CAPABILITY_GROUP: Readonly<Record<Capability, Group>> = {
   "ui.conversation": "conversation",
   "ui.text": "text",
   "files.opened": "files",
+  "window.people": "window",
 };
 
 /** The capability a Kv* op needs, by its `backend` tag. */
@@ -244,45 +248,8 @@ export const SERVE_PLANE_CAPABILITY = {
   p2p: "ihttp.p2p.serve",
 } as const satisfies Readonly<Record<keyof ServeOn, Capability>>;
 
-export const MAX_TOPICS = 4 as const;
-export const MAX_TOPIC_NAME_LEN = 32 as const;
-export const TOPIC_MAX_MSG_BYTES_CEILING = 16384 as const;
-export const TOPIC_MAX_MSGS_PER_S_CEILING = 4 as const;
-export const TOPIC_ENVELOPE_OVERHEAD = 66 as const;
-export const LIMIT_TOPIC_RATE = "topic_rate" as const;
-export const LIMIT_TOPIC_BYTES = "topic_bytes" as const;
-export const TOPIC_ENVELOPE_TAG = "citadel-topic/1" as const;
-export const ABI_MINOR = 4 as const;
-export const ABI_MINOR_CANVAS_EXT = 1 as const;
-export const ABI_MINOR_CONVERSATION = 2 as const;
-export const ABI_MINOR_LOOK = 3 as const;
-export const ABI_MINOR_TEXT = 4 as const;
-export const TEXT_MAX_BYTES = 4194304 as const;
-export const TEXT_MAX_LINE_CHARS = 512 as const;
-export const TEXT_MAX_ACTIONS = 3 as const;
-export const TEXT_SETTLES_MS = 400 as const;
-export const TEXT_SETTLES_WITHIN_MS = 1000 as const;
-export const RANDOM_MAX_BYTES = 4096 as const;
-export const CONVERSATION_MAX_ROWS = 500 as const;
-export const CONVERSATION_MAX_ROWS_PER_CALL = 100 as const;
-export const CONVERSATION_MAX_TEXT_CHARS = 8192 as const;
-export const CONVERSATION_MAX_LINE_CHARS = 512 as const;
-export const CONVERSATION_MAX_ENTRIES = 64 as const;
-export const MAX_SESSION_SERVERS = 2 as const;
-export const SESSION_MAX_MSG_BYTES_CEILING = 1048576 as const;
-export const SESSION_MAX_MSGS_PER_S_CEILING = 64 as const;
-export const PATH_MIN_POINTS = 2 as const;
-export const PATH_MAX_POINTS = 256 as const;
-export const REGION_ID_MAX_LEN = 64 as const;
-export const REGION_LABEL_MAX_CHARS = 256 as const;
-export const MAX_REGIONS_PER_FRAME = 512 as const;
-export const LIMIT_RANDOM_BYTES = "random_bytes" as const;
-export const LIMIT_CONVERSATION = "conversation" as const;
-export const LIMIT_TEXT = "text" as const;
-export const REFUSED_TYPED_SINCE = "typed_since" as const;
-export const LIMIT_SESSION_BYTES = "session_bytes" as const;
-export const LIMIT_SESSION_RATE = "session_rate" as const;
-export const LIMIT_CANVAS_DRAW = "canvas_draw" as const;
+
+export * from "./AbiLimits";
 
 /** Every op. `granted_by`: holding ANY ONE of these admits the call; null = decided by the arguments (KV_BACKEND_CAPABILITY). */
 export const OPS = [
@@ -358,6 +325,7 @@ export const OPS = [
   { group: "text", op: 2, name: "TextRead", granted_by: ["ui.text"] },
   { group: "text", op: 3, name: "TextMark", granted_by: ["ui.text"] },
   { group: "text", op: 4, name: "TextHide", granted_by: ["ui.text"] },
+  { group: "window", op: 1, name: "WindowPeople", granted_by: ["window.people"] },
 ] as const satisfies readonly { group: Group; op: number; name: string; granted_by: readonly Capability[] | null }[];
 
 /** Op name -> its argument struct. */
@@ -434,6 +402,7 @@ export type OpArgs = {
   TextRead: TextRead;
   TextMark: TextMark;
   TextHide: TextHide;
+  WindowPeople: WindowPeople;
 };
 
 /** Op name -> the `ok` payload of its HostReply. */
@@ -510,6 +479,7 @@ export type OpReplies = {
   TextRead: TextValue;
   TextMark: null;
   TextHide: null;
+  WindowPeople: PeopleHere;
 };
 
 /** THE lifecycle transition table (citadel-app-sdk-types lifecycle.rs): state -> step -> next. A step not listed is illegal. */

@@ -1,3 +1,4 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState, useRef, useCallback , type RefObject , type ChangeEvent , type DragEvent } from 'react';
 import { Upload, X } from 'lucide-react';
 import type { ImageUploadKind } from './image-upload-kinds';
@@ -156,7 +157,7 @@ export function AvatarUpload({ kind, currentAvatar, onAvatarChange, disabled = f
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center bg-muted">
             {isProcessing ? (
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-accent" />
+              <Trace className="h-8 w-8" label="Preparing the picture" />
             ) : (
               <>
                 <Placeholder className="h-12 w-12 text-muted-foreground" />

@@ -38,7 +38,7 @@ import { BLANK_JOIN_FORM } from '../join-form-blank';
  */
 const registration: JoinRegistration = {
   formData: BLANK_JOIN_FORM,
-  isRegistering: false,
+  isRegistering: false, failure: null, retry: vi.fn(),
   showNotInitializedModal: false,
   showConnectModal: false,
   connectStatus: 'connecting',
@@ -63,7 +63,7 @@ function renderJoin(state: Partial<JoinRegistration>): void {
   overrides = state;
   render(
     <MemoryRouter>
-      <Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="citadel.example.com:12400" serverPassword="" />
+      <Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="citadel.example.com:12400" serverPassword="" />
     </MemoryRouter>,
   );
 }

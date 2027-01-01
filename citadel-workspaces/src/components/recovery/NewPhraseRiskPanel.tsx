@@ -1,6 +1,7 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Loader2, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NEW_PHRASE_RISK_COPY as COPY } from '@/lib/recovery/new-phrase-copy';
 import type { PhraseRisk } from '@/lib/recovery/new-phrase-risk';
@@ -57,7 +58,7 @@ export function NewPhraseRiskPanel({ risk, busy, onMake, onCancel }: {
         <Button type="button" variant="outline" className="min-h-[44px]" disabled={busy} onClick={onCancel} data-testid="new-phrase-cancel">{COPY.cancel}</Button>
         {goingOn ? (
           <Button type="button" className="min-h-[44px] gap-2" disabled={busy || kept === null} onClick={onMake} data-testid="new-phrase-make">
-            {busy && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}{COPY.make}
+            {busy && <Trace className="h-4 w-4" label={null} />}{COPY.make}
           </Button>
         ) : (
           <Button type="button" variant="outline" className="h-auto min-h-[44px] whitespace-normal py-2 text-left" onClick={goOn} data-testid="new-phrase-stolen">{COPY.stolen}</Button>

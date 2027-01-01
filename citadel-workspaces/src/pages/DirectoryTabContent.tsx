@@ -7,7 +7,8 @@
  * different sentences, which is the whole content of this file.
  */
 
-import { Loader2, Users } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { Users } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MemberListItem, type MemberDisplay } from './MemberListItem';
 
@@ -42,7 +43,7 @@ export function DirectoryTabContent({
   if (members.length === 0 && loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground" data-testid="directory-loading" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        <Trace className="h-4 w-4" label={null} />
         Loading members…
       </div>
     );

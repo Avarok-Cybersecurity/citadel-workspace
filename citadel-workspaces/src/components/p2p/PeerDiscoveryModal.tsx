@@ -1,9 +1,11 @@
+import { Trace } from '@/components/loading/Trace';
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import React from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Users, RefreshCw, Loader2, Signal } from 'lucide-react';
+import { Users, RefreshCw, Signal } from 'lucide-react';
 import { usePeerDiscovery } from './usePeerDiscovery';
 import { PeerListItem } from './PeerListItem';
 import { shortPeerHandle } from '@/lib/peer-display';
@@ -54,7 +56,7 @@ export const PeerDiscoveryModal: React.FC<PeerDiscoveryModalProps> = ({ isOpen, 
               className="text-primary-accent hover:text-primary-accent"
             >
               {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Trace className="h-4 w-4" label="Looking for people" />
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
@@ -85,7 +87,7 @@ export const PeerDiscoveryModal: React.FC<PeerDiscoveryModalProps> = ({ isOpen, 
           <ScrollArea className="h-[400px]">
             {loading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-primary-accent" />
+                <PanelLoader says="Looking for people in this workspace" />
               </div>
             ) : peers === null ? (
               /* Discovery has not succeeded, which is NOT "there is nobody

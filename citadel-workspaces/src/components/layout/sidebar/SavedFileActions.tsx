@@ -2,7 +2,8 @@
  * Open, or Reveal in folder, for a file the agent saved and no Citadel App opens: the dialog's
  * primary action, above the saved path and its copy control (which stays, as the secondary one).
  */
-import { ExternalLink, FolderOpen, Loader2 } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { ExternalLink, FolderOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { SavedFileOffer } from '@/lib/received-files/saved-file-offer';
 import type { SavedFileIO } from '@/lib/received-files/saved-file-io';
@@ -38,7 +39,7 @@ export function SavedFileActions({ name, size, offer, io }: SavedFileActionsProp
       {phase === 'checking' && <p className="text-sm text-muted-foreground">Checking the file with your agent…</p>}
       {(phase === 'open' || phase === 'handoff') && (
         <Button type="button" className={ACTION} onClick={(): void => { void actions.open(); }} disabled={busy} data-testid="saved-file-open">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <ExternalLink className="h-4 w-4" aria-hidden="true" />}
+          {busy ? <Trace className="h-4 w-4" label={null} /> : <ExternalLink className="h-4 w-4" aria-hidden="true" />}
           Open
         </Button>
       )}

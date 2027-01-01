@@ -11,6 +11,8 @@ import { frontWindow } from '@/lib/desktop/window-reducer';
 import type { DeskWindow } from '@/lib/desktop/window-types';
 import type { DeskShellProps } from '../desk-look';
 import { currentIn, slotIn, type StripPlace } from '../../strip-shell';
+import { WindowFaces } from '../../people/WindowFaces';
+import { WindowPeopleProvider } from '../../people/window-people-context';
 import { DeskNotice } from './DeskNotice';
 import { DeskSlide } from './DeskSlide';
 import { useBarSwipe } from './use-bar-swipe';
@@ -27,7 +29,7 @@ const SHOWN: string = 'absolute inset-0 flex flex-col overflow-hidden bg-card';
 const PUT_AWAY: string = 'hidden';
 
 export function PhoneDesk({ shell }: { shell: DeskShellProps }): JSX.Element {
-  const { state, area, onArea, dispatch, entryOf, mark, content, strip, notice, organisation } = shell;
+  const { state, area, onArea, dispatch, entryOf, mark, content, strip, notice, organisation, peopleIn } = shell;
   const [open, setOpen] = useState<boolean>(false);
   const stage: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const swipe: ReturnType<typeof useBarSwipe> = useBarSwipe(strip, stage);
@@ -46,6 +48,7 @@ export function PhoneDesk({ shell }: { shell: DeskShellProps }): JSX.Element {
         <header className="desk-phone-bar flex h-[48px] flex-none items-center" data-testid="desk-phone-bar">
           <button type="button" className={BAR_BUTTON} onClick={home} aria-label="Show the desktop" title="Show the desktop"><ChevronLeft aria-hidden className="h-[22px] w-[22px]" /></button>
           <h2 className="desk-title min-w-0 flex-1 truncate text-[15px]">{entryOf(front).name}</h2>
+          {area !== null && <WindowFaces key={front.id} store={peopleIn(front, strip.current)} widthPx={area.w} tools={false} active over={root} />}
           <button type="button" className={BAR_BUTTON} onClick={(): void => dispatch({ kind: 'close', id: front.id })} aria-label={`Close ${entryOf(front).name}`} title="Close"><X aria-hidden className="h-[20px] w-[20px]" /></button>
         </header>
       )}
@@ -55,7 +58,7 @@ export function PhoneDesk({ shell }: { shell: DeskShellProps }): JSX.Element {
         </div>
         {windows.map((win: DeskWindow): JSX.Element => (
           <section key={win.id} aria-label={entryOf(win).name} hidden={front?.id !== win.id} className={front?.id === win.id ? SHOWN : PUT_AWAY} data-testid={`desk-window-${win.id}`}>
-            {content(win, strip.current)}
+            <WindowPeopleProvider value={peopleIn(win, strip.current)}>{content(win, strip.current)}</WindowPeopleProvider>
           </section>
         ))}
         {open && area !== null && organisation({ area: { w: area.w, h: area.h - 60 }, hand: null, parked: null, onClose: (): void => setOpen(false), phone: true })}

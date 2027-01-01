@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useRef, useState } from 'react';
-import { ChevronDown, Loader2 } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -49,7 +50,8 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
     handleAddAccountToWorkspace,
     handleManageAccounts,
     handleNext,
-    handleBack,
+    handleAddressStep,
+    handleJoinBack,
   } = useWorkspaceSwitcher(workspaceName, setSignInRequest);
 
   /**
@@ -112,10 +114,7 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
               )}
             </div>
             {isSwitching ? (
-              /* Loader2 like the other 33 spinners, and a token colour: this
-                 was the app's only hand-rolled border spinner, and `border-white`
-                 on the sidebar's 97%-lightness light surface was invisible. */
-              <Loader2 className="h-[15px] w-[15px] shrink-0 animate-spin text-foreground" aria-hidden="true" />
+              <Trace className="h-[15px] w-[15px]" label="Switching workspace" />
             ) : (
               // Down: it opens a menu under the name. It pointed sideways, as a way into a page would.
               <ChevronDown
@@ -179,9 +178,9 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
           serverAddress={targetWorkspaceForNewAccount?.serverAddress ?? serverAddress}
           serverPassword={serverPassword}
           defaultWorkspace={targetWorkspaceForNewAccount?.workspaceName}
-          onSecurityBack={handleBack}
+          onAddressStep={handleAddressStep}
           onSecurityChosen={() => handleNext()}
-          onJoinBack={handleBack}
+          onJoinBack={handleJoinBack}
           onJoined={() => handleNext()}
         />
       )}

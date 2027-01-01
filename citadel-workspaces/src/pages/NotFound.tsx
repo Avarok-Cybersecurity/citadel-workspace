@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { ArrowLeft, RotateCw } from 'lucide-react';
 import { RELOADING } from '@/components/first-screen/ReloadingPage';
-import { CARD_WIDTH } from '@/components/first-screen/ScreenCard';
+import { CARD_TITLE, CARD_WIDTH } from '@/components/first-screen/ScreenCard';
 import { SignedOutCardPage } from '@/components/first-screen/SignedOutPage';
 import { Waiting, WAITING_BODY } from '@/components/first-screen/Waiting';
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,9 @@ import { useNewerBuildForUnknownRoute, type UnknownRouteState } from '@/pages/us
 
 const BUTTON: string = 'h-[44px] gap-[8px] rounded-[10px] text-[14px] font-semibold';
 
-const DETAIL: Readonly<Record<Extract<UnknownRoute, 'held' | 'missing' | 'unknown'>, string>> = {
+const DETAIL: Readonly<Record<Exclude<UnknownRoute, 'asking' | 'loading'>, string>> = {
   held: 'A newer version of Citadel is out and may have it. It loads by itself once nothing would be lost by reloading.',
+  behind: 'It may have this page, but could not be loaded yet. Try again in a moment.',
   missing: 'Check the address, or go back to the start.',
   unknown: 'Citadel could not check for a newer version, which may have it. Check your connection, then reload.',
 };
@@ -25,8 +26,12 @@ function Content({ route, reload, home }: UnknownRouteState & { home: () => void
   return (
     <div className="flex flex-col gap-[20px] text-center">
       <div>
-        <h1 className="text-[44px] font-bold leading-[1.08] text-primary-accent">404</h1>
-        <p className="mt-[8px] text-[16px] font-semibold leading-[24px] text-foreground">There is no page at this address</p>
+        {route === 'behind' ? <h1 className={CARD_TITLE}>A newer version is out</h1> : (
+          <>
+            <h1 className="text-[44px] font-bold leading-[1.08] text-primary-accent">404</h1>
+            <p className="mt-[8px] text-[16px] font-semibold leading-[24px] text-foreground">There is no page at this address</p>
+          </>
+        )}
         <p data-testid="not-found-detail" data-route={route} className={`mt-[4px] ${WAITING_BODY}`}>{DETAIL[route]}</p>
       </div>
       <div className="flex flex-col gap-[8px]">

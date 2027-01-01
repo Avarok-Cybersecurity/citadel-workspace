@@ -5,6 +5,7 @@
  * Non-disruptive UX - accessible via sidebar badge.
  */
 
+import { Trace } from '@/components/loading/Trace';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Dialog,
@@ -15,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { UserPlus, UserX, Loader2, Clock } from 'lucide-react';
+import { UserPlus, UserX, Clock } from 'lucide-react';
 import { peerRegistrationStore, PendingPeerRequest } from '@/lib/peer-registration-store';
 import { useToast, useEventListener } from '@/hooks';
 import { debugLog } from '@/lib/debug-config';
@@ -147,7 +148,7 @@ export const PendingRequestsModal: React.FC<PendingRequestsModalProps> = ({
                       data-testid="peer-accept"
                     >
                       {processingId === request.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Trace className="h-4 w-4" label="Accepting" />
                       ) : (
                         'Accept'
                       )}

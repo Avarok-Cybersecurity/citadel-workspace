@@ -104,7 +104,7 @@ export async function p2pRegister(
     // Wait for loading to complete
     console.log('  Waiting for peer list to load...');
     for (let i = 0; i < 15; i++) {
-      const loadingSpinner = page.locator('[role="dialog"] svg.lucide-loader-2.animate-spin, [role="dialog"] .animate-spin');
+      const loadingSpinner = page.locator('[role="dialog"]').locator('.conduit, [data-loader="trace"]').first();
       const isLoading = await isVisibleWithin(loadingSpinner, 500);
 
       if (!isLoading) {

@@ -20,8 +20,9 @@ import type { SystemOps } from "./SystemOps";
 import type { TextOps } from "./TextOps";
 import type { TopicOps } from "./TopicOps";
 import type { UiOps } from "./UiOps";
+import type { WindowOps } from "./WindowOps";
 
 /**
  * Any call, as the kernel's server re-check carries it (`AppsRequest::Call`).
  */
-export type HostCall = { "Canvas": CanvasOps } | { "Ui": UiOps } | { "Events": EventsOps } | { "Navigate": NavigateOps } | { "Nodes": NodesOps } | { "Md": MdOps } | { "Files": FilesOps } | { "Chat": ChatOps } | { "Members": MembersOps } | { "Storage": StorageOps } | { "Net": NetOps } | { "Ihttp": IhttpOps } | { "Clipboard": ClipboardOps } | { "Notify": NotifyOps } | { "Documents": DocumentsOps } | { "Log": LogOps } | { "Topic": TopicOps } | { "Session": SessionOps } | { "System": SystemOps } | { "Conversation": ConversationOps } | { "Text": TextOps };
+export type HostCall = { "Canvas": CanvasOps } | { "Ui": UiOps } | { "Events": EventsOps } | { "Navigate": NavigateOps } | { "Nodes": NodesOps } | { "Md": MdOps } | { "Files": FilesOps } | { "Chat": ChatOps } | { "Members": MembersOps } | { "Storage": StorageOps } | { "Net": NetOps } | { "Ihttp": IhttpOps } | { "Clipboard": ClipboardOps } | { "Notify": NotifyOps } | { "Documents": DocumentsOps } | { "Log": LogOps } | { "Topic": TopicOps } | { "Session": SessionOps } | { "System": SystemOps } | { "Conversation": ConversationOps } | { "Text": TextOps } | { "Window": WindowOps };

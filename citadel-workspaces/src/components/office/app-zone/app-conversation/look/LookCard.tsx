@@ -3,6 +3,7 @@
  * text to copy each, and what is waited for. The words are the app's, as plain text; the line
  * under a field is the page's, since an app asks for text here.
  */
+import { Trace } from '@/components/loading/Trace';
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useCopyToClipboard, type CopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { visibleLine, visibleText } from '@/lib/citadel-apps/conversation/visible-text';
@@ -36,7 +37,7 @@ function Status({ status }: { status: ConversationStatus | null }): JSX.Element 
   /* Always mounted, so a change is read out. "Done" is the app's to say, never the page's guess. */
   return (
     <p role="status" className="al-status" data-kind={status?.kind} data-testid="app-look-status" hidden={status === null}>
-      {status !== null && (status.kind === 'waiting' ? <span className="al-wait" aria-hidden="true" /> : <LookIcon name={status.kind === 'done' ? 'check' : 'warn'} />)}
+      {status !== null && (status.kind === 'waiting' ? <Trace className="al-wait" label={null} /> : <LookIcon name={status.kind === 'done' ? 'check' : 'warn'} />)}
       {status !== null && <span>{visibleLine(status.text)}</span>}
     </p>
   );

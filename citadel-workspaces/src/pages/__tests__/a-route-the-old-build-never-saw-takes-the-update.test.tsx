@@ -64,7 +64,7 @@ describe('an address this build does not know', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('is a 404 again when the reload was made and never came', async () => {
+  it('says a newer version is out when the reload was made and never came', async () => {
     vi.useFakeTimers();
     reload.mockImplementation(async (): Promise<ReloadOutcome> => { sayPageReloads({ into: 'newer-build', carriesAll: true }); return 'reloading'; });
     deployed('/assets/index-new.js');
@@ -72,7 +72,8 @@ describe('an address this build does not know', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Loading a newer version');
     act(() => { vi.advanceTimersByTime(RELOAD_COMES_WITHIN_MS); });
     vi.useRealTimers();
-    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('A newer version is out');
+    expect(screen.queryByText('404')).toBeNull();
   });
 
   it('says it is looking, not 404, until the site answers', async () => {
@@ -106,11 +107,12 @@ describe('an address this build does not know', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('does not reload a second time for the same address', async () => {
+  it('does not reload a second time for the same address, nor call it a 404 while the newer build is not loaded', async () => {
     sessionStorage.setItem(RELOADED_FOR_KEY, '/s');
     deployed('/assets/index-new.js');
     await show('/s');
-    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('A newer version is out');
+    expect(screen.queryByText('404')).toBeNull();
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -134,11 +136,20 @@ describe('an address this build does not know', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it('is a 404 again when the newer build could not be loaded, and may be tried again', async () => {
+  it('is an honest 404 after its reload, once this build is the deployed one', async () => {
+    sessionStorage.setItem(RELOADED_FOR_KEY, '/nowhere');
+    deployed(RUNNING);
+    await show('/nowhere');
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says a newer version is out when it could not be loaded, and may be tried again', async () => {
     reload.mockResolvedValue('said-on-banner');
     deployed('/assets/index-new.js');
     await show('/s');
-    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('A newer version is out');
+    expect(screen.queryByText('404')).toBeNull();
     expect(sessionStorage.getItem(RELOADED_FOR_KEY)).toBeNull();
   });
 });

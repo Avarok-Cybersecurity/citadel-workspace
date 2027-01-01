@@ -10,6 +10,7 @@
 import { strict as assert } from 'node:assert';
 import { newParityContext } from '../ci-parity.mjs';
 import { openChat, closeChat } from './checks-chat-ux-open.mjs';
+import { layerTakesKeys } from '../layer-takes-keys.mjs';
 
 const ID = 'm28';
 
@@ -25,7 +26,7 @@ async function onATouchscreenTheDotsWaitForATap({ page, url, viewport }) {
     const menu = touch.getByTestId('bubble-menu');
     const shown = () => dots.evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
     const opened = (how) => menu.waitFor({ state: 'visible', timeout: 3000 }).catch(() => { throw new Error(`${how} did not open the menu`); });
-    const close = async () => { await touch.keyboard.press('Escape'); await menu.waitFor({ state: 'detached', timeout: 3000 }); };
+    const close = async () => { await layerTakesKeys(touch); await touch.keyboard.press('Escape'); await menu.waitFor({ state: 'detached', timeout: 3000 }); };
 
     assert.equal(await shown(), false, 'the ⋮ is drawn beside a message nobody has touched');
     await text.tap();

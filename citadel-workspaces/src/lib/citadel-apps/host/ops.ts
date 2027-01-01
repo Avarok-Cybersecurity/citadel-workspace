@@ -65,6 +65,7 @@ const BINDINGS: { readonly [N in OpName]: Binding } = {
   RandomBytes: local('system'), ClockNow: local('system'),
   ConversationShow: local('conversation'), ConversationRows: local('conversation'), ConversationAnswer: local('conversation'), ConversationHide: local('conversation'),
   TextShow: local('text'), TextRead: local('text'), TextMark: local('text'), TextHide: local('text'),
+  WindowPeople: local('people'),
 };
 
 export interface OpEntry {

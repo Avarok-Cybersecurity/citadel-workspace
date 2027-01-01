@@ -145,7 +145,7 @@ export async function waitForWorkspaceLoaded(page: Page, timeout = 60000): Promi
   const startTime = Date.now();
 
   while (Date.now() - startTime < timeout) {
-    const loadingIndicator = page.locator('text="Loading workspace..."');
+    const loadingIndicator = page.getByTestId('workspace-loading');
     const isLoading = await loadingIndicator.isVisible().catch(() => false);
 
     if (!isLoading) {

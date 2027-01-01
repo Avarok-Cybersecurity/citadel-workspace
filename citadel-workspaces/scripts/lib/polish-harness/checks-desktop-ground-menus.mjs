@@ -4,6 +4,7 @@ import { settled } from './checks-controls.mjs';
 import { chosen, ground } from './checks-desktop-ground.mjs';
 import { newParityContext } from '../ci-parity.mjs';
 import { paintedContrast } from './painted-contrast.mjs';
+import { layerTakesKeys } from '../layer-takes-keys.mjs';
 
 /**
  * The menus of a desktop and what is behind it, in a real browser: the same rows from a right
@@ -49,13 +50,14 @@ async function everyWayToAMenuGivesTheSameRows({ page, url, viewport }) {
   await page.keyboard.press('Shift+F10');
   await menu.waitFor();
   assert.deepEqual(await rowsOf(menu), byPointer, 'the menu key gives another menu');
+  await layerTakesKeys(page);
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached' });
 
   const window_ = page.getByTestId('desk-window-1');
   await window_.locator('[data-desk-menu]').click();
-  // A menu takes keys a few ms after it is drawn: sooner than anyone presses one, not than this does.
   await settled(page);
+  await layerTakesKeys(page);
   const byIcon = await rowsOf(page.locator('.desk-window-menu'));
   assert.ok(byIcon.length >= 5, `a window's menu has only ${byIcon}`);
   await page.keyboard.press('Escape');

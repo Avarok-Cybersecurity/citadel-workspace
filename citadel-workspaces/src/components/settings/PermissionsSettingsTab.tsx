@@ -3,8 +3,9 @@
  * Settings, Profile. Read-only; the workspace's administrators change roles in Members and roles.
  */
 
+import { Trace } from '@/components/loading/Trace';
 import { useState, useEffect, useMemo } from 'react';
-import { Loader2, CheckCircle2, XCircle, Building2, RefreshCw } from 'lucide-react';
+import { CheckCircle2, XCircle, Building2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Accordion,
@@ -95,7 +96,7 @@ export function PermissionsSettingsTab(): JSX.Element {
           className="min-h-[36px] shrink-0 border-border text-foreground hover:bg-accent max-md:min-h-[44px]"
         >
           {isRefreshing || loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Trace className="h-4 w-4" label={null} />
           ) : (
             <RefreshCw className="h-4 w-4" />
           )}
@@ -111,7 +112,7 @@ export function PermissionsSettingsTab(): JSX.Element {
               <Building2 className="h-5 w-5 text-primary-accent" />
               <span className="font-medium">{workspaceName}</span>
               <RoleBadge />
-              {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              {loading && <Trace className="h-4 w-4 text-muted-foreground" label="Loading permissions" />}
             </div>
           </AccordionTrigger>
           <AccordionContent>

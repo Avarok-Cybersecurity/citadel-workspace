@@ -11,7 +11,7 @@
  * Its box has a height of its own, so the matrix keeps its header row and permission column in
  * place while the roles scroll under them.
  */
-import { Loader2 } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
 import { Button } from '@/components/ui/button';
 import { retryRoles, useWorkspaceRoles } from '@/hooks/use-workspace-roles';
 import type { RolesState } from '@/lib/workspace-roles/roles-store';
@@ -25,7 +25,7 @@ function Unloaded({ state }: { state: RolesState }): JSX.Element {
     </div>
   ) : (
     <p role="status" className="flex flex-1 items-center gap-2 px-6 py-6 text-sm text-muted-foreground" data-testid="roles-loading">
-      <Loader2 className="h-[16px] w-[16px] animate-spin" aria-hidden="true" /> Loading roles…
+      <Trace className="h-[16px] w-[16px]" label={null} /> Loading roles…
     </p>
   );
 }

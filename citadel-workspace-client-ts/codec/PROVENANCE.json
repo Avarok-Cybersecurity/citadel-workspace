@@ -1,8 +1,8 @@
 {
   "source": "citadel-workspace-codec",
   "wasm_bindgen_version": "0.2.129",
-  "wasm_sha256": "248156d09cb04741f304b874b84f0cfd766a3930bd64a444c0633182b7876d47",
-  "wasm_bytes": 2527485,
+  "wasm_sha256": "20ee1fd4ee02e6e0236259954435d032fb82d18d1ea12e74183f5af7361edf4a",
+  "wasm_bytes": 2527762,
   "glue_sha256": "3de66524222cb818ab48e593c759a70f7239ed32e82722607b7d20556871e305",
   "dts_sha256": "afc4bc3a4d1baf43c06f79d675d415ec8dfb39e36780c6185fae1333d88d8a20",
   "source_trees": {
@@ -15,7 +15,7 @@
     "citadel-workspace-types/Cargo.toml": "65fbd26bf46581f6e310efac37310e212630efa6",
     "citadel-internal-service/citadel-app-id": "a153ac3a304a2dfc02ead82a4c6f4cce823f1934",
     "citadel-internal-service/citadel-app-net-policy": "88fc7a5b38b3299757c290594baeaa8eb83fd1ab",
-    "citadel-internal-service/citadel-app-sdk-types": "5a844fe6c8214f71ea7b93441b88207997c8bb58",
+    "citadel-internal-service/citadel-app-sdk-types": "60292bf06c730b9bd4b0417ca567883b963b6660",
     "citadel-internal-service/citadel-app-signature": "1777bd70b5d219f4101f8e8ceb6a94e9ca4f9e9d",
     "citadel-internal-service/citadel-identity": "ffa2b9348bceb2abb89546004b94dbad15c29fdd",
     "citadel-internal-service/citadel-ihttp-types": "b99b1dccbe72bdd5318cc72dbc047bd07b512bc7",
@@ -26,7 +26,7 @@
     "citadel-protocol/citadel_io_macros": "5685cb1341a0adf16d9a7d012ca64855065b3abd",
     "citadel-protocol/citadel_types": "f595a07c6694118428929170a74be51540c6d995",
     "Cargo.toml": "affc4a26f574ad66bb790f0b0bfc5ef3934a6057",
-    "citadel-internal-service/Cargo.toml": "f5e2c59ef11a2202b0403851847ea394f2b5bbd6",
+    "citadel-internal-service/Cargo.toml": "14e5d5fd33497e47dab1da81c810fcb245a8626d",
     "citadel-protocol/Cargo.toml": "e1394f107666de3c36fc81d7552834323698c5a2"
   }
 }

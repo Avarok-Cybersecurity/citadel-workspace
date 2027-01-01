@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useSyncExternalStore } from 'react';
-import { Check, Loader2, ShieldAlert, X } from 'lucide-react';
+import { Check, ShieldAlert, X } from 'lucide-react';
 import { blockedPillDismissed, permissionDialogRequested, promptPillDismissed } from '@/lib/connection-states/pill-requests';
 import { useDeviceOnline } from '@/lib/device-online';
 import { useServiceHealth } from '@/hooks/use-service-health';
@@ -124,7 +125,7 @@ export function AgentConnectionPill({ navigatorRef, pageHost }: { navigatorRef: 
           'text-[13px] font-medium text-foreground shadow-lg max-sm:h-[36px] max-sm:text-[14px] coarse:h-[48px]',
         ].join(' ')}
       >
-        {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary-accent" aria-hidden="true" />}
+        {busy && <Trace className="h-4 w-4" label={null} />}
         {pill === 'connected' && <Check className="h-4 w-4 shrink-0 text-success-emphasis" aria-hidden="true" />}
         {pill === 'blocked' && <ShieldAlert className="h-4 w-4 shrink-0 text-warning-emphasis" aria-hidden="true" />}
         {press ? (

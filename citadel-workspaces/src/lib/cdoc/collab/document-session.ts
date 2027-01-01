@@ -9,6 +9,7 @@
  * appended until acknowledged, again after a reconnect), and reporting: every refusal, format
  * mismatch and denied permission is emitted as a `problem`, never dropped.
  */
+import { isPeopleMessage } from '@/lib/desktop/people/mark';
 import type { DocumentRefusal, DocumentsResponse } from 'citadel-workspace-client-ts';
 import { accessOf, accessOfError, type DeniedAccess } from './denied-access';
 import type { EditorController } from '../editor/controller';
@@ -161,6 +162,8 @@ export class DocumentSession {
   private received(response: DocumentsResponse): void {
     if (this.closed || !concernsNode(response, this.config.nodeId)) return;
     if ('DocumentAwareness' in response) {
+      // Who is in which window of the place travels the same way, and is the desktop's to read.
+      if (isPeopleMessage(response.DocumentAwareness.payload)) return;
       void this.presence.heard(response.DocumentAwareness.from_cid, fromWire(response.DocumentAwareness.payload));
       return;
     }

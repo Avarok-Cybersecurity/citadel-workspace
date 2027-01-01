@@ -7,7 +7,7 @@ import type { InstallsHere } from '@/lib/node-tabs/installed-tabs';
 import { FILES_ENTRY, LAUNCHER_ENTRY, type DeskEntry } from './desk-entries';
 import { useDeskPorts, type DeskPorts } from './desk-ports';
 import type { FilesAsk } from './FilesWindow';
-import type { GroundModel } from './ground-model';
+import type { GroundModel, Sharing } from './ground-model';
 import { BackgroundPicker } from './looks/BackgroundPicker';
 import { DeskGround } from './looks/shell/DeskGround';
 import { DeskPaper } from './looks/shell/DeskPaper';
@@ -23,17 +23,18 @@ export interface GroundHostProps {
   icons: boolean;
   backing: boolean; onBacking: (open: boolean) => void;
   askFiles: (to: FilesAsk['to']) => void; onPlace: (place: DeskPlace) => void; tabFor: (entry: DeskEntry) => (() => void) | null;
+  sharing: Sharing | null;
 }
 const NONE: readonly string[] = [];
 
-export function DeskGroundHost({ desk, account, here, reaching, path, phone, icons, backing, onBacking, askFiles, onPlace, tabFor }: GroundHostProps): JSX.Element {
+export function DeskGroundHost({ desk, account, here, reaching, path, phone, icons, backing, onBacking, askFiles, onPlace, tabFor, sharing }: GroundHostProps): JSX.Element {
   const ports: DeskPorts = useDeskPorts();
   const { dispatch, memory } = desk;
   const { apps, installed }: DeskEntries = useDeskEntries(reaching, NONE);
   const entries: readonly DeskEntry[] = useMemo((): DeskEntry[] => [FILES_ENTRY, LAUNCHER_ENTRY, ...apps], [apps]);
   const files: DeskFiles = useDeskFiles({ ports, account, here, path, desk, installed, dispatch, askFiles });
   const picture: DeskPicture = useDeskPicture({ pictures: ports.pictures, account, nodeId: desk.id, wanted: backing || memory.desk.background?.id === 'picture' });
-  const ground: GroundModel = useDeskGround({ id: desk.id, desk: memory.desk, area: desk.area, phone, dispatch, entries, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: (entry: DeskEntry): void => dispatch({ kind: 'open', app: entry.app, reuse: true }), onFile: files.open, onPlace, tabFor });
+  const ground: GroundModel = useDeskGround({ id: desk.id, desk: memory.desk, area: desk.area, phone, dispatch, entries, folder: files.folder, creatable: files.creatable, picture: picture.url, onOpen: (entry: DeskEntry): void => dispatch({ kind: 'open', app: entry.app, reuse: true }), onFile: files.open, onPlace, tabFor, sharing });
   return (
     <>
       <DeskPaper background={ground.background} picture={ground.picture} />

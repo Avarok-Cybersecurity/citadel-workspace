@@ -49,6 +49,7 @@ const TABLE: [(GrantCategory, &[&str], &[&str]); 6] = [
             "storage.node",
             "storage.node.authored",
             "storage.blob",
+            "window.people",
         ],
         &[],
     ),

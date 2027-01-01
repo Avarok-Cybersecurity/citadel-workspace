@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useRef, useState } from 'react';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PASSKEY_COPY } from '@/lib/passkey/copy';
@@ -80,7 +81,7 @@ export function AddSecurityKeyCard({ account, stepUp, title, body, onFinished }:
         <Button type="button" variant="ghost" disabled={busy} onClick={() => onFinished(false)} data-testid="add-security-key-skip">Not now</Button>
         {available && (
           <Button type="button" disabled={busy || !label.trim()} onClick={add} data-testid="add-security-key-continue" className="gap-2">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {busy && <Trace className="h-4 w-4" label={null} />}
             {SIGN_IN_COPY.addKeyTitle}
           </Button>
         )}

@@ -4,7 +4,8 @@
  * its × puts it away for the page. Waiting, it says so; granted, "Access allowed" until it folds.
  * The ids are the older prompt pill's, which the specs and gates address.
  */
-import { Check, Loader2, Plug, X } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { Check, Plug, X } from 'lucide-react';
 import { AGENT_PILL_COPY } from '@/lib/connection-states/agent-pill';
 import { ALLOW_ACCESS_COPY } from './allow-access-copy';
 import { pressAllowAccess } from './press-allow-access';
@@ -21,7 +22,7 @@ export function AllowAccessPill({ view, putAway }: { view: AllowPillView; putAwa
     <PillPlace>
       <div role="status" aria-live="polite" data-testid="agent-prompt-pill" data-pill="prompt" data-ask={view}
         className={`allow-access-pill flex h-[40px] coarse:h-[48px] max-w-[calc(100vw-32px)] items-center gap-[10px] whitespace-nowrap rounded-full ${putAway ? 'pl-[16px] pr-[6px] coarse:pr-[2px]' : 'px-[16px]'} text-[14px] font-semibold shadow-lg ${tone}`}>
-        {view === 'waiting' && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary-accent" aria-hidden="true" />}
+        {view === 'waiting' && <Trace className="h-4 w-4" label={null} />}
         {view === 'granted' && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
         {view === 'idle' ? (
           <button type="button" aria-label={LABEL.idle} className="inline-flex min-h-[32px] items-center gap-[8px] coarse:min-h-[44px]" onClick={pressAllowAccess}>

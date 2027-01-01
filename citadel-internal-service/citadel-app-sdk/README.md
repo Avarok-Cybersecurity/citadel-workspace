@@ -141,6 +141,23 @@ time passes.
 - Every member may change everything, and `by` is as the member who passed the change on says.
 - A 1 MiB file takes about 16 seconds at a topic's largest limits.
 
+## Who else is in the window
+
+With `window.people` in the manifest, an app opened as a window of a desktop can read who else has
+that window open, and is told of each change. The window keeps the list, so there is nothing to
+report and nothing to keep up.
+
+```rust
+match window::people().await {
+    Ok(here) => self.show(here.people),          // name, person or bot, and an id of your own for them
+    Err(_) => self.show(Vec::new()),             // in a tab or a page there is no window
+}
+// later: AppEvent::People(here) with the whole list
+```
+
+An `id` is the same for a person each time in this install and different in every other; no call
+takes it. Check `AppContext::has_people()` when `min_sdk_minor` is below 5.
+
 ## A database: the `lattice` feature
 
 [LatticeDB](https://crates.io/crates/latticedb-core): a graph, vectors and text in one database, in

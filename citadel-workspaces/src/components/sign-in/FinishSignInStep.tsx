@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ADMISSION_ACTION, ADMISSION_COPY } from '@/lib/admission/copy';
 import { describeFailure } from '@/lib/failure-message';
@@ -42,7 +43,7 @@ export function FinishSignInStep({ tenantAddress, signIn, onSignedIn }: {
       <AdmissionCheck gate={gate} />
       {problem && <p role="alert" className="text-sm text-destructive-emphasis">{problem}</p>}
       <Button type="button" className="w-full gap-2" disabled={busy} onClick={finish} data-testid="finish-sign-in-continue">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
+        {busy ? <Trace className="h-4 w-4" label={null} /> : <LogIn className="h-4 w-4" aria-hidden="true" />}
         Sign in
       </Button>
     </section>

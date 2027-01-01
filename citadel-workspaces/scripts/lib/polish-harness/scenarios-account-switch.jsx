@@ -90,7 +90,7 @@ function JoinHeldUsername() {
   const initial = { ...BLANK_JOIN_FORM, fullName: 'Margaret Hamilton', username: 'margaret.hamilton.apollo' };
   return (
     <MemoryRouter>
-      <Join onNext={() => {}} onBack={() => {}} serverAddress={BENCH} serverPassword="" profileDraft={{ initial, onChange: () => {} }} />
+      <Join onNext={() => {}} onBack={() => {}} onAddressStep={() => {}} serverAddress={BENCH} serverPassword="" profileDraft={{ initial, onChange: () => {} }} />
     </MemoryRouter>
   );
 }

@@ -16,6 +16,9 @@ import type { Area, DeskAction, DeskTask, DeskWindow, Rect } from '@/lib/desktop
 import type { DeskEntry } from '../../desk-entries';
 import { DeskGlyph } from '../../DeskGlyph';
 import { TitlebarProvider, type TitlebarRoom } from '../../titlebar-tools';
+import { WindowFaces } from '../../people/WindowFaces';
+import { WindowPeopleProvider } from '../../people/window-people-context';
+import type { PeopleStore } from '@/lib/desktop/people/window-people';
 import { useLook } from '../look-context';
 import type { KeyMode } from '@/lib/desktop/desk-actions';
 import type { WindowHand } from './use-window-hand';
@@ -36,6 +39,8 @@ interface DeskFrameProps {
   hand: WindowHand;
   /** The desktop's tasks, for a look that groups by them; null for one that does not. */
   tasks: readonly DeskTask[] | null;
+  /** Who else is in it. It is the window's: what it shows only reads it. */
+  people: PeopleStore;
   children: ReactNode;
 }
 
@@ -45,7 +50,7 @@ const KEY_STEP: number = 24;
 const EDGES: readonly Edge[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'];
 const ARROWS: Record<string, readonly [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, desk, hand, tasks, children }: DeskFrameProps): JSX.Element {
+export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, desk, hand, tasks, people, children }: DeskFrameProps): JSX.Element {
   const frame: RefObject<HTMLElement> = useRef<HTMLElement>(null);
   const bar: RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const pointer: WindowPointer = useWindowPointer({ win, area, layer, frame, dispatch, desk, hand });
@@ -53,9 +58,10 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
   const [keyMode, setKeyMode] = useState<KeyMode | null>(null);
   // Tools its contents put in the bar, and what pressing the bar between them does.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [tools, setTools] = useState<boolean>(false);
   const { move, on } = pointer;
   const room: TitlebarRoom = useMemo((): TitlebarRoom => ({
-    slot, bar: { ...on, onPointerDown: move, onDoubleClick: (): void => dispatch({ kind: 'toggle-maximise', id: win.id }) },
+    slot, filled: setTools, bar: { ...on, onPointerDown: move, onDoubleClick: (): void => dispatch({ kind: 'toggle-maximise', id: win.id }) },
   }), [slot, on, move, dispatch, win.id]);
   const maximised: boolean = win.mode === 'maximised';
   const { spec } = useLook();
@@ -117,8 +123,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
         </span>
         </div>
         <div ref={setSlot} data-desk-slot="tools" />
-        {/* Whoever else is touching this window is named here once presence can say so; until then it holds nothing. */}
-        <span data-desk-slot="presence" className="flex flex-none items-center" />
+        <span data-desk-slot="presence" className="flex flex-none items-center"><WindowFaces store={people} widthPx={rect.w} tools={tools} active={active} over={frame} /></span>
         {spec.controls.map((control: WindowControl): JSX.Element => (control === 'minimise' ? (
           <button key={control} type="button" className="desk-ctl" aria-label={`Minimise ${entry.name}`} title="Minimise" onClick={(): void => dispatch({ kind: 'minimise', id: win.id })}>
             <span><Minus aria-hidden className="h-[13px] w-[13px]" /></span>
@@ -134,7 +139,7 @@ export function DeskFrame({ win, rect, active, entry, area, layer, dispatch, des
         )))}
       </div>
       )}</WindowMenu>
-      <div className="desk-body" data-testid="desk-window-body"><TitlebarProvider value={room}>{children}</TitlebarProvider></div>
+      <div className="desk-body" data-testid="desk-window-body"><WindowPeopleProvider value={people}><TitlebarProvider value={room}>{children}</TitlebarProvider></WindowPeopleProvider></div>
       {win.mode === 'normal' && EDGES.map((edge: Edge): JSX.Element => (
         <div key={edge} aria-hidden="true" data-edge={edge} className="desk-edge" onPointerDown={pointer.resize(edge)} {...pointer.on} />
       ))}

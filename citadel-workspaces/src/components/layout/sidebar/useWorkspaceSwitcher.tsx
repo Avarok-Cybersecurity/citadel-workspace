@@ -199,12 +199,8 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
     }
   };
 
-  const handleBack = (): void => {
-    switch (currentStep) {
-      case "security": setCurrentStep("connect"); break;
-      case "join": setCurrentStep("security"); break;
-    }
-  };
+  const handleAddressStep = (): void => setCurrentStep("connect");
+  const handleJoinBack = (): void => setCurrentStep("security");
 
   return {
     availableWorkspaces,
@@ -228,6 +224,7 @@ export function useWorkspaceSwitcher(workspaceName: string | undefined, signIn: 
     handleAddAccountToWorkspace,
     handleManageAccounts,
     handleNext,
-    handleBack,
+    handleAddressStep,
+    handleJoinBack,
   };
 }

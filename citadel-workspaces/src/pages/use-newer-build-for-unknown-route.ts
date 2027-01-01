@@ -8,8 +8,8 @@
  * newer build is said only once all of it is downloaded, not at all while nobody is signed in
  * (pwa/silent-update.ts), and as `stale` first, which this page was told to leave alone.
  *
- * Once per address per tab: if the reload lands here again, the address does not exist, or the update
- * did not take, and reloading is left to the person.
+ * It reloads once per address per tab. Landing here again, it still asks: this build is the deployed
+ * one and the address does not exist, or the update did not take, which is said and left to the person.
  */
 import { useCallback, useEffect, useReducer, useRef, type MutableRefObject } from 'react';
 import { useDeployNotice } from '@/components/pwa/DeployBanner';
@@ -39,7 +39,7 @@ const costsNothing = (): boolean => reloadIsSafe() && reloadKeepsText(browserSes
 
 export function useNewerBuildForUnknownRoute(path: string): UnknownRouteState {
   const found: boolean = useDeployNotice() !== null;
-  const [route, setRoute] = useReducer(nextRoute, path, (first: string): UnknownRoute => (mayReloadFor(first) ? 'asking' : 'missing'));
+  const [route, setRoute] = useReducer(nextRoute, 'asking');
   const underWay: MutableRefObject<boolean> = useRef<boolean>(false);
 
   const load: () => void = useCallback((): void => {
@@ -59,15 +59,12 @@ export function useNewerBuildForUnknownRoute(path: string): UnknownRouteState {
   }, [path]);
 
   useEffect(() => {
-    if (!mayReloadFor(path)) {
-      setRoute('missing');
-      return undefined;
-    }
     let left: boolean = false;
     let unanswered: boolean = false;
     const stops: Array<() => void> = [(): void => { left = true; }];
     const take = (): void => {
-      if (costsNothing()) load();
+      if (!mayReloadFor(path)) setRoute('behind');
+      else if (costsNothing()) load();
       else {
         setRoute('held');
         stops.push(onReloadSafe((): void => { if (!left && costsNothing()) load(); }));

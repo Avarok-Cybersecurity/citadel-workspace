@@ -172,12 +172,15 @@ describe('a paid workspace', () => {
 });
 
 describe('the claim screen', () => {
-  it('shows the real 64-hex code in readable groups, and copies it raw', async () => {
+  it('shows the real 64-hex code in readable groups, and copies it raw by button and by selection', async () => {
     const code: string = `${'0123abcd'.repeat(8)}`;
     const writeText: Mock = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     render(<MemoryRouter><ClaimStep api={noReissue} workspaceHost="acme.work.avarok.net" claimCode={code} onOpenWorkspace={() => {}} /></MemoryRouter>);
-    expect(screen.getByTestId('claim-code').textContent).toBe(Array(8).fill('0123abcd').join(' '));
+    const shown: HTMLElement = screen.getByTestId('claim-code');
+    expect([...shown.querySelectorAll('span')].map((group: HTMLElement): string => group.textContent ?? '')).toEqual(Array(8).fill('0123abcd'));
+    window.getSelection()?.selectAllChildren(shown);
+    expect(window.getSelection()?.toString()).toBe(code);
     fireEvent.click(screen.getByTestId('claim-code-copy'));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(code));
   });

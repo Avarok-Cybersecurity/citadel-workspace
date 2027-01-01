@@ -1,3 +1,4 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState } from "react";
 import { useConfirm } from '@/components/shared/confirm-dialog';
 import {
@@ -9,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import type { SessionInformation } from 'citadel-workspace-client-ts';
 
@@ -126,7 +127,7 @@ export const DisconnectConfirmModal = ({
             >
               {isProcessing && selectedAction === "disconnect" ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Trace className="mr-2 h-4 w-4" label={null} />
                   Signing out...
                 </>
               ) : (
@@ -141,7 +142,7 @@ export const DisconnectConfirmModal = ({
             >
               {isProcessing && selectedAction === "deregister" ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Trace className="mr-2 h-4 w-4" label={null} />
                   Deleting...
                 </>
               ) : (

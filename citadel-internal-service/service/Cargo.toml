@@ -25,7 +25,7 @@ name = "citadel_server"
 path = "src/empty_server.rs"
 
 [dependencies]
-structopt = { workspace = true }
+clap = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 citadel-internal-service = { workspace = true }
 citadel_sdk = { workspace = true, features = ["std", "filesystem"] }

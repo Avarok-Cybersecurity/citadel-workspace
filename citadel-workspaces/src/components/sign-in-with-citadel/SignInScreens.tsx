@@ -2,7 +2,8 @@
  * The sign-in page's non-dialog screens: looking for the agent, no agent, a refused link, a stopped
  * sign-in, cancelled, and on the way back to the app.
  */
-import { AlertTriangle, Download, Loader2 } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { AlertTriangle, Download } from 'lucide-react';
 import { AgentSetup } from '@/components/agent-setup/AgentSetup';
 import { OtherComputer } from '@/components/sign-in-with-citadel/OtherComputer';
 import { Button } from '@/components/ui/button';
@@ -11,7 +12,7 @@ import { explain, type Explanation } from '@/lib/sign-in-with-citadel/messages';
 export function Busy({ label, testId }: { label: string; testId: string }): JSX.Element {
   return (
     <div role="status" aria-busy="true" className="flex items-center gap-3 text-sm text-muted-foreground" data-testid={testId}>
-      <Loader2 className="h-5 w-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+      <Trace className="h-5 w-5" label={null} />
       <span>{label}</span>
     </div>
   );

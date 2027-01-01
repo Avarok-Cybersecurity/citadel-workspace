@@ -23,6 +23,8 @@ function renderJoin(formData: Partial<JoinRegistration['formData']>): { onOption
   registration = {
     formData: { ...BLANK_JOIN_FORM, ...formData },
     isRegistering: false,
+    failure: null,
+    retry: vi.fn(),
     showNotInitializedModal: false,
     showConnectModal: false,
     connectStatus: 'connecting',
@@ -39,7 +41,7 @@ function renderJoin(formData: Partial<JoinRegistration['formData']>): { onOption
   };
   render(
     <MemoryRouter>
-      <Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="citadel.example.com:12400" serverPassword="" />
+      <Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="citadel.example.com:12400" serverPassword="" />
     </MemoryRouter>,
   );
   return { onOptional };

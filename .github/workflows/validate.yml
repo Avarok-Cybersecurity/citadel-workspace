@@ -518,7 +518,7 @@ jobs:
     # The Intel Mac leg cross-compiles on Apple Silicon, and the agent crate alone is most of it:
     # 42 min of a 52m40s build on master (run 50360246429), and still compiling after 47 min when
     # 0.15.31 hit the old 60-minute bound (run 50410979642). The same bound as the release leg.
-    timeout-minutes: 90
+    timeout-minutes: 120
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -1070,6 +1070,9 @@ jobs:
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock queues its waiters, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs scripts/lib/linux-builds.test.mjs
+      - name: A notarisation is sent again only if it never reached Apple, and never twice
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test scripts/lib/notarise-macos.test.mjs
       - name: The flaky-spec report counts only attempts that failed
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test scripts/lib/retry-passes.test.mjs
@@ -2726,6 +2729,13 @@ jobs:
         if: ${{ matrix.shard == 'a' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:oauth-consent
+        working-directory: citadel-workspaces
+      # The two loaders on their harness, Chromium and WebKit, dark and light, 1280 and 390: nothing for 200 ms, then
+      # a fade; only transform and opacity move; Lite and reduced motion; turning round; slow and failed states fit.
+      - name: Loaders
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:loaders
         working-directory: citadel-workspaces
       # The one update row on its harness: every state, dark and light, exactly one row, no sideways scroll at
       # 320-390, 24px targets and 44px buttons on a phone, nothing cut off. No agent and no backend.

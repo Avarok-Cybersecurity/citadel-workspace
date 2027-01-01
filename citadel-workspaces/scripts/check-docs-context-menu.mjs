@@ -178,8 +178,6 @@ async function scenario(engineName, engine, viewport, origin) {
     // The menu key; an unavailable item says why; Escape gives the keys back.
     await a.getByTestId('editor-input').focus();
     await a.keyboard.press('ContextMenu');
-    // Radix takes Escape only a render after focus enters the menu, and an Escape inside that window
-    // is lost for good (run 48227817634: 20 ms after the menu appeared, it stayed open).
     await opened(a);
     const cut = a.getByTestId('docs-menu-cut');
     check(await cut.getAttribute('aria-disabled') === 'true' && (await cut.textContent()).includes('Select some text first.'),

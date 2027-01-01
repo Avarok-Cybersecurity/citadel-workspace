@@ -1,4 +1,4 @@
-import { lazy, Suspense, useSyncExternalStore, type LazyExoticComponent } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore, type LazyExoticComponent } from "react";
 import { AppThemeProvider } from "@/components/theme/AppThemeProvider";
 import { ConfirmDialogProvider } from "@/components/shared/confirm-dialog";
 import { PromptDialogProvider } from "@/components/shared/prompt-dialog";
@@ -10,6 +10,7 @@ import { SecureLinkInAddress } from "@/lib/share/use-secure-link-in-address";
 import { AppRoutes } from "./app-routes";
 import { FileOpenersProvider } from "@/components/file-openers/FileOpenersProvider";
 import WorkspaceApp from "./components/WorkspaceApp";
+import { firstPaintLeaves } from '@/components/loading/hand-over';
 import { DocumentTitle } from './components/DocumentTitle';
 import { useSendFailureToasts } from '@/hooks/use-send-failure-toasts';
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
@@ -52,6 +53,7 @@ const App: () => JSX.Element = (): JSX.Element => {
   // these; nothing rendered them, so the message just sat in the thread
   // looking sent.
   useSendFailureToasts();
+  useEffect(firstPaintLeaves, []);
 
   return (
     <AppErrorBoundary>

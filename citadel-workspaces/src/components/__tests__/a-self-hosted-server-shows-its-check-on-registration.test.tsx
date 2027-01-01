@@ -39,7 +39,7 @@ beforeEach(() => {
   h.w.agent.admission.workspace = IDENTITY;
   h.discovered = null;
   turnstile = installFakeTurnstile();
-  render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="citadel.example.com:12349" serverPassword="" /></MemoryRouter>);
+  render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="citadel.example.com:12349" serverPassword="" /></MemoryRouter>);
 });
 afterEach(() => { h.w.stop(); delete window.turnstile; });
 

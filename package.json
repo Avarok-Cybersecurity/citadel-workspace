@@ -8,7 +8,7 @@
   ],
   "dependencies": {
     "uuid": "^13.0.0",
-    "ws": "^8.18.3"
+    "ws": "8.23.4"
   },
   "optionalDependencies": {
     "@rollup/rollup-darwin-arm64": "^4.55.1"
@@ -38,8 +38,8 @@
       "@sentry/node": "^10.78.0"
     },
     "workbox-build": {
-      "glob": "^14.0.5"
+      "glob": "15.0.14"
     }
   },
-  "//": "overrides: @tailwindcss/typography 0.5.x pins postcss-selector-parser 6.0.10 exactly (drop when it takes ^6.1.5); get-uri 6 (under lighthouse 12 -> puppeteer proxy-agent) takes basic-ftp ^5 (drop when lighthouse reaches get-uri 8); lighthouse 12 takes @sentry/node ^9, whose pinned @opentelemetry db instrumentations carry GHSA-qqmp-wf37-98f9 and minimatch 9 (drop when lighthouse 13+, which needs Node >=22.19, is allowed by engines); workbox-build 7.4.1 (the latest) takes glob ^11, which takes minimatch ^10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4); glob 14 is the first on minimatch 11 and its globSync is the only call workbox-build makes (drop when workbox-build takes glob >=14). Overriding minimatch alone under glob 11 is NOT safe: glob 11 + minimatch 11 silently matches nothing for patterns with a directory prefix."
+  "//": "overrides: @tailwindcss/typography 0.5.x pins postcss-selector-parser 6.0.10 exactly (drop when it takes ^6.1.5); get-uri 6 (under lighthouse 12 -> puppeteer proxy-agent) takes basic-ftp ^5 (drop when lighthouse reaches get-uri 8); lighthouse 12 takes @sentry/node ^9, whose pinned @opentelemetry db instrumentations carry GHSA-qqmp-wf37-98f9 and minimatch 9 (drop when lighthouse 13+, which needs Node >=22.19, is allowed by engines); workbox-build 7.4.1 (the latest) takes glob ^11, which takes minimatch ^10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4); glob 15.0.14 is the first on a minimatch 11 without GHSA-p9q2-3w37-w9wr and without GHSA-c2rc-mfgr-7g6v itself, and its globSync is the only call workbox-build makes (drop when workbox-build takes glob >=15.0.14). Overriding minimatch alone under glob 11 is NOT safe: glob 11 + minimatch 11 silently matches nothing for patterns with a directory prefix."
 }

@@ -9,16 +9,14 @@
  * Register, typed, as the agent does -- and the post-sign-up work.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const toasts: { title?: string; description?: string }[] = vi.hoisted(() => []);
 vi.mock('@/lib/websocket-service', async (orig: () => Promise<Record<string, unknown>>) => (await import('./login-world')).websocketServiceDouble(orig));
 vi.mock('@/lib/connection', () => ({ ConnectionManager: { getInstance: (): { handleAuthSuccess: () => Promise<void> } => ({ handleAuthSuccess: async (): Promise<void> => undefined }) } }));
 vi.mock('@/lib/signup-follow-ups', () => ({ startSignupFollowUps: (): void => undefined }));
 vi.mock('@/lib/sign-in', async (orig: () => Promise<Record<string, unknown>>) => (await import('./login-world')).signInDouble(orig));
 vi.mock('@/lib/admission', async (orig: () => Promise<Record<string, unknown>>) => (await import('./login-world')).admissionDouble(orig));
-vi.mock('@/hooks/use-toast', () => ({ useToast: (): { toast: (t: { title?: string; description?: string }) => void } => ({ toast: (t): void => { toasts.push(t); } }) }));
 
 import { Join } from '../Join';
 import { world } from '@/lib/sign-in/__tests__/helpers';
@@ -36,7 +34,6 @@ const fill = (username: string): void => {
 };
 
 beforeEach(() => {
-  toasts.length = 0;
   h.w = world(false);
   h.discovered = { required: false, siteKey: '', identity: null };
 });
@@ -45,7 +42,7 @@ afterEach(() => { h.w.stop(); });
 describe('a username this device holds for another server', () => {
   it('is said on the field before submitting, and nothing is registered', async () => {
     h.w.agent.account('alice').server = BENCH;
-    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} serverAddress={HERE} serverPassword="" /></MemoryRouter>);
+    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress={HERE} serverPassword="" /></MemoryRouter>);
     fill('alice');
     // Untouched field, no submit yet: it is not a typing slip, so it is said at once.
     expect(await screen.findByText(heldUsernameCopy('alice', BENCH))).toBeInTheDocument();
@@ -58,20 +55,20 @@ describe('a username this device holds for another server', () => {
   it('the same username on the same server is the server’s to decide: no notice', async () => {
     // A bare host is the default port in both the comparison and the Register (one default).
     h.w.agent.account('alice').server = 'citadel.example.com:12400';
-    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="citadel.example.com" serverPassword="" /></MemoryRouter>);
+    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="citadel.example.com" serverPassword="" /></MemoryRouter>);
     fill('alice');
     await new Promise<void>((r) => setTimeout(r, 20));
     expect(screen.queryByText(heldUsernameCopy('alice', 'citadel.example.com:12400'))).toBeNull();
   });
 
   it('a refusal the form did not see coming is the same answer', async () => {
-    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} serverAddress={HERE} serverPassword="" /></MemoryRouter>);
+    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress={HERE} serverPassword="" /></MemoryRouter>);
     await new Promise<void>((r) => setTimeout(r, 20));
     // Held after the form read the agent's list.
     h.w.agent.account('alice').server = BENCH;
     fill('alice');
     fireEvent.click(screen.getByTestId('join-submit'));
-    await waitFor(() => expect(toasts.at(-1)).toEqual(expect.objectContaining({ description: heldUsernameCopy('alice', BENCH) })));
+    expect((await screen.findByTestId('join-failure')).textContent).toContain(heldUsernameCopy('alice', BENCH));
     expect(registers()).toHaveLength(1);
     expect(h.w.agent.accounts).toHaveLength(1);
   });

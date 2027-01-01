@@ -1,4 +1,5 @@
 /** "Fetch new": the button, what it is doing, and the live figures once they come. */
+import { Trace } from '@/components/loading/Trace';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { duration, utcTime, type FetchView } from '@/lib/operator/operator-state';
@@ -24,7 +25,7 @@ export function LiveSection({ fetch, fetchNew, nowMs }: { fetch: FetchView; fetc
     <Section title="Online now">
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={fetchNew} disabled={fetch.kind === 'fetching'} className="h-[44px]" data-testid="operator-fetch-new">
-          <RefreshCw className={`mr-2 h-4 w-4 ${fetch.kind === 'fetching' ? 'animate-spin' : ''}`} aria-hidden="true" />
+          {fetch.kind === 'fetching' ? <Trace className="mr-2 h-4 w-4" label={null} /> : <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />}
           Fetch new
         </Button>
         <p className="text-sm text-muted-foreground" role="status" data-testid="operator-fetch-state">{status(fetch, nowMs)}</p>

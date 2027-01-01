@@ -8,6 +8,7 @@
  * - an address neither build has is a 404, after at most one reload;
  * - a build the site names but does not serve is reloaded for once, not for ever;
  * - with the site gone, it is a 404 that says it could not check;
+ * - a worker that came while the site still answered with the old page does not keep that page;
  * - `/s%23<request>`, as some terminals write the link, opens the sign-in page too.
  * Negative control: a build whose not-found page waits for a deploy notice fails the first leg.
  */
@@ -61,10 +62,34 @@ async function open(context, engineName, origin, path) {
   return { page, headings, loads: () => loads, caught: () => caught };
 }
 
+/** Which build each part of the browser holds: a page that stays on the older one says here why. */
+const held = (page) => page.evaluate(async () => {
+  const entryOf = (html) => /\/assets\/index-[^"']+\.js/.exec(html)?.[0] ?? 'no entry';
+  const registration = await navigator.serviceWorker.getRegistration();
+  const workers = ['installing', 'waiting', 'active'].map((slot) => `${slot} ${registration?.[slot]?.state ?? 'none'}`);
+  const shells = [];
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) if (new URL(request.url).pathname === '/') shells.push(entryOf(await (await cache.match(request)).text()));
+  }
+  const site = await (await fetch('/version.json', { cache: 'no-store' })).json();
+  return `page ${entryOf(document.documentElement.outerHTML)}; site ${site.entry}; kept ${shells.join(', ') || 'no shell'}; workers: ${workers.join(', ')}`;
+}).catch((error) => `could not be read: ${String(error).split('\n')[0]}`);
+
 const settlesOn = (page, name) => page.getByRole('heading', { level: 1, name }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS }).then(() => true, () => false);
 
-async function leg(engineName, engine) {
-  const record = (name, ok, detail = '') => results.push({ name: `[${engineName}] ${name}`, ok, detail });
+/** Asks for the newer worker and waits until it is installed or discarded; true if it stands waiting. */
+const workerInstalls = (page) => page.evaluate(async () => {
+  const registration = await navigator.serviceWorker.getRegistration();
+  await registration.update();
+  const worker = registration.installing;
+  if (worker !== null) await new Promise((done) => { worker.addEventListener('statechange', () => { if (worker.state !== 'installing') done(); }); });
+  return registration.waiting !== null;
+});
+
+/** `halfWay`: the newer worker is found while the site still answers with the older page, as a deploy on its way out does. */
+async function leg(engineName, engine, halfWay) {
+  const record = (name, ok, detail = '') => results.push({ name: `[${engineName}${halfWay ? ', half-way deploy' : ''}] ${name}`, ok, detail });
   const port = await freePort();
   const origin = `http://localhost:${port}`;
   const root = await mkdtemp(join(tmpdir(), 'pwa-new-address-'));
@@ -88,6 +113,10 @@ async function leg(engineName, engine) {
     const unknown = await open(context, engineName, origin, `${NEW_ROUTE}#${REQUEST}`);
     const honest = await settlesOn(unknown.page, '404');
     record('before the deploy, the older build has no such page and says so', honest && unknown.loads() === 1, `${unknown.loads()} load(s)`);
+    if (halfWay) {
+      await cp(DIST, root, { recursive: true, filter: (file) => file !== join(DIST, 'index.html') });
+      record('the newer worker does not install with the older page', !await workerInstalls(unknown.page));
+    }
     await unknown.page.close();
 
     await cp(DIST, root, { recursive: true });
@@ -96,7 +125,7 @@ async function leg(engineName, engine) {
 
     const link = await open(context, engineName, origin, `${NEW_ROUTE}#${REQUEST}`);
     const landed = await settlesOn(link.page, 'Sign in with Citadel');
-    record('after it, the address opens its page', landed, link.headings.join(' > '));
+    record('after it, the address opens its page', landed, landed ? link.headings.join(' > ') : `${link.headings.join(' > ')}; ${await held(link.page)}`);
     record('it never says 404 on the way', !link.headings.includes('404'));
     record('no error is shown on the way', !link.headings.includes(CRASHED), link.caught() ? 'one was caught, and covered unless this failed' : 'none was caught');
     record('it says what it waits for', link.headings.includes('Looking for this page') && link.headings.includes('Loading a newer version'));
@@ -104,6 +133,7 @@ async function leg(engineName, engine) {
     await link.page.waitForTimeout(SETTLED_MS);
     record('one reload, and no more', link.loads() === 2, `${link.loads()} loads`);
     await link.page.close();
+    if (halfWay) return;
 
     const nowhere = await open(context, engineName, origin, '/nowhere');
     record('an address no build has is a 404', await settlesOn(nowhere.page, '404'));
@@ -123,6 +153,7 @@ async function leg(engineName, engine) {
       const ahead = await open(context, engineName, origin, path);
       await ahead.page.waitForTimeout(LOOP_WATCH_MS);
       record(`a build the site names but does not serve is not reloaded for over and over, at ${path}`, ahead.loads() <= 2, `${ahead.loads()} load(s)`);
+      if (path !== '/') record('and its address is not called a 404', await settlesOn(ahead.page, 'A newer version is out') && !ahead.headings.includes('404'), ahead.headings.join(' > '));
       await ahead.page.close();
     }
 
@@ -145,7 +176,7 @@ if (!existsSync(join(DIST, 'sw.js'))) {
   process.exit(1);
 }
 assertDistServesItsWasmClient(resolve(DIST, '..'));
-await Promise.all([leg('chromium', chromium), leg('webkit', webkit)]);
+for (const halfWay of [false, true]) await Promise.all([leg('chromium', chromium, halfWay), leg('webkit', webkit, halfWay)]);
 
 const width = Math.max(...results.map((r) => r.name.length));
 console.log('\n  An address only the newer build has (production bundle)\n');
