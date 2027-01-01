@@ -61,6 +61,20 @@ async function open(context, engineName, origin, path) {
   return { page, headings, loads: () => loads, caught: () => caught };
 }
 
+/** Which build each part of the browser holds: a page that stays on the older one says here why. */
+const held = (page) => page.evaluate(async () => {
+  const entryOf = (html) => /\/assets\/index-[^"']+\.js/.exec(html)?.[0] ?? 'no entry';
+  const registration = await navigator.serviceWorker.getRegistration();
+  const workers = ['installing', 'waiting', 'active'].map((slot) => `${slot} ${registration?.[slot]?.state ?? 'none'}`);
+  const shells = [];
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) if (new URL(request.url).pathname === '/') shells.push(entryOf(await (await cache.match(request)).text()));
+  }
+  const site = await (await fetch('/version.json', { cache: 'no-store' })).json();
+  return `page ${entryOf(document.documentElement.outerHTML)}; site ${site.entry}; kept ${shells.join(', ') || 'no shell'}; workers: ${workers.join(', ')}`;
+}).catch((error) => `could not be read: ${String(error).split('\n')[0]}`);
+
 const settlesOn = (page, name) => page.getByRole('heading', { level: 1, name }).waitFor({ state: 'visible', timeout: STEP_TIMEOUT_MS }).then(() => true, () => false);
 
 async function leg(engineName, engine) {
@@ -96,7 +110,7 @@ async function leg(engineName, engine) {
 
     const link = await open(context, engineName, origin, `${NEW_ROUTE}#${REQUEST}`);
     const landed = await settlesOn(link.page, 'Sign in with Citadel');
-    record('after it, the address opens its page', landed, link.headings.join(' > '));
+    record('after it, the address opens its page', landed, landed ? link.headings.join(' > ') : `${link.headings.join(' > ')}; ${await held(link.page)}`);
     record('it never says 404 on the way', !link.headings.includes('404'));
     record('no error is shown on the way', !link.headings.includes(CRASHED), link.caught() ? 'one was caught, and covered unless this failed' : 'none was caught');
     record('it says what it waits for', link.headings.includes('Looking for this page') && link.headings.includes('Loading a newer version'));
