@@ -46,6 +46,15 @@ pub(crate) struct Pins {
     pub(crate) unreliable: Option<RankedPath>,
 }
 
+impl Pins {
+    pub(crate) fn of(&self, traffic: TrafficClass) -> Option<RankedPath> {
+        match traffic {
+            TrafficClass::Reliable => self.reliable,
+            TrafficClass::Unreliable => self.unreliable,
+        }
+    }
+}
+
 impl Default for SelectSlot {
     fn default() -> Self {
         Self {

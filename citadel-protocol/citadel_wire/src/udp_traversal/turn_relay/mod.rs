@@ -30,6 +30,8 @@ mod race;
 mod relay_identity;
 mod release;
 #[cfg(not(target_family = "wasm"))]
+mod room;
+#[cfg(not(target_family = "wasm"))]
 mod socket;
 #[cfg(not(target_family = "wasm"))]
 mod transaction;
@@ -48,6 +50,8 @@ pub use preferred::{allocate_ranked, RankedAllocation};
 #[cfg(not(target_family = "wasm"))]
 pub use race::{allocate_first, allocate_raced, TransportOrder, RECOVERING_STAGGER, STAGGER};
 pub use release::{all_turn_allocations_released, TURN_RELEASE_TIMEOUT};
+#[cfg(not(target_family = "wasm"))]
+pub use room::{room_on, RelayRoom};
 #[cfg(not(target_family = "wasm"))]
 pub use socket::TurnRelaySocket;
 

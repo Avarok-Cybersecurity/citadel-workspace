@@ -17,6 +17,13 @@
 - **Every caller that asks for a rekey gets one answer, its own.** Asked for while another is under
   way, it is told so, and the caller whose rekey it is hears how that one ended.
 
+### Changed
+
+- **A connection that carries a VPN stays on its relay.** It moves back to a direct route when its
+  relay says it takes no more allocations (`turn_relay::room_on`: a signed 486 or 508, heard twice),
+  or when a direct route is pinned, make-before-break. A call on such a connection no longer returns
+  to a direct route by time; a call without a VPN does, as before.
+
 ### Added
 
 - **A resumed session sends without waiting a round trip (protocol 0.12.16).** A resuming client

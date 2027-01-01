@@ -75,12 +75,12 @@ start_relay() {
   (umask 077; openssl rand -hex 24 > "$WORK/turn-secret")
   { echo use-auth-secret; echo "static-auth-secret=$(cat "$WORK/turn-secret")"; echo realm=turn.citadel.test
     echo "listening-ip=$(v4 C)"; echo "relay-ip=$(v4 C)"; echo "listening-port=$RELAY_PORT"
-    echo no-tls; echo no-dtls; echo no-cli; echo fingerprint; echo "pidfile=$WORK/turn.pid"; echo log-file=stdout
+    echo no-tls; echo no-dtls; echo no-cli; echo fingerprint; echo "total-quota=$RELAY_HOLDS"; echo "pidfile=$WORK/turn.pid"; echo log-file=stdout
   } > "$WORK/turnserver.conf"
   start relay C turnserver -c "$WORK/turnserver.conf"
 }
 offer_relay() {
-  on X python3 "$WORK/bin/admin.py" 9360 "$WORK/agent-X/password" full-tunnel-relay "turn:$(v4 C):$RELAY_PORT?transport=udp" "$WORK/turn-secret" 2>&1 | tail -n 1
+  on X python3 "$WORK/bin/admin.py" 9360 "$WORK/agent-X/password" full-tunnel-relay "turn:$(v4 C):$RELAY_PORT?transport=udp" "$WORK/turn-secret" vpn 2>&1 | tail -n 1
 }
 listens() { grep -q LISTEN <<<"$(ip netns exec "$(ns S)" ss -Hltn "sport = :$1")"; }
 server_answers() { listens "$WEB_PORT" && listens "$SERVER_PORT"; }

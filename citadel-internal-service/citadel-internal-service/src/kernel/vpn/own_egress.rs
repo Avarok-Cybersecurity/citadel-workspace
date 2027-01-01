@@ -32,6 +32,11 @@ pub(crate) fn app_signs_in(cid: u64) -> bool {
     TRAFFIC.lock().app(cid)
 }
 
+/// Account `cid` is on the server `host`, or is about to join it: noted before it is dialled.
+pub(crate) fn on_server(cid: u64, host: &str) {
+    TRAFFIC.lock().on_server(cid, host.to_string());
+}
+
 /// Whether an app's session to another server cannot be made now: a tunnel is on, or a block, and
 /// this system cannot hold the session to it.
 pub(crate) fn refuses_apps() -> bool {

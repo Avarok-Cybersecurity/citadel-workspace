@@ -7,12 +7,14 @@ use citadel_io::tokio::sync::watch;
 use std::sync::atomic::AtomicBool;
 
 /// How many [`VpnWant`]s a connection's tunnels hold now (`MoveSlot::vpn_wants`), and whether
-/// its peer reads the ask that makes a route again on our relays (`link::p2p::relay_remake`).
+/// its peer reads the ask that makes a route again on our relays (`link::p2p::relay_remake`), and
+/// whether the relay under them takes no more (`link::p2p::relay_room`).
 #[derive(Debug)]
 pub(crate) struct VpnWants {
     count: watch::Sender<usize>,
     #[cfg_attr(target_family = "wasm", allow(dead_code))]
     remake_read: AtomicBool,
+    relay_full: AtomicBool,
 }
 
 impl Default for VpnWants {
@@ -20,6 +22,7 @@ impl Default for VpnWants {
         Self {
             count: watch::Sender::new(0),
             remake_read: AtomicBool::new(false),
+            relay_full: AtomicBool::new(false),
         }
     }
 }
@@ -45,6 +48,19 @@ impl VpnWants {
     #[cfg(not(target_family = "wasm"))]
     pub(crate) fn remake_read(&self) -> bool {
         self.remake_read.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Whether the relay under the route said it takes no more. A browser asks none.
+    pub(crate) fn relay_full(&self) -> bool {
+        self.relay_full.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Whether that is news.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn say_relay_full(&self, full: bool) -> bool {
+        self.relay_full
+            .swap(full, std::sync::atomic::Ordering::AcqRel)
+            != full
     }
 
     #[cfg(any(test, feature = "vpn"))]

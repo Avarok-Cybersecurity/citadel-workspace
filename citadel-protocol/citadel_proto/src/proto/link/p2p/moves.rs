@@ -157,6 +157,7 @@ pub(crate) async fn carry_moves<R: Ratchet, T: PlatformOps>(
         _ = keep::release_when_idle(establisher.ctx.clone()) => {}
         _ = super::family_move::carry(establisher.ctx.clone()) => {}
         _ = super::relay_remake::carry(establisher.ctx.clone()) => {}
+        _ = super::relay_room::carry(establisher.ctx.clone()) => {}
     }
     std::future::pending().await
 }

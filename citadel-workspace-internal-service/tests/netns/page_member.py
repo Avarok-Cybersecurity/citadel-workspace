@@ -9,6 +9,10 @@ that started the agent hears of it.
   page_member.py <host> turns-on-own [included]
                                          signs up, chooses the workspace's own server and turns the VPN on,
                                          Citadel's own traffic through it too or not
+  page_member.py <host> another-signs-up <account>
+                                         another account of the same person, on the same server
+  page_member.py <host> another-asks <account>
+                                         a request of that account to its server, and its answer
   page_member.py <host> turns-off | turns-on-saved
   page_member.py <host> signs-in         on an agent that was started again
   page_member.py <host> turns-on-again   in a page that is signed in
@@ -71,6 +75,23 @@ def turns_on_own(included):
     page.vpn_until("connected", connected, 120)
 
 
+def another(name):
+    return Person(name, page.port, page.origin, page.netns)
+
+
+def another_signs_up(name):
+    account = another(name)
+    account.open(30)
+    account.sign_up()
+
+
+def another_asks(name):
+    account = another(name)
+    account.open(30)
+    account.attach()
+    account.workspace_answers(20)
+
+
 def turns(on):
     page.open(30)
     page.attach()
@@ -127,6 +148,7 @@ if __name__ == "__main__":
         {"turns-on": turns_on, "signs-in": signs_in, "turns-on-again": turns_on_again, "state": state,
          "signs-up": signs_up, "sets-role": lambda: sets_role(*sys.argv[3:5]),
          "turns-on-own": lambda: turns_on_own(sys.argv[3:] == ["included"]),
+         "another-signs-up": lambda: another_signs_up(sys.argv[3]), "another-asks": lambda: another_asks(sys.argv[3]),
          "turns-off": lambda: turns(False), "turns-on-saved": lambda: turns(True),
          "hears": lambda: hears(int(sys.argv[3]))}[sys.argv[2]]()
     except (Failed, OSError) as why:

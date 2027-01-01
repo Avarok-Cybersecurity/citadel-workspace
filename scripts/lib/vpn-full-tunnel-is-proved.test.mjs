@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { towardsMaster } from "../check-vpn-full-tunnel-is-proved.mjs";
+import { readExpected } from "../../citadel-workspace-internal-service/tests/netns/tolerate.mjs";
 
 const pr = (base, draft) => ({ pull_request: { base: { ref: base }, draft } });
 const queue = (base) => ({ merge_group: { base_ref: base } });
@@ -18,7 +19,7 @@ test("a pull request that is not a draft, the queue and master itself are on the
   for (const [name, ref, event] of off) assert.equal(towardsMaster({ name, ref, event }), null, `${name} ${ref}`);
 });
 
-test("as run by CI: refused when made ready, let through as a draft", () => {
+test("as run by CI: refused when made ready while a case is listed, let through as a draft", () => {
   const dir = mkdtempSync(join(tmpdir(), "lock-"));
   const run = (draft) => {
     writeFileSync(join(dir, "event.json"), JSON.stringify(pr("master", draft)));
@@ -27,7 +28,8 @@ test("as run by CI: refused when made ready, let through as a draft", () => {
   };
   const [ready, draft] = [run(false), run(true)];
   rmSync(dir, { recursive: true });
-  assert.equal(ready.status, 1);
-  assert.match(ready.stdout, /::error::\d+ known failures, \d+ proving nothing yet, \d+ waiting: THE VPN MUST NOT BE RELEASED/);
+  const listed = Object.keys(readExpected()).length > 0;
+  assert.equal(ready.status, listed ? 1 : 0, ready.stdout);
+  assert.equal(ready.stdout.startsWith("::error::"), listed);
   assert.equal(draft.status, 0, draft.stderr);
 });

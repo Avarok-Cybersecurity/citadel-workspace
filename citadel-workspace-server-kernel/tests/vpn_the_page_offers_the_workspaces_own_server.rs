@@ -45,6 +45,7 @@ const MEMBER: &str = common::test_user!("mia2o");
 /// The page's view once it is as `wanted`.
 async fn page(person: &mut Person, what: &str, wanted: impl Fn(&VpnView) -> bool) -> VpnView {
     let cid = person.cid;
+    let mut last = None;
     let looked = async {
         loop {
             let get = |request_id| Request::GetVpnSettings { request_id, cid };
@@ -52,11 +53,14 @@ async fn page(person: &mut Person, what: &str, wanted: impl Fn(&VpnView) -> bool
             if wanted(&view) {
                 return view;
             }
+            last = Some((view.status.state, view.offered.len()));
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    let looked = timeout(WITHIN, looked).await;
-    looked.unwrap_or_else(|_| panic!("the page never showed it: {what}"))
+    let looked = timeout(WITHIN, looked).await.ok();
+    looked.unwrap_or_else(|| {
+        panic!("the page never showed it: {what}; last, with its offers: {last:?}")
+    })
 }
 
 fn through_its_own_server(enabled: bool) -> VpnSettings {
@@ -140,6 +144,8 @@ async fn a_member_chooses_its_own_server_on_the_page_and_is_served_again_after_i
     let ended = VpnState::Stopped(VpnStopReason::NotForYou);
     page(&mut person, "ended", |view| view.status.state == ended).await;
     switch(&mut person, false).await;
+    // The offer goes a moment after the tunnel: until it did, one seen is not the new one.
+    page(&mut person, "withdrawn", |view| view.offered.is_empty()).await;
     ask(&server.admin, Ask::Role(MEMBER, MEMBER_ROLE_ID)).await;
     let back = |view: &VpnView| !view.offered.is_empty();
     page(&mut person, "offered again", back).await;

@@ -18,7 +18,7 @@ use citadel_wire::quic::{
     RELAYED_QUIC_MTU, SELF_SIGNED_DOMAIN,
 };
 use citadel_wire::udp_traversal::turn_relay::{
-    TurnAllocation, TurnRelaySocket, TurnServerCredential, TurnTransport,
+    room_on, RelayRoom, TurnAllocation, TurnRelaySocket, TurnServerCredential, TurnTransport,
 };
 use common::coturn::{Coturn, PASSWORD, USER};
 use rstest::rstest;
@@ -233,4 +233,40 @@ async fn quic_runs_over_the_relay(#[case] transport: &str) {
         "client datagram ceiling ignores TURN overhead"
     );
     assert_eq!(server_conn.max_datagram_size(), Some(relayed_ceiling));
+}
+
+/// A relay at its operator's limit says so to whoever asks for one more, and says it takes more
+/// once one is given back. Asking keeps nothing on it: the second answer is the first one's.
+/// coturn counts an allocation for a second or two after it was given back.
+#[ignore = "needs coturn (turnserver) on PATH"]
+#[tokio::test]
+async fn a_relay_at_its_limit_says_it_takes_no_more() {
+    citadel_logging::setup_log();
+    let server = Coturn::start_holding(2, Duration::from_secs(600));
+    let ask = || async {
+        let credential = credential(&server, "udp", PASSWORD);
+        let said = room_on(&credential, Some(server.tls_config())).await;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        said
+    };
+    let _held = allocate(&server, "udp").await;
+    assert_eq!(ask().await, RelayRoom::Takes);
+    assert_eq!(ask().await, RelayRoom::Takes, "a question was left on it");
+    let last = allocate(&server, "udp").await;
+    assert_eq!(ask().await, RelayRoom::Full, "{}", server.log());
+    drop(last);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(ask().await, RelayRoom::Takes);
+}
+
+/// A refusal for another reason, or no answer, says nothing of its load.
+#[ignore = "needs coturn (turnserver) on PATH"]
+#[tokio::test]
+async fn a_wrong_password_is_not_a_full_relay() {
+    let server = Coturn::start(Duration::from_secs(600));
+    let wrong = credential(&server, "udp", "not the password");
+    assert_eq!(
+        room_on(&wrong, Some(server.tls_config())).await,
+        RelayRoom::Unsaid
+    );
 }
