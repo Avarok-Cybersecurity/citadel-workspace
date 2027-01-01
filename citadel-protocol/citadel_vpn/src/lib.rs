@@ -94,7 +94,7 @@ pub use list::{AdvertisedEntry, AdvertisedList, SignedAdvertisedList};
 pub use local_net::{is_local, local_ranges, tunnel_covers, widest};
 pub use net::{IpNet, IpNetError};
 pub use offer::{Audience, Records, RecordsOffer, ServerOffer, Serves, VpnHelloBody, VPN_MTU};
-pub use opening::{Opening, OpeningEvent, OpeningState, KEEP_ALIVE};
+pub use opening::{Kept, Opening, OpeningEvent, OpeningState, KEEP_ALIVE};
 pub use other_vpn::{macos_kind, other_vpns, Link, LinkKind};
 pub use overlap::{against_chosen, overlaps, Overlap};
 pub use own_networks::OwnNetworks;

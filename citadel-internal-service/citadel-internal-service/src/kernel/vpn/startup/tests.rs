@@ -8,7 +8,7 @@ use citadel_sdk::vpn::citadel_vpn::{IpNet, MasqueradePorts, OnAgentGone, SendThr
 use citadel_sdk::vpn::os::{Offload, Performance};
 
 const EXIT: &str = include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit.toml");
-const CLIENT: &str =
+pub(super) const CLIENT: &str =
     include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-client.toml");
 const EXIT_WORKSPACE: &str =
     include_str!("../../../../../../deploy/turn/test/vpn-proof-startup-exit-workspace.toml");
@@ -18,7 +18,7 @@ fn net(text: &str) -> IpNet {
     IpNet::new(addr.parse().unwrap(), prefix.parse().unwrap()).unwrap()
 }
 
-fn swapped(text: &str, from: &str, to: &str) -> String {
+pub(super) fn swapped(text: &str, from: &str, to: &str) -> String {
     assert_eq!(text.matches(from).count(), 1, "{from}");
     text.replace(from, to)
 }

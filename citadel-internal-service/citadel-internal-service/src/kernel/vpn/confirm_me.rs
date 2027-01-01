@@ -84,6 +84,7 @@ mod tests {
             resolvers: vec![],
             live: None,
             blocking: None,
+            kept: None,
         }
     }
 

@@ -16,7 +16,7 @@ mod tests {
     use citadel_internal_service::vpn_startup::{
         Account, ClientRole, Peers, Startup, Then, UnattendedVpn,
     };
-    use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+    use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
     use citadel_sdk::prelude::*;
     use citadel_sdk::vpn::citadel_vpn::{ClientChoices, OnAgentGone, SendThrough};
     use citadel_sdk::vpn::{MachineExit, Packet};
@@ -107,6 +107,8 @@ mod tests {
                 accept_overlap: false,
             },
             include_citadel: false,
+            records: VpnRecordsChoice::ServerSetting,
+            records_days_agreed: 0,
             profile: VpnProfile::Balanced,
             path: VpnPath::Automatic,
             // No helper here: the tunnel is not started, and the client's pair stays waiting.

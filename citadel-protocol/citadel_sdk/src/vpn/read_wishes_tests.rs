@@ -4,7 +4,9 @@
 use super::mem::{framed, sink, source, unframe, v4, ASK};
 use super::{open, read, Ended, Wishes};
 use citadel_io::tokio::{self, sync::watch};
-use citadel_vpn::{Ask, CloseReason, Frame, Grant, Packet, Records, RecordsChoice, Wish, VPN_MTU};
+use citadel_vpn::{
+    Ask, CloseReason, Frame, Grant, Kept, Packet, Records, RecordsChoice, Wish, VPN_MTU,
+};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use futures::StreamExt;
 use std::io;
@@ -45,6 +47,7 @@ struct Tunnel {
     exit: UnboundedSender<io::Result<Packet>>,
     sent: UnboundedReceiver<Packet>,
     wishes: watch::Sender<Wish>,
+    kept: watch::Receiver<Option<Kept>>,
     runs: tokio::task::JoinHandle<Ended>,
     _to_os: UnboundedReceiver<Packet>,
 }
@@ -55,12 +58,15 @@ fn tunnel(wished: Wish, held: Grant) -> Tunnel {
     let (exit, from_exit) = source();
     let (to_exit, sent) = sink(1200);
     let (wishes, now) = watch::channel(wished);
-    let runs = read((os_source, os_sink), (from_exit, to_exit), now.into(), held);
+    let (told, kept) = watch::channel(None);
+    let wished = Wishes::from(now).telling(told);
+    let runs = read((os_source, os_sink), (from_exit, to_exit), wished, held);
     Tunnel {
         device,
         exit,
         sent,
         wishes,
+        kept,
         runs: tokio::spawn(runs),
         _to_os,
     }
@@ -152,4 +158,22 @@ async fn an_exit_that_never_confirms_ends_the_tunnel() {
     let _ = run.wishes.send_replace(wish(RecordsChoice::Off, 2));
     let ended = tokio::time::timeout(Duration::from_secs(90), run.runs).await;
     assert!(matches!(ended.unwrap().unwrap(), Ended::Silent));
+}
+
+/// Control: leave `tell` out of `read`, and nobody hears what the exit keeps.
+#[tokio::test]
+async fn what_the_exit_keeps_is_told_and_that_a_change_waits_for_it() {
+    let mut run = tunnel(wish(RecordsChoice::On, 1), grant(1, KEPT));
+    let kept = |records, waiting| Some(Kept { records, waiting });
+    let mut told = run.kept.clone();
+    let mut hears = async |want| {
+        let heard = tokio::time::timeout(QUIET, told.wait_for(|now| *now == want)).await;
+        assert!(heard.is_ok(), "never {want:?}");
+    };
+    hears(kept(KEPT, false)).await;
+    let _ = run.wishes.send_replace(wish(RecordsChoice::Off, 2));
+    hears(kept(KEPT, true)).await;
+    run.hears(Frame::Grant(grant(2, Records::Counts)));
+    hears(kept(Records::Counts, false)).await;
+    drop(run.sent().await);
 }

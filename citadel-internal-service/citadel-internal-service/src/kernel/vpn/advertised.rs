@@ -10,7 +10,7 @@ use citadel_internal_service_types::vpn::{
 };
 use citadel_sdk::citadel_negotiation::{Hello, SettingId};
 use citadel_sdk::vpn::citadel_vpn::{
-    accept_list, AdvertisedList, Records, RecordsChoice, RecordsOffer, VpnHelloBody,
+    accept_list, AdvertisedList, Records, RecordsOffer, VpnHelloBody,
 };
 use std::collections::BTreeMap;
 
@@ -88,14 +88,6 @@ pub(crate) fn states(said: RecordsOffer) -> VpnRecordsStated {
     }
 }
 
-/// The days to agree to before a server that keeps `records` of an account is used.
-pub(crate) fn due(records: Records) -> Option<u16> {
-    match records {
-        Records::Counts => None,
-        Records::Connections { days } => Some(days),
-    }
-}
-
 /// The rows of "Handled by" for an accepted list, in the admin's order. A row not on the list
 /// the account agreed to is marked new, and is never picked automatically until acknowledged.
 pub(crate) fn offered(
@@ -110,9 +102,9 @@ pub(crate) fn offered(
             label: entry.label.clone(),
             region: entry.region.clone(),
             source: VpnServerSource::Workspace,
-            records: records(entry.records.outcome(RecordsChoice::ServerSetting)),
+            records: records(consents.records.kept_by(entry.records)),
             states: states(entry.records),
-            records_due: due(entry.records.outcome(RecordsChoice::ServerSetting)),
+            records_due: consents.records.due(entry.cid, entry.records),
             online: true,
             agreed: false,
             identity: None,

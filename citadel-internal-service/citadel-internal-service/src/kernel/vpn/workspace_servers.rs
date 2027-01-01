@@ -2,9 +2,9 @@
 //! an exit, and the ones its signed list names (`advertised`). Pure.
 
 use citadel_internal_service_types::vpn::{VpnOfferedServer, VpnServerSource};
-use citadel_sdk::vpn::citadel_vpn::{AdvertisedEntry, AdvertisedList, RecordsChoice, ServerOffer};
+use citadel_sdk::vpn::citadel_vpn::{AdvertisedEntry, AdvertisedList, RecordsOffer, ServerOffer};
 
-use super::advertised::{due, offered, records, states};
+use super::advertised::{offered, records, states};
 use super::consents::Consents;
 use super::other_end::OWN_SERVER;
 
@@ -25,6 +25,13 @@ impl WorkspaceServers {
         own.chain(listed.map(|entry| entry.cid)).collect()
     }
 
+    /// What each states of records.
+    pub(crate) fn stated(&self) -> impl Iterator<Item = (u64, RecordsOffer)> + '_ {
+        let own = self.own.iter().map(|offer| (OWN_SERVER, offer.records));
+        let listed = self.list.iter().flat_map(|list| &list.entries);
+        own.chain(listed.map(|entry| (entry.cid, entry.records)))
+    }
+
     /// What the list says of `server`.
     pub(crate) fn entry(&self, server: u64) -> Option<&AdvertisedEntry> {
         let entries = &self.list.as_ref()?.entries;
@@ -39,9 +46,9 @@ impl WorkspaceServers {
             label: offer.label.clone(),
             region: offer.region.clone(),
             source: VpnServerSource::Workspace,
-            records: records(offer.records.outcome(RecordsChoice::ServerSetting)),
+            records: records(consents.records.kept_by(offer.records)),
             states: states(offer.records),
-            records_due: due(offer.records.outcome(RecordsChoice::ServerSetting)),
+            records_due: consents.records.due(OWN_SERVER, offer.records),
             online: true,
             agreed: false,
             identity: None,

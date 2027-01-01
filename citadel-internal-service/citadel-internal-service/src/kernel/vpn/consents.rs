@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::my_records::MyRecords;
 use super::people::Terms;
 use super::store::StoreError;
 use crate::kernel::conversations::kv::ConversationKv;
@@ -28,6 +29,9 @@ pub(crate) struct Consents {
     pub(crate) workspace: Option<WorkspaceAgreement>,
     /// Each person whose server it agreed to use, and the terms it agreed to.
     pub(crate) people: BTreeMap<u64, Terms>,
+    /// What it lets the servers it uses keep of it; saved without, it never chose.
+    #[serde(default)]
+    pub(crate) records: MyRecords,
 }
 
 impl Consents {

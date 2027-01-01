@@ -22,7 +22,7 @@ use citadel_internal_service::vpn_startup::{
     Account, ClientRole, Peers, Startup, Then, UnattendedVpn,
 };
 use citadel_internal_service_test_common::stored_agent::{register_from_store, stored_agent};
-use citadel_internal_service_types::vpn::{VpnPath, VpnProfile};
+use citadel_internal_service_types::vpn::{VpnPath, VpnProfile, VpnRecordsChoice};
 use citadel_sdk::vpn::citadel_vpn::{
     Ask as Asked, ClientChoices, CloseReason, OnAgentGone, RecordsChoice, RefuseReason,
     SendThrough, Want, Wish,
@@ -85,6 +85,8 @@ fn member_file(server: SocketAddr, store: &Path) -> UnattendedVpn {
             accept_overlap: false,
         },
         include_citadel: false,
+        records: VpnRecordsChoice::ServerSetting,
+        records_days_agreed: 0,
         profile: VpnProfile::Balanced,
         path: VpnPath::Automatic,
         helper_socket: store.join("no-helper.sock"),

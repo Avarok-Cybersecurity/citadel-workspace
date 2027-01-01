@@ -106,7 +106,6 @@ async fn a_person_is_chosen_only_after_the_agent_recorded_the_agreement() {
         name: "sam".into(),
         terms: crate::kernel::vpn::people::Terms {
             identity: "ab".into(),
-            records: citadel_sdk::vpn::citadel_vpn::Records::Counts,
         },
         states: citadel_sdk::vpn::citadel_vpn::RecordsOffer {
             on: false,

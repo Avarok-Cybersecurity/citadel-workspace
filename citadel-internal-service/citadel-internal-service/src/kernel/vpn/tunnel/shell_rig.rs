@@ -4,6 +4,7 @@ use super::fake_helper::*;
 use super::fakes::*;
 use super::here::*;
 use super::*;
+use crate::kernel::vpn::my_records::MyRecords;
 use crate::kernel::vpn::tunnel::core::TurnedOnBy;
 use citadel_sdk::vpn::citadel_vpn::{Frame, Want};
 use futures::channel::mpsc::{unbounded, UnboundedReceiver};
@@ -21,6 +22,7 @@ pub(super) struct Rig {
     pub(super) clock: Arc<AtomicU64>,
     pub(super) paths: FakePaths,
     pub(super) saves: Saves,
+    pub(super) records: Arc<watch::Sender<MyRecords>>,
 }
 
 pub(super) fn rig(block_when_dropped: bool) -> Rig {
@@ -43,7 +45,7 @@ pub(super) fn rig_of<E: CitadelEnds>(core: Tunnel, current: Current, ends: E) ->
     };
     let here = Here::default();
     let (told, clock, paths) = (here.1.clone(), here.2.clone(), here.3.clone());
-    let saves = here.4.clone();
+    let (saves, records) = (here.4.clone(), here.5.clone());
     let (asks, status) = start(core, helper, ends, here);
     Rig {
         asks,
@@ -56,6 +58,7 @@ pub(super) fn rig_of<E: CitadelEnds>(core: Tunnel, current: Current, ends: E) ->
         clock,
         paths,
         saves,
+        records,
     }
 }
 

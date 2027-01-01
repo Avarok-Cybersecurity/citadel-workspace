@@ -5,23 +5,18 @@ use crate::kernel::vpn::people::{PersonOffer, Terms};
 use citadel_internal_service_types::vpn::{
     VpnAction, VpnFailureReason, VpnRecords, VpnServerChoice, VpnSettings, VpnSupport,
 };
-use citadel_sdk::vpn::citadel_vpn::{Records, RecordsOffer};
+use citadel_sdk::vpn::citadel_vpn::RecordsOffer;
 
 const SAM: u64 = 9;
-const STATES: RecordsOffer = RecordsOffer {
-    on: false,
-    days: 30,
-};
 
-fn sam(identity: &str, records: Records) -> [PersonOffer; 1] {
+fn sam(identity: &str, on: bool) -> [PersonOffer; 1] {
     [PersonOffer {
         cid: SAM,
         name: "sam".into(),
         terms: Terms {
             identity: identity.into(),
-            records,
         },
-        states: STATES,
+        states: RecordsOffer { on, days: 30 },
     }]
 }
 
@@ -53,7 +48,7 @@ async fn a_person_is_used_only_as_agreed_to_and_agreed_to_only_while_offering() 
     let not_offered = refusal(with(&store, &[]), agree()).await;
     assert_eq!(not_offered, VpnFailureReason::NotOffered);
 
-    let counts = sam("ab", Records::Counts);
+    let counts = sam("ab", false);
     let before = refusal(with(&store, &counts), set(through_sam())).await;
     assert_eq!(before, VpnFailureReason::NoConsent);
     let agreed = view(with(&store, &counts), agree()).await;
@@ -64,16 +59,26 @@ async fn a_person_is_used_only_as_agreed_to_and_agreed_to_only_while_offering() 
         .settings;
     assert_eq!(saved, through_sam());
 
-    for worse in [
-        sam("cd", Records::Counts),
-        sam("ab", Records::Connections { days: 1 }),
+    let due = VpnFailureReason::RecordsNotAgreed { cid: SAM, days: 30 };
+    for (worse, why) in [
+        (sam("cd", false), VpnFailureReason::NoConsent),
+        (sam("ab", true), due),
     ] {
         let refused = refusal(with(&store, &worse), set(through_sam())).await;
-        assert_eq!(refused, VpnFailureReason::NoConsent);
+        assert_eq!(refused, why);
         // The page showed the row from before.
         let agreed = refusal(with(&store, &worse), agree()).await;
         assert_eq!(agreed, VpnFailureReason::OfferChanged);
         let row = view(with(&store, &worse), get()).await.offered.remove(0);
-        assert!(!row.agreed, "{worse:?}");
+        assert!(!row.agreed || row.records_due == Some(30), "{worse:?}");
     }
+    let keeps = sam("ab", true);
+    let agree = act(VpnAction::AgreePerson {
+        cid: SAM,
+        identity: "ab".into(),
+        records: VpnRecords::Connections { days: 30 },
+    });
+    let agreed = view(with(&store, &keeps), agree).await;
+    assert_eq!(agreed.offered[0].records_due, None);
+    view(with(&store, &keeps), set(through_sam())).await;
 }

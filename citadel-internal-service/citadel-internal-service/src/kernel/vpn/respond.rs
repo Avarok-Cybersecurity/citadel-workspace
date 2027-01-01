@@ -3,12 +3,11 @@
 //! the tunnel's state. Turning VPN on needs a device: an agent without one refuses `enabled` and
 //! says why. Pure but for the store it is handed.
 
-use citadel_internal_service_types::vpn::{
-    VpnFailureReason, VpnMyRecords, VpnRecordsChoice, VpnServerChoice, VpnState, VpnStatus,
-};
+use citadel_internal_service_types::vpn::{VpnFailureReason, VpnMyRecords, VpnState, VpnStatus};
 use citadel_internal_service_types::{
     InternalServiceRequest, InternalServiceResponse, VpnFailure, VpnSettings, VpnSupport, VpnView,
 };
+use citadel_sdk::vpn::citadel_vpn::RecordsOffer;
 use citadel_vpn_helper_client::TURN_VPN_OFF;
 use uuid::Uuid;
 
@@ -16,6 +15,7 @@ use super::act;
 use super::address_seen::OwnTrafficNow;
 use super::consents::{self, Consents};
 use super::off::Lasts;
+use super::reachable::reachable;
 use super::store::{self, StoreError};
 use super::support::cannot_enable;
 use super::tunnel::ask::TunnelStatus;
@@ -47,6 +47,15 @@ pub(crate) struct Context<'a> {
     pub(crate) own_traffic: OwnTrafficNow,
 }
 
+impl Context<'_> {
+    /// What server `cid` states of records now.
+    pub(super) fn stated(&self, cid: u64) -> Option<RecordsOffer> {
+        let people = self.people.iter().map(|person| (person.cid, person.states));
+        let mut all = self.advertised.stated().chain(people);
+        all.find_map(|(server, stated)| (server == cid).then_some(stated))
+    }
+}
+
 /// The tunnel's status; with none running, off, or blocked by a hold a tunnel left.
 fn status(cx: &Context<'_>) -> VpnStatus {
     let tunnel = cx.tunnel.clone().unwrap_or(TunnelStatus {
@@ -58,6 +67,7 @@ fn status(cx: &Context<'_>) -> VpnStatus {
         resolvers: Vec::new(),
         live: None,
         blocking: Some(cx.held),
+        kept: None,
     });
     VpnStatus {
         state: tunnel.state,
@@ -65,45 +75,6 @@ fn status(cx: &Context<'_>) -> VpnStatus {
         resolvers: tunnel.resolvers,
         live: tunnel.live,
         blocking: tunnel.blocking,
-    }
-}
-
-/// Whether the chosen server can be used now: a workspace's must be offered and agreed to.
-/// Automatic picks among the workspace's servers, so it needs the agreement too, and one of them
-/// shown when it was given: a save no tunnel could ever act on is refused, never kept.
-fn reachable(
-    cx: &Context<'_>,
-    settings: &VpnSettings,
-    consents: &Consents,
-) -> Result<(), VpnFailureReason> {
-    let agreed = cx
-        .server
-        .is_some_and(|server| consents.workspace_for(server).is_some());
-    let all_new = cx.server.is_some_and(|server| {
-        cx.workspace_servers
-            .iter()
-            .all(|cid| consents.new_since_agreed(server, *cid))
-    });
-    match settings.server {
-        VpnServerChoice::Automatic if cx.workspace_servers.is_empty() => {
-            Err(VpnFailureReason::NotOffered)
-        }
-        VpnServerChoice::Automatic if !agreed => Err(VpnFailureReason::NoConsent),
-        VpnServerChoice::Automatic if all_new => Err(VpnFailureReason::NotOffered),
-        VpnServerChoice::WorkspaceServer { cid } if !cx.workspace_servers.contains(&cid) => {
-            Err(VpnFailureReason::NotOffered)
-        }
-        VpnServerChoice::WorkspaceServer { .. } if !agreed => Err(VpnFailureReason::NoConsent),
-        // One not connected now is reached first, and held to the agreement then.
-        VpnServerChoice::Person { cid }
-            if cx
-                .people
-                .iter()
-                .any(|p| p.cid == cid && !consents.covers(cid, &p.terms)) =>
-        {
-            Err(VpnFailureReason::NoConsent)
-        }
-        _ => Ok(()),
     }
 }
 
@@ -172,6 +143,7 @@ pub(super) fn view(
     consents: &Consents,
 ) -> VpnView {
     let own_traffic = cx.own_traffic.view(&settings);
+    let kept = cx.tunnel.as_ref().and_then(|tunnel| tunnel.kept);
     VpnView {
         cid,
         request_id,
@@ -180,9 +152,9 @@ pub(super) fn view(
             ..settings
         },
         records: VpnMyRecords {
-            choice: VpnRecordsChoice::ServerSetting,
-            kept: None,
-            waiting: false,
+            choice: consents.records.choice,
+            kept: kept.map(|kept| super::advertised::records(kept.records)),
+            waiting: kept.is_some_and(|kept| kept.waiting),
         },
         status: status(cx),
         support: cx.support,
@@ -245,3 +217,7 @@ mod reach_tests;
 #[cfg(test)]
 #[path = "respond_people_tests.rs"]
 mod people_tests;
+
+#[cfg(test)]
+#[path = "respond_records_tests.rs"]
+mod records_tests;

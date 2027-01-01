@@ -115,6 +115,7 @@ where
     let mut next_id = 0u16;
     loop {
         opening.change(wishes.now(), now());
+        wishes.tell(opening.kept());
         if opening.is_silent(now()) {
             return Ended::Silent;
         }

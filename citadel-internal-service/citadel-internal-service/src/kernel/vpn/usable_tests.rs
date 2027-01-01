@@ -75,18 +75,20 @@ fn hello(server: bool, offer: Option<ServerOffer>) -> Hello {
 }
 
 fn vetted(proved: Option<[u8; 32]>, hello: Option<&Hello>) -> Result<(), NotTaken> {
+    let mine = &MyRecords::default();
     let heard = Heard {
         proved,
         hello,
         laneless: false,
     };
-    vet(&listed(), None, NODE, heard, true)
+    vet(&listed(), (None, mine), NODE, heard, true)
 }
 
 /// 07 §7.10: where nobody can confirm this account to the server, listed or a person's, it is not
 /// used, and the reason says which end is too old.
 #[test]
 fn a_server_nobody_can_confirm_this_account_to_is_not_used() {
+    let mine = &MyRecords::default();
     let of = |protocol: u32| Hello::new(protocol, Vec::new());
     let (own, older) = (of(*PROTOCOL_VERSION), of(*PROTOCOL_VERSION - 1));
     let heard = |hello, laneless| Heard {
@@ -96,8 +98,15 @@ fn a_server_nobody_can_confirm_this_account_to_is_not_used() {
     };
     let refused = |why| Err(NotTaken::Unusable(why));
     for person in [None, Some(&Agreed::InFile)] {
-        let vetted =
-            |heard, confirms| vet(&WorkspaceServers::default(), person, NODE, heard, confirms);
+        let vetted = |heard, confirms| {
+            vet(
+                &WorkspaceServers::default(),
+                (person, mine),
+                NODE,
+                heard,
+                confirms,
+            )
+        };
         let too_old = refused(VpnStopReason::ServerTooOld);
         assert_eq!(vetted(heard(Some(&older), false), true), too_old);
         assert_eq!(vetted(heard(None, true), true), too_old, "says no Hello");
@@ -138,6 +147,7 @@ fn before_the_node_has_spoken_the_check_waits() {
 
 #[test]
 fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
+    let mine = &MyRecords::default();
     let said = hello(true, Some(offer("home")));
     let heard = Heard {
         proved: Some(PROVED),
@@ -148,8 +158,14 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
     let nobody = Agreed::To(None);
     let changed = Err(NotTaken::Unusable(VpnStopReason::ServerChanged));
     for servers in [&WorkspaceServers::default(), &listed()] {
-        assert_eq!(vet(servers, Some(&agreed), NODE, heard, true), Ok(()));
-        assert_eq!(vet(servers, Some(&nobody), NODE, heard, true), changed);
+        assert_eq!(
+            vet(servers, (Some(&agreed), mine), NODE, heard, true),
+            Ok(())
+        );
+        assert_eq!(
+            vet(servers, (Some(&nobody), mine), NODE, heard, true),
+            changed
+        );
     }
     // The offer may be late; an agreement taken back is over at once.
     let silent = hello(false, None);
@@ -160,7 +176,7 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
     let vetted = |agreed| {
         vet(
             &WorkspaceServers::default(),
-            Some(agreed),
+            (Some(agreed), mine),
             NODE,
             heard,
             true,
@@ -174,13 +190,20 @@ fn a_persons_server_is_held_to_what_was_agreed_listed_or_not() {
 /// refused or not here yet, the attempt waits and the block stays.
 #[test]
 fn a_workspaces_server_is_waited_for_until_the_list_names_it() {
+    let mine = &MyRecords::default();
     let heard = Heard::default();
     assert_eq!(
-        vet(&listed(), None, NODE + 1, heard, true),
+        vet(&listed(), (None, mine), NODE + 1, heard, true),
         Err(NotTaken::NotYet)
     );
     assert_eq!(
-        vet(&WorkspaceServers::default(), None, NODE, heard, true),
+        vet(
+            &WorkspaceServers::default(),
+            (None, mine),
+            NODE,
+            heard,
+            true
+        ),
         Err(NotTaken::NotYet)
     );
 }
@@ -208,15 +231,54 @@ fn only_a_listed_server_is_reached_for_a_choice_among_the_workspaces() {
 /// Control: vet it as a listed one, and it is waited for without end.
 #[test]
 fn the_workspaces_own_server_is_used_while_its_offer_is_held() {
+    let mine = &MyRecords::default();
     let own = WorkspaceServers {
         own: Some(offer("the office")),
         list: None,
     };
     let unheard = Heard::default();
-    assert_eq!(vet(&own, None, OWN_SERVER, unheard, false), Ok(()));
-    let gone = vet(&listed(), None, OWN_SERVER, unheard, true);
+    assert_eq!(vet(&own, (None, mine), OWN_SERVER, unheard, false), Ok(()));
+    let gone = vet(&listed(), (None, mine), OWN_SERVER, unheard, true);
     assert_eq!(gone, Err(NotTaken::NotYet));
     // Chosen as a person's, it is nobody who agreed to anything.
     let person = Agreed::To(None);
-    assert!(vet(&own, Some(&person), OWN_SERVER, unheard, true).is_err());
+    assert!(vet(&own, (Some(&person), mine), OWN_SERVER, unheard, true).is_err());
+}
+
+/// Control: leave the check of records out of `vet`, for a listed server, a person's or the
+/// workspace's own.
+#[test]
+fn no_server_is_used_that_would_keep_more_than_was_agreed_to() {
+    let keeps = |cid| {
+        let states = RecordsOffer { on: true, days: 7 };
+        let offer = ServerOffer {
+            records: states,
+            ..offer("home")
+        };
+        let mut list = list();
+        list.entries[0].offer_digest = offer.digest();
+        list.entries[0].records = states;
+        let servers = WorkspaceServers {
+            own: Some(offer.clone()),
+            list: Some(list),
+        };
+        (cid, servers, hello(true, Some(offer)))
+    };
+    for (cid, person) in [
+        (NODE, None),
+        (NODE, Some(Agreed::InFile)),
+        (OWN_SERVER, None),
+    ] {
+        let (cid, servers, said) = keeps(cid);
+        let heard = Heard {
+            proved: Some(PROVED),
+            hello: Some(&said),
+            laneless: false,
+        };
+        let vetted = |mine| vet(&servers, (person.as_ref(), &mine), cid, heard, true);
+        let more = Err(NotTaken::Unusable(VpnStopReason::KeepsMoreRecords));
+        assert_eq!(vetted(MyRecords::default()), more);
+        assert_eq!(vetted(MyRecords::default().agree(cid, 6)), more);
+        assert_eq!(vetted(MyRecords::default().agree(cid, 7)), Ok(()));
+    }
 }

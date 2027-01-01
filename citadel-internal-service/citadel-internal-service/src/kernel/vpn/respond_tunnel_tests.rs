@@ -54,6 +54,7 @@ async fn a_running_tunnel_is_what_the_view_says() {
             resolvers: vec!["10.77.0.1".parse().unwrap()],
             live: Some(live.clone()),
             blocking: Some(true),
+            kept: None,
         }),
         ..cx(&store, VpnSupport::Ready)
     };

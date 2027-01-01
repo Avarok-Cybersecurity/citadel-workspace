@@ -1,5 +1,6 @@
 use super::super::test_support::{person, view, workspace};
 use super::*;
+use citadel_internal_service_types::vpn::VpnOfferedServer;
 
 const ALICE: u64 = 3;
 const BOB: u64 = 7;
@@ -59,4 +60,27 @@ fn no_click_uses_what_nobody_agreed_to() {
     assert_eq!(server(&now), Err(VpnFailureReason::NoConsent));
     now.offered.clear();
     assert_eq!(server(&now), Err(VpnFailureReason::NotOffered));
+}
+
+#[test]
+fn no_click_uses_a_server_whose_records_were_not_agreed_to() {
+    let due = |row: VpnOfferedServer| VpnOfferedServer {
+        records_due: Some(30),
+        ..row
+    };
+    let asks = |cid| Err(VpnFailureReason::RecordsNotAgreed { cid, days: 30 });
+    let mut now = view(vec![due(workspace(1)), due(person(8, true))]);
+    now.workspace_agreed = true;
+    for server_used_last in [
+        VpnServerChoice::WorkspaceServer { cid: 1 },
+        VpnServerChoice::Person { cid: 8 },
+        VpnServerChoice::Automatic,
+    ] {
+        now.settings.server = server_used_last;
+        assert_eq!(server(&now), asks(1), "{server_used_last:?}");
+    }
+    now.offered.push(person(9, true));
+    assert_eq!(server(&now), Ok(VpnServerChoice::Person { cid: 9 }));
+    now.offered = vec![due(person(8, false))];
+    assert_eq!(server(&now), Err(VpnFailureReason::NoConsent));
 }

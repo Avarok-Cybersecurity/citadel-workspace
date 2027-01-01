@@ -2,6 +2,7 @@
 //! decisions.
 
 use citadel_internal_service_types::vpn::{VpnLive, VpnState, VpnStopReason};
+use citadel_sdk::vpn::citadel_vpn::Kept;
 use citadel_sdk::vpn::Ended;
 use std::net::IpAddr;
 
@@ -64,6 +65,8 @@ pub(crate) struct TunnelStatus {
     pub(crate) live: Option<VpnLive>,
     /// Whether the kill switch blocks, as the helper last confirmed; `None` when it never did.
     pub(crate) blocking: Option<bool>,
+    /// What the server keeps of this account, while it is connected.
+    pub(crate) kept: Option<Kept>,
 }
 
 pub(crate) fn ending(ended: Ended) -> Ending {

@@ -39,6 +39,14 @@ pub enum OpeningEvent {
     Closed(CloseReason),
 }
 
+/// What the exit keeps of this member, as its last grant said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub records: Records,
+    /// The member's choice changed since, and the exit has not confirmed it.
+    pub waiting: bool,
+}
+
 #[derive(Debug)]
 pub struct Opening {
     wish: Wish,
@@ -71,6 +79,17 @@ impl Opening {
 
     pub fn state(&self) -> &OpeningState {
         &self.state
+    }
+
+    /// `None` before a grant, and once it is over.
+    pub fn kept(&self) -> Option<Kept> {
+        match &self.state {
+            OpeningState::Granted(held) => Some(Kept {
+                records: held.records,
+                waiting: self.unanswered.is_some(),
+            }),
+            _ => None,
+        }
     }
 
     /// The member wants `wish` from now on: asked for at once.

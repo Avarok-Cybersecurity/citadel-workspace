@@ -7,8 +7,11 @@ use futures::future::BoxFuture;
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use tokio::sync::watch;
+
 use super::paths::Paths;
 use super::ports::Surroundings;
+use crate::kernel::vpn::my_records::MyRecords;
 use crate::kernel::vpn::protection::Protection;
 use crate::kernel::vpn::store::Known;
 
@@ -25,6 +28,8 @@ pub(crate) struct Machine {
     pub(crate) tell: Box<dyn Fn(VpnStopReason) + Send>,
     /// Saves an end the helper told of: whether the helper may forget it.
     pub(crate) save_end: Box<dyn Fn(Known) -> BoxFuture<'static, bool> + Send>,
+    /// What the account lets servers keep of it.
+    pub(crate) records: watch::Receiver<MyRecords>,
 }
 
 /// The networks `addresses` are on: each non-loopback address's network. An address whose prefix
@@ -81,6 +86,10 @@ impl Surroundings for Machine {
 
     fn now_ms(&self) -> u64 {
         unix_ms()
+    }
+
+    fn records(&self) -> watch::Receiver<MyRecords> {
+        self.records.clone()
     }
 
     fn paths(&self) -> &dyn Paths {
