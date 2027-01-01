@@ -60,6 +60,15 @@ jobs:
       - uses: ./.github/actions/no-nested-repos
       - uses: ./.github/actions/rust-toolchain
       - uses: taiki-e/install-action@nextest
+      # Linking the agent's tests, its example and test-common at once passed the default pagefile
+      # ("rustc-LLVM ERROR: out of memory", run 53152720429). Sized as validate.yml's windows-agent.
+      - name: A pagefile large enough for the agent's build (windows)
+        if: startsWith(matrix.os, 'windows')
+        uses: al-cheb/configure-pagefile-action@9b6da52fb72a3c6147c1aad2df22d8d905681adc # v1.5
+        with:
+          minimum-size: 10GB
+          maximum-size: 20GB
+          disk-root: 'D:'
       # MSVC's link.exe took most of a 17-minute build to link ~190 test binaries; rust-lld ships
       # with the toolchain and links the same objects. Before rust-cache: it is part of its key.
       - name: Link with rust-lld (windows)
