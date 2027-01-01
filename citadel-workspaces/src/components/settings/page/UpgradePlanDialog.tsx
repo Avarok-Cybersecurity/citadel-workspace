@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import type { UpgradeCheckoutAnswer, UpgradePlan } from 'citadel-workspace-client-ts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -132,7 +133,7 @@ export function UpgradePlanDialog({ open, onOpenChange, openTab, openCheckout, o
           </Button>
           {choosing && (
             <Button type="button" className={`${ANSWER} gap-2`} disabled={busy} onClick={() => { const _: Promise<void> = pay(); }} data-testid="upgrade-continue">
-              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {busy && <Trace className="h-4 w-4" label={null} />}
               Continue to payment
             </Button>
           )}

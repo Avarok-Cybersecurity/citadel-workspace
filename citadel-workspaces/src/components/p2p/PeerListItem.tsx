@@ -1,7 +1,8 @@
+import { Trace } from '@/components/loading/Trace';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { UserPlus, UserCheck, Loader2, Clock } from 'lucide-react';
+import { UserPlus, UserCheck, Clock } from 'lucide-react';
 import type { PendingPeerRequest } from '@/lib/peer-registration-store';
 import type { Peer } from './usePeerDiscovery';
 import { peerDisplayName, peerHandleName, isUnnamedPeer } from '@/lib/peer-display';
@@ -85,7 +86,7 @@ export const PeerListItem: React.FC<PeerListItemProps> = ({
             className="border-success text-success-emphasis hover:bg-success hover:text-success-foreground"
           >
             {acceptingPeerCid === peer.cid ? (
-              <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+              <Trace className="h-3 w-3 mr-1" label={null} />
             ) : (
               <UserPlus className="h-3 w-3 mr-1" />
             )}

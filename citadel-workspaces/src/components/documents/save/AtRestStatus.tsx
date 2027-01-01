@@ -6,19 +6,20 @@
  * Never "locked" before the setting is known.
  */
 import { useId } from 'react';
-import { CircleHelp, Loader2, Lock, LockOpen, type LucideIcon } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { CircleHelp, Lock, LockOpen, type LucideIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { requestSettings } from '@/lib/settings-request';
 import { AT_REST_WHERE_TO_CHANGE } from '@/lib/at-rest/at-rest-copy';
 import { AT_REST_STATUS_TEXT, atRestStatusOf, type AtRestStatus as Status } from '@/lib/at-rest/at-rest-status';
 import { useAtRestSetting } from './use-at-rest-setting';
 
-const ICON: Readonly<Record<Status, LucideIcon>> = { on: Lock, off: LockOpen, changing: Loader2, unknown: CircleHelp };
+const ICON: Readonly<Record<Exclude<Status, 'changing'>, LucideIcon>> = { on: Lock, off: LockOpen, unknown: CircleHelp };
 
 export function AtRestStatus({ account }: { readonly account: bigint }): JSX.Element {
   const status: Status = atRestStatusOf(useAtRestSetting(account));
   const hintId: string = useId();
-  const Icon: LucideIcon = ICON[status];
+  const Icon: LucideIcon | null = status === 'changing' ? null : ICON[status];
   return (
     <>
       <TooltipProvider>
@@ -33,7 +34,7 @@ export function AtRestStatus({ account }: { readonly account: bigint }): JSX.Ele
               onClick={(): void => requestSettings('security')}
               className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-md text-foreground hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <Icon className={status === 'on' ? 'h-[18px] w-[18px]' : 'h-[18px] w-[18px] text-muted-foreground'} aria-hidden="true" />
+              {Icon === null ? <Trace className="h-[18px] w-[18px] text-muted-foreground" label={null} /> : <Icon className={status === 'on' ? 'h-[18px] w-[18px]' : 'h-[18px] w-[18px] text-muted-foreground'} aria-hidden="true" />}
             </button>
           </TooltipTrigger>
           <TooltipContent className="max-w-[280px]" data-testid="docs-at-rest-status-tip">

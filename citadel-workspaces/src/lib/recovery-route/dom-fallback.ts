@@ -4,6 +4,7 @@
  * than sent, since the reporter is a React dialog and React is what failed.
  */
 // Only the plans drawn before React: the registry and everything it names stay off the landing path.
+import { firstPaintLeaves } from '@/components/loading/hand-over';
 import { GENERAL_SURFACES } from './surfaces/general';
 import { alternativesOf, manualPrimary } from './derive';
 import { RELOAD_LABEL } from './reload-label';
@@ -54,5 +55,6 @@ export function domFallback(root: HTMLElement, surface: keyof typeof GENERAL_SUR
   }
   container.append(status);
   root.textContent = '';
+  firstPaintLeaves();
   root.appendChild(container);
 }

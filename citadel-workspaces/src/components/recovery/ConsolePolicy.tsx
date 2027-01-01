@@ -1,5 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CONSOLE_COPY, TASK_COPY } from '@/lib/recovery/copy';
 import type { ConsoleCredentials } from '@/lib/recovery/console-ops';
@@ -39,7 +39,7 @@ export function ConsolePolicy({ list, save, onSaved }: {
       <h3 className="text-base font-semibold">{TASK_COPY.policy.title}</h3>
       <p className="text-sm text-muted-foreground">{TASK_COPY.policy.detail}</p>
       {policy === null
-        ? busy && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Loading…</p>
+        ? busy && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Trace className="h-4 w-4" label={null} />Loading…</p>
         : <PolicyChoice id="console" value={policy} options={POLICIES} onChange={setPolicy} disabled={busy} />}
       {error !== null && <p role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
       <Button type="submit" className="w-full min-h-[44px]" disabled={busy || policy === null} data-testid="console-policy-save">

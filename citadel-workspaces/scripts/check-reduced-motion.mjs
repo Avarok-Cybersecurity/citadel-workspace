@@ -14,6 +14,8 @@
  * here would only appear for users who asked for reduced motion, the last group
  * likely to be testing a release.
  *
+ * What the two loaders keep and drop is check-loaders.mjs's.
+ *
  * Runs against the production bundle, like the other checks here, and needs no
  * backend: everything asserted is on the landing page.
  */
@@ -80,7 +82,7 @@ async function main() {
     const seen = await page.evaluate(
       ([fn]) => {
         const p = new Function(`return (${fn})`)()();
-        return { pulse: p('animate-pulse'), spin: p('animate-spin') };
+        return { pulse: p('animate-pulse') };
       },
       [probe.toString()],
     );
@@ -90,14 +92,6 @@ async function main() {
       'pulsing and glowing motion is suppressed',
       parseFloat(seen.pulse.duration) < 0.01 && seen.pulse.iterations === '1',
       `${seen.pulse.duration} x${seen.pulse.iterations}`,
-    );
-
-    // Spinners keep turning: a frozen one reads as a hung app, which is worse
-    // than the motion it would avoid.
-    record(
-      'spinners still turn, so waiting still looks like waiting',
-      seen.spin.iterations === 'infinite' && parseFloat(seen.spin.duration) > 0.5,
-      `${seen.spin.duration} x${seen.spin.iterations}`,
     );
 
     // The one that catches `animation: none`.

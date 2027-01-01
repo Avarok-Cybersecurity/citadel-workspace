@@ -63,6 +63,7 @@
     "check:people-avatars": "node scripts/check-people-are-drawn-by-member-avatar.mjs",
     "check:a11y": "node scripts/check-accessibility.mjs",
     "check:oauth-consent": "node scripts/check-oauth-consent.mjs",
+    "check:loaders": "node scripts/check-loaders.mjs",
     "check:update-banner": "node scripts/check-update-banner.mjs",
     "check:call-elsewhere": "node scripts/check-call-elsewhere-notice.mjs",
     "check:agent-down": "node scripts/check-agent-down.mjs",

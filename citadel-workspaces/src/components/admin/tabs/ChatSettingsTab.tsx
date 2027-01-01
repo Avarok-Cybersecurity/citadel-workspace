@@ -1,3 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState, useEffect, useRef  , type MutableRefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -8,7 +10,7 @@ import { AdminTabProps } from '../types';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
 import { saveChatSettings, MAX_CHAT_RULES_LENGTH } from './save-chat-settings';
-import { Loader2, MessageSquare, Info } from 'lucide-react';
+import { MessageSquare, Info } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { debugLog } from '@/lib/debug-config';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
@@ -120,7 +122,7 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8" data-testid="chat-tab-loading">
-        <Loader2 className="h-6 w-6 animate-spin text-primary-accent" />
+        <PanelLoader says="Loading the chat settings" />
       </div>
     );
   }
@@ -218,7 +220,7 @@ export function ChatSettingsTab({ entityType, entityId, onClose: _onClose }: Adm
         >
           {saving ? (
             <>
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <Trace className="h-4 w-4 mr-2" label={null} />
               Saving...
             </>
           ) : (

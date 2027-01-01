@@ -49,7 +49,7 @@ function harness(): { state: () => Partial<WorkspaceEventState> } {
 
 /** The loader as the CI page had it: connected, no workspace record, data timed out. */
 const STUCK: LoaderInputs = {
-  isLoading: true,
+  isLoading: true, hasWorkspace: false,
   isAutoClaiming: false,
   loadingTimeout: false,
   hasConnection: true,

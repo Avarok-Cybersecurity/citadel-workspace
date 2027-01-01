@@ -467,17 +467,12 @@ h1, h2, h3, h4, h5, h6 {
   scroll-behavior: auto !important;
 }
 
-.reduce-motion .animate-spin {
-  animation-duration: 1.5s !important;
-  animation-iteration-count: infinite !important;
-}
-
 /* Lite motion (Settings > Appearance > Animations: Lite, or Auto on a slower
  * device; see lib/motion-tier.ts). What stays is opacity: an element that
  * enters or leaves with tailwindcss-animate still fades, but no longer zooms,
  * slides or spins in, and nothing pulses, pings or bounces for attention.
- * Spinners keep turning -- they say something is happening, they are not
- * decoration. Script motion reads the same class (use-motion-tier).
+ * The loaders keep their own rules (styles/loading.css). Script motion reads
+ * the same class (use-motion-tier).
  */
 /* Opacity-only keyframes in place of tailwindcss-animate's `enter`/`exit`. Not by zeroing the
  * translate/scale variables: `enter` animates FROM translate(var(--tw-enter-translate-x)) to the
@@ -566,18 +561,6 @@ h1, h2, h3, h4, h5, h6 {
     animation-iteration-count: 1 !important;
     transition-duration: 0s !important;
     scroll-behavior: auto !important;
-  }
-
-  /* Spinners keep turning, slower.
-   *
-   * They are the only "still working" signal for the operations that actually
-   * take time here — WASM init, workspace load, the P2P handshake — and a
-   * frozen spinner reads as a hung app, which is a worse outcome than the
-   * motion it avoids. A slow, steady rotation is also far gentler than the
-   * pulsing and zooming this block exists to stop. */
-  .animate-spin {
-    animation-duration: 1.5s !important;
-    animation-iteration-count: infinite !important;
   }
 }
 

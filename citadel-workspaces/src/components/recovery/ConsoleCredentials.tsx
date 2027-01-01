@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useState } from 'react';
-import { KeyRound, LifeBuoy, Lock, Loader2, Trash2 } from 'lucide-react';
+import { KeyRound, LifeBuoy, Lock, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CONSOLE_COPY, TASK_COPY } from '@/lib/recovery/copy';
 import type { ConsoleCredentials as Listed } from '@/lib/recovery/console-ops';
@@ -48,7 +49,7 @@ export function ConsoleCredentials({ list, remove }: {
   return (
     <section className="space-y-3" data-testid="console-credentials" aria-labelledby="console-credentials-title">
       <h3 id="console-credentials-title" className="text-base font-semibold">{TASK_COPY.credentials.title}</h3>
-      {listed === null && busy && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Loading…</p>}
+      {listed === null && busy && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Trace className="h-4 w-4" label={null} />Loading…</p>}
       {listed !== null && (<>
         <p className="text-sm text-muted-foreground">Signing in asks for: <span className="font-medium text-foreground">{POLICY_COPY[listed.policy].label}</span></p>
         {listed.credentials.length === 0 ? <p className="text-sm">{CONSOLE_COPY.credentialsEmpty}</p> : (

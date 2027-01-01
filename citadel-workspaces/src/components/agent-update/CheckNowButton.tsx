@@ -1,4 +1,5 @@
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export interface CheckNowButtonProps {
@@ -14,7 +15,7 @@ export function CheckNowButton({ checking, onCheck, label = 'Check now', variant
   return (
     <Button size="sm" variant={variant} onClick={onCheck} disabled={checking} data-testid="agent-update-check" className="gap-2">
       {checking
-        ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+        ? <Trace className="h-4 w-4" label={null} />
         : <RefreshCw className="h-4 w-4" aria-hidden="true" />}
       {checking ? 'Checking…' : label}
     </Button>

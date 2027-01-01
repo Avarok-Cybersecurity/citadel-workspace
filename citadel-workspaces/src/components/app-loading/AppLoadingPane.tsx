@@ -6,6 +6,7 @@
  */
 import { Skeleton } from '@/components/ui/skeleton';
 import type { LoadStage } from '@/lib/app-loading/load-stage';
+import { AppLoadingStyles } from './AppLoadingStyles';
 import { LoadProgress } from './LoadProgress';
 
 /**
@@ -27,6 +28,7 @@ interface AppLoadingPaneProps {
 export function AppLoadingPane({ appName, stage }: AppLoadingPaneProps): JSX.Element {
   return (
     <div className="relative flex min-h-0 flex-1 items-start justify-center overflow-hidden bg-muted/40 pt-8" data-testid="app-loading-pane">
+      <AppLoadingStyles />
       <div aria-hidden="true" className="app-loading-sheet flex flex-col gap-6 rounded-sm bg-card shadow-sm" data-testid="app-loading-sheet">
         {PARAGRAPHS.map((lines: readonly string[], p: number): JSX.Element => (
           <div key={p} className="grid gap-2">

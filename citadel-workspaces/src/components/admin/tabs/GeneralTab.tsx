@@ -1,3 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState, useEffect, useRef  , type MutableRefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +9,6 @@ import { useToast } from '@/hooks/use-toast';
 import { AdminTabProps } from '../types';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import WorkspaceService from '@/lib/workspace-service';
-import { Loader2 } from 'lucide-react';
 import { debugLog } from '@/lib/debug-config';
 import type { DomainNode } from '@/components/layout/sidebar/tree-node-types';
 import { adminLevel } from '../admin-level';
@@ -139,7 +140,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8" data-testid="general-tab-loading">
-        <Loader2 className="h-6 w-6 animate-spin text-primary-accent" />
+        <PanelLoader says="Loading the workspace settings" />
       </div>
     );
   }
@@ -196,7 +197,7 @@ export function GeneralTab({ entityType, entityId, onClose: _onClose }: AdminTab
         >
           {saving ? (
             <>
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              <Trace className="h-4 w-4 mr-2" label={null} />
               Saving...
             </>
           ) : (

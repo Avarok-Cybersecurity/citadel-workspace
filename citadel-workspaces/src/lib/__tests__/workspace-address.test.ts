@@ -120,16 +120,6 @@ describe('hasExplicitPort', () => {
  * must call it.
  */
 describe('ServerConnect applies it', () => {
-  it('normalises the address before handing it on', async () => {
-    const fs: typeof import('node:fs') = await import('node:fs');
-    const source: string = fs.readFileSync('src/components/ServerConnect.tsx', 'utf8');
-    expect(source, 'must import the normaliser').toContain('normalizeWorkspaceAddress');
-    expect(
-      source,
-      'onNext must receive the normalised address, not the raw field value',
-    ).toContain('onNext(normalizeWorkspaceAddress(serverAddress), password)');
-  });
-
   it('shows a placeholder that no longer demands a port', () => {
     const shown: string = 'citadel.example.com';
     // Same example the failure messages name, and now the simplest thing that

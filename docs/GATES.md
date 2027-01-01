@@ -290,6 +290,7 @@ there is judged as sampled and named.
 | `check-inert-props.mjs` | A prop that is declared, styled, destructured -- and never passed. |
 | `check-installers-are-called.mjs` | A `bind…`/`start…` function nothing calls. |
 | `check-lighthouse.mjs` | Lighthouse gate for the production build. |
+| `check-loaders.mjs` | The two loaders (src/components/loading) in a real browser, on their harness (lib/loader-harness), in Chromium and WebKit, dark and light, at 1280 and 390 wide. |
 | `check-member-lists-name-their-domain.mjs` | Every subscriber to a member list must check which domain the list is for. |
 | `check-mobile-chrome.mjs` | The phone's chrome from the owner's iPhone report (2026-12): the connection strip under what the person opens, the download row in the navigation drawer, the agent page's own way back, and the browser signals that tell the in-page agent the network changed (lib/polish-harness checks-mobile-chrome.mjs). |
 | `check-mobile-fit.mjs` | The phone gate: nothing zooms, nothing is wider than the screen, the chat fits a phone. |

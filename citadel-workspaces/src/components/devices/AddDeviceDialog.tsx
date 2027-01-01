@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { KEPT_COPY, PAIRING_COPY, STOP_COPY } from '@/lib/device-pairing/pairing-copy';
@@ -15,7 +15,7 @@ import { useApproveFlow, type ApproveView } from './use-approve-flow';
 import type { PairingPorts } from './pairing-ports';
 
 const Busy = ({ text }: { text: string }): JSX.Element => (
-  <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{text}</p>
+  <p role="status" className="flex items-center gap-2 text-sm"><Trace className="h-4 w-4" label={null} />{text}</p>
 );
 
 /** A handover that ended with the root still here, and why, in words a person can act on. */

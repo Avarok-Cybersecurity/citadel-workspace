@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { statusAppearance } from "./loading-modal-appearance";
+import { ConduitMark } from "./loading/ConduitMark";
+import { partsFinished } from "./loading/mark-paths";
 import { LoadingModalSteps } from "./LoadingModalSteps";
 import { LoadingModalRetry } from "./LoadingModalRetry";
 import { Button } from "@/components/ui/button";
@@ -62,9 +63,7 @@ export const LoadingModal = ({
   useEffect(() => {
     if (open) {
       setShouldRender(true);
-      requestAnimationFrame(() => {
-        setIsVisible(true);
-      });
+      requestAnimationFrame((): void => setIsVisible(true));
     } else {
       setIsVisible(false);
       const timer: NodeJS.Timeout = setTimeout((): void => {
@@ -96,7 +95,9 @@ export const LoadingModal = ({
     return (): void => clearTimeout(timer);
   }, [open, status, timeoutMs]);
 
-  const { isLoading, isError, isReady, Icon, iconClass } = statusAppearance(status);
+  const isError: boolean = status === 'error';
+  const isReady: boolean = status === 'ready';
+  const isLoading: boolean = !isReady && !isError;
   const title: string = config.titles[status] || "Processing...";
 
   // Visually a modal; to assistive technology it was nothing at all -- a
@@ -149,14 +150,12 @@ export const LoadingModal = ({
         className={`relative z-10 bg-background border border-border rounded-xl p-8 max-w-sm w-full mx-4 shadow-2xl transform transition-all duration-300 ${isVisible ? "scale-100 opacity-100" : "scale-95 opacity-0"
           }`}
       >
-        {/* Icon */}
         <div className="flex justify-center mb-6">
-          <div className="relative">
-            {isLoading && (
-              <div className="absolute inset-0 bg-primary-accent/20 rounded-full blur-xl animate-pulse" />
-            )}
-            <Icon className={`w-16 h-16 ${iconClass} relative z-10`} />
-          </div>
+          <ConduitMark
+            state={isError ? 'fail' : isReady ? 'done' : timedOut ? 'long' : 'run'}
+            finished={partsFinished(isReady ? config.steps.length : currentStepIndex, config.steps.length)}
+            size={96}
+          />
         </div>
 
         {/* Title */}

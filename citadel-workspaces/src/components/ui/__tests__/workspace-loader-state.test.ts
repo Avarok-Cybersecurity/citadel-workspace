@@ -12,6 +12,7 @@ import { LOCKED_TREE_NOTICE, loaderView, shouldLeaveForConnect, type LoaderInput
 
 const TIMED_OUT: LoaderInputs = {
   isLoading: true,
+  hasWorkspace: false,
   isAutoClaiming: false,
   loadingTimeout: true,
   hasConnection: null,
@@ -36,7 +37,7 @@ describe('the workspace loader', () => {
   it('says calmly that it is opening the workspace, and stays, while the session is being claimed', () => {
     const claiming: LoaderInputs = { ...TIMED_OUT, isAutoClaiming: true };
     expect(shouldLeaveForConnect(claiming)).toBe(false);
-    expect(loaderView(claiming)).toEqual({ kind: 'spinner', message: 'Opening your workspace…', showConnectButton: false });
+    expect(loaderView(claiming)).toEqual({ kind: 'spinner', message: 'Opening your workspace…', progress: 1 / 5, showConnectButton: false });
   });
 
   it('shows the notice, and never /connect, when the in-page agent did not bring the session back', () => {
@@ -52,7 +53,7 @@ describe('the workspace loader', () => {
       workspaceDataTimeout: true,
       reconnectingTo: 'acme.work.example.net',
     });
-    expect(view).toEqual({ kind: 'spinner', message: 'Reconnecting to acme.work.example.net…', showConnectButton: false });
+    expect(view).toEqual({ kind: 'spinner', message: 'Reconnecting to acme.work.example.net…', progress: 1 / 5, showConnectButton: false });
   });
 
   // It span "Workspace data is taking longer than expected..." for ever, beside a button to /connect.
@@ -84,6 +85,17 @@ describe('the workspace loader', () => {
     expect(loaderView({ ...TIMED_OUT, outage: 'server-unreachable', refused: true })).toEqual({ kind: 'refused' });
   });
 
+  it('counts only the steps that are finished: agent and sign-in with the connection, then the workspace', () => {
+    const at = (known: Partial<LoaderInputs>): unknown => {
+      const view: ReturnType<typeof loaderView> = loaderView({ ...TIMED_OUT, loadingTimeout: false, ...known });
+      return view.kind === 'spinner' ? [view.message, view.progress * 5] : view.kind;
+    };
+    expect(at({})).toEqual(['Reaching your agent…', 1]);
+    expect(at({ hasConnection: true })).toEqual(['Opening your workspace…', 3]);
+    expect(at({ hasConnection: true, hasWorkspace: true })).toEqual(['Loading spaces and messages…', 4]);
+    expect(at({ hasConnection: true, isAutoClaiming: true }), 'a claim signs in, and is not over').toEqual(['Opening your workspace…', 1]);
+  });
+
   it('renders the workspace once it has loaded', () => {
     expect(loaderView({ ...TIMED_OUT, isLoading: false })).toEqual({ kind: 'ready' });
   });
@@ -99,7 +111,7 @@ describe('the workspace loader', () => {
 
   it('says the kept tree is locked, and waits, when it is sealed with no key here', () => {
     const view: ReturnType<typeof loaderView> = loaderView({ ...TIMED_OUT, reconnectingTo: 'acme.work.example.net', keptTreeLocked: true });
-    expect(view).toEqual({ kind: 'spinner', message: expect.stringContaining(LOCKED_TREE_NOTICE), showConnectButton: false });
+    expect(view).toEqual({ kind: 'spinner', message: expect.stringContaining(LOCKED_TREE_NOTICE), progress: 1 / 5, showConnectButton: false });
   });
 
   it('never opens on the kept tree while the link is up', () => {

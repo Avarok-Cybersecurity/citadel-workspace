@@ -72,20 +72,21 @@ async function appHearsAgain(page, label, check) {
   check(await until(page, () => window.__page.worker.personEvents.includes('key')), `${label}: 2. and once connected it gets what is typed into it`);
 }
 
+/** What the loader's words are against its ground, once it has arrived: 4.5:1, as any text. */
 async function visibleSkeleton(page, label, check) {
+  await until(page, () => [...document.querySelectorAll('[data-testid="app-page-skeleton"] :is(.conduit-mark, .conduit-words)')].every((el) => getComputedStyle(el).opacity === '1'));
   const ratio = await page.evaluate(() => {
     const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
     const place = document.querySelector('[data-testid="app-page-skeleton"]');
-    const lum = (...colours) => {
-      for (const c of colours) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); }
+    const lum = (colour) => {
+      ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1);
       const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const ground = getComputedStyle(place).backgroundColor;
-    const [a, b] = [lum(ground), lum(ground, getComputedStyle(place.lastElementChild).backgroundColor)];
+    const [a, b] = [lum(getComputedStyle(place).backgroundColor), lum(getComputedStyle(place.querySelector('.conduit-says')).color)];
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   });
-  check(ratio >= 1.3, `${label}: 4. the skeleton stands out from its ground (${ratio.toFixed(2)}:1)`);
+  check(ratio >= 4.5, `${label}: 4. the loader's words stand out from their ground (${ratio.toFixed(2)}:1)`);
 }
 
 export async function unlocksByKeyboard(page, label, check, onWrong) {
@@ -106,7 +107,7 @@ export async function unlocksByKeyboard(page, label, check, onWrong) {
 
 export async function loads(page, label, check, shot) {
   const there = await until(page, () => document.querySelector('[data-testid="app-page-skeleton"]') !== null);
-  check(there, `${label}: 4. a skeleton is in the place while the app loads`);
+  check(there, `${label}: 4. the loader is in the place while the app loads`);
   const [skeleton, host] = [await box(at(page, 'app-page-skeleton')), await box(at(page, 'app-page-host'))];
   check(within(skeleton, host, 1), `${label}: 4. it lies exactly where the app will be, so nothing moves (${fmt(skeleton)}, ${fmt(host)})`);
   check(await at(page, 'app-loading-retry').count() === 0, `${label}: 4. "Try again" is not offered at once`);

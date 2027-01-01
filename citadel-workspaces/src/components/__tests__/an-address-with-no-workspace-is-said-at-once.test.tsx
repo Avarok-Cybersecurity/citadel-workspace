@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { noSuchWorkspace, onControlPlane } from '@/lib/admission/__tests__/control-plane-page';
+import { normalizeWorkspaceAddress } from '@/lib/workspace-address';
 import { ServerConnect } from '../ServerConnect';
 
 const MISSPELT: string = 'acmee.work.avarok.net';
@@ -53,7 +54,8 @@ describe('the address step', () => {
   it('asks nothing about a server that is not hosted here', () => {
     const asked: string[] = onControlPlane(noSuchWorkspace);
     const { onNext, address } = open();
-    next(address, 'citadel.example.com');
+    next(address, ' citadel.example.com ');
+    expect(onNext, 'the address as the agent dials it, not as it was typed').toHaveBeenCalledWith(normalizeWorkspaceAddress('citadel.example.com'), '');
     expect(onNext).toHaveBeenCalledOnce();
     expect(asked).toEqual([]);
   });

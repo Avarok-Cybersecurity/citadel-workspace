@@ -5,8 +5,8 @@
  * Shared by the space's Members tab (MemberRow) and Settings, Members and roles (PersonRow), so a
  * role is changed by one control with one set of rules wherever a member is listed.
  */
+import { Trace } from '@/components/loading/Trace';
 import type { RoleDefinition } from 'citadel-workspace-client-ts';
-import { Loader2 } from 'lucide-react';
 import { BlockedReason } from '@/components/shared/BlockedReason';
 import { RoleDot } from '@/components/permissions/RoleDot';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -36,7 +36,7 @@ export function MemberRoleSelect({ member, rules, isUpdating, onRoleChange, clas
         disabled={isUpdating || rules.roles === null || rules.actOnBlocked !== null}
       >
         <SelectTrigger aria-label={`Role for ${member.username}`} className={className} data-testid={`member-role-select-${member.userId}`}>
-          {isUpdating || rules.roles === null ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Loading roles" /> : <SelectValue />}
+          {isUpdating || rules.roles === null ? <Trace className="h-4 w-4" label="Loading roles" /> : <SelectValue />}
         </SelectTrigger>
         <SelectContent className="bg-card border-border">
           {(rules.roles ?? []).filter(offered).map((role: RoleDefinition) => (

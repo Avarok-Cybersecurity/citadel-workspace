@@ -11,6 +11,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { RegistrationStepIndicator } from "./RegistrationStepIndicator";
 import { readDefaultWorkspaceServer } from "@/lib/default-workspace-server";
 import { normalizeWorkspaceAddress } from "@/lib/workspace-address";
+import { Trace } from "@/components/loading/Trace";
 import { RecoveryNotice } from "@/components/recovery-route/RecoveryNotice";
 import { recovery } from "@/lib/recovery-route/recovery";
 import { useAddressStep, type AddressStep } from "./use-address-step";
@@ -184,7 +185,7 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
                 aria-busy={step.asking}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground transition-all gap-2 px-5 rounded-lg shadow-lg shadow-primary-accent/20"
               >
-                {step.asking ? 'Checking…' : 'Next'}
+                {step.asking ? <><Trace className="mr-2 h-4 w-4" label={null} />Checking…</> : 'Next'}
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </CardFooter>

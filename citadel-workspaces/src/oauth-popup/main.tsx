@@ -7,6 +7,7 @@
 import { createRoot } from 'react-dom/client';
 import '@/index.css';
 import '@/styles/brand-tokens.css';
+import '@/styles/loading.css';
 import { lookFontsDecided } from '@/lib/theme/material/boot-device-look';
 import { attemptEndpoint } from './attempt-endpoint';
 import { browserOpener } from './browser-opener';

@@ -59,7 +59,7 @@ describe('selection and loading indicators use theme tokens', () => {
   it('the workspace switcher spinner is not white on a near-white surface', () => {
     const source: string = src('components/layout/sidebar/WorkspaceSwitcher.tsx');
     expect(source).not.toContain('border-white');
-    expect(source).toContain('Loader2');
+    expect(source).toContain('<Trace');
   });
 
   it('the pending-requests badge uses the destructive variant', () => {

@@ -89,14 +89,8 @@ async function loading(browser, viewport, tier) {
   check(card.y > sheet.y && card.x >= sheet.x && card.x + card.width <= sheet.x + sheet.width, `${label}: the indicator sits over the sheet`);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check(overflow <= 0, `${label}: nothing overflows sideways (${overflow}px)`);
-  const fill = page.locator('[data-testid="app-loading-bar"] > div');
-  // A tier's width change runs as a transition: measure where it ends, not mid-way.
-  await fill.evaluate((el) => Promise.all(el.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
-  const bar = await box(page.getByTestId('app-loading-bar'));
-  const sweep = await fill.evaluate((el) => ({ name: getComputedStyle(el).animationName, width: el.getBoundingClientRect().width }));
-  if (tier === 'full') check(sweep.name === 'app-loading-sweep' && sweep.width < bar.width * 0.5, `${label}: the indeterminate bar sweeps a segment (${sweep.name})`);
-  if (tier === 'lite') check(sweep.name === 'app-loading-breathe' && Math.abs(sweep.width - bar.width) < 1, `${label}: Lite swaps the sweep for a full-width breathe (${sweep.name})`);
-  if (tier === 'os-reduce') check(Math.abs(sweep.width - bar.width) < 1, `${label}: reduced motion draws the bar full width, never a frozen segment`);
+  const mark = await box(page.locator('.app-loading-card .conduit-mark'));
+  check(Math.abs(mark.x + mark.width / 2 - (card.x + card.width / 2)) < 1, `${label}: the loader is centred on its card`);
   release();
   await page.locator('canvas[data-layer="page"]').first().waitFor({ timeout: 60_000 });
   check(await pane.count() === 0, `${label}: the pane gives way to the page once the engine arrives`);

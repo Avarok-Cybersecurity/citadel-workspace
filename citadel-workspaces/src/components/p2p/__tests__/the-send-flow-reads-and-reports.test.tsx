@@ -104,7 +104,7 @@ describe('the sender\'s bubble', () => {
     expect(cancel.className).toContain('text-primary-foreground');
     // Its status icon and progress fill take the bubble's foreground too (re-review 2).
     const bubble: HTMLElement = screen.getByTestId('file-transfer-bubble');
-    expect(bubble.querySelector('svg.animate-spin')?.getAttribute('class')).toContain('text-primary-foreground');
+    expect(bubble.querySelector('[data-loader]')?.getAttribute('class')).toContain('text-primary-foreground');
     expect(bubble.querySelector('[role="progressbar"] > div')?.className).toContain('bg-primary-foreground');
   });
 });

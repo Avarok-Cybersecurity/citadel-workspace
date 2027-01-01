@@ -8,6 +8,7 @@
  * presentation stay separate responsibilities.
  */
 
+import { Trace } from '@/components/loading/Trace';
 import React from 'react';
 import { User } from 'lucide-react';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
@@ -85,7 +86,7 @@ export const UserSearchResults: React.FC<UserSearchResultsProps> = ({
       <CardContent className="p-0">
         {loading ? (
           <div className="py-8 flex justify-center items-center">
-            <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-primary-accent"></div>
+            <Trace className="h-6 w-6" label="Searching" />
           </div>
         ) : (
           <ul id={RESULTS_LIST_ID} role="listbox" aria-label="User search results" className="divide-y divide-border">

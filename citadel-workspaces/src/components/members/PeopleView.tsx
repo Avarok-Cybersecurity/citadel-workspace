@@ -8,8 +8,8 @@
  * them, not another copy. On a phone it is a list: the Spaces column is left out and nothing
  * scrolls sideways.
  */
+import { Trace } from '@/components/loading/Trace';
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { ConfirmDeleteDialog } from '@/components/shared/ConfirmDeleteDialog';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { recovery } from '@/lib/recovery-route/recovery';
@@ -52,7 +52,7 @@ export function PeopleView(): JSX.Element {
   const who: string = asked === null ? '' : asked.member.name || asked.member.username;
 
   if (loading) {
-    return <p role="status" className="flex items-center gap-2 py-[14px] text-[14px] text-muted-foreground" data-testid="people-loading"><Loader2 className="h-[16px] w-[16px] animate-spin" aria-hidden="true" />Loading members…</p>;
+    return <p role="status" className="flex items-center gap-2 py-[14px] text-[14px] text-muted-foreground" data-testid="people-loading"><Trace className="h-[16px] w-[16px]" label={null} />Loading members…</p>;
   }
   if (loadFailure !== null) {
     return <RecoveryNotice className="py-6" recovery={recovery('list.load-failed', { retry: reload })} title="Members could not be loaded" message={loadFailure} />;

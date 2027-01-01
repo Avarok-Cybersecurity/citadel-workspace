@@ -1,0 +1,94 @@
+/*
+ * The two loaders (components/loading): Conduit for big loads, Trace for short tasks.
+ *
+ * Both draw nothing for 200 ms, so a load that ends within it shows no loader at all. Only
+ * transform and opacity move. Colours are the brand's (brand-tokens.css), never a workspace's
+ * palette, except Trace's, which is the text it stands in.
+ */
+@keyframes loader-in { from { opacity: 0; } }
+@keyframes loader-settles { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+@keyframes loader-goes-on { from { opacity: var(--arrive-from); } }
+
+/* ---- Trace ---- */
+.trace { position: relative; display: inline-block; flex: none; animation: loader-in 0.35s 0.2s both; }
+.trace > svg { position: absolute; inset: 0; width: 100% !important; height: 100% !important; overflow: visible; fill: none; stroke: currentColor; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; }
+.trace-hair { stroke-width: 5; opacity: 0.6; }
+.trace-stroke { animation: trace-stroke 2.6s ease-in-out infinite; }
+.trace-arrow { animation: trace-arrow 2.6s cubic-bezier(0.3, 0.7, 0.3, 1) infinite; }
+@keyframes trace-stroke { 0%, 8% { opacity: 0; } 45%, 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes trace-arrow { 0%, 44% { opacity: 0; transform: translateX(-22%); } 60%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(26%); } }
+@keyframes trace-arrow-still { 0%, 44% { opacity: 0; } 60%, 78% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---- Conduit: the words and their place ---- */
+.conduit { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; color: hsl(var(--foreground)); }
+.conduit[data-place='screen'] { gap: 26px; }
+.conduit-words { max-width: 34rem; padding-inline: 16px; animation: loader-in 0.5s 0.36s both; }
+.conduit-words p { margin: 0; }
+.conduit-words span { display: inline-block; animation: loader-in 0.42s both; }
+.conduit-says { min-height: 1.5em; font-size: 15px; font-weight: 550; line-height: 1.5; }
+.conduit[data-place='screen'] .conduit-says { font-size: 17px; }
+.conduit-detail { min-height: 1.45em; margin-top: 5px !important; font-size: 14px; line-height: 1.45; color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+
+/* ---- Conduit: the mark ---- */
+.conduit-mark {
+  --core: #6a4fd8; --spec: #b7a6ff; --glow: 0.34; --rim: 0.8; --tint: 0.05; --pace: 1;
+  position: relative; width: var(--sz); height: var(--sz); flex: none;
+  animation: loader-settles 0.6s 0.2s both cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+.dark .conduit-mark { --core: #f3efff; --spec: transparent; --glow: 0.85; --rim: 0.62; --tint: 0.07; }
+.conduit-mark[data-state='long'] { --pace: 1.9; }
+.conduit-mark[data-goes-on] { animation: loader-goes-on 0.4s both; }
+.conduit-mark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--citadel-ink); stroke-linecap: round; }
+.conduit-glass { transition: opacity 0.45s 0.2s; }
+.conduit-mark .rim { opacity: var(--rim); }
+.conduit-mark .rim rect { fill: var(--citadel-ink); stroke: none; }
+.conduit-mark .tint { opacity: var(--tint); }
+.conduit-mark .glow { stroke: var(--citadel-arrow); filter: blur(calc(var(--sz) * 0.036)); opacity: 0; transform: rotate(calc(var(--k) * 45deg)); transition: opacity 0.8s 0.3s; }
+.conduit-mark .glow.lit { opacity: var(--glow); }
+/* A part slides out along the circle from under the one before it: on an arc, turning is drawing. */
+.conduit-mark .core { stroke: var(--core); opacity: 0; transform: rotate(calc((var(--k) - 1) * 45deg)); transition: opacity 0.22s, transform 0.75s cubic-bezier(0.5, 0, 0.2, 1); }
+.conduit-mark .core.lit { opacity: 1; transform: rotate(calc(var(--k) * 45deg)); }
+.conduit-mark .spec { stroke: var(--spec); }
+.in-hand { position: absolute; inset: 0; transform: rotate(calc(var(--n) * 45deg)); transition: transform 0.75s cubic-bezier(0.5, 0, 0.2, 1), opacity 0.3s; }
+.conduit-mark .bead { stroke: var(--core); animation: bead calc(var(--pace) * 1.5s) ease-in-out infinite alternate; }
+.conduit-mark .halo { stroke: var(--citadel-arrow); filter: blur(calc(var(--sz) * 0.03)); opacity: var(--glow); }
+@keyframes bead { from { transform: rotate(3deg); } to { transform: rotate(33deg); } }
+@keyframes bead-breathes { from { opacity: 0.25; } }
+.conduit-mark:is([data-state='fail'], [data-state='done']) .in-hand, .conduit-mark[data-state='done'] .conduit-glass { opacity: 0; }
+.conduit-mark .broken { stroke: hsl(var(--destructive-emphasis)); animation: loader-in 0.35s both; }
+.conduit-mark .whole { animation: loader-in 0.4s both; }
+.conduit-mark .shaft { stroke: var(--citadel-arrow); transform-origin: 50% 14.2857%; animation: shaft 0.34s 0.34s both cubic-bezier(0.3, 0.8, 0.2, 1); }
+.conduit-mark .head { stroke: var(--citadel-arrow); animation: head 0.3s 0.52s both cubic-bezier(0.3, 0.8, 0.2, 1); }
+@keyframes shaft { from { opacity: 0; transform: scaleX(0); } 1% { opacity: 1; } }
+@keyframes head { from { opacity: 0; transform: translateX(-10%); } }
+
+/* A mark that is leaving (hand-over.ts), and the one painted before the bundle has run. */
+.conduit-still { position: fixed; z-index: 100; animation: none; pointer-events: none; }
+#first-paint-mark { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; pointer-events: none; animation: loader-in 0.6s 0.2s both; }
+#first-paint-mark .conduit-mark { animation: none; }
+@media (scripting: none) { #first-paint-mark { display: none; } }
+
+/* ---- Motion: Lite keeps the fades; Off and the system's reduced motion keep the arrival's fade and hold still. ---- */
+.lite-motion .conduit-mark:not([data-goes-on]) { animation-name: loader-in; }
+.lite-motion :is(.core, .in-hand) { transition-property: opacity; }
+.lite-motion .conduit-mark .bead { transform: rotate(18deg); animation-name: bead-breathes; }
+.lite-motion :is(.shaft, .head) { animation-name: loader-in; }
+.lite-motion .trace-arrow { animation-name: trace-arrow-still; }
+
+.reduce-motion :is(.trace, .conduit-mark, .conduit-words, .conduit-words span, #first-paint-mark) { animation-duration: 0.5s !important; }
+.reduce-motion .conduit-mark:not([data-goes-on]) { animation-name: loader-in; }
+.reduce-motion .conduit-mark .bead { transform: rotate(18deg); animation: none; }
+.reduce-motion :is(.trace-stroke, .trace-arrow) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .trace, .conduit-mark, .conduit-words, .conduit-words span, #first-paint-mark { animation-duration: 0.5s !important; }
+  .conduit-mark:not([data-goes-on]) { animation-name: loader-in; }
+  .conduit-mark .bead { transform: rotate(18deg); animation: none; }
+  .trace-stroke, .trace-arrow { animation: none; }
+}
+
+/* An app's place can be as low as a card: the mark gives way before the words do. */
+.app-skeleton { container-type: size; align-items: safe center; }
+@container (max-height: 260px) {
+  .app-skeleton .conduit { gap: 8px; }
+  .app-skeleton .conduit-mark { --sz: 44px !important; }
+}

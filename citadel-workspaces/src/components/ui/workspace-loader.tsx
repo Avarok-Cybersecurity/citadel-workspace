@@ -141,6 +141,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
 
   const inputs: LoaderInputs = {
     isLoading,
+    hasWorkspace: state.workspace !== undefined && state.workspace !== null,
     isAutoClaiming: isAutoClaimingSession,
     loadingTimeout,
     hasConnection,
@@ -180,7 +181,7 @@ export const WorkspaceLoader: React.FC<WorkspaceLoaderProps> = ({ children }) =>
   if (view.kind === 'held-elsewhere') return heldElsewhere.notice;
   if (view.kind === 'refused') return <WorkspaceRefusedNotice />;
   if (view.kind === 'spinner') {
-    return <>{detached}<WorkspaceLoaderSpinner loadingMessage={view.message} showConnectButton={view.showConnectButton} /></>;
+    return <>{detached}<WorkspaceLoaderSpinner loadingMessage={view.message} progress={view.progress} showConnectButton={view.showConnectButton} /></>;
   }
   const notice: JSX.Element | null = view.kind === 'unavailable' ? <OutageNotice kind={view.outage} onRetry={retry} /> : null;
   // A workspace that was open stays mounted under the notice, out of reach: unmounting it

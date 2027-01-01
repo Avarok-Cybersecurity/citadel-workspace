@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useId, useState, type FormEvent, type JSX } from 'react';
-import { Check, ChevronDown, Loader2, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -24,7 +25,7 @@ function StatusLine({ status, plan }: { readonly status: CouponFieldStatus; read
     case 'checking':
       return (
         <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <Trace className="h-3.5 w-3.5" label={null} />
           Checking the code…
         </span>
       );

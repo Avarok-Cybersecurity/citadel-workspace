@@ -6,7 +6,8 @@
  * open, so most people only ever see "Connecting…" for a moment. A status, not an alert. One row
  * at every width.
  */
-import { Loader2, UserPlus } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePeerDiscovery } from './usePeerDiscovery';
 import { useConnectRequest, type ConnectRequest, type ConnectRequestDeps } from './hooks/use-connect-request';
@@ -53,7 +54,7 @@ export function ConnectRequestBanner({ peerCid, peerName, peerUsername, register
     >
       <p className="flex min-w-0 items-center gap-2 text-sm text-foreground max-md:min-h-[44px]">
         {busy
-          ? <Loader2 className="h-4 w-4 shrink-0 text-primary-accent motion-safe:animate-spin" aria-hidden="true" />
+          ? <Trace className="h-4 w-4" label={null} />
           : <UserPlus className="h-4 w-4 shrink-0 text-primary-accent" aria-hidden="true" />}
         <span className="min-w-0">
           {busy && words(`Connecting with ${peerName}…`, 'Connecting…')}

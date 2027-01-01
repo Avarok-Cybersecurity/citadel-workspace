@@ -11,8 +11,8 @@
  * The server stays the authority: every tick is its answer, and Save sends the
  * difference from it (see use-member-permission-editor).
  */
+import { Trace } from '@/components/loading/Trace';
 import { useRef, useState, type RefObject } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { MemberAvatar } from '@/components/shared/MemberAvatar';
@@ -45,7 +45,7 @@ function Status({ editor, name }: { editor: MemberPermissionEditor; name: string
   if (editor.ready) return null;
   return (
     <p role="status" className="flex items-center gap-2 px-6 py-3 text-sm text-muted-foreground">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Loading {name}’s permissions…
+      <Trace className="h-4 w-4" label={null} />Loading {name}’s permissions…
     </p>
   );
 }
@@ -117,7 +117,7 @@ export function MemberPermissionsDialog({ open, onClose, member, domainId }: Mem
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
             <Button onClick={() => void save()} disabled={saving || !editor.ready || count === 0} data-testid="member-permissions-save">
-              {saving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />Saving…</> : 'Save changes'}
+              {saving ? <><Trace className="h-3.5 w-3.5" label={null} />Saving…</> : 'Save changes'}
             </Button>
           </div>
         </div>

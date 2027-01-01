@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import type { ReactNode } from 'react';
-import { AlertTriangle, ArrowDownCircle, CheckCircle2, Download, Loader2, PackageCheck, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowDownCircle, CheckCircle2, Download, PackageCheck, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatBytes } from '@/lib/format-bytes';
 import { formatDateTime, formatRelative } from '@/lib/format-time';
@@ -24,7 +25,8 @@ export interface UpdateStatusPanelProps {
 }
 
 interface Words {
-  Icon: LucideIcon;
+  /** null while it is being found out: the loader stands there. */
+  Icon: LucideIcon | null;
   tone: string;
   headline: string;
   detail: string;
@@ -43,7 +45,7 @@ function sizeLine(update: AgentUpdate): string {
 function wordsFor(view: UpdateView, current: string): Words {
   switch (view.kind) {
     case 'checking':
-      return { Icon: Loader2, tone: 'text-primary-accent', headline: 'Checking for updates…', detail: 'The agent is asking GitHub for the latest release. This can take a minute.' };
+      return { Icon: null, tone: 'text-primary-accent', headline: 'Checking for updates…', detail: 'The agent is asking GitHub for the latest release. This can take a minute.' };
     case 'error':
       return { Icon: AlertTriangle, tone: 'text-destructive-emphasis', headline: 'The last update attempt did not finish', detail: view.message };
     case 'downloading':
@@ -107,7 +109,9 @@ export function UpdateStatusPanel({ view, settings, onCheck, restart, compact = 
       <p role="status" className="sr-only">{view.kind === 'error' ? `${headline}. ${detail}` : headline}</p>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${tone} ${view.kind === 'checking' ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+          {Icon === null
+            ? <Trace className="mt-0.5 h-5 w-5" label={null} />
+            : <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${tone}`} aria-hidden="true" />}
           <div className="min-w-0">
             <p className="font-semibold text-foreground">{headline}</p>
             {!compact && <p className="break-words text-sm text-muted-foreground">{detail}</p>}

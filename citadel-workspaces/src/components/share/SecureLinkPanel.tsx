@@ -2,7 +2,8 @@
  * The Secure half of the share dialog: who, how long, how many are left, and Create; then the
  * link, once. At the limit, Create gives way to the way to free one up.
  */
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { Trace } from '@/components/loading/Trace';
+import { ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -104,7 +105,7 @@ function SecureLinkBody({ flow, target, members, rosterState, roles, isAdmin, on
           {guestsUnset ? <p className="text-xs text-muted-foreground">{SECURE_COPY.guestCount}</p>
             : empty && <p className="text-xs text-muted-foreground">{SECURE_COPY.noGrant}</p>}
           <Button type="button" className="w-full sm:w-auto" disabled={busy || empty || guestsUnset || quota.kind === 'loading'} onClick={() => void flow.create()} data-testid="share-create-secure">
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{SECURE_COPY.create}
+            {busy && <Trace className="h-4 w-4" label={null} />}{SECURE_COPY.create}
           </Button>
         </div>
       )}

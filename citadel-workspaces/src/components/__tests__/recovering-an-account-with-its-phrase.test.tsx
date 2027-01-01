@@ -163,7 +163,7 @@ describe('the recovery console', () => {
     for (const task of ['password', 'credentials', 'policy', 'phrase'] as const) {
       fireEvent.click(screen.getByTestId(`recovery-task-${task}`));
       await waitFor(() => expect(screen.queryByTestId('recovery-console-back')).not.toBeNull());
-      await waitFor(() => expect(screen.getByTestId('recovery-console').querySelector('.animate-spin')).toBeNull());
+      await waitFor(() => expect(screen.getByTestId('recovery-console').querySelector('[data-loader]')).toBeNull());
       const ids: string[] = [...screen.getByTestId('recovery-console').querySelectorAll('[data-testid]')].map((e) => e.getAttribute('data-testid') ?? '');
       expect(ids.filter((id: string, i: number) => ids.indexOf(id) !== i && id !== 'console-credential' && id !== 'console-credential-remove'), task).toEqual([]);
       fireEvent.click(screen.getByTestId('recovery-console-back'));

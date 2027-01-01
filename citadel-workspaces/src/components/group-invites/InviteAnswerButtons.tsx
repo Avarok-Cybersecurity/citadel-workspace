@@ -3,8 +3,8 @@
  * three read one answer (lib/group-conversations/invite-answers.ts), so pressed in one it shows as
  * being answered in the others, and it is never called done before the server has said so.
  */
+import { Trace } from '@/components/loading/Trace';
 import { useLayoutEffect, useRef, useSyncExternalStore, type MutableRefObject } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { inviteTarget } from '@/hooks/use-group-state-invite';
 import { settleInvite, type PendingInvite } from '@/lib/group-conversations/group-invites';
@@ -73,7 +73,7 @@ export function InviteAnswerButtons({ invite, surface }: InviteAnswerProps): JSX
         <Button key={choice} type="button" variant={choice === 'join' ? 'default' : 'outline'} className={NOTICE_BUTTON} aria-disabled={waiting !== null}
           id={buttonId(surface, invite.groupId, choice)} {...TEST_IDS[surface][choice]}
           aria-label={waiting === choice ? WAITING[choice] : `${WORD[choice]} ${target}, invited by ${invite.inviterUsername}`} onClick={(): void => send(choice)}>
-          {waiting === choice ? <><Loader2 className="motion-safe:animate-spin" aria-hidden="true" />{WAITING[choice]}</> : WORD[choice]}
+          {waiting === choice ? <><Trace className="" label={null} />{WAITING[choice]}</> : WORD[choice]}
         </Button>
       ))}
       {failed !== null && (

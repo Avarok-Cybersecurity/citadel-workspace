@@ -8,9 +8,9 @@
  * header, its call and its settings.
  */
 
+import { PanelLoader } from '@/components/loading/PanelLoader';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { callMembers, invitablePeers, type CallMember } from './group-roster';
 import { useGroupSettingsActions } from './use-group-settings-actions';
@@ -155,7 +155,7 @@ export function GroupChatPage(): JSX.Element {
   if (!group) {
     return (
       <div className="flex items-center justify-center h-full bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary-accent" />
+        <PanelLoader says="Opening the group chat" />
       </div>
     );
   }

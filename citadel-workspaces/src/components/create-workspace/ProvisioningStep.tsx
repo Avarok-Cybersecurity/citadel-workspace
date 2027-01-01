@@ -1,5 +1,6 @@
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useState, type JSX } from 'react';
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CitadelMark } from '@/components/brand/CitadelMark';
 import type { ControlPlane, TenantStatus } from '@/lib/onboarding/control-plane-client';
@@ -57,7 +58,7 @@ export function ProvisioningStep({ api, slug, sessionId, onActive, onStartOver }
           Payment received. We are preparing <span className="font-medium text-foreground">{host}</span>. This usually takes a few seconds.
         </StepHeading>
         <p role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <Trace className="h-4 w-4" label={null} />
           Provisioning…
         </p>
       </div>

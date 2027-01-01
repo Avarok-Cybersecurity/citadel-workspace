@@ -1,3 +1,4 @@
+import { Trace } from '@/components/loading/Trace';
 import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { STEP_DIALOG_BODY, STEP_DIALOG_CARD, STEP_DIALOG_FORM, STEP_DIALOG_OVERLAY } from "@/components/ui/step-dialog-layout";
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { FOOTER_LAYOUT } from "@/components/ui/footer-layout";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, AlertCircle, Loader2 } from "lucide-react";
+import { Shield, AlertCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import WorkspaceService from "@/lib/workspace-service";
 import type { WorkspaceProtocolPayload, WorkspaceProtocolRequest } from 'citadel-workspace-client-ts';
@@ -234,7 +235,7 @@ export const WorkspaceInitializationModal: React.FC<WorkspaceInitializationModal
                         >
                             {isSubmitting ? (
                                 <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    <Trace className="mr-2 h-4 w-4" label={null} />
                                     Initializing...
                                 </>
                             ) : (

@@ -15,6 +15,7 @@ import { snapshotsOf } from '../lib/theme/material/apply-material';
 import type { LookSnapshot } from '../lib/theme/material/look-snapshot';
 import { DEFAULT_APPEARANCE } from '../lib/theme/material/material-types';
 import { CELESTIAL_FACES, FONT_DIR, type FaceSpec } from '../lib/theme/material/look-fonts';
+import { FIRST_PAINT_MARK_PLACE, firstPaintMark } from './first-paint-mark';
 import { fromCssValue, toHex } from '../lib/theme/hsl';
 import type { HslColor } from '../lib/theme/theme-types';
 
@@ -65,6 +66,7 @@ export function withFirstPaintDefaults(html: string): string {
   return html
     .replace(HTML_TAG, `<html lang="en" class="${DEFAULT_COLOR_MODE}" ${look.attributes} style="font-size: ${DEFAULT_ROOT_FONT_PX}px; ${look.declarations}">`)
     .replace(THEME_COLOR_META, `<meta name="theme-color" content="${defaultThemeColor()}" />`)
+    .replace(FIRST_PAINT_MARK_PLACE, firstPaintMark())
     .replace(HEAD_END, `${fontPreloads()}\n  ${HEAD_END}`);
 }
 

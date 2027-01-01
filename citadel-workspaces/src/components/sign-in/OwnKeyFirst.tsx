@@ -2,8 +2,8 @@
  * "Sign in again" for an account this device has a key of its own for: signs in with it, and
  * shows the form (`children`) only when there is no such key or it did not work, saying why.
  */
+import { Trace } from '@/components/loading/Trace';
 import { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { connectionManager } from '@/lib/connection';
@@ -20,7 +20,7 @@ function SigningIn({ stored, onCancel }: { stored: StoredSession; onCancel: () =
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" ref={ref} {...dialogProps} data-testid="own-key-sign-in">
       <div className="w-full max-w-sm space-y-4 rounded-lg border bg-background p-6 shadow-lg">
         <p role="status" className="flex items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <Trace className="h-4 w-4" label={null} />
           <span className="min-w-0 break-words">{text}</span>
         </p>
         <Button type="button" variant="outline" className="min-h-[44px] w-full" onClick={onCancel}>{PAIRING_COPY.cancel}</Button>

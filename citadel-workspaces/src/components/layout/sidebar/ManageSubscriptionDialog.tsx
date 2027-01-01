@@ -1,6 +1,7 @@
+import { Trace } from '@/components/loading/Trace';
 import { PasswordAccountField } from '@/components/ui/password-account-field';
 import { useState, type FormEvent } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import type { BillingPortalAnswer } from 'citadel-workspace-client-ts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -120,7 +121,7 @@ export function ManageSubscriptionDialog({ open, onOpenChange, slug, api, openTa
 
   const busy: boolean = outcome.kind === 'opening';
   const finished: boolean = outcome.kind === 'opened' || (outcome.kind === 'refused' && !outcome.refusal.retry);
-  const spinner: JSX.Element | null = busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null;
+  const spinner: JSX.Element | null = busy ? <Trace className="h-4 w-4" label={null} /> : null;
   const dismiss: JSX.Element = (
     <Button type="button" variant="outline" className={ANSWER} onClick={() => close(false)}>
       {finished ? 'Done' : 'Cancel'}

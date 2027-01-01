@@ -1,8 +1,9 @@
+import { Trace } from '@/components/loading/Trace';
 import { CitadelLogo } from '@/components/brand/CitadelLogo';
 import { STEP_DIALOG_BODY, STEP_DIALOG_CARD, STEP_DIALOG_FORM, STEP_DIALOG_OVERLAY } from "@/components/ui/step-dialog-layout";
 import { useDialogOverlay } from '@/hooks/use-dialog-overlay';
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle } from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { RegistrationStepIndicator } from "./RegistrationStepIndicator";
 import { WorkspaceNotInitializedModal } from "./WorkspaceNotInitializedModal";
@@ -155,7 +156,7 @@ export const Join = ({ onNext, onBack, onAddressStep, defaultWorkspace, serverAd
               >
                 {isRegistering ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Trace className="h-4 w-4" label={null} />
                     Registering...
                   </>
                 ) : (

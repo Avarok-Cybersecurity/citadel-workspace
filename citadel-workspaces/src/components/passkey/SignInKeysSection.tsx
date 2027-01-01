@@ -1,6 +1,7 @@
+import { Trace } from '@/components/loading/Trace';
 import { lazy, Suspense, useState, type LazyExoticComponent } from 'react';
 import type { RecoveryPhrasePanel as RecoveryPhrasePanelComponent } from '@/components/recovery/RecoveryPhrasePanel';
-import { KeyRound, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
+import { KeyRound, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,7 +47,7 @@ export function SignInKeysSection(): JSX.Element | null {
   // aria-disabled while the devices are asked about: a disabled button would drop the keyboard.
   const newPhrase: { disabled: boolean; 'aria-disabled': boolean } = { disabled: k.busy && !k.checkingDevices, 'aria-disabled': k.checkingDevices };
   const newPhraseIcon: JSX.Element = k.checkingDevices
-    ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />;
+    ? <Trace className="h-4 w-4" label={null} /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />;
   const keys: SignInCredential[] = k.listing?.keys ?? [];
   const add = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();

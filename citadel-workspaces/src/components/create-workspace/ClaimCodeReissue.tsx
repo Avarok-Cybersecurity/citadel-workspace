@@ -1,5 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
 import { useState, type JSX } from 'react';
-import { Loader2 } from 'lucide-react';
 import { RecoveryNotice } from '@/components/recovery-route/RecoveryNotice';
 import { Button } from '@/components/ui/button';
 import type { ControlPlane } from '@/lib/onboarding/control-plane-client';
@@ -62,7 +62,7 @@ export function ClaimCodeReissue({ api, workspaceHost, onIssued }: ClaimCodeReis
             claimed it. The old code stops working.
           </p>
           <Button type="button" variant="outline" disabled={asking} onClick={() => { void ask(grant); }} data-testid="claim-reissue-button" className="h-11 w-full gap-2 text-foreground sm:w-auto">
-            {asking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {asking && <Trace className="h-4 w-4" label={null} />}
             {asking ? 'Getting a new code…' : 'Get a new claim code'}
           </Button>
         </>

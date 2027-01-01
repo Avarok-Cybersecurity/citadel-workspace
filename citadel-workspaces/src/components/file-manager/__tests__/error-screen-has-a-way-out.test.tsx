@@ -33,6 +33,6 @@ describe('file manager error screen', () => {
   it('says something when the error is empty', () => {
     render(<ErrorScreen error={null} onRetry={vi.fn()} />);
     // A blank line under "File System Error" reads as a rendering bug.
-    expect(screen.getByText(/Failed to load tree/)).toBeInTheDocument();
+    expect(screen.getByText(/The server sent no list of files/)).toBeInTheDocument();
   });
 });

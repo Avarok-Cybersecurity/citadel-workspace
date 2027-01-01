@@ -1,5 +1,5 @@
+import { Trace } from '@/components/loading/Trace';
 import React, { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InstallerDownload } from '@/components/agent-setup/ModalInstall';
 import type { ConnectionAction, ProblemSignals } from '@/lib/connection-states/connection-states';
@@ -34,7 +34,7 @@ export const ConnectionPrimaryAction: React.FC<Props> = ({ action, signals, busy
     case 'retry':
       return (
         <Button className={PRIMARY_BUTTON} onClick={handlers.retry} disabled={busy} data-testid="connection-primary" data-busy={busy}>
-          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {busy && <Trace className="h-4 w-4" label={null} />}
           {/* The one live region: "Reconnecting…" is announced once per attempt, nothing else ever. */}
           <span role="status">{busy ? action.busyLabel : action.label}</span>
         </Button>
