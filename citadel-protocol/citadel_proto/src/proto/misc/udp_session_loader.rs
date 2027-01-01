@@ -128,8 +128,11 @@ pub(crate) fn spawn<R: Ratchet, T: PlatformOps>(
                             carriers: tx,
                             origin,
                         };
-                        *inner_mut!(sess.c2s_datagram_replants) = Some(replant);
+                        let missed = inner_mut!(sess.c2s_datagram_replants).runs(replant.clone());
                         carriers = Some(rx);
+                        for _ in 0..missed {
+                            super::c2s_rearm::offer_to(&sess, replant.clone());
+                        }
                     }
                     let mut state_container = inner_mut_state!(sess.state_container);
                     state_container.udp_primary_outbound_tx = Some(udp_sender.clone());

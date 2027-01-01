@@ -22,11 +22,20 @@ use citadel_crypt::ratchets::Ratchet;
 use std::sync::atomic::Ordering;
 
 /// At each stream a session adopts: when it runs a C2S channel that follows its link, seek the
-/// channel its next carriers.
+/// channel its next carriers. One whose channel is still to come is offered them as it begins
+/// (`udp_session_loader`).
 pub(crate) fn offer<R: Ratchet, T: PlatformOps>(session: &CitadelSession<R, T>) {
-    let Some(replant) = inner!(session.c2s_datagram_replants).clone() else {
+    let Some(replant) = inner_mut!(session.c2s_datagram_replants).adopted() else {
         return;
     };
+    offer_to(session, replant);
+}
+
+/// A heal's offer to a channel that runs.
+pub(crate) fn offer_to<R: Ratchet, T: PlatformOps>(
+    session: &CitadelSession<R, T>,
+    replant: Replant,
+) {
     let quic = inner_mut!(session.primary_stream_quic_conn)
         .take()
         .and_then(|quic| T::quic_udp_channel(quic, session.local_bind_addr));
