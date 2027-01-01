@@ -7,7 +7,6 @@ reported in the same JSON shape as ours. Scripts write raw nanosecond samples an
 
 | Competitor | Licence | Pinned | Runner | Measures | Not comparable |
 |---|---|---|---|---|---|
-| docx-rs | MIT | `=0.4.22` (Cargo, feature `competitors`) | in-process | `docx_open` | layout, PDF export (it has neither) |
 | rustybuzz | MIT | `=0.20.1` (Cargo, feature `competitors`) | in-process | `shape_latin`, same text, face and features (`cdoc_shape::HARFBUZZ_DEFAULTS_NOT_IMPLEMENTED` off) | - |
 | yrs | MIT | `=0.21.3` (Cargo, feature `competitors`) | in-process | `crdt_type` (plain typing, one transaction per insert) | the rich-document CRDT metrics (yrs has no document model) |
 | mammoth | BSD-2-Clause | `1.13.0` (`mammoth/package-lock.json`) | `mammoth/run.sh`, Node 22.11.0 | `docx_open` (docx to HTML, its only open path) | layout, PDF export |

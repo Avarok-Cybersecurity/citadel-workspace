@@ -53,7 +53,7 @@ also has is labelled `(engine)`.
 - **Ours median / p95**: rounded for reading; the JSON holds the integers.
 - **Budget**: the stat limited and the most it may be (`limit` plus `tolerance_bp`), and the
   owner's ceiling where there is one (checked on its own stat, never stretched).
-- **Competitors**: the native competitors measured in this job (docx-rs, rustybuzz, yrs, mammoth,
+- **Competitors**: the native competitors measured in this job (rustybuzz, yrs, mammoth,
   LibreOffice): each one's median and ours over theirs in basis points (10000 = equal, below
   10000 = we are faster), or `not comparable` / `not measured`. A blank is never a win.
 - **Gate**: `ok`, or **RED** with the reasons listed under the table.
@@ -75,7 +75,7 @@ runs is red until both are recorded together.
 Owner decision 2026-10-18: Word (web) and Google Docs are not compared; no test accounts. The
 browser products the gate compares are listed once, in `cdoc_bench::cellset::BROWSER_COMPETITORS`
 (ONLYOFFICE Docs); a raw run from any other product is refused by `summarize --cells browser`,
-never filed. The native competitors (docx-rs, mammoth, LibreOffice, rustybuzz, yrs and the rest
+never filed. The native competitors (mammoth, LibreOffice, rustybuzz, yrs and the rest
 `bench/plan.toml` lists) are unchanged.
 
 ## Budgets
