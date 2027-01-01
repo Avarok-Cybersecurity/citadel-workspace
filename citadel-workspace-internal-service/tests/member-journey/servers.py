@@ -8,11 +8,20 @@ import os, sys, time
 from window import Failed
 
 
-class Kind:
-    """`what`: said in the results. `waits_for`: what has to be built first; None when it can run."""
+REFUSED = "refused at once"
 
-    def __init__(self, what, choice, consent, agreed, offer=None, waits_for=None):
+
+class Kind:
+    """`what`: said in the results. `waits_for`: what has to be built first; None when it can run.
+    `ipv6`: whether it carries IPv6; where it does not, the member's is refused at once."""
+
+    def __init__(self, what, choice, consent, agreed, offer=None, waits_for=None, ipv6=True):
+        self.ipv6 = ipv6
         self.what, self.choice, self.consent, self.agreed, self._offer, self.waits_for = what, choice, consent, agreed, offer, waits_for
+
+    def seen_from(self, v4, v6):
+        """What an outside website sees of a member behind this server, by IPv4 and by IPv6."""
+        return [v4, v6 if self.ipv6 else REFUSED]
 
     def offer(self, admin, member=None):
         """The server's account, once it is offered. `member`: whom a person offers theirs to."""
@@ -74,7 +83,7 @@ WORKSPACE = (of_the_workspace, lambda member, cid: member.vpn("VpnAct", action="
 PERSON = (of_a_person, lambda member, cid: member.agree_to(cid), person_agreed)
 KINDS = {
     "advertised": Kind("a computer that only serves, which the workspace's admin advertises", *WORKSPACE, offer=advertise),
-    "member": Kind("another member's computer, lent to this member", *PERSON, offer=lend),
+    "member": Kind("another member's computer, lent to this member", *PERSON, offer=lend, ipv6=False),
     "workspace": Kind("the workspace's own server", *WORKSPACE, waits_for="J19"),
     "both": Kind("a computer that uses one server and offers itself", *PERSON, waits_for="a run of its own"),
 }

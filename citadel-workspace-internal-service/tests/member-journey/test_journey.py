@@ -6,9 +6,9 @@ HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "netns")]
 os.environ.setdefault("COMPUTER", "none")
 from built_by import fetch_commit, run_id, why_not  # noqa: E402
-from computer import differences  # noqa: E402
+from computer import differences, no_answer  # noqa: E402
 from report import STEPS, Report  # noqa: E402
-from servers import KINDS, main as servers  # noqa: E402
+from servers import KINDS, REFUSED, main as servers  # noqa: E402
 from window import Failed  # noqa: E402
 
 
@@ -111,6 +111,14 @@ class Computer(unittest.TestCase):
 
 
 class LentLine(unittest.TestCase):
+    def test_it_carries_no_ipv6_and_refuses_it_at_once(self):
+        self.assertEqual(KINDS["member"].seen_from("4", "6"), ["4", REFUSED])
+        self.assertEqual(KINDS["advertised"].seen_from("4", "6"), ["4", "6"])
+        refused = "systemd-run failed: curl: (7) Failed to connect to outside.citadel.test port 80 after {} ms: Couldn't connect to server"
+        self.assertEqual(no_answer(refused.format(1)), REFUSED)
+        for other in (refused.format(9000), "curl: (28) Connection timed out after 15001 ms", "curl: (6) Could not resolve host: outside"):
+            self.assertEqual(no_answer(other), f"no answer: {other}")
+
     def test_the_network_answers_for_every_resolver_a_lent_line_names(self):
         here = Path(__file__).resolve().parent
         named = subprocess.run([here / "lent-resolvers.sh"], check=True, capture_output=True, text=True).stdout.strip()

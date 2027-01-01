@@ -12,6 +12,7 @@ from window import Failed
 ENV = os.environ
 SITE, CANARY, SERVER = ENV["SITE"], ENV["CANARY_PORT"], KINDS[ENV["KIND"]]
 MEMBER, EXIT, OUTSIDE = (ENV[k].split() for k in ("MEMBER_ADDRESSES", "EXIT_ADDRESSES", "OUTSIDE_ADDRESSES"))
+THROUGH = SERVER.seen_from(*EXIT)
 admin, member = Person(**ADMIN), Person("mia", 12345, None, "cvft-A")
 
 
@@ -134,20 +135,20 @@ def turn_on_by_hand():
 
 
 def all_traffic():
-    return must_be_seen_as(EXIT)
+    return must_be_seen_as(THROUGH)
 
 
 def nothing_else_broke():
     """The tunnel carries, Citadel answers, and the page still says so."""
     broken = []
-    for what in (lambda: member.workspace_answers(90), lambda: must_be_seen_as(EXIT), lambda: member.vpn_until("connected", connected, 30)):
+    for what in (lambda: member.workspace_answers(90), lambda: must_be_seen_as(THROUGH), lambda: member.vpn_until("connected", connected, 30)):
         try:
             what()
         except Failed as why:
             broken.append(str(why))
     if broken:
         raise Failed("; ".join(broken))
-    return f"the workspace answered; an outside website saw {EXIT[0]} and {EXIT[1]}"
+    return f"the workspace answered; an outside website saw {THROUGH[0]} and {THROUGH[1]}"
 
 
 def after_a_minute():
@@ -191,7 +192,7 @@ def turns_off():
 
 def on_and_off_again():
     turn_on(chosen["server"])
-    must_be_seen_as(EXIT)
+    must_be_seen_as(THROUGH)
     return f"carried again; {turns_off()}"
 
 
