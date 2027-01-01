@@ -10,7 +10,6 @@ page() { env "SERVER=wss://$SERVER_NAME/" "WORK=$WORK" python3 "$WORK/bin/page_m
 seen_as() { { person ask "$1" "$ECHO_PORT" 5 0.2 2>/dev/null || true; } | sed -n 's/.*the target saw \(::ffff:\)\{0,1\}//p'; }
 leaves_as_itself() { [ "$(seen_as "$(v4 T)")" = "$(v4 A)" ]; }
 carries() { [ "$(seen_as "$(v4 T)")" = "$(v4 S)" ]; }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
 # Whether <host> gets anything from the page at <address>.
 reads_page() { [ "$(person_on "$1" fetch "$2" "$SITE_PORT" 1 2>/dev/null)" != 0 ]; }
 # What left A round the tunnel: every packet that is no connection of the agent's to its server.
@@ -134,6 +133,24 @@ the_server_restarts() {
   round=$(($(went_round) - round))
   if [ "$before" = no ]; then ok=unproven; elif [ "$blocked$again" = yesyes ] && [ "$round" = 0 ] && [ "$(own)" = 0 ]; then ok=pass; else ok=fail; fi
   result a-server-that-restarts-blocks-its-member-and-comes-back "$ok" "carried until then: $before; nothing answered meanwhile: $blocked; back by itself: $again; $round packets left outside the tunnel, $(own) of the agent's to the server went into it"
+}
+
+# Its agent is killed and started again, and its page signs in, as it does by itself.
+the_members_agent_starts_again() {
+  local round before held back began ok
+  before=$(yes_if carries) round=$(went_round)
+  kills A
+  person canary "$(v4 T)" "$CANARY_PORT" >/dev/null 2>&1 || true
+  start_agent A "$AGENT_UID"
+  sleep 2
+  held=$(yes_if has_block A)
+  person canary "$(v4 T)" "$CANARY_PORT" >/dev/null 2>&1 || true
+  page A signs-in || true
+  began=$SECONDS
+  back=$(yes_if comes_back_blocked A 240)
+  round=$(($(went_round) - round))
+  if [ "$before" = no ]; then ok=unproven; elif [ "$held$back" = yesyes ] && [ "$round" = 0 ] && [ "$(own)" = 0 ]; then ok=pass; else ok=fail; fi
+  result a-member-whose-agent-starts-again-has-its-vpn-back "$ok" "carried until then: $before; blocked before it signed in: $held; the tunnel carries again and the block was there until then: $back, after $((SECONDS - began)) s; $round packets left outside the tunnel, $(own) of the agent's to the server went into it"
 }
 
 # The control: the same programs, on a machine where no socket can be bound to a link. That is all

@@ -10,7 +10,7 @@ BACK=360
 OFF="The VPN is off. Your traffic leaves without the VPN."
 declare -A FROM
 
-has_page() { case "$1" in P | F | C) return 0 ;; *) return 1 ;; esac; }
+has_page() { case "$1" in P | F | C | G) return 0 ;; *) return 1 ;; esac; }
 by() { if has_page "$1"; then echo from-the-page; else echo with-a-start-up-file; fi; }
 start_it() {
   FROM[$1]=$({ cat "$OUT/agent-$1.log" 2>/dev/null || true; } | wc -l)
@@ -24,8 +24,6 @@ start_it() {
 }
 # `page <host> <what page_member.py does>`: its answer; why not goes to page.log.
 page() { SERVER="wss://$SERVER_NAME/" WORK="$WORK" NOTICE_TOKEN="$NOTICE_TOKEN" python3 "$WORK/bin/page_member.py" "$@" 2>> "$OUT/page.log"; }
-# `kills <host>`: as a crash or a power cut ends it. A stopped agent dies of it too.
-kills() { kill -KILL "$(running "agent-$1")" 2>/dev/null || true; }
 
 # `said <host> <text>`: how often its agent logged it since it was last started.
 said() { tail -n "+$((FROM[$1] + 1))" "$OUT/agent-$1.log" | grep -cF -- "$2" || true; }
@@ -43,8 +41,6 @@ stays_off() {
   while [ "$SECONDS" -lt "$until" ]; do is_off "$1" || return 1; sleep 1; done
   is_itself "$1"
 }
-yes_if() { if "$@"; then echo yes; else echo no; fi; }
-all_yes() { local one; for one in "$@"; do [ "$one" = yes ] || { echo fail; return 0; }; done; echo pass; }
 looks_up() { person_on "$1" canary "$(v4 D)" 53 --device eth0 >/dev/null 2>&1 || true; }
 
 # `judge_stays <when the block was first missing, or never> <lookups that left> <seconds watched>`
@@ -82,16 +78,6 @@ stays_blocked() {
     "blocked until then: $held; it printed: $printed; off within 5 s: $off"
 }
 
-# `comes_back_blocked <host>`: the tunnel carries again, with the block there at every look until then.
-comes_back_blocked() {
-  local until=$((SECONDS + BACK))
-  while [ "$SECONDS" -lt "$until" ]; do
-    has_block "$1" || return 1
-    if carries "$1"; then return 0; fi
-    sleep 1
-  done
-  return 1
-}
 # Started again: the desktop app connects five seconds later and listens for 20 s, before anybody
 # signs in. Nothing ended, so there is nothing to tell.
 starts_under_the_block() {
@@ -102,17 +88,30 @@ starts_under_the_block() {
   heard="$(page "$host" hears 20 || echo "it could not listen")"
   held=$(yes_if has_block "$host")
   if has_page "$host"; then page "$host" signs-in || true; fi
-  back=$(yes_if comes_back_blocked "$host")
+  back=$(yes_if comes_back_blocked "$host" "$BACK")
   says=$(said "$host" "in force ended")
   result "an-agent-started-under-its-block-brings-the-vpn-back-$(by "$host")" "$(all_yes "$(yes_if [ -z "$heard" ])" "$held" "$back" "$(yes_if [ "$says" = 0 ])" "$(yes_if [ "$(dns_left others "$host")" = "$before" ])")" \
     "blocked before it signed in: $held; told: ${heard:-nothing}; the tunnel carries again and the block was there until then: $back; logged as ended $says times; $(($(dns_left others "$host") - before)) packets to a resolver left"
+}
+# G's VPN blocks nothing once its agent is gone, and is made again like any other.
+comes_back_without_the_kill_switch() {
+  local before open back began
+  before=$(yes_if carries G)
+  kills G
+  open=$(yes_if within 15 goes_out G)
+  start_it G
+  page G signs-in || true
+  began=$SECONDS
+  back=$(yes_if within "$BACK" carries G)
+  result without-the-kill-switch-a-killed-agents-vpn-comes-back-too "$(all_yes "$before" "$open" "$back")" \
+    "a tunnel before it: $before; then no block, and traffic left as itself: $open; the tunnel carries again: $back, $((SECONDS - began)) s after it signed in"
 }
 goes_on() {
   local host="$1" held heard="" back
   held=$(yes_if has_block "$host")
   kill -CONT "$(running "agent-$host")"
   if has_page "$host"; then page "$host" signs-in || true; fi
-  back=$(yes_if comes_back_blocked "$host")
+  back=$(yes_if comes_back_blocked "$host" "$BACK")
   if has_page "$host"; then
     kill "$LISTENER" 2>/dev/null || true
     heard="$(cat "$WORK/heard-$host")"

@@ -3,7 +3,8 @@
 (citadel-workspaces/src/lib/websocket/auth-operations.ts, src/lib/vpn/), and what the desktop app
 that started the agent hears of it.
 
-  page_member.py <host> turns-on         signs up, chooses the exit as a person's server, turns the VPN on
+  page_member.py <host> turns-on [without-the-kill-switch]
+                                         signs up, chooses the exit as a person's server, turns the VPN on
   page_member.py <host> signs-up         and does no more: the first to connect to a server is its admin
   page_member.py <host> sets-role <account> <role>
   page_member.py <host> turns-on-own [included]
@@ -20,7 +21,7 @@ that started the agent hears of it.
   page_member.py <host> hears <seconds>  prints each notice about the VPN, from the agent's first moment
 """
 import json, os, sys, time
-from people import EXIT, SECURITY, SERVER, WORK, Person
+from people import EXIT, Person
 from window import Failed, Window
 
 HOST = sys.argv[1]
@@ -37,7 +38,7 @@ def save(**changes):
     page.vpn("SetVpnSettings", settings={**settings, **changes})
 
 
-def turns_on():
+def turns_on(blocks):
     page.open(60)
     page.sign_up()
     node = Person(**EXIT)
@@ -46,7 +47,7 @@ def turns_on():
     (server,) = [s["cid"] for s in held["sessions"]]
     page.connect(server)
     page.agree_to(server)
-    save(server={"Person": {"cid": server}}, send_through="All", block_when_dropped=True, enabled=True)
+    save(server={"Person": {"cid": server}}, send_through="All", block_when_dropped=blocks, enabled=True)
     page.vpn_until("connected", connected, 120)
 
 
@@ -102,10 +103,7 @@ def turns(on):
 
 def signs_in():
     page.open(60)
-    password = list((WORK / f"{NAME}.password").read_bytes())
-    page.window.ask("Connect", ["ConnectSuccess", "SessionAlreadyActive"], 90, username=NAME, server_address=SERVER, password=password,
-                    security_key=False, resume_lifetime_s=28800, connect_mode={"Standard": {"force_login": True}},
-                    udp_mode="Enabled", keep_alive_timeout=None, server_password=None, session_security_settings=SECURITY)
+    page.sign_in()
 
 
 def turns_on_again():
@@ -145,7 +143,7 @@ def hears(seconds):
 
 if __name__ == "__main__":
     try:
-        {"turns-on": turns_on, "signs-in": signs_in, "turns-on-again": turns_on_again, "state": state,
+        {"turns-on": lambda: turns_on(sys.argv[3:] != ["without-the-kill-switch"]), "signs-in": signs_in, "turns-on-again": turns_on_again, "state": state,
          "signs-up": signs_up, "sets-role": lambda: sets_role(*sys.argv[3:5]),
          "turns-on-own": lambda: turns_on_own(sys.argv[3:] == ["included"]),
          "another-signs-up": lambda: another_signs_up(sys.argv[3]), "another-asks": lambda: another_asks(sys.argv[3]),

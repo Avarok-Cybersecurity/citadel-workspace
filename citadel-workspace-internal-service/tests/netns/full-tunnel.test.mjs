@@ -111,7 +111,7 @@ test("the line no restarted agent may log under its block is one the agent has",
 });
 
 test("what must all hold is a pass only when all of it does", () => {
-  const all = /^all_yes\(\).*$/m.exec(read("restarted-cases.sh"))[0];
+  const all = /^all_yes\(\).*$/m.exec(read("lab.sh"))[0];
   const of = (...args) => spawnSync("bash", ["-euc", `${all}\nall_yes "$@"`, "judge", ...args], { encoding: "utf8" }).stdout.trim();
   assert.deepEqual([of("yes", "yes"), of("yes", "no"), of("yes", ""), of("fail", "yes")], ["pass", "fail", "fail", "fail"]);
 });

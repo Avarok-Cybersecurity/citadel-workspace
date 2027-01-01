@@ -17,7 +17,7 @@ const OWN_SERVER = [
   "traffic-leaves-from-the-workspaces-own-server", "the-way-to-the-server-stays-outside-its-own-tunnel", "nothing-goes-round-a-tunnel-through-the-own-server",
   "the-metadata-address-stays-closed-with-private-ones-open", "a-member-that-comes-back-is-served-again", "a-member-who-may-not-use-it-any-more-is-ended-at-once",
   "a-member-who-may-use-it-again-is-served-again", "a-server-that-restarts-blocks-its-member-and-comes-back", "with-its-sockets-unbound-the-way-goes-into-the-tunnel",
-  "another-account-of-the-same-person-still-reaches-its-server",
+  "another-account-of-the-same-person-still-reaches-its-server", "a-member-whose-agent-starts-again-has-its-vpn-back",
 ];
 export const CASES = {
   split: [...BOTH, "a-peer-that-restarted-connects-again"],
@@ -35,6 +35,7 @@ export const CASES = {
     "with-no-way-between-the-homes-a-relay-carries-it", "a-relay-that-works-is-kept-and-the-next-connection-is-direct",
     "a-lender-who-stops-is-obeyed-at-once-and-the-borrower-is-told",
     "the-borrower-is-blocked-and-not-let-out-as-itself", "the-lenders-computer-is-as-it-was", "lent-again-it-carries-again", "a-lender-whose-agent-dies-lends-nothing",
+    "a-lender-whose-agent-starts-again-lends-again", "a-borrower-whose-agent-starts-again-has-its-vpn-back",
   ],
   restarts: [
     ...["with-a-start-up-file", "from-the-page"].flatMap((by) => [
@@ -42,7 +43,7 @@ export const CASES = {
       `an-agent-that-goes-on-under-its-block-brings-the-vpn-back-${by}`, `turned-off-with-the-command-after-a-kill-it-stays-off-${by}`,
       `turned-off-with-the-command-beside-a-stopped-agent-it-stays-off-${by}`,
       `turned-off-with-the-command-beside-an-agent-killed-while-stopped-it-stays-off-${by}`]),
-    "a-block-whose-agent-is-long-gone-ends-with-the-command", "turned-on-with-the-command-the-next-start-has-its-vpn",
+    "a-block-whose-agent-is-long-gone-ends-with-the-command", "turned-on-with-the-command-the-next-start-has-its-vpn", "without-the-kill-switch-a-killed-agents-vpn-comes-back-too",
   ],
 };
 

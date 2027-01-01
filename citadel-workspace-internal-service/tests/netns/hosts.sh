@@ -12,7 +12,7 @@
 # shellcheck disable=SC2034 # read by full-tunnel.sh
 declare -A NET=([A]=1 [X]=2 [S]=3 [P]=4 [T]=5 [D]=6 [C]=7)
 v4() { echo "11.22.${NET[$1]}.2"; }
-v6() { echo "2a0d:7600:760${NET[$1]}::2"; }
+v6() { printf '2a0d:7600:760%x::2\n' "${NET[$1]}"; }
 SERVER_NAME=server.citadel.test
 SERVER_PORT=443
 WEB_PORT=12350

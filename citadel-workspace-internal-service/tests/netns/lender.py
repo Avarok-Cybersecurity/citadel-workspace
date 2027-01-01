@@ -7,6 +7,7 @@
   lender.py uses                       A agrees to X's computer and turns the VPN on
   lender.py stops                      X shares it no more
   lender.py meets_again                they connect afresh, by what the workspace offers now
+  lender.py returns lender|borrower    their agent was started again, and their page signs in
   lender.py state                      what each is told now, as one line of JSON
 """
 import json, sys
@@ -49,6 +50,12 @@ def meets_again():
     A.window.ask("PeerDisconnect", ["DisconnectNotification"], cid=A.cid, peer_cid=X.cid)
     connect()
     uses()
+
+
+def returns(who):
+    person = {"lender": X, "borrower": A}[who]
+    person.open(60)
+    person.sign_in()
 
 
 def both():
@@ -105,6 +112,6 @@ def stops():
 if __name__ == "__main__":
     verb, *rest = sys.argv[1:]
     try:
-        {"meet": meet, "lends": lambda: lends(int(rest[0])), "uses": uses, "stops": stops, "meets_again": meets_again, "state": state}[verb]()
+        {"meet": meet, "lends": lambda: lends(int(rest[0])), "uses": uses, "stops": stops, "meets_again": meets_again, "returns": lambda: returns(rest[0]), "state": state}[verb]()
     except (Failed, OSError) as why:
         raise SystemExit(f"{verb}: {why}")
