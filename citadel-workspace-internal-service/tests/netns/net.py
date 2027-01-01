@@ -142,6 +142,18 @@ def ask(args):
     return 0 if good * 5 >= args.count * 4 else 1
 
 
+def mapped(args):
+    """One socket, asked about by a STUN server on each port: the address and port each of them saw."""
+    with client(args.address, None) as s:
+        s.settimeout(3)
+        for port in args.port:
+            s.sendto(struct.pack("!HHI", 0x0001, 0, MAGIC) + os.urandom(12), (args.address, port))
+            said = s.recvfrom(2048)[0]
+            at, = struct.unpack("!H", said[26:28])
+            print(f"{ipaddress.ip_address(struct.unpack('!I', said[28:32])[0] ^ MAGIC)}:{at ^ (MAGIC >> 16)}")
+    return 0
+
+
 def fetch(args):
     """Counted from a second in, so that a full bucket at the start is not taken for the rate."""
     got, began = 0, None
@@ -204,12 +216,14 @@ def main():
     c.add_argument("address"), c.add_argument("port", type=int)
     f = verbs.add_parser("fetch")
     f.add_argument("address"), f.add_argument("port", type=int), f.add_argument("seconds", type=float)
+    m = verbs.add_parser("mapped")
+    m.add_argument("address"), m.add_argument("port", type=int, nargs="+")
     k = verbs.add_parser("look")
     k.add_argument("name")
     for v in (a, c):
         v.add_argument("--device")
     args = top.parse_args()
-    return {"serve": serve, "ask": ask, "canary": canary, "fetch": fetch, "look": look}[args.verb](args)
+    return {"serve": serve, "ask": ask, "canary": canary, "fetch": fetch, "look": look, "mapped": mapped}[args.verb](args)
 
 
 if __name__ == "__main__":

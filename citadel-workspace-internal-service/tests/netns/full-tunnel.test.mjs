@@ -49,6 +49,9 @@ test("the script reports exactly the cases verdict.mjs names", () => {
   const lent = [...read("lent-cases.sh").matchAll(/^ *result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
   assert.deepEqual(lent.sort(), [...CASES.lent].sort());
 
+  const carrier = [...read("carrier-cases.sh").matchAll(/^ *(?:result|is_refused) ([a-z][a-z0-9-]+)/gm)].map((m) => m[1]);
+  assert.deepEqual(carrier.sort(), [...CASES.carrier].sort());
+
   // Those of the restarted agent end with how its client was started.
   const restarts = [...read("restarted-cases.sh").matchAll(/(?:result|name=) ?"?([a-z][a-z0-9-]*[a-z0-9])(-\$\(by "\$host"\))?"?[ ;\n]/g)];
   const reported = restarts.flatMap(([whole, name, by]) => (by || whole.startsWith("name=") ? [`${name}-with-a-start-up-file`, `${name}-from-the-page`] : [name]));
@@ -72,6 +75,27 @@ test("the lent line's scripts use no function that only another script defines",
   assert.ok(elsewhere.includes("through_tunnel"));
   const code = own.map(read).join("").replace(/^\s*#.*$/gm, "");
   assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("the carrier's scripts use no function that only another script defines", () => {
+  const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
+  const own = ["carrier-line.sh", "carrier-cases.sh", "carrier.sh"];
+  const reached = [...own, "lent-cases.sh", "homes.sh", "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
+  const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh", "own-server-cases.sh"].flatMap(defined).filter((name) => !reached.includes(name));
+  assert.ok(elsewhere.includes("through_tunnel"));
+  const code = own.map(read).join("").replace(/^\s*#.*$/gm, "");
+  assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("one socket is told how each server sees it, and only a reason the page can say is a refusal", async () => {
+  await served(["--stun=23578", "--stun=23579"], () => {
+    const { stdout } = spawnSync("python3", [join(here, "net.py"), "mapped", "127.0.0.1", "23578", "23579"], { encoding: "utf8" });
+    assert.match(stdout, /^127\.0\.0\.1:(\d+)\n127\.0\.0\.1:\1\n$/);
+  });
+  const says = /^says_why\(\) \{[\s\S]*?^\}$/m.exec(read("carrier-cases.sh"))[0];
+  const of = (state) => spawnSync("bash", ["-euc", `${says}\nsays_why "$1"`, "judge", state]).status;
+  assert.deepEqual(['{"Stopped": "RelayRuleClosed"}', '{"Reconnecting": {"attempt": 1, "next_try_ms": 5000, "because": "RelayMayNotCarry"}}'].map(of), [0, 0]);
+  for (const state of ["Connecting", "Connected", "unknown", '{"Reconnecting": {"attempt": 9, "next_try_ms": 5000, "because": null}}']) assert.equal(of(state), 1, state);
 });
 
 test("the own server's scripts use no function that only another script defines", () => {

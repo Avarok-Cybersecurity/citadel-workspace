@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Judges one run of full-tunnel.sh, restarted-agent.sh, own-traffic.sh, own-server.sh or lent-line.sh: every case below must be reported, and must have passed. A
+ * Judges one run of full-tunnel.sh, restarted-agent.sh, own-traffic.sh, own-server.sh, lent-line.sh or carrier-line.sh: every case below must be reported, and must have passed. A
  * case that failed, waited, is missing or is not named here makes the run red. So does one that
  * is unproven: nothing leaked, but nothing that may flow was seen flowing either.
  *
- *   node verdict.mjs <split|full|included|own-server|own-server-included|lent|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
+ *   node verdict.mjs <split|full|included|own-server|own-server-included|lent|carrier|restarts> <results.tsv>     each line: <case> TAB <pass|fail|unproven|waiting> TAB <what was seen>
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -35,6 +35,12 @@ export const CASES = {
     "with-no-way-between-the-homes-a-relay-carries-it", "a-relay-that-works-is-kept-and-the-next-connection-is-direct",
     "a-lender-who-stops-is-obeyed-at-once-and-the-borrower-is-told",
     "the-borrower-is-blocked-and-not-let-out-as-itself", "the-lenders-computer-is-as-it-was", "lent-again-it-carries-again", "a-lender-whose-agent-dies-lends-nothing",
+  ],
+  carrier: [
+    "with-no-relay-the-borrower-behind-the-carrier-is-told-why", "with-relays-closed-to-vpn-the-borrower-behind-the-carrier-is-told-why",
+    "a-relay-carries-the-line-lent-behind-the-same-carrier", "the-page-says-the-line-behind-the-carrier-is-relayed",
+    "nothing-goes-round-the-line-lent-behind-the-carrier", "a-carrier-that-changes-its-address-is-survived-with-nobody-signing-in",
+    "nothing-leaves-while-the-carriers-address-changes",
   ],
   restarts: [
     ...["with-a-start-up-file", "from-the-page"].flatMap((by) => [
@@ -72,7 +78,7 @@ export function judge(mode, results) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, file] = process.argv.slice(2);
-  if (!file) throw new Error("usage: node verdict.mjs <split|full|included|own-server|own-server-included|lent|restarts> <results.tsv>");
+  if (!file) throw new Error("usage: node verdict.mjs <split|full|included|own-server|own-server-included|lent|carrier|restarts> <results.tsv>");
   const verdicts = judge(mode, readResults(readFileSync(file, "utf8")));
   const red = verdicts.filter((v) => v.red);
   const head = `${mode}: ${red.length} of ${verdicts.length} cases red`;

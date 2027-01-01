@@ -81,6 +81,10 @@ jobs:
             name: A person's computer lent to another, both behind home routers
             script: lent-line.sh
             minutes: 25
+          - mode: carrier
+            name: A person's computer lent to another behind the same carrier's shared address
+            script: carrier-line.sh
+            minutes: 30
           # Fifteen of its minutes are the agents' absence, which the kill switch's block outlasts.
           - mode: restarts
             name: Agents killed, stopped and started again beside the helper they left
