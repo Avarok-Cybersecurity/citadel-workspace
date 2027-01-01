@@ -92,7 +92,7 @@ impl PixelPart {
         }
         let (width, height) = (u64::from(self.width), u64::from(self.height));
         let (row, apart) = (width * u64::from(PIXEL_BYTES), u64::from(self.row_bytes));
-        if apart < row || self.row_bytes % PIXEL_BYTES != 0 {
+        if apart < row || !self.row_bytes.is_multiple_of(PIXEL_BYTES) {
             return Err(PixelsError::Row);
         }
         let read = apart * (height - 1) + row;
