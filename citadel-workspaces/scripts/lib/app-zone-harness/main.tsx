@@ -46,6 +46,7 @@ import { animationFrames, type FrameLoop } from '@/lib/citadel-apps/runtime/zone
 import { pageZoneWatchers } from '@/lib/citadel-apps/runtime/zone-watchers';
 import type { ZoneAudit } from '@/lib/citadel-apps/runtime/zone-close';
 import type { HostChannel } from '@/lib/citadel-apps/host/worker-protocol';
+import { theme } from '@/lib/citadel-apps/runtime/page-theme';
 import { pageArtifactVerifier, wasmAppSignatureCheck, type AppSignatureCheck } from '@/lib/citadel-apps/runtime/verifier';
 
 // The look, as the app paints it: the default unless the URL or the run asks (lib/harness-look.ts).
@@ -145,7 +146,7 @@ async function start(): Promise<void> {
       // A worker app hears no storage changes, so there is nobody to announce its own-store writes to.
       ownWrites: null,
     }),
-    pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
+    pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme,
     opened: new OpenedFiles(), inputHold: pageInputHold, textDrafts: async () => null,
   });
   const env: AppZoneEnvironment = {

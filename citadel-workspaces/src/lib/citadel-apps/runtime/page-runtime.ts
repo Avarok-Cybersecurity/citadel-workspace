@@ -40,6 +40,7 @@ import { pageTextDrafts } from '../text/page-text-drafts';
 import { pageOpenedFiles } from './page-opened-files';
 import { pageAppNotices } from '../app-notices';
 import { ownWrites, type OwnWrites, type OwnWritesChannel } from './own-store-writes';
+import { theme } from './page-theme';
 import { groupHoldAnnouncer, type GroupHoldAnnouncer } from './group-hold-announcer';
 
 /** `deviceMemory` is Chromium's only, and not in the DOM types. */
@@ -121,18 +122,6 @@ function audit(line: ZoneAudit): void {
   const text: string = `[apps] ${line.appId} (install ${line.installId}, zone ${line.zoneId}) closed: ${line.reason}, ${line.ending} in ${Math.round(line.ms)} ms, close result ${String(line.closeResult)}, service ${withdrawal}`;
   if (line.ending === 'grace-expired' || line.ending === 'trapped') console.warn(text);
   else console.info(text);
-}
-
-const THEME_TOKENS: readonly string[] = ['background', 'foreground', 'primary', 'primary-foreground', 'muted', 'muted-foreground', 'border', 'destructive'];
-
-function theme(): Readonly<Record<string, string>> {
-  const style: CSSStyleDeclaration = getComputedStyle(document.documentElement);
-  const out: Record<string, string> = {};
-  for (const token of THEME_TOKENS) {
-    const value: string = style.getPropertyValue(`--${token}`).trim();
-    if (value !== '') out[token] = `hsl(${value})`;
-  }
-  return out;
 }
 
 export const pageAppZoneRuntime: AppZoneRuntime = createAppZoneRuntime({
