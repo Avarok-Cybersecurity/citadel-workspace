@@ -10,7 +10,7 @@ chmod 755 "$WORK" "$WORK/bin"
 install -m 755 "$3" "$WORK/bin/server"
 install -m 755 "$4" "$WORK/bin/helper"
 install -m 755 "$5" "$WORK/bin/caddy"
-install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/window.py" "$WORK/bin/"
+install -m 755 "$HERE/net.py" "$HERE/admin.py" "$HERE/pick_path.py" "$HERE/window.py" "$WORK/bin/"
 # shellcheck source=hosts.sh
 . "$HERE/hosts.sh"
 # shellcheck source=nodes.sh

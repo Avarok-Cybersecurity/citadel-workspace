@@ -25,7 +25,7 @@ impl<R: Ratchet> Hellos<R> {
     /// `peer`'s latest Hello on the channel `connection`: kept while that channel's lane is the
     /// peer's.
     pub(crate) fn heard(&mut self, peer: u64, connection: ConnectionId, hello: Hello) {
-        if let Some(sent) = self.peers.get_mut(&peer) {
+        if let Some(sent) = self.peer_lanes.get_mut(&peer) {
             if sent.lane.connection() == connection {
                 sent.heard = Some(hello);
             }
@@ -34,7 +34,7 @@ impl<R: Ratchet> Hellos<R> {
 
     /// What `peer` proved and said on this session's channel with it.
     pub(crate) fn heard_from(&self, peer: u64) -> Heard<'_> {
-        let sent = self.peers.get(&peer);
+        let sent = self.peer_lanes.get(&peer);
         Heard {
             proved: sent.and_then(|sent| sent.proved),
             hello: sent.and_then(|sent| sent.heard.as_ref()),
@@ -44,7 +44,7 @@ impl<R: Ratchet> Hellos<R> {
 
     /// Each connected peer, and what it proved and said.
     pub(crate) fn peers_heard(&self) -> impl Iterator<Item = (u64, Heard<'_>)> {
-        self.peers
+        self.peer_lanes
             .keys()
             .map(|peer| (*peer, self.heard_from(*peer)))
     }

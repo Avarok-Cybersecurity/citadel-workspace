@@ -65,10 +65,10 @@ const TRANSFERS = [
  * `recent` replaces the address bar and folder (Recently opened); `above` sits over the folder.
  * @param {{ path?: string, view?: 'list' | 'grid', selected?: string[], transfers?: boolean, filter?: string,
  *   storage?: { kind: 'server' } | { kind: 'peer', cid: bigint }, recent?: import('react').ReactNode | null,
- *   onSelect?: (path: string) => void, onOpen?: (path: string) => void,
+ *   height?: string, onSelect?: (path: string) => void, onOpen?: (path: string) => void,
  *   above?: import('react').ReactNode, state?: import('@/contexts/WorkspaceContext').WorkspaceState }} props
  */
-export function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID }, recent = null, above = null, state = undefined, onSelect = NOTHING, onOpen = NOTHING }) {
+export function Screen({ path = '/', view = 'list', selected = [], transfers = false, filter = '', storage = { kind: 'peer', cid: ADA_CID }, recent = null, above = null, state = undefined, onSelect = NOTHING, onOpen = NOTHING, height = '100dvh' }) {
   const isPeer = storage.kind === 'peer';
   const storageLabel = isPeer ? ADA.displayName : 'Server';
   const storageName = isPeer ? `Shared with ${ADA.displayName}` : 'Server storage';
@@ -92,7 +92,7 @@ export function Screen({ path = '/', view = 'list', selected = [], transfers = f
   );
   return (
     <Shell state={state}>
-      <div style={{ height: '100dvh', width: '100%' }} className="flex min-w-0 flex-col bg-background" data-testid="fm-screen">
+      <div style={{ height, width: '100%' }} className="flex min-w-0 flex-col bg-background" data-testid="fm-screen">
         <FileManagerTopBar
           documentOpen={false}
           storage={storage} peers={[ADA, GRACE]} peersLoading={false} peerName={isPeer ? storageLabel : null} onOpenStorage={NOTHING}

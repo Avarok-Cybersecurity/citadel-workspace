@@ -80,7 +80,7 @@ function Placed({ me, purpose, children }: WithCalendarProps): JSX.Element {
   }
   return (
     <AppBoundary env={env} install={view.install} name={view.app.manifest.name} surface={purpose === 'background' ? 'background' : 'visible'}>
-      <Bound runtime={env.runtime} tab={{ install: view.install, manifest: view.app.manifest, tabId: purpose, nodeId: WORKSPACE_ROOT_ID, me }}>{children}</Bound>
+      <Bound runtime={env.runtime} tab={{ install: view.install, manifest: view.app.manifest, tabId: purpose, placed: 'tab', nodeId: WORKSPACE_ROOT_ID, me }}>{children}</Bound>
     </AppBoundary>
   );
 }

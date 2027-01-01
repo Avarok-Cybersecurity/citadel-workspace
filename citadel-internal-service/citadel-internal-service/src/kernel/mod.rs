@@ -56,6 +56,7 @@ pub(crate) mod kept_files;
 pub(crate) mod kept_messages;
 pub mod kept_sessions;
 pub(crate) mod link_preview;
+mod machine;
 pub(crate) mod media;
 pub mod multipath;
 pub mod operator;
@@ -208,6 +209,7 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) known_accounts: Arc<handover::known_accounts::KnownAccounts>,
     /// Held by whoever reads the handover manifest to write it back (kernel/handover/sign_out.rs).
     pub(crate) manifest_turn: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) dial_turns: Arc<requests::peer::dial_turns::DialTurns>,
     /// Accounts deleted while the installed agent was away (kernel/handover/removals.rs).
     pub(crate) removals: Arc<handover::removals::RemovedAccounts>,
     /// Native notices and the menu-bar app's account rows (kernel/notices).
@@ -252,6 +254,8 @@ pub struct CitadelWorkspaceService<T, R: Ratchet> {
     pub(crate) link_previews: Option<Arc<dyn link_preview::PreviewLinks>>,
     /// The owner's operator reads (kernel/operator.rs), when the binary holds an operator key.
     pub(crate) operator: Option<Arc<dyn operator::OperatorReads>>,
+    /// The computer this agent runs on, read while a page asks (kernel/machine).
+    pub(crate) machine: Arc<machine::Machine>,
     /// The portable identity, when the binary configured its ports (kernel/identity).
     pub(crate) identity: Option<Arc<identity::IdentityHost>>,
     /// The workspace's own TURN servers, held per session in memory, when the binary supplied
@@ -354,6 +358,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             set_by: self.set_by.clone(),
             known_accounts: self.known_accounts.clone(),
             manifest_turn: self.manifest_turn.clone(),
+            dial_turns: self.dial_turns.clone(),
             removals: self.removals.clone(),
             local_attempts: self.local_attempts.clone(),
             notices: self.notices.clone(),
@@ -375,6 +380,7 @@ impl<T, R: Ratchet> Clone for CitadelWorkspaceService<T, R> {
             apps: self.apps.clone(),
             link_previews: self.link_previews.clone(),
             operator: self.operator.clone(),
+            machine: self.machine.clone(),
             identity: self.identity.clone(),
             workspace_relays: self.workspace_relays.clone(),
             citadel_relays: self.citadel_relays.clone(),
@@ -454,6 +460,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             set_by: Default::default(),
             known_accounts: Default::default(),
             manifest_turn: Default::default(),
+            dial_turns: Default::default(),
             removals: Default::default(),
             local_attempts: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -474,6 +481,7 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
             apps: Default::default(),
             link_previews: None,
             operator: None,
+            machine: Arc::new(machine::Machine::here()),
             identity: None,
             workspace_relays: None,
             citadel_relays: None,
@@ -554,6 +562,15 @@ impl<T: IOInterface, R: Ratchet> CitadelWorkspaceService<T, R> {
         self.link_previews = link_preview::LinkPreviews::new(&config, apps::net::system_ports())
             .map(|previews| Arc::new(previews) as Arc<dyn link_preview::PreviewLinks>);
         self.apps = Arc::new(apps::AppsHost::with_net(config, authority));
+        self
+    }
+
+    /// Say `version` is running, on the About page (`MachineStats`): the agent binary's own, which
+    /// this crate cannot know.
+    pub fn with_version(mut self, version: &str) -> Self {
+        let mut machine = machine::Machine::here();
+        machine.version = Some(version.to_string());
+        self.machine = Arc::new(machine);
         self
     }
 
@@ -828,12 +845,12 @@ pub struct Connection<R: Ratchet> {
     pub(crate) server_policy: Option<citadel_sdk::prelude::PathPolicy>,
     /// The workspace's advertised VPN servers, as last accepted (kernel/vpn/advertised.rs).
     #[cfg(feature = "vpn")]
-    pub(crate) vpn_list: Option<citadel_sdk::vpn::citadel_vpn::AdvertisedList>,
+    pub(crate) vpn_servers: vpn::workspace_servers::WorkspaceServers,
     /// How each peer stands with the account's exit, by the workspace server's last word
     /// (07 §7.10; kernel/vpn/standings).
     #[cfg(feature = "vpn")]
     pub(crate) vpn_standings: vpn::standings::Standings,
-    /// Each peer connection's VPN datagrams, taken before media splits its UDP channel.
+    /// Each connection's VPN datagrams, the server's and the peers' (kernel/vpn/taps.rs).
     #[cfg(feature = "vpn")]
     pub(crate) vpn_taps: vpn::tap_udp::VpnTaps,
     /// The account's exit for its peers, off until it is started.
@@ -949,7 +966,7 @@ impl<R: Ratchet> Connection<R> {
             hellos: negotiation::Hellos::new(negotiation::Says::default(), server_hello),
             server_policy: None,
             #[cfg(feature = "vpn")]
-            vpn_list: None,
+            vpn_servers: Default::default(),
             #[cfg(feature = "vpn")]
             vpn_standings: vpn::standings::Standings::default(),
             #[cfg(feature = "vpn")]
@@ -997,7 +1014,9 @@ impl<R: Ratchet> Connection<R> {
         udp_rx: Option<OneshotReceiver<UdpChannel<R>>>,
     ) {
         #[cfg(feature = "vpn")]
-        let udp_rx = udp_rx.map(|rx| vpn::tap_udp::tap_offer(&self.vpn_taps, peer_cid, rx));
+        let udp_rx = udp_rx.map(|rx| {
+            vpn::tap_udp::tap_offer(&self.vpn_taps, vpn::other_end::OtherEnd::Peer(peer_cid), rx)
+        });
         match self.peers.entry(peer_cid) {
             std::collections::hash_map::Entry::Occupied(mut entry) => {
                 let peer = entry.get_mut();
@@ -1064,7 +1083,11 @@ impl<R: Ratchet> Connection<R> {
             return false;
         }
         #[cfg(feature = "vpn")]
-        vpn::tap_udp::tap_channel(&vpn_taps, peer_cid, &mut channel);
+        vpn::tap_udp::tap_channel(
+            &vpn_taps,
+            vpn::other_end::OtherEnd::Peer(peer_cid),
+            &mut channel,
+        );
         if let Some(call) = peer.media.as_mut().filter(|call| call.binding().is_on(of)) {
             let (tx, rx) = channel.split();
             let spare = match std::mem::replace(&mut peer.udp, UdpState::Unavailable) {
@@ -1277,7 +1300,11 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                 // Every line the handler logs is attributed to the session it acts for.
                 let span = crate::telemetry::span::optional_session_span(command.session_cid());
 
+                // Here, where requests are still in the order they came (send_order.rs).
+                let turn = this.apps.sessions.sends.arrived(conn_id, &command);
+
                 let task = async move {
+                    let _mine = turn.comes().await;
                     if let Some(HandledRequestResult { response, uuid }) =
                         handle_request(&this, conn_id, command).await
                     {
@@ -1288,14 +1315,9 @@ impl<T: IOInterface + Sync, R: Ratchet> NetKernel<R> for CitadelWorkspaceService
                         ) {
                             // The localhost CONNECTION is gone. The SESSIONS are not.
                             //
-                            // This also did
-                            // `server_connection_map.retain(|_, v| v.associated_localhost_connection != uuid)`,
-                            // deleting every session that connection owned. A failed
-                            // send is the ordinary case of a tab navigating between a
-                            // request and its response -- so a page refresh at the
-                            // wrong moment logged the user out of every session in
-                            // that tab, and any later claim or reconnect found
-                            // nothing to claim.
+                            // A failed send is the ordinary case of a tab navigating
+                            // between a request and its response: a refresh at the wrong
+                            // moment must not sign anyone out.
                             //
                             // `ext.rs` states the rule for exactly this case: "ALWAYS
                             // preserve sessions when TCP drops... Sessions are only

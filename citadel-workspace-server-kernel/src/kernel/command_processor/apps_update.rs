@@ -1,8 +1,11 @@
 //! `Update` and `Consent`. An update that asks for nothing new is taken; one that does, or is
 //! signed by another key, waits for consent while the installed version keeps running.
 
+use super::app_policy_facts::consenting_reach;
+use super::app_policy_save::grow_for;
 use super::apps::{audit_entry, finish, Answer, Caller, Halt, Step};
 use super::apps_gather::{gather, installer_snapshot, snapshot};
+use super::apps_host_net_grant::running_manifest;
 use super::apps_ihttp_end::end_install_relay;
 use super::apps_install::people;
 use super::apps_lifecycle::{authorised, reread};
@@ -11,7 +14,7 @@ use crate::kernel::apps::audience::scope_reach_within_audience;
 use crate::kernel::apps::facts::{authority_node, ViewsNeeded};
 use crate::kernel::apps::install::{grant_details, is_first_party, verify_listing};
 use crate::kernel::apps::records::{PendingRelease, ReleaseRef};
-use crate::kernel::apps::rules::check_grant;
+use crate::kernel::apps::rules::{check_grant, check_grant_by};
 use crate::kernel::apps::update::{decide_update, require_newer, UpdateOutcome};
 use crate::kernel::async_kernel::AsyncWorkspaceServerKernel;
 use crate::kernel::transaction::apps_store::APPS_LOCK;
@@ -112,7 +115,8 @@ async fn update_steps<R: Ratchet + Send + Sync + 'static>(
     };
     let stale = backend.app_pending(&install.id).await?;
     let mut sweep = stale.map(|p| p.release).into_iter().collect::<Vec<_>>();
-    match decide_update(&install, manifest) {
+    let running = running_manifest(kernel, &install).await?;
+    match decide_update(&install, running.as_ref(), manifest) {
         UpdateOutcome::Apply { granted, details } => {
             let from = install.version.clone();
             if let Some(replaced) = advance(&mut install, &next) {
@@ -125,6 +129,7 @@ async fn update_steps<R: Ratchet + Send + Sync + 'static>(
             install.granted = granted;
             install.details = details;
             backend.save_app_pending(&install.id, None).await?;
+            grow_for(kernel, manifest, caller).await?;
             let event = AppsAuditEvent::Updated {
                 from,
                 to: next.version.clone(),
@@ -193,15 +198,17 @@ pub(super) async fn consent<R: Ratchet + Send + Sync + 'static>(
         }
         let authority = authority_node(&install.scope, WORKSPACE_ROOT_ID);
         let first_party = is_first_party(&pending.publisher_key);
-        let installer = installer_snapshot(kernel, &install, authority).await?;
-        let acting = snapshot(kernel, caller.user, authority).await?;
-        for held in [installer, acting] {
-            check_grant(
-                &manifest.capabilities,
-                &granted,
-                &|p| held.holds(p),
-                first_party,
-            )?;
+        if let Some(reach) = consenting_reach(kernel, &install, &manifest).await? {
+            reach.runs()?;
+            let allowed = |cap| reach.has(cap);
+            check_grant_by(&manifest.capabilities, &granted, &allowed, first_party)?;
+        } else {
+            let installer = installer_snapshot(kernel, &install, authority).await?;
+            let acting = snapshot(kernel, caller.user, authority).await?;
+            for held in [installer, acting] {
+                let holds = |p| held.holds(p);
+                check_grant(&manifest.capabilities, &granted, &holds, first_party)?;
+            }
         }
 
         let _guard = APPS_LOCK.lock().await;
@@ -216,6 +223,7 @@ pub(super) async fn consent<R: Ratchet + Send + Sync + 'static>(
         install.granted = granted.clone();
         backend.save_app_install(&install).await?;
         backend.save_app_pending(&install.id, None).await?;
+        grow_for(kernel, &manifest, caller).await?;
         end_install_relay(kernel, &install.id, caller.now);
         if let Some(replaced) = replaced {
             backend

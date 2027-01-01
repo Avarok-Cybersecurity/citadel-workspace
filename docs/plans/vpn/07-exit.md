@@ -161,7 +161,7 @@ Decision 10.
 
 | Node | As an exit |
 |---|---|
-| A self-hosted workspace server on Linux | yes: the default "straight to the server" path. Its container needs the helper beside it with `NET_ADMIN` and the tun device; the server process itself stays unprivileged |
+| A self-hosted workspace server on Linux | yes: the default "straight to the server" path. Its image holds `nft`; its operator gives the container root, `NET_ADMIN` and the tun device ([INSTALL](../../INSTALL.md), "Your server as a VPN exit") |
 | A Linux machine an admin runs, signed in as a member | yes: the agent with the role, started from a start-up file, with no window |
 | The hosted workspace server | **never**. It has no sockets, and its host's terms forbid it. Its role is always `off`; it advertises other nodes |
 | A macOS or Windows peer | not in this plan. The same pipeline, but `Serve` would need address translation those systems do not offer the same way |
@@ -283,6 +283,17 @@ traffic leaves.
   the one that works: each end sees the other's ask and decides alike, with no message more.
 - **Turning it off ends every stream at once,** and each client is told that the exit is no longer
   offered. A client that takes the news slowly keeps no other client's stream open.
+
+**A member's own server is the other end like any peer.** The agent keeps the datagram channel of
+its session with the server and hands it to the tunnel as it does a contact's. The server is one of
+the workspace's servers in the page, under the CID 0, which no account has; it is offered on the
+word of the session, whose server is proved at sign-in, and nobody else can offer it. The session
+carries the tunnel, so it stays outside the tunnel in every mode, also when Citadel's own traffic
+goes through it. While the server restarts, the kill switch holds, and the tunnel comes back with
+the session.
+
+**What a member cannot reach through it** is another service at the server's own address: the
+rules of section 7.6 keep the exit's machine closed to its clients.
 
 ## 7.13 A person's computer lends its line
 

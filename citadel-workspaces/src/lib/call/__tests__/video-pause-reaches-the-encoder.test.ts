@@ -56,13 +56,13 @@ describe('video paused for the link', () => {
 
   it('comes back after a sustained clean period, with a keyframe, and says so once', () => {
     dropsOver(AUDIO_ONLY_RUNG, DROP_STEP_SPACING_MS);
-    for (let i: number = 0; i < PAUSED_RECOVERY_STREAK - 1; i += 1) encoder.applyQualityReport('clean');
+    for (let i: number = 0; i < PAUSED_RECOVERY_STREAK - 1; i += 1) encoder.applyQualityReport('clean', 7n, 0);
     expect(sent()).toBe(0);
-    encoder.applyQualityReport('clean');
+    encoder.applyQualityReport('clean', 7n, 0);
     expect(told).toEqual([true, false]);
     expect(sent()).toBe(1);
     expect(keyframes[keyframes.length - 1]).toBe(true);
-    for (let i: number = 0; i < RECOVERY_STREAK; i += 1) encoder.applyQualityReport('clean');
+    for (let i: number = 0; i < RECOVERY_STREAK; i += 1) encoder.applyQualityReport('clean', 7n, 0);
     expect(told).toEqual([true, false]);
   });
 

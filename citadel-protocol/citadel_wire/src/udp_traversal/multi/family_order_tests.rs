@@ -81,6 +81,7 @@ fn puncher(
         app,
         commit,
         families,
+        crate::udp_traversal::without_udp::ANSWER_WITHIN,
     )
     .unwrap()
 }
@@ -186,6 +187,7 @@ async fn an_ipv6_only_punch_without_ipv6_fails_at_once() {
         a,
         AttemptCommit::new(),
         IPV6_ONLY,
+        crate::udp_traversal::without_udp::ANSWER_WITHIN,
     );
     assert!(made.is_err());
 }

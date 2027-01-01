@@ -8,6 +8,7 @@
 
 mod adopted_exit;
 mod common;
+mod exit_routes;
 
 use citadel_tun::*;
 use citadel_vpn::{ExitRules, IfAddr, IpNet, OwnNetworks, Packet};

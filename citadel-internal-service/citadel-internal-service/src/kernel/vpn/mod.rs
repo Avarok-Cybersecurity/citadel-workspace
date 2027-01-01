@@ -19,6 +19,7 @@ pub(crate) mod list_key;
 pub(crate) mod meet;
 pub(crate) mod off;
 pub(crate) mod offering;
+pub(crate) mod other_end;
 pub(crate) mod own_choice;
 #[cfg(unix)]
 pub(crate) mod own_connections;
@@ -32,6 +33,7 @@ pub(crate) mod protection;
 mod records_folder;
 pub(crate) mod respond;
 pub(crate) mod serve;
+mod served_routes;
 #[cfg(unix)]
 pub(crate) mod server_addresses;
 pub(crate) mod signed_in;
@@ -51,5 +53,6 @@ pub(crate) mod unattended;
 mod untold;
 pub(crate) mod usable;
 pub(crate) mod windows;
+pub(crate) mod workspace_servers;
 
 pub(crate) use tunnel::core::KeyDoubt;

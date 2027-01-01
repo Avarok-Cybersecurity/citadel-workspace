@@ -19,9 +19,9 @@ import type { P2PConversation } from '@/lib/p2p/p2p-types';
 import { chatAdvancedSettings, type ChatSecurityLevel } from './chat-advanced-settings';
 import { compressionHintFor } from './compression-hints';
 import type { CompressionHint } from 'citadel-workspace-client-ts';
-import { frameKindOf, noteAutomaticSendFailure } from './automatic-send-failure';
+import { noteAutomaticSendFailure } from './automatic-send-failure';
 import { errorName } from '@/lib/bug-report/connection-trace';
-import { mustTravel } from './delivery-class';
+import { automaticFrameOf, mustTravel, type AutomaticFrame } from './delivery-class';
 
 /** A layer addressed to a peer, with the sender it goes from. */
 interface LayerCommand {
@@ -63,7 +63,7 @@ export async function sendRawMessage(
  *
  * Never throws: a failure is noted (automatic-send-failure.ts), not shown; trySendPlainCommand
  * says whether the frame was handed to the agent. The agent's own refusal arrives later, as a
- * background MessageSendFailure (send-failure.ts). A kind that must arrive is refused here
+ * failure of an automatic frame (send-failure.ts). A kind that must arrive is refused here
  * (delivery-class.ts): that is a wrong call, not a failed send.
  */
 export async function sendPlainCommand(
@@ -72,11 +72,11 @@ export async function sendPlainCommand(
   command: P2PCommand,
   sender_cid?: bigint
 ): Promise<void> {
-  mustTravel(command, 'plain');
+  const frame: AutomaticFrame = automaticFrameOf(command);
   try {
-    await handPlain(config, peerCid, command, sender_cid);
+    await handPlain(config, peerCid, command, frame, sender_cid);
   } catch (error) {
-    noteAutomaticSendFailure(peerCid, frameKindOf(command), errorName(error), error, Date.now());
+    noteAutomaticSendFailure(peerCid, frame, errorName(error), error, Date.now());
   }
 }
 
@@ -86,20 +86,20 @@ export async function trySendPlainCommand(
   peerCid: bigint,
   command: P2PCommand
 ): Promise<boolean> {
-  mustTravel(command, 'plain');
+  const frame: AutomaticFrame = automaticFrameOf(command);
   try {
-    await handPlain(config, peerCid, command);
+    await handPlain(config, peerCid, command, frame);
     return true;
   } catch (error) {
-    noteAutomaticSendFailure(peerCid, frameKindOf(command), errorName(error), error, Date.now());
+    noteAutomaticSendFailure(peerCid, frame, errorName(error), error, Date.now());
     return false;
   }
 }
 
-async function handPlain(config: MessageSenderConfig, peerCid: bigint, command: P2PCommand, sender_cid?: bigint): Promise<void> {
+async function handPlain(config: MessageSenderConfig, peerCid: bigint, command: P2PCommand, frame: AutomaticFrame, sender_cid?: bigint): Promise<void> {
   const currentCid: bigint | null = sender_cid ?? await config.getCurrentCid();
   if (!currentCid) throw new Error('Not connected to server');
-  await websocketService.sendP2PMessageBytes(currentCid, peerCid, serializeP2PCommand(command), 'background');
+  await websocketService.sendP2PMessageBytes(currentCid, peerCid, serializeP2PCommand(command), frame);
 }
 
 /** A presence or typing layer on the plain road; see sendPlainCommand. */

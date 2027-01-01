@@ -46,7 +46,7 @@ class Person:
 
     def attach(self):
         _, held = self.window.ask("GetSessions", ["GetSessionsResponse"])
-        (self.cid,) = [s["cid"] for s in held["sessions"]]
+        (self.cid,) = [s["cid"] for s in held["sessions"] if s["username"] == self.name]
         proof = {"Password": list((WORK / f"{self.name}.password").read_bytes())}
         self.window.ask("ConnectionManagement", ["SessionAttached"],
                         management_command={"AttachSession": {"session_cid": self.cid, "proof": proof, "security_key": False}})
@@ -70,6 +70,15 @@ class Person:
                 raise
         self.window.ask("PeerConnect", ["PeerConnectSuccess"], cid=self.cid, peer_cid=peer, udp_mode="Enabled",
                         session_security_settings=SECURITY, peer_session_password=None, turn=None)
+
+    def agree_to(self, server):
+        """Once the page lists that person's computer: the agreement names what was shown of it."""
+        shown = lambda v: next((s for s in v["offered"] if s["cid"] == server and s["source"] == "Person"), None)
+        row = shown(self.vpn_until("offered that person's computer", shown, 90))
+        said = self.vpn("VpnAct", action={"AgreePerson": {"cid": server, "identity": row["identity"], "records": row["records"]}})
+        if not shown(said)["agreed"]:
+            raise Failed(f"{self.name}: the agreement was not kept")
+        return said
 
     def vpn_until(self, what, holds, seconds):
         """The first view `holds` is true of. Asked again each second: what the page is told

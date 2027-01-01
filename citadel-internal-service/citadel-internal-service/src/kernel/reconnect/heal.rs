@@ -55,6 +55,15 @@ impl Heal {
         }
     }
 
+    /// Resolves once a heal begins or ends.
+    #[cfg(feature = "vpn")]
+    pub(crate) fn changes(&self) -> futures::future::BoxFuture<'static, ()> {
+        let mut seen = self.0.subscribe();
+        Box::pin(async move {
+            let _gone = seen.changed().await;
+        })
+    }
+
     /// Resolves once a heal is under way: at once if one already is.
     pub(crate) async fn begun(&self) {
         let mut seen = self.0.subscribe();

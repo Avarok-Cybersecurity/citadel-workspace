@@ -116,7 +116,8 @@ pub(crate) fn detach_everywhere<R: Ratchet>(
 
 /// Sessions no window holds any more give up their TURN routes: nobody is there to use them, and
 /// the relay's allocations are shared by everyone (`PathControl::release`). Direct routes cost no
-/// relay and are kept; a call later asks for the route again (`path_gate`).
+/// relay and are kept, and so is a route VPN is wanted on. A call later asks for the route again
+/// (`path_gate`).
 pub(crate) fn release_unwatched_routes<R: Ratchet>(
     sessions: &RwLock<HashMap<u64, Connection<R>>>,
     supervisors: &Supervisors,
@@ -125,7 +126,11 @@ pub(crate) fn release_unwatched_routes<R: Ratchet>(
         .read()
         .iter()
         .filter(|(_, conn)| conn.subscribers.members().is_empty())
-        .map(|(cid, conn)| (*cid, conn.peers.keys().copied().collect()))
+        .map(|(cid, conn)| {
+            #[cfg(feature = "vpn")]
+            conn.vpn_offering.keep_served();
+            (*cid, conn.peers.keys().copied().collect())
+        })
         .collect();
     for (cid, peers) in unwatched {
         for peer in peers {

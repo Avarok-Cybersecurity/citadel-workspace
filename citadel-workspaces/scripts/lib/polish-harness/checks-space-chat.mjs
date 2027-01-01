@@ -45,7 +45,8 @@ const chrome = () => {
   const scroller = document.querySelector('[data-testid="node-tab-scroller"]').getBoundingClientRect();
   return {
     menus: q('[aria-haspopup="menu"]').filter((b) => /more actions|tab options/i.test(b.getAttribute('aria-label') ?? '')).map((b) => b.getAttribute('data-testid')),
-    rowButtons: q('[data-testid="node-tab-row"] button:not([role="tab"])').map((b) => b.getAttribute('aria-label')),
+    // A tab's own "×" is part of that tab, not something else in the row.
+    rowButtons: q('[data-testid="node-tab-row"] button:not([role="tab"]):not([data-testid^="node-tab-hide-"])').map((b) => b.getAttribute('aria-label')),
     callsInBar: q('[data-testid="office-header-actions"] [data-testid="office-header-calls"] button').length,
     barButtons: q('[data-testid="office-header-actions"] > button, [data-testid="office-header-actions"] > * > button').length,
     cutTabs: q('[data-testid="node-tab-row"] [role="tab"]').filter((t) => { const b = t.getBoundingClientRect(); return b.right > scroller.right + 0.5 || b.left < scroller.left - 0.5; }).map((t) => t.textContent),
@@ -59,7 +60,7 @@ async function theSpaceHasOneMenu({ page, url, viewport }) {
   await settled(page);
   const c = await page.evaluate(chrome);
   assert.deepEqual(c.menus, ['office-more'], `the space draws these menus: ${c.menus.join(', ')}`);
-  assert.deepEqual(c.rowButtons, ['Add a tab'], `the tab row holds more than tabs and "+": ${c.rowButtons.join(', ')}`);
+  assert.deepEqual(c.rowButtons, ['Open apps', 'Show Calendar full screen'], `the tab row holds more than tabs, "+" and full screen: ${c.rowButtons.join(', ')}`);
   // A phone draws them only once there is someone to call (nobody is connected here).
   if (viewport.width >= 600) assert.ok(c.callsInBar >= 1, 'the call buttons are not in the space\'s bar');
   assert.deepEqual(c.cutTabs, [], `these tabs are cut off: ${c.cutTabs.join(', ')}`);

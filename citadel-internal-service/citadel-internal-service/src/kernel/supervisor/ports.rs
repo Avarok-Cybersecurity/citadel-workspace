@@ -50,7 +50,8 @@ pub(crate) enum PathError {
 pub(crate) trait Paths: Send + Sync + 'static {
     /// Re-arm the SDK's path campaign for `peer`.
     fn upgrade(&self, peer: Cid, restore_udp: bool) -> BoxFuture<'static, Result<(), PathError>>;
-    /// Rebind every live QUIC endpoint to the current local address.
+    /// Read the routes again: what the network's change touched moves to the current local
+    /// address, and nothing else does.
     fn rebind(&self) -> BoxFuture<'static, Result<(), PathError>>;
 }
 

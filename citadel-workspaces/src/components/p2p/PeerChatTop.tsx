@@ -10,6 +10,7 @@ import { LazyNetworkPathDialog } from '@/components/network-path/LazyNetworkPath
 import { PausedBanner } from './PausedBanner';
 import { ConnectRequestBanner } from './ConnectRequestBanner';
 import { DockedCall } from './DockedCall';
+import { useChosenRoute, type ChosenRouteView } from '@/components/network-path/use-chosen-route';
 import { usePeerFilesOpener } from './hooks/use-peer-files-opener';
 import { usePeerIdentity, type PeerIdentityBinding } from './hooks/use-peer-identity';
 import { acceptPeerIdentityKey } from '@/lib/peer-identity/requests';
@@ -52,6 +53,8 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
     await peerLink.reconnect(peer.cid);
   };
   const paused: boolean = pause.status === 'paused';
+  // The header is the call while there is one: it speaks of the route the call's media takes.
+  const chosenRoute: ChosenRouteView | null = useChosenRoute(sessionCid, peer.cid, call.call === null ? 'messaging' : 'media', status.connected);
   // The route chip opens the network path dialog: on the call's media tab while a call with this
   // peer is on, on the messaging tab otherwise.
   const [pathOpen, setPathOpen] = useState<boolean>(false);
@@ -67,6 +70,7 @@ export function PeerChatTop({ sessionCid, peer, knowsUsername, status, pause, ca
         paused={paused}
         connectionRoute={route}
         supervisor={supervisor}
+        chosenRoute={chosenRoute}
         identity={{ view: identity.view, onAccept: acceptKey }}
         onSettingsClick={status.openSettings ?? ((): void => undefined)}
         onOpenFiles={openFiles}

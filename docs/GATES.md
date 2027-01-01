@@ -22,7 +22,7 @@ The hooks run tiers of it, installed by the root `prepare` script (`npm install`
 | hook | runs |
 |---|---|
 | pre-commit, pre-merge-commit | static gates whose source reads the staged paths, eslint on staged files, `cargo fmt` for touched crates. Not the gates that drive a built bundle: pre-push and CI run those |
-| pre-push | the cheap gates and the ones that used to fail late, by what the pushed commits change: UI -> eslint, the bundle budget, UI gates; Rust -> fmt, the wasm client check, the codec's vendored module; scripts/workflows -> every parent gate. Left to CI and a full `node scripts/preflight.mjs` (lib/preflight-ci-only.mjs): cargo clippy and tests, vitest, the UI typecheck, the browser gates |
+| pre-push | the cheap gates and the ones that used to fail late, by what the pushed commits change: UI -> eslint, the bundle budget, UI gates; Rust -> fmt, the wasm client check, the Calendar's vendored glue; scripts/workflows -> every parent gate. Left to CI and a full `node scripts/preflight.mjs` (lib/preflight-ci-only.mjs): cargo clippy and tests, vitest, the UI typecheck, the browser gates |
 
 **Pushing.** Inside `git push` the pre-push hook only VERIFIES: git holds the connection to the
 remote open for the whole hook, and GitHub drops it during a long one. Run the tier first, with no
@@ -172,6 +172,7 @@ there is judged as sampled and named.
 | `check-npm-tree-is-valid.mjs` | The installed npm tree satisfies every workspace's package.json: `npm ls --all` finds nothing new. |
 | `check-own-connections-have-one-way-out.mjs` | Every connection the agent or the SDK makes to a server, a relay or a peer goes through `citadel_io::egress`, and so does every lookup of one's name. |
 | `check-peer-list-timeout-parity.mjs` | The browser must not give up on peer discovery before the agent does. |
+| `check-peer-removals-are-reported.mjs` | A contact's connection is never taken out of a session without the supervisor being told. |
 | `check-people-never-read-office-room-or-node.mjs` | No text a person reads says "office", "room" or "node": everything below the workspace is a space. |
 | `check-permission-parity.mjs` | The Permission enum is defined once, in Rust (citadel-workspace-types), and reaches the admin UI as the generated ts-rs union. |
 | `check-pipelines-read-to-the-end.mjs` | Under pipefail, no pipeline may end in a reader that stops at its answer. |
@@ -221,7 +222,6 @@ there is judged as sampled and named.
 | `check-ui-mounts-serve-cdoc.mjs` | Every file the Citadel Docs runtime and the Calendar load, and every local file the dev UI's build config reaches, is inside a directory the dev UI container mounts. |
 | `check-validation-aggregate-is-complete.mjs` | The "Validation passed" job must depend on every other job in validate.yml, and must run even when one of them fails. |
 | `check-vpn-builds-agree.mjs` | The three builds agree on `vpn`: where the shipped agent's release build turns it on, the hosted server's and the server image's do too. |
-| `check-vpn-full-tunnel-is-proved.mjs` | TEMPORARY, deleted with tests/netns/tolerate.mjs, which says how. |
 | `check-vpn-root-tests-run.mjs` | Every root test file of the VPN helper is run by the pull request's job and by a lane's own. |
 | `check-vpn-ui-bundle-on.mjs` | The UI built with the VPN flag on holds the VPN section (docs/plans/vpn/09-build-flag.md §9.4). |
 | `check-vpn-ui-bundle.mjs` | The UI half of the `vpn` build flag (docs/plans/vpn/09-build-flag.md §9.3, §9.4). |
@@ -230,7 +230,7 @@ there is judged as sampled and named.
 | `check-wasm-rebuild-triggers-match-the-stamp.mjs` | What triggers a WASM rebuild must be what the staleness stamp covers. |
 | `check-wasm-ships-no-test-surface.mjs` | No shipped WASM binary may hold a test surface. |
 | `check-wasm-ships-without-names.mjs` | The committed WASM binary must not carry the Rust function names in its "name" section. |
-| `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt and scripts/agent-source-trees.txt name every crate of this repository that cargo compiles into what they stand for, and the release check's AGENT_INPUTS every crate the downloadable agent compiles. |
+| `check-wasm-source-lists-are-complete.mjs` | scripts/wasm-source-trees.txt, agent-source-trees.txt and workspace-codec-source-trees.txt name every crate of this repository that cargo compiles into what they stand for, and the release check's AGENT_INPUTS every crate the downloadable agent compiles. |
 | `check-wire-types-match-the-rust.mjs` | Every Rust type marked for export must have a generated TypeScript file, and every generated file must correspond to one. |
 | `check-workflow-graph.mjs` | The workflow graph holds together: required checks exist, release steps have PR twins, and no workflow dispatches another blind. |
 | `check-workflow-npm-scripts-exist.mjs` | Every `npm run X` in the workflow must name a script that exists where it runs. |
@@ -248,6 +248,7 @@ there is judged as sampled and named.
 | `check-already-registered-is-not-a-failure.mjs` | Every consumer of `PeerRegisterFailure` must treat "already registered" as success. |
 | `check-app-conversation.mjs` | A conversation an app shows (`ui.conversation`), as the page draws it, in a real browser at 1440, 768 (touch and mouse) and 390 px, light and dark (lib/app-conversation-harness: the shipped component and store, a scripted app): |
 | `check-app-page.mjs` | An installed synchronized.work app opened as a node's full-pane page, in a real browser on the shipped runtime, with the member's agent holding its session and a recorded join arriving as one host notification (acceptance A8). |
+| `check-app-place.mjs` | An app's place around the app itself, in a real browser at 1440 and 390 px, light and dark (lib/app-page-harness: the shipped page pane, runtime, worker and session port; the committed synchronized.work module; the agent and server stood in, held back by scene.ts): |
 | `check-app-zone-geometry.mjs` | An installed app running in its page zone, measured in a real browser on the shipped runtime (lib/app-zone-harness: AppZone, zone-runtime.ts, the app worker, OffscreenCanvas and the SDK's hello-canvas fixture). |
 | `check-assertions-can-fail.mjs` | An assertion no input could falsify is worse than no assertion: it reports a guarantee it does not provide. |
 | `check-baselines-are-committed.mjs` | A gate that rewrites its own baseline, left uncommitted, stops being a gate. |

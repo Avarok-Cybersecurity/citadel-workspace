@@ -2,7 +2,10 @@
  * The tab memory as it is kept: a plain object IndexedDB stores by structured clone (no JSON, so
  * nothing about a bigint can go wrong), versioned so a later layout is refused, not misread.
  *
- *   { store_version, chats: [{ key, node, tabs: [{ id, title }], active, at }] }
+ *   { store_version, chats: [{ key, node, tabs: [{ id, title }], active, at, hidden: [key] }] }
+ *
+ * `hidden` came later, inside the same version: a record written before it has none, which is
+ * exactly "nothing hidden", so it is read as that and not refused.
  */
 import type { ChatTabsEntry, KeptTab, TabMemory } from './tab-memory-rules';
 
@@ -16,6 +19,7 @@ export interface KeptTabMemory {
     readonly tabs: readonly { readonly id: string; readonly title: string }[];
     readonly active: string | null;
     readonly at: number;
+    readonly hidden: readonly string[];
   }[];
 }
 
@@ -32,12 +36,18 @@ function readTab(raw: unknown): KeptTab {
   return { id: t.id, title: t.title };
 }
 
+function readHidden(raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || !raw.every((id: unknown): boolean => typeof id === 'string' && id !== '')) throw new Error(SHAPE);
+  return raw as string[];
+}
+
 function readEntry(raw: unknown): ChatTabsEntry {
   const c: Record<string, unknown> = fields(raw);
   const { key, node, tabs, active, at } = c;
   if (typeof key !== 'string' || key === '' || !(node === null || typeof node === 'string')) throw new Error(SHAPE);
   if (!Array.isArray(tabs) || !(active === null || typeof active === 'string') || typeof at !== 'number' || !Number.isFinite(at)) throw new Error(SHAPE);
-  return { key, node, state: { tabs: tabs.map(readTab), active }, at };
+  return { key, node, state: { tabs: tabs.map(readTab), active, hidden: readHidden(c.hidden) }, at };
 }
 
 /** Nothing kept reads as no tabs; anything else must be this layout, or it is an error. */
@@ -55,7 +65,7 @@ export function keptTabMemory(memory: TabMemory): KeptTabMemory {
   return {
     store_version: TAB_MEMORY_VERSION,
     chats: memory.chats.map((c: ChatTabsEntry) => ({
-      key: c.key, node: c.node, at: c.at, active: c.state.active,
+      key: c.key, node: c.node, at: c.at, active: c.state.active, hidden: [...c.state.hidden],
       tabs: c.state.tabs.map((t: KeptTab) => ({ id: t.id, title: t.title })),
     })),
   };

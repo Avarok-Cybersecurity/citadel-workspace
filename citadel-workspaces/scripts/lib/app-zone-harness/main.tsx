@@ -38,6 +38,7 @@ import { InstanceSlots } from '@/lib/citadel-apps/host/instance-slots';
 import { STANDARD_HOST_POLICY } from '@/lib/citadel-apps/host/limits';
 import { spawnAppWorker } from '@/lib/citadel-apps/host/spawn-app-worker';
 import { createAppZoneRuntime } from '@/lib/citadel-apps/runtime/zone-runtime';
+import { pageInputHold } from '@/lib/citadel-apps/runtime/input-hold';
 import { OpenedFiles } from '@/lib/citadel-apps/runtime/opened-files';
 import { animationFrames, type FrameLoop } from '@/lib/citadel-apps/runtime/zone-input';
 import { pageZoneWatchers } from '@/lib/citadel-apps/runtime/zone-watchers';
@@ -140,7 +141,7 @@ async function start(): Promise<void> {
       ownWrites: null,
     }),
     pageUrl: () => window.location.href, locale: () => 'en', dpr: () => window.devicePixelRatio, theme: () => ({}),
-    opened: new OpenedFiles(),
+    opened: new OpenedFiles(), inputHold: pageInputHold,
   });
   const env: AppZoneEnvironment = {
     nodeId: 'n-1', me: 'alice', ancestors: [], mayInstall: 'yes', managesApps: 'no', runtime,
@@ -158,7 +159,7 @@ async function start(): Promise<void> {
   const render = (zone: boolean): void => page.render(mode === 'tab' ? (
     <AppZoneContext.Provider value={env}>
       <div data-testid="tab-panel" className="flex w-full flex-col" style={{ height: '60vh' }}>
-        <AppTabPane appId={APP_ID} tabId="board" />
+        <AppTabPane appId={APP_ID} tabId="board" placed="tab" />
       </div>
     </AppZoneContext.Provider>
   ) : (

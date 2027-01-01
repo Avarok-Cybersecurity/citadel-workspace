@@ -9,16 +9,19 @@ use citadel_sdk::prelude::Ratchet;
 use std::collections::BTreeSet;
 use tokio::sync::watch;
 
+use super::other_end::OtherEnd;
 use super::tunnel::ask::TunnelStatus;
 use crate::kernel::CitadelWorkspaceService;
 
-/// Asks for account `cid` to be confirmed to `server` and to no other; with `None`, to none.
+/// Asks for account `cid` to be confirmed to `server` and to no other; with `None`, to none. The
+/// workspace's own knows its members itself.
 pub(crate) fn ask<T: IOInterface + Sync, R: Ratchet>(
     this: &CitadelWorkspaceService<T, R>,
     cid: u64,
     server: Option<u64>,
 ) {
-    let wanted: BTreeSet<u64> = server.into_iter().collect();
+    let peer = server.and_then(|server| OtherEnd::of(server).peer());
+    let wanted: BTreeSet<u64> = peer.into_iter().collect();
     if let Some(conn) = this.server_connection_map.write().get_mut(&cid) {
         if conn.hellos.says().confirm_me_to != wanted {
             conn.hellos.confirm_me_to(wanted);

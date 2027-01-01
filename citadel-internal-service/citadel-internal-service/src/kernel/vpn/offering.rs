@@ -4,8 +4,9 @@
 //! peer the exit serves. The exit itself is the SDK's [`ExitHost`].
 
 use citadel_internal_service_types::vpn::VpnStopReason;
+use citadel_sdk::prelude::VpnWant;
 use citadel_sdk::vpn::citadel_vpn::{Standing, MAX_CONFIRMED};
-use citadel_sdk::vpn::{ExitAdmitted, ExitHost};
+use citadel_sdk::vpn::{ExitAdmitted, ExitHost, Wants};
 use futures::stream::{FuturesUnordered, StreamExt};
 use parking_lot::Mutex;
 use std::collections::{BTreeSet, HashMap};
@@ -13,6 +14,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::other_end::OtherEnd;
+use super::served_routes::ServedRoutes;
 use super::tap_udp::VpnTaps;
 use super::tunnel::agent_ports::{TapEnds, TunnelTaps};
 use super::tunnel::ports::{CitadelEnds, NotTaken};
@@ -28,17 +31,22 @@ pub(crate) struct Offering {
     admitted: Arc<Mutex<HashMap<u64, ExitAdmitted<()>>>>,
     /// The peers whose datagrams the tunnel has, or has until it lets go of them.
     aside: Arc<Mutex<BTreeSet<u64>>>,
+    routes: ServedRoutes<VpnWant>,
 }
 
 impl Offering {
-    /// Lets go of `peer`, which the tunnel is about to go through; refused while the exit serves
-    /// it, as their traffic would go round.
+    /// Lets go of `server`, which the tunnel is about to go through; refused while the exit
+    /// serves it, as their traffic would go round.
     #[cfg_attr(not(unix), allow(dead_code))]
-    pub(crate) fn yield_to_tunnel(&self, peer: u64) -> Result<(), NotTaken> {
+    pub(crate) fn yield_to_tunnel(&self, server: OtherEnd) -> Result<(), NotTaken> {
+        let Some(peer) = server.peer() else {
+            return Ok(());
+        };
         if self.host.serves(peer) {
             return Err(NotTaken::Unusable(VpnStopReason::WouldLoop));
         }
         let _ = self.aside.lock().insert(peer);
+        self.routes.left(peer);
         drop(self.admitted.lock().remove(&peer));
         Ok(())
     }
@@ -54,7 +62,14 @@ impl Offering {
     /// `peer`'s channel ended: it is forgotten.
     pub(crate) fn left(&self, peer: u64) {
         let _ = self.aside.lock().remove(&peer);
+        self.routes.left(peer);
         drop(self.admitted.lock().remove(&peer));
+    }
+
+    /// Wants VPN on the connection of each peer the exit serves now, and of no other. A peer served
+    /// since the last look is wanted from here on.
+    pub(crate) fn keep_served(&self) {
+        self.routes.keep(|peer| self.host.serves(peer));
     }
 
     /// Admits every peer whose datagrams arrive or come free on `taps`, as `stands` says it
@@ -68,7 +83,9 @@ impl Offering {
         stands: impl Fn(u64) -> F,
     ) {
         let mut arrivals = taps.lock().arrivals();
+        let _over = self.routes.until_dropped();
         let mut looks = tokio::time::interval(LOOK_AGAIN);
+        let mut served = tokio::time::interval(LOOK_AGAIN);
         let mut asked = FuturesUnordered::new();
         let ask = |peer| {
             let standing = stands(peer);
@@ -77,7 +94,8 @@ impl Offering {
         loop {
             let room = asked.len() < MAX_CONFIRMED;
             tokio::select! {
-                Some(peer) = arrivals.recv(), if room => asked.push(ask(peer)),
+                // The workspace's server is no client of its members.
+                Some(end) = arrivals.recv(), if room => asked.extend(end.peer().map(ask)),
                 _ = looks.tick(), if room => {
                     let free: Vec<u64> = {
                         let now = through();
@@ -88,6 +106,7 @@ impl Offering {
                     };
                     free.into_iter().for_each(|peer| asked.push(ask(peer)));
                 }
+                _ = served.tick() => self.keep_served(),
                 Some((peer, standing)) = asked.next() => {
                     self.admit(taps, peer, standing, through() == Some(peer));
                 }
@@ -98,7 +117,7 @@ impl Offering {
     /// Takes `peer`'s newest datagrams, or sets it aside while the tunnel has them. One whose
     /// connection is over is let go: a newer one arrives by itself.
     fn admit(&self, taps: &VpnTaps, peer: u64, standing: Standing, tunnelled: bool) {
-        if tunnelled || taps.lock().followed(peer) {
+        if tunnelled || taps.lock().followed(OtherEnd::Peer(peer)) {
             let _ = self.aside.lock().insert(peer);
             return;
         }
@@ -106,6 +125,8 @@ impl Offering {
         let taken = waiting.or_else(|_| TunnelTaps(taps.clone()).take(peer));
         match taken {
             Ok((source, sink)) => {
+                let wanted = sink.clone();
+                self.routes.admitted(peer, move || wanted.want());
                 let (source, sink) = (Box::new(source), Box::new(sink));
                 let admitted = self.host.admit(peer, (), standing, source, sink);
                 drop(self.admitted.lock().insert(peer, admitted));

@@ -1,0 +1,89 @@
+/*
+ * What every look's desktop is built on: where things stand and what contains what. No colour, no
+ * corner, no font: those are a look's (looks/<id>/<id>.css), under its own root. A window's shadow
+ * and its edges are here, one rule for every look: how deep the shadow is comes from the look's `lift`.
+ */
+.desk-ground { position: absolute; inset: 0; overflow: hidden; }
+.desk-beyond { position: absolute; inset: 0; overflow: auto; }
+.desk-window { position: absolute; display: flex; flex-direction: column; }
+/* Each window is its own island for layout and style, and what it shows is one for paint too: nothing inside a window can make another, or the ground, lay out or repaint. (Not paint on the window itself: its shadow is drawn outside its box.) */
+.desk-window { contain: layout style; }
+.desk-body { position: relative; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; overflow: hidden auto; contain: layout paint style; }
+/* Its edges reach past the frame, so the window clips nothing itself: its bar and its body keep to its corners. */
+.desk-titlebar { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.desk-body { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+/* While a window is held, by its title bar or an edge, what is inside any window takes no pointer, so an app's frame cannot swallow the drag. */
+.desk-ground:has(.desk-window[data-held]) .desk-body { pointer-events: none; }
+.desk-titlebar { display: flex; align-items: center; flex: none; height: var(--desk-title-h); touch-action: none; user-select: none; cursor: default; }
+/* A window whose contents put their tools in its bar (titlebar-tools.tsx): its name stands over their side, as wide as that is, and the tools have the rest. */
+.desk-name { display: contents; }
+.desk-titlebar > [data-desk-slot='tools'] { display: flex; flex: 1 1 0; min-width: 0; align-self: stretch; align-items: center; }
+.desk-titlebar > [data-desk-slot='tools']:empty { display: none; }
+.desk-titlebar > [data-desk-slot='tools'] > .fx-tools { height: 100%; }
+.desk-titlebar:has(.fx-tools) { --desk-side: 200px; }
+.desk-titlebar:has(.fx-tools[data-room='medium']) { --desk-side: 168px; }
+.desk-titlebar:has(.fx-tools[data-room='narrow']) { --desk-side: 0px; }
+/* --desk-name-in is what a look puts beside the name (its bar's padding and gap), so the tools start where the list does. */
+.desk-titlebar:has(.fx-tools) .desk-name { display: flex; align-items: center; flex: none; width: calc(var(--desk-side) - var(--desk-name-in, 8px)); overflow: hidden; }
+.desk-titlebar:has(.fx-tools[data-room='narrow']) .desk-name { width: auto; }
+.desk-titlebar:has(.fx-tools[data-room='narrow']) .desk-title { display: none; }
+.desk-ctl { display: flex; flex: none; align-items: center; justify-content: center; width: var(--desk-ctl-w); height: var(--desk-title-h); }
+.desk-ctl > span { display: flex; align-items: center; justify-content: center; }
+
+/* ---- the shadow every window stands on ---- */
+.desk { --desk-cast: hsl(var(--foreground)); --desk-cast-near: 26%; --desk-cast-far: 22%; }
+/* A dark ground leaves a shadow little room: it is black, and stronger. */
+.dark .desk { --desk-cast: black; --desk-cast-near: 90%; --desk-cast-far: 75%; }
+.desk-window {
+  --near: color-mix(in oklab, var(--desk-cast) var(--desk-cast-near), transparent);
+  --far: color-mix(in oklab, var(--desk-cast) var(--desk-cast-far), transparent);
+  --depth: calc(1 + var(--desk-lift));
+  box-shadow: 0 1px 3px var(--near), 0 2px calc(4px + var(--depth) * 2px) -1px var(--far);
+}
+.desk-window[data-active='true'] { box-shadow: 0 1px 3px var(--near), 0 calc(2px + var(--depth) * 2px) calc(8px + var(--depth) * 4px) -2px var(--far), 0 calc(6px + var(--depth) * 5px) calc(20px + var(--depth) * 10px) -4px var(--far); }
+/* The name of the one in front is at full strength, one behind is light. By weight, not by a paler colour: some workspace themes have no contrast to give away. */
+.desk .desk-window[data-active='false'] .desk-title { font-weight: 400; }
+/* Where more contrast is asked for, or shadows are taken away, a line round the one in front says so. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .desk .desk-window { outline: none; }
+  .desk .desk-window[data-active='true'] { outline: 3px solid hsl(var(--foreground)); outline-offset: 0; }
+}
+@media (forced-colors: active) { .desk .desk-window[data-active='true'] { outline-color: Highlight; } }
+
+/* ---- the edges and corners that resize it: from inside the frame to just past it ---- */
+.desk-edge { --past: calc(5px + var(--desk-border)); --in: 5px; --corner: 12px; position: absolute; touch-action: none; }
+.desk-edge:is([data-edge='n'], [data-edge='s']) { left: var(--corner); right: var(--corner); height: calc(var(--past) + var(--in)); cursor: ns-resize; }
+.desk-edge:is([data-edge='w'], [data-edge='e']) { top: var(--corner); bottom: var(--corner); width: calc(var(--past) + var(--in)); cursor: ew-resize; }
+.desk-edge:is([data-edge='nw'], [data-edge='ne'], [data-edge='sw'], [data-edge='se']) { width: calc(var(--past) + var(--corner)); height: calc(var(--past) + var(--corner)); }
+.desk-edge:is([data-edge='nw'], [data-edge='se']) { cursor: nwse-resize; }
+.desk-edge:is([data-edge='ne'], [data-edge='sw']) { cursor: nesw-resize; }
+.desk-edge[data-edge^='n'] { top: calc(-1 * var(--past)); }
+.desk-edge[data-edge^='s'] { bottom: calc(-1 * var(--past)); }
+.desk-edge[data-edge$='w'] { left: calc(-1 * var(--past)); }
+.desk-edge[data-edge$='e'] { right: calc(-1 * var(--past)); }
+@media (pointer: coarse) { .desk-edge { --past: calc(14px + var(--desk-border)); } }
+.desk-snap-hint { position: absolute; pointer-events: none; }
+.desk-grip { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; pointer-events: none; }
+.desk-icon { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92px; min-height: 84px; padding: 8px 4px 6px; text-align: center; }
+.desk-icon-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; word-break: normal; max-width: 100%; font-size: 12.5px; line-height: 1.25; }
+.desk-glyph, .desk-mark, .desk-file { display: flex; align-items: center; justify-content: center; flex: none; }
+.desk-mark { font-weight: 750; letter-spacing: 0.01em; line-height: 1; }
+/* The search: a field in a look's bar, and what it found, opening away from the bar over the ground. */
+.desk-search { position: relative; z-index: 5; flex: 0 1 240px; min-width: 132px; }
+.desk-search-box { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; cursor: text; }
+.desk-search-field { flex: 1 1 0; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-size: 14px; color: inherit; outline: none; }
+.desk-search-field::-webkit-search-cancel-button { display: none; }
+.desk-search-found { position: absolute; left: 0; display: flex; flex-direction: column; width: max(100%, 248px); padding: 4px; }
+.desk-search[data-side='top'] .desk-search-found { bottom: calc(100% + 6px); }
+.desk-search[data-side='bottom'] .desk-search-found { top: calc(100% + 6px); }
+.desk-search-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; font-size: 13.5px; text-align: left; }
+.desk-search-none { margin: 0; padding: 12px 10px; font-size: 13.5px; }
+.desk-menu-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; font-size: 13.5px; cursor: default; outline: none; }
+.desk-main-menu { width: min(432px, calc(100vw - 16px)); padding: 0; overflow: hidden; }
+.desk-window-menu, .desk-ground-menu { min-width: 220px; }
+.desk-switcher { display: flex; align-items: stretch; flex: none; min-height: 52px; gap: 4px; padding: 4px 6px; overflow-x: auto; scrollbar-width: none; }
+.desk-switcher::-webkit-scrollbar { display: none; }
+.desk-switch { display: flex; align-items: center; gap: 7px; flex: none; min-width: 44px; height: 44px; max-width: 168px; padding: 0 11px; font-size: 13px; }
+/* Fingers: every bar and every control in one is 44px, whatever a look's title bar is. */
+.desk { --desk-ctl-w: 34px; }
+@media (pointer: coarse) { .desk { --desk-ctl-w: 44px; } .desk-titlebar, .desk-ctl { min-height: 44px; } }

@@ -12,7 +12,7 @@ import { VpnAnnounceSource } from '../vpn/VpnAnnounceSource';
 import { vpnAnnounceDue } from '@/lib/new-features/vpn-announce';
 
 function agentSays(vpn: VpnSupport | null): void {
-  registerCapabilityRoute({ isLeader: () => false, askLeader: async () => ({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false, vpn, noticesHeard: false, appNotices: false }) });
+  registerCapabilityRoute({ isLeader: () => false, askLeader: async () => ({ supervisesP2p: false, stagesUploads: false, nativePicker: false, takesConsole: false, servesApps: false, notesToSelf: false, linkPreviews: false, readsMachine: false, vpn, noticesHeard: false, appNotices: false }) });
 }
 
 function show(): void {

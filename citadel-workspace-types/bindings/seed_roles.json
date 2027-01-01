@@ -57,7 +57,9 @@
       "ManageExternalApps",
       "UseExternalApps",
       "ManageNetwork",
-      "UseVpn"
+      "UseVpn",
+      "EditPublishPage",
+      "PublishPage"
     ],
     "position": 65535
   },

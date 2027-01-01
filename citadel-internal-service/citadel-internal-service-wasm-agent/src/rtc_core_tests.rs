@@ -51,6 +51,7 @@ fn each_request_gets_its_own_answer() {
         failure: None,
         description: None,
         route: None,
+        relay: None,
     })
     .unwrap();
     core.receive(FromPage::Reply {
@@ -59,6 +60,7 @@ fn each_request_gets_its_own_answer() {
         failure: None,
         description: Some(description()),
         route: None,
+        relay: None,
     })
     .unwrap();
     assert_eq!(
@@ -66,6 +68,7 @@ fn each_request_gets_its_own_answer() {
         Ok(Answer {
             description: Some(description()),
             route: None,
+            relay: None,
         })
     );
     assert_eq!(second_rx.try_recv().unwrap(), Err(Refusal::unnamed("no")));
@@ -81,6 +84,7 @@ fn a_reply_to_nothing_pending_is_refused() {
         failure: None,
         description: None,
         route: None,
+        relay: None,
     };
     assert!(core.receive(reply(99)).is_err());
     core.receive(reply(1)).unwrap();

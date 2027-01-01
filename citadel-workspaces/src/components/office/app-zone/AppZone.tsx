@@ -15,6 +15,8 @@ import { AppZoneRequired, placeholderFor, type PlaceholderView } from './AppZone
 import { readZoneProps, type ZoneProps, type ZoneView } from './zone-state';
 import { usePlacedApp, useRuntimeMount, type PlacedApp } from './use-placed-app';
 import { AppPlace } from './app-conversation/AppPlace';
+import { AppSkeleton } from './app-loading';
+import { AppWhoSees } from './AppWhoSees';
 import { TopicJoinNotice } from './TopicJoinNotice';
 import { AppBoundary } from '@/components/office/app-zone/boundary/AppBoundary';
 
@@ -43,12 +45,13 @@ function RuntimeHost({ runtime, view, reasonFor, props, nodeId, me }: RuntimeHos
   const mount: (slots: ZoneHost) => AppZoneHandle = useCallback((slots: ZoneHost): AppZoneHandle =>
     runtime.mount(slots, { install, manifest: app.manifest, zoneId: props.zone, nodeId, me, height: props.height }),
   [runtime, install, app.manifest, props.zone, props.height, nodeId, me]);
-  const { host, toolbar, conversation } = useRuntimeMount(install, mount, reasonFor);
+  const { host, toolbar, conversation, identity, shows } = useRuntimeMount(install, mount, reasonFor);
   return (
     <div className="not-prose my-4 w-full">
+      <AppWhoSees install={install} manifest={app.manifest} />
       <div ref={toolbar} data-testid="app-zone-toolbar-slot" />
       <TopicJoinNotice installId={install.id} appName={app.manifest.name} />
-      <AppPlace host={host} testId="app-zone-host" conversation={conversation} appName={app.manifest.name} className="w-full overflow-hidden" style={{ height: `${props.height}px` }} />
+      <AppPlace host={host} testId="app-zone-host" conversation={conversation} identity={identity} shows={shows} appName={app.manifest.name} className="w-full overflow-hidden" style={{ height: `${props.height}px` }} />
     </div>
   );
 }
@@ -62,6 +65,10 @@ function PlacedZone({ props, env }: { props: ZoneProps; env: AppZoneEnvironment 
         <RuntimeHost runtime={env.runtime} view={view} reasonFor={reasonFor} props={props} nodeId={env.nodeId} me={env.me} />
       </AppBoundary>
     );
+  }
+  // The app's own height, so the page does not move when it appears.
+  if (view.kind === 'loading') {
+    return <div className="not-prose relative my-4 w-full" style={{ height: `${props.height}px` }}><AppSkeleton label="Loading this zone’s app…" onRetry={actions.onRetry} /></div>;
   }
   const shown: PlaceholderView = placeholderFor(view, waiting);
   return (

@@ -216,7 +216,7 @@ export class WorkspaceServerV2 extends TenantObjectCalls(DurableObject) {
         console.error(`[tenant] node exited: ${outcome}`);
       },
       identity: this.identity.host(),
-      billingPortal: () => this.billingPortal(),
+      publishing: this.publishing(), billingPortal: () => this.billingPortal(),
       upgradeCheckout: (plan) => this.upgradeCheckout(plan),
       push: this.push.host(),
       mailbox: this.mailbox,

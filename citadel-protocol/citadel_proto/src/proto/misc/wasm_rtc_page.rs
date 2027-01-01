@@ -12,14 +12,17 @@ use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{RtcDataChannel, RtcPeerConnection, RtcSdpType, RtcSessionDescriptionInit};
+use web_sys::{
+    RtcDataChannel, RtcOfferOptions, RtcPeerConnection, RtcSdpType, RtcSessionDescriptionInit,
+};
 
 use super::wasm_rtc::{self, await_js_promise, js_err};
 use super::wasm_rtc_channel::data_channel;
 use super::wasm_rtc_host::{
-    RtcChannel, RtcChannelKind, RtcHost, RtcPeer, RtcPeerSpec, RtcRole, RtcRoute,
+    ReportedRelay, RtcChannel, RtcChannelKind, RtcHost, RtcPeer, RtcPeerSpec, RtcRole, RtcRoute,
     SessionDescription,
 };
+use crate::proto::peer::webrtc_path::gather::{GATHER_PATIENCE, RESTART_GATHER_PATIENCE};
 
 /// Holds peer connections in this realm.
 pub struct PageRtcHost;
@@ -120,11 +123,26 @@ fn sdp_of(value: &JsValue) -> io::Result<String> {
 }
 
 impl PagePeer {
+    /// Whether the peer was met: a description asked for after that starts ICE again.
+    fn is_met(&self) -> bool {
+        self.pc.remote_description().is_some()
+    }
+
+    fn patience(&self) -> std::time::Duration {
+        match self.is_met() {
+            true => RESTART_GATHER_PATIENCE,
+            false => GATHER_PATIENCE,
+        }
+    }
+
     async fn offer(&self) -> io::Result<SessionDescription> {
-        let sdp = sdp_of(&await_js_promise(self.pc.create_offer()).await?)?;
+        let (options, patience) = (RtcOfferOptions::new(), self.patience());
+        options.set_ice_restart(self.is_met());
+        let offering = self.pc.create_offer_with_rtc_offer_options(&options);
+        let sdp = sdp_of(&await_js_promise(offering).await?)?;
         wasm_rtc::set_local_description(&self.pc, &description(RtcSdpType::Offer, &sdp)).await?;
         let ice_candidates =
-            wasm_rtc::gather_ice_candidates(&self.pc, self.gather_deadline).await?;
+            wasm_rtc::gather_ice_candidates(&self.pc, patience, self.gather_deadline).await?;
         Ok(SessionDescription {
             sdp,
             ice_candidates,
@@ -132,13 +150,14 @@ impl PagePeer {
     }
 
     async fn accept(&self, offer: SessionDescription) -> io::Result<SessionDescription> {
+        let patience = self.patience();
         let remote = description(RtcSdpType::Offer, &offer.sdp);
         wasm_rtc::set_remote_description(&self.pc, &remote).await?;
         wasm_rtc::add_ice_candidates(&self.pc, &offer.ice_candidates).await;
         let sdp = sdp_of(&await_js_promise(self.pc.create_answer()).await?)?;
         wasm_rtc::set_local_description(&self.pc, &description(RtcSdpType::Answer, &sdp)).await?;
         let ice_candidates =
-            wasm_rtc::gather_ice_candidates(&self.pc, self.gather_deadline).await?;
+            wasm_rtc::gather_ice_candidates(&self.pc, patience, self.gather_deadline).await?;
         Ok(SessionDescription {
             sdp,
             ice_candidates,
@@ -198,5 +217,9 @@ impl RtcPeer for PagePeer {
 
     fn route(&self) -> LocalBoxFuture<'_, io::Result<RtcRoute>> {
         super::wasm_rtc_route::route_of(&self.pc).boxed_local()
+    }
+
+    fn relay(&self) -> LocalBoxFuture<'_, io::Result<ReportedRelay>> {
+        super::wasm_rtc_route::relay_of(&self.pc).boxed_local()
     }
 }

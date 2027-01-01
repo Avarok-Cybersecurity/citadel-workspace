@@ -4,7 +4,9 @@
 //! `AppEvent::Conversation`. The page keeps the rows until the app removes them, hides the
 //! conversation, or ends.
 
+pub use super::conversation_look::*;
 use super::DialogAction;
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -40,6 +42,9 @@ abi_types! {
         pub group: Option<String>,
         /// Whether the person may choose it to write to.
         pub writable: bool,
+        /// A coding agent, where it is one (minor 3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub bot: Option<ConversationBot>,
     }
 
     #[serde(rename_all = "snake_case")]
@@ -54,6 +59,9 @@ abi_types! {
     pub struct ConversationItem {
         pub title: String,
         pub lines: Vec<ConversationLine>,
+        /// The coding agent it is about (minor 3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub bot: Option<ConversationBot>,
     }
 
     /// A list beside the conversation: work under way, open tasks.
@@ -104,6 +112,9 @@ abi_types! {
         /// Something is under way: the actions wait.
         pub busy: bool,
         pub actions: Vec<DialogAction>,
+        /// Steps to follow, and what is waited for (minor 3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub guide: Option<Box<ConversationGuide>>,
     }
 
     #[serde(rename_all = "snake_case")]
@@ -115,6 +126,9 @@ abi_types! {
     /// Show this in the app's place, instead of what was shown before. The rows are kept apart.
     pub struct ConversationShow {
         pub face: ConversationFace,
+        /// How it is dressed (minor 3). Absent: plain, as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub look: Option<Box<ConversationLook>>,
     }
 
     pub struct ConversationAck {
@@ -139,6 +153,9 @@ abi_types! {
         /// Whom it still waits for, in words.
         pub waiting: Option<String>,
         pub acks: Vec<ConversationAck>,
+        /// The coding agent that wrote it (minor 3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub bot: Option<ConversationBot>,
     }
 
     /// Add or replace rows by id, and remove others. The page orders them by time.

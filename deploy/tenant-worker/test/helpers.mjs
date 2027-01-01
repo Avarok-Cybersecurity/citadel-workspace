@@ -190,9 +190,9 @@ export { sha256Hex } from "../control/secrets.mjs";
 
 export const tenantObject = (slug) => objectFor(env, slug);
 
-/** A free tenant created through the control plane, and its object. */
-export async function freeTenant(stem) {
-  const slug = freshSlug(stem);
+/** A free tenant created through the control plane, called `name` if one is given, and its object. */
+export async function freeTenant(stem, name) {
+  const slug = name ?? freshSlug(stem);
   outbound();
   const r = await post("/api/tenants", createBody(slug));
   if (r.status !== 201) throw new Error(`creating ${slug}: ${r.status}`);

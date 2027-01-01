@@ -2,6 +2,7 @@
 //! traffic on one path; a client-server stream carries several classes, told apart by each
 //! packet's header (its command and target CID, never its payload).
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use zerocopy::Ref;
@@ -12,38 +13,59 @@ use crate::proto::outbound_sender::OutboundPacket;
 use crate::proto::packet::{packet_flags, HdpHeader};
 use crate::proto::peer::p2p_path::{P2pPath, P2pRoute};
 
-/// Counts a P2P route's packets: all of them are its connection's traffic on its path.
+/// Counts a P2P route's packets: all of them are its connection's traffic on the path the route
+/// is on. ICE may move a WebRTC route onto another path under its streams ([`Self::moved`]).
 #[derive(Clone, Debug)]
 pub(crate) struct RouteMeter {
     connection: Arc<PathBytes>,
     node: NodeTraffic,
-    path: P2pPath,
-    class: TrafficClass,
+    /// The path's place in [`PATHS`], shared by every clone.
+    path: Arc<AtomicU8>,
+}
+
+/// The paths a P2P route can be on.
+const PATHS: [(P2pPath, TrafficClass); 3] = [
+    (P2pPath::Direct, TrafficClass::Direct),
+    (P2pPath::Turn, TrafficClass::Turn),
+    (P2pPath::PeerRelay, TrafficClass::PeerRelay),
+];
+
+fn place(route: P2pRoute) -> u8 {
+    match route {
+        P2pRoute::Direct => 0,
+        P2pRoute::Turn { .. } => 1,
+        P2pRoute::PeerRelay => 2,
+    }
 }
 
 impl RouteMeter {
     pub(crate) fn new(connection: Arc<PathBytes>, node: NodeTraffic, route: P2pRoute) -> Self {
-        let class = match route {
-            P2pRoute::Direct => TrafficClass::Direct,
-            P2pRoute::Turn { .. } => TrafficClass::Turn,
-            P2pRoute::PeerRelay => TrafficClass::PeerRelay,
-        };
         Self {
             connection,
             node,
-            path: route.path(),
-            class,
+            path: Arc::new(AtomicU8::new(place(route))),
         }
     }
 
+    /// The route is on `route`'s path from now on.
+    pub(crate) fn moved(&self, route: P2pRoute) {
+        self.path.store(place(route), Ordering::Relaxed);
+    }
+
+    fn on(&self) -> (P2pPath, TrafficClass) {
+        PATHS[usize::from(self.path.load(Ordering::Relaxed))]
+    }
+
     pub(crate) fn sent(&self, bytes: usize) {
-        self.connection.on(self.path).sent(bytes);
-        self.node.class(self.class).sent(bytes);
+        let (path, class) = self.on();
+        self.connection.on(path).sent(bytes);
+        self.node.class(class).sent(bytes);
     }
 
     pub(crate) fn received(&self, bytes: usize) {
-        self.connection.on(self.path).received(bytes);
-        self.node.class(self.class).received(bytes);
+        let (path, class) = self.on();
+        self.connection.on(path).received(bytes);
+        self.node.class(class).received(bytes);
     }
 
     /// Counts `header`'s packet as use of the route when it carries a message or a file.

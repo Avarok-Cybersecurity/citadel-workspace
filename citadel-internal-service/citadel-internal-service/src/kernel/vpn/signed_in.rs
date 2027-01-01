@@ -165,8 +165,7 @@ async fn saved<T: IOInterface + Sync, R: Ratchet>(
             let sessions = this.server_connection_map.read();
             sessions.get(&cid).and_then(|conn| {
                 let key = drive::server_key(conn)?;
-                let list = conn.vpn_list.as_ref()?;
-                let offered = super::advertised::offered(list, &agreed, Some(&key));
+                let offered = conn.vpn_servers.rows(&agreed, Some(&key));
                 automatic_server(agreed.workspace_for(&key).is_some(), &offered)
             })
         }

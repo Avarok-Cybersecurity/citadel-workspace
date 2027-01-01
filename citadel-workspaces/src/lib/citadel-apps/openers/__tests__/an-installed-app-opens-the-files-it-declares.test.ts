@@ -32,18 +32,24 @@ describe('installed apps as openers', () => {
       app('com.acme.zoned', { name: 'Zoned', opens: { ...ICS, surface: 'md_zone' } }),
       app('com.acme.none', { name: 'None' }),
       app('com.acme.planner', { name: 'Planner again', opens: ICS }, { Node: 'n9' }),
-    ]);
+    ], ['node_tab']);
     expect(openers.map((o: Installed) => [o.id, o.name, o.firstParty, o.opens, o.maxBytes, o.where])).toEqual([
       ['net.avarok.calendar', 'Calendar', true, ['ics'], 8n, null],
       ['com.acme.planner', 'Planner', false, ['ics'], 8n, 'n7'],
     ]);
   });
 
+  it('are only those the asker has a surface for: a window of the desktop shows more than a tab does', () => {
+    const windowed: InstalledApp = app('com.acme.pad', { name: 'Pad', surfaces: ['desktop_window'], opens: { ...ICS, surface: 'desktop_window' } });
+    expect(installedOpeners([windowed], ['node_tab'])).toEqual([]);
+    expect(installedOpeners([windowed], ['desktop_window', 'node_tab']).map((o: Installed) => o.id)).toEqual(['com.acme.pad']);
+  });
+
   it('sit beside the built-in apps, the first-party one first, unless the person last chose another', () => {
     const openers: FileOpener[] = [...BUILT_IN_OPENERS, ...installedOpeners([
       app('com.acme.planner', { name: 'Planner', opens: ICS }),
       app('net.avarok.calendar', { name: 'Calendar', opens: ICS }, 'Workspace', 'FirstParty'),
-    ])];
+    ], ['node_tab'])];
     expect(openersFor('team.ics', openers, null).apps.map((o: FileOpener) => o.name)).toEqual(['Calendar', 'Planner']);
     expect(openersFor('team.ics', openers, 'com.acme.planner').apps.map((o: FileOpener) => o.name)).toEqual(['Planner', 'Calendar']);
   });
@@ -53,7 +59,7 @@ describe('opening a file in an installed app', () => {
   const [calendar, planner]: Installed[] = installedOpeners([
     app('net.avarok.calendar', { name: 'Calendar', opens: ICS }, 'Workspace', 'FirstParty'),
     app('com.acme.planner', { name: 'Planner', opens: ICS }, { Node: 'n7' }),
-  ]);
+  ], ['node_tab']);
   let inbox: OpenedFiles;
   let went: string[];
   const opening = (fallbackNode: string | null): InstalledOpening => ({ inbox, go: (path: string): void => { went.push(path); }, fallbackNode });

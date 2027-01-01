@@ -68,6 +68,7 @@ mod connect_failure;
 mod contacts_removed;
 mod failure_reason;
 mod held_transfers;
+mod machine_stats;
 mod multi_window;
 mod notices;
 mod operator_stats;
@@ -160,6 +161,9 @@ pub use kept_files::{
 pub use kept_messages::{
     EarlierMessages, KeptConversation, KeptMessages, KeptMessagesAnswer, KeptMessagesStep,
     KeptMessagesTaken, KeptRecord,
+};
+pub use machine_stats::{
+    AgentFigures, CpuUse, MachineFigures, MachineStatsFailure, MachineStatsResponse,
 };
 pub use multi_window::{
     AgentCapabilities, AttachProof, ClientCapabilities, SendReliableAccepted, SessionAttached,
@@ -520,6 +524,10 @@ pub struct ServiceConnectionAccepted {
     /// not say: a window shows no VPN section then.
     #[serde(default)]
     pub vpn: Option<VpnSupport>,
+    /// This agent reads the computer it runs on (`MachineStats`). False from an agent that does
+    /// not say, which would not answer, and from the page's own, which cannot.
+    #[serde(default)]
+    pub machine_stats: bool,
 }
 
 impl ServiceConnectionAccepted {
@@ -555,6 +563,7 @@ impl ServiceConnectionAccepted {
             connection_owner_checked,
             takes_account_proofs: cfg!(not(target_arch = "wasm32")),
             vpn,
+            machine_stats: cfg!(not(target_arch = "wasm32")),
         })
     }
 }
@@ -750,6 +759,25 @@ pub struct MediaFramesDroppedNotification {
     pub request_id: Option<Uuid>,
 }
 
+/// What the link to a peer takes of the picture, as the agent measures it.
+///
+/// Only said to a window whose [`MediaDelivery`] takes it, once the link has been full: at once when
+/// it is less than was last said, and every two seconds otherwise. A larger picture than this waits
+/// at the agent and is dropped.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[cfg_attr(feature = "typescript", ts(export))]
+pub struct MediaRateNotification {
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub cid: u64,
+    #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
+    pub peer_cid: u64,
+    /// Encoded bits, of the camera and a shared screen together.
+    pub picture_bits_per_second: u32,
+    /// Always None; routed by `cid`, as above.
+    pub request_id: Option<Uuid>,
+}
+
 /// How one frame is to be sent.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -757,6 +785,9 @@ pub struct MediaFramesDroppedNotification {
 pub struct MediaDelivery {
     /// This peer's link loses datagrams: audio is sent twice. Video never is.
     pub repeat: bool,
+    /// The window takes a [`MediaRateNotification`]; one of before it says nothing here.
+    #[serde(default)]
+    pub takes_rate: bool,
 }
 
 /// Frames were lost and the buffer has moved past them.
@@ -1476,6 +1507,7 @@ pub enum InternalServiceResponse {
     MediaFrameNotification(MediaFrameNotification),
     MediaGapNotification(MediaGapNotification),
     MediaFramesDroppedNotification(MediaFramesDroppedNotification),
+    MediaRateNotification(MediaRateNotification),
     DisconnectNotification(DisconnectNotification),
     DisconnectFailure(DisconnectFailure),
     DeregisterSuccess(DeregisterSuccess),
@@ -1695,6 +1727,8 @@ pub enum InternalServiceResponse {
     UnpinPathFailure(UnpinPathFailure),
     ContactsRemovedNotification(ContactsRemovedNotification),
     AccountProof(AccountProof),
+    MachineStatsResponse(MachineStatsResponse),
+    MachineStatsFailure(MachineStatsFailure),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, RequestId)]
@@ -1811,6 +1845,12 @@ pub enum InternalServiceRequest {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "Uint8Array"))]
         unlock_password: SecBuffer,
+        /// The caller's own account whose app sessions this identity is for from now on
+        /// (`app_session_reason::IDENTITY_NOT_LINKED`). An account registered with an
+        /// identity keeps that one. An agent before 0.15.44 ignores it.
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(type = "bigint | null"))]
+        for_account: Option<u64>,
     },
     /// Forget the unsealed identity now (it is also forgotten after the configured idle time).
     IdentityLock {
@@ -3120,15 +3160,19 @@ pub enum InternalServiceRequest {
     },
     /// The session's latest network topology and every peer's current path selections.
     /// Answered with `GetNetworkTopologySuccess` or `GetNetworkTopologyFailure`; later changes
-    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`.
+    /// arrive as `NetworkTopologyNotification` and `PathSelectionNotification`, unless `once`: a
+    /// window that only reads the selections as they are does not start them.
     GetNetworkTopology {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
         cid: u64,
+        #[serde(default)]
+        #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+        once: Option<bool>,
     },
     /// Pins `path` for this peer's `traffic_class` on this device until `UnpinPath` or the
-    /// session ends. A pinned path that fails is kept, with a warning, not overridden. Answered
-    /// with `PinPathSuccess` or `PinPathFailure`.
+    /// session ends. A pin gives up no route that works; a pinned path that stays broken is left for
+    /// the outage and taken up again. Answered with `PinPathSuccess` or `PinPathFailure`.
     PinPath {
         request_id: Uuid,
         #[cfg_attr(feature = "typescript", ts(type = "bigint"))]
@@ -3154,6 +3198,12 @@ pub enum InternalServiceRequest {
     AccountProof {
         request_id: Uuid,
         step: AccountProofStep,
+    },
+    /// This computer's CPU and memory, and the agent's own part of them, for the About page.
+    /// Answered with `MachineStatsResponse`, or `MachineStatsFailure` to an asker that is not a
+    /// page. Asked only of an agent that greets with `machine_stats`.
+    MachineStats {
+        request_id: Uuid,
     },
 }
 
@@ -3537,6 +3587,8 @@ impl InternalServiceRequest {
             //   EndVpnBlock            — the computer is blocked and nobody can sign in:
             //                            names no account, and refused while one signed
             //                            in here has the block (kernel/vpn/block.rs).
+            //   MachineStats           — the computer's figures, no session's; gated to an
+            //                            admitted page (requests/machine_stats.rs).
             Self::Connect { .. }
             | Self::Register { .. }
             | Self::RecoverAccount { .. }
@@ -3581,7 +3633,8 @@ impl InternalServiceRequest {
             | Self::SecurityKeyDecline { .. }
             | Self::GetVpnBlock { .. }
             | Self::EndVpnBlock { .. }
-            | Self::OperatorStats { .. } => None,
+            | Self::OperatorStats { .. }
+            | Self::MachineStats { .. } => None,
         }
     }
 }

@@ -149,6 +149,8 @@ const theOfferIsUsable = async ({ page, url, viewport }) => {
   await page.locator('#vpn-offer-switch').focus();
   await page.keyboard.press('Space');
   await page.getByRole('alertdialog').getByText('Traffic from Mira Okafor (mira) will leave').waitFor();
+  // The words are in the page a few milliseconds before the dialog is the top layer; only the top layer takes Escape, and it is styled so.
+  await page.locator('[role="alertdialog"][style*="pointer-events: auto"]').waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('alertdialog').waitFor({ state: 'detached' });
   assert.equal(await page.locator('#vpn-offer-switch').getAttribute('aria-checked'), 'false');

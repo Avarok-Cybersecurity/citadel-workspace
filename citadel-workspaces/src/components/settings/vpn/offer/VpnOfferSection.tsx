@@ -8,6 +8,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { levelLabel, pluralLevelLabel } from '@/components/layout/sidebar/FocusedTree/level-labels';
 import { trustNodeOptions } from '@/lib/messaging-trust/trust-choice';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
+import { useSessionNetwork } from '@/lib/network-path/session-network';
 import type { OfferChoices, OfferPerson } from '@/lib/vpn/offer';
 import { actVpn, type VpnAnswer } from '@/lib/vpn/requests';
 import { VpnOfferCard } from './VpnOfferCard';
@@ -27,5 +28,5 @@ export function VpnOfferSection({ cid, workspace }: { cid: bigint; workspace: st
   const inside = (id: string): boolean => id !== WORKSPACE_ROOT_ID;
   const known: OfferChoices = useMemo((): OfferChoices => ({ people, spaces: trustNodeOptions(state.nodes, inside, levelLabel) }), [people, state.nodes]);
   const spacesLabel: string = pluralLevelLabel(Object.values(state.nodes).filter((n): boolean => inside(n.id)).map((n) => n.entity_type));
-  return <VpnOfferCard cid={cid} workspace={workspace} known={known} spacesLabel={spacesLabel} onAllow={(settled: (ok: boolean) => void): void => allow(cid, settled)} />;
+  return <VpnOfferCard cid={cid} workspace={workspace} known={known} network={useSessionNetwork(cid)} spacesLabel={spacesLabel} onAllow={(settled: (ok: boolean) => void): void => allow(cid, settled)} />;
 }

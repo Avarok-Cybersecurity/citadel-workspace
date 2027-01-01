@@ -20,7 +20,7 @@ use super::udp_internal_interface::{
 use super::udp_session_tasks::{admitted, listen_udp_port, udp_outbound_sender};
 use crate::error::NetworkError;
 use crate::proto::endpoint_crypto_accessor::EndpointCryptoAccessor;
-use crate::proto::misc::datagram_backlog::DatagramBacklog;
+use crate::proto::misc::datagram_backlog::{Backlogs, SendsDatagrams};
 use crate::proto::outbound_sender::{UdpQueueItem, UnboundedReceiver};
 use crate::proto::session::{CitadelSession, WeakSession};
 use citadel_crypt::ratchets::Ratchet;
@@ -75,7 +75,7 @@ pub(crate) struct Planted<R: Ratchet, T: PlatformOps> {
     pub(crate) accessor: EndpointCryptoAccessor<R>,
     pub(crate) outbound: UnboundedReceiver<UdpQueueItem>,
     pub(crate) dropped: Arc<AtomicU64>,
-    pub(crate) backlog: Arc<DatagramBacklog>,
+    pub(crate) backlogs: Arc<Backlogs>,
     pub(crate) carriage: Arc<DatagramCarriage>,
     pub(crate) stopper: oneshot::Receiver<()>,
     /// `None`: the channel ends with its first transport, as a peer channel does.
@@ -94,11 +94,13 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
         accessor,
         mut outbound,
         dropped,
-        backlog,
+        backlogs,
         carriage,
         mut stopper,
         mut carriers,
     } = planted;
+    // Over only with the channel: one that waits for its next carrier will send again.
+    let _sends = SendsDatagrams(backlogs.clone());
     loop {
         let session = CitadelSession::upgrade_weak(&session)
             .ok_or_else(|| citadel_io::error!(citadel_io::ErrorCode::UdpHdpSessionGone))?;
@@ -108,7 +110,7 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
         let (writer, reader) = split_admitted(socket, &carriage);
         let ip = addr.receive_address.ip();
         let listener = listen_udp_port(session, ip, local.port(), reader, accessor.clone());
-        let (d, b) = (dropped.clone(), backlog.clone());
+        let (d, b) = (dropped.clone(), backlogs.clone());
         let sender = udp_outbound_sender(&mut outbound, addr, writer, accessor.clone(), d, b);
         let moved = citadel_io::tokio::select! {
             res = listener => res.map(|()| None),
@@ -124,7 +126,7 @@ pub(crate) async fn drive<R: Ratchet, T: PlatformOps>(
             // The carrier ended: wait for the next, dropping (and counting) what is sent meanwhile.
             Ok(None) | Err(_) => {
                 carriage.lost();
-                match wait(waiting, &mut outbound, &mut stopper, &dropped, &backlog).await {
+                match wait(waiting, &mut outbound, &mut stopper, &dropped, &backlogs).await {
                     Some(next) => next,
                     None => return Ok(()),
                 }
@@ -163,16 +165,16 @@ async fn wait(
     outbound: &mut UnboundedReceiver<UdpQueueItem>,
     stopper: &mut oneshot::Receiver<()>,
     dropped: &AtomicU64,
-    backlog: &DatagramBacklog,
+    backlogs: &Backlogs,
 ) -> Option<UdpSplittableTypes> {
     loop {
         citadel_io::tokio::select! {
             next = carriers.recv() => return next,
             _ = &mut *stopper => return None,
             item = outbound.recv() => {
-                item?;
+                let lane = item?.lane;
                 dropped.fetch_add(1, Ordering::Relaxed);
-                backlog.done(1);
+                backlogs.of(lane).done(1);
             }
         }
     }

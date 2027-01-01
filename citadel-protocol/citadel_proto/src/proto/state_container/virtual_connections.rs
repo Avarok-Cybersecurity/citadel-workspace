@@ -167,6 +167,17 @@ impl<R: Ratchet> StateContainerInner<R> {
             .then_some(&endpoint.link_journal)
     }
 
+    /// Whether what `peer_cid`'s journal holds goes out again when the link's current route ends:
+    /// the link is live and on a P2P route, whose end replays the journal onto the next
+    /// ([`Self::fall_back_to_server_relay`], or a warm standby's promotion).
+    pub(crate) fn route_end_resends(&self, peer_cid: u64) -> bool {
+        self.active_virtual_connections
+            .get(&peer_cid)
+            .filter(|vconn| vconn.is_active.load(Ordering::SeqCst))
+            .and_then(|vconn| vconn.endpoint_container.as_ref())
+            .is_some_and(|endpoint| endpoint.direct_p2p_remote.is_some())
+    }
+
     /// Ends the current direct route to `peer_cid` from this side, as its loss would: the peer
     /// reported losing it, so this side's transport has not noticed yet.
     pub(crate) fn cut_direct_route(&mut self, peer_cid: u64) -> RouteEnd {
@@ -307,12 +318,13 @@ impl<R: Ratchet> StateContainerInner<R> {
                 // than one entry for a CID -- which a leaked failure made
                 // ordinary -- a success could be reported against the wrong
                 // ticket.
-                if let Some(ticket) = lock.remove(&target_cid) {
+                let version = rekey_finished.version();
+                let answered = lock.get(&target_cid);
+                if let Some(ticket) = answered.and_then(|claim| claim.answered_by(version)) {
+                    lock.remove(&target_cid);
                     let result = NodeResult::ReKeyResult(ReKeyResult {
                         ticket,
-                        status: ReKeyReturnType::Success {
-                            version: rekey_finished.version(),
-                        },
+                        status: ReKeyReturnType::Success { version },
                         session_cid,
                     });
                     if let Err(err) = kernel_tx.unbounded_send(result) {

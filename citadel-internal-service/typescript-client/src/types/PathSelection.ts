@@ -18,6 +18,15 @@ peer: Coordinate, traffic_class: TrafficClassReport, category: PathCategory,
  */
 hops: Array<Coordinate>, 
 /**
- * Whether the user pinned it (Manual) rather than automatic selection choosing it.
+ * Whether the user pinned a path for the class (Manual): `category` when that path is in use.
  */
-pinned: boolean, reason: SelectionReason, warning?: PathWarning | null, };
+pinned: boolean, reason: SelectionReason, warning?: PathWarning | null, 
+/**
+ * The path the user pinned. Absent without a pin, and from an agent before 0.15.43.
+ */
+pinned_path?: PathCategory | null, 
+/**
+ * Whether the pinned path has failed too long and automatic selection chooses until it is
+ * back. Absent from an agent before 0.15.43, which stays on a failed pin.
+ */
+overridden?: boolean | null, };

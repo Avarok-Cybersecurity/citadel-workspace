@@ -7,7 +7,7 @@
  * (MemberAnswerPrompt.tsx): one answer is recorded for all of them, so a single switch would
  * silently answer the others "no" and the app would never ask again.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useLayoutEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -36,12 +36,12 @@ export function PeerConsentPanel({ appName, asks, blocked, busy, onSet, onAnswer
   const hint: string = useId();
   const list: React.RefObject<HTMLUListElement> = useRef<HTMLUListElement>(null);
   const answering: React.MutableRefObject<boolean> = useRef<boolean>(false);
-  // Answered from here: the buttons go, so focus moves to the first switch rather than the page.
-  useEffect(() => {
-    if (unanswered || !answering.current) return;
+  // Answered from here: the buttons go, so focus moves to the first switch rather than the page, once it can be pressed.
+  useLayoutEffect((): void => {
+    if (unanswered || busy || !answering.current) return;
     answering.current = false;
     list.current?.querySelector<HTMLElement>('[role="switch"]')?.focus();
-  }, [unanswered]);
+  }, [unanswered, busy]);
   const answerOpen = (allowed: boolean): void => { answering.current = true; onAnswerOpen(allowed); };
   return (
     <section className="flex flex-col gap-[12px] rounded-md bg-muted/40 p-[12px]" data-testid="apps-peer-consent" aria-label={`Direct connections for ${appName}`}>

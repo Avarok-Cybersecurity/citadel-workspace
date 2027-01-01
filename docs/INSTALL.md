@@ -164,6 +164,70 @@ Optional: `IMAGE_TAG` (defaults to `latest`; pin it to `sha-<commit>` to control
 exactly what runs), `WORKSPACE_BIND_ADDR`, `INTERNAL_SERVICE_PORT`, and
 `TUNNEL_TOKEN` with `--profile tunnel` to expose it via Cloudflare Tunnel.
 
+### Your server as a VPN exit (optional)
+
+A Linux server you host can also be the VPN server of its members: their internet traffic then
+leaves by it. It is off unless you add a `[vpn_exit]` section to the server's `kernel.toml`, and
+without that section the server needs none of what follows. Members see it once the agent and page
+they run have the VPN in them.
+
+Copy `docker/workspace-server/kernel.toml` next to your compose file and add at its end, with your
+own name, link and resolver:
+
+```toml
+[vpn_exit]
+label = "The office"             # what members see
+device = "citadel0"              # the device it makes
+uplink = "eth0"                  # the link your internet comes in by: `ip route show default`
+v4_pool = "10.77.0.0/24"         # the addresses members get; none your network uses. Or "none"
+v6_prefix = "none"               # or a /64, where the server has IPv6
+resolvers = ["9.9.9.9"]
+block_private_destinations = true   # members reach the internet, never your own network
+block_outgoing_mail = true
+blocked_ports = []
+new_connections_per_second = 50     # for each member, and below for all of them
+new_connections_per_second_total = 500
+tracked_connections = 2000
+tracked_connections_total = 8000
+masquerade_ports = "10000-32767"
+bandwidth_kbps_total = "unlimited"
+bandwidth_kbps_per_peer = "unlimited"
+records = "counts"
+profile = "balanced"
+offload = "off"
+nft = "/usr/sbin/nft"            # in the image already
+```
+
+Every key is required, and the server does not start on one it cannot use. The image asks for no
+right on your machine, so give the container what an exit needs in your compose file's `server`:
+
+```yaml
+    user: "0:0"
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    volumes:
+      - server_data:/data/server
+      - ./kernel.toml:/usr/src/app/kernel.toml:ro
+```
+
+and let the machine itself forward, as its containers share its network:
+
+```bash
+printf 'net.ipv4.ip_forward=1\nnet.ipv6.conf.all.forwarding=1\n' | sudo tee /etc/sysctl.d/60-citadel-vpn-exit.conf
+sudo sysctl --system
+```
+
+Leave the forwarding of IPv6 out where `v6_prefix` is `"none"`.
+
+- Members with a role that holds **Use VPN** are offered it, under your label. Taking that right
+  away ends their VPN at once.
+- Restarting the server interrupts it. Whatever a member's settings block meanwhile stays blocked,
+  and the VPN comes back with the server.
+- Through the VPN a member does not reach other services on the server's own address, such as a
+  website it also serves: the exit keeps its machine closed to them. Serve those from another machine.
+- Going back: remove the section and what you added, then `sudo chown -R 1000` the files in the
+  `server_data` volume, which the server made as root meanwhile.
+
 ### Claiming the workspace
 
 Bring the stack up, register an account, and initialize the workspace with

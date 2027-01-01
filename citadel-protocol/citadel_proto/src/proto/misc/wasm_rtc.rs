@@ -31,7 +31,7 @@ use super::rtc_candidates::add_each;
 use super::wasm_io::IceServerConfig;
 use super::wasm_promise::{settle, DetachOnDrop};
 use crate::proto::peer::peer_crypt::IceCandidateData;
-use crate::proto::peer::webrtc_path::gather::{next_step, GatherStep};
+use crate::proto::peer::webrtc_path::gather::{next_step, Found, GatherStep};
 use citadel_io::time::Instant;
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -99,10 +99,11 @@ pub fn create_unreliable_data_channel(pc: &RtcPeerConnection) -> RtcDataChannel 
     pc.create_data_channel_with_data_channel_dict(UDP_DATACHANNEL_LABEL, &init)
 }
 
-/// Collect ICE candidates until gathering is complete, or until its patience has passed and there
+/// Collect ICE candidates until gathering is complete, or until `patience` has passed and there
 /// is at least one (`gather.rs`). With none by `deadline` it fails with `NoIceCandidates`.
 pub(super) async fn gather_ice_candidates(
     pc: &RtcPeerConnection,
+    patience: Duration,
     deadline: Duration,
 ) -> io::Result<Vec<IceCandidateData>> {
     let candidates = Arc::new(std::sync::Mutex::new(Vec::<IceCandidateData>::new()));
@@ -131,8 +132,9 @@ pub(super) async fn gather_ice_candidates(
     let mut complete = std::pin::pin!(done_rx);
     let started = Instant::now();
     loop {
-        let found_any = !candidates.lock().unwrap().is_empty();
-        match next_step(started.elapsed(), found_any, deadline)? {
+        let found =
+            Found::among((candidates.lock().unwrap().iter()).map(|found| found.candidate.as_str()));
+        match next_step(started.elapsed(), found, patience, deadline)? {
             GatherStep::Finish => break,
             GatherStep::Wait(wait) => {
                 if citadel_io::time::timeout(wait, &mut complete).await.is_ok() {

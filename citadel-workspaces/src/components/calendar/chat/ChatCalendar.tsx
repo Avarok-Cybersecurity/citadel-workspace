@@ -50,7 +50,7 @@ function Say({ children }: { children: React.ReactNode }): JSX.Element {
 
 function Running({ runtime, view, chat, me }: { runtime: AppZoneRuntime; view: Extract<ChatCalendarView, { kind: 'ready' }>; chat: ChatPlace; me: string }): JSX.Element {
   const { install, manifest } = view;
-  const binding: GlueBinding = useGlueBinding(runtime, { install, manifest, tabId: CHAT_TAB, nodeId: WORKSPACE_ROOT_ID, me });
+  const binding: GlueBinding = useGlueBinding(runtime, { install, manifest, tabId: CHAT_TAB, placed: 'tab', nodeId: WORKSPACE_ROOT_ID, me });
   if (binding.kind === 'stopped') return <Say>{binding.why}</Say>;
   if (binding.kind === 'binding') return <Say>Opening this chat’s Calendar…</Say>;
   return <CalendarCore glue={binding.instance} install={install} manifest={manifest} nodeId={WORKSPACE_ROOT_ID} me={me} tabId={CHAT_TAB} mayEditNode={false} chat={chat} opened={null} />;

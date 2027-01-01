@@ -148,7 +148,7 @@ mod tests {
         citadel_io::egress::install(Box::new(hidden.clone())).unwrap();
         let (server, addr) = server_test_node(EmptyKernel::<StackedRatchet>::default(), |_| {});
         if !case.kept {
-            citadel_proto::test_hooks::server_announces(addr, (0, 12, 20));
+            citadel_proto::test_hooks::server_announces(addr, (0, 12, 21));
         }
         let tag = &uuid::Uuid::new_v4().to_string()[..8];
         let names = [format!("a_{tag}"), format!("b_{tag}")];

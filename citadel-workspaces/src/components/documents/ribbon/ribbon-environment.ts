@@ -3,6 +3,7 @@
  * its caller (cdoc-edit has no clock or randomness), the clipboard belongs to the browser, and
  * shortcut labels depend on the platform. The browser adapter is the only place these are read.
  */
+import { APPLE } from '@/lib/apple-keys';
 export interface RibbonEnvironment {
   /** A comment id no other comment in the document has. */
   newCommentId(): string;
@@ -44,14 +45,13 @@ function clipboardAccess(): ClipboardAccess {
 }
 
 export function browserRibbonEnvironment(): RibbonEnvironment {
-  const mac: boolean = /Mac|iPhone|iPad/.test(navigator.platform);
   return {
     newCommentId: (): string => crypto.randomUUID(),
     now: (): string => new Date().toISOString(),
     readBytes: async (file: Blob): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer()),
     writeClipboard: async (text: string): Promise<void> => systemClipboard().writeText(text),
     readClipboard: async (): Promise<string> => systemClipboard().readText(),
-    modifier: mac ? '⌘' : 'Ctrl',
+    modifier: APPLE ? '⌘' : 'Ctrl',
     clipboard: clipboardAccess(),
   };
 }

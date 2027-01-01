@@ -68,11 +68,11 @@ export class CallLivenessBinding {
   private readonly invitedSince: Map<bigint, number> = new Map<bigint, number>();
 
   private readonly now: () => number;
-  /** When the call last showed it is alive: a status change, or any signal from a peer (held-call.ts). */
+  /** When the call last showed it is alive by a status change or a signal from a peer (held-call.ts). */
   private lastSign: number = 0;
   private lastStatus: CallState['status'] | null = null;
 
-  constructor(options: CallLivenessBindingOptions, internals: () => CallManagerInternals) {
+  constructor(options: CallLivenessBindingOptions, private readonly internals: () => CallManagerInternals) {
     this.now = options.now;
     this.liveness = new CallLiveness({
       now: options.now,
@@ -106,6 +106,7 @@ export class CallLivenessBinding {
           void peerLostBecauseSilent(internals(), cid);
         }
       },
+      lastFrameAt: (cid): number | null => internals().health.lastFrameAt(cid),
       onPeerLost: (cid): undefined => void peerLostBecauseSilent(internals(), cid),
     });
   }
@@ -115,6 +116,8 @@ export class CallLivenessBinding {
     if (state && state.status !== this.lastStatus) this.lastSign = this.now();
     this.lastStatus = state?.status ?? null;
     if (!state || state.status === 'ended' || state.status === 'failed') {
+      // The manager outlives a call (glare, a caller who calls again): the next one counts anew.
+      this.invitedSince.clear();
       if (this.running) {
         this.liveness.stop();
         this.running = false;
@@ -162,7 +165,11 @@ export class CallLivenessBinding {
     if (this.running) this.liveness.seen(cid);
   }
 
+  /** The last of those signs, or of the media of anyone in the call. */
   signOfLife(): number {
-    return this.lastSign;
+    const { getState, health }: CallManagerInternals = this.internals();
+    const state: CallState | null = getState();
+    const present: bigint[] = state ? presentPeers(state) : [];
+    return Math.max(this.lastSign, ...present.map((cid): number => health.lastFrameAt(cid) ?? this.lastSign));
   }
 }

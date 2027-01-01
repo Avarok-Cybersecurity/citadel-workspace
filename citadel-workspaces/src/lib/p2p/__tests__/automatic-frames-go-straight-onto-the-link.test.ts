@@ -1,7 +1,7 @@
 /**
  * Traffic nobody typed -- typing, presence, the readiness probe and its answer, delivery and read
  * receipts -- goes straight onto the live link (`InternalServiceRequest::Message`, delivery
- * 'background'), never into the reliable ILM queue. That queue holds 1024 unacknowledged frames
+ * named by its kind), never into the reliable ILM queue. That queue holds 1024 unacknowledged frames
  * per contact device, and automatic frames were filling it ahead of the person's own messages.
  * What the person wrote stays reliable. The bytes are the same CBOR P2P command either way.
  *
@@ -54,10 +54,10 @@ const layerOf = (bytes: Uint8Array): string => (deserializeP2PCommand(bytes).pay
 beforeEach((): void => { plain.length = 0; reliable.length = 0; localStorage.clear(); });
 
 describe('an automatic frame', () => {
-  it('a delivery receipt goes plain, in the background, as the same MessageAck command', async () => {
+  it('a delivery receipt goes plain, named as a receipt, as the same MessageAck command', async () => {
     await sender.sendMessageAck('m1', 'delivered', PEER);
     expect(reliable).toEqual([]);
-    expect(plain.map((s) => [s.peer, s.delivery])).toEqual([[PEER, 'background']]);
+    expect(plain.map((s) => [s.peer, s.delivery])).toEqual([[PEER, 'MessageAck']]);
     const command: P2PCommand = deserializeP2PCommand(plain[0].bytes);
     expect(command.type).toBe('MessageAck');
     expect((command.payload as P2PMessageAckPayload).ack_type).toBe('delivered');
@@ -66,7 +66,7 @@ describe('an automatic frame', () => {
   it('a read receipt goes plain too', async () => {
     await sender.sendMessageAck('m1', 'read', PEER);
     expect(reliable).toEqual([]);
-    expect(plain.map((s) => s.delivery)).toEqual(['background']);
+    expect(plain.map((s) => s.delivery)).toEqual(['MessageAck']);
   });
 
   it('typing and presence go plain', async () => {

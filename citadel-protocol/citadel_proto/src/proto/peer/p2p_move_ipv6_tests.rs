@@ -49,3 +49,20 @@ fn only_a_direct_route_on_ipv6_tries_ipv4_first() {
     held.ipv6().publish_hold(true);
     assert!(!ipv4_before_relay(&held, P2pPath::Direct));
 }
+
+/// A route is left for another on its own path only when it is dead, or for another volunteer
+/// who relays VPN where both ends read that.
+#[test]
+fn an_ask_for_the_path_the_route_is_on_is_dropped_but_for_a_dead_route_or_another_volunteer() {
+    use crate::proto::peer::p2p_move_slot::MoveSlot;
+    let slot = MoveSlot::default();
+    let to = MoveAsk::To;
+    assert!(slot.may_ask(to(P2pPath::Turn), P2pPath::Direct, false));
+    assert!(!slot.may_ask(to(P2pPath::Turn), P2pPath::Turn, false));
+    assert!(slot.may_ask(to(P2pPath::Turn), P2pPath::Turn, true));
+    assert!(slot.may_ask(MoveAsk::OurRelay, P2pPath::Turn, false));
+    assert!(!slot.may_ask(to(P2pPath::PeerRelay), P2pPath::PeerRelay, false));
+    slot.vpn_wants().set_remake_read(true);
+    assert!(slot.may_ask(to(P2pPath::PeerRelay), P2pPath::PeerRelay, false));
+    assert!(!slot.may_ask(to(P2pPath::Turn), P2pPath::Turn, false));
+}

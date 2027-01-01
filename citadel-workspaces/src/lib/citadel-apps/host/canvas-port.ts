@@ -117,10 +117,10 @@ const unavailable: PortAnswer<never> = { refused: { unavailable: 'canvas' } };
 
 /**
  * `surface()` is null until the page has attached a canvas. `regions` is told each painted frame's
- * regions in draw order, whenever they differ from the last frame's (an empty list clears).
+ * regions in draw order, for the first frame and whenever they differ from the last frame's (an empty list clears).
  */
 export function canvasPort(surface: () => CanvasSurface | null, regions: (list: readonly CanvasRegion[]) => void): CanvasPort {
-  let shown: readonly CanvasRegion[] = [];
+  let shown: readonly CanvasRegion[] | null = null;
   return {
     CanvasMeasure: (): PortAnswer<OpReplies['CanvasMeasure']> => {
       const s: CanvasSurface | null = surface();
@@ -133,7 +133,7 @@ export function canvasPort(surface: () => CanvasSurface | null, regions: (list: 
       const verdict: CanvasDrawVerdict = checkCanvasDraw(commands);
       if (!verdict.ok) return { refused: CANVAS_DRAW_REFUSAL };
       for (const cmd of commands) paint(s, cmd);
-      if (!sameRegions(shown, verdict.regions)) {
+      if (shown === null || !sameRegions(shown, verdict.regions)) {
         shown = verdict.regions;
         regions(shown);
       }

@@ -43,6 +43,12 @@ test("the script reports exactly the cases verdict.mjs names", () => {
   const own = [...read("own-traffic.sh").matchAll(/^result ([a-z][a-z0-9-]+)/gm)].map((m) => m[1]);
   assert.deepEqual(own.sort(), [...CASES.included].sort());
 
+  const server = [...read("own-server-cases.sh").matchAll(/^  result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
+  assert.deepEqual(server.sort(), [...CASES["own-server"]].sort());
+
+  const lent = [...read("lent-cases.sh").matchAll(/^ *result ([a-z][a-z0-9-]+) /gm)].map((m) => m[1]);
+  assert.deepEqual(lent.sort(), [...CASES.lent].sort());
+
   // Those of the restarted agent end with how its client was started.
   const restarts = [...read("restarted-cases.sh").matchAll(/(?:result|name=) ?"?([a-z][a-z0-9-]*[a-z0-9])(-\$\(by "\$host"\))?"?[ ;\n]/g)];
   const reported = restarts.flatMap(([whole, name, by]) => (by || whole.startsWith("name=") ? [`${name}-with-a-start-up-file`, `${name}-from-the-page`] : [name]));
@@ -56,6 +62,36 @@ test("the restarted agent's scripts use no function that only full-tunnel.sh def
   assert.ok(elsewhere.includes("through_tunnel"));
   const code = ["restarted-agent.sh", "restarted-cases.sh", "own-traffic.sh"].map(read).join("").replace(/^\s*#.*$/gm, "");
   assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("the lent line's scripts use no function that only another script defines", () => {
+  const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
+  const own = ["lent-line.sh", "lent-cases.sh", "homes.sh"];
+  const reached = [...own, "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
+  const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh"].flatMap(defined).filter((name) => !reached.includes(name));
+  assert.ok(elsewhere.includes("through_tunnel"));
+  const code = own.map(read).join("").replace(/^\s*#.*$/gm, "");
+  assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("the own server's scripts use no function that only another script defines", () => {
+  const defined = (name) => [...read(name).matchAll(/^([a-z_0-9]+)\(\)/gm)].map((m) => m[1]);
+  const own = ["own-server.sh", "own-server-cases.sh"];
+  const reached = [...own, "lab.sh", "hosts.sh", "nodes.sh"].flatMap(defined);
+  const elsewhere = ["full-tunnel.sh", "relay-case.sh", "blocked-cases.sh", "restarted-cases.sh", "own-traffic.sh"].flatMap(defined).filter((name) => !reached.includes(name));
+  assert.ok(elsewhere.includes("through_tunnel"));
+  const code = own.map(read).join("").replace(/^\s*#.*$/gm, "");
+  assert.deepEqual(elsewhere.filter((name) => new RegExp(`(^|[;&|({!]|\\b(?:if|then|do|else|within "?[$\\w]+"?|yes_if)) *${name}\\b`, "m").test(code)), []);
+});
+
+test("a visitor's download is measured from a second in", async () => {
+  const port = 20000 + (process.pid % 20000);
+  await served(["--web", String(port)], () => {
+    const got = spawnSync("python3", [join(here, "net.py"), "fetch", "127.0.0.1", String(port), "0.5"], { encoding: "utf8" });
+    assert.ok(Number(got.stdout) > 1000, got.stdout + got.stderr);
+    const none = spawnSync("python3", [join(here, "net.py"), "fetch", "127.0.0.1", "1", "0.5"], { encoding: "utf8" });
+    assert.equal(none.stdout.trim(), "0");
+  });
 });
 
 test("a block stays only when it was there at every look, for longer than any time the product knows, and nothing left", () => {

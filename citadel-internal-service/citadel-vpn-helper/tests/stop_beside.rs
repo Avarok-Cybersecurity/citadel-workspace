@@ -9,7 +9,7 @@ use std::time::Duration;
 use citadel_vpn::{ClientChoices, Grant, IpNet, OnAgentGone, SendThrough};
 use citadel_vpn_helper::server::fake_os::{serve, FakeMachine};
 use citadel_vpn_helper_client::{
-    allow_on, end_heard, keep_off, HelperClient, HelperError, Notice, Refusal, Why,
+    allow_on, connect_in_turn, end_heard, keep_off, HelperClient, HelperError, Notice, Refusal, Why,
 };
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -133,6 +133,28 @@ fn anything_else_beside_an_agent_is_busy_and_changes_nothing() {
         "{second:?}"
     );
     assert_eq!(helper.machine.recorded(), before);
+    agent.alive().unwrap();
+}
+
+/// Whoever asks the helper a question is its agent for a moment. A tunnel that starts just then
+/// waits for that to end; behind an agent that stays it is told so.
+#[test]
+fn a_tunnel_waits_for_a_question_to_end_and_not_for_an_agent_that_stays() {
+    let helper = helper("in-turn");
+    let question = connect(&helper.socket());
+    let ends = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(question);
+    });
+    let mut agent = connect_in_turn(&helper.socket(), WAIT, WAIT).unwrap();
+    ends.join().unwrap();
+    let carrier = "203.0.113.7".parse().unwrap();
+    drop(agent.apply(7, &plan(), vec![carrier]).unwrap());
+    let second = connect_in_turn(&helper.socket(), WAIT, Duration::from_millis(200));
+    assert!(
+        matches!(second, Err(HelperError::Refused(Refusal::Busy))),
+        "{second:?}"
+    );
     agent.alive().unwrap();
 }
 

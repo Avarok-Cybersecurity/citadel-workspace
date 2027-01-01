@@ -18,6 +18,8 @@ import type { PeerMediaReport } from '@/types/call-signals';
 export interface CallHealthPort {
   /** What we tell `cid` on our next heartbeat. */
   reportFor(cid: bigint): PeerMediaReport;
+  /** When `cid`'s last media frame arrived here, or null before the first. */
+  lastFrameAt(cid: bigint): number | null;
   /** What `cid` told us on theirs. */
   reported(cid: bigint, report: PeerMediaReport): void;
   /** The agent confirmed a media session with `cid`: the first, or one opened again. */
@@ -51,7 +53,7 @@ export interface CallManagerOptions {
    *  arrived to judge — no evidence must not read as a healthy link. */
   observedLink?: (cid: bigint) => 'good' | 'fair' | 'poor' | 'lost' | undefined;
   /** What a peer's report of how OUR stream arrives means for the encoder; see LinkRemedy. */
-  onLinkReported?: (verdict: LinkVerdict) => void;
+  onLinkReported?: (verdict: LinkVerdict, peerCid: bigint) => void;
   /** Names a peer the wire identified only by CID. Injected like `now`: the
    *  roster lives outside this layer, and tests need one they control. */
   resolvePeerName: (cid: bigint) => string;

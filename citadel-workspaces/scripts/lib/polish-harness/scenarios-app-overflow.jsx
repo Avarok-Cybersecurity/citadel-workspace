@@ -24,6 +24,7 @@ import calendarManifest from '../../../../apps/first-party/calendar/manifest.jso
 import { TREE, seededGlue, useCalendarEngine } from './scenarios-calendar.jsx';
 import { workspaceState } from './workspace-state';
 import { offerTopicRetry, showTopicJoin } from '@/lib/citadel-apps/topic-join-store';
+import { pageScreen } from '@/lib/fullscreen/page-screen';
 
 const CALENDAR = calendarManifest.id;
 /** @type {import('citadel-workspace-client-ts').Capability[]} */
@@ -71,10 +72,10 @@ function Tabs({ glue }) {
   const model = useNodeTabs({ nodeId: 'n1', chatEnabled: false, nodeMetadata: { app_tabs: [CALENDAR] }, workspaceMetadata: { default_app_tabs: [] }, here: INSTALLS_UNKNOWN, writer: NO_WRITES, memory: null });
   return (
     <AppZoneContext.Provider value={env}>
-      <NodeTabs
+      <NodeTabs screen={pageScreen}
         model={model} contentView={<div data-testid="node-tabs-page" className="p-[16px]">The page</div>} chatChannelId={null} nodeId="n1" roomName="Platform"
-        currentUserId={VIEWER} currentUserName={VIEWER} currentUserCid={1n} rules={null} onAdd={null}
-        appPanel={(appId) => <AppTabPane appId={appId} tabId={appId} />}
+        currentUserId={VIEWER} currentUserName={VIEWER} currentUserCid={1n} rules={null} desktopPanel={null}
+        appPanel={(appId) => <AppTabPane appId={appId} tabId={appId} placed="tab" />}
       />
     </AppZoneContext.Provider>
   );

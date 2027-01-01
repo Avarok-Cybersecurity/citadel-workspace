@@ -103,6 +103,11 @@ impl VolunteerLink {
         let _ = self.legs.send_replace(Some(route));
     }
 
+    /// The pair has no route of its own now: the one held is let go of.
+    pub(crate) fn no_route(&self) {
+        let _ = self.legs.send_replace(None);
+    }
+
     /// The WebRTC route `route`, whose framed channel sends through `leg`, is now the live one.
     pub(crate) fn live_rtc(&self, route: u64, leg: RtcLeg) {
         self.set_live(LiveRoute::Rtc { route, leg });

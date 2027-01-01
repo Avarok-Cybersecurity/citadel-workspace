@@ -8,7 +8,7 @@ use crate::vpn_members::WITHIN;
 use citadel_internal_service_types::vpn::{VpnAction, VpnServerChoice, VpnState};
 use citadel_internal_service_types::{InternalServiceRequest as Ask, VpnSettings, VpnView};
 use std::fs::{File, Permissions};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -21,7 +21,7 @@ const WOULD_BE_UP_WITHIN: Duration = Duration::from_secs(15);
 pub struct Unwritable {
     paths: Vec<(PathBuf, Permissions)>,
     /// The number each open file has in this process, and the file as it was opened.
-    open: Vec<(RawFd, OwnedFd)>,
+    open: Vec<(RawFd, File)>,
 }
 
 impl Unwritable {
@@ -49,8 +49,12 @@ impl Unwritable {
 
 impl Drop for Unwritable {
     fn drop(&mut self) {
+        // An agent that has left closed its files, and another test's connection may have the number.
         for (number, was) in self.open.drain(..) {
-            put_at(&was, number);
+            let still = duplicate(number).is_some_and(|file| which(&file) == which(&was));
+            if still {
+                put_at(&was, number);
+            }
         }
         for (path, was) in self.paths.drain(..) {
             std::fs::set_permissions(path, was).unwrap();
@@ -77,17 +81,13 @@ fn inside(store: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
 
 /// Each number under which this process has one of `files` open, now read-only there, with what it
 /// was.
-fn open_files(files: &[PathBuf]) -> Vec<(RawFd, OwnedFd)> {
-    let which = |file: &File| {
-        let about = file.metadata().unwrap();
-        (about.dev(), about.ino())
-    };
+fn open_files(files: &[PathBuf]) -> Vec<(RawFd, File)> {
     let readable: Vec<File> = files.iter().map(|f| File::open(f).unwrap()).collect();
     let numbers: Vec<RawFd> = std::fs::read_dir("/dev/fd")
         .unwrap()
         .filter_map(|entry| entry.unwrap().file_name().to_str()?.parse().ok())
         .collect();
-    let mut open: Vec<(RawFd, OwnedFd)> = Vec::new();
+    let mut open: Vec<(RawFd, File)> = Vec::new();
     for number in numbers {
         let ours = readable.iter().map(AsRawFd::as_raw_fd);
         let mut ours = ours.chain(open.iter().map(|(_, was)| was.as_raw_fd()));
@@ -99,10 +99,16 @@ fn open_files(files: &[PathBuf]) -> Vec<(RawFd, OwnedFd)> {
         };
         if let Some(file) = readable.iter().find(|file| which(file) == which(&was)) {
             put_at(file, number);
-            open.push((number, was.into()));
+            open.push((number, was));
         }
     }
     open
+}
+
+/// The file itself, whatever number or name it has.
+fn which(file: &File) -> (u64, u64) {
+    let about = file.metadata().unwrap();
+    (about.dev(), about.ino())
 }
 
 /// The file open as `number`, under a number of its own; none once it is closed.
@@ -115,8 +121,9 @@ fn duplicate(number: RawFd) -> Option<File> {
 }
 
 /// Makes `number` name `file`.
-fn put_at(file: &impl AsRawFd, number: RawFd) {
-    // SAFETY: takes no memory; both numbers are open, and whoever owns `number` keeps it.
+pub fn put_at(file: &impl AsRawFd, number: RawFd) {
+    // SAFETY: takes no memory; both numbers are open, as every caller has just seen, and whoever owns
+    // `number` keeps it.
     let put = unsafe { libc::dup2(file.as_raw_fd(), number) };
     assert_eq!(put, number, "{}", std::io::Error::last_os_error());
 }

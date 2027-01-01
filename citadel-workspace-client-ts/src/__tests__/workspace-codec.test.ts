@@ -5,6 +5,7 @@
  */
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -28,6 +29,15 @@ const PEER_CID = '7340187244936118791';
 
 void test('the glue fetches the binary from the URL this module names', () => {
   assert.ok(fs.readFileSync(glue, 'utf8').includes(JSON.stringify(WORKSPACE_CODEC_WASM_URL)));
+});
+
+void test('the committed module, its types and its binary are the ones their record names', () => {
+  const codec = new URL('../../codec/', import.meta.url);
+  const sha256 = (file: URL): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const record = JSON.parse(fs.readFileSync(new URL('PROVENANCE.json', codec), 'utf8')) as Record<string, unknown>;
+  assert.equal(record.wasm_sha256, sha256(servedBinary));
+  assert.equal(record.glue_sha256, sha256(glue));
+  assert.equal(record.dts_sha256, sha256(new URL('workspace_codec.d.ts', codec)));
 });
 
 void test('a bigint is written as the exact JSON integer serde reads into u64', () => {

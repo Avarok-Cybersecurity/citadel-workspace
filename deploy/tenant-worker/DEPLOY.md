@@ -259,6 +259,14 @@ the directory. `--dry-run` builds without it, provisioning no first-party app.
 6. `check-do-bindings.mjs`: no Durable Object class a migration deletes keeps a binding name the
    live Worker binds to it (below), read-only against the API.
 7. `wrangler d1 migrations apply citadel-control --remote`.
+   Published pages run on a Worker of their own (`publish-worker/`), deployed just before this one
+   once `PUBLISHED_DOMAIN` is set; `publish-worker/wrangler.toml` says how to turn it on, and
+   `check-publish-separation.mjs` refuses a pair of configurations that is not kept apart.
+   Whether a page may be shown follows the registry's `tenants` row: a suspended workspace's stops
+   at both its addresses with the Stripe event, and within a minute of a change made by hand. So
+   does the page of a workspace whose row is deleted: its files and its rows go. Such a name can
+   be taken again only once its `WorkspaceServerV2` object is empty too; the object refuses to
+   serve another workspace.
 8. `wrangler deploy`: the routes `work.avarok.net/*` and `*.work.avarok.net/*`, the assets, the
    Durable Object migrations not yet applied (`v1`; `v2`, the reset, below; `v3`, which only adds
    `PairingShard`, the UI host's pairing drop box, and touches no tenant).

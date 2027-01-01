@@ -27,7 +27,8 @@ fn committed_manifest() -> AppManifest {
     AppManifest::from_bytes(&bytes).expect("the committed manifest")
 }
 
-/// What the agent is handed for an install granted `granted`, effective as granted.
+/// What the agent is handed for an install granted `granted`, effective as granted, in a workspace
+/// without rules about apps.
 fn agent_grant(granted: &[Capability]) -> Option<KernelGrant> {
     let manifest = committed_manifest();
     let granted: BTreeSet<Capability> = granted.iter().copied().collect();
@@ -48,7 +49,7 @@ fn agent_grant(granted: &[Capability]) -> Option<KernelGrant> {
         injected_header_into: Vec::new(),
         source: ListingSource::FirstParty,
     };
-    let grant = host_net_grant(&install, &manifest, &granted, false);
+    let grant = host_net_grant(&install, &manifest, &granted, &|_, listed| listed, false);
     let frame = super::response(AppsResponse::HostNetGrant {
         install_id: install.id.clone(),
         tag: 3,
@@ -81,7 +82,7 @@ fn a_session_to_the_server_the_manifest_named_is_granted_and_no_other() {
 #[test]
 fn without_citadel_session_the_agent_is_granted_no_server() {
     let grant = agent_grant(&[Capability::Canvas, Capability::NetHost]).expect("net.host");
-    assert_eq!(grant.hosts, ["synchronized.work", "work.avarok.net"]);
+    assert_eq!(grant.hosts, ["synchronized.work"]);
     assert!(grant.servers.is_empty(), "{grant:?}");
     assert_eq!(grant.session, None);
     assert_eq!(agent_grant(&[Capability::Canvas]), None, "nothing to reach");

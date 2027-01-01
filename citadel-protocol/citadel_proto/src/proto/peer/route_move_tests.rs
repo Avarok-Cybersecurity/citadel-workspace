@@ -23,6 +23,7 @@ fn route(
         route_id: next_route_id(),
         revival: None,
         webrtc: false,
+        relay: Default::default(),
     };
     (remote, rx, stop_rx)
 }
@@ -102,4 +103,31 @@ fn a_move_names_the_route_it_lands_on_by_what_carries_it() {
     let _rtc = move_onto(&mut slot, left, from, 9, &mut journal, tag).expect("moved back");
     publish(&cell, &slot, P2pRoute::Direct);
     assert!(!cell.on_webrtc(), "back onto QUIC");
+}
+
+/// Found live: a call relayed over WebRTC was shown through "The peer's relay" while it ran on this
+/// end's own, the route having had no way to say so.
+#[test]
+fn a_move_onto_a_relayed_route_names_its_relay_and_how_it_is_reached() {
+    use citadel_wire::udp_traversal::turn_relay::{RelayChoice, TurnRelayIdentity, TurnTransport};
+    let cell = P2pPathCell::server_relayed();
+    let name = TurnRelayIdentity::new("Relay 1", None).unwrap();
+    let (mut rtc, _rtc_rx, _rtc_stop) = route(false);
+    rtc.webrtc = true;
+    rtc.relay = RelayChoice {
+        owner: None,
+        relay: Some(name.clone()),
+        transport: Some(TurnTransport::Tls),
+        samples: Vec::new(),
+    };
+    let relayed = P2pRoute::Turn {
+        relayed_both: false,
+    };
+    publish(&cell, &Some(rtc), relayed);
+    let tls = Some(TurnTransport::Tls);
+    assert_eq!((cell.relay(), cell.relay_transport()), (Some(name), tls));
+    // Control: off that route, nothing of it is said.
+    let (quic, _quic_rx, _quic_stop) = route(true);
+    publish(&cell, &Some(quic), P2pRoute::Direct);
+    assert_eq!((cell.relay(), cell.relay_transport()), (None, None));
 }

@@ -998,6 +998,7 @@ dependencies = [
  "sigstore-trust-root",
  "sigstore-types",
  "sigstore-verify",
+ "sysinfo",
  "tempfile",
  "tokio",
  "toml",
@@ -1318,6 +1319,7 @@ dependencies = [
  "custom_debug",
  "hex",
  "jiff 0.2.37",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5550,8 +5552,6 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "sctp-proto"
 version = "0.10.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f052184dccaad4d50eaf4f748a9c732da07a9adbdce584128747fe588009622"
 dependencies = [
  "bytes",
  "crc",

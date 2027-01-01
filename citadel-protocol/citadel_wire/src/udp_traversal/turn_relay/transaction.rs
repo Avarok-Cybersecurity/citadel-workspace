@@ -10,6 +10,7 @@ use stun::message::Message;
 
 use super::codec::{self, Attr, LongTermAuth, Method};
 use super::driver::{self, Shared};
+use super::room;
 
 /// RFC 8489 §6.2.1 retransmission for the UDP leg: RTO 500 ms, doubling, 5 sends (15.5 s).
 const UDP_RTO: Duration = Duration::from_millis(500);
@@ -44,6 +45,11 @@ pub(crate) async fn transact(
                 if auth.nonce != nonce =>
             {
                 auth.nonce = nonce;
+            }
+            (_, _, Some(auth))
+                if room::speaks_of_room(code) && auth.verify(&mut response).is_ok() =>
+            {
+                return Err(room::refused(&method.to_string(), code, &reason))
             }
             _ => return Err(turn_error(&method.to_string(), code, &reason)),
         }

@@ -38,6 +38,8 @@ export async function scenarioDrawn(page) {
 function unreachableIn(scenario) {
   const failures = [];
   for (const dialog of document.querySelectorAll('[role="dialog"], [role="alertdialog"]')) {
+    // A desktop's window that is not in front lies under the others by design, and is reached by bringing it forward.
+    if (dialog.matches('[data-testid^="desk-window-"][data-active="false"]')) continue;
     for (const button of dialog.querySelectorAll('button')) {
       const style = getComputedStyle(button);
       const first = button.getBoundingClientRect();

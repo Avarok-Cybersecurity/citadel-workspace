@@ -9,6 +9,7 @@
 
 use super::lane::media_lane;
 use super::pump::pump_inbound;
+use super::tests::unread_reports;
 use super::tests::TEST_EPOCH;
 use super::MEDIA_CONFIG;
 use bytes::BytesMut;
@@ -59,6 +60,7 @@ async fn a_sender_that_restarts_its_sequences_is_heard_again() {
         2,
         client_tx,
         lane_tx,
+        unread_reports(),
     ));
 
     let mut before = Packetizer::new(MEDIA_CONFIG, TEST_EPOCH).expect("packetizer");

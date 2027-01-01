@@ -62,6 +62,10 @@ const CHAT_TABS: string = `${RESERVED}chat-tabs`;
 export const chatTabsKey = (account: bigint): string => `${accountPrefix(account)}${CHAT_TABS}`;
 /** Every account's open-tabs record on this device. */
 export const chatTabsKeys = async (): Promise<string[]> => (await dbKeysWithPrefix('keyValue', ROOT)).filter((key: string): boolean => key.endsWith(CHAT_TABS));
+const DESKTOPS: string = `${RESERVED}desktops`;
+/** The account's desktops, one per space (lib/desktop/desk-store.ts). */
+export const desktopsKey = (account: bigint): string => `${accountPrefix(account)}${DESKTOPS}`;
+export const desktopsKeys = async (): Promise<string[]> => (await dbKeysWithPrefix('keyValue', ROOT)).filter((key: string): boolean => key.endsWith(DESKTOPS));
 export const atRestModeKey = (account: bigint): string => `${accountPrefix(account)}${RESERVED}at-rest`;
 export const accountRecordsPrefix = (account: bigint): string => accountPrefix(account);
 

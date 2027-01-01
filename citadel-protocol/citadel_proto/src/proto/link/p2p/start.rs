@@ -19,6 +19,7 @@ use super::establisher::P2pEstablisher;
 use super::handles::P2pChannel;
 use super::managed::{run_managed, OutcomeSink, P2pPorts};
 use super::moves::MoveSettings;
+use crate::constants::{protocol_version_at_least, TURN_RENEWAL_SINCE};
 use crate::proto::link::reattach::v3::p2p::offer::exchange;
 use crate::proto::link::ManagedLinks;
 use crate::proto::misc::dual_rwlock::DualRwLock;
@@ -144,6 +145,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             }
             false => (None, None),
         };
+        let peer_is_current = protocol_version_at_least(peer_protocol_version, TURN_RENEWAL_SINCE);
         let ctx = P2pLinkContext {
             session: self.session,
             session_cid: self.session_cid,
@@ -159,6 +161,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
             app,
             endpoint_ratchet: self.endpoint_ratchet,
             quic_proof,
+            both_stop_without_udp: peer_is_current,
             turn: self.turn,
             sync_time: self.sync_time,
             cell: self.cell.clone(),
@@ -170,6 +173,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let establisher = P2pEstablisher {
             ctx: Arc::new(ctx),
             clock: clock.clone(),
+            no_udp_here: Arc::default(),
         };
         let route_ctx = establisher.ctx.clone();
         let channel = P2pChannel::held_by_the_kernel();
@@ -177,6 +181,7 @@ impl<R: Ratchet, T: PlatformOps> ManagedPair<R, T> {
         let moves = self.cell.stage_orders().map(|_| MoveSettings {
             udp_mode: self.udp_mode,
             keep_relay_for_calls: self.relay_keepalive_until_call_end,
+            renews_turn: peer_is_current,
         });
         // A link that resumed holds the chains its first offers made; it makes no new ones.
         let resume = match self.cell.resumes_by_proof() {

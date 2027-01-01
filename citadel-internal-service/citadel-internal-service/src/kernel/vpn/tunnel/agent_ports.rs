@@ -10,6 +10,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::ports::{CitadelEnds, NotTaken};
+use crate::kernel::vpn::other_end::OtherEnd;
 use crate::kernel::vpn::tap_udp::{LentSource, VpnPair, VpnTaps};
 
 /// A session's taps: a server's connection's pair, then each pair a recovery restores.
@@ -21,7 +22,11 @@ impl CitadelEnds for TapEnds {
     type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
-        let (pair, newer) = self.0.lock().follow(server).ok_or(NotTaken::NotYet)?;
+        let (pair, newer) = self
+            .0
+            .lock()
+            .follow(OtherEnd::of(server))
+            .ok_or(NotTaken::NotYet)?;
         let (source, sink) = pair;
         Ok(following((source.lend()?, sink), newer))
     }
@@ -78,7 +83,11 @@ impl CitadelEnds for TunnelTaps {
     type Want = VpnWant;
 
     fn take(&mut self, server: u64) -> Result<(Self::Source, Self::Sink), NotTaken> {
-        let ((source, sink), newer) = self.0.lock().again(server).ok_or(NotTaken::NotYet)?;
+        let ((source, sink), newer) = self
+            .0
+            .lock()
+            .again(OtherEnd::of(server))
+            .ok_or(NotTaken::NotYet)?;
         Ok(following((source.lend_emptied()?, sink), newer))
     }
 

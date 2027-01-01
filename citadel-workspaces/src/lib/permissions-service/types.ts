@@ -85,6 +85,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   UseExternalApps: 'Sign in to outside apps',
   ManageNetwork: 'Manage TURN and VPN servers',
   UseVpn: 'Use VPN',
+  EditPublishPage: 'Edit the published page’s draft',
+  PublishPage: 'Publish pages',
 };
 
 /** Every permission, in declaration order. Mirrors `Permission::ALL_VARIANTS`. */
@@ -97,7 +99,7 @@ export const ALL_PERMISSIONS: Permission[] = Object.keys(PERMISSION_LABELS) as P
 export const PERMISSION_CATEGORIES = {
   content: {
     label: 'Content',
-    permissions: ['ViewContent', 'EditContent', 'EditMdx', 'ShareSecureLinks'],
+    permissions: ['ViewContent', 'EditContent', 'EditMdx', 'ShareSecureLinks', 'EditPublishPage', 'PublishPage'],
   },
   messaging: {
     label: 'Messaging',

@@ -64,7 +64,7 @@ pub(crate) fn observe_standby(
     StandbyView::of(cell)
 }
 
-fn leg_of(path: RankedPath) -> Option<P2pPath> {
+pub(super) fn leg_of(path: RankedPath) -> Option<P2pPath> {
     match path {
         RankedPath::Direct => Some(P2pPath::Direct),
         RankedPath::OwnedRelay | RankedPath::CloudflareTurn => Some(P2pPath::Turn),

@@ -28,8 +28,8 @@ use crate::kernel::requests::HandledRequestResult;
 use crate::kernel::CitadelWorkspaceService;
 use citadel_internal_service_connector::io_interface::IOInterface;
 use citadel_internal_service_types::{
-    InternalServiceRequest, InternalServiceResponse, MediaFramesDroppedNotification, MediaRefusal,
-    MediaSessionFailed, MediaSessionOpened,
+    InternalServiceRequest, InternalServiceResponse, MediaFramesDroppedNotification,
+    MediaRateNotification, MediaRefusal, MediaSessionFailed, MediaSessionOpened,
 };
 use citadel_sdk::prelude::Ratchet;
 use ownership::{send_authorised, OWNED_BY_ANOTHER_WINDOW};
@@ -144,7 +144,9 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
         }
     };
 
-    let result = outbound.lock().send_frame(Outgoing {
+    let takes_rate = delivery.as_ref().is_some_and(|d| d.takes_rate);
+    let sender = outbound.lock();
+    let result = sender.send_frame(Outgoing {
         track,
         kind,
         timestamp,
@@ -166,8 +168,21 @@ pub async fn handle_send<T: IOInterface, R: Ratchet>(
         }),
         // Frames are fire-and-forget: acknowledging every one would put a
         // response on the wire per frame — tens per second per track — for
-        // information the sender cannot act on. Only failures and drops are reported.
-        Ok(Pushed::Queued | Pushed::Skipped) => None,
+        // information the sender cannot act on. Only failures and drops are reported, and now and
+        // then what the link takes.
+        Ok(Pushed::Queued | Pushed::Skipped) => {
+            let rate = takes_rate.then(|| sender.picture_rate()).flatten()?;
+            let notice = MediaRateNotification {
+                cid,
+                peer_cid,
+                picture_bits_per_second: rate,
+                request_id: None,
+            };
+            Some(HandledRequestResult {
+                response: InternalServiceResponse::MediaRateNotification(notice),
+                uuid,
+            })
+        }
         Err(e) => Some(HandledRequestResult {
             response: failed(cid, peer_cid, request_id, e.to_string()),
             uuid,

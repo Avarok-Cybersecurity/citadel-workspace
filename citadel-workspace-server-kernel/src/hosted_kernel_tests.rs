@@ -95,6 +95,7 @@ pub(crate) async fn hosted_with_push(
         None,
         push,
         mailbox(),
+        None,
     )
     .await
     .expect("the hosted kernel builds");
@@ -154,6 +155,7 @@ async fn a_hosted_kernel_keeps_chat_files_only_as_large_as_its_config_says() {
             None,
             no_push(),
             mailbox(),
+            None,
         )
         .await
     };
@@ -211,6 +213,7 @@ async fn a_hosted_kernel_without_its_mailbox_table_does_not_build() {
         None,
         no_push(),
         mailbox(),
+        None,
     )
     .await;
     let refused = built.err().expect("no [mailbox]: no kernel");

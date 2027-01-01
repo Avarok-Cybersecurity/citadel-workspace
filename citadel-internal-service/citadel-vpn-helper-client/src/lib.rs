@@ -45,7 +45,7 @@ pub use client::{Applied, HelperClient};
 #[cfg(unix)]
 pub use client_error::HelperError;
 #[cfg(unix)]
-pub use once::{allow_on, end_heard, keep_off, status};
+pub use once::{allow_on, connect_in_turn, end_heard, keep_off, status, status_in_turn};
 #[cfg(unix)]
 pub use sharing::{can_share, Shared, SharedEnd};
 

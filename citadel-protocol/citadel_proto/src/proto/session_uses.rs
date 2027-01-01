@@ -9,9 +9,10 @@ use citadel_user::account_manager::AccountManager;
 use citadel_user::client_account::ClientNetworkAccount;
 
 impl<R: Ratchet, T: PlatformOps> CitadelSession<R, T> {
-    /// Its link to its server; `None` before it has an account.
+    /// Its link to its server: before it has an account, what a client dialled for.
     pub(crate) fn use_of_server(&self) -> Option<Use> {
-        self.session_cid.get().map(|cid| Use::Server { cid })
+        let account = self.session_cid.get().map(|cid| Use::Server { cid });
+        account.or_else(|| self.link.dial().map(|dial| dial.server))
     }
 
     /// Its link to the member `peer_cid`, whatever that runs over.

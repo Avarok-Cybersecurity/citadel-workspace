@@ -57,8 +57,8 @@ def person_agreed(view, cid):
     return any(s["cid"] == cid and s["agreed"] for s in view["offered"])
 
 
-WORKSPACE = (of_the_workspace, lambda cid: "AgreeWorkspace", workspace_agreed)
-PERSON = (of_a_person, lambda cid: {"AgreePerson": {"cid": cid}}, person_agreed)
+WORKSPACE = (of_the_workspace, lambda member, cid: member.vpn("VpnAct", action="AgreeWorkspace"), workspace_agreed)
+PERSON = (of_a_person, lambda member, cid: member.agree_to(cid), person_agreed)
 KINDS = {
     "advertised": Kind("a computer that only serves, which the workspace's admin advertises", *WORKSPACE, offer=advertise),
     "member": Kind("another member's computer, offered to this member", *PERSON, waits_for="J11"),

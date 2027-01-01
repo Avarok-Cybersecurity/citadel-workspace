@@ -42,6 +42,8 @@ pub mod link;
 pub mod link_kill;
 #[cfg(all(not(target_family = "wasm"), feature = "localhost-testing"))]
 pub mod link_tamper;
+#[cfg(not(target_family = "wasm"))]
+pub mod link_udp;
 #[cfg(all(not(target_family = "wasm"), feature = "localhost-testing"))]
 pub mod link_withhold;
 #[cfg(not(target_family = "wasm"))]

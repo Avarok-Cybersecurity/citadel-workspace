@@ -37,7 +37,7 @@ export function send_direct_to_internal_service(message: any): Promise<void>;
  * object — payload included — per frame. This takes the bytes directly and
  * builds the request in Rust.
  *
- * `repeat` says the page handles `MediaFramesDroppedNotification`, and whether this peer's link
+ * `repeat` says the page handles `MediaFramesDroppedNotification` and `MediaRateNotification`, and whether this peer's link
  * loses datagrams, so that audio is to be sent twice.
  *
  * Fire-and-forget by design. There is no ack to wait for; a frame that cannot
@@ -75,15 +75,15 @@ export interface InitOutput {
     readonly send_direct_to_internal_service: (a: any) => any;
     readonly send_media_frame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly types_hash: () => [number, number];
+    readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__wasm_bindgen_cc237382cae7951a___JsValue____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut_____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__alloc_98d089680bbbc9df___string__String____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__web_sys_bbe101c49023962b___features__gen_MessageEvent__MessageEvent____Output_______: (a: number, b: number) => void;
-    readonly wasm_bindgen_cc237382cae7951a___closure__destroy___dyn_core_d941ad8722425d2e___ops__function__FnMut__wasm_bindgen_cc237382cae7951a___JsValue____Output_______: (a: number, b: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___alloc_98d089680bbbc9df___string__String_____: (a: number, b: number, c: number, d: number) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___wasm_bindgen_cc237382cae7951a___JsValue__wasm_bindgen_cc237382cae7951a___JsValue_____: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___wasm_bindgen_cc237382cae7951a___JsValue_____: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___web_sys_bbe101c49023962b___features__gen_CloseEvent__CloseEvent_____: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___web_sys_bbe101c49023962b___features__gen_MessageEvent__MessageEvent_____: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke___wasm_bindgen_cc237382cae7951a___JsValue_____: (a: number, b: number, c: any) => void;
     readonly wasm_bindgen_cc237382cae7951a___convert__closures_____invoke______: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

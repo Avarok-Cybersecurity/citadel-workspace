@@ -71,7 +71,7 @@ function Offer({ holds }) {
   });
   return (
     <div style={{ padding: 16, maxWidth: 672 }} data-testid="vpn-harness">
-      <VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={{ people: KNOWN, spaces: [{ id: 'n1', label: 'Client engagements › Tidewater production readiness' }] }} spacesLabel="Spaces" onAllow={() => {}} />
+      <VpnOfferCard cid={SESSION} workspace="Tidewater Labs" known={{ people: KNOWN, spaces: [{ id: 'n1', label: 'Client engagements › Tidewater production readiness' }] }} network={{ graph: null, choices: new Map() }} spacesLabel="Spaces" onAllow={() => {}} />
     </div>
   );
 }

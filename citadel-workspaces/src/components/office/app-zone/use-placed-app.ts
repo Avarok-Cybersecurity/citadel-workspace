@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { AppInstall, PeerConsent } from 'citadel-workspace-client-ts';
 import { answerOpen } from '@/lib/citadel-apps/consent-model';
 import { ConversationStore } from '@/lib/citadel-apps/conversation/conversation-store';
+import { IdentityGate } from '@/lib/citadel-apps/runtime/identity-gate';
 import { recordPeerConsent } from '@/lib/citadel-apps/peer-for-me';
 import { refusalCopy } from '@/lib/citadel-apps/refusal-copy';
 import type { AppLink } from '@/lib/citadel-apps/app-link';
@@ -16,6 +17,7 @@ import { recordDisabledForMe } from '@/lib/citadel-apps/disabled-for-me';
 import { usePeerAnswering } from '@/lib/citadel-apps/peer-answering';
 import type { Placement } from '@/lib/citadel-apps/runtime/placement';
 import type { AppsResult } from '@/lib/workspace-service/apps-operations';
+import { useHostShows, type HostShows } from './app-loading';
 import type { AppZoneEnvironment, AppZoneHandle, ZoneHost } from './app-zone-environment';
 import { closeReasonFor, type ZoneNext } from './zone-close-reason';
 import { boundTo, zoneView, type ZoneFacts, type ZoneProps, type ZoneView } from './zone-state';
@@ -99,10 +101,11 @@ export function useRuntimeMount(
   running: AppInstall,
   mount: (slots: ZoneHost) => AppZoneHandle,
   reasonFor: (running: AppInstall) => CloseReason,
-): { host: React.RefObject<HTMLDivElement>; toolbar: React.RefObject<HTMLDivElement>; conversation: ConversationStore } {
+): { host: React.RefObject<HTMLDivElement>; toolbar: React.RefObject<HTMLDivElement>; conversation: ConversationStore; identity: IdentityGate; shows: HostShows } {
   const host: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const toolbar: React.RefObject<HTMLDivElement> = useRef<HTMLDivElement>(null);
   const [conversation] = useState<ConversationStore>(() => new ConversationStore());
+  const [identity] = useState<IdentityGate>(() => new IdentityGate());
   const { report, closed }: AppRun = useAppRun();
   useEffect(() => {
     const canvas: HTMLDivElement | null = host.current;
@@ -110,12 +113,14 @@ export function useRuntimeMount(
     if (canvas === null || bar === null) return undefined;
     let live: boolean = true;
     let handle: AppZoneHandle | null = null;
+    let ran: boolean = false;
     const watch: MutationObserver = new MutationObserver((): void => {
-      if (canvas.dataset.appState === 'stopped') report(new AppStopped(canvas.textContent ?? ''));
+      if (canvas.dataset.appState === 'running') ran = true;
+      if (canvas.dataset.appState === 'stopped') report(new AppStopped(canvas.textContent ?? '', ran));
     });
     watch.observe(canvas, { attributes: true, attributeFilter: ['data-app-state'] });
     void closed.current.then((): void => {
-      if (live) handle = mount({ canvas, toolbar: bar, conversation });
+      if (live) handle = mount({ canvas, toolbar: bar, conversation, identity });
     });
     // A passive cleanup: it runs after the commit's layout effects, so the reason is this commit's.
     // close() never rejects (mount-steps.ts reports a failure on a live page). One never mounted
@@ -125,6 +130,6 @@ export function useRuntimeMount(
       watch.disconnect();
       if (handle !== null) closed.current = handle.close(reasonFor(running));
     };
-  }, [running, mount, reasonFor, report, closed, conversation]);
-  return { host, toolbar, conversation };
+  }, [running, mount, reasonFor, report, closed, conversation, identity]);
+  return { host, toolbar, conversation, identity, shows: useHostShows(host) };
 }

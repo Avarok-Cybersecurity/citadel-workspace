@@ -11,6 +11,10 @@ pub(crate) fn shape(topology: &LiveNetworkTopology<LinkWeight>) -> LiveNetworkTo
         for edge in &mut node.outbound_edges {
             edge.weight.age_ms = 0;
         }
+        let path = node.metadata.peer_path.as_mut();
+        if let Some(measured) = path.and_then(|p| p.measured.as_mut()) {
+            measured.age_ms = 0;
+        }
     };
     ageless(&mut shape.my_node);
     shape.nodes.iter_mut().for_each(ageless);

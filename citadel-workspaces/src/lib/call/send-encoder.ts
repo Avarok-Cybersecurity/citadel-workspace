@@ -26,6 +26,7 @@ import {
   type LinkVerdict,
 } from './congestion';
 import type { VideoCodec } from './codec-support';
+import { PictureRates, PictureRoutes, applyRate, onNewRoute, rungThatFits } from './picture-rate';
 import { negotiateGroupVideoCodec } from './codec-negotiation';
 import type { WireFrame } from './frame-codec';
 import { debugLog } from '@/lib/debug-config';
@@ -39,6 +40,8 @@ export class SendEncoder {
   /** The ceiling this person asked for; see lib/call/video-quality. */
   private quality: VideoQuality = 'auto';
   private congestion: CongestionState = INITIAL_CONGESTION;
+  private readonly rates: PictureRates = new PictureRates();
+  private readonly routes: PictureRoutes = new PictureRoutes();
   private codec: VideoCodec | null = null;
   /** Our encode capabilities, probed once at start and reused to renegotiate. */
   private encoders: Array<{ codec: VideoCodec; hardware: boolean }> = [];
@@ -197,33 +200,43 @@ export class SendEncoder {
    * the person left the size to us, or the next frames meet the same end.
    */
   linkFellBehind(track: number, now: number): void {
-    this.adapt((state) => applyDrop(state, now));
+    this.adapt(now, (state) => applyDrop(state, now));
     if (track !== CALL_TRACK_AUDIO) this.requestKeyframe(track);
   }
 
-  /**
-   * How the far side says our stream is arriving.
-   *
-   * Until this was called, `congestion` never left rung 0 — so the encoder was
-   * configured once at full quality and never reconfigured, and four of the
-   * five ladder rungs were unreachable. The adaptation existed and never ran.
-   */
-  applyQualityReport(verdict: LinkVerdict): void {
-    // Only while the person has left the ceiling to us.
-    //
-    // Somebody who picked "High detail" picked it; having the ladder quietly
-    // step off it makes the setting a suggestion, which is the worst kind of
-    // control because it looks like it did something. The congestion state is
-    // still tracked -- it drives frame dropping, which is about latency rather
-    // than picture -- but it no longer reconfigures away from a chosen profile.
-    this.adapt((state) => applyReport(state, verdict));
+  /** How the far side says our stream is arriving. */
+  applyQualityReport(verdict: LinkVerdict, peerCid: bigint, now: number): void {
+    // The agent knows this link better, or another one that a larger picture would fill.
+    if (this.rates.knows(peerCid, now) || (verdict === 'clean' && this.rates.least(now) !== null)) return;
+    this.adapt(now, (state) => applyReport(state, verdict));
   }
 
-  private adapt(step: (state: CongestionState) => CongestionState): void {
+  /** The agent says how many bits a second the link to this peer takes of the picture. */
+  linkTakes(peerCid: bigint, bitsPerSecond: number, now: number): void {
+    this.rates.tell(peerCid, bitsPerSecond, now);
+    const least: number = this.rates.least(now) ?? bitsPerSecond;
+    const fits: number = rungThatFits(least, this.fullBitrate());
+    this.adapt(now, (state) => applyRate(state, fits, now));
+  }
+
+  /** The agent says which path carries the call to this peer; `others` are the rest of the call. */
+  linkRuns(peerCid: bigint, path: string, others: readonly bigint[], now: number): void {
+    if (!this.routes.changed(peerCid, path, now)) return;
+    this.rates.forget(peerCid);
+    this.adapt(now, (state) => onNewRoute(state, this.rates, others, this.fullBitrate(), now));
+  }
+
+  private fullBitrate(): number {
+    return cameraProfileFor(this.quality).bitrate + (this.screenEncoder ? screenProfileFor(this.quality).bitrate : 0);
+  }
+
+  private adapt(now: number, step: (state: CongestionState) => CongestionState): void {
+    // Somebody who picked "High detail" picked it: the ladder does not step off a chosen size.
     if (!allowsAdaptation(this.quality)) return;
     const wasPaused: boolean = videoPaused(this.congestion);
     this.congestion = step(this.congestion);
     const paused: boolean = videoPaused(this.congestion);
+    if (paused && !wasPaused) this.routes.pictureOff(now);
     if (paused !== wasPaused) this.onVideoPausedForLink(paused);
   }
 

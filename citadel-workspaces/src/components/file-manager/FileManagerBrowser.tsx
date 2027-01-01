@@ -16,6 +16,7 @@ import { VFSBulkBar } from './VFSBulkBar';
 import { VFSInspector, VFSInspectorSheet, type VFSInspectorProps } from './VFSInspector';
 import { openItem } from './useItemActivation';
 import { useDoubleClickOrigin, type DoubleClickOrigin } from './use-double-click-origin';
+import { MissingItem } from './MissingItem';
 import { formatModified } from './item-format';
 import type { UseFileManagerContentResult } from './useFileManagerContent';
 import type { FileManagerView } from './useFileManagerView';
@@ -52,11 +53,7 @@ export function FileManagerBrowser({ fm, v, tree, footer }: FileManagerBrowserPr
     <div className="flex min-h-0 flex-1" {...pair}>
       <div className="flex min-w-0 flex-1 flex-col">
         {panel.kind === 'bulk' && <VFSBulkBar nodes={panel.nodes} actions={v.actions} onClear={fm.clearSelection} />}
-        {fm.missingItem !== null && (
-          <p className="border-b border-border bg-warning/10 px-[16px] py-[8px] text-sm text-foreground" role="status" data-testid="vfs-missing-item">
-            &ldquo;{fm.missingItem}&rdquo; is not in this folder any more. It may have been renamed, moved or deleted.
-          </p>
-        )}
+        <MissingItem name={fm.missingItem} />
         <VFSContentGrid
           tree={tree} currentPath={fm.currentPath} view={v.view} actions={v.actions} isP2P={isP2P} storageName={fm.storageName}
           pendingPaths={fm.pendingPaths} peerLabel={fm.storageLabel} cutItemPaths={fm.cutItemPaths} hasPasteItems={fm.hasPasteItems}

@@ -11,7 +11,12 @@ import type { UsageClass } from "./UsageClass";
 /**
  * An edge's attributes (DESIGN.md §2.4).
  */
-export type EdgeMetadata = { transport: EdgeTransport, path_kind: EdgePathKind, state: EdgeState, 
+export type EdgeMetadata = { transport: EdgeTransport, 
+/**
+ * `Some(false)` when this device cannot tell how the hop is carried (the far side of a relay
+ * the peer allocated on): `transport` is then only a placeholder, not to be shown.
+ */
+transport_known?: boolean | null, path_kind: EdgePathKind, state: EdgeState, 
 /**
  * The traffic this hop carries now.
  */

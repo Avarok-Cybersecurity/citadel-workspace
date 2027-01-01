@@ -20,7 +20,12 @@ use super::transport;
 /// How long an attempt runs alone before the next joins it. An allocation is two or three round
 /// trips (the unauthenticated request, then the authenticated one), so a reachable server
 /// usually answers first and no second allocation is opened.
-pub(super) const STAGGER: Duration = Duration::from_millis(500);
+pub const STAGGER: Duration = Duration::from_millis(500);
+
+/// The same for a call that is silent until it has a relay: a network that blocks UDP must not
+/// cost it half a second for each transport it blocks. A slow server may then give a second
+/// allocation, which is released.
+pub const RECOVERING_STAGGER: Duration = Duration::from_millis(100);
 
 /// Which transports lead, among servers that could all be tried.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -81,6 +86,16 @@ pub async fn allocate_first(
     tls: Option<Arc<rustls::ClientConfig>>,
     order: TransportOrder,
 ) -> io::Result<TurnAllocation> {
+    allocate_raced(servers, tls, order, STAGGER).await
+}
+
+/// [`allocate_first`], the next server joining after `stagger`.
+pub async fn allocate_raced(
+    servers: &[&TurnServerCredential],
+    tls: Option<Arc<rustls::ClientConfig>>,
+    order: TransportOrder,
+    stagger: Duration,
+) -> io::Result<TurnAllocation> {
     // Owned, so that the returned future is `Send` whatever its caller borrowed.
     let servers: Vec<_> = interleaved(servers, order).into_iter().cloned().collect();
     let attempts = servers.into_iter().map(|server| {
@@ -93,7 +108,7 @@ pub async fn allocate_first(
             allocated
         }
     });
-    staggered(attempts, STAGGER)
+    staggered(attempts, stagger)
         .await
         .unwrap_or_else(|| Err(no_server()))
 }

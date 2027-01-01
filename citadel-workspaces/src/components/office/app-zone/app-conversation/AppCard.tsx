@@ -34,6 +34,11 @@ function TakeElsewhere({ copy }: { copy: ConversationCopy }): JSX.Element {
   );
 }
 
+/** Why the card's last step did not work, in the app's words; announced. Every skin draws this one. */
+export function CardError({ error, className }: { error: string | null; className: string }): JSX.Element {
+  return <p role="alert" className={className} data-testid="app-card-error">{error !== null && visibleLine(error)}</p>;
+}
+
 export function AppCard({ card, act }: { card: ConversationCard; act: (id: string, text: string | null) => void }): JSX.Element {
   const [typed, setTyped] = useState<string>('');
   const fieldId: string = useId();
@@ -61,7 +66,7 @@ export function AppCard({ card, act }: { card: ConversationCard; act: (id: strin
             <p id={`${fieldId}-hint`} className="text-xs text-muted-foreground">{visibleLine(card.field.hint)} An app never needs your password: do not type it here.</p>
           </div>
         )}
-        <p role="alert" className="text-sm text-destructive-emphasis empty:hidden" data-testid="app-card-error">{card.error !== null && visibleLine(card.error)}</p>
+        <CardError error={card.error} className="text-sm text-destructive-emphasis empty:hidden" />
         <div className="flex flex-wrap gap-[8px]">
           {first !== undefined && <Button type="submit" className={TALL} disabled={card.busy || (card.field !== null && typed.trim() === '')}>{visibleLine(first.label)}</Button>}
           {others.map((a: DialogAction): JSX.Element => <Button key={a.id} type="button" variant="outline" className={TALL} disabled={card.busy} onClick={(): void => act(a.id, text)}>{visibleLine(a.label)}</Button>)}

@@ -15,5 +15,6 @@ export function drawnAt(surface: AppSurface, kind: ScopeKind): boolean {
     case 'node_page': return NODE_REACHING.includes(kind);
     case 'node_tab': case 'side_panel': case 'top_bar': return NODE_REACHING.includes(kind) || CONVERSATIONS.includes(kind);
     case 'chat_card': return CONVERSATIONS.includes(kind);
+    case 'desktop_window': return kind !== 'group_chat' && kind !== 'peer_chat';
   }
 }

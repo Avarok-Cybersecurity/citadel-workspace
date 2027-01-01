@@ -95,7 +95,7 @@ fn offering_to<R: Ratchet>(
     conn: &Connection<R>,
     names: &HashMap<(u64, u64), String>,
 ) -> Vec<PersonOffer> {
-    let listed = super::advertised::listed(conn.vpn_list.as_ref());
+    let listed = conn.vpn_servers.cids();
     let mut people: Vec<PersonOffer> = conn
         .hellos
         .peers_heard()

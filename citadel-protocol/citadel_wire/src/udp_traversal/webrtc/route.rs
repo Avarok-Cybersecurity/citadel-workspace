@@ -24,6 +24,11 @@ impl Route {
         }
     }
 
+    /// This side has left its addresses; the relay it had goes with them.
+    pub(super) fn left(&mut self) {
+        self.local_relay = None;
+    }
+
     pub(super) fn learned(&mut self, candidate: &Candidate) {
         if candidate.kind() == CandidateKind::Relayed {
             self.remote_relays.insert(candidate.addr());
@@ -50,6 +55,14 @@ impl Route {
         })
     }
 
+    /// Where the route's packets go next, once DTLS has gone over it: `None` for the relay's
+    /// own, which go to its server.
+    pub(super) fn sends_to(&self) -> Option<SocketAddr> {
+        self.chosen
+            .filter(|(source, _)| self.local_relay != Some(*source))
+            .map(|(_, destination)| destination)
+    }
+
     /// The peer this side's relay sends to, when the route starts there.
     pub(super) fn relayed_to(&self) -> Option<SocketAddr> {
         self.chosen
@@ -57,3 +70,7 @@ impl Route {
             .map(|(_, destination)| destination)
     }
 }
+
+#[cfg(test)]
+#[path = "route_tests.rs"]
+mod tests;

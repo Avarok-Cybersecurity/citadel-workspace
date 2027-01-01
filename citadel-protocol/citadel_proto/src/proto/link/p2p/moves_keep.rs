@@ -6,10 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use citadel_crypt::ratchets::Ratchet;
+use netbeam::sync::network_endpoint::NetworkEndpoint;
 
 use super::Leg;
 use crate::proto::link::p2p::context::P2pLinkContext;
 use crate::proto::misc::platform_ops::PlatformOps;
+use crate::proto::peer::coordination::PATH_MOVE_LEFT;
 use crate::proto::peer::p2p_conn_handler::DirectP2PRemote;
 use crate::proto::peer::p2p_path::P2pPathCell;
 use crate::proto::peer::route_move;
@@ -40,6 +42,15 @@ pub(super) async fn leaves(cell: P2pPathCell, from: Leg) {
         .await;
 }
 
+/// Resolves once either end's route is no longer where it stood, `from` at this one: the stage
+/// needs both ends, so neither waits in it for one that is gone.
+pub(super) async fn either_leaves(app: &NetworkEndpoint, cell: P2pPathCell, from: Leg) {
+    if let Err(err) = app.on(PATH_MOVE_LEFT).net_select(leaves(cell, from)).await {
+        log::warn!(target: "citadel", "The end of a move can no longer be shared with the peer: {err}");
+        std::future::pending().await
+    }
+}
+
 /// Moves the connection off its P2P route onto the server relay, as a lost route does.
 pub(super) fn cut<R: Ratchet, T: PlatformOps>(ctx: &P2pLinkContext<R, T>) {
     if let Some(session) = CitadelSession::upgrade_weak(&ctx.session) {
@@ -61,7 +72,7 @@ pub(crate) fn keeps_warm(
     let kind = match from {
         Leg::Turn => keep_relay_for_calls,
         Leg::Direct | Leg::DirectIpv6 | Leg::DirectIpv4 => true,
-        Leg::ServerRelay | Leg::PeerRelay | Leg::HoldsIpv6 | Leg::TurnOurs => false,
+        Leg::ServerRelay | Leg::PeerRelay | Leg::Spare | Leg::HoldsIpv6 | Leg::TurnOurs => false,
     };
     call_held && !drained && kind
 }

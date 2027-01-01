@@ -10,7 +10,7 @@ import { eventEmitter } from '@/lib/event-emitter';
 import { sampleSelection, sampleSelections, sampleTopology, SAMPLE_CIDS, SPEC } from '@/test/network-topology-sample';
 import { coordinateKey } from '../model';
 import { networkPathStore } from '../session-network';
-import { networkPathAgent } from '../wiring';
+import { networkPathAgent, routeChoiceAgent } from '../wiring';
 
 const ME: bigint = SAMPLE_CIDS.me;
 let sent: Record<string, Record<string, unknown>>[] = [];
@@ -53,6 +53,26 @@ describe('following a session', () => {
     await flush();
     expect(networkPathStore.get(ME).graph).toBeNull();
     stop();
+  });
+});
+
+describe('following the choices alone', () => {
+  it('asks once, without starting the map, and takes each change of a choice until unfollowed', async () => {
+    const stop: () => void = routeChoiceAgent.followChoices(ME);
+    expect(sent[0]).toEqual({ GetNetworkTopology: { request_id: lastId(), cid: ME, once: true } });
+    answer({ GetNetworkTopologySuccess: { cid: ME, topology: sampleTopology(3n, 100), selections: [sampleSelection('sam', 'reliable', 'direct', [], true)], request_id: lastId() } });
+    await flush();
+    const pinned = (): boolean | undefined => networkPathStore.selection(ME, SAMPLE_CIDS.sam, 'messaging')?.pinned;
+    expect(pinned()).toBe(true);
+    expect(networkPathStore.get(ME).graph).toBeNull();
+    answer({ PathSelectionNotification: { cid: 9n, selection: sampleSelection('sam', 'reliable', 'direct', [], false), request_id: null } });
+    expect(pinned()).toBe(true);
+    answer({ PathSelectionNotification: { cid: ME, selection: sampleSelection('sam', 'reliable', 'direct', [], false), request_id: null } });
+    expect(pinned()).toBe(false);
+    stop();
+    answer({ PathSelectionNotification: { cid: ME, selection: sampleSelection('sam', 'reliable', 'direct', [], true), request_id: null } });
+    expect(pinned()).toBe(false);
+    expect(networkPathStore.selection(ME, SAMPLE_CIDS.alex, 'messaging')).toBeNull();
   });
 });
 

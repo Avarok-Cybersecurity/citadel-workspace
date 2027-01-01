@@ -1,6 +1,7 @@
 //! The rows a view offers come from the workspace's list as the agent accepted it.
 
 use super::*;
+use crate::kernel::vpn::workspace_servers::WorkspaceServers;
 
 #[tokio::test]
 async fn the_accepted_list_is_what_the_view_offers() {
@@ -31,7 +32,10 @@ async fn the_accepted_list_is_what_the_view_offers() {
         .offered
         .is_empty());
     let with_list = Context {
-        advertised: Some(&list),
+        advertised: &WorkspaceServers {
+            own: None,
+            list: Some(list),
+        },
         ..cx(&store, VpnSupport::Ready)
     };
     let offered = view(with_list, get()).await.offered;

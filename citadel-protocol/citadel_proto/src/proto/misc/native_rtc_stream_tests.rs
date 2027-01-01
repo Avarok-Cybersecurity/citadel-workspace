@@ -5,7 +5,13 @@ use citadel_io::tokio::{self, sync::mpsc};
 fn pair() -> (RtcByteStream, RtcByteStream) {
     let (a_tx, b_rx) = mpsc::channel(4);
     let (b_tx, a_rx) = mpsc::channel(4);
-    let end = |sender, messages| RtcByteStream::new(RtcChannel { sender, messages });
+    let end = |sender: mpsc::Sender<Vec<u8>>, messages| {
+        RtcByteStream::new(RtcChannel {
+            paced: sender.clone(),
+            sender,
+            messages,
+        })
+    };
     (end(a_tx, a_rx), end(b_tx, b_rx))
 }
 
@@ -32,6 +38,7 @@ async fn no_message_is_longer_than_the_datagrams_can_wait_for() {
     let (tx, mut rx) = mpsc::channel(64);
     let (_peer, messages) = mpsc::channel(1);
     let mut stream = RtcByteStream::new(RtcChannel {
+        paced: tx.clone(),
         sender: tx,
         messages,
     });

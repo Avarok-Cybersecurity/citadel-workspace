@@ -226,6 +226,9 @@ jobs:
       # keeps upstream's tests, its MESSAGE-INTEGRITY known answers among them; no SDK workspace runs them.
       - run: cargo test --locked --manifest-path citadel-protocol/vendor/stun/Cargo.toml
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+      # The vendored sctp-proto (retransmissions stop backing off at a second) keeps upstream's tests, too.
+      - run: cargo test --locked --manifest-path citadel-protocol/vendor/sctp-proto/Cargo.toml
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
       # tools/pq-handshake: the TLS client scripts/smoke-agent.sh speaks to the agent through.
       - run: cargo fmt --manifest-path tools/pq-handshake/Cargo.toml --check
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -354,16 +357,12 @@ jobs:
           test -n "$version" || { echo "::error::no wasm-bindgen in crates/photo-decode/Cargo.lock"; exit 1; }
           cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
           PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-photo-decode.mjs --check
-      # The workspace protocol's codec (citadel-workspace-codec): its native tests, clippy for the
-      # page's wasm32, and the module and binary vendored into the client and the UI must be what
-      # the source builds.
-      - name: Workspace codec - tests, clippy for wasm32, and vendored module match the source
+      # The workspace protocol's codec (citadel-workspace-codec): its native tests, and clippy for the
+      # page's wasm32. This job may run on a Mac, and the vendored module is the Linux build, so
+      # workspace-codec-bytes compares that.
+      - name: Workspace codec - fmt, tests, and clippy for wasm32
         run: |
           (cd citadel-workspace-codec && cargo fmt --check && cargo test --locked && cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings)
-          version="$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' citadel-workspace-codec/Cargo.lock)"
-          test -n "$version" || { echo "::error::no wasm-bindgen in citadel-workspace-codec/Cargo.lock"; exit 1; }
-          cargo install wasm-bindgen-cli --locked --version "$version" --root "$RUNNER_TEMP/wasm-bindgen-$version"
-          PATH="$RUNNER_TEMP/wasm-bindgen-$version/bin:$PATH" node scripts/build-workspace-codec.mjs --check
       # The wake seal (citadel-wake-seal): a push's wake notice sealed to the device's ML-KEM-768
       # key. One raw binary serves the service worker and the tenant object; it must be what the
       # source builds.
@@ -518,8 +517,10 @@ jobs:
     name: The ${{ matrix.target }} agent ships no build-machine home path
     # The Intel Mac leg cross-compiles on Apple Silicon, and the agent crate alone is most of it:
     # 42 min of a 52m40s build on master (run 50360246429), and still compiling after 47 min when
-    # 0.15.31 hit the old 60-minute bound (run 50410979642). The same bound as the release leg.
-    timeout-minutes: 90
+    # 0.15.31 hit the old 60-minute bound (run 50410979642). The Apple Silicon leg took 54 to 66
+    # min and, on a slow runner, was still compiling after 90 (run 53046457634). The same bound as
+    # the release leg.
+    timeout-minutes: 120
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -930,11 +931,9 @@ jobs:
         run: node --test scripts/lib/agent-test-features.test.mjs scripts/lib/releases-have-no-vpn.test.mjs && node scripts/check-releases-have-no-vpn.mjs
       - name: Every root test of the VPN helper is run
         run: node --test scripts/lib/vpn-root-tests-run.test.mjs && node scripts/check-vpn-root-tests-run.mjs
-      - name: The VPN is not released with known failures
-        # Refuses the queue, master and a pull request into master that is not a draft while
-        # expected.json of the full-tunnel test lists any (vpn-full-tunnel.yml). Goes with that file.
+      - name: The full-tunnel test decides this run, for a change to anything it is built from
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/vpn-full-tunnel-is-proved.test.mjs citadel-workspace-internal-service/tests/netns/tolerate.test.mjs && node scripts/check-vpn-full-tunnel-is-proved.mjs
+        run: node --test scripts/lib/vpn-full-tunnel-is-required.test.mjs
       - name: The terms' effective date is not a placeholder
         # The merge queue only: a branch may carry approved terms whose date is pinned at the
         # version-move step, and its PR checks stay green, but master never receives the placeholder.
@@ -1103,7 +1102,7 @@ jobs:
         run: node --test scripts/lib/preflight-stamp.test.mjs scripts/lib/preflight-stamp-io.test.mjs scripts/lib/playwright-builds.test.mjs scripts/lib/preflight-stamp-keys.test.mjs scripts/lib/preflight-build-stamps.test.mjs scripts/lib/preflight-build-traced.test.mjs scripts/lib/read-trace.test.mjs scripts/lib/read-trace-spawn.test.mjs
       - name: The pre-push hook verifies the tier's stamps, pre-push covers what pre-commit leaves out, the hook lock queues its waiters, and node_modules is the one the lockfile describes
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs
+        run: node --test scripts/lib/preflight-push.test.mjs scripts/lib/hook-lock-queue.test.mjs scripts/lib/cargo-gates.test.mjs scripts/lib/installed-modules.test.mjs scripts/lib/scratch-git.test.mjs scripts/lib/root-vitest.test.mjs scripts/lib/preflight-ci-only.test.mjs scripts/lib/linux-builds.test.mjs
       # Temporary, with .github/workflows/vpn-proof-env.yml (its header).
       - name: The VPN proof environment's tool removes only what it recorded, and never production's or staging's
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -1448,6 +1447,13 @@ jobs:
         # A refresh at the wrong moment logged the user out of every session in
         # that tab; the only trace was a line saying the send failed.
         run: node scripts/check-session-removals-are-documented.mjs
+
+      - name: A contact's connection is never removed without the supervisor hearing
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        # A call's re-dial took the contact out of the session and said nothing;
+        # when that dial failed the supervisor still counted it as connected, and
+        # nobody dialled it again.
+        run: node scripts/check-peer-removals-are-reported.mjs
 
       - name: Media chooses a channel, a session and a window by identity
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -2431,6 +2437,17 @@ jobs:
           sudo mkswap /swapfile-build
           sudo swapon /swapfile-build
           free -m
+      # Beside the build of the tests, which takes longer: after them its packages alone took three
+      # minutes of the job's time. The step that needs it waits for it and says how it went.
+      - name: coturn, as the relays build it, meanwhile
+        run: |
+          cat > "$RUNNER_TEMP/coturn.sh" <<'EOF'
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libssl-dev libevent-dev libsystemd-dev pkg-config
+          timeout 10m deploy/turn/server/build-coturn.sh "$RUNNER_TEMP/coturn"
+          EOF
+          nohup bash -c 'code=0; bash "$RUNNER_TEMP/coturn.sh" || code=$?; echo "$code" > "$RUNNER_TEMP/coturn.part"; mv "$RUNNER_TEMP/coturn.part" "$RUNNER_TEMP/coturn.exit"' > "$RUNNER_TEMP/coturn.log" 2>&1 < /dev/null &
       - name: Run Cargo Nextest
         # `--features websockets`: the origin-policy and handshake tests are
         # behind `#[cfg(feature = "websockets")]`, which is not a default. Without
@@ -2455,6 +2472,23 @@ jobs:
           # Nothing restores a target here, so incremental state is written and never read. Off,
           # with the swap above, the build took 721 s on average against 837 s on master's
           # settings, three runs of each side by side (probe run 51078047545).
+          CARGO_INCREMENTAL: "0"
+      - name: coturn, once it is built
+        timeout-minutes: 12
+        run: |
+          until [ -e "$RUNNER_TEMP/coturn.exit" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/coturn.log"
+          exit "$(cat "$RUNNER_TEMP/coturn.exit")"
+      # The agent's tests ignored for want of coturn's `turnserver`, found by their ignore text;
+      # the SDK's run in its own suite (citadel-protocol.yml).
+      - name: The agent over a real relay
+        # The workspace's features and package set, so the binaries above are reused.
+        run: ../citadel-protocol/ci/turnserver-tests.sh citadel-internal-service --workspace --features websockets,webtransport
+        working-directory: citadel-internal-service
+        env:
+          CITADEL_TURNSERVER_BIN: ${{ runner.temp }}/coturn/bin/turnserver
+          TMPDIR: ${{ runner.temp }}
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
           CARGO_INCREMENTAL: "0"
 
   rust-tests:
@@ -3014,6 +3048,15 @@ jobs:
         if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 12
         run: npm run check:app-page
+        env:
+          POLISH_ENGINES: chromium
+        working-directory: citadel-workspaces
+      # The place around an app: the panel that unlocks this person's identity, the skeleton while it loads, a load
+      # that fails, and the line saying who sees what; at 1440 and 390, light and dark, by keyboard.
+      - name: App place, identity and loading
+        if: ${{ matrix.shard == 'b' && !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: npm run check:app-place
         env:
           POLISH_ENGINES: chromium
         working-directory: citadel-workspaces
@@ -4700,7 +4743,7 @@ jobs:
       - name: The browser tests' macOS coturn is the relays' coturn
         run: node scripts/check-coturn-pins-agree.mjs
       - name: The scripts
-        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh
+        run: shellcheck -S warning deploy/turn/*.sh deploy/turn/server/*.sh citadel-protocol/ci/coturn-macos.sh citadel-protocol/ci/turn-for-browser-tests.sh citadel-protocol/ci/turnserver-tests.sh
       - name: The suite
         working-directory: deploy/turn
         env:
@@ -4899,9 +4942,22 @@ jobs:
       - name: Dependency graphs, off and on, and the packages that declare vpn
         if: ${{ matrix.part == 'root' && !cancelled() && steps.ready.outcome == 'success' }}
         run: node citadel-protocol/ci/vpn-build-flag.mjs graph --manifest scripts/vpn-build-flag.json
-      - name: Tests with vpn - root workspace
+      # `rust-tests-vpn` runs the server kernel's whole suite with vpn. Each of its 246 test programs
+      # holds the SDK, and together with the agent's they need more than the 111 GB a freed runner has,
+      # so those that hang on the flag run here too, and the rest only there.
+      - name: Tests with vpn - the server kernel's that hang on the flag
         if: ${{ matrix.part == 'root' && !cancelled() && steps.ready.outcome == 'success' }}
-        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . -- cargo test --locked {packages} --features vpn
+        run: |
+          set -euo pipefail
+          tests=$(grep -lE 'feature *= *"vpn"' citadel-workspace-server-kernel/tests/*.rs)
+          args=()
+          for file in $tests; do args+=(--test "$(basename "$file" .rs)"); done
+          cargo test --locked -p citadel-workspace-server-kernel --features vpn --no-fail-fast --lib "${args[@]}"
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      - name: Tests with vpn - the agent program
+        if: ${{ matrix.part == 'root' && !cancelled() && steps.ready.outcome == 'success' }}
+        run: node citadel-protocol/ci/vpn-build-flag.mjs run --manifest scripts/vpn-build-flag.json --workspace . --only citadel-workspace-internal-service -- cargo test --locked {packages} --features vpn
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
       # The linked test programs, each with the SDK in it, fill the disk before the later steps end.
@@ -4990,11 +5046,44 @@ jobs:
           PER_TEST_SECS: 300
         run: ../scripts/vpn-root-tests.sh
 
+  # The module and binary vendored into the client and the UI must be, byte for byte, what
+  # citadel-workspace-codec/ builds on Linux x86_64. A job of its own, always hosted Linux and in
+  # every run, whatever the change touches (scripts/lib/linux-builds.test.mjs holds it so).
+  workspace-codec-bytes:
+    needs: [fast-gates]
+    name: The vendored workspace codec is what its source builds
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/no-nested-repos
+      - name: The workspace codec's compiler and its exact wasm-bindgen
+        id: codec-tools
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/workspace-codec-tools
+      - name: The vendored workspace codec is what its source builds
+        id: codec-check
+        if: ${{ !cancelled() && steps.codec-tools.outcome == 'success' }}
+        run: node scripts/build-workspace-codec.mjs --check
+      - name: The codec this source builds, to commit
+        id: codec-rebuilt
+        if: ${{ failure() && steps.codec-check.outcome == 'failure' }}
+        run: node scripts/build-workspace-codec.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && steps.codec-rebuilt.outcome == 'success' }}
+        with:
+          name: workspace-codec-vendored
+          path: |
+            citadel-workspace-client-ts/codec/
+            citadel-workspaces/public/workspace-codec/
+          if-no-files-found: error
+
   wasm-rebuild-diff:
     uses: ./.github/workflows/wasm-rebuild-diff.yml
 
   # The own suites of the agent, its messaging layer, the SDK and the docs engine, which ran in
-  # their own repositories until those were folded in: each runs when the change touches what it tests, in every tier. Skipped
+  # their own repositories until those were folded in, and the VPN's full-tunnel test: each runs when
+  # the change touches what it tests, in every tier. Skipped
   # otherwise, the skip is recorded as `not_needed` for all-green and for Publish Images
   # (scripts/lib/path-owned-suites.mjs, whose names these are).
   agent-suite:
@@ -5029,6 +5118,11 @@ jobs:
     needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
     if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'docs-engine-bench') }}
     uses: ./.github/workflows/citadel-docs-bench.yml
+  vpn-full-tunnel:
+    name: VPN full tunnel
+    needs: [tier, fast-gates, clippy, app-sdk, wasm-rebuild-diff]
+    if: ${{ !contains(fromJSON(needs.tier.outputs.not_needed), 'vpn-full-tunnel') }}
+    uses: ./.github/workflows/vpn-full-tunnel.yml
 
   all-green:
     name: Validation passed
@@ -5060,6 +5154,7 @@ jobs:
       - tenant-worker-tests
       - turn-relay-tests
       - wt-edge-tests
+      - workspace-codec-bytes
       - vpn-build-flag
       - vpn-helper
       - agent-suite
@@ -5067,6 +5162,7 @@ jobs:
       - sdk-suite
       - docs-engine-suite
       - docs-engine-bench
+      - vpn-full-tunnel
     # It only reads a JSON blob; the timeout is the house rule, not a need.
     timeout-minutes: 5
     # Hosted, never the Mac: a seconds-long job queued behind Mac slots held every run's verdict, and

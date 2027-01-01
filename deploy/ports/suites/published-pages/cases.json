@@ -1,0 +1,1 @@
+{ "cases": ["place.idempotent", "place.timeout", "remove.timeout", "semantics.never_on_the_workspace_host"] }

@@ -23,6 +23,7 @@ import { setSelectedUser } from '@/lib/tab-context';
 import { setTreeSchema } from '@/lib/entity-type-registry';
 import { WORKSPACE_ROOT_ID } from '@/lib/workspace-constants';
 import { treeNode } from './scenarios-screens.jsx';
+import { WithAgent } from './scenarios-about.jsx';
 import { ROLE_TABLE } from './scenarios-permissions.jsx';
 import { workspaceState } from './workspace-state';
 
@@ -139,6 +140,7 @@ export const SETTINGS_SCENARIOS = {
   ),
   // One section each, on a bare page: what the control, spacing and target checks measure.
   settings: settingsSection('profile'), 'settings-appearance': settingsSection('appearance'), 'settings-privacy': settingsSection('privacy'), 'settings-notifications': settingsSection('notifications'),
-  'settings-page': () => <InShell as={q('as', 'owner')} section={q('section', null)} />,
+  // About's figures come from the agent, stood in for; no other section is given one.
+  'settings-page': () => { const page = <InShell as={q('as', 'owner')} section={q('section', null)} />; return q('section', null) === 'about' ? <WithAgent>{page}</WithAgent> : page; },
   'device-settings': () => <OnDevice section={q('section', null)} />,
 };

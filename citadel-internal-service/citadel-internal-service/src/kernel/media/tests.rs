@@ -3,6 +3,7 @@
 //! reassembly + jitter, and the outbound packetization path via a fake sink.
 
 use super::lane::media_lane;
+use super::outbound::Reports;
 use super::pump::pump_inbound;
 use super::{FragmentSink, MediaOutbound, MediaSession, Outgoing, MEDIA_CONFIG};
 
@@ -11,7 +12,7 @@ pub(super) const TEST_EPOCH: u16 = 7;
 use bytes::BytesMut;
 use citadel_internal_service_types::InternalServiceResponse;
 use citadel_sdk::citadel_media::{FrameFlags, Packetizer, TrackId, TrackKind};
-use citadel_sdk::prelude::{NetworkError, SecBuffer};
+use citadel_sdk::prelude::{DatagramLane, NetworkError, SecBuffer};
 use futures::channel::mpsc as futures_mpsc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -19,18 +20,30 @@ use uuid::Uuid;
 type ClientRx = tokio::sync::mpsc::UnboundedReceiver<InternalServiceResponse>;
 type ClientTx = tokio::sync::mpsc::UnboundedSender<InternalServiceResponse>;
 
-struct FakeSink(tokio::sync::mpsc::UnboundedSender<BytesMut>);
+pub(super) struct FakeSink(pub(super) tokio::sync::mpsc::UnboundedSender<BytesMut>);
 
 impl FragmentSink for FakeSink {
-    async fn room(&self) -> Result<(), NetworkError> {
+    async fn room(&self, _: DatagramLane) -> Result<(), NetworkError> {
         Ok(())
     }
 
-    fn send(&self, fragment: BytesMut) -> Result<(), NetworkError> {
+    fn send(&self, _: DatagramLane, fragment: BytesMut) -> Result<(), NetworkError> {
         self.0
             .send(fragment)
             .map_err(|e| NetworkError::msg(e.to_string()))
     }
+
+    fn round_trip(&self) -> Option<Duration> {
+        None
+    }
+}
+
+/// For a pump whose reports nobody sends.
+pub(super) fn unread_reports() -> Reports {
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    MediaOutbound::new(FakeSink(tx), TEST_EPOCH)
+        .unwrap()
+        .reports()
 }
 
 fn outgoing(flags: u8, bytes: usize) -> Outgoing {
@@ -107,6 +120,7 @@ async fn pump_returns_receive_half_on_shutdown() {
         2,
         client_tx,
         lane_tx,
+        unread_reports(),
     ));
     shutdown_tx.send(()).expect("pump alive");
     let recovered = pump.await.expect("pump join");
@@ -127,6 +141,7 @@ async fn pump_reports_dead_path_when_stream_ends() {
         2,
         client_tx,
         lane_tx,
+        unread_reports(),
     ));
     drop(datagram_tx);
     let recovered = pump.await.expect("pump join");
@@ -150,6 +165,7 @@ async fn pump_delivers_reassembled_frames_in_order() {
         22,
         client_tx,
         lane_tx,
+        unread_reports(),
     ));
     feed_two_frames(&datagram_tx).await;
 
@@ -189,6 +205,7 @@ async fn pump_survives_client_loss_and_returns_receive_half() {
         2,
         client_tx,
         lane_tx,
+        unread_reports(),
     ));
     // Delivery of the first frame fails against the dead client, which must end
     // the pump WITHOUT consuming the receive half.

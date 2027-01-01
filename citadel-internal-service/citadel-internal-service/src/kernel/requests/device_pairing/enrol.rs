@@ -41,6 +41,7 @@ pub(super) async fn enrol<T: IOInterface + Sync, R: Ratchet>(
     let begins = this.begins(&account.username, Way::Paired(asker)).await?;
     let _name = NameHeld::take(&this.connecting_usernames, &account.username)?;
     leftover::check(this, cid, &account.username, &server_host).await?;
+    crate::kernel::account_server::about_to_dial(&account.username, &server_host);
     let window = matches!(opened.standing, Standing::SignInWindow(_));
     if window {
         leftover::check_for_a_window(this, cid).await?;

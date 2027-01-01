@@ -8,7 +8,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::RtcPeerConnection;
 
 use super::wasm_rtc::await_js_promise;
-use super::wasm_rtc_host::RtcRoute;
+use super::wasm_rtc_host::{ReportedRelay, RtcRoute};
+use citadel_wire::udp_traversal::turn_relay::TurnTransport;
 
 fn text(stat: &JsValue, key: &str) -> Option<String> {
     Reflect::get(stat, &key.into()).ok()?.as_string()
@@ -39,11 +40,35 @@ fn selected_pair(stats: &js_sys::Map) -> Option<JsValue> {
     }
 }
 
-pub(super) async fn route_of(pc: &RtcPeerConnection) -> io::Result<RtcRoute> {
+async fn selected(pc: &RtcPeerConnection) -> io::Result<(js_sys::Map, JsValue)> {
     let report = await_js_promise(pc.get_stats()).await?;
-    let stats: &js_sys::Map = report.unchecked_ref();
-    let pair = selected_pair(stats)
+    let stats: js_sys::Map = report.unchecked_into();
+    let pair = selected_pair(&stats)
         .ok_or_else(|| io::Error::other("the statistics name no selected candidate pair"))?;
+    Ok((stats, pair))
+}
+
+/// The TURN server this end's half of the selected pair was allocated on (`url` and
+/// `relayProtocol` of an `RTCIceCandidateStats`; Firefox gives no `url`).
+pub(super) async fn relay_of(pc: &RtcPeerConnection) -> io::Result<ReportedRelay> {
+    let (stats, pair) = selected(pc).await?;
+    let local = text(&pair, "localCandidateId").map(|id| stats.get(&id.into()));
+    let own = local
+        .filter(|c| text(c, "candidateType").as_deref() == Some("relay"))
+        .ok_or_else(|| io::Error::other("this end sends through no relay of its own"))?;
+    Ok(ReportedRelay {
+        url: text(&own, "url"),
+        transport: match text(&own, "relayProtocol").as_deref() {
+            Some("udp") => Some(TurnTransport::Udp),
+            Some("tcp") => Some(TurnTransport::Tcp),
+            Some("tls") => Some(TurnTransport::Tls),
+            _ => None,
+        },
+    })
+}
+
+pub(super) async fn route_of(pc: &RtcPeerConnection) -> io::Result<RtcRoute> {
+    let (stats, pair) = selected(pc).await?;
     let relayed = |key: &str| -> io::Result<bool> {
         let candidate = text(&pair, key).map(|id| stats.get(&id.into()));
         let kind = candidate.and_then(|c| text(&c, "candidateType"));

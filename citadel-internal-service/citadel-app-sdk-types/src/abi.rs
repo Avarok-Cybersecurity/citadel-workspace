@@ -29,9 +29,11 @@ pub const ABI_ID: &str = "citadel-app-abi-1";
 pub const ABI_MINOR_CANVAS_EXT: u32 = 1;
 /// The minor that added the groups `system` and `conversation` and `AppEvent::Conversation`.
 pub const ABI_MINOR_CONVERSATION: u32 = 2;
+/// The minor that added the look of a conversation: `ConversationShow::look`, bots, a guide.
+pub const ABI_MINOR_LOOK: u32 = 3;
 /// The ABI minor this crate defines: additive changes within `ABI_ID`. A host sends it as
 /// `AppContext::sdk_abi_minor`.
-pub const ABI_MINOR: u32 = ABI_MINOR_CONVERSATION;
+pub const ABI_MINOR: u32 = ABI_MINOR_LOOK;
 /// The memory import's field name. The module must import it, never define it.
 pub const MEMORY: &str = "memory";
 /// `(handle: i32) -> i32`: the reply's length, or an [`AbiError`].

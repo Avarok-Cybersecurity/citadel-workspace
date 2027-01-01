@@ -20,7 +20,9 @@ use futures::future::LocalBoxFuture;
 
 pub use super::wasm_io::IceServerConfig;
 pub use crate::proto::peer::webrtc_path::end::SessionDescription;
-pub use citadel_wire::udp_traversal::webrtc_types::{RtcChannelKind, RtcRole, RtcRoute};
+pub use citadel_wire::udp_traversal::webrtc_types::{
+    ReportedRelay, RtcChannelKind, RtcRole, RtcRoute,
+};
 
 /// What a peer connection is opened with.
 #[derive(Clone, Debug)]
@@ -55,6 +57,14 @@ pub trait RtcChannelSender {
     fn poll_ready(&self, _cx: &mut Context<'_>) -> Poll<()> {
         Poll::Ready(())
     }
+    /// Ready while the browser holds less than far too much: for datagrams whose sender limits
+    /// their rate itself, which do not wait with the others.
+    fn poll_paced_ready(&self, cx: &mut Context<'_>) -> Poll<()>;
+    /// The connection's round trip of late, as the browser measures it; `None` until it has, and
+    /// from a host that cannot tell.
+    fn round_trip(&self) -> Option<std::time::Duration> {
+        None
+    }
     /// Bytes the browser holds unsent and the most it should hold, for a volunteer forwarding
     /// over this channel: it sheds forwarded datagrams before its own traffic would wait
     /// (VOLUNTEER-RELAY.md §2.4a). `None` from a host that cannot tell; such a channel is never a
@@ -74,7 +84,9 @@ pub struct RtcChannel {
 
 /// One peer connection, held by a host. Dropping it (and every channel it opened) releases it.
 pub trait RtcPeer {
-    /// Initiator: the offer, with the candidates gathered for it.
+    /// Initiator: the offer, with the candidates gathered for it. Asked again of a connection
+    /// that is up, an offer that starts ICE again on it (`restartIce`); `accept_offer` and
+    /// `apply_answer` then follow as before.
     fn create_offer(&self) -> LocalBoxFuture<'_, io::Result<SessionDescription>>;
     /// Responder: applies the offer and returns the answer, with its candidates.
     fn accept_offer(
@@ -90,6 +102,13 @@ pub trait RtcPeer {
     fn route(&self) -> LocalBoxFuture<'_, io::Result<RtcRoute>> {
         Box::pin(std::future::ready(Err(unsupported(
             "this WebRTC host does not report its route",
+        ))))
+    }
+    /// The relay this end sends through. Asked of a relayed route; a host that cannot tell fails,
+    /// and the route is then shown as through a relay, unnamed.
+    fn relay(&self) -> LocalBoxFuture<'_, io::Result<ReportedRelay>> {
+        Box::pin(std::future::ready(Err(unsupported(
+            "this WebRTC host does not report its relay",
         ))))
     }
 }

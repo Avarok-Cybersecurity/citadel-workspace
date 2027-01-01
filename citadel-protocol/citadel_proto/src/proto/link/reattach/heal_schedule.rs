@@ -181,6 +181,11 @@ impl HealWakes {
         }
     }
 
+    /// `plan` starts at `now` whatever its time was: the network the last attempt used is gone.
+    pub(crate) fn started_early(&self, policy: &LinkPolicy, plan: Planned, now: Millis) {
+        self.recent.lock().started(policy, plan, now);
+    }
+
     /// Waits for `plan`, or sooner for a wake, and returns the attempt that starts now.
     pub(crate) async fn due(
         &self,

@@ -77,12 +77,13 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     let server_policy = conn_success.path_policy.clone();
     // Says nothing: a new session says what its account chose, given once read.
     let says = crate::kernel::negotiation::Says::default();
-    let (sink, stream, handle, server_hello) = match pq_sign_in::open(conn_success, &says) {
-        Ok(opened) => opened,
-        Err(err) => {
-            return Installed::Refused(failure(cid, request_id, err.into_string()));
-        }
-    };
+    let (sink, stream, handle, server_hello, datagrams) =
+        match pq_sign_in::open(conn_success, &says) {
+            Ok(opened) => opened,
+            Err(err) => {
+                return Installed::Refused(failure(cid, request_id, err.into_string()));
+            }
+        };
     let client_server_remote = create_client_server_remote(
         stream.vconn_type,
         remote.clone(),
@@ -143,6 +144,7 @@ pub(crate) async fn install<T: IOInterface + Sync, R: Ratchet>(
     connection_struct.attach_tokens = attach_tokens;
     connection_struct.resumes_under = resumes_under;
     connection_struct.server_policy = server_policy;
+    connection_struct.server_datagrams(datagrams);
     {
         let mut map = this.server_connection_map.write();
         map.insert(cid, connection_struct);

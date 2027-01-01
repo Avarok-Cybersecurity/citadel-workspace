@@ -6,7 +6,14 @@ use crate::{call, Pending};
 pub use citadel_app_sdk_types::calls::conversation::*;
 
 pub fn show(face: ConversationFace) -> Pending<()> {
-    call(&ConversationShow { face })
+    call(&ConversationShow { face, look: None })
+}
+
+/// [`show`], dressed. Only for a host with `AppContext::has_look`: an older one draws the face
+/// plain, without the title, the sections and the action the look carries.
+pub fn show_with(face: ConversationFace, look: ConversationLook) -> Pending<()> {
+    let look = Some(Box::new(look));
+    call(&ConversationShow { face, look })
 }
 
 /// Add or replace `put` by id, and remove `gone`.

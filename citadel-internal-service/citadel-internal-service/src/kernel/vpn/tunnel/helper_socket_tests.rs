@@ -36,15 +36,28 @@ impl OwnConnections for Told {
     }
 }
 
+fn asked(agent: &UnixStream) -> Request {
+    decode(&read_frame(agent).unwrap().0).unwrap()
+}
+
 /// A helper that greets, and gives each request after that the next of `answers`.
 fn helper(name: &str, answers: Vec<Response>) -> (HelperSocket, Told) {
+    helper_after(0, name, answers)
+}
+
+/// [`helper`], which first tells `busy` greetings that somebody else is asking it something.
+fn helper_after(busy: usize, name: &str, answers: Vec<Response>) -> (HelperSocket, Told) {
     let file = format!("cis-own-{name}-{}.sock", std::process::id());
     let path = std::env::temp_dir().join(file);
     let _left = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).unwrap();
     std::thread::spawn(move || {
+        for _ in 0..busy {
+            let (early, _) = listener.accept().unwrap();
+            assert!(matches!(asked(&early), Request::Hello { .. }));
+            write_frame(&early, &encode(&Response::Refused(Refusal::Busy)), None).unwrap();
+        }
         let (agent, _) = listener.accept().unwrap();
-        let asked = |agent: &UnixStream| decode::<Request>(&read_frame(agent).unwrap().0).unwrap();
         let Request::Hello { protocol } = asked(&agent) else {
             panic!("not a greeting");
         };
@@ -107,4 +120,11 @@ fn a_refused_tunnel_lets_go_of_the_tunnel_only() {
     let applied = helper.apply(&everything(), Vec::new());
     assert!(matches!(applied, Err(HelperFailure::Refused(_))));
     assert_eq!(*own.0.lock().unwrap(), ["outside", "refused"]);
+}
+
+/// Whoever asks the helper a question holds it for a moment: no tunnel fails to start for that.
+#[test]
+fn a_tunnel_starts_once_the_question_the_helper_was_busy_with_is_over() {
+    let (mut helper, _own) = helper_after(2, "in-turn", vec![Response::Held]);
+    assert_eq!(helper.hold(), Ok(InPlace::Rules));
 }

@@ -40,6 +40,7 @@ use crate::proto::outbound_sender::UnboundedSender;
 use crate::proto::packet_processor::includes::SocketAddr;
 use crate::proto::remote::Ticket;
 use citadel_crypt::ratchets::Ratchet;
+use citadel_wire::udp_traversal::turn_relay::RelayChoice;
 use std::fmt::Debug;
 use std::fmt::Formatter;
 
@@ -59,6 +60,8 @@ pub struct DirectP2PRemote {
     /// The route is a WebRTC data channel (`webrtc_path`), not QUIC: what the network view names
     /// its transport, wherever the route is made the connection's (`P2pPathCell::set_carried`).
     pub(crate) webrtc: bool,
+    /// The relay this end sends through, for a TURN route; empty otherwise.
+    pub(crate) relay: RelayChoice,
 }
 
 /// A native route's [`crate::proto::link::p2p::standby::RouteRevival`]; nothing is kept warm in a
@@ -90,6 +93,7 @@ impl DirectP2PRemote {
         p2p_primary_stream: OutboundPrimaryStreamSender,
         from_listener: bool,
         route_id: u64,
+        relay: RelayChoice,
     ) -> Self {
         Self {
             stopper: Some(stopper),
@@ -98,6 +102,7 @@ impl DirectP2PRemote {
             route_id,
             revival: None,
             webrtc: false,
+            relay,
         }
     }
 }
@@ -207,6 +212,7 @@ pub(crate) mod native_p2p {
             session_security_settings,
             path,
             relay,
+            first_hop: None, // a campaign's route waits for its own loss
             renewal: None,
             volunteer: None, // a campaign's pair is unmanaged: never framed
             volunteer_vpn: None,
@@ -297,6 +303,7 @@ pub(crate) mod native_p2p {
                 liveness,
                 binding: QuicBinding::new(quic_proof)?,
                 budget: punch_budget,
+                no_udp_here: Arc::default(),
             })
             .await?;
             let punch = direct.punch;

@@ -22,7 +22,8 @@ use crate::proto::traffic::meter::StreamMeter;
 use citadel_crypt::ratchets::Ratchet;
 use citadel_io::tokio::sync::broadcast;
 use citadel_io::NetworkError;
-pub(crate) use hold::{hold_for, Hold};
+pub(super) use hold::client_leaves;
+pub(crate) use hold::{heals_itself, hold_for, Hold};
 
 /// How one stream's run ended.
 pub(super) enum Ended<S> {
@@ -56,6 +57,7 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             incoming: &mut incoming,
             handoffs: &mut handoffs,
         };
+        session.link.reach.carried();
         let ended = run_one(
             &session,
             stream,
@@ -77,6 +79,7 @@ pub(crate) async fn run_links<R: Ratchet, T: PlatformOps>(
             Ended::Unresumable(err) => return Err(err),
             Ended::Stream(res) => res,
         };
+        session.link.reach.dropped();
         let healed = match hold_for(&session) {
             Some(Hold::Server { links, cid, token }) => {
                 super::reattach::serve::server_hold(

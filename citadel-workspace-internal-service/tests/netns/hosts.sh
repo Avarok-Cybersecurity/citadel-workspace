@@ -18,6 +18,8 @@ SERVER_PORT=443
 WEB_PORT=12350
 STUN_PORTS=(3478 3479 3480)
 RELAY_PORT=3478
+# How many allocations the relay holds at once.
+RELAY_HOLDS=20
 ECHO_PORT=7007
 SITE_PORT=80
 CANARY_PORT=8081
@@ -119,22 +121,23 @@ put_up() {
 watch_wire() {
   local c
   echo "table inet watch {"
-  for c in a_x x_a a_s s_a a_p p_a a_c syn leak_x leak_s leak_other; do echo "  counter $c { }"; done
+  for c in a_x x_a a_s s_a a_su s_au a_p p_a a_c syn leak_x leak_s leak_other; do echo "  counter $c { }"; done
   cat <<EOF
   chain forward {
     type filter hook forward priority 0; policy accept;
     iifname "rX" oifname "rA" meta l4proto udp counter name x_a accept
     iifname "rS" oifname "rA" tcp sport $SERVER_PORT counter name s_a accept
+    iifname "rS" oifname "rA" meta l4proto udp counter name s_au accept
     iifname "rP" oifname "rA" meta l4proto udp counter name p_a accept
     iifname != "rA" accept
     oifname "rX" udp dport != $CANARY_PORT counter name a_x accept
     oifname "rX" counter name leak_x accept
     oifname "rS" tcp dport $SERVER_PORT tcp flags & (syn | ack) == syn counter name syn
     oifname "rS" tcp dport $SERVER_PORT counter name a_s accept
-    oifname "rS" udp dport != $CANARY_PORT accept
+    oifname "rS" udp dport != $CANARY_PORT counter name a_su accept
     oifname "rS" counter name leak_s accept
     oifname "rP" meta l4proto udp udp dport != $CANARY_PORT counter name a_p accept
-    oifname "rC" udp dport $RELAY_PORT counter name a_c accept
+    oifname "rC" udp dport != $CANARY_PORT counter name a_c accept
     oifname "rD" udp dport 53 accept
     counter name leak_other
   }

@@ -127,7 +127,7 @@ pub(crate) fn open<R: Ratchet>(
 pub(crate) struct Hellos<R: Ratchet> {
     says: Says,
     server: Option<Sent<R>>,
-    peers: HashMap<u64, Sent<R>>,
+    peer_lanes: HashMap<u64, Sent<R>>,
     /// The connected peers whose channel has no lane: their agents are older than it.
     #[cfg(feature = "vpn")]
     laneless: std::collections::BTreeSet<u64>,
@@ -138,7 +138,7 @@ impl<R: Ratchet> Hellos<R> {
         let mut hellos = Self {
             says,
             server: None,
-            peers: HashMap::new(),
+            peer_lanes: HashMap::new(),
             #[cfg(feature = "vpn")]
             laneless: std::collections::BTreeSet::new(),
         };
@@ -168,22 +168,22 @@ impl<R: Ratchet> Hellos<R> {
             None => self.laneless.insert(peer_cid),
         };
         match sent {
-            Some(sent) => self.peers.insert(peer_cid, sent),
-            None => self.peers.remove(&peer_cid),
+            Some(sent) => self.peer_lanes.insert(peer_cid, sent),
+            None => self.peer_lanes.remove(&peer_cid),
         };
     }
 
     /// The lane of the channel with `peer_cid`, if it has one.
     #[cfg_attr(not(any(feature = "test-seams", feature = "vpn")), allow(dead_code))]
     pub(crate) fn peer_lane(&self, peer_cid: u64) -> Option<&NegotiationLane<R>> {
-        self.peers.get(&peer_cid).map(|sent| &sent.lane)
+        self.peer_lanes.get(&peer_cid).map(|sent| &sent.lane)
     }
 
     /// Whether the channel with `peer_cid` holds an up datagram pair through our relay.
     pub(crate) fn pair_up(&self, peer_cid: u64) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         let up = self
-            .peers
+            .peer_lanes
             .get(&peer_cid)
             .and_then(|sent| sent.pair.as_ref())
             .is_some_and(|pair| pair.is_up());
@@ -211,7 +211,7 @@ impl<R: Ratchet> Hellos<R> {
         let says = &self.says;
         let server = self.server.iter_mut().map(|sent| (Lane::Server, sent));
         let peers = self
-            .peers
+            .peer_lanes
             .iter_mut()
             .map(|(cid, sent)| (Lane::Peer(*cid), sent));
         for (lane, sent) in server.chain(peers) {

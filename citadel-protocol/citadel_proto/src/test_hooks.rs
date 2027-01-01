@@ -49,6 +49,9 @@ pub mod reads;
 pub mod recovery;
 #[path = "test_hooks_stale_disconnect.rs"]
 pub mod stale_disconnect;
+#[cfg(feature = "vpn")]
+#[path = "test_hooks_vpn_want.rs"]
+pub mod vpn_want;
 
 struct Hold {
     arrived: watch::Sender<bool>,

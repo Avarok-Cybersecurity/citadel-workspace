@@ -12,7 +12,7 @@
 //! one now (`NodeRequest::WakeHeal`).
 
 use crate::error::NetworkError;
-use crate::proto::link::swap::{hold_for, Hold};
+use crate::proto::link::swap::{heals_itself, hold_for, Hold};
 use crate::proto::misc::platform_ops::PlatformOps;
 use crate::proto::remote::Ticket;
 use crate::proto::session_manager::CitadelSessionManager;
@@ -52,7 +52,7 @@ impl<R: Ratchet, T: PlatformOps> CitadelSessionManager<R, T> {
             None if held => return Ok(false),
             None => return Err(error!(ErrorCode::SessionManagerNotActiveSession, cid)),
         };
-        let heals = matches!(hold_for(&session), Some(Hold::Client { .. }));
+        let heals = heals_itself(&session);
         if heals {
             log::info!(target: "citadel", "C2S session {cid}'s path was found dead: healing it");
             session.link.repath();

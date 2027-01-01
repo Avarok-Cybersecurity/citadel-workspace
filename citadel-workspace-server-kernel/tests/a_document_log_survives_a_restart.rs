@@ -17,12 +17,17 @@ use common::documents_test_utils::{
     documents, pulled, replayed, shipped_documents_config, Replica,
 };
 use common::roles_fixture::{with_role, ADMIN_ROLE_ID};
-use common::sqlite_restart_test_utils::{self, stop, Kernel};
+use common::sqlite_restart_test_utils::{
+    self, free_addr, register, stop, taking_typed_passwords, Kernel,
+};
 
 const AUTHOR: &str = "author";
 
-async fn boot(db: &std::path::Path) -> (Kernel, tokio::task::JoinHandle<()>) {
-    sqlite_restart_test_utils::boot(db, |kernel| {
+async fn boot(
+    addr: std::net::SocketAddr,
+    db: &std::path::Path,
+) -> (Kernel, tokio::task::JoinHandle<()>) {
+    sqlite_restart_test_utils::boot_at(addr, db, taking_typed_passwords(), |kernel| {
         kernel
             .set_documents_relay(DocumentsRelay::new(shipped_documents_config()).expect("limits"));
     })
@@ -61,7 +66,9 @@ async fn the_log_and_its_snapshot_survive_a_restart() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let db = dir.join("kernel.db");
 
-    let (kernel, task) = boot(&db).await;
+    let addr = free_addr();
+    let (kernel, task) = boot(addr, &db).await;
+    register(&kernel, addr, AUTHOR).await;
     let backend = &kernel.domain_operations.backend_tx_manager;
     let author = with_role(
         User::new(AUTHOR.to_string(), "Author".to_string()),
@@ -71,16 +78,6 @@ async fn the_log_and_its_snapshot_survive_a_restart() {
         .insert_user(AUTHOR.to_string(), author)
         .await
         .expect("insert author");
-    let mut workspace = backend
-        .get_workspace(WORKSPACE_ROOT_ID)
-        .await
-        .expect("read")
-        .expect("root");
-    workspace.members.push(AUTHOR.to_string());
-    backend
-        .insert_workspace(WORKSPACE_ROOT_ID.to_string(), workspace)
-        .await
-        .expect("join");
     let node = kernel
         .domain_operations
         .create_node(
@@ -119,7 +116,7 @@ async fn the_log_and_its_snapshot_survive_a_restart() {
     );
     stop(kernel, task).await;
 
-    let (kernel, task) = boot(&db).await;
+    let (kernel, task) = boot(free_addr(), &db).await;
     let after = ask(
         &kernel,
         DocumentsRequest::Pull {

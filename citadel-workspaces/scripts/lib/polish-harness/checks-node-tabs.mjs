@@ -18,7 +18,7 @@ const theNodeTabRowFits = async ({ page, url, viewport }) => {
     const tabs = await list.getByRole('tab').evaluateAll((nodes) => nodes.map((n) => ({ label: n.textContent, ...n.getBoundingClientRect().toJSON() })));
     assert.equal(tabs.length, 10, 'page, chat and eight app tabs');
     for (const t of tabs) assert.ok(t.height >= 44 && t.width >= 72, `"${t.label}" is a ${t.width}x${t.height} tab`);
-    for (const name of ['Add a tab', 'Tab options']) {
+    for (const name of ['Open apps', 'Tab options']) {
       const b = await page.getByRole('button', { name }).boundingBox();
       assert.ok(b.width >= 44 && b.height >= 44, `"${name}" is a ${b.width}x${b.height} target`);
       assert.ok(b.x >= 0 && b.x + b.width <= width + 0.5, `"${name}" ${JSON.stringify(b)} leaves the ${width}px viewport`);

@@ -118,7 +118,7 @@ def turn_on(server):
 def turns_on():
     global untouched
     untouched = settings()
-    if not SERVER.agreed(member.vpn("VpnAct", action=SERVER.consent(exit_cid)), exit_cid):
+    if not SERVER.agreed(SERVER.consent(member, exit_cid), exit_cid):
         raise Failed("the member's agreement was not kept")
     turn_on(SERVER.choice(exit_cid))
     return "the page says Connected"
@@ -129,7 +129,7 @@ def turn_on_by_hand():
     nor the agent's own way to it is needed."""
     member.vpn("SetVpnSettings", settings={**member.vpn("GetVpnSettings")["settings"], "enabled": False})
     member.connect(exit_cid)
-    member.vpn("VpnAct", action={"AgreePerson": {"cid": exit_cid}})
+    member.agree_to(exit_cid)
     turn_on({"Person": {"cid": exit_cid}})
 
 

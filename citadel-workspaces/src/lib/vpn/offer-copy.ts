@@ -1,6 +1,7 @@
 /** The words of lending this computer's connection to others (10 §10.12). */
 import type { VpnCannotLend, VpnOfferEnd, VpnOfferRefusal, VpnOfferState } from 'citadel-internal-service-wasm-client';
 import type { NewlyLetIn, OfferChoices, OfferPerson, OfferSpace } from './offer';
+import type { OfferReach } from './offer-reach';
 import { BLOCKED_COPY } from './copy';
 
 export const OFFER_COPY = {
@@ -15,6 +16,7 @@ export const OFFER_COPY = {
   unknown: 'Someone no longer in your contacts',
   unknownSpace: 'A space you can no longer see',
   protected: 'They cannot reach other devices on your network, and cannot send mail through your connection.',
+  reach: 'Some people may reach this computer only through a relay, or not at all. That depends on their network and yours.',
   limits: 'How much of your connection they may use',
   total: 'All together, Mbit/s',
   perPerson: 'Each person, Mbit/s',
@@ -70,11 +72,17 @@ function endedSentence(why: VpnOfferEnd): string {
     : "Citadel could not check that this is your workspace's server, so nobody can use your connection.";
 }
 
+const REACH: Readonly<Record<OfferReach, string>> = { directly: ' directly', relayed: ' through a relay' };
+
+/** Who uses it now, and how they reach it where the agent has said. */
+export type OfferUser = OfferPerson & { reach: OfferReach | null };
+const userLine = (user: OfferUser): string => `${personLine(user)}${user.reach === null ? '' : REACH[user.reach]}`;
+
 /** How it stands, as one sentence. */
-export function offerSentence(state: VpnOfferState, usedBy: readonly OfferPerson[]): string {
+export function offerSentence(state: VpnOfferState, usedBy: readonly OfferUser[]): string {
   if (typeof state === 'object') return endedSentence(state.Ended.because);
   if (state === 'Off') return 'Off. Nobody uses your connection.';
-  return usedBy.length === 0 ? 'On. Nobody is using it right now.' : `On. Using it now: ${list(usedBy.map(personLine))}.`;
+  return usedBy.length === 0 ? 'On. Nobody is using it right now.' : `On. Using it now: ${list(usedBy.map(userLine))}.`;
 }
 
 export function offerRefusalSentence(reason: VpnOfferRefusal): string {

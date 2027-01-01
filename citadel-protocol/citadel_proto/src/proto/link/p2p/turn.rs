@@ -24,6 +24,7 @@ use crate::proto::peer::p2p_plan_refresh::stage_turn;
 use crate::proto::peer::peer_crypt::PeerNatInfo;
 use crate::proto::peer::quic_binding::QuicBinding;
 use crate::proto::peer::turn_p2p::open_relayed_path;
+use crate::proto::peer::turn_pace::{Dial, Pace, OPENING};
 use crate::proto::remote::Ticket;
 use crate::proto::session::CitadelSession;
 use crate::proto::state_container::VirtualConnectionType;
@@ -56,7 +57,7 @@ pub(crate) async fn establish_relayed_p2p<R: Ratchet, T: PlatformOps>(
         local_cid,
         peer_cid,
         peer_nat_info,
-        tls,
+        Dial { tls, pace: OPENING },
         &binding,
         peer_protocol_version,
     )
@@ -89,6 +90,7 @@ pub(crate) async fn open_turn_stage<R: Ratchet, T: PlatformOps>(
     session: CitadelSession<R, T>,
     binding: &QuicBinding,
     relays: Relays,
+    pace: Pace,
 ) -> Result<RelayedPath, citadel_link::StageFailure> {
     use citadel_link::StageFailure as Failure;
     let config = stage_turn(&session, ctx.peer_cid, ctx.turn.as_ref())
@@ -98,7 +100,8 @@ pub(crate) async fn open_turn_stage<R: Ratchet, T: PlatformOps>(
     drop(session);
     let (app, nat) = (&ctx.app, &ctx.peer_nat_info);
     let (local, peer, version) = (ctx.local_cid, ctx.peer_cid, ctx.peer_protocol_version);
-    open_bound_relayed_path(app, &config, local, peer, nat, tls, binding, version)
+    let dial = Dial { tls, pace };
+    open_bound_relayed_path(app, &config, local, peer, nat, dial, binding, version)
         .await
         .map_err(link_failure)
 }
@@ -110,7 +113,7 @@ pub(crate) async fn open_bound_relayed_path(
     local_cid: u64,
     peer_cid: u64,
     peer_nat_info: &PeerNatInfo,
-    tls: Arc<rustls::ClientConfig>,
+    dial: Dial,
     binding: &QuicBinding,
     peer_protocol_version: Option<u32>,
 ) -> Result<RelayedPath, StageError> {
@@ -121,7 +124,7 @@ pub(crate) async fn open_bound_relayed_path(
         local_cid,
         peer_cid,
         peer_nat_info,
-        tls,
+        dial,
         identity,
         peer_protocol_version,
     )
@@ -134,6 +137,9 @@ pub(crate) async fn open_bound_relayed_path(
 pub(crate) struct RelayedPath {
     pub(crate) stream: GenericNetworkStream,
     pub(crate) addr: TargettedSocketAddr,
+    /// Where this end's packets go first: its own relay's server, or the peer's relay. `None`
+    /// through a volunteer, whose tunnel follows the network by itself.
+    pub(crate) first_hop: Option<std::net::SocketAddr>,
     pub(crate) from_listener: bool,
     pub(crate) route: P2pRoute,
     /// The relay this end allocated on, by name, and what the race that chose it measured.

@@ -1,5 +1,5 @@
 //! What the agent's session machinery says about an app session's account, read as app session
-//! events. Pure.
+//! events, and what each becomes for the session's owner.
 //!
 //! The account is an ordinary session in the agent's map, so its link reports what every
 //! session's does (c2s_reader.rs, reconnect/): server frames as `MessageNotification`, a drop
@@ -7,7 +7,10 @@
 //! `ServerReconnectFailed` or `DisconnectNotification`. Its only subscriber is the app session's
 //! own route, which turns each into one `AppSessionMessage` or `AppSessionState`.
 
-use citadel_internal_service_types::{InternalServiceResponse, SessionStatus};
+use super::AppSessions;
+use citadel_internal_service_types::{
+    AppSessionMessage, AppSessionState, InternalServiceResponse, SessionStatus,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SessionEvent {
@@ -55,6 +58,43 @@ pub(crate) fn translate(
             }))
         }
         _ => None,
+    }
+}
+
+impl AppSessions {
+    /// What `event` on `session`'s link tells its owner, after recording it. `None` once the
+    /// session is gone: its link's last words reach nobody.
+    pub(crate) fn on_event(
+        &self,
+        session: u32,
+        event: SessionEvent,
+    ) -> Option<(u64, InternalServiceResponse)> {
+        let mut state = self.state.lock();
+        let entry = state.entries.get_mut(&session)?;
+        let (cid, install_id) = (entry.owner.member_cid, entry.owner.install_id.clone());
+        let response = match event {
+            SessionEvent::Message(body) => {
+                InternalServiceResponse::AppSessionMessage(AppSessionMessage {
+                    cid,
+                    request_id: None,
+                    install_id,
+                    session,
+                    body,
+                })
+            }
+            SessionEvent::State(status) => {
+                entry.status = status.clone();
+                InternalServiceResponse::AppSessionState(AppSessionState {
+                    cid,
+                    request_id: None,
+                    install_id,
+                    session,
+                    server_cid: entry.server_cid,
+                    state: status,
+                })
+            }
+        };
+        Some((cid, response))
     }
 }
 

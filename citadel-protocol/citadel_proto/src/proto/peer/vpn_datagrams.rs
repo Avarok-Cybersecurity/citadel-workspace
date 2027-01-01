@@ -4,6 +4,7 @@
 //! replay protection, routes and relays are the datagram path's own.
 
 use crate::error::NetworkError;
+use crate::proto::misc::datagram_backlog::DatagramLane;
 use crate::proto::outbound_sender::{OutboundUdpSender, UnboundedReceiver};
 use crate::proto::packet::packet_flags::cmd::aux::udp;
 use crate::proto::peer::channel::UdpChannel;
@@ -34,7 +35,7 @@ impl VpnSender {
                 max
             ));
         }
-        self.0.queue(udp::VPN, frame)
+        self.0.queue(DatagramLane::Waits, udp::VPN, frame)
     }
 
     /// The largest frame that fits one datagram now, or why the path the connection is on may

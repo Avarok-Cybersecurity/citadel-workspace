@@ -11,6 +11,7 @@ impl Core {
         // Another network is another path to the server: its round trip starts again.
         self.server_rtt = Default::default();
         self.after_change = true;
+        self.rechecks = Some((self.now, 0));
         let mut commands = vec![Command::RebindTransports];
         if self.link == LinkStatus::Up && !self.forcing {
             if self.probe.in_flight {
