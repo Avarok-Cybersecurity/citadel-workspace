@@ -1,11 +1,12 @@
 //! The shell's commands: each run through the ports, its result coming back as a note.
 
+use citadel_sdk::types::proto::PathKind;
 use citadel_sdk::vpn::citadel_vpn::Kept;
 use citadel_sdk::vpn::{open, read, Ended, Wishes};
 use std::time::Duration;
 use tokio::sync::watch;
 
-use super::super::core::{Command, Event};
+use super::super::core::{Command, Event, VpnPathRefusal};
 use super::super::live::counted;
 use super::super::ports::{CitadelEnds, Helper, NotTaken, Surroundings};
 use super::wish::wishing;
@@ -81,6 +82,11 @@ impl<H: Helper, E: CitadelEnds, S: Surroundings> Shell<H, E, S> {
                     // No connection to the server yet: lost, and tried again in a moment.
                     Err(NotTaken::NotYet | NotTaken::StillClosing) => {
                         self.spawn_note(async { Note::ReadEnded(Ended::CitadelEnded) })
+                    }
+                    Err(NotTaken::NoPath) => {
+                        let path = PathKind::ServerRelay;
+                        let refused = Ended::PathRefused(VpnPathRefusal::RelayNotAllowed { path });
+                        self.spawn_note(async move { Note::ReadEnded(refused) })
                     }
                     Err(NotTaken::Unusable(reason)) => {
                         self.spawn_note(async move { Note::Unusable(reason) })

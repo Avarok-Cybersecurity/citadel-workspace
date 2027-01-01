@@ -92,6 +92,7 @@ pub(crate) fn start<T: IOInterface + Sync, R: Ratchet>(
         SessionTaps::new(this.server_connection_map.clone(), cid),
         vet(this.clone(), cid, listed_only),
         super::meet::reach(this.clone(), cid, listed_only),
+        no_path(this.peer_paths.clone(), cid),
     );
     let paths = Box::new(AccountPaths {
         paths: this.peer_paths.clone(),
@@ -194,6 +195,17 @@ fn vet<T: IOInterface + Sync, R: Ratchet>(
             false => Err(NotTaken::NotYet),
         }
     })
+}
+
+/// Whether session `cid`'s connection to a peer goes through the workspace's server, with no try
+/// for another way under way.
+#[cfg(unix)]
+fn no_path(
+    paths: std::sync::Arc<crate::kernel::peer_paths::PeerPaths>,
+    cid: u64,
+) -> Box<dyn Fn(u64) -> bool + Send> {
+    let parked = move |peer| paths.path_parked(cid, peer);
+    Box::new(move |server| OtherEnd::of(server).peer().is_some_and(&parked))
 }
 
 /// The helper's socket: the start-up file's, for an unattended client, else the system's.

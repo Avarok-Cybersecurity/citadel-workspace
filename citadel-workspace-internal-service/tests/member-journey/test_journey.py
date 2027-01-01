@@ -1,14 +1,14 @@
 """What decides the journey's verdict, with nothing running: python3 -m unittest discover."""
-import contextlib, io, os, re, subprocess, sys, tempfile, unittest
+import contextlib, io, ipaddress, os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "netns")]
 os.environ.setdefault("COMPUTER", "none")
 from built_by import fetch_commit, run_id, why_not  # noqa: E402
-from computer import differences  # noqa: E402
+from computer import differences, no_answer  # noqa: E402
 from report import STEPS, Report  # noqa: E402
-from servers import KINDS, main as servers  # noqa: E402
+from servers import KINDS, REFUSED, main as servers  # noqa: E402
 from window import Failed  # noqa: E402
 
 
@@ -80,17 +80,52 @@ class Servers(unittest.TestCase):
             return servers("may-run", kind), said.getvalue()
 
     def test_only_a_kind_that_is_built_may_run_and_the_others_say_what_they_wait_for(self):
-        self.assertEqual(self.may_run("advertised"), (0, ""))
-        for kind, waits_for in (("member", "J11"), ("workspace", "J19"), ("both", "J11")):
+        for kind in ("advertised", "member"):
+            self.assertEqual(self.may_run(kind), (0, ""))
+        for kind, waits_for in (("workspace", "J19"), ("both", "a run of its own")):
             status, said = self.may_run(kind)
             self.assertEqual((status, waits_for in said), (1, True))
             self.assertRaises(Failed, KINDS[kind].offer, None)
         self.assertEqual(self.may_run("someone")[0], 2)
 
+    def test_a_person_lends_to_somebody_and_never_to_nobody(self):
+        os.environ.setdefault("SERVER", "none")
+        os.environ.setdefault("WORK", "none")
+        with self.assertRaisesRegex(Failed, "no member to lend to"):
+            KINDS["member"].offer(None)
+
     def test_each_kind_asks_for_its_own_agreement(self):
         view = {"workspace_agreed": True, "offered": [{"cid": 7, "agreed": False}, {"cid": 8, "agreed": True}]}
         self.assertEqual([KINDS["advertised"].agreed(view, 7), KINDS["member"].agreed(view, 7), KINDS["member"].agreed(view, 8)], [True, False, True])
         self.assertEqual((KINDS["workspace"].choice(7), KINDS["both"].choice(7)), ({"WorkspaceServer": {"cid": 7}}, {"Person": {"cid": 7}}))
+
+
+class Computer(unittest.TestCase):
+    def test_it_has_what_the_package_asks_for(self):
+        """Its network has no package archive: apt could fetch nothing."""
+        repo = HERE.parents[2]
+        asked = re.findall(r"^(?:\$\{VPN_HELPER:\+)?(?:Recommends|Depends): ([^\n]+)", (repo / "scripts/package-linux-agent.sh").read_text(), re.M)
+        has = re.search(r"--include=(\S+)", (HERE / "make-computer.sh").read_text()).group(1).split(",")
+        self.assertEqual([p for line in asked for p in line.split(", ") if p not in has], [])
+        self.assertIn("libnotify-bin", asked)
+
+
+class LentLine(unittest.TestCase):
+    def test_it_carries_no_ipv6_and_refuses_it_at_once(self):
+        self.assertEqual(KINDS["member"].seen_from("4", "6"), ["4", REFUSED])
+        self.assertEqual(KINDS["advertised"].seen_from("4", "6"), ["4", "6"])
+        refused = "systemd-run failed: curl: (7) Failed to connect to outside.citadel.test port 80 after {} ms: Couldn't connect to server"
+        self.assertEqual(no_answer(refused.format(1)), REFUSED)
+        for other in (refused.format(9000), "curl: (28) Connection timed out after 15001 ms", "curl: (6) Could not resolve host: outside"):
+            self.assertEqual(no_answer(other), f"no answer: {other}")
+
+    def test_the_network_answers_for_every_resolver_a_lent_line_names(self):
+        here = Path(__file__).resolve().parent
+        named = subprocess.run([here / "lent-resolvers.sh"], check=True, capture_output=True, text=True).stdout.strip()
+        self.assertEqual([str(ipaddress.IPv4Address(one)) for one in named.split(", ")], named.split(", "))
+        rules = here.parents[2] / "citadel-internal-service/citadel-internal-service/src/kernel/vpn/lend/rules.rs"
+        count = re.search(r"const RESOLVERS: \[IpAddr; (\d+)\]", rules.read_text())
+        self.assertEqual(len(named.split(", ")), int(count.group(1)))
 
 
 class BuiltBy(unittest.TestCase):

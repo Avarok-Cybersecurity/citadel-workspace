@@ -152,6 +152,26 @@ fn a_first_start_nothing_answers_is_given_up_after_the_usual_tries() {
     assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::CouldNotStart));
 }
 
+/// Control: give up without looking at the reason -> the person is told that nobody answered.
+#[test]
+fn a_first_start_with_no_way_that_carries_it_says_so_while_it_tries_and_after() {
+    let path = PathKind::ServerRelay;
+    let refused = Event::Ended(Ending::PathRefused(VpnPathRefusal::RelayNotAllowed {
+        path,
+    }));
+    let mut t = tunnel(true);
+    t.on(Event::TurnOn { server: EXIT });
+    for (tried, ms) in (1..).zip(REOPEN_DELAYS_MS) {
+        t.on(refused.clone());
+        let because = Some(VpnRetryReason::RelayMayNotCarry);
+        assert_eq!(t.state(), reconnecting(tried, ms, because));
+        t.on(Event::RetryDue);
+    }
+    t.on(refused);
+    assert_eq!(t.state(), VpnState::Stopped(VpnStopReason::NoDatagramPath));
+    assert_eq!(t.blocking(), Some(false));
+}
+
 #[test]
 fn a_grant_that_cannot_be_planned_keeps_the_block() {
     let unroutable = Grant {

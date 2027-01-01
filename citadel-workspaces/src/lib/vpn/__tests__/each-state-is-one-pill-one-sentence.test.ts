@@ -176,7 +176,7 @@ describe('the VPN switch row says one pill, one sentence and the actions a reque
     expect(open({ Stopped: 'NoLongerOffered' })).toEqual({ pill: 'Stopped', tone: 'bad', sentence: 'Frankfurt is not available right now.', actions: ['choose-another'] });
     expect(open({ Stopped: 'WorkspaceAway' })).toMatchObject({ sentence: expect.stringContaining('Tidewater Labs can\'t be reached, so the VPN is off until it is back.'), actions: ['try-again'] });
     expect(open({ Stopped: 'CouldNotStart' })).toMatchObject({ sentence: expect.stringContaining('Frankfurt did not answer'), actions: ['try-again'] });
-    expect(open({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs.', actions: ['try-again'] });
+    expect(open({ Stopped: 'NoDatagramPath' })).toMatchObject({ sentence: 'This network blocks the kind of connection the VPN needs. Your traffic goes out without it.', actions: ['try-again'] });
   });
 
   it('Limited, waiting for permission, a sign-in network and an overlap each say their sentence', () => {
