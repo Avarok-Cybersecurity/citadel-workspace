@@ -92,7 +92,7 @@
 .desk[data-look='altitude'] .desk-dock-windows { display: flex; min-width: 0; gap: 6px; overflow: hidden; }
 .desk[data-look='altitude'] .desk-start { flex: none; padding-left: 8px; }
 .desk[data-look='altitude'] .desk-brand { border-radius: 50%; background: var(--a-tint); color: var(--a-pri-ink); box-shadow: inset 0 0 0 1.5px var(--a-pri-ink); }
-.desk[data-look='altitude'] .desk-task { display: flex; flex: 0 1 172px; min-width: 44px; height: 44px; }
+.desk[data-look='altitude'] .desk-task { display: flex; flex: 0 1 auto; max-width: 220px; min-width: 44px; height: 44px; }
 .desk[data-look='altitude'] .desk-task > span { justify-content: flex-start; width: 100%; padding: 0 12px 0 7px; }
 .desk[data-look='altitude'] .desk-task[aria-pressed='true'] > span { background: var(--a-pri); border-color: var(--a-pri); color: var(--a-on-pri); }
 .desk[data-look='altitude'] .desk-task[aria-pressed='true'] .desk-glyph { background: var(--a-on-pri); color: var(--a-pri); box-shadow: none; }

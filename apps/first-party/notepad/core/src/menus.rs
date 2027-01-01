@@ -1,13 +1,18 @@
 //! What the desktop's bar holds for a note's window.
 
 use crate::note::Note;
-use crate::note_fresh::UNTITLED;
 use citadel_app_sdk_types::calls::menus::{Menu, MenuItemRow, MenuRole, MenuRow};
 
 /// The row that saves, as it comes back when it is chosen.
 pub const SAVE: &str = "save";
 
-/// The window's title and menus. A note of a file has the file's name without being told.
+/// The window's title: the first words of a note in no file. One of a file has the file's name
+/// without being told.
+pub fn title(note: &Note) -> Option<String> {
+    note.is_fresh().then(|| note.first_words())
+}
+
+/// The window's title and menus.
 pub fn of(note: &Note) -> (Option<String>, Vec<Menu>) {
     let writes = note.is_fresh() || note.saves.is_some();
     let save = if note.is_fresh() { "Save…" } else { "Save" };
@@ -32,6 +37,8 @@ pub fn of(note: &Note) -> (Option<String>, Vec<Menu>) {
             "file",
             "File",
             vec![
+                row("new", "New", None, Some(MenuRole::New), true),
+                MenuItemRow::Line,
                 row(SAVE, save, Some("Mod+S"), None, writes),
                 MenuItemRow::Line,
                 row("close", "Close", None, Some(MenuRole::Close), true),
@@ -64,5 +71,5 @@ pub fn of(note: &Note) -> (Option<String>, Vec<Menu>) {
             )],
         ),
     ];
-    (note.is_fresh().then(|| UNTITLED.into()), menus)
+    (title(note), menus)
 }

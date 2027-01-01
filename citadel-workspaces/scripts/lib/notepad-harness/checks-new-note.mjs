@@ -30,6 +30,7 @@ export async function aNewNoteIsWrittenInAtOnce({ page, origin, v, query, check,
   await desktop(page, origin, query);
   await opensNew(page, v.phone);
   check(await until(() => focused(page), (t) => t === 'app-text-field') === 'app-text-field', 'it opens empty with the caret in it');
+  check(await page.locator('.desk-brand path').first().evaluate((el) => getComputedStyle(el).stroke !== 'none'), 'the button that opens everything has its mark');
   await shot('new');
   await page.keyboard.type('Plan for May');
   check(await until(() => state(page), (s) => s === 'Not saved yet') === 'Not saved yet', 'and says it is not saved yet');
@@ -64,6 +65,21 @@ export async function aNewNoteIsWrittenInAtOnce({ page, origin, v, query, check,
   check(await boxes(page).count() === 0, 'closed, nothing of it stays behind');
 }
 
+export async function newOpensAnotherNote({ page, origin, v, query, check }) {
+  await desktop(page, origin, query);
+  await opensNew(page, v.phone);
+  await page.keyboard.type('Ring the roller people');
+  await until(() => state(page), (s) => s === 'Not saved yet');
+  if (v.phone) { await page.getByTestId('desk-phone-menus').tap(); await page.getByRole('button', { name: /^File/ }).click(); await still(page); await page.getByRole('button', { name: /^New/ }).click(); }
+  else { await page.getByRole('menuitem', { name: 'File', exact: true }).click(); await page.getByRole('menuitem', { name: /^New/ }).click(); }
+  const texts = () => page.locator('[data-testid="app-text"]:not([data-within="card"]) textarea').evaluateAll((all) => all.map((el) => el.value).sort().join('|'));
+  check(await until(texts, (t) => t === '|Ring the roller people') === '|Ring the roller people', `New is another note, empty, beside the first (${await texts()})`);
+  await still(page);
+  if (v.phone) return;
+  const names = await page.locator('.desk-task .truncate').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
+  check(names.some(([name]) => name === 'Ring the roller people') && names.every(([, cut]) => cut <= 0), `the bar has room for the name of each, and writes it whole (${JSON.stringify(names)})`);
+}
+
 export async function anEmptyNoteJustGoes({ page, origin, v, query, check }) {
   await desktop(page, origin, query);
   await opensNew(page, v.phone);
@@ -83,6 +99,9 @@ export async function aNoteIsSuspended({ page, origin, v, query, check, shot }) 
   await boxes(page).first().waitFor({ timeout: 8000 });
   await still(page);
   check(await boxes(page).count() === 1, 'closed unsaved, it stands in the bar');
+  const seen = await boxes(page).first().evaluate((el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.right <= innerWidth && b.bottom <= innerHeight && el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) && el.querySelector('img, svg') !== null; });
+  const called = await boxes(page).first().getAttribute('aria-label');
+  check(seen && /^Ring the roller people, Notepad, suspended/.test(called), `in sight, and called by its first words (${called}, ${JSON.stringify(await boxes(page).first().boundingBox())})`);
   if (v.phone) await boxes(page).first().tap(); else await boxes(page).first().hover();
   const card = page.getByTestId('desk-suspended-card');
   await card.waitFor();

@@ -22,7 +22,7 @@ let reports: string[];
 beforeEach((): void => { browser = new Browser(); apps = browser.tab(7n); said = []; reports = []; });
 
 async function seated(checkpoint: string | null): Promise<WindowSeat> {
-  const window: AppWindow = new AppWindow({ suspended: apps, close: (): void => undefined, say: (t: string): void => { said.push(t); } }, windowAt(1));
+  const window: AppWindow = new AppWindow({ suspended: apps, close: (): void => undefined, another: (): void => undefined, say: (t: string): void => { said.push(t); } }, windowAt(1));
   const seat: WindowSeat = new WindowSeat(window, { id: 'a', name: 'Notepad' }, { nowMs: (): number => 0, report: (what: string): void => { reports.push(what); } });
   await seat.take('1', MODULE);
   if (checkpoint !== null) expect(await seat.ui.KeepState({ kept: { version: 1, bytes: bytes(checkpoint) } })).toEqual({ ok: null });

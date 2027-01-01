@@ -86,8 +86,13 @@ fn a_resumed_note_of_a_file_that_changed_asks() {
 }
 
 #[test]
-fn the_window_is_untitled_until_it_has_a_file() {
+fn the_window_is_called_by_its_first_words_until_it_has_a_file() {
     let (fresh, _) = Note::fresh(String::new());
     assert_eq!(menus::of(&fresh).0.as_deref(), Some("Untitled"));
+    let (fresh, _) = Note::fresh("\n# Ring the\troller people\nTwo".into());
+    assert_eq!(
+        menus::title(&fresh).as_deref(),
+        Some("Ring the roller people")
+    );
     assert_eq!(menus::of(&open("a")).0, None);
 }

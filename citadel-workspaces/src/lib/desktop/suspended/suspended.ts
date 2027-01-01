@@ -5,6 +5,7 @@
  * not there any more: a window that is still open starts from it again. The person's own; nobody
  * else is told of it. Pure.
  */
+import { timeOfDay } from '../time-of-day';
 import type { Rect, WindowMode } from '../window-types';
 
 export interface Place { readonly desk: string; readonly id: number }
@@ -82,10 +83,9 @@ export interface Card {
   readonly said: string | null;
   readonly can: 'resume' | 'save' | 'install';
 }
-const clock = (at: number, locale: string | undefined): string => new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
 export function cardOf(e: SuspendedEntry, installed: InstalledNow, locale?: string): Card {
-  const at: string = `Kept as it was at ${clock(e.at, locale)}.`;
+  const at: string = `Kept as it was at ${timeOfDay(e.at, locale)}.`;
   if (installed?.versions.length === 0) return { said: `${e.appName} is no longer installed here.`, can: 'install' };
   if (e.trouble === 'unreadable') return { said: `The ${e.appName} installed here cannot open what this one kept.`, can: 'save' };
   if (e.trouble === 'late') return { said: `${e.appName} did not answer in time. ${at}`, can: 'resume' };

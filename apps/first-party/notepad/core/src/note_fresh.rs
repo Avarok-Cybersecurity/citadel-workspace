@@ -30,6 +30,11 @@ impl Note {
         self.fresh
     }
 
+    /// What it is called before it has a file.
+    pub fn first_words(&self) -> String {
+        suggested(&self.typed)
+    }
+
     fn show_fresh(&self, text: String) -> TextShow {
         let mut show = self.show(text, None, String::new());
         show.keep = Some(TextKeep {
@@ -134,5 +139,5 @@ fn suggested(text: &str) -> String {
     let mut lines = text.lines().map(|l| l.trim_matches(marks));
     let first = lines.find(|l| !l.is_empty()).unwrap_or(UNTITLED);
     let cut: String = first.chars().take(NAME_CHARS).collect();
-    cut.trim_end().into()
+    cut.replace(char::is_control, " ").trim_end().into()
 }

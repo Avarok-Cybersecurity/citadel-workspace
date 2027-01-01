@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
+import '@/styles/brand-tokens.css';
 import '@/index.css';
 import { paintHarnessLook } from '../harness-look';
 import type { AppInstall, AppListing } from 'citadel-workspace-client-ts';

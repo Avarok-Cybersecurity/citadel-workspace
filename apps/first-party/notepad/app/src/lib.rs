@@ -9,7 +9,7 @@ use citadel_app_sdk::{App, AppContext, AppEvent, CloseContext, CloseReason, Init
 use citadel_app_sdk::{Kept, Refused, StopError, SuspendReason, Suspension};
 use notepad_core::act::Do;
 use notepad_core::note::Note;
-use notepad_core::note_fresh::EXTENSION;
+use notepad_core::note_fresh::{EXTENSION, UNTITLED};
 use notepad_core::note_stop::Left;
 
 struct Notepad {
@@ -71,12 +71,22 @@ impl Notepad {
     fn say_menus(&self) {
         if let Some(note) = self.note.as_ref().filter(|_| self.windowed) {
             let (title, rows) = notepad_core::menus::of(note);
-            drop(menus::set(title, rows));
+            let again = title.is_some().then(|| rows.clone());
+            menus::set(title, rows).then(|_: &mut Notepad, r| {
+                // The host draws no title with a character that cannot be seen; the menus are its all the same.
+                if let (Err(_), Some(rows)) = (r, again) {
+                    drop(menus::set(Some(UNTITLED.into()), rows));
+                }
+            });
         }
     }
 
     fn with(&mut self, step: impl FnOnce(&mut Note) -> Vec<Do>) {
+        let called = self.note.as_ref().and_then(notepad_core::menus::title);
         let next = self.note.as_mut().map(step).unwrap_or_default();
+        if called != self.note.as_ref().and_then(notepad_core::menus::title) {
+            self.say_menus();
+        }
         self.perform(next);
     }
 
@@ -99,7 +109,6 @@ impl Notepad {
                 Do::SaveNew { name, bytes } => {
                     files::save_new(&name, EXTENSION, bytes).then(|app: &mut Notepad, r| {
                         app.with(|n| n.named(r.map_err(|why| words(&why))));
-                        app.say_menus();
                     });
                 }
                 Do::Save { file, base, bytes } => {

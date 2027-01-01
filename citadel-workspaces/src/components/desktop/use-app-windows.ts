@@ -63,6 +63,10 @@ export function useAppWindows(asked: Asked): AppWindowsLive {
     const door: WindowDoor = {
       suspended: apps,
       close: (place: Place): void => now.current.live.desk(place.desk).dispatch({ kind: 'close', id: place.id }),
+      another: (place: Place): void => {
+        const win: DeskWindow | undefined = now.current.live.desk(place.desk).memory.desk.windows.find((w: DeskWindow): boolean => w.id === place.id);
+        if (win?.app.kind === 'app') now.current.live.desk(place.desk).dispatch({ kind: 'open', app: { kind: 'app', appId: win.app.appId }, reuse: false });
+      },
       say: (text: string): void => now.current.notice.say(text, null),
     };
     return new AppWindows(door);

@@ -6,7 +6,7 @@ import { cardOf } from '@/lib/desktop/suspended/suspended';
 /** @typedef {import('@/lib/desktop/suspended/suspended').SuspendedEntry} SuspendedEntry */
 const AT = new Date(2027, 0, 1, 9, 12).getTime();
 /** @param {string} id @param {string} appId @param {string} title @param {string} tooltip @param {Partial<SuspendedEntry>} over @returns {SuspendedEntry} */
-const left = (id, appId, title, tooltip, over = {}) => ({ id, place: { desk: 'room', id: 90 }, appId, appName: 'Kanban', appVersion: '1.0.0', file: null, title, tooltip, kept: { version: 1, bytes: new Uint8Array() }, at: AT, rect: { x: 60, y: 40, w: 480, h: 320 }, mode: 'normal', trouble: null, ...over });
+const left = (id, appId, title, tooltip, over = {}) => ({ id, place: { desk: 'room', id: 90 }, appId, appName: 'Calendar', appVersion: '1.0.0', file: null, title, tooltip, kept: { version: 1, bytes: new Uint8Array() }, at: AT, rect: { x: 60, y: 40, w: 480, h: 320 }, mode: 'normal', trouble: null, ...over });
 
 /** One of each thing a card can say. @param {string} appId */
 export const suspendedOn = (appId) => [
@@ -19,7 +19,7 @@ export const suspendedOn = (appId) => [
  * @param {{ entries: readonly SuspendedEntry[], entryFor: (app: import('@/lib/desktop/window-types').WindowApp) => import('@/components/desktop/desk-entries').DeskEntry, dispatch: (action: import('@/lib/desktop/window-types').DeskAction) => void }} props
  */
 export function useStageWindows({ entries, entryFor, dispatch }) {
-  const windows = useMemo(() => new AppWindows({ suspended: null, close: ({ id }) => dispatch({ kind: 'close', id }), say: () => undefined }), []); // eslint-disable-line react-hooks/exhaustive-deps -- one for the scenario's life
+  const windows = useMemo(() => new AppWindows({ suspended: null, close: ({ id }) => dispatch({ kind: 'close', id }), another: () => undefined, say: () => undefined }), []); // eslint-disable-line react-hooks/exhaustive-deps -- one for the scenario's life
   useSyncExternalStore(windows.subscribe, windows.snapshot);
   const [there, setThere] = useState(entries);
   const drop = (/** @type {SuspendedEntry} */ entry) => setThere((all) => all.filter((e) => e.id !== entry.id));

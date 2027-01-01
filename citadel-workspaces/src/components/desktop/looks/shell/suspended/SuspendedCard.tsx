@@ -27,7 +27,7 @@ export function SuspendedCard({ box, suspended, asking, onAsk, onKept }: CardPro
     <div role="dialog" aria-label={`${entry.title}, suspended`} tabIndex={-1} className="desk-zz-card" data-testid="desk-suspended-card">
       {asking ? <AskFirst entry={entry} onKeep={(): void => { onKept(); onAsk(false); }} onThrow={(): void => suspended.drop(entry)} /> : (
         <>
-          <div className="desk-zz-head"><DeskGlyph entry={app} size={22} /><b className="min-w-0 truncate">{entry.title}</b><span className="desk-zz-state">{entry.appName} · suspended</span></div>
+          <div className="desk-zz-head"><DeskGlyph entry={app} size={22} /><b className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{entry.title}</b><span className="desk-zz-state">{entry.appName} · suspended</span></div>
           {entry.tooltip !== '' && <div className="desk-zz-said">{entry.tooltip}</div>}
           {card.said !== null && <div className="desk-zz-warn"><i aria-hidden="true" /><span>{card.said}</span></div>}
           <div className="desk-zz-acts">

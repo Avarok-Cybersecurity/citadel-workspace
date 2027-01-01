@@ -110,7 +110,7 @@
 .desk[data-look='classic'] .desk-brand { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 1px color-mix(in oklab, hsl(var(--desk-shade)) 30%, transparent); }
 .desk[data-look='classic'] .desk-start:hover, .desk[data-look='classic'] .desk-start[data-state='open'] { filter: brightness(1.08); }
 .desk[data-look='classic'] .desk-task {
-  display: flex; align-items: center; min-width: 44px; max-width: 176px; flex: 1 1 176px; height: var(--desk-task-h); padding: 5px 0; color: var(--desk-ink);
+  display: flex; align-items: center; min-width: 44px; max-width: 220px; flex: 1 1 220px; height: var(--desk-task-h); padding: 5px 0; color: var(--desk-ink);
 }
 .desk[data-look='classic'] .desk-task > span {
   display: flex; align-items: center; gap: 7px; width: 100%; height: 100%; padding: 0 9px; border-radius: 5px; font-size: 13px;

@@ -10,7 +10,7 @@ import { array, bool, bytes, literal, nullable, str, struct, tagged, u32, type S
 
 const row: Schema<MenuRow> = struct<MenuRow>({
   id: str, label: str, keys: nullable(str), mark: literal('none', 'tick', 'radio'), enabled: bool, note: nullable(str),
-  role: nullable(literal('undo', 'redo', 'cut', 'copy', 'paste', 'select_all', 'find', 'wrap', 'close')),
+  role: nullable(literal('new', 'undo', 'redo', 'cut', 'copy', 'paste', 'select_all', 'find', 'wrap', 'close')),
 });
 const inner: Schema<MenuInner> = tagged<MenuInner>(['line'], { row });
 const item: Schema<MenuItemRow> = tagged<MenuItemRow>(['line'], { row, more: struct({ id: str, label: str, rows: array(inner) }) });

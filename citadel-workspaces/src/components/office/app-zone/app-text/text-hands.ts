@@ -1,7 +1,7 @@
 /** What a menu does in a field of text: what the browser's own keys do there, so undo stays the field's. */
 import type { MenuRole } from '@/lib/citadel-apps/sdk/generated/MenuRole';
 
-type FieldRole = Exclude<MenuRole, 'close' | 'find' | 'wrap'>;
+type FieldRole = Exclude<MenuRole, 'new' | 'close' | 'find' | 'wrap'>;
 const COMMANDS: Readonly<Record<Exclude<FieldRole, 'paste'>, string>> = { undo: 'undo', redo: 'redo', cut: 'cut', copy: 'copy', select_all: 'selectAll' };
 
 /** Pasting asks the browser, which may ask the person; refused, nothing is pasted. */

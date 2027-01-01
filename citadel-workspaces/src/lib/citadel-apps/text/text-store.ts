@@ -25,7 +25,7 @@ export type TextSaved =
   | { readonly kind: 'new'; readonly said: string };
 
 /** What a menu does in the field itself, and whether its long lines wrap. */
-export interface TextHands { readonly run: (role: Exclude<MenuRole, 'close'>) => void; readonly wraps: boolean }
+export interface TextHands { readonly run: (role: Exclude<MenuRole, 'new' | 'close'>) => void; readonly wraps: boolean }
 
 /** The field an app shows. `load` goes up each time the app puts another `text` in it. */
 export interface TextField extends Pick<TextShow, 'label' | 'placeholder' | 'text'> {

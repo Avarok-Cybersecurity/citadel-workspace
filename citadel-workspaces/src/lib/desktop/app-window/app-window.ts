@@ -28,6 +28,8 @@ const BLANK: WindowFace = { title: null, menus: [], asking: null, made: null };
 export interface WindowDoor {
   readonly suspended: SuspendedApps | null;
   readonly close: (place: InWindow['place']) => void;
+  /** Another window of what runs in this one, on no file. */
+  readonly another: (place: InWindow['place']) => void;
   readonly say: (text: string) => void;
 }
 export type ChosenRow = Extract<BarItem['do'], { kind: 'app' }>;
@@ -47,7 +49,8 @@ export class AppWindow {
 
   readonly snapshot = (): WindowFace => this.now;
   readonly subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return (): void => { this.listeners.delete(listener); }; };
-  readonly where = (): InWindow => this.at;
+  /** Called what the app calls it now, which may not be drawn yet. */
+  readonly where = (): InWindow => (this.at.file === null && this.now.title !== null ? { ...this.at, title: this.now.title } : this.at);
   readonly close = (): void => this.door.close(this.at.place);
 
   /** What runs in it takes what is chosen in its menus, until `leave`. */
@@ -69,7 +72,8 @@ export class AppWindow {
   }
   choose({ menu, row, role }: ChosenRow): void {
     if (role === 'close') this.close();
-    else if (role !== null && this.hands !== null) this.hands.run(role satisfies Exclude<MenuRole, 'close'>);
+    else if (role === 'new') this.door.another(this.at.place);
+    else if (role !== null && this.hands !== null) this.hands.run(role satisfies Exclude<MenuRole, 'new' | 'close'>);
     else this.chosen?.(menu, row);
   }
 

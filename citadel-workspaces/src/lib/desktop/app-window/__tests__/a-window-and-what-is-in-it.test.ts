@@ -6,7 +6,7 @@ import { AppWindow, AppWindows, type SavedFile, type WindowDoor } from '../app-w
 import { fileNameOf, nameProblem, suggestedName } from '../new-file';
 import { windowAt } from '../../suspended/__tests__/suspended-rig';
 
-const door = (): WindowDoor & { closed: number[] } => { const closed: number[] = []; return { closed, suspended: null, close: (p): void => { closed.push(p.id); }, say: (): void => undefined }; };
+const door = (): WindowDoor & { closed: number[]; more: number[] } => { const [closed, more]: [number[], number[]] = [[], []]; return { closed, more, another: (p): void => { more.push(p.id); }, suspended: null, close: (p): void => { closed.push(p.id); }, say: (): void => undefined }; };
 const wrap: readonly BarMenu[] = [{ id: 'app-view', label: 'View', rows: [{ kind: 'item', id: 'app-view-wrap', label: 'Wrap', keys: [], mark: 'none', note: null, off: null, do: { kind: 'app', menu: 'view', row: 'wrap', role: 'wrap' } }] }];
 
 describe('a row that is chosen', () => {
@@ -28,6 +28,22 @@ describe('a row that is chosen', () => {
     expect(all.of('k', windowAt(4))).toBe(own);
     own.choose({ kind: 'app', menu: 'file', row: 'close', role: 'close' });
     expect(d.closed).toEqual([4]);
+  });
+  it('opens another window for a new one, with a field or without', () => {
+    const d: ReturnType<typeof door> = door();
+    const own: AppWindow = new AppWindow(d, windowAt(2));
+    const [run] = [vi.fn()];
+    own.choose({ kind: 'app', menu: 'file', row: 'new', role: 'new' });
+    own.hold({ run, wraps: false });
+    own.choose({ kind: 'app', menu: 'file', row: 'new', role: 'new' });
+    expect([d.more, run.mock.calls]).toEqual([[2, 2], []]);
+  });
+  it('is called what the app calls it at once, and a file by its name', () => {
+    const own: AppWindow = new AppWindow(door(), { ...windowAt(1), file: null, title: 'Notepad' });
+    own.show('Ring the roller people', []);
+    expect(own.where().title).toBe('Ring the roller people');
+    own.at = { ...own.at, file: 'a.txt', title: 'a.txt' };
+    expect(own.where().title).toBe('a.txt');
   });
   it('marks the wrapping as the field has it', () => {
     const own: AppWindow = new AppWindow(door(), windowAt(1));

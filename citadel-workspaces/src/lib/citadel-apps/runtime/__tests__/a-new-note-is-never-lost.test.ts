@@ -37,7 +37,7 @@ async function open(id: number): Promise<Open> {
   const r: Rig = rig(kernel, { textDrafts: async (appId: string) => textDrafts(browser.storage, ME, appId) });
   rigs.push(r);
   let closed: number = 0;
-  const own: AppWindow = new AppWindow({ suspended: apps, close: (): void => { closed += 1; }, say: (text: string): void => { said.push(text); } }, windowAt(id));
+  const own: AppWindow = new AppWindow({ suspended: apps, close: (): void => { closed += 1; }, another: (): void => undefined, say: (text: string): void => { said.push(text); } }, windowAt(id));
   const slots: ZoneHost = slotsOf(hostOf(320, 400));
   const zone: AppZoneHandle = r.runtime.mountPane(slots, { ...tabOf(kernel.rel), placed: 'window', window: own });
   return { rig: r, own, slots, zone, closed: (): number => closed };
@@ -68,7 +68,7 @@ describe('a new note', () => {
     o.slots.text.typed('milk\nbread');
     await o.zone.close('unmount');
     expect(o.rig.audits[0]?.reason).toBe('suspended');
-    expect(apps.snapshot().entries).toMatchObject([{ title: 'Untitled', tooltip: '2 lines not saved', trouble: null, appVersion: expect.any(String) as string }]);
+    expect(apps.snapshot().entries).toMatchObject([{ title: 'milk', tooltip: '2 lines not saved', trouble: null, appVersion: expect.any(String) as string }]);
     expect(apps.snapshot().running.size).toBe(0);
     await apps.put(apps.snapshot().entries[0].id, { desk: 'd1', id: 9 });
     const again: Open = await shown(9);

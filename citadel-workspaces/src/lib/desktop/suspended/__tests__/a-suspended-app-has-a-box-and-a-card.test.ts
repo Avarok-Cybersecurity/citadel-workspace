@@ -1,5 +1,6 @@
 /** Which boxes stand on a desktop, how many, and what each card says and offers. */
 import { describe, expect, it } from 'vitest';
+import { timeOfDay } from '../../time-of-day';
 import { boxesOn, cardOf, copyOf, readEntry, sharedOut, type SuspendedEntry, type Windows } from '../suspended';
 
 const entry = (over: Partial<SuspendedEntry> = {}): SuspendedEntry => ({
@@ -31,6 +32,7 @@ describe('a box', () => {
 
 describe('its card', () => {
   const here = { versions: ['1'] };
+  it('writes the time as the clock does', () => { expect(cardOf(entry({ trouble: 'late' }), here).said).toContain(`at ${timeOfDay(entry().at)}.`); });
   it('says nothing of its own when all went well', () => { expect(cardOf(entry({}), here)).toEqual({ said: null, can: 'resume' }); });
   it.each([['late', 'did not answer in time. Kept as it was at'], ['failed', 'reported an error'], ['crashed', 'stopped by itself. Kept as it was at']] as const)('says what happened: %s', (trouble, said) => {
     expect(cardOf(entry({ trouble }), here)).toMatchObject({ said: expect.stringContaining(said) as string, can: 'resume' });

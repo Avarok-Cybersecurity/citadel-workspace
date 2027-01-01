@@ -22,6 +22,7 @@ import { DeskPaper } from '@/components/desktop/looks/shell/DeskPaper';
 import { DeskGround } from '@/components/desktop/looks/shell/DeskGround';
 import { DeskPortsProvider } from '@/components/desktop/desk-ports';
 import { PAGE_DESK_PORTS } from '@/components/desktop/desk-ports-page';
+import { timeOfDay } from '@/lib/desktop/time-of-day';
 import { suspendedOn, useStageWindows } from './desktop-stage-suspended.jsx';
 import { Launcher } from '@/components/desktop/Launcher';
 import { MY_FILES, folderPlace } from '@/lib/explorer/place';
@@ -131,7 +132,7 @@ function Desk({ open, filesAt = MY_FILES, rows = 0, then = NOTHING_MORE, mayAddT
   /** One desktop and no other: several are scenarios-desks.jsx's. */
   const strip = { desks: [{ id: 'room', name: 'Incident desk', temporary: false, place: 'room', shared: sharing.mode === 'read' }], current: 'room', full: true, drawn: ONE, windows: state.windows.map((win, z) => ({ key: `room#${win.id}`, desk: 'room', slot: 0, win, z })), act: () => undefined, near: () => undefined, front: null, carry: () => undefined, dispatchOn: () => dispatch,
     ground: () => <><DeskPaper background={ground.background} picture={ground.picture} />{area !== null && (phone || look?.spec.backdrop.icons) && <DeskGround ground={ground} phone={phone} />}</> };
-  const shell = { bar, state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: '13:42', content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE, ...useStageWindows({ entries: suspended, entryFor, dispatch }) };
+  const shell = { bar, state, area, onArea: setArea, dispatch, entryOf, entryFor, entries: ENTRIES, recents, onOpen, launcher: withStyle, personName: 'Maya Lindqvist', mark: MARK, clock: timeOfDay(new Date(2027, 0, 1, 13, 42).getTime()), content, onPlace, path: PATH, onDesk: setWent, strip, notice: QUIET, organisation: () => null, peopleIn: () => ALONE, ...useStageWindows({ entries: suspended, entryFor, dispatch }) };
   return (
     <div className="bg-background" style={{ height, width: '100%' }}>
       <DeskPortsProvider value={HARNESS_PORTS}>

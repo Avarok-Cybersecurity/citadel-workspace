@@ -26,7 +26,7 @@ const VIEWPORTS = [
   { name: 'phone', phone: true, options: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
 ];
 const LOOKS = [['classic', 'light'], ['ledge', 'dark'], ['altitude', 'light'], ['classic', 'dark'], ['ledge', 'light'], ['altitude', 'dark']];
-const EVERY_LOOK = new Set(['growsAndGoesBack', 'aNewNoteIsWrittenInAtOnce', 'aNoteIsSuspended']);
+const EVERY_LOOK = new Set(['growsAndGoesBack', 'aNewNoteIsWrittenInAtOnce', 'aNoteIsSuspended', 'newOpensAnotherNote']);
 const parts = Object.entries({ ...cards, ...explorer, ...newNote, ...writing, ...motion }).filter(([name, run]) => typeof run === 'function' && run.length === 1 && (process.env.NOTEPAD_ONLY === undefined || process.env.NOTEPAD_ONLY === name));
 const engines = (process.env.POLISH_ENGINES ?? 'chromium,webkit').split(',');
 const shots = process.env.NOTEPAD_SHOTS;

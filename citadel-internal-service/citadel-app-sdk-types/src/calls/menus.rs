@@ -39,10 +39,13 @@ abi_types! {
         Radio,
     }
 
-    /// What every app calls the same. While the app shows a text field (`ui.text`) the page does
-    /// it there itself and nothing is sent; otherwise the row is chosen like any other.
+    /// What every app calls the same. `New` and `Close` are the page's in every window. The others it
+    /// does itself while the app shows a text field (`ui.text`) and nothing is sent; otherwise the
+    /// row is chosen like any other.
     #[serde(rename_all = "snake_case")]
     pub enum MenuRole {
+        /// Another window of the app, on no file.
+        New,
         Undo,
         Redo,
         Cut,
