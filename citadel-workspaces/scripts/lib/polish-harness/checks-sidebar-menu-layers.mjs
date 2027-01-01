@@ -25,7 +25,6 @@ export function layersNow(page) {
  * was dropped in 8 of 8 legs; UI run 49085949768 sent one 3 ms after it). The render that stacks it is
  * the one that sets the modal menu's own pointer-events to auto (an Escape sent in that mutation was
  * honoured in 8 of 8 legs); the two frames after it are margin.
- * Nobody presses a key within a frame of a menu opening: this is the harness being faster than a hand.
  */
 export async function menuTakesKeys(page) {
   const stacked = await page.waitForFunction(() => document.querySelector('[role="menu"]')?.style.pointerEvents === 'auto', null, { timeout: 3000 }).then(() => true, () => false);

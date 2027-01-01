@@ -20,6 +20,8 @@ export interface MenuTriggers {
   readonly atPointer: (point: MenuPoint, target: EventTarget | null) => void;
   /** The keyboard asked: at the caret. */
   readonly atCaret: () => void;
+  /** Escape before the menu is there: whatever was asked for is no longer wanted. */
+  readonly withdraw: () => void;
   readonly now: () => number;
   readonly delay: (ms: number, task: () => void) => () => void;
 }
@@ -45,6 +47,7 @@ export function useMenuTriggers(surface: RefObject<HTMLElement>, keyboard: RefOb
       else triggers.atPointer({ x: e.clientX, y: e.clientY }, e.target);
     };
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') triggers.withdraw();
       if (!isMenuKey(e)) return;
       e.preventDefault();
       e.stopPropagation();

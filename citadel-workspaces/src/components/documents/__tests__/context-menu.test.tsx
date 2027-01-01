@@ -62,6 +62,35 @@ describe('the document’s context menu', () => {
     expect((await tableAt(editor)).rows).toBe(before.rows);
   });
 
+  it('Escape in the moment the menu opens closes it, before the library has stacked it', async () => {
+    const { editor, input } = await inTable();
+    // In the mutation that adds the menu, as input does when it overtakes the render that follows.
+    let pressed: boolean = false;
+    const watch: MutationObserver = new MutationObserver((): void => {
+      const menu: HTMLElement | null = document.querySelector('[data-testid="docs-context-menu"]');
+      if (menu === null || pressed) return;
+      pressed = true;
+      (document.activeElement ?? menu).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    key(input, 'F10', { shiftKey: true });
+    await waitFor(() => expect(pressed).toBe(true));
+    watch.disconnect();
+    await settled(editor);
+    await waitFor(() => expect(screen.queryByTestId('docs-context-menu')).toBeNull());
+    expect(input).toHaveFocus();
+  });
+
+  it('Escape before the menu has opened keeps it closed, and the next request opens it', async () => {
+    const { editor, input } = await inTable();
+    key(input, 'F10', { shiftKey: true });
+    key(input, 'Escape');
+    await settled(editor);
+    await settled(editor);
+    expect(screen.queryByTestId('docs-context-menu')).toBeNull();
+    await openByKeyboard(input, 'shift-f10');
+  });
+
   it('Column width… sets the column from a form, and refuses one under the minimum', async () => {
     const { editor, input, user } = await inTable();
     await openByKeyboard(input, 'shift-f10');

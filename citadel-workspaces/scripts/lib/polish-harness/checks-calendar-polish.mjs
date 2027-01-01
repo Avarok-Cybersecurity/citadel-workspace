@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { choose, home, onPage, settled, startTask } from './calendar-home-probe.mjs';
+import { layerTakesKeys } from '../layer-takes-keys.mjs';
 
 /**
  * The Calendar's finer points, in a real engine (scenario `calendar-home`): Find a time's step 4
@@ -50,6 +51,7 @@ async function aCustomLengthIsSetByKeyboard({ page, url, viewport }) {
   await choose(page, 'custom');
   const dialog = page.getByTestId('calendar-custom-length');
   await dialog.waitFor({ state: 'visible' });
+  await layerTakesKeys(page);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   // The dialog gives focus back in a timer set as it leaves (Radix's FocusScope), so not yet when it is detached.

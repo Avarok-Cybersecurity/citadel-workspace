@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { freePort } from './lib/free-port.mjs';
+import { layerTakesKeys } from './lib/layer-takes-keys.mjs';
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = await freePort(); // chosen per run: concurrent runs cannot collide (lib/free-port.mjs)
@@ -113,6 +114,7 @@ async function main() {
     // one the user is in.
     const dialog = page.locator('[role="dialog"]').last();
     const opened = await dialog.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false);
+    await layerTakesKeys(page);
     await page.keyboard.press('Escape');
     const closed = await dialog.waitFor({ state: 'detached', timeout: 15_000 }).then(() => true).catch(() => false);
     record('dialogs still close, not merely fade', opened && closed);

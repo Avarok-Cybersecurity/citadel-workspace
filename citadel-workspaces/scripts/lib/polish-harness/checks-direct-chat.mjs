@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { settled } from './checks-controls.mjs';
 import { fitProblems, smallTargets } from './mobile-fit-probe.mjs';
 import { assertReadsAsPainted, tabKey } from './checks-home.mjs';
+import { layerTakesKeys } from '../layer-takes-keys.mjs';
 
 /**
  * A direct chat in the real shell (scenarios-mobile-app, `app-dm`), at a desktop and at 390px. Its header
@@ -107,6 +108,7 @@ async function theNoticeAndTheLineTakeOneRowEach({ page, url, viewport }) {
   await page.getByTestId('composer-add').focus();
   await page.keyboard.press('Enter');
   await page.getByTestId('chat-recent').waitFor();
+  await layerTakesKeys(page);
   await page.keyboard.press('Escape');
   // And the message box is the next stop after the "+".
   await page.getByTestId('composer-add').focus();

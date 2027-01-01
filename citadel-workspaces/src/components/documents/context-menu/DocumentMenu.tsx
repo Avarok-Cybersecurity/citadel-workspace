@@ -66,25 +66,31 @@ export function DocumentMenu({ editor, surface, scroller, options, onError, onCr
   latest.current = surface;
 
   const triggers: MenuTriggers = useMemo((): MenuTriggers => {
-    const show = async (at: MenuPoint): Promise<void> => {
+    // The engine is asked what is at the point before the menu opens: an Escape meanwhile withdraws it.
+    let asked: number = 0;
+    const show = async (at: MenuPoint, request: number): Promise<void> => {
       const context: EditorContext = await editor.context();
+      if (request !== asked) return;
       setOpenings((n: number): number => n + 1);
       setOpened({ at, context });
     };
     return {
       atPointer: (at: MenuPoint, target: EventTarget | null): void => {
+        const request: number = ++asked;
         const point: PagePoint | null = latest.current.locate(target, at.x, at.y);
         const placed: Promise<unknown> = point === null || inside(editor.state.selectionRects, point)
           ? Promise.resolve()
           : editor.selectAt(point.page, point.x, point.y, { kind: 'caret' });
-        placed.then((): Promise<void> => show(at)).catch(onError);
+        placed.then((): Promise<void> => show(at, request)).catch(onError);
       },
       atCaret: (): void => {
         const caret: PageRect | null = editor.state.caret;
         const below: MenuPoint | null = caret === null ? null : latest.current.clientOf({ page: caret.page, x: caret.rect.x, y: caret.rect.y + caret.rect.height });
         const box: DOMRect | undefined = scroller.current?.getBoundingClientRect();
-        show(below ?? { x: box?.left ?? 0, y: box?.top ?? 0 }).catch(onError);
+        show(below ?? { x: box?.left ?? 0, y: box?.top ?? 0 }, ++asked).catch(onError);
       },
+      // Answered but not drawn yet, it is taken back too.
+      withdraw: (): void => { asked += 1; setOpened(null); },
       now: (): number => performance.now(),
       delay: (ms: number, task: () => void): (() => void) => {
         const id: number = window.setTimeout(task, ms);

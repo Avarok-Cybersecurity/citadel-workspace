@@ -5,7 +5,7 @@
  * cannot act shows why under its name and, chosen anyway, says so rather than doing nothing.
  * Closing it hands focus back to the document.
  */
-import { Fragment } from 'react';
+import { Fragment, type KeyboardEvent } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { shortcutLabel } from '../ribbon/RibbonButton';
 import type { RibbonEnvironment } from '../ribbon/ribbon-environment';
@@ -43,6 +43,9 @@ export function DocsContextMenu({ at, sections, environment, onChoose, onClose }
         className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-[min(20rem,calc(100vw-16px))] overflow-y-auto"
         // Focusable itself, so a menu taller than the space it has can be scrolled by keyboard too.
         tabIndex={0}
+        // Radix answers Escape only from the render after the one that opened the menu; a key that
+        // comes before it, on a busy computer, was dropped and the menu stayed.
+        onKeyDown={(e: KeyboardEvent<HTMLDivElement>): void => { if (e.key === 'Escape') onClose(); }}
         onCloseAutoFocus={(e: Event): void => e.preventDefault()}>
         {sections.map((section: MenuSection, s: number) => (
           <Fragment key={section.id}>

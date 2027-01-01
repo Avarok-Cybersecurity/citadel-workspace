@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { AxeBuilder } from '@axe-core/playwright';
 import { choose, fitsAndReads, onPage, settled, shownTitles, startTask } from './calendar-home-probe.mjs';
+import { layerTakesKeys } from '../layer-takes-keys.mjs';
 
 /**
  * The Calendar in a chat, in a real engine (scenarios-calendar-chat.jsx). Opened in the design
@@ -45,6 +46,7 @@ async function addsForTheChatAndEachMemberSeesIt({ page, url, viewport }) {
   // The chat's calendar is in use, so its guide is in the New button's menu.
   await page.getByTestId('calendar-new').click();
   assert.match(await page.getByTestId('calendar-guide-tile-add').textContent() ?? '', /Add an event/);
+  await layerTakesKeys(page);
   await page.keyboard.press('Escape');
   await fitsAndReads(page, 'the chat’s calendar', PANE);
   assert.match(await add(page, 'Design review', 'everyone'), /, for everyone in this chat\.$/);

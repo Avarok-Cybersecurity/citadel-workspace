@@ -12,12 +12,14 @@ import { LONG_PRESS_MS, useMenuTriggers, type MenuTriggers } from '../use-menu-t
 interface Opened { readonly how: 'pointer' | 'caret'; readonly at: MenuPoint | null }
 
 let opened: Opened[];
+let withdrawn: number;
 let clock: number;
 let pending: { at: number; task: () => void }[];
 
 const triggers: MenuTriggers = {
   atPointer: (at: MenuPoint): void => { opened.push({ how: 'pointer', at }); },
   atCaret: (): void => { opened.push({ how: 'caret', at: null }); },
+  withdraw: (): void => { withdrawn += 1; },
   now: (): number => clock,
   delay: (ms: number, task: () => void): (() => void) => {
     const entry: { at: number; task: () => void } = { at: clock + ms, task };
@@ -56,7 +58,7 @@ const touch = (type: string, x: number, y: number): Event =>
   Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }), { pointerType: 'touch' });
 
 describe('opening the context menu', () => {
-  beforeEach(() => { opened = []; clock = 1000; pending = []; });
+  beforeEach(() => { opened = []; withdrawn = 0; clock = 1000; pending = []; });
 
   it('a right click on a page opens it at the pointer, replacing the browser’s; elsewhere the browser’s stays', () => {
     const { getByTestId } = render(<Rig />);
@@ -82,6 +84,14 @@ describe('opening the context menu', () => {
     fire(keys, new KeyboardEvent('keydown', { key: 'F10', bubbles: true, cancelable: true }));
     fire(keys, new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, ctrlKey: true, bubbles: true, cancelable: true }));
     expect(opened).toHaveLength(2);
+  });
+
+  it('Escape in the document withdraws the request, and stays the document’s own key', () => {
+    const { getByTestId } = render(<Rig />);
+    const escape: KeyboardEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    expect(fire(getByTestId('keys'), escape).defaultPrevented).toBe(false);
+    expect(withdrawn).toBe(1);
+    expect(opened).toEqual([]);
   });
 
   it('a right click does not hold back the keyboard: Shift+F10 straight after it opens the menu again', () => {

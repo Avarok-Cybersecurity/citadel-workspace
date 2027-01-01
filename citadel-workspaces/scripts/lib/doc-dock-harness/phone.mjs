@@ -66,7 +66,7 @@ export async function reachableAtDesktop(page) {
   return ids;
 }
 
-/** The document context menu's items, read once it is open, then closed. */
+/** The document context menu's items, read once it is open, then closed: Escape at once, which this menu must answer. */
 async function menuIds(page) {
   const menu = page.getByTestId('docs-context-menu');
   await menu.waitFor({ timeout: 5000 });
