@@ -8,6 +8,7 @@ use crate::kernel::documents::log::plan_pull;
 use crate::kernel::documents::DocumentsRelay;
 use citadel_sdk::prelude::{NetworkError, Ratchet};
 use citadel_workspace_types::documents::{DocumentRefusal, DocumentSnapshot, DocumentsResponse};
+use citadel_workspace_types::WORKSPACE_ROOT_ID;
 
 pub(super) async fn pull<R: Ratchet + Send + Sync + 'static>(
     kernel: &AsyncWorkspaceServerKernel<R>,
@@ -84,7 +85,9 @@ pub(super) async fn relay_awareness<R: Ratchet + Send + Sync + 'static>(
             node_id: node_id.to_string(),
         });
     }
-    if !node_exists(kernel, node_id).await? {
+    // Home is the workspace itself, which is stored as no node. The permission gate has already
+    // asked whether the sender may view it, and the audience is asked the same.
+    if node_id != WORKSPACE_ROOT_ID && !node_exists(kernel, node_id).await? {
         return target.no_such_node();
     }
     target.announce(

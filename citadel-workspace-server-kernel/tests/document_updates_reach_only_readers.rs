@@ -7,8 +7,8 @@
 //! banned member.
 
 use citadel_workspace_server_kernel::kernel::async_kernel::BroadcastMessage;
-use citadel_workspace_types::documents::{DocumentsRequest, DocumentsResponse};
-use citadel_workspace_types::WorkspaceProtocolResponse;
+use citadel_workspace_types::documents::{DocumentRefusal, DocumentsRequest, DocumentsResponse};
+use citadel_workspace_types::{WorkspaceProtocolResponse, WORKSPACE_ROOT_ID};
 use common::documents_test_utils::*;
 use common::member_test_utils::{insert_user_with_role, join_root, GateKernel};
 use common::roles_fixture::{BANNED, MEMBER_ROLE_ID};
@@ -138,6 +138,46 @@ async fn awareness_is_relayed_to_readers_and_never_stored() {
         "awareness reached the log"
     );
     assert_eq!(latest_seq, 0);
+}
+
+/// Home is the workspace itself, which is stored as no node of the tree. Who is in a window there is
+/// said like anywhere else; it has no page, so a document asked of it is still one of no node.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn presence_on_home_reaches_the_workspaces_members_only() {
+    let kernel = documents_kernel().await;
+    audience(&kernel).await;
+    let mut rx = kernel.subscribe_broadcast();
+
+    let here = DocumentsRequest::Awareness {
+        node_id: WORKSPACE_ROOT_ID.to_string(),
+        payload: b"here".to_vec(),
+    };
+    let answer = documents(send(&kernel, "reader", 9, here.clone()).await);
+    assert!(
+        matches!(answer, DocumentsResponse::AwarenessRelayed { .. }),
+        "{answer:?}"
+    );
+    let msg = documents_broadcast(drain(&mut rx).await);
+    assert!(reaches(&kernel, &msg, TEST_ADMIN_USER_ID).await);
+    for outsider in ["stranger", "banned"] {
+        assert!(
+            !reaches(&kernel, &msg, outsider).await,
+            "{outsider} was told"
+        );
+        let refused = send(&kernel, outsider, 11, here.clone()).await;
+        assert!(
+            matches!(&refused, WorkspaceProtocolResponse::Error(e) if e.contains("ViewContent")),
+            "{outsider} was answered {refused:?}"
+        );
+    }
+    let page = pull(&kernel, TEST_ADMIN_USER_ID, WORKSPACE_ROOT_ID, 0).await;
+    assert!(
+        matches!(
+            page,
+            DocumentsResponse::Refused(DocumentRefusal::NoSuchNode { .. })
+        ),
+        "{page:?}"
+    );
 }
 
 #[tokio::test]
