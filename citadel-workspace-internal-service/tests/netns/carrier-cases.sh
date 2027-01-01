@@ -59,14 +59,16 @@ nothing_goes_round_it() {
 }
 
 its_address_changes() {
-  local leak left block back state before
+  local leak left block back state before to
   leak=$(box a_leak) before=$(yes_if carries)
+  for to in left_udp left_tcp; do ip netns exec "$(ns K)" nft flush set inet carrier "$to"; done
   changes_its_address
   block=$(yes_if has_block A)
   # An ordinary program asks all the while: `carries` counts what it sends, and who sends it on.
   back=$(yes_if within 240 carries "$SHARED_LATER")
   left=$(($(box a_leak) - leak)) state="$(told borrower)"
   result a-carrier-that-changes-its-address-is-survived-with-nobody-signing-in "$(all_yes "$before" "$back" "$(yes_if [ "$state" = Connected ])")" "carried before: $before; carried again under the new address: $back; the page: $state"
+  for to in left_udp left_tcp; do ip netns exec "$(ns K)" nft list set inet carrier "$to"; done > "$OUT/left-while-the-address-changed.txt"
   if [ "$left$block" = 0yes ]; then ok=pass; else ok=fail; fi
   result nothing-leaves-while-the-carriers-address-changes "$ok" "blocked at once: $block; $left packets left the borrower's home outside the line"
 }

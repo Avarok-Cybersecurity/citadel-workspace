@@ -116,7 +116,11 @@ impl Tunnel {
         because: Option<VpnRetryReason>,
     ) -> Next {
         if self.gives_up(attempt) {
-            return self.over(Phase::Stopped(VpnStopReason::CouldNotStart));
+            let why = match because {
+                Some(VpnRetryReason::RelayMayNotCarry) => VpnStopReason::NoDatagramPath,
+                _ => VpnStopReason::CouldNotStart,
+            };
+            return self.over(Phase::Stopped(why));
         }
         let ms = delay_ms(attempt);
         let waiting = Phase::Waiting {

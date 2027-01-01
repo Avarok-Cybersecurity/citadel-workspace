@@ -75,6 +75,9 @@ pub(crate) enum NotTaken {
     NotYet,
     /// An earlier tunnel on its connection has not let go of it yet: tried again in a moment.
     StillClosing,
+    /// It is connected through the workspace's server alone, and no other way was found: that one
+    /// never carries a VPN. Tried again in a moment.
+    NoPath,
     /// It is not to be used, for this reason.
     Unusable(VpnStopReason),
 }

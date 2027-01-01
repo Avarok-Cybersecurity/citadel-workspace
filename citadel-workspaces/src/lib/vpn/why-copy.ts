@@ -10,7 +10,7 @@ export function agentSilent(onlyNetworks: boolean): string {
 
 /** Said after the reasons in `LEFT_OUTSIDE`, and only where the helper confirmed that nothing is blocked. */
 export const GOES_OUTSIDE: string = 'Your traffic goes out without it.';
-export const LEFT_OUTSIDE: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['WorkspaceAway', 'CouldNotStart', 'NothingInForce']);
+export const LEFT_OUTSIDE: ReadonlySet<VpnStopReason> = new Set<VpnStopReason>(['WorkspaceAway', 'CouldNotStart', 'NoDatagramPath', 'NothingInForce']);
 
 export const STOP_COPY: Readonly<Record<Exclude<VpnStopReason, 'AgentSilent' | 'WorkspaceKeyChanged'>, (server: string, workspace: string) => string>> = {
   NoLongerOffered: (server: string): string => `${server} is not available right now.`,

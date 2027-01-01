@@ -25,6 +25,7 @@ async fn the_block_holds_while_the_session_is_away_and_the_tunnel_returns_on_a_n
         reach: Box::new(move |server| {
             let _ = reach.unbounded_send(server);
         }),
+        no_path: Box::new(|_| false),
     };
     let mut r = rig_with(true, current, ends);
     let up = r.connected().await;

@@ -134,7 +134,7 @@ impl Offering {
             Err(NotTaken::StillClosing) => {
                 let _ = self.aside.lock().insert(peer);
             }
-            Err(NotTaken::NotYet | NotTaken::Unusable(_)) => {}
+            Err(NotTaken::NotYet | NotTaken::NoPath | NotTaken::Unusable(_)) => {}
         }
     }
 }

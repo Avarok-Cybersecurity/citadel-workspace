@@ -35,8 +35,12 @@ behind_one_carrier() {
   ip netns exec "$(ns K)" nft -f - <<EOF
 table inet carrier {
   counter a_relay { }
+  counter a_server { }
   counter a_leak { }
   counter x_target { }
+  # Where what a_leak counts went, for who reads a red run.
+  set left_udp { type ipv4_addr . inet_service; size 1024; flags dynamic; }
+  set left_tcp { type ipv4_addr . inet_service; size 1024; flags dynamic; }
   chain in {
     type filter hook input priority 0; policy drop;
     iifname "lo" accept
@@ -51,8 +55,10 @@ table inet carrier {
     iifname "homeX" accept
     ip daddr $(v4 C) udp dport != $CANARY_PORT counter name a_relay accept
     ip daddr $(v4 S) tcp dport $SERVER_PORT accept
-    ip daddr $(v4 S) udp dport { $(IFS=,; echo "${STUN_PORTS[*]}") } accept
+    ip daddr $(v4 S) udp dport != $CANARY_PORT counter name a_server accept
     ip daddr $(v4 D) udp dport 53 accept
+    meta l4proto udp add @left_udp { ip daddr . udp dport }
+    meta l4proto tcp add @left_tcp { ip daddr . tcp dport }
     counter name a_leak accept
   }
 }
