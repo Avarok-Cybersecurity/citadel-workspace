@@ -39,7 +39,7 @@ async function register(): Promise<void> {
 const registers = (): Record<string, unknown>[] => h.w.agent.sent.filter(([v]) => v === 'Register').map(([, b]) => b);
 
 function renderJoin(): void {
-  render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="bench.work.avarok.net" serverPassword="" /></MemoryRouter>);
+  render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="bench.work.avarok.net" serverPassword="" /></MemoryRouter>);
 }
 
 beforeEach(() => {
@@ -77,7 +77,7 @@ describe('registering where a human check is required', () => {
   });
 
   it('puts no dialog to someone joining a server Avarok does not host, and registers at once', async () => {
-    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} serverAddress="citadel.example.com:12349" serverPassword="" /></MemoryRouter>);
+    render(<MemoryRouter><Join onNext={vi.fn()} onBack={vi.fn()} onAddressStep={vi.fn()} serverAddress="citadel.example.com:12349" serverPassword="" /></MemoryRouter>);
     expect(screen.queryByTestId('join-terms-note')).toBeNull();
     fillAndJoin();
     await waitFor(() => expect(registers()).toHaveLength(1));
@@ -100,7 +100,7 @@ describe('registering where a human check is required', () => {
     const issuedBefore: number = turnstile.issued.length;
     expect(await screen.findByTestId('finish-sign-in')).toBeInTheDocument();
     expect(screen.queryByTestId('admission-message')).toBeNull();
-    expect(toasts.titles.filter((t) => /fail|error/i.test(t))).toEqual([]);
+    expect(screen.queryByTestId('join-failure')).toBeNull();
     await waitFor(() => expect(turnstile.rendered.at(-1)).toMatchObject({ action: 'sign-in', cData: 'bench' }));
     await waitFor(() => expect(turnstile.issued.length).toBeGreaterThan(issuedBefore));
     const fresh: string | undefined = turnstile.issued.at(-1);
@@ -119,6 +119,7 @@ describe('registering where a human check is required', () => {
     h.discovered = { required: true, siteKey: ALWAYS_PASS, identity: null };
     expect(await screen.findByTestId('admission-message')).toHaveTextContent(ADMISSION_COPY.required);
     expect(toasts.titles).toEqual([]);
+    expect(screen.queryByTestId('join-failure')).toBeNull();
     expect(registers()[0]).toMatchObject({ admission_token: null });
     await waitFor(() => expect(turnstile.issued).toHaveLength(1));
     await register();

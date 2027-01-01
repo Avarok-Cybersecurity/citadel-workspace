@@ -16,6 +16,10 @@ export const WAVE1_SURFACES = {
   'files.remote-storage-off.peer': { cause: 'peer', presentation: 'modal', primary: { kind: 'contact-member', about: 'storage-peer' }, alternatives: [] },
   /** The server does not offer remote storage: an admin can turn it on. */
   'files.remote-storage-off.server': { cause: 'policy', presentation: 'modal', primary: { kind: 'ask-admin', request: 'remote-storage' }, alternatives: [] },
+  /** No workspace at the typed address: the address is what has to change. */
+  'join.no-workspace': { cause: 'user', presentation: 'inline', primary: { kind: 'fix-input' }, alternatives: [] },
+  /** Registration refused for something that was typed: the way to it, since trying again as it is would fail the same way. */
+  'join.refused-as-typed': { cause: 'user', presentation: 'inline', primary: { kind: 'fix-input' }, alternatives: [] },
   /** Registration failed: say why and offer the attempt again, not only Dismiss. */
-  'join.registration-failed': { cause: 'ours', presentation: 'modal', primary: { kind: 'retry' }, alternatives: [] },
+  'join.registration-failed': { cause: 'ours', presentation: 'inline', primary: { kind: 'retry' }, alternatives: [] },
 } as const satisfies Record<string, DeclaredPlan>;

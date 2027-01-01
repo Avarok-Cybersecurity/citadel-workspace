@@ -14,6 +14,7 @@ import { JoinOptionalProfile } from "./JoinOptionalProfile";
 import { JoinConsentFields } from "./JoinConsentFields";
 import { PostRegistrationSteps } from "./sign-in/PostRegistrationSteps";
 import { useState } from "react";
+import { JoinFailureNotice } from "./JoinFailureNotice";
 import { AdmissionCheck } from "./admission/AdmissionCheck";
 import { useAdmissionGate, type AdmissionGate } from "./admission/useAdmissionGate";
 import { ADMISSION_ACTION } from "@/lib/admission/copy";
@@ -22,6 +23,8 @@ import { useHostedTerms, type HostedTerms } from "./use-hosted-terms";
 interface JoinProps {
   onNext: (cid: string) => void;
   onBack: () => void;
+  /** Back to the first step, where the address and the server password are. */
+  onAddressStep: () => void;
   defaultWorkspace?: string;
   serverAddress: string;
   serverPassword: string;
@@ -30,7 +33,7 @@ interface JoinProps {
   profileDraft?: { initial: JoinFormData; onChange: (next: JoinFormData) => void };
 }
 
-export const Join = ({ onNext, onBack, defaultWorkspace, serverAddress, serverPassword, securitySettings, profileDraft }: JoinProps): JSX.Element => {
+export const Join = ({ onNext, onBack, onAddressStep, defaultWorkspace, serverAddress, serverPassword, securitySettings, profileDraft }: JoinProps): JSX.Element => {
   // The account exists from here; the key and recovery-phrase steps come before the workspace.
   const [joinedCid, setJoinedCid] = useState<string | null>(null);
   const terms: HostedTerms = useHostedTerms(serverAddress);
@@ -38,6 +41,8 @@ export const Join = ({ onNext, onBack, defaultWorkspace, serverAddress, serverPa
   const {
     formData,
     isRegistering,
+    failure,
+    retry,
     showNotInitializedModal,
     showConnectModal,
     connectStatus,
@@ -130,6 +135,7 @@ export const Join = ({ onNext, onBack, defaultWorkspace, serverAddress, serverPa
               />
               <AdmissionCheck gate={admission} />
             </CardContent>
+            {failure !== null && <JoinFailureNotice failure={failure} onRetry={retry} onAddressStep={onAddressStep} />}
 
             <CardFooter className="flex justify-between pt-2">
               <Button

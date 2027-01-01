@@ -11,6 +11,9 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { RegistrationStepIndicator } from "./RegistrationStepIndicator";
 import { readDefaultWorkspaceServer } from "@/lib/default-workspace-server";
 import { normalizeWorkspaceAddress } from "@/lib/workspace-address";
+import { RecoveryNotice } from "@/components/recovery-route/RecoveryNotice";
+import { recovery } from "@/lib/recovery-route/recovery";
+import { useAddressStep, type AddressStep } from "./use-address-step";
 import { createdWorkspaceAddress } from "@/lib/onboarding/claim-handoff";
 
 interface ServerConnectProps {
@@ -53,8 +56,11 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
   );
   const [password, setPassword] = useState(initialPassword || '');
 
+  const step: AddressStep = useAddressStep(onNext);
+
   const handleConnect = (e: React.FormEvent): void => {
     e.preventDefault();
+    if (step.asking) return;
     if (!serverAddress) {
       toast({
         title: "Server address required",
@@ -78,7 +84,7 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
     // The port is assumed here, once, so every consumer downstream -- register,
     // login, the stored session list -- sees the same `host:port` the agent
     // dials. Doing it further down would leave each of them to remember.
-    onNext(normalizeWorkspaceAddress(serverAddress), password);
+    void step.go(normalizeWorkspaceAddress(serverAddress), password);
   };
 
   const { ref: dialogRef, dialogProps } = useDialogOverlay({ label: 'Connect to a server', onDismiss: onCancel });
@@ -111,7 +117,9 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
                     id="serverAddress"
                     data-testid="server-address-input"
                     value={serverAddress}
-                    onChange={(e) => setServerAddress(e.target.value)}
+                    onChange={(e) => { setServerAddress(e.target.value); step.edited(); }}
+                    aria-invalid={step.problem !== null}
+                    aria-describedby={step.problem === null ? undefined : 'server-address-problem'}
                     className="bg-input border-border text-foreground pl-10 h-11 rounded-lg placeholder:text-muted-foreground focus:border-primary-accent focus:ring-1 focus:ring-ring/30 transition-all"
                     // Without a port, because one is no longer required: see
                     // lib/workspace-address.ts, which assumes DEFAULT_WORKSPACE_PORT
@@ -120,6 +128,11 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
                     placeholder="citadel.example.com"
                   />
                 </div>
+                {step.problem !== null && (
+                  <div id="server-address-problem">
+                    <RecoveryNotice recovery={recovery('join.no-workspace', { focus: (): void => document.getElementById('serverAddress')?.focus() })} message={step.problem} />
+                  </div>
+                )}
               </div>
 
               {/* The connection's pre-shared key. Not the claim code or master password, which
@@ -168,9 +181,10 @@ export const ServerConnect = ({ onNext, onCancel, defaultServer, title, initialA
               <Button
                 type="submit"
                 data-testid="wizard-next"
+                aria-busy={step.asking}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground transition-all gap-2 px-5 rounded-lg shadow-lg shadow-primary-accent/20"
               >
-                Next
+                {step.asking ? 'Checking…' : 'Next'}
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </CardFooter>

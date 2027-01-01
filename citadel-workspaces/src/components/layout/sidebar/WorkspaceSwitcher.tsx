@@ -49,7 +49,8 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
     handleAddAccountToWorkspace,
     handleManageAccounts,
     handleNext,
-    handleBack,
+    handleAddressStep,
+    handleJoinBack,
   } = useWorkspaceSwitcher(workspaceName, setSignInRequest);
 
   /**
@@ -179,9 +180,9 @@ export const WorkspaceSwitcher = ({ workspaceName, adminRows = null }: Workspace
           serverAddress={targetWorkspaceForNewAccount?.serverAddress ?? serverAddress}
           serverPassword={serverPassword}
           defaultWorkspace={targetWorkspaceForNewAccount?.workspaceName}
-          onSecurityBack={handleBack}
+          onAddressStep={handleAddressStep}
           onSecurityChosen={() => handleNext()}
-          onJoinBack={handleBack}
+          onJoinBack={handleJoinBack}
           onJoined={() => handleNext()}
         />
       )}
