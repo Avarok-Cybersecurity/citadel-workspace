@@ -5,9 +5,9 @@
  */
 .tm {
   --tm-ink: hsl(var(--foreground)); --tm-muted: hsl(var(--muted-foreground)); --tm-card: hsl(var(--card)); --tm-bar: hsl(var(--surface)); --tm-line: hsl(var(--border)); --tm-edge: hsl(var(--control-border));
-  --tm-pri: hsl(var(--primary)); --tm-on-pri: hsl(var(--primary-foreground)); --tm-here: #6a4ce2; --tm-down: #257de0; --tm-warn: hsl(30 92% 29%); --tm-r: var(--desk-ctl-radius, 8px); --tm-dur: var(--desk-dur, 140ms);
+  --tm-pri: hsl(var(--primary)); --tm-on-pri: hsl(var(--primary-foreground)); --tm-here: #6a4ce2; --tm-down: #257de0; --tm-warn: hsl(30 92% 29%); --tm-r: var(--desk-ctl-radius, 8px); --tm-dur: var(--desk-dur, 140ms); --tm-foot-h: 104px;
   --tm-tint: color-mix(in oklab, var(--tm-pri) 14%, var(--tm-card)); --tm-tint2: color-mix(in oklab, var(--tm-pri) 7%, var(--tm-card)); --tm-zebra: color-mix(in oklab, var(--tm-ink) 3%, var(--tm-card)); --tm-shade: rgb(20 16 40 / 0.18);
-  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--tm-card); color: var(--tm-ink); font-size: 13px; line-height: 18px; outline: none;
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; background: var(--tm-card); color: var(--tm-ink); font-size: 13px; line-height: 18px; outline: none;
 }
 .dark .tm { --tm-here: #9887ef; --tm-down: #338ced; --tm-warn: hsl(38 92% 62%); --tm-tint: color-mix(in oklab, var(--tm-pri) 26%, var(--tm-card)); --tm-tint2: color-mix(in oklab, var(--tm-pri) 12%, var(--tm-card)); --tm-shade: rgb(0 0 0 / 0.5); }
 .tm svg { width: 16px; height: 16px; flex: none; }
@@ -50,6 +50,9 @@
 
 /* ---- the list ---- */
 .tm-body { display: flex; flex: 1 1 0; min-height: 0; }
+/* However short the window, its list keeps its head, four rows and the line under them: the window scrolls instead, and the foot is what is reached by it. */
+.tm:not([data-room='phone']) > .tm-body { min-height: calc(var(--tm-foot-h) + 176px); }
+.tm:has(> .tm-scrim) { overflow: hidden; }
 .tm-main { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
 .tm-table { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
 .tm-hr, .tm-r { display: grid; grid-template-columns: var(--tm-cols); align-items: center; padding-right: 10px; }

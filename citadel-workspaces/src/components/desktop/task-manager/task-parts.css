@@ -1,7 +1,7 @@
 /* The Task Manager's foot, its details, what it asks, and the same parts in little room, in a lot of it and on a phone. */
 
 /* ---- the foot: a graph and the figures beside it ---- */
-.tm-foot { display: flex; flex: none; height: 104px; border-top: 1px solid var(--tm-line); background: var(--tm-bar); }
+.tm-foot { display: flex; flex: none; height: var(--tm-foot-h); border-top: 1px solid var(--tm-line); background: var(--tm-bar); }
 .tm-graph { display: flex; flex-direction: column; flex: 1 1 320px; min-width: 0; padding: 8px 12px 6px; }
 .tm-gcap { display: flex; align-items: baseline; gap: 8px; flex: none; height: 18px; font-size: 11px; color: var(--tm-muted); white-space: nowrap; overflow: hidden; }
 .tm-gcap span { overflow: hidden; text-overflow: ellipsis; }
@@ -89,7 +89,7 @@
 .tm[data-room='wide'] .tm-tv { font-size: 21px; line-height: 27px; }
 .tm[data-room='wide'] .tm-tv[data-measured='false'] { font-size: 15px; }
 .tm[data-room='wide'] .tm-ts { font-size: 12.5px; line-height: 16px; }
-.tm[data-room='wide'] .tm-foot { height: 168px; }
+.tm[data-room='wide'] { --tm-foot-h: 168px; }
 .tm[data-room='wide'] .tm-figs { flex-basis: 300px; }
 .tm[data-room='wide'] .tm-fig { min-height: 30px; align-items: center; }
 
